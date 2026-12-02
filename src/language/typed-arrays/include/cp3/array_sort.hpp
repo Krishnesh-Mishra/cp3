@@ -44,8 +44,7 @@ Array<E> arraySort(const Array<E>& array, Compare compare = {}) {
 
 template <class E, class Compare = ArraySortLess<E>>
 Array<E> arrayToSorted(const Array<E>& array, Compare compare = {}) {
-    return arraySort(makeArray<E>(std::vector<E>(array->begin(), array->end())),
-                     std::move(compare));
+    return arraySort(makeArray<E>(*array), std::move(compare));
 }
 
 }  // namespace cp3::runtime

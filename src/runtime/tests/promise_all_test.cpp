@@ -35,7 +35,9 @@ void testAllFulfilledInOrder() {
         Promise<int>::resolve(3),
     };
     std::vector<int> observed;
-    all(promises).then([&observed](const Array<int>& values) { observed = *values; });
+    all(promises).then([&observed](const Array<int>& values) {
+        observed.assign(values->begin(), values->end());
+    });
     runEventLoop();
     CP3_CHECK_EQ(observed.size(), std::size_t(3));
     CP3_CHECK_EQ(observed[0], 1);
@@ -48,7 +50,9 @@ void testAllPreservesOrderWhenResolvedOutOfOrder() {
     promises.push_back(sleep(10).then([]() { return 10; }));
     promises.push_back(sleep(1).then([]() { return 1; }));
     std::vector<int> observed;
-    all(promises).then([&observed](const Array<int>& values) { observed = *values; });
+    all(promises).then([&observed](const Array<int>& values) {
+        observed.assign(values->begin(), values->end());
+    });
     runEventLoop();
     CP3_CHECK_EQ(observed.size(), std::size_t(2));
     CP3_CHECK_EQ(observed[0], 10);  // input order, not completion order
@@ -58,7 +62,9 @@ void testAllPreservesOrderWhenResolvedOutOfOrder() {
 void testAllEmpty() {
     std::vector<Promise<int>> promises;
     std::vector<int> observed{99};
-    all(promises).then([&observed](const Array<int>& values) { observed = *values; });
+    all(promises).then([&observed](const Array<int>& values) {
+        observed.assign(values->begin(), values->end());
+    });
     runEventLoop();
     CP3_CHECK_EQ(observed.size(), std::size_t(0));
 }

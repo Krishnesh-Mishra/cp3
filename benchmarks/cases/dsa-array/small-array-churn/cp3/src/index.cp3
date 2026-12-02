@@ -1,0 +1,15 @@
+import console from "std/console";
+
+// Returning the array exercises shared array storage.
+function makeTriple(value: i64): i64[] {
+    return [value, value + 1, value + 2];
+}
+
+let total: i64 = 0;
+let i: i64 = 0;
+while (i < 3000000) {
+    const values = makeTriple(i);
+    total = total + values[0] + values[1] + values[2];
+    i = i + 1;
+}
+console.log(total);

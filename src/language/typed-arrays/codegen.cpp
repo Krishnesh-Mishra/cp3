@@ -123,8 +123,7 @@ std::string Generator::arrayCtorText(const ExprList& args, const Type& elem,
         if (list.empty()) return "0.0";
         return "::cp3::runtime::makeArray<" + ec.cpp + ">(" + list + ")";
     }
-    std::string out = "::cp3::runtime::makeArray<" + ec.cpp + ">(std::vector<" +
-                      ec.cpp + ">{";
+    std::string out = "::cp3::runtime::makeArray<" + ec.cpp + ">({";
     for (std::size_t i = 0; i < args.size(); ++i) {
         if (i != 0) out += ", ";
         const Expr* arg = args[i].get();
@@ -304,8 +303,7 @@ std::string Generator::arrayLiteralText(const ArrayLiteral& lit,
         return "[&]{ " + body + " return ::cp3::runtime::makeArray<" + ec.cpp +
                ">(std::move(" + v + ")); }()";
     }
-    std::string out = "::cp3::runtime::makeArray<" + ec.cpp + ">(std::vector<" +
-                      ec.cpp + ">{";
+    std::string out = "::cp3::runtime::makeArray<" + ec.cpp + ">({";
     for (std::size_t i = 0; i < lit.elements.size(); ++i) {
         if (i != 0) out += ", ";
         const Expr* el = lit.elements[i].get();

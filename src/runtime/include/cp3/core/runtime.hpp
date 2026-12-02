@@ -33,6 +33,17 @@
 #include <utility>
 #include <vector>
 
+namespace cp3::runtime {
+
+template <class E>
+class ArrayElements;
+
+// Arrays are reference types. Copying a handle aliases the elements.
+template <class E>
+using Array = std::shared_ptr<ArrayElements<E>>;
+
+}
+
 namespace cp3 {
 
 // The cp3 Error hierarchy. Every thrown value is one of these classes (or a
@@ -153,23 +164,12 @@ class AggregateError : public Error {
 public:
     // cp3 arrays are reference values (`Array<Error>`), so the list is shared
     // just like any other cp3 array; codegen's field read yields this handle.
-    std::shared_ptr<std::vector<std::shared_ptr<Error>>> errors;
+    runtime::Array<std::shared_ptr<Error>> errors;
 
-    AggregateError()
-        : Error("All promises were rejected"),
-          errors(std::make_shared<std::vector<std::shared_ptr<Error>>>()) {
-        name = "AggregateError";
-        refreshStack();
-    }
-    AggregateError(std::shared_ptr<std::vector<std::shared_ptr<Error>>> errors,
+    AggregateError();
+    AggregateError(runtime::Array<std::shared_ptr<Error>> errors,
                    std::string message = {},
-                   std::shared_ptr<Error> cause = nullptr)
-        : Error(std::move(message), std::move(cause)),
-          errors(errors ? std::move(errors)
-                        : std::make_shared<std::vector<std::shared_ptr<Error>>>()) {
-        name = "AggregateError";
-        refreshStack();
-    }
+                   std::shared_ptr<Error> cause = nullptr);
 };
 
 }  // namespace cp3

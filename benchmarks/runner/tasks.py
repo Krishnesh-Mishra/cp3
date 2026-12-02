@@ -27,7 +27,7 @@ COMPUTE_TASKS = [
     "compute-single", "compute-single-int", "compute-multi",
     "hello-world", "dev-reload", "giant-repo-dev-reload", "string-churn", "sha256-churn", "buffer-copy",
     "typed-array-sum", "math-kernel", "word-frequency", "object-churn",
-    "array-growth", "closure-capture", "interface-dispatch",
+    "array-growth", "small-array-churn", "closure-capture", "interface-dispatch",
     "generics-mono", "json-roundtrip", "async-fanout", "env-injection",
     "file-roundtrip", "path-join", "date-format", "os-probe",
     "binary-trees", "map-churn", "utf8-text", "regex-scan",
@@ -50,7 +50,7 @@ CATEGORIES: dict[str, str] = {
     ]},
     # dsa-array (vectors, buffers, typed arrays)
     **{t: "dsa-array" for t in [
-        "array-growth", "buffer-copy", "typed-array-sum", "sum-array", "file-big", "blur",
+        "array-growth", "small-array-churn", "buffer-copy", "typed-array-sum", "sum-array", "file-big", "blur",
         "array-sort", "array-parallel-sort",
     ]},
     # dsa-object (objects, trees, scene)
@@ -78,6 +78,10 @@ CATEGORIES: dict[str, str] = {
 }
 
 TASK_OMIT_LANGUAGES = {
+    "small-array-churn": dict.fromkeys(
+        ("cpp", "rust", "go", "js", "python", "java", "goose"),
+        "CP3 runtime allocation benchmark",
+    ),
     "giant-repo-dev-reload": {
         "goose": "goose entry not authored for this task yet",
     },
@@ -159,6 +163,7 @@ EXPECTED = {
     "word-frequency": "37425343",
     "object-churn": "90641269",
     "array-growth": "200000010000000",
+    "small-array-churn": "13500004500000",
     "closure-capture": "16666688333331 998521500000",
     "interface-dispatch": "37999986 66000000",
     "generics-mono": "998986007 998986007",

@@ -33,6 +33,7 @@
 #include <utility>
 #include <vector>
 
+#include "cp3/core/array_storage.hpp"
 #include "cp3/core/runtime.hpp"
 
 namespace cp3::runtime {
@@ -295,20 +296,34 @@ LocalRef<T> makeLocalTypedRef(std::uint32_t typeId, Args&&... args) {
     return ref;
 }
 
-// A cp3 array `T[]`. Arrays are reference types (spec §10), so the handle is
-// shared exactly like an object handle.
-template <class E>
-using Array = Ref<std::vector<E>>;
-
 template <class E>
 Array<E> makeArray() {
-    return makeRef<std::vector<E>>();
+    return makeRef<ArrayElements<E>>();
+}
+
+template <class E>
+Array<E> makeArray(std::initializer_list<E> elements) {
+    return makeRef<ArrayElements<E>>(elements);
 }
 
 template <class E>
 Array<E> makeArray(std::vector<E> elements) {
     static_assert(std::is_move_constructible<E>::value, "array element must be movable");
-    return makeRef<std::vector<E>>(std::move(elements));
+    if constexpr (kInlineArrayElements<E>) {
+        return makeRef<ArrayElements<E>>(elements.begin(), elements.end());
+    } else {
+        return makeRef<ArrayElements<E>>(std::move(elements));
+    }
+}
+
+template <class E>
+Array<E> makeArray(const ArrayElements<E>& elements) {
+    return makeRef<ArrayElements<E>>(elements);
+}
+
+template <class E, class Iterator>
+Array<E> makeArray(Iterator begin, Iterator end) {
+    return makeRef<ArrayElements<E>>(begin, end);
 }
 
 // =============================================================================
@@ -490,6 +505,19 @@ struct Cloner<std::vector<E, A>> {
         out.reserve(value.size());
         for (const E& element : value) {
             out.push_back(cp3::runtime::clone(element));
+        }
+        return out;
+    }
+};
+
+template <class E>
+struct Cloner<Array<E>> {
+    static Array<E> clone(const Array<E>& value) {
+        if (!value) return nullptr;
+        auto out = makeArray<E>();
+        out->reserve(value->size());
+        for (const E& element : *value) {
+            out->push_back(cp3::runtime::clone(element));
         }
         return out;
     }

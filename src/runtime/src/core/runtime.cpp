@@ -4,6 +4,7 @@
 // println, and provenance.
 // =============================================================================
 #include "cp3/core/runtime.hpp"
+#include "cp3/core/value.hpp"
 
 #include <cctype>
 #include <charconv>
@@ -15,6 +16,21 @@
 #include <limits>
 #include <string>
 #include <system_error>
+
+namespace cp3 {
+
+AggregateError::AggregateError()
+    : AggregateError(nullptr, "All promises were rejected") {}
+
+AggregateError::AggregateError(runtime::Array<std::shared_ptr<Error>> errors,
+                               std::string message, std::shared_ptr<Error> cause)
+    : Error(std::move(message), std::move(cause)),
+      errors(errors ? std::move(errors) : runtime::makeArray<std::shared_ptr<Error>>()) {
+    name = "AggregateError";
+    refreshStack();
+}
+
+}  // namespace cp3
 
 namespace cp3::runtime {
 namespace {

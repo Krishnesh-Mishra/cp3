@@ -46,7 +46,8 @@ namespace {
 // 7: explicit this capture and dynamic Error subtype checks in generated code.
 // 8: reject fragments without a compiler key from an earlier build.
 // 11: Promise handlers own captures after the scope that queued them exits.
-constexpr unsigned kIncrementalSemanticsEpoch = 11;
+// 13: Array literals initialize their backing storage directly.
+constexpr unsigned kIncrementalSemanticsEpoch = 13;
 
 // Length-prefixed field writer/reader: "<len>:<bytes>".
 void putStr(std::string& out, const std::string& text) {

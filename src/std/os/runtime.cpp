@@ -37,7 +37,7 @@ Array<NetworkInterfaceInfo> networkInterfaces() {
     uv_interface_address_t* addresses = nullptr;
     int count = 0;
     if (uv_interface_addresses(&addresses, &count) != 0 || addresses == nullptr) {
-        return makeRef<std::vector<NetworkInterfaceInfo>>();
+        return makeArray<NetworkInterfaceInfo>();
     }
     std::vector<NetworkInterfaceInfo> out;
     out.reserve(static_cast<std::size_t>(count));
@@ -56,7 +56,7 @@ Array<NetworkInterfaceInfo> networkInterfaces() {
         }
     }
     uv_free_interface_addresses(addresses, count);
-    return makeRef<std::vector<NetworkInterfaceInfo>>(std::move(out));
+    return makeArray<NetworkInterfaceInfo>(std::move(out));
 }
 
 }  // namespace cp3::runtime::os

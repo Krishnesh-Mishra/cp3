@@ -38,7 +38,9 @@ namespace cp3::runtime {
 template <class E>
 Array<E> makeArrayDefault(double length) {
     const std::size_t len = toIndex(length, "Invalid array length");
-    return makeArray<E>(std::vector<E>(len));
+    auto values = makeArray<E>();
+    values->resize(len);
+    return values;
 }
 
 // `a.fill(value, start?, end?)`: in place, returns the receiver.
@@ -107,9 +109,9 @@ std::string arrayJoin(const std::array<E, N>& a, const std::string& sep) {
 // `a.toReversed()`: a reversed copy; the receiver is left untouched.
 template <class E>
 Array<E> arrayToReversed(const Array<E>& a) {
-    std::vector<E> out(a->begin(), a->end());
-    std::reverse(out.begin(), out.end());
-    return makeArray<E>(std::move(out));
+    auto out = makeArray<E>(*a);
+    std::reverse(out->begin(), out->end());
+    return out;
 }
 
 // SameValueZero (JS `includes` / `indexOf` on the double instantiation):
@@ -154,28 +156,28 @@ template <class I>
 // return), so a member read or method call through the element does not copy a
 // reference-counted handle.
 template <class E>
-const E& arrayAt(const Array<E>& a, double index) {
+decltype(auto) arrayAt(const Array<E>& a, double index) {
     if (!indexInRange(index, a->size())) arrayIndexPanic(index, a->size());
-    return (*a)[static_cast<std::size_t>(index)];
+    return std::as_const(*a)[static_cast<std::size_t>(index)];
 }
 
 template <class E, class I, std::enable_if_t<std::is_integral_v<I>, int> = 0>
-const E& arrayAt(const Array<E>& a, I index) {
+decltype(auto) arrayAt(const Array<E>& a, I index) {
     if (!integerIndexInRange(index, a->size())) arrayIndexPanic(index, a->size());
-    return (*a)[static_cast<std::size_t>(index)];
+    return std::as_const(*a)[static_cast<std::size_t>(index)];
 }
 
 // The non-owning form used only for a compiler-proven local vector. Keeping
 // the same bounds check preserves array semantics while avoiding a shared_ptr
 // handle and control block for the vector object itself.
 template <class E>
-const E& arrayAt(const std::vector<E>* a, double index) {
+decltype(auto) arrayAt(const std::vector<E>* a, double index) {
     if (!indexInRange(index, a->size())) arrayIndexPanic(index, a->size());
     return (*a)[static_cast<std::size_t>(index)];
 }
 
 template <class E, class I, std::enable_if_t<std::is_integral_v<I>, int> = 0>
-const E& arrayAt(const std::vector<E>* a, I index) {
+decltype(auto) arrayAt(const std::vector<E>* a, I index) {
     if (!integerIndexInRange(index, a->size())) arrayIndexPanic(index, a->size());
     return (*a)[static_cast<std::size_t>(index)];
 }
@@ -204,27 +206,23 @@ E arrayAtOr(const Array<E>& a, I index, F fallback) {
 // never mutated, aliased or escaped, and the result binding is never written
 // or captured.
 template <class E>
-const E& arrayAtRef(const Array<E>& a, double index) {
-    if (!indexInRange(index, a->size())) arrayIndexPanic(index, a->size());
-    return (*a)[static_cast<std::size_t>(index)];
+decltype(auto) arrayAtRef(const Array<E>& a, double index) {
+    return arrayAt(a, index);
 }
 
 template <class E, class I, std::enable_if_t<std::is_integral_v<I>, int> = 0>
-const E& arrayAtRef(const Array<E>& a, I index) {
-    if (!integerIndexInRange(index, a->size())) arrayIndexPanic(index, a->size());
-    return (*a)[static_cast<std::size_t>(index)];
+decltype(auto) arrayAtRef(const Array<E>& a, I index) {
+    return arrayAt(a, index);
 }
 
 template <class E>
-const E& arrayAtRef(const std::vector<E>* a, double index) {
-    if (!indexInRange(index, a->size())) arrayIndexPanic(index, a->size());
-    return (*a)[static_cast<std::size_t>(index)];
+decltype(auto) arrayAtRef(const std::vector<E>* a, double index) {
+    return arrayAt(a, index);
 }
 
 template <class E, class I, std::enable_if_t<std::is_integral_v<I>, int> = 0>
-const E& arrayAtRef(const std::vector<E>* a, I index) {
-    if (!integerIndexInRange(index, a->size())) arrayIndexPanic(index, a->size());
-    return (*a)[static_cast<std::size_t>(index)];
+decltype(auto) arrayAtRef(const std::vector<E>* a, I index) {
+    return arrayAt(a, index);
 }
 
 // A bounds-checked read with a default: the element at `index`, or `fallback`
@@ -257,16 +255,17 @@ void arrayWriteAt(const Array<E>& a, I index, const E& value) {
 
 template <class E>
 Array<E> arrayFromArray(const Array<E>& src) {
-    return makeArray<E>(std::vector<E>(src->begin(), src->end()));
+    return makeArray<E>(*src);
 }
 
 template <class Tag>
 Array<double> arrayFromTyped(const TypedArray<Tag>& src) {
-    std::vector<double> values(src->length);
+    auto values = makeArray<double>();
+    values->reserve(src->length);
     for (std::size_t i = 0; i < src->length; ++i) {
-        values[i] = Tag::read(src->load(i));
+        values->push_back(Tag::read(src->load(i)));
     }
-    return makeArray<double>(std::move(values));
+    return values;
 }
 
 // -----------------------------------------------------------------------------
@@ -417,23 +416,23 @@ decltype(auto) callArrayReduceCallback(F& fn, R& accumulator, const E& value,
 // `a.map(fn)`: a fresh array of the callback results.
 template <class R, class E, class F>
 Array<R> arrayMap(const Array<E>& a, F fn) {
-    std::vector<R> out;
-    out.reserve(a->size());
+    auto out = makeArray<R>();
+    out->reserve(a->size());
     for (std::size_t i = 0; i < a->size(); ++i) {
-        out.push_back(callArrayCallback<E>(fn, (*a)[i], i, a));
+        out->push_back(callArrayCallback<E>(fn, (*a)[i], i, a));
     }
-    return makeArray<R>(std::move(out));
+    return out;
 }
 
 // `a.flatMap(fn)`: map, then flatten one level.
 template <class R, class E, class F>
 Array<R> arrayFlatMap(const Array<E>& a, F fn) {
-    std::vector<R> out;
+    auto out = makeArray<R>();
     for (std::size_t i = 0; i < a->size(); ++i) {
         Array<R> mapped = callArrayCallback<E>(fn, (*a)[i], i, a);
-        out.insert(out.end(), mapped->begin(), mapped->end());
+        out->insert(out->end(), mapped->begin(), mapped->end());
     }
-    return makeArray<R>(std::move(out));
+    return out;
 }
 
 // `a.forEach(fn)`: the callback is called for its effects; the result is
@@ -448,11 +447,11 @@ void arrayForEach(const Array<E>& a, F fn) {
 // `a.filter(pred)`: a fresh array of the elements the predicate accepts.
 template <class E, class F>
 Array<E> arrayFilter(const Array<E>& a, F pred) {
-    std::vector<E> out;
+    auto out = makeArray<E>();
     for (std::size_t i = 0; i < a->size(); ++i) {
-        if (callArrayCallback<E>(pred, (*a)[i], i, a)) out.push_back((*a)[i]);
+        if (callArrayCallback<E>(pred, (*a)[i], i, a)) out->push_back((*a)[i]);
     }
-    return makeArray<E>(std::move(out));
+    return out;
 }
 
 // `a.reduce(fn, initial)`: left fold over the initial value.
@@ -543,21 +542,21 @@ Array<E> arraySplice(const Array<E>& a, double start, double deleteCount,
     const std::size_t count =
         at >= a->size() ? 0 : std::min<std::size_t>(
                                    static_cast<std::size_t>(dc), a->size() - at);
-    std::vector<E> removed(a->begin() + static_cast<std::ptrdiff_t>(at),
-                           a->begin() + static_cast<std::ptrdiff_t>(at + count));
+    auto removed = makeArray<E>(a->begin() + static_cast<std::ptrdiff_t>(at),
+                                a->begin() + static_cast<std::ptrdiff_t>(at + count));
     a->erase(a->begin() + static_cast<std::ptrdiff_t>(at),
              a->begin() + static_cast<std::ptrdiff_t>(at + count));
     a->insert(a->begin() + static_cast<std::ptrdiff_t>(at), items.begin(),
               items.end());
-    return makeArray<E>(std::move(removed));
+    return removed;
 }
 
 // `a.concat(...items)`: a fresh array; array arguments are spread.
 template <class E>
 Array<E> arrayConcat(const Array<E>& a, std::vector<E> rest) {
-    std::vector<E> out(a->begin(), a->end());
-    out.insert(out.end(), rest.begin(), rest.end());
-    return makeArray<E>(std::move(out));
+    auto out = makeArray<E>(*a);
+    out->insert(out->end(), rest.begin(), rest.end());
+    return out;
 }
 
 // `a.toSpliced(start, deleteCount, ...items)`: a fresh array with the
@@ -571,12 +570,12 @@ Array<E> arrayToSpliced(const Array<E>& a, double start, double deleteCount,
     const std::size_t count =
         at >= a->size() ? 0 : std::min<std::size_t>(
                                    static_cast<std::size_t>(dc), a->size() - at);
-    std::vector<E> out(a->begin(), a->end());
-    out.erase(out.begin() + static_cast<std::ptrdiff_t>(at),
-              out.begin() + static_cast<std::ptrdiff_t>(at + count));
-    out.insert(out.begin() + static_cast<std::ptrdiff_t>(at), items.begin(),
-               items.end());
-    return makeArray<E>(std::move(out));
+    auto out = makeArray<E>(*a);
+    out->erase(out->begin() + static_cast<std::ptrdiff_t>(at),
+               out->begin() + static_cast<std::ptrdiff_t>(at + count));
+    out->insert(out->begin() + static_cast<std::ptrdiff_t>(at), items.begin(),
+                items.end());
+    return out;
 }
 
 // `a.with(index, value)`: a fresh array with one slot replaced. Negative
@@ -620,9 +619,10 @@ Array<E> arrayReverse(const Array<E>& a) {
 // `a.keys()`: the indices as a fresh number array.
 template <class E>
 Array<double> arrayKeys(const Array<E>& a) {
-    std::vector<double> out;
-    for (std::size_t i = 0; i < a->size(); ++i) out.push_back(static_cast<double>(i));
-    return makeArray<double>(std::move(out));
+    auto out = makeArray<double>();
+    out->reserve(a->size());
+    for (std::size_t i = 0; i < a->size(); ++i) out->push_back(static_cast<double>(i));
+    return out;
 }
 
 // `a.values()`: a fresh copy of the elements.
