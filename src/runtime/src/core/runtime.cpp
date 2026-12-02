@@ -5,6 +5,8 @@
 // =============================================================================
 #include "cp3/core/runtime.hpp"
 #include "cp3/core/value.hpp"
+// Dragonbox 1.1.3, BSL-1.0, commit 3053a74ac81099591a12a55341a203d9688fbb92.
+#include "cp3/third_party/dragonbox.h"
 
 #include <cctype>
 #include <charconv>
@@ -15,7 +17,7 @@
 #include <cstring>
 #include <limits>
 #include <string>
-#include <system_error>
+#include <string_view>
 
 namespace cp3 {
 
@@ -35,58 +37,9 @@ AggregateError::AggregateError(runtime::Array<std::shared_ptr<Error>> errors,
 namespace cp3::runtime {
 namespace {
 
-// Split a `std::to_chars` scientific form ("d[.ddd]e±xx") into:
-//   * `digits`  - the mantissa with the decimal point removed (every digit),
-//   * `exp`     - the explicit base-10 exponent (0 when absent),
-//   * `fracLen` - digits after the mantissa's decimal point.
-void parseScientific(const std::string& repr, std::string& digits, int& exp,
-                     int& fracLen) {
-    const std::size_t epos = repr.find_first_of("eE");
-    const std::string mantissa = epos == std::string::npos ? repr : repr.substr(0, epos);
-    exp = 0;
-    if (epos != std::string::npos) {
-        const char* first = repr.data() + epos + 1;
-        const char* last = repr.data() + repr.size();
-        bool negative = false;
-        if (first != last && (*first == '+' || *first == '-')) {
-            negative = (*first == '-');
-            ++first;
-        }
-        int magnitude = 0;
-        std::from_chars(first, last, magnitude);
-        exp = negative ? -magnitude : magnitude;
-    }
-    const std::size_t dot = mantissa.find('.');
-    fracLen = dot == std::string::npos ? 0 : static_cast<int>(mantissa.size() - dot - 1);
-    digits.clear();
-    digits.reserve(mantissa.size());
-    for (char c : mantissa) {
-        if (c != '.') {
-            digits += c;
-        }
-    }
-}
-
-// Canonicalize `raw` (a mantissa without its point): strip leading zeros (the
-// value is unchanged) and trailing zeros (folding each into `expAll`), so the
-// returned string is the significant digit sequence and
-// `value == digits_as_integer * 10^expAll`.
-std::string canonicalDigits(std::string raw, int& expAll) {
-    std::size_t lead = 0;
-    while (lead + 1 < raw.size() && raw[lead] == '0') {
-        ++lead;
-    }
-    std::string digits = raw.substr(lead);
-    while (digits.size() > 1 && digits.back() == '0') {
-        digits.pop_back();
-        ++expAll;
-    }
-    return digits;
-}
-
 // ECMAScript Number::toString step 10: choose the decimal point / exponent
 // position for a value equal to `0.digits * 10^n`.
-std::string placeDecimalPoint(const std::string& digits, int n) {
+std::string placeDecimalPoint(std::string_view digits, int n) {
     const int k = static_cast<int>(digits.size());
     std::string out;
     if (k <= n && n <= 21) {
@@ -124,32 +77,11 @@ std::string placeDecimalPoint(const std::string& digits, int n) {
 // first would print its longer double expansion.
 template <typename Float>
 std::string positiveNumberToString(Float value) {
-    char buf[64];
-    // The scientific shortest form is unique and exact; the default/general form
-    // is not shortest on every libstdc++, so we re-place the point ourselves.
-    const std::to_chars_result res =
-        std::to_chars(buf, buf + sizeof(buf), value, std::chars_format::scientific);
-    std::string repr;
-    if (res.ec == std::errc()) {
-        repr.assign(buf, res.ptr);
-    } else {
-        // Defensive fallback; should not happen for a 64-byte buffer.
-        char fallback[64];
-        std::snprintf(fallback, sizeof(fallback), "%.*g",
-                      std::numeric_limits<Float>::max_digits10,
-                      static_cast<double>(value));
-        repr.assign(fallback);
-    }
-    std::string digits;
-    int exp10 = 0;
-    int fracLen = 0;
-    parseScientific(repr, digits, exp10, fracLen);
-    if (digits.empty()) {
-        digits = "0";
-    }
-    int expAll = exp10 - fracLen;  // value == digits_as_integer * 10^expAll
-    digits = canonicalDigits(digits, expAll);
-    return placeDecimalPoint(digits, static_cast<int>(digits.size()) + expAll);
+    const auto decimal = jkj::dragonbox::to_decimal(value, jkj::dragonbox::policy::sign::ignore);
+    char digits[20];  // A 64-bit unsigned significand fits in 20 digits.
+    const auto end = std::to_chars(digits, digits + sizeof(digits), decimal.significand).ptr;
+    const std::string_view text(digits, static_cast<std::size_t>(end - digits));
+    return placeDecimalPoint(text, static_cast<int>(text.size()) + decimal.exponent);
 }
 
 // ECMAScript Number::toString(value, 10) - DECISIONS D9.

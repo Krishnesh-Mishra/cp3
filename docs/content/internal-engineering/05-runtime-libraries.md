@@ -33,6 +33,7 @@ This chapter lists what CP3 actually uses, what it deliberately does not, and ho
 | **moodycamel concurrentqueue** | v1.0.4 | BSD-2-Clause | Re-backs `std/collections`' `Queue<T>` only, in the v0.2.6 change set - exact size semantics via atomic counters (not moodycamel's `size_approx`), with `peek()` served from a cached head slot. Every other collection keeps its current backing (unordered_dense, vectors, heaps). Header-only (`vendor/third_party/moodycamel/`). Public API unchanged. |
 | **clang-c headers** | LLVM `llvmorg-23.1.0` | Apache-2.0 (LLVM exception) | Compile-time only: `cp3c native-install` can parse C/C++ headers without an LLVM dev install. libclang itself is `LoadLibrary`'d from the *user's* LLVM at runtime — it is not vendored and not linked. |
 | **Function2** | 4.2.5 | BSL-1.0 | Header-only callable storage for the copyable callbacks returned by `Promise.withResolvers()`. Each resolver stores its promise-state handle inline. |
+| **Dragonbox** | 1.1.3 | BSL-1.0 | Supplies the shortest decimal significand and exponent for finite, nonzero `f32` and `f64` values. CP3 applies its existing JavaScript-compatible text rules. The pinned header and license live in `src/runtime/include/cp3/third_party/`. |
 
 ## What CP3 does not use (and why)
 
