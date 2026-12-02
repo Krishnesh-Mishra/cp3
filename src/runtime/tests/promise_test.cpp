@@ -5,6 +5,8 @@
 // Covers DECISIONS D40 (resolve/reject), D41 (awaitValue passthrough),
 // D42 (chaining/flattening) and the microtask-vs-timer ordering contract.
 // =============================================================================
+#include <functional>
+#include <memory>
 #include <stdexcept>
 #include <string>
 
@@ -18,6 +20,7 @@ using cp3::runtime::Promise;
 using cp3::runtime::runEventLoop;
 using cp3::runtime::sleep;
 using cp3::runtime::Thrown;
+using cp3::runtime::withResolvers;
 
 namespace {
 
@@ -141,6 +144,43 @@ void testMicrotasksBeforeTimers() {
     CP3_CHECK_EQ(order, std::string("ABT"));
 }
 
+void testMoveOnlyPromiseHandlers() {
+    int observed = 0;
+    Promise<int> source = Promise<int>::pending();
+    source.then([value = std::make_unique<int>(12)](int input) {
+              return input + *value;
+          })
+        .then([&observed](int result) { observed = result; });
+    source.fulfill(30);
+    CP3_CHECK_EQ(observed, 0);
+    runEventLoop();
+    CP3_CHECK_EQ(observed, 42);
+}
+
+void testResolverCopiesShareSettlement() {
+    auto [promise, resolve, reject] = [] {
+        const auto resolvers = withResolvers<int>();
+        return resolvers;
+    }();
+    const auto copy = resolve;
+    std::function<void(int)> detached = copy;
+    detached(41);
+    resolve(42);
+    reject(std::make_shared<cp3::Error>("ignored"));
+    CP3_CHECK(promise.fulfilled());
+    CP3_CHECK_EQ(promise.value(), 41);
+
+    const auto voidResolvers = withResolvers<void>();
+    const auto rejectVoid = voidResolvers.reject;
+    const auto reason = std::make_shared<cp3::Error>("first rejection");
+    voidResolvers.promise.catchError([](const Thrown&) {});
+    rejectVoid(reason);
+    voidResolvers.resolve();
+    CP3_CHECK(voidResolvers.promise.rejected());
+    CP3_CHECK_EQ(voidResolvers.promise.reason().asError()->message, reason->message);
+    runEventLoop();
+}
+
 }  // namespace
 
 int main() {
@@ -153,5 +193,7 @@ int main() {
     testPromiseVoid();
     testCoroutines();
     testMicrotasksBeforeTimers();
+    testMoveOnlyPromiseHandlers();
+    testResolverCopiesShareSettlement();
     return cp3test::summary("promise_test");
 }

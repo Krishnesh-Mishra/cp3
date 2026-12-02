@@ -1,0 +1,15 @@
+import console from "std/console";
+
+function detach(): () => undefined {
+    const { promise, resolve, reject } = Promise.withResolvers<number>();
+    promise.then((value) => { console.log(value); });
+    return () => {
+        resolve(17);
+        resolve(99);
+        reject(new Error("late rejection"));
+    };
+}
+
+const settle = detach();
+settle();
+console.log("synchronous");

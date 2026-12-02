@@ -215,8 +215,8 @@ void invokeRejected(Promise<D> derived, const Thrown& reason, F& onRejected) {
 }
 
 template <class T, class R, class D, class F>
-std::function<void()> makeFulfilledStep(const std::shared_ptr<PromiseState<T>>& st,
-                                        Promise<D> derived, F onFulfilled) {
+Task makeFulfilledStep(const std::shared_ptr<PromiseState<T>>& st,
+                       Promise<D> derived, F onFulfilled) {
     return [st, derived, onFulfilled = std::move(onFulfilled)]() mutable {
         try {
             invokeFulfilled<T, R, D, F>(st, derived, onFulfilled);
@@ -227,8 +227,8 @@ std::function<void()> makeFulfilledStep(const std::shared_ptr<PromiseState<T>>& 
 }
 
 template <class T, class D, class F>
-std::function<void()> makeRejectedStep(const std::shared_ptr<PromiseState<T>>& st,
-                                       Promise<D> derived, F onRejected) {
+Task makeRejectedStep(const std::shared_ptr<PromiseState<T>>& st,
+                      Promise<D> derived, F onRejected) {
     return [st, derived, onRejected = std::move(onRejected)]() mutable {
         try {
             invokeRejected<D, F>(derived, st->reason, onRejected);
@@ -239,14 +239,14 @@ std::function<void()> makeRejectedStep(const std::shared_ptr<PromiseState<T>>& s
 }
 
 template <class T, class D>
-std::function<void()> makeRejectForwardStep(const std::shared_ptr<PromiseState<T>>& st,
-                                            Promise<D> derived) {
+Task makeRejectForwardStep(const std::shared_ptr<PromiseState<T>>& st,
+                           Promise<D> derived) {
     return [st, derived]() mutable { rejectWith<D>(derived, st->reason); };
 }
 
 template <class D>
-std::function<void()> makePassThroughStep(const std::shared_ptr<PromiseState<D>>& st,
-                                          Promise<D> derived) {
+Task makePassThroughStep(const std::shared_ptr<PromiseState<D>>& st,
+                         Promise<D> derived) {
     return [st, derived]() mutable { passThrough<D>(st, derived); };
 }
 
@@ -324,9 +324,9 @@ void runFinallyRejected(const std::shared_ptr<PromiseState<T>>& st, Promise<T> d
 }
 
 template <class T, class F>
-std::function<void()> makeFinallyFulfilledStep(const std::shared_ptr<PromiseState<T>>& st,
-                                               Promise<T> derived, F onFinally) {
-    return [st, derived, onFinally]() mutable {
+Task makeFinallyFulfilledStep(const std::shared_ptr<PromiseState<T>>& st,
+                              Promise<T> derived, F onFinally) {
+    return [st, derived, onFinally = std::move(onFinally)]() mutable {
         try {
             runFinallyFulfilled<T, F>(st, derived, onFinally);
         } catch (...) {
@@ -336,9 +336,9 @@ std::function<void()> makeFinallyFulfilledStep(const std::shared_ptr<PromiseStat
 }
 
 template <class T, class F>
-std::function<void()> makeFinallyRejectedStep(const std::shared_ptr<PromiseState<T>>& st,
-                                              Promise<T> derived, F onFinally) {
-    return [st, derived, onFinally]() mutable {
+Task makeFinallyRejectedStep(const std::shared_ptr<PromiseState<T>>& st,
+                             Promise<T> derived, F onFinally) {
+    return [st, derived, onFinally = std::move(onFinally)]() mutable {
         try {
             runFinallyRejected<T, F>(st, derived, onFinally);
         } catch (...) {

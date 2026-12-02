@@ -338,7 +338,7 @@ std::string Generator::emitPromiseReject(const CallExpr& c) {
 // lowers through the ordinary arrow machinery (annotation, sema, then the
 // value's own C++ spelling); a `reject` parameter likewise (sema contextually
 // types it `(reason: Error) => void`, which classifies to a plain
-// `std::function<void(Ref<Error>)>`, the runtime's own `WithResolvers` ABI),
+// `std::function<void(Ref<Error>)>`),
 // falling back to `auto` only if the classification ever yields nothing.
 std::string Generator::emitPromiseNew(const NewExpr& n) {
     if (!n.callee || n.callee->kind != NodeKind::Identifier) {
@@ -483,8 +483,10 @@ std::string Generator::emitPromiseMemberCall(const CallExpr& c, const MemberExpr
             continue;
         }
         if (arg->kind == NodeKind::ArrowFunction) {
+            // A queued Promise handler may run after this scope has exited.
+            // Copying a Cell handle still shares a reassigned binding.
             args.push_back(emitArrow(static_cast<const ArrowFunction&>(*arg),
-                                     context));
+                                     context, /*byValue=*/true));
             continue;
         }
         args.push_back(expr(*arg));

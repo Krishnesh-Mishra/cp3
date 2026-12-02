@@ -376,8 +376,8 @@ void PatternEmitter::walkObjectPattern(const ObjectPattern& op, const Site& site
         }
         if (base.kind == TypeKind::Object && base.name == "$withResolvers" &&
             (name == "resolve" || name == "reject")) {
-            // The runtime record's resolver members are
-            // std::function<void(...)>; the language-facing signature is
+            // The runtime record's resolver members return void.
+            // The language-facing signature is
             // `(...) => undefined`, whose `classify` spelling is
             // std::function<cp3::runtime::Undefined(...)>. Wrap the accessor
             // so the destructured binding converts into that spelling.

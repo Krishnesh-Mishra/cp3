@@ -1,0 +1,18 @@
+import console from "std/console";
+
+async function cleanup(): Promise<undefined> {
+    await Promise.resolve("yield");
+    console.log("cleanup");
+    throw new Error("cleanup failed");
+}
+
+const failure = Promise.resolve("input").then((): string => {
+    console.log("handler");
+    throw new Error("handler failed");
+});
+
+try {
+    await failure.finally(() => cleanup());
+} catch (error) {
+    console.log(error.message);
+}

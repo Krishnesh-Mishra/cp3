@@ -22,6 +22,8 @@
 #include <utility>
 #include <vector>
 
+#include <function2/function2.hpp>
+
 #include "cp3/async/promise.hpp"
 
 namespace cp3::runtime {
@@ -368,37 +370,38 @@ inline Promise<void> anyVoidImpl(const std::vector<Promise<void>>& promises) {
 /// `Promise.withResolvers()` — the resolver pair exposed alongside the promise.
 /// `resolve` adopts nothing: it settles with the value it receives. The cp3
 /// source spells the return value as the `$withResolvers` marker (typed via
-/// `Promise.withResolvers<T>()`); codegen emits this struct directly.
+/// `Promise.withResolvers<T>()`); codegen emits this struct directly. Each
+/// copyable resolver holds one state handle that fits in Function2's buffer.
 template <class T>
 struct WithResolvers {
+    WithResolvers() = default;
+
     Promise<T> promise = Promise<T>::pending();
-    std::function<void(T)> resolve;
-    std::function<void(Ref<::cp3::Error>)> reject;
-    WithResolvers() {
-        Promise<T> p = promise;
-        resolve = [p](T value) mutable {
-            if (!p.settled()) p.fulfill(std::move(value));
+    fu2::function<void(T) const> resolve = [state = promise.sharedState()](T value) {
+        detail::settleFulfilled(state, std::move(value));
+    };
+    fu2::function<void(Ref<::cp3::Error>) const> reject =
+        [state = promise.sharedState()](Ref<::cp3::Error> reason) {
+            if (!detail::isSettled(state)) {
+                detail::settleRejected(state, Thrown::makeError(std::move(reason)));
+            }
         };
-        reject = [p](Ref<::cp3::Error> reason) mutable {
-            if (!p.settled()) p.rejectWith(Thrown::makeError(std::move(reason)));
-        };
-    }
 };
 
 template <>
 struct WithResolvers<void> {
+    WithResolvers() = default;
+
     Promise<void> promise = Promise<void>::pending();
-    std::function<void()> resolve;
-    std::function<void(Ref<::cp3::Error>)> reject;
-    WithResolvers() {
-        Promise<void> p = promise;
-        resolve = [p]() mutable {
-            if (!p.settled()) p.fulfill();
+    fu2::function<void() const> resolve = [state = promise.sharedState()] {
+        detail::settleFulfilled(state);
+    };
+    fu2::function<void(Ref<::cp3::Error>) const> reject =
+        [state = promise.sharedState()](Ref<::cp3::Error> reason) {
+            if (!detail::isSettled(state)) {
+                detail::settleRejected(state, Thrown::makeError(std::move(reason)));
+            }
         };
-        reject = [p](Ref<::cp3::Error> reason) mutable {
-            if (!p.settled()) p.rejectWith(Thrown::makeError(std::move(reason)));
-        };
-    }
 };
 
 /// `Promise.withResolvers()`.

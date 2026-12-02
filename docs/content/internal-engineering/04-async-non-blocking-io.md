@@ -21,6 +21,15 @@ If a program never imports anything network- or I/O-related, no libuv is initial
 
 ## Coroutines and await semantics
 
+Promise continuations enter the event loop's move-only `Task` directly.
+Handler closures own their captures across scope exit. Captured bindings
+that are reassigned share a cell with the enclosing scope.
+
+`Promise.withResolvers()` uses Function2 for the copyable `resolve` and
+`reject` callbacks. Each callback stores the shared promise-state handle
+inline. A copied callback can still settle the same promise after the
+resolver record goes out of scope. The first call to settle the promise wins.
+
 `async` functions are lowered to **C++20 coroutines** with JavaScript's eager semantics: calling an async function starts it immediately. `await` always suspends to a queued microtask — never inline — and the continuation resumes after the loop drains the microtask queue, which is emptied completely and FIFO between macrotasks.
 
 Promises are first-class: `Promise<T>` with `.then` / `.catchError` / `.finally`, combinators (`all`, `race`, `allSettled`, `any`), `Promise.withResolvers()`, and `for await` as the ordinary `for...of` shape with the bound value awaited (not an async-iterator protocol — it suspends the coroutine on each iteration). A rejected promise that nobody observes is **fatal at loop drain** (an unhandled-rejection abort, not a warning), which is deliberate: silent background failures are worse than loud ones.

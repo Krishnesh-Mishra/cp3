@@ -285,6 +285,7 @@ done
 if [ -z "$third_party_trees" ]; then
     fail "no third_party tree referenced by any native row; the rows were probably not read"
 fi
+third_party_trees="$third_party_trees function2"
 for lib in $(printf '%s\n' $third_party_trees | sort -u); do
     copy_tree "$THIRD_PARTY/$lib" "$STAGE/vendor/third_party/$lib" "vendored tree vendor/third_party/$lib"
     info "vendored: vendor/third_party/$lib"

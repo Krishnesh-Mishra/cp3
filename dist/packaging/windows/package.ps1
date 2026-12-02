@@ -274,6 +274,7 @@ foreach ($family in (Get-ChildItem -LiteralPath $stdDir -Directory | Sort-Object
     }
 }
 if ($thirdPartyTrees.Count -eq 0) { Fail "no third_party tree referenced by any native row; the rows were probably not read" }
+$thirdPartyTrees.Add("vendor\third_party\function2") | Out-Null
 # Core-language backends live in the CLI tree, not src/std: native_regex.hpp
 # selects PCRE2, native_parallel.hpp selects oneTBB, and native_allocator.hpp
 # selects mimalloc. Runtime units are already staged with src\runtime above.

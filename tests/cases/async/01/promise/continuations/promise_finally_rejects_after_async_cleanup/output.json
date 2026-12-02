@@ -1,0 +1,5 @@
+{
+  "mode": "run",
+  "stdout": "handler\ncleanup\ncleanup failed\n",
+  "exitCode": 0
+}

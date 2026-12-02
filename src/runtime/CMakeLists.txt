@@ -46,7 +46,10 @@ set(cp3_runtime_sources
 )
 
 add_library(cp3_runtime STATIC ${cp3_runtime_sources})
-target_include_directories(cp3_runtime PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
+target_include_directories(cp3_runtime PUBLIC
+    "${CMAKE_CURRENT_SOURCE_DIR}/include"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../../vendor/third_party/function2/include"
+)
 # Native backends (D68/D70): the crypto/network TUs include the vendored
 # headers; the static archives themselves are linked by cp3c at program link
 # time (src/cli/src/detail/native_packages.hpp), not into this library.

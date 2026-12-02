@@ -37,6 +37,7 @@ like the windows-x64 and linux-x64 builds).
 | PCRE2 | https://github.com/PCRE2Project/pcre2.git | pcre2-10.49 | 6f9d7c1373262c541324a16a358785b33ef116cf |
 | simdjson | https://github.com/simdjson/simdjson.git | v5.1.1 | 40a686ab89dc5ee58ec10d0514dd5c99abbc472b |
 | mimalloc | https://github.com/microsoft/mimalloc.git | v3.7.2 | d152301e379fd5040408a9a1f60b4b0db9811ab4 |
+| Function2 | https://github.com/Naios/function2 | 4.2.5 | 496c20fede5378190fff471fcd7ee3d8705e5096 |
 
 Each library directory carries VERSION.txt with
 "<repo URL> <tag> <full SHA> <date built>". All five checkout trees are
@@ -44,6 +45,10 @@ detached at the pinned commit; `git clone --depth 1 --branch <tag> <url>` was
 verified to reproduce the four original SHAs exactly (log:
 build/scratch/vend/verify/clone_check.txt), and the PCRE2 pin was acquired
 with the same command form before being checked out at its SHA.
+
+Function2 ships as a header and license from its pinned commit.
+The SHA-256 of `function2/include/function2/function2.hpp` is
+`10FB399117FFBCE3092A8FD9171B59AC19F5E5B1CEB3DB060FC03F822E645E79`.
 
 ## Delivered artifacts (bytes, SHA-256)
 
@@ -136,6 +141,7 @@ system libraries named in `native_allocator.hpp` or `-pthread -ldl` on Linux.
 | pcre2/LICENCE.md | BSD-3-Clause WITH PCRE2-exception |
 | clang-c/LICENSE | Apache-2.0 WITH LLVM-exception |
 | mimalloc/LICENSE | MIT |
+| function2/LICENSE.txt | BSL-1.0 |
 
 ## clang-c (headers only, no build)
 
