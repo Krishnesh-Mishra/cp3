@@ -62,6 +62,10 @@ void printCandidateTable(bool validate) {
 
 void printInstalledVersions() {
     std::puts("installed versions");
+    if (const Toolchain bundle = bundledToolchain(); bundle.found()) {
+        std::printf("  clang %s  %s (bundled)\n", bundle.version.c_str(),
+                    bundle.program.c_str());
+    }
     for (const ToolchainCandidate& candidate : toolchainCandidates()) {
         const std::vector<ToolchainInstall> installs =
             discoverToolchainVersions(candidate, false);
@@ -144,12 +148,14 @@ int finishToolchainUse(ToolchainChoice choice, const Toolchain& resolved,
     const ToolchainCandidate* candidate = findToolchainCandidate(resolved.id);
     const ToolchainCandidate family =
         candidate != nullptr ? *candidate : toolchainCandidates().front();
-    const CandidateStatus status =
-        probeToolchainProgram(family, resolved.program, true);
-    if (!status.usable) {
-        std::fprintf(stderr, "cp3c: %s is not usable: %s\n", value.c_str(),
-                     status.problem.c_str());
-        return kExitCompileError;
+    if (resolved.bundleRoot.empty()) {
+        const CandidateStatus status =
+            probeToolchainProgram(family, resolved.program, true);
+        if (!status.usable) {
+            std::fprintf(stderr, "cp3c: %s is not usable: %s\n", value.c_str(),
+                         status.problem.c_str());
+            return kExitCompileError;
+        }
     }
     choice.version = resolved.version;
     if (choice.custom) {
@@ -360,6 +366,9 @@ void printToolchainUsage(std::FILE* out) {
 }  // namespace
 
 int cmdToolchain(const CliOptions& opt) {
+    if (opt.positionals.empty() && bundledToolchain().found()) {
+        return toolchainCurrent();
+    }
     const std::string sub =
         opt.positionals.empty() ? "select" : opt.positionals.front();
     std::vector<std::string> args;

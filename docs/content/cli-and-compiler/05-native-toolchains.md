@@ -3,14 +3,14 @@ title: Native toolchains
 ---
 # Native toolchains
 
-CP3 lowers your program to C++ and needs a Clang compiler to finish the job. Picking the right one — and keeping it — is the subject of this page.
+CP3 lowers your program to C++ and uses Clang to build the executable. Full installations include a private, versioned toolchain and work offline after installation.
 
 ## What you install
 
-- **Clang, version 16 or newer.** On Windows, CP3 targets **MinGW-w64 GNU** (never the MSVC triple); the Windows Clang you install is used with the MinGW sysroot CP3 locates automatically.
-- The compiler carries and manages your choice: `cp3 toolchain` selects, inspects, and stores it. **CP3 itself is built with CMake; your programs are never built with CMake.**
+- A full installation includes Clang, LLD, libclang, and target headers and libraries. `cp3 run`, `cp3 build`, and header parsing in `cp3 native-install` use those files by default.
+- On Windows, CP3 targets **MinGW-w64 GNU** with UCRT. Development packages and source builds can also use a system Clang 16 or newer with a compatible C++ toolchain.
 
-Before any compiler is accepted for a build, CP3 verifies it: the candidate is asked to compile, link, and run a one-line C++20 program. A Clang that fails that smoke test is treated as unusable, even if it appears on `PATH`.
+Release packaging verifies the bundled compiler by compiling and running a program with a restricted `PATH`. System compiler discovery separately probes external Clang installations before use.
 
 ## Inspect what you have
 
@@ -37,7 +37,8 @@ Scope the saved choice:
 cp3 toolchain use clang@18 --project   # remembered in this project's package.json
 cp3 toolchain use clang --global      # remembered for all projects
 cp3 toolchain clear --project          # forget the project choice
-cp3 toolchain                       # interactive picker (on a TTY)
+cp3 toolchain                       # effective choice in a full installation
+cp3 toolchain select                # interactive system compiler picker
 ```
 
 - **Project scope** is for shared, reproducible builds — contributors and CI agree on one compiler. It is stored as a `"toolchain"` object in `package.json`.
@@ -51,7 +52,10 @@ When several settings disagree, the resolver applies them in this order:
 2. the `CP3_TOOLCHAIN` environment variable;
 3. the project's `package.json` `"toolchain"` object;
 4. the global configuration file;
-5. automatic detection — the newest *usable* installed Clang wins.
+5. the private Clang included in an installation;
+6. automatic detection of the newest usable system Clang.
+
+A `latest` family choice also uses the private Clang when available. An explicit path or a different exact version can select a system compiler.
 
 `cp3 toolchain list` shows the effective choice and where it came from, so you never have to guess.
 
@@ -59,7 +63,7 @@ A saved **exact** pin (`clang@18`) that no longer matches anything on the machin
 
 ## If no compiler is found
 
-Invoking `cp3 toolchain` on a terminal opens the interactive selector. When nothing usable is installed, it offers to install Clang through your platform's package manager (`winget install LLVM.LLVM` on Windows, `brew install llvm` / `xcode-select --install` on macOS, `apt-get|dnf|pacman` on Linux), and only proceeds after an interactive yes — CP3 never downloads a compiler on its own. A non-interactive machine prints the manual install instructions instead.
+For a system Clang, run `cp3 toolchain select`. On a terminal the selector can offer to install Clang through a platform package manager. It proceeds after confirmation. A source build also opens that selector when invoked as `cp3 toolchain`.
 
 ## Requirements and platform notes
 

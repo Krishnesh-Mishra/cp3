@@ -32,6 +32,8 @@ VERSION=""
 BUILD_DIR="$ROOT/build"
 OUT_DIR=""
 THIRD_PARTY="$ROOT/vendor/third_party"
+TOOLCHAIN_DIR=""
+SYSTEM_TOOLCHAIN=0
 NO_VSIX=0
 SKIP_SMOKE=0
 CLEAN=0
@@ -56,6 +58,8 @@ Usage: dist/packaging/linux/package.sh [options]
   --build-dir <dir>       build tree containing bin/cp3c (default: build)
   --out-dir <dir>         output directory (default: build/out/linux-<arch>)
   --third-party-dir <dir> vendored trees to stage (default: vendor/third_party)
+  --toolchain-dir <dir>   private toolchain (default: build/toolchains/linux-<arch>)
+  --system-toolchain     stage a development package using system Clang
   --version <version>     product version (default: version.txt)
   --arch <arch>           package architecture label (default: uname -m)
   --no-vsix               do not stage dist/extensions/cp3-vscode/dist/*.vsix
@@ -81,6 +85,8 @@ while [ "$#" -gt 0 ]; do
         --build-dir)       BUILD_DIR=$2; shift 2 ;;
         --out-dir)         OUT_DIR=$2; shift 2 ;;
         --third-party-dir) THIRD_PARTY=$2; shift 2 ;;
+        --toolchain-dir)   TOOLCHAIN_DIR=$2; shift 2 ;;
+        --system-toolchain) SYSTEM_TOOLCHAIN=1; shift ;;
         --version)         VERSION=$2; shift 2 ;;
         --arch)            ARCH=$2; shift 2 ;;
         --no-vsix)         NO_VSIX=1; shift ;;
@@ -111,6 +117,7 @@ if [ -z "$OUT_DIR" ]; then
 else
     OUT_DIR=$(absolute_path "$OUT_DIR")
 fi
+TOOLCHAIN_DIR=$(absolute_path "${TOOLCHAIN_DIR:-build/toolchains/linux-$ARCH}")
 
 if [ -z "$VERSION" ]; then
     [ -f "$ROOT/version.txt" ] || fail "version.txt is missing at the repository root"
@@ -165,6 +172,20 @@ copy_tree() {
     mkdir -p "$to"
     cp -R "$from/." "$to/"
 }
+
+toolchain_version=""
+if [ "$SYSTEM_TOOLCHAIN" -eq 0 ]; then
+    for item in bin/clang++ bin/ld.lld lib/libclang.so sysroot version.txt; do
+        [ -e "$TOOLCHAIN_DIR/$item" ] ||
+            fail "incomplete toolchain at '$TOOLCHAIN_DIR' (missing $item). Run vendor/tools/bundle-toolchain.py."
+    done
+    copy_tree "$TOOLCHAIN_DIR" "$STAGE/toolchain" "private Clang toolchain"
+    toolchain_version=$(tr -d '[:space:]' < "$STAGE/toolchain/version.txt")
+    info "bundled Clang $toolchain_version"
+    toolchain_prerequisite="Clang $toolchain_version and its target development files are included."
+else
+    toolchain_prerequisite="This development package uses system Clang and Linux C++ development files."
+fi
 
 copy_tree "$ROOT/src/runtime/include" "$STAGE/include/runtime" "runtime header tree"
 copy_tree "$ROOT/src/common/include" "$STAGE/include/common" "common header tree"
@@ -346,13 +367,14 @@ Layout
   bin/cp3         the cp3 command: run, build, check, init, doctor, ...
   include/        header trees the compiler passes to Clang
   src/            runtime units compiled into every cp3 program
+  toolchain/      private Clang, LLD, libclang and target development files (full package)
   vendor/third_party/    vendored static libraries (std/network, std/crypto, std/hash, std/text, regex)
   share/openssl/  Mozilla CA bundle (curl) used for TLS verification on Windows
   share/vscode/   bundled VS Code extension, when present
   manifest.json   every component with its SHA-256
 
 Prerequisites
-  Clang 16+ (clang++) on PATH, plus the usual Linux C++ runtime.
+  $toolchain_prerequisite
   Run "cp3 doctor" to see what the compiler will use. VS Code is optional.
 
 Getting started
@@ -393,36 +415,32 @@ fi
 
 built_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 
-json_escape() {
-    printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'
-}
+# Hash in one process. A bundled SDK adds thousands of small header files.
+python3 - "$STAGE" "$VERSION" "$compiler_version" "$toolchain_version" "$built_at" "$UNTESTED" <<'PY'
+import hashlib
+import json
+from pathlib import Path
+import sys
 
-manifest="$STAGE/manifest.json"
-{
-    printf '{\n'
-    printf '  "name": "cp3",\n'
-    printf '  "version": "%s",\n' "$(json_escape "$VERSION")"
-    if [ "$UNTESTED" -eq 1 ]; then
-        printf '  "untested": true,\n'
-    fi
-    printf '  "compiler_version": "%s",\n' "$(json_escape "$compiler_version")"
-    printf '  "built_at": "%s",\n' "$built_at"
-    printf '  "components": [\n'
-    first=1
-    while IFS= read -r -d '' file; do
-        [ "$file" = "$manifest" ] && continue
-        rel=${file#"$STAGE/"}
-        size=$(wc -c < "$file" | tr -d '[:space:]')
-        hash=$(sha256sum "$file" | cut -d' ' -f1)
-        if [ "$first" -eq 0 ]; then
-            printf ',\n'
-        fi
-        first=0
-        printf '    {"path": "%s", "bytes": %s, "sha256": "%s"}' \
-            "$(json_escape "$rel")" "$size" "$hash"
-    done < <(find "$STAGE" -type f -print0 | sort -z)
-    printf '\n  ]\n}\n'
-} > "$manifest"
+stage = Path(sys.argv[1])
+version, compiler, toolchain, built_at, untested = sys.argv[2:]
+manifest = {"name": "cp3", "version": version, "compiler_version": compiler,
+            "built_at": built_at, "components": []}
+if toolchain:
+    manifest["toolchain_version"] = toolchain
+if untested == "1":
+    manifest["untested"] = True
+for path in sorted(stage.rglob("*")):
+    if not path.is_file() or path.is_symlink():
+        continue
+    digest = hashlib.sha256()
+    with path.open("rb") as file:
+        for chunk in iter(lambda: file.read(1024 * 1024), b""):
+            digest.update(chunk)
+    manifest["components"].append({"path": path.relative_to(stage).as_posix(),
+                                   "bytes": path.stat().st_size, "sha256": digest.hexdigest()})
+(stage / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+PY
 
 # --- smoke -------------------------------------------------------------------
 if [ "$SKIP_SMOKE" -eq 1 ]; then
@@ -445,6 +463,19 @@ EOF
     if [ -n "$RUNNER" ]; then
         # shellcheck disable=SC2086
         output=$(CP3_ROOT="$STAGE" $RUNNER "$STAGE/bin/cp3c" run "$smoke/main.cp3" 2>&1) || status=$?
+    elif [ -n "$toolchain_version" ]; then
+        selection=$(
+            cd "$smoke"
+            unset CP3_TOOLCHAIN CP3_LIBCLANG
+            PATH="$STAGE/bin" CP3_CONFIG_DIR="$smoke/config" CP3_ROOT="$STAGE" "$STAGE/bin/cp3c" toolchain current
+        )
+        printf '%s\n' "$selection" | grep -q "from bundled toolchain" ||
+            fail "staged compiler did not select its bundled toolchain: $selection"
+        output=$(
+            cd "$smoke"
+            unset CP3_TOOLCHAIN CP3_LIBCLANG
+            PATH="$STAGE/bin" CP3_CONFIG_DIR="$smoke/config" CP3_ROOT="$STAGE" "$STAGE/bin/cp3c" run main.cp3 2>&1
+        ) || status=$?
     else
         output=$(CP3_ROOT="$STAGE" "$STAGE/bin/cp3c" run "$smoke/main.cp3" 2>&1) || status=$?
     fi

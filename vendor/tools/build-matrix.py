@@ -607,6 +607,8 @@ def package_linux_arm64(t: Target) -> int:
                f"--build-dir build/out/{t.key}/build "
                f"--out-dir build/out/{t.key}/stage "
                f"--arch arm64 --no-vsix --clean")
+        if not (ROOT / "build" / "toolchains" / "linux-arm64" / "version.txt").is_file():
+            cmd += " --system-toolchain"
         if runner:
             cmd = f"CP3_PACKAGE_RUNNER='{runner}' {cmd}"
         else:
@@ -620,6 +622,8 @@ def package_linux_arm64(t: Target) -> int:
                "--build-dir", str(t.build_dir()),
                "--out-dir", str(stage_out),
                "--arch", "arm64", "--no-vsix", "--clean"]
+        if not (ROOT / "build" / "toolchains" / "linux-arm64" / "version.txt").is_file():
+            cmd.append("--system-toolchain")
         if HOST_ARCH == "arm64":
             rc = _sh(cmd)                     # native arm64: runs natively
         else:
@@ -693,12 +697,14 @@ def package_windows_arm64(t: Target) -> int:
     # no smoke run of the staged exe: this host is x64 and cannot execute arm64 code.
     # NoRun records compiler_version as unverified; NoRuntimeDlls is safe because
     # the arm64 toolchain links -static (no MinGW runtime DLLs to stage).
+    bundle = ROOT / "build" / "toolchains" / "windows-arm64" / "version.txt"
+    mode = [] if bundle.is_file() else ["-SystemToolchain"]
     rc = _sh(["powershell", "-ExecutionPolicy", "Bypass", "-File",
               str(ROOT / "dist" / "packaging" / "windows" / "package.ps1"),
               "-BuildDir", str(t.build_dir()),
               "-OutDir", str(t.stage_tree().parent),
               "-Arch", "arm64",
-              "-NoVsix", "-NoRun", "-NoRuntimeDlls", "-Untested"])
+              "-NoVsix", "-NoRun", "-NoRuntimeDlls", "-Untested", *mode])
     if rc != 0:
         return 1
     msi_dir = OUT / t.key / "msi"

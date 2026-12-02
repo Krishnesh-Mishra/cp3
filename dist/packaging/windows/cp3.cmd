@@ -73,8 +73,7 @@ echo   ccache       : %CCACHE%
 echo   VS Code CLI  : %CODE_STATUS%
 echo   bundled vsix : %VSIX_STATUS%
 echo   shipped trees: include=%TREE_INCLUDE% src=%TREE_SRC% vendor_third_party=%TREE_TP%
-echo   note         : Clang is required to build cp3 programs. If clang++ is
-echo                  not on PATH, select one with: cp3 toolchain
+echo   note         : Full packages include a private Clang toolchain.
 echo                  VS Code is optional.
 echo                  Install/open the bundled extension with: cp3 editor-plugin
 if "%CP3C_FOUND%"=="yes" exit /b 0

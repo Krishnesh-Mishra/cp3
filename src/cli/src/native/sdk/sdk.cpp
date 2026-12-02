@@ -399,6 +399,11 @@ std::vector<std::string> clangParseArgs() {
     if (start == std::string::npos) return args;
     const std::size_t end = output.find(endMarker, start);
     if (end == std::string::npos) return args;
+    const bool bundled = !tc.bundleRoot.empty();
+    // libclang otherwise adds its own implicit system include directories.
+    // In particular a second Clang resource directory can shadow the glibc
+    // header that Clang's stdint.h reaches with #include_next.
+    if (bundled) args.push_back("-nostdinc");
     std::size_t pos = start + startMarker.size();
     while (pos < end) {
         const std::size_t lineEnd = output.find('\n', pos);
@@ -418,7 +423,14 @@ std::vector<std::string> clangParseArgs() {
             line.compare(line.size() - suffix.size(), suffix.size(), suffix) == 0) {
             line.erase(line.size() - suffix.size());
         }
-        if (isDirectory(line)) args.push_back("-I" + line);
+        if (isDirectory(line)) {
+            if (bundled) {
+                args.push_back("-isystem");
+                args.push_back(std::move(line));
+            } else {
+                args.push_back("-I" + line);
+            }
+        }
     }
     return args;
 }

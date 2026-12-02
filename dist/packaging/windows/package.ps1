@@ -41,6 +41,10 @@ param(
     [switch] $NoVsix,
     # Set to false for a compiler built with a dynamic MinGW C++ runtime.
     [switch] $NoRuntimeDlls = $true,
+    # Private toolchain produced by vendor/tools/bundle-toolchain.py.
+    [string] $ToolchainDir,
+    # Produce a development package that uses an externally installed Clang.
+    [switch] $SystemToolchain,
     # Target architecture of the staged compiler's vendored archives (the
     # compiler itself must come from -BuildDir; this only picks which vendored
     # archives are shipped). Windows packages are always per-arch.
@@ -115,6 +119,20 @@ function Copy-Tree([string] $From, [string] $To, [string] $What) {
     if (-not (Test-Path -LiteralPath $From)) { Fail "$What is missing: '$From'" }
     New-Item -ItemType Directory -Force -Path $To | Out-Null
     Copy-Item -Path (Join-Path $From "*") -Destination $To -Recurse -Force
+}
+
+$toolchainVersion = $null
+if (-not $SystemToolchain) {
+    if (-not $ToolchainDir) { $ToolchainDir = Join-Path $RepoRoot "build\toolchains\windows-$Arch" }
+    if (-not [System.IO.Path]::IsPathRooted($ToolchainDir)) { $ToolchainDir = Join-Path $RepoRoot $ToolchainDir }
+    foreach ($item in @("bin\clang++.exe", "bin\ld.lld.exe", "bin\libclang.dll", "sysroot", "version.txt")) {
+        if (-not (Test-Path -LiteralPath (Join-Path $ToolchainDir $item))) {
+            Fail "incomplete toolchain at '$ToolchainDir' (missing $item). Run vendor/tools/bundle-toolchain.py."
+        }
+    }
+    Copy-Tree $ToolchainDir (Join-Path $stage "toolchain") "private Clang toolchain"
+    $toolchainVersion = (Get-Content -LiteralPath (Join-Path $ToolchainDir "version.txt") -Raw).Trim()
+    Info "bundled Clang $toolchainVersion"
 }
 
 # --- bin: compiler, shim, MinGW runtime DLLs --------------------------------
@@ -376,15 +394,13 @@ Layout
   bin\*.dll        MinGW runtime DLLs the compiler needs to start
   include\         header trees the compiler passes to Clang
   src\             runtime units compiled into every cp3 program
+  toolchain\       private Clang, LLD, libclang and target development files (full package)
   vendor\third_party\  vendored static libraries (std/network, std/crypto, std/hash, std/text, regex)
   share\vscode\    bundled VS Code extension, when built
   manifest.json    every component with its SHA-256
 
 Prerequisites
-  Clang 16+ (clang++) on PATH or in a standard LLVM location, plus a
-  MinGW-w64 sysroot for the Windows GNU target. GCC and MSVC are not target
-  toolchains. Run `"cp3 doctor`" to see what the compiler will use. VS Code
-  is optional.
+$(if ($toolchainVersion) { "  Clang $toolchainVersion and its target SDK are included. VS Code is optional." } else { "  This development package uses a system Clang and MinGW-w64 sysroot." })
 
 Getting started
   cp3 doctor                  check the installation
@@ -435,6 +451,7 @@ $manifest = [ordered]@{
     built_at         = $builtAt
 }
 if ($Untested) { $manifest["untested"] = $true }
+if ($toolchainVersion) { $manifest["toolchain_version"] = $toolchainVersion }
 $manifest["components"] = $components
 $manifestJson = $manifest | ConvertTo-Json -Depth 6
 [System.IO.File]::WriteAllText($manifestPath, ($manifestJson + "`r`n"),
@@ -446,8 +463,23 @@ if (-not $SkipSmoke -and -not $NoRun) {
     New-Item -ItemType Directory -Force -Path $smokeDir | Out-Null
     $previousRoot = $null
     if (Test-Path Env:\CP3_ROOT) { $previousRoot = $env:CP3_ROOT }
+    $cleanEnv = @{}
+    Push-Location -LiteralPath $smokeDir
     try {
         $env:CP3_ROOT = $stage
+        if ($toolchainVersion) {
+            foreach ($name in @("PATH", "CP3_TOOLCHAIN", "CP3_CONFIG_DIR", "CP3_LIBCLANG")) {
+                $cleanEnv[$name] = [Environment]::GetEnvironmentVariable($name, "Process")
+            }
+            $env:PATH = "$stage\bin;$env:SystemRoot\System32;$env:SystemRoot"
+            $env:CP3_CONFIG_DIR = Join-Path $smokeDir "config"
+            [Environment]::SetEnvironmentVariable("CP3_TOOLCHAIN", $null, "Process")
+            [Environment]::SetEnvironmentVariable("CP3_LIBCLANG", $null, "Process")
+            $selection = & (Join-Path $stage "bin\cp3c.exe") toolchain current
+            if ($LASTEXITCODE -ne 0 -or $selection -notmatch "from bundled toolchain") {
+                Fail "staged compiler did not select its bundled toolchain: $selection"
+            }
+        }
         Set-Content -LiteralPath (Join-Path $smokeDir "main.cp3") -Encoding ASCII `
             -Value "import console from `"std/console`";`r`n`r`nconst a = [1, 2, 3];`r`nconsole.log(`"package smoke `" + String(a.length));"
         $output = ""
@@ -457,6 +489,10 @@ if (-not $SkipSmoke -and -not $NoRun) {
         }
         Info "smoke: staged compiler built and ran a hello program"
     } finally {
+        Pop-Location
+        foreach ($name in $cleanEnv.Keys) {
+            [Environment]::SetEnvironmentVariable($name, $cleanEnv[$name], "Process")
+        }
         if ($null -eq $previousRoot) { Remove-Item Env:\CP3_ROOT -ErrorAction SilentlyContinue }
         else { $env:CP3_ROOT = $previousRoot }
         Remove-Item -LiteralPath $smokeDir -Recurse -Force -ErrorAction SilentlyContinue

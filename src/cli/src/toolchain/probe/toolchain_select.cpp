@@ -161,18 +161,31 @@ ChoiceResolution resolveFamily(const ToolchainChoice& choice,
             "clang++-<major>, or a clang++ path)";
         return ChoiceResolution::Invalid;
     }
-    const std::vector<ToolchainInstall> installs =
-        discoverToolchainVersions(*candidate, false);
-    if (installs.empty()) {
-        return missingFamily(*candidate, choice, sourceLabel, strict,
-                             result.warning);
-    }
     const std::string policy = policyOf(choice);
     if (policy != "latest" && policy != "exact") {
         result.error = "toolchain policy must be \"latest\" or \"exact\"";
         return ChoiceResolution::Invalid;
     }
     const bool exact = policy == "exact" && !choice.version.empty();
+    Toolchain bundle = bundledToolchain();
+    if (bundle.found() && (!exact || versionSatisfies(bundle.version, choice.version))) {
+        bundle.recordedVersion = choice.version;
+        result.toolchain = std::move(bundle);
+        return ChoiceResolution::Ok;
+    }
+    const std::vector<ToolchainInstall> installs =
+        discoverToolchainVersions(*candidate, false);
+    if (installs.empty()) {
+        if (bundle.found() && !strict) {
+            result.warning = sourceLabel + " pins Clang " + choice.version +
+                             "; using bundled Clang " + bundle.version;
+            bundle.recordedVersion = choice.version;
+            result.toolchain = std::move(bundle);
+            return ChoiceResolution::Ok;
+        }
+        return missingFamily(*candidate, choice, sourceLabel, strict,
+                             result.warning);
+    }
     const ToolchainInstall* selected = &installs.front();
     if (exact) {
         selected = nullptr;
@@ -232,7 +245,8 @@ SourceResult attemptSource(const ToolchainChoice& choice,
     if (result.status == ChoiceResolution::Ok) {
         SelectionState& current = state();
         current.toolchain = std::move(result.toolchain);
-        current.source = source;
+        current.source = current.toolchain.bundleRoot.empty()
+                             ? source : ToolchainSource::Bundled;
         current.origin = origin;
         if (!result.warning.empty()) run.problems.push_back(result.warning);
         return SourceResult::Resolved;
@@ -319,7 +333,8 @@ void resolveNow() {
         const Toolchain automatic = probeAutoToolchain();
         if (automatic.found()) {
             current.toolchain = automatic;
-            current.source = ToolchainSource::Auto;
+            current.source = automatic.bundleRoot.empty()
+                                 ? ToolchainSource::Auto : ToolchainSource::Bundled;
             current.origin.clear();
             done = true;
         }
@@ -471,6 +486,8 @@ std::string toolchainSourceDescription() {
             return "global config (" + current.origin + ")";
         case ToolchainSource::Auto:
             return "auto-detect (newest Clang)";
+        case ToolchainSource::Bundled:
+            return "bundled toolchain";
         case ToolchainSource::None:
             break;
     }

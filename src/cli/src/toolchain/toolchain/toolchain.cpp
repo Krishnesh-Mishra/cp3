@@ -74,7 +74,57 @@ bool usesMingwTarget(const Toolchain& tc) {
 
 }  // namespace
 
+Toolchain bundledToolchain() {
+#if defined(_WIN32) || defined(__linux__)
+    const fs::path bin = executableDirectory();
+    if (bin.empty()) return {};
+    const fs::path root = bin.parent_path() / "toolchain";
+#if defined(_WIN32)
+    const fs::path driver = root / "bin" / "clang++.exe";
+    const fs::path linker = root / "bin" / "ld.lld.exe";
+#  if defined(__aarch64__) || defined(_M_ARM64)
+    constexpr const char* target = "aarch64-w64-windows-gnu";
+#  else
+    constexpr const char* target = "x86_64-w64-windows-gnu";
+#  endif
+#else
+    const fs::path driver = root / "bin" / "clang++";
+    const fs::path linker = root / "bin" / "ld.lld";
+#  if defined(__aarch64__)
+    constexpr const char* target = "aarch64-linux-gnu";
+#  else
+    constexpr const char* target = "x86_64-linux-gnu";
+#  endif
+#endif
+    const fs::path sysroot = root / "sysroot";
+    std::string version;
+    std::error_code ec;
+    if (!readTextFile(root / "version.txt", version) ||
+        !fs::is_regular_file(driver, ec) || !fs::is_regular_file(linker, ec) ||
+        !fs::is_directory(sysroot, ec)) return {};
+    version.erase(version.find_last_not_of(" \r\n\t") + 1);
+    if (!validVersionSpec(version)) return {};
+
+    Toolchain tc;
+    tc.program = driver.string();
+    tc.name = "Clang";
+    tc.id = "clang";
+    tc.version = std::move(version);
+    tc.policy = "bundled";
+    tc.bundleRoot = root;
+    tc.targetFlags = {"--no-default-config", std::string("--target=") + target,
+                      "--sysroot=" + sysroot.string()};
+#if defined(__linux__)
+    tc.targetFlags.push_back("--gcc-toolchain=" + (sysroot / "usr").string());
+#endif
+    return tc;
+#else
+    return {};
+#endif
+}
+
 Toolchain probeAutoToolchain() {
+    if (Toolchain bundle = bundledToolchain(); bundle.found()) return bundle;
     const std::vector<ToolchainCandidate> candidates = toolchainCandidates();
     if (candidates.empty()) return Toolchain{};
     // Auto-detection validates the driver: a clang++ that cannot link a C++20
@@ -113,6 +163,11 @@ std::string toolchainCacheKey(const Toolchain& tc) {
     // The target is part of the compiler identity: the same driver under a
     // different target produces different objects.
     for (const std::string& flag : tc.targetFlags) key += "|" + flag;
+    std::string sysrootVersion;
+    if (!tc.bundleRoot.empty() &&
+        readTextFile(tc.bundleRoot / "sysroot-version.txt", sysrootVersion)) {
+        key += "|" + std::to_string(fnv1a64(sysrootVersion));
+    }
     return key;
 }
 
@@ -215,6 +270,10 @@ std::vector<std::string> linkArgs(const Toolchain& tc, BuildProfile profile,
         std::error_code ec;
         const fs::path lld = fs::path(tc.program).parent_path() / "ld.lld";
         if (fs::is_regular_file(lld, ec)) args.push_back("-fuse-ld=lld");
+    }
+    if (!tc.bundleRoot.empty()) {
+        args.push_back("-static-libstdc++");
+        args.push_back("-static-libgcc");
     }
 #endif
     // Native-backend libraries last: -L dirs then -l archives, after every

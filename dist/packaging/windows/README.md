@@ -71,8 +71,7 @@ cp3-<version>-windows-x64.msi    one self-contained, per-user installer
   compiler built with a dynamic MinGW C++ runtime, pass `-NoRuntimeDlls:$false`
   to `package.ps1` and make the matching DLLs discoverable through
   `CP3_MINGW_ROOT`, PATH, or a standard WinLibs/MSYS2 location.
-- Clang 16+ (`clang++`) for the staged hello-world smoke test. It is not
-  bundled in the package.
+- The prepared private Windows toolchain. See [toolchain assembly](../README.md#assemble-the-private-toolchain).
 
 WiX 7 is deliberately not used: it requires accepting the Open Source
 Maintenance Fee (OSMF) EULA. To use an explicit WiX 5/6 executable:
@@ -188,11 +187,8 @@ one `include\` tree serves every case while runtime sources stay under
 5. `cp3 editor-plugin` installs the bundled extension if it was not already
    installed.
 
-Prerequisites on the user machine: Clang 16+ (`clang++`) on PATH or in a
-standard LLVM location, plus a MinGW-w64 sysroot for the Windows GNU target,
-and Windows 10+ with the UCRT. GCC and MSVC are not target toolchains. VS Code
-is optional: cp3 libraries and CLI work without it. LLVM is not bundled;
-`cp3 build` offers to install it when missing.
+Full packages include the Clang driver, LLD, libclang and MinGW-w64 sysroot.
+They run on Windows 10 or later with UCRT. VS Code is optional.
 
 ## cp3.cmd commands
 

@@ -36,6 +36,12 @@
 
 namespace cp3::cli {
 
+#if defined(_WIN32)
+namespace {
+std::string windowsCommandLine(const std::vector<std::string>& args);
+}
+#endif
+
 int runProcess(const std::vector<std::string>& args) {
     if (args.empty()) return -1;
 
@@ -43,20 +49,21 @@ int runProcess(const std::vector<std::string>& args) {
     const std::string& exe = args.front();
     const bool fullPath = exe.find('/') != std::string::npos ||
                           exe.find('\\') != std::string::npos;
-    // _spawnvp splits "C:\Program Files\..." at the space while searching PATH.
-    // A full driver path is already resolved, so _spawnv executes it directly.
-    // Its argv[0] is reduced to the file name so the child's command line does
-    // not shift at the space either. Bare names still use the PATH search.
-    std::vector<std::string> stored = args;
-    if (fullPath) stored.front() = fs::path(exe).filename().string();
-    std::vector<const char*> argv;
-    argv.reserve(stored.size() + 1);
-    for (const std::string& a : stored) argv.push_back(a.c_str());
-    argv.push_back(nullptr);
-    const intptr_t rc =
-        fullPath ? _spawnv(_P_WAIT, exe.c_str(), argv.data())
-                 : _spawnvp(_P_WAIT, exe.c_str(), argv.data());
-    return rc < 0 ? -1 : static_cast<int>(rc);
+    // The bundle can live under Program Files. Quote both argv[0] and flags
+    // such as --sysroot=<path> so they survive Windows command-line parsing.
+    std::string commandLine = windowsCommandLine(args);
+    STARTUPINFOA startup{};
+    startup.cb = sizeof(startup);
+    PROCESS_INFORMATION process{};
+    if (!CreateProcessA(fullPath ? exe.c_str() : nullptr, commandLine.data(),
+                        nullptr, nullptr, TRUE, 0, nullptr, nullptr,
+                        &startup, &process)) return -1;
+    CloseHandle(process.hThread);
+    DWORD code = 0;
+    const bool gotCode = WaitForSingleObject(process.hProcess, INFINITE) == WAIT_OBJECT_0 &&
+                         GetExitCodeProcess(process.hProcess, &code) != 0;
+    CloseHandle(process.hProcess);
+    return gotCode ? static_cast<int>(code) : -1;
 #else
     std::vector<char*> argv;
     argv.reserve(args.size() + 1);

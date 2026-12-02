@@ -124,6 +124,9 @@ bool markerListMatches(const std::string& text, std::string_view markers);
 // engine does not link those TUs at all.
 std::vector<fs::path> runtimeSourcePaths(const std::string& programText);
 
+// Directory of the running compiler, independent of CP3_ROOT and cwd.
+fs::path executableDirectory();
+
 // Cp3 root: the ancestor directory that owns the shared trees (`src/runtime`
 // plus `src/std`; a source checkout also has `src/cli`), normally also
 // `vendor/third_party/`. Empty when the layout cannot be recognised. The std modules'

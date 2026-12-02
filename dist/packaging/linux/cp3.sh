@@ -62,8 +62,7 @@ case "$1" in
         if [ -d "$CP3_ROOT/src" ]; then src=yes; else src=no; fi
         if [ -d "$CP3_ROOT/vendor/third_party" ]; then tp=yes; else tp=no; fi
         echo "  shipped trees: include=$inc src=$src vendor_third_party=$tp"
-        echo "  note         : Clang is required to build cp3 programs. If clang++ is"
-        echo "                  not on PATH, select one with: cp3 toolchain"
+        echo "  note         : Full packages include a private Clang toolchain."
         echo "                  VS Code is optional."
         if [ -x "$CP3C" ]; then exit 0; fi
         exit 1

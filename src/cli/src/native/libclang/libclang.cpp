@@ -16,6 +16,7 @@
 #endif
 
 #include "detail/core/util.hpp"
+#include "detail/toolchain/toolchain.hpp"
 
 namespace cp3::cli::native {
 
@@ -71,6 +72,15 @@ std::vector<std::string> candidatePaths() {
     const std::string overridePath = envValue("CP3_LIBCLANG");
     if (!overridePath.empty()) {
         out.push_back(overridePath);
+        return out;
+    }
+    const fs::path& bundle = detectToolchain().bundleRoot;
+    if (!bundle.empty()) {
+#if defined(_WIN32)
+        out.push_back((bundle / "bin" / "libclang.dll").string());
+#else
+        out.push_back((bundle / "lib" / "libclang.so").string());
+#endif
         return out;
     }
 #if defined(_WIN32)

@@ -131,19 +131,57 @@ Windows build machine:
   automatically. The extension cache stays in `packaging\windows\.wix`
   (ignored by git). The first build needs network access for the local tool and
   its UI extension.
-- Clang 16+ (`clang++`) for the staged smoke test. It may be on `PATH` or in a
-  standard LLVM location.
+- The prepared Windows Clang bundle.
 
 Linux build machine:
 
 - Python 3 for `vendor/tools/update-version.sh`.
 - CMake 3.20+, Ninja (or Make), GCC/Clang with C++20.
-- Clang 16+ (`clang++`) for the staged smoke test.
+- The prepared Linux Clang bundle.
 - `sha256sum`, `tar`, `file` (the last is only used to warn about vendor
   archive formats).
 
-End-user machines need Clang 16+ to compile cp3 programs. The compiler,
-headers, runtime sources and vendor libraries are shipped in the package.
+Full packages include the compiler, its private Clang toolchain, runtime
+sources and vendor libraries. Users can build immediately after installing.
+
+## Assemble the private toolchain
+
+Prepare the bundle once for each release build host. Both packagers read the
+matching directory from `build/toolchains/`. An explicitly selected
+`-SystemToolchain` or `--system-toolchain` package uses a system compiler.
+
+### Windows x64
+
+Use [LLVM 23.1.4](https://github.com/llvm/llvm-project/releases/tag/llvmorg-23.1.4)
+and [WinLibs GCC 16.1.0, MinGW-w64 14.0.0 UCRT r2](https://github.com/brechtsanders/winlibs_mingw/releases/tag/16.1.0posix-14.0.0-ucrt-r2).
+The GNU library ABI matches CP3's Windows x64 vendor archives.
+
+```powershell
+python vendor/tools/bundle-toolchain.py --llvm "$env:ProgramFiles/LLVM" `
+    --gcc (Get-Command g++).Source --out build/toolchains/windows-x64
+```
+
+### Linux x64
+
+The current Linux bundle uses the Ubuntu 26.04 build environment with Clang
+and LLD 21.1.8, GCC 15.2.0, and glibc development headers. Install
+`clang-21`, `lld-21`, `libclang1-21`, `gcc-15`, `g++-15`,
+`libc6-dev`, `linux-libc-dev`, and `patchelf` on the packaging machine.
+
+```sh
+python3 vendor/tools/bundle-toolchain.py --llvm /usr/lib/llvm-21 \
+    --gcc /usr/bin/gcc-15 --out build/toolchains/linux-x64
+```
+
+The tested Ubuntu 26.04 bundle needs host glibc 2.42 or newer and a compatible
+C++ runtime for the compiler itself. The bundle contains the development files needed to link
+generated programs. The assembler copies the Clang/LLD shared dependencies
+and gives them relative search paths so the installation can move.
+
+Verify a staged installation with
+`python tests/packaging/verify_bundled_toolchain.py <stage>/cp3`. It checks
+toolchain selection, `run`, a release build, and `native-install` with a
+restricted `PATH` and isolated toolchain settings.
 
 ## Linux third-party caveat
 

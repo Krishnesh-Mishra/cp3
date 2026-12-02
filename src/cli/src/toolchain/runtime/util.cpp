@@ -178,8 +178,6 @@ std::uint64_t totalPhysicalMemoryMb() noexcept {
 // Cp3 root discovery and include-root resolution
 // -----------------------------------------------------------------------------
 
-namespace {
-
 // Directory of the running executable (empty when it cannot be determined).
 // The installer's layout is <root>/bin/cp3c.exe next to the shipped trees, so
 // the executable is the one anchor that survives being copied to a user machine.
@@ -206,6 +204,8 @@ fs::path executableDirectory() {
         .parent_path();
 #endif
 }
+
+namespace {
 
 // True when `dir` owns the trees every cp3 distribution ships: the runtime
 // translation units plus the std families. A source checkout additionally has

@@ -31,6 +31,7 @@ const char* sourceName(ToolchainSource source) {
         case ToolchainSource::Environment: return "environment";
         case ToolchainSource::Project: return "project";
         case ToolchainSource::Global: return "global";
+        case ToolchainSource::Bundled: return "bundled";
         case ToolchainSource::Auto: return "auto-detect";
         case ToolchainSource::None: break;
     }
@@ -98,6 +99,12 @@ void appendCandidates(std::string& out) {
 void appendInstalled(std::string& out) {
     out += "  \"installed\": [";
     bool first = true;
+    if (const Toolchain bundle = bundledToolchain(); bundle.found()) {
+        out += "{\"id\": \"clang\", \"version\": " + jsonQuote(bundle.version) +
+               ", \"program\": " + jsonQuote(bundle.program) +
+               ", \"usable\": true, \"bundled\": true}";
+        first = false;
+    }
     for (const ToolchainCandidate& candidate : toolchainCandidates()) {
         for (const ToolchainInstall& install :
              discoverToolchainVersions(candidate, false)) {

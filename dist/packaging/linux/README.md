@@ -71,10 +71,10 @@ existing install with `--force`.
 
 ## Requirements
 
-Build machine: CMake 3.20+, Ninja or Make, a C++20 compiler, Clang 16+ for the
-staged smoke test, `sha256sum`, `tar`.
+Build machine: CMake 3.20+, Ninja or Make, a C++23 compiler, `sha256sum`,
+`tar`, and the [prepared toolchain](../README.md#assemble-the-private-toolchain).
 
-End-user machine: Clang 16+ (`clang++`) to compile cp3 programs. The compiler,
+End-user machine: a compatible Linux runtime. Full packages include Clang and the target development files. The compiler,
 headers, runtime sources and vendor libraries are shipped in the tree.
 
 ## Third-party archives
