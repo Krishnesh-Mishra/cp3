@@ -37,13 +37,16 @@ const DocRow kArrayDocRows[] = {
     {"join", "join(separator?: string): string",
      "Joins the elements into one string, separated by `separator` (a comma "
      "by default). Backed by `fmt::join`."},
-    {"sort", "sort(comparator?: (a: T, b: T) => number): T[]",
+    {"sort", "sort(comparator?: (a: T, b: T) => boolean): T[]",
      "Sorts the array in place and returns it.\n\n"
-     "Without a comparator the ordering is type-aware - a `number[]` sorts "
-     "numerically and a `string[]` lexicographically - not JS's "
-     "string-conversion default. The sort is stable, so equal elements keep "
-     "their relative order. A comparator returns a JS-style number "
-     "(negative, zero or positive). Backed by `std::stable_sort`."},
+     "Numbers sort numerically and strings sort lexicographically by default. "
+     "Return true when the first element belongs before the second, as in "
+     "`(a, b) => a < b`. Tied values keep their input order."},
+    {"parallelSort", "parallelSort(comparator?: (a: T, b: T) => boolean): T[]",
+     "Sorts the array in place and returns it. Tied values keep their input "
+     "order. Large arrays of numbers or strings can sort across multiple "
+     "threads with default ordering or a direct comparison such as "
+     "`(a, b) => a < b`. General callbacks run on the calling thread."},
     {"includes", "includes(element: T, fromIndex?: number): boolean",
      "True when the array contains `element`. Backed by `std::find`."},
     {"filter", "filter(predicate: (element: T, index: number, array: T[]) => boolean): T[]",
@@ -91,7 +94,7 @@ const DocRow kArrayDocRows[] = {
     {"at", "at(index: number): T | undefined",
      "Returns the element at `index`; a negative index counts from the end, "
      "and an out-of-range index returns `undefined`."},
-    {"toSorted", "toSorted(comparator?: (a: T, b: T) => number): T[]",
+    {"toSorted", "toSorted(comparator?: (a: T, b: T) => boolean): T[]",
      "Returns a sorted copy and leaves the receiver unchanged. Uses the same "
      "type-aware default ordering and stable comparator contract as `sort`."},
     {"toReversed", "toReversed(): T[]",

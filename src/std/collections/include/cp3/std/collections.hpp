@@ -775,6 +775,7 @@ private:
     std::optional<T> popFront() {
         if (headCache_) {
             std::optional<T> front = std::move(headCache_);
+            headCache_.reset();
             count_.fetch_sub(1, std::memory_order_relaxed);
             return front;
         }

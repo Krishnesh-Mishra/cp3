@@ -1,0 +1,35 @@
+import console from "std/console";
+
+export function makeValues(): i32[] {
+    const words: string[] = "India is a Great Country".split(" ");
+    const sentences: string[] = [];
+    let a: usize = 0;
+    let b: usize = 1;
+    for (let sentence: usize = 0; sentence < 12000; sentence++) {
+        for (let j: usize = words.length - 1; j > 0; j--) {
+            const next = (a + b) % 60;
+            a = b;
+            b = next;
+            const k = a % (j + 1);
+            const word = words[j];
+            words[j] = words[k];
+            words[k] = word;
+        }
+        sentences.push(words.join(" "));
+    }
+
+    const text = sentences.join(" ").toLowerCase();
+    const values: i32[] = [];
+    for (let index: usize = 0; index < text.length; index++) {
+        const code = text.charCodeAt(index);
+        if (code !== 32) values.push(parseTo<i32>(code) - 96);
+    }
+    return values;
+}
+
+export function printChecksum(values: i32[]): undefined {
+    let checksum: i32 = 0;
+    for (const value of values) checksum = (checksum * 31 + value) % 65521;
+    console.log(values.length.toString());
+    console.log(checksum.toString());
+}

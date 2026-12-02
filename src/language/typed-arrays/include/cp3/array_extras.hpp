@@ -104,45 +104,6 @@ std::string arrayJoin(const std::array<E, N>& a, const std::string& sep) {
     return out;
 }
 
-// `a.sort()` (docs/language-spec/09-arrays-strings.md): in place, stable,
-// returns the receiver. The default ordering is type-aware - numeric for
-// number arrays, lexicographic for string arrays - so `[10, 9, 2].sort()`
-// yields `[2, 9, 10]` where JS's lexicographic default would not.
-template <class E>
-Array<E> arraySort(const Array<E>& a) {
-    std::stable_sort(a->begin(), a->end(),
-                     [](const E& x, const E& y) { return x < y; });
-    return a;
-}
-
-// `a.sort((a, b) => number)`: the JS comparator contract (negative sorts the
-// left value first); stable, so a comparator that returns 0 keeps the input
-// order.
-template <class E, class F>
-Array<E> arraySortWith(const Array<E>& a, F cmp) {
-    std::stable_sort(a->begin(), a->end(),
-                     [&cmp](const E& x, const E& y) { return cmp(x, y) < 0.0; });
-    return a;
-}
-
-// `a.toSorted()` / `a.toSorted(cmp)`: a sorted copy; the receiver is left
-// untouched. The default ordering and comparator contract match `sort`.
-template <class E>
-Array<E> arrayToSorted(const Array<E>& a) {
-    std::vector<E> out(a->begin(), a->end());
-    std::stable_sort(out.begin(), out.end(),
-                     [](const E& x, const E& y) { return x < y; });
-    return makeArray<E>(std::move(out));
-}
-
-template <class E, class F>
-Array<E> arrayToSortedWith(const Array<E>& a, F cmp) {
-    std::vector<E> out(a->begin(), a->end());
-    std::stable_sort(out.begin(), out.end(),
-                     [&cmp](const E& x, const E& y) { return cmp(x, y) < 0.0; });
-    return makeArray<E>(std::move(out));
-}
-
 // `a.toReversed()`: a reversed copy; the receiver is left untouched.
 template <class E>
 Array<E> arrayToReversed(const Array<E>& a) {

@@ -5,10 +5,10 @@ class Expr { kind: i64; v: i64; l: Expr | null; r: Expr | null; constructor(k: i
 function build(depth: u64, seed: u64): Expr {
   const s: u64 = xs_next(seed);
   if (depth === 0) {
-    const v: i64 = s % 1000;
+    const v: i64 = parseTo<i64>(s % 1000);
     return new Expr(0, v, null, null);
   }
-  const k: i64 = s % 8;
+  const k: u64 = s % 8;
   if (k < 1) {
     const inner: Expr = build(depth - 1, s);
     return new Expr(3, 0, inner, null);

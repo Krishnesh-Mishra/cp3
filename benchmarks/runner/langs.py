@@ -14,7 +14,7 @@ from __future__ import annotations
 import shutil
 
 COMPUTE_LANGUAGES = ["cpp", "rust", "go", "js", "python", "java", "cp3", "goose"]
-SERVER_LANGUAGES = ["cpp", "rust", "go", "js", "js-fastify", "python", "java", "dotnet", "cp3", "goose"]
+SERVER_LANGUAGES = ["cpp", "rust", "go", "js", "js-fastify", "python", "java", "dotnet", "cp3"]
 LANGUAGES = COMPUTE_LANGUAGES
 
 GOOSE = "goose"

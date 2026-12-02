@@ -81,6 +81,8 @@ import time
 from datetime import datetime
 from pathlib import Path
 
+from maven import is_spring_boot_jar, maven_command
+
 HERE = Path(__file__).resolve().parent          # benchmarks/runner
 BENCHMARKS = HERE.parent                        # benchmarks
 ROOT = BENCHMARKS.parent                        # repo root
@@ -88,6 +90,8 @@ CASES = BENCHMARKS / "cases"
 CACHE = BENCHMARKS / ".cache"
 BUILD = CACHE / "build"
 DEPS = CACHE / "deps"
+ARRAY_SORT_TASKS = {"array-sort", "array-parallel-sort"}
+TASK_ALIASES = {"parallel-array-sort": "array-parallel-sort"}
 
 # Split registry: tasks.py (task lists, categories, expected outputs) +
 # langs.py (language lists, gate references). Adding a benchmark only
@@ -277,7 +281,11 @@ def cv_cell(values: list[float]) -> str:
 
 
 def first_diagnostic(text: str) -> str:
-    for line in text.replace("\r", "").split("\n"):
+    lines = text.replace("\r", "").split("\n")
+    for line in lines:
+        if "error:" in line or "error[" in line or line.startswith("[ERROR] "):
+            return line.strip()
+    for line in lines:
         if "error" in line or "CP3" in line:
             return line.strip()
     return text.strip().split("\n")[0][:160] if text.strip() else "failed"
@@ -299,12 +307,13 @@ def up_to_date(output: Path, source: Path) -> bool:
     return output.exists() and output.stat().st_mtime >= source.stat().st_mtime
 
 
-def run_command(argv: list[str], cwd: Path | None = None, timeout: float = 300.0):
+def run_command(argv: list[str], cwd: Path | None = None, timeout: float = 300.0,
+                env: dict[str, str] | None = None):
     """subprocess.run with a guaranteed-bounded wait: on timeout the child is
     killed and the wait for it is itself bounded, so the suite can never hang."""
     process = subprocess.Popen(
         argv, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-        encoding="utf-8", errors="replace"
+        encoding="utf-8", errors="replace", env=env,
     )
     try:
         out, err = process.communicate(timeout=timeout)
@@ -769,20 +778,34 @@ def prepare_server_entry(language: str, task: str, port: int,
         # Prefer Spring Boot (java-spring/) when present; Undertow fallback.
         spring_dir = base / "java-spring"
         spring_jar = spring_dir / "target" / f"{stem}-spring.jar"
-        if (spring_dir / "pom.xml").exists() or (spring_dir / "build.gradle").exists():
-            if not spring_jar.exists():
+        pom = spring_dir / "pom.xml"
+        if pom.is_file():
+            javac = shutil.which("javac")
+            if not javac:
+                return False, [], "", "not runnable yet: Spring Boot requires a JDK with javac on PATH"
+            java_root = Path(javac).resolve().parent.parent
+            java = java_root / "bin" / ("java.exe" if os.name == "nt" else "java")
+            inputs = [pom, *(file for file in (spring_dir / "src").rglob("*") if file.is_file())]
+            if not output_current(spring_jar, inputs) or not is_spring_boot_jar(spring_jar):
                 start = time.perf_counter()
-                if (spring_dir / "pom.xml").exists():
-                    if have("mvn"):
-                        argv = ["mvn", "package", "-DskipTests", "-q"]
-                        result = run_command(argv, cwd=spring_dir, timeout=1200)
-                        row["build_ms"] = (time.perf_counter() - start) * 1000.0
-                        if result.returncode != 0:
-                            return False, [], "", f"Spring Boot build failed: {first_diagnostic(result.stderr or result.stdout)}"
-                        row["binary_kb"] = stripped_size_kb(spring_jar) if spring_jar.exists() else None
-                        return (True, ["java", "-jar", str(spring_jar), f"--server.port={port}"],
-                                "Spring Boot (Tomcat, best Java HTTP)", note)
-                    note = "Spring Boot skipped (mvn missing), falling back to Undertow"
+                try:
+                    maven = maven_command(DEPS)
+                except (OSError, ValueError) as exc:
+                    return False, [], "", f"not runnable yet: Spring Boot requires Maven ({exc})"
+                argv = [maven, "-q", f"-Dmaven.repo.local={DEPS / 'maven-repository'}",
+                        "-DskipTests", "clean", "package"]
+                env = {**os.environ, "JAVA_HOME": str(java_root)}
+                result = run_command(argv, cwd=spring_dir, timeout=1200, env=env)
+                row["build_ms"] = (time.perf_counter() - start) * 1000.0
+                if result.returncode != 0:
+                    return False, [], "", f"build failed: Spring Boot: {first_diagnostic(result.stderr or result.stdout)}"
+                if not is_spring_boot_jar(spring_jar):
+                    return False, [], "", f"build failed: Spring Boot JAR '{spring_jar.name}' was not created"
+            else:
+                note = "build: cached"
+            row["binary_kb"] = stripped_size_kb(spring_jar)
+            return (True, [str(java), "-jar", str(spring_jar), f"--server.port={port}"],
+                    "Spring Boot (Tomcat, best Java HTTP)", note)
         source = base / "java" / "Main.java"
         outdir = BUILD / f"{stem}-java-server"
         class_file = outdir / "Main.class"
@@ -1360,7 +1383,7 @@ def run_compute_trial(language: str, task: str, reps: int, cp3c: Path,
             if "CP3002" in detail:
                 GATE_BLOCKERS.append(f"CP3002 BLOCKER {task}: {detail}")
             return row
-        argv = [detail]  # cp3 compute entries bake their workload scale into the source
+        argv = [detail]
         row["binary_kb"] = stripped_size_kb(Path(detail))
     else:
         build = compute_build_spec(language, task)
@@ -1377,6 +1400,14 @@ def run_compute_trial(language: str, task: str, reps: int, cp3c: Path,
                     return row
             row["binary_kb"] = stripped_size_kb(output)
         argv = compute_run_argv(language, task, extra)
+
+    if task in ARRAY_SORT_TASKS:
+        # Give freshly linked and cached binaries the same first launch, even
+        # when --reps 1 is selected. Each measured sample still spawns a process.
+        warmup = run_command(argv, timeout=900)
+        if warmup.returncode != 0:
+            row["note"] = f"run failed: {first_diagnostic(warmup.stderr or warmup.stdout)}"
+            return row
 
     for _ in range(reps):
         child_env = None
@@ -2413,7 +2444,7 @@ def main() -> int:
     BUILD.mkdir(parents=True, exist_ok=True)
 
     if args.only.strip():
-        wanted = [part.strip() for part in args.only.split(",") if part.strip()]
+        wanted = [TASK_ALIASES.get(part, part) for part in map(str.strip, args.only.split(",")) if part]
         unknown = [name for name in wanted if name not in ALL_TASKS]
         if unknown:
             print(f"[runner] unknown task(s): {', '.join(unknown)}")
@@ -2422,7 +2453,7 @@ def main() -> int:
     else:
         wanted = list(ALL_TASKS)
 
-    skipped = [part.strip() for part in args.skip.split(",") if part.strip()]
+    skipped = [TASK_ALIASES.get(part, part) for part in map(str.strip, args.skip.split(",")) if part]
     bad_skip = [name for name in skipped if name not in ALL_TASKS]
     if bad_skip:
         print(f"[runner] unknown --except task(s): {', '.join(bad_skip)}")
@@ -2524,8 +2555,8 @@ def main() -> int:
                 continue
             task_index += 1
             CURRENT_LANGUAGES = COMPUTE_LANGUAGES
-            extra: tuple[str, ...] = ()
-            cp3_entry = None
+            extra: tuple[str, ...] = ("parallel",) if task == "array-parallel-sort" else ()
+            cp3_entry = CASES / "dsa-array" / task / "cp3" if task == "array-parallel-sort" else None
             expected = EXPECTED.get(task)
             reps = args.reps
             if task == "hello-world":

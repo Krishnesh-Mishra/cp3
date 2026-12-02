@@ -38,21 +38,22 @@ std::string elementTypeMessage(const Type& elem, const std::string& what) {
            describe(elem) + "'";
 }
 
-// The comparator a `sort` call takes: two elements in, a number out (the JS
-// comparator contract, docs 09). A named comparator is checked here, because
-// sema treats every function-typed argument as compatible with a
-// function-typed parameter (the structural check is deferred).
-bool sortComparatorMatches(const Type& fnType, const CppInfo& elem) {
-    if (fnType.kind != TypeKind::Function || fnType.parts.size() != 3) {
+// Only a direct comparison of the two inputs is guaranteed to read no
+// shared cp3 state. General callbacks keep their usual calling-thread behavior.
+bool canParallelizeComparator(const ArrowFunction& arrow) {
+    if (!arrow.expressionBody || !arrow.body || arrow.params.size() != 2 ||
+        !arrow.params[0] || !arrow.params[1] ||
+        arrow.body->kind != NodeKind::BinaryExpr) return false;
+    const auto& comparison = static_cast<const BinaryExpr&>(*arrow.body);
+    if (comparison.op != BinaryOp::LessThan && comparison.op != BinaryOp::GreaterThan)
         return false;
-    }
-    for (std::size_t i = 0; i < 2; ++i) {
-        const CppInfo param = classify(fnType.parts[i]);
-        if (!param.representable || param.cpp != elem.cpp) return false;
-    }
-    const CppInfo ret = classify(fnType.parts[2]);
-    return ret.representable &&
-           (ret.shape == Shape::Number || ret.shape == Shape::Native);
+    const Identifier* first = asIdentifier(arrow.params[0]->name.get());
+    const Identifier* second = asIdentifier(arrow.params[1]->name.get());
+    const Identifier* left = asIdentifier(comparison.left.get());
+    const Identifier* right = asIdentifier(comparison.right.get());
+    return first && second && left && right &&
+           ((left->name == first->name && right->name == second->name) ||
+            (left->name == second->name && right->name == first->name));
 }
 
 // The cp3 type label of an index receiver, for the not-indexable diagnostic:
@@ -127,55 +128,31 @@ std::string Generator::arrayJoinCallText(const CallExpr& c, const MemberExpr& m,
            ")";
 }
 
-// `arr.sort()` / `arr.sort((a, b) => number)` (docs/language-spec/09):
-// in place, stable, returns the receiver. The default ordering is type-aware
-// (numeric for number arrays, lexicographic for string arrays); the callback
-// form lowers the arrow with the element type as its parameter context.
 std::string Generator::arraySortCallText(const CallExpr& c, const MemberExpr& m,
                                          const Type& recv) {
-    if (m.property != "sort" || recv.kind != TypeKind::Array) {
-        return std::string();
-    }
+    const Type elem = arrayElemOf(recv);
     CppInfo ec;
-    if (!arrayElementInfo(arrayElemOf(recv), ec)) {
-        reportTypeError(c, elementTypeMessage(arrayElemOf(recv), "a sort"));
+    if (!arrayElementInfo(elem, ec)) {
+        reportTypeError(c, elementTypeMessage(elem, "a sort"));
         return "0.0";
     }
-    needsTypedArray_ = true;
-    const std::string recvText =
-        familyReceiverText(*m.object, arrayElemOf(recv), c);
-    if (c.arguments.empty()) {
-        return "::cp3::runtime::arraySort<" + ec.cpp + ">(" + recvText + ")";
+    needsArraySort_ = true;
+    const Expr* comparator = c.arguments.empty() ? nullptr : c.arguments.front().get();
+    const auto* arrow = comparator && comparator->kind == NodeKind::ArrowFunction
+                            ? static_cast<const ArrowFunction*>(comparator)
+                            : nullptr;
+    const bool parallel = m.property == "parallelSort" &&
+                          (!comparator || (arrow && canParallelizeComparator(*arrow)));
+    needsArrayParallelSort_ |= parallel;
+    const char* name = parallel ? "arrayParallelSort" :
+                       m.property == "toSorted" ? "arrayToSorted" : "arraySort";
+    std::string out = "::cp3::runtime::" + std::string(name) + "<" + ec.cpp +
+                      ">(" + familyReceiverText(*m.object, elem, c);
+    if (comparator) {
+        out += ", ";
+        out += arrow ? emitArrow(*arrow, {ec.cpp, ec.cpp}) : expr(*comparator);
     }
-    const Expr* arg = c.arguments.front().get();
-    if (arg == nullptr) {
-        // Call arguments are never holes (the parser rejects `a.sort(,)`), so
-        // a missing comparator is a compiler invariant; report it instead of
-        // emitting a call with no comparator.
-        reportUnsupported(c, diagcode::kTypeMismatch,
-                          "type mismatch: the sort comparator must be a "
-                          "function");
-        return "0.0";
-    }
-    if (arg->kind == NodeKind::ArrowFunction) {
-        const std::string cmp =
-            emitArrow(static_cast<const ArrowFunction&>(*arg), {ec.cpp, ec.cpp});
-        return "::cp3::runtime::arraySortWith<" + ec.cpp + ">(" + recvText + ", " +
-               cmp + ")";
-    }
-    // A named comparator (`a.sort(cmp)`): a function value the runtime calls
-    // with the two elements. It must take the element type and return a
-    // number; sema accepts any function-typed argument here (the structural
-    // function check is deferred), so the signature is checked in codegen.
-    const CppInfo ci = info(*arg);
-    if (ci.shape != Shape::Function || !sortComparatorMatches(ci.type, ec)) {
-        reportTypeError(c, "type mismatch: the sort comparator must take two "
-                           "elements of the array's element type and return a "
-                           "number");
-        return "0.0";
-    }
-    return "::cp3::runtime::arraySortWith<" + ec.cpp + ">(" + recvText + ", " +
-           expr(*arg) + ")";
+    return out + ")";
 }
 
 // `arr.includes(value, from?)` (docs/language-spec/09-arrays-strings.md): the
@@ -327,7 +304,8 @@ std::string Generator::emitFamilyMemberCall(const CallExpr& c,
     if (m.property == "fill") return arrayFillCallText(c, m, recv);
     if (recv.kind == TypeKind::Array) {
         if (m.property == "join") return arrayJoinCallText(c, m, recv);
-        if (m.property == "sort") return arraySortCallText(c, m, recv);
+        if (m.property == "sort" || m.property == "parallelSort" || m.property == "toSorted")
+            return arraySortCallText(c, m, recv);
         if (m.property == "includes") return arrayIncludesCallText(c, m, recv);
     }
     if (recv.kind == TypeKind::Class) {

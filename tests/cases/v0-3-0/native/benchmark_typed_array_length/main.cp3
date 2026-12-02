@@ -1,0 +1,11 @@
+import console from "std/console";
+
+const count: usize = 3;
+const bytes = new Uint8Array(count);
+const values = new Float32Array(count);
+bytes[2] = 255;
+values[1] = 2.5;
+console.log(bytes.length);
+console.log(bytes[2]);
+console.log(values.byteLength);
+console.log(values[1]);

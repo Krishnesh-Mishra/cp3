@@ -20,6 +20,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <initializer_list>
+#include <limits>
 #include <optional>
 #include <string>
 #include <utility>
@@ -237,11 +238,17 @@ using TypedArray = Ref<TypedArrayData<Tag>>;
 
 // `new Int8Array(n)`: a fresh zero-filled buffer of n elements.
 template <class Tag>
-TypedArray<Tag> makeTypedArray(double length) {
-    const std::size_t len =
-        toIndex(length, "Invalid typed array length");
+TypedArray<Tag> makeTypedArraySized(std::size_t len) {
+    if (len > (std::numeric_limits<std::size_t>::max)() / sizeof(typename Tag::Stored)) {
+        typedArrayPanic("Invalid typed array length");
+    }
     auto buf = makeRef<ArrayBuffer>(len * sizeof(typename Tag::Stored));
     return makeRef<TypedArrayData<Tag>>(buf, 0, len);
+}
+
+template <class Tag>
+TypedArray<Tag> makeTypedArray(double length) {
+    return makeTypedArraySized<Tag>(toIndex(length, "Invalid typed array length"));
 }
 
 // `new Int8Array([...])`: copy the values into a fresh buffer.

@@ -17,6 +17,8 @@ import os from "std/os";
 
 const ITERATIONS: i64 = 50000;
 const MOD: i64 = 1000003;
+const ONE: i64 = 1;
+const ZERO: i64 = 0;
 
 function platformCode(): i64 {
   const name = os.platform();
@@ -31,11 +33,11 @@ function probeChecksum(iterations: i64): i64 {
   let k: i64 = 0;
   while (k < iterations) {
     const code: i64 = platformCode();
-    const platformOk: i64 = code >= 1 && code <= 3 ? 1 : 0;
-    const cpuOk: i64 = os.cpus() > 0 ? 1 : 0;
-    const homeOk: i64 = os.homedir().length > 0 ? 1 : 0;
-    const tempOk: i64 = os.tmpdir().length > 0 ? 1 : 0;
-    const hostOk: i64 = os.hostname().length > 0 ? 1 : 0;
+    const platformOk: i64 = code >= 1 && code <= 3 ? ONE : ZERO;
+    const cpuOk: i64 = os.cpus() > 0 ? ONE : ZERO;
+    const homeOk: i64 = os.homedir().length > 0 ? ONE : ZERO;
+    const tempOk: i64 = os.tmpdir().length > 0 ? ONE : ZERO;
+    const hostOk: i64 = os.hostname().length > 0 ? ONE : ZERO;
 
     const term = platformOk * 16 + cpuOk * 8 + homeOk * 4 + tempOk * 2 + hostOk;
     checksum = (checksum * 31 + term) % MOD;

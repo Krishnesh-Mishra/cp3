@@ -1438,19 +1438,16 @@ bool Analyzer::checkCreateServerOptions(CallExpr& call) {
             }
             continue;
         }
-        // A computed value may still be known to be non-numeric; otherwise it
-        // is accepted and checked by the runtime constructor.
         const Type valueType = typeOfExpr(*prop->value);
-        const bool numericLiteral =
-            valueType.kind == TypeKind::Literal &&
-            valueType.literalBaseType().kind == TypeKind::Number;
-        if (valueType.kind == TypeKind::Number || numericLiteral ||
-            valueType.kind == TypeKind::Unknown ||
-            valueType.kind == TypeKind::Error) {
+        const bool native = options_.typeSystem == TypeSystem::Native;
+        const Type expected = native ? Type::native("u8") : Type::number();
+        if (valueType == expected || isPermissive(valueType) ||
+            (!native && isNumberish(valueType))) {
             scale = true;
         } else {
             report(diagcode::kTypeMismatch, anchorSpan(prop->value->span),
-                   "createServer() 'threads' must be a number");
+                   native ? "createServer() 'threads' must be u8" :
+                            "createServer() 'threads' must be a number");
         }
     }
     return scale;

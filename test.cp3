@@ -1,10 +1,11 @@
 import console from "std/console";
-import JSON from "std/json";
 
-const add = (a : number, b : number) => {
-    return a + b;
+let a = [3, 1, 2];
+a.sort((x, y) => x < y);
+console.log(a.join(","));
+
+if (2 > 3) {
+    console.log("2 is greater than 3");
+} else {
+    console.log("2 is not greater than 3");
 }
-
-const a = parallel.run(() => add(1, 2) , () => add(3, 4) , () => add(5, 6));
-
-console.log(a);

@@ -382,11 +382,8 @@ Type Analyzer::arrayMember(const Type& arr, const std::string& prop) {
         return Type::function({}, Type::unionOf({elem, Type::undefined()}));
     }
     if (prop == "join") return Type::function({Type::string()}, Type::string());
-    if (prop == "sort") {
-        // `arr.sort()` / `arr.sort((a, b) => number)`: stable, in place,
-        // returns the receiver. The callback is optional; the default ordering
-        // is type-aware (docs/language-spec/09-arrays-strings.md).
-        Type cmp = Type::function({elem, elem}, Type::number());
+    if (prop == "sort" || prop == "parallelSort" || prop == "toSorted") {
+        Type cmp = Type::function({elem, elem}, Type::boolean());
         return withOptionalTail(Type::function({cmp}, Type::array(elem)));
     }
     if (prop == "includes") {
@@ -430,10 +427,6 @@ Type Analyzer::arrayMember(const Type& arr, const std::string& prop) {
                               Type::unionOf({elem, Type::undefined()}));
     }
     if (prop == "toReversed") return Type::function({}, arr);
-    if (prop == "toSorted") {
-        Type cmp = Type::function({elem, elem}, Type::number());
-        return withOptionalTail(Type::function({cmp}, Type::array(elem)));
-    }
     if (prop == "indexOf" || prop == "lastIndexOf") {
         return withOptionalTail(Type::function(
             {elem, Type::number()},

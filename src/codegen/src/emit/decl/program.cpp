@@ -97,6 +97,8 @@ void applyNeedsMask(ProgramNeeds& needs, std::uint64_t mask) {
     needs.regex |= (mask & (std::uint64_t{1} << 32)) != 0;
     needs.parallel |= (mask & (std::uint64_t{1} << 33)) != 0;
     needs.worker |= (mask & (std::uint64_t{1} << 34)) != 0;
+    needs.arraySort |= (mask & (std::uint64_t{1} << 35)) != 0;
+    needs.arrayParallelSort |= (mask & (std::uint64_t{1} << 36)) != 0;
 }
 
 // The native-header unique-append the merge uses for reused fragments.
@@ -219,6 +221,8 @@ std::string programHeader(const ProgramAssembly& assembly,
     if (n.tuple) out += "#include <tuple>\n";
     if (n.eventLoop) out += "#include \"cp3/async/promise.hpp\"\n";
     if (n.typedArray) out += "#include \"cp3/typed_array.hpp\"\n";
+    if (n.arraySort) out += "#include \"cp3/array_sort.hpp\"\n";
+    if (n.arrayParallelSort) out += "#include \"cp3/array_parallel_sort.hpp\"\n";
     if (n.collections) out += "#include \"cp3/std/collections.hpp\"\n";
     if (n.buffer) out += "#include \"cp3/std/buffer.hpp\"\n";
     if (n.eventEmitter) out += "#include \"cp3/async/emitter.hpp\"\n";
@@ -260,6 +264,8 @@ std::string needsIncludes(const ProgramNeeds& n) {
     if (n.regex) out += "#include \"cp3/core/regex.hpp\"\n";
     if (n.eventLoop) out += "#include \"cp3/async/promise.hpp\"\n";
     if (n.typedArray) out += "#include \"cp3/typed_array.hpp\"\n";
+    if (n.arraySort) out += "#include \"cp3/array_sort.hpp\"\n";
+    if (n.arrayParallelSort) out += "#include \"cp3/array_parallel_sort.hpp\"\n";
     if (n.eventEmitter) out += "#include \"cp3/async/emitter.hpp\"\n";
     if (n.consoleStderr || n.consoleAbi) out += "#include \"cp3/std/console.hpp\"\n";
     if (n.number) out += "#include \"cp3/core/number.hpp\"\n";
@@ -761,6 +767,8 @@ void Generator::emitProgramUnit(const ProgramLink& link,
     needsMask |= inner.needsRegex_ ? (std::uint64_t{1} << 32) : 0;
     needsMask |= inner.needsParallel_ ? (std::uint64_t{1} << 33) : 0;
     needsMask |= inner.needsWorker_ ? (std::uint64_t{1} << 34) : 0;
+    needsMask |= inner.needsArraySort_ ? (std::uint64_t{1} << 35) : 0;
+    needsMask |= inner.needsArrayParallelSort_ ? (std::uint64_t{1} << 36) : 0;
 
     ProgramNeeds& n = assembly.needs;
     n.consoleStderr |= inner.consoleStderr_;
@@ -799,6 +807,8 @@ void Generator::emitProgramUnit(const ProgramLink& link,
     n.regex |= inner.needsRegex_;
     n.parallel |= inner.needsParallel_;
     n.worker |= inner.needsWorker_;
+    n.arraySort |= inner.needsArraySort_;
+    n.arrayParallelSort |= inner.needsArrayParallelSort_;
     for (const std::string& header : inner.nativeHeaders_) {
         bool seen = false;
         for (const std::string& existing : n.nativeHeaders) {

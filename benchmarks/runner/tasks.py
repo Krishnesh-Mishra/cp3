@@ -35,7 +35,7 @@ COMPUTE_TASKS = [
     # memory/DSA (new, added in small commits; runner skips when dir absent)
     "tree-walk", "graph-bfs", "strlist", "lru", "interp", "blur",
     "calc", "particles", "push", "records", "scene", "sexp",
-    "respond", "sum-array",
+    "respond", "sum-array", "array-sort", "array-parallel-sort",
 ]
 ALL_TASKS = SERVER_TASKS + COMPUTE_TASKS
 
@@ -51,6 +51,7 @@ CATEGORIES: dict[str, str] = {
     # dsa-array (vectors, buffers, typed arrays)
     **{t: "dsa-array" for t in [
         "array-growth", "buffer-copy", "typed-array-sum", "sum-array", "file-big", "blur",
+        "array-sort", "array-parallel-sort",
     ]},
     # dsa-object (objects, trees, scene)
     **{t: "dsa-object" for t in [
@@ -177,6 +178,8 @@ EXPECTED = {
     "exception-cost": "446742259 446742259",
     "file-big": "779913",
     "sum-array": "4000000\n15987891712",
+    "array-sort": "240000\n25016",
+    "array-parallel-sort": "240000\n25016",
     "tree-walk": "16383\n66134180",
     "push": "1000000\n15625\n499758894813\n750050",
     "blur": "256\n7734030",
@@ -199,6 +202,8 @@ ENV_INJECTION_VALUE = "cp3-benchmark-value"
 
 def find_task_dir(task: str) -> Path:
     """Locate <task> under cases/<category>/ or legacy cases/<task>/."""
+    if task == "array-parallel-sort":
+        task = "array-sort"  # Both rows benchmark the same input and language entries.
     cached = find_task_dir.__dict__.get("_cache", {})
     if task in cached:
         return cached[task]

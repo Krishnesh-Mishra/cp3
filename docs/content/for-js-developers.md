@@ -1263,7 +1263,8 @@ const count = scores.length;
 | `unshift(...items)` | `(...T[]): number` | Prepend; returns new length |
 | `pop()` | `(): T \| undefined` | Remove last; `undefined` when empty |
 | `shift()` | `(): T \| undefined` | Remove first; `undefined` when empty |
-| `sort(comparator?)` | `(T[]): T[]` | Sort in place, return receiver (stable, type-aware defaults) |
+| `sort(comparator?)` | `(comparator?: (a: T, b: T) => boolean): T[]` | Stable sort in place, returning the receiver |
+| `parallelSort(comparator?)` | `(comparator?: (a: T, b: T) => boolean): T[]` | Stable sort in place with parallel execution for eligible large arrays |
 | `reverse()` | `(T[]): T[]` | Reverse in place, return receiver |
 | `splice(start, deleteCount, ...items)` | `(start: number, deleteCount: number, ...T[]): T[]` | Remove/insert in place; returns removed elements |
 | `fill(value, start?, end?)` | `(T[]): T[]` | Write a value over a range, return receiver |
@@ -1323,10 +1324,11 @@ The initial value determines the accumulator type and makes an empty-array reduc
 ## 20.6 Sorting
 
 ```ts
-const descending = scores.slice().sort((left, right) => right - left);
+const descending = scores.toSorted((left, right) => left > right);
+scores.parallelSort((left, right) => left < right);
 ```
 
-Numbers sort numerically (not as strings). Provide a comparator returning negative/zero/positive. Keep comparator side-effect-free. Use `slice()` first to preserve the original order.
+Numbers sort numerically by default. CP3 comparators return `true` when the first value should appear before the second. Both in-place methods preserve the input order of ties. Use `toSorted()` to keep the original array unchanged. Keep comparisons free of side effects.
 
 # 21. `string` — built-in, UTF-8 bytes
 

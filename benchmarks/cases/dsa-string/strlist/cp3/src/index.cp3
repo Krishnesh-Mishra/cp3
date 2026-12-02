@@ -8,6 +8,6 @@ let i: u64 = 0;
 while (i < 100000) { r = xs_next(r); const len: u64 = three + (r % 18); let w: string = ""; let j: u64 = 0; while (j < len) { r = xs_next(r); w = w + alpha.charAt(parseTo<usize>(r % 26)); j = j + 1; } words.push(w); i = i + 1; }
 let total: u64 = 0;
 let p: u64 = 0;
-while (p < 4) { let k: u64 = 0; while (k < words.length) { const w = words[k]; total = total + parseTo<u64>(w.length) + parseTo<u64>(w.charCodeAt(0)) + parseTo<u64>(w.charCodeAt(w.length - 1)); k = k + 1; } p = p + 1; }
+while (p < 4) { let k: usize = 0; while (k < words.length) { const w = words[k]; total = total + parseTo<u64>(w.length) + parseTo<u64>(w.charCodeAt(0)) + parseTo<u64>(w.charCodeAt(w.length - 1)); k = k + 1; } p = p + 1; }
 console.log(words.length);
 console.log(total);

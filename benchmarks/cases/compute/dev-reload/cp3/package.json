@@ -3,5 +3,6 @@
   "version": "0.1.0",
   "description": "edit -> rebuild -> rerun cycle (dev-reload benchmark)",
   "type": "application",
+  "typeSystem": "native",
   "main": "src/index.cp3"
 }

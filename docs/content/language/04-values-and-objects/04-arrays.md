@@ -52,6 +52,7 @@ The type checker uses the array's element type when checking an indexed read or 
 | `pop` | `pop(): T \| undefined` | Removes and returns the last item, or `undefined` when empty. |
 | `shift` | `shift(): T \| undefined` | Removes and returns the first item, or `undefined` when empty. |
 | `sort` | `sort(comparator?): T[]` | Sorts the receiver in place and returns it. |
+| `parallelSort` | `parallelSort(comparator?): T[]` | Sorts the receiver in place and can use multiple threads. |
 | `reverse` | `reverse(): T[]` | Reverses the receiver in place and returns it. |
 | `splice` | `splice(start: number, deleteCount: number, ...items: T[]): T[]` | Removes `deleteCount` elements at `start`, inserts `items`, and returns the removed elements. |
 | `copyWithin` | `copyWithin(target: number, start: number, end?: number): T[]` | Copies a slice of the array onto `target` in place (overlap-safe) and returns the receiver. |
@@ -135,13 +136,17 @@ Callbacks execute once per element visited, subject to the method's early-exit b
 
 ## Sorting and ordering
 
-`sort()` uses CP3's type-aware ordering and is stable. For strings, ordering is lexicographic. For numbers, it is numeric rather than JavaScript's default string conversion. A comparator returns a negative number when the first value should appear earlier, a positive number when it should appear later, and zero when they compare equal:
+`sort()` and `parallelSort()` sort in place and return the array. Both methods keep tied elements in their original order. The default ordering is numeric for numbers and lexicographic for strings. Pass a boolean comparator that returns `true` when its first argument should come before its second. Two values tie when comparing them in either direction returns `false`.
 
 ```ts
-const descending = scores.slice().sort((left, right) => right - left);
+scores.sort((left, right) => left > right);
+scores.parallelSort((left, right) => left < right);
+const descending = scores.toSorted((left, right) => left > right);
 ```
 
-The receiver is modified. Use `slice()` first when the original order must be retained. Keep comparator behavior consistent and avoid side effects inside comparisons.
+`toSorted()` uses the same ordering and returns a sorted copy. Keep comparator behavior consistent and avoid side effects inside comparisons.
+
+`parallelSort()` uses multiple threads for sufficiently large arrays of numbers or strings with default ordering or a direct comparison such as `(a, b) => a < b`. Small arrays and general callbacks use the serial sort. The serial sort uses TimSort for ordinary array storage.
 
 ## Iteration views
 
@@ -166,7 +171,7 @@ Arrays are growable, so appends may increase capacity and move stored values. `p
 
 ## Method inventory
 
-The implemented regular-array method table includes `length`, `push`, `unshift`, `pop`, `shift`, `join`, `sort`, `includes`, `filter`, `find`, `findLast`, `findIndex`, `findLastIndex`, `some`, `every`, `map`, `flatMap`, `forEach`, `reduce`, `reduceRight`, `indexOf`, `lastIndexOf`, `binarySearch`, `slice`, `at`, `toSorted`, `toReversed`, `reverse`, `splice`, `toSpliced`, `concat`, `with`, `copyWithin`, `keys`, `values`, `entries`, `flat`, `unique`, `shuffle`, and `fill`. Static construction helpers include `Array.of`, `Array.from`, and `Array.isArray` (a compile-time constant boolean).
+The implemented regular-array method table includes `length`, `push`, `unshift`, `pop`, `shift`, `join`, `sort`, `parallelSort`, `includes`, `filter`, `find`, `findLast`, `findIndex`, `findLastIndex`, `some`, `every`, `map`, `flatMap`, `forEach`, `reduce`, `reduceRight`, `indexOf`, `lastIndexOf`, `binarySearch`, `slice`, `at`, `toSorted`, `toReversed`, `reverse`, `splice`, `toSpliced`, `concat`, `with`, `copyWithin`, `keys`, `values`, `entries`, `flat`, `unique`, `shuffle`, and `fill`. Static construction helpers include `Array.of`, `Array.from`, and `Array.isArray` (a compile-time constant boolean).
 
 The method names resemble JavaScript, but use the signatures and semantics described in this guide. Check the compiler's diagnostics when an overload or general iterable form is not accepted.
 

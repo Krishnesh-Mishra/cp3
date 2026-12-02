@@ -301,7 +301,7 @@ std::string detail::ArrayEmitter::methodCall(Generator& g, const CallExpr& c,
     static const char* const kSimple[] = {
         "push", "pop", "unshift", "shift", "unique", "shuffle",
         "indexOf", "lastIndexOf", "includes", "binarySearch", "slice", "flat",
-        "at", "toSorted", "toReversed", "splice", "concat", "reverse", "keys",
+        "at", "toReversed", "splice", "concat", "reverse", "keys",
         "values", "entries", "toSpliced", "with", "copyWithin"};
     const std::string& prop = m.property;
     if (prop == "reduce") {
@@ -520,27 +520,6 @@ std::string detail::ArrayEmitter::methodCall(Generator& g, const CallExpr& c,
     if (prop == "toReversed") {
         return "::cp3::runtime::arrayToReversed<" + ec.cpp + ">(" + recvText +
                ")";
-    }
-    if (prop == "toSorted") {
-        if (c.arguments.empty()) {
-            return "::cp3::runtime::arrayToSorted<" + ec.cpp + ">(" + recvText +
-                   ")";
-        }
-        const Expr* comparator =
-            c.arguments.front() ? c.arguments.front().get() : nullptr;
-        if (comparator == nullptr) {
-            g.reportCodegenError(c, diagcode::kTypeMismatch,
-                                 "type mismatch: the toSorted comparator must "
-                                 "be a function");
-            return "0.0";
-        }
-        const std::string cmp =
-            comparator->kind == NodeKind::ArrowFunction
-                ? g.emitArrow(static_cast<const ArrowFunction&>(*comparator),
-                              {ec.cpp, ec.cpp})
-                : g.expr(*comparator);
-        return "::cp3::runtime::arrayToSortedWith<" + ec.cpp + ">(" + recvText +
-               ", " + cmp + ")";
     }
     // `flat(depth?)`: one level by default (JS); a literal depth peels that
     // many levels by nesting `arrayFlat` calls. An array whose elements are

@@ -10,13 +10,13 @@ const vy: Float32Array = new Float32Array(SIZE);
 let r: u64 = 12345;
 for (let i: usize = 0; i < SIZE; i = i + 1) {
   r = xs_next(r);
-  x[i] = parseTo<f32>(parseTo<f64>(r % 1600) * 0.0625);
+  x[i] = parseTo<f64>(r % 1600) * 0.0625;
   r = xs_next(r);
-  y[i] = parseTo<f32>(parseTo<f64>(r % 1600) * 0.0625);
+  y[i] = parseTo<f64>(r % 1600) * 0.0625;
   r = xs_next(r);
-  vx[i] = parseTo<f32>(parseTo<f64>(r % 200) * 0.0625 - 6.25);
+  vx[i] = parseTo<f64>(r % 200) * 0.0625 - 6.25;
   r = xs_next(r);
-  vy[i] = parseTo<f32>(parseTo<f64>(r % 200) * 0.0625 - 6.25);
+  vy[i] = parseTo<f64>(r % 200) * 0.0625 - 6.25;
 }
 for (let s: usize = 0; s < STEPS; s = s + 1) {
   for (let j: usize = 0; j < SIZE; j = j + 1) {
@@ -30,10 +30,10 @@ for (let s: usize = 0; s < STEPS; s = s + 1) {
     if (py < 0) { py = -py; pvy = -pvy * 0.5; }
     if (px >= 100) px = px - 100;
     if (px < 0) px = px + 100;
-    x[j] = parseTo<f32>(px);
-    y[j] = parseTo<f32>(py);
-    vx[j] = parseTo<f32>(pvx);
-    vy[j] = parseTo<f32>(pvy);
+    x[j] = px;
+    y[j] = py;
+    vx[j] = pvx;
+    vy[j] = pvy;
   }
 }
 let total: i64 = 0;

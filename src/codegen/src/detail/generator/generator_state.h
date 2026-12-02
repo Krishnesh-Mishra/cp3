@@ -185,6 +185,8 @@ bool needsJsonFile_ = false;   // JSON parseFile/stringifyToFile -> cp3/std/json
     std::vector<std::string> moduleInitLines_;
     bool needsFs_ = false;         // std/fs -> cp3/std/fs.hpp include
     bool needsIo_ = false;         // std/io -> cp3/std/io.hpp include
+    bool needsArraySort_ = false;
+    bool needsArrayParallelSort_ = false;
     bool needsTypedArray_ = false; // the family -> cp3/typed_array.hpp include
     bool needsCollections_ = false;  // std/collections -> cp3/std/collections.hpp
     bool needsBuffer_ = false;       // std/buffer -> cp3/std/buffer.hpp include

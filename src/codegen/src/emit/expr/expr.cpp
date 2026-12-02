@@ -1378,6 +1378,15 @@ std::string Generator::emitUpdateIndex(const UpdateExpr& u,
 std::string Generator::emitConditional(const ConditionalExpr& c) {
     const CppInfo A = info(*c.whenTrue);
     const CppInfo B = info(*c.whenFalse);
+    const CppInfo whole = info(c);
+    if (whole.shape == Shape::Native) {
+        const std::optional<Type> saved = expected_;
+        expected_ = whole.type;
+        const std::string left = expr(*c.whenTrue);
+        const std::string right = expr(*c.whenFalse);
+        expected_ = saved;
+        return "(" + cond(*c.condition) + " ? " + left + " : " + right + ")";
+    }
     std::string a = expr(*c.whenTrue);
     std::string b = expr(*c.whenFalse);
     if (A.representable && B.representable && A.cpp == B.cpp) {
@@ -1392,7 +1401,6 @@ std::string Generator::emitConditional(const ConditionalExpr& c) {
     }
     // `cond ? nativeValue : undefined|null` (D65): the result is the native
     // type's `std::optional`; wrap the value branch and fold the other.
-    const CppInfo whole = info(c);
     if (whole.shape == Shape::Optional) {
         if (A.shape == Shape::Native && isNullishLiteral(*c.whenFalse)) {
             return "(" + cond(*c.condition) + " ? std::optional<" + A.cpp +

@@ -417,6 +417,14 @@ Type Analyzer::inferConditional(ConditionalExpr& ce) {
         } else {
             t = Type::unionOf({std::move(a), std::move(b)});
         }
+    } else if ((isNativeType(a) && isNumberLiteralValue(b)) ||
+               (isNativeType(b) && isNumberLiteralValue(a))) {
+        // Keep the exact literal spelling until the native fit check runs.
+        t = unify(a, b);
+        if (t.isError()) {
+            report(diagcode::kMixedTypeArithmetic, ce.span,
+                   "type mismatch: the ternary literal does not fit the other branch's native type");
+        }
     } else {
         t = unify(widen(a), widen(b));
     }

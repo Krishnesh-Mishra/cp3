@@ -1,0 +1,8 @@
+{
+  "name": "array-sort",
+  "version": "1.0.0",
+  "description": "CP3 serial and parallel array sorting benchmark",
+  "type": "application",
+  "main": "src/index.cp3",
+  "typeSystem": "native"
+}

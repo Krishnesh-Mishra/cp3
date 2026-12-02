@@ -178,7 +178,11 @@ std::string Generator::typedCtorText(const std::string& cls,
     if (arg.kind == NodeKind::ArrayLiteral) {
         return typedCtorLiteralText(t, static_cast<const ArrayLiteral&>(arg));
     }
-    switch (info(arg).shape) {
+    const CppInfo argument = info(arg);
+    if (argument.type == Type::native("usize")) {
+        return "::cp3::runtime::makeTypedArraySized<" + t + ">(" + expr(arg) + ")";
+    }
+    switch (argument.shape) {
         case Shape::Number:
         case Shape::Unknown:
             return "::cp3::runtime::makeTypedArray<" + t + ">(" + expr(arg) +

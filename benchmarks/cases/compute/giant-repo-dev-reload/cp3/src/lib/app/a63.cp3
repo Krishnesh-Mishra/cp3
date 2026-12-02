@@ -1,5 +1,5 @@
 import { m59 } from "../mid/m59.cp3";
 import { m8 } from "../mid/m8.cp3";
-export function a63(x: number): number {
+export function a63(x: i32): i32 {
     return m59(x) + m8(x + 2);
 }

@@ -291,18 +291,18 @@ int runProcessCapture(const std::vector<std::string>& args, std::string& out) {
     argv.reserve(args.size() + 1);
     for (const auto& arg : args) argv.push_back(const_cast<char*>(arg.c_str()));
     argv.push_back(nullptr);
-    const pid_t pid = fork();
-    if (pid == 0) {
+    const pid_t childPid = fork();
+    if (childPid == 0) {
         if (dup2(output, STDOUT_FILENO) < 0 || dup2(output, STDERR_FILENO) < 0) _exit(127);
         execvp(argv[0], argv.data());
         _exit(127);
     }
     close(output);
-    if (pid > 0) {
+    if (childPid > 0) {
         int status = 0;
         pid_t result;
-        do { result = waitpid(pid, &status, 0); } while (result < 0 && errno == EINTR);
-        if (result == pid && WIFEXITED(status)) rc = WEXITSTATUS(status);
+        do { result = waitpid(childPid, &status, 0); } while (result < 0 && errno == EINTR);
+        if (result == childPid && WIFEXITED(status)) rc = WEXITSTATUS(status);
     }
 #endif
     readTextFile(log, out);

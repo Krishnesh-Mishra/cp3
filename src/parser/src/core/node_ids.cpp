@@ -95,6 +95,15 @@ void ParserImpl::assignExprChildren(Node& node) {
         case NodeKind::WeakExpr:
             assignOpt(static_cast<WeakExpr&>(node).value.get());
             break;
+        case NodeKind::AsExpr: {
+            auto& assertion = static_cast<AsExpr&>(node);
+            assignOpt(assertion.expression.get());
+            assignOpt(assertion.type.get());
+            break;
+        }
+        case NodeKind::NonNullExpr:
+            assignOpt(static_cast<NonNullExpr&>(node).expression.get());
+            break;
         case NodeKind::MemberExpr:
             assignOpt(static_cast<MemberExpr&>(node).object.get());
             break;

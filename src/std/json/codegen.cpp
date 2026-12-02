@@ -872,6 +872,7 @@ void Generator::collectJsonShapes(const Program& program) {
         jsonShapeStructs_[name] = structText(name, fields);
         jsonShapeBuilders_[name] = builderText(name, fields);
         jsonShapeDecls_ += jsonShapeStructs_[name] + "\n";
+        jsonShapeUsed_.insert(name);
         std::vector<std::string> names;
         for (const RecordField& field : fields) {
             names.push_back(field.name);

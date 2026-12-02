@@ -18,14 +18,11 @@ import { Buffer } from "std/buffer";
 //
 // Source: benchmarks/cases/buffer-copy/cp3/src/index.cp3
 //
-// v0.3.0: SIZE, WINDOW and SEED_LENGTH are usize (buffer lengths and slice
-// bounds), the loop counter and the checksum are i64, and each `.length` /
-// `indexOf` term is converted with parseTo<i64>. The folded values are
-// unchanged.
+// Buffer lengths are usize, slice offsets are isize, and the checksum is i64.
 
 const SIZE: usize = 65536;
 const ITERATIONS: i64 = 5000;
-const WINDOW: usize = 96;
+const WINDOW: isize = 96;
 const SEED = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ!?";
 const SEED_LENGTH: usize = 64;
 
@@ -34,7 +31,7 @@ function bufferCopyChecksum(iterations: i64): i64 {
   let checksum: i64 = 0;
   let k: i64 = 0;
   while (k < iterations) {
-    const offset: usize = parseTo<usize>((k * 4093 + 17) % parseTo<i64>(SIZE));
+    const offset: isize = parseTo<isize>((k * 4093 + 17) % parseTo<i64>(SIZE));
     const marker = SEED.charAt(parseTo<usize>(k % parseTo<i64>(SEED_LENGTH)));
 
     // Rotate left by offset and overwrite the new first byte with marker.

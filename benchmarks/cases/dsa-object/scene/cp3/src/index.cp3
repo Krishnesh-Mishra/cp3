@@ -15,12 +15,12 @@ function build(depth: u64, seed: u64): Node {
 }
 function animate(n: Node, phase: u64): undefined {
   if (n.id % 7 === phase) { n.rot = (n.rot + 1) % 4; n.tx = (n.tx + 1) % 9; }
-  let i: u64 = 0;
+  let i: usize = 0;
   while (i < n.kids.length) { animate(n.kids[i], phase); i = i + 1; }
 }
 function gather(n: Node): u64 {
   let t: u64 = n.tx + n.ty + n.tz;
-  let i: u64 = 0;
+  let i: usize = 0;
   while (i < n.kids.length) { t = t + gather(n.kids[i]); i = i + 1; }
   return t;
 }

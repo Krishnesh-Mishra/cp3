@@ -52,10 +52,16 @@
 #include "detail/toolchain/toolchain_select.hpp"
 #include "detail/core/runtime_snapshot.hpp"
 #include "detail/core/util.hpp"
+#include "compile_slots.hpp"
 
 namespace cp3::cli::detail {
 
 namespace {
+
+int runNativeBuildStep(const std::vector<std::string>& args) {
+    const CompileSlot slot;
+    return runProcess(args);
+}
 
 // Mutable state threaded through one build's translation units.
 struct BuildState {
@@ -339,7 +345,7 @@ void compileOneJob(BuildState& st, ObjectJob& job) {
     if (st.opt.verbose) {
         std::fprintf(stderr, "cp3c: %s\n", describeCommand(args).c_str());
     }
-    job.clangRc = runProcess(args);
+    job.clangRc = runNativeBuildStep(args);
     if (job.clangRc != 0) {
         // Both clang and the C++ linker print clang's own diagnostic on
         // stderr; no CP3-specific wrapper keeps the first error visible.
@@ -541,7 +547,7 @@ bool buildOrReusePch(BuildState& st, std::string& outPch) {
     if (st.opt.verbose) {
         std::fprintf(stderr, "cp3c: %s\n", describeCommand(args).c_str());
     }
-    if (runProcess(args) != 0) {
+    if (runNativeBuildStep(args) != 0) {
         std::fprintf(stderr,
                      "cp3c: PCH build failed; continuing without it\n");
         return false;
@@ -827,7 +833,7 @@ bool linkProgram(BuildState& st, const fs::path& exePath) {
     if (st.opt.verbose) {
         std::fprintf(stderr, "cp3c: %s\n", describeCommand(tmpArgs).c_str());
     }
-    const int rc = runProcess(tmpArgs);
+    const int rc = runNativeBuildStep(tmpArgs);
     if (rc != 0) {
         std::remove(tmpPath.string().c_str());
         std::fprintf(stderr, "cp3c: linking failed (exit %d)\n", rc);
@@ -965,7 +971,8 @@ std::optional<NativeBuildFlags> applyNativePackages(
     // the regex/collections rows. A program that only uses `new Worker(...)`
     // names worker.hpp, never parallel/parallel.hpp, and links nothing new.
     const bool usesParallel =
-        programText.find("cp3/parallel/parallel.hpp") != std::string::npos;
+        programText.find("cp3/parallel/parallel.hpp") != std::string::npos ||
+        programText.find("cp3/array_parallel_sort.hpp") != std::string::npos;
     const std::vector<const NativePackage*> core =
         selectCoreNativePackages(usesRegex, usesCollections, usesParallel);
     for (const NativePackage* row : core) {

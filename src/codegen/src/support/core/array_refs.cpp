@@ -52,7 +52,7 @@ namespace {
 // The array members that read (or mutate) the receiver without storing it.
 bool isKnownArrayMember(const std::string& name, bool& mutates) {
     static const std::unordered_set<std::string> kMutating = {
-        "push", "pop", "shift", "unshift", "splice", "sort", "reverse",
+        "push", "pop", "shift", "unshift", "splice", "sort", "parallelSort", "reverse",
         "fill", "copyWithin", "unique", "shuffle"};
     static const std::unordered_set<std::string> kReading = {
         "length", "forEach", "map", "filter", "reduce", "reduceRight", "find",

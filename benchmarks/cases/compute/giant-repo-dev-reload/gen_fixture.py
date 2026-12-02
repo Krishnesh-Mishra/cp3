@@ -32,7 +32,7 @@ N_APP = 64
 
 def base_body(i: int) -> str:
     return (
-        f"export function b{i}(x: number): number {{\n"
+        f"export function b{i}(x: i32): i32 {{\n"
         f"    let acc = x + {i};\n"
         f"    acc = (acc * 31 + {i * 7}) % 1000033;\n"
         f"    acc = (acc * 131 + x * 17 + {i}) % 1000199;\n"
@@ -53,7 +53,7 @@ def mid_cp3(i: int) -> str:
     out = (
         f'import {{ b{a} }} from "../base/b{a}.cp3";\n'
         f'import {{ b{b} }} from "../base/b{b}.cp3";\n'
-        f"export function m{i}(x: number): number {{\n"
+        f"export function m{i}(x: i32): i32 {{\n"
         f"    return b{a}(x) + b{b}(x + 1);\n"
         f"}}\n"
     )
@@ -67,7 +67,7 @@ def app_cp3(i: int) -> str:
     out = (
         f'import {{ m{a} }} from "../mid/m{a}.cp3";\n'
         f'import {{ m{b} }} from "../mid/m{b}.cp3";\n'
-        f"export function a{i}(x: number): number {{\n"
+        f"export function a{i}(x: i32): i32 {{\n"
         f"    return m{a}(x) + m{b}(x + 2);\n"
         f"}}\n"
     )
@@ -499,6 +499,7 @@ def main() -> None:
           '  "version": "0.1.0",\n'
           '  "description": "edit -> rebuild -> rerun on a 300-file module graph (giant-repo-dev-reload)",\n'
           '  "type": "application",\n'
+          '  "typeSystem": "native",\n'
           '  "main": "src/index.cp3" }\n')
     print(f"giant-repo-dev-reload fixture written: {N_BASE + N_MID + N_APP + 7} files x 7 languages")
 

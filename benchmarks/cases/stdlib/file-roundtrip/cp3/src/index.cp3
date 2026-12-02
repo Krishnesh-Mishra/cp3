@@ -14,14 +14,14 @@ import path from "std/path";
 //
 // Source: benchmarks/cases/file-roundtrip/cp3/src/index.cp3
 //
-// Native i64 for the loop counters and FILE_BYTES. The byte sum and checksum
-// stay `number`: `read.length`, `read[i]` and `stats.size` are declared
-// `number`, and cp3 has no explicit number -> i64 cast. MOD stays `number` to
-// match the fold.
+// The payload is ASCII. Fold its byte values into an i64 checksum and use
+// usize for string indices.
 
 const ITERATIONS: i64 = 200;
-const FILE_BYTES: i64 = 4096;
-const MOD: number = 1000003;
+const FILE_BYTES: usize = 4096;
+const MOD: i64 = 1000003;
+const ONE: i64 = 1;
+const ZERO: i64 = 0;
 
 function payload(): string {
   const seed = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
@@ -32,31 +32,31 @@ function payload(): string {
   return data;
 }
 
-function roundtripChecksum(iterations: i64): number {
+function roundtripChecksum(iterations: i64): i64 {
   const data = payload();
   const file = path.join(os.tmpdir(), "cp3-bench-file-roundtrip.txt");
 
-  let checksum: number = 0;
+  let checksum: i64 = 0;
   let i: i64 = 0;
   while (i < iterations) {
     fs.writeFileSync(file, data);
     const read = fs.readFileSync(file);
     const stats = fs.statSync(file);
 
-    let bytes: number = 0;
-    let j: i64 = 0;
+    let bytes: i64 = 0;
+    let j: usize = 0;
     while (j < read.length) {
-      bytes = bytes + read[j];
+      bytes = bytes + parseTo<i64>(read.charCodeAt(j));
       j = j + 1;
     }
 
-    checksum = (checksum * 31 + read.length) % MOD;
+    checksum = (checksum * 31 + parseTo<i64>(read.length)) % MOD;
     checksum = (checksum * 31 + bytes) % MOD;
-    checksum = (checksum * 31 + read[0]) % MOD;
-    checksum = (checksum * 31 + read[read.length - 1]) % MOD;
-    checksum = (checksum * 31 + stats.size) % MOD;
-    checksum = (checksum * 31 + (stats.isFile ? 1 : 0)) % MOD;
-    checksum = (checksum * 31 + (stats.isDirectory ? 1 : 0)) % MOD;
+    checksum = (checksum * 31 + parseTo<i64>(read.charCodeAt(0))) % MOD;
+    checksum = (checksum * 31 + parseTo<i64>(read.charCodeAt(read.length - 1))) % MOD;
+    checksum = (checksum * 31 + parseTo<i64>(stats.size)) % MOD;
+    checksum = (checksum * 31 + (stats.isFile ? ONE : ZERO)) % MOD;
+    checksum = (checksum * 31 + (stats.isDirectory ? ONE : ZERO)) % MOD;
     i = i + 1;
   }
 

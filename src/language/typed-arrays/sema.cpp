@@ -344,7 +344,8 @@ Type Analyzer::inferTypedViewConstruct(const std::string& cls,
                        "buffer)");
             return Type::error();
         }
-        if (isNumberish(t) || isPermissive(t) || isTypedArrayClass(t) ||
+        if (isNumberish(t) || t == Type::native("usize") ||
+            isPermissive(t) || isTypedArrayClass(t) ||
             t.kind == TypeKind::Array || isBufferClass(t)) {
             return result;
         }

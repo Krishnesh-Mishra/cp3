@@ -42,9 +42,10 @@ while (key < 1000) {
 let totalEscaping: i64 = 0;
 let index: usize = 0;
 while (index < closures.length) {
+  const argument: i64 = parseTo<i64>(index);
   let call: i64 = 0;
   while (call < 3000) {
-    totalEscaping = totalEscaping + closures[index](index);
+    totalEscaping = totalEscaping + closures[index](argument);
     call = call + 1;
   }
   index = index + 1;

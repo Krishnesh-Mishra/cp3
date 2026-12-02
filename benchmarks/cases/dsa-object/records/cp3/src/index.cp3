@@ -17,7 +17,7 @@ while (i < 100000) {
 let total: u64 = 0;
 let p: u64 = 0;
 while (p < 4) {
-  let j: u64 = 0;
+  let j: usize = 0;
   while (j < log.length) {
     const e: E = log[j];
     if (e.kind === 0) { total = total + 1; }

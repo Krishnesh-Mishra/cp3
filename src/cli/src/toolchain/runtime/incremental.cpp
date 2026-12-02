@@ -45,7 +45,7 @@ namespace {
 // 'should be declared prior to the call site').
 // 7: explicit this capture and dynamic Error subtype checks in generated code.
 // 8: reject fragments without a compiler key from an earlier build.
-constexpr unsigned kIncrementalSemanticsEpoch = 8;
+constexpr unsigned kIncrementalSemanticsEpoch = 10;
 
 // Length-prefixed field writer/reader: "<len>:<bytes>".
 void putStr(std::string& out, const std::string& text) {

@@ -8,7 +8,7 @@ function gen(depth: u64, seed: u64): u64 {
       const n: u64 = 3 + (r % 12);
       const alpha: string = "abcdefghijklmnopqrstuvwxyz";
       let j: u64 = 0;
-      while (j < n) { r = xs_next(r); text = text + alpha.charAt(r % 26); j = j + 1; }
+      while (j < n) { r = xs_next(r); text = text + alpha.charAt(parseTo<usize>(r % 26)); j = j + 1; }
     } else {
       text = text + parseTo((r >> 16) % 100000, string);
     }
@@ -27,7 +27,7 @@ let seed: u64 = 12345;
 let i: u64 = 0;
 while (i < 100) { seed = gen(4, seed); i = i + 1; }
 let h: u64 = 1469598103934665603;
-let k: u64 = 0;
+let k: usize = 0;
 while (k < text.length) { h = (h ^ parseTo<u64>(text.charCodeAt(k))).wrappingMul(1099511628211); k = k + 1; }
 console.log(text.length);
 console.log(h);

@@ -8,6 +8,7 @@
 // =============================================================================
 #include "detail/analyzer.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <string>
 #include <unordered_set>
@@ -17,6 +18,80 @@
 #include "cp3/diag/diagnostic_codes.hpp"
 
 namespace cp3 {
+
+namespace {
+
+bool containsTypeQuery(const TypePtr& type);
+
+bool containsTypeQuery(const TypeParamList& params) {
+    return std::any_of(params.begin(), params.end(), [](const auto& param) {
+        return param && (containsTypeQuery(param->constraint) ||
+                         containsTypeQuery(param->defaultType));
+    });
+}
+
+bool containsTypeQuery(const ParamList& params) {
+    return std::any_of(params.begin(), params.end(), [](const auto& param) {
+        return param && containsTypeQuery(param->type);
+    });
+}
+
+bool containsTypeQuery(const TypeList& types) {
+    return std::any_of(types.begin(), types.end(), [](const auto& type) {
+        return containsTypeQuery(type);
+    });
+}
+
+bool containsTypeQuery(const TypePtr& type) {
+    if (!type) return false;
+    switch (type->kind) {
+        case NodeKind::TypeofType: return true;
+        case NodeKind::NamedType:
+            return containsTypeQuery(static_cast<const NamedType&>(*type).typeArgs);
+        case NodeKind::UnionType:
+            return containsTypeQuery(static_cast<const UnionType&>(*type).types);
+        case NodeKind::ArrayType:
+            return containsTypeQuery(static_cast<const ArrayType&>(*type).element);
+        case NodeKind::TupleType:
+            return containsTypeQuery(static_cast<const TupleType&>(*type).elements);
+        case NodeKind::ParenthesizedType:
+            return containsTypeQuery(static_cast<const ParenthesizedType&>(*type).inner);
+        case NodeKind::KeyofType:
+            return containsTypeQuery(static_cast<const KeyofType&>(*type).operand);
+        case NodeKind::IndexedAccessType: {
+            const auto& access = static_cast<const IndexedAccessType&>(*type);
+            return containsTypeQuery(access.object) || containsTypeQuery(access.index);
+        }
+        case NodeKind::FunctionType: {
+            const auto& fn = static_cast<const FunctionType&>(*type);
+            return containsTypeQuery(fn.returnType) || containsTypeQuery(fn.params) ||
+                   containsTypeQuery(fn.typeParams);
+        }
+        case NodeKind::ObjectType:
+            for (const auto& member : static_cast<const ObjectType&>(*type).members) {
+                if (!member) continue;
+                if (member->kind == NodeKind::PropertySignature &&
+                    containsTypeQuery(static_cast<const PropertySignature&>(*member).type)) {
+                    return true;
+                }
+                if (member->kind == NodeKind::MethodSignature) {
+                    const auto& method = static_cast<const MethodSignature&>(*member);
+                    if (containsTypeQuery(method.returnType) || containsTypeQuery(method.params) ||
+                        containsTypeQuery(method.typeParams)) return true;
+                }
+                if (member->kind == NodeKind::IndexSignature) {
+                    const auto& index = static_cast<const IndexSignature&>(*member);
+                    if (containsTypeQuery(index.keyType) || containsTypeQuery(index.valueType))
+                        return true;
+                }
+            }
+            return false;
+        default:
+            return false;
+    }
+}
+
+}  // namespace
 
 // =============================================================================
 // Scope stack + name tables
@@ -501,7 +576,7 @@ void Analyzer::declareBuiltins() {
     // every other std surface, so a bare `Math` is CP3301 with the exact
     // import statement as a suggestion (stdImportHint, std_check.cpp).
     static const char* const kGlobals[] = {
-        "Object", "String",   "Boolean",
+        "Object", "String",   "Boolean", "Number",
         "Array",  "parseInt", "parseFloat", "parseTo", "isNaN", "isFinite",
         "print",  "worker",  "parallel", "Promise", "Symbol",
         // The worker channel types (D80, spec 13): ambient generic types in
@@ -670,8 +745,9 @@ void Analyzer::hoistType(Stmt& s) {
         }
         case NodeKind::TypeAliasDeclaration: {
             auto& t = static_cast<TypeAliasDeclaration&>(s);
-            // A type alias is a compile-time name for a type; its own type
-            // parameters are in scope while the aliased type is resolved.
+            // A query needs the value declarations in scope. Keep the alias
+            // placeholder and resolve its body when visiting the statement.
+            if (containsTypeQuery(t.type) || containsTypeQuery(t.typeParams)) return;
             declareTypeAlias(t);
             return;
         }

@@ -1,0 +1,5 @@
+{
+  "mode": "run",
+  "stdout": "-Infinity\nInfinity\n-Infinity\n1\nx,y,zz,aa\na,b,c\n",
+  "exitCode": 0
+}

@@ -59,7 +59,7 @@ function checksum(iterations: i64): i64 {
   let k: i64 = 0;
 
   while (k < iterations) {
-    let moment = base.addSeconds(k % HOUR_SECONDS);
+    let moment = base.addSeconds(parseTo<i32>(k % HOUR_SECONDS));
     let text = pad4(parseTo<i64>(moment.getFullYear())) + "-" +
       pad2(parseTo<i64>(moment.getMonth() + 1)) + "-" + pad2(parseTo<i64>(moment.getDate())) + "T" +
       pad2(parseTo<i64>(moment.getHours())) + ":" + pad2(parseTo<i64>(moment.getMinutes())) + ":" +

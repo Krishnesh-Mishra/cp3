@@ -60,7 +60,7 @@ inline bool isParallelRoot(Expr* e) {
 // captured object is an unsynchronized write to shared state (CP3902).
 inline bool isMutatingMethod(const std::string& name) {
     static const char* const kMutators[] = {
-        "push",    "unshift", "pop",        "shift", "splice", "sort",
+        "push",    "unshift", "pop",        "shift", "splice", "sort", "parallelSort",
         "reverse", "fill",    "copyWithin", "add",   "delete", "clear",
         "set",
     };

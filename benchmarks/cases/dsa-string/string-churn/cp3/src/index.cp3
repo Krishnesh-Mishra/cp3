@@ -36,7 +36,7 @@ function churnChecksum(iterations: i64): i64 {
     let round: i64 = 0;
     while (round < 8) {
       s = s.toUpperCase();
-      s = s.slice(3, s.length - 1);
+      s = s.slice(3, parseTo<f64>(s.length - 1));
       s = s.toLowerCase() + s.slice(0, 8);
       s = s.slice(2);
       round = round + 1;

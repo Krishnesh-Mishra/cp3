@@ -63,6 +63,34 @@ bool Analyzer::tryInferArrayCall(CallExpr& call, MemberExpr& m, Type& out) {
     if (recv.kind != TypeKind::Array) return false;
     const std::string& prop = m.property;
 
+    if (prop == "sort" || prop == "parallelSort" || prop == "toSorted") {
+        const Type elem = elemOf(recv);
+        if (call.arguments.size() > 1 || !call.typeArgs.empty()) {
+            report(diagcode::kArityMismatch, call.span,
+                   prop + "() takes at most one comparator and no type arguments");
+            inferArgs(call);
+        } else if (!call.arguments.empty() && call.arguments.front()) {
+            Expr& comparator = *call.arguments.front();
+            if (comparator.kind == NodeKind::ArrowFunction) {
+                contextualArrowTypes_[comparator.nodeId] =
+                    Type::function({elem, elem}, Type::boolean());
+            }
+            const Type signature = inferExpr(comparator);
+            contextualArrowTypes_.erase(comparator.nodeId);
+            if (signature.kind != TypeKind::Function ||
+                signature.parts.size() != 3 ||
+                signature.parts[0] != elem || signature.parts[1] != elem ||
+                signature.parts[2].literalBaseType().kind != TypeKind::Boolean) {
+                report(diagcode::kTypeMismatch, comparator.span,
+                       "type mismatch: the " + prop +
+                           " comparator must take two elements of the array's element "
+                           "type and return a boolean, for example (a, b) => a < b");
+            }
+        }
+        out = withType(call, recv);
+        return true;
+    }
+
     // `flat(depth?)`: the result peels `depth` array layers (1 by default).
     // Only a literal depth is peeled statically; a computed depth yields the
     // innermost type (codegen still requires the literal, so the two agree).

@@ -1,5 +1,5 @@
 import { b97 } from "../base/b97.cp3";
 import { b9 } from "../base/b9.cp3";
-export function m75(x: number): number {
+export function m75(x: i32): i32 {
     return b97(x) + b9(x + 1);
 }

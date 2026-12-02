@@ -36,7 +36,8 @@ Arrays are built-in, typed, growable sequences: `T[]` and `Array<T>` are the sam
 | `unshift` | `unshift(...items: T[]): number` | Inserts at the front; returns new length. |
 | `pop` | `pop(): T \| undefined` | Removes and returns the last element, or `undefined` when empty. |
 | `shift` | `shift(): T \| undefined` | Removes and returns the first element, or `undefined` when empty. |
-| `sort` | `sort(comparator?: (a: T, b: T) => number): T[]` | Sorts the receiver in place; stable; type-aware default ordering (numbers numeric, strings lexicographic); comparator returns negative/zero/positive. |
+| `sort` | `sort(comparator?: (a: T, b: T) => boolean): T[]` | Sorts the receiver in place and preserves ties. The comparator returns true when its first argument belongs first. The default order is numeric for numbers and lexicographic for strings. |
+| `parallelSort` | `parallelSort(comparator?: (a: T, b: T) => boolean): T[]` | Uses the same stable ordering. Eligible large arrays can use multiple threads. |
 | `reverse` | `reverse(): T[]` | Reverses in place. |
 | `splice` | `splice(start: number, deleteCount: number, ...items: T[]): T[]` | Removes `deleteCount` at `start`, inserts `items`, returns removed elements. |
 | `copyWithin` | `copyWithin(target: number, start: number, end?: number): T[]` | Copies a slice onto `target` in place; overlap-safe. |
@@ -53,7 +54,7 @@ A `const` binding can call these — `const` prevents rebinding, not mutation. S
 | `slice` | `slice(start?: number, end?: number): T[]` | Copies the selected range. |
 | `concat` | `concat(...items: (T \| T[])[]): T[]` | New array; arrays are spread. |
 | `at` | `at(index: number): T \| undefined` | See above. |
-| `toSorted` | `toSorted(comparator?: (a: T, b: T) => number): T[]` | Sorted copy; receiver unchanged. Same ordering and stability contract as `sort`. |
+| `toSorted` | `toSorted(comparator?: (a: T, b: T) => boolean): T[]` | Returns a sorted copy with the same ordering and stability as `sort`. |
 | `toReversed` | `toReversed(): T[]` | Reversed copy. |
 | `toSpliced` | `toSpliced(start: number, deleteCount: number, ...items: T[]): T[]` | Like `splice` but returns a new array. |
 | `with` | `with(index: number, value: T): T[]` | Copy with the element at `index` replaced; negative indices count from the end. |

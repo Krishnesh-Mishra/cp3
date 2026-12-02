@@ -23,6 +23,7 @@ import Math from "std/math";
 // far below 2^53, so the output is unchanged.
 
 const SIZE: usize = 1000000;
+const READ_LIMIT: isize = parseTo<isize>(SIZE);
 const ROUNDS: i64 = 32;
 const MOD: i64 = 1000000007;
 
@@ -34,7 +35,7 @@ let octets = new DataView(bytes.buffer);
 let i: usize = 0;
 while (i < SIZE) {
   values[i] = parseTo<f64>(i % 97) * 0.5 + parseTo<f64>(i % 13) * 0.25;
-  bytes[i] = parseTo<u8>((i * 31 + 7) % 256);
+  bytes[i] = parseTo<f64>((i * 31 + 7) % 256);
   i = i + 1;
 }
 
@@ -42,8 +43,8 @@ let total: f64 = 0.0;
 let round: i64 = 0;
 while (round < ROUNDS) {
   let acc: f64 = 0.0;
-  let j: usize = 0;
-  while (j < SIZE) {
+  let j: isize = 0;
+  while (j < READ_LIMIT) {
     acc = acc + floats.getFloat64(j * 8, true);
     j = j + 1;
   }
@@ -52,8 +53,8 @@ while (round < ROUNDS) {
 }
 
 let byteTotal: i64 = 0;
-let k: usize = 0;
-while (k < SIZE) {
+let k: isize = 0;
+while (k < READ_LIMIT) {
   byteTotal = byteTotal + parseTo<i64>(octets.getUint8(k));
   k = k + 1;
 }
