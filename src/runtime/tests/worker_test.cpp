@@ -20,6 +20,7 @@
 #include "harness.hpp"
 
 using cp3::runtime::startWorker;
+using cp3::runtime::ChannelPort;
 using cp3::runtime::Promise;
 using cp3::runtime::runEventLoop;
 using cp3::runtime::ThreadHandle;
@@ -136,6 +137,31 @@ void testFifoDelivery() {
     CP3_CHECK(got == expected);
 }
 
+void testOverflowPreservesMessageAndErrorOrder() {
+    ChannelPort<std::string> port;
+    std::vector<std::string> expected;
+    for (int i = 0; i < 257; ++i) {
+        if (i == 128) {
+            expected.push_back("error between messages");
+            port.sendError(Thrown::make(expected.back()));
+        }
+        expected.push_back("worker message with owned storage " + std::to_string(i));
+        port.send(expected.back());
+    }
+
+    std::vector<std::string> received;
+    port.onMessage([&](const std::string& value) { received.push_back(value); });
+    port.onError([&](const Thrown& reason) { received.push_back(reason.asError()->message); });
+    port.drain();
+    CP3_CHECK(received == expected);
+
+    port.send(std::string("queued before close"));
+    port.close();
+    port.send(std::string("sent after close"));
+    port.drain();
+    CP3_CHECK(received == expected);
+}
+
 void testRequestResolvesWithNextMessage() {
     int observed = 0;
     WorkerHandle<int, int> w = startWorker<int, int>(&echoEntry);
@@ -151,9 +177,7 @@ void testHandlerThrowBecomesErrorEvent() {
     std::string message = "unset";
     WorkerHandle<int, int> w = startWorker<int, int>(&throwingEntry);
     w.onError([&](const Thrown& reason) {
-        if (const std::string* text = reason.get<std::string>()) {
-            message = *text;
-        }
+        message = reason.asError()->message;
         w.terminate();
     });
     w.postMessage(1);
@@ -165,9 +189,7 @@ void testStartupThrowBecomesErrorEvent() {
     std::string message = "unset";
     WorkerHandle<int, int> w = startWorker<int, int>(&startupThrowEntry);
     w.onError([&](const Thrown& reason) {
-        if (const std::string* text = reason.get<std::string>()) {
-            message = *text;
-        }
+        message = reason.asError()->message;
     });
     runEventLoop();
     w.terminate();  // idempotent: the thread already ended
@@ -196,6 +218,7 @@ int main() {
     testRunsOnAnotherThread();
     testDeepCopyBothWays();
     testFifoDelivery();
+    testOverflowPreservesMessageAndErrorOrder();
     testRequestResolvesWithNextMessage();
     testHandlerThrowBecomesErrorEvent();
     testStartupThrowBecomesErrorEvent();

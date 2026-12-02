@@ -17,6 +17,7 @@
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <thread>
 #include <type_traits>
 #include <utility>
@@ -27,6 +28,8 @@
 #include "cp3/core/error.hpp"
 #include "cp3/core/runtime.hpp"
 #include "cp3/core/value.hpp"
+// Rigtorp SPSCQueue 2.0.1, MIT, commit cd49c7cb430fbb298d981c1793c0d46348c4c9d5.
+#include "cp3/third_party/SPSCQueue.h"
 
 namespace cp3::runtime {
 
@@ -163,7 +166,8 @@ public:
     void close() {
         std::lock_guard<std::mutex> lock(mutex_);
         closed_ = true;
-        messages_.clear();
+        while (messages_.front() != nullptr) messages_.pop();
+        overflow_.reset();
         errors_.clear();
         requests_.clear();
     }
@@ -194,8 +198,12 @@ public:
                 if (closed_) {
                     return;
                 }
+                MessageEvent* const ringHead = messages_.front();
+                MessageEvent* const message = ringHead != nullptr
+                    ? ringHead
+                    : (overflow_ && !overflow_->empty() ? &overflow_->front() : nullptr);
                 haveMessage =
-                    !messages_.empty() && (!requests_.empty() || !messageListeners_.empty());
+                    message != nullptr && (!requests_.empty() || !messageListeners_.empty());
                 haveError = !errors_.empty() && !errorListeners_.empty();
                 if (!haveMessage && !haveError) {
                     return;  // nothing anyone can consume; wait for an attach
@@ -203,14 +211,18 @@ public:
                 // Oldest event first, whichever queue it is in.
                 isError = haveError &&
                           (!haveMessage ||
-                           errors_.front().seq < messages_.front().seq);
+                           errors_.front().seq < message->seq);
                 if (isError) {
                     error = std::move(errors_.front().reason);
                     errors_.pop_front();
                     errorListeners = errorListeners_;
                 } else {
-                    value = std::move(messages_.front().value);
-                    messages_.pop_front();
+                    value = std::move(message->value);
+                    if (ringHead != nullptr) {
+                        messages_.pop();
+                    } else {
+                        overflow_->pop_front();
+                    }
                     if (!requests_.empty()) {
                         request = std::move(requests_.front());
                         requests_.pop_front();
@@ -258,8 +270,12 @@ public:
 
 private:
     struct MessageEvent {
-        std::uint64_t seq = 0;
-        Slot value{};
+        std::uint64_t seq;
+        Slot value;
+
+        MessageEvent(std::uint64_t sequence, Slot&& payload)
+            noexcept(std::is_nothrow_move_constructible_v<Slot>)
+            : seq(sequence), value(std::move(payload)) {}
     };
 
     struct ErrorEvent {
@@ -282,7 +298,14 @@ private:
             if (closed_) {
                 return;
             }
-            messages_.push_back(MessageEvent{nextSeq_++, std::move(value)});
+            const std::uint64_t sequence = nextSeq_++;
+            // The mutex serializes queue access and shares ordering with errors.
+            // A full ring spills without letting later messages pass the spill.
+            if ((overflow_ && !overflow_->empty()) ||
+                !messages_.try_emplace(sequence, std::move(value))) {
+                if (!overflow_) overflow_.emplace();
+                overflow_->emplace_back(sequence, std::move(value));
+            }
         }
         poke();
     }
@@ -322,7 +345,10 @@ private:
     std::function<void(const Thrown&)> errorSink_;
     bool closed_ = false;
     std::uint64_t nextSeq_ = 0;
-    std::deque<MessageEvent> messages_;
+    static constexpr std::size_t kRingCapacity =
+        sizeof(MessageEvent) <= 16 ? 64 : 16;
+    rigtorp::SPSCQueue<MessageEvent> messages_{kRingCapacity};
+    std::optional<std::deque<MessageEvent>> overflow_;
     std::deque<ErrorEvent> errors_;
     std::vector<MessageListener> messageListeners_;
     std::vector<ErrorListener> errorListeners_;
