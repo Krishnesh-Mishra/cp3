@@ -244,6 +244,7 @@ std::string Generator::workerPayloadText(const Type& raw,
     if (!ci.representable) return std::string();
     switch (ci.shape) {
         case Shape::Number:
+        case Shape::Native:
         case Shape::String:
         case Shape::Bool:
         case Shape::Array:

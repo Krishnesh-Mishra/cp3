@@ -1,0 +1,6 @@
+import console from "std/console";
+
+const worker = new Worker("./echo.cp3");
+const value: i64 = 9007199254740993;
+console.log(await worker.request(value));
+worker.terminate();
