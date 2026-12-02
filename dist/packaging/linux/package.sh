@@ -239,13 +239,13 @@ done
 info "std runtime units: $family_source_count files"
 
 # Core-language backends live in the CLI tree, not src/std: native_regex.hpp
-# selects PCRE2 and native_parallel.hpp selects oneTBB. Their runtime units
-# (src/runtime/src/core/regex.cpp, src/runtime/src/parallel/parallel.cpp) are
-# already staged with src/runtime/src above; collect the vendored trees they
-# link.
+# selects PCRE2, native_parallel.hpp selects oneTBB, and native_allocator.hpp
+# selects mimalloc. Runtime units are already staged with src/runtime/src
+# above. Collect the vendored trees the backend rows link.
 core_rows=(
     "$ROOT/src/cli/src/detail/native/native_regex.hpp"
     "$ROOT/src/cli/src/detail/native/native_parallel.hpp"
+    "$ROOT/src/cli/src/detail/native/native_allocator.hpp"
 )
 for core_row in "${core_rows[@]}"; do
     [ -f "$core_row" ] || fail "missing core native row '$core_row'"
@@ -272,6 +272,10 @@ done
 # A Linux release must carry native archives for this exact architecture.
 # The root vendor/third_party/*.a files are Windows COFF artifacts and are retained
 # for Windows builds; Linux variants live in linux-<arch>/.
+if [ "$ARCH" = x64 ] || [ "$ARCH" = arm64 ]; then
+    allocator_archive="$THIRD_PARTY/mimalloc/lib/linux-$ARCH/libmimalloc.a"
+    [ -f "$allocator_archive" ] || fail "missing Linux $ARCH allocator archive: $allocator_archive"
+fi
 missing_vendor=0
 for archive in \
     "$THIRD_PARTY/libsodium/lib/linux-$ARCH/libsodium.a" \
@@ -290,7 +294,7 @@ for archive in \
 done
 # Drop every other platform's archives (and the Windows COFF archives kept at
 # the vendor lib root for Windows builds): the package is for linux-$ARCH only.
-for vendor in libsodium libuv uWebSockets xxhash simdutf pcre2 oneTBB openssl; do
+for vendor in libsodium libuv uWebSockets xxhash simdutf pcre2 oneTBB openssl mimalloc; do
     libdir="$STAGE/vendor/third_party/$vendor/lib"
     [ -d "$libdir" ] || continue
     find "$libdir" -mindepth 1 -maxdepth 1 -type d \

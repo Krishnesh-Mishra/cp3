@@ -125,8 +125,7 @@ if ($Generator -ne 'Visual Studio 17 2022') {
     if (-not $gxx) {
         Fail "g++ was not found on PATH. Install MinGW-w64 (WinLibs/MSYS2) or use -Generator 'Visual Studio 17 2022'."
     }
-    # package.ps1 copies libstdc++-6.dll, libgcc_s_seh-1.dll and
-    # libwinpthread-1.dll from this root; point it at the compiler we build with.
+    # Use the same MinGW installation for compiler and target discovery.
     if (-not $env:CP3_MINGW_ROOT) {
         $env:CP3_MINGW_ROOT = Split-Path -Parent (Split-Path -Parent $gxx.Source)
     }

@@ -1,7 +1,8 @@
 # third_party MANIFEST
 
 Pinned, static, reproducible vendor builds used by cp3c for the std/crypto,
-std/network and parallel.* families, plus the core regex backend (PCRE2).
+std/network and parallel.* families, plus the core regex backend (PCRE2)
+and allocator (mimalloc).
 
 Built 2026-10-18 (libsodium, libuv, uWebSockets, oneTBB) and 2026-10-19
 (PCRE2) on Windows x64 with:
@@ -35,6 +36,7 @@ like the windows-x64 and linux-x64 builds).
 | oneTBB | https://github.com/uxlfoundation/oneTBB.git | v2023.1.0 | 3046c8b0c29df995980003ea24f4d78c80ec0c8d |
 | PCRE2 | https://github.com/PCRE2Project/pcre2.git | pcre2-10.49 | 6f9d7c1373262c541324a16a358785b33ef116cf |
 | simdjson | https://github.com/simdjson/simdjson.git | v5.1.1 | 40a686ab89dc5ee58ec10d0514dd5c99abbc472b |
+| mimalloc | https://github.com/microsoft/mimalloc.git | v3.7.2 | d152301e379fd5040408a9a1f60b4b0db9811ab4 |
 
 Each library directory carries VERSION.txt with
 "<repo URL> <tag> <full SHA> <date built>". All five checkout trees are
@@ -92,6 +94,36 @@ stored by target architecture under each vendor's `lib/linux-*/` directory.
 Rebuilds are not guaranteed byte-identical (ar archives record object file
 timestamps); the SHA-256 values above identify exactly the delivered bytes.
 
+### mimalloc v3.7.2
+
+The compiler builds `mimalloc/allocator.cpp` from the vendored source. Generated
+programs link the same translation unit from `libmimalloc.a` for their target.
+It replaces C++ allocation on Windows and Linux and the C allocator on Linux.
+Windows native libraries can continue to use their own CRT allocator and paired
+deallocation API. The standard Windows compiler and generated executables link
+the C++ standard library statically so its allocations use the same operators.
+
+Run these commands from `vendor/third_party/mimalloc` using the compiler and
+archiver for each target:
+
+```sh
+"$cxx" -std=c++17 -O3 -DNDEBUG -ffunction-sections -fdata-sections \
+    $tls_flags -Iinclude -c allocator.cpp -o allocator.o
+mkdir -p "lib/$target"
+"$ar" rcsD "lib/$target/libmimalloc.a" allocator.o
+```
+
+| `target` | `cxx` | `ar` | `tls_flags` |
+| --- | --- | --- | --- |
+| `windows-x64` | MinGW-w64 UCRT `g++` | MinGW-w64 `ar` | empty |
+| `windows-arm64` | llvm-mingw `aarch64-w64-mingw32-clang++` | `aarch64-w64-mingw32-ar` | empty |
+| `linux-x64` | `g++` | `ar` | `-ftls-model=initial-exec` |
+| `linux-arm64` | `aarch64-linux-gnu-g++` | `aarch64-linux-gnu-ar` | `-ftls-model=initial-exec` |
+
+The driver forces `mi_version` into the native link to retain the allocator in
+programs that allocate only through shared libraries. It links the Windows
+system libraries named in `native_allocator.hpp` or `-pthread -ldl` on Linux.
+
 ## Licenses copied into vendor/third_party/
 
 | file | license |
@@ -103,6 +135,7 @@ timestamps); the SHA-256 values above identify exactly the delivered bytes.
 | uWebSockets/LICENSE-uSockets | Apache-2.0 (uSockets) |
 | pcre2/LICENCE.md | BSD-3-Clause WITH PCRE2-exception |
 | clang-c/LICENSE | Apache-2.0 WITH LLVM-exception |
+| mimalloc/LICENSE | MIT |
 
 ## clang-c (headers only, no build)
 

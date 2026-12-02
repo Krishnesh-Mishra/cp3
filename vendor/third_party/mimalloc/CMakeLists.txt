@@ -1,0 +1,11 @@
+add_library(cp3_mimalloc OBJECT allocator.cpp)
+target_include_directories(cp3_mimalloc PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/include")
+target_compile_definitions(cp3_mimalloc PRIVATE NDEBUG)
+
+if(WIN32)
+    target_link_libraries(cp3_mimalloc INTERFACE psapi shell32 user32 advapi32 bcrypt)
+else()
+    find_package(Threads REQUIRED)
+    target_link_libraries(cp3_mimalloc INTERFACE Threads::Threads ${CMAKE_DL_LIBS})
+    target_compile_options(cp3_mimalloc PRIVATE -ftls-model=initial-exec)
+endif()

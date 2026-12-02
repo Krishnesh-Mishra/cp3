@@ -46,6 +46,7 @@
 
 #include "detail/cache/cache.hpp"
 #include "detail/core/commands.hpp"
+#include "detail/native/native_allocator.hpp"
 #include "detail/native/native_build.hpp"
 #include "detail/native/native_packages.hpp"
 #include "detail/toolchain/toolchain.hpp"
@@ -980,8 +981,6 @@ std::optional<NativeBuildFlags> applyNativePackages(
             natives.push_back(row);
         }
     }
-    if (natives.empty()) return flags;
-
     auto reportBroken = [](const char* spec, const char* what,
                            const fs::path& path) {
         std::fprintf(stderr,
@@ -1042,6 +1041,11 @@ std::optional<NativeBuildFlags> applyNativePackages(
         targetPlatform = "windows-x64";
 #  endif
 #endif
+    }
+    // The allocator is independent of the program's imports and is compiled
+    // only for the GNU-compatible Windows and Linux targets we ship archives for.
+    if (!targetPlatform.empty() && triple.find("msvc") == std::string::npos) {
+        natives.push_back(&kAllocatorNativePackage);
     }
     for (const NativePackage* pkg : natives) {
         const NativePackagePlatform* platform = nullptr;

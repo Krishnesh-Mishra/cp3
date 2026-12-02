@@ -67,10 +67,10 @@ cp3-<version>-windows-x64.msi    one self-contained, per-user installer
   `dotnet tool restore` automatically. No global WiX install is required. The
   WiX extension cache lives in `packaging\windows\.wix` (ignored by git), so
   the repository root stays clean.
-- A MinGW-w64 runtime directory discoverable through `CP3_MINGW_ROOT`, PATH, or
-  a standard WinLibs/MSYS2 location: `package.ps1` copies the matching
-  `libstdc++-6.dll`, `libgcc_s_seh-1.dll` and `libwinpthread-1.dll` next to
-  `bin\cp3c.exe` (use `-NoRuntimeDlls` to skip).
+- The standard compiler build links the MinGW C++ runtime statically. For a
+  compiler built with a dynamic MinGW C++ runtime, pass `-NoRuntimeDlls:$false`
+  to `package.ps1` and make the matching DLLs discoverable through
+  `CP3_MINGW_ROOT`, PATH, or a standard WinLibs/MSYS2 location.
 - Clang 16+ (`clang++`) for the staged hello-world smoke test. It is not
   bundled in the package.
 

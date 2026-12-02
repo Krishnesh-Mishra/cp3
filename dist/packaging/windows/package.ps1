@@ -39,8 +39,8 @@ param(
     [string] $VsixPath,
     # Stage without a VS Code extension (extension workstream not landed yet).
     [switch] $NoVsix,
-    # Stage without the MinGW runtime DLLs beside cp3c.exe (not recommended).
-    [switch] $NoRuntimeDlls,
+    # Set to false for a compiler built with a dynamic MinGW C++ runtime.
+    [switch] $NoRuntimeDlls = $true,
     # Target architecture of the staged compiler's vendored archives (the
     # compiler itself must come from -BuildDir; this only picks which vendored
     # archives are shipped). Windows packages are always per-arch.
@@ -123,9 +123,8 @@ Copy-Item -LiteralPath $shimSource -Destination (Join-Path $stage "bin\cp3.cmd")
 
 $runtimeDlls = @("libstdc++-6.dll", "libgcc_s_seh-1.dll", "libwinpthread-1.dll")
 if (-not $NoRuntimeDlls) {
-    # cp3c itself is built by the host compiler and links the MinGW runtime
-    # dynamically. Locate those DLLs directly; this is a target runtime, not a
-    # compiler choice, and no other compiler driver is invoked.
+    # Include MinGW runtime DLLs for compiler builds that link them dynamically.
+    # The default mimalloc-enabled compiler links the C++ runtime statically.
     $runtimeDirs = @()
     if ($env:CP3_MINGW_ROOT) { $runtimeDirs += (Join-Path $env:CP3_MINGW_ROOT "bin") }
     $runtimeDirs += @(
@@ -258,10 +257,10 @@ foreach ($family in (Get-ChildItem -LiteralPath $stdDir -Directory | Sort-Object
 }
 if ($thirdPartyTrees.Count -eq 0) { Fail "no third_party tree referenced by any native row; the rows were probably not read" }
 # Core-language backends live in the CLI tree, not src/std: native_regex.hpp
-# selects PCRE2 and native_parallel.hpp selects oneTBB. Their runtime units
-# (src\runtime\src\core\regex.cpp, src\runtime\src\parallel\parallel.cpp) are
-# already staged with src\runtime above; only the vendored trees need collecting.
-foreach ($coreRowName in @("native_regex.hpp", "native_parallel.hpp")) {
+# selects PCRE2, native_parallel.hpp selects oneTBB, and native_allocator.hpp
+# selects mimalloc. Runtime units are already staged with src\runtime above.
+# Collect the vendored trees the backend rows link.
+foreach ($coreRowName in @("native_regex.hpp", "native_parallel.hpp", "native_allocator.hpp")) {
     $coreRow = Join-Path $RepoRoot ("src\cli\src\detail\native\" + $coreRowName)
     if (-not (Test-Path -LiteralPath $coreRow)) { Fail "core native row missing: $coreRow" }
     $coreText = Get-Content -LiteralPath $coreRow -Raw
@@ -278,6 +277,7 @@ foreach ($relative in @(
     'vendor\third_party\libuv\include\uv.h',
     'vendor\third_party\pcre2\include\pcre2.h',
     'vendor\third_party\oneTBB\include\tbb\parallel_for.h',
+    "vendor\third_party\mimalloc\lib\windows-$Arch\libmimalloc.a",
     'vendor\third_party\openssl\include\openssl\ssl.h',
     'vendor\third_party\openssl\cacert.pem'
 )) {
@@ -292,7 +292,7 @@ if (Test-Path -LiteralPath $caSrc) {
     Copy-Item -LiteralPath $caSrc -Destination (Join-Path $stage "share\openssl\cacert.pem") -Force
     Info "CA bundle -> share\openssl\cacert.pem"
 }
-foreach ($vendor in @("libsodium", "libuv", "uWebSockets", "xxhash", "simdutf", "pcre2", "oneTBB", "openssl")) {
+foreach ($vendor in @("libsodium", "libuv", "uWebSockets", "xxhash", "simdutf", "pcre2", "oneTBB", "openssl", "mimalloc")) {
     $libDir = Join-Path $stage "vendor\third_party\$vendor\lib"
     if (Test-Path -LiteralPath $libDir) {
         # Keep only this package's windows-<Arch> archives; drop other platforms.

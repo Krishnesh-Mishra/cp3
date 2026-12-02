@@ -208,6 +208,7 @@ file is present. The `archive_*` expectations read the file as a `.cp3pak`
 | --- | --- |
 | `windows` | Windows host |
 | `posix` | non-Windows host |
+| `mimalloc-platform` | Windows or Linux on x64 or ARM64 |
 | `compiler` | `clang++` on `PATH` or in a standard LLVM location |
 | `clang` | same as `compiler`; named explicitly for toolchain cases |
 | `editor` | fake editor fixtures are available (currently always true) |

@@ -827,6 +827,8 @@ def assemble_shim(
 
 
 def build_shims(run_root: Path, cp3c: Path, provided_cp3: Optional[Path]) -> ShimSet:
+    if os.name != "nt":
+        return ShimSet({}, [])
     warnings: list[str] = []
     comspec = os.environ.get("ComSpec", "cmd.exe")
     commands: dict[str, list[str]] = {}
@@ -929,6 +931,11 @@ class Probe:
             return (os.name == "nt", "requires Windows")
         if predicate == "posix":
             return (os.name != "nt", "requires POSIX")
+        if predicate == "mimalloc-platform":
+            return (
+                current_platform_id() in ("windows-x64", "windows-arm64", "linux-x64", "linux-arm64"),
+                "requires a Windows or Linux x64/ARM64 mimalloc build",
+            )
         if predicate == "compiler":
             return (
                 self.compiler is not None,

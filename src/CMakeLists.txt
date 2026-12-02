@@ -35,4 +35,14 @@ add_subdirectory(cli)      # -> common, lexer, parser, modules, sema, codegen
 # -----------------------------------------------------------------------------
 add_executable(cp3c "${CMAKE_CURRENT_SOURCE_DIR}/main.cpp")
 target_link_libraries(cp3c PRIVATE cp3_cli)
+if(MINGW OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../vendor/third_party/mimalloc"
+                     "${CMAKE_CURRENT_BINARY_DIR}/mimalloc")
+    target_link_libraries(cp3c PRIVATE cp3_mimalloc)
+    if(MINGW)
+        # C++ allocations must use the same operators in the standard library
+        # and in cp3c. Windows DLLs cannot interpose the executable's operators.
+        target_link_options(cp3c PRIVATE -static)
+    endif()
+endif()
 cp3_set_warnings(cp3c)

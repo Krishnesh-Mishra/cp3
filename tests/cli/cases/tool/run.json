@@ -2,6 +2,20 @@
   "group": "run",
   "cases": [
     {
+      "name": "mimalloc-in-compiler-and-program",
+      "description": "Both cp3c and a generated executable initialize mimalloc",
+      "argv": ["run", "src/index.cp3"],
+      "setup": {"fixtures": ["hello"]},
+      "env": {"MIMALLOC_VERBOSE": "1"},
+      "slow": true,
+      "requires": ["compiler", "mimalloc-platform"],
+      "expect": {
+        "exit": 0,
+        "stdout": {"contains": "hello from hello"},
+        "stderr": {"regex": "(?s)mimalloc: process init:.*mimalloc: process init:"}
+      }
+    },
+    {
       "group": "run",
       "name": "hello-explicit",
       "description": "hello explicit",
