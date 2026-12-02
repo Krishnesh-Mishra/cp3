@@ -19,6 +19,7 @@
 #include "cp3/std/fs.hpp"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -297,9 +298,13 @@ std::string readFileSync(const std::string& path, std::string encoding) {
     (void)encoding;  // SEAM (encoding): utf8 only; see cp3/std/fs.hpp.
     std::ifstream in(toPath(path), std::ios::binary);
     if (!in) fail("ENOENT: no such file, open '" + path + "'");
-    std::string data((std::istreambuf_iterator<char>(in)),
-                     std::istreambuf_iterator<char>());
-    if (in.bad()) fail("EIO: read failed, '" + path + "'");
+    std::string data;
+    std::array<char, 64 * 1024> chunk;
+    while (in) {
+        in.read(chunk.data(), static_cast<std::streamsize>(chunk.size()));
+        data.append(chunk.data(), static_cast<std::size_t>(in.gcount()));
+    }
+    if (in.bad() || !in.eof()) fail("EIO: read failed, '" + path + "'");
     return data;
 }
 

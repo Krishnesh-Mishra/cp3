@@ -1,0 +1,15 @@
+import console from "std/console";
+import fs from "std/fs";
+
+const file = "__cp3_fs_bulk_boundaries__.txt";
+fs.writeFileSync(file, "");
+console.log(fs.readFileSync(file) === "");
+
+const exactChunk = "a".repeat(65536);
+fs.writeFileSync(file, exactChunk);
+console.log(fs.readFileSync(file) === exactChunk);
+
+const acrossChunks = "x".repeat(65535) + "é" + "z".repeat(65536) + "tail";
+fs.writeFileSync(file, acrossChunks);
+console.log(fs.readFileSync(file) === acrossChunks);
+fs.unlinkSync(file);
