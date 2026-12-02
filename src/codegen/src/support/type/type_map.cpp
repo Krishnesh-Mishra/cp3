@@ -357,6 +357,48 @@ bool isNullishLiteral(const Expr& e) {
     return e.kind == NodeKind::NullLiteral || e.kind == NodeKind::UndefinedLiteral;
 }
 
+// v0.3.0: exact C++ initializer text for an integer literal initializing a
+// native integer (see type_map.h).
+std::string nativeLiteralInitText(const Type& native, const std::string& raw) {
+    if (!isNativeType(native) || raw.empty() ||
+        raw.find_first_of(".eE") != std::string::npos) {
+        return std::string();
+    }
+    // C++ digit separators are `'`; cp3 spellings use `_` — strip them.
+    std::string cleaned;
+    cleaned.reserve(raw.size());
+    for (const char c : raw) {
+        if (c != '_') cleaned.push_back(c);
+    }
+    const NativeTypeInfo* row = nativeById(native.name);
+    if (row == nullptr || row->cls != NativeClass::Integer) return std::string();
+    bool negative = false;
+    unsigned __int128 magnitude = 0;
+    if (!parseExactIntegerLiteral(cleaned, negative, magnitude)) return std::string();
+    const bool isUnsigned = !row->isSigned;
+    // A plain C++ literal: signed values up to 2^63-1 (and LLONG_MIN via the
+    // special case below), unsigned values up to 2^64-1 with the ULL suffix.
+    if (negative) {
+        if (magnitude == (static_cast<unsigned __int128>(1) << 63)) {
+            // -2^63 exactly: `-9223372036854775808` is a unary minus on a
+        // literal too large for long long; spell the minimum directly.
+            return "std::numeric_limits<" + std::string(row->cpp) + ">::min()";
+        }
+        if (magnitude < (static_cast<unsigned __int128>(1) << 63)) return cleaned;
+    } else {
+        if (magnitude < (static_cast<unsigned __int128>(1) << 63)) return cleaned;
+        // The ULL suffix only reaches the unsigned 64-bit rank; a wider
+        // magnitude goes through the exact parser below.
+        if (isUnsigned &&
+            magnitude <= ~static_cast<unsigned long long>(0)) {
+            return cleaned + "ULL";
+        }
+    }
+    // 128-bit (or an unsigned 64-bit boundary): the exact checked parser.
+    return "::cp3::runtime::checked::parseInt<" + std::string(row->cpp) +
+           ">(std::string(\"" + cleaned + "\"), \"" + row->cpp + "\")";
+}
+
 namespace {
 
 // 2^53: the largest magnitude at which every integer is exact in both the

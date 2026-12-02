@@ -1,4 +1,4 @@
 {
   "name": "os-integer-widths",
-  "typeSystem": "rust"
+  "typeSystem": "native"
 }

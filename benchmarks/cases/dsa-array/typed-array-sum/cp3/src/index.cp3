@@ -17,28 +17,24 @@ import Math from "std/math";
 //
 // Source: benchmarks/cases/typed-array-sum/cp3/src/index.cp3
 //
-// Native f64 for the float accumulation (total/acc), i64 for the loop indices
-// and ROUNDS. SIZE stays `number` because the Float64Array/Uint8Array
-// constructors only accept a `number` length (an i64 length is rejected, and
-// the `Number(...)` bridge passes sema but not codegen). The byte total and
-// the checksum stay `number`: DataView.getUint8 and Math.trunc are declared
-// `number`, and cp3 has no explicit number -> i64 cast. MOD therefore stays
-// `number` too - `%` refuses a `number` operand when the other side is a
-// native integer (CP3406).
+// v0.3.0: SIZE is a usize (the typed-array length and the index bound), the
+// float pattern is built in f64, the byte total and the checksum are i64, and
+// every DataView byte read is converted with parseTo<i64>. All values stay
+// far below 2^53, so the output is unchanged.
 
-const SIZE: number = 1000000;
+const SIZE: usize = 1000000;
 const ROUNDS: i64 = 32;
-const MOD: number = 1000000007;
+const MOD: i64 = 1000000007;
 
 let values = new Float64Array(SIZE);
 let bytes = new Uint8Array(SIZE);
 let floats = new DataView(values.buffer);
 let octets = new DataView(bytes.buffer);
 
-let i: i64 = 0;
+let i: usize = 0;
 while (i < SIZE) {
-  values[i] = (i % 97) * 0.5 + (i % 13) * 0.25;
-  bytes[i] = (i * 31 + 7) % 256;
+  values[i] = parseTo<f64>(i % 97) * 0.5 + parseTo<f64>(i % 13) * 0.25;
+  bytes[i] = parseTo<u8>((i * 31 + 7) % 256);
   i = i + 1;
 }
 
@@ -46,7 +42,7 @@ let total: f64 = 0.0;
 let round: i64 = 0;
 while (round < ROUNDS) {
   let acc: f64 = 0.0;
-  let j: i64 = 0;
+  let j: usize = 0;
   while (j < SIZE) {
     acc = acc + floats.getFloat64(j * 8, true);
     j = j + 1;
@@ -55,14 +51,14 @@ while (round < ROUNDS) {
   round = round + 1;
 }
 
-let byteTotal: number = 0;
-let k: i64 = 0;
+let byteTotal: i64 = 0;
+let k: usize = 0;
 while (k < SIZE) {
-  byteTotal = byteTotal + octets.getUint8(k);
+  byteTotal = byteTotal + parseTo<i64>(octets.getUint8(k));
   k = k + 1;
 }
 
-let scaled = Math.trunc(total * 4.0);
+let scaled: i64 = parseTo<i64>(Math.trunc(total * 4.0));
 let checksum = (scaled + byteTotal) % MOD;
-checksum = (checksum * 31 + SIZE + ROUNDS) % MOD;
+checksum = (checksum * 31 + parseTo<i64>(SIZE) + ROUNDS) % MOD;
 console.log(`${checksum}`);

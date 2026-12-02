@@ -1,0 +1,5 @@
+{
+  "mode": "run",
+  "stdout": "RangeError\n",
+  "exitCode": 0
+}

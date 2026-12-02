@@ -9,7 +9,7 @@ title: Process
 import process from "std/process";
 ```
 
-The namespace is closed — an unsupported member is a compile-time diagnostic. Numeric widths: a `typescript` project keeps `number`; a `rust`/`cpp` project uses exact widths (`pid`/`ppid`/`exit`/`exitCode`/`ExecResult.exitCode` and the `"exit"` payload are `i32`).
+The namespace is closed — an unsupported member is a compile-time diagnostic. Numeric widths: a `typescript` package keeps `number`; a `native` package uses exact widths (`pid`/`ppid` are `u32`; `exit`/`exitCode`/`ExecResult.exitCode` and the `"exit"` payload are `i32`; `uptime()` is `f64`; `hrtime()` is `[i64, i64]`).
 
 ## API at a glance
 
@@ -21,7 +21,7 @@ The namespace is closed — an unsupported member is a compile-time diagnostic. 
 | `process.exitCode` | `number` | Stored exit code (default `0`); assigning does not exit |
 | `process.cwd` | `cwd(): string` | Current working directory |
 | `process.chdir` | `chdir(path: string): void` | Changes the working directory; throws on failure |
-| `process.pid` / `process.ppid` | `number` (`i32`) | Process id / parent process id |
+| `process.pid` / `process.ppid` | `number` (`u32` in a `native` package) | Process id / parent process id |
 | `process.uptime` | `uptime(): number` | Seconds since start, monotonic |
 | `process.memoryUsage` | `memoryUsage(): MemoryUsage` | `{ rss, heapTotal, heapUsed, external, arrayBuffers }`; `rss` is real bytes, the four heap fields are always `0` |
 | `process.hrtime` | `hrtime(): [number, number]` | `[seconds, nanoseconds]` since an unspecified monotonic origin |
@@ -44,7 +44,7 @@ The namespace is closed — an unsupported member is a compile-time diagnostic. 
 | --- | --- | --- |
 | `"data"` | `string` | Chunk read from the child's stdout |
 | `"stderr"` | `string` | Chunk read from the child's stderr |
-| `"exit"` | `number` (`i32` in Rust/C++) | Exit status when the child terminates |
+| `"exit"` | `number` (`i32` in a `native` package) | Exit status when the child terminates |
 
 `child.write(text: string): void` writes to the child's stdin (no `Buffer` overload; text after the child closed its input is a no-op). `child.kill(): void` requests termination; the child reports `"exit"` with a platform-dependent non-zero code; it does not guarantee descendant processes stop. Register listeners immediately; callbacks arrive as event-loop tasks.
 
@@ -56,7 +56,7 @@ The namespace is closed — an unsupported member is a compile-time diagnostic. 
 | --- | --- | --- |
 | `"SIGINT"` | `string` (the signal name) | Delivered on the event-loop thread once the OS signal arrives |
 | `"SIGTERM"` | `string` (the signal name) | Delivered like `"SIGINT"` |
-| `"exit"` | `number` (`i32` in Rust/C++) | `process.exitCode`, or `128+signum` (`130`/`143`) on the signal path |
+| `"exit"` | `number` (`i32` in a `native` package) | `process.exitCode`, or `128+signum` (`130`/`143`) on the signal path |
 | `"unhandledRejection"` | `string` | The rejection reason text |
 
 Listeners are synchronous, run in registration order; an event name must be a string literal when the listener takes a payload. On `SIGINT`/`SIGTERM`, listeners run, then the exit hooks run, and the process ends with `128+signum`. `"exit"` listeners run exactly once, from an `atexit` handler, on the plain `exit` path, on signals, and on normal drain; a throwing hook does not stop the remaining hooks.

@@ -87,6 +87,8 @@ CP3 strings are UTF-8 byte strings. Regex offsets and the underlying engine oper
 
 The `u` and `v` flags select UTF handling in the current engine (`v` is treated as `u`); this does not make CP3's offsets UTF-16-based or provide grapheme segmentation. See [Strings](../language/04-values-and-objects/05-strings.md) for the language's byte-length and code-point rules.
 
+Numeric widths follow the package mode: in a `"native"` package match indices are `isize` and match counts are `usize`; a `"typescript"` package keeps `number`.
+
 ## Engine and portability
 
 Patterns are compiled by a vendored PCRE2 build. Pattern corner cases, error wording, and Unicode behavior are governed by that engine, not by the host's regex engine — do not assume JavaScript RegExp parity, and validate patterns relied on for protocol or security decisions.

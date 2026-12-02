@@ -1,0 +1,7 @@
+import console from "std/console";
+// v0.3.0 CP3809: a numeric `do..while` condition is banned.
+let x: i32 = 3;
+do {
+  console.log("body");
+} while (x);
+console.log("after");

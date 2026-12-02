@@ -230,6 +230,14 @@ std::optional<Type> instantiateGenericInterface(const TypeNode& tn,
 
 bool isNullishLiteral(const Expr& e);
 
+// v0.3.0: the exact C++ initializer text for an integer literal that
+// initializes a native integer. A spelling that fits the plain C++ literal
+// rules is emitted verbatim (with a `ULL` suffix where the value needs the
+// unsigned 64-bit rank); a 128-bit or boundary value goes through the exact
+// checked parser, so the value is never rounded through a double. Returns an
+// empty string when `raw` is not an integer literal spelling.
+std::string nativeLiteralInitText(const Type& native, const std::string& raw);
+
 // The exact value of an integral number literal (`5`, `-2`), if it has one:
 // finite, integral, and within 2^53, so it is exact in both the int64 and the
 // double domain. Anything else (a fractional literal, an out-of-range literal,

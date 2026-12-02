@@ -8,7 +8,7 @@ This chapter describes CP3 source rules: how names are declared, how values are 
 ## A useful reading order
 
 1. [Bindings and declarations](./01-variables-and-bindings/01-bindings.md): `const`, `let`, `var`, annotations, and initialization.
-2. [Types and inference](./01-variables-and-bindings/02-types.md): primitives, arrays, unions, inference, and native type vocabularies.
+2. [Types and inference](./01-variables-and-bindings/02-types.md): primitives, arrays, unions, inference, and the two type modes.
 3. [Mutability](./01-variables-and-bindings/03-mutability.md): binding reassignment versus mutation through a reference.
 4. [Scope and initialization](./01-variables-and-bindings/04-scope-and-initialization.md): lexical scope, hoisting, shadowing, and reads before declaration.
 5. [Functions](./02-functions/01-functions-and-closures.md) and [control flow](./03-control-flow/01-conditions-and-loops.md).
@@ -26,7 +26,7 @@ This chapter describes CP3 source rules: how names are declared, how values are 
 | Values | Array element types, object shapes, tuples, classes, interfaces, and enums. |
 | Modules | Import resolution, exports, and the boundary between a module and package. |
 | Errors | Throwing, catching, `finally`, and error values. |
-| Native scalar names | Project-selected Rust/C++ type vocabulary and explicitly prefixed types. |
+| Type modes | The two `typeSystem` modes (`typescript` default, `native`) and the numeric vocabulary each one selects. |
 
 ## Static checking and inference
 
@@ -50,11 +50,20 @@ Three names TypeScript developers reach for are not available: `any` is rejected
 
 Use the compiler diagnostic and tests as evidence. If a source form is rejected, do not assume the native backend can still compile it; unsupported source never reaches code generation through the ordinary pipeline.
 
-## Project-selected native scalar types
+## Project-selected type modes
 
-The `typeSystem` property in the nearest `package.json` can be `typescript`, `cpp`, or `rust`. This selects how supported unprefixed native scalar names are resolved. It does not switch the generated backend from C++ to Rust or C++ source code: CP3 still compiles through its C++ backend.
+The `typeSystem` property in the nearest `package.json` can be `typescript` (the
+default) or `native`. This selects the numeric vocabulary and the checking rules
+that go with it: `"typescript"` uses `number` (an IEEE double), `string`, and
+`boolean`; `"native"` uses `i8` `i16` `i32` `i64` `i128` `isize`, `u8` `u16`
+`u32` `u64` `u128` `usize`, `f32` `f64`, `bool`, and `string`. There are no
+type-name prefixes, and the old `"rust"` and `"cpp"` values are hard errors.
 
-Explicit prefixed forms such as `r_...`, `c_...`, and `ts_...` select a vocabulary at a type annotation site. These are closed scalar types. Pointer, reference, array, and arbitrary user-defined native type spellings are not general CP3 reference or FFI declarations. See [Project type-system selection](./07-native-types/01-project-type-system.md), [Prefixed types](./07-native-types/02-prefixed-types.md), and [Native type limitations](./07-native-types/04-limitations.md).
+It does not switch the generated backend: CP3 still compiles through its C++
+backend. Pointer, reference, array-declarator, and arbitrary user-defined native
+type spellings are not general CP3 reference or FFI declarations. See
+[Selecting the project type mode](./07-native-types/01-project-type-system.md)
+and [Native type limitations](./07-native-types/04-limitations.md).
 
 ## Source types versus runtime representation
 
@@ -78,5 +87,5 @@ The compiler test cases are grouped by language area under `tests/cases`: for ex
 - [Generics](./05-generics/01-generics.md)
 - [Modules and exports](./06-modules-and-errors/01-modules.md)
 - [Errors and exceptions](./06-modules-and-errors/02-errors.md)
-- [Native type-system selection](./07-native-types/01-project-type-system.md)
+- [Selecting the project type mode](./07-native-types/01-project-type-system.md)
 - [Global builtins](./99-global-builtins.md)

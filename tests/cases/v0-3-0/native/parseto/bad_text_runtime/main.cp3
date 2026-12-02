@@ -1,0 +1,10 @@
+// v0.3.0: a string that is not valid text throws SyntaxError.
+import console from "std/console";
+
+const text = "not a number";
+try {
+  const v: i64 = parseTo<i64>(text);
+  console.log(`no-throw:${v}`);
+} catch (e) {
+  console.log(e.name);
+}

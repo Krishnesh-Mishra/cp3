@@ -2,7 +2,7 @@ import console from "std/console";
 
 function sum(values: i64[]): i64 {
   let total: i64 = 0;
-  let i: u32 = 0;
+  let i: usize = 0;
   while (i < values.length) {
     total += values[i];
     i += 1;

@@ -34,6 +34,8 @@ The call form `Array(n)` creates a length-form array for supported default-initi
 
 `length` is the current number of elements. Array indexing is zero-based:
 
+Numeric widths follow the package mode: in a `"native"` package `length` is `usize` and an array index must be an integer type (`number`/float indices are a compile error); a `"typescript"` package keeps `number` and today's bounds behavior.
+
 ```ts
 const first = scores[0];
 const count = scores.length;

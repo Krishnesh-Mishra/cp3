@@ -1,0 +1,10 @@
+// v0.3.0: parseTo<i64> is exact past 2^53.
+import console from "std/console";
+
+const v: i64 = parseTo<i64>("9007199254740993");
+console.log(v.toString());
+console.log(v === 9007199254740993);
+
+const n: i64 = 42;
+console.log(parseTo<i64>(n).toString());
+console.log(parseTo(n, i64).toString());

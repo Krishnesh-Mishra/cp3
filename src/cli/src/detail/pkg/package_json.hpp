@@ -44,11 +44,13 @@ std::string packageName(const JsonValue& manifest,
 std::string packageVersion(const JsonValue& manifest);
 std::string packageMain(const JsonValue& manifest);
 
-// Applies the project's type-system settings (spec 03) from `root`'s
-// package.json: `typeSystem` ("typescript" | "rust" | "cpp") and
-// `strictNumericCasts` (bool). An absent/unreadable/invalid field leaves the
-// corresponding option untouched, so the CLI's defaults still apply.
-void applyProjectTypeSettings(const std::filesystem::path& root,
-                              CompileOptions& compile);
+// Applies the project's type-system mode (v0.3.0 §1) from `root`'s
+// package.json. `typeSystem` is exactly "typescript" (the default) or
+// "native"; any other value is a hard error. A `strictNumericCasts` field of
+// any value is a hard error too - the field was removed in v0.3.0. Returns
+// false and fills `err` (a `package.json: ...`-prefixed message) when the
+// manifest must be fixed; the caller reports it as a CLI-level error.
+bool applyProjectTypeSettings(const std::filesystem::path& root,
+                              CompileOptions& compile, std::string& err);
 
 }  // namespace cp3::cli

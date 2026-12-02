@@ -15,11 +15,13 @@
 
 #include <cstddef>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
 #include "cp3/diag/diagnostic_codes.hpp"
 #include "cp3/host/native_bindings.hpp"
+#include "cp3/host/options.hpp"
 
 namespace cp3 {
 
@@ -66,6 +68,16 @@ void Analyzer::collectNativeAliases(const Program& program) {
         if (imp.kind != ImportKind::Native) continue;
         const std::string alias = imp.alias.empty() ? imp.source : imp.alias;
         if (alias.empty()) continue;
+        // v0.3.0 §4: `import native` requires a native-mode package. A
+        // TypeScript package cannot bind a C library.
+        if (options_.typeSystem != TypeSystem::Native) {
+            report(diagcode::kNativeImportUnsupported, imp.span,
+                   "import native \"" + imp.source +
+                       "\" requires a native-mode package (\"typeSystem\": "
+                       "\"native\"); native bindings are not available in a "
+                       "typescript package");
+            continue;
+        }
         declareAmbient(alias, imp.span, imp.nodeId);
         for (const NativeBinding& binding : options_.nativeBindings) {
             if (binding.id != imp.source) continue;
@@ -110,6 +122,17 @@ Type Analyzer::nativeMemberTypeOf(const NativeModule& module,
     }
     if (const NativeEnum* en = findNativeEnum(module, name)) {
         return nativeEnumType(module.id, en->cppQualified);
+    }
+    for (const std::string& rejected : module.rejected) {
+        constexpr std::string_view prefix = "function '";
+        if (!rejected.starts_with(prefix)) continue;
+        const auto end = rejected.find('\'', prefix.size());
+        if (end == std::string::npos) continue;
+        const auto qualified = std::string_view(rejected).substr(prefix.size(), end - prefix.size());
+        if (qualified != name && !qualified.ends_with("::" + name)) continue;
+        report(diagcode::kNativeUnknownMember, span,
+               "native binding '" + module.id + "' cannot expose " + rejected);
+        return Type::error();
     }
     report(diagcode::kNativeUnknownMember, span,
            "the native binding '" + module.id + "' has no declaration named '" +
@@ -175,6 +198,8 @@ bool Analyzer::tryInferNativeCall(CallExpr& call, MemberExpr& m, Type& out) {
             report(diagcode::kNotCallable, call.span,
                    "'" + id.name + "." + m.property +
                        "' is a native type, not a callable function");
+        } else {
+            (void)nativeMemberTypeOf(*module, m.property, m.span);
         }
         inferArgs(call);
         out = withType(call, Type::error());

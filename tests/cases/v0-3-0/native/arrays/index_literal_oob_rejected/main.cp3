@@ -1,0 +1,5 @@
+import console from "std/console";
+// v0.3.0: a literal index that is out of range on a statically known length
+// (an array literal) is a compile error.
+const x = [1, 2, 3][5];
+console.log(`${x}`);

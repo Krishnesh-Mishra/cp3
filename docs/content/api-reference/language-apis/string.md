@@ -13,7 +13,7 @@ title: String
 | `text[index]` | `number` | Raw UTF-8 byte value at byte offset `index` (same as `charCodeAt`). |
 | `charAt` | `charAt(index: number): string` | Whole UTF-8 code point at code-point position; out-of-range returns `""`. |
 | `at` | `at(index: number): string` | Currently lowered to the same operation as `charAt`; do not assume ECMAScript `String.prototype.at` semantics for negative indices. |
-| `charCodeAt` | `charCodeAt(index: number): number` | Raw UTF-8 byte at byte position `index`; out-of-range or non-integer returns `NaN`. |
+| `charCodeAt` | `charCodeAt(index: usize): number` | Raw UTF-8 byte at byte position `index` (`number` in a typescript project); out-of-range or non-integer returns `NaN`. |
 | `codePointAt` | `codePointAt(index: number): number` | Unicode scalar value at code-point position; out-of-range or non-integer returns `NaN`. |
 
 String `for...of` visits whole code points. No operation performs grapheme segmentation or Unicode normalization; a combining mark is its own code point. Byte search results are byte positions — do not use them as code-point indices without converting.

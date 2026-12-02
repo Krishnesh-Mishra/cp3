@@ -52,12 +52,12 @@ The scaffold defaults to TypeScript-style type names. A project may choose anoth
 }
 ```
 
-The accepted `typeSystem` values are `typescript`, `cpp`, and `rust`. The setting chooses how supported unprefixed native scalar type names are interpreted; it does not change the generated backend, which remains C++. For example, `i32` is not the spelling used in every mode. See [Project type-system selection](./language/07-native-types/01-project-type-system.md) and [Prefixed native types](./language/07-native-types/02-prefixed-types.md).
+The accepted `typeSystem` values are `typescript` (the default) and `native`. The setting chooses the numeric vocabulary and checking rules; it does not change the generated backend, which remains C++. In `"typescript"` mode `number` is an IEEE double; in `"native"` mode the fixed-width Rust-like vocabulary (`i8`…`i128`/`u8`…`u128`/`isize`/`usize`/`f32`/`f64`/`bool`) applies. The old `"rust"` and `"cpp"` values and the `r_'`/`c_'`/`ts_'` prefixes were removed in v0.3.0. See [Selecting the project type mode](./language/07-native-types/01-project-type-system.md).
 
 You can also select the value when scaffolding:
 
 ```sh
-cp3 init hello-app --yes --type-system rust
+cp3 init hello-app --yes --type-system native
 ```
 
 The CLI rejects an unsupported choice rather than silently treating an arbitrary string as a type system.

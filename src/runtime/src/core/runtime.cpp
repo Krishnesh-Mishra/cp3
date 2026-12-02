@@ -288,7 +288,7 @@ const char* name() noexcept {
 }
 
 std::string version() {
-    return "0.2.6";
+    return "0.3.0";
 }
 
 }  // namespace cp3::runtime

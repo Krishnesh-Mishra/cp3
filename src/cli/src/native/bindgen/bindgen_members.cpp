@@ -242,7 +242,7 @@ bool Binder::collectSignature(CXCursor cursor, NativeFunction& out) {
             const bool bytes = mapped.kind == NativeParamKind::ByteBuffer;
             param.kind = mapped.kind;
             param.type = bytes ? Type::named(TypeKind::Class, "Buffer")
-                               : Type::array(Type::number());
+                               : Type::array(mapped.type);
             param.cppPointer = mapped.cppPointer;
             param.cppArgCount = 2;
             out.params.push_back(std::move(param));

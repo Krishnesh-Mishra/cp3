@@ -1,0 +1,7 @@
+import console from "std/console";
+// v0.3.0: usize + u64 is a compile error (both are 64-bit, but they are
+// different native types).
+let a: usize = 1;
+let b: u64 = 2;
+let c = a + b;
+console.log(`${c}`);

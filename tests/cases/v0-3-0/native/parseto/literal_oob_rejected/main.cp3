@@ -1,0 +1,4 @@
+// v0.3.0: a string-literal source is checked at compile time, so an
+// unrepresentable literal is a compile error (CP3401 family).
+const v: i64 = parseTo<i64>("9223372036854775808");
+console.log(`${v}`);

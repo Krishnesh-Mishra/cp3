@@ -11,6 +11,8 @@ import math from "std/math";
 
 CP3 `number` is a 64-bit floating-point value; the namespace is closed to the members below. `math.random()` is not cryptographically secure — use `std/crypto` for secret material (see [Cryptography](./crypto.md)).
 
+Numeric widths follow the package mode: every `std/math` parameter and result is `f64` in a `"native"` package (including `min`/`max`/`gcd`/`lcm`/`clamp`/`lerp`/`hypot` and the constants) and `number` in a `"typescript"` package.
+
 ## Constants
 
 | Member | Value meaning | Notes |

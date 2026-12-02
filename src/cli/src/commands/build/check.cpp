@@ -50,11 +50,17 @@ int cmdCheck(const CliOptions& opt) {
         return kExitUsageError;
     }
 
-    // Spec 03: the project's package.json selects the plain type-name
-    // vocabulary and the strictNumericCasts policy.
+    // v0.3.0 §1: the project's package.json selects the type-system mode.
+    // An old value or a removed field is a hard error at project load.
     CliOptions effective = opt;
-    applyProjectTypeSettings(findProjectRoot(fs::path(opt.file)),
-                             effective.compile);
+    {
+        std::string typeErr;
+        if (!applyProjectTypeSettings(findProjectRoot(fs::path(opt.file)),
+                                      effective.compile, typeErr)) {
+            std::fprintf(stderr, "cp3c: %s\n", typeErr.c_str());
+            return kExitUsageError;
+        }
+    }
 
     CollectingDiagnosticSink sink;
     const std::unique_ptr<ModuleGraph> graph = loadModuleGraph(sm, *file, sink);

@@ -31,33 +31,19 @@ bool Analyzer::wouldAccept(const Type& from, const Type& to, bool freshLiteral) 
         to.kind == TypeKind::TypeParam) {
         return true;
     }
-    // Native numeric conversions under strictNumericCasts (spec 03 / D65):
-    // only the exact same native type is accepted, and a literal still adopts
-    // the declared type when it fits exactly (Rust literal inference). With
-    // the flag off, the frozen isAssignable follows the C++ implicit rule.
-    const bool nativeScalarTo = isNativeType(to) || to.kind == TypeKind::Number;
-    const bool nativeScalarFrom =
-        isNativeType(from) || from.kind == TypeKind::Number ||
-        (from.isLiteral() && from.literalBase == TypeKind::Number);
-    if (options_.strictNumericCasts && nativeScalarFrom && nativeScalarTo &&
+    // v0.3.0 §3.3: native mode has no implicit numeric conversions. A native
+    // value flows only into its own type; an integral literal still adopts the
+    // declared native target by range. A native value never flows into `number`
+    // (f64) or out of it - `parseTo<T>(x)` is the one explicit form. A
+    // union/nullable target is handled by the union branch below (its parts
+    // get the same rule).
+    if (!to.isUnion() && !to.isNullable() &&
         (isNativeType(from) || isNativeType(to))) {
         if (from.isLiteral() && from.literalBase == TypeKind::Number &&
             isNativeType(to)) {
             return nativeCanRepresentLiteral(to, from);
         }
         if (isNativeType(from) && isNativeType(to)) {
-            // Rust literal adoption (spec 03 / D65): a NUMBER-kind literal
-            // adopts the declared native target by range (the same predicate
-            // `defaultLiteralType` applies; nativeCanRepresentLiteral checks
-            // the exact-spelling bounds for 64-bit edges) instead of the
-            // identical-id rule. A raw Literal source is already adopted by
-            // the branch above; both literal spellings of this guard are
-            // kept so the adoption cannot be missed. A variable of one
-            // native width is never implicitly converted to another; write
-            // the conversion explicitly.
-            if (from.isLiteral() && from.literalBase == TypeKind::Number) {
-                return nativeCanRepresentLiteral(to, from);
-            }
             return from.name == to.name;
         }
         return false;
@@ -188,6 +174,13 @@ bool Analyzer::objectAccepts(const Type& from, const Type& to, bool fresh) {
 void Analyzer::checkAssign(const Type& from, const Type& to,
                            const SourceSpan& span, bool freshLiteral) {
     if (wouldAccept(from, to, freshLiteral)) return;
+    if (from.isDecimalString() && to.isNumber()) {
+        reportSuggestive(diagcode::kTypeMismatch, span,
+            "type mismatch: " + describe(from) + " preserves the exact native integer. "
+            "Use parseInt(value, 10) if a number is needed and precision loss is acceptable.",
+            {"keep the value as a string to preserve all digits"});
+        return;
+    }
     if (from.isUnknown() && !to.isUnknown() && !isAmbientType(to) &&
         !to.isVoid()) {
         report(diagcode::kUnknownType, span,
@@ -220,19 +213,25 @@ void Analyzer::checkAssign(const Type& from, const Type& to,
                    pretty(to) + "'");
         return;
     }
-    // A failed conversion between native/number scalars is worth naming the
-    // flag that refused it.
-    if (options_.strictNumericCasts && (isNativeType(from) || isNativeType(to))) {
+    // A failed conversion between native numeric types is worth naming the
+    // exact rule (v0.3.0 §3.3): native mode has no implicit numeric
+    // conversions, so the fix is always an explicit `parseTo<T>(x)`. A
+    // union/nullable target is handled by the union assignability above.
+    if (!to.isUnion() && !to.isNullable() &&
+        (isNativeType(from) || isNativeType(to))) {
         const bool scalarFrom =
             isNativeType(from) || from.kind == TypeKind::Number ||
             (from.isLiteral() && from.literalBase == TypeKind::Number);
         const bool scalarTo = isNativeType(to) || to.kind == TypeKind::Number;
         if (scalarFrom && scalarTo) {
-            report(diagcode::kTypeMismatch, span,
-                   "strictNumericCasts refuses an implicit numeric conversion "
-                   "from '" +
-                       pretty(from) + "' to '" + pretty(to) +
-                       "'; convert one side explicitly");
+            reportSuggestive(
+                diagcode::kMixedTypeArithmetic, span,
+                "type mismatch: native mode has no implicit numeric conversion "
+                "from '" +
+                    pretty(from) + "' to '" + pretty(to) +
+                    "'; convert explicitly with parseTo<T>(x)",
+                {"convert the value explicitly with parseTo<T>(x), e.g. "
+                 "parseTo(x, i32) or parseTo(x, f64)"});
             return;
         }
     }

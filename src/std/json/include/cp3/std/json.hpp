@@ -103,6 +103,23 @@ inline std::string stringify(double value) {
     return std::isfinite(value) ? toString(value) : std::string("null");
 }
 
+// v0.3.0 §3.7: native integers serialize as their exact decimal text (a
+// double detour would lose every value above 2^53).
+template <class T>
+inline std::enable_if_t<std::is_integral_v<T> && !std::is_same_v<T, bool>,
+                        std::string>
+stringify(T value) {
+    return std::to_string(value);
+}
+
+inline std::string stringify(__int128 value) {
+    return ::cp3::runtime::toString(value);
+}
+
+inline std::string stringify(unsigned __int128 value) {
+    return ::cp3::runtime::toString(value);
+}
+
 inline std::string stringify(bool value) {
     return value ? std::string("true") : std::string("false");
 }

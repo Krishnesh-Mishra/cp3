@@ -1,0 +1,6 @@
+import console from "std/console";
+// v0.3.0: an un-annotated binding widens past i32 when the literal needs it.
+// 9223372036854775807 is i64 max, so this binding is i64 (not a rounded f64).
+const big = 9223372036854775807;
+console.log(big.toString());
+console.log(big === 9223372036854775807);

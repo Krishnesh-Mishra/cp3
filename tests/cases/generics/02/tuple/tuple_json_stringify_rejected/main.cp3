@@ -1,0 +1,8 @@
+import console from "std/console";
+import JSON from "std/json";
+
+// v0.3.0: `JSON.stringify` only serializes "primitives, arrays, and object
+// values with statically known fields"; a tuple is a fixed-extent
+// `std::array`, so this stays a CP3401.
+const user: [number, string] = [1, "a"];
+console.log(JSON.stringify({ value: user }));

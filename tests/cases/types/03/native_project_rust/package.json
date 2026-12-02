@@ -1,4 +1,4 @@
 {
   "name": "native-project-rust",
-  "typeSystem": "rust"
+  "typeSystem": "native"
 }

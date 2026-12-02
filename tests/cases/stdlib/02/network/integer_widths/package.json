@@ -1,4 +1,4 @@
 {
   "name": "network-integer-widths",
-  "typeSystem": "rust"
+  "typeSystem": "native"
 }

@@ -1,0 +1,10 @@
+import console from "std/console";
+import JSON from "std/json";
+
+const add = (a : number, b : number) => {
+    return a + b;
+}
+
+const a = parallel.run(() => add(1, 2) , () => add(3, 4) , () => add(5, 6));
+
+console.log(a);

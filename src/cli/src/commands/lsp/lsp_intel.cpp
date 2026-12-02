@@ -68,7 +68,10 @@ std::unique_ptr<AnalyzedDocument> analyzeDocument(const std::string& path,
             std::filesystem::path root;
             if (findPackageRoot(std::filesystem::path(path).parent_path(),
                                 root)) {
-                applyProjectTypeSettings(root, compile);
+                std::string typeErr;
+                if (!applyProjectTypeSettings(root, compile, typeErr)) {
+                    std::fprintf(stderr, "cp3c: %s\n", typeErr.c_str());
+                }
             }
             compile.nativeBindings = document->graph->nativeBindings();
             document->typeSystem = compile.typeSystem;

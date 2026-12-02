@@ -31,27 +31,27 @@ function gen_expr(seed: u64, corrupt: bool): string {
   return s;
 }
 let g_s: string = "";
-let g_pos: number = 0;
+let g_pos: usize = 0;
 let g_err: bool = false;
-function peek(): number {
+function peek(): i64 {
   if (g_pos >= g_s.length) return -1;
-  return g_s.charCodeAt(g_pos);
+  return parseTo<i64>(g_s.charCodeAt(g_pos));
 }
-function parse_factor(): number {
+function parse_factor(): i64 {
   if (g_pos >= g_s.length) { g_err = true; return 0; }
-  const c: number = peek();
+  const c: i64 = peek();
   if (c === 40) {
     g_pos = g_pos + 1;
-    const v: number = parse_expr();
+    const v: i64 = parse_expr();
     if (g_pos >= g_s.length || peek() !== 41) { g_err = true; return 0; }
     g_pos = g_pos + 1;
     return v;
   }
   if (c === 45) { g_pos = g_pos + 1; return -parse_factor(); }
   if (c >= 48 && c <= 57) {
-    let v: number = 0;
+    let v: i64 = 0;
     while (g_pos < g_s.length) {
-      const d: number = peek();
+      const d: i64 = peek();
       if (d < 48 || d > 57) break;
       v = v * 10 + (d - 48);
       g_pos = g_pos + 1;
@@ -61,25 +61,25 @@ function parse_factor(): number {
   g_err = true;
   return 0;
 }
-function parse_term(): number {
-  let v: number = parse_factor();
+function parse_term(): i64 {
+  let v: i64 = parse_factor();
   while (!g_err && g_pos < g_s.length) {
-    const c: number = peek();
+    const c: i64 = peek();
     if (c !== 42 && c !== 47) break;
     g_pos = g_pos + 1;
-    const f: number = parse_factor();
+    const f: i64 = parse_factor();
     if (c === 42) { v = v * f; }
-    else { if (f === 0) { g_err = true; break; } v = Math.trunc(v / f); }
+    else { if (f === 0) { g_err = true; break; } v = v / f; }
   }
   return v;
 }
-function parse_expr(): number {
-  let v: number = parse_term();
+function parse_expr(): i64 {
+  let v: i64 = parse_term();
   while (!g_err && g_pos < g_s.length) {
-    const c: number = peek();
+    const c: i64 = peek();
     if (c !== 43 && c !== 45) break;
     g_pos = g_pos + 1;
-    const t: number = parse_term();
+    const t: i64 = parse_term();
     if (c === 43) v = v + t;
     else v = v - t;
   }
@@ -87,14 +87,14 @@ function parse_expr(): number {
 }
 let ok: u64 = 0;
 let errn: u64 = 0;
-let total: number = 0;
+let total: i64 = 0;
 let t: u64 = 0;
 while (t < 5000) {
   const corrupt: bool = t % 4 === 3;
   g_s = gen_expr(12345 + t, corrupt);
   g_pos = 0;
   g_err = false;
-  const v: number = parse_expr();
+  const v: i64 = parse_expr();
   if (g_err || g_pos !== g_s.length) { errn = errn + 1; }
   else { ok = ok + 1; total = (total + v) % 1000003; if (total < 0) total = total + 1000003; }
   t = t + 1;

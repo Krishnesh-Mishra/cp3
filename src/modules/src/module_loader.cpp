@@ -24,7 +24,7 @@ namespace cp3 {
 
 std::unique_ptr<ModuleGraph> ModuleLoader::load(SourceManager& sm,
                                                 const SourceFile& entry) {
-    modules::ProgramLoader loader(sink_, packageResolver_);
+    modules::ProgramLoader loader(sink_, packageResolver_, modeResolver_);
     return loader.load(sm, entry);
 }
 
@@ -38,10 +38,7 @@ std::unique_ptr<ModuleGraph> ProgramLoader::load(SourceManager& sm,
     auto graph = std::make_unique<ModuleGraph>();
     graph_ = graph.get();
 
-    // The native binding root: `<project>/.cp3/native` (the project root is
-    // the nearest ancestor with a package.json, as everywhere else).
     projectRoot_ = projectRootFor(fs::path(entry.path));
-    nativeRoot_ = projectRoot_ / ".cp3" / "native";
 
     CompilationUnit* entryUnit = addUnitFor(entry, true);
     const std::string key = canonicalKey(fs::path(entry.path));
@@ -62,6 +59,29 @@ CompilationUnit* ProgramLoader::addUnitFor(const SourceFile& file, bool isEntry)
     unit->isEntry = isEntry;
     const fs::path path(file.path);
     unit->moduleName = moduleNameFor(path);
+    unit->packageRoot = projectRootFor(path);
+    if (unit->packageRoot != projectRoot_) {
+        std::error_code ec;
+        auto relative = fs::relative(path, projectRoot_, ec);
+        if (!ec && !relative.empty()) {
+            relative.replace_extension();
+            unit->moduleName = relative.generic_string();
+        }
+    }
+    if (modeResolver_) {
+        const auto [mode, fresh] = packageModes_.try_emplace(canonicalKey(unit->packageRoot));
+        if (fresh) {
+            std::string error;
+            mode->second = modeResolver_(unit->packageRoot, error);
+            if (!error.empty()) {
+                SourceSpan span{};
+                span.file = &file;
+                reportOnce(diagcode::kModuleNotFound, span,
+                           unit->packageRoot.generic_string() + "/" + error);
+            }
+        }
+        unit->typeSystem = mode->second;
+    }
     PreludeKind kind = PreludeKind::None;
     if (isPreludeFileName(path.filename().string(), kind)) {
         unit->isPrelude = true;

@@ -67,6 +67,35 @@ Strings and arrays are language builtins, not stdlib modules: see
 | [Checksums](./23-hash.md) | Non-crypto `crc32`/`crc32c`/`fnv1a32`/`fnv1a64`/`xxhash64` |
 | [URL extensions](./24-url-extensions.md) | Base resolution, normalization, form-urlencoded details |
 
+## Numeric widths and type modes
+
+Most modules have no numeric surface. Where a module returns or accepts a
+number, the width follows the package's type mode: a `"typescript"` package
+keeps `number` on every row, and a `"native"` package uses the native width
+from one shared kind table.
+
+| Kind | Native type (`"native"` mode) | Used by |
+| --- | --- | --- |
+| Status | `u16` | HTTP/WebSocket status codes, close codes |
+| Port | `u16` | listen/bind ports, URL/peer ports |
+| Pid | `u32` | process ids |
+| ExitCode | `i32` | exit codes, child exit status |
+| Timestamp | `i64` | epoch milliseconds (`Date.now`, `getTime`, `setTime`, `diffMs`, setters) |
+| FileSize | `u64` | file/byte sizes (`stat().size`, memory totals) |
+| Length / Index / Count | `usize` | lengths (`array.length`, `string.length`, typed-array `.length`, `Buffer.length`, `randomBytes(n)`), typed-array/collections indices, counts (`cpus()`, event counts) |
+| Checksum32 | `u32` | `crc32`, `crc32c`, `fnv1a32` |
+| Checksum64 | `u64` | `fnv1a64`, `xxhash64` |
+| ByteValue | `u8` | single-byte values (`byteAt`, `uuidVersion`) |
+| SignedIndex | `isize` | `indexOf`-style results, `-1` sentinels, buffer/typed-array offsets |
+| CodeUnit | `u16`† | `charCodeAt` — superseded: the NaN off-end sentinel keeps `number` (see 05-strings) |
+| CodePoint | `u32` | `codePointAt` |
+
+`std/math` is the exception: every parameter and result is `f64` in native mode
+(and `number` in typescript mode). `std/json` follows the `JSON.parse<T>` rules
+in [JSON](./09-json.md). The
+[project type mode](../language/07-native-types/01-project-type-system.md#standard-library-integer-widths)
+page states the same table next to the `typeSystem` setting.
+
 ## Error and asynchronous behavior
 
 The exact failure behavior differs by API. Some operations throw synchronously; file, network, and console input APIs may return `Promise` values that reject. Read the page for the operation you use and handle the rejection path where the API documents one. CP3 exceptions and `try`/`catch` syntax are covered in [Errors and exceptions](../language/06-modules-and-errors/02-errors.md).

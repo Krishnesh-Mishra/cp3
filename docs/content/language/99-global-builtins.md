@@ -5,6 +5,8 @@ title: Global builtins
 
 These names are always in scope: no import is needed, and a user binding with the same name shadows the builtin. Signatures below are the checked surface; the standard-library chapters cover the imported modules. Closed surfaces (the collection classes, `EventEmitter`, the `std/*` modules) report an unknown member (`CP3305`) with candidate names; see each table.
 
+A few names are mode-specific: `parseInt`/`parseFloat` exist only in a `"typescript"` package, and `parseTo` exists in both modes. See [Global builtins by mode](#numeric-conversion-globals-by-mode).
+
 ## Collection constructors (ambient)
 
 `Map`, `Set`, `LRUCache`, `MultiMap`, `ConcurrentMap`, `Queue`, `Stack`, `PriorityQueue`, `RingBuffer`, and `BitSet` are ambient builtins: values and type annotations resolve with no import, mirroring TypeScript. `import { Map } from "std/collections"` remains valid for source compatibility and narrows identically:
@@ -161,18 +163,27 @@ parseTo(value, keyword)   // parseTo("123", number)
 parseTo<T>(value)         // parseTo<u16>(port)
 ```
 
-Bidirectional scalar converter: the target is a static type — `number`/`string`/`boolean` in the two-argument form, or any scalar type (including a native numeric type) in the type-argument form — and the source may be any scalar. A literal source is checked against the target at compile time; a narrowing conversion to a native numeric type range-checks at runtime and throws on an out-of-range value. The target must be a scalar type, not an array or object.
+Bidirectional scalar converter: the target is a static type — `number`/`string`/`boolean` in the two-argument form, or any scalar type (including any native numeric type in native mode) in the type-argument form — and the source may be any scalar. `parseTo` exists in **both** modes and never loses information silently:
+
+- A literal source is checked against the target at compile time; an unrepresentable string literal is a compile error (`CP3401` family).
+- A runtime string that is not valid text throws `SyntaxError`.
+- A value out of the target's range, or an inexact conversion (fraction → integer), throws `RangeError` naming the value and the target — never a silent truncation.
+- A non-literal `string` argument outside a `try` block draws the `CP3521` warning.
+
+In typescript mode the useful targets are `number`, `string`, and `boolean`. In native mode the target may be any native numeric type (`i8`…`i128`, `u8`…`u128`, `isize`, `usize`, `f32`, `f64`), and numeric→`string` works as today. The target must be a scalar type, not an array or object.
 
 ## `parseInt` and `parseFloat`
 
-Legacy JS-compatibility globals, always `number`:
+TypeScript-mode globals, always `number`:
 
 | Member | Signature | Semantics |
 | --- | --- | --- |
 | `parseInt` | `parseInt(text: string): number` | Leading whitespace and an optional sign are skipped; a `0x`/`0X` prefix selects base 16, otherwise base 10. Stops at the first character that is not a digit; `NaN` when there are no digits. Takes exactly one argument — there is no radix parameter (a second argument is a program error). |
 | `parseFloat` | `parseFloat(text: string): number` | Accepts the longest decimal prefix (digits, optional fraction and exponent); `NaN` when none. One argument. |
 
-Use `parseTo<T>` for exact native widths; these two exist so JS code keeps the habits it arrives with.
+These two exist only in typescript mode, where they are the supported way to
+deliberately lose precision. **Native mode has no `parseInt`/`parseFloat`** — the
+names are unknown there and point at `parseTo`, which is checked and never lossy.
 
 ## `isNaN` and `isFinite`
 
@@ -182,6 +193,14 @@ Both take one argument and coerce it with `Number(x)` semantics before testing (
 | --- | --- | --- |
 | `isNaN` | `isNaN(value): boolean` | True when the coerced value is `NaN`. |
 | `isFinite` | `isFinite(value): boolean` | True when the coerced value is finite. |
+
+## Numeric conversion globals by mode
+
+| Global | `"typescript"` mode | `"native"` mode |
+| --- | --- | --- |
+| `parseTo` | Yes — checked, never lossy | Yes — checked, never lossy; the target may be any native numeric type |
+| `parseInt` / `parseFloat` | Yes — deliberate precision-losing parses, `number` result | No — unknown names; the compiler points at `parseTo` |
+| `isNaN` / `isFinite` | Yes | Yes |
 
 ## Promise statics
 

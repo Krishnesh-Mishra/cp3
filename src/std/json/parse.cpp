@@ -117,6 +117,15 @@ Value valueFromDom(const simdjson::dom::element& element) {
             Value out;
             out.kind = Value::Kind::Number;
             out.number = number;
+            // v0.3.0 §3.7: keep the exact integer text for INT64/UINT64 (an
+            // integer-typed slot converts from it without a double detour).
+            // A DOUBLE element has no raw token here; its exact text comes
+            // from the hand-written reader instead.
+            if (element.type() == simdjson::dom::element_type::INT64) {
+                out.text = std::to_string(element.get_int64());
+            } else if (element.type() == simdjson::dom::element_type::UINT64) {
+                out.text = std::to_string(element.get_uint64());
+            }
             return out;
         }
         case simdjson::dom::element_type::BOOL: {
@@ -273,6 +282,57 @@ double domNumber(const DomObject& object, const char* name) {
         default:
             throw ParseError("expected a number");
     }
+}
+
+// v0.3.0 §3.7: the exact decimal text of a number field for integer-typed
+// slots. INT64/UINT64 elements render their exact integer text; a DOUBLE
+// element (a fraction/exponent form, or an integer beyond 64-bit) has no raw
+// token here, so NeedsExactText makes the record parse re-run the hand-written
+// reader, which keeps the source text.
+std::string domNumberText(const DomObject& object, const char* name) {
+    using simdjson::dom::element_type;
+    const std::optional<simdjson::dom::element> found =
+        findElement(object, name);
+    if (!found) missingField(name);
+    switch (found->type()) {
+        case element_type::INT64:
+            return std::to_string(found->get_int64());
+        case element_type::UINT64:
+            return std::to_string(found->get_uint64());
+        case element_type::DOUBLE:
+            throw NeedsExactText{};
+        default:
+            throw ParseError("expected a number");
+    }
+}
+
+std::vector<std::string> domNumberTextArray(const DomObject& object,
+                                            const char* name) {
+    using simdjson::dom::element_type;
+    const std::optional<simdjson::dom::element> found =
+        findElement(object, name);
+    if (!found) missingField(name);
+    if (found->type() != element_type::ARRAY) {
+        throw ParseError("expected an array");
+    }
+    const simdjson::dom::array array = found->get_array();
+    std::vector<std::string> out;
+    out.reserve(array.size());
+    for (const simdjson::dom::element item : array) {
+        switch (item.type()) {
+            case element_type::INT64:
+                out.push_back(std::to_string(item.get_int64()));
+                break;
+            case element_type::UINT64:
+                out.push_back(std::to_string(item.get_uint64()));
+                break;
+            case element_type::DOUBLE:
+                throw NeedsExactText{};
+            default:
+                throw ParseError("expected a number");
+        }
+    }
+    return out;
 }
 
 std::string domString(const DomObject& object, const char* name) {

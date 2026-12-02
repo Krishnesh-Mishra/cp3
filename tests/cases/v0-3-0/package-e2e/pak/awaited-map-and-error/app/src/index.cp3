@@ -1,0 +1,14 @@
+import console from "std/console";
+import JSON from "std/json";
+import { createTable } from "record_table";
+
+async function show(): Promise<undefined> {
+  const table = createTable();
+  const values = await table.entries();
+  console.log("map:", values);
+  const rounded = JSON.parse<number>("1.00000000000000011102230246251565404236316680908203125");
+  console.log(`rounds to even: ${rounded}`);
+  return undefined;
+}
+
+show();

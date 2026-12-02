@@ -1,0 +1,14 @@
+// v0.3.0: native-mode JSON.parse<T> parses every integer field exactly.
+import console from "std/console";
+import JSON from "std/json";
+
+interface Rec {
+  id: i64;
+  big: u64;
+  small: i32;
+}
+
+const r = JSON.parse<Rec>('{"id":9007199254740993,"big":18446744073709551615,"small":-42}');
+console.log(r.id.toString());
+console.log(r.big.toString());
+console.log(r.small.toString());

@@ -42,12 +42,14 @@ const DocRow kStringDocRows[] = {
      "and returns the whole character."},
     {"at", "at(index: number): string",
      "Returns the character at `index`."},
-    {"charCodeAt", "charCodeAt(index: number): number",
-     "Returns the byte value of the character at `index`."},
-    {"codePointAt", "codePointAt(index: number): number",
+    {"charCodeAt", "charCodeAt(index: usize): number",
+     "Returns the byte value of the character at `index` (`number` in a "
+     "typescript project). An out-of-range position returns `NaN`."},
+    {"codePointAt", "codePointAt(index: usize): number",
      "Returns the Unicode scalar value of the code point at code-point "
-     "`index` (the unit `charAt` counts, not JS's UTF-16 code units). "
-     "An out-of-range position returns `NaN`."},
+     "`index` (the unit `charAt` counts, not JS's UTF-16 code units; "
+     "`number` in a typescript project). An out-of-range position returns "
+     "`NaN`."},
     {"matchAll", "matchAll(regexp: RegExp): string[][]",
      "Returns every match of a global (`g`) regexp as an array of "
      "match arrays (`[full, group1, ...]`, the `exec` shape). The regexp "

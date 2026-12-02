@@ -9,7 +9,7 @@ title: Operating system
 import os from "std/os";
 ```
 
-Values describe the machine that runs the executable, not the one that compiled it. A `typescript` project keeps `number`; a `rust`/`cpp` project uses exact widths (`cpus()` is `usize`, memory readings are `u64`).
+Values describe the machine that runs the executable, not the one that compiled it. A `typescript` package keeps `number`; a `native` package uses exact widths (`cpus()` is `usize`, memory readings are `u64`, `loadavg()` is `[f64, f64, f64]`).
 
 ## Members
 

@@ -1,0 +1,6 @@
+// v0.3.0: parseTo<number>(x) still works in a typescript package.
+import console from "std/console";
+
+const n: number = parseTo<number>("1.5");
+console.log(`${n}`);
+console.log(parseTo(2, number));

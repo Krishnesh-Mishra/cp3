@@ -45,7 +45,7 @@ function isCp3Manifest(manifest: Record<string, unknown>): boolean {
         return true;
     }
     const typeSystem = manifest["typeSystem"];
-    if (typeSystem === "typescript" || typeSystem === "rust" || typeSystem === "cpp") {
+    if (typeSystem === "typescript" || typeSystem === "native") {
         return true;
     }
     const scripts = manifest["scripts"];

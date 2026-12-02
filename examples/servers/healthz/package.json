@@ -4,7 +4,7 @@
   "description": "a C+++ project",
   "type": "application",
   "main": "src/index.cp3",
-  "typeSystem": "rust",
+  "typeSystem": "native",
 
   "scripts": {
     "develop": "..\\..\\..\\build\\bin\\cp3c.exe dev src/index.cp3", 

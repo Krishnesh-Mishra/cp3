@@ -207,7 +207,17 @@ void ModuleVarEmitter::pattern(const VariableDeclarator& d, std::string& decls,
 void ModuleVarEmitter::binding(const VariableDeclarator& d, VarKind kind,
                                std::string& decls, std::string& mainBody) {
     const bool isConst = kind == VarKind::Const;
-    const std::string cv = isConst ? "const " : "";
+    // v0.3.0: a declared tuple binding is emitted without C++ `const` — cp3
+    // allows element writes through a `const` binding (CP3408 rejects
+    // reassignment of the binding itself), so a `std::tuple` value must stay
+    // mutable at the element level.
+    bool isTupleBinding = false;
+    if (d.type) {
+        if (const std::optional<Type> dt = g.typeOfNode(*d.type)) {
+            if (tupleDeclaredInfo(*dt)) isTupleBinding = true;
+        }
+    }
+    const std::string cv = (isConst && !isTupleBinding) ? "const " : "";
     // D79: a scaled server gives every loop thread its own module bindings.
     const std::string tl = g.scaleMode_ ? "thread_local " : "";
     const std::string name =
@@ -286,6 +296,23 @@ void ModuleVarEmitter::binding(const VariableDeclarator& d, VarKind kind,
                 static_cast<const ObjectLiteral&>(*d.init), ci.type);
         }
         if (initText.empty()) initText = g.declaratorInitText(d, ci.type);
+        // v0.3.0: an integer literal initializing a native integer keeps its
+        // exact value (the double text loses > 2^53). A negated literal
+        // (`-2^127`) keeps the sign.
+        std::string exactInit;
+        if (d.init->kind == NodeKind::NumberLiteral) {
+            exactInit = nativeLiteralInitText(
+                ci.type, static_cast<const NumberLiteral&>(*d.init).raw);
+        } else if (d.init->kind == NodeKind::UnaryExpr) {
+            const auto& u = static_cast<const UnaryExpr&>(*d.init);
+            if (u.op == UnaryOp::Negate && u.operand != nullptr &&
+                u.operand->kind == NodeKind::NumberLiteral) {
+                exactInit = nativeLiteralInitText(
+                    ci.type,
+                    "-" + static_cast<const NumberLiteral&>(*u.operand).raw);
+            }
+        }
+        if (initText.empty() && !exactInit.empty()) initText = exactInit;
         if (initText.empty()) initText = g.expr(*d.init);
         g.expected_ = savedExpected;
     }

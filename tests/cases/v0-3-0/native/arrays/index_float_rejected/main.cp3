@@ -1,0 +1,5 @@
+import console from "std/console";
+// v0.3.0: an array index must be an integer type in native mode.
+const a = [1, 2, 3];
+const x = a[1.5];
+console.log(`${x}`);

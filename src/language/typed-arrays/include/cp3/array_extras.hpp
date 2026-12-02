@@ -25,6 +25,7 @@
 #include <variant>
 #include <vector>
 
+#include "cp3/core/error.hpp"
 #include "cp3/core/value.hpp"
 
 namespace cp3::runtime {
@@ -175,6 +176,17 @@ inline bool integerIndexInRange(I index, std::size_t length) {
     }
 }
 
+// v0.3.0 §3.5: an out-of-range array index throws a catchable Error naming
+// the index and the length, e.g. "index -1 out of range for length 3".
+template <class I>
+[[noreturn]] inline void arrayIndexPanic(I index, std::size_t length) {
+    const std::string message = "index " + ::cp3::runtime::toString(index) +
+                                " out of range for length " +
+                                std::to_string(length);
+    throw ::cp3::runtime::Thrown::makeError(
+        ::cp3::runtime::makeRef<::cp3::Error>(message));
+}
+
 // A bounds-checked read/write (the corpus only indexes in range; anything else
 // panics instead of reading out of bounds). The read returns a reference:
 // generated uses copy only where cp3 semantics copy (a binding, argument or
@@ -182,13 +194,13 @@ inline bool integerIndexInRange(I index, std::size_t length) {
 // reference-counted handle.
 template <class E>
 const E& arrayAt(const Array<E>& a, double index) {
-    if (!indexInRange(index, a->size())) typedArrayPanic("Array index out of range");
+    if (!indexInRange(index, a->size())) arrayIndexPanic(index, a->size());
     return (*a)[static_cast<std::size_t>(index)];
 }
 
 template <class E, class I, std::enable_if_t<std::is_integral_v<I>, int> = 0>
 const E& arrayAt(const Array<E>& a, I index) {
-    if (!integerIndexInRange(index, a->size())) typedArrayPanic("Array index out of range");
+    if (!integerIndexInRange(index, a->size())) arrayIndexPanic(index, a->size());
     return (*a)[static_cast<std::size_t>(index)];
 }
 
@@ -197,13 +209,13 @@ const E& arrayAt(const Array<E>& a, I index) {
 // handle and control block for the vector object itself.
 template <class E>
 const E& arrayAt(const std::vector<E>* a, double index) {
-    if (!indexInRange(index, a->size())) typedArrayPanic("Array index out of range");
+    if (!indexInRange(index, a->size())) arrayIndexPanic(index, a->size());
     return (*a)[static_cast<std::size_t>(index)];
 }
 
 template <class E, class I, std::enable_if_t<std::is_integral_v<I>, int> = 0>
 const E& arrayAt(const std::vector<E>* a, I index) {
-    if (!integerIndexInRange(index, a->size())) typedArrayPanic("Array index out of range");
+    if (!integerIndexInRange(index, a->size())) arrayIndexPanic(index, a->size());
     return (*a)[static_cast<std::size_t>(index)];
 }
 
@@ -232,25 +244,25 @@ E arrayAtOr(const Array<E>& a, I index, F fallback) {
 // or captured.
 template <class E>
 const E& arrayAtRef(const Array<E>& a, double index) {
-    if (!indexInRange(index, a->size())) typedArrayPanic("Array index out of range");
+    if (!indexInRange(index, a->size())) arrayIndexPanic(index, a->size());
     return (*a)[static_cast<std::size_t>(index)];
 }
 
 template <class E, class I, std::enable_if_t<std::is_integral_v<I>, int> = 0>
 const E& arrayAtRef(const Array<E>& a, I index) {
-    if (!integerIndexInRange(index, a->size())) typedArrayPanic("Array index out of range");
+    if (!integerIndexInRange(index, a->size())) arrayIndexPanic(index, a->size());
     return (*a)[static_cast<std::size_t>(index)];
 }
 
 template <class E>
 const E& arrayAtRef(const std::vector<E>* a, double index) {
-    if (!indexInRange(index, a->size())) typedArrayPanic("Array index out of range");
+    if (!indexInRange(index, a->size())) arrayIndexPanic(index, a->size());
     return (*a)[static_cast<std::size_t>(index)];
 }
 
 template <class E, class I, std::enable_if_t<std::is_integral_v<I>, int> = 0>
 const E& arrayAtRef(const std::vector<E>* a, I index) {
-    if (!integerIndexInRange(index, a->size())) typedArrayPanic("Array index out of range");
+    if (!integerIndexInRange(index, a->size())) arrayIndexPanic(index, a->size());
     return (*a)[static_cast<std::size_t>(index)];
 }
 
@@ -272,13 +284,13 @@ E arrayAtOrDefault(const Array<E>& a, I index, E fallback) {
 
 template <class E>
 void arrayWriteAt(const Array<E>& a, double index, const E& value) {
-    if (!indexInRange(index, a->size())) typedArrayPanic("Array index out of range");
+    if (!indexInRange(index, a->size())) arrayIndexPanic(index, a->size());
     (*a)[static_cast<std::size_t>(index)] = value;
 }
 
 template <class E, class I, std::enable_if_t<std::is_integral_v<I>, int> = 0>
 void arrayWriteAt(const Array<E>& a, I index, const E& value) {
-    if (!integerIndexInRange(index, a->size())) typedArrayPanic("Array index out of range");
+    if (!integerIndexInRange(index, a->size())) arrayIndexPanic(index, a->size());
     (*a)[static_cast<std::size_t>(index)] = value;
 }
 

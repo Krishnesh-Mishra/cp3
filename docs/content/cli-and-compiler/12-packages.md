@@ -17,10 +17,12 @@ A CP3 package is a library project — `"type": "package"` in `package.json`, wi
 A current-format `.cp3pak` contains exactly:
 
 - **the entry's relative-import closure** — every `.cp3` module reachable from the entry through relative imports, stored as plain source at its authored path (the exact folder structure from the source tree);
-- **`package.json`**, verbatim as the author wrote it;
+- **`package.json`**, verbatim as the author wrote it — including its `typeSystem` mode, which is the mode the package compiles in when a consumer loads it (there is no pak format change in v0.3.0);
 - **`cp3pak.json`**, a small manifest carrying `formatVersion: 2` and `main` — equal to the `main` declared in `package.json`.
 
 Nothing else: no generated signatures stub, no compiled `.cpp`/`.hpp` members, no per-platform binaries, no binary cache. A package is its source, the manifest that produced it, and a format marker.
+
+One mode per package: each package compiles in the mode recorded by its own `package.json`, so a dependency keeps its mode regardless of the consumer's. Values that cross the boundary convert from the declared parameter and return types on the two sides — see [Native interop](./07-native-interop.md#package-boundary-conversions).
 
 ## What install does
 

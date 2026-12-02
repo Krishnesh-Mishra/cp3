@@ -99,7 +99,8 @@ void ProgramLoader::reportNativeFailure(const std::string& id,
 
 // Resolves one `import native "id" as alias` statement. Returns true when the
 // binding was loaded and parked in the graph.
-bool ProgramLoader::loadNativeBinding(const ImportDeclaration& decl) {
+bool ProgramLoader::loadNativeBinding(const CompilationUnit& unit,
+                                     const ImportDeclaration& decl) {
     const std::string& id = decl.source;
     if (!isPlainBindingId(id)) {
         reportOnce(diagcode::kNativeBindingNotFound, decl.span,
@@ -107,7 +108,7 @@ bool ProgramLoader::loadNativeBinding(const ImportDeclaration& decl) {
                    "import native \"<id>\" as <alias>");
         return false;
     }
-    const fs::path dir = nativeRoot_ / fs::path(id);
+    const fs::path dir = unit.packageRoot / ".cp3" / "native" / fs::path(id);
     const NativeReadResult result = readNativeBinding(dir);
     if (result.status != NativeReadStatus::Ok) {
         reportNativeFailure(id, dir, result, decl.span);
@@ -118,7 +119,7 @@ bool ProgramLoader::loadNativeBinding(const ImportDeclaration& decl) {
     binding.alias = decl.alias.empty() ? id : decl.alias;
     binding.dir = dir.generic_string();
     binding.module = result.module;
-    resolveNativePaths(binding.module, projectRoot_);
+    resolveNativePaths(binding.module, unit.packageRoot);
     graph_->addNativeBinding(std::move(binding));
     return true;
 }

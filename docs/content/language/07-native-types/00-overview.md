@@ -3,45 +3,72 @@ title: Native scalar types
 ---
 # Native scalar types
 
-CP3 has ordinary language types such as `number`, `string`, and `boolean`, plus a restricted set of native scalar names for code that needs fixed numeric width or familiar C++/Rust spelling. The native tier exists to express requirements at boundaries: binary formats, native APIs, exact large integer values, and low-level numeric storage.
+CP3 has two type modes, selected per package by the `typeSystem` field in
+`package.json`. Both modes are the same language; they differ only in the
+numeric vocabulary and the checking rules that go with it. There are no type-name
+prefixes — a package's mode decides how an unprefixed numeric type name resolves.
 
-It is deliberately narrower than either C++ or Rust. CP3 maps supported names into its own checked type identities and applies its own arithmetic and conversion rules. A type name that looks native does not automatically give access to pointers, references, platform headers, Rust ownership, or a foreign calling convention.
+## The two modes
+
+| Mode | Numeric vocabulary | Use it for |
+| --- | --- | --- |
+| `typescript` (default) | `number` (an IEEE double), `string`, `boolean` | Portable CP3 code, ordinary application arithmetic, and interop with the JavaScript-shaped standard library |
+| `native` | `i8` `i16` `i32` `i64` `i128` `isize`, `u8` `u16` `u32` `u64` `u128` `usize`, `f32` `f64`, `bool`, `string` | Code whose numeric boundaries mirror Rust or C: binary formats, protocol fields, byte counts, exact large integers, and native APIs |
+
+One mode per package. No per-expression overrides, no mixing inside a package.
+Each package compiles in its own mode; the mode is recorded by that package's own
+`package.json`, which already ships verbatim inside every `.cp3pak` and is read
+when the dependency is loaded.
+
+Native mode is Rust-like: fixed-width integers and floats with checked arithmetic
+and no implicit numeric conversions. TypeScript mode is ordinary TypeScript-like
+CP3: `number` is a double, and `parseInt`/`parseFloat` keep their JavaScript
+semantics.
 
 ## Pages in this guide
 
-- [Select the project vocabulary](./01-project-type-system.md): configure `typeSystem` and `strictNumericCasts` in `package.json`.
-- [Use explicit prefixes](./02-prefixed-types.md): understand `r_`, `c_`, and `ts_`, plus supported mappings.
-- [Apply numeric rules](./03-numeric-rules.md): learn literal ranges, promotion, mixed arithmetic, and strict checking.
-- [Understand limitations](./04-limitations.md): pointers, unsupported ecosystem types, unions, and diagnostics.
+- [Select the project mode](./01-project-type-system.md): configure `typeSystem` in `package.json` and the errors for removed settings.
+- [Apply numeric rules](./03-numeric-rules.md): literal widening, checked arithmetic, `parseTo`, arrays and indices, and the typescript-mode section.
+- [Understand limitations](./04-limitations.md): unsupported native names, pointers and references, unions, and diagnostics.
 
 ## A short example
 
 ```ts
-// In a TypeScript-mode project, this still declares a fixed-width native value.
-let sequence: r_'u64' = 9007199254740993;
+// In a "typescript" package, ordinary CP3.
 let ratio: number = 0.5;
+let count: number = 3;
+
+// In a "native" package, the same code uses the native vocabulary.
+let scale: f64 = 0.5;
+let retries: u32 = 3;
+let big: u128 = 340282366920938463463374607431768211455;
 ```
 
-`sequence` is not routed through the floating-point `number` representation. `ratio` remains ordinary CP3 numeric data. The `r_` prefix says which vocabulary resolves `u64`; it does not generate Rust code or perform a cast.
+The value in `count` is a double; the value in `retries` is a 32-bit unsigned
+integer with checked arithmetic. Nothing in the source names a prefix — the
+mode of the package decides which spelling is valid.
 
 ## Start with the project setting
 
-The `typeSystem` property in the nearest project `package.json` selects how unprefixed native names resolve. `typescript` is the default. Choose `cpp` for supported C++ scalar names or `rust` for supported Rust scalar names. Project mode does not change the C++ code-generation backend.
-
-A source file that must make its native intent independent of project configuration can use a prefix. A project can also remain fully portable and never use native types. Both approaches are valid; choose based on the code's actual representation requirements.
+`typeSystem` accepts exactly `"typescript"` and `"native"`. `"typescript"` is
+the default when the field is absent. The old `"rust"` and `"cpp"` values are
+hard errors: switch the manifest to `"native"` and fix the old type sites by
+hand. See [Select the project mode](./01-project-type-system.md).
 
 ## Understand the representation trade-off
 
-Native integer types preserve integer values in a fixed-width representation and follow integer promotion rules. Ordinary `number` has broad compatibility with CP3 APIs and convenient floating-point math. Crossing between these representations can lose precision or trigger stricter checking, so choose the representation before data is parsed or stored.
+Native integers preserve integer values in a fixed-width representation and
+never silently convert to another width. Ordinary `number` is convenient and
+matches the standard library's default surface, but it has only 53 bits of exact
+integer precision. Crossing between the two modes happens only at a package
+boundary, under the conversion table, and values wider than 53 bits cross as
+strings. Choose the representation before data is parsed or stored.
 
-Native values do not automatically make a benchmark faster. Their main semantic benefit is precise numeric representation and interop declarations. Performance depends on generated code, optimization, memory access, and the operations actually performed.
-
-## Keep interop claims narrow
-
-The native type resolver is not an ABI verifier. Before connecting an external C++ or Rust library, verify how the compiler declares the function, the target's scalar widths, calling convention, symbol linkage, ownership, and error behavior. Use a narrow module boundary and add compiler tests for the supported declaration.
+Native values do not automatically make a benchmark faster. Their semantic
+benefit is precise numeric representation and honest interop declarations.
 
 ## Related type guides
 
 - [Types and inference](../01-variables-and-bindings/02-types.md) explains CP3's ordinary types and type checking.
-- [Native interop](../../cli-and-compiler/07-native-interop.md) explains the separate foreign-function boundary.
+- [Native interop](../../cli-and-compiler/07-native-interop.md) explains the C-library boundary.
 - [Compiler pipeline](../../cli-and-compiler/02-compilation-pipeline.md) explains when type resolution happens.

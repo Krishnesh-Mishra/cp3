@@ -62,34 +62,12 @@ struct Normalizer {
     Normalizer(const SourceFile& f, TypeSystem ts)
         : file(f), typeSystem(ts) {}
 
-    bool active() const { return typeSystem != TypeSystem::TypeScript; }
+    bool active() const { return false; }
 
     void note(const NamedType& named) {
-        if (!active()) return;
-        const NativeNameResult resolved =
-            resolvePlainNativeTypeName(typeSystem, named.name);
-        if (!resolved.type) return;  // ordinary types are fine as written.
-        const std::size_t begin = named.span.begin.offset;
-        const std::size_t length = named.name.size();
-        if (begin + length > named.span.end.offset) return;
-        // The name span is the prefix of the NamedType's own span. (The
-        // parser folds qualified/multi-word spellings, e.g. `std::size_t` or
-        // `unsigned long`, into one NamedType spanning the whole annotation.)
-        const SourceSpan nameSpan =
-            SourceManager::makeSpan(&file, begin, begin + length);
-        if (file.slice(nameSpan) != named.name) {
-            return;  // folded spelling that does not match the source bytes
-        }
-        for (const TypeNameRename& seen : renames) {
-            if (seen.span.begin.offset == nameSpan.begin.offset &&
-                seen.span.end.offset == nameSpan.end.offset) {
-                return;  // already recorded (a node reached twice)
-            }
-        }
-        renames.push_back({nameSpan,
-                           std::string(typeSystem == TypeSystem::Rust ? "r_'"
-                                                                     : "c_'") +
-                               named.name + "'"});
+        // v0.3.0 §1.3: the type-name prefixes were removed, so there is
+        // nothing to rewrite - a signature keeps the author's plain spelling.
+        (void)named;
     }
 
     void sort() {

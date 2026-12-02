@@ -1,0 +1,9 @@
+// v0.3.0: parseTo<u64> keeps the full unsigned 64-bit range.
+import console from "std/console";
+
+const v: u64 = parseTo<u64>("18446744073709551615");
+console.log(v.toString());
+console.log(v === 18446744073709551615);
+
+const small: u8 = parseTo<u8>("255");
+console.log(small.toString());

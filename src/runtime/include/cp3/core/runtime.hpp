@@ -208,6 +208,37 @@ std::string toString(T value) {
     return std::to_string(value);
 }
 
+// 128-bit integers have no `std::to_string` overload: format the exact decimal
+// digits by hand (v0.3.0 §3.6 - i128/u128 keep their exact value, never a
+// `double` round-trip).
+inline std::string toString(__int128 value) {
+    const bool negative = value < 0;
+    // `-(value + 1) + 1` avoids overflowing the most negative value.
+    unsigned __int128 magnitude = negative
+        ? static_cast<unsigned __int128>(-(value + 1)) + 1u
+        : static_cast<unsigned __int128>(value);
+    char buffer[48];
+    int pos = static_cast<int>(sizeof(buffer));
+    if (magnitude == 0) buffer[--pos] = '0';
+    while (magnitude > 0) {
+        buffer[--pos] = static_cast<char>('0' + static_cast<int>(magnitude % 10));
+        magnitude /= 10;
+    }
+    if (negative) buffer[--pos] = '-';
+    return std::string(buffer + pos, sizeof(buffer) - static_cast<std::size_t>(pos));
+}
+
+inline std::string toString(unsigned __int128 value) {
+    char buffer[40];
+    int pos = static_cast<int>(sizeof(buffer));
+    if (value == 0) buffer[--pos] = '0';
+    while (value > 0) {
+        buffer[--pos] = static_cast<char>('0' + static_cast<int>(value % 10));
+        value /= 10;
+    }
+    return std::string(buffer + pos, sizeof(buffer) - static_cast<std::size_t>(pos));
+}
+
 // --- native scalar string form -------------------------------------------------
 //
 // `v.toString()` on a native scalar (codegen src/emit/std/common.cpp): every

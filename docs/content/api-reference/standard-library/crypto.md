@@ -11,6 +11,8 @@ import crypto from "std/crypto";
 
 Backed by the compiler's bundled libsodium (vendored for windows-x64, windows-arm64, linux-x64, linux-arm64); importing the module pulls in the native crypto dependency. `std/math.random()` is not a substitute for any of this. Hash methods accept `string | Buffer`; a Buffer is hashed as bytes, not as printed text. The namespace is closed — unsupported members are compile-time errors.
 
+Numeric widths follow the package mode: `randomBytes`/`getRandomValues` take a `usize` length in a `"native"` package (`number` in a `"typescript"` package), and `uuidVersion` returns a `u8` byte value in a `"native"` package (`number` in a `"typescript"` package).
+
 ## Members
 
 | Member | Signature | Notes |

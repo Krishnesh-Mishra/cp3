@@ -13,7 +13,9 @@ namespace cp3 {
 namespace detail {
 
 // The generated per-TU helper block (anonymous namespace in the .cpp).
-const char* const kHelperBlock = R"CP3HELPERS(namespace {
+const char* const kHelperBlock = R"CP3HELPERS(#include <variant>
+
+namespace {
 
 // A generic function's type-parameter receiver (spec 16) is either a generated
 // value struct or a `Ref<T>` class handle. Dereference the handle so one member
@@ -36,7 +38,7 @@ inline std::string cp3_ts(std::nullptr_t v) { return cp3::runtime::toString(v); 
 // Native integers (D65) and the int64 fast path (D64) format exact digits.
 template <class T, std::enable_if_t<std::is_integral_v<T> &&
                                     !std::is_same_v<T, bool>, int> = 0>
-inline std::string cp3_ts(T v) { return std::to_string(v); }
+inline std::string cp3_ts(T v) { return ::cp3::runtime::toString(v); }
 // Defensive: keeps a raw C string from binding to cp3_ts(bool) through the
 // pointer->bool conversion (which would format every literal as "true").
 inline std::string cp3_ts(const char* v) {
@@ -131,6 +133,33 @@ inline bool cp3_truthy(const cp3::runtime::Maybe<T>& v) {
     return v.hasValue() && cp3_truthy(v.value());
 }
 
+// Error handles retain their dynamic subtype when caught or passed as Error.
+template <class Target, class Value>
+inline bool cp3_error_instanceof(const Value&) { return false; }
+template <class Target, class Value>
+inline bool cp3_error_instanceof(const ::cp3::runtime::Ref<Value>& v) {
+    if constexpr (std::is_base_of_v<::cp3::Error, Value>) {
+        return dynamic_cast<const Target*>(v.get()) != nullptr;
+    }
+    return false;
+}
+template <class Target, class Value>
+inline bool cp3_error_instanceof(const std::optional<Value>& v);
+template <class Target, class Value>
+inline bool cp3_error_instanceof(const ::cp3::runtime::Maybe<Value>& v);
+template <class Target, class... Values>
+inline bool cp3_error_instanceof(const std::variant<Values...>& v) {
+    return std::visit([](const auto& item) { return cp3_error_instanceof<Target>(item); }, v);
+}
+template <class Target, class Value>
+inline bool cp3_error_instanceof(const std::optional<Value>& v) {
+    return v.has_value() && cp3_error_instanceof<Target>(*v);
+}
+template <class Target, class Value>
+inline bool cp3_error_instanceof(const ::cp3::runtime::Maybe<Value>& v) {
+    return v.hasValue() && cp3_error_instanceof<Target>(v.value());
+}
+
 // ----- cp3 `finally` (spec §07, DECISIONS D37) -------------------------------
 // Runs the finally block on every exit of the enclosing scope - normal
 // completion, `break`/`continue`/`return`, or a propagating throw - exactly
@@ -162,6 +191,25 @@ private:
     F fn_;
     bool active_ = true;
 };
+
+// ----- fixed-extent arrays (`std::array`) --------------------------------------
+// A whole fixed-extent array — a `parallel.run` result (`std::array<R, N>`),
+// a `[T, T, T]` tuple annotation — formats as `[1, 2, 3]`, the same pinned
+// corpus form as `cp3_ts(const Array<E>&)` below. Emitted after the other
+// `cp3_ts` overloads so the element formatting resolves; every array is an
+// object: JS truthiness is always true.
+template <class E, std::size_t N>
+inline std::string cp3_ts(const std::array<E, N>& a) {
+    std::string out = "[";
+    for (std::size_t i = 0; i < N; ++i) {
+        if (i != 0) out += ", ";
+        out += cp3_ts(a[i]);
+    }
+    out += "]";
+    return out;
+}
+template <class E, std::size_t N>
+inline bool cp3_truthy(const std::array<E, N>&) { return true; }
 
 }  // namespace
 

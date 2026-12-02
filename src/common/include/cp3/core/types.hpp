@@ -95,6 +95,7 @@ struct Type {
     static Type unknown();
     static Type number();
     static Type string();
+    static Type decimalString(std::string nativeWidth);
     static Type boolean();
     static Type undefined();
     static Type nullType();  // `null` (named without the reserved-ish spelling)
@@ -122,6 +123,7 @@ struct Type {
     bool isUnknown() const noexcept { return kind == TypeKind::Unknown; }
     bool isNumber() const noexcept { return kind == TypeKind::Number; }
     bool isString() const noexcept { return kind == TypeKind::String; }
+    bool isDecimalString() const noexcept { return isString() && !name.empty(); }
     bool isBoolean() const noexcept { return kind == TypeKind::Boolean; }
     bool isUndefined() const noexcept { return kind == TypeKind::Undefined; }
     bool isNull() const noexcept { return kind == TypeKind::Null; }

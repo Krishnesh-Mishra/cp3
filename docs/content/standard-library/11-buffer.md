@@ -53,13 +53,15 @@ UTF-8 decoding is appropriate for text bytes; choose hex, base64 or base64url wh
 
 Buffers and typed arrays serve related but distinct needs. Buffer is the byte-oriented standard-library type. Numeric typed arrays interpret storage as fixed-width values and are documented in [Typed arrays](./16-typed-arrays.md).
 
+Numeric widths follow the package mode: in a `"native"` package `Buffer.length` is `usize`, indexed access uses `isize` offsets, and byte reads are `u8`; a `"typescript"` package keeps `number`.
+
 ## API summary
 
 | Member | Role |
 | --- | --- |
 | `Buffer.from(text, encoding?)` | Encode text as bytes |
 | `Buffer.alloc(size)` | Allocate a byte buffer |
-| `buffer.length` | Read byte length |
+| `buffer.length` | Read byte length (`usize` in a `native` package, `number` in a `typescript` package) |
 | `buffer.toString(encoding?)` | Decode or represent bytes as text |
 | `buffer.slice(start, end?)` | Select a byte range |
 

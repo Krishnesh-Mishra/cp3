@@ -28,6 +28,7 @@
 #include "cp3/lsp.hpp"
 #include "cp3/core/source.hpp"
 #include "cp3/core/types.hpp"
+#include "cp3/host/native_types.hpp"
 #include "cp3/diag/diagnostic.hpp"
 #include "cp3/host/options.hpp"
 
@@ -1059,6 +1060,25 @@ std::string describeHoverType(const Type& t) {
     }
 }
 
+void appendBoundaryHover(std::string& documentation, const Type& type) {
+    const auto append = [&](std::string notes) {
+        if (documentation.find(notes) != std::string::npos) return;
+        if (!documentation.empty()) documentation += "\n\n";
+        documentation += notes;
+    };
+    if (type.isDecimalString()) {
+        append("`DecimalString` preserves every digit of the native `" + type.name +
+               "` value as text. Use `parseInt(value, 10)` only if a JavaScript "
+               "number is needed and loss of precision is acceptable.");
+    } else if (type.isNative()) {
+        if (const auto* info = nativeById(type.name); info && info->bits > 32) {
+            append("Native `" + type.name + "` stays fixed width here. A TypeScript "
+                   "package receives it as a `DecimalString` to preserve every digit.");
+        }
+    }
+    for (const Type& part : type.parts) appendBoundaryHover(documentation, part);
+}
+
 // The '(' that opens the call's argument list, scanning over an explicit
 // generics list (`f<number>(...)`) and whitespace.
 std::uint32_t openParenAfter(const std::string& text, std::uint32_t from,
@@ -1996,6 +2016,15 @@ std::optional<lsp::HoverAnswer> hoverAt(const std::string& path,
     // The documentation is read from that unit's own sema, so the comment
     // travels with the declaration across the import boundary.
     if (node->kind == NodeKind::ImportSpecifier && !name.empty()) {
+        if (document->sema.packageBoundaries.contains(node->nodeId)) {
+            const auto imported = document->sema.symbols.find(node->nodeId);
+            if (imported != document->sema.symbols.end()) {
+                answer.contents = name + ": " + describeHoverType(imported->second.type);
+                answer.documentation = doc.body;
+                appendBoundaryHover(answer.documentation, imported->second.type);
+                return answer;
+            }
+        }
         if (const std::optional<ExportedDeclaration> chain =
                 importedUnitFor(*document, name)) {
             answer.contents =
@@ -2086,6 +2115,7 @@ std::optional<lsp::HoverAnswer> hoverAt(const std::string& path,
         answer.documentation = doc.signature.empty()
                                    ? doc.body
                                    : renderStdDoc(doc.signature, doc.body);
+        if (type) appendBoundaryHover(answer.documentation, *type);
         return answer;
     }
     // A structural value (an interface, an object literal) has no nominal
@@ -2124,6 +2154,7 @@ std::optional<lsp::HoverAnswer> hoverAt(const std::string& path,
         answer.documentation = doc.signature.empty()
                                    ? doc.body
                                    : renderStdDoc(doc.signature, doc.body);
+        appendBoundaryHover(answer.documentation, *type);
         return answer;
     }
     // unknown/error/never (or no type at all): the documented signature of

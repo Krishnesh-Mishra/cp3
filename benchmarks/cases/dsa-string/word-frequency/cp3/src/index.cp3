@@ -34,7 +34,7 @@ const ZERO: i64 = 0;
 const words: string[] = [];
 let w: i64 = 0;
 while (w < VOCAB) {
-  words.push("word" + String(w).padStart(2, "0"));
+  words.push("word" + w.toString().padStart(2, "0"));
   w = w + 1;
 }
 

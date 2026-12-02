@@ -519,11 +519,13 @@ std::string Generator::emitModelMember(const MemberExpr& m) {
         if (const ClassMemberModel* get =
                 findClassAccessor(*base, m.property, true);
             get != nullptr) {
+            ++thisUses_;
             return base->cpp + "::get_" + mapIdent(get->name) + "()";
         }
         const ClassMemberModel* mem =
             findClassMemberChain(*base, m.property, nullptr);
         if (mem == nullptr || mem->isMethod) return std::string();
+        ++thisUses_;
         return base->cpp + "::" + mapIdent(mem->name);
     }
     const bool viaClassName =
@@ -628,6 +630,7 @@ std::string Generator::emitModelCall(const CallExpr& c, const MemberExpr& m) {
         if (mem == nullptr || !mem->isMethod || mem->isStatic) {
             return std::string();
         }
+        ++thisUses_;
         return base->cpp + "::" + mapIdent(mem->name) + "(" +
                modelCallArgs(c, *mem) + ")";
     }
@@ -737,6 +740,7 @@ std::string Generator::emitModelAssign(const AssignmentExpr& a,
     if (m.object->kind == NodeKind::Identifier &&
         static_cast<const Identifier&>(*m.object).name == "super") {
         if (classStack_.empty()) return std::string();
+        ++thisUses_;
         return emitSuperMemberAssign(a, m, *classStack_.back());
     }
     const bool viaClassName =

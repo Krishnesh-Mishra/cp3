@@ -13,6 +13,10 @@
 //   isBefore(other: Date): boolean; isAfter(other: Date): boolean;
 //   diffMs(other: Date): number.
 //
+// v0.3.0 §6.2: the timestamp rows (getTime/setTime/diffMs/set* returns,
+// Date.parse) are Timestamp (i64 in native mode); the calendar component
+// getters/setters and the `add*` step parameters are i32 in native mode.
+//
 // Both the namespace object (`Date.now`) and a Date VALUE (`d.getFullYear()`)
 // are CLOSED: a member outside the tables is CP3305 with the implemented names
 // as candidates, never an untyped fallthrough. The tables drive member typing,
@@ -131,11 +135,38 @@ const MemberRow kDateInstanceRows[] = {
      "(this minus other)."},
 };
 
+bool isCalendarGetter(const std::string& prop) {
+    static const char* const kGetters[] = {
+        "getFullYear", "getMonth", "getDate", "getHours", "getMinutes",
+        "getSeconds", "getDay", "getUTCFullYear", "getUTCMonth", "getUTCDate",
+        "getUTCDay", "getUTCHours", "getUTCMinutes", "getUTCSeconds"};
+    for (const char* g : kGetters) {
+        if (prop == g) return true;
+    }
+    return false;
+}
+
+bool isCalendarSetter(const std::string& prop) {
+    static const char* const kSetters[] = {
+        "setFullYear", "setMonth", "setDate", "setHours", "setMinutes",
+        "setSeconds", "setUTCFullYear", "setUTCMonth", "setUTCDate",
+        "setUTCHours", "setUTCMinutes", "setUTCSeconds"};
+    for (const char* s : kSetters) {
+        if (prop == s) return true;
+    }
+    return false;
+}
+
+bool isAddStep(const std::string& prop) {
+    return prop == "addDays" || prop == "addHours" || prop == "addMinutes" ||
+           prop == "addSeconds";
+}
+
 }  // namespace
 
 std::optional<Type> Analyzer::dateMember(const std::string& prop) {
     // `Date.parse` returns a timestamp: the exact `i64` milliseconds width in
-    // a Rust/C++ project, `number` in a TypeScript one.
+    // a native package, `number` in a TypeScript one.
     if (prop == "parse") {
         return Type::function(
             {Type::string()},
@@ -147,13 +178,16 @@ std::optional<Type> Analyzer::dateMember(const std::string& prop) {
 // The receiver is part of the signature for symmetry with the other families;
 // the Date surface does not depend on it today.
 std::optional<Type> Analyzer::dateInstanceMember(const Type& recv,
-                                                 const std::string& prop) {
+                                                  const std::string& prop) {
     (void)recv;
-    // The timestamp surface carries the exact `i64` milliseconds width in a
-    // Rust/C++ project, `number` in a TypeScript one: the timestamp getters
-    // and the millisecond setter. The component getters/setters and the
-    // `add*` steps stay `number` (they are calendar fields).
+    // v0.3.0 §6.2: the timestamp surface is Timestamp (i64 in native mode);
+    // the calendar component getters/setters and the `add*` step parameters
+    // are i32 in native mode; everything else keeps `number`.
     const StdIntegerKind kTimestamp = StdIntegerKind::Timestamp;
+    const auto calendar = [this]() {
+        return options_.typeSystem == TypeSystem::Native ? Type::native("i32")
+                                                         : Type::number();
+    };
     if (prop == "getTime" || prop == "diffMs") {
         return Type::function(
             prop == "diffMs" ? std::vector<Type>{dateValue()} : std::vector<Type>{},
@@ -164,18 +198,22 @@ std::optional<Type> Analyzer::dateInstanceMember(const Type& recv,
             stdIntegerType(kTimestamp, options_.typeSystem);
         return Type::function({timestamp}, timestamp);
     }
-    if (prop == "setFullYear" || prop == "setMonth" || prop == "setDate" ||
-        prop == "setHours" || prop == "setMinutes" || prop == "setSeconds") {
-        // The parameter is a calendar field (`number`); the return is the
-        // new timestamp.
+    if (isCalendarSetter(prop)) {
+        // The parameter is a calendar field (i32 in native mode); the return
+        // is the new timestamp.
         return Type::function(
-            {Type::number()},
+            {calendar()},
             stdIntegerType(kTimestamp, options_.typeSystem));
+    }
+    if (isAddStep(prop)) {
+        // The step parameter is a calendar field (i32 in native mode).
+        return Type::function({calendar()}, dateValue());
     }
     // Zero-arg getters are property reads as well as calls
     // (`d.getTime` and `d.getTime()` both yield the value): the member read
     // returns the value type, the call form is typed by
     // tryInferDateMemberCall (call_check.cpp).
+    if (isCalendarGetter(prop)) return calendar();
     static const char* const kGetters[] = {
         "toISOString", "toString", "getFullYear", "getMonth", "getDate",
         "getHours", "getMinutes", "getSeconds", "getTime", "getDay",
@@ -213,12 +251,17 @@ bool Analyzer::tryInferDateMemberCall(CallExpr& call, MemberExpr& m, Type& out) 
                "arity mismatch: Date." + m.property +
                    "() takes no arguments");
     }
-    auto fn = lookupMember(kDateInstanceRows, m.property);
-    Type ret = Type::number();
+    Type ret;
     if (m.property == "getTime") {
         ret = stdIntegerType(StdIntegerKind::Timestamp, options_.typeSystem);
-    } else if (fn && fn->kind == TypeKind::Function && !fn->parts.empty()) {
-        ret = fn->parts.back();
+    } else if (isCalendarGetter(m.property)) {
+        ret = options_.typeSystem == TypeSystem::Native ? Type::native("i32")
+                                                        : Type::number();
+    } else {
+        auto fn = lookupMember(kDateInstanceRows, m.property);
+        ret = (fn && fn->kind == TypeKind::Function && !fn->parts.empty())
+                  ? fn->parts.back()
+                  : Type::number();
     }
     out = withType(call, ret);
     return true;

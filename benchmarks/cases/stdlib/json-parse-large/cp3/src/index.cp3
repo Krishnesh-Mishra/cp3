@@ -14,37 +14,37 @@ import Math from "std/math";
 //
 // Source: benchmarks/cases/json-parse-large/cp3/src/index.cp3
 //
-// Native i64 for the construction counters only. The Payload fields are
-// `number`/`string`/`boolean` (JSON.parse<T> accepts primitives and primitive
-// arrays), so field, checksum and MOD stay `number`; every value is well below
-// 2^53.
+// v0.3.0: the record fields are native (i64 integers, f64 for the fractional
+// score), the construction counters are usize, and the fold is i64 with
+// explicit parseTo<i64> on every `.length`. Every value is well below 2^53,
+// so the output is unchanged.
 
-const NUMBERS = 50000;
-const TAGS = 1000;
+const NUMBERS: usize = 50000;
+const TAGS: usize = 1000;
 const ITERATIONS: i64 = 20;
-const MOD: number = 1000003;
+const MOD: i64 = 1000003;
 
 interface Payload {
-  id: number;
+  id: i64;
   name: string;
-  active: boolean;
-  score: number;
-  numbers: number[];
+  active: bool;
+  score: f64;
+  numbers: i64[];
   tags: string[];
 }
 
 const numberParts: string[] = [];
-let n: number = 0;
+let n: usize = 0;
 while (n < NUMBERS) {
-  numberParts.push(String((n * 17 + 3) % 1000));
+  numberParts.push(((n * 17 + 3) % 1000).toString());
   n = n + 1;
 }
 const numbersText = numberParts.join(",");
 
 const tagParts: string[] = [];
-let t: number = 0;
+let t: usize = 0;
 while (t < TAGS) {
-  tagParts.push('"tag-' + String(t) + '"');
+  tagParts.push('"tag-' + t.toString() + '"');
   t = t + 1;
 }
 const tagsText = tagParts.join(",");
@@ -55,31 +55,31 @@ const TEXT = '{"id":48271,"name":"Ada Lovelace","active":true,"score":93.5,"numb
   + tagsText
   + ']}';
 
-let checksum: number = 0;
+let checksum: i64 = 0;
 let iter: i64 = 0;
 while (iter < ITERATIONS) {
   const p = JSON.parse<Payload>(TEXT);
 
-  let field: number = p.id + p.name.length;
+  let field: i64 = p.id + parseTo<i64>(p.name.length);
   if (p.active) {
     field = field + 1;
   }
-  field = field + Math.trunc(p.score * 10);
-  field = field + p.numbers.length + p.tags.length;
+  field = field + parseTo<i64>(Math.trunc(p.score * 10.0));
+  field = field + parseTo<i64>(p.numbers.length) + parseTo<i64>(p.tags.length);
 
-  let j: i64 = 0;
-  while (j < parseTo<i64>(p.numbers.length)) {
+  let j: usize = 0;
+  while (j < p.numbers.length) {
     field = field + p.numbers[j];
     j = j + 1;
   }
 
-  let k: i64 = 0;
-  while (k < parseTo<i64>(p.tags.length)) {
-    field = field + p.tags[k].length;
+  let k: usize = 0;
+  while (k < p.tags.length) {
+    field = field + parseTo<i64>(p.tags[k].length);
     k = k + 1;
   }
 
-  checksum = (checksum * 31 + field + TEXT.length) % MOD;
+  checksum = (checksum * 31 + field + parseTo<i64>(TEXT.length)) % MOD;
   iter = iter + 1;
 }
 

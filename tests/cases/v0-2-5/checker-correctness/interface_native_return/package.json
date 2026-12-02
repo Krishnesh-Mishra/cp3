@@ -1,1 +1,1 @@
-{ "name": "interface-native-return", "typeSystem": "rust" }
+{ "name": "interface-native-return", "typeSystem": "native" }

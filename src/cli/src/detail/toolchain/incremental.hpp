@@ -91,15 +91,14 @@ std::string ihFingerprintOf(
     const std::unordered_map<std::uint32_t, std::uint64_t>& ihOf);
 
 // Computes the reuse decision for every unit and PRUNES the cache to the
-// valid records (everything else is dropped). Entries whose shape/interface
-// fingerprints are missing (fresh records written by codegen, which has no
-// interface tables) are stamped with the current values. Returns the number
-// of kept entries, 0 when the cache was unusable, or -1 when the rewrite
-// failed (the next run regenerates).
+// valid records. Stamp unkeyed records only immediately after successful
+// codegen in this build. An unkeyed record left by an older or interrupted
+// build has no proof of compatibility and must be regenerated.
 int prepareIncrementalReuse(const fs::path& cachePath,
                             const ModuleGraph& graph,
                             const std::string& compilerKey,
                             const std::string& profile,
-                            const std::unordered_map<std::uint32_t, std::uint64_t>& ihOf);
+                            const std::unordered_map<std::uint32_t, std::uint64_t>& ihOf,
+                            bool stampFresh = false);
 
 }  // namespace cp3::cli

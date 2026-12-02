@@ -228,10 +228,10 @@ Type Analyzer::inferBinary(BinaryExpr& be) {
 Type Analyzer::evalBinary(BinaryOp op, const Type& l, const Type& r,
                           const SourceSpan& span, const BinaryExpr* be) {
     const bool permissive = isPermissive(l) || isPermissive(r);
-    // Native numeric operands (spec 03 / D65): C++ usual arithmetic
-    // conversions. An integral literal that fits adopts the native type, so
-    // `n % 2` and `n + 1` stay native; any other number widens the expression
-    // to `number` unless strictNumericCasts refuses the mix.
+    // Native numeric operands (v0.3.0 §3.2/§3.3): an integral literal that
+    // fits adopts the native type, so `n % 2` and `n + 1` stay native; any
+    // other operand pair is a CP3411 error from evalNativeBinary (no implicit
+    // numeric conversions).
     Type ln = l;
     Type rn = r;
     if (isNativeType(ln) && isNumberLiteralValue(r) &&

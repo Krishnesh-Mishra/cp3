@@ -58,18 +58,20 @@ std::string formatDouble(double value) {
     return std::string(buf);
 }
 
-// Native numeric conversions (D65): the frozen model follows the default C++
-// implicit conversion. A literal keeps its exact value check; whether a
-// conversion is *wanted* (strictNumericCasts) is a sema policy.
+// Native numeric conversions (v0.3.0 §3.3): there are NO implicit numeric
+// conversions in native mode. A native value is assignable only to its own
+// type; an integral literal still adopts the declared native target by range
+// (the same predicate `defaultLiteralType` applies). A native value never
+// flows into `number` (or out of it) implicitly - use `parseTo<T>(x)`.
 std::optional<bool> nativeAssignable(const Type& from, const Type& to) {
     if (to.kind == TypeKind::Native) {
         if (from.isLiteral() && from.literalBase == TypeKind::Number) {
             return nativeCanRepresentLiteral(to, from);
         }
-        return from.kind == TypeKind::Native;
+        return from.kind == TypeKind::Native && from.name == to.name;
     }
-    if (from.kind == TypeKind::Native && to.kind == TypeKind::Number) {
-        return true;  // integer/float -> double widening
+    if (from.kind == TypeKind::Native) {
+        return false;  // no implicit native -> number widening
     }
     return std::nullopt;
 }
@@ -106,6 +108,9 @@ Type Type::error() { return Type(TypeKind::Error); }
 Type Type::unknown() { return Type(TypeKind::Unknown); }
 Type Type::number() { return Type(TypeKind::Number); }
 Type Type::string() { return Type(TypeKind::String); }
+Type Type::decimalString(std::string nativeWidth) {
+    return Type(TypeKind::String, std::move(nativeWidth));
+}
 Type Type::boolean() { return Type(TypeKind::Boolean); }
 Type Type::undefined() { return Type(TypeKind::Undefined); }
 Type Type::nullType() { return Type(TypeKind::Null); }
@@ -209,8 +214,8 @@ Type Type::literalBaseType() const {
 bool numberLiteralEquals(const Type& a, const Type& b) {
     bool aNeg = false;
     bool bNeg = false;
-    unsigned long long aMag = 0;
-    unsigned long long bMag = 0;
+    unsigned __int128 aMag = 0;
+    unsigned __int128 bMag = 0;
     const bool aExact = parseExactIntegerLiteral(a.numberRaw, aNeg, aMag);
     const bool bExact = parseExactIntegerLiteral(b.numberRaw, bNeg, bMag);
     if (aExact && bExact) {
@@ -283,6 +288,8 @@ std::string describeUnion(const Type& t) {
 
 std::string describe(const Type& t) {
     switch (t.kind) {
+        case TypeKind::String:
+            return t.isDecimalString() ? "DecimalString (" + t.name + ")" : "string";
         case TypeKind::Array:
             return t.parts.empty() ? "array" : describe(t.parts.front()) + "[]";
         case TypeKind::Function:
@@ -326,6 +333,7 @@ bool isAssignable(const Type& from, const Type& to) {
     if (from == to) {
         return true;
     }
+    if (from.isString() && to.isString()) return true;
 
     // Native numeric conversions (D65).
     if (auto native = nativeAssignable(from, to)) return *native;
@@ -411,14 +419,18 @@ Type unify(const Type& a, const Type& b) {
     if (a.isVoid() || b.isVoid()) {
         return Type::voidType();
     }
+    if (a.isString() && b.isString()) return Type::string();
 
-    // Native numeric joins (D65): C++ usual arithmetic conversions between two
-    // natives; a number widens a native to number; an integral literal that
-    // fits keeps the native type. Handled before the literal widening below so
-    // `i64` joined with `0` stays `i64`.
+    // Native numeric joins (v0.3.0 §3.3): there are no implicit conversions, so
+    // two different native types have no common type (the result is `error`,
+    // which sema pairs with the CP3411 diagnostic at the operator /
+    // assignment site). An integral literal that fits keeps the native type; a
+    // native joined with `number` (f64) is likewise an error - convert
+    // explicitly with `parseTo`.
     if (a.kind == TypeKind::Native || b.kind == TypeKind::Native) {
         if (a.kind == TypeKind::Native && b.kind == TypeKind::Native) {
-            if (auto widened = nativeArithmeticResult(a, b)) return *widened;
+            if (a.name == b.name) return a;
+            return Type::error();
         }
         const Type& nativeType = a.kind == TypeKind::Native ? a : b;
         const Type& other = a.kind == TypeKind::Native ? b : a;
@@ -429,9 +441,9 @@ Type unify(const Type& a, const Type& b) {
             if (nativeCanRepresentLiteral(nativeType, other)) {
                 return nativeType;
             }
-            return Type::number();
+            return Type::error();
         }
-        if (other.kind == TypeKind::Number) return Type::number();
+        return Type::error();
     }
 
     // A literal expression widens to its base primitive when unified.

@@ -1,0 +1,12 @@
+// v0.3.0: parseTo with a non-literal string inside a try block is the
+// supported shape - no CP3521 warning is expected for this call.
+import console from "std/console";
+
+const text = "42";
+let out: i64 = 0;
+try {
+  out = parseTo<i64>(text);
+} catch (e) {
+  out = -1;
+}
+console.log(out.toString());

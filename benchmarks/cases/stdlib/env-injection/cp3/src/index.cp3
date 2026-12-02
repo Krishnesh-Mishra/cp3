@@ -15,29 +15,29 @@ import { env } from "std/env";
 //
 // Source: benchmarks/cases/env-injection/cp3/src/index.cp3
 //
-// Native i64 for the loop counters. The byte sum and the checksum stay
-// `number`: string `.length` and `value[i]` are declared `number`, and cp3 has
-// no explicit number -> i64 cast. MOD stays `number` to match the fold.
+// v0.3.0: the byte sum and the checksum are i64; string `.length` and
+// `value[i]` are usize, so each byte is converted explicitly with parseTo<i64>
+// and the scan cursor is a usize.
 
 const ITERATIONS: i64 = 500000;
 const KEY = "CP3_BENCH_ENV";
-const MOD: number = 1000003;
+const MOD: i64 = 1000003;
 
-function envChecksum(iterations: i64): number {
-  let checksum: number = 0;
+function envChecksum(iterations: i64): i64 {
+  let checksum: i64 = 0;
   let i: i64 = 0;
   while (i < iterations) {
     const value = env.get<string>(KEY);
-    let bytes: number = 0;
-    let j: i64 = 0;
+    let bytes: i64 = 0;
+    let j: usize = 0;
     while (j < value.length) {
-      bytes = bytes + value[j];
+      bytes = bytes + parseTo<i64>(value[j]);
       j = j + 1;
     }
-    checksum = (checksum * 31 + value.length) % MOD;
+    checksum = (checksum * 31 + parseTo<i64>(value.length)) % MOD;
     checksum = (checksum * 31 + bytes) % MOD;
-    checksum = (checksum * 31 + value[0]) % MOD;
-    checksum = (checksum * 31 + value[value.length - 1]) % MOD;
+    checksum = (checksum * 31 + parseTo<i64>(value[0])) % MOD;
+    checksum = (checksum * 31 + parseTo<i64>(value[value.length - 1])) % MOD;
     i = i + 1;
   }
   return checksum;

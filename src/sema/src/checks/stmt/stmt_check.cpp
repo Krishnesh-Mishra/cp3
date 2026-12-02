@@ -16,6 +16,7 @@
 #include <string>
 
 #include "cp3/diag/diagnostic_codes.hpp"
+#include "cp3/host/native_types.hpp"
 
 namespace cp3 {
 
@@ -262,10 +263,48 @@ void Analyzer::visitLabeled(LabeledStatement& l) {
 // =============================================================================
 // Conditions + labels
 // =============================================================================
+// v0.3.0 §3.4: a condition must be a boolean in BOTH modes. A void condition
+// keeps CP3415; a numeric (or any other non-boolean, non-nullish) condition is
+// CP3809, the banned-JavaScript-syntax diagnostic. `!`, `&&` and `||` operands
+// keep JS truthiness and never reach here.
 void Analyzer::checkCondition(const Type& t, const SourceSpan& span) {
     if (t.isVoid()) {
         report(diagcode::kInvalidCondition, span,
                "invalid condition: a void expression is not a valid condition");
+        return;
+    }
+    if (t.isBoolean()) return;
+    if (t.isError() || t.isUnknown() || isAmbientType(t) ||
+        t.kind == TypeKind::TypeParam) {
+        return;  // not concrete: no second, cascading error
+    }
+    if (t.isNullish()) return;  // `if (x)` where x may be null: not numeric
+    if (t.isNullable() || t.isUnion()) {
+        // A union condition is a boolean only when every non-nullish member
+        // is boolean; a numeric member makes it a numeric condition. A union
+        // with a nullish member keeps JS truthiness (`if (x)` where x may be
+        // null is the nullable guard, not a numeric condition).
+        bool hasNullish = false;
+        for (const Type& part : t.parts) {
+            if (part.isNullish()) hasNullish = true;
+        }
+        if (hasNullish) return;
+        for (const Type& part : t.parts) {
+            if (part.isBoolean()) continue;
+            if (isNumberish(part) || isNativeType(part)) {
+                report(diagcode::kNumericConditionBanned, span,
+                       "a condition must be a boolean; a numeric condition is "
+                       "banned JavaScript syntax - write `if (x > 0)` instead "
+                       "of `if (x)`.");
+                return;
+            }
+        }
+        return;
+    }
+    if (isNumberish(t) || isNativeType(t)) {
+        report(diagcode::kNumericConditionBanned, span,
+               "a condition must be a boolean; a numeric condition is banned "
+               "JavaScript syntax - write `if (x > 0)` instead of `if (x)`.");
     }
 }
 
@@ -868,7 +907,11 @@ void Analyzer::analyzeReturn(ReturnStatement& stmt) {
 }
 
 void Analyzer::analyzeTry(TryStatement& stmt) {
-    if (stmt.tryBlock) visitStmt(*stmt.tryBlock);
+    if (stmt.tryBlock) {
+        ++tryDepth_;
+        visitStmt(*stmt.tryBlock);
+        --tryDepth_;
+    }
     if (stmt.handler) {
         pushScope();
         if (stmt.handler->param) {

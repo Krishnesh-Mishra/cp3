@@ -1,0 +1,3 @@
+// v0.3.0: the r_/c_/ts_ type prefixes were removed.
+let x: ts_'number' = 1;
+console.log(`${x}`);

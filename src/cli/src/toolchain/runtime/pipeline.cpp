@@ -23,6 +23,8 @@
 #include <vector>
 
 #include "cp3/core/ast.hpp"
+#include "cp3/diag/diagnostic_codes.hpp"
+#include "cp3/host/native_types.hpp"
 #include "cp3/modules.hpp"
 #include "cp3/sema.hpp"
 
@@ -44,6 +46,50 @@ struct ExportSurface {
 };
 
 using ExportSurfaceMap = std::unordered_map<std::uint32_t, ExportSurface>;
+
+// Project a scalar as seen by the importing package. Number and f64 share
+// one Type internally, as do boolean and bool.
+std::optional<Type> boundaryType(const Type& type, TypeSystem origin,
+                                 bool parameter) {
+    const Type t = type.literalBaseType();
+    if (t.kind == TypeKind::Number || t.kind == TypeKind::Boolean ||
+        t.kind == TypeKind::String || (!parameter && t.isVoid())) {
+        return t;
+    }
+    if (origin != TypeSystem::Native || !isNativeType(t)) return std::nullopt;
+    const NativeTypeInfo* info = nativeById(t.name);
+    if (!info) return std::nullopt;
+    if (parameter) {
+        if (info->cls == NativeClass::Integer) return Type::string();
+        return std::nullopt;
+    }
+    return info->bits <= 32 ? Type::number() : Type::decimalString(t.name);
+}
+
+bool projectBoundary(ImportedBinding& binding) {
+    if (binding.isType || !binding.typeParams.empty() || binding.hasRest) return false;
+    SemaResult::PackageBoundary boundary;
+    boundary.function = binding.isFunction;
+    boundary.declaredParams = binding.paramTypes;
+    boundary.declaredResult = binding.isFunction ? binding.returnType : binding.type;
+    const auto result = boundaryType(boundary.declaredResult, binding.originMode, false);
+    if (!result) return false;
+    boundary.visibleResult = *result;
+    for (const Type& param : binding.paramTypes) {
+        const auto type = boundaryType(param, binding.originMode, true);
+        if (!type) return false;
+        boundary.visibleParams.push_back(*type);
+    }
+    if (binding.isFunction) {
+        binding.paramTypes = boundary.visibleParams;
+        binding.returnType = boundary.visibleResult;
+        binding.type = Type::function(binding.paramTypes, binding.returnType);
+    } else {
+        binding.type = boundary.visibleResult;
+    }
+    binding.boundary = std::move(boundary);
+    return true;
+}
 
 struct DependencyKey {
     std::uint32_t importer = 0;
@@ -573,10 +619,22 @@ public:
 
     // Builds the import table sema needs for one unit: local binding name ->
     // the exported declaration's type/signature.
-    ImportedBindings importsFor(CompilationUnit& unit) {
+    ImportedBindings importsFor(CompilationUnit& unit, DiagnosticSink* sink = nullptr) {
         ImportedBindings out;
         if (!unit.ast) return out;
         std::unordered_map<std::string, const ExportSurface*> homes;
+        const auto add = [&](const std::string& name, ImportedBinding binding,
+                             const ExportSurface& home, const SourceSpan& span) {
+            if (sink && unit.typeSystem && binding.originMode != *unit.typeSystem &&
+                !projectBoundary(binding)) {
+                sink->report(Diagnostic(diagcode::kTypeMismatch, Severity::Error, span,
+                    "cannot import '" + name + "': its declared type '" +
+                    describe(binding.type) + "' has no conversion across package type modes"));
+                return;
+            }
+            out[name] = std::move(binding);
+            homes[name] = &home;
+        };
         for (const StmtPtr& stmt : unit.ast->body) {
             if (!stmt || stmt->kind != NodeKind::ImportDeclaration) continue;
             const auto& imp = static_cast<const ImportDeclaration&>(*stmt);
@@ -591,8 +649,7 @@ public:
             if (target == nullptr) continue;
             const ExportSurface& targetSurface = surfaceOf(*target);
             if (!imp.defaultBinding.empty() && targetSurface.hasDefault) {
-                out[imp.defaultBinding] = targetSurface.defaultExport;
-                homes[imp.defaultBinding] = &targetSurface;
+                add(imp.defaultBinding, targetSurface.defaultExport, targetSurface, imp.span);
             }
             for (const ImportSpecifierPtr& spec : imp.specifiers) {
                 if (!spec) continue;
@@ -600,8 +657,7 @@ public:
                 if (found == targetSurface.named.end()) continue;
                 const std::string local =
                     spec->local.empty() ? spec->imported : spec->local;
-                out[local] = found->second;
-                homes[local] = &targetSurface;
+                add(local, found->second, targetSurface, spec->span);
             }
         }
         linkSameModuleTypes(out, homes);
@@ -623,14 +679,29 @@ private:
 
     void applyExport(const ExportDeclaration& ed, CompilationUnit& unit,
                      const SemaResult& sema, ExportSurface& out) {
+        const auto mode = unit.typeSystem.value_or(TypeSystem::TypeScript);
+        const auto lookupLocal = [&](const std::string& name) {
+            const auto imports = importsFor(unit);
+            const auto found = imports.find(name);
+            if (found != imports.end()) return std::optional<ImportedBinding>(found->second);
+            auto binding = localBinding(unit, sema, name);
+            if (binding) binding->originMode = mode;
+            return binding;
+        };
         switch (ed.kind) {
-            case ExportKind::Declaration:
-                if (ed.declaration) addDeclarationExports(*ed.declaration, sema, out);
+            case ExportKind::Declaration: {
+                ExportSurface declared;
+                if (ed.declaration) addDeclarationExports(*ed.declaration, sema, declared);
+                for (auto& [name, binding] : declared.named) {
+                    binding.originMode = mode;
+                    out.named[name] = std::move(binding);
+                }
                 return;
+            }
             case ExportKind::Named:
                 for (const ExportSpecifierPtr& spec : ed.specifiers) {
                     if (!spec) continue;
-                    const auto binding = localBinding(unit, sema, spec->local);
+                    const auto binding = lookupLocal(spec->local);
                     if (!binding) continue;
                     const std::string exported =
                         spec->exported.empty() ? spec->local : spec->exported;
@@ -641,13 +712,14 @@ private:
                 out.hasDefault = true;
                 if (ed.defaultExpr) {
                     ImportedBinding b;
+                    b.originMode = mode;
                     if (const Type* t = sema.typeOf(ed.defaultExpr->nodeId)) {
                         b.type = *t;
                     }
                     if (ed.defaultExpr->kind == NodeKind::Identifier) {
                         const std::string name =
                             static_cast<const Identifier&>(*ed.defaultExpr).name;
-                        if (const auto local = localBinding(unit, sema, name)) {
+                        if (const auto local = lookupLocal(name)) {
                             b = *local;
                         }
                     }
@@ -664,7 +736,7 @@ private:
                     const std::string name = declarationName(*ed.declaration);
                     if (!name.empty()) {
                         if (const auto binding =
-                                localBinding(unit, sema, name)) {
+                                lookupLocal(name)) {
                             out.defaultExport = *binding;
                         }
                     }
@@ -791,11 +863,22 @@ std::optional<PackageEntry> resolvePackageEntry(
     return packageEntry(packageRootFor(specifier, projectRoot));
 }
 
+std::optional<TypeSystem> resolvePackageMode(const std::filesystem::path& root,
+                                             std::string& error) {
+    std::error_code ec;
+    if (!std::filesystem::is_regular_file(root / "package.json", ec)) {
+        return std::nullopt;
+    }
+    CompileOptions options;
+    if (!applyProjectTypeSettings(root, options, error)) return std::nullopt;
+    return options.typeSystem;
+}
+
 }  // namespace
 
 std::unique_ptr<ModuleGraph> loadModuleGraph(SourceManager& sm, const SourceFile& entry,
                                              DiagnosticSink& sink) {
-    ModuleLoader loader(sink, resolvePackageEntry);
+    ModuleLoader loader(sink, resolvePackageEntry, resolvePackageMode);
     return loader.load(sm, entry);
 }
 
@@ -913,12 +996,21 @@ void analyzeProgramGraph(ModuleGraph& graph, SemaResult& entrySema,
                          std::unordered_map<std::uint32_t, SemaResult>& unitSemas,
                          DiagnosticSink& sink, const CompileOptions& compile) {
     const std::vector<CompilationUnit*> order = analysisOrder(graph);
+    for (CompilationUnit* unit : order) {
+        if (!unit->typeSystem) unit->typeSystem = compile.typeSystem;
+    }
     ExportCollector exports(graph, entrySema, unitSemas);
     for (CompilationUnit* unit : order) {
         if (unit == nullptr || !unit->ast) continue;
-        const ImportedBindings imports = exports.importsFor(*unit);
+        const ImportedBindings imports = exports.importsFor(*unit, &sink);
         SemaResult& out = unit->isEntry ? entrySema : unitSemas[unit->id];
-        analyzeProgram(*unit->ast, out, sink, compile,
+        CompileOptions options = compile;
+        options.typeSystem = *unit->typeSystem;
+        std::erase_if(options.nativeBindings, [&](const NativeBinding& binding) {
+            return std::filesystem::path(binding.dir).parent_path() !=
+                   unit->packageRoot / ".cp3" / "native";
+        });
+        analyzeProgram(*unit->ast, out, sink, options,
                        imports.empty() ? nullptr : &imports);
     }
 }

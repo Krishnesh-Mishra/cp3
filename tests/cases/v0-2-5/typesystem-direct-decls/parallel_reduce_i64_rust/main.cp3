@@ -1,8 +1,7 @@
 import console from "std/console";
-
-// `parallel.reduce` returns the accumulator's value type. With a native
-// seed in a Rust project the induction index is a `usize`, so the whole
-// operation stays in native integers instead of widening to `number`.
+// `parallel.reduce` returns the accumulator's value type. The induction
+// index is converted explicitly so the whole operation stays in native i64
+// instead of mixing widths.
 const seed: i64 = 10;
-const total: i64 = parallel.reduce(1..5, seed, (sum, i) => sum + i);
+const total: i64 = parallel.reduce(1..5, seed, (sum, i) => sum + parseTo<i64>(i));
 console.log(total.toString());

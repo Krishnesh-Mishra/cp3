@@ -82,29 +82,34 @@ void setProcessEnv(const char* name, const char* value) {
 // the per-unit fragment cache to the records whose key still matches and
 // pin the cache file into the process environment; the codegen assembly
 // reads it exactly once and reuses byte-identical fragments for unchanged
-// units. Returns true when the cache was pinned (the caller clears it
-// after codegen). Any failure disables reuse for this build only.
-bool pinIncrementalFragmentCache(const FrontendResult& frontend,
-                                 const fs::path& entryPath) {
+// units. The session stamps the new fragments after successful codegen.
+struct IncrementalCacheSession {
+    fs::path path;
+    std::string compilerKey;
+    std::unordered_map<std::uint32_t, std::uint64_t> interfaceHashes;
+};
+
+std::optional<IncrementalCacheSession> pinIncrementalFragmentCache(
+    const FrontendResult& frontend, const fs::path& entryPath) {
     const bool debug = std::getenv("CP3_INCREMENTAL_DEBUG") != nullptr;
     std::string compilerKey;
     try {
         compilerKey = toolchainCacheKey(detectToolchain());
     } catch (...) {
         if (debug) std::fprintf(stderr, "incremental: detectToolchain threw\n");
-        return false;
+        return std::nullopt;
     }
     if (compilerKey.empty()) {
         if (debug) std::fprintf(stderr, "incremental: empty compiler key\n");
-        return false;
+        return std::nullopt;
     }
     const fs::path projectRoot = findProjectRoot(entryPath);
     const fs::path cacheDir = projectRoot / ".cp3" / "cache";
     std::error_code ec;
     fs::create_directories(cacheDir, ec);
     const fs::path cachePath = cacheDir / kIncrementalCacheFile;
-    const auto ihOf = interfaceHashesForProgram(*frontend.graph, frontend.sema,
-                                                frontend.unitSemas);
+    auto ihOf = interfaceHashesForProgram(*frontend.graph, frontend.sema,
+                                          frontend.unitSemas);
     const int kept = prepareIncrementalReuse(cachePath, *frontend.graph,
                                              compilerKey, "incremental", ihOf);
     if (debug) {
@@ -115,10 +120,10 @@ bool pinIncrementalFragmentCache(const FrontendResult& frontend,
     }
     if (kept < 0) {
         if (debug) std::fprintf(stderr, "incremental: reuse store failed\n");
-        return false;
+        return std::nullopt;
     }
     setProcessEnv("CP3_INCREMENTAL_FRAGMENTS", cachePath.string().c_str());
-    return true;
+    return IncrementalCacheSession{cachePath, std::move(compilerKey), std::move(ihOf)};
 }
 
 void unpinIncrementalFragmentCache() {
@@ -358,9 +363,16 @@ int cmdBuildOrRun(const CliOptions& opt, bool execute) {
                                 !opt.testMode;
     if (packageProject && execute) return runOnPackageError(opt.file);
 
-    // The project's type-system vocabulary (spec 03) joins the CLI options.
+    // The project's type-system mode (v0.3.0 §1) joins the CLI options. An
+    // old value or a removed field is a hard error at project load.
     CliOptions effective = opt;
-    applyProjectTypeSettings(projectRoot, effective.compile);
+    {
+        std::string typeErr;
+        if (!applyProjectTypeSettings(projectRoot, effective.compile, typeErr)) {
+            std::fprintf(stderr, "cp3c: %s\n", typeErr.c_str());
+            return kExitUsageError;
+        }
+    }
 
     // Release builds use a project-local PGO profile when one exists. An
     // explicit --pgo path wins; --no-pgo disables only this autodetection.
@@ -422,9 +434,9 @@ options.importedInterfaces = importedInterfacesFor(*frontend.graph, *entry);
     // v0.2.5 Phase 2: pin the fragment cache for the plural codegen (the
     // Incremental profile only; every other profile/config never sees the
     // variable and always emits fresh).
-    const bool incrementalReusePinned =
-        effective.compile.profile == BuildProfile::Incremental &&
-        pinIncrementalFragmentCache(frontend, entryPath);
+    const auto incrementalCache =
+        frontend.program && effective.compile.profile == BuildProfile::Incremental
+            ? pinIncrementalFragmentCache(frontend, entryPath) : std::nullopt;
     GeneratedModule mod;
     ProgramArtifacts programArtifacts;
     const int cgExit = frontend.program
@@ -432,8 +444,13 @@ options.importedInterfaces = importedInterfacesFor(*frontend.graph, *entry);
                                             &programArtifacts)
                            : codegenEntry(*entry, frontend.sema, ctx, options,
                                           mod);
-    if (incrementalReusePinned) {
+    if (incrementalCache) {
         unpinIncrementalFragmentCache();
+        if (cgExit == kExitSuccess) {
+            prepareIncrementalReuse(incrementalCache->path, *frontend.graph,
+                                    incrementalCache->compilerKey, "incremental",
+                                    incrementalCache->interfaceHashes, /*stampFresh=*/true);
+        }
     }
     if (cgExit != kExitSuccess) return cgExit;
     // v0.2.5 plural pipeline: one TU per checked unit. They join the extras

@@ -15,7 +15,7 @@ A CP3 project is its `package.json` and its entry point. This page explains the 
   "author": "...",
   "type": "application",           // or "package"
   "main": "src/index.cp3",
-  "typeSystem": "typescript",      // "typescript" | "cpp" | "rust"
+  "typeSystem": "typescript",      // "typescript" (default) | "native"
   "scripts": {
     "start":  "cp3c run src/index.cp3",
     "verify": "cp3c check src/index.cp3",
@@ -32,8 +32,7 @@ A CP3 project is its `package.json` and its entry point. This page explains the 
 | `name`, `version`, `description`, `author` | Project metadata; `version` and `name` flow into publish/install output. |
 | `type` | `application` (default) or `package` — a package produces a `.cp3pak` on build, with `export default { ... }` as its mandatory library entry. See [Packages and .cp3pak](./12-packages.md). |
 | `main` | The entry file for bare commands (`cp3 run` with no argument). Overridable per command with an explicit path. |
-| `typeSystem` | Type-name vocabulary: `typescript`, `cpp`, or `rust` (e.g. `u16` vs `uint16_t` unprefixed scalars). It changes checking, never codegen — output is always C++. |
-| `strictNumericCasts` | Reject implicit cross-width numeric conversions that the default rules allow. |
+| `typeSystem` | The project's type mode: `"typescript"` (default) or `"native"`. `"typescript"` uses `number`/`string`/`boolean`; `"native"` uses the Rust-like fixed-width numeric vocabulary (`i8`…`i128`/`u8`…`u128`/`isize`/`usize`/`f32`/`f64`/`bool`/`string`). It changes checking and the numeric vocabulary, never codegen — output is always C++. The old `"rust"` and `"cpp"` values, the `r_'`/`c_'`/`ts_'` type prefixes, and `strictNumericCasts` were removed in v0.3.0 and are hard errors. |
 | `build` | `bundleNativeDlls` (applications: bundle native binding DLLs next to the executable), `files` (packages: extra files to include in the `.cp3pak`), or `cacheBinary` (packages: no longer used — the `.cp3pak` format ships no binary cache; the build warns `build.cacheBinary is ignored` and ignores it). |
 | `scripts` | npm-style runnable entries; the CLI reads them directly (`cp3 start`) and comforts `pre<cmd>`/`post<cmd>` hooks for built-ins. |
 | `toolchain` | A pin written by `cp3 toolchain use ... --project`: `{ "id": "clang", "version": "18", "policy": "latest" }` or `"exact"`. |
@@ -59,6 +58,8 @@ The project root is the nearest ancestor of the entry file containing `package.j
 ## Incremental builds and reuse
 
 Incremental builds (the default for `cp3 run` and `cp3 dev`) reuse prior artifacts when nothing relevant changed — across sessions. Reuse is decided from the cache manifest, keyed on the generated content, the profile, and the selected compiler identity. A change to your toolchain or the compiler itself retires affected objects; editing a file recompiles its module (plus, in the plural pipeline, anything whose interface hash moved) and relinks.
+
+The cache also carries a **semantics epoch**: the compiler bumps it when a release changes what the front end accepts or how it checks, so an upgrade cannot reuse objects produced by older semantics. The v0.3.0 two-type-modes release bumps it; the first build after upgrading recompiles from source rather than reusing v0.2.6 objects.
 
 Practical notes:
 

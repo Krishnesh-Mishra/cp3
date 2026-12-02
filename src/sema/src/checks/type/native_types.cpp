@@ -1,11 +1,15 @@
 // =============================================================================
-// src/sema/src/checks/native_types.cpp - the native type-system tier (D65).
+// src/sema/src/checks/type/native_types.cpp - the native type-system rules
+// (spec 03 / v0.3.0).
 //
-// `r_'...'` / `c_'...'` / `ts_'...'` prefix resolution and the native numeric
-// operator rules. The shared name table and the C++ conversion model live in
-// src/common (cp3/native_types.hpp); this unit owns the sema policy: the
-// pointer/reference rejection, the nullish-union rule, strictNumericCasts,
-// and the integral-promotion result.
+// The shared name table and the C++ spelling live in src/common
+// (cp3/native_types.hpp); this unit owns the sema policy:
+//   * the removed `r_'`/`c_'`/`ts_'` prefixes always report the v0.3.0
+//     migration error (contract §1.3);
+//   * the nullish-union rule for a native value type;
+//   * native-mode arithmetic: no implicit numeric conversions at all
+//     (contract §3.3) - a mixed native/number or native/native operation is
+//     CP3411 naming both types and suggesting `parseTo<T>(x)`.
 // =============================================================================
 #include "detail/analyzer.h"
 
@@ -22,52 +26,50 @@ namespace cp3 {
 
 namespace {
 
-bool numericOperand(const Type& t) {
-    return isNativeType(t) || isNumberish(t);
+// The CP3411 message a native-mode implicit conversion gets (contract §3.3):
+// it names both types and points at the one explicit conversion form.
+std::string mixedNativeMessage(const Type& l, const Type& r,
+                               const char* what) {
+    const NativeTypeInfo* a = nativeById(l.name);
+    const NativeTypeInfo* b = nativeById(r.name);
+    std::string out = std::string("type mismatch: ") + what;
+    if (a != nullptr && b != nullptr && a->cls == NativeClass::Integer &&
+        b->cls == NativeClass::Integer && a->isSigned != b->isSigned) {
+        // signed/unsigned mixing: name the signedness (mixed-signedness test
+        // pins "cannot mix signed").
+        const Type& signedT = a->isSigned ? l : r;
+        const Type& unsignedT = a->isSigned ? r : l;
+        out += " signed '" + pretty(signedT) + "' with unsigned '" +
+               pretty(unsignedT) + "'";
+    } else {
+        out += " on '" + pretty(l) + "' and '" + pretty(r) + "'";
+    }
+    out += ": native mode has no implicit numeric conversions; convert "
+           "explicitly with parseTo<T>(x)";
+    return out;
 }
 
-// Signed and unsigned integers use different comparison and division rules in
-// C++ (a negative signed value converts to a large unsigned one). CP3 rejects
-// the mix explicitly rather than inheriting that surprise; convert one side.
-bool mixedSignedIntegers(const Type& l, const Type& r) {
-    if (!isNativeType(l) || !isNativeType(r)) return false;
-    const NativeTypeInfo* li = nativeById(l.name);
-    const NativeTypeInfo* ri = nativeById(r.name);
-    if (li == nullptr || ri == nullptr) return false;
-    return li->cls == NativeClass::Integer && ri->cls == NativeClass::Integer &&
-           li->isSigned != ri->isSigned;
+const std::vector<std::string>& mixedNativeHints() {
+    static const std::vector<std::string> kHints = {
+        "convert one operand explicitly with parseTo<T>(x), e.g. "
+        "parseTo(x, i32) or parseTo(x, f64)"};
+    return kHints;
 }
 
 }  // namespace
 
 Type Analyzer::resolvePrefixedType(PrefixedType& pt) {
-    // Spec 03: a prefixed name is a plain value type, never a pointer,
-    // reference or array spelling.
-    if (pt.name.find_first_of("*&[]") != std::string::npos) {
-        report(diagcode::kUnknownTypeArgument, pt.span,
-               "raw pointer, reference, and array types are not permitted in " +
-                   pt.prefix + "_'...'");
-        return Type::unknown();
-    }
-    // TypeScript reaches through the same escape hatch in a rust/cpp project.
-    // `any` keeps the banned-type diagnostic; `object` is the permissive
-    // ambient shape (no generated value type is needed).
-    if (pt.prefix == "ts") {
-        if (pt.name == "any") {
-            checkBannedAny(pt.span);
-            return ambient();
-        }
-        if (pt.name == "object") return ambient();
-    }
-    NativeNameResult native = resolveNativeTypeName(pt.prefix, pt.name);
-    if (native.type) return *native.type;
-    report(diagcode::kUnknownType, pt.span, native.error);
+    // v0.3.0 contract §1.3: the type-name prefixes are removed. The node is
+    // still built by the parser so the diagnostic can quote the exact
+    // spelling; resolution always fails with the migration text.
+    report(diagcode::kUnknownType, pt.span,
+           resolveNativeTypeName(pt.prefix, pt.name).error);
     return Type::unknown();
 }
 
 void Analyzer::rejectNativeUnion(const Type& result, const SourceSpan& span) {
     // Codegen lowers a nullish option over one native value type
-    // (`r_'u32' | undefined` -> std::optional, `T?` -> Maybe). A non-nullish
+    // (`u32 | undefined` -> std::optional, `T?` -> Maybe). A non-nullish
     // variant with a native alternative has no stable alternative ordering and
     // no numeric coercion, so refuse it here with a real diagnostic rather
     // than letting the declared type reach codegen without a sound lowering.
@@ -94,74 +96,42 @@ std::optional<Type> Analyzer::evalNativeBinary(BinaryOp op, const Type& ln,
     if (op == BinaryOp::Power) {
         report(diagcode::kInvalidOperandTypes, span,
                "the native type '" + pretty(native) +
-                   "' has no '**' operator; convert it to number first");
+                   "' has no '**' operator; convert it to f64 first");
         return Type::error();
     }
     if (op == BinaryOp::UnsignedShiftRight) {
         report(diagcode::kInvalidOperandTypes, span,
                "the native type '" + pretty(native) +
-                   "' has no '>>>' operator; use '>>' or a number value");
-        return Type::error();
-    }
-    if (mixedSignedIntegers(ln, rn)) {
-        reportSuggestive(diagcode::kMixedTypeArithmetic, span,
-                         "type mismatch: cannot mix signed '" + pretty(ln) +
-                             "' with unsigned '" + pretty(rn) +
-                             "'; convert one side explicitly, e.g. parseTo(x, u64) "
-                             "to widen the signed side, or parseTo(x, i64) to "
-                             "narrow the unsigned side",
-                         {"convert the signed side to the unsigned type with "
-                          "parseTo(x, u64), or the unsigned side to signed "
-                          "with parseTo(x, i64)"});
+                   "' has no '>>>' operator; use '>>' or an f64 value");
         return Type::error();
     }
     // Comparisons and equality consume numeric operands and produce boolean;
-    // only arithmetic/bitwise/shift feed the native result rule.
+    // only arithmetic/bitwise/shift feed the native result rule. A comparison
+    // still refuses a mixed pair (contract §3.3 applies to every operator).
     const bool comparisonOp =
         op == BinaryOp::LessThan || op == BinaryOp::GreaterThan ||
         op == BinaryOp::LessThanEqual || op == BinaryOp::GreaterThanEqual ||
         op == BinaryOp::Equal || op == BinaryOp::NotEqual ||
         op == BinaryOp::StrictEqual || op == BinaryOp::StrictNotEqual ||
         op == BinaryOp::In;
-    if (comparisonOp) return std::nullopt;
+    // v0.3.0 §3.3: no implicit numeric conversion anywhere. Two operands of
+    // the same native type are fine; anything else is CP3411.
     if (isNativeType(ln) && isNativeType(rn)) {
-        if (options_.strictNumericCasts && ln.name != rn.name) {
-            reportSuggestive(diagcode::kMixedTypeArithmetic, span,
-                             "strictNumericCasts refuses to mix '" + pretty(ln) +
-                                 "' and '" + pretty(rn) +
-                                 "'; convert one side explicitly with "
-                                 "parseTo(x, <target>)",
-                             {"convert one operand to the other's type with "
-                              "parseTo(x, <target>), e.g. parseTo(x, u64)"});
-            return Type::error();
+        if (ln.name == rn.name) {
+            if (comparisonOp) return std::nullopt;
+            return ln;
         }
-        if (auto widened = nativeArithmeticResult(ln, rn)) return *widened;
         reportSuggestive(diagcode::kMixedTypeArithmetic, span,
-                         "type mismatch: unsupported native arithmetic on '" +
-                             pretty(ln) + "' and '" + pretty(rn) + "'",
-                         {"convert both operands to number first",
-                          "or to a common native width with parseTo(x, i32)"});
+                         mixedNativeMessage(ln, rn, "cannot mix"),
+                         mixedNativeHints());
         return Type::error();
     }
-    if (!numericOperand(ln) || !numericOperand(rn)) return std::nullopt;
-    if (options_.strictNumericCasts) {
-        report(diagcode::kMixedTypeArithmetic, span,
-               "strictNumericCasts refuses to mix '" + pretty(ln) + "' and '" +
-                   pretty(rn) + "'; convert one side explicitly");
-        return Type::error();
-    }
-    const bool integralOnly =
-        op == BinaryOp::Modulo || op == BinaryOp::BitAnd ||
-        op == BinaryOp::BitOr || op == BinaryOp::BitXor ||
-        op == BinaryOp::ShiftLeft || op == BinaryOp::ShiftRight;
-    if (integralOnly) {
-        report(diagcode::kInvalidOperandTypes, span,
-               "the native operator '" + binaryText(op) +
-                   "' requires integral operands; convert the number side "
-                   "explicitly");
-        return Type::error();
-    }
-    return Type::number();
+    // Exactly one native operand: the other is `number` (f64) or a number
+    // literal that did not adopt the native type.
+    reportSuggestive(diagcode::kMixedTypeArithmetic, span,
+                     mixedNativeMessage(ln, rn, "cannot mix"),
+                     mixedNativeHints());
+    return Type::error();
 }
 
 }  // namespace cp3

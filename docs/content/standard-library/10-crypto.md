@@ -71,6 +71,8 @@ The module surface consists of `randomUUID`, `randomBytes`, `sha256`, `sha512`, 
 
 The module is a closed namespace: a misspelled or unsupported member is rejected by the compiler. `randomBytes` returns the nominal `Buffer` type from `std/buffer`, so import Buffer if you annotate it directly. Hash methods accept either text or Buffer; the Buffer bytes are hashed as bytes, not as a printed representation.
 
+Numeric crypto values follow the project mode: `randomBytes`/`getRandomValues` take a `usize` length in native mode (`number` in typescript mode), and `uuidVersion` returns a `u8` byte value in native mode (`number` in typescript mode).
+
 ## Random byte size and failure behavior
 
 `randomBytes` requires a finite, non-negative integer length no greater than 2,147,483,647. A negative, fractional, infinite, NaN, or too-large value throws a catchable CP3 error at runtime. Zero is valid and returns an empty Buffer. The tests cover negative and fractional values, zero, length, and non-equality of independent random results.

@@ -12,13 +12,11 @@ import os from "std/os";
 //
 // Source: benchmarks/cases/os-probe/cp3/src/index.cp3
 //
-// Native i64 for the platform code and the loop counter. The derived boolean
-// and the checksum stay `number`: a ternary over number-returning OS probes
-// (and `.length`/`os.cpus()`) widens to `number`, and cp3 has no explicit
-// number -> i64 cast. MOD stays `number` to match the fold.
+// v0.3.0: the platform code, the derived flags and the checksum are all i64,
+// so the ternary flags are explicitly typed and the fold stays in one width.
 
 const ITERATIONS: i64 = 50000;
-const MOD: number = 1000003;
+const MOD: i64 = 1000003;
 
 function platformCode(): i64 {
   const name = os.platform();
@@ -28,16 +26,16 @@ function platformCode(): i64 {
   return 0;
 }
 
-function probeChecksum(iterations: i64): number {
-  let checksum: number = 0;
+function probeChecksum(iterations: i64): i64 {
+  let checksum: i64 = 0;
   let k: i64 = 0;
   while (k < iterations) {
     const code: i64 = platformCode();
-    const platformOk = code >= 1 && code <= 3 ? 1 : 0;
-    const cpuOk = os.cpus() > 0 ? 1 : 0;
-    const homeOk = os.homedir().length > 0 ? 1 : 0;
-    const tempOk = os.tmpdir().length > 0 ? 1 : 0;
-    const hostOk = os.hostname().length > 0 ? 1 : 0;
+    const platformOk: i64 = code >= 1 && code <= 3 ? 1 : 0;
+    const cpuOk: i64 = os.cpus() > 0 ? 1 : 0;
+    const homeOk: i64 = os.homedir().length > 0 ? 1 : 0;
+    const tempOk: i64 = os.tmpdir().length > 0 ? 1 : 0;
+    const hostOk: i64 = os.hostname().length > 0 ? 1 : 0;
 
     const term = platformOk * 16 + cpuOk * 8 + homeOk * 4 + tempOk * 2 + hostOk;
     checksum = (checksum * 31 + term) % MOD;

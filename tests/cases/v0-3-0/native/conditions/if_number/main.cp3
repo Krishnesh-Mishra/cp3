@@ -1,0 +1,6 @@
+// v0.3.0 CP3809: a condition must be a boolean - in native mode too.
+let x: i32 = 3;
+if (x) {
+  console.log("bad");
+}
+console.log("after");

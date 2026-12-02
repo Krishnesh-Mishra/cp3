@@ -28,6 +28,8 @@ namespace cp3 {
 // type (and a function's full signature) so a use is checked and lowered as
 // the real thing rather than as an untyped ambient name.
 struct ImportedBinding {
+    TypeSystem originMode = TypeSystem::TypeScript;
+    std::optional<SemaResult::PackageBoundary> boundary;
     Type type;                       // value type (or nominal type when isType)
     bool isValue = true;             // a value binding exists at the use site
     bool isType = false;             // usable in a type position

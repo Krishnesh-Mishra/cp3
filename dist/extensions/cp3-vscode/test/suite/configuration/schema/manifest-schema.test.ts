@@ -119,10 +119,10 @@ suite("Configuration: manifest schema association", () => {
     test("a package.json with a typeSystem field is detected as a cp3 project", () => {
         fs.writeFileSync(
             path.join(workspaceRoot(), "package.json"),
-            JSON.stringify({ name: "probe", typeSystem: "rust" }, null, 2),
+            JSON.stringify({ name: "probe", typeSystem: "native" }, null, 2),
         );
         const parsed = JSON.parse(fs.readFileSync(path.join(workspaceRoot(), "package.json"), "utf8")) as { typeSystem: string };
-        assert.equal(parsed.typeSystem, "rust");
+        assert.equal(parsed.typeSystem, "native");
     });
 });
 

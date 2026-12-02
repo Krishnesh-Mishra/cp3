@@ -52,7 +52,7 @@ app.listen(443, () => console.log("listening on https://0.0.0.0:443"));
 
 The same object can also be inlined directly in the options literal: `createServer({ tls: { cert: "cert.pem", key: "key.pem" } })`. `tls: true` still means "TLS enabled with default options" and requires `cert`/`key` at runtime.
 
-Numeric network values follow the project vocabulary. A `typescript` project keeps `number`; a `rust` or `cpp` project uses the exact standard-library width: `status` and ports are `u16` (`uint16_t` in C++), so `res.status` and `listen(port)` never pass through a floating-point value.
+Numeric network values follow the project mode. A `typescript` package keeps `number`; a `native` package uses the exact standard-library width: `status` and ports (including `address().port`) are `u16`, the server option `threads` (1..64) is `u8`, and body/byte counts are `usize`/`u64`. `res.status` and `listen(port)` never pass through a floating-point value in native mode.
 
 A timeout of zero means no timeout. A request that never settles remains pending and keeps event-loop work alive. Use a positive timeout for operations that need a deadline. Headers are represented by a CP3 Map, and the implementation owns framing headers such as host and content length.
 
@@ -93,7 +93,7 @@ server.get("/health", (request, response): undefined => {
 server.listen(8080, (): undefined => console.log("ready"));
 ```
 
-The server supports `get`, `post`, `put`, `delete`, `patch`, `head`, `options`, `any`, and `use`. `listen(port, callback?)` begins accepting requests; `close()` shuts down the listener and connections. Request values include method, path, route `params`, query Map, headers Map, `cookies` Map, `ip`, and `protocol` (`http` unless `trustProxy` sees `X-Forwarded-Proto`). Request bodies are buffered before dispatch; `text()` and `json<T>()` read that body. The `port` and status-code parameters are `number` in a `typescript` project and `u16` in a `rust`/`cpp` project, matching the values returned by `res.status`.
+The server supports `get`, `post`, `put`, `delete`, `patch`, `head`, `options`, `any`, and `use`. `listen(port, callback?)` begins accepting requests; `close()` shuts down the listener and connections. Request values include method, path, route `params`, query Map, headers Map, `cookies` Map, `ip`, and `protocol` (`http` unless `trustProxy` sees `X-Forwarded-Proto`). Request bodies are buffered before dispatch; `text()` and `json<T>()` read that body. The `port` and status-code parameters are `number` in a `typescript` package and `u16` in a `native` package, matching the values returned by `res.status`.
 
 Responses support chainable `status(code)` and `header(name, value)`, `cookie(name, value, { maxAge?, path?, domain?, secure?, httpOnly?, signed?, sameSite? }?)` (`maxAge` is in seconds), `redirect(url, status?)`, `sendFile(path)`, and `render(view)` (serves from the configured `views` directory), plus terminal `text`, `json`, and `send` operations. `write(string | Buffer)` and `end()` provide chunked response writes. The first terminal response operation wins; code that tries to send a second response does not start a new response.
 
@@ -185,7 +185,7 @@ socket.close();
 - `createUdpSocket(type)` — `type` must be `"udp4"` or `"udp6"`; anything else throws.
 - `socket.bind(port)` binds the wildcard address of the family (`0.0.0.0` / `::`); `bind(port, address)` binds a **numeric IP literal** (no hostnames — there is no DNS on the UDP path); `bind(port, callback)` runs the callback once the port is bound (`"listening"` fires too). Port `0` requests an ephemeral port. Failure (bad port, address in use, already bound) throws synchronously.
 - `socket.send(data, port, address)` sends one datagram to a numeric IP literal; the socket need not be bound first. Fire-and-forget: a **send-time** failure is reported via the `"error"` event, not thrown — but a bad port, unparseable address, or closed socket throws synchronously.
-- `"message"` fires with the datagram as an owning `Buffer` and a `from = { address, port, family }` struct (`family` is `"IPv4"` | `"IPv6"`; `port` is `u16`, widened to `number` in a `typescript` project).
+- `"message"` fires with the datagram as an owning `Buffer` and a `from = { address, port, family }` struct (`family` is `"IPv4"` | `"IPv6"`; `port` is `u16`, widened to `number` in a `typescript` package).
 - Chunks larger than 64 KiB are truncated at the per-thread read buffer; there is no reassembly. One `thread_local` 64 KiB read buffer per thread receives every datagram (the delivered `Buffer` is the single copy).
 - One handler per event (re-registration replaces); all callbacks run on the runtime (libuv) thread — not safe to call from arbitrary OS threads; `address()` returns the bound `{ address, port, family }` and throws when not bound; `close()` is idempotent and fires `"close"` once.
 - Not supported: multicast / broadcast options, `setMulticastTTL`, dual-stack, `connect()` / `disconnect()`, packet-info. Depending on the family for `bind`/`send` address forms.

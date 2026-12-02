@@ -1,0 +1,8 @@
+{
+  "mode": "check",
+  "exitCode": 1,
+  "error": {
+    "code": "CP3401",
+    "contains": "JSON.stringify cannot serialize this value"
+  }
+}

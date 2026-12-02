@@ -278,8 +278,12 @@ std::optional<Type> Analyzer::processMember(const std::string& prop) {
         return Type::function({}, processObjectType(kMemoryUsage));
     }
     if (prop == "hrtime") {
-        const Type t = makeObjectType({}, false, true,
-                                      {Type::number(), Type::number()});
+        // v0.3.0 §6.2: `hrtime()` is `[i64, i64]` in native mode (seconds,
+        // nanoseconds), `number` in TypeScript mode.
+        const Type i64 = options_.typeSystem == TypeSystem::Native
+                             ? Type::native("i64")
+                             : Type::number();
+        const Type t = makeObjectType({}, false, true, {i64, i64});
         return Type::function({}, t);
     }
     if (prop == "nextTick") {

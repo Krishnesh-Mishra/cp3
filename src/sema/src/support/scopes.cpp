@@ -334,6 +334,7 @@ void Analyzer::declareImported(const std::string& name,
                                const ImportedBinding& binding,
                                const SourceSpan& span, std::uint32_t nodeId) {
     if (name.empty()) return;
+    if (binding.boundary) out_.packageBoundaries[nodeId] = *binding.boundary;
     if (binding.isType) {
         // The imported declaration is usable in a type position. A class/enum
         // carries the nominal Class type binding (already set at the dep
@@ -357,7 +358,8 @@ void Analyzer::declareImported(const std::string& name,
         // binding here is still resolved per use site.
         typeNames_[name] = binding.type;
         declareBinding(name, binding.type, span,
-                       BindingSpec{.declNodeId = nodeId});
+                       BindingSpec{.isConst = binding.boundary.has_value(),
+                                   .declNodeId = nodeId});
         return;
     }
 
@@ -499,9 +501,9 @@ void Analyzer::declareBuiltins() {
     // every other std surface, so a bare `Math` is CP3301 with the exact
     // import statement as a suggestion (stdImportHint, std_check.cpp).
     static const char* const kGlobals[] = {
-        "Object", "String",   "Number",   "Boolean",
+        "Object", "String",   "Boolean",
         "Array",  "parseInt", "parseFloat", "parseTo", "isNaN", "isFinite",
-        "print",  "worker",  "parallel", "Promise", "Symbol",   "BigInt",
+        "print",  "worker",  "parallel", "Promise", "Symbol",
         // The worker channel types (D80, spec 13): ambient generic types in
         // every unit. `Worker` also has a value binding, so `new Worker(...)`
         // resolves (the surface is checked in codegen/the CLI, which own the
@@ -538,6 +540,16 @@ void Analyzer::declareBuiltins() {
         "SharedArrayBuffer", "DataView",
     };
     for (const char* name : kGlobals) {
+        // v0.3.0 §3.1: native mode has no parseInt/parseFloat. They
+        // are not declared, so a use is an unknown-name error (with a
+        // `parseTo` suggestion from reportUndefinedName). TypeScript mode
+        // keeps them, unchanged.
+        if (options_.typeSystem == TypeSystem::Native) {
+            const std::string n(name);
+            if (n == "parseInt" || n == "parseFloat") {
+                continue;
+            }
+        }
         declareBinding(name, ambient(), none, BindingSpec{.publish = false});
     }
     // The numeric constants the coercion rules are pinned against.
@@ -765,73 +777,129 @@ void Analyzer::hoistVarBody(StmtPtr& body) {
 }
 
 void Analyzer::hoistVarsIn(Stmt& s) {
+    // Pre-declare every name a binding pattern introduces. The generic
+    // self-argument lambda recurses through nested patterns without needing a
+    // separate member declaration.
+    const auto hoistPattern = [this](auto&& self, Node* node) -> void {
+        if (node == nullptr) return;
+        switch (node->kind) {
+            case NodeKind::Identifier: {
+                const std::string& name =
+                    static_cast<Identifier&>(*node).name;
+                if (name.empty()) return;
+                declareBinding(name, Type::undefined(), node->span,
+                               BindingSpec{.isVar = true,
+                                           .hoistedVar = true,
+                                           .publish = false});
+                return;
+            }
+            case NodeKind::ArrayPattern: {
+                auto& p = static_cast<ArrayPattern&>(*node);
+                for (auto& el : p.elements) self(self, el.get());
+                self(self, p.rest.get());
+                return;
+            }
+            case NodeKind::ObjectPattern: {
+                auto& p = static_cast<ObjectPattern&>(*node);
+                for (auto& prop : p.properties) {
+                    if (prop) self(self, prop->value.get());
+                }
+                self(self, p.rest.get());
+                return;
+            }
+            case NodeKind::AssignmentPattern: {
+                self(self, static_cast<AssignmentPattern&>(*node).left.get());
+                return;
+            }
+            case NodeKind::RestElement: {
+                self(self, static_cast<RestElement&>(*node).argument.get());
+                return;
+            }
+            default:
+                return;
+        }
+    };
     switch (s.kind) {
         case NodeKind::VariableDeclaration: {
             auto& vd = static_cast<VariableDeclaration&>(s);
             if (vd.kind != VarKind::Var) return;
             for (auto& d : vd.declarations) {
-                if (!d || !d->id || d->id->kind != NodeKind::Identifier) continue;
-                auto& id = static_cast<Identifier&>(*d->id);
-                if (scopes_.back().count(id.name) != 0) continue;
-                declareBinding(id.name, Type::undefined(), id.span,
-                               BindingSpec{.isVar = true, .hoistedVar = true,
-                                           .publish = false});
+                if (d) hoistPattern(hoistPattern, d->id.get());
             }
             return;
         }
-        case NodeKind::BlockStatement:
-            return hoistVars(static_cast<BlockStatement&>(s).body);
+        case NodeKind::BlockStatement: {
+            for (auto& inner : static_cast<BlockStatement&>(s).body) {
+                if (inner) hoistVarsIn(*inner);
+            }
+            return;
+        }
         case NodeKind::IfStatement: {
-            auto& is = static_cast<IfStatement&>(s);
-            hoistVarBody(is.thenBranch);
-            hoistVarBody(is.elseBranch);
+            auto& n = static_cast<IfStatement&>(s);
+            if (n.thenBranch) hoistVarsIn(*n.thenBranch);
+            if (n.elseBranch) hoistVarsIn(*n.elseBranch);
             return;
         }
-        case NodeKind::WhileStatement:
-            return hoistVarBody(static_cast<WhileStatement&>(s).body);
-        case NodeKind::DoWhileStatement:
-            return hoistVarBody(static_cast<DoWhileStatement&>(s).body);
+        case NodeKind::WhileStatement: {
+            auto& n = static_cast<WhileStatement&>(s);
+            if (n.body) hoistVarsIn(*n.body);
+            return;
+        }
+        case NodeKind::DoWhileStatement: {
+            auto& n = static_cast<DoWhileStatement&>(s);
+            if (n.body) hoistVarsIn(*n.body);
+            return;
+        }
         case NodeKind::ForStatement: {
-            auto& f = static_cast<ForStatement&>(s);
-            if (f.init && f.init->kind == NodeKind::VariableDeclaration) {
-                hoistVarsIn(static_cast<Stmt&>(*f.init));
+            auto& n = static_cast<ForStatement&>(s);
+            if (n.init && n.init->kind == NodeKind::VariableDeclaration) {
+                hoistVarsIn(*static_cast<Stmt*>(n.init.get()));
             }
-            return hoistVarBody(f.body);
+            if (n.body) hoistVarsIn(*n.body);
+            return;
         }
         case NodeKind::ForOfStatement: {
-            auto& f = static_cast<ForOfStatement&>(s);
-            if (f.left && f.left->kind == NodeKind::VariableDeclaration) {
-                hoistVarsIn(static_cast<Stmt&>(*f.left));
+            auto& n = static_cast<ForOfStatement&>(s);
+            if (n.left && n.left->kind == NodeKind::VariableDeclaration) {
+                hoistVarsIn(*static_cast<Stmt*>(n.left.get()));
             }
-            return hoistVarBody(f.body);
+            if (n.body) hoistVarsIn(*n.body);
+            return;
         }
         case NodeKind::ForInStatement: {
-            auto& f = static_cast<ForInStatement&>(s);
-            if (f.left && f.left->kind == NodeKind::VariableDeclaration) {
-                hoistVarsIn(static_cast<Stmt&>(*f.left));
+            auto& n = static_cast<ForInStatement&>(s);
+            if (n.left && n.left->kind == NodeKind::VariableDeclaration) {
+                hoistVarsIn(*static_cast<Stmt*>(n.left.get()));
             }
-            return hoistVarBody(f.body);
+            if (n.body) hoistVarsIn(*n.body);
+            return;
         }
         case NodeKind::TryStatement: {
-            auto& t = static_cast<TryStatement&>(s);
-            hoistVarBody(t.tryBlock);
-            if (t.handler) hoistVarBody(t.handler->body);
-            hoistVarBody(t.finallyBlock);
+            auto& n = static_cast<TryStatement&>(s);
+            if (n.tryBlock) hoistVarsIn(*n.tryBlock);
+            if (n.handler && n.handler->body) hoistVarsIn(*n.handler->body);
+            if (n.finallyBlock) hoistVarsIn(*n.finallyBlock);
             return;
         }
         case NodeKind::SwitchStatement: {
-            for (auto& c : static_cast<SwitchStatement&>(s).cases) {
+            auto& n = static_cast<SwitchStatement&>(s);
+            for (auto& c : n.cases) {
                 if (!c) continue;
-                for (auto& st : c->statements) {
-                    if (st) hoistVarsIn(*st);
+                for (auto& inner : c->statements) {
+                    if (inner) hoistVarsIn(*inner);
                 }
             }
             return;
         }
-        case NodeKind::LabeledStatement:
-            return hoistVarBody(static_cast<LabeledStatement&>(s).body);
+        case NodeKind::LabeledStatement: {
+            auto& n = static_cast<LabeledStatement&>(s);
+            if (n.body) hoistVarsIn(*n.body);
+            return;
+        }
         default:
-            return;  // expression/return/etc. have no nested statements
+            // Function/class declarations are separate hoisting scopes; every
+            // other statement kind binds no `var` names.
+            return;
     }
 }
 

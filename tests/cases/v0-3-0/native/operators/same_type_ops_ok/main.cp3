@@ -1,0 +1,53 @@
+// v0.3.0: same-type arithmetic, bitwise and update operators on every native
+// width. Each operation stays in its operand type (no promotions).
+import console from "std/console";
+
+let i8a: i8 = 10;
+let i8b: i8 = 5;
+console.log(`${i8a + i8b} ${i8a - i8b} ${i8a * i8b} ${i8a / i8b} ${i8a % i8b}`);
+
+let u8a: u8 = 100;
+let u8b: u8 = 2;
+console.log(`${u8a + u8b} ${u8a - u8b} ${u8a * u8b}`);
+
+let i32a: i32 = 100000;
+let i32b: i32 = 7;
+console.log(`${i32a + i32b} ${i32a - i32b} ${i32a * i32b} ${i32a / i32b} ${i32a % i32b}`);
+
+let u32a: u32 = 4000000000;
+let u32b: u32 = 1;
+console.log(`${u32a + u32b} ${u32a - u32b} ${u32a * u32b} ${u32a / u32b} ${u32a % u32b}`);
+
+let i64a: i64 = 9007199254740993;
+let i64b: i64 = 2;
+console.log(`${i64a + i64b} ${i64a - i64b} ${i64a * i64b} ${i64a / i64b} ${i64a % i64b}`);
+
+let u64a: u64 = 1000000000000;
+let u64b: u64 = 3;
+console.log(`${u64a + u64b} ${u64a - u64b} ${u64a * u64b} ${u64a / u64b} ${u64a % u64b}`);
+
+let usa: usize = 1000;
+let usb: usize = 3;
+console.log(`${usa + usb} ${usa - usb} ${usa * usb} ${usa / usb} ${usa % usb}`);
+
+let isa: isize = -1000;
+let isb: isize = 3;
+console.log(`${isa + isb} ${isa - isb} ${isa * isb} ${isa / isb} ${isa % isb}`);
+
+let ba: u32 = 0xF0F0;
+let bb: u32 = 0x0FF0;
+console.log(`${ba & bb} ${ba | bb} ${ba ^ bb} ${ba << 4} ${ba >> 4} ${~ba}`);
+
+let c1: i32 = 5;
+const post = c1++;
+const pre = ++c1;
+c1--;
+console.log(`${post} ${pre} ${c1}`);
+
+let f32a: f32 = 1.5;
+let f32b: f32 = 0.5;
+console.log(`${f32a + f32b} ${f32a - f32b} ${f32a * f32b} ${f32a / f32b}`);
+
+let f64a: f64 = 1.5;
+let f64b: f64 = 0.5;
+console.log(`${f64a + f64b} ${f64a - f64b} ${f64a * f64b} ${f64a / f64b}`);

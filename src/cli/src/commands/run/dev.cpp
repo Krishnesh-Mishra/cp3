@@ -165,6 +165,8 @@ DevWatchSet collectWatchedSet(const fs::path& entry) {
                                               ? unit->file->path
                                               : unit->file->canonicalPath;
                 if (!path.empty()) addFile(fs::path(path));
+                const fs::path unitManifest = unit->packageRoot / "package.json";
+                if (fs::is_regular_file(unitManifest, ec)) addFile(unitManifest);
             }
         }
     }

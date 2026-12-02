@@ -36,7 +36,7 @@ while (i < OBJECTS) {
 }
 
 let checksum: i64 = acc;
-let k: i64 = 0;
+let k: usize = 0;
 while (k < kept.length) {
   checksum = (checksum * 31 + kept[k].value) % MOD;
   k = k + 1;

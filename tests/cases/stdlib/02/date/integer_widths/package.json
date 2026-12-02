@@ -1,4 +1,4 @@
 {
   "name": "date-timestamp-widths",
-  "typeSystem": "rust"
+  "typeSystem": "native"
 }

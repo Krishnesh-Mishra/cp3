@@ -79,6 +79,8 @@ bytes[5] = 99; // ignored by the typed-array write path
 
 `length`, `byteLength`, `byteOffset`, `buffer`, and `BYTES_PER_ELEMENT` describe the view. `buffer` refers to the backing buffer. A subarray shares storage; a slice creates a copied view with its own buffer according to the current runtime behavior.
 
+In a `native` package, `.length` is `usize`, indexed access uses `isize` offsets, and `BYTES_PER_ELEMENT` is `u8`; a `typescript` package keeps `number` for all of them.
+
 ## Typed-array methods
 
 The checked surface includes `subarray`, `slice`, `copyWithin`, `reverse`, `indexOf`, `includes`, `join`, `set`, and `fill`.

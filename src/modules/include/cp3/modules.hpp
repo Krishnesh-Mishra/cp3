@@ -52,6 +52,9 @@ using PackageEntryResolver =
         const std::string& specifier,
         const std::filesystem::path& projectRoot)>;
 
+using PackageModeResolver = std::function<std::optional<TypeSystem>(
+    const std::filesystem::path& root, std::string& error)>;
+
 // Loads an entry file plus every local/package module it reaches, transitively.
 //
 // `entry` must already live in `sm` (the CLI adds it before calling). Local
@@ -62,14 +65,17 @@ using PackageEntryResolver =
 class ModuleLoader {
 public:
     explicit ModuleLoader(DiagnosticSink& sink) noexcept : sink_(sink) {}
-    ModuleLoader(DiagnosticSink& sink, PackageEntryResolver packageResolver)
-        : sink_(sink), packageResolver_(std::move(packageResolver)) {}
+    ModuleLoader(DiagnosticSink& sink, PackageEntryResolver packageResolver,
+                 PackageModeResolver modeResolver = {})
+        : sink_(sink), packageResolver_(std::move(packageResolver)),
+          modeResolver_(std::move(modeResolver)) {}
 
     std::unique_ptr<ModuleGraph> load(SourceManager& sm, const SourceFile& entry);
 
 private:
     DiagnosticSink& sink_;
     PackageEntryResolver packageResolver_;
+    PackageModeResolver modeResolver_;
 };
 
 }  // namespace cp3

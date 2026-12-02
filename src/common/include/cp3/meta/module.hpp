@@ -13,11 +13,13 @@
 #include <filesystem>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
 #include "cp3/core/ast.hpp"
 #include "cp3/host/native_bindings.hpp"
+#include "cp3/host/options.hpp"
 #include "cp3/core/source.hpp"
 
 namespace cp3 {
@@ -49,6 +51,8 @@ struct CompilationUnit {
     std::uint32_t id = 0;
     const SourceFile* file = nullptr;     // never null once loaded
     std::string moduleName;               // logical name (specifier or project-relative path)
+    std::filesystem::path packageRoot;
+    std::optional<TypeSystem> typeSystem;  // set by the package manifest, if any
 
     ProgramPtr ast;                        // null until the parser finishes
     bool parsed = false;

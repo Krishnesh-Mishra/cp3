@@ -46,7 +46,7 @@ template <typename T>
 fastfloat_really_inline adjusted_mantissa to_extended(T value) noexcept {
   adjusted_mantissa am;
   int32_t bias = binary_format<T>::mantissa_explicit_bits() - binary_format<T>::minimum_exponent();
-  if (std::is_same<T, float>::value) {
+  if constexpr (std::is_same<T, float>::value) {
     constexpr uint32_t exponent_mask = 0x7F800000;
     constexpr uint32_t mantissa_mask = 0x007FFFFF;
     constexpr uint64_t hidden_bit_mask = 0x00800000;

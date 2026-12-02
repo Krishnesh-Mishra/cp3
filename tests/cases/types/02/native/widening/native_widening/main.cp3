@@ -1,14 +1,27 @@
 import console from "std/console";
 
-let a: r_'u8' = 200;
-let b: r_'u8' = 100;
-let promoted: r_'i32' = a + b;
-let i32v: r_'i32' = -5;
-let u32v: r_'u32' = 7;
-let mixed: r_'i64' = (i32v as r_'i64') + (u32v as r_'i64');
-let wide: r_'i64' = i32v + 10;
-let u64v: r_'u64' = wide;
-let f: r_'f32' = 1.5;
-let asNumber: number = wide + 2.5;
+// v0.3.0: the old integral promotions are gone. `u8 + u8` is a u8 operation,
+// so 200 + 100 overflows a u8 and traps; the explicit hashing escape hatch
+// wraps at the receiver's width instead.
+let a: u8 = 200;
+let b: u8 = 100;
+let wrapped: u8 = a.wrappingAdd(b);
+console.log(`${wrapped}`);
 
-console.log(`${promoted} ${mixed} ${wide} ${u64v} ${f} ${asNumber}`);
+// In a binary operation a literal takes the other operand's type when it fits;
+// a literal-only expression has no other operand, so it defaults to i32 and
+// widening to i64 is explicit.
+let wide: i64 = parseTo<i64>(-5 + 10);
+console.log(`${wide}`);
+
+// Widening one native width to another is explicit and checked (parseTo).
+let u32v: u32 = 7;
+let mixed: i64 = parseTo<i64>(u32v);
+console.log(`${mixed}`);
+
+// The 128-bit chain initializes exactly from the literal's source spelling;
+// comparing against the same spelling proves nothing was rounded.
+let i128max: i128 = 170141183460469231731687303715884105727;
+let u128max: u128 = 340282366920938463463374607431768211455;
+console.log(i128max === 170141183460469231731687303715884105727);
+console.log(u128max === 340282366920938463463374607431768211455);

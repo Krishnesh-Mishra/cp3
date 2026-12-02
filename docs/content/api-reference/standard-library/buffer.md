@@ -11,6 +11,8 @@ import { Buffer } from "std/buffer";
 
 A Buffer is not a CP3 string: strings are UTF-8 text, buffers preserve bytes that may not be valid UTF-8. `length` counts bytes. A Buffer is immutable through the documented surface, comparing equal when its bytes are equal (not by identity). Supported encodings only: `"utf8"` (default), `"hex"`, `"base64"`, `"base64url"` — `"base64Url"` is accepted as an alias; other literal encodings are compile-time errors (a runtime encoding value is validated then, throwing a catchable error).
 
+Numeric widths follow the package mode: in a `"native"` package `Buffer.length` is `usize`, indexed access uses `isize` offsets, and byte reads are `u8`; a `"typescript"` package keeps `number`.
+
 `std/buffer/types` publishes `Buffer` for annotation-only positions.
 
 ## Members

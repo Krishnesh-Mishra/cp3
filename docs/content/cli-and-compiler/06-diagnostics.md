@@ -13,6 +13,17 @@ Start with the **earliest** diagnostic in the output. Read the code, message, lo
 
 Codes like `CP3401` or `CP3906` are stable class labels for diagnostic categories. Use them to search the compiler and the test suite, to link an issue, or to compare behavior across revisions — but a code does not tell you *what to change*; the message and surrounding types do.
 
+Two codes added or expanded in the v0.3.0 two-type-modes release:
+
+| Code | Kind | Meaning |
+| --- | --- | --- |
+| `CP3809` | error | A condition is not boolean (banned JavaScript syntax). Applies to `if`/`while`/`do-while`/`for`/ternary tests in **both** modes. |
+| `CP3521` | warning | `parseTo` with a non-literal string argument outside a `try` block can throw `SyntaxError`/`RangeError` at runtime. |
+| `CP3411` | error | Expanded role: now reports **every** implicit numeric conversion in native mode (`i32 + f64`, `i32 + i64`, mixed signedness, a native value into another native slot), naming both types and suggesting `parseTo<T>(x)`. |
+| `CP3401` | error | Expanded role: also reports an unrepresentable `parseTo` string literal and an out-of-range literal array index. |
+
+See the per-code pages under [Error codes](../api-reference/error-codes/00-overview.md).
+
 ## The local per-error help page
 
 When CP3 can create a help page, it writes an HTML file into the system temporary directory and prints a `file:` URL. Open it in a browser to see the code, the message, the source excerpt (with caret when available), the notes and suggestions, and the guide sections the compiler judged most relevant to this diagnostic.
@@ -40,7 +51,7 @@ Serves the guide embedded in the compiler on loopback (default port `4173`; `--p
 
 ## Reporting a good issue
 
-Include: a minimal source reproducer, the exact compiler version (`cp3 version`), the full diagnostic, the OS, the selected `typeSystem`, and the command you ran. State the failing stage (check, native compile, link, run). For code-generation or performance issues, also include the generated C++ from the same build (`--show-runtime` preserves the runtime sources used), the toolchain and version, the profile and flags, and the measurement details. A timing or screenshot alone is never enough.
+Include: a minimal source reproducer, the exact compiler version (`cp3 version`), the full diagnostic, the OS, the selected `typeSystem` (`"typescript"` or `"native"`), and the command you ran. State the failing stage (check, native compile, link, run). For code-generation or performance issues, also include the generated C++ from the same build (`--show-runtime` preserves the runtime sources used), the toolchain and version, the profile and flags, and the measurement details. A timing or screenshot alone is never enough.
 
 ## Related pages
 

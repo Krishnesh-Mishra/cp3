@@ -11,6 +11,14 @@ You don't need to know the internals to use CP3 — but when a build fails, know
 .cp3 source ──► front end ──► code generation ──► clang++ ──► .cp3/out
 ```
 
+Every package compiles in **its own recorded type mode**: the mode comes from
+that package's own `package.json` (`"typescript"` or `"native"`), which ships
+verbatim inside every `.cp3pak` and is read when the dependency is loaded. There
+is one mode per package and no per-expression override, so a dependency keeps its
+mode regardless of the consumer's. Cross-mode values only move at a package
+boundary, under the conversion table in
+[Native interop](./07-native-interop.md#package-boundary-conversions).
+
 | Command | What happens |
 | --- | --- |
 | `cp3 check` | Front end only — parse, resolve modules, type-check. Stops before C++ is generated. |
@@ -31,6 +39,8 @@ Everything a build produces lives under `<project-root>/.cp3/` (the project root
 | `.cp3/packages/`, `.cp3/native/`, `.cp3/link/`, `.cp3/lock.json` | Installed and linked CP3 packages, native SDK bindings, and the lockfile. |
 
 `cp3 clean` deletes `.cp3/build`, `.cp3/cache`, and `.cp3/out` (and keeps `.cp3/native`). `cp3 clean --all` also clears `.cp3/packages`, `.cp3/native` and `.cp3/lock.json`.
+
+The cache carries a **semantics epoch** that the compiler bumps when a release changes the accepted language or its checking rules. The v0.3.0 two-type-modes release bumps it, so the first build after upgrading recompiles from source instead of reusing older objects — see [Project settings and build cache](./09-project-settings-and-cache.md).
 
 ## Reading a failure
 

@@ -148,8 +148,10 @@ std::vector<std::string> Generator::nativeArgTexts(
         // A twice-read argument is bound to a temporary first, so the pointer
         // and the length come from the same value.
         const bool temporary = !temporaries[i].empty();
-        const std::string text =
-            temporary ? temporaries[i] : expr(*arg);
+        const auto saved = expected_;
+        expected_ = param.type;
+        const std::string text = temporary ? temporaries[i] : expr(*arg);
+        expected_ = saved;
         switch (param.kind) {
             case NativeParamKind::CStr:
                 // A cp3 string is a std::string; a `const char*` parameter
@@ -195,6 +197,9 @@ std::string Generator::nativeResultText(const NativeFunction& fn,
                                          const std::string& call) {
     if (fn.returnsCStr) return "::cp3::runtime::nativeString(" + call + ")";
     if (fn.returnType.isNumber()) return "static_cast<double>(" + call + ")";
+    if (fn.returnType.isNative()) {
+        return "static_cast<" + classify(fn.returnType).cpp + ">(" + call + ")";
+    }
     return call;
 }
 

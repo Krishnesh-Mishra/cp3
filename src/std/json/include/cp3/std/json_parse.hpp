@@ -42,6 +42,8 @@
 #pragma once
 
 #include <cstddef>
+#include <cmath>
+#include <limits>
 #include <optional>
 #include <string>
 #include <system_error>
@@ -50,6 +52,7 @@
 
 #include <fast_float/fast_float.h>
 
+#include "cp3/core/runtime.hpp"  // SyntaxError / RangeError (v0.3.0 §3.7)
 #include "cp3/std/json_value.hpp"
 
 namespace cp3::runtime::json {
@@ -93,6 +96,15 @@ std::vector<bool> domBoolArray(const DomObject& object, const char* name);
 const DomObject* domRecord(const DomObject& object, const char* name);
 const Value& domRequire(const DomObject& object, const char* name);
 const Value* domFind(const DomObject& object, const char* name);
+// v0.3.0 §3.7: the exact decimal text of a number field, for integer-typed
+// slots. INT64/UINT64 elements render their exact integer text; a DOUBLE
+// element (the JSON text had a fraction/exponent form, or the integer is
+// beyond 64-bit) throws NeedsExactText so the record parse re-runs the
+// hand-written reader over the source text, which keeps the raw token. The
+// array sibling maps the same rule over every element.
+std::string domNumberText(const DomObject& object, const char* name);
+std::vector<std::string> domNumberTextArray(const DomObject& object,
+                                            const char* name);
 
 inline bool isDigit(char c) { return c >= '0' && c <= '9'; }
 
@@ -101,6 +113,83 @@ inline int hexDigit(char c) {
     if (c >= 'a' && c <= 'f') return c - 'a' + 10;
     if (c >= 'A' && c <= 'F') return c - 'A' + 10;
     return -1;
+}
+
+// v0.3.0 §3.7: the exact decimal text of a JSON number, converted to an
+// integer-typed slot. A fraction form whose mathematical value is not an
+// integer throws SyntaxError; an integer value outside T's range throws
+// RangeError naming the field and the range. The text is the raw JSON token
+// (validated by the parser), so the conversion never loses information.
+struct NeedsExactText {};
+
+template <class T>
+T jsonIntegerFromText(const std::string& text, const char* name) {
+    const auto failFraction = [name]() {
+        throw ::cp3::SyntaxError(std::string("field '") + name +
+                                 "' is not an integer");
+    };
+    const auto failRange = [name]() {
+        throw ::cp3::RangeError(std::string("field '") + name +
+                                "' is out of range [" +
+                                ::cp3::runtime::toString(std::numeric_limits<T>::min()) +
+                                ", " + ::cp3::runtime::toString(std::numeric_limits<T>::max()) + "]");
+    };
+    // Move the decimal point in the digit sequence before accumulating.
+    // This also handles a significand larger than u128 that is scaled down.
+    std::string digits;
+    std::size_t i = 0;
+    const bool negative = !text.empty() && text.front() == '-';
+    if (negative) ++i;
+    while (i < text.size() && isDigit(text[i])) digits += text[i++];
+    std::size_t decimal = digits.size();
+    if (i < text.size() && text[i] == '.') {
+        ++i;
+        while (i < text.size() && isDigit(text[i])) digits += text[i++];
+    }
+    const std::size_t first = digits.find_first_not_of('0');
+    if (first == std::string::npos) return T{0};
+
+    if (i < text.size() && (text[i] == 'e' || text[i] == 'E')) {
+        ++i;
+        const bool subtract = text[i] == '-';
+        if (text[i] == '+' || subtract) ++i;
+        const std::size_t cap = digits.size() + 40;
+        std::size_t exponent = 0;
+        for (; i < text.size(); ++i) {
+            const unsigned digit = static_cast<unsigned>(text[i] - '0');
+            if (exponent > (cap - digit) / 10) {
+                exponent = cap;
+                break;
+            }
+            exponent = exponent * 10 + digit;
+        }
+        if (subtract) {
+            if (exponent >= decimal) failFraction();
+            decimal -= exponent;
+        } else {
+            decimal += exponent;
+        }
+    }
+    if (decimal <= first ||
+        (decimal < digits.size() && digits.find_first_not_of('0', decimal) != std::string::npos)) {
+        failFraction();
+    }
+
+    const unsigned __int128 limit = negative
+        ? 0 - static_cast<unsigned __int128>(std::numeric_limits<T>::min())
+        : static_cast<unsigned __int128>(std::numeric_limits<T>::max());
+    if (decimal - first > 39) failRange();
+    unsigned __int128 value = 0;
+    for (std::size_t j = first; j < decimal; ++j) {
+        const unsigned digit = j < digits.size() ? static_cast<unsigned>(digits[j] - '0') : 0;
+        if (digit > limit || value > (limit - digit) / 10) failRange();
+        value = value * 10 + digit;
+    }
+    if (negative) {
+        // Avoid negating the signed minimum.
+        return static_cast<T>(0) - static_cast<T>(value - 1) - static_cast<T>(1);
+    }
+    return static_cast<T>(value);
 }
 
 inline void appendUtf8(unsigned code, std::string& out) {
@@ -178,7 +267,14 @@ private:
         if (c == 't' && consume("true")) return value(true);
         if (c == 'f' && consume("false")) return value(false);
         if (c == 'n' && consume("null")) return nullValue();
-        if (c == '-' || parse_detail::isDigit(c)) return value(parseNumberLiteral());
+        if (c == '-' || parse_detail::isDigit(c)) {
+            const std::size_t start = pos_;
+            Value out = value(parseNumberLiteral());
+            // v0.3.0 §3.7: keep the raw number token so integer-typed fields
+            // convert exactly (the double alone cannot represent > 2^53).
+            out.text = text_.substr(start, pos_ - start);
+            return out;
+        }
         fail("unexpected character");
     }
 
@@ -520,6 +616,353 @@ inline Array<bool> boolArrayField(const Record& record, const char* name) {
 }
 
 // =============================================================================
+// v0.3.0 §3.7: integer- and float-typed fields
+// =============================================================================
+// A native integer slot converts the field's exact decimal text: a fraction
+// form whose mathematical value is not an integer throws SyntaxError; a value
+// outside the type's range throws RangeError naming the field and the range.
+// A float slot accepts any decimal text `f64` can hold (RangeError beyond),
+// and `f32` additionally range-checks the narrower width. On the DOM fast
+// path an INT64/UINT64 element is exact; a DOUBLE element (the JSON text had a
+// fraction/exponent form, or the integer is beyond 64-bit) throws
+// NeedsExactText and the record parse re-runs the hand-written reader over the
+// source text, which keeps the raw token.
+
+// The double fallback for a synthesized Value (no raw text): the same rules
+// against the double's own value.
+template <class T>
+T jsonIntegerFromDouble(double d, const char* name) {
+    if (std::trunc(d) != d) {
+        throw ::cp3::SyntaxError(std::string("field '") + name +
+                                 "' is not an integer");
+    }
+    if constexpr (sizeof(T) >= 16) {
+        const long double limit = std::ldexp(1.0L, 127);
+        if (static_cast<long double>(d) >= limit ||
+            static_cast<long double>(d) <= -limit) {
+            throw ::cp3::RangeError(std::string("field '") + name +
+                                    "' is out of range");
+        }
+    } else if constexpr (std::is_signed_v<T>) {
+        if constexpr (sizeof(T) >= 8) {
+            if (!(d >= -9223372036854775808.0 && d < 9223372036854775808.0)) {
+                throw ::cp3::RangeError(std::string("field '") + name +
+                                        "' is out of range");
+            }
+        } else {
+            const long double limit = std::ldexp(1.0L, sizeof(T) * 8 - 1);
+            if (static_cast<long double>(d) >= limit ||
+                static_cast<long double>(d) <= -limit) {
+                throw ::cp3::RangeError(std::string("field '") + name +
+                                        "' is out of range");
+            }
+        }
+    } else {
+        const long double limit = std::ldexp(1.0L, sizeof(T) * 8);
+        if (d < 0.0 || static_cast<long double>(d) >= limit) {
+            throw ::cp3::RangeError(std::string("field '") + name +
+                                    "' is out of range");
+        }
+    }
+    return static_cast<T>(d);
+}
+
+// One `Value` (tree path or optional-field probe) -> the integer type.
+template <class T>
+T jsonIntegerFromValue(const Value& v, const char* name) {
+    if (!v.text.empty()) return parse_detail::jsonIntegerFromText<T>(v.text, name);
+    return jsonIntegerFromDouble<T>(v.number, name);
+}
+
+template <class T>
+T intField(const Record& record, const char* name) {
+    if (const parse_detail::DomObject* dom = record.dom()) {
+        return parse_detail::jsonIntegerFromText<T>(
+            parse_detail::domNumberText(*dom, name), name);
+    }
+    const Value& v = requireField(record, name);
+    requireKind(v, Value::Kind::Number, "a number");
+    return jsonIntegerFromValue<T>(v, name);
+}
+
+// `f64` slot: any decimal text `f64` can hold; a magnitude beyond the f64
+// range throws RangeError naming the field.
+inline double floatField(const Record& record, const char* name) {
+    double d;
+    if (const parse_detail::DomObject* dom = record.dom()) {
+        d = parse_detail::domNumber(*dom, name);
+    } else {
+        const Value& v = requireField(record, name);
+        requireKind(v, Value::Kind::Number, "a number");
+        d = v.number;
+    }
+    if (!std::isfinite(d)) {
+        throw ::cp3::RangeError(std::string("field '") + name +
+                                "' is out of range");
+    }
+    return d;
+}
+
+// `f32` slot: the f64 value, range-checked against the narrower width.
+inline float f32Field(const Record& record, const char* name) {
+    const double d = floatField(record, name);
+    const float f = static_cast<float>(d);
+    if (!std::isfinite(f)) {
+        throw ::cp3::RangeError(std::string("field '") + name +
+                                "' is out of range");
+    }
+    return f;
+}
+
+template <class T>
+Array<T> intArrayField(const Record& record, const char* name) {
+    if (const parse_detail::DomObject* dom = record.dom()) {
+        const std::vector<std::string> texts =
+            parse_detail::domNumberTextArray(*dom, name);
+        std::vector<T> out;
+        out.reserve(texts.size());
+        for (const std::string& text : texts) {
+            out.push_back(parse_detail::jsonIntegerFromText<T>(text, name));
+        }
+        return makeArray<T>(std::move(out));
+    }
+    const Value& v = requireField(record, name);
+    requireKind(v, Value::Kind::Array, "an array");
+    std::vector<T> out;
+    out.reserve(v.items.size());
+    for (const Value& item : v.items) {
+        requireKind(item, Value::Kind::Number, "a number");
+        out.push_back(jsonIntegerFromValue<T>(item, name));
+    }
+    return makeArray<T>(std::move(out));
+}
+
+inline Array<double> floatArrayField(const Record& record, const char* name) {
+    if (const parse_detail::DomObject* dom = record.dom()) {
+        const std::vector<double> values =
+            parse_detail::domNumberArray(*dom, name);
+        for (double d : values) {
+            if (!std::isfinite(d)) {
+                throw ::cp3::RangeError(std::string("field '") + name +
+                                        "' is out of range");
+            }
+        }
+        return makeArray<double>(std::move(values));
+    }
+    const Value& v = requireField(record, name);
+    requireKind(v, Value::Kind::Array, "an array");
+    std::vector<double> out;
+    out.reserve(v.items.size());
+    for (const Value& item : v.items) {
+        requireKind(item, Value::Kind::Number, "a number");
+        if (!std::isfinite(item.number)) {
+            throw ::cp3::RangeError(std::string("field '") + name +
+                                    "' is out of range");
+        }
+        out.push_back(item.number);
+    }
+    return makeArray<double>(std::move(out));
+}
+
+inline Array<float> f32ArrayField(const Record& record, const char* name) {
+    const Array<double> values = floatArrayField(record, name);
+    std::vector<float> out;
+    out.reserve(values->size());
+    for (std::size_t i = 0; i < values->size(); ++i) {
+        const float f = static_cast<float>((*values)[i]);
+        if (!std::isfinite(f)) {
+            throw ::cp3::RangeError(std::string("field '") + name +
+                                    "' is out of range");
+        }
+        out.push_back(f);
+    }
+    return makeArray<float>(std::move(out));
+}
+
+// The named wrappers the generated builder spells (`<type>Field` /
+// `<type>ArrayField`): the builder call carries no template arguments.
+inline std::int8_t i8Field(const Record& r, const char* n) {
+    return intField<std::int8_t>(r, n);
+}
+inline std::int16_t i16Field(const Record& r, const char* n) {
+    return intField<std::int16_t>(r, n);
+}
+inline std::int32_t i32Field(const Record& r, const char* n) {
+    return intField<std::int32_t>(r, n);
+}
+inline std::int64_t i64Field(const Record& r, const char* n) {
+    return intField<std::int64_t>(r, n);
+}
+inline __int128 i128Field(const Record& r, const char* n) {
+    return intField<__int128>(r, n);
+}
+inline std::uint8_t u8Field(const Record& r, const char* n) {
+    return intField<std::uint8_t>(r, n);
+}
+inline std::uint16_t u16Field(const Record& r, const char* n) {
+    return intField<std::uint16_t>(r, n);
+}
+inline std::uint32_t u32Field(const Record& r, const char* n) {
+    return intField<std::uint32_t>(r, n);
+}
+inline std::uint64_t u64Field(const Record& r, const char* n) {
+    return intField<std::uint64_t>(r, n);
+}
+inline unsigned __int128 u128Field(const Record& r, const char* n) {
+    return intField<unsigned __int128>(r, n);
+}
+inline std::ptrdiff_t isizeField(const Record& r, const char* n) {
+    return intField<std::ptrdiff_t>(r, n);
+}
+inline std::size_t usizeField(const Record& r, const char* n) {
+    return intField<std::size_t>(r, n);
+}
+inline double f64Field(const Record& r, const char* n) {
+    return floatField(r, n);
+}
+inline Array<std::int8_t> i8ArrayField(const Record& r, const char* n) {
+    return intArrayField<std::int8_t>(r, n);
+}
+inline Array<std::int16_t> i16ArrayField(const Record& r, const char* n) {
+    return intArrayField<std::int16_t>(r, n);
+}
+inline Array<std::int32_t> i32ArrayField(const Record& r, const char* n) {
+    return intArrayField<std::int32_t>(r, n);
+}
+inline Array<std::int64_t> i64ArrayField(const Record& r, const char* n) {
+    return intArrayField<std::int64_t>(r, n);
+}
+inline Array<__int128> i128ArrayField(const Record& r, const char* n) {
+    return intArrayField<__int128>(r, n);
+}
+inline Array<std::uint8_t> u8ArrayField(const Record& r, const char* n) {
+    return intArrayField<std::uint8_t>(r, n);
+}
+inline Array<std::uint16_t> u16ArrayField(const Record& r, const char* n) {
+    return intArrayField<std::uint16_t>(r, n);
+}
+inline Array<std::uint32_t> u32ArrayField(const Record& r, const char* n) {
+    return intArrayField<std::uint32_t>(r, n);
+}
+inline Array<std::uint64_t> u64ArrayField(const Record& r, const char* n) {
+    return intArrayField<std::uint64_t>(r, n);
+}
+inline Array<unsigned __int128> u128ArrayField(const Record& r, const char* n) {
+    return intArrayField<unsigned __int128>(r, n);
+}
+inline Array<std::ptrdiff_t> isizeArrayField(const Record& r, const char* n) {
+    return intArrayField<std::ptrdiff_t>(r, n);
+}
+inline Array<std::size_t> usizeArrayField(const Record& r, const char* n) {
+    return intArrayField<std::size_t>(r, n);
+}
+inline Array<double> f64ArrayField(const Record& r, const char* n) {
+    return floatArrayField(r, n);
+}
+
+// The optional-field wrappers: the inline record builder holds a `Value*` for
+// a present optional member, so the same conversions take a `Value`. They also
+// perform the number kind check.
+template <class T>
+T intValue(const Value& v, const char* name) {
+    requireKind(v, Value::Kind::Number, "a number");
+    return jsonIntegerFromValue<T>(v, name);
+}
+
+inline double f64Value(const Value& v, const char* name) {
+    requireKind(v, Value::Kind::Number, "a number");
+    if (!std::isfinite(v.number)) {
+        throw ::cp3::RangeError(std::string("field '") + name +
+                                "' is out of range");
+    }
+    return v.number;
+}
+
+inline float f32Value(const Value& v, const char* name) {
+    const float f = static_cast<float>(f64Value(v, name));
+    if (!std::isfinite(f)) {
+        throw ::cp3::RangeError(std::string("field '") + name +
+                                "' is out of range");
+    }
+    return f;
+}
+
+template <class T>
+T nativeNumberValue(const Value& value, const char* name) {
+    if constexpr (std::is_same_v<T, float>) return f32Value(value, name);
+    else if constexpr (std::is_same_v<T, double>) return f64Value(value, name);
+    else return intValue<T>(value, name);
+}
+
+template <class T>
+Array<T> nativeNumberArrayValue(const Value& value, const char* name) {
+    requireKind(value, Value::Kind::Array, "an array");
+    std::vector<T> out;
+    out.reserve(value.items.size());
+    for (const Value& element : value.items) out.push_back(nativeNumberValue<T>(element, name));
+    return makeArray<T>(std::move(out));
+}
+
+template <class T>
+T parseNativeNumber(const std::string& text) {
+    return nativeNumberValue<T>(Parser(text).parseDocument(), "$");
+}
+
+template <class T>
+Array<T> parseNativeNumberArray(const std::string& text) {
+    return nativeNumberArrayValue<T>(Parser(text).parseDocument(), "$");
+}
+
+template <class T>
+bool verifyNativeNumber(const std::string& text) {
+    try { (void)parseNativeNumber<T>(text); return true; }
+    catch (...) { return false; }
+}
+
+template <class T>
+bool verifyNativeNumberArray(const std::string& text) {
+    try { (void)parseNativeNumberArray<T>(text); return true; }
+    catch (...) { return false; }
+}
+
+inline std::int8_t i8Value(const Value& v, const char* n) {
+    return intValue<std::int8_t>(v, n);
+}
+inline std::int16_t i16Value(const Value& v, const char* n) {
+    return intValue<std::int16_t>(v, n);
+}
+inline std::int32_t i32Value(const Value& v, const char* n) {
+    return intValue<std::int32_t>(v, n);
+}
+inline std::int64_t i64Value(const Value& v, const char* n) {
+    return intValue<std::int64_t>(v, n);
+}
+inline __int128 i128Value(const Value& v, const char* n) {
+    return intValue<__int128>(v, n);
+}
+inline std::uint8_t u8Value(const Value& v, const char* n) {
+    return intValue<std::uint8_t>(v, n);
+}
+inline std::uint16_t u16Value(const Value& v, const char* n) {
+    return intValue<std::uint16_t>(v, n);
+}
+inline std::uint32_t u32Value(const Value& v, const char* n) {
+    return intValue<std::uint32_t>(v, n);
+}
+inline std::uint64_t u64Value(const Value& v, const char* n) {
+    return intValue<std::uint64_t>(v, n);
+}
+inline unsigned __int128 u128Value(const Value& v, const char* n) {
+    return intValue<unsigned __int128>(v, n);
+}
+inline std::ptrdiff_t isizeValue(const Value& v, const char* n) {
+    return intValue<std::ptrdiff_t>(v, n);
+}
+inline std::size_t usizeValue(const Value& v, const char* n) {
+    return intValue<std::size_t>(v, n);
+}
+
+// =============================================================================
 // `JSON.verify<T>(text)` — the boolean sibling of parseRecord (and of the
 // primitive readers). The same text requirements and the same generated
 // builder, folded into `bool`: any failure (invalid JSON, missing or
@@ -528,7 +971,15 @@ template <class F>
 auto verifyRecord(const std::string& text, F build)
     -> std::optional<decltype(build(std::declval<const Record&>()))> {
     try {
-        const Value root = parseText(text);
+        if (const std::optional<const parse_detail::DomObject*> dom =
+                parse_detail::parseJsonObject(text)) {
+            try {
+                return build(Record(*dom));
+            } catch (const parse_detail::NeedsExactText&) {
+                // v0.3.0 §3.7: re-run the exact reader below.
+            }
+        }
+        const Value root = Parser(text).parseDocument();
         requireKind(root, Value::Kind::Object, "an object");
         return build(Record(root.fields));
     } catch (const std::exception&) {
@@ -622,7 +1073,14 @@ template <class F>
 auto parseRecord(const std::string& text, F build) {
     if (const std::optional<const parse_detail::DomObject*> dom =
             parse_detail::parseJsonObject(text)) {
-        return build(Record(*dom));
+        try {
+            return build(Record(*dom));
+        } catch (const parse_detail::NeedsExactText&) {
+            // v0.3.0 §3.7: a DOUBLE element in an integer-typed slot - the
+            // exact decimal text is only available from the hand-written
+            // reader. Re-run over the source text (the fast path stays for
+            // INT64/UINT64 documents).
+        }
     }
     const Value root = Parser(text).parseDocument();
     requireKind(root, Value::Kind::Object, "an object");

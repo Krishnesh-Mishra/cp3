@@ -14,10 +14,13 @@ import process from "std/process";
 // There is no per-request state to isolate here; handlers run on the loop that
 // owns their connection, and a connection never changes loops. Binds
 // 127.0.0.1 only and takes the port as argv[1] (default 8080).
+//
+// v0.3.0: argv[1] is parsed with parseTo<i64>, `os.cpus()` is a usize, and the
+// server `threads` option is a u8.
 
-const PORT = process.argv.length > 1 ? parseInt(process.argv[1]) : 8080;
-const LOOPS = os.cpus();
-const app = createServer({ threads: parseInt(LOOPS) });
+const PORT: i64 = process.argv.length > 1 ? parseTo<i64>(process.argv[1]) : 8080;
+const LOOPS: usize = os.cpus();
+const app = createServer({ threads: parseTo<u8>(LOOPS) });
 
 app.get("/healthz", (req, res) => {
   res.text("ok");

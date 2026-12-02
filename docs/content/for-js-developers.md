@@ -133,7 +133,6 @@ The manifest supplies the entry point, project kind, type-name vocabulary, toolc
   "type": "application",
   "main": "src/index.cp3",
   "typeSystem": "typescript",
-  "strictNumericCasts": false,
   "build": {
     "bundleNativeDlls": true
   }
@@ -144,9 +143,10 @@ The manifest supplies the entry point, project kind, type-name vocabulary, toolc
 |---|---|
 | `type` | `"application"` (has an entry) or `"package"` (library). |
 | `main` | The source entry point used by project commands. |
-| `typeSystem` | `"typescript"` (default), `"cpp"`, or `"rust"` — vocabulary for supported unprefixed scalar names **and the default type of un-annotated integer literals** (`8080` → `i32` under both native modes, `number` under TypeScript). CP3 still generates C++. |
-| `strictNumericCasts` | Boolean: reject implicit mixed-width numeric conversions. |
+| `typeSystem` | `"typescript"` (default) or `"native"`. `"typescript"` uses `number` (an IEEE double), `string`, `boolean`; `"native"` uses the Rust-like fixed-width vocabulary (`i8`…`i128`/`u8`…`u128`/`isize`/`usize`/`f32`/`f64`/`bool`) and is also the default type of un-annotated integer literals (`8080` → `i32`, widening to `i64` → `u64` → `i128` → `u128`). CP3 still generates C++. |
 | `build` | Project-specific build settings such as `bundleNativeDlls`. |
+
+`strictNumericCasts`, the `"cpp"`/`"rust"` mode values, and the `r_'`/`c_'`/`ts_'` type prefixes were all removed in v0.3.0; a manifest that still names them is a hard error.
 
 ## 3.2 Files
 
@@ -230,7 +230,7 @@ for (const item of items) {
 }
 ```
 
-Conditions require a supported boolean expression — CP3 does not silently coerce arbitrary values to boolean. `&&` / `||` short-circuit; `!` negates; `??` falls back on `null`/`undefined`; `||` follows boolean/falsey rules. `break`/`continue` target the innermost loop. `for...in` over plain objects is **rejected**; use `for...of` on arrays/collections or an explicit loop.
+Conditions require a boolean expression — CP3 does not silently coerce arbitrary values to boolean, and a numeric condition is a compile error (`CP3809`) in **both** type modes: write `if (x > 0)`, not `if (x)`. `&&` / `||` short-circuit and keep JavaScript truthiness for their operands; `!` negates; `??` falls back on `null`/`undefined`. `break`/`continue` target the innermost loop. `for...in` over plain objects is **rejected**; use `for...of` on arrays/collections or an explicit loop.
 
 ## 4.4 Values and types
 
@@ -256,7 +256,7 @@ Built-in types:
 | `null` | distinct null value |
 | `undefined` | absent-value sentinel |
 | `void` / `unknown` annotations | rejected (CP3420 / CP3421) — use `undefined` for no result, `object` for an untyped value |
-| `number` vs native `i32/u64/usize` | declared width wins in inference; mixing `number` with native ints (and mixing signed/unsigned) is rejected with CP3411, whose diagnostic names the operand and points at `parseTo(x, <target>)` — `parseTo('123', i32)` for a literal, `parseTo(x, i64)` or `parseTo(x, number)` for a value. `parseInt(x)` is typed `number` (never nullable) for JS parity; use `parseTo` when the native width matters |
+| `number` vs native `i32/u64/usize` | `number` is the `"typescript"` (default) mode type; native integer types are available only in a `"native"` package. Native mode has no implicit numeric conversions: mixing widths or signedness (and any native value into another native slot) is rejected with CP3411, whose diagnostic names both types and points at `parseTo(x, <target>)` — `parseTo('123', i32)` for a literal, `parseTo(x, i64)` or `parseTo(x, number)` for a value. `parseInt(x)` is a typescript-mode global typed `number`; native mode has no `parseInt`/`parseFloat` — use `parseTo` when the width matters |
 | `T[]` | growable typed array |
 | `Map<K,V>` / `Set<T>` | collections (from `std/collections`) |
 
@@ -687,11 +687,11 @@ import process from "std/process";
 | `spawn(cmd, args)` | `SpawnHandle` | Start a child and observe live events |
 | `cwd()` | `string` | Current working directory |
 | `chdir(path)` | `void` | Change working directory (throws on failure) |
-| `pid` | `number` | Process id |
-| `ppid` | `number` | Parent process id |
-| `uptime()` | `number` | Seconds since start (monotonic) |
+| `pid` | `number` | Process id (`u32` in a `native` package) |
+| `ppid` | `number` | Parent process id (`u32` in a `native` package) |
+| `uptime()` | `number` | Seconds since start (monotonic; `f64` in a `native` package) |
 | `memoryUsage()` | `{ rss, heapTotal, heapUsed, external, arrayBuffers }` | `rss` is bytes; the four heap fields are always `0` |
-| `hrtime()` | `[number, number]` | `[seconds, nanoseconds]` monotonic |
+| `hrtime()` | `[number, number]` | `[seconds, nanoseconds]` monotonic (`[i64, i64]` in a `native` package) |
 
 ## 9.1 Arguments and environment
 
@@ -891,7 +891,7 @@ for (const [name, address, family, internal] of os.networkInterfaces()) {
 }
 ```
 
-Memory readings are snapshots, not allocation guarantees. `cpus()` is a count, not a scheduling promise. In Rust/C++ projects these become exact widths (`cpus()` → `usize`, memory → `u64`); TypeScript projects keep `number`.
+Memory readings are snapshots, not allocation guarantees. `cpus()` is a count, not a scheduling promise. In a `native` package these become exact widths (`cpus()` → `usize`, memory → `u64`, `loadavg()` → `[f64, f64, f64]`); a `typescript` package keeps `number`.
 
 # 13. `std/math` — numbers
 
@@ -972,7 +972,7 @@ const day = release.getDate();
 | | `isBefore(other): boolean` / `isAfter(other): boolean` |
 | | `diffMs(other): i64` |
 
-`setTime` and the `set*` calendar setters mutate in place; `add*` methods are **immutable** — they return a new `Date`; the receiver is unchanged. For elapsed comparisons, use `diffMs`, not subtraction of calendar fields. `getTime()`/`diffMs()`/`setTime()`/`set*()` use `i64` in Rust/C++ projects and `number` in TypeScript projects; calendar getters stay `number`. `Date.parse(s)` returns epoch milliseconds, not a `Date`. ISO output for machine-readable interchange; `toString()` for humans.
+`setTime` and the `set*` calendar setters mutate in place; `add*` methods are **immutable** — they return a new `Date`; the receiver is unchanged. For elapsed comparisons, use `diffMs`, not subtraction of calendar fields. `getTime()`/`diffMs()`/`setTime()`/`set*()` use `i64` in a `native` package and `number` in a `typescript` package; calendar components use `i32` in a `native` package and `number` in a `typescript` package. `Date.parse(s)` returns epoch milliseconds, not a `Date`. ISO output for machine-readable interchange; `toString()` for humans.
 
 # 15. `std/json` — serialization and checked parsing
 
@@ -1008,7 +1008,7 @@ import crypto from "std/crypto";
 | Member | Signature | Result |
 |---|---|---|
 | `randomUUID()` | `(): string` | RFC 4122 v4 UUID, 36 chars with hyphens |
-| `randomBytes(length: number): Buffer` | Buffer | Cryptographically random bytes (0–2,147,483,647; 0 → empty) |
+| `randomBytes(length: number): Buffer` | Buffer | Cryptographically random bytes (0–2,147,483,647; 0 → empty; `length` is `usize` in a `native` package) |
 | `sha256(data: string \| Buffer): string` | Hex digest | Lowercase, 64 chars |
 | `sha512(data: string \| Buffer): string` | Hex digest | Lowercase, 128 chars |
 | `AES256(key: string, data: string): string` | Base64 envelope | Nonce + ciphertext + 16-byte tag |
@@ -1036,7 +1036,7 @@ A `Buffer` is an immutable byte sequence. `string.length` counts bytes; `Buffer.
 |---|---|---|
 | `Buffer.from(text, encoding?)` | `Buffer` | Encode text; default UTF-8; hex/base64/base64url also supported |
 | `Buffer.alloc(size)` | `Buffer` | Zero-filled, up to 2,147,483,647 bytes |
-| `buffer.length` | `number` | Byte length |
+| `buffer.length` | `number` | Byte length (`usize` in a `native` package) |
 | `buffer.toString(encoding?)` | `string` | Decode UTF-8, or render hex/base64/base64url |
 | `buffer.slice(start, end?)` | `Buffer` | New buffer, range copy (indices normalized) |
 
@@ -1140,7 +1140,7 @@ grouped.get("a");    // [1, 2]
 
 Static `Map.groupBy(list, cb: (item, index) => K): Map<K, T[]>` groups an array by a key callback (distinct from `Object.groupBy` below).
 
-Constructor type arguments are **required** — empty collections give no element type. `size` (Map/Set/LRUCache) and LRUCache `capacity` are `usize` in Rust/C++ projects and `number` in TypeScript.
+Constructor type arguments are **required** — empty collections give no element type. `size` (Map/Set/LRUCache) and LRUCache `capacity` are `usize` in a `native` package and `number` in a `typescript` package.
 
 ## 18.4 `Object` built-ins (no import)
 
@@ -1200,7 +1200,7 @@ const storage = new ArrayBuffer(16);
 const view = new DataView(storage, 4, 8);   // offset 4, length 8
 ```
 
-Fixed element count — no growth. A typed view can specify an offset/length over an existing `ArrayBuffer`; multi-byte elements require aligned offsets. `BYTES_PER_ELEMENT` is a static member on each typed-array class, not an instance member.
+Fixed element count — no growth. A typed view can specify an offset/length over an existing `ArrayBuffer`; multi-byte elements require aligned offsets. `BYTES_PER_ELEMENT` is a static member on each typed-array class, not an instance member. In a `"native"` package, `.length` is `usize`, indexed access uses `isize` offsets, and `BYTES_PER_ELEMENT` is `u8`; a `"typescript"` package keeps `number`.
 
 ## 19.3 Indexed access and writes
 
@@ -1341,6 +1341,8 @@ greeting.charCodeAt(1); // same raw byte as a number, or NaN
 ```
 
 `.length` is byte length. `charAt`/`at` take a **code-point** index and return one code point as a string. `charCodeAt`/`[i]` are byte-offset. `String.fromCharCode(...codes)` builds a byte string (`code mod 256` per argument). `for...of` iterates code points.
+
+In a `"native"` package, `.length` is `usize`, `indexOf`/`lastIndexOf` return `isize` (`-1` sentinel), `charCodeAt`/`codePointAt` take a `usize` index and return `number` (the NaN off-end sentinel has no integer form); a `"typescript"` package keeps `number`.
 
 ```ts
 const word = "A😀B";
@@ -1520,7 +1522,7 @@ import hash from "std/hash";
 
 > **Checkum ≠ security.** These are forgeable and must never be used for passwords, signatures, tokens, or integrity against an adversary. Use `std/crypto` for adversarial cases.
 
-| Member | Signature (Rust/C++ widths) | Result |
+| Member | Signature (native widths) | Result |
 |---|---|---|
 | `crc32(input)` | `crc32: string\|Buffer → u32` | IEEE 802.3 CRC-32 |
 | `crc32c(input)` | `crc32c: string\|Buffer → u32` | Castagnoli CRC-32C |
@@ -1528,7 +1530,7 @@ import hash from "std/hash";
 | `fnv1a64(input)` | `string\|Buffer → u64` | FNV-1a 64-bit |
 | `xxhash64(input)` | `string\|Buffer → u64` | XXH64, seed 0 |
 
-TypeScript projects return `number` for all five. `u32` results are exactly representable in `number`; `fnv1a64`/`xxhash64` above `2^53` rounds in `number` — compare those results for equality only, never expect exact decimal text. In Rust/C++ projects, `u32`/`u64` read exactly.
+A `typescript` package returns `number` for all five. `u32` results are exactly representable in `number`; `fnv1a64`/`xxhash64` above `2^53` rounds in `number` — compare those results for equality only, never expect exact decimal text. In a `native` package, `u32`/`u64` read exactly.
 
 ```ts
 const cacheKey = hash.crc32(configText);
@@ -1569,36 +1571,44 @@ The clock is `std::chrono::steady_clock` (`QueryPerformanceCounter` on Windows, 
 
 # 27. Native scalar types — quick reference
 
-Use these at boundaries where width/signedness matter, not for ordinary application arithmetic. Three families are available: project-wide vocabulary (`typeSystem`) or explicit prefixes (`r_`, `c_`, `ts_`). CP3 still generates C++.
+Use these at boundaries where width/signedness matter, not for ordinary application arithmetic. The mode is a package-wide setting (`typeSystem`): `"typescript"` (the default) spells `number`/`string`/`boolean`, and `"native"` spells the fixed-width Rust-like vocabulary `i8` `i16` `i32` `i64` `i128` `isize`, `u8` `u16` `u32` `u64` `u128` `usize`, `f32` `f64`, `bool`, `string`. There are no type-name prefixes, and CP3 still generates C++.
 
 ```ts
-let width: r_'u32' = 512;       // Rust-style spelling
-let count: c_'long long' = 9007199254740992;
-let ratio: ts_'number' = 0.25;
+// In a "native" package:
+let width: u32 = 512;
+let count: i64 = 9007199254740992;
+let ratio: f64 = 0.25;
+let big: u128 = 340282366920938463463374607431768211455;
+
+// In a "typescript" package (the default):
+let items: number = 3;        // an IEEE double
+let label: string = "ready";
 ```
 
-| Project `typeSystem` | `cpp` | `rust` |
-|---|---|---|
-| `typeSystem: "cpp"` | `int`, `long long`, `size_t`, `uint32_t`, … | — |
-| `typeSystem: "rust"` | — | `i64`, `u32`, `usize`, `isize`, … |
-| `typeSystem: "typescript"` (default) | use `c_'...'` prefixes | use `r_'...'` prefixes |
+| Package mode | Numeric vocabulary |
+|---|---|
+| `"native"` | `i8` `i16` `i32` `i64` `i128` `isize`, `u8` `u16` `u32` `u64` `u128` `usize`, `f32` `f64`, `bool`, `string` |
+| `"typescript"` (default) | `number`, `string`, `boolean` |
 
-`typeSystem` affects resolution of **unprefixed** supported scalar names only. The quoted spelling lets C++ names span spaces: `c_'unsigned long long'`. Prefixes are **not** casts, pointers, references, or FFI declarations — pointer/reference/array declarators are rejected. `r_'f64'`, `c_'double'`, and `ts_'number'` all resolve to ordinary CP3 `number`.
+There are no `r_'`/`c_'`/`ts_'` prefixes, no per-expression vocabulary switch, and no `strictNumericCasts`. A package is in exactly one mode; values cross a package boundary under the conversion table in [Native interop](./cli-and-compiler/07-native-interop.md). Pointer, reference, and array-declarator spellings are rejected — native annotations describe scalar values only.
 
-`strictNumericCasts: true` rejects implicit conversions like `let d: r_'i64' = sourceNumber;` and mixed-width arithmetic.
+Native integer arithmetic is **overflow-checked**: addition, subtraction, multiplication, unary negation, increment/decrement, and the arithmetic compound assignments throw `Error` on overflow instead of wrapping. Division/remainder throw on a zero divisor; signed `INT_MIN / -1` throws. Signed division truncates toward zero; remainder takes the dividend's sign. `value.wrappingMul(other)`, `value.wrappingAdd(other)`, and `value.wrappingSub(other)` are the explicit per-operation opt-in to modulo-2^N arithmetic (hash/FNV-style code).
 
-Native integer arithmetic is **checked in every project mode**: addition, subtraction, multiplication, unary negation, increment/decrement, and arithmetic compound assignments throw `Error` on overflow (unsigned) or undefined-behaviour territory (signed) instead of wrapping. Division/remainder throw on zero divisor; signed `INT_MIN / -1` throws. Signed division truncates toward zero; remainder takes the dividend's sign. `value.wrappingMul(other)` is the explicit per-operation opt-in to modulo-2^N arithmetic (hash/FNV-style code); other operators have no wrapping form. Signed and unsigned natives do not mix in arithmetic in **any** mode — cast explicitly (`value as r_'i64'`) or convert with the global `parseTo`.
+Native mode has **no implicit numeric conversions**: `i32 + f64`, `i32 + i64`, `u8 + i8`, `usize + u64`, `f32 + f64`, and every mixed-signedness operation are compile errors (`CP3411`), as is any value of one native numeric type flowing into a slot of another (assignment, argument, return). Convert with `parseTo<T>(x)`.
 
-`parseTo` is a global, checked, bidirectional converter (no import):
+Conditions must be boolean in **both** modes: `if (3)` is a compile error (`CP3809`); write `if (x > 0)`.
+
+`parseTo` is a global, checked, bidirectional converter (no import) that exists in both modes and never loses information silently:
 
 ```ts
-parseTo("123", number);                 // string -> number
+parseTo("123", number);                 // string -> number (typescript mode)
 parseTo("3.5", number);
 parseTo(value, string);                 // number/native -> string
-let u: r_'u32' = parseTo<r_'u32'>("4294967295");
+let u: u32 = parseTo<u32>("4294967295");   // literal: checked at compile time
+let v: i64 = parseTo<i64>(text);           // runtime string: SyntaxError / RangeError
 ```
 
-Narrowing via `parseTo<T>(value)` / `value as T` verifies at runtime and throws `Error` on fractional or out-of-range input; it never silently truncates. Use `r_'...'` for Rust spellings, `c_'...'` for C++ spellings, and `ts_'...'` for TypeScript spellings.
+A string literal is checked at compile time (unrepresentable → `CP3401` family compile error); a runtime string that is not valid text throws `SyntaxError`, and an out-of-range or inexact (fraction → integer) value throws `RangeError` naming the value and the target — never a silent truncation. A non-literal `string` argument outside a `try` block draws the `CP3521` warning. In a `"typescript"` package, `parseInt`/`parseFloat` are the deliberate precision-losing parsers; **native mode has no `parseInt`/`parseFloat`** — use `parseTo`.
 
 # 28. `std/network` — fetch, server, WebSockets
 
@@ -1629,7 +1639,7 @@ const text = await response.text();
 const data = await response.json<Settings>();
 ```
 
-`fetch(url, init?)` resolves to a fetch `Response` with `ok`, `status`, `statusText`, `headers`, `url`, and `text()` / `arrayBuffer()` / `json<T>()`. The body is buffered before resolution. A bad HTTP status still resolves to a response — check `ok`/`status`. DNS, connection, timeout, unsupported scheme, certificate-verification, and protocol failures reject the promise. HTTPS works out of the box: the server certificate chain is verified by default against the embedded Mozilla CA bundle (TLS1.2 floor, hostname/SNI checked against the URL host); set `SSL_CERT_FILE=/path/to/bundle.pem` to use your own CA (e.g. a corporate PKI) instead of the embedded one. Numeric fields (`status`, ports) are `u16` in Rust/C++ projects and `number` in TypeScript. `lookup(hostname)` resolves via libuv `getaddrinfo` and rejects with `Error` on failure.
+`fetch(url, init?)` resolves to a fetch `Response` with `ok`, `status`, `statusText`, `headers`, `url`, and `text()` / `arrayBuffer()` / `json<T>()`. The body is buffered before resolution. A bad HTTP status still resolves to a response — check `ok`/`status`. DNS, connection, timeout, unsupported scheme, certificate-verification, and protocol failures reject the promise. HTTPS works out of the box: the server certificate chain is verified by default against the embedded Mozilla CA bundle (TLS1.2 floor, hostname/SNI checked against the URL host); set `SSL_CERT_FILE=/path/to/bundle.pem` to use your own CA (e.g. a corporate PKI) instead of the embedded one. Numeric fields (`status`, ports) are `u16` in a `native` package and `number` in a `typescript` package. `lookup(hostname)` resolves via libuv `getaddrinfo` and rejects with `Error` on failure.
 
 Fetch value types (all named imports): `Headers.get/has/set/append/delete`; `Request(url, init?)` with `url/method/headers/signal/text/json/arrayBuffer`; `Response` adds `url`; `FormData.append/get/has/set/delete` (appended fields can be a fetch `body`); `AbortSignal.aborted` and `AbortSignal.timeout(ms)` (a timed signal `fetch(url, { signal })` applies as request timeout).
 
@@ -1672,7 +1682,7 @@ const app2 = createServer({ tls: creds });
 
 `tls` is a named import: `import { tls, createServer } from "std/network"`.
 
-Methods: `get`, `post`, `put`, `delete`, `patch`, `head`, `options`, `all`, `use`, plus `route(path)` chains, `param(name, fn)`, `onError(fn)` (method form), `set("secret", …)` (signed-cookie secret), and settings `enable/disable/enabled/disabled`. Request fields: `method`, `path`, `params`/`query`/`headers`/`cookies`/`signedCookies` (Maps), `baseUrl`, `originalUrl`, `ip`, `protocol` (`http` unless `trustProxy`), `body` (buffered; `text()`/`json<T>()` read it). `port` and status codes are `number` (TypeScript) / `u16` (Rust/C++), consistent with `response.status()`.
+Methods: `get`, `post`, `put`, `delete`, `patch`, `head`, `options`, `all`, `use`, plus `route(path)` chains, `param(name, fn)`, `onError(fn)` (method form), `set("secret", …)` (signed-cookie secret), and settings `enable/disable/enabled/disabled`. Request fields: `method`, `path`, `params`/`query`/`headers`/`cookies`/`signedCookies` (Maps), `baseUrl`, `originalUrl`, `ip`, `protocol` (`http` unless `trustProxy`), `body` (buffered; `text()`/`json<T>()` read it). `port` and status codes are `number` in a `typescript` package and `u16` in a `native` package, consistent with `response.status()`.
 
 Response chain: `status(code)`, `header(name, value)`, `set/append/get/type/links/location/vary`, `cookie(name, value, { maxAge?, path?, domain?, secure?, httpOnly?, signed?, sameSite? }?)` (`maxAge` is **seconds**), `clearCookie(name, opts?)`, `redirect(url, status?)`, `sendFile(path)`, `render(view, locals?)`, `download(path, filename?)`, `attach(filename)`, `format(formats)`, then terminal `text(payload, status?)`, `json(payload, status?)`, or `send(status?)`. `write(string|Buffer)` + `end()` for chunked writes. **The first terminal response wins**; a second send does not start a new response. CORS preflights are answered by `cors` middleware only.
 

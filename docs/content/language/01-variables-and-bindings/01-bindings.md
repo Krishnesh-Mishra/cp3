@@ -96,7 +96,7 @@ An empty collection does not reveal an element type by inspection. Annotate it:
 const names: string[] = [];
 ```
 
-Under the native `cpp`/`rust` type systems, an un-annotated binding initialized with a plain integer literal infers a native integer instead of `number` — `const port = 8080` is not `number` there. See [Types and inference](./02-types.md#un-annotated-literal-bindings-take-the-native-default) for the exact rules.
+Under `"typeSystem": "native"`, an un-annotated binding initialized with a plain integer literal infers a native integer instead of `number` — `const port = 8080` is not `number` there. See [Types and inference](./02-types.md#un-annotated-literal-bindings-in-native-mode) for the exact rules.
 
 For more about union compatibility, inference, and project-dependent native type names, see [Types and inference](./02-types.md).
 

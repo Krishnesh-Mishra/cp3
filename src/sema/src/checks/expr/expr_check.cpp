@@ -738,8 +738,8 @@ void Analyzer::buildArrowParamTypes(ArrowFunction& arrow,
             // Function types store parameters followed by the return type.
             pt = contextualType->parts[i];
         } else if (p->defaultValue) {
-            pt = defaultLiteralType(options_.typeSystem,
-                                    inferExpr(*p->defaultValue));
+            pt = defaultLiteralTypeFor(inferExpr(*p->defaultValue),
+                                       p->defaultValue->span);
         }
         params.push_back(pt);
         optional.push_back(p->optional || p->defaultValue != nullptr);

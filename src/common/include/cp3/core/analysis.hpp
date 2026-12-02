@@ -89,6 +89,14 @@ struct FunctionInfo {
 
 // Everything sema learned about one Program, keyed by nodeId (D6).
 struct SemaResult {
+    struct PackageBoundary {
+        std::vector<Type> declaredParams;
+        std::vector<Type> visibleParams;
+        Type declaredResult;
+        Type visibleResult;
+        bool function = false;
+    };
+    std::unordered_map<std::uint32_t, PackageBoundary> packageBoundaries;
     std::unordered_map<std::uint32_t, Type> nodeTypes;
     // Resolved declaration node for each identifier use. Consumers such as
     // escape analysis must distinguish shadowed names with the same spelling.
@@ -192,9 +200,17 @@ struct SemaResult {
         return it == nodeTypes.end() ? nullptr : &it->second;
     }
 
+    const PackageBoundary* packageBoundaryOf(std::uint32_t useId) const {
+        const auto decl = resolvedBindings.find(useId);
+        if (decl == resolvedBindings.end()) return nullptr;
+        const auto boundary = packageBoundaries.find(decl->second);
+        return boundary == packageBoundaries.end() ? nullptr : &boundary->second;
+    }
+
     // Resets every table to empty and `ok` to false. Used when a SemaResult is
     // reused across units.
     void clear() {
+        packageBoundaries.clear();
         nodeTypes.clear();
         resolvedBindings.clear();
         symbols.clear();

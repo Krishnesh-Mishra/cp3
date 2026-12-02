@@ -50,8 +50,8 @@ FuncSig Analyzer::buildSig(const std::string& name, ParamList& params,
         if (p->type) {
             pt = resolveType(*p->type);
         } else if (p->defaultValue) {
-            pt = defaultLiteralType(options_.typeSystem,
-                                    inferExpr(*p->defaultValue));
+            pt = defaultLiteralTypeFor(inferExpr(*p->defaultValue),
+                                       p->defaultValue->span);
         }
         sig.params.push_back(pt);
         sig.optional.push_back(p->optional || p->defaultValue != nullptr);
@@ -134,8 +134,8 @@ void Analyzer::declareDeclarator(VariableDeclarator& d, VarKind kind) {
     Type varType =
         hasAnn ? annType
                : (hasInit ? (asConstInit ? initType
-                                          : defaultLiteralType(
-                                                options_.typeSystem, initType))
+                                          : defaultLiteralTypeFor(initType,
+                                                                  d.init->span))
                           : Type::undefined());
 
     if (hasAnn && hasInit) {

@@ -8,14 +8,12 @@ import console from "std/console";
 //
 // Source: benchmarks/cases/interface-dispatch/cp3/src/index.cp3
 //
-// Native i64 for every shape dimension and for the loop counters. `area()` and
-// the two totals stay `number`: an interface method whose return is a native
-// type has no C++ spelling in the generated wrapper (CP3401), so the shared
-// interface must return `number`. The areas are small integers, so the double
-// totals are still exact.
+// v0.3.0: `area()` returns i64, both totals are i64, and the two cursors are
+// usize because they walk `.length`. The areas are small integers, so the sums
+// are exact and unchanged.
 
 interface Shape {
-  function area(): number;
+  function area(): i64;
 }
 
 class Circle implements Shape {
@@ -25,7 +23,7 @@ class Circle implements Shape {
     this.radius = radius;
   }
 
-  function area(): number {
+  function area(): i64 {
     return 3 * this.radius * this.radius;
   }
 }
@@ -37,7 +35,7 @@ class Square implements Shape {
     this.side = side;
   }
 
-  function area(): number {
+  function area(): i64 {
     return this.side * this.side;
   }
 }
@@ -51,7 +49,7 @@ class Rect implements Shape {
     this.height = height;
   }
 
-  function area(): number {
+  function area(): i64 {
     return this.width * this.height;
   }
 }
@@ -72,8 +70,8 @@ while (i < COUNT) {
   i = i + 1;
 }
 
-let totalDispatch: number = 0;
-let j: i64 = 0;
+let totalDispatch: i64 = 0;
+let j: usize = 0;
 while (j < shapes.length) {
   totalDispatch = totalDispatch + shapes[j].area();
   j = j + 1;
@@ -86,8 +84,8 @@ while (k < COUNT) {
   k = k + 1;
 }
 
-let totalControl: number = 0;
-let m: i64 = 0;
+let totalControl: i64 = 0;
+let m: usize = 0;
 while (m < circles.length) {
   totalControl = totalControl + circles[m].area();
   m = m + 1;

@@ -1,0 +1,6 @@
+// v0.3.0 CP3809: a numeric `while` condition is banned.
+let x: i32 = 3;
+while (x) {
+  console.log("bad");
+}
+console.log("after");

@@ -318,7 +318,6 @@ void appendBuiltinValues(std::vector<lsp::CompletionCandidate>& out) {
         {"SharedArrayBuffer", 7, "built-in buffer constructor", "Creates a shared raw byte buffer."},
         {"DataView", 7, "built-in view constructor", "Reads and writes typed values over an ArrayBuffer."},
         {"Symbol", 7, "built-in global", "The CP3 Symbol global."},
-        {"BigInt", 7, "built-in global", "The CP3 BigInt global."},
         {"NaN", 21, "number", "The not-a-number numeric value."},
         {"Infinity", 21, "number", "The positive infinity numeric value."},
     };
@@ -346,7 +345,7 @@ std::optional<Type> builtinResultType(const std::string& name) {
     if (name == "Object" || name == "Promise" || name == "Worker" ||
         name == "Number" || name == "Boolean" || name == "Array" ||
         name == "Thread" || name == "EventEmitter" || name == "Symbol" ||
-        name == "BigInt" || name == "parseInt" || name == "parseFloat" ||
+        name == "parseInt" || name == "parseFloat" ||
         name == "isNaN" || name == "isFinite" || name == "print" ||
         name == "setTimeout" || name == "setInterval" ||
         name == "clearTimeout" || name == "clearInterval" || name == "sleep" ||

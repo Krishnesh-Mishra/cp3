@@ -16,7 +16,7 @@ title: Collections
 | `has` | `has(key: K): boolean` | |
 | `delete` | `delete(key: K): boolean` | True when the key was present. |
 | `clear` | `clear(): void` | |
-| `size` | `size: usize`-width count | Read-only; exact count width (`usize`; `number` in TypeScript projects). |
+| `size` | `size: usize`-width count | Read-only; exact count width (`usize` in a `native` package; `number` in a `typescript` package). |
 | `keys` | `keys(): K[]` | In insertion order; a snapshot array, not a live view. |
 | `values` | `values(): V[]` | Insertion order; snapshot. |
 | `entries` | `entries(): [K, V][]` | Insertion order; snapshot. Storable, iterable, spreadable. |
@@ -74,7 +74,7 @@ These resolve with no import as well:
 | `MultiMap<K, V>` | `new MultiMap<K, V>()` | Each key maps to a list of values. `add(key, value)`; `get(key): V[]` (empty array when absent); `has`/`delete(key): boolean`; `clear()`; `size` (distinct keys). |
 | `ConcurrentMap<K, V>` | `new ConcurrentMap<K, V>()` | Mutex-guarded, thread-safe; no cross-thread ordering guarantee; `has` is not atomic with a following `get`. Every member is atomic with respect to the others on the same instance. |
 
-Numeric collection values follow the project type-system vocabulary: `size` and count/capacity read-only properties are `usize` (`size_t` in C++); a `typescript` project keeps `number`.
+Numeric collection values follow the project mode: `size` and count/capacity read-only properties are `usize` in a `"native"` package; a `"typescript"` package keeps `number`.
 
 Key equality uses the runtime's supported equality semantics: primitives compare by value; reference objects compare by identity. Avoid mutable objects as keys — prefer a stable primitive or a serialized key.
 

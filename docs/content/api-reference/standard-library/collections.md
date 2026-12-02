@@ -5,7 +5,7 @@ title: Collections
 
 The collection types are TypeScript-style ambient builtins — `Map`, `Set`, `LRUCache`, `Queue`, `Stack`, `PriorityQueue`, `RingBuffer`, `BitSet`, `MultiMap`, `ConcurrentMap` resolve in value and type positions with no import. `import { Map, Set, … } from "std/collections"` remains valid for source compatibility and narrows identically; there are no per-type modules and **no** `std/collections/types` facade (ambient collections need no annotation facade). Collections are reference values — assigning a binding shares the collection, and they are not synchronization primitives (except `ConcurrentMap`).
 
-Numeric widths: a `typescript` project keeps `number`; a `rust`/`cpp` project uses `usize` for `size` and LRUCache's `capacity`. Key equality: primitives by value, references by identity; prefer stable primitive or serialized keys.
+Numeric widths: a `typescript` package keeps `number`; a `native` package uses `usize` for `size` and LRUCache's `capacity`, and `isize` for `indexOf`-style results. Key equality: primitives by value, references by identity; prefer stable primitive or serialized keys.
 
 ## `Map<K, V>`
 

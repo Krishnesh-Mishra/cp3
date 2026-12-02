@@ -16,22 +16,20 @@ import console from "std/console";
 //
 // Source: benchmarks/cases/string-churn/cp3/src/index.cp3
 //
-// Native i64 for the loop counters (they never leave integer range). The
-// checksum itself stays `number`: the fold adds `s.indexOf("c")` and
-// `s.length`, both declared `number` by std/string, and cp3 refuses to narrow
-// a `number` back to `i64` (no explicit cast exists), so an i64 checksum would
-// not compile. Its values still stay far below 2^53, so the fold is exact.
+// v0.3.0: the checksum is i64; `s.indexOf("c")` is a signed index and
+// `s.length` a usize, so both are converted explicitly with parseTo<i64>.
+// The fold values are unchanged.
 
 const ITERATIONS: i64 = 50000;
 
-function churnChecksum(iterations: i64): number {
+function churnChecksum(iterations: i64): i64 {
   const seed = "abcXYZ0123456789";
   let data = "";
   while (data.length < 4096) {
     data = data + seed;
   }
 
-  let checksum: number = 0;
+  let checksum: i64 = 0;
   let k: i64 = 0;
   while (k < iterations) {
     let s = data;
@@ -43,7 +41,7 @@ function churnChecksum(iterations: i64): number {
       s = s.slice(2);
       round = round + 1;
     }
-    checksum = (checksum * 31 + s.indexOf("c") + s.length) % 1000003;
+    checksum = (checksum * 31 + parseTo<i64>(s.indexOf("c")) + parseTo<i64>(s.length)) % 1000003;
     k = k + 1;
   }
   return checksum;

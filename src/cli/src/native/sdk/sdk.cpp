@@ -171,12 +171,13 @@ bool configureIncludeRoot(const fs::path& candidate, SdkResolution& out,
 bool configureInputFile(const fs::path& file, SdkResolution& out,
                         std::string& error) {
     if (!isRegularFile(file) || !isHeader(file)) return false;
-    out.root = absolutePath(file.parent_path());
+    const fs::path absoluteFile = absolutePath(file);
+    out.root = absoluteFile.parent_path();
     out.includeDir = out.root;
-    out.source = absolutePath(file).string();
+    out.source = absoluteFile.string();
     out.includeDirs.push_back(out.root.string());
     out.publicRoots.push_back(out.root.string());
-    out.headers.push_back(absolutePath(file).string());
+    out.headers.push_back(absoluteFile.string());
     (void)error;
     return true;
 }

@@ -510,16 +510,20 @@ std::string Generator::declaratorText(const VariableDeclarator& d, VarKind kind)
     // A generic arrow binds a C++ generic lambda, whose `operator()` is not
     // const-qualified: the binding cannot be a `const` C++ object. cp3's own
     // const-ness is enforced by sema (a reassignment is CP3408).
-    const std::string cv =
-        (kind == VarKind::Const && !isGenericArrowInit(d)) ? "const " : "";
     // A declared tuple has a concrete `std::tuple` spelling even when an
-    // element is a record/class handle. Any other declared type without a C++
-    // spelling is a hard error: silently deducing a narrower initializer type
-    // would not enforce the annotation.
+    // element is a record/class handle. cp3 semantics allow writes to a
+    // tuple's elements through a `const` binding (CP3408 rejects reassigning
+    // the binding itself), so the C++ spelling must not be const.
     std::optional<CppInfo> tupleCi;
     if (d.type) {
         if (auto dt = typeOfNode(*d.type)) {
             tupleCi = tupleDeclaredInfo(*dt);
+        }
+    }
+    const std::string cv =
+        (kind == VarKind::Const && !isGenericArrowInit(d) && !tupleCi) ? "const " : "";
+    if (d.type) {
+        if (auto dt = typeOfNode(*d.type)) {
             if (isAmbientDeclared(*dt)) {
                 // `object` is CP3's permissive "untyped value" spelling (the
                 // replacement for the retired `any`/`unknown`): the binding
@@ -562,6 +566,22 @@ std::string Generator::declaratorText(const VariableDeclarator& d, VarKind kind)
              : (asInt ? "std::int64_t" : (ci.representable ? ci.cpp : "auto"));
     if (d.init) {
         if (asInt && !numberTyped(*d.init)) intFail();
+        // v0.3.0: an integer literal initializing a native integer keeps its
+        // exact value (the double text loses > 2^53). A negated literal
+        // (`-2^127`) keeps the sign.
+        std::string exactInit;
+        if (d.init->kind == NodeKind::NumberLiteral) {
+            exactInit = nativeLiteralInitText(
+                ci.type, static_cast<const NumberLiteral&>(*d.init).raw);
+        } else if (d.init->kind == NodeKind::UnaryExpr) {
+            const auto& u = static_cast<const UnaryExpr&>(*d.init);
+            if (u.op == UnaryOp::Negate && u.operand != nullptr &&
+                u.operand->kind == NodeKind::NumberLiteral) {
+                exactInit = nativeLiteralInitText(
+                    ci.type,
+                    "-" + static_cast<const NumberLiteral&>(*u.operand).raw);
+            }
+        }
         std::string initText;
         if (ci.shape == Shape::Optional && isNullishLiteral(*d.init)) {
             initText = "std::nullopt";
@@ -583,6 +603,8 @@ std::string Generator::declaratorText(const VariableDeclarator& d, VarKind kind)
             // annotation fixes the element type;
             // src/language/typed-arrays/codegen.cpp).
             initText = special;
+        } else if (!exactInit.empty()) {
+            initText = exactInit;
         } else {
             const std::optional<Type> savedExpected = expected_;
             if (!ci.type.isUnknown() && !ci.type.isError()) expected_ = ci.type;
@@ -623,6 +645,7 @@ void Generator::emitReturn(const ReturnStatement& r, std::string& out, int inden
         std::string value;
         if (r.argument->kind == NodeKind::ThisExpr && !classStack_.empty() &&
             !classStack_.back()->localRef) {
+            ++thisUses_;
             // Ref-ABI classes derive one canonical SharedBase; the self view is
             // recovered by downcasting the shared handle.
             const ClassModel* cm = classStack_.back();

@@ -32,8 +32,8 @@
 # = $CP3C_BUILD_PARALLEL or 20) before running the corpus. An explicit --cp3c
 # is honored exactly as given and is never silently rebuilt.
 #
-# Before the corpus scan starts, the runner resolves the compiler, compiles
-# and runs a console.log("Hello World") probe, and prints the result
+# Before running cases, the runner resolves the compiler, compiles and runs
+# a console.log("Hello World") probe, and prints the result
 # ("preflight: ok (...)"). A failing probe aborts with exit code 2 before any
 # case runs.
 #
@@ -83,12 +83,14 @@ import argparse
 import fnmatch
 import json
 import os
+import signal
 import platform
 import re
 import shlex
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
@@ -655,6 +657,58 @@ def _resolve_compiler(path_arg: Optional[str]) -> Optional[Path]:
     return _try_build_compiler()
 
 
+def _stop_process_tree(proc: subprocess.Popen) -> None:
+    if sys.platform == "win32":
+        try:
+            subprocess.run(
+                ["taskkill", "/F", "/T", "/PID", str(proc.pid)],
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5)
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+        if proc.poll() is None:
+            proc.kill()
+    else:
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+    try:
+        proc.wait(timeout=2)
+    except subprocess.TimeoutExpired:
+        pass
+
+
+def _run_bounded(cmd: list[str], cwd, timeout: float,
+                 cancelled: Optional[threading.Event] = None):
+    # Children of cp3c can inherit output handles. Files let us reap the
+    # compiler without waiting for a grandchild to close a pipe.
+    windows = sys.platform == "win32"
+    with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
+        proc = subprocess.Popen(
+            cmd, cwd=cwd, stdin=subprocess.DEVNULL, stdout=out, stderr=err,
+            creationflags=subprocess.CREATE_NEW_PROCESS_GROUP if windows else 0,
+            start_new_session=not windows,
+        )
+        deadline = time.monotonic() + timeout
+        rc = None
+        try:
+            while cancelled is None or not cancelled.is_set():
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    break
+                try:
+                    rc = proc.wait(timeout=min(remaining, 0.25))
+                    break
+                except subprocess.TimeoutExpired:
+                    continue
+        finally:
+            if rc is None:
+                _stop_process_tree(proc)
+        out.seek(0)
+        err.seek(0)
+        return rc, out.read(), err.read()
+
+
 def preflight(compiler: Path, timeout: float = 90.0) -> tuple[bool, str]:
     """Compile and run a minimal probe program before the corpus scan.
 
@@ -662,9 +716,12 @@ def preflight(compiler: Path, timeout: float = 90.0) -> tuple[bool, str]:
     rely on: parse + typecheck + codegen + link + run. A cold incremental
     cache makes the first preflight slow; that is expected.
     """
-    import tempfile
+    with tempfile.TemporaryDirectory(prefix="cp3-preflight-",
+                                     ignore_cleanup_errors=True) as directory:
+        return _run_preflight(compiler, Path(directory), timeout)
 
-    tmpdir = Path(tempfile.mkdtemp(prefix="cp3-preflight-"))
+
+def _run_preflight(compiler: Path, tmpdir: Path, timeout: float) -> tuple[bool, str]:
     probe = tmpdir / "preflight.cp3"
     try:
         probe.write_text(
@@ -673,27 +730,25 @@ def preflight(compiler: Path, timeout: float = 90.0) -> tuple[bool, str]:
     except OSError as exc:
         return False, f"could not write probe to {tmpdir} ({exc})"
     try:
-        proc = subprocess.run(
-            [str(compiler), "run", str(probe)],
-            capture_output=True,
-            timeout=timeout,
-        )
-    except subprocess.TimeoutExpired:
-        return False, f"probe timed out after {timeout:g}s"
+        rc, out, err = _run_bounded(
+            [str(compiler), "run", str(probe)], tmpdir, timeout)
     except OSError as exc:
         return False, f"probe failed to start ({exc})"
-    stdout = _decode(proc.stdout)
-    stderr = _decode(proc.stderr)
-    if proc.returncode != 0:
+    if rc is None:
+        return False, f"probe timed out after {timeout:g}s"
+    stdout = _decode(out)
+    stderr = _decode(err)
+    if rc != 0:
         tail = (stderr.strip() or stdout.strip()).splitlines()
-        return False, f"probe exited {proc.returncode}" + (
-            f" ({tail[-1].strip()})" if tail else "")
+        detail = next((line for line in tail if "error:" in line), tail[-1] if tail else "")
+        return False, f"probe exited {rc}" + (f" ({detail.strip()})" if detail else "")
     if stdout != "Hello World\n" and stdout.rstrip("\r\n") != "Hello World":
         return False, f"probe printed {stdout!r} instead of 'Hello World'"
     return True, ""
 
 
-def evaluate(case: Case, compiler: Path, timeout: float) -> Outcome:
+def evaluate(case: Case, compiler: Path, timeout: float,
+             cancelled: Optional[threading.Event] = None) -> Outcome:
     mode = case.spec.get("mode", "check")
     if mode not in ("run", "check"):
         mode = "check"
@@ -701,25 +756,24 @@ def evaluate(case: Case, compiler: Path, timeout: float) -> Outcome:
     if not case.cp3_path.is_file():
         return Outcome(case, "failed", f"missing source file: {case.cp3_path}")
 
+    if cancelled is not None and cancelled.is_set():
+        return Outcome(case, "skipped", "interrupted")
     cmd = [str(compiler), mode, str(case.cp3_path.resolve())]
     try:
-        proc = subprocess.run(
-            cmd,
-            capture_output=True,
-            timeout=timeout,
-            cwd=str(case.cp3_path.parent),
-        )
-    except subprocess.TimeoutExpired:
-        return Outcome(case, "failed", f"timed out after {timeout:g}s")
+        rc, out, err = _run_bounded(cmd, case.cp3_path.parent, timeout, cancelled)
     except FileNotFoundError:
         return Outcome(case, "skipped", "cp3c executable not found")
     except OSError as exc:  # pragma: no cover - defensive
         return Outcome(case, "skipped", f"could not run cp3c ({exc})")
+    if rc is None:
+        if cancelled is not None and cancelled.is_set():
+            return Outcome(case, "skipped", "interrupted")
+        return Outcome(case, "failed", f"timed out after {timeout:g}s")
 
-    stdout = _decode(proc.stdout)
-    stderr = _decode(proc.stderr)
+    stdout = _decode(out)
+    stderr = _decode(err)
     combined = stdout + "\n" + stderr
-    exit_code = proc.returncode
+    exit_code = rc
 
     expected_error = case.spec.get("error")
     expected_stdout = _normalize_newlines(str(case.spec.get("stdout", "")))
@@ -753,7 +807,8 @@ def evaluate(case: Case, compiler: Path, timeout: float) -> Outcome:
     # --- success cases --------------------------------------------------------
     if exit_code != int(expected_exit):
         tail = (stderr.strip() or stdout.strip()).splitlines()
-        hint = f" (last output: {tail[-1]})" if tail else ""
+        detail = next((line for line in tail if "error:" in line), tail[-1] if tail else "")
+        hint = f" ({detail})" if detail else ""
         return Outcome(case, "failed", f"expected exit {expected_exit}, got {exit_code}{hint}")
 
     if stdout != expected_stdout:
@@ -945,45 +1000,17 @@ def main(argv: Optional[list[str]] = None) -> int:
     def _scan_progress(msg: str) -> None:
         if not args.json:
             print(msg, flush=True)
-    # Kick off a preflight probe in a background thread so discovery and
-    # the Hello-World build overlap. It's only an indicator that the
-    # compiler is correctly built — the prompt prints it quickly enough
-    # to look near-instant on warm caches.
-    _pf_holder: dict = {}
-    def _do_preflight():
-        _pf_holder["compiler"] = _resolve_compiler(args.cp3c)
-        _compiler = _pf_holder["compiler"]
-        _compiler_missing = _compiler is None or not _compiler.is_file()
-        _pf_holder["compiler_missing"] = _compiler_missing
-        if not _compiler_missing:
-            _pf_holder["preflight_ok"], _pf_holder["preflight_detail"] = preflight(
-                _compiler, max(args.timeout, 300.0))
-        else:
-            _pf_holder["preflight_ok"] = False
-            _pf_holder["preflight_detail"] = "cp3c executable not found"
-    import concurrent.futures
-    preflight_future = concurrent.futures.ThreadPoolExecutor(max_workers=1).submit(_do_preflight)
-    cases, warnings = discover_cases(cases_dir, args.filter_substr, _scan_progress)
+    try:
+        cases, warnings = discover_cases(cases_dir, args.filter_substr, _scan_progress)
+    except KeyboardInterrupt:
+        print("\ninterrupted during test discovery", file=sys.stderr)
+        return 130
     if not args.json:
         amb = sum(1 for c in cases if c.ambiguous)
         if args.strict_ambiguous:
             print(f"  found {len(cases)} case(s)", flush=True)
         else:
             print(f"  found {len(cases)} case(s) ({len(cases) - amb} to assert, {amb} ambiguous markers)", flush=True)
-    if not args.json:
-        if compiler_missing := _pf_holder["compiler_missing"]:
-            print(f"  locating cp3c...", flush=True)
-            print(f"  preflight: cp3c not found "
-                  f"(expected at build/windows-release or build/linux-release)",
-                  flush=True)
-        else:
-            print(f"  preflight: building + running Hello-World probe ({_pf_holder['compiler']})...",
-                  flush=True)
-    preflight_future.result()
-    compiler = _pf_holder["compiler"]
-    compiler_missing = _pf_holder["compiler_missing"]
-    preflight_ok = _pf_holder["preflight_ok"]
-    preflight_detail = _pf_holder["preflight_detail"]
 
     # --- registry generation (opt-in side effect, then exit; needs no compiler)
     if args.write_registry is not None:
@@ -996,6 +1023,20 @@ def main(argv: Optional[list[str]] = None) -> int:
             return 1
         print(f"wrote {len(markers)} ambiguity marker(s) to {dest}")
         return 0
+
+    if not args.json:
+        print("  preflight: locating cp3c and running the Hello-World probe...", flush=True)
+    try:
+        compiler = _resolve_compiler(args.cp3c)
+        compiler_missing = compiler is None or not compiler.is_file()
+        if compiler_missing:
+            preflight_ok, preflight_detail = False, "cp3c executable not found"
+        else:
+            preflight_ok, preflight_detail = preflight(compiler, args.timeout)
+    except KeyboardInterrupt:
+        print("\ninterrupted during preflight", file=sys.stderr)
+        return 130
+    cancelled = threading.Event()
 
     ordinary_cases = (
         cases if args.strict_ambiguous else [c for c in cases if not c.ambiguous]
@@ -1078,28 +1119,34 @@ def main(argv: Optional[list[str]] = None) -> int:
                 pending.pop(scan)
                 if root is not None:
                     busy_roots.add(root)
-                future = pool.submit(evaluate, selected[index], compiler, timeout)
+                future = pool.submit(evaluate, selected[index], compiler, timeout, cancelled)
                 inflight[future] = index
 
         with ThreadPoolExecutor(max_workers=min(thread_count, count)) as pool:
-            start_more(pool)
-            if progress is not None:
-                progress.set_inflight(len(inflight))
-            while inflight:
-                done, _ = wait(list(inflight), return_when=FIRST_COMPLETED)
-                for future in done:
-                    index = inflight.pop(future)
-                    root = roots[index]
-                    if root is not None:
-                        busy_roots.discard(root)
-                    outcome = future.result()
-                    collected[index] = outcome
-                    partial_outcomes.append(outcome)
-                    if progress is not None:
-                        progress.advance(outcome.status)
+            try:
                 start_more(pool)
                 if progress is not None:
                     progress.set_inflight(len(inflight))
+                while inflight:
+                    done, _ = wait(list(inflight), return_when=FIRST_COMPLETED)
+                    for future in done:
+                        index = inflight.pop(future)
+                        root = roots[index]
+                        if root is not None:
+                            busy_roots.discard(root)
+                        outcome = future.result()
+                        collected[index] = outcome
+                        partial_outcomes.append(outcome)
+                        if progress is not None:
+                            progress.advance(outcome.status)
+                    start_more(pool)
+                    if progress is not None:
+                        progress.set_inflight(len(inflight))
+            except KeyboardInterrupt:
+                cancelled.set()
+                for future in inflight:
+                    future.cancel()
+                raise
         return [collected[i] for i in range(count)]
 
     def run_as_ordinary(

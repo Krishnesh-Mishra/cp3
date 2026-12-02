@@ -1,0 +1,8 @@
+import console from "std/console";
+// v0.3.0: arguments convert only explicitly. A float literal into an i64
+// parameter and an i32 into an f64 parameter are both compile errors.
+function takesI64(x: i64): i64 { return x; }
+function takesF64(x: f64): f64 { return x; }
+let a: i32 = 1;
+console.log(takesI64(1.5).toString());
+console.log(takesF64(a).toString());

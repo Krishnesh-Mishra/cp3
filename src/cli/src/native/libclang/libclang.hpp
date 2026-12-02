@@ -60,6 +60,7 @@ namespace cp3::cli::native {
     X(clang_getTypedefDeclUnderlyingType)               \
     X(clang_getEnumConstantDeclValue)                   \
     X(clang_getCanonicalType)                           \
+    X(clang_Type_getSizeOf)                             \
     X(clang_getPointeeType)                             \
     X(clang_getArrayElementType)                        \
     X(clang_getArraySize)                               \

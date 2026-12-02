@@ -11,9 +11,9 @@ These names are always in scope — no import. A user binding with the same name
 | --- | --- | --- |
 | `parseInt` | `parseInt(text: string): number` | Skips leading whitespace and an optional sign; a `0x`/`0X` prefix selects base 16, otherwise base 10. Stops at the first non-digit character; `NaN` when there are no digits. Exactly one argument — **no radix parameter**; a second argument is a program error. |
 | `parseFloat` | `parseFloat(text: string): number` | Accepts the longest decimal prefix (digits, optional fraction and exponent); `NaN` when none. One argument. |
-| `parseTo` | `parseTo(value, number)` / `parseTo(value, string)` / `parseTo(value, boolean)` · `parseTo<T>(value): T` | Bidirectional scalar converter. A literal source is checked at compile time; a narrowing conversion to a native numeric type range-checks at runtime and throws `Error` on out-of-range or fractional values. The target must be scalar, not an array or object. See [Number](./number.md) for the scalar vocabulary and conversion rules. |
+| `parseTo` | `parseTo(value, number)` / `parseTo(value, string)` / `parseTo(value, boolean)` · `parseTo<T>(value): T` | Bidirectional scalar converter, present in **both** modes. A literal source is checked at compile time; a runtime string that is not valid text throws `SyntaxError`, and an out-of-range or inexact (fraction → integer) value throws `RangeError` — never a silent truncation. The target must be scalar, not an array or object. See [Number](./number.md) for the scalar vocabulary and conversion rules. |
 
-`parseInt`/`parseFloat` are legacy JS-compatibility globals and always return `number`, in every project `typeSystem`; use `parseTo<T>` when the native width matters.
+`parseInt`/`parseFloat` are **typescript-mode** globals and always return `number`; native mode has no `parseInt`/`parseFloat` — the compiler points at `parseTo`, which is checked and never lossy. A non-literal `string` passed to `parseTo` outside a `try` block draws the `CP3521` warning.
 
 ## Testing numbers
 

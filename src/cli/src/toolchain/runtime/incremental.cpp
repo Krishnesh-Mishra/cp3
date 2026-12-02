@@ -37,7 +37,15 @@ namespace {
 // `cp3_mod_index::RedisClient`), plus the whole-program Ref<T> helper block
 // unconditionality; reusing a pre-fix consumer-entry fragment replays the old
 // wrong spelling verbatim, so the epoch must move.
-constexpr unsigned kIncrementalSemanticsEpoch = 3;
+// 4: the v0.3.0 type-mode rework (native mode semantics, i128/u128,
+// boundary conversions) invalidates pre-v0.3.0 fragments.
+// 5: tuple/parallel.run formatting — `cp3_ts(const std::array<E, N>&)` +
+// `cp3_truthy(const std::array<E, N>&)` in the always-on helper block.
+// 6: relocate the same overloads after the other cp3_ts overloads (clang:
+// 'should be declared prior to the call site').
+// 7: explicit this capture and dynamic Error subtype checks in generated code.
+// 8: reject fragments without a compiler key from an earlier build.
+constexpr unsigned kIncrementalSemanticsEpoch = 8;
 
 // Length-prefixed field writer/reader: "<len>:<bytes>".
 void putStr(std::string& out, const std::string& text) {
@@ -170,7 +178,8 @@ std::vector<const Stmt*> classLikeDeclarations(const Program& program) {
 // source text.
 std::string unitShapeText(const CompilationUnit& unit) {
     if (!unit.ast) return {};
-    std::string material;
+    std::string material = typeSystemName(unit.typeSystem.value_or(TypeSystem::TypeScript));
+    material += '\n';
     for (const Stmt* decl : classLikeDeclarations(*unit.ast)) {
         switch (decl->kind) {
             case NodeKind::ClassDeclaration:
@@ -380,15 +389,15 @@ bool incrementalCacheStore(const fs::path& cachePath,
 // Computes the per-unit reuse decisions for one plural build. Reads the
 // cache, re-derives every cheap-to-verify key part, keeps only records that
 // match, and rewrites the cache with only those records (stale units are
-// pruned). Records missing the fingerprints the CLI can compute (fresh
-// records written by codegen) are stamped with the current values. Returns
+// pruned). Fresh records from this codegen pass are stamped on request. Returns
 // the number of kept entries, 0 when the cache was unusable, or -1 when the
 // rewrite failed (the next run regenerates).
 int prepareIncrementalReuse(const fs::path& cachePath,
                             const ModuleGraph& graph,
                             const std::string& compilerKey,
                             const std::string& profile,
-                            const std::unordered_map<std::uint32_t, std::uint64_t>& ihOf) {
+                            const std::unordered_map<std::uint32_t, std::uint64_t>& ihOf,
+                            bool stampFresh) {
     std::vector<IncrementalUnitEntry> cached;
     if (!incrementalCacheLoad(cachePath, cached)) cached.clear();
 
@@ -413,15 +422,12 @@ int prepareIncrementalReuse(const fs::path& cachePath,
         if (it == entriesByKey.end()) continue;
         IncrementalUnitEntry entry = std::move(it->second);
         if (entry.sourceHash != unitSourceHash(*unit)) continue;
-        if (!entry.configHash.empty() && entry.configHash != configHash) {
-            continue; // toolchain changed since the fragment was emitted
-        }
-        if (!entry.shapeHash.empty() && entry.shapeHash != shapeHash) {
-            continue; // some class/enum changed shape anywhere in the program
-        }
         const std::string ih = ihFingerprintOf(graph, *unit, ihOf);
-        if (!entry.ihFingerprint.empty() && entry.ihFingerprint != ih) {
-            continue; // some local/package dependency's interface changed
+        const bool fresh = entry.configHash.empty() && entry.shapeHash.empty() &&
+                           entry.ihFingerprint.empty();
+        if (!(fresh && stampFresh)) {
+            if (entry.configHash != configHash || entry.shapeHash != shapeHash ||
+                entry.ihFingerprint != ih) continue;
         }
         // Stamp the parts codegen cannot compute (or that were empty on a
         // fresh record). A record emitted from this build's AST is by

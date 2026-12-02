@@ -21,30 +21,29 @@ import JSON from "std/json";
 //
 // Source: benchmarks/cases/json-roundtrip/cp3/src/index.cp3
 //
-// Native i64 for the loop counters only. The User fields stay `number`:
-// JSON.parse<T> rejects a native type argument ("only primitives, primitive
-// arrays, and plain interface records are supported"), and the fold adds
-// string `.length` values, which are `number` too. MOD stays `number` to match.
+// v0.3.0: the record fields are native (i64 integers, f64 for the fractional
+// score), the fold is i64, and every `.length` is converted with parseTo<i64>.
+// The folded values are unchanged.
 
 interface User {
-  id: number;
+  id: i64;
   name: string;
   email: string;
-  active: boolean;
-  score: number;
+  active: bool;
+  score: f64;
   title: string;
   company: string;
   city: string;
   country: string;
   tags: string[];
-  samples: number[];
+  samples: i64[];
 }
 
 const TEXT = '{"id":48271,"name":"Ada Lovelace","email":"ada.lovelace@example.com","active":true,"score":93.5,"title":"Principal Engineer","company":"Analytical Engines Ltd","city":"London","country":"GB","tags":["analyst","engineer","pioneer","mathematician","compiler","runtime"],"samples":[12,17,23,29,31,37,41,43,47,53]}';
 const ITERATIONS: i64 = 20000;
-const MOD: number = 1000003;
+const MOD: i64 = 1000003;
 
-let checksum: number = 0;
+let checksum: i64 = 0;
 for (let i: i64 = 0; i < ITERATIONS; i++) {
   let u = JSON.parse<User>(TEXT);
   let out = JSON.stringify({
@@ -61,22 +60,22 @@ for (let i: i64 = 0; i < ITERATIONS; i++) {
     samples: u.samples,
   });
 
-  let fieldValue = u.id + u.name.length + u.email.length;
+  let fieldValue: i64 = u.id + parseTo<i64>(u.name.length) + parseTo<i64>(u.email.length);
   if (u.active) {
     fieldValue = fieldValue + 1;
   }
-  fieldValue = fieldValue + u.score * 10 + u.title.length + u.company.length;
-  fieldValue = fieldValue + u.city.length + u.country.length;
-  fieldValue = fieldValue + u.tags.length + u.samples.length;
-  for (let j: i64 = 0; j < parseTo<i64>(u.tags.length); j++) {
+  fieldValue = fieldValue + parseTo<i64>(u.score * 10.0) + parseTo<i64>(u.title.length) + parseTo<i64>(u.company.length);
+  fieldValue = fieldValue + parseTo<i64>(u.city.length) + parseTo<i64>(u.country.length);
+  fieldValue = fieldValue + parseTo<i64>(u.tags.length) + parseTo<i64>(u.samples.length);
+  for (let j: usize = 0; j < u.tags.length; j++) {
     let tag = u.tags[j];
-    fieldValue = fieldValue + tag.length;
+    fieldValue = fieldValue + parseTo<i64>(tag.length);
   }
-  for (let j: i64 = 0; j < parseTo<i64>(u.samples.length); j++) {
+  for (let j: usize = 0; j < u.samples.length; j++) {
     fieldValue = fieldValue + u.samples[j];
   }
 
-  checksum = (checksum * 31 + fieldValue + TEXT.length + out.length) % MOD;
+  checksum = (checksum * 31 + fieldValue + parseTo<i64>(TEXT.length) + parseTo<i64>(out.length)) % MOD;
 }
 
 console.log(`${checksum}`);

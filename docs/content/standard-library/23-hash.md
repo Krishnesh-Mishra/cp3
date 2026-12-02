@@ -15,13 +15,13 @@ Checksums are **not security**. They are easy to forge and must never be used fo
 
 | Method | Signature (exact types / widths) | Result |
 | --- | --- | --- |
-| `crc32` | `crc32(input: string \| Buffer): u32` | IEEE 802.3 CRC-32. In a TypeScript project: `number`. In a Rust/C++ project: `u32`. |
-| `crc32c` | `crc32c(input: string \| Buffer): u32` | Castagnoli CRC-32C. TypeScript: `number`. Rust/C++: `u32`. |
-| `fnv1a32` | `fnv1a32(input: string \| Buffer): u32` | FNV-1a 32-bit. TypeScript: `number`. Rust/C++: `u32`. |
-| `fnv1a64` | `fnv1a64(input: string \| Buffer): u64` | FNV-1a 64-bit. TypeScript: `number` (values above 2^53 lose precision). Rust/C++: `u64`. |
-| `xxhash64` | `xxhash64(input: string \| Buffer): u64` | XXH64 (vendored xxHash) with the seed fixed to 0. TypeScript: `number` (values above 2^53 lose precision). Rust/C++: `u64`. |
+| `crc32` | `crc32(input: string \| Buffer): u32` | IEEE 802.3 CRC-32. In a `typescript` package: `number`. In a `native` package: `u32`. |
+| `crc32c` | `crc32c(input: string \| Buffer): u32` | Castagnoli CRC-32C. `typescript`: `number`. `native`: `u32`. |
+| `fnv1a32` | `fnv1a32(input: string \| Buffer): u32` | FNV-1a 32-bit. `typescript`: `number`. `native`: `u32`. |
+| `fnv1a64` | `fnv1a64(input: string \| Buffer): u64` | FNV-1a 64-bit. `typescript`: `number` (values above 2^53 lose precision). `native`: `u64`. |
+| `xxhash64` | `xxhash64(input: string \| Buffer): u64` | XXH64 (vendored xxHash) with the seed fixed to 0. `typescript`: `number` (values above 2^53 lose precision). `native`: `u64`. |
 
-A TypeScript project keeps `number` for every return; a Rust/C++ project gets the exact native width (`u32`/`u64`). Hash methods accept either text or a Buffer; the Buffer bytes are hashed as bytes, not as a printed representation. `u32` values never exceed 2^32 and are exactly representable in a TypeScript `number`; `u64` values should be compared for equality in TypeScript (do not expect exact integer text) and read exactly in Rust/C++ as `u64`.
+A `typescript` package keeps `number` for every return; a `native` package gets the exact native width (`u32`/`u64`). Hash methods accept either text or a Buffer; the Buffer bytes are hashed as bytes, not as a printed representation. `u32` values never exceed 2^32 and are exactly representable in a `typescript` `number`; `u64` values should be compared for equality in a `typescript` package (do not expect exact integer text) and read exactly in a `native` package as `u64`.
 
 `xxhash64`'s seed is deliberately not a parameter, so the call is deterministic across runs: it is safe for persisted cache keys.
 

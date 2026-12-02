@@ -111,6 +111,9 @@ inline constexpr const char* kPackageNoExports = "CP3511";
 // CP3520 - warning. Comparing a nullish literal (`null`/`undefined`) with
 // loose `==`: cp3 matches only the same flavor; JS coerces them to equal.
 inline constexpr const char* kLooseEqualityNullish = "CP3520";
+// CP3521 - warning (v0.3.0 §3.6). `parseTo` with a non-literal string source
+// outside a `try` block can throw SyntaxError/RangeError at run time.
+inline constexpr const char* kParseToUncheckedString = "CP3521";
 
 // --- modules / imports --------------------------------------------------------
 inline constexpr const char* kModuleNotFound    = "CP3601";
@@ -149,6 +152,9 @@ inline constexpr const char* kForInPlainObjectBanned = "CP3805";
 inline constexpr const char* kAnyTypeBanned     = "CP3806";
 inline constexpr const char* kGeneratorsUnsupported = "CP3807";
 inline constexpr const char* kDecoratorsUnsupported = "CP3808";
+// CP3809 (v0.3.0 §3.4): a numeric condition. `if (3)` is banned JavaScript
+// syntax - a condition must be a boolean in BOTH modes.
+inline constexpr const char* kNumericConditionBanned = "CP3809";
 
 // --- concurrency (sema) - language-spec 13 -----------------------------------
 inline constexpr const char* kParallelSharedMutation = "CP3901";

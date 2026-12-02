@@ -1,0 +1,4 @@
+// v0.3.0 CP3809: a numeric ternary test is banned.
+let x: i32 = 3;
+const y: i32 = x ? 1 : 2;
+console.log(`${y}`);

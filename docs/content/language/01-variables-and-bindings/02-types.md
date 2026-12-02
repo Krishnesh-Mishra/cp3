@@ -38,7 +38,7 @@ let selected: string | undefined = undefined;
 function findName(id: number): string | undefined { ... }
 ```
 
-Under `"typeSystem": "cpp"` or `"rust"`, an un-annotated binding initialized with a plain integer literal infers a native integer instead of `number`; see [Un-annotated literal bindings](#un-annotated-literal-bindings-take-the-native-default) below.
+Under `"typeSystem": "native"`, an un-annotated binding initialized with a plain integer literal infers a native integer instead of `number`; see [Un-annotated literal bindings](#un-annotated-literal-bindings-in-native-mode) below.
 
 ## Arrays and function types
 
@@ -66,6 +66,8 @@ type Pair<T> = [T, T];
 ```
 
 An alias gives a name to a type expression; it does not create a new runtime wrapper value.
+
+In a `"native"` package, aliases can also name the fixed-width numeric types (`type Offset = u64;`). See [Native numeric behavior](../07-native-types/03-numeric-rules.md).
 
 ## Tuples
 
@@ -152,7 +154,7 @@ CP3 stores string data as UTF-8. Its `length` is byte-oriented rather than JavaS
 
 ## `boolean`
 
-`boolean` contains `true` or `false`. Conditions support truthy semantics with JavaScript-like rules (`0`, `NaN`, `-0`, `""`, `null`, and `undefined` are falsy; objects are truthy), and `if (x)` / `if (!x)` narrow `x` at the branch. See [Conditions and loops](../03-control-flow/01-conditions-and-loops.md).
+`boolean` contains `true` or `false`. A condition must be `boolean`: numeric conditions are banned JavaScript syntax in both type modes (`if (3)` is a compile error, `CP3809` — write `if (x > 0)`). The `!`, `&&`, and `||` operators keep JavaScript truthiness for their operands, and `if (x)` / `if (!x)` narrow a nullable `x` at the branch. See [Conditions and loops](../03-control-flow/01-conditions-and-loops.md).
 
 ```ts
 let connected: boolean = false;
@@ -272,59 +274,84 @@ A value declared as a union may be used more precisely after a supported conditi
 
 - `typeof x === "number"` / `"string"` / `"boolean"` (and the `!=` forms) for scalar unions;
 - `x === undefined` / `x !== undefined` / `x === null` / `x !== null`;
-- `if (x)` / `if (!x)` for nullish unions and truthy subsets;
+- `if (x)` / `if (!x)` for a `boolean` value and for nullable narrowing;
 - assignment narrowing: after `v = 4`, a later read of `v` is `number`;
 - member, `this.x`, and nested-chain receivers (`if (node.next !== null) { node.next.value }`);
 - `bus.isValidEventName(name)` for a typed `EventEmitter` (see [Global builtins](../99-global-builtins.md)).
 
-The two arms of an `if` are merged like TypeScript merges them: after the `if`, the compiler sees the union of what the arms concluded, and an arm that returns, throws, breaks, or continues never reaches the merge point. An `if (!x)` guard narrows `x` to the truthy/falsy subset of its type.
+The two arms of an `if` are merged like TypeScript merges them: after the `if`, the compiler sees the union of what the arms concluded, and an arm that returns, throws, breaks, or continues never reaches the merge point. An `if (!x)` guard narrows `x` to the falsy subset of its type (and the true branch to the truthy subset).
 
 CP3 does not implement literal-tag discriminated-union narrowing (there is no implicit `x.kind === "a"` partition). A union of all-literal members of one string family spells itself as the base family at assignability sites. Check [control flow](../03-control-flow/01-conditions-and-loops.md) and the test corpus when relying on a specific guard.
 
-## Un-annotated literal bindings take the native default
+## Un-annotated literal bindings in native mode
 
-Under `cpp` or `rust`, an un-annotated binding whose initializer is a **plain integer literal** (decimal, `0x`/`0b`/`0o`, `_` separators, optional sign — `const port = 8080;`, `const a = -5;`) infers the native integer default instead of `number`:
+Under `"typeSystem": "native"`, an un-annotated binding whose initializer is a
+**plain integer literal** (decimal, `0x`/`0b`/`0o`, `_` separators, optional
+sign — `const port = 8080;`, `const a = -5;`) infers a native integer by
+widening in this order until the literal fits:
 
-- fits `i32` → **`i32`** (C++ `int` and Rust `i32` share the canonical id);
-- does not fit `i32` but fits `i64` → **`i64`** (`long long` / `i64`);
-- exceeds `i64` but fits `u64` → **`u64`** (`unsigned long long` / `u64`);
-- exceeds `u64` → keeps **`number`**.
+- fits `i32` → **`i32`**;
+- does not fit `i32` but fits `i64` → **`i64`**;
+- exceeds `i64` but fits `u64` → **`u64`**;
+- exceeds `u64` but fits `i128` → **`i128`**;
+- exceeds `i128` but fits `u128` → **`u128`**;
+- does not fit `u128` → a compile error.
 
-Fractional and exponent spellings (`2.5`, `2.0`, `1e3`) keep `number` — the float default is `number` here. TypeScript projects keep `number` for every literal, as before.
+Float literals default to **`f64`** in native mode; `f32` only through an
+annotation.
 
-The default applies to the **binding**, not to every expression: array elements and object properties keep `number`, and a ternary/`if` join that contains `number` absorbs the literal into `number` (`parseInt` is `number`, so `const port = cond ? parseInt(s) : 8080` is `number` too — call `parseTo<u16>(port)` at the boundary when you need the narrow width). Negative literals (`const a = -5;`) are included, because a negated integer literal keeps its literal type until the binding widens it.
+Under `"typeSystem": "typescript"` (the default), every integer literal keeps
+`number` — there is no native defaulting and no native integer type in the mode.
 
-`parseInt`/`parseFloat` stay **legacy JS-compatibility globals**: they always return cp3 `number`, in every `typeSystem`. They are not wired into the native defaults; use `parseTo<T>` (and explicit native spellings) where exact widths matter.
+The native default applies to the **binding**, not to every expression: array
+elements and object properties keep their declared element/property type, and a
+ternary/`if` join that mixes a `number` absorbs the literal into `number`
+(`parseInt` is `number`, so `const port = cond ? parseInt(s) : 8080` is
+`number` too — call `parseTo<u16>(port)` at the boundary when you need the narrow
+width). Negative literals (`const a = -5;`) are included, because a negated
+integer literal keeps its literal type until the binding widens it.
+
+`parseInt`/`parseFloat` are **typescript-mode globals**: they always return
+cp3 `number`, and they do not exist in native mode (use `parseTo<T>`, which is
+checked and never lossy). They are not wired into the native defaults.
 
 ## Native interoperability types
 
-The language also includes prefixed native type forms used by C++ and Rust interop. They are a separate, explicit facility, not ordinary portable CP3 types. See the [native types chapter](../07-native-types/00-overview.md) for the supported names, numeric rules, and limitations, and [Native interop](../../cli-and-compiler/07-native-interop.md) before using them in an application API.
+Native scalar annotations are ordinary type names in a native-mode package: there
+is no prefix and no per-site vocabulary switch. See the
+[native types chapter](../07-native-types/00-overview.md) for the supported
+names, numeric rules, and limitations, and
+[Native interop](../../cli-and-compiler/07-native-interop.md) before using them in
+an application API or a foreign-function boundary.
 
-A scalar annotation can express the checker's native numeric type. It does not by itself import a header, resolve a symbol, define a calling convention, transfer ownership, or prove that a target platform uses the same width for `long` or `size_t`. Those concerns belong to the interop boundary.
+A scalar annotation can express the checker's native numeric type. It does not by
+itself import a header, resolve a symbol, define a calling convention, transfer
+ownership, or prove that a target platform uses the same width for `long` or
+`size_t`. Those concerns belong to the interop boundary.
 
 ## Quick selection table
 
 | Need | Prefer |
 | --- | --- |
-| General application arithmetic | `number` |
-| Preserve exact values above the usual floating-point integer range | Supported `i64`/`u64` spelling |
-| Match a Rust-facing scalar declaration | Rust mode or `r_'...'` |
-| Match a C++ scalar declaration | C++ mode or `c_'...'` |
-| Keep a regular CP3 type explicit in a native mode | `ts_'number'`, `ts_'string'`, etc. |
+| General application arithmetic (default mode) | `number` |
+| Preserve exact values above the usual floating-point integer range | Native mode: `i64`/`u64`/`i128`/`u128` |
+| Match a Rust-facing scalar declaration | `"typeSystem": "native"` |
+| Match a C/C++ scalar declaration | `"typeSystem": "native"` plus the interop C-type table |
+| Keep ordinary CP3 numeric types | `"typeSystem": "typescript"` (the default) |
 | Describe an optional native scalar | `nativeType \| undefined` or `nativeType \| null` |
-| Describe a pointer, borrow, or array declarator | Not a prefixed value type; use a supported interop boundary |
+| Describe a pointer, borrow, or array declarator | Not a native value type; use a supported interop boundary |
 
 ## How to resolve common type errors
 
 | Diagnostic situation | Typical cause | What to inspect |
 | --- | --- | --- |
 | Assignment has incompatible types (`CP3401`) | A binding's declared or inferred type differs from the assigned value | Compare the source type, destination type, and whether the assignment is intended |
-| Unknown name in a type annotation (`CP3302`) | Typo or wrong project `typeSystem` | Check spelling, `package.json`, and native prefix |
+| Unknown name in a type annotation (`CP3302`) | Typo, or a native type name used in a typescript-mode package | Check spelling, `package.json`, and the mode |
 | Optional value used as present | The value may be `undefined` or `null` | Add a supported check or a nullish fallback |
 | Empty array cannot be inferred | No element type is available from `[]` | Add `ElementType[]` annotation |
-| Native numeric conversion rejected (`CP3401`/`CP3411`) | Strict mode or unsupported implicit conversion | Read `strictNumericCasts` and the native numeric rules |
+| Implicit numeric conversion rejected (`CP3411`) | Native mode has no implicit numeric conversions | Convert explicitly with `parseTo<T>(x)` |
 | Unsupported `any` or dynamic shape (`CP3806`) | CP3 does not implement that open-ended TypeScript feature | Use a concrete type, `object`, or a supported `Map`/`Set` collection |
-| Arithmetic result does not fit destination | Native promotion produces a different width/signedness | Declare the result's actual type or normalize at a boundary |
+| Arithmetic result does not fit destination | Native arithmetic is checked at the operation's width | Declare the result's actual type or normalize at a boundary |
 
 Fix the earliest error in a chain first. Later messages can be consequences of one incorrect inferred or declared type.
 
@@ -337,8 +364,8 @@ Before publishing a type in a module API, decide:
 3. Is the collection mutable, and can another binding alias it?
 4. Is the object a named fixed shape, a class instance, or a dynamic-key collection?
 5. Does the function perform asynchronous work or return a promise?
-6. Does a native spelling depend on project mode or use an explicit prefix?
-7. Are conversions between numeric widths allowed by the project's strictness setting?
+6. Does a native spelling depend on the project's mode?
+7. Are conversions between numeric widths explicit (`parseTo`)?
 8. Which compiler tests demonstrate the feature's supported syntax?
 
 ## Related pages
@@ -346,6 +373,5 @@ Before publishing a type in a module API, decide:
 - [Bindings and declarations](./01-bindings.md)
 - [Mutability and immutability](./03-mutability.md)
 - [Native type-system selection](../07-native-types/01-project-type-system.md)
-- [Prefixed native types](../07-native-types/02-prefixed-types.md)
 - [Native numeric behavior](../07-native-types/03-numeric-rules.md)
 - [Native limitations and diagnostics](../07-native-types/04-limitations.md)

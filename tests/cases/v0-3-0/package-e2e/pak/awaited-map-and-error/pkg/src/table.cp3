@@ -1,0 +1,35 @@
+import { Map } from "std/collections";
+
+export class RecordTable {
+  private label: string;
+
+  constructor(label: string) {
+    this.label = label;
+  }
+
+  async entries(): Promise<Map<string, string>> {
+    const entries = new Map<string, string>();
+    const put = (key: string): undefined => {
+      entries.set(key, this.label);
+      return undefined;
+    };
+    const ready = await (async (): Promise<boolean> => {
+      return this.label.length > 0;
+    })();
+    if (ready) {
+      put("name");
+    }
+    try {
+      throw new RangeError("outside bounds");
+    } catch (err) {
+      entries.set("base", err instanceof Error ? "yes" : "no");
+      entries.set("subclass", err instanceof RangeError ? "yes" : "no");
+      entries.set("other", err instanceof TypeError ? "yes" : "no");
+    }
+    return entries;
+  }
+}
+
+export function createTable(): RecordTable {
+  return new RecordTable("mira");
+}

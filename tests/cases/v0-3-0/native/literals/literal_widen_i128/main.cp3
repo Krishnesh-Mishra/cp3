@@ -1,0 +1,7 @@
+import console from "std/console";
+// v0.3.0: i128 is a native width, and a 128-bit boundary literal initializes
+// exactly from its source spelling (no double rounding).
+const i128max = 170141183460469231731687303715884105727;
+console.log(i128max === 170141183460469231731687303715884105727);
+const i128min = -170141183460469231731687303715884105728;
+console.log(i128min === -170141183460469231731687303715884105728);

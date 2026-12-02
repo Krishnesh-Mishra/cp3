@@ -1,0 +1,14 @@
+// v0.3.0: a fraction in an integer JSON slot throws SyntaxError.
+import console from "std/console";
+import JSON from "std/json";
+
+interface Rec {
+  id: i64;
+}
+
+try {
+  const r = JSON.parse<Rec>('{"id":1.5}');
+  console.log(`no-throw:${r.id}`);
+} catch (e) {
+  console.log(e.name);
+}

@@ -205,9 +205,9 @@ bool isArrayLengthForm(const Expr& init, const Type& initType) {
 // Constructors
 // =============================================================================
 Type Analyzer::inferFamilyConstruct(const std::string& cls,
-                                    const TypeList& typeArgs,
-                                    ExprList& args,
-                                    const SourceSpan& span) {
+                                     const TypeList& typeArgs,
+                                     ExprList& args,
+                                     const SourceSpan& span) {
     if (cls == "Array" && !typeArgs.empty()) {
         // `Array<number>(3)`: an explicit element type argument — TS's own
         // spelling — avoids the unknown-element Array(n) ambiguity. Members
@@ -241,8 +241,8 @@ Type Analyzer::inferFamilyConstruct(const std::string& cls,
 }
 
 Type Analyzer::inferArrayConstruct(const ExprList& args,
-                                   const std::vector<Type>& types,
-                                   const SourceSpan& span) {
+                                    const std::vector<Type>& types,
+                                    const SourceSpan& span) {
     // A spread argument contributes its *elements* (the literal form, JS parity).
     if (args.size() == 1 && args.front() && args.front()->kind != NodeKind::SpreadElement) {
         double lit = 0.0;
@@ -275,8 +275,8 @@ Type Analyzer::inferArrayConstruct(const ExprList& args,
 }
 
 Type Analyzer::inferBufferConstruct(const std::string& cls, const ExprList& args,
-                                    const std::vector<Type>& types,
-                                    const SourceSpan& span) {
+                                     const std::vector<Type>& types,
+                                     const SourceSpan& span) {
     if (args.size() != 1) {
         report(diagcode::kArityMismatch, span,
                "arity mismatch: expected 1, got " +
@@ -300,8 +300,8 @@ Type Analyzer::inferBufferConstruct(const std::string& cls, const ExprList& args
 }
 
 Type Analyzer::inferDataViewConstruct(const ExprList& args,
-                                      const std::vector<Type>& types,
-                                      const SourceSpan& span) {
+                                       const std::vector<Type>& types,
+                                       const SourceSpan& span) {
     if (args.empty() || args.size() > 3) {
         report(diagcode::kArityMismatch, span,
                "arity mismatch: expected 1 to 3, got " +
@@ -322,9 +322,9 @@ Type Analyzer::inferDataViewConstruct(const ExprList& args,
 }
 
 Type Analyzer::inferTypedViewConstruct(const std::string& cls,
-                                       const ExprList& args,
-                                       const std::vector<Type>& types,
-                                       const SourceSpan& span) {
+                                        const ExprList& args,
+                                        const std::vector<Type>& types,
+                                        const SourceSpan& span) {
     const Type result = Type::named(TypeKind::Class, cls);
     if (args.empty()) return result;
     if (args.size() == 1) {
@@ -377,13 +377,33 @@ Type Analyzer::inferTypedViewConstruct(const std::string& cls,
 // Indexed reads + declarator checks
 // =============================================================================
 Type Analyzer::typedIndexRead(IndexExpr& ix) {
+    // v0.3.0 §3.5: a literal (or const) index that is out of range on a
+    // statically known length is a compile error, not just a runtime
+    // `undefined`. The runtime bounds check is still emitted as a safety net.
+    if (ix.index && ix.object) {
+        if (const std::optional<double> len = knownTypedLength(*ix.object)) {
+            if (const std::optional<double> idx = constantNumber(*ix.index)) {
+                if (!std::isfinite(*idx) || *idx < 0.0 || *idx >= *len) {
+                    const auto fmt = [](double v) {
+                        if (std::isfinite(v) && std::trunc(v) == v) {
+                            return std::to_string(static_cast<long long>(v));
+                        }
+                        return std::to_string(v);
+                    };
+                    report(diagcode::kTypeMismatch, ix.index->span,
+                           "type mismatch: index " + fmt(*idx) +
+                               " is out of range for length " + fmt(*len));
+                }
+            }
+        }
+    }
     if (typedIndexProvedInRange(ix)) return Type::number();
     return Type::nullable(Type::number());
 }
 
 bool Analyzer::checkArrayCtorDeclarator(const VariableDeclarator& d, bool hasAnn,
-                                        const Type& annType,
-                                        const Type& initType) {
+                                         const Type& annType,
+                                         const Type& initType) {
     if (!d.init || !isArrayLengthForm(*d.init, initType)) return false;
     if (!hasAnn) {
         report(diagcode::kTypeMismatch, d.init->span,

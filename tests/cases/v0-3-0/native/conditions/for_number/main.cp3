@@ -1,0 +1,5 @@
+// v0.3.0 CP3809: a numeric `for` test is banned.
+for (let i: i32 = 0; i; i++) {
+  console.log("bad");
+}
+console.log("after");

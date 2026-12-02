@@ -59,9 +59,9 @@ void ModuleGraph::addDependency(ModuleDependency dep) {
 }
 
 void ModuleGraph::addNativeBinding(NativeBinding binding) {
-    // One binding per id: a second import of the same id is the same binding.
+    // Binding ids are local to a package.
     for (NativeBinding& existing : nativeBindings_) {
-        if (existing.id == binding.id) {
+        if (existing.dir == binding.dir) {
             existing = std::move(binding);
             return;
         }

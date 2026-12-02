@@ -38,8 +38,11 @@
 // compile error instead of a skip.
 // =============================================================================
 #include "detail/generator/generator.h"
+#include "cp3/host/native_types.hpp"
 
+#include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -74,6 +77,18 @@ RecordField recordField(const std::string& name, Type type, std::string cppType,
     out.cppType = std::move(cppType);
     out.extract = std::move(extract);
     return out;
+}
+
+// v0.3.0: interface records whose fields may include nested interface fields
+// (`recordFieldOf` emits extract = "nested:<InterfaceName>" for them). Filled
+// by collectJsonShapes pass 1 (interface registration) and pass 2 (field
+// lists); the builder for a "nested:" field recurses through the same map.
+std::map<std::string, const InterfaceDeclaration*> gJsonInterfaceByName;
+std::map<std::string, std::vector<RecordField>> gJsonInterfaceFields;
+
+const InterfaceDeclaration* interfaceByName(const std::string& name) {
+    const auto it = gJsonInterfaceByName.find(name);
+    return it == gJsonInterfaceByName.end() ? nullptr : it->second;
 }
 
 // ---------------------------------------------------------------------------
@@ -131,11 +146,13 @@ bool payloadInlineSupported(const Type& t, int depth) {
         case TypeKind::String:
         case TypeKind::Boolean:
             return true;
+        case TypeKind::Native:
+            return isNativeType(t);
         case TypeKind::Array: {
             if (t.parts.size() != 1) return false;
             const TypeKind e = t.parts.front().kind;
             return e == TypeKind::Number || e == TypeKind::String ||
-                   e == TypeKind::Boolean;
+                   e == TypeKind::Boolean || isNativeType(t.parts.front());
         }
         case TypeKind::Object:
             return planInlineRecord(t, depth + 1).has_value();
@@ -248,7 +265,7 @@ std::optional<InlineRecordPlan> planInlineRecord(const Type& t, int depth) {
 std::optional<std::string> emitInlineRecordBody(const InlineRecordPlan& plan,
                                                 const std::string& target,
                                                 const std::string& fvar,
-                                                int depth);
+                                                int depth, bool nativeNumeric);
 
 // The wrapper around a present payload's value: the member's optional
 // flavor decides between `std::optional` and `Maybe<>`.
@@ -266,19 +283,62 @@ std::string emptyPresent(const InlineField& field) {
                : std::string("std::nullopt");
 }
 
+// v0.3.0 §3.7: the native numeric field rows. `f64`/`f32` are float slots (any
+// decimal text the width holds); every integer row converts the exact decimal
+// text (fraction -> SyntaxError, out of range -> RangeError). The names match
+// the named wrappers in cp3/std/json_parse.hpp.
+struct NativeJsonRow {
+    const char* name;
+    const char* cpp;
+    const char* scalar;
+    const char* array;
+};
+
+const NativeJsonRow kNativeJsonRows[] = {
+    {"i8", "std::int8_t", "i8Field", "i8ArrayField"},
+    {"i16", "std::int16_t", "i16Field", "i16ArrayField"},
+    {"i32", "std::int32_t", "i32Field", "i32ArrayField"},
+    {"i64", "std::int64_t", "i64Field", "i64ArrayField"},
+    {"i128", "__int128", "i128Field", "i128ArrayField"},
+    {"u8", "std::uint8_t", "u8Field", "u8ArrayField"},
+    {"u16", "std::uint16_t", "u16Field", "u16ArrayField"},
+    {"u32", "std::uint32_t", "u32Field", "u32ArrayField"},
+    {"u64", "std::uint64_t", "u64Field", "u64ArrayField"},
+    {"u128", "unsigned __int128", "u128Field", "u128ArrayField"},
+    {"isize", "std::ptrdiff_t", "isizeField", "isizeArrayField"},
+    {"usize", "std::size_t", "usizeField", "usizeArrayField"},
+    {"f32", "float", "f32Field", "f32ArrayField"},
+    {"f64", "double", "f64Field", "f64ArrayField"},
+};
+
+const NativeJsonRow* nativeJsonRow(const std::string& name) {
+    for (const NativeJsonRow& row : kNativeJsonRows) {
+        if (name == row.name) return &row;
+    }
+    return nullptr;
+}
+
+std::string nativeNumberReader(const Type& type, const std::string& verb) {
+    const bool array = type.kind == TypeKind::Array && !type.parts.empty();
+    const Type& element = array ? type.parts.front() : type;
+    if (!element.isNumber() && !isNativeType(element)) return {};
+    return verb + "NativeNumber" + (array ? "Array<" : "<") + classify(element).cpp + ">";
+}
+
 // The extraction call for an Object payload: `makeRef<S>` around the nested
 // builder, wrapped in the member's optional flavor when one was passed.
 // A required field reads through the enclosing Fields vector via recordField
 // (`var`); a present optional field holds the value itself via recordValue.
 std::string emitNestedRecord(const Type& nestedType, int fdepth,
                              const std::string& fvar, const std::string& name,
-                             const InlineField* member) {
+                             const InlineField* member, bool nativeNumeric) {
     const std::optional<InlineRecordPlan> nested =
         planInlineRecord(nestedType, fdepth + 1);
     if (!nested) return std::string();
     const std::string inner = "cp3_f" + std::to_string(fdepth);
     const std::optional<std::string> body =
-        emitInlineRecordBody(*nested, "cp3_in", inner, fdepth + 1);
+        emitInlineRecordBody(*nested, "cp3_in", inner, fdepth + 1,
+                             nativeNumeric);
     if (!body) return std::string();
     std::string read = "::cp3::runtime::json::";
     if (member) {
@@ -296,17 +356,31 @@ std::string emitNestedRecord(const Type& nestedType, int fdepth,
 }
 
 // The extraction for one field. `member` is its full `target.member` path.
+// `nativeNumeric` is true in a native-mode package: a `number`-typed field is
+// then the native `f64` slot, so it uses the range-checking float reader.
 std::optional<std::string> emitInlineField(const InlineField& field,
                                            const std::string& member,
                                            const std::string& fvar,
-                                           int depth) {
+                                           int depth, bool nativeNumeric) {
     const std::string name = cppStringLiteral(field.name);
     std::string out;
+    // v0.3.0 §3.7: a native numeric field (i8..i128/u8..u128/isize/usize/f32)
+    // uses the exact-width reader; `f64` resolves to the number type and is
+    // handled by the Number cases below.
+    const NativeJsonRow* nativeRow =
+        field.inner.kind == TypeKind::Native ? nativeJsonRow(field.inner.name)
+                                             : nullptr;
+    if (nativeRow != nullptr && !field.optional) {
+        return member + " = ::cp3::runtime::json::" +
+               std::string(nativeRow->scalar) + "(" + fvar + ", " + name +
+               "); ";
+    }
     if (!field.optional) {
         // Required: the reader throws on a missing or mistyped key.
         switch (field.inner.kind) {
             case TypeKind::Number:
-                return member + " = ::cp3::runtime::json::numberField(" +
+                return member + " = ::cp3::runtime::json::" +
+                       (nativeNumeric ? "f64Field" : "numberField") + "(" +
                        fvar + ", " + name + "); ";
             case TypeKind::String:
                 return member + " = ::cp3::runtime::json::stringField(" +
@@ -316,20 +390,29 @@ std::optional<std::string> emitInlineField(const InlineField& field,
                        ", " + name + "); ";
             case TypeKind::Array: {
                 const TypeKind e = field.inner.parts.front().kind;
-                const char* reader = e == TypeKind::Number
-                                         ? "numberArrayField"
-                                     : e == TypeKind::String
-                                         ? "stringArrayField"
-                                         : "boolArrayField";
-                std::string call = "::cp3::runtime::json::" +
-                                   std::string(reader) + "(" + fvar + ", " +
-                                   name + ")";
+                const std::string elementName = field.inner.parts.front().name;
+                const NativeJsonRow* elementRow =
+                    e == TypeKind::Native ? nativeJsonRow(elementName)
+                                          : nullptr;
+                std::string reader;
+                if (elementRow != nullptr) {
+                    reader = elementRow->array;
+                } else if (e == TypeKind::Number) {
+                    reader = nativeNumeric ? "f64ArrayField"
+                                           : "numberArrayField";
+                } else if (e == TypeKind::String) {
+                    reader = "stringArrayField";
+                } else {
+                    reader = "boolArrayField";
+                }
+                std::string call = "::cp3::runtime::json::" + reader + "(" +
+                                   fvar + ", " + name + ")";
                 return member + " = " + call + "; ";
             }
             case TypeKind::Object: {
                 const std::string call =
                     emitNestedRecord(field.inner, depth + 1, fvar, name,
-                                     /*member=*/nullptr);
+                                     /*member=*/nullptr, nativeNumeric);
                 if (call.empty()) return std::nullopt;
                 return member + " = " + call + "; ";
             }
@@ -350,7 +433,34 @@ std::optional<std::string> emitInlineField(const InlineField& field,
                "->kind == ::cp3::runtime::json::Value::Kind::Null) { ";
         out += member + " = " + emptyPresent(field) + "; } else { ";
     }
+    // v0.3.0 §3.7: a present optional native numeric member converts through
+    // the Value wrapper (which range-checks exactly).
+    const std::string valueReader =
+        nativeRow != nullptr
+            ? std::string(nativeRow->name) + "Value"
+            : (nativeNumeric && field.inner.kind == TypeKind::Number)
+                  ? "f64Value"
+                  : "";
+    if (!valueReader.empty() && field.inner.kind != TypeKind::Object) {
+        out += member + " = " +
+               wrapPresent(field, "::cp3::runtime::json::" + valueReader +
+                                      "(*" + var + ", " + name + ")") +
+               "; ";
+        if (jsonNull) out += "} ";
+        out += "} ";
+        return out;
+    }
     switch (field.inner.kind) {
+        case TypeKind::Array: {
+            const Type& element = field.inner.parts.front();
+            if (!nativeNumeric || (!element.isNumber() && !isNativeType(element))) {
+                return std::nullopt;
+            }
+            const std::string call = "::cp3::runtime::json::nativeNumberArrayValue<" +
+                classify(element).cpp + ">(*" + var + ", " + name + ")";
+            out += member + " = " + wrapPresent(field, call) + "; ";
+            break;
+        }
         case TypeKind::Number:
             out += "::cp3::runtime::json::requireKind(*" + var +
                    ", ::cp3::runtime::json::Value::Kind::Number, "
@@ -377,7 +487,8 @@ std::optional<std::string> emitInlineField(const InlineField& field,
                    ", ::cp3::runtime::json::Value::Kind::Object, "
                    "\"an object\"); ";
             const std::string call =
-                emitNestedRecord(field.inner, depth + 1, var, name, &field);
+                emitNestedRecord(field.inner, depth + 1, var, name, &field,
+                                 nativeNumeric);
             if (call.empty()) return std::nullopt;
             out += member + " = " + call + "; ";
             break;
@@ -393,12 +504,12 @@ std::optional<std::string> emitInlineField(const InlineField& field,
 std::optional<std::string> emitInlineRecordBody(const InlineRecordPlan& plan,
                                                 const std::string& target,
                                                 const std::string& fvar,
-                                                int depth) {
+                                                int depth, bool nativeNumeric) {
     std::string out;
     for (const InlineField& field : plan.fields) {
         const std::string member = target + "." + mapIdent(field.name);
         const std::optional<std::string> stmt =
-            emitInlineField(field, member, fvar, depth);
+            emitInlineField(field, member, fvar, depth, nativeNumeric);
         if (!stmt) return std::nullopt;
         out += *stmt;
     }
@@ -419,11 +530,12 @@ struct RecordBuild {
     std::string bodyEnd;
 };
 
-std::optional<RecordBuild> inlineRecordBuild(const Type& t) {
+std::optional<RecordBuild> inlineRecordBuild(const Type& t,
+                                             bool nativeNumeric) {
     const std::optional<InlineRecordPlan> plan = planInlineRecord(t, 0);
     if (!plan) return std::nullopt;
     const std::optional<std::string> body =
-        emitInlineRecordBody(*plan, "cp3_out", "cp3_f", 0);
+        emitInlineRecordBody(*plan, "cp3_out", "cp3_f", 0, nativeNumeric);
     if (!body) return std::nullopt;
     RecordBuild out;
     out.structName = plan->structName;
@@ -443,8 +555,9 @@ std::string recordBuilderLambda(const RecordBuild& build) {
 }
 
 std::optional<std::string> jsonInlineRecordParse(const Type& t,
-                                                 const std::string& text) {
-    const std::optional<RecordBuild> build = inlineRecordBuild(t);
+                                                 const std::string& text,
+                                                 bool nativeNumeric) {
+    const std::optional<RecordBuild> build = inlineRecordBuild(t, nativeNumeric);
     if (!build) return std::nullopt;
     return "::cp3::runtime::makeRef<" + build->structName +
            ">(::cp3::runtime::json::parseRecord(" + text +
@@ -502,14 +615,41 @@ std::string keyName(const Expr* key) {
 // A primitive field, or a one-level array of one: the only field shapes the
 // generated builder reads. `container` is set on the array recursion.
 std::optional<RecordField> recordFieldOf(const std::string& name,
-                                         const TypeNode* tn, bool container) {
+                                         const TypeNode* tn, bool container,
+                                         std::set<std::string>& inProgress);
+std::optional<std::vector<RecordField>> recordFields(
+    const InterfaceDeclaration& iface, std::set<std::string> inProgress = {});
+
+std::optional<RecordField> recordFieldOf(const std::string& name,
+                                         const TypeNode* tn, bool container,
+                                         std::set<std::string>& inProgress) {
     if (!tn) return std::nullopt;
     if (tn->kind == NodeKind::ArrayType && !container) {
         const auto& at = static_cast<const ArrayType&>(*tn);
-        return recordFieldOf(name, at.element.get(), true);
+        return recordFieldOf(name, at.element.get(), true, inProgress);
     }
     if (tn->kind != NodeKind::NamedType) return std::nullopt;
     const std::string& typeName = static_cast<const NamedType&>(*tn).name;
+    // v0.3.0: a field whose type is another registered interface ("nested:").
+    // The nested interface must build (the recursion guard breaks cycles: a
+    // cyclic shape is rejected as unsupported).
+    if (const NativeJsonRow* row = nativeJsonRow(typeName)) {
+        // v0.3.0 §3.7: a native numeric field keeps its exact-width reader.
+        // `f64` resolves to the cp3 number type; the row name still selects
+        // the float reader (the same double, plus the range check).
+        const bool isFloat = typeName == "f32" || typeName == "f64";
+        const Type element =
+            isFloat && typeName == "f64"
+                ? Type::number()
+                : Type::native(std::string(row->name));
+        if (container) {
+            return recordField(name, Type::array(element),
+                               "::cp3::runtime::Array<" +
+                                   std::string(row->cpp) + ">",
+                               row->array);
+        }
+        return recordField(name, element, row->cpp, row->scalar);
+    }
     if (typeName == "number") {
         return container
                    ? recordField(name, Type::array(Type::number()),
@@ -529,13 +669,23 @@ std::optional<RecordField> recordFieldOf(const std::string& name,
                                  "::cp3::runtime::Array<bool>", "boolArrayField")
                    : recordField(name, Type::boolean(), "bool", "boolField");
     }
+    if (!container) {
+        if (const auto* nested = interfaceByName(typeName)) {
+            if (const auto fields = recordFields(*nested, inProgress)) {
+                return recordField(name, Type::named(TypeKind::Object, shapeLabel(*fields)),
+                                   "cp3_iface_" + mapIdent(typeName), "nested:" + typeName);
+            }
+        }
+    }
     return std::nullopt;
 }
 
 // Every declared data field, or nothing when the interface is not a plain
 // record (a method, a computed key, an optional or a deeper field type).
 std::optional<std::vector<RecordField>> recordFields(
-    const InterfaceDeclaration& iface) {
+    const InterfaceDeclaration& iface, std::set<std::string> inProgress) {
+    if (!iface.typeParams.empty() || inProgress.count(iface.name) != 0) return std::nullopt;
+    inProgress.insert(iface.name);
     std::vector<RecordField> fields;
     for (const auto& memberPtr : iface.members) {
         if (!memberPtr) continue;
@@ -543,7 +693,8 @@ std::optional<std::vector<RecordField>> recordFields(
         const auto& ps = static_cast<const PropertySignature&>(*memberPtr);
         const std::string name = keyName(ps.key.get());
         if (name.empty() || ps.computed || ps.optional) return std::nullopt;
-        auto field = recordFieldOf(name, ps.type.get(), false);
+        auto field =
+            recordFieldOf(name, ps.type.get(), false, inProgress);
         if (!field) return std::nullopt;
         fields.push_back(std::move(*field));
     }
@@ -561,11 +712,27 @@ std::string structText(const std::string& name,
 }
 
 std::string builderText(const std::string& name,
-                        const std::vector<RecordField>& fields) {
+                        const std::vector<RecordField>& fields,
+                        const std::string& varName = "cp3_f") {
     std::string out = mapIdent(name) + " cp3_out{};";
     for (const RecordField& field : fields) {
-        out += " cp3_out." + mapIdent(field.name) + " = ::cp3::runtime::json::" +
-               field.extract + "(cp3_f, " + cppStringLiteral(field.name) + ");";
+        const std::string fieldName = mapIdent(field.name);
+        const std::string key = cppStringLiteral(field.name);
+        if (field.extract.rfind("nested:", 0) == 0) {
+            // A nested interface field: run the nested interface's builder
+            // through `recordField` (the nested struct is emitted by
+            // collectJsonShapes' second pass).
+            const std::string nested = field.extract.substr(7);
+            const auto it = gJsonInterfaceFields.find(nested);
+            if (it == gJsonInterfaceFields.end()) return std::string();
+            out += " cp3_out." + fieldName + " = ::cp3::runtime::makeRef<" +
+                   mapIdent(nested) + ">(::cp3::runtime::json::recordField(" + varName + ", " +
+                   key + ", [](const ::cp3::runtime::json::Record& cp3_n) { " +
+                   builderText(nested, it->second, "cp3_n") + " }));";
+            continue;
+        }
+        out += " cp3_out." + fieldName + " = ::cp3::runtime::json::" +
+               field.extract + "(" + varName + ", " + key + ");";
     }
     out += " return cp3_out;";
     return out;
@@ -673,20 +840,46 @@ void Generator::collectJsonShapes(const Program& program) {
             interfaces.push_back(static_cast<const InterfaceDeclaration*>(stmt));
         }
     }
+    // v0.3.0: pass 1 — register every interface by name so nested field types
+    // resolve in pass 2.
     for (const InterfaceDeclaration* iface : interfaces) {
-        if (!iface || iface->name.empty()) continue;
-        auto fields = recordFields(*iface);
-        if (!fields) continue;  // not a plain record: the declaration reports
+        if (iface && !iface->name.empty()) gJsonInterfaceByName[iface->name] = iface;
+    }
+    // v0.3.0: pass 2 — compute the field lists of every interface first so a
+    // "nested:" builder can look up the nested interface's fields, then emit
+    // the structs/builders in program order.
+    for (const InterfaceDeclaration* iface : interfaces) {
+        if (iface && !iface->name.empty()) {
+            if (auto fields = recordFields(*iface)) {
+                gJsonInterfaceFields[iface->name] = std::move(*fields);
+            }
+        }
+    }
+    const auto emit = [&](auto&& self, const std::string& name) -> void {
+        if (jsonShapeStructs_.contains(name)) return;
+        const auto found = gJsonInterfaceFields.find(name);
+        if (found == gJsonInterfaceFields.end()) return;
+        const auto& fields = found->second;
+        for (const RecordField& field : fields) {
+            if (field.extract.rfind("nested:", 0) == 0) self(self, field.extract.substr(7));
+        }
         // The interface keeps its own record struct (jsonRecordParse): the
         // object value-shape path (support/value_shapes.cpp) must not claim the
         // same `$o{...}` label.
-        objectShapeExclude(shapeLabel(*fields));
-        jsonShapeByLabel_[shapeLabel(*fields)] = iface->name;
-        jsonShapeStructs_[iface->name] = structText(iface->name, *fields);
-        jsonShapeBuilders_[iface->name] = builderText(iface->name, *fields);
+        const auto label = shapeLabel(fields);
+        objectShapeExclude(label);
+        jsonShapeByLabel_[label] = name;
+        jsonShapeStructs_[name] = structText(name, fields);
+        jsonShapeBuilders_[name] = builderText(name, fields);
+        jsonShapeDecls_ += jsonShapeStructs_[name] + "\n";
         std::vector<std::string> names;
-        for (const RecordField& field : *fields) names.push_back(field.name);
-        jsonShapeFields_[iface->name] = std::move(names);
+        for (const RecordField& field : fields) {
+            names.push_back(field.name);
+        }
+        jsonShapeFields_[name] = std::move(names);
+    };
+    for (const InterfaceDeclaration* iface : interfaces) {
+        if (iface && !iface->name.empty()) emit(emit, iface->name);
     }
 }
 
@@ -1129,7 +1322,7 @@ std::string Generator::emitJsonParse(const CallExpr& c) {
     // interface path above is untouched by this branch).
     std::optional<Type> objType;
     if (tn.kind == NodeKind::ObjectType) {
-        if (std::optional<Type> mapped = typeFromTypeNode(tn);
+        if (std::optional<Type> mapped = typeFromTypeNode(tn, options_.typeSystem);
             mapped && mapped->kind == TypeKind::Object) {
             objType = *mapped;
         }
@@ -1143,18 +1336,23 @@ std::string Generator::emitJsonParse(const CallExpr& c) {
     }
     if (objType) {
         if (std::optional<std::string> out =
-                jsonInlineRecordParse(*objType, text)) {
+                jsonInlineRecordParse(*objType, text,
+                                      options_.typeSystem ==
+                                          TypeSystem::Native)) {
             needsJson_ = true;
             return *out;
         }
         return std::string();  // an unsupported object shape: CP3401
     }
-    const std::optional<Type> mapped = typeFromTypeNode(tn);
+    const std::optional<Type> mapped = typeFromTypeNode(tn, options_.typeSystem);
     if (!mapped) return std::string();
     const auto call = [this, &text](const std::string& reader) {
         needsJson_ = true;
         return "::cp3::runtime::json::" + reader + "(" + text + ")";
     };
+    if (options_.typeSystem == TypeSystem::Native) {
+        if (const auto reader = nativeNumberReader(*mapped, "parse"); !reader.empty()) return call(reader);
+    }
     if (mapped->kind == TypeKind::Number) return call("parseNumber");
     if (mapped->kind == TypeKind::String) return call("parseString");
     if (mapped->kind == TypeKind::Boolean) return call("parseBoolean");
@@ -1171,9 +1369,9 @@ std::string Generator::emitJsonParse(const CallExpr& c) {
 std::string Generator::jsonRecordParse(const std::string& shape,
                                        const std::string& text) {
     needsJson_ = true;
-    if (jsonShapeUsed_.insert(shape).second) {
-        jsonShapeDecls_ += jsonShapeStructs_[shape] + "\n";
-    }
+    // The structs are emitted by collectJsonShapes pass 3 (jsonShapeDecls_);
+    // only the first parse marks the shape used.
+    jsonShapeUsed_.insert(shape);
     // A registered record is a plain object (spec 10): the parse builds the
     // field struct and the reference model wraps it, so the value converts to
     // the interface wrapper (`cp3_iface_<T>`) and reads through the handle.
@@ -1192,16 +1390,15 @@ std::optional<std::pair<std::string, std::string>>
 Generator::jsonRecordBuildFor(const TypeNode& tn) {
     if (tn.kind == NodeKind::NamedType) {
         const std::string& name = static_cast<const NamedType&>(tn).name;
-        if (jsonShapeStructs_.count(name) != 0 && jsonShapeBuilders_.count(name) != 0) {
-            if (jsonShapeUsed_.insert(name).second) {
-                jsonShapeDecls_ += jsonShapeStructs_[name] + "\n";
-            }
+            if (jsonShapeStructs_.count(name) != 0 && jsonShapeBuilders_.count(name) != 0) {
+            // Structs come from collectJsonShapes pass 3; only mark the shape used.
+            jsonShapeUsed_.insert(name);
             return std::make_pair(mapIdent(name), jsonShapeBuilders_[name]);
         }
     }
     std::optional<Type> objType;
     if (tn.kind == NodeKind::ObjectType) {
-        if (std::optional<Type> mapped = typeFromTypeNode(tn);
+        if (std::optional<Type> mapped = typeFromTypeNode(tn, options_.typeSystem);
             mapped && mapped->kind == TypeKind::Object) {
             objType = *mapped;
         }
@@ -1214,7 +1411,9 @@ Generator::jsonRecordBuildFor(const TypeNode& tn) {
         }
     }
     if (!objType) return std::nullopt;
-    if (std::optional<RecordBuild> build = inlineRecordBuild(*objType)) {
+    if (std::optional<RecordBuild> build =
+            inlineRecordBuild(*objType,
+                              options_.typeSystem == TypeSystem::Native)) {
         return std::make_pair(std::move(build->structName),
                               std::move(build->bodyEnd));
     }
@@ -1248,7 +1447,7 @@ std::string Generator::emitJsonParseFile(const CallExpr& c, bool sync) {
                recordBuilderLambdaText(record->second) + ")); })";
     }
     // Primitive / primitive-array T.
-    const std::optional<Type> mapped = typeFromTypeNode(tn);
+    const std::optional<Type> mapped = typeFromTypeNode(tn, options_.typeSystem);
     if (!mapped) return std::string();
     needsJson_ = true;
     const auto callSync = [this, &path](const std::string& reader) {
@@ -1263,6 +1462,9 @@ std::string Generator::emitJsonParseFile(const CallExpr& c, bool sync) {
     const auto emitReader = [sync, &callSync, &callAsync](const std::string& reader) {
         return sync ? callSync(reader) : callAsync(reader);
     };
+    if (options_.typeSystem == TypeSystem::Native) {
+        if (const auto reader = nativeNumberReader(*mapped, "parse"); !reader.empty()) return emitReader(reader);
+    }
     if (mapped->kind == TypeKind::Number) return emitReader("parseNumber");
     if (mapped->kind == TypeKind::String) return emitReader("parseString");
     if (mapped->kind == TypeKind::Boolean) return emitReader("parseBoolean");
@@ -1297,9 +1499,14 @@ std::string Generator::emitJsonVerify(const CallExpr& c) {
                ").has_value()";
     }
     // Primitive / primitive-array T.
-    const std::optional<Type> mapped = typeFromTypeNode(tn);
+    const std::optional<Type> mapped = typeFromTypeNode(tn, options_.typeSystem);
     if (!mapped) return std::string();
     needsJson_ = true;
+    if (options_.typeSystem == TypeSystem::Native) {
+        if (const auto reader = nativeNumberReader(*mapped, "verify"); !reader.empty()) {
+            return "::cp3::runtime::json::" + reader + "(" + text + ")";
+        }
+    }
     if (mapped->kind == TypeKind::Number) return "::cp3::runtime::json::verifyNumber(" + text + ")";
     if (mapped->kind == TypeKind::String) return "::cp3::runtime::json::verifyString(" + text + ")";
     if (mapped->kind == TypeKind::Boolean) return "::cp3::runtime::json::verifyBoolean(" + text + ")";

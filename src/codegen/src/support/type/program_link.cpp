@@ -443,7 +443,10 @@ LinkedName LinkBuilder::variableBinding(const CompilationUnit& unit,
     }
     if (type.isUnknown() && d.init != nullptr) type = literalInitType(*d.init);
     if (d.type != nullptr) {
-        if (auto annotated = typeFromTypeNode(*d.type)) type = *annotated;
+        if (auto annotated = typeFromTypeNode(
+                *d.type, unit.typeSystem.value_or(TypeSystem::TypeScript))) {
+            type = *annotated;
+        }
     }
     // The unit's own emitter keeps a binding it cannot type a module-init
     // local (emit/decl.cpp emitModuleVar), so there is no namespace-scope C++

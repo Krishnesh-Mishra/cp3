@@ -1,0 +1,5 @@
+// v0.3.0 CP3809: a numeric condition is banned in typescript mode too.
+if (3) {
+  console.log("bad");
+}
+console.log("after");

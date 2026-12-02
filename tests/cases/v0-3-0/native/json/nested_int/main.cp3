@@ -1,0 +1,18 @@
+// v0.3.0: nested object fields and integer array elements are checked too.
+import console from "std/console";
+import JSON from "std/json";
+
+interface Inner {
+  count: i64;
+}
+
+interface Outer {
+  inner: Inner;
+  values: i64[];
+}
+
+const o = JSON.parse<Outer>('{"inner":{"count":9007199254740993},"values":[1,-2,9223372036854775807]}');
+console.log(o.inner.count.toString());
+console.log(o.values[0].toString());
+console.log(o.values[1].toString());
+console.log(o.values[2].toString());

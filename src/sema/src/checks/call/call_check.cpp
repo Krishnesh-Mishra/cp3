@@ -11,6 +11,8 @@
 #include "detail/analyzer.h"
 
 #include <cctype>
+#include <charconv>
+#include <cmath>
 #include <cstddef>
 #include <cstdlib>
 #include <string>
@@ -337,7 +339,7 @@ bool Analyzer::tryInferParseToBuiltin(CallExpr& call, const Identifier& id,
             } else {
                 report(diagcode::kTypeMismatch, call.arguments[1]->span,
                        "type mismatch: parseTo's second argument must be a static "
-                       "type (number, string, boolean — or, in a rust/cpp project, "
+                       "type (number, string, boolean - or, in a native package, "
                        "a plain native scalar like u16/i64); otherwise use the "
                        "type-argument form parseTo<T>(value)");
                 if (value != nullptr) inferExpr(*value);
@@ -383,13 +385,35 @@ bool Analyzer::tryInferParseToBuiltin(CallExpr& call, const Identifier& id,
     std::string literalText;
     if (value != nullptr && value->kind == NodeKind::StringLiteral) {
         literalText = static_cast<const StringLiteral&>(*value).value;
-        if (target.kind == TypeKind::Native) {
+        if (isNativeInteger(target)) {
+            const auto first = literalText.find_first_not_of(" \t\n\r\f\v");
+            const auto last = literalText.find_last_not_of(" \t\n\r\f\v");
+            bool negative = false;
+            unsigned __int128 magnitude = 0;
+            fits = first != std::string::npos &&
+                   parseExactIntegerLiteral(literalText.substr(first, last - first + 1),
+                                            negative, magnitude) &&
+                   nativeCanRepresentExact(target, negative, magnitude);
+        } else if (target.kind == TypeKind::Number || isNativeFloat(target)) {
             double parsed = 0.0;
-            fits = textIsNumber(literalText, parsed) &&
-                   nativeCanRepresentLiteral(target, parsed);
-        } else if (target.kind == TypeKind::Number) {
-            double parsed = 0.0;
-            fits = textIsNumber(literalText, parsed);
+            fits = textIsNumber(literalText, parsed) && std::isfinite(parsed) &&
+                   (!isNativeFloat(target) || std::isfinite(static_cast<float>(parsed)));
+            if (fits) {
+                const auto first = literalText.find_first_not_of(" \t\n\r\f\v+-");
+                const auto last = literalText.find_last_not_of(" \t\n\r\f\v");
+                if (first <= last && literalText.find_first_not_of("0123456789", first) > last) {
+                    const auto nonzero = literalText.find_first_not_of('0', first);
+                    if (nonzero <= last) {
+                        if (isNativeFloat(target)) parsed = static_cast<float>(parsed);
+                        char exact[320];
+                        const auto result = std::to_chars(exact, exact + sizeof(exact),
+                            std::abs(parsed), std::chars_format::fixed, 0);
+                        fits = result.ec == std::errc{} &&
+                            std::string_view(exact, result.ptr - exact) ==
+                                std::string_view(literalText).substr(nonzero, last - nonzero + 1);
+                    }
+                }
+            }
         } else if (target.kind == TypeKind::Boolean) {
             fits = literalText == "true" || literalText == "false";
         }
@@ -412,6 +436,17 @@ bool Analyzer::tryInferParseToBuiltin(CallExpr& call, const Identifier& id,
         out = withType(call, Type::unknown());
         return true;
     }
+    // v0.3.0 §3.6: a `parseTo` on a non-literal string outside a `try` block
+    // can throw SyntaxError/RangeError at run time; warn so the reader knows
+    // the call needs a guard. A string literal is checked at compile time
+    // above, so it never warns.
+    if (value != nullptr && value->kind != NodeKind::StringLiteral && source.isString() &&
+        (target.kind == TypeKind::Number || isNativeType(target)) &&
+        tryDepth_ == 0) {
+        reportWarning(diagcode::kParseToUncheckedString, call.span,
+                      "parseTo with a non-literal string argument outside a "
+                      "try block can throw SyntaxError/RangeError at runtime");
+    }
     out = withType(call, target);
     return true;
 }
@@ -433,7 +468,7 @@ bool Analyzer::textIsNumber(const std::string& text, double& value) {
     }
     if (start >= end) {
         value = 0.0;
-        return true;  // Number("") === 0
+        return false;
     }
     const std::string trimmed = text.substr(start, end - start);
     const char* begin = trimmed.c_str();
@@ -749,6 +784,9 @@ void Analyzer::checkArgs(const FuncSig& sig, CallExpr& call) {
     // A type argument list on a callee that declares no type parameters is a
     // type error (the generics unit owns the rule).
     checkTypeArgs(sig, call);
+    const auto crossing = out_.packageBoundaries.find(sig.declNodeId);
+    const auto* boundary = crossing == out_.packageBoundaries.end()
+                               ? nullptr : &crossing->second;
     bool hasSpread = false;
     std::size_t firstSpread = call.arguments.size();
     for (std::size_t i = 0; i < call.arguments.size(); ++i) {
@@ -851,6 +889,23 @@ void Analyzer::checkArgs(const FuncSig& sig, CallExpr& call) {
             a->kind == NodeKind::UndefinedLiteral && i < sig.optional.size() &&
             sig.optional[i];
         if (!undefinedForOptional) {
+            if (boundary && i < boundary->declaredParams.size()) {
+                const Type& declared = boundary->declaredParams[i];
+                const Type source = at.literalBaseType();
+                if (source.kind == TypeKind::Number && isNativeInteger(declared)) {
+                    report(diagcode::kMixedTypeArithmetic, a->span,
+                           "cannot pass 'number' to native '" + declared.name +
+                           "' across a package boundary; pass its decimal text with parseTo<string>(x)");
+                    continue;
+                }
+                if (options_.typeSystem == TypeSystem::Native && isNativeType(source)) {
+                    const auto* info = nativeById(source.name);
+                    if (info && ((info->bits <= 32 && pt.kind == TypeKind::Number) ||
+                                 (info->bits > 32 && pt.kind == TypeKind::String))) {
+                        continue;
+                    }
+                }
+            }
             checkAssign(at, pt, a->span, false);
         }
     }

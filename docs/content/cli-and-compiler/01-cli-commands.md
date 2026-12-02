@@ -46,7 +46,7 @@ cp3 run src/index.cp3
 | `cp3 lsp [--stdio]` | Language server over stdio (editor integrations). |
 | `cp3 dap [--stdio]` | Debug adapter over stdio. |
 | `cp3 docs [--port n]` | Serve the documentation embedded in the compiler (loopback; `--port 0` picks a free port). |
-| `cp3 native-install <sdk>` | Generate CP3 bindings for a native SDK (requires libclang). |
+| `cp3 native-install <sdk>` | Generate CP3 bindings for a native SDK (requires libclang). Native-mode packages only — it is refused inside a `"typescript"` package. |
 | `cp3 version` | Print the compiler version. |
 | `cp3 <file.cp3> [args]` | Shorthand for `cp3 run <file.cp3> [args]`; extras become program arguments. |
 
@@ -73,7 +73,7 @@ cp3 run src/index.cp3
 | `--once` | `dev` | Build/run once, then exit. |
 | `--all` | `clean` | Also remove `.cp3/packages`, `.cp3/native`, `.cp3/lock.json`. |
 | `--yes`, `-y` | `init` | Accept defaults, never prompt. |
-| `--type` / `--type-system` / `--author` / `--description` | `init` | Pre-select the scaffold answers. |
+| `--type` / `--type-system` / `--author` / `--description` | `init` | Pre-select the scaffold answers. `--type-system` accepts `typescript` (default) or `native`. |
 | `--auto` | `install` | Auto-pick the GitHub release asset. |
 | `--dry-run` | `publish`, `update`, `upgrade` | Print what would happen. |
 | `--json` | `publish`, `link`, `unlink`, `install`, `update` | Machine-readable output; for `install`, never prompts and never deletes the source package file. |

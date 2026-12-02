@@ -1,0 +1,5 @@
+// v0.3.0: no implicit conversions - i32 + f64 is a compile error.
+let a: i32 = 1;
+let b: f64 = 2.5;
+let c = a + b;
+console.log(`${c}`);

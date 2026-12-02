@@ -26,12 +26,8 @@
     },
     "typeSystem": {
       "type": "string",
-      "enum": ["typescript", "rust", "cpp"],
-      "description": "The project's type-name vocabulary: \"rust\"/\"cpp\" enable the plain native value-type spellings (i64, u64, ...); \"typescript\" is the default."
-    },
-    "strictNumericCasts": {
-      "type": "boolean",
-      "description": "Reject implicit numeric mixing at checked conversion points."
+      "enum": ["typescript", "native"],
+      "description": "The project's type mode. \"typescript\" (default) uses number/string/boolean; \"native\" uses the Rust-like fixed-width numeric vocabulary (i8..i128/u8..u128/isize/usize/f32/f64/bool/string). The removed \"rust\"/\"cpp\" values, the r_'/c_'/ts_' type prefixes, and strictNumericCasts are hard errors in v0.3.0."
     },
     "scripts": {
       "type": "object",

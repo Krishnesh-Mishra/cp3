@@ -25,6 +25,7 @@
 #include "detail/generator/mangle.h"
 #include "detail/generator/type_map.h"
 #include "cp3/diag/diagnostic_codes.hpp"
+#include "cp3/host/native_types.hpp"
 
 namespace cp3 {
 
@@ -93,7 +94,7 @@ const ObjectModel* ifacePayloadModel(const Type& t) {
 }  // namespace
 
 std::string Generator::emitParseBuiltin(const CallExpr& c,
-                                        const std::string& name) {
+                                         const std::string& name) {
     // The documented global numeric parsers (STDLIB docs section 3).
     // `toString` gives JS's argument coercion for non-string inputs.
     if (c.arguments.size() == 1 && c.arguments.front() &&
@@ -114,7 +115,7 @@ std::string Generator::emitParseBuiltin(const CallExpr& c,
 // `Number` coerces via toNumber; `Boolean` via toBoolean; `isNaN`/`isFinite`
 // coerce via toNumber first, then test (JS semantics).
 std::string coercionText(const std::string& name, const std::string& value,
-                         bool native = false) {
+                          bool native = false) {
     // `Number(native)` is the explicit native -> number conversion (allowed to
     // lose precision for i64/u64); the standard argument overload set would be
     // ambiguous for an integer, so spell the double conversion here.
@@ -138,7 +139,7 @@ std::string coercionText(const std::string& name, const std::string& value,
 // helpers live in the buffer family header; one string argument, exactly
 // like the parse globals.
 std::string Generator::emitBase64Builtin(const CallExpr& c,
-                                         const std::string& name) {
+                                          const std::string& name) {
     if (c.arguments.size() == 1 && c.arguments.front() &&
         c.arguments.front()->kind != NodeKind::SpreadElement) {
         needsBuffer_ = true;
@@ -177,8 +178,12 @@ std::string Generator::emitParseToBuiltin(const CallExpr& c) {
         return "0.0";
     }
     const Expr& arg = *c.arguments.front();
-    const std::string value = expr(arg);
     const Type target = effectiveType(c);
+    const auto saved = expected_;
+    if (isNativeInteger(target) && arg.kind == NodeKind::NumberLiteral) expected_ = target;
+    const std::string value = expr(arg);
+    expected_ = saved;
+    if (isNativeInteger(target) && arg.kind == NodeKind::NumberLiteral) return value;
     CppInfo tc = classify(target);
     if (!tc.representable) {
         reportTypeError(c, "type mismatch: parseTo's target type is not "
@@ -186,18 +191,43 @@ std::string Generator::emitParseToBuiltin(const CallExpr& c) {
         return "0.0";
     }
     const Type source = effectiveType(arg).literalBaseType();
-    // Every numeric-ish source is cast down to `double` before the runtime
-    // overload set sees it: an 8/16/32-bit integer expression (or a native
-    // literal, e.g. `parseTo<r_'i32'>(42)`'s `static_cast<std::int32_t>(...)`)
-    // otherwise lands on neither the `double` nor the `bool` overload and the
-    // call fails to compile. A string source keeps its spelling (the overload
-    // set parses it); `undefined` and `null` have their own overloads.
+    // A numeric-ish source is cast to `double` before the runtime `toNumber`/
+    // `toBoolean` overload set sees it (an 8/16/32/64-bit integer would be
+    // ambiguous between the `double` and `bool` overloads otherwise). A
+    // string/nullish source keeps its spelling (each has its own overload).
     const bool passThrough =
         source.kind == TypeKind::String || source.kind == TypeKind::Undefined ||
         source.kind == TypeKind::Null;
     const std::string asDouble =
         passThrough ? value : "static_cast<double>(" + value + ")";
+    // v0.3.0 §3.6: never lose information silently.
+    //   * a string source into a native numeric target goes through the exact
+    //     text parsers (SyntaxError on bad text, RangeError on out-of-range or
+    //     an inexact fraction -> integer);
+    //   * a native integer source into a native integer target is narrowed
+    //     exactly (integer -> integer, no `double` round-trip);
+    //   * everything else keeps the double-based narrowing.
+    const bool nativeMode = options_.typeSystem == TypeSystem::Native;
     if (target.kind == TypeKind::Native) {
+        if (source.kind == TypeKind::String) {
+            if (nativeMode) {
+                const NativeTypeInfo* row = nativeById(target.name);
+                if (row != nullptr && row->cls == NativeClass::Integer) {
+                    return "::cp3::runtime::checked::parseInt<" + tc.cpp +
+                           ">(" + value + ", \"" + target.name + "\")";
+                }
+                return "::cp3::runtime::checked::parseFloat<" + tc.cpp +
+                       ">(" + value + ", \"" + target.name + "\")";
+            }
+            return "::cp3::runtime::checked::narrow<" + tc.cpp +
+                   ">(::cp3::runtime::toNumber(" + value + "), \"" +
+                   target.name + "\")";
+        }
+        if (isNativeInteger(source)) {
+            // Preserve the original integer until the checked conversion.
+            return "::cp3::runtime::checked::narrow<" + tc.cpp + ">(" + value +
+                   ", \"" + target.name + "\")";
+        }
         // An explicit conversion is range-checked: narrowing a computed value
         // throws instead of truncating. Widening passes through unchanged.
         return "::cp3::runtime::checked::narrow<" + tc.cpp +
@@ -219,6 +249,13 @@ std::string Generator::emitParseToBuiltin(const CallExpr& c) {
     }
     if (target.kind == TypeKind::String) {
         return "::cp3::runtime::toString(" + value + ")";
+    }
+    if (source.kind == TypeKind::String) {
+        return "::cp3::runtime::checked::parseFloat<double>(" + value +
+               (nativeMode ? ", \"f64\")" : ", \"number\")");
+    }
+    if (isNativeInteger(source)) {
+        return "::cp3::runtime::checked::narrow<double>(" + value + ", \"f64\")";
     }
     return "::cp3::runtime::toNumber(" + asDouble + ")";
 }
@@ -258,7 +295,7 @@ std::string Generator::emitCoercionBuiltin(const CallExpr& c, const std::string&
                coercionText(name, "cp3_spread->at(0)") + "; }()";
     }
     return coercionText(name, expr(*arg),
-                        info(*arg).shape == Shape::Native);
+                         info(*arg).shape == Shape::Native);
 }
 
 // `String(value)`: the scalar conversion global (DECISIONS D46). JS
@@ -362,7 +399,7 @@ std::string Generator::emitListenerValue(const Expr& e) {
 }
 
 std::string Generator::emitEventEmitterCall(const CallExpr& c,
-                                            const MemberExpr& m) {
+                                             const MemberExpr& m) {
     needsEventEmitter_ = true;
     const std::string recv = "(" + expr(*m.object) + ")";
     if (m.property == "onAny" || m.property == "offAny") {
@@ -674,7 +711,7 @@ std::string boxText(const std::string& callable, const std::string& id) {
 // asks for it). The captured callable is `mutable` (the arrow's own lambda
 // is), so the adapter is too.
 std::string adapterText(const std::string& callable,
-                        const std::vector<ParamValue>& params) {
+                         const std::vector<ParamValue>& params) {
     std::string list;
     std::string call;
     for (const ParamValue& param : params) {
@@ -690,7 +727,7 @@ std::string adapterText(const std::string& callable,
 }  // namespace
 
 std::vector<Type> ListenerBuilder::paramTypes(Generator& g,
-                                              const ArrowFunction& a) {
+                                               const ArrowFunction& a) {
     // The resolution mirrors emit/arrow.cpp's own: the annotation wins, then
     // sema's parameter type, then the type the context expects.
     std::optional<Type> expectedFn;
@@ -817,7 +854,7 @@ std::string ListenerBuilder::named(Generator& g, const Expr& e) {
 }
 
 std::string ListenerBuilder::functionValue(Generator& g, const Expr& e,
-                                            const Type& fnType) {
+                                             const Type& fnType) {
     if (fnType.parts.size() > kMaxListenerParams) {
         g.reportCodegenError(e, diagcode::kTypeMismatch,
                              "a listener takes at most 8 values");

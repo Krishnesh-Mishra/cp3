@@ -1,0 +1,10 @@
+// v0.3.0: a typed array's `.length` is a usize in native mode.
+import console from "std/console";
+
+const t = new Int32Array(4);
+const n: usize = t.length;
+console.log(n.toString());
+
+const bytes = new Uint8Array(7);
+const m: usize = bytes.length;
+console.log(m.toString());

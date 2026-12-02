@@ -1,0 +1,4 @@
+import console from "std/console";
+// v0.3.0: a literal above u128 max is a compile error, not a silent wrap.
+const tooBig = 340282366920938463463374607431768211456;
+console.log(`${tooBig}`);

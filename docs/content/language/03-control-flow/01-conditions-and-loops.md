@@ -17,7 +17,9 @@ if (count > 0) {
 }
 ```
 
-Conditions support truthy semantics with JavaScript-like rules: `0`, `-0`, `NaN`, `""`, `null`, and `undefined` are falsy; objects and non-zero numbers are truthy. Truthy/falsy conditions are also narrowing operations: `if (x)` narrows `x` to its truthy subset in the true branch, and `if (!x)` narrows it in the false branch.
+A condition must be a `boolean` (or `bool` in a native package). Numeric conditions are banned JavaScript syntax in **both** type modes: `if (3)` is a compile error (`CP3809`) — write `if (x > 0)` instead. The `!`, `&&`, and `||` operators keep JavaScript truthiness for their operands; it is only the condition position of `if`/`while`/`do-while`/`for`/the ternary test that must be boolean.
+
+A boolean condition is also a narrowing operation: `if (x)` narrows `x` to its `true` subset in the true branch, and `if (!x)` narrows it in the false branch (for a nullable `x`, the true branch reads through the held value).
 
 ## Narrowing in branches
 
@@ -25,7 +27,7 @@ A union may be used more precisely after a supported guard establishes which alt
 
 - `typeof x === "number"` / `"string"` (and the `!=` forms), including `typeof x === "object"` (which narrows to the object-like members of the union, `null` included);
 - `x === undefined` / `x !== undefined` / `x === null` / `x !== null` (and the loose `==` forms, which match only the same flavor);
-- `if (x)` / `if (!x)` for nullish unions;
+- `if (x)` / `if (!x)` for a `boolean` value (and, for a nullable `x`, to narrow to the held-value subset);
 - assignment narrowing: after `v = 4`, a later read of `v` is `number`;
 - member, `this.x`, and nested-chain receivers: `if (node.next !== null) { node.next.value }`;
 - `bus.isValidEventName(name)`, which narrows a `string` name to the Events map's declared event keys (see [Global builtins](../99-global-builtins.md)).
@@ -64,7 +66,7 @@ do {
 } while (!ready());
 ```
 
-A `do...while` loop executes its body once before checking the condition, then re-evaluates it after each iteration. `break` exits the loop; `continue` skips to the condition check. The condition is checked in a truthy context, like `if`.
+A `do...while` loop executes its body once before checking the condition, then re-evaluates it after each iteration. `break` exits the loop; `continue` skips to the condition check. Like `if`, the condition must be boolean (`CP3809`).
 
 ## `switch`
 
@@ -91,7 +93,7 @@ for (let index = 0; index < 10; index = index + 1) {
 }
 ```
 
-The initializer, condition, and update run in that order. `let` loop bindings are scoped to the loop, and a fresh one is created per iteration — a closure created inside the loop body captures that iteration's binding. Do not enumerate an ordinary object with JavaScript's `for...in` over plain objects: CP3 rejects that pattern (`CP3805`). Use a typed array, a `Map`, or a supported collection operation instead.
+The initializer, condition, and update run in that order. The condition must be boolean (`CP3809`). `let` loop bindings are scoped to the loop, and a fresh one is created per iteration — a closure created inside the loop body captures that iteration's binding. Do not enumerate an ordinary object with JavaScript's `for...in` over plain objects: CP3 rejects that pattern (`CP3805`). Use a typed array, a `Map`, or a supported collection operation instead.
 
 ## `for...of`
 

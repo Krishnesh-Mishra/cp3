@@ -11,7 +11,7 @@ import { fetch, lookup, WebSocket, WebSocketServer, createServer, tls, Router, s
 
 Raw-socket names (`createTcpServer`, `connectTcp`, `TcpSocket`, `TcpServer`, `createUdpSocket`, `UdpSocket`, `createTlsServer`, `connectTls`, `TlsSocket`, `TlsServer`) are exported since v0.2.1. `std/network/types` publishes these class names for annotation positions only (annotations; no runtime surface).
 
-Numeric widths: a `typescript` project keeps `number`; a `rust`/`cpp` project uses exact widths (`status` and ports are `u16`). Network operations fail for DNS, connection, timeout, protocol and certificate reasons; check status codes and treat bodies as external input.
+Numeric widths: a `typescript` package keeps `number`; a `native` package uses exact widths (`status` and ports are `u16`, the server option `threads` is `u8`, byte counts are `usize`/`u64`). Network operations fail for DNS, connection, timeout, protocol and certificate reasons; check status codes and treat bodies as external input.
 
 ## `fetch`
 
@@ -63,7 +63,7 @@ Numeric widths: a `typescript` project keeps `number`; a `rust`/`cpp` project us
 | `route` | `route(path: string): RouteChain` | `.get/.post/...` chains, handler or handler array, returning the chain |
 | `param` | `param(name: string, (req, res, next, value) => void): void` | Route-param hook |
 | `onError` | `onError((err, req, res) => void): void` | Error handler |
-| `listen` | `listen(port: number, callback?: () => void): void` | Ports are `u16` in Rust/C++, `number` in TypeScript |
+| `listen` | `listen(port: number, callback?: () => void): void` | Ports are `u16` in a `native` package, `number` in a `typescript` package |
 | `close` | `close(): void` | Stops the listener and connections |
 
 ### Request (`HttpRequest`)

@@ -230,7 +230,8 @@ private:
     Type resolveGenericInterface(const std::string& name,
                                  const std::vector<Type>& args);
     // The primitive a type name spells; false when the name is not one.
-    bool primitiveTypeOf(const std::string& name, Type& out);
+    bool primitiveTypeOf(const std::string& name, Type& out,
+                         const SourceSpan& span);
     // The closed-world type query resolvers (v0.2.6). Each caches its result
     // in `typeQueryCache_` so a double-resolved annotation reports once.
     Type resolveTypeofType(TypeofType& tt);
@@ -344,6 +345,10 @@ private:
     Type resolveFunctionType(FunctionType& ft);
     Type resolveObjectType(ObjectType& ot);
     Type resolvePrefixedType(PrefixedType& pt);
+    // The native default of an un-annotated literal binding (v0.3.0 §3.2):
+    // `defaultLiteralType` plus the CP3401 diagnostic a literal above u128
+    // gets.
+    Type defaultLiteralTypeFor(const Type& t, const SourceSpan& span);
     // Refuse a non-nullish union that mixes a native with another member.
     void rejectNativeUnion(const Type& result, const SourceSpan& span);
     Type resolveLiteralType(LiteralType& lt);
@@ -408,6 +413,9 @@ private:
     // The builtin EventEmitter member table (D74, spec 14); a miss is CP3305.
     Type eventEmitterMember(const std::string& prop, const SourceSpan& span);
     Type arrayMember(const Type& arr, const std::string& prop);
+    // v0.3.0 §3.5: a native-mode array/string/typed-array index must be an
+    // integer type. Reports CP3411 for a `number`/float index.
+    void checkNativeIndexType(const IndexExpr& ix);
     // Enum member access (`Color.Green`, spec 04; checks/enum_check.cpp).
     Type enumMember(const Type& ot, const std::string& prop, const SourceSpan& span);
     Type stringMember(const std::string& prop);
@@ -936,6 +944,11 @@ private:
     // inside a finally" can emit a warning without confusing it with an
     // ordinary return.
     int finallyDepth_ = 0;
+    // > 0 while the analyzer is inside the `try {}` block of a try statement.
+    // v0.3.0 §3.6: a `parseTo` on a non-literal string outside a try block can
+    // throw SyntaxError/RangeError, so it warns (CP3521); inside a try the
+    // throw is handled and no warning is due.
+    int tryDepth_ = 0;
 };
 
 // --- std-namespace surface helpers (std_check.cpp) ---------------------------

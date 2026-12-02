@@ -31,18 +31,43 @@ using namespace detail;
 
 namespace {
 
+// The C++ token for one exact integer magnitude: a plain `LL`/`ULL` literal up
+// to 64 bits, and a `(high << 64) | low` expression above (no 128-bit literal
+// suffix exists). Always parenthesized in the 128-bit form so a surrounding
+// unary `-` binds to the whole value.
+std::string nativeIntegerToken(unsigned __int128 magnitude,
+                               const NativeTypeInfo& row) {
+    constexpr unsigned long long kMax64 = ~0ULL;
+    if (magnitude <= static_cast<unsigned __int128>(kMax64)) {
+        const unsigned long long value =
+            static_cast<unsigned long long>(magnitude);
+        return std::to_string(value) + (row.isSigned ? "LL" : "ULL");
+    }
+    const unsigned long long low =
+        static_cast<unsigned long long>(magnitude);
+    const unsigned long long high =
+        static_cast<unsigned long long>(magnitude >> 64);
+    return "(static_cast<unsigned long long>(" + std::to_string(high) +
+           "ULL) << 64) | static_cast<unsigned long long>(" +
+           std::to_string(low) + "ULL)";
+}
+
 // An integer literal written directly into a native-integer context. The
-// literal's `number` value is a double, so the 64-bit boundaries must come
+// literal's `number` value is a double, so the 64/128-bit boundaries must come
 // from the source spelling; `nativeCanRepresentLiteral` applies the same fit
 // rule sema used, and the explicit cast gives the C++ expression the target's
 // type (a bare `ULL`/`LL` token has the literal's own promoted type).
+//
+// 128-bit targets have no literal suffix: the value is spelled as
+// `(high << 64) | low` over two 64-bit halves, which every C++ compiler that
+// has `__int128` accepts.
 std::string nativeIntegerLiteralText(const std::string& raw,
                                      const Type& target) {
     if (!isNativeInteger(target)) return std::string();
     const NativeTypeInfo* row = nativeById(target.name);
     if (row == nullptr) return std::string();
     bool negative = false;
-    unsigned long long magnitude = 0;
+    unsigned __int128 magnitude = 0;
     if (!parseExactIntegerLiteral(raw, negative, magnitude)) {
         return std::string();
     }
@@ -50,15 +75,21 @@ std::string nativeIntegerLiteralText(const std::string& raw,
         return std::string();
     }
     if (magnitude == 0) negative = false;
-    // INT64_MIN has no positive `LL` spelling: write it as -(MAX) - 1.
-    if (row->isSigned && negative &&
-        magnitude == (1ULL << (row->bits - 1))) {
-        return "static_cast<" + row->cpp + ">(-" + std::to_string(magnitude - 1) +
-               "LL - 1LL)";
+    const std::string cpp = row->cpp;
+    // The most negative value of a signed type has no positive spelling:
+    // write it as -(MAX) - 1 so the magnitude stays representable.
+    const bool minValue =
+        row->isSigned && negative &&
+        magnitude ==
+            (static_cast<unsigned __int128>(1)
+             << static_cast<unsigned>(row->bits - 1));
+    if (minValue) {
+        const unsigned __int128 reduced = magnitude - 1;
+        return "static_cast<" + cpp + ">(-" + nativeIntegerToken(reduced, *row) +
+               " - 1)";
     }
-    const std::string suffix = row->isSigned ? "LL" : "ULL";
-    return "static_cast<" + row->cpp + ">(" + (negative ? "-" : "") +
-           std::to_string(magnitude) + suffix + ")";
+    return "static_cast<" + cpp + ">(" + (negative ? "-" : "") +
+           nativeIntegerToken(magnitude, *row) + ")";
 }
 
 // True for a Record<string, V> / Map<string, V> receiver (the canonical
@@ -171,7 +202,9 @@ std::string Generator::exprPlain(const Expr& e) {
         case NodeKind::RegExpLiteral: return emitRegexLiteral(static_cast<const RegExpLiteral&>(e));
         case NodeKind::Identifier:
             return emitIdentifier(static_cast<const Identifier&>(e));
-        case NodeKind::ThisExpr: return "this";
+        case NodeKind::ThisExpr:
+            ++thisUses_;
+            return "this";
         case NodeKind::TemplateLiteral:
             return emitTemplate(static_cast<const TemplateLiteral&>(e));
         case NodeKind::BinaryExpr:
@@ -507,7 +540,10 @@ std::string Generator::emitIdentifier(const Identifier& id) {
     if (id.name == "undefined") return "cp3::runtime::undefined";
     if (id.name == "null") return "nullptr";
     // D22: the `super` value is the current instance viewed as its base.
-    if (id.name == "super") return "*this";
+    if (id.name == "super") {
+        ++thisUses_;
+        return "*this";
+    }
     if (id.name == "NaN") return "std::numeric_limits<double>::quiet_NaN()";
     if (id.name == "Infinity") return "std::numeric_limits<double>::infinity()";
     if (id.name == "true") return "true";
@@ -528,6 +564,9 @@ std::string Generator::emitIdentifier(const Identifier& id) {
                 reportCodegenError(id, diagcode::kUnresolvedImport,
                                    "unresolved import: " + linked->second.miss);
                 return "0.0";
+            }
+            if (const auto* boundary = sema_.packageBoundaryOf(id.nodeId)) {
+                return emitPackageValue(linked->second, *boundary);
             }
             return linked->second.cpp;
         }
@@ -926,8 +965,9 @@ std::string Generator::emitInstanceof(const BinaryExpr& b) {
         return "false";
     }
     if (target->builtin) {
-        // Every builtin Error value is a non-null reference. User subclasses
-        // keep the same guarantee. `cp3_truthy` also handles an optional.
+        if (targetName != "Buffer") {
+            return "cp3_error_instanceof<" + target->cpp + ">(" + expr(*b.left) + ")";
+        }
         return "cp3_truthy(" + expr(*b.left) + ")";
     }
     const Type lt = effectiveType(*b.left);

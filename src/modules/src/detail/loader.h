@@ -45,8 +45,10 @@ struct UnitInfo {
 class ProgramLoader {
 public:
     explicit ProgramLoader(DiagnosticSink& sink) noexcept : sink_(sink) {}
-    ProgramLoader(DiagnosticSink& sink, cp3::PackageEntryResolver packageResolver)
-        : sink_(sink), packageResolver_(std::move(packageResolver)) {}
+    ProgramLoader(DiagnosticSink& sink, PackageEntryResolver packageResolver,
+                  PackageModeResolver modeResolver)
+        : sink_(sink), packageResolver_(std::move(packageResolver)),
+          modeResolver_(std::move(modeResolver)) {}
 
     std::unique_ptr<ModuleGraph> load(SourceManager& sm, const SourceFile& entry);
 
@@ -72,13 +74,14 @@ private:
     void processReExport(CompilationUnit& unit, const ExportDeclaration& decl);
     CompilationUnit* loadLocal(const std::string& specifier, const fs::path& fromFolder,
                                const SourceSpan& span);
-    CompilationUnit* loadPackage(const std::string& specifier,
+    CompilationUnit* loadPackage(const CompilationUnit& importer,
+                                 const std::string& specifier,
                                  const SourceSpan& span);
 
     // --- native_import.cpp ----------------------------------------------------
     // Resolves `import native "id" as alias` to the binding's metadata and
     // parks the loaded model in the graph.
-    bool loadNativeBinding(const ImportDeclaration& decl);
+    bool loadNativeBinding(const CompilationUnit& unit, const ImportDeclaration& decl);
     void reportNativeFailure(const std::string& id, const fs::path& dir,
                               const NativeReadResult& result,
                               const SourceSpan& span);
@@ -97,11 +100,12 @@ private:
 
     DiagnosticSink& sink_;
     cp3::PackageEntryResolver packageResolver_;
+    PackageModeResolver modeResolver_;
+    std::unordered_map<std::string, std::optional<TypeSystem>> packageModes_;
     SourceManager* sm_ = nullptr;
     ModuleGraph* graph_ = nullptr;
-    // The project root and the native binding root (`<root>/.cp3/native`).
+    // The entry project root, used to give modules unique names across packages.
     fs::path projectRoot_;
-    fs::path nativeRoot_;
     std::unordered_map<std::string, CompilationUnit*> byKey_;
     std::unordered_map<std::uint32_t, UnitInfo> info_;
     std::unordered_map<std::string, std::vector<Token>> preludeTokenCache_;

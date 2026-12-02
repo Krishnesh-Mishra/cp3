@@ -187,50 +187,15 @@ MathClass mathClassOf(const Type& t) {
     return MathClass::Other;
 }
 
-bool isFractionalMathFn(const std::string& prop) {
-    static const char* const kFractional[] = {
-        "sqrt", "cbrt", "pow",  "log",  "log2",  "log10", "sin", "cos",
-        "tan",  "asin", "acos", "atan", "atan2", "sinh",  "cosh", "tanh",
-        "asinh", "acosh", "atanh", "exp", "log1p"};
-    for (const char* name : kFractional) {
-        if (prop == name) return true;
-    }
-    return false;
-}
-
+// v0.3.0 §6.2: `std/math` is an f64 surface in native mode (and `number` in
+// TypeScript mode) - every parameter and result is f64, including
+// min/max/gcd/lcm/clamp/lerp/hypot, the unary functions and the constants.
+// The result is therefore always cp3 `number` (IEEE double); a native integer
+// argument is accepted and converted by the generated C++ call.
 std::optional<Type> mathResultType(const std::string& prop,
                                    const std::vector<Type>& args) {
-    bool anyNumber = false;
-    bool anyInt = false;
-    bool anyFloat = false;
-    Type commonNative = Type::unknown();
-    for (const Type& arg : args) {
-        switch (mathClassOf(arg)) {
-            case MathClass::Number: anyNumber = true; break;
-            case MathClass::NativeInt: {
-                anyInt = true;
-                if (commonNative.isUnknown()) {
-                    commonNative = arg;
-                } else if (auto common = nativeArithmeticResult(commonNative, arg)) {
-                    commonNative = *common;
-                } else {
-                    return Type::number();
-                }
-                break;
-            }
-            case MathClass::NativeFloat: anyFloat = true; break;
-            case MathClass::Other: return std::nullopt;
-        }
-    }
-    if (anyNumber) return Type::number();
-    if (isFractionalMathFn(prop)) {
-        if (anyFloat && !anyInt) return Type::native("f32");
-        return Type::number();
-    }
-    // Integral-preserving helpers keep the native kind.
-    if (anyFloat && !anyInt) return Type::native("f32");
-    if (anyInt && !anyFloat) return commonNative;
-    if (anyFloat && anyInt) return Type::native("f32");
+    (void)prop;
+    (void)args;
     return Type::number();
 }
 

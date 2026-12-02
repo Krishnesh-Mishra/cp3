@@ -241,7 +241,7 @@ const readlineMembers: readonly StdlibMember[] = [
 
 // std/hash â€” docs: 23-hash.md
 const hashMembers: readonly StdlibMember[] = [
-    fn("crc32", "crc32(input: string | Buffer): u32", "IEEE 802.3 CRC-32 (number in TypeScript projects)."),
+    fn("crc32", "crc32(input: string | Buffer): u32", "IEEE 802.3 CRC-32 (number in a typescript package)."),
     fn("crc32c", "crc32c(input: string | Buffer): u32", "Castagnoli CRC-32C."),
     fn("fnv1a32", "fnv1a32(input: string | Buffer): u32", "FNV-1a 32-bit."),
     fn("fnv1a64", "fnv1a64(input: string | Buffer): u64", "FNV-1a 64-bit."),

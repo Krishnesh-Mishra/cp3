@@ -56,35 +56,81 @@ Type elemOf(const Type& arrayLike) {
 
 Type widen(const Type& t) { return t.isLiteral() ? t.literalBaseType() : t; }
 
+// True when `raw` is a valid integer literal spelling (decimal/0x/0b/0o,
+// `_` separators, optional sign) — used to tell an out-of-range integer from
+// a fractional/exponent spelling.
+bool isIntegerSpelling(const std::string& raw) {
+    std::size_t i = 0;
+    if (i < raw.size() && (raw[i] == '+' || raw[i] == '-')) ++i;
+    int base = 10;
+    if (i + 1 < raw.size() && raw[i] == '0') {
+        const char p = raw[i + 1];
+        if (p == 'x' || p == 'X') { base = 16; i += 2; }
+        else if (p == 'b' || p == 'B') { base = 2; i += 2; }
+        else if (p == 'o' || p == 'O') { base = 8; i += 2; }
+    }
+    bool saw = false;
+    for (; i < raw.size(); ++i) {
+        const char c = raw[i];
+        if (c == '_') continue;
+        int d = -1;
+        if (c >= '0' && c <= '9') d = c - '0';
+        else if (c >= 'a' && c <= 'f') d = c - 'a' + 10;
+        else if (c >= 'A' && c <= 'F') d = c - 'A' + 10;
+        if (d < 0 || d >= base) return false;
+        saw = true;
+    }
+    return saw;
+}
+
+// The native default of an un-annotated integer literal (v0.3.0 §3.2): the
+// literal widens i32 -> i64 -> u64 -> i128 -> u128 until it fits. A spelling
+// that does not fit u128 yields `error` (the caller reports CP3401); a
+// fractional/exponent spelling keeps cp3 `number` (f64, the native float
+// default).
 Type defaultLiteralType(TypeSystem ts, const Type& t) {
     if (ts == TypeSystem::TypeScript || !t.isLiteral() ||
         t.literalBase != TypeKind::Number) {
         return widen(t);
     }
-    // Exact-spelling gate: only plain integer spellings take a native default
-    // (decimal, 0x/0b/0o and `_` separators, optional sign). Fractional and
-    // exponent spellings (`2.0`, `1e3`) keep cp3 `number` - Rust's float
-    // default is f64, which is `number` here.
     bool negative = false;
-    unsigned long long magnitude = 0;
-    if (t.numberRaw.empty() ||
-        !parseExactIntegerLiteral(t.numberRaw, negative, magnitude)) {
-        return Type::number();
+    unsigned __int128 magnitude = 0;
+    if (t.numberRaw.empty()) return Type::number();
+    if (!parseExactIntegerLiteral(t.numberRaw, negative, magnitude)) {
+        // A valid integer spelling that overflows u128 is a compile error
+        // (the caller reports CP3401); a fractional/exponent spelling keeps
+        // cp3 `number` (the f64 default).
+        return isIntegerSpelling(t.numberRaw) ? Type::error() : Type::number();
     }
     (void)negative;
     (void)magnitude;
-    // Exact 64-bit bounds use the source spelling: `18446744073709551615`
-    // defaults to `u64`, `-9223372036854775808` to `i64`.
-    if (nativeCanRepresentLiteral(Type::native("i32"), t)) {
-        return Type::native("i32");
+    // Exact bounds use the source spelling: `18446744073709551615` defaults to
+    // `u64`, `-9223372036854775808` to `i64`, and a value above 2^128-1 to
+    // `error` (reported by the caller).
+    static const char* const kWiden[] = {"i32", "i64", "u64", "i128", "u128"};
+    for (const char* id : kWiden) {
+        if (nativeCanRepresentLiteral(Type::native(id), t)) {
+            return Type::native(id);
+        }
     }
-    if (nativeCanRepresentLiteral(Type::native("i64"), t)) {
-        return Type::native("i64");
+    return Type::error();
+}
+
+// The same default with the diagnostic the contract requires: a native-mode
+// integer literal that does not fit u128 is a compile error (CP3401).
+Type Analyzer::defaultLiteralTypeFor(const Type& t, const SourceSpan& span) {
+    const Type result = defaultLiteralType(options_.typeSystem, t);
+    // Only a real number literal gets the diagnostic; an error-recovery value
+    // (pretty "error") must not produce a second, misleading one.
+    if (result.isError() && t.isLiteral() &&
+        t.literalBase == TypeKind::Number) {
+        report(diagcode::kTypeMismatch, span,
+               "type mismatch: the integer literal '" +
+                   (t.numberRaw.empty() ? pretty(t) : t.numberRaw) +
+                   "' does not fit any native integer type (the widest is "
+                   "u128)");
     }
-    if (nativeCanRepresentLiteral(Type::native("u64"), t)) {
-        return Type::native("u64");
-    }
-    return Type::number();
+    return result;
 }
 
 bool isNumberish(const Type& t) {
@@ -565,7 +611,45 @@ Type Analyzer::resolveTypeInner(TypeNode& node) {
 // The primitive a type name spells (`number`, `string`, `boolean`, `void`,
 // `undefined`, `null`, `unknown`, `never`, `object`). False when the name is
 // not one of them.
-bool Analyzer::primitiveTypeOf(const std::string& name, Type& out) {
+bool Analyzer::primitiveTypeOf(const std::string& name, Type& out,
+                               const SourceSpan& span) {
+    // v0.3.0 §3.1: `number` and `boolean` are the typescript-mode spellings of
+    // the double/bool values; a native-mode package must use the native names.
+    // `bigint` is not a cp3 type in any mode.
+    if (options_.typeSystem == TypeSystem::Native) {
+        if (name == "number" || name == "boolean") {
+            report(diagcode::kUnknownType, span,
+                   "the type '" + name +
+                       "' is not available in native mode; use '" +
+                       (name == "number" ? std::string("f64")
+                                         : std::string("bool")) +
+                       "'");
+            out = name == "number" ? Type::number() : Type::boolean();
+            return true;
+        }
+        if (name == "bigint") {
+            report(diagcode::kUnknownType, span,
+                   "the 'bigint' type is not a cp3 type");
+            out = Type::unknown();
+            return true;
+        }
+    } else if (options_.typeSystem == TypeSystem::TypeScript) {
+        // v0.3.0 §3.1: the native vocabulary is native-mode-only (the
+        // rust/cpp modes are gone; typescript keeps number/string/boolean).
+        static const char* const kNativeOnlyNames[] = {
+            "i8",  "i16", "i32", "i64",  "i128", "u8",  "u16", "u32",
+            "u64", "u128", "isize", "usize", "f32",
+        };
+        for (const char* nativeName : kNativeOnlyNames) {
+            if (name != nativeName) continue;
+            report(diagcode::kUnknownType, span,
+                   "the type '" + name +
+                       "' is not available in typescript mode; use the "
+                       "native mode (\"typeSystem\": \"native\")");
+            out = Type::unknown();
+            return true;
+        }
+    }
     if (name == "number") { out = Type::number(); return true; }
     if (name == "string") { out = Type::string(); return true; }
     if (name == "boolean") { out = Type::boolean(); return true; }
@@ -812,7 +896,7 @@ Type Analyzer::resolveNamedType(NamedType& nt) {
         return Type::unknown();
     }
     Type primitive;
-    if (primitiveTypeOf(nt.name, primitive)) return primitive;
+    if (primitiveTypeOf(nt.name, primitive, nt.span)) return primitive;
     // `Promise<T>` is the one built-in generic (spec §14): a nominal class type
     // carrying its value type. A bare `Promise` is `Promise<unknown>`.
     if (nt.name == "Promise") {

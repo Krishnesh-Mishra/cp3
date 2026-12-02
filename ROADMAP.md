@@ -1,20 +1,54 @@
 # CP3 Roadmap
 
-## v0.3.0 - Performance upgrades
+## v0.3.0 - Two type modes
+
+Status: **in progress**
+
+v0.3.0 replaces the old native-type machinery with two package-level type modes
+and the numeric rules that go with them. The work is split across a Phase 0
+contract (`docs/design/type-modes.md`) and three parallel implementation agents:
+Agent A (`src/**`), Agent B (`tests/**` + `benchmarks/**` + `examples/**`), and
+Agent C (`docs/**`, `llm.md`, `ROADMAP.md`, website, VS Code extension).
+
+Summary of the release:
+
+- **Two modes.** `package.json` `typeSystem` accepts exactly `"typescript"`
+  (default) or `"native"`. One mode per package, recorded by each package's own
+  `package.json`. The old `"rust"`/`"cpp"` values, the `r_'`/`c_'`/`ts_'` type
+  prefixes, and `strictNumericCasts` are removed and are hard errors.
+- **Native numeric rules.** A Rust-like fixed-width vocabulary including
+  `i128`/`u128` (backed by `__int128` on x86_64), `isize`/`usize`, `f32`/`f64`,
+  `bool`, `string`. Integer literals default to `i32` and widen
+  `i32 → i64 → u64 → i128 → u128`; float literals default to `f64`; no implicit
+  numeric conversions; checked overflow with `wrappingAdd`/`wrappingSub`/
+  `wrappingMul`; conditions must be boolean (CP3809).
+- **`parseTo` and JSON checked conversions.** `parseTo` exists in both modes and
+  never loses information silently (`SyntaxError` on bad text, `RangeError` on
+  out-of-range or inexact values, `CP3521` warning outside a `try`). Native-mode
+  `JSON.parse<T>` range-checks every integer-typed field.
+- **`import native` C table.** One static C-type → cp3-type table for parameters
+  and returns; native-mode packages only.
+- **Package boundaries.** One conversion table governs values crossing between a
+  `"native"` and a `"typescript"` package; 64-bit-and-wider integers cross as
+  decimal strings.
+- **Standard-library width table.** One kind → native-width table applied
+  consistently across the module pages.
+
+## v0.4.0 - Performance upgrades
 
 Status: **coming soon**
 
-The v0.3 line is reserved for performance work. It will start after the v0.2.0
-TypeScript compatibility surface is complete and verified. The list below is a
-candidate backlog, not a commitment: every item will be evaluated, measured and
-ordered before implementation begins. No v0.3 optimization is implemented as
-part of v0.2.
+The v0.4 line is reserved for performance work. It will start after the v0.3.0
+two-type-modes release is complete and verified. The list below is a candidate
+backlog, not a commitment: every item will be evaluated, measured and ordered
+before implementation begins. No v0.4 optimization is implemented as part of
+v0.3.
 
-**Hard rule for every item below: all v0.3 work is internal.** The user-facing
-language and standard-library API never change. A v0.2 program compiles
-unchanged under v0.3 and produces identical observable behavior; only the
+**Hard rule for every item below: all v0.4 work is internal.** The user-facing
+language and standard-library API never change. A v0.3 program compiles
+unchanged under v0.4 and produces identical observable behavior; only the
 generated code, the runtime backing, and the toolchain configuration may
-differ. An optimization that would require an API change is not a v0.3 item.
+differ. An optimization that would require an API change is not a v0.4 item.
 
 Program-level goals:
 
@@ -50,7 +84,7 @@ wiring) plus hint-emission rows that *unlock* LLVM passes (`__restrict`,
 ### Memory optimisation
 
 The RAM ladder in the program goals lives or dies on this section: every
-memory-related item from the v0.3 backlog is collected here, together with the
+memory-related item from the v0.4 backlog is collected here, together with the
 escape-analysis amplification that multiplies all of it. All of it is
 internal; the user-facing language and API never change.
 

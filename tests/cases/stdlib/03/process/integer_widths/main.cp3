@@ -2,9 +2,9 @@ import console from "std/console";
 import os from "std/os";
 import process from "std/process";
 
-// A Rust project sees exact process widths: ids and exit codes are i32.
-const me: i32 = process.pid;
-const parent: i32 = process.ppid;
+// Native mode sees exact process widths: ids are u32 and exit codes are i32.
+const me: u32 = process.pid;
+const parent: u32 = process.ppid;
 console.log(me > 0 ? "pid" : "bad");
 console.log(parent >= 0 ? "ppid" : "bad");
 

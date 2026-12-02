@@ -90,7 +90,10 @@ dap::BuildOutcome buildDebugProgram(const std::string& program,
         CliOptions opt;
         opt.file = entryPath.string();
         opt.compile.profile = BuildProfile::Debug;
-        applyProjectTypeSettings(projectRoot, opt.compile);
+        std::string typeErr;
+        if (!applyProjectTypeSettings(projectRoot, opt.compile, typeErr)) {
+            std::fprintf(stderr, "cp3c: %s\n", typeErr.c_str());
+        }
         const RenderOptions render = makeRenderOptions(opt, file->path);
 
         std::string log;

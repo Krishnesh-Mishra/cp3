@@ -95,7 +95,10 @@ std::vector<lsp::RawDiagnostic> checkTextOnce(const std::string& path,
     CompileOptions compile;
     std::filesystem::path root;
     if (findPackageRoot(std::filesystem::path(path).parent_path(), root)) {
-        applyProjectTypeSettings(root, compile);
+        std::string typeErr;
+        if (!applyProjectTypeSettings(root, compile, typeErr)) {
+            std::fprintf(stderr, "cp3c: %s\n", typeErr.c_str());
+        }
     }
     if (graph != nullptr) compile.nativeBindings = graph->nativeBindings();
     if (entry != nullptr && entry->ast != nullptr) {

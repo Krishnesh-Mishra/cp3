@@ -1,9 +1,8 @@
 // =============================================================================
 // src/support/std_integer.cpp - the std integer width table.
 //
-// One row per semantic kind. The canonical id is what `Type::native` stores;
-// the rust/cpp spellings are only for documentation, so every vocabulary
-// resolves to the same width and codegen.
+// One row per semantic kind. The canonical id is what `Type::native` stores and
+// what codegen spells, so every consumer of a kind agrees on one width.
 // =============================================================================
 #include "cp3/host/std_integer.hpp"
 
@@ -14,24 +13,24 @@ namespace {
 struct StdIntegerRow {
     StdIntegerKind kind;
     const char* id;
-    const char* rust;
-    const char* cpp;
 };
 
 constexpr StdIntegerRow kRows[] = {
-    {StdIntegerKind::Status, "u16", "u16", "uint16_t"},
-    {StdIntegerKind::Port, "u16", "u16", "uint16_t"},
-    {StdIntegerKind::Pid, "i32", "i32", "int32_t"},
-    {StdIntegerKind::ExitCode, "i32", "i32", "int32_t"},
-    {StdIntegerKind::Timestamp, "i64", "i64", "int64_t"},
-    {StdIntegerKind::FileSize, "u64", "u64", "uint64_t"},
-    {StdIntegerKind::Length, "u64", "usize", "size_t"},
-    {StdIntegerKind::Index, "u64", "usize", "size_t"},
-    {StdIntegerKind::Count, "u64", "usize", "size_t"},
-    {StdIntegerKind::Checksum32, "u32", "u32", "uint32_t"},
-    {StdIntegerKind::Checksum64, "u64", "u64", "uint64_t"},
-    {StdIntegerKind::ByteValue, "u8", "u8", "uint8_t"},
-    {StdIntegerKind::SignedIndex, "i64", "isize", "ptrdiff_t"},
+    {StdIntegerKind::Status, "u16"},
+    {StdIntegerKind::Port, "u16"},
+    {StdIntegerKind::Pid, "u32"},
+    {StdIntegerKind::ExitCode, "i32"},
+    {StdIntegerKind::Timestamp, "i64"},
+    {StdIntegerKind::FileSize, "u64"},
+    {StdIntegerKind::Length, "usize"},
+    {StdIntegerKind::Index, "usize"},
+    {StdIntegerKind::Count, "usize"},
+    {StdIntegerKind::Checksum32, "u32"},
+    {StdIntegerKind::Checksum64, "u64"},
+    {StdIntegerKind::ByteValue, "u8"},
+    {StdIntegerKind::SignedIndex, "isize"},
+    {StdIntegerKind::CodeUnit, "u16"},
+    {StdIntegerKind::CodePoint, "u32"},
 };
 
 const StdIntegerRow& rowOf(StdIntegerKind kind) noexcept {
@@ -53,13 +52,8 @@ Type stdIntegerType(StdIntegerKind kind, TypeSystem ts) {
 }
 
 const char* stdIntegerSpelling(StdIntegerKind kind, TypeSystem ts) noexcept {
-    const StdIntegerRow& row = rowOf(kind);
-    switch (ts) {
-        case TypeSystem::TypeScript: return "number";
-        case TypeSystem::Rust: return row.rust;
-        case TypeSystem::Cpp: return row.cpp;
-    }
-    return "number";
+    if (ts == TypeSystem::TypeScript) return "number";
+    return stdIntegerNativeId(kind);
 }
 
 }  // namespace cp3

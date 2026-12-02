@@ -1,0 +1,58 @@
+{
+  "name": "awaited-map-and-error",
+  "comment": "Exercise installed package code generation and linking, including awaited Map formatting, lexical this, Error subtypes and clean diagnostics from the JSON dependency.",
+  "steps": [
+    {
+      "cwd": "pkg",
+      "args": [
+        "build",
+        "src/index.cp3"
+      ],
+      "expectExit": 0,
+      "filesExist": [
+        ".cp3/out/record_table.cp3pak"
+      ]
+    },
+    {
+      "cwd": "app",
+      "args": [
+        "install",
+        "../pkg/.cp3/out/record_table.cp3pak"
+      ],
+      "expectExit": 0
+    },
+    {
+      "cwd": "app",
+      "args": [
+        "run",
+        "src/index.cp3"
+      ],
+      "expectExit": 0,
+      "stdoutContains": [
+        "map: Map(4) { name => mira, base => yes, subclass => yes, other => no }",
+        "rounds to even: 1"
+      ],
+      "stderrNotContains": [
+        "-Wdeprecated-this-capture",
+        "-Wundefined-internal",
+        "-Wfortify-source",
+        "-Wshift-count-overflow"
+      ]
+    },
+    {
+      "cwd": "app",
+      "args": [
+        "build",
+        "--release",
+        "src/index.cp3"
+      ],
+      "expectExit": 0,
+      "stderrNotContains": [
+        "-Wdeprecated-this-capture",
+        "-Wundefined-internal",
+        "-Wfortify-source",
+        "-Wshift-count-overflow"
+      ]
+    }
+  ]
+}

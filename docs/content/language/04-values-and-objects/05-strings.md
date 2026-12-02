@@ -17,6 +17,8 @@ The emoji occupies multiple bytes but one code point. A displayed symbol can als
 
 `text.length` is the UTF-8 storage size in bytes. `text[index]` is byte-oriented and returns a numeric byte value; it is not the same operation as `text.charAt(index)`.
 
+Numeric widths follow the package mode: in a `"native"` package `text.length` is `usize`, `indexOf`/`lastIndexOf` return `isize` (`-1` sentinel), `charCodeAt`/`codePointAt` take a `usize` index and return `number` (the NaN off-end sentinel has no integer form); a `"typescript"` package keeps `number` for all of them.
+
 `charAt(index)` and `at(index)` return a whole UTF-8 code point as a string. The index is a code-point position. An out-of-range `charAt` returns an empty string. For a negative or non-finite index, follow the current runtime implementation and tests rather than assuming full ECMAScript `String.prototype.at` behavior; CP3's `at` is currently lowered to the same operation as `charAt`.
 
 `charCodeAt(index)` returns the raw UTF-8 byte at byte position `index` as a number, the same value as `text[index]`. An out-of-range or non-integer index returns `NaN`. `String.fromCharCode(...codes)` is the byte-oriented inverse: each code is reduced modulo 256 and appended as one raw UTF-8 byte, so `String.fromCharCode(text.charCodeAt(i))` reproduces the byte at `i`. With no arguments it returns the empty string.

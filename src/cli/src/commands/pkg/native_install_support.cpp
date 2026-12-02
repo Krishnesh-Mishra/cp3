@@ -151,7 +151,7 @@ bool prepareBinding(const InstallContext& ctx,
                     const native::SdkResolution& sdk,
                     const native::LibClang& lib, PreparedBinding& out) {
     native::BindRequest bind;
-    bind.headers = relativeHeaders(sdk.headers, sdk.includeDirs);
+    bind.headers = sdk.headers;
     bind.includeDirs = sdk.includeDirs;
     bind.defines = sdk.defines;
     bind.publicRoots = sdk.publicRoots;
@@ -180,7 +180,7 @@ bool prepareBinding(const InstallContext& ctx,
     NativeModule& module = out.result.module;
     module.includeDirs = sdk.includeDirs;
     module.defines = sdk.defines;
-    module.headers = bind.headers;
+    module.headers = relativeHeaders(sdk.headers, sdk.includeDirs);
     module.libDirs = sdk.libDirs;
     module.linkNames = sdk.linkNames;
     module.staticLibraries = sdk.staticLibraries;
@@ -297,6 +297,26 @@ bool writeBinding(const InstallContext& ctx, const PreparedBinding& prepared) {
 int runNativeInstall(const NativeOptions& options) {
     InstallContext ctx;
     if (!resolveContext(options, ctx)) return kExitUsageError;
+
+    // v0.3.0 §4: native bindings require a native-mode package. Refuse to
+    // install into a typescript (or unset) package.
+    {
+        std::error_code ec;
+        fs::path root = fs::current_path(ec);
+        if (!root.empty() && findPackageRoot(root, root)) {
+            CompileOptions compile;
+            std::string manifestErr;
+            if (!applyProjectTypeSettings(root, compile, manifestErr)) {
+                std::fprintf(stderr, "cp3c: %s\n", manifestErr.c_str());
+                return kExitUsageError;
+            }
+            if (compile.typeSystem != TypeSystem::Native) {
+                std::fprintf(stderr, "cp3c: native-install requires a native-mode "
+                                     "package (\"typeSystem\": \"native\")\n");
+                return kExitUsageError;
+            }
+        }
+    }
 
     native::SdkRequest request;
     request.input = options.input;

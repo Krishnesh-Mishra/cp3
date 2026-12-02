@@ -22,7 +22,7 @@ function blur(src: u64[], dst: u64[]): undefined {
 }
 let p: u64 = 0;
 while (p < PASSES / 2) { blur(a, b); blur(b, a); p = p + 1; }
-let total: u64 = 0; let k: u64 = 0;
+let total: u64 = 0; let k: usize = 0;
 while (k < a.length) { total = total + a[k]; k = k + 1; }
 console.log(W);
 console.log(total);

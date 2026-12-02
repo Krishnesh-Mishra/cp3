@@ -49,6 +49,31 @@ bool isArithmeticKind(CXTypeKind kind) {
     }
 }
 
+// The v0.3.0 C type table (contract §4). Returns the cp3 type for a C/C++
+// arithmetic scalar and records the exact C++ spelling. `long`/`unsigned long`
+// follow the target triple recorded in the binding (LP64 unix = 8 bytes,
+// LLP64 Windows = 4 bytes); plain `char` follows the target's signedness.
+bool nativeArithmeticType(CXTypeKind kind, bool longIs64, Type& out,
+                          std::string& cppOut) {
+    switch (kind) {
+        case CXType_Char_S: out = Type::native("i8"); cppOut = "char"; return true;
+        case CXType_Char_U: out = Type::native("u8"); cppOut = "char"; return true;
+        case CXType_SChar:  out = Type::native("i8"); cppOut = "signed char"; return true;
+        case CXType_UChar:  out = Type::native("u8"); cppOut = "unsigned char"; return true;
+        case CXType_Short:  out = Type::native("i16"); cppOut = "short"; return true;
+        case CXType_UShort: out = Type::native("u16"); cppOut = "unsigned short"; return true;
+        case CXType_Int:    out = Type::native("i32"); cppOut = "int"; return true;
+        case CXType_UInt:   out = Type::native("u32"); cppOut = "unsigned int"; return true;
+        case CXType_Long:   out = Type::native(longIs64 ? "i64" : "i32"); cppOut = "long"; return true;
+        case CXType_ULong:  out = Type::native(longIs64 ? "u64" : "u32"); cppOut = "unsigned long"; return true;
+        case CXType_LongLong:    out = Type::native("i64"); cppOut = "long long"; return true;
+        case CXType_ULongLong:   out = Type::native("u64"); cppOut = "unsigned long long"; return true;
+        case CXType_Float:  out = Type::native("f32"); cppOut = "float"; return true;
+        case CXType_Double: out = Type::number(); cppOut = "double"; return true;
+        default: return false;  // long double, int128, wchar_t, ... unmapped
+    }
+}
+
 }  // namespace
 
 bool Binder::isStdString(CXType type) const {
@@ -85,6 +110,15 @@ MappedType Binder::mapType(CXType type, bool parameter) const {
     MappedType mapped;
     if (type.kind == CXType_Invalid) {
         mapped.reason = "invalid type";
+        return mapped;
+    }
+    const std::string name = typeSpelling(type);
+    if (name == "size_t" || name == "std::size_t" ||
+        name == "ptrdiff_t" || name == "std::ptrdiff_t") {
+        const bool size = name.ends_with("size_t");
+        mapped.ok = true;
+        mapped.type = Type::native(size ? "usize" : "isize");
+        mapped.cppType = size ? "std::size_t" : "std::ptrdiff_t";
         return mapped;
     }
     if (isStdString(type)) {
@@ -184,7 +218,14 @@ MappedType Binder::mapPointer(CXType type, bool parameter) const {
     }
     mapped.ok = true;
     mapped.rawPointer = true;
-    mapped.type = Type::number();
+    // v0.3.0 §4: the element type of a `const T*` + length pair follows the C
+    // type table (T is now a native scalar, not always `number`).
+    Type elemType = Type::number();
+    std::string elemCpp;
+    const bool mappedElem =
+        nativeArithmeticType(canonical.kind, lib_.clang_Type_getSizeOf(canonical) == 8,
+                             elemType, elemCpp);
+    mapped.type = mappedElem ? elemType : Type::number();
     mapped.kind = (canonical.kind == CXType_SChar || canonical.kind == CXType_UChar)
                       ? NativeParamKind::ByteBuffer
                       : NativeParamKind::NumberArray;
@@ -252,6 +293,8 @@ MappedType Binder::mapBuiltin(CXType type) const {
     MappedType mapped;
     const CXType canonical = lib_.clang_getCanonicalType(type);
     const std::string spelling = typeSpelling(type);
+    // v0.3.0 §4: `long`/`unsigned long` follow the binding's target triple.
+    const bool longIs64 = lib_.clang_Type_getSizeOf(canonical) == 8;
     switch (canonical.kind) {
         case CXType_Void:
             mapped.ok = true;
@@ -261,32 +304,25 @@ MappedType Binder::mapBuiltin(CXType type) const {
         case CXType_Bool:
             mapped.ok = true;
             mapped.type = Type::boolean();
-            mapped.cppType = spelling;
-            return mapped;
-        case CXType_Char_S:
-        case CXType_Char_U:
-        case CXType_SChar:
-        case CXType_UChar:
-        case CXType_Short:
-        case CXType_UShort:
-        case CXType_Int:
-        case CXType_UInt:
-        case CXType_Long:
-        case CXType_ULong:
-        case CXType_LongLong:
-        case CXType_ULongLong:
-        case CXType_Float:
-        case CXType_Double:
-        case CXType_LongDouble:
-            mapped.ok = true;
-            mapped.type = Type::number();
-            mapped.cppType = spelling;
+            mapped.cppType = "bool";
             return mapped;
         default:
-            mapped.reason = "builtin type '" + spelling +
-                            "' is outside the beta-one native map";
-            return mapped;
+            break;
     }
+    Type nativeType;
+    std::string cpp;
+    if (nativeArithmeticType(canonical.kind, longIs64, nativeType, cpp)) {
+        mapped.ok = true;
+        mapped.type = nativeType;
+        mapped.cppType = cpp;
+        return mapped;
+    }
+    // v0.3.0 §4: an unmapped C type (long double, int128, wchar_t, ...) is
+    // recorded (the reason), not dropped; referencing it is a compile error.
+    mapped.reason = "builtin type '" + spelling +
+                    "' has no cp3 native mapping (the C type table covers "
+                    "i8..i128/u8..u128/isize/usize/f32/f64/bool)";
+    return mapped;
 }
 
 Type mappedTypeOf(const MappedType& mapped) {
@@ -296,9 +332,10 @@ Type mappedTypeOf(const MappedType& mapped) {
 
 std::string cp3TypeText(const NativeModule& module, const Type& type) {
     switch (type.kind) {
-        case TypeKind::Number: return "number";
+        case TypeKind::Number: return "f64";
         case TypeKind::String: return "string";
-        case TypeKind::Boolean: return "boolean";
+        case TypeKind::Boolean: return "bool";
+        case TypeKind::Native: return type.name;
         case TypeKind::Void: return "void";
         case TypeKind::Array: {
             const Type elem = type.parts.empty() ? Type::unknown() : type.parts.front();

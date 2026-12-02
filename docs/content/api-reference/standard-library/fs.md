@@ -38,7 +38,7 @@ Paths are strings; build them with `std/path`. Synchronous calls throw on failur
 
 There is no promise-based `exists`; use `existsSync` or handle the operation's own error.
 
-`FileStats` fields: `size` (bytes; `u64` in a Rust/C++ project, `number` in TypeScript), `isFile` (`boolean`), `isDirectory` (`boolean`), `modifiedAt` (`Date`).
+`FileStats` fields: `size` (bytes; `u64` in a `native` package, `number` in a `typescript` package), `isFile` (`boolean`), `isDirectory` (`boolean`), `modifiedAt` (`Date`).
 
 ## Streams
 

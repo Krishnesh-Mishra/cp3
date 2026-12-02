@@ -1,178 +1,234 @@
 ---
-title: Native numeric behavior and conversions
+title: Numeric rules in both modes
 ---
-# Native numeric behavior and conversions
+# Numeric rules in both modes
 
-Native numeric types let a CP3 program describe fixed-width integer and float values. They are useful when a format or API requires a specific representation. Their arithmetic rules differ from CP3's general `number` model, so code should make the boundary and conversion policy explicit.
+CP3 has two numeric vocabularies, selected per package by `typeSystem`. This
+page states the rules for each mode: literal defaults, arithmetic, conversions,
+conditions, arrays and indices, and `parseTo`.
 
-## CP3 `number` and native values are distinct
+## The two modes at a glance
 
-`number` is CP3's general numeric type and uses a floating-point representation. Native types such as `r_'i64'`, `r_'u32'`, and `c_'float'` are represented as integral or 32-bit floating-point scalar values. The compiler tracks native type identity during checking and emits operations accordingly.
+| Mode | Numeric vocabulary | Numeric character |
+| --- | --- | --- |
+| `"typescript"` (default) | `number` (an IEEE double), `string`, `boolean` | Ordinary TypeScript-like arithmetic; `parseInt`/`parseFloat` for deliberate precision-losing parses, `parseTo` for checked conversions |
+| `"native"` | `i8` `i16` `i32` `i64` `i128` `isize`, `u8` `u16` `u32` `u64` `u128` `usize`, `f32` `f64`, `bool`, `string` | Rust-like fixed-width integers and floats; checked arithmetic; no implicit numeric conversions |
 
-A `number` can exactly represent integers only up to its floating-point precision limit. Use a native integer when values above that range must preserve every bit, such as a 64-bit file offset or ID. The `native_i64_precision` test covers integer values beyond the JavaScript safe-integer range.
+There are no type-name prefixes in either mode. The mode of the package decides
+how an unprefixed numeric type name resolves.
 
-## Initializing native values
+## Native mode: types and representation
 
-A fitting numeric literal can initialize a native integer or float:
+The complete native scalar list:
 
-```ts
-let small: r_'u8' = 200;
-let large: r_'i64' = 9007199254740993;
-let fraction: r_'f32' = 1.5;
+```text
+i8  i16 i32 i64 i128   isize
+u8  u16 u32 u64 u128   usize
+f32 f64
+bool
+string
 ```
 
-For native integer literals, the analyzer checks that the literal is integral and within the target type's range. A negative literal is valid for signed types but not unsigned types. Float types accept finite numeric literals. Keep values in range; do not rely on wraparound as an input-validation rule.
+The generated C++ spelling:
 
-The check reads the literal's exact source spelling, not its rounded `number` value, so the 64-bit boundaries initialize without losing precision:
+| cp3 type | C++ type |
+| --- | --- |
+| `i8` / `i16` / `i32` / `i64` | `std::int8_t` / `std::int16_t` / `std::int32_t` / `std::int64_t` |
+| `u8` / `u16` / `u32` / `u64` | `std::uint8_t` / `std::uint16_t` / `std::uint32_t` / `std::uint64_t` |
+| `i128` / `u128` | `__int128` / `unsigned __int128` (clang x86_64; a clear compile error on targets without it) |
+| `isize` / `usize` | `std::ptrdiff_t` / `std::size_t` (both 64-bit on the supported x86_64 targets) |
+| `f32` / `f64` | `float` / `double` |
+| `bool` / `string` | `bool` / `std::string` |
 
-```ts
-let maxI64: r_'i64' = 9223372036854775807;
-let minI64: r_'i64' = -9223372036854775808;
-let maxU64: r_'u64' = 18446744073709551615;
-```
+There is no `number`, `bigint`, `Number()`, `parseInt`, or `parseFloat` in this
+mode. `number` and `boolean` are unknown type names with suggestions (`f64`,
+`bool`); `parseInt` and `parseFloat` are unknown names pointing at `parseTo`.
+Non-numeric types (`undefined`, `null`, `void`, `object`, arrays, classes,
+interfaces, unions with at most one non-nullish native alternative, generics,
+enums, promises) are unchanged.
 
-`18446744073709551615` exceeds the exact integer range of `number` but still fits `u64`, and the negative `i64` boundary is accepted because unary minus applies to the exact literal magnitude. Decimal, hexadecimal (`0x`), binary (`0b`) and octal (`0o`) spellings are accepted, with optional `_` separators.
+`i128` and `u128` are backed by `__int128` on x86_64. They are native-mode types
+only: they never cross to typescript mode as numbers (they cross as decimal
+strings, see [Native interop](../../cli-and-compiler/07-native-interop.md)).
 
-## Integral promotion
+## Native mode: literals
 
-Small integer operands are promoted before arithmetic. CP3 currently follows an integral-promotion model in which integer ranks narrower than `i32` promote to `i32`. Thus `u8 + u8` produces an `i32` result in the tested rule:
-
-```ts
-let a: r_'u8' = 200;
-let b: r_'u8' = 100;
-let sum: r_'i32' = a + b;
-```
-
-This is why the result type need not match either operand. Declare the result type from the operation's checked result, not from an assumption that addition retains the left-hand width. Arithmetic is checked at the result width, so `a + b` above throws when the `i32` sum is out of range; a narrow compound write (`x += 1`, `x++`) is checked at `x`'s width.
-
-## Usual arithmetic conversion behavior
-
-When two native values have different widths, the checker chooses a common result using the native arithmetic rules implemented in CP3. Equal signedness generally selects the higher rank. If no supported common native type exists, the checker reports an error.
-
-Mixing a signed and an unsigned integer is rejected in every project mode, not only in strict mode: C++ would otherwise convert a negative signed value to a large unsigned one, so comparisons and division would silently change meaning. Convert one side explicitly before mixing them.
-
-```ts
-let a: r_'i64' = 10;
-let b: r_'u32' = 3;
-let c: r_'i64' = a + (b as r_'i64');   // explicit conversion
-```
-
-The C++ and Rust source spellings resolve to CP3 canonical native identities. Arithmetic behavior is defined by that resolver and checker, not by blindly copying every detail of either language's full specification.
-
-## Mixing `number` and native numeric values
-
-With the default `strictNumericCasts: false`, a mixed arithmetic expression involving a native numeric value and a nonliteral `number` may be accepted as a `number` result for ordinary arithmetic. Integral-only operations such as `%`, bitwise operators, and shifts require integral operands; CP3 does not silently treat an arbitrary floating-point `number` as an integer for those operators.
-
-A numeric literal that fits a native operand can be treated as that native type for arithmetic. This supports expressions like `nativeCount + 1` and `nativeCount % 2` without forcing every constant to carry a separate native annotation:
+- An integer literal defaults to `i32`. An un-annotated binding widens in this
+  order until the literal fits: `i32 → i64 → u64 → i128 → u128`. A literal that
+  does not fit `u128` is a compile error.
+- In a binary operation the literal takes the other operand's type when it fits
+  that type, so `u8Value + 1` is a `u8` operation checked at `u8`.
+- Float literals default to `f64`; `f32` only through an annotation. A float
+  literal outside `f64` range is a compile error.
+- The fit check reads the literal's exact source spelling (decimal, `0x`, `0b`,
+  `0o`, `_` separators, optional sign), so 64/128-bit boundaries initialize
+  exactly:
 
 ```ts
-let count: r_'i64' = 17;
-let next: r_'i64' = count + 1;
-let remainder: r_'i64' = count % 2;
+const maxI64: i64 = 9223372036854775807;
+const minI64: i64 = -9223372036854775808;
+const maxU64: u64 = 18446744073709551615;
+const maxU128: u128 = 340282366920938463463374607431768211455;
 ```
 
-The fitting-literal rule is not a general conversion for a variable of type `number`.
+`18446744073709551615` exceeds the exact integer range of a double but still
+fits `u64`, and the negative `i64` boundary is accepted because the fit check
+reads the literal's exact magnitude.
 
-## Strict numeric conversion mode
+## Native mode: arithmetic has no implicit conversions
 
-Set `strictNumericCasts` to `true` in `package.json` to reject implicit numeric mixing at checked conversion points:
+There are no implicit numeric conversions. `i32 + f64`, `i32 + i64`,
+`u8 + i8`, `usize + u64`, `f32 + f64`, and every mixed-signedness operation are
+compile errors (`CP3411`) naming both types and suggesting `parseTo<T>(x)`.
 
-```json
-{
-  "typeSystem": "typescript",
-  "strictNumericCasts": true
-}
-```
+The same rule applies to assignments, arguments, and returns: a value of one
+native numeric type never flows into a slot of another native numeric type
+without `parseTo`.
 
-With strict mode, assigning a `number` variable to a native numeric type is rejected, and mixed native arithmetic across different native types is rejected. The error requests an explicit conversion. The mode also rejects mixed arithmetic between a native type and a `number` variable. Tests in `tests/cases/types/03/native_strict` cover literal initialization, assignment, and mixed arithmetic.
-
-## Explicit conversions
-
-Conversions from 64-bit integers can lose precision above the exact range of `number`, so write the conversion deliberately with `as` or `parseTo<T>`. Both forms check the value before it narrows: a narrowing conversion to a native numeric type range-checks at runtime and throws an `Error` on an out-of-range or fractional value; a widening passes the value through. In the default mode, native-to-native assignments are accepted with C++-style conversion rules (as the `widths` fixture shows); `strictNumericCasts` refuses them and requires the exact same native type or an explicit conversion:
+The old integral promotions are gone. `u8 + u8` is a `u8` operation, checked at
+`u8` — not an `i32` operation:
 
 ```ts
-let n: number = 70000;
-let code: r_'u16' = n as r_'u16';        // checked, range-checked at runtime
-let parsed: r_'u32' = parseTo<r_'u32'>("4294967295");
-let text: string = parseTo(code, string);
+const a: u8 = 200;
+const b: u8 = 100;
+const sum: u8 = a + b;   // a u8 operation: traps at u8 if the sum overflows
 ```
 
-- **Widening is implicit.** A narrower native integer can be used where a wider one of the same signedness is expected, and a fitting literal initializes a native value directly.
-- **`i64`/`u64` to `number` is implicit in the default mode** (it may lose precision above 2^53 — prefer the explicit `as number` spelling where the code's survival depends on it) and **rejected in strict mode**.
-- **Narrowing is not silent truncation.** `value as u16` and `parseTo<u16>(value)` verify the value at runtime; they never wrap or saturate silently. `parseTo` also converts strings, numbers and booleans in both directions.
-
-`parseTo` is a global builtin: no import is required.
-
-## Text conversion
-
-Every supported native numeric width has a `.toString()` method. Integers format exactly at their own width without a detour through `number`, so the 64-bit values above round-trip:
+Integer arithmetic traps on overflow (`+ - * / %`, unary `-`, `++`, `--`, and
+the compound assignments): a cp3 `Error` is thrown. The compiler drops the check
+where it proves the range cannot overflow (the `opt_guard` machinery). Division
+by zero and `INT_MIN / -1` throw. Division truncates toward zero and `%` takes
+the dividend's sign:
 
 ```ts
-let id: r_'u64' = 18446744073709551615;
-let text: string = id.toString();   // "18446744073709551615"
+const a: i32 = -7;
+const q: i32 = a / 2;   // -3
+const r: i32 = a % 2;   // -1
 ```
 
-An `f32` prints the shortest decimal that identifies the float value, so `0.1f.toString()` is `"0.1"` rather than the longer double expansion of the promoted value. `String.fromCharCode(...codes)` performs the reverse byte-level conversion from numeric codes to a string; see the string documentation for its byte-oriented semantics.
+Unary `-` on an unsigned type is a compile error. Shifts keep their v0.2.6
+checked behavior.
 
-## Arithmetic operators
-
-Native integers support the checked native arithmetic operators implemented by CP3: addition, subtraction, multiplication, division, remainder, bitwise AND/OR/XOR, left/right shifts, comparisons, unary sign and bitwise negation, and increment/decrement where valid. `**` (power) and JavaScript's unsigned right shift `>>>` are rejected for native types. Convert to ordinary `number` for exponentiation or use a suitable standard-library math function where precision requirements allow.
-
-Integer arithmetic is checked in every project mode. Addition, subtraction, multiplication, unary negation, increment/decrement and the arithmetic compound assignments throw an `Error` on overflow instead of wrapping (unsigned) or invoking undefined behaviour (signed). Division and remainder throw on a zero divisor, and signed `INT_MIN / -1` throws.
-
-Signed integer division truncates toward zero (`-7 / 2` is `-3`) and remainder takes the sign of the dividend (`-7 % 2` is `-1`), matching the values JavaScript's number arithmetic produces. Division by zero is a thrown error rather than an infinity or NaN.
-
-Checked arithmetic is the default. Hashing code that intentionally relies on modulo-2^N arithmetic can opt in per operation with `value.wrappingMul(other)`, which wraps at the receiver's width:
+Hashing code that intentionally relies on modulo-2^N arithmetic can use the
+wrapping forms, which wrap at the receiver's width and never trap:
 
 ```ts
-let byte: r_'u8' = 97;
-let hash: r_'u64' = 14695981039346656037;
-hash = hash ^ (byte as r_'u64');
+let hash: u64 = 14695981039346656037;
+hash = hash ^ 97;
 hash = hash.wrappingMul(1099511628211);
+hash = hash.wrappingAdd(1);
+hash = hash.wrappingSub(1);
 ```
 
-Only multiplication has an explicit wrapping form; every other operator remains checked.
+`wrappingMul` already existed; `wrappingAdd` and `wrappingSub` are new in v0.3.0.
+Every other operator remains checked.
 
-## Nullish options
+## Native mode: arrays, indices, and lengths
 
-A native value can be paired with `undefined` or `null` in a supported nullish union:
+- An array index must be an integer type. A `number`/float index in native mode
+  is a compile error.
+- A negative index, or an index `>= length`, throws a runtime `Error` naming the
+  index and the length: `index -1 out of range for length 3`.
+- A literal index that is out of range on a statically known length (array or
+  typed-array literal) is a compile error.
+- `.length` is `usize` in native mode — for arrays, strings, and typed arrays.
+  Collections' `.size()` is `usize` too.
+
+## Native mode: `parseTo` is the only conversion
+
+`parseTo<T>(value)` and `parseTo(value, T)` exist in both modes and never lose
+information silently. In native mode the target is any native numeric type —
+string→`i8..i128`/`u8..u128`/`isize`/`usize`/`f32`/`f64`, and numeric→numeric
+(including numeric→`string`).
+
+- A string-literal source is checked at compile time; an unrepresentable literal
+  is a compile error (`CP3401` family).
+- A runtime string that is not valid text throws `SyntaxError`.
+- A value out of the target's range, or an inexact conversion (fraction →
+  integer), throws `RangeError` naming the value and the target. Never a silent
+  truncation.
 
 ```ts
-let maybeCode: r_'u32' | undefined = undefined;
-let maybeOffset: r_'i64' | null = null;
+const small: i8 = parseTo<i8>("127");        // ok
+const wide: u128 = parseTo<u128>(bigText);   // checked at runtime
+const text: string = parseTo(u64Value, string);
 ```
 
-This represents an optional native value. A union of two different non-nullish native alternatives is rejected because CP3 does not have a general representation for arbitrary native alternatives. Convert to one common supported type before combining values.
+A non-literal `string` source that is not inside a `try` block draws the
+`CP3521` warning:
 
-## Native values in arrays and APIs
+```text
+CP3521 (warning): parseTo with a non-literal string argument outside a try
+block can throw SyntaxError/RangeError at runtime.
+```
 
-The native type checker knows the element type of declared native arrays where the feature is supported. Confirm the exact container and standard-library API surface before assuming that every generic function accepts native numeric types: generic substitutions and overloads are separate compiler features. At an external ABI boundary, check the generated signature, target width, and calling convention.
+Wrap the call in `try`/`catch` when the text is not known at compile time.
 
-## A practical numeric-boundary pattern
+## Native mode: `JSON`
 
-Use a narrow parser/validation boundary and keep the rest of the program in the domain type it needs:
+`JSON.parse<T>` in native mode parses every integer-typed value in `T` — a
+field, a nested field, or an array element whose type is
+`i8..i128`/`u8..u128`/`isize`/`usize` — as an exact integer:
+
+- a fraction in an integer slot throws `SyntaxError` naming the field;
+- a value outside the type's range throws `RangeError` naming the field and the
+  range.
+
+`f32`/`f64` fields accept any decimal text `f64` can hold; a magnitude beyond
+`f64` range throws `RangeError`. `string`/`bool`/object fields are unchanged.
+`JSON.stringify` writes native integers as their exact decimal text; floats keep
+today's number formatting.
+
+## Conditions are boolean — in both modes
+
+`if`, `while`, `do-while`, `for`, and the ternary test must be `bool`, in both
+typescript and native mode. `if (3)` is a compile error; `if (3 > 0)` is fine.
+The diagnostic is `CP3809`:
+
+```text
+CP3809: a condition must be a boolean; a numeric condition is banned
+JavaScript syntax — write `if (x > 0)` instead of `if (x)`.
+```
+
+`!`, `&&`, and `||` operands keep JavaScript truthiness (unchanged).
+
+## Typescript mode: `number` and deliberate parses
+
+Typescript mode is ordinary TypeScript-like CP3: `number` is an IEEE double,
+integer literals are `number` (no native defaulting), and the standard library's
+default surface is `number`. There are no native integer types in this mode:
+`i32` and friends are unknown type names with the suggestion that native integer
+types are only available in a native-mode package (`"typeSystem": "native"`).
+
+Use `parseInt` / `parseFloat` when you deliberately want a precision-losing
+parse with JavaScript semantics; use `parseTo` when you want a checked
+conversion.
 
 ```ts
-function addToOffset(offset: r_'u64', amount: r_'u32'): r_'u64' {
-  return offset + amount;
-}
+const approx: number = parseFloat(text);     // JS semantics, may lose precision
+const exact: number = parseTo<number>(text); // checked: SyntaxError / RangeError
 ```
 
-This example is valid because the checker finds a common result type for the two native operands. For mixed-width inputs whose common type is ambiguous, normalize both values to one supported type before arithmetic. The signature documents the width assumption for callers.
+`parseTo<number>(x)` / `parseTo(x, number)` handles string→number and
+number→number as today. Numeric conditions are banned in this mode too
+(`CP3809`), and array indexing is unchanged (a `number` index with today's
+bounds behavior).
 
 ## Debugging a numeric mismatch
 
 When a type error appears:
 
-1. Read the reported source location and identify whether each operand is a literal, `number`, or native type.
-2. Check the current `typeSystem` and `strictNumericCasts` fields in the active project's manifest.
+1. Read the reported source location and identify whether each operand is a
+   literal, a `number`, or a native type.
+2. Check the current `typeSystem` field in the active project's manifest.
 3. Determine whether the operator requires integral operands.
-4. Check the arithmetic result type, including promotion and signedness.
-5. Decide on one common representation at the boundary instead of weakening the checker globally.
-6. Re-run `cp3 check` before compiling or benchmarking.
+4. Decide on one common representation at the boundary, and convert with
+   `parseTo<T>(x)`.
+5. Re-run `cp3 check` before compiling or benchmarking.
 
 ## Related pages
 
-- [Project type-system selection](./01-project-type-system.md)
-- [Prefixed native types](./02-prefixed-types.md)
-- [Limitations and diagnostics](./04-limitations.md)
+- [Select the project mode](./01-project-type-system.md) configures `typeSystem`.
+- [Limitations and diagnostics](./04-limitations.md) lists unsupported forms.
+- [Types and inference](../01-variables-and-bindings/02-types.md) explains CP3's ordinary types.
+- [Global builtins](../99-global-builtins.md) documents `parseTo`, `parseInt`, and `parseFloat`.

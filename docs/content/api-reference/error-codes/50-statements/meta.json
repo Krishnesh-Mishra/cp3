@@ -1,6 +1,6 @@
 {
   "defaultOpen": false,
-  "title": "Statements and control flow (CP3501-CP3520)",
+  "title": "Statements and control flow (CP3501-CP3521)",
   "pages": [
     "cp3501",
     "cp3502",
@@ -13,6 +13,7 @@
     "cp3509",
     "cp3510",
     "cp3511",
-    "cp3520"
+    "cp3520",
+    "cp3521"
   ]
 }

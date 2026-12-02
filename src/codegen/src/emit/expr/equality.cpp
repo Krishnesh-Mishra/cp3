@@ -13,6 +13,7 @@
 
 #include <string>
 
+#include "cp3/host/native_types.hpp"
 #include "detail/generator/type_map.h"
 
 namespace cp3 {
@@ -156,7 +157,82 @@ std::string Generator::emitEquality(const BinaryExpr& b, const CppInfo& L,
         return "((static_cast<double>(" + member + ")) " + op + " " + other + ")";
     }
     if (nativeComparable(L, R) || nativeComparable(R, L)) {
-        return "(" + lhs + " " + op + " " + rhs + ")";
+        // v0.3.0: an integer literal keeps its exact source spelling when the
+        // other side is a native integer (a double detour loses every value
+        // above 2^53). A literal too wide for any C++ integer type (128-bit
+        // values) goes through the exact checked parser instead.
+        const auto literalRaw = [](const Expr* e) -> std::string {
+            // v0.3.0: an integer literal keeps its exact source spelling when
+            // the other side is a native integer (a double detour loses every
+            // value above 2^53). A negated literal keeps the sign; `_`
+            // separators are stripped (C++ uses `'`).
+            const Expr* lit = e;
+            std::string sign;
+            if (lit != nullptr && lit->kind == NodeKind::UnaryExpr) {
+                const auto& u = static_cast<const UnaryExpr&>(*lit);
+                if (u.op == UnaryOp::Negate && u.operand != nullptr &&
+                    u.operand->kind == NodeKind::NumberLiteral) {
+                    sign = "-";
+                    lit = u.operand.get();
+                }
+            }
+            if (lit != nullptr && lit->kind == NodeKind::NumberLiteral) {
+                const std::string& raw =
+                    static_cast<const NumberLiteral&>(*lit).raw;
+                if (raw.find_first_of(".eE") == std::string::npos) {
+                    std::string cleaned;
+                    cleaned.reserve(raw.size() + sign.size());
+                    cleaned += sign;
+                    for (const char c : raw) {
+                        if (c != '_') cleaned.push_back(c);
+                    }
+                    return cleaned;
+                }
+            }
+            return std::string();
+        };
+        const auto nativeRowOf = [](const CppInfo& ci) -> const NativeTypeInfo* {
+            if (ci.shape == Shape::Native) return nativeById(ci.type.name);
+            return nullptr;
+        };
+        const auto fitsCppLiteral = [](const std::string& raw,
+                                       const NativeTypeInfo* row) {
+            bool negative = false;
+            unsigned __int128 magnitude = 0;
+            if (raw.empty() ||
+                !parseExactIntegerLiteral(raw, negative, magnitude)) {
+                return true;  // not an integer spelling: leave as emitted
+            }
+            const bool isUnsigned = row != nullptr && !row->isSigned;
+            if (negative) return magnitude < (static_cast<unsigned __int128>(1) << 63);
+            if (magnitude < (static_cast<unsigned __int128>(1) << 63)) return true;
+            return isUnsigned &&
+                   magnitude <= ~static_cast<unsigned long long>(0);
+        };
+        const auto exactLiteral = [](const std::string& raw,
+                                     const NativeTypeInfo* row) {
+            const std::string cpp = row != nullptr ? row->cpp : "double";
+            return "::cp3::runtime::checked::parseInt<" + cpp +
+                   ">(std::string(\"" + raw + "\"), \"" + cpp + "\")";
+        };
+        std::string l = lhs;
+        std::string r = rhs;
+        if (R.shape == Shape::Native && L.shape == Shape::Number) {
+            const std::string raw = literalRaw(b.left.get());
+            if (!raw.empty() && !fitsCppLiteral(raw, nativeRowOf(R))) {
+                l = exactLiteral(raw, nativeRowOf(R));
+            } else if (!raw.empty()) {
+                l = raw;
+            }
+        } else if (L.shape == Shape::Native && R.shape == Shape::Number) {
+            const std::string raw = literalRaw(b.right.get());
+            if (!raw.empty() && !fitsCppLiteral(raw, nativeRowOf(L))) {
+                r = exactLiteral(raw, nativeRowOf(L));
+            } else if (!raw.empty()) {
+                r = raw;
+            }
+        }
+        return "(" + l + " " + op + " " + r + ")";
     }
 
     // Same representation: compare directly. D15 keeps loose `==` same-type.

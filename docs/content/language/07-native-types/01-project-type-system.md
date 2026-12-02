@@ -1,13 +1,16 @@
 ---
-title: Native type-system selection
+title: Selecting the project type mode
 ---
-# Native type-system selection
+# Selecting the project type mode
 
-CP3 has a portable TypeScript-like type vocabulary and an opt-in native numeric vocabulary. A project selects which native vocabulary is used for unprefixed names. This setting affects how the compiler parses and resolves types; it does not select a C++ or Rust runtime, compiler backend, ABI, or linker.
+CP3 has two type modes, selected per package by the `typeSystem` field in
+`package.json`. Both modes are the same language; they differ only in the numeric
+vocabulary and the checking rules that go with it. This page explains the
+setting, the errors you get for removed values, and how to choose.
 
-## The project setting lives in `package.json`
+## The setting lives in `package.json`
 
-The setting is named `typeSystem` and accepts exactly `typescript`, `cpp`, or `rust`:
+`typeSystem` accepts exactly two values:
 
 ```json
 {
@@ -15,148 +18,175 @@ The setting is named `typeSystem` and accepts exactly `typescript`, `cpp`, or `r
   "version": "1.0.0",
   "type": "application",
   "main": "src/index.cp3",
-  "typeSystem": "rust"
+  "typeSystem": "native"
 }
 ```
 
-`cp3 init` writes `"typescript"` by default. Choose `cpp` or `rust` if you want the corresponding native spelling vocabulary to work without a prefix. The compiler still emits C++ for CP3 programs; `"rust"` means Rust-style type names, not Rust code generation.
+| Value | Meaning |
+| --- | --- |
+| `"typescript"` | Default when the field is absent. Ordinary TypeScript-like CP3: `number` (an IEEE double), `string`, `boolean`. |
+| `"native"` | Rust-like fixed-width numeric vocabulary: `i8` `i16` `i32` `i64` `i128` `isize`, `u8` `u16` `u32` `u64` `u128` `usize`, `f32` `f64`, `bool`, `string`. |
 
-## What each choice changes
+`cp3 init` writes `"typescript"` by default. Pass `--type-system native` to
+scaffold a native-mode project instead. To change an existing project, edit the
+`typeSystem` field in its root `package.json`; the compiler reads the manifest
+when it loads project settings.
 
-| `typeSystem` | Portable CP3 names | Native names accepted without a prefix | Typical use |
-| --- | --- | --- | --- |
-| `typescript` | `number`, `string`, `boolean`, `unions`, `arrays`, and other supported CP3 forms | No Rust/C++ numeric vocabulary | Portable CP3 applications and libraries |
-| `cpp` | Same CP3 names | C++ scalar spellings such as `int`, `unsigned`, `long long`, `size_t`, `float` (`bool` → `boolean`, `double` → `number`, `std::string` → `string`) | Code whose numeric boundaries mirror C/C++ APIs |
-| `rust` | Same CP3 names | Rust scalar spellings such as `i32`, `u64`, `usize`, `f32` (`bool` → `boolean`, `f64` → `number`, `String` → `string`) | Code whose numeric boundaries mirror Rust APIs |
+This is a type-name and checking setting. It does not select a C++ or Rust
+runtime, compiler backend, ABI, or linker: CP3 always emits C++.
 
-This is a type-name setting. It does not make C++ headers importable, bind Rust crates, make pointers safe, or change native toolchain selection. See [Native interop](../../cli-and-compiler/07-native-interop.md) for the narrower ABI boundary.
+## `"rust"` and `"cpp"` are hard errors
 
-## Choosing a mode when creating a project
+The old `"rust"` and `"cpp"` values (and any other string) are rejected when the
+project is loaded, with a CLI-level error in the style of the other manifest
+errors:
 
-The interactive `cp3 init` prompt asks for a type system. For scripts and automation, pass the option directly:
-
-```powershell
-cp3 init --type-system rust
+```text
+cp3c: package.json: "typeSystem": "rust" is no longer supported.
+v0.3.0 has two modes: "typescript" (default) or "native".
+Switch the manifest to "native" and fix the old type sites by hand
+(i8/i16/i32/i64/i128/u8/.../usize/isize/f32/f64/bool).
 ```
 
-The accepted values are `typescript`, `cpp`, and `rust`. The generated manifest records the choice. To change an existing project, edit the `typeSystem` field in its root `package.json`; the compiler reads the project manifest when it loads project settings.
+The migration is deliberately manual: the two old modes carried different
+numeric semantics, and there is no automatic rewrite that preserves them. Switch
+the manifest to `"native"` and fix the old type sites by hand. See
+[Migration notes](#migration-notes) below.
 
-A minimal existing project can be updated like this:
+## Type-name prefixes are removed
 
-```json
-{
-  "name": "native-boundary-demo",
-  "version": "1.0.0",
-  "type": "application",
-  "main": "src/index.cp3",
-  "typeSystem": "cpp"
-}
+The `r_'…'`, `c_'…'` and `ts_'…'` type-name prefixes were removed in v0.3.0. A
+prefixed annotation is an error:
+
+```text
+the r_/c_/ts_ type prefixes were removed in v0.3.0.
+Use the project's mode instead: "typescript" spells number/string/boolean;
+"native" spells i8..i128/u8..u128/isize/usize/f32/f64/bool.
 ```
 
-Keep valid JSON: a missing comma or a quoted boolean can invalidate the intended configuration. `strictNumericCasts` is a separate boolean setting; it is not a `typeSystem` value.
+There are no prefixes to choose a vocabulary at a single type site. The mode of
+the package decides how an unprefixed numeric type name resolves. Old prefixed
+sites are fixed by hand under the same migration rule.
 
-## TypeScript mode and explicit native spellings
+## `strictNumericCasts` is removed
 
-In `typescript` mode, `number` remains the ordinary CP3 numeric type. To declare a native integer in a project that otherwise uses portable CP3 names, use a prefix:
+A manifest containing `strictNumericCasts` (any value) is a hard error:
 
-```ts
-let requestId: r_'u64' = 9007199254740993;
-let ratio: number = 1.25;
+```text
+"strictNumericCasts" was removed in v0.3.0.
+Native mode has no implicit numeric conversions at all, and typescript mode
+has no native types — delete the field.
 ```
 
-`r_` says that the quoted name belongs to the Rust vocabulary. This makes native-width intent visible at the declaration and works regardless of the project default. The `c_` and `ts_` prefixes similarly select the C++ or TypeScript name vocabulary explicitly.
+Native mode already rejects every implicit numeric conversion, so the old
+opt-in switch has nothing left to add; typescript mode has no native numeric
+types for it to govern. Delete the field from the manifest.
 
-## Plain native names in C++ mode
+## One mode per package
 
-With `"typeSystem": "cpp"`, the compiler accepts supported C++ scalar names as plain type names. Multiword spellings must be written as a CP3 type name; the parser joins recognized continuations:
+One mode per package. No per-expression overrides, no mixing inside a package.
+Each package compiles in its own mode; the mode is recorded by that package's
+own `package.json`, which already ships verbatim inside every `.cp3pak` and is
+read when the dependency is loaded (there is no pak format change).
 
-```ts
-let count: long long = 9007199254740993;
-let flags: unsigned int = 12;
-let bytes: size_t = 64;
-let message: string = "ready";
-```
+A dependency therefore keeps its own mode regardless of the consumer's mode.
+Values that cross a package boundary are converted from the declared parameter
+and return types on the two sides; see [Native interop](../../cli-and-compiler/07-native-interop.md).
 
-The project test `tests/cases/types/02/native_project_cpp/plain/plain/main.cp3` checks these forms, including `int64_t`, `std::string`, `char`, `float`, and `double`. `std::string` is a spelling for CP3 `string`; it is not a raw `std::string` object exposed to source code.
+## What each mode is for
 
-## Plain native names in Rust mode
+Use TypeScript mode when portability and familiar CP3 names matter more than
+fixed-width arithmetic. `number` is an IEEE double, so ordinary application
+arithmetic, ratios, and counters behave as they do in JavaScript-shaped code,
+and the standard library's default surface is `number`.
 
-With `"typeSystem": "rust"`, the compiler accepts supported Rust scalar names without prefixes:
+Use native mode when the numeric boundaries mirror Rust or C: binary formats,
+protocol fields, byte counts, file offsets, exact large integers, and native
+APIs. Native mode is Rust-like — fixed-width integers and floats, checked
+arithmetic, and no implicit numeric conversions between widths or signednesses.
+See [Numeric rules](./03-numeric-rules.md).
 
-```ts
-let count: i64 = 31;
-let capacity: usize = 10;
-let ratio: f32 = 1.5;
-let label: String = "worker";
-```
-
-`i64`, `usize`, and `f32` are native numeric values. `String` maps to CP3 `string`; `bool` maps to CP3 `boolean`; `f64` maps to CP3 `number`. The project's test uses these mappings and checks output. It does not establish a Rust ABI or permit borrowing Rust-owned strings across a boundary.
-
-## Settings are project scoped
-
-A project manifest supplies defaults to compilations made in that project. Keep one consistent setting for a project instead of relying on source-file-specific assumptions. A library's authors should document the mode expected for its examples and public numeric types. When source must be independent of project mode, prefer explicit `r_` or `c_` prefixes for native declarations.
-
-The compiler defaults to TypeScript mode when no usable setting is loaded. An absent setting therefore means portable CP3 names, not implicit C++ or Rust names. An unrecognized `typeSystem` string is not one of the accepted settings; fix the manifest rather than depending on fallback behavior.
+Do not switch a whole application to native mode only to change one variable.
+Since there is one mode per package, keep a narrow native-mode package behind a
+small wrapper when only one boundary needs fixed-width types, and let the rest
+of the program stay in typescript mode.
 
 ## Standard-library integer widths
 
-Integer-valued standard-library results use one semantic-width table. A `typescript` project keeps `number` for every row; `rust` and `cpp` projects use the exact native width. Modules never choose these spellings themselves, so typing and editor documentation stay in sync.
+Integer-valued standard-library results use one semantic-width table.
+Typescript mode keeps `number` on every row; native mode uses the exact native
+width. Modules never choose these spellings themselves, so typing and editor
+documentation stay in sync.
 
-| Value | `typescript` | `rust` | `cpp` |
-| --- | --- | --- | --- |
-| HTTP status, WebSocket close code | `number` | `u16` | `uint16_t` |
-| Listen/bind port | `number` | `u16` | `uint16_t` |
-| Process id, child exit code | `number` | `i32` | `int32_t` |
-| Epoch timestamp (`Date.now`, `getTime`) | `number` | `i64` | `int64_t` |
-| File/byte size | `number` | `u64` | `uint64_t` |
-| Collection length, index, count | `number` | `usize` | `size_t` |
+| Kind | Native type (`"native"` mode) | Used by |
+| --- | --- | --- |
+| Status | `u16` | HTTP/WebSocket status codes, close codes |
+| Port | `u16` | listen/bind ports, URL/peer ports |
+| Pid | `u32` | process ids |
+| ExitCode | `i32` | exit codes, child exit status |
+| Timestamp | `i64` | epoch milliseconds (`Date.now`, `getTime`, `setTime`, `diffMs`, setters) |
+| FileSize | `u64` | file/byte sizes (`stat().size`, memory totals) |
+| Length | `usize` | lengths (`array.length`, `string.length`, typed-array `.length`, `Buffer.length`, `readFileStream` chunk sizes, `randomBytes(n)`) |
+| Index | `usize` | typed-array/collections index parameters |
+| Count | `usize` | counts (`cpus()`, `os.cpus`, event counts) |
+| Checksum32 | `u32` | `crc32`, `crc32c`, `fnv1a32` |
+| Checksum64 | `u64` | `fnv1a64`, `xxhash64` |
+| ByteValue | `u8` | single-byte values (`byteAt`, `uuidVersion`) |
+| SignedIndex | `isize` | `indexOf`-style results, `-1` sentinels, buffer/typed-array offsets |
+| CodeUnit | `u16`† | `charCodeAt` — superseded: the NaN off-end sentinel keeps `number` |
+| CodePoint | `u32` | `codePointAt` |
 
-Matching parameters (for example `res.status(code)` and `app.listen(port)`) use the same row. An integer literal that fits the target is accepted directly; passing a computed `number` to a native-width parameter is an explicit conversion (`parseTo<u16>(value)` in a Rust project) rather than a silent narrowing.
+Matching parameters (for example `res.status(code)` and `app.listen(port)`) use
+the same row. In native mode a value of one native numeric type never flows into
+a slot of another without `parseTo`; see [Numeric rules](./03-numeric-rules.md).
 
-## Strict numeric conversions are a second switch
-
-`strictNumericCasts` controls implicit conversions involving native numeric values. It defaults to `false`. With strict mode enabled, implicit mixing or assignment between `number` and a native numeric type, or between distinct native numeric types, is rejected in the cases checked by the analyzer. The setting can be enabled in the same manifest:
-
-```json
-{
-  "typeSystem": "rust",
-  "strictNumericCasts": true
-}
-```
-
-This switch does not change the chosen spelling vocabulary. For example, `typeSystem: rust` plus `strictNumericCasts: true` still resolves plain `i64` as Rust-style native integer, but applies stricter conversion checks to its use. See [Native numeric behavior](./03-numeric-rules.md).
-
-## How to verify a project's setting
+## How to verify a project's mode
 
 1. Locate the `package.json` that belongs to the project being compiled.
-2. Read `typeSystem` and check it is one of the three supported strings.
-3. Confirm your source spelling matches the selected vocabulary or uses an explicit prefix.
+2. Read `typeSystem` and check it is `"typescript"`, `"native"`, or absent.
+3. Confirm your source spelling matches the mode: `number`/`string`/`boolean`
+   in typescript mode, `i8`…`u128`/`isize`/`usize`/`f32`/`f64`/`bool` in native
+   mode.
 4. Run `cp3 check` on the same project entry point, so the manifest is loaded.
-5. If a native name is rejected, check its exact supported spelling on [Prefixed native types](./02-prefixed-types.md).
+5. If a native name is rejected in a typescript package, check
+   [Numeric rules](./03-numeric-rules.md) — native integer types are only
+   available in a native-mode package.
 
-Do not infer the type mode from the operating system or the installed `g++`/`rustc`. It comes from the CP3 project setting.
-
-## Practical choice guide
-
-Use TypeScript mode when portability and familiar CP3 names matter more than fixed-width arithmetic. Use Rust mode if APIs and domain values are naturally described by Rust scalar names, such as byte counts and integer IDs. Use C++ mode when native APIs expose C/C++ integer ranks or when matching their declared numeric widths avoids repeated translation at the boundary.
-
-Do not switch a whole application to a native mode only to change one variable. In TypeScript mode, a prefixed native type can keep the rest of the application in ordinary CP3 types. Conversely, a native vocabulary does not make every value native: `string`, arrays, classes, and promises still follow their CP3 definitions.
+Do not infer the type mode from the operating system or the installed
+`g++`/`rustc`. It comes from the CP3 project setting.
 
 ## Common configuration mistakes
 
-| Mistake | Why it fails or surprises | Correction |
+| Mistake | Why it fails | Correction |
 | --- | --- | --- |
-| Setting `"typeSystem": "C++"` | Values are case-sensitive and the accepted spelling is `cpp` | Use `"cpp"` |
-| Putting `"rust"` in `"type"` | `type` selects application/package project kind | Put it in `typeSystem` |
-| Expecting `typeSystem: rust` to generate Rust | This selects names only; CP3's backend remains C++ | Configure the native toolchain separately if linking is needed |
-| Using `i64` under TypeScript mode without a prefix | Plain Rust names are not selected in this mode | Use `r_'i64'` or select Rust mode |
-| Assuming every Rust/C++ type works | CP3 supports a documented subset of scalar value types | Check the spelling and limitation pages |
-| Quoting `true` for strict mode | A JSON string is not a JSON boolean | Write `"strictNumericCasts": true` |
+| Leaving `"typeSystem": "rust"` or `"cpp"` | Both values are hard errors in v0.3.0 | Use `"native"`, and fix the old type sites by hand |
+| Leaving `strictNumericCasts` in the manifest | The field was removed in v0.3.0 (any value is an error) | Delete the field |
+| Writing `r_'u64'` / `c_'int'` / `ts_'number'` | The type prefixes were removed in v0.3.0 | Use the mode's own spelling (`u64` in native mode, `number` in typescript mode) |
+| Using `i64` in a typescript package | Native integer types are only available in a native-mode package | Switch the package to `"native"`, or keep the value as `number` |
+| Putting `"native"` in `"type"` | `type` selects application/package project kind | Put it in `typeSystem` |
+| Expecting native mode to generate Rust | This selects names and checking only; CP3's backend remains C++ | Configure the native toolchain separately if linking is needed |
+
+## Migration notes
+
+Moving a v0.2.6 project to v0.3.0 is a short, mechanical pass:
+
+1. Change `"typeSystem": "rust"` to `"typeSystem": "native"`. The Rust scalar
+   spellings are unchanged; the semantics tighten (no implicit conversions, no
+   integral promotions, checked overflow).
+2. Delete `"typeSystem": "cpp"` projects' C++-spelling vocabulary: `int`,
+   `unsigned`, `long long`, `size_t`, `std::string` and friends are no longer
+   type names. Rewrite those annotations with the native list, or move the file
+   to a typescript-mode package if it only used `number`-shaped values.
+3. Rewrite every `r_'`/`c_'`/`ts_'` annotation with the mode's own spelling.
+4. Delete `strictNumericCasts`; native mode rejects implicit conversions
+   unconditionally.
+5. Re-run `cp3 check` and fix each reported site. Expect the new
+   implicit-conversion errors (`CP3411`) where a `number` used to flow into a
+   native slot; the fix is `parseTo<T>(x)`.
 
 ## Related pages
 
 - [Types and inference](../01-variables-and-bindings/02-types.md) explains ordinary CP3 types.
-- [Prefixed types](./02-prefixed-types.md) lists the supported name families.
-- [Numeric rules](./03-numeric-rules.md) explains promotions, literals, and strict conversion checks.
-- [Limitations](./04-limitations.md) lists unsupported forms and common diagnostics.
-- [Native interop](../../cli-and-compiler/07-native-interop.md) covers ABI and ownership boundaries.
+- [Numeric rules](./03-numeric-rules.md) explains literals, checked arithmetic, `parseTo`, arrays and indices.
+- [Limitations and diagnostics](./04-limitations.md) lists unsupported forms and common diagnostics.
+- [Native interop](../../cli-and-compiler/07-native-interop.md) covers the C-library boundary and the package-boundary conversion table.

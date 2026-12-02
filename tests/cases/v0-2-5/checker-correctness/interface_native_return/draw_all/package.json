@@ -1,1 +1,1 @@
-{ "name": "interface-native-return-draw-all", "typeSystem": "rust" }
+{ "name": "interface-native-return-draw-all", "typeSystem": "native" }

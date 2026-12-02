@@ -1,0 +1,10 @@
+import console from "std/console";
+// v0.3.0: wrappingSub wraps at the receiver's width and never traps.
+let min: i32 = -2147483648;
+console.log(min.wrappingSub(1).toString());
+
+let zero: u8 = 0;
+console.log(zero.wrappingSub(1).toString());
+
+let five: i32 = 5;
+console.log(five.wrappingSub(10).toString());

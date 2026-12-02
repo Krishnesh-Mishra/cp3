@@ -13,26 +13,25 @@ import { Buffer } from "std/buffer";
 // every hash is over identical bytes; what the task measures is the hash
 // implementation plus one Buffer/string boundary per iteration. cp3's
 // crypto.sha256 returns the digest hex-encoded, so the first eight hex digits
-// are the first four digest bytes (big-endian), parsed with parseInt.
+// are the first four digest bytes (big-endian), parsed with parseTo.
 //
 // Source: benchmarks/cases/sha256-churn/cp3/src/index.cp3
 //
-// Native i64 for the loop counters. The checksum stays `number`: its fold
-// term comes from parseInt, which is declared to return `number`, and cp3 has
-// no explicit number -> i64 cast. The fold stays far below 2^53, so it is
-// exact either way.
+// v0.3.0: native mode has no `number` and no implicit conversions, so every
+// stdlib-derived term is converted explicitly with parseTo<i64>. The fold
+// stays far below 2^53, so the values are unchanged.
 
-const BUFFER_SIZE: i64 = 1024;
+const BUFFER_SIZE: usize = 1024;
 const ITERATIONS: i64 = 60000;
 const SEED = "0123456789abcdef";
 
-function sha256Churn(iterations: i64): number {
+function sha256Churn(iterations: i64): i64 {
   let data = Buffer.from(SEED.repeat(BUFFER_SIZE / SEED.length));
-  let checksum: number = 0;
+  let checksum: i64 = 0;
   let k: i64 = 0;
   while (k < iterations) {
     const digest = crypto.sha256(data);
-    const firstFourBytes = parseInt("0x" + digest.slice(0, 8));
+    const firstFourBytes: i64 = parseTo<i64>("0x" + digest.slice(0, 8));
     checksum = (checksum * 31 + firstFourBytes) % 1000003;
     k = k + 1;
   }

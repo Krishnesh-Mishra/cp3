@@ -6,37 +6,80 @@
 // Error instead of silently truncating or invoking undefined behaviour:
 //
 //   * a fractional value cannot become an integer;
-//   * a value outside the target's range throws (64-bit bounds are checked
-//     against 2^63 / 2^64, since `double` cannot represent MAX exactly);
+//   * a value outside the target's range throws (64/128-bit bounds are checked
+//     against 2^63 / 2^64 / 2^127 / 2^128, since `double` cannot represent
+//     MAX exactly);
 //   * a floating target keeps C++'s ordinary conversion (including `f32`
 //     rounding).
 //
 // Widening conversions pass through the same helper unchanged, so callers do
 // not need to distinguish widening from narrowing at the emission site.
+//
+// v0.3.0 §3.6: a numeric conversion never loses information silently. A value
+// out of range (or a fraction into an integer slot) throws a `RangeError`; text
+// that is not a valid number at all throws a `SyntaxError`. The integer text
+// parser (`parseInt`) backs `parseTo` on a runtime string and the
+// package-boundary string -> integer conversion.
 // =============================================================================
 #pragma once
 
 #include <cmath>
+#include <cerrno>
+#include <charconv>
 #include <cstdint>
+#include <cstdlib>
 #include <limits>
 #include <string>
+#include <string_view>
 #include <type_traits>
 
 #include "cp3/core/error.hpp"
 
 namespace cp3::runtime::checked {
 
+// Forward declaration: the exact text parser below is the 128-bit-safe
+// narrowing path (a 128-bit source cannot go through `double` without loss).
+template <typename T>
+T parseInt(const std::string& text, const char* target);
+
 namespace detail {
 
+// The exact "value <text> is out of range for <target>" report. v0.3.0: a
+// `RangeError` handle (so a cp3 `try { } catch (e)` sees `e.name` ==
+// "RangeError"), not the bare `Error` the old helper threw.
+[[noreturn]] inline void outOfRange(const std::string& value,
+                                     const char* target) {
+    throw ::cp3::runtime::Thrown::makeError(
+        ::cp3::runtime::makeRef<::cp3::RangeError>(
+            "value " + value + " is out of range for " + target));
+}
+
 [[noreturn]] inline void outOfRange(double value, const char* target) {
-    throw Thrown::make(std::string("value ") + ::cp3::runtime::toString(value) +
-                       " is out of range for " + target);
+    outOfRange(::cp3::runtime::toString(value), target);
+}
+
+// The "not valid text" report: a `SyntaxError` handle.
+[[noreturn]] inline void badText(const std::string& text, const char* target) {
+    throw ::cp3::runtime::Thrown::makeError(
+        ::cp3::runtime::makeRef<::cp3::SyntaxError>(
+            "cannot parse '" + text + "' as " + target));
 }
 
 template <typename T>
 bool fitsInteger(double value) noexcept {
     if (!std::isfinite(value) || std::trunc(value) != value) return false;
-    if constexpr (std::is_signed_v<T>) {
+    if constexpr (sizeof(T) > 8) {
+        // 128-bit integer: compare in long double so the boundary itself is
+        // exact (a double cannot represent 2^127).
+        const long double magnitude =
+            std::ldexp(1.0L, std::is_signed_v<T> ? 127 : 128);
+        const long double v = static_cast<long double>(value);
+        if constexpr (std::is_signed_v<T>) {
+            return v >= -magnitude && v < magnitude;
+        } else {
+            return v >= 0.0L && v < magnitude;
+        }
+    } else if constexpr (std::is_signed_v<T>) {
         if constexpr (sizeof(T) >= 8) {
             // [-2^63, 2^63): the upper bound is exclusive because 2^63 is
             // representable as a double but not as an int64_t.
@@ -56,22 +99,34 @@ bool fitsInteger(double value) noexcept {
     }
 }
 
+// The exclusive upper bound of an integer type's magnitude: 2^(bits-1) for a
+// signed type (the positive limit + 1), 2^bits for an unsigned one. The 128-bit
+// unsigned case is handled by the caller (1 << 128 is not representable).
+inline unsigned __int128 integerLimitBits(int bits, bool isSigned) noexcept {
+    const unsigned __int128 one = 1;
+    return one << static_cast<unsigned>(isSigned ? bits - 1 : bits);
+}
+
 }  // namespace detail
 
-/// Convert `value` to `T`, throwing when an integral target cannot represent it.
+/// Convert a `double` to `T`, throwing a `RangeError` when an integral target
+/// cannot represent it.
 template <typename T>
 T narrow(double value, const char* target) {
     if constexpr (std::is_integral_v<T>) {
         if (!detail::fitsInteger<T>(value)) detail::outOfRange(value, target);
+    } else if constexpr (sizeof(T) < sizeof(double)) {
+        if (std::isfinite(value) && static_cast<double>(static_cast<T>(value)) != value) {
+            detail::outOfRange(value, target);
+        }
     }
     return static_cast<T>(value);
 }
 
 // ---------------------------------------------------------------------------
-// Checked native integer arithmetic (rule 5: overflow traps in every mode).
-// Codegen emits these for native integer operands; `T` is the semantic result
-// type (the usual-arithmetic common type), so a promoted `u8 + u8` is checked
-// as `i32`.
+// Checked native integer arithmetic (v0.3.0 §3.3: overflow traps in every
+// mode). Codegen emits these for native integer operands; `T` is the semantic
+// result type (no promotions - `u8 + u8` is checked as `u8`).
 // ---------------------------------------------------------------------------
 
 [[noreturn]] inline void overflow(const char* op) {
@@ -167,8 +222,26 @@ T mod(A a, B b) {
     return static_cast<T>(x % y);
 }
 
-// Explicitly wrapping multiply, the escape hatch for hash functions such as
-// FNV that rely on modulo-2^N arithmetic. Checked `mul` stays the default.
+// ---------------------------------------------------------------------------
+// Explicitly wrapping arithmetic (v0.3.0 §3.3): the escape hatch for hash
+// functions such as FNV that rely on modulo-2^N arithmetic. Checked `+ - *`
+// stay the default. Each wraps at the receiver's width and never traps.
+// ---------------------------------------------------------------------------
+
+template <typename T, typename A, typename B>
+T wrappingAdd(A a, B b) {
+    using U = std::make_unsigned_t<T>;
+    return static_cast<T>(static_cast<U>(static_cast<T>(a)) +
+                          static_cast<U>(static_cast<T>(b)));
+}
+
+template <typename T, typename A, typename B>
+T wrappingSub(A a, B b) {
+    using U = std::make_unsigned_t<T>;
+    return static_cast<T>(static_cast<U>(static_cast<T>(a)) -
+                          static_cast<U>(static_cast<T>(b)));
+}
+
 template <typename T, typename A, typename B>
 T wrappingMul(A a, B b) {
     using U = std::make_unsigned_t<T>;
@@ -185,6 +258,231 @@ T neg(A a) {
         if (x != 0) overflow("unary -");
     }
     return static_cast<T>(-x);
+}
+
+// ---------------------------------------------------------------------------
+// Checked integer -> integer narrowing (v0.3.0 §3.6). A `double` source goes
+// through `narrow(double)`; an integral source is range-checked exactly:
+//   * up to 64 bits on both sides the check is a `long double` compare (exact
+//     for every 64-bit integer);
+//   * a 128-bit side is checked through the exact decimal text parser, so a
+//     128-bit value never loses precision and never truncates.
+// ---------------------------------------------------------------------------
+template <typename T, typename A,
+          std::enable_if_t<std::is_integral_v<A> &&
+                               !std::is_same_v<A, bool>, int> = 0>
+T narrow(A value, const char* target) {
+    if constexpr (std::is_floating_point_v<T>) {
+        const T converted = static_cast<T>(value);
+        // Check the round trip only after ruling out an out-of-range cast
+        // back to A. This also works for u128 where long double can round.
+        if (!detail::fitsInteger<A>(static_cast<double>(converted)) ||
+            static_cast<A>(converted) != value) {
+            detail::outOfRange(::cp3::runtime::toString(value), target);
+        }
+        return converted;
+    } else if constexpr (sizeof(A) <= 8 && sizeof(T) <= 8) {
+        const long double v = static_cast<long double>(value);
+        if constexpr (std::is_signed_v<T>) {
+            const long double lo =
+                -std::ldexp(1.0L, static_cast<int>(sizeof(T) * 8 - 1));
+            const long double hi =
+                std::ldexp(1.0L, static_cast<int>(sizeof(T) * 8 - 1));
+            if (!(v >= lo && v < hi)) {
+                detail::outOfRange(::cp3::runtime::toString(value), target);
+            }
+        } else {
+            const long double hi =
+                std::ldexp(1.0L, static_cast<int>(sizeof(T) * 8));
+            if (!(v >= 0.0L && v < hi)) {
+                detail::outOfRange(::cp3::runtime::toString(value), target);
+            }
+        }
+        return static_cast<T>(value);
+    } else {
+        // Preserve all digits on the 128-bit path.
+        return parseInt<T>(::cp3::runtime::toString(value), target);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// String -> integer (v0.3.0 §3.6): the exact text parser behind `parseTo`.
+//
+//   * text that is not a valid integer literal (empty, a stray character, a
+//     trailing fraction/exponent for an integer target) throws `SyntaxError`;
+//   * a value outside the target's range throws `RangeError` naming the text
+//     and the target;
+//   * a fraction/exponent is an inexact conversion and throws `RangeError`.
+//
+// Accepted: optional surrounding ASCII whitespace, an optional `+`/`-` sign,
+// and decimal / `0x` / `0b` / `0o` digits with `_` separators (the same
+// spellings cp3's own integer literals accept).
+// ---------------------------------------------------------------------------
+template <typename T>
+T parseInt(const std::string& text, const char* target) {
+    static_assert(std::is_integral_v<T> && !std::is_same_v<T, bool>,
+                  "parseInt<T> requires an integer T");
+    std::size_t i = 0;
+    const auto isSpace = [](char c) {
+        return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f' ||
+               c == '\v';
+    };
+    while (i < text.size() && isSpace(text[i])) ++i;
+    bool negative = false;
+    if (i < text.size() && (text[i] == '+' || text[i] == '-')) {
+        negative = text[i] == '-';
+        ++i;
+    }
+    int base = 10;
+    if (i + 1 < text.size() && text[i] == '0') {
+        const char p = text[i + 1];
+        if (p == 'x' || p == 'X') { base = 16; i += 2; }
+        else if (p == 'b' || p == 'B') { base = 2; i += 2; }
+        else if (p == 'o' || p == 'O') { base = 8; i += 2; }
+    }
+    bool sawDigit = false;
+    unsigned __int128 value = 0;
+    const unsigned __int128 kMax128 = ~(static_cast<unsigned __int128>(0));
+    for (; i < text.size(); ++i) {
+        const char c = text[i];
+        if (isSpace(c)) {
+            // Trailing whitespace is allowed only after the digits.
+            if (!sawDigit) detail::badText(text, target);
+            bool restSpace = true;
+            for (std::size_t j = i; j < text.size(); ++j) {
+                if (!isSpace(text[j])) { restSpace = false; break; }
+            }
+            if (!restSpace) detail::badText(text, target);
+            break;
+        }
+        if (c == '_') continue;
+        if (base == 10 && (c == '.' || c == 'e' || c == 'E')) {
+            // Validate the complete decimal syntax before reporting loss.
+            std::string decimal;
+            for (const char item : text) if (item != '_') decimal += item;
+            const char* begin = decimal.c_str();
+            char* end = nullptr;
+            std::strtod(begin, &end);
+            if (end == begin) detail::badText(text, target);
+            while (end != begin + decimal.size() && isSpace(*end)) ++end;
+            if (end != begin + decimal.size()) detail::badText(text, target);
+            detail::outOfRange(text, target);
+        }
+        int digit = -1;
+        if (c >= '0' && c <= '9') digit = c - '0';
+        else if (c >= 'a' && c <= 'f') digit = c - 'a' + 10;
+        else if (c >= 'A' && c <= 'F') digit = c - 'A' + 10;
+        if (digit < 0 || digit >= base) detail::badText(text, target);
+        const unsigned __int128 d = static_cast<unsigned>(digit);
+        const unsigned __int128 b = static_cast<unsigned>(base);
+        if (value > (kMax128 - d) / b) {
+            detail::outOfRange(text, target);  // above 2^128-1
+        }
+        value = value * b + d;
+        sawDigit = true;
+    }
+    if (!sawDigit) detail::badText(text, target);
+    // Range-check against T's exact limits.
+    if constexpr (sizeof(T) > 8) {
+        if (negative && value != 0 && !std::is_signed_v<T>) {
+            detail::outOfRange(text, target);
+        }
+        if constexpr (std::is_signed_v<T>) {
+            const unsigned __int128 limit =
+                static_cast<unsigned __int128>(1) << 127;
+            if (negative ? value > limit : value >= limit) {
+                detail::outOfRange(text, target);
+            }
+        } else {
+            if (value > kMax128) detail::outOfRange(text, target);
+        }
+    } else {
+        if constexpr (std::is_signed_v<T>) {
+            const unsigned __int128 limit = detail::integerLimitBits(
+                static_cast<int>(sizeof(T) * 8), true);
+            if (negative ? value > limit : value >= limit) {
+                detail::outOfRange(text, target);
+            }
+        } else {
+            if (negative && value != 0) detail::outOfRange(text, target);
+            const unsigned __int128 limit = detail::integerLimitBits(
+                static_cast<int>(sizeof(T) * 8), false);
+            if (value >= limit) detail::outOfRange(text, target);
+        }
+    }
+    if (negative) {
+        if (value == 0) return static_cast<T>(0);
+        return static_cast<T>(static_cast<T>(-value));
+    }
+    return static_cast<T>(value);
+}
+
+// Package boundaries accept signed decimal text, the same representation
+// emitted for a DecimalString on the other side of the boundary.
+template <typename T>
+T parseDecimalInt(const std::string& text, const char* target) {
+    const auto first = text.find_first_not_of(" \t\n\r\f\v");
+    const auto last = text.find_last_not_of(" \t\n\r\f\v");
+    if (first == std::string::npos) detail::badText(text, target);
+    const auto digits = first + (text[first] == '+' || text[first] == '-');
+    if (digits > last || text.find_first_not_of("0123456789", digits) <= last) {
+        detail::badText(text, target);
+    }
+    return parseInt<T>(text, target);
+}
+
+// ---------------------------------------------------------------------------
+// String -> float (v0.3.0 §3.6): the exact text parser behind `parseTo` for an
+// f32/f64 target. Bad text throws `SyntaxError`; a magnitude beyond the
+// target's range throws `RangeError`.
+// ---------------------------------------------------------------------------
+template <typename T>
+T parseFloat(const std::string& text, const char* target) {
+    const auto first = text.find_first_not_of(" \t\n\r\f\v");
+    if (first == std::string::npos) detail::badText(text, target);
+    const bool negative = text[first] == '-';
+    const std::size_t start = first + (negative || text[first] == '+');
+    if (start + 1 < text.size() && text[start] == '0') {
+        const char prefix = text[start + 1];
+        if (prefix == 'b' || prefix == 'B' || prefix == 'o' || prefix == 'O') {
+            const auto magnitude = parseInt<unsigned __int128>(text.substr(start), target);
+            const T value = narrow<T>(magnitude, target);
+            return negative ? -value : value;
+        }
+    }
+    const char* begin = text.c_str();
+    char* finish = nullptr;
+    errno = 0;
+    const double parsed = std::strtod(begin, &finish);
+    const bool underflow = parsed == 0.0 && errno == ERANGE;
+    if (finish == begin) detail::badText(text, target);
+    while (finish != begin + text.size() &&
+           std::string_view(" \t\n\r\f\v").find(*finish) != std::string_view::npos) {
+        ++finish;
+    }
+    if (finish != begin + text.size()) detail::badText(text, target);
+    if (!std::isfinite(parsed) || underflow) detail::outOfRange(text, target);
+    const T narrowed = static_cast<T>(parsed);
+    if (!std::isfinite(static_cast<double>(narrowed)) || (parsed != 0 && narrowed == 0)) {
+        detail::outOfRange(text, target);
+    }
+    // A decimal integer can be compared exactly to the formatted floating
+    // result. Decimal fractions use the usual rounding of the target width.
+    const auto last = text.find_last_not_of(" \t\n\r\f\v");
+    if (start <= last && text.find_first_not_of("0123456789", start) > last) {
+        auto nonzero = text.find_first_not_of('0', start);
+        if (nonzero <= last) {
+            char exact[320];
+            const auto out = std::to_chars(exact, exact + sizeof(exact),
+                                           std::abs(static_cast<double>(narrowed)),
+                                           std::chars_format::fixed, 0);
+            if (out.ec != std::errc{} || std::string_view(exact, out.ptr - exact) !=
+                    std::string_view(text).substr(nonzero, last - nonzero + 1)) {
+                detail::outOfRange(text, target);
+            }
+        }
+    }
+    return narrowed;
 }
 
 }  // namespace cp3::runtime::checked

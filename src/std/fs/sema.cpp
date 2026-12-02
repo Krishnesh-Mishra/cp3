@@ -189,11 +189,10 @@ const DocRow kFsStatsRows[] = {
 std::optional<Type> Analyzer::fsMember(const std::string& prop) {
     std::optional<Type> member = lookupMember(kFsRows, prop);
     if (!member) return member;
-    // The stream's chunk size is a file-size quantity: `u64` in a Rust/C++
-    // project, `number` in a TypeScript project.
+    // The stream accepts a byte count per chunk, with the native Length width.
     if (prop == "readFileStream" && member->parts.size() > 1) {
         member->parts[1] =
-            stdIntegerType(StdIntegerKind::FileSize, options_.typeSystem);
+            stdIntegerType(StdIntegerKind::Length, options_.typeSystem);
     }
     return member;
 }

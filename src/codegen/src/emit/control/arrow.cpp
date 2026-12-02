@@ -212,6 +212,7 @@ std::string Generator::emitArrow(const ArrowFunction& a,
     std::optional<Type> expectedFn;
     if (expected_ && expected_->kind == TypeKind::Function) expectedFn = *expected_;
 
+    const auto thisUsesBefore = thisUses_;
     ++nestingDepth_;
     pushScope();
     const std::vector<std::string> params =
@@ -234,7 +235,8 @@ std::string Generator::emitArrow(const ArrowFunction& a,
     // A generic lambda's template parameter list sits between the capture
     // list and the parameter list: `[=]<typename T>(T x) -> T { ... }`.
     const bool captureByValue = byValue || isAsync;
-    std::string out = captureByValue ? "[=]" : "[&]";
+    const bool capturesThis = thisUses_ != thisUsesBefore && lookup("this").has_value();
+    std::string out = captureByValue ? (capturesThis ? "[=, this]" : "[=]") : "[&]";
     out += arrowTemplatePrefix(a);
     out += "(" + joinStrings(params, ", ") + ")";
     if (captureByValue) out += " mutable";

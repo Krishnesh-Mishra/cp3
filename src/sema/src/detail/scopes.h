@@ -216,14 +216,12 @@ Type ambient();
 Type elemOf(const Type& arrayLike);
 Type widen(const Type& t);
 // The default type an unconstrained numeric literal takes when the project
-// is not TypeScript (spec 03 / D65: package.json `typeSystem` picks the
-// native vocabulary AND the native defaults). Integral literals default to
-// the C++ `int` / Rust `i32` width (canonical id `i32` is both) and escalate
-// to `i64`/`u64` when they do not fit; fractional and exponent spellings and
-// literals outside `u64` keep cp3 `number` (f64/double is the float default,
-// which is `number` here). TypeScript projects get `number`, unchanged.
-// Only plain integer spellings take the native default; anything else widens
-// as before.
+// is native (v0.3.0 §3.2: package.json `typeSystem` picks the native
+// vocabulary AND the native defaults). An integer literal widens
+// i32 -> i64 -> u64 -> i128 -> u128 until it fits; a spelling above u128
+// yields `error` (the caller reports CP3401). Fractional and exponent
+// spellings keep cp3 `number` (f64, the native float default). TypeScript
+// projects get `number`, unchanged.
 Type defaultLiteralType(TypeSystem ts, const Type& t);
 bool isNumberish(const Type& t);
 bool isStringish(const Type& t);

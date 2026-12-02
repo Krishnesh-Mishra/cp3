@@ -54,7 +54,11 @@ void ProgramLoader::processImport(CompilationUnit& unit, const ImportDeclaration
         // The native import kind: the binding is loaded from
         // `<project>/.cp3/native/<id>` and parked in the graph, so sema and
         // codegen can type-check and lower its calls.
-        dep.resolved = loadNativeBinding(decl);
+        // Let sema report the mode error before looking up an SDK that the
+        // package is not allowed to load.
+        if (unit.typeSystem != TypeSystem::TypeScript) {
+            dep.resolved = loadNativeBinding(unit, decl);
+        }
         graph_->addDependency(std::move(dep));
         return;
     }
@@ -74,7 +78,7 @@ void ProgramLoader::processImport(CompilationUnit& unit, const ImportDeclaration
             validateImport(decl, *surface);
         }
     } else if (dep.resolution == ModuleResolution::Package) {
-        CompilationUnit* target = loadPackage(decl.source, decl.span);
+        CompilationUnit* target = loadPackage(unit, decl.source, decl.span);
         if (target != nullptr) {
             dep.imported = target->id;
             dep.resolved = true;
@@ -104,7 +108,7 @@ void ProgramLoader::processReExport(CompilationUnit& unit, const ExportDeclarati
     } else if (dep.resolution == ModuleResolution::Std) {
         if (stdSurface(decl.source, decl.span) != nullptr) dep.resolved = true;
     } else if (dep.resolution == ModuleResolution::Package) {
-        CompilationUnit* target = loadPackage(decl.source, decl.span);
+        CompilationUnit* target = loadPackage(unit, decl.source, decl.span);
         if (target != nullptr) {
             dep.imported = target->id;
             dep.resolved = true;
@@ -113,7 +117,8 @@ void ProgramLoader::processReExport(CompilationUnit& unit, const ExportDeclarati
     graph_->addDependency(std::move(dep));
 }
 
-CompilationUnit* ProgramLoader::loadPackage(const std::string& specifier,
+CompilationUnit* ProgramLoader::loadPackage(const CompilationUnit& importer,
+                                            const std::string& specifier,
                                             const SourceSpan& span) {
     if (!packageResolver_) {
         reportOnce(diagcode::kModuleNotFound, span,
@@ -122,7 +127,7 @@ CompilationUnit* ProgramLoader::loadPackage(const std::string& specifier,
         return nullptr;
     }
     const std::optional<PackageEntry> entry =
-        packageResolver_(specifier, projectRoot_);
+        packageResolver_(specifier, importer.packageRoot);
     if (!entry) {
         reportOnce(diagcode::kModuleNotFound, span,
                    "cannot find package '" + specifier + "'");

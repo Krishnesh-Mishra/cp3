@@ -1,4 +1,4 @@
 {
   "name": "native-checked",
-  "typeSystem": "rust"
+  "typeSystem": "native"
 }

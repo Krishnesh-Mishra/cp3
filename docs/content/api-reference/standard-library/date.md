@@ -11,7 +11,7 @@ import Date from "std/date";
 const started = Date.now();
 ```
 
-All CP3 Dates are UTC — the `getUTC*` family returns exactly the same values as the non-UTC getters. A Date is **not** mutated by the `add*` family (those return new Date values), while the `set*` family rewrites the receiver in place and returns the new timestamp. Unknown static or instance members are not the JavaScript Date API. `Date.parse(s)`, `getTime()`, `setTime(ms)`, `diffMs(other)` and the setters' returned milliseconds are `i64` in Rust/C++ projects and `number` in TypeScript projects; the calendar parameters and calendar getters stay `number`.
+All CP3 Dates are UTC — the `getUTC*` family returns exactly the same values as the non-UTC getters. A Date is **not** mutated by the `add*` family (those return new Date values), while the `set*` family rewrites the receiver in place and returns the new timestamp. Unknown static or instance members are not the JavaScript Date API. `Date.parse(s)`, `getTime()`, `setTime(ms)`, `diffMs(other)` and the setters' returned milliseconds are `i64` in a `native` package and `number` in a `typescript` package; the calendar parameters and calendar getters are `i32` in a `native` package and `number` in a `typescript` package.
 
 There is no `new Date(...)` constructor form in the v0.2 surface; create values with `Date.now()` or `Date.fromISOString(s)`. `Date.parse(s)` yields a raw millisecond timestamp, not a Date.
 

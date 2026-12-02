@@ -1,0 +1,3 @@
+// v0.3.0: a returned value must already have the declared type.
+function bad(): i64 { return 1.5; }
+console.log(bad().toString());

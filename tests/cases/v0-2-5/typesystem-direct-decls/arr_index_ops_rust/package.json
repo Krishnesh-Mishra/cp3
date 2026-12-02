@@ -1,1 +1,1 @@
-{ "name": "typesystem-direct-decls", "typeSystem": "rust" }
+{ "name": "typesystem-direct-decls", "typeSystem": "native" }

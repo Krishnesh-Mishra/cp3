@@ -384,6 +384,14 @@ std::string objectGlobalDeclsFor(const std::string& text, bool cloneValues) {
         if (text.find(shape.name) != std::string::npos) visit(visit, &shape);
     }
     std::string out;
+    // Forward-declare every struct the text names before any definition, so
+    // a struct may spell a nested struct of the same kind as a member
+    // (registration order doesn't matter).
+    for (const RegisteredShape& shape : registry()) {
+        if (text.find(shape.name) != std::string::npos) {
+            out += "struct " + shape.name + ";\n";
+        }
+    }
     for (const RegisteredShape* shape : ordered) {
         // A shared global definition: the worker TU's header and the entry TU
         // both name the same shape, so the guard keeps one definition per

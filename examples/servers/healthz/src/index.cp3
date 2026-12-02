@@ -2,7 +2,9 @@ import { createServer } from "std/network";
 import console from "std/console";
 import os from "std/os";
 
-const app = createServer({ threads: os.cpus() - 1 });
+// v0.3.0: `os.cpus()` is a usize and the server `threads` option is a u8, so
+// the CPU count is converted explicitly with parseTo<u8>.
+const app = createServer({ threads: parseTo<u8>(os.cpus() - 1) });
 
 app.get("/healthz", (req, res) => {
   res.text("ok", 200);
@@ -11,7 +13,7 @@ app.get("/healthz", (req, res) => {
 app.get("/", (req, res) => {
   res.json({ service: "cp3-health", status: "ok" });
 });
-   
+
 app.use((req, res, next) => {
   res.status(404).text("not found");
 }); 
@@ -19,4 +21,3 @@ app.use((req, res, next) => {
 app.listen(3000, () => {
   console.log("listening on http://localhost:3000");
 });
-

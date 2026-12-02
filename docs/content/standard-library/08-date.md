@@ -46,7 +46,7 @@ Calendar components are not the same thing as a timestamp. Use `diffMs` for elap
 
 ## Setting components
 
-The setters mutate the receiver in place and return the new timestamp (`i64` in Rust/C++ projects, `number` in TypeScript projects). `setMonth()` is zero-indexed. This is deliberately different from the `add*` family: `addDays(n)` returns a NEW Date and leaves the receiver untouched, while `setDate(n)` rewrites the same Date:
+The setters mutate the receiver in place and return the new timestamp (`i64` in a `native` package, `number` in a `typescript` package). `setMonth()` is zero-indexed. This is deliberately different from the `add*` family: `addDays(n)` returns a NEW Date and leaves the receiver untouched, while `setDate(n)` rewrites the same Date:
 
 ```ts
 const release = Date.fromISOString("2026-10-30T08:00:00Z");
@@ -63,7 +63,7 @@ const shifted = release.addDays(1); // new Date; release is also unchanged by ad
 | `setMinutes` | `setMinutes(minute: number): i64` | Set the UTC minute in place; returns the new timestamp |
 | `setSeconds` | `setSeconds(second: number): i64` | Set the UTC second in place; returns the new timestamp |
 
-(Each returns `number` in TypeScript projects, and the timestamp width `i64` in Rust/C++ projects.)
+(Each returns `number` in a `typescript` package, and the timestamp width `i64` in a `native` package.)
 
 ## Arithmetic and comparison
 
@@ -81,7 +81,7 @@ The original `release` remains unchanged after `addDays`.
 
 Static: `now()`, `fromISOString(s)`, `parse(s)`. Instance: `toISOString()`, `toString()`, `getFullYear()`, `getMonth()`, `getDate()`, `getDay()`, `getHours()`, `getMinutes()`, `getSeconds()`, `getTime()`, `getUTCFullYear()`, `getUTCMonth()`, `getUTCDate()`, `getUTCDay()`, `getUTCHours()`, `getUTCMinutes()`, `getUTCSeconds()`, `setTime()`, `setFullYear()`, `setMonth()`, `setDate()`, `setHours()`, `setMinutes()`, `setSeconds()`, `addDays(n)`, `addHours(n)`, `addMinutes(n)`, `addSeconds(n)`, `isBefore(other)`, `isAfter(other)`, `diffMs(other)`.
 
-Numeric Date values follow the project vocabulary. A `typescript` project keeps `number`; a `rust` or `cpp` project uses the exact standard-library width: `Date.parse(s)`, `getTime()`, `diffMs(other)`, `setTime(ms)` and every mutator's returned milliseconds are `i64` (`int64_t` in C++), and `setTime` takes that same `i64`. The calendar getters and the calendar parameters of `setFullYear` through `setSeconds` stay `number`.
+Numeric Date values follow the project mode. A `typescript` package keeps `number`; a `native` package uses the exact standard-library width: `Date.parse(s)`, `getTime()`, `diffMs(other)`, `setTime(ms)` and every mutator's returned milliseconds are `i64`, and `setTime` takes that same `i64`. The calendar component getters and setters (`getFullYear`…`getUTCSeconds`, `setFullYear`…`setSeconds`, and the `addDays`/`addHours`/`addMinutes`/`addSeconds` parameters) are `i32`.
 
 ## Full method reference
 
@@ -97,11 +97,11 @@ Numeric Date values follow the project vocabulary. A `typescript` project keeps 
 | `getDay` | `getDay(): number` | Day of week (`0` = Sunday) |
 | `getHours`, `getMinutes`, `getSeconds` | `(): number` | Corresponding time component |
 | `getUTCFullYear`, `getUTCMonth`, `getUTCDate`, `getUTCDay`, `getUTCHours`, `getUTCMinutes`, `getUTCSeconds` | `(): number` | UTC accessors; identical to the non-UTC getters (all CP3 Dates are UTC) |
-| `setFullYear`, `setMonth`, `setDate`, `setHours`, `setMinutes`, `setSeconds` | `(field: number): i64` | Set the component in place; returns the new timestamp (`number` in TypeScript projects) |
+| `setFullYear`, `setMonth`, `setDate`, `setHours`, `setMinutes`, `setSeconds` | `(field: i32): i64` | Set the component in place; returns the new timestamp (`number` in a `typescript` package) |
 | `addDays`, `addHours`, `addMinutes`, `addSeconds` | `(n: number): Date` | New Date shifted by the requested amount |
 | `isBefore`, `isAfter` | `(other: Date): boolean` | Compare date ordering |
-| `getTime` | `getTime(): i64 (`number` in TypeScript projects)` | Milliseconds since the epoch |
-| `setTime` | `setTime(ms: i64): i64` | Set this Date from a millisecond timestamp (`number`/`double` in TypeScript projects) |
+| `getTime` | `getTime(): i64 (`number` in a `typescript` package)` | Milliseconds since the epoch |
+| `setTime` | `setTime(ms: i64): i64` | Set this Date from a millisecond timestamp (`number`/`double` in a `typescript` package) |
 | `diffMs` | `(other: Date): i64` | This timestamp minus the other's, in milliseconds |
 
 `Date` is a built-in nominal type. Importing `std/date` provides the static namespace operations; instance methods operate on Date values. Unknown static and instance members are not an invitation to use the full JavaScript Date API.

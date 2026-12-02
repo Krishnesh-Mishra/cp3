@@ -13,8 +13,11 @@ import process from "std/process";
 //   anything else -> 404 text/plain "not found"
 //
 // Takes the port as argv[1] like every other entry (default 8080).
+//
+// v0.3.0: parseInt is gone in native mode, so argv[1] is parsed with
+// parseTo<i64>, and the listen port is a u16.
 
-const PORT = process.argv.length > 1 ? parseInt(process.argv[1]) : 8080;
+const PORT: i64 = process.argv.length > 1 ? parseTo<i64>(process.argv[1]) : 8080;
 const app = createServer();
 
 app.get("/healthz", (req, res) => {
@@ -30,6 +33,6 @@ app.use((req, res, next) => {
   res.status(404).text("not found");
 });
 
-app.listen(parseTo<u16>(PORT  ), () => {
+app.listen(parseTo<u16>(PORT), () => {
   console.log(`listening on http://127.0.0.1:${PORT}`);
 });

@@ -881,8 +881,8 @@ void Analyzer::collectClassMember(ClassMember& m, ClassInfo& info) {
                 if (pp->type) {
                     field.type = resolveType(*pp->type);
                 } else if (pp->defaultValue) {
-                    field.type = defaultLiteralType(options_.typeSystem,
-                                                    inferExpr(*pp->defaultValue));
+                    field.type = defaultLiteralTypeFor(
+                        inferExpr(*pp->defaultValue), pp->defaultValue->span);
                 } else {
                     report(diagcode::kTypeMismatch, pp->span,
                            "parameter property '" + id.name +

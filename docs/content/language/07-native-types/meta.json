@@ -3,8 +3,8 @@
   "pages": [
     "00-overview",
     "01-project-type-system",
-    "02-prefixed-types",
     "03-numeric-rules",
+    "05-decimal-string",
     "04-limitations"
   ]
 }

@@ -64,6 +64,8 @@ dec.encoding; // "utf-8"
 
 Width note: `string` is a UTF-8 byte string (`length` counts bytes); `Uint8Array` is the byte-array type from [Typed arrays](./16-typed-arrays.md). Instances are stateless apart from the validated label and may be reused. The surface is closed: object members are compile-time errors.
 
+Numeric widths follow the package mode: in a `"native"` package `encode` returns a `Uint8Array` whose `.length` is `usize` and whose indexed access uses `isize` offsets; a `"typescript"` package keeps `number`.
+
 ## Validation and failures
 
 | Operation | Invalid input | Behavior |

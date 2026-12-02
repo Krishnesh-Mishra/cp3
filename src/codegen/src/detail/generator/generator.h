@@ -434,6 +434,10 @@ Type asyncValueType(const MethodDeclaration& md) const;
     // its ambient lowering); a link miss reports an unresolved-import error at
     // the use site.
     std::string emitLinkedCall(const CallExpr& c, const std::string& name);
+    std::string emitPackageValue(const detail::LinkedName& linked,
+                                 const SemaResult::PackageBoundary& boundary);
+    std::string convertPackageValue(std::string value, const Type& from,
+                                    const Type& to);
     // Linked-call helpers (emit/call_args.cpp): the member miss at the use
     // site, and the identifier-callee chain (imports, builtins, user
     // functions).

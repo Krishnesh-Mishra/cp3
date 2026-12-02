@@ -1,0 +1,4 @@
+import console from "std/console";
+// v0.3.0: parseInt is gone in native mode - the suggestion is parseTo.
+const n = parseInt("1");
+console.log(`${n}`);

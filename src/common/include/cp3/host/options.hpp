@@ -16,10 +16,11 @@
 namespace cp3 {
 
 // The project's active type-name vocabulary ("typeSystem" in package.json).
-enum class TypeSystem { TypeScript, Rust, Cpp };
+// v0.3.0 has exactly two modes; the Rust and C++ vocabularies are gone.
+enum class TypeSystem { TypeScript, Native };
 
 const char* typeSystemName(TypeSystem ts) noexcept;
-// Parses "typescript" | "rust" | "cpp"; returns false if unrecognized.
+// Parses "typescript" | "native"; returns false if unrecognized.
 bool parseTypeSystem(const std::string& text, TypeSystem& out) noexcept;
 
 // cp3 build profiles (docs/cli-tooling/01-compilation-pipeline.md).
@@ -31,7 +32,6 @@ enum class BuildProfile {
 
 struct CompileOptions {
     TypeSystem typeSystem = TypeSystem::TypeScript;
-    bool strictNumericCasts = false;  // opt-in (default: C++-style implicit widening)
 
     BuildProfile profile = BuildProfile::Incremental;
 

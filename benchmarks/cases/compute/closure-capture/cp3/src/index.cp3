@@ -40,7 +40,7 @@ while (key < 1000) {
 }
 
 let totalEscaping: i64 = 0;
-let index: i64 = 0;
+let index: usize = 0;
 while (index < closures.length) {
   let call: i64 = 0;
   while (call < 3000) {

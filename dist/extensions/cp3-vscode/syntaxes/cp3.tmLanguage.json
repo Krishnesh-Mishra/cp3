@@ -544,8 +544,8 @@
           "match": "\\b(?:number|string|boolean|undefined|null|object)\\b"
         },
         {
-          "name": "support.type.prefixed.cp3",
-          "match": "\\b(?:r|ts|c)_'[^']*'"
+          "name": "support.type.numeric.cp3",
+          "match": "\\b(?:i8|i16|i32|i64|i128|isize|u8|u16|u32|u64|u128|usize|f32|f64|bool)\\b"
         }
       ]
     },
@@ -553,7 +553,7 @@
       "patterns": [
         {
           "name": "support.function.builtin.cp3",
-          "match": "\\b(?:parseInt|parseFloat|isNaN|isFinite|print|sleep|setTimeout|setInterval|clearTimeout|clearInterval|worker)\\b"
+          "match": "\\b(?:parseInt|parseFloat|isNaN|isFinite|print|sleep|setTimeout|setInterval|clearTimeout|clearInterval|worker|parseTo)\\b"
         },
         {
           "name": "support.class.builtin.cp3",

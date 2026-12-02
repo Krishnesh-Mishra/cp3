@@ -1,0 +1,5 @@
+// v0.3.0: mixed-signedness arithmetic is a compile error.
+let a: i32 = 1;
+let b: u32 = 2;
+let c = a + b;
+console.log(`${c}`);

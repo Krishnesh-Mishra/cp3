@@ -1,0 +1,10 @@
+import console from "std/console";
+// v0.3.0: wrappingAdd/wrappingSub wrap at the receiver's width and never trap.
+let a: u8 = 250;
+console.log(a.wrappingAdd(10).toString());
+
+let max: u64 = 18446744073709551615;
+console.log(max.wrappingAdd(2).toString());
+
+let small: u8 = 0;
+console.log(small.wrappingAdd(1).toString());

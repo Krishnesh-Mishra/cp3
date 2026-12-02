@@ -1,0 +1,5 @@
+// v0.3.0: `number` is not a native-mode type, so annotating a length as
+// `number` is an unknown-type error (the suggestion is usize).
+const a = [1, 2, 3];
+const n: number = a.length;
+console.log(`${n}`);

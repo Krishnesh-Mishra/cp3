@@ -107,6 +107,8 @@ For `lerp(start, end, t)`, `t = 0` returns the start and `t = 1` returns the end
 
 Use `std/math` for general floating-point calculations. Use native integer types for exact fixed-width arithmetic, and use typed arrays when you need dense fixed-width storage. Do not repeatedly convert a large native integer to `number` and back if low-bit precision matters.
 
+Numeric widths follow the package mode: every `std/math` parameter and result is `f64` in a `"native"` package (including `min`/`max`/`gcd`/`lcm`/`clamp`/`lerp`/`hypot` and the constants) and `number` in a `"typescript"` package.
+
 ## Related pages
 
 - [Types and inference](../language/01-variables-and-bindings/02-types.md)

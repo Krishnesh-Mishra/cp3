@@ -1,17 +1,19 @@
 // =============================================================================
-// cp3/native_types.hpp - the native type-name vocabulary (spec 03, D65).
+// cp3/native_types.hpp - the native type-name vocabulary (spec 03, D65; v0.3.0).
 //
-// A native type is a plain value type borrowed from Rust or C++ by name. The
-// canonical identity lives in `Type::name` (TypeKind::Native); this header owns
-// the spelling table shared by sema (resolution, widening) and codegen (the
-// exact C++ spelling). Numbers, strings and booleans keep their ordinary cp3
-// types: `r_'f64'` is `number`, `c_'double'` is `number`, `r_'bool'` is
-// `boolean`.
+// Native mode ("typeSystem": "native") has exactly one fixed-width numeric
+// vocabulary: i8 i16 i32 i64 i128 isize / u8 u16 u32 u64 u128 usize /
+// f32 f64 / bool. The canonical identity lives in `Type::name`
+// (TypeKind::Native); this header owns the spelling table shared by sema
+// (resolution, literal checks) and codegen (the exact C++ spelling).
+//
+// v0.3.0 removals: the `r_'`/`c_'`/`ts_'` prefixes and the Rust/C++ plain-name
+// vocabularies are gone. `resolvePlainNativeTypeName(TypeSystem::Native, s)`
+// resolves the native spelling; a TypeScript project resolves nothing here.
 //
 // The table is deliberately closed: a spelling that is not listed gets a
-// precise diagnostic from `resolveNativeTypeName` / the sema caller, never a
-// silent `unknown`. Pointer, reference and array spellings are rejected before
-// the table is consulted (spec 03: prefixed names are plain value types only).
+// precise diagnostic from `resolvePlainNativeTypeName` / the sema caller, never
+// a silent `unknown`.
 // =============================================================================
 #pragma once
 
@@ -32,10 +34,9 @@ struct NativeTypeInfo {
     std::string id;
     std::string cpp;
     NativeClass cls = NativeClass::Integer;
-    int bits = 0;       // value bits (platform-width long values are resolved)
+    int bits = 0;       // value bits (platform-width types resolved at build time)
     bool isSigned = false;
-    int rank = 0;       // C++ conversion rank: char 10, short 20, int 30,
-                        // long 40, long long 50
+    int rank = 0;       // ordering rank (kept for diagnostics / future use)
 };
 
 // Why a spelling did not resolve.
@@ -60,23 +61,19 @@ bool isNativeType(const Type& t) noexcept;
 bool isNativeInteger(const Type& t) noexcept;
 bool isNativeFloat(const Type& t) noexcept;
 
-// Resolves an inline prefix ("r", "c" or "ts") plus its quoted spelling.
+// v0.3.0: the `r_'`/`c_'`/`ts_'` prefixes were removed. Kept only so the
+// parser/sema can emit the removal diagnostic; it always fails.
 NativeNameResult resolveNativeTypeName(const std::string& prefix,
                                        const std::string& spelling);
 
-// Resolves a plain type name under a Rust or C++ project vocabulary. A
-// TypeScript project resolves nothing here (its ordinary names win).
+// Resolves a plain native type name. Only meaningful for TypeSystem::Native;
+// a TypeScript project resolves nothing here (its ordinary names win).
 NativeNameResult resolvePlainNativeTypeName(TypeSystem ts,
-                                            const std::string& spelling);
+                                             const std::string& spelling);
 
-// The parser's multi-word C++ name support: `let a: long long = 5;`. True when
-// extending `current` with `next` keeps (a prefix of) a supported C++ spelling.
+// v0.3.0: the C++ multi-word name support (`long long`) is gone with the C++
+// vocabulary. Always false.
 bool isCppTypeContinuation(const std::string& current, const std::string& next);
-
-// The C++ usual-arithmetic-conversion result of two native operands, or
-// nullopt when either side is not a native type. Integral promotions apply, so
-// `u8 + u8` is `i32` and `u32 + i64` is `i64`, exactly as C++ computes them.
-std::optional<Type> nativeArithmeticResult(const Type& l, const Type& r);
 
 // True when the literal `value` can be stored in `native` without losing its
 // value: an integral value for an integer type (range-checked), any finite
@@ -84,14 +81,22 @@ std::optional<Type> nativeArithmeticResult(const Type& l, const Type& r);
 bool nativeCanRepresentLiteral(const Type& native, double value);
 
 // The same check for a literal `Type`, using its exact source spelling when
-// available. `18446744073709551615` is not representable as a double, so the
-// double-only overload cannot accept it for `u64`; this one can.
+// available. 64/128-bit boundaries initialize exactly.
 bool nativeCanRepresentLiteral(const Type& native, const Type& literal);
 
+// v0.3.0: native mode has no implicit conversions, so the old
+// `nativeArithmeticResult`/`promote` common-type machinery is gone.
+
 // Parses an integer literal spelling (decimal, 0x/0b/0o, `_` separators and
-// an optional leading sign) into an exact 64-bit magnitude. Returns false for
-// a fractional/exponent form or a magnitude above 2^64-1.
+// an optional leading sign) into an exact 128-bit magnitude. Returns false for
+// a fractional/exponent form or a magnitude above 2^128-1.
 bool parseExactIntegerLiteral(const std::string& raw, bool& negative,
-                              unsigned long long& magnitude);
+                              unsigned __int128& magnitude);
+
+// v0.3.0: exact range check of a parsed magnitude against a native integer
+// type (shared by the literal-defaulting and the parseTo literal check so the
+// two never disagree at the 128-bit boundaries).
+bool nativeCanRepresentExact(const Type& native, bool negative,
+                             unsigned __int128 magnitude);
 
 }  // namespace cp3

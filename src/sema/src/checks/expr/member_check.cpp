@@ -70,23 +70,25 @@ Type Analyzer::inferMember(MemberExpr& m) {
         Binding b;
         if (lookup(id.name, b) && b.isAmbient) {
             if (id.name == "String" && m.property == "fromCharCode") {
-                // `String.fromCharCode(...codes: number[])`: any number of
-                // byte values (the zero-argument call is the empty string,
-                // matching JS).
-                Type fn =
-                    Type::function({Type::number()}, Type::string());
+                // `String.fromCharCode(...codes)`: any number of code units.
+                // v0.3.0 §6.2: the codes are CodeUnit (u16) in native mode,
+                // number in TypeScript mode.
+                Type fn = Type::function(
+                    {stdIntegerType(StdIntegerKind::CodeUnit,
+                                    options_.typeSystem)},
+                    Type::string());
                 fn.name = kVariadicOptionalTailLabel;
                 return withType(m, fn);
             }
             if (id.name == "String" && m.property == "fromCodePoint") {
-                // `String.fromCodePoint(...codes: number[])`: mirror of
-                // `fromCharCode` above, but each code is a Unicode scalar
-                // (0..0x10FFFF, no surrogates) UTF-8 encoded - the inverse
-                // of `codePointAt`. Zero arguments is the empty string; an
-                // out-of-range code is a runtime RangeError
-                // (src/std/string/include/cp3/std/string.hpp).
-                Type fn =
-                    Type::function({Type::number()}, Type::string());
+                // `String.fromCodePoint(...codes)`: mirror of `fromCharCode`
+                // above, but each code is a Unicode scalar (CodePoint -> u32 in
+                // native mode). Zero arguments is the empty string; an
+                // out-of-range code is a runtime RangeError.
+                Type fn = Type::function(
+                    {stdIntegerType(StdIntegerKind::CodePoint,
+                                    options_.typeSystem)},
+                    Type::string());
                 fn.name = kVariadicOptionalTailLabel;
                 return withType(m, fn);
             }
@@ -335,10 +337,12 @@ Type Analyzer::memberOfProbe(const Type& ot, const std::string& prop,
             if (prop == "toString") {
                 return Type::function({}, Type::string());
             }
-            if (prop == "wrappingMul") {
-                // Explicitly wrapping integer multiply (FNV-style hashing);
-                // checked `*` remains the default and still traps. Floats
-                // have no modulo-2^N arithmetic, so the method is integer-only.
+            if (prop == "wrappingAdd" || prop == "wrappingSub" ||
+                prop == "wrappingMul") {
+                // Explicitly wrapping arithmetic (FNV-style hashing and the
+                // other modulo-2^N escape hatches); checked `+ - *` remain the
+                // default and still trap. Floats have no modulo-2^N
+                // arithmetic, so the methods are integer-only.
                 if (!isNativeInteger(ot)) {
                     reportMemberMiss("native float value", prop, span,
                                      {"toString"});
@@ -500,25 +504,36 @@ Type Analyzer::stringMember(const std::string& prop) {
         return stdIntegerType(StdIntegerKind::Length, options_.typeSystem);
     }
     if (prop == "charAt" || prop == "at") {
-        return Type::function({Type::number()}, Type::string());
+        return Type::function(
+            {stdIntegerType(StdIntegerKind::Index, options_.typeSystem)},
+            Type::string());
     }
     if (prop == "charCodeAt") {
-        return Type::function({Type::number()}, Type::number());
+        // v0.3.0 §6.2: the index is a usize (Index); the result stays cp3
+        // `number` — the NaN off-end sentinel has no integer representation
+        // (the CodeUnit row of the draft contract is superseded here).
+        return Type::function(
+            {stdIntegerType(StdIntegerKind::Index, options_.typeSystem)},
+            Type::number());
     }
     if (prop == "codePointAt") {
-        // `codePointAt(index: number): number`: Unicode scalar value of
-        // the code point at code-point position `index` (the unit
-        // `charAt` counts, not bytes / JS UTF-16 code units);
-        // out-of-range returns `NaN`, like `charCodeAt`.
-        return Type::function({Type::number()}, Type::number());
+        return Type::function(
+            {stdIntegerType(StdIntegerKind::Index, options_.typeSystem)},
+            Type::number());
     }
     if (prop == "startsWith" || prop == "endsWith" || prop == "includes") {
         return Type::function({Type::string()}, Type::boolean());
     }
-    if (prop == "repeat") return Type::function({Type::number()}, Type::string());
+    if (prop == "repeat") {
+        return Type::function(
+            {stdIntegerType(StdIntegerKind::Count, options_.typeSystem)},
+            Type::string());
+    }
     if (prop == "padStart" || prop == "padEnd") {
-        return withOptionalTail(
-            Type::function({Type::number(), Type::string()}, Type::string()));
+        return withOptionalTail(Type::function(
+            {stdIntegerType(StdIntegerKind::Count, options_.typeSystem),
+             Type::string()},
+            Type::string()));
     }
     if (prop == "toUpperCase" || prop == "toLowerCase" || prop == "trim" ||
         prop == "trimStart" || prop == "trimEnd") {
@@ -578,7 +593,73 @@ Type Analyzer::stringMember(const std::string& prop) {
 // =============================================================================
 // Subscript access
 // =============================================================================
+// v0.3.0 §3.5: in native mode an array/string/typed-array index must be an
+// integer type. A `number` (double) or float index is a compile error; an
+// integer literal is fine. TypeScript mode is unchanged (a number index).
+void Analyzer::checkNativeIndexType(const IndexExpr& ix) {
+    if (options_.typeSystem != TypeSystem::Native) return;
+    if (!ix.index) return;
+    const Type index = typeOfExpr(*ix.index);
+    if (index.isUnknown() || index.isError() || isPermissive(index)) return;
+    if (isNativeInteger(index)) return;
+    if (index.isLiteral() && index.literalBase == TypeKind::Number) {
+        // An integer literal adopts the index type; a fractional/exponent
+        // spelling is a float index.
+        const std::string& raw = index.numberRaw;
+        if (raw.find_first_of(".eE") == std::string::npos) return;
+    }
+    if (index.isNumber() || isNativeFloat(index) ||
+        (index.isLiteral() && index.literalBase == TypeKind::Number)) {
+        // A fractional/exponent number literal reaching here is a float index.
+        reportSuggestive(
+            diagcode::kMixedTypeArithmetic, ix.index->span,
+            "type mismatch: an array index must be an integer in native mode, "
+            "got '" + pretty(index) + "'",
+            {"convert the index explicitly with parseTo<T>(x), e.g. "
+             "parseTo(i, usize)"});
+    }
+}
+
 Type Analyzer::inferIndex(IndexExpr& ix) {
+    // v0.3.0 §3.5: a literal index that is out of range on a statically known
+    // length (an array literal) is a compile error (CP3401 family).
+    if (options_.typeSystem == TypeSystem::Native && ix.object != nullptr &&
+        ix.index != nullptr &&
+        ix.object->kind == NodeKind::ArrayLiteral) {
+        const auto& arr = static_cast<const ArrayLiteral&>(*ix.object);
+        const Expr* idx = ix.index.get();
+        bool negative = false;
+        if (idx->kind == NodeKind::UnaryExpr) {
+            const auto& u = static_cast<const UnaryExpr&>(*idx);
+            if (u.op == UnaryOp::Negate && u.operand &&
+                u.operand->kind == NodeKind::NumberLiteral) {
+                negative = true;
+                idx = u.operand.get();
+            }
+        }
+        if (idx->kind == NodeKind::NumberLiteral) {
+            const auto& lit = static_cast<const NumberLiteral&>(*idx);
+            if (!lit.raw.empty() &&
+                lit.raw.find_first_of(".eE") == std::string::npos) {
+                bool neg = false;
+                unsigned __int128 mag = 0;
+                if (parseExactIntegerLiteral(lit.raw, neg, mag)) {
+                    const unsigned __int128 len = arr.elements.size();
+                    if ((neg || negative) && mag != 0) {
+                        report(diagcode::kTypeMismatch, ix.index->span,
+                               "type mismatch: index " + lit.raw +
+                                   " is out of range for length " +
+                                   std::to_string(arr.elements.size()));
+                    } else if (!(neg || negative) && mag >= len) {
+                        report(diagcode::kTypeMismatch, ix.index->span,
+                               "type mismatch: index " + lit.raw +
+                                   " is out of range for length " +
+                                   std::to_string(arr.elements.size()));
+                    }
+                }
+            }
+        }
+    }
     Type ot = ix.object ? inferExpr(*ix.object) : Type::unknown();
     Type result = indexOf(ot, ix);
     return withType(ix, result);
@@ -609,8 +690,10 @@ Type Analyzer::indexOf(const Type& ot, IndexExpr& ix) {
 Type Analyzer::indexOfProbe(const Type& ot, IndexExpr& ix) {
     switch (ot.kind) {
         case TypeKind::Array:
+            checkNativeIndexType(ix);
             return elemOf(ot);
         case TypeKind::String:
+            checkNativeIndexType(ix);
             return Type::number();
         case TypeKind::Object:
             return indexOfObject(ot, ix);
@@ -621,7 +704,10 @@ Type Analyzer::indexOfProbe(const Type& ot, IndexExpr& ix) {
             // Typed-array elements are `number` when the literal index is
             // provably in range, `number | undefined` otherwise
             // (src/language/typed-arrays/sema.cpp).
-            if (isTypedArrayClass(ot)) return typedIndexRead(ix);
+            if (isTypedArrayClass(ot)) {
+                checkNativeIndexType(ix);
+                return typedIndexRead(ix);
+            }
             // Record<string, V> / Map<string, V> subscript: a missing key
             // reads `undefined` (same rule as Map.get); a write is checked
             // against V by checkAssignToTarget via this result. Gated on a

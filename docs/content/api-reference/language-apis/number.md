@@ -7,28 +7,28 @@ title: Number
 
 ## `number` vs native integer types
 
-`number` exactly represents integers only up to 2^53. Use a native integer (`i32`, `u32`, `i64`, `u64`, `f32`, …) when the format or API requires a fixed width; native arithmetic is overflow-checked in every project mode. Widening is implicit; conversions from `number` to a native numeric type are **not** silent truncation — `x as u16` and `parseTo<u16>(x)` range-check at runtime and throw on out-of-range or fractional values. Mixing a `number` variable with a native numeric value in arithmetic is rejected under `strictNumericCasts: true`, and mixing signed and unsigned natives is rejected in every mode (CP3411). See [native numeric behavior](../../language/07-native-types/03-numeric-rules.md) and [prefixed native types](../../language/07-native-types/02-prefixed-types.md).
+`number` is available in a `"typescript"` package (the default) and is an IEEE-754 double. It exactly represents integers only up to 2^53. Use a native integer (`i8`, `u32`, `i64`, `u128`, `f32`, …) when the format or API requires a fixed width; native types are available only in a `"native"` package. Native arithmetic is overflow-checked and has **no implicit numeric conversions**: `i32 + f64`, `i32 + i64`, and mixed signedness are compile errors (`CP3411`), and a value of one native numeric type never flows into a slot of another without `parseTo`. There are no type-name prefixes and no `strictNumericCasts` switch in v0.3.0. See [native numeric behavior](../../language/07-native-types/03-numeric-rules.md) and [Selecting the project type mode](../../language/07-native-types/01-project-type-system.md).
 
 ## Parsing and conversion
 
 | Member | Signature | Notes |
 | --- | --- | --- |
-| `parseTo` | `parseTo(value, number): number` · `parseTo(value, string): string` · `parseTo(value, boolean): boolean` | Bidirectional scalar converter; the target is a static type keyword. Two-argument form — the result type follows the target keyword. |
-| `parseTo` | `parseTo<T>(value): T` | Type-argument form; `T` may be any scalar type, including a native numeric type (e.g. `parseTo<u16>(port)`). |
-| `parseInt` | `parseInt(text: string): number` | Legacy JS-compat global; always `number`, one argument, no radix parameter. Details on [Global functions](./global-functions.md). |
-| `parseFloat` | `parseFloat(text: string): number` | Legacy JS-compat global; always `number`, one argument. Details on [Global functions](./global-functions.md). |
+| `parseTo` | `parseTo(value, number): number` · `parseTo(value, string): string` · `parseTo(value, boolean): boolean` | Bidirectional scalar converter; the target is a static type keyword. Two-argument form — the result type follows the target keyword. Exists in both modes. |
+| `parseTo` | `parseTo<T>(value): T` | Type-argument form; `T` may be any scalar type, including any native numeric type in native mode (e.g. `parseTo<u16>(port)`). |
+| `parseInt` | `parseInt(text: string): number` | **Typescript mode only**; legacy JS-compat global, always `number`, one argument, no radix parameter. Details on [Global functions](./global-functions.md). |
+| `parseFloat` | `parseFloat(text: string): number` | **Typescript mode only**; legacy JS-compat global, always `number`, one argument. Details on [Global functions](./global-functions.md). |
 
 `parseTo` rules (see [native numeric behavior](../../language/07-native-types/03-numeric-rules.md)):
 
 - The target must be a **scalar** type — not an array or an object.
-- A literal source is checked against the target at compile time.
-- A narrowing conversion to a native numeric type range-checks at runtime and throws `Error` on an out-of-range or fractional value; it never silently truncates or wraps.
-- A widening conversion passes the value through.
-- In the default mode, native-to-native assignments follow C++-style conversion rules; `strictNumericCasts: true` requires an explicit `as` / `parseTo<T>` conversion.
-- `parseTo(value, string)` converts any scalar to its text form; the reverse direction (`parseTo<u16>("4294967295")`) converts text to the target type with a runtime range check.
+- A literal source is checked against the target at compile time; an unrepresentable string literal is a `CP3401`-family compile error.
+- A runtime string that is not valid text throws `SyntaxError`; an out-of-range or inexact (fraction → integer) value throws `RangeError` naming the value and the target — never a silent truncation.
+- A non-literal `string` argument outside a `try` block draws the `CP3521` warning.
+- In native mode there are no implicit numeric conversions: every cross-width assignment, argument, or return needs `parseTo<T>(x)`.
+- `parseTo(value, string)` converts any scalar to its text form; the reverse direction (`parseTo<u16>("4294967295")`) converts text to the target type with a compile-time literal check or a runtime range check.
 
 ```ts
-const port = parseTo<u16>("8080");   // range-checked at runtime
+const port = parseTo<u16>("8080");   // literal: checked at compile time
 const n = parseTo("123", number);
 const text = parseTo(port, string);
 ```
@@ -75,10 +75,10 @@ These coerce the argument with `Number(x)` before testing (JS behavior — they 
 
 ## CP3411 (mixed-shape arithmetic)
 
-Adding a `string` to a `number` — in either order — is a compile error (`CP3411`), as is arithmetic that mixes `number` with native integer values in the rejected modes. Interpolate with a template literal or convert explicitly; use `parseTo<T>` / `as T` at native boundaries. See [Global functions](./global-functions.md) and the [types guide](../../language/01-variables-and-bindings/02-types.md).
+Adding a `string` to a `number` — in either order — is a compile error (`CP3411`), as is any implicit numeric conversion in a `"native"` package: `i32 + f64`, `i32 + i64`, mixed signedness, and a native value flowing into a slot of another native type. Interpolate with a template literal or convert explicitly with `parseTo<T>(x)`. See [Global functions](./global-functions.md) and the [types guide](../../language/01-variables-and-bindings/02-types.md).
 
 ## Related pages
 
 - [Global functions](./global-functions.md) — `parseInt`, `parseTo`, `isNaN`, `isFinite`, `structuredClone`
 - [Native numeric behavior](../../language/07-native-types/03-numeric-rules.md)
-- [Prefixed native types](../../language/07-native-types/02-prefixed-types.md)
+- [Selecting the project type mode](../../language/07-native-types/01-project-type-system.md)

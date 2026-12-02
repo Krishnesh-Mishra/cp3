@@ -22,15 +22,15 @@ The module has a deliberately small, explicit API. It is not a Node.js compatibi
 | `process.spawn(cmd, args)` | `SpawnHandle` | Start a child and observe output/exit events while it runs. |
 | `process.cwd()` | `string` | The current working directory of the process. |
 | `process.chdir(path)` | `void` | Change the working directory; throws on failure. |
-| `process.pid` | `number` | The process id of the current process. |
-| `process.ppid` | `number` | The process id of the parent process. |
-| `process.uptime()` | `number` | Seconds since the program started (monotonic). |
+| `process.pid` | `number` | The process id of the current process (`u32` in a `native` package). |
+| `process.ppid` | `number` | The process id of the parent process (`u32` in a `native` package). |
+| `process.uptime()` | `number` | Seconds since the program started (monotonic; `f64` in a `native` package). |
 | `process.memoryUsage()` | `MemoryUsage` | Process resident-set size; the heap fields are always `0`. |
-| `process.hrtime()` | `[number, number]` | `[seconds, nanoseconds]` since an unspecified monotonic origin. |
+| `process.hrtime()` | `[number, number]` | `[seconds, nanoseconds]` since an unspecified monotonic origin (`[i64, i64]` in a `native` package). |
 | `process.platform` | `string` | The OS platform: `"win32"`, `"darwin"` or `"linux"`. |
 | `process.arch` | `string` | The CPU architecture: `"x64"` or `"arm64"`. |
 | `process.version` | `string` | The CP3 runtime version string. |
-| `process.exitCode` | `number` | The stored process exit code (default `0`); assigning it does not exit. |
+| `process.exitCode` | `number` | The stored process exit code (default `0`); assigning it does not exit (`i32` in a `native` package). |
 | `process.nextTick(callback)` | `void` | Queues `callback` before timers and promise continuations, in FIFO order. |
 | `process.stdout` | `StdioStream` | Writable stream for standard output; `.write(s)` emits `s` with no newline, then flushes. |
 | `process.stderr` | `StdioStream` | Writable stream for standard error; `.write(s)` emits `s` with no newline, then flushes. |
@@ -40,7 +40,7 @@ The module has a deliberately small, explicit API. It is not a Node.js compatibi
 
 The compiler treats this namespace as a closed surface. An unsupported member is a compile-time diagnostic rather than a dynamic property lookup.
 
-Numeric process values follow the project vocabulary. A `typescript` project keeps `number`; a `rust` or `cpp` project uses the exact standard-library width: `process.pid`, `process.ppid`, `process.exit`/`process.exitCode`, every `ExecResult.exitCode`, and the `"exit"` event payload are `i32` (`int32_t` in C++), so an exit status never passes through a floating-point value.
+Numeric process values follow the project mode. A `typescript` package keeps `number`; a `native` package uses the exact standard-library width: `process.pid`, `process.ppid` are `u32`; `process.exit`/`process.exitCode`, every `ExecResult.exitCode`, and the `"exit"` event payload are `i32`; `process.uptime()` is `f64`; `process.hrtime()` is `[i64, i64]`. An exit status never passes through a floating-point value in native mode.
 
 ## Reading command-line arguments
 
@@ -142,7 +142,7 @@ The resolved `ExecResult` has exactly these documented fields:
 | --- | --- | --- |
 | `stdout` | `string` | Complete captured standard output. |
 | `stderr` | `string` | Complete captured standard error. |
-| `exitCode` | `number` | The child's exit status. |
+| `exitCode` | `number` | The child's exit status (`i32` in a `native` package). |
 
 A command that starts and returns a non-zero status still resolves normally. Check `exitCode` yourself. The promise rejects only when the runtime cannot
 launch the command. `exec` captures output until completion, so it is best for commands with bounded output; a noisy long-running command can consume
@@ -177,7 +177,7 @@ child.on("exit", (code: number): undefined => {
 | --- | --- | --- |
 | `"data"` | `string` | A chunk read from the child's standard output. |
 | `"stderr"` | `string` | A chunk read from the child's standard error. |
-| `"exit"` | `number` | The child's exit status when it terminates. |
+| `"exit"` | `number` | The child's exit status when it terminates (`i32` in a `native` package). |
 
 Register listeners immediately. Output may arrive before a listener registered later, and event callbacks are dispatched through the CP3 event loop.
 The event loop must be allowed to drain for callbacks to run. A child that cannot be started throws synchronously from `spawn`; it does not return a
@@ -248,10 +248,10 @@ One pump thread reads the OS-level standard input and posts drain tasks to the e
 | --- | --- | --- |
 | `"SIGINT"` | `string` (the signal name) | Delivered on the event-loop thread once the OS signal arrives. |
 | `"SIGTERM"` | `string` (the signal name) | Delivered like `"SIGINT"`. |
-| `"exit"` | `number` | The exit code: the stored `process.exitCode` (`0` by default), or `128+signum` (`130` / `143`) on the signal path. |
+| `"exit"` | `number` | The exit code: the stored `process.exitCode` (`0` by default), or `128+signum` (`130` / `143`) on the signal path (`i32` in a `native` package). |
 | `"unhandledRejection"` | `string` | The rejection reason text. |
 
-In a Rust/C++ project the `"exit"` payload is `i32`; in a TypeScript project it is `number`, the same width rule as `process.exitCode`. A listener may take the payload parameter or no parameter at all. Listeners are synchronous and run in registration order.
+In a `native` package the `"exit"` payload is `i32`; in a `typescript` package it is `number`, the same width rule as `process.exitCode`. A listener may take the payload parameter or no parameter at all. Listeners are synchronous and run in registration order.
 
 ```ts
 process.on("SIGINT", (signal: string): undefined => {

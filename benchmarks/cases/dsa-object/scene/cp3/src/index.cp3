@@ -25,8 +25,8 @@ function gather(n: Node): u64 {
   return t;
 }
 let root: Node = build(4, 12345);
-let total: number = 0;
+let total: i64 = 0;
 let f: u64 = 0;
-while (f < 16) { animate(root, f % 7); total = (total + gather(root)) % 1000000007; f = f + 1; }
+while (f < 16) { animate(root, f % 7); total = (total + parseTo<i64>(gather(root))) % 1000000007; f = f + 1; }
 console.log(count);
 console.log(`${total}`);

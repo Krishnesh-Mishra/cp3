@@ -1,4 +1,4 @@
 {
   "name": "date-integer-widths",
-  "typeSystem": "rust"
+  "typeSystem": "native"
 }

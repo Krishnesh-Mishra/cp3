@@ -1,0 +1,13 @@
+// v0.3.0: collections report `.size` as a usize in native mode.
+import console from "std/console";
+import { Map, Set } from "std/collections";
+
+const m = new Map<string, i32>();
+m.set("a", 1);
+m.set("b", 2);
+const ms: usize = m.size;
+console.log(ms.toString());
+
+const s = new Set<i32>([1, 2, 2, 3]);
+const ss: usize = s.size;
+console.log(ss.toString());

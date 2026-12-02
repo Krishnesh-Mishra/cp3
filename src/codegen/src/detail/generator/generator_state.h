@@ -241,6 +241,7 @@ bool needsJsonFile_ = false;   // JSON parseFile/stringifyToFile -> cp3/std/json
     // The class whose method/constructor body is currently emitting; `super`
     // lowers against its base (spec 15, D22).
     std::vector<const detail::ClassModel*> classStack_;
+    std::size_t thisUses_ = 0;
     // Codegen type hints for the std/network field reads; the open marker
     // hides their type in sema, so networkFieldType checks these.
     std::unordered_map<std::uint32_t, Type> exprTypeHints_;

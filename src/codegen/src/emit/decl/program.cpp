@@ -697,11 +697,14 @@ void Generator::emitProgramUnit(const ProgramLink& link,
     if (semaIt == link.semas.end() || semaIt->second == nullptr || !unit.ast) {
         return;
     }
-    // Only the entry unit carries options (its worker import, spec 13); an
-    // imported unit always generates with the defaults. The native bindings
-    // are the program's, so every unit gets them.
+    // Worker options belong to the entry. Each unit uses its own type mode.
     CodegenOptions options = unit.isEntry ? options_ : CodegenOptions{};
+    options.typeSystem = unit.typeSystem.value_or(options_.typeSystem);
     options.nativeBindings = options_.nativeBindings;
+    std::erase_if(options.nativeBindings, [&](const NativeBinding& binding) {
+        return std::filesystem::path(binding.dir).parent_path() !=
+               unit.packageRoot / ".cp3" / "native";
+    });
     Generator inner(sink_, *semaIt->second, unit.moduleName, lineMapping_,
                     options);
     inner.programMode_ = true;

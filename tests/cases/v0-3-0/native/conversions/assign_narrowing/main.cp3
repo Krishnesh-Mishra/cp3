@@ -1,0 +1,7 @@
+import console from "std/console";
+// v0.3.0: a value of one native numeric type never flows into a slot of
+// another - this assignment narrows u32 -> i64 and is a compile error.
+let a: i64 = 1;
+let b: u32 = 2;
+let c: i64 = b;
+console.log(`${c}`);

@@ -1,0 +1,14 @@
+// v0.3.0: an integer JSON value outside the field's range throws RangeError.
+import console from "std/console";
+import JSON from "std/json";
+
+interface Rec {
+  id: i64;
+}
+
+try {
+  const r = JSON.parse<Rec>('{"id":9223372036854775808}');
+  console.log(`no-throw:${r.id}`);
+} catch (e) {
+  console.log(e.name);
+}

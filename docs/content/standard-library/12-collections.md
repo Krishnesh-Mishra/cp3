@@ -153,7 +153,7 @@ A `Map` entries source is an array of `[key, value]` pairs (for example, the res
 
 `delete` reports whether an entry/value existed and was removed. `clear` always returns `void`. `get` distinguishes a missing key by returning `undefined`, so use `has` when the distinction between “missing” and a stored value matters.
 
-Numeric collection values follow the project vocabulary. A `typescript` project keeps `number`; a `rust` or `cpp` project uses the exact standard-library count width: `size` (Map/Set/LRUCache) and LRUCache's `capacity` are `usize` (`size_t` in C++), so counts never pass through a floating-point value.
+Numeric collection values follow the project mode. A `typescript` package keeps `number`; a `native` package uses the exact standard-library width: `size` (Map/Set/LRUCache) and LRUCache's `capacity` are `usize`, and `indexOf`-style results are `isize`. Counts never pass through a floating-point value in native mode.
 
 ## Ordering and snapshots
 

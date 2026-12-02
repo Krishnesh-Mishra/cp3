@@ -23,7 +23,7 @@ Key facts (see the typed-arrays page for the full contract):
 - The checked method surface: `subarray` (aliased view), `slice` (copy), `copyWithin`, `reverse`, `indexOf`, `includes`, `join`, `set`, `fill`.
 - `ArrayBuffer` owns fixed-length bytes and can be sliced; views retain access while they exist. `SharedArrayBuffer` is supported but unsynchronized — coordinate access explicitly.
 - `DataView` reads/writes at byte offsets with explicit endianness (default big-endian; unaligned offsets allowed): `getInt8/16/32`, `getUint8/16/32`, `getFloat32/64` and the corresponding setters, with view-relative bounds checks.
-- The currently exposed indexed value type is `number`.
+- The currently exposed indexed value type is `number` in a `"typescript"` package. In a `"native"` package, `.length` is `usize`, indexed access uses `isize` offsets, and `BYTES_PER_ELEMENT` is `u8`.
 
 Use `std/buffer` when the API needs CP3's byte-buffer encodings (`Buffer.from`/`toString`) — see [Buffer](./buffer.md). `SharedArrayBuffer` is not a synchronization primitive; concurrency helpers are separate language-level features.
 
