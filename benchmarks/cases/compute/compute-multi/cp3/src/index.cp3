@@ -1,6 +1,6 @@
 import console from "std/console";
 
-// compute-multi (cp3 entry) -- the compute-single workload split across all
+// compute-multi (cp3 entry) -- the compute-single-int workload split across all
 // cores via parallel.reduce (spec 13).
 //
 // parallel.reduce gives every worker its own private accumulator and merges
@@ -15,8 +15,8 @@ import console from "std/console";
 // Source: benchmarks/cases/compute-multi/cp3/src/index.cp3
 //
 // Native i64 arithmetic: every intermediate fits in 64 bits and `/2` is exact
-// in the Collatz branch where n is even. `parallel.reduce` binds the
-// induction variable as `number`, so it is converted at the i64 boundary.
+// in the Collatz branch where n is even. A native `parallel.reduce` binds the
+// induction variable as `isize`, which converts exactly to i64.
 // The accumulator starts at an i64 zero, which widens the reduce to i64.
 
 function collatzSteps(start: i64): i64 {

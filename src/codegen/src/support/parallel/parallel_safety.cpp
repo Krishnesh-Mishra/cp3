@@ -136,9 +136,9 @@ public:
         const std::unordered_map<std::string, const FunctionDeclaration*>&
             functions,
         const SemaResult& sema, TypeSystem typeSystem,
-        bool allowIdentityConversions)
+        bool allowExactIntegerConversions)
         : functions_(functions), sema_(sema), typeSystem_(typeSystem),
-          allowIdentityConversions_(allowIdentityConversions) {}
+          allowExactIntegerConversions_(allowExactIntegerConversions) {}
 
     bool expression(const Expr& e, const std::unordered_set<std::string>& names,
                     const DivFacts& facts) {
@@ -241,8 +241,8 @@ private:
         // A parameter/local with the same spelling shadows the declaration.
         if (names.count(callee) != 0) return false;
         if (!c.typeArgs.empty()) {
-            return allowIdentityConversions_ &&
-                   identityConversion(c, callee, names, facts);
+            return allowExactIntegerConversions_ &&
+                   exactIntegerConversion(c, callee, names, facts);
         }
         const auto decl = functions_.find(callee);
         if (decl == functions_.end() || decl->second == nullptr) return false;
@@ -253,27 +253,32 @@ private:
         return function(callee);
     }
 
-    // `parseTo<T>(x)` where T and x are the same native integer: a pure scalar
-    // read that neither mutates nor observes anything. The accepted route is
-    // only enabled for the exact integer reduce, whose runtime reruns the
-    // sequential loop whenever the emitted conversion raises, so even the
-    // 2^53 double round-trip edge cannot change the observable result.
-    bool identityConversion(const CallExpr& c, const std::string& callee,
-                            const std::unordered_set<std::string>& names,
-                            const DivFacts& facts) {
+    // A native integer identity or widening conversion is a pure scalar
+    // operation. A native parallel index is isize, so passing it to an i64
+    // function through parseTo<i64> is an exact conversion.
+    bool exactIntegerConversion(const CallExpr& c, const std::string& callee,
+                                const std::unordered_set<std::string>& names,
+                                const DivFacts& facts) {
         if (callee != "parseTo" || c.typeArgs.size() != 1 ||
             c.arguments.size() != 1 || !c.arguments.front()) {
             return false;
         }
         // A program function with the same spelling shadows the builtin.
         if (functions_.count(callee) != 0) return false;
+        if (sema_.resolvedBindings.count(c.callee->nodeId) != 0) return false;
         const Type* target = sema_.typeOf(c.nodeId);
         if (target == nullptr || !isNativeInteger(*target)) return false;
         const Expr& arg = *c.arguments.front();
         if (!expression(arg, names, facts)) return false;
         const Type* source = sema_.typeOf(arg.nodeId);
-        return source != nullptr && isNativeInteger(*source) &&
-               source->name == target->name;
+        if (source == nullptr || !isNativeInteger(*source)) return false;
+        if (source->name == target->name) return true;
+        // The target size of isize/usize can differ from the host's size.
+        if (target->name == "isize" || target->name == "usize") return false;
+        const auto* from = nativeById(source->name);
+        const auto* to = nativeById(target->name);
+        if (from->isSigned == to->isSigned) return from->bits <= to->bits;
+        return to->isSigned && from->bits < to->bits;
     }
 
     bool function(const std::string& name) {
@@ -530,7 +535,7 @@ private:
         functions_;
     const SemaResult& sema_;
     TypeSystem typeSystem_;
-    bool allowIdentityConversions_ = false;
+    bool allowExactIntegerConversions_ = false;
     std::unordered_map<std::string, Verdict> states_;
 };
 
@@ -540,9 +545,9 @@ bool parallelPureIntegerExpr(
     const Expr& e, const std::unordered_set<std::string>& integerNames,
     const std::unordered_map<std::string, const FunctionDeclaration*>& functions,
     const SemaResult& sema, TypeSystem typeSystem,
-    bool allowIdentityConversions) {
+    bool allowExactIntegerConversions) {
     Classifier classifier(functions, sema, typeSystem,
-                          allowIdentityConversions);
+                          allowExactIntegerConversions);
     return classifier.expression(e, integerNames, {});
 }
 

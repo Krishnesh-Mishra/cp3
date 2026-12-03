@@ -1,0 +1,35 @@
+{
+  "group": "performance-lowering",
+  "cases": [
+    {
+      "name": "native-reduction-widened-index",
+      "argv": [
+        "run",
+        "src/index.cp3"
+      ],
+      "requires": "compiler",
+      "slow": true,
+      "setup": {
+        "files": {
+          "package.json": "{\"name\":\"native-index\",\"type\":\"application\",\"typeSystem\":\"native\",\"main\":\"src/index.cp3\"}",
+          "src/index.cp3": "import console from \"std/console\";\nfunction twice(x: i64): i64 { return x * 2; }\nlet start: i64 = 5;\nconst sum = parallel.reduce(1..5001, start, (acc, i) => acc + twice(parseTo<i64>(i)));\nconsole.log(sum);\n"
+        }
+      },
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "contains": [
+            "25005005"
+          ]
+        },
+        "files": {
+          ".cp3/build/src/index.cpp": {
+            "contains": [
+              "::cp3::runtime::parallelReduceIntegerAdd("
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

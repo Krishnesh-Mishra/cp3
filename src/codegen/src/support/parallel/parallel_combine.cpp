@@ -252,23 +252,22 @@ std::optional<ParallelCombine> parallelReduceCombine(
         const bool pure = parallelPureIntegerExpr(*b.right, indexOnly, functions,
                                                   sema, typeSystem);
         if (b.op == BinaryOp::Add) {
-            if (exactIdentity && *identity == 0 && pure) {
-                return ParallelCombine{combineOpText("+"), "Add"};
-            }
             // The exact integer form needs no literal identity: the runtime
             // folds every chunk from zero, checks the ordered prefix against
             // the accumulator's bounds, and reruns the sequential loop when
-            // that proof fails, so any starting value stays exact. A
-            // same-native `parseTo` conversion is pure here because the
-            // runtime also reruns on any exception it raises.
+            // that proof fails, so any starting value stays exact. Prefer
+            // this form even when the native initializer is a literal zero.
             if (auto integer = integerAddShape(init, body, indexParam, sema)) {
                 if (pure ||
                     parallelPureIntegerExpr(
                         *b.right, indexOnly, functions, sema, typeSystem,
-                        /*allowIdentityConversions=*/true)) {
+                        /*allowExactIntegerConversions=*/true)) {
                     integer->rhs = b.right.get();
                     return integer;
                 }
+            }
+            if (exactIdentity && *identity == 0 && pure) {
+                return ParallelCombine{combineOpText("+"), "Add"};
             }
             return std::nullopt;
         }
