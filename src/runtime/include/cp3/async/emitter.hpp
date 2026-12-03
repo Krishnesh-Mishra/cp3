@@ -305,24 +305,25 @@ public:
     }
 
     void on(const std::string& event, Listener listener) {
-        entries(event).push_back(Entry{std::move(listener), false, nextId_++});
+        edit(listeners_[event]).push_back(Entry{std::move(listener), false, nextId_++});
     }
 
     // Removed before it runs, so it fires at most once even when the emitter is
     // re-emitted from inside the listener's own body.
     void once(const std::string& event, Listener listener) {
-        entries(event).push_back(Entry{std::move(listener), true, nextId_++});
+        edit(listeners_[event]).push_back(Entry{std::move(listener), true, nextId_++});
     }
 
     // Removes the most recently added listener that is the same box as
     // `listener` (Node's removeListener semantics); a no-op when none matches.
     void off(const std::string& event, const Listener& listener) {
         const auto it = listeners_.find(event);
-        if (it == listeners_.end()) return;
-        std::vector<Entry>& list = it->second;
+        if (it == listeners_.end() || !it->second) return;
+        const auto& list = *it->second;
         for (std::size_t i = list.size(); i > 0; --i) {
             if (list[i - 1].listener.same(listener)) {
-                list.erase(list.begin() + static_cast<std::ptrdiff_t>(i - 1));
+                auto& editable = edit(it->second);
+                editable.erase(editable.begin() + static_cast<std::ptrdiff_t>(i - 1));
                 return;
             }
         }
@@ -332,15 +333,16 @@ public:
     // only for events outside the bus's declared member set (i.e. when the
     // Events map has an index signature and no matching member was chosen).
     void onAny(Listener listener) {
-        onAny_.push_back(Entry{std::move(listener), false, nextId_++});
+        edit(onAny_).push_back(Entry{std::move(listener), false, nextId_++});
     }
 
     // `offAny` is the exact analogue of `off` for the wildcard list.
     void offAny(const Listener& listener) {
-        for (std::size_t i = onAny_.size(); i > 0; --i) {
-            if (onAny_[i - 1].listener.same(listener)) {
-                onAny_.erase(onAny_.begin() +
-                             static_cast<std::ptrdiff_t>(i - 1));
+        if (!onAny_) return;
+        for (std::size_t i = onAny_->size(); i > 0; --i) {
+            if ((*onAny_)[i - 1].listener.same(listener)) {
+                auto& editable = edit(onAny_);
+                editable.erase(editable.begin() + static_cast<std::ptrdiff_t>(i - 1));
                 return;
             }
         }
@@ -376,20 +378,25 @@ private:
         std::size_t id = 0;
     };
 
-    std::vector<Entry>& entries(const std::string& event) {
-        return listeners_[event];
+    using Entries = std::vector<Entry>;
+    using EntriesPtr = std::shared_ptr<Entries>;
+
+    static Entries& edit(EntriesPtr& list) {
+        if (!list) list = std::make_shared<Entries>();
+        else if (list.use_count() > 1) list = std::make_shared<Entries>(*list);
+        return *list;
     }
 
-    // The snapshot is what fires (Node's clone-then-iterate): a listener added
+    // Active emissions share a snapshot. Only edits need to copy it. A listener added
     // while emitting does not run in this emit, and one removed while emitting
     // still runs in it unless it was a `once` that already fired.
     void emitWith(const std::string& event, const EventValue* args,
                   std::size_t count) {
         {
             const auto it = listeners_.find(event);
-            if (it != listeners_.end()) {
-                const std::vector<Entry> snapshot = it->second;
-                for (const Entry& entry : snapshot) {
+            if (it != listeners_.end() && it->second) {
+                const std::shared_ptr<const Entries> snapshot = it->second;
+                for (const Entry& entry : *snapshot) {
                     if (!entry.listener.valid()) continue;
                     if (entry.once) removeById(event, entry.id);
                     entry.listener.invoke(args, count);
@@ -399,14 +406,14 @@ private:
         // The dynamic tier: only events outside the declared set, and only
         // when the map allows dynamic names (the index signature). A declared
         // event stays on its own tier and never reaches wildcard listeners.
-        if (!allowAny_ || declared_.count(event) != 0 || onAny_.empty()) return;
+        if (!allowAny_ || declared_.count(event) != 0 || !onAny_ || onAny_->empty()) return;
         // `onAny` handlers see the event name first, then the emitted values.
         std::vector<EventValue> withName;
         withName.reserve(count + 1);
         withName.push_back(EventValue(std::string(event)));
         for (std::size_t i = 0; i < count; ++i) withName.push_back(args[i]);
-        const std::vector<Entry> snapshot = onAny_;
-        for (const Entry& entry : snapshot) {
+        const std::shared_ptr<const Entries> snapshot = onAny_;
+        for (const Entry& entry : *snapshot) {
             if (!entry.listener.valid()) continue;
             entry.listener.invoke(withName.data(), withName.size());
         }
@@ -414,18 +421,19 @@ private:
 
     void removeById(const std::string& event, std::size_t id) {
         const auto it = listeners_.find(event);
-        if (it == listeners_.end()) return;
-        std::vector<Entry>& list = it->second;
+        if (it == listeners_.end() || !it->second) return;
+        const auto& list = *it->second;
         for (std::size_t i = 0; i < list.size(); ++i) {
             if (list[i].id == id) {
-                list.erase(list.begin() + static_cast<std::ptrdiff_t>(i));
+                auto& editable = edit(it->second);
+                editable.erase(editable.begin() + static_cast<std::ptrdiff_t>(i));
                 return;
             }
         }
     }
 
-    std::map<std::string, std::vector<Entry>> listeners_;
-    std::vector<Entry> onAny_;              // the dynamic tier (wildcard)
+    std::map<std::string, EntriesPtr> listeners_;
+    EntriesPtr onAny_;                     // the dynamic tier (wildcard)
     std::set<std::string> declared_;        // known to be invalid events iff empty+!allowAny_
     bool allowAny_ = true;                  // the map has an index signature (or is untyped)
     std::size_t nextId_ = 0;

@@ -1,0 +1,5 @@
+{
+  "mode": "run",
+  "stdout": "first\nsecond\nfirst\nreplacement\n",
+  "exitCode": 0
+}
