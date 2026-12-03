@@ -8,13 +8,16 @@
 
 package main
 
-import "fmt"
+import (
+	"fmt"
+	"math"
+)
 
 func collatzSteps(start int64) int64 {
-	n := start
+	n := float64(start)
 	var steps int64 = 0
 	for n != 1 {
-		if n%2 == 0 {
+		if math.Mod(n, 2.0) == 0 {
 			n /= 2
 		} else {
 			n = 3*n + 1

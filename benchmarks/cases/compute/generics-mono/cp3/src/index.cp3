@@ -8,10 +8,7 @@ import console from "std/console";
 //
 // Source: benchmarks/cases/generics-mono/cp3/src/index.cp3
 //
-// v0.3.0: the generic path is instantiated with f64 (a native type argument
-// with a C++ spelling) and the concrete path stays i64. Each fold uses its own
-// MOD width so no value crosses between the two. Both totals are exact integers
-// well below 2^53, so the printed line is unchanged.
+// Both paths use i64, so the comparison isolates the generic wrapper.
 
 class Box<T> {
   value: T;
@@ -38,15 +35,14 @@ class NumberBox {
 }
 
 const ITERATIONS: i64 = 2000000;
-const MOD_GENERIC: f64 = 1000000007.0;
 const MOD: i64 = 1000000007;
 
-let totalGeneric: f64 = 0.0;
+let totalGeneric: i64 = 0;
 let i: i64 = 0;
 while (i < ITERATIONS) {
-  const box = new Box<f64>();
-  box.value = parseTo<f64>(i);
-  totalGeneric = (totalGeneric + sumBox<f64>(box)) % MOD_GENERIC;
+  const box = new Box<i64>();
+  box.value = i;
+  totalGeneric = (totalGeneric + sumBox<i64>(box)) % MOD;
   i = i + 1;
 }
 

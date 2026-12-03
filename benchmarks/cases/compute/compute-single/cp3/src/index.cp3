@@ -10,18 +10,17 @@ import console from "std/console";
 //
 // Source: benchmarks/cases/compute-single/cp3/src/index.cp3
 //
-// Native i64 arithmetic: every intermediate (3n+1 for n < 2^53, the step
-// counts and the running total) fits in 64 bits, and cp3's integer `/` is
-// floor division, which is exact for the `/2` branch because n is even there.
+// The sequence value uses binary64 arithmetic. Step counts remain i64.
+// All sequence values fit exactly below 2^53.
 
 function collatzSteps(start: i64): i64 {
-  let n = start;
+  let n: f64 = parseTo<f64>(start);
   let steps: i64 = 0;
-  while (n !== 1) {
-    if (n % 2 === 0) {
-      n = n / 2;
+  while (n !== 1.0) {
+    if (n % 2.0 === 0.0) {
+      n = n / 2.0;
     } else {
-      n = 3 * n + 1;
+      n = 3.0 * n + 1.0;
     }
     steps = steps + 1;
   }

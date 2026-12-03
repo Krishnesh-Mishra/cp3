@@ -6,13 +6,14 @@
 //
 // Same workload and same output in every language entry.
 
+#include <cmath>
 #include <iostream>
 
 static long long collatzSteps(long long start) {
-    long long n = start;
+    double n = static_cast<double>(start);
     long long steps = 0;
     while (n != 1) {
-        if (n % 2 == 0) {
+        if (std::fmod(n, 2.0) == 0.0) {
             n = n / 2;
         } else {
             n = 3 * n + 1;

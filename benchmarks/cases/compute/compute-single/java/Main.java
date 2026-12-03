@@ -6,7 +6,7 @@
 
 public class Main {
     private static long collatzSteps(long start) {
-        long n = start;
+        double n = start;
         long steps = 0;
         while (n != 1) {
             if (n % 2 == 0) {

@@ -7,13 +7,13 @@
 // Same workload and same output in every language entry.
 
 fn collatz_steps(start: u64) -> u64 {
-    let mut n = start;
+    let mut n = start as f64;
     let mut steps = 0;
-    while n != 1 {
-        if n % 2 == 0 {
-            n /= 2;
+    while n != 1.0 {
+        if n % 2.0 == 0.0 {
+            n /= 2.0;
         } else {
-            n = 3 * n + 1;
+            n = 3.0 * n + 1.0;
         }
         steps += 1;
     }

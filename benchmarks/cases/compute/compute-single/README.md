@@ -1,5 +1,7 @@
 # compute-single - total Collatz steps for 1..1,000,000
 
+The Collatz sequence uses binary64 arithmetic. Step counts remain integers. The paired `compute-single-int` case measures the same sequence with integer arithmetic.
+
 One deterministic integer workload, identical in all six languages: for every
 start value in `1..1,000,000`, count the steps the Collatz sequence
 (`n -> n/2` when even, `n -> 3n+1` when odd) takes to reach `1`, and print the
