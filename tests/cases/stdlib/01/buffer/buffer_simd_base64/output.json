@@ -1,0 +1,5 @@
+{
+  "mode": "run",
+  "stdout": "true\ntrue\ntrue\ntrue\ntrue\ninvalid whitespace\ninvalid padding\nwrong alphabet\n",
+  "exitCode": 0
+}

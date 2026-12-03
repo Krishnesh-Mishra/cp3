@@ -1,0 +1,35 @@
+import console from "std/console";
+import { Buffer } from "std/buffer";
+
+const data = "00faffc1".repeat(300);
+const plain = Buffer.from(data, "hex");
+const encoded = plain.toString("base64");
+const url = plain.toString("base64url");
+
+console.log(Buffer.from(encoded, "base64").toString("hex") === data);
+console.log(Buffer.from(url, "base64url").toString("hex") === data);
+console.log(Buffer.from(encoded.slice(0, 256) + "\r\n\t " + encoded.slice(256), "base64").toString("hex") === data);
+console.log(Buffer.from(encoded + "=", "base64").toString("hex") === data);
+const text = "base64 and base64url".repeat(30);
+console.log(atob(btoa(text)) === text);
+
+try {
+  Buffer.from(encoded.slice(0, 256) + "\f" + encoded.slice(256), "base64");
+  console.log("unexpected");
+} catch (error) {
+  console.log("invalid whitespace");
+}
+
+try {
+  Buffer.from(encoded + "===", "base64");
+  console.log("unexpected");
+} catch (error) {
+  console.log("invalid padding");
+}
+
+try {
+  Buffer.from("/".repeat(256), "base64url");
+  console.log("unexpected");
+} catch (error) {
+  console.log("wrong alphabet");
+}

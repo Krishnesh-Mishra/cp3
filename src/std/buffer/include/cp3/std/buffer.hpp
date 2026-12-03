@@ -51,12 +51,17 @@
 #include <limits>
 #include <memory>
 #include <new>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <string_view>
 #include <type_traits>
 #include <utility>
 #include <vector>
+
+#if defined(CP3_BUFFER_SIMDUTF)
+#include <simdutf.h>
+#endif
 
 #include "cp3/core/error.hpp"
 #include "cp3/core/value.hpp"
@@ -111,7 +116,40 @@ inline std::string hexDecode(const std::string& text) {
     return out;
 }
 
+#if defined(CP3_BUFFER_SIMDUTF)
+inline constexpr std::size_t kMinSimdBase64 = 256;
+
+inline std::string encodeBase64Simd(std::string_view bytes, simdutf::base64_options options) {
+    std::string output;
+    output.resize_and_overwrite(simdutf::base64_length_from_binary(bytes.size(), options),
+        [&](char* data, std::size_t) {
+            return simdutf::binary_to_base64(bytes.data(), bytes.size(), data, options);
+        });
+    return output;
+}
+
+inline std::optional<std::string> decodeBase64Simd(std::string_view text,
+                                                  simdutf::base64_options options) {
+    // The scalar decoder accepts only spaces, tabs and line breaks as
+    // whitespace. Leave alternate whitespace and errors to that decoder.
+    if (text.find('\f') != text.npos || text.find('\v') != text.npos) return std::nullopt;
+    std::string output;
+    bool valid = false;
+    output.resize_and_overwrite(simdutf::maximal_binary_length_from_base64(text.data(), text.size()),
+        [&](char* data, std::size_t) {
+            const auto result = simdutf::base64_to_binary(text.data(), text.size(), data, options);
+            valid = result.error == simdutf::SUCCESS;
+            return valid ? result.count : std::size_t{0};
+        });
+    if (!valid) return std::nullopt;
+    return output;
+}
+#endif
+
 inline std::string base64Encode(const std::string& bytes) {
+#if defined(CP3_BUFFER_SIMDUTF)
+    if (bytes.size() >= kMinSimdBase64) return encodeBase64Simd(bytes, simdutf::base64_default);
+#endif
     static const char kAlphabet[] =
         "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     std::string out;
@@ -158,6 +196,11 @@ inline int base64Value(char c) {
 // Whitespace is ignored (PEM-style wrapped input); `=` is accepted only as the
 // trailing padding, and the final group must not leave a dangling 6-bit unit.
 inline std::string base64Decode(const std::string& text) {
+#if defined(CP3_BUFFER_SIMDUTF)
+    if (text.size() >= kMinSimdBase64) {
+        if (auto decoded = decodeBase64Simd(text, simdutf::base64_default)) return std::move(*decoded);
+    }
+#endif
     std::string out;
     out.reserve(text.size() / 4 * 3 + 3);
     unsigned acc = 0;
@@ -190,6 +233,9 @@ inline std::string base64Decode(const std::string& text) {
 // trailing '=' padding on encode. Decode accepts both padded and unpadded
 // input and still rejects '+'/'/'.
 inline std::string base64UrlEncode(const std::string& bytes) {
+#if defined(CP3_BUFFER_SIMDUTF)
+    if (bytes.size() >= kMinSimdBase64) return encodeBase64Simd(bytes, simdutf::base64_url);
+#endif
     static const char kAlphabet[] =
         "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
     std::string out;
@@ -231,6 +277,11 @@ inline int base64UrlValue(char c) {
 }
 
 inline std::string base64UrlDecode(const std::string& text) {
+#if defined(CP3_BUFFER_SIMDUTF)
+    if (text.size() >= kMinSimdBase64) {
+        if (auto decoded = decodeBase64Simd(text, simdutf::base64_url)) return std::move(*decoded);
+    }
+#endif
     std::string out;
     out.reserve(text.size() / 4 * 3 + 3);
     unsigned acc = 0;

@@ -81,8 +81,10 @@ Only `utf8`, `hex`, `base64` and `base64url` are supported, with `utf8` as the d
 | --- | --- | --- |
 | `utf8` | Stores the CP3 string's UTF-8 bytes | Decodes bytes as UTF-8 text |
 | `hex` | Requires an even number of valid hex digits; accepts upper/lowercase digits | Returns lowercase hex text |
-| `base64` | Decodes base64 text (padded); invalid input throws | Returns base64 text with padding |
+| `base64` | Decodes padded or unpadded Base64 text; invalid input throws | Returns Base64 text with padding |
 | `base64url` | RFC 4648 §5 unpadded decoding; `-`/`_` alphabet; `=` only at the end; `+`/`/` rejected | Returns base64url text with no padding |
+
+Base64 and Base64url use the simdutf codec for eligible inputs of at least 256 bytes. Small inputs, uncommon padding, and invalid input use the scalar path and keep the same decoding rules.
 
 For binary values that are not valid text, do not use UTF-8 decoding as a reversible representation. Use hex, base64 or base64url to render them for logs or interchange (base64url for URL-safe output).
 
