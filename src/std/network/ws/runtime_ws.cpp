@@ -47,7 +47,7 @@ struct WsUserData {
     std::uint32_t reserved = 0;
 };
 
-void serverSend(WsImpl& impl, const std::string& data, uWS::OpCode op) {
+void serverSend(WsImpl& impl, std::string_view data, uWS::OpCode op) {
     if (impl.native == nullptr) return;
     if (impl.ssl) {
         static_cast<uWS::WebSocket<true, true, WsUserData>*>(impl.native)->send(data, op);
@@ -183,11 +183,13 @@ void WebSocket::send(const std::string& data) const {
 
 void WebSocket::send(const buffer::Buffer& data) const {
     if (!impl_ || impl_->closed) return;
+    const auto bytes = data.view();
     if (impl_->kind == detail::WsImpl::Kind::Server) {
-        detail::serverSend(*impl_, data.bytes(), uWS::OpCode::BINARY);
+        detail::serverSend(*impl_, bytes.empty() ? std::string_view("") : bytes,
+                           uWS::OpCode::BINARY);
         return;
     }
-    detail::wsClientSendBinary(impl_, data.bytes());
+    detail::wsClientSendBinary(impl_, bytes);
 }
 
 void WebSocket::close(double code, const std::string& reason) const {

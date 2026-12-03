@@ -520,7 +520,7 @@ void wsClientSend(const std::shared_ptr<WsImpl>& impl, const std::string& data) 
     flushWrites(impl->client);
 }
 
-void wsClientSendBinary(const std::shared_ptr<WsImpl>& impl, const std::string& data) {
+void wsClientSendBinary(const std::shared_ptr<WsImpl>& impl, std::string_view data) {
     if (impl == nullptr || impl->client == nullptr || impl->client->finished) return;
     impl->client->outbox += wsMakeFrame(0x2u, data);
     flushWrites(impl->client);

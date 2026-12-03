@@ -1,0 +1,23 @@
+import console from "std/console";
+import { Buffer } from "std/buffer";
+import { WebSocket, WebSocketServer } from "std/network";
+
+const server = new WebSocketServer({ port: 48113 });
+server.on("connection", (peer) => {
+    peer.on("message", (message: Buffer) => {
+        console.log(message.toString("hex"));
+        peer.send(Buffer.from("ff000180ff7fee", "hex").slice(1, 6));
+    });
+});
+
+const client = new WebSocket("ws://127.0.0.1:48113/");
+client.on("open", () => {
+    client.send(Buffer.from("ff808100feee", "hex").slice(1, 5));
+});
+client.on("message", (message: Buffer) => {
+    console.log(message.toString("hex"));
+    client.close();
+    server.close();
+});
+
+await sleep(500);

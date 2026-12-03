@@ -13,6 +13,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <random>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -118,7 +119,7 @@ std::string wsAcceptToken(const std::string& key) {
     return base64Encode(digest, sizeof(digest));
 }
 
-std::string wsMakeFrame(std::uint8_t opcode, const std::string& payload) {
+std::string wsMakeFrame(std::uint8_t opcode, std::string_view payload) {
     std::string frame;
     frame.push_back(static_cast<char>(0x80u | opcode));
     const std::size_t size = payload.size();
@@ -138,12 +139,22 @@ std::string wsMakeFrame(std::uint8_t opcode, const std::string& payload) {
     std::uint8_t mask[4] = {0, 0, 0, 0};
     randomBytes(mask, 4);
     frame.append(reinterpret_cast<const char*>(mask), 4);
+    if (payload.empty()) return frame;
     const std::size_t start = frame.size();
-    frame.append(payload);
-    for (std::size_t i = 0; i < size; ++i) {
-        frame[start + i] =
-            static_cast<char>(static_cast<std::uint8_t>(frame[start + i]) ^ mask[i & 3]);
-    }
+    if (size > frame.max_size() - start) throw std::length_error("WebSocket frame is too large");
+    const auto maskPayload = [&](char* bytes, std::size_t) noexcept {
+        for (std::size_t i = 0; i < size; ++i) {
+            bytes[start + i] =
+                static_cast<char>(static_cast<std::uint8_t>(payload[i]) ^ mask[i & 3]);
+        }
+        return start + size;
+    };
+#if defined(__cpp_lib_string_resize_and_overwrite)
+    frame.resize_and_overwrite(start + size, maskPayload);
+#else
+    frame.resize(start + size);
+    maskPayload(frame.data(), frame.size());
+#endif
     return frame;
 }
 

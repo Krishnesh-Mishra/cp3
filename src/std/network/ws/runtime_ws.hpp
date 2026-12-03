@@ -20,6 +20,7 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <string_view>
 
 #include "cp3/std/network.hpp"
 
@@ -68,7 +69,7 @@ std::string base64Encode(const std::uint8_t* data, std::size_t size);
 /// `Sec-WebSocket-Accept` value.
 std::string wsAcceptToken(const std::string& key);
 /// One masked client frame (RFC 6455 §5.3).
-std::string wsMakeFrame(std::uint8_t opcode, const std::string& payload);
+std::string wsMakeFrame(std::uint8_t opcode, std::string_view payload);
 /// Case-insensitive `name:` header lookup over a raw HTTP head block.
 std::string wsHeaderValue(const std::string& head, const std::string& name);
 
@@ -83,7 +84,7 @@ void wsClientStart(const std::shared_ptr<WsImpl>& impl, const std::string& host,
                    const std::string& target, bool isTls);
 void wsClientSend(const std::shared_ptr<WsImpl>& impl, const std::string& data);
 /// Sends a binary frame (opcode 0x2) carrying `data` bytes.
-void wsClientSendBinary(const std::shared_ptr<WsImpl>& impl, const std::string& data);
+void wsClientSendBinary(const std::shared_ptr<WsImpl>& impl, std::string_view data);
 void wsClientClose(const std::shared_ptr<WsImpl>& impl, double code, const std::string& reason);
 
 }  // namespace cp3::runtime::network::detail
