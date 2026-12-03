@@ -488,18 +488,10 @@ std::string Generator::emitFamilyIndexRead(const IndexExpr& ix) {
             return "0.0";
         }
         needsTypedArray_ = true;
-        std::string elementCpp = ec.cpp;
         if (isStackValueArray(*ix.object)) {
-            constexpr const char* refPrefix = "::cp3::runtime::Ref<";
-            const std::size_t prefixSize =
-                std::char_traits<char>::length(refPrefix);
-            if (elementCpp.rfind(refPrefix, 0) == 0 &&
-                elementCpp.size() > prefixSize && elementCpp.back() == '>') {
-                elementCpp = elementCpp.substr(
-                    prefixSize, elementCpp.size() - prefixSize - 1);
-            }
+            return "::cp3::runtime::arrayAt(" + expr(*ix.object) + ", " + idxText + ")";
         }
-        return "::cp3::runtime::arrayAt<" + elementCpp + ">(" + expr(*ix.object) +
+        return "::cp3::runtime::arrayAt<" + ec.cpp + ">(" + expr(*ix.object) +
                ", " + idxText + ")";
     }
     if (ot.kind == TypeKind::String) {

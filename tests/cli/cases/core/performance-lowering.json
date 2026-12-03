@@ -1,0 +1,67 @@
+{
+  "group": "performance-lowering",
+  "cases": [
+    {
+      "name": "native-stack-object-and-value-array",
+      "argv": [
+        "run",
+        "src/index.cp3"
+      ],
+      "requires": "compiler",
+      "slow": true,
+      "setup": {
+        "files": {
+          "package.json": "{\"name\":\"native-escape\",\"type\":\"application\",\"typeSystem\":\"native\",\"main\":\"src/index.cp3\"}",
+          "src/index.cp3": "import console from \"std/console\";\nclass Cell { value: i64; constructor(value: i64) { this.value = value; } }\nfunction temporary(): i64 { const local = new Cell(2); return local.value; }\nconst kept: Cell[] = [];\nkept.push(new Cell(3));\nconst position: usize = 0;\nif (position < kept.length) { console.log(temporary() + kept[position].value); }\nconst shared: Cell[] = [];\nconst escaping = new Cell(4);\nshared.push(escaping);\nescaping.value = 5;\nconsole.log(shared[position].value);\n"
+        }
+      },
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "contains": [
+            "5\n5"
+          ]
+        },
+        "files": {
+          ".cp3/build/src/index.cpp": {
+            "contains": [
+              "auto* const local = &",
+              "Array<std::int64_t>",
+              "escaping = ::cp3::runtime::makeTypedRef"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "named-export-keeps-array-of-handles",
+      "argv": [
+        "run",
+        "src/index.cp3"
+      ],
+      "requires": "compiler",
+      "slow": true,
+      "setup": {
+        "files": {
+          "package.json": "{\"name\":\"exported-array\",\"type\":\"application\",\"typeSystem\":\"native\",\"main\":\"src/index.cp3\"}",
+          "src/index.cp3": "import console from \"std/console\";\nclass Cell { value: i64; constructor(value: i64) { this.value = value; } }\nconst kept: Cell[] = [];\nkept.push(new Cell(3));\nconst index: usize = 0;\nconsole.log(kept[index].value);\nexport { kept };\n"
+        }
+      },
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "contains": [
+            "3"
+          ]
+        },
+        "files": {
+          ".cp3/build/src/index.cpp": {
+            "contains": [
+              "Array<::cp3::runtime::Ref<::cp3_mod_src_index::Cell>>"
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

@@ -364,27 +364,8 @@ void Generator::emitDeclaratorStmt(const VariableDeclarator& d, VarKind kind,
                 const CppInfo element = classify(array.parts.front());
                 const auto& literal = static_cast<const ArrayLiteral&>(*d.init);
                 if (element.representable && literal.elements.empty()) {
-                    std::string elementCpp = element.cpp;
-                    if (stackValueArrayDecls_.count(d.nodeId) != 0) {
-                        constexpr const char* refPrefixes[] = {
-                            "::cp3::runtime::Ref<",
-                            "::cp3::runtime::LocalRef<"};
-                        std::size_t prefixSize = 0;
-                        for (const char* prefix : refPrefixes) {
-                            const std::size_t size =
-                                std::char_traits<char>::length(prefix);
-                            if (elementCpp.rfind(prefix, 0) == 0) {
-                                prefixSize = size;
-                                break;
-                            }
-                        }
-                        if (prefixSize != 0 &&
-                            elementCpp.size() > prefixSize &&
-                            elementCpp.back() == '>') {
-                            elementCpp = elementCpp.substr(
-                                prefixSize, elementCpp.size() - prefixSize - 1);
-                        }
-                    }
+                    std::string elementCpp = valueArrayElementCpp(array.parts.front(), d.nodeId);
+                    if (elementCpp.empty()) elementCpp = element.cpp;
                     // The owned Array<T> form keeps the lowered calls on the
                     // Array<T> runtime ABI; a stack std::vector plus a raw
                     // pointer left arrayWriteAt with no matching callee.
@@ -402,56 +383,13 @@ void Generator::emitDeclaratorStmt(const VariableDeclarator& d, VarKind kind,
             }
         } else if (d.init->kind == NodeKind::NewExpr) {
             const auto& n = static_cast<const NewExpr&>(*d.init);
-            const Type objectType = effectiveType(n);
-            const CppInfo objectInfo = classify(objectType);
-            const ClassModel* model =
-                n.callee && n.callee->kind == NodeKind::Identifier
-                    ? detail::ModelRegistry::get().classByName(
-                          static_cast<const Identifier&>(*n.callee).name)
-                    : nullptr;
-            if (model && objectInfo.representable &&
-                objectInfo.shape == Shape::ClassRef) {
-                std::string init = emitModelNew(n);
-                std::string concreteClass = objectInfo.cpp;
-                constexpr const char* refPrefixes[] = {
-                    "::cp3::runtime::Ref<",
-                    "::cp3::runtime::LocalRef<"};
-                std::size_t refPrefixSize = 0;
-                for (const char* prefix : refPrefixes) {
-                    const std::size_t size =
-                        std::char_traits<char>::length(prefix);
-                    if (concreteClass.rfind(prefix, 0) == 0) {
-                        refPrefixSize = size;
-                        break;
-                    }
-                }
-                if (refPrefixSize != 0 &&
-                    concreteClass.size() > refPrefixSize &&
-                    concreteClass.back() == '>') {
-                    concreteClass = concreteClass.substr(
-                        refPrefixSize, concreteClass.size() - refPrefixSize - 1);
-                }
-                const std::string factory =
-                    std::string("::cp3::runtime::") +
-                    (model->localRef ? "makeLocalRef<" : "makeRef<") +
-                    concreteClass + ">(";
-                if (init.rfind(factory, 0) == 0 &&
-                    init.size() > factory.size() && init.back() == ')') {
-                    init = concreteClass + "(" +
-                           init.substr(factory.size(),
-                                       init.size() - factory.size() - 1) +
-                           ")";
-                    // `const box` prevents rebinding the handle, not mutation
-                    // through the object reference. Keep the stack object
-                    // mutable because emitted member methods are not const.
-                    line(out, indent, concreteClass + " " + local + " = " +
-                                          init + ";");
-                    line(out, indent,
-                         "auto* const " + name + " = &" + local + ";");
-                    declareBinding(d);
-                    return;
-                }
-                // A special constructor lowering keeps the owning fallback.
+            const std::string init = emitModelNew(n, /*byValue=*/true);
+            if (!init.empty()) {
+                // A const binding still allows mutation of the object it references.
+                line(out, indent, "auto " + local + " = " + init + ";");
+                line(out, indent, "auto* const " + name + " = &" + local + ";");
+                declareBinding(d);
+                return;
             }
         }
     }

@@ -192,6 +192,13 @@ private:
     }
 
     void markMemberWrite(const Node* target) {
+        if (target && target->kind == NodeKind::IndexExpr) {
+            const auto& index = static_cast<const IndexExpr&>(*target);
+            if (index.object && index.object->kind == NodeKind::Identifier) {
+                indexedMemberWrites.insert(key(static_cast<const Identifier&>(*index.object)));
+            }
+            return;
+        }
         if (target == nullptr || target->kind != NodeKind::MemberExpr) return;
         const auto& member = static_cast<const MemberExpr&>(*target);
         if (!member.object) return;
@@ -427,7 +434,7 @@ const detail::ClassMemberModel* dataField(const detail::ClassModel& model,
 
 bool safeGetter(const detail::ClassModel& model, const std::string& name) {
     for (const detail::ClassMemberModel& member : model.members) {
-        if (member.name != name || member.method == nullptr || member.isAbstract ||
+        if (member.name != name || member.method == nullptr || member.isAbstract || member.isVirtual ||
             member.method->isStatic || !member.method->params.empty() ||
             member.method->body == nullptr ||
             member.method->body->kind != NodeKind::BlockStatement) {
@@ -453,6 +460,7 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
     stackAllocDecls_.clear();
     stackAliasDecls_.clear();
     stackValueArrayDecls_.clear();
+    scalarArrayFields_.clear();
     nonOwningParamDecls_.clear();
     LocalRefSafetyScan localRefScan;
     for (const StmtPtr& statement : program.body) {
@@ -508,9 +516,18 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
         }
     }
     std::unordered_set<std::uint32_t> exportedBindings;
+    std::unordered_set<std::string> namedExports;
     for (const StmtPtr& statement : program.body) {
         if (!statement || statement->kind != NodeKind::ExportDeclaration) continue;
         const auto& exported = static_cast<const ExportDeclaration&>(*statement);
+        if (exported.source.empty()) {
+            for (const auto& specifier : exported.specifiers) {
+                if (specifier) namedExports.insert(specifier->local);
+            }
+            if (exported.defaultExpr && exported.defaultExpr->kind == NodeKind::Identifier) {
+                namedExports.insert(static_cast<const Identifier&>(*exported.defaultExpr).name);
+            }
+        }
         if (!exported.declaration ||
             exported.declaration->kind != NodeKind::VariableDeclaration) continue;
         const auto& declaration =
@@ -519,6 +536,11 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
             if (binding) exportedBindings.insert(binding->nodeId);
         }
     }
+    const auto isExported = [&](const VariableDeclarator& binding, int frame) {
+        return exportedBindings.count(binding.nodeId) != 0 ||
+            (frame == 0 && binding.id && binding.id->kind == NodeKind::Identifier &&
+             namedExports.count(static_cast<const Identifier&>(*binding.id).name) != 0);
+    };
     EscapeScan scan(sema_);
     for (const StmtPtr& statement : program.body) {
         if (statement) scan.walk(*statement);
@@ -527,12 +549,12 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
     const auto nonOwningArgument = [&](const CallArgUse& use) {
         if (!use.call || !use.call->callee ||
             use.call->callee->kind != NodeKind::Identifier) return false;
-        const std::string& name =
-            static_cast<const Identifier&>(*use.call->callee).name;
+        const auto binding = sema_.resolvedBindings.find(use.call->callee->nodeId);
+        if (binding == sema_.resolvedBindings.end()) return false;
         for (const StmtPtr& statement : program.body) {
             if (!statement || statement->kind != NodeKind::FunctionDeclaration) continue;
             const auto& function = static_cast<const FunctionDeclaration&>(*statement);
-            if (function.name != name || use.argument >= function.params.size() ||
+            if (function.nodeId != binding->second || use.argument >= function.params.size() ||
                 !function.params[use.argument]) continue;
             if (nonOwningParamDecls_.count(function.params[use.argument]->nodeId) != 0)
                 return true;
@@ -622,7 +644,7 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
     std::unordered_set<std::uint32_t> safeAliases;
     for (const AliasCandidate& alias : scan.aliases) {
         if (!alias.declaration ||
-            exportedBindings.count(alias.declaration->nodeId) != 0 ||
+            isExported(*alias.declaration, alias.frame) ||
             scan.writtenBindings.count(alias.binding) != 0) continue;
         const Type* aliasType = sema_.typeOf(alias.declaration->nodeId);
         const Type* sourceType = sema_.typeOf(alias.sourceUse);
@@ -722,7 +744,8 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
         const AllocationCandidate& candidate = entry.second;
         const auto uses = scan.uses.find(name);
         if (candidate.declaration == nullptr ||
-            exportedBindings.count(candidate.declaration->nodeId) != 0) continue;
+            isExported(*candidate.declaration, candidate.frame) ||
+            scan.writtenBindings.count(candidate.declaration->nodeId) != 0) continue;
         if (uses == scan.uses.end() || uses->second.empty()) continue;
 
         if (candidate.array) {
@@ -746,10 +769,7 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
                         safe = false;
                         break;
                     }
-                    const Type* memberType = sema_.typeOf(use.member->nodeId);
-                    bool isLength = use.member->property == "length" &&
-                                    memberType != nullptr &&
-                                    memberType->kind == TypeKind::Number;
+                    const bool isLength = use.member->property == "length";
                     bool isMutation = false;
                     if (methodUses != scan.methodUses.end()) {
                         for (const MethodUse& method : methodUses->second) {
@@ -803,6 +823,7 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
                     const auto indexedMembers = scan.indexedMemberUses.find(name);
                     const auto methods = scan.methodUses.find(name);
                     bool valueSafe = elementModel != nullptr &&
+                                     !elementModel->cycleCollector &&
                                      stackSafeConstructor(*elementModel) &&
                                      indexUses != scan.indexUses.end() &&
                                      indexedMembers != scan.indexedMemberUses.end() &&
@@ -854,7 +875,11 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
                             if (!construction.callee ||
                                 construction.callee->kind != NodeKind::Identifier ||
                                 static_cast<const Identifier&>(*construction.callee)
-                                        .name != elementType.name) {
+                                        .name != elementType.name ||
+                                std::any_of(construction.arguments.begin(), construction.arguments.end(),
+                                            [](const ExprPtr& arg) {
+                                                return arg && arg->kind == NodeKind::SpreadElement;
+                                            })) {
                                 valueSafe = false;
                                 break;
                             }
@@ -863,6 +888,29 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
                     if (valueSafe) {
                         stackValueArrayDecls_.insert(candidate.declaration->nodeId);
                         valueArrayElementClasses.insert(elementType.name);
+                        // A class with one trivial data field needs no class
+                        // header in the array. Keep constructor evaluation at
+                        // push time and retain just that field in the buffer.
+                        const detail::ClassMemberModel* field = nullptr;
+                        for (const auto& member : elementModel->members) {
+                            if (!member.field || member.isStatic) continue;
+                            if (field) {
+                                field = nullptr;
+                                break;
+                            }
+                            field = &member;
+                        }
+                        if (field && (field->type.kind == TypeKind::Number ||
+                                      field->type.kind == TypeKind::Native ||
+                                      field->type.kind == TypeKind::Boolean ||
+                                      field->type.kind == TypeKind::Enum) &&
+                            std::all_of(indexedMembers->second.begin(), indexedMembers->second.end(),
+                                        [&](const IndexedMemberUse& read) {
+                                            return read.member->property == field->name;
+                                        })) {
+                            scalarArrayFields_.emplace(candidate.declaration->nodeId,
+                                                       ScalarArrayField{field->name, field->type});
+                        }
                     }
                 }
             }
@@ -871,6 +919,10 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
         if (candidate.construction == nullptr) continue;
         const NewExpr& construction = *candidate.construction;
         if (!construction.callee || construction.callee->kind != NodeKind::Identifier) {
+            continue;
+        }
+        if (std::any_of(construction.arguments.begin(), construction.arguments.end(),
+                        [](const ExprPtr& arg) { return arg && arg->kind == NodeKind::SpreadElement; })) {
             continue;
         }
         const std::string className =
@@ -980,7 +1032,7 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
         for (const AliasCandidate& alias : scan.aliases) {
             if (!alias.declaration || safeAliases.count(alias.binding) == 0 ||
                 pointerBindings.count(alias.sourceBinding) == 0 ||
-                exportedBindings.count(alias.declaration->nodeId) != 0) continue;
+                isExported(*alias.declaration, alias.frame)) continue;
             if (pointerBindings.insert(alias.binding).second) changed = true;
             stackAliasDecls_.insert(alias.declaration->nodeId);
             stackAllocDecls_.insert(alias.declaration->nodeId);
@@ -1006,6 +1058,32 @@ bool Generator::isStackValueArray(const Expr& expression) const {
     const auto resolved = sema_.resolvedBindings.find(id.nodeId);
     return resolved != sema_.resolvedBindings.end() &&
            stackValueArrayDecls_.count(resolved->second) != 0;
+}
+
+const Generator::ScalarArrayField* Generator::scalarArrayField(const Expr& expression) const {
+    const Expr* base = &expression;
+    if (base->kind == NodeKind::IndexExpr) {
+        base = static_cast<const IndexExpr&>(*base).object.get();
+    }
+    if (!base || base->kind != NodeKind::Identifier) return nullptr;
+    const auto binding = sema_.resolvedBindings.find(base->nodeId);
+    if (binding == sema_.resolvedBindings.end()) return nullptr;
+    const auto field = scalarArrayFields_.find(binding->second);
+    return field != scalarArrayFields_.end() ? &field->second : nullptr;
+}
+
+std::string Generator::valueArrayElementCpp(const Type& element, std::uint32_t binding) const {
+    if (const auto field = scalarArrayFields_.find(binding); field != scalarArrayFields_.end()) {
+        return detail::classify(field->second.type).cpp;
+    }
+    if (stackValueArrayDecls_.count(binding) == 0) return {};
+    const auto cpp = detail::classify(element).cpp;
+    for (std::string_view prefix : {"::cp3::runtime::Ref<", "::cp3::runtime::LocalRef<"}) {
+        if (cpp.starts_with(prefix) && cpp.ends_with('>')) {
+            return cpp.substr(prefix.size(), cpp.size() - prefix.size() - 1);
+        }
+    }
+    return {};
 }
 
 namespace {

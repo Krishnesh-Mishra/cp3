@@ -260,7 +260,7 @@ private:
     detail::WeakPointee weakPointee(const Type& fieldType);
 
     // --- model expressions + initializers (emit/class_expr.cpp) ---------------
-    std::string emitModelNew(const NewExpr& n);
+    std::string emitModelNew(const NewExpr& n, bool byValue = false);
     // The built-in Error constructors. `new Error(...)` and the callable
     // `Error(...)` share this lowering: plain arguments plus an options object
     // whose `cause` becomes the runtime constructor's second/third argument.
@@ -615,6 +615,8 @@ Type asyncValueType(const MethodDeclaration& md) const;
     std::string emitFamilyMember(const MemberExpr& m);
     std::string emitFamilyIndexRead(const IndexExpr& ix);
     bool isStackValueArray(const Expr& expression) const;
+    const ScalarArrayField* scalarArrayField(const Expr& expression) const;
+    std::string valueArrayElementCpp(const Type& element, std::uint32_t binding) const;
     std::string indexOperandText(const Expr& index);  // enum member -> number
     // The `IndexExpr` dispatch: the family read, else a type-error report.
     std::string emitIndexExpr(const IndexExpr& ix);

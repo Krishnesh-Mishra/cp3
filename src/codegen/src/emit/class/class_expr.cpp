@@ -264,13 +264,13 @@ std::string Generator::emitErrorCall(const CallExpr& c,
 
 // `new C(...)`: a registered class behind a `Ref<T>` handle. "" when the callee
 // is not a class of this unit (the network / family / emitter hooks run first).
-std::string Generator::emitModelNew(const NewExpr& n) {
+std::string Generator::emitModelNew(const NewExpr& n, bool byValue) {
     if (!n.callee || n.callee->kind != NodeKind::Identifier) return std::string();
     const std::string name = static_cast<const Identifier&>(*n.callee).name;
     const ClassModel* cm = ModelRegistry::get().classByName(name);
     if (cm == nullptr) return std::string();
     needsRef_ = true;
-    if (cm->builtin) return emitErrorCtor(n.arguments, *cm, n.span);
+    if (cm->builtin) return byValue ? std::string() : emitErrorCtor(n.arguments, *cm, n.span);
     std::vector<Type> instArgs;
     if (cm->decl) {
         for (const auto& ta : n.typeArgs) {
@@ -315,6 +315,7 @@ std::string Generator::emitModelNew(const NewExpr& n) {
         break;
     }
     if (spreadAt < n.arguments.size()) {
+        if (byValue) return std::string();
         if (spreadAt + 1 != n.arguments.size()) {
             sink_.error(diagcode::kInvalidArgumentValue, n.span,
                         "a spread argument must be the last argument of a "
@@ -392,6 +393,7 @@ std::string Generator::emitModelNew(const NewExpr& n) {
                 ec.representable && ec.shape != Shape::Void ? ec.cpp : "double");
         }
     }
+    if (byValue) return self + "(" + joinStrings(texts, ", ") + ")";
     const std::string factory = classFactory(*cm);
     std::string out = "::cp3::runtime::" + factory + "<" + self + ">(" +
                       std::to_string(cm->typeId) + "u";
@@ -509,6 +511,10 @@ std::string Generator::narrowedMemberStorageRead(const std::string& storageText,
 
 std::string Generator::emitModelMember(const MemberExpr& m) {
     if (m.object == nullptr) return std::string();
+    if (m.object->kind == NodeKind::IndexExpr) {
+        const auto* scalar = scalarArrayField(*m.object);
+        if (scalar && scalar->name == m.property) return expr(*m.object);
+    }
     // D22: `super.field` reads the base subobject.
     if (m.object->kind == NodeKind::Identifier &&
         static_cast<const Identifier&>(*m.object).name == "super" &&

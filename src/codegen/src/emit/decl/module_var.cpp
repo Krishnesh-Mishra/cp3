@@ -240,25 +240,9 @@ void ModuleVarEmitter::binding(const VariableDeclarator& d, VarKind kind,
         if (fromInit.representable) ci = fromInit;
     }
     std::string valueArrayElement;
-    if (g.stackValueArrayDecls_.count(d.nodeId) != 0 &&
-        declared && declared->kind == TypeKind::Array &&
-        !declared->parts.empty()) {
-        CppInfo element = classify(declared->parts.front());
-        constexpr const char* refPrefixes[] = {
-            "::cp3::runtime::Ref<", "::cp3::runtime::LocalRef<"};
-        std::size_t prefixSize = 0;
-        for (const char* prefix : refPrefixes) {
-            const std::size_t size = std::char_traits<char>::length(prefix);
-            if (element.cpp.rfind(prefix, 0) == 0) {
-                prefixSize = size;
-                break;
-            }
-        }
-        if (element.shape == Shape::ClassRef && element.representable &&
-            prefixSize != 0 &&
-            element.cpp.size() > prefixSize && element.cpp.back() == '>') {
-            valueArrayElement = element.cpp.substr(
-                prefixSize, element.cpp.size() - prefixSize - 1);
+    if (declared && declared->kind == TypeKind::Array && !declared->parts.empty()) {
+        valueArrayElement = g.valueArrayElementCpp(declared->parts.front(), d.nodeId);
+        if (!valueArrayElement.empty()) {
             ci.cpp = "::cp3::runtime::Array<" + valueArrayElement + ">";
             ci.shape = Shape::Array;
             ci.representable = true;

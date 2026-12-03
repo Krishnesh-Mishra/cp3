@@ -293,6 +293,11 @@ bool needsJsonFile_ = false;   // JSON parseFile/stringifyToFile -> cp3/std/json
     // Arrays whose class elements are provably observed only through scalar
     // fields can store values instead of owning Ref<T> handles.
     std::unordered_set<std::uint32_t> stackValueArrayDecls_;
+    struct ScalarArrayField {
+        std::string name;
+        Type type;
+    };
+    std::unordered_map<std::uint32_t, ScalarArrayField> scalarArrayFields_;
     // Function parameters proven to be used only through read-only field
     // getters. These can be lowered as non-owning C++ references.
     std::unordered_set<std::uint32_t> nonOwningParamDecls_;

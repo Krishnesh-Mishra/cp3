@@ -3,7 +3,7 @@ title: Escape analysis
 ---
 # Escape analysis
 
-Escape analysis is the compiler optimization that lets eligible objects skip the shared heap entirely. When CP3 can prove an object never needs to outlive its defining region, it stores the object directly — a local, a stack `std::vector`, or a plain reference to it — and no `Ref<T>`, no control block, and no atomic retain/release ever exists. When the proof fails, nothing changes: the program keeps the ordinary, checked reference path.
+Escape analysis lets eligible class instances live directly in a local variable or an array's element storage. The compiler checks how the instance is constructed and used before it removes the shared handle and its per-instance allocation. If a value escapes its defining region, the compiler retains shared ownership.
 
 This chapter explains what the compiler recognizes today, what disqualifies a candidate, and how you verify that the proof fired for your program.
 
@@ -27,16 +27,15 @@ Only then does it decide how to store each candidate. The emitted code for a pro
 
 ```cpp
 // proven candidate `new Cell(1)` in frame
-Cell stack_object_3 = Cell(1);
+auto stack_object_3 = Cell(1);
 auto* const cell = &stack_object_3;
 ```
 
-A proven local array becomes a stack `std::vector` (empty-literal case) or a **value array** — `std::vector<Struct>` of the element type with direct element access — when every pushed value is a fresh `new` of a class that accepts it:
+A proven array can use ordinary array storage with the class instances stored directly as elements. Each push must construct a fresh value and indexed reads must expose only scalar fields.
 
 ```cpp
 // `const xs: Cell[] = [];` with only proven pushes and scalar field reads
-std::vector<Cell> stack_object_7{};
-auto* const xs = &stack_object_7;
+auto xs = cp3::runtime::makeArray<Cell>(std::vector<Cell>{});
 ```
 
 ## What the compiler recognizes today
@@ -55,11 +54,13 @@ Five candidate shapes survive the current proof. If your code does not match one
 
 ### 2. Stack local arrays
 
-`const a = []` with element type known and only supported uses (`.length` reads, `.push`/`.pop` on a recognized shape, same-frame index reads) lowers to a local `std::vector` referenced through a plain pointer.
+`const a: T[] = []` with only supported uses stays on CP3's array ABI. The proof accepts `.length` in both type modes, including the native `usize` result.
 
 ### 3. Value arrays of fresh objects
 
-A proven local array that only ever receives freshly constructed, provably stack-safe class instances, and whose indexed accesses are all scalar field reads, is stored as `std::vector<Struct>` of the element type — the objects live inline in the vector, and `v[i].field` reads directly without handles. This is scalar-replacement-*like* (it decomposes this particular loop's objects), but it is **not full SROA**: the compiler does not decompose arbitrary aggregates into independent registers.
+A proven array that only receives freshly constructed, stack-safe class instances can store the values contiguously. Its indexed accesses must all be scalar field reads. Reads that expose an element handle or depend on virtual behavior retain the ordinary representation. The array still owns its backing storage.
+
+When the class has one plain numeric, boolean, or enum field, the array can store just that field. The constructor still runs for every pushed element. A later `items[i].value` reads the scalar at that index with the normal bounds behavior.
 
 ### 4. Alias bindings
 
@@ -109,8 +110,8 @@ When all of that holds, it emits one `::cp3::runtime::arrayReservePush(arr, boun
 ## How to prove it fired
 
 1. Build or run with `--show-runtime` and read the generated module function.
-2. Look for your object: `T stack_object_<n> = ...; auto* const name = &stack_object_<n>;` — direct local storage, proof fired.
-3. A stack-lowered local array appears as `std::vector<…> stack_object_…{}`; a value-array appears as `std::vector<ElementStruct>` with no `Ref` at all; a by-reference parameter appears as `T&` in the callee's signature and a dereference at the call site.
+2. A direct local appears as `auto stack_object_<n> = ...; auto* const name = &stack_object_<n>;`.
+3. A value array appears as `Array<ElementStruct>` or `Array<Scalar>`. A borrowed parameter appears as `T&` in the callee's signature and a dereference at the call site.
 4. A non-stack object in a clean unit appears as `makeLocalRef`/`LocalRef<…>`; in an ineligible unit, as `makeRef`/`Ref<…>`.
 5. To prove it did *not* fire, add one unsupported use (a return, an export, one weak field) and confirm the ordinary shared path is preserved — failure must be silent and semantically invisible.
 6. Verify observable behavior first (the correct tests), then measure with enough repetitions to report variation. A benchmark win is not evidence by itself; the generated code is.
