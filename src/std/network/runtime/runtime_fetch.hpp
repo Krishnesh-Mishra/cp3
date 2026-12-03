@@ -62,7 +62,7 @@ struct FetchOp {
     // captures in its slot lambdas keep the op ↔ socket cycle breakable).
     std::shared_ptr<void> tls;
 
-    std::string raw;         // every byte received so far
+    std::string raw;         // unread input, or the body for non-chunked responses
     std::size_t cursor = 0;  // parse cursor into `raw`
     std::uint16_t statusCode = 0;
     std::string statusText;
@@ -70,7 +70,7 @@ struct FetchOp {
     long long contentLength = -1;
     BodyState bodyState = BodyState::Head;
     long long chunkLeft = 0;
-    std::string decoded;  // the decoded body
+    std::string decoded;  // populated only for chunked responses
 };
 
 // =============================================================================

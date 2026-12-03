@@ -102,7 +102,10 @@ void releaseOp(const std::shared_ptr<FetchOp>& op) {
 void succeedOp(const std::shared_ptr<FetchOp>& op) {
     if (op->done) return;
     op->done = true;
-    op->promise.fulfill(FetchResponse(op->statusCode, op->statusText, std::move(op->decoded),
+    auto& body = (op->bodyState == BodyState::Length || op->bodyState == BodyState::Close)
+        ? op->raw
+        : op->decoded;
+    op->promise.fulfill(FetchResponse(op->statusCode, op->statusText, std::move(body),
                                      headerMap(op->responseHeaders)));
     releaseOp(op);
 }
@@ -197,7 +200,7 @@ bool parseChunkSize(const std::string& text, long long& size) {
     return true;
 }
 
-void parseBody(const std::shared_ptr<FetchOp>& op) {
+void parseChunkedBody(const std::shared_ptr<FetchOp>& op) {
     while (!op->done) {
         const std::string& text = op->raw;
         const std::size_t available = text.size() - op->cursor;
@@ -243,19 +246,6 @@ void parseBody(const std::shared_ptr<FetchOp>& op) {
             }
             continue;
         }
-        if (op->bodyState == BodyState::Length) {
-            const std::size_t need = static_cast<std::size_t>(
-                op->contentLength - static_cast<long long>(op->decoded.size()));
-            const std::size_t take = available < need ? available : need;
-            op->decoded.append(text, op->cursor, take);
-            op->cursor += take;
-            if (static_cast<long long>(op->decoded.size()) >= op->contentLength) {
-                succeedOp(op);
-            }
-            return;
-        }
-        op->decoded.append(text, op->cursor, available);  // close-delimited
-        op->cursor = text.size();
         return;
     }
 }
@@ -343,7 +333,27 @@ void consume(const std::shared_ptr<FetchOp>& op) {
             return;
         }
     }
-    parseBody(op);
+    if (op->bodyState == BodyState::Length || op->bodyState == BodyState::Close) {
+        // Once the response head is parsed, the receive buffer already holds
+        // the body bytes for these two forms. Drop the head once and keep it.
+        if (op->cursor != 0) {
+            op->raw.erase(0, op->cursor);
+            op->cursor = 0;
+        }
+        if (op->bodyState == BodyState::Length &&
+            op->raw.size() >= static_cast<std::size_t>(op->contentLength)) {
+            op->raw.resize(static_cast<std::size_t>(op->contentLength));
+            succeedOp(op);
+        }
+        return;
+    }
+    parseChunkedBody(op);
+    // Keep only input the decoder has yet to consume, including a partial
+    // size line, chunk terminator, or trailer carried over to the next read.
+    if (!op->done && op->cursor != 0) {
+        op->raw.erase(0, op->cursor);
+        op->cursor = 0;
+    }
 }
 
 void finishOnEof(const std::shared_ptr<FetchOp>& op) {
