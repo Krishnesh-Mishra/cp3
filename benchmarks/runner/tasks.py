@@ -78,10 +78,6 @@ CATEGORIES: dict[str, str] = {
 }
 
 TASK_OMIT_LANGUAGES = {
-    "small-array-churn": dict.fromkeys(
-        ("cpp", "rust", "go", "js", "python", "java", "goose"),
-        "CP3 runtime allocation benchmark",
-    ),
     "giant-repo-dev-reload": {
         "goose": "goose entry not authored for this task yet",
     },
