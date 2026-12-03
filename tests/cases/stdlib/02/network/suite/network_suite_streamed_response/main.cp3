@@ -1,11 +1,13 @@
 import console from "std/console";
+import { Buffer } from "std/buffer";
 import { fetch, createServer } from "std/network";
 
 // res.write() chunks stream out progressively and res.end() closes the body.
 const app = createServer();
 app.get("/stream", (req, res) => {
   res.write("chunk1");
-  res.write("chunk2");
+  res.write(Buffer.from("ignoredchunk2tail").slice(7, 13));
+  res.write(Buffer.from(""));
   res.write("chunk3");
   res.end();
 });

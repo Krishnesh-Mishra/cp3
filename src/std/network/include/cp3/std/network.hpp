@@ -41,6 +41,7 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -349,6 +350,7 @@ public:
     bool sent() const;
 
 private:
+    void writeChunk(std::string_view chunk);
     std::shared_ptr<detail::ResponseImpl> impl_;
 };
 

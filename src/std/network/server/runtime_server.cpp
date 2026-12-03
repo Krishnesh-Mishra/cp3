@@ -400,7 +400,7 @@ void HttpResponse::send(double code) {
     sendBuffered(*impl_, "", false);
 }
 
-void HttpResponse::write(const std::string& chunk) {
+void HttpResponse::writeChunk(std::string_view chunk) {
     if (!impl_ || impl_->finished) return;
     startHead(*impl_);
     if (impl_->native == nullptr) return;
@@ -409,8 +409,12 @@ void HttpResponse::write(const std::string& chunk) {
     });
 }
 
+void HttpResponse::write(const std::string& chunk) {
+    writeChunk(chunk);
+}
+
 void HttpResponse::write(const buffer::Buffer& chunk) {
-    write(chunk.bytes());
+    writeChunk(chunk.view());
 }
 
 void HttpResponse::end() {
