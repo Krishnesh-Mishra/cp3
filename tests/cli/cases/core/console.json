@@ -1,0 +1,21 @@
+{
+  "group": "console",
+  "cases": [
+    {
+      "name": "input-and-line-listener-share-a-line",
+      "argv": ["run", "src/index.cp3"],
+      "stdin": "alpha\n",
+      "setup": {
+        "files": {
+          "src/index.cp3": "import console from \"std/console\";\nlet seen = \"\";\nfunction capture(line: string): undefined { seen = line; }\nconsole.on(\"line\", capture);\nconst first = await console.input();\nconsole.log(\"input=\" + first);\nconsole.on(\"close\", () => { console.log(\"listener=\" + seen); });\n"
+        }
+      },
+      "expect": {
+        "exit": 0,
+        "stdout": { "equals": "input=alpha\nlistener=alpha\n" }
+      },
+      "slow": true,
+      "requires": "compiler"
+    }
+  ]
+}

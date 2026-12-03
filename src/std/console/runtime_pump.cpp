@@ -65,44 +65,40 @@ std::size_t demandLocked(const PumpState& st) {
 
 // --- loop-thread delivery ----------------------------------------------------
 
-void dispatchLine(PumpState* st, const std::string& line) {
+void dispatchInput(PumpState& st, const std::string& value,
+                   const std::vector<Listener>& registered,
+                   std::deque<Promise<std::string>>& pending,
+                   std::deque<std::string>& buffered) {
+    std::optional<std::function<void(std::string)>> single;
     std::vector<std::function<void(std::string)>> listeners;
-    Promise<std::string> request;
-    bool hasRequest = false;
+    std::optional<Promise<std::string>> request;
     {
-        std::lock_guard<std::mutex> lock(st->mutex);
-        for (const Listener& l : st->lineListeners) listeners.push_back(l.fn);
-        if (st->pendingLines.empty()) {
-            bufferLocked(st->bufferedLines, line);
+        std::lock_guard<std::mutex> lock(st.mutex);
+        if (registered.size() == 1) {
+            single.emplace(registered.front().fn);
         } else {
-            request = st->pendingLines.front();
-            st->pendingLines.pop_front();
-            hasRequest = true;
+            listeners.reserve(registered.size());
+            for (const Listener& entry : registered) listeners.push_back(entry.fn);
+        }
+        if (pending.empty()) {
+            bufferLocked(buffered, value);
+        } else {
+            request.emplace(std::move(pending.front()));
+            pending.pop_front();
         }
     }
-    if (hasRequest) request.fulfill(line);
-    for (const auto& fn : listeners) fn(line);
-    refreshDemand(*st);
+    if (request) request->fulfill(value);
+    if (single) (*single)(value);
+    for (const auto& fn : listeners) fn(value);
+    refreshDemand(st);
+}
+
+void dispatchLine(PumpState* st, const std::string& line) {
+    dispatchInput(*st, line, st->lineListeners, st->pendingLines, st->bufferedLines);
 }
 
 void dispatchKey(PumpState* st, const std::string& key) {
-    std::vector<std::function<void(std::string)>> listeners;
-    Promise<std::string> request;
-    bool hasRequest = false;
-    {
-        std::lock_guard<std::mutex> lock(st->mutex);
-        for (const Listener& l : st->keyListeners) listeners.push_back(l.fn);
-        if (st->pendingKeys.empty()) {
-            bufferLocked(st->bufferedKeys, key);
-        } else {
-            request = st->pendingKeys.front();
-            st->pendingKeys.pop_front();
-            hasRequest = true;
-        }
-    }
-    if (hasRequest) request.fulfill(key);
-    for (const auto& fn : listeners) fn(key);
-    refreshDemand(*st);
+    dispatchInput(*st, key, st->keyListeners, st->pendingKeys, st->bufferedKeys);
 }
 
 // The stream ended: every pending request resolves with "" (docs §04), the
