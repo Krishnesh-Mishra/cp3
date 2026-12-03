@@ -21,7 +21,7 @@ The CP3 `number` type is a 64-bit floating-point value. A numeric helper may ret
 - `math.LOG10E` is the base-10 logarithm of Euler's number.
 - `math.SQRT1_2` is the square root of one half.
 - `math.SQRT2` is the square root of 2.
-- `math.random()` returns a pseudo-random number in the half-open interval `[0, 1)`.
+- `math.random()` returns a pseudo-random number in the half-open interval `[0, 1)`. Each thread has its own xoshiro256+ state, initialized on first use.
 
 The random generator is not a cryptographic random source. Use `std/crypto.randomBytes` for cryptographic bytes.
 

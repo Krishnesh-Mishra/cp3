@@ -27,6 +27,8 @@
 // =============================================================================
 #pragma once
 
+#include <array>
+#include <bit>
 #include <cmath>
 #include <cstdint>
 #include <initializer_list>
@@ -45,13 +47,32 @@ inline constexpr double kLog10e = 0.434294481903251827651128918916605082;
 inline constexpr double kSqrt1_2 = 0.707106781186547524400844362104849039;
 inline constexpr double kSqrt2 = 1.41421356237309504880168872420969808;
 
-// [0, 1). One engine per thread, seeded once from std::random_device (a
-// deterministic fallback seed would be acceptable: no case pins
-// unpredictability, only the half-open range).
+// xoshiro256+ by David Blackman and Sebastiano Vigna, seeded with SplitMix64.
+// Each thread converts the high 53 output bits exactly to a double in [0, 1).
 inline double random() {
-    static thread_local std::mt19937_64 engine{std::random_device{}()};
-    static thread_local std::uniform_real_distribution<double> dist(0.0, 1.0);
-    return dist(engine);
+    static thread_local auto state = [] {
+        std::random_device entropy;
+        std::uint64_t seed = static_cast<std::uint64_t>(entropy()) << 32;
+        seed |= entropy();
+        std::array<std::uint64_t, 4> words{};
+        for (auto& word : words) {
+            std::uint64_t value = (seed += 0x9e3779b97f4a7c15ULL);
+            value = (value ^ (value >> 30)) * 0xbf58476d1ce4e5b9ULL;
+            value = (value ^ (value >> 27)) * 0x94d049bb133111ebULL;
+            word = value ^ (value >> 31);
+        }
+        return words;
+    }();
+    auto& [a, b, c, d] = state;
+    const std::uint64_t output = a + d;
+    const std::uint64_t carry = b << 17;
+    c ^= a;
+    d ^= b;
+    b ^= c;
+    a ^= d;
+    c ^= carry;
+    d = std::rotl(d, 45);
+    return static_cast<double>(output >> 11) * 0x1.0p-53;
 }
 
 inline double sqrt(double x) { return std::sqrt(x); }
