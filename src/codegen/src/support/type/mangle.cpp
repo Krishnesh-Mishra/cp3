@@ -63,6 +63,19 @@ bool isCppKeyword(const std::string& name) {
 }
 
 std::string mapIdent(const std::string& name) {
+    // Object keys may be numeric even though declaration names cannot start
+    // with a digit. Escape the reserved prefix too to keep the mapping unique.
+    constexpr char keyPrefix[] = "cp3_numeric_key_";
+    if ((!name.empty() && name.front() >= '0' && name.front() <= '9') ||
+        name.starts_with(keyPrefix)) {
+        constexpr char hex[] = "0123456789abcdef";
+        std::string out = keyPrefix;
+        for (const unsigned char byte : name) {
+            out.push_back(hex[byte >> 4]);
+            out.push_back(hex[byte & 15]);
+        }
+        return out;
+    }
     // `#name` is a JavaScript private member. C++ has no `#` in identifiers,
     // so map it to a stable ordinary name; access control is already enforced
     // by sema.

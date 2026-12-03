@@ -47,6 +47,7 @@
 // =============================================================================
 #include "detail/generator/generator.h"
 
+#include <charconv>
 #include <functional>
 #include <optional>
 #include <string>
@@ -106,6 +107,9 @@ std::string objectKey(const ObjectProperty& p) {
     }
     if (p.key->kind == NodeKind::StringLiteral) {
         return static_cast<const StringLiteral&>(*p.key).value;
+    }
+    if (p.key->kind == NodeKind::NumberLiteral) {
+        return static_cast<const NumberLiteral&>(*p.key).raw;
     }
     return std::string();
 }
@@ -734,6 +738,52 @@ std::string Generator::emitNetworkIdentifier(const CallExpr& c, const std::strin
         std::string limit = c.arguments.empty() || !c.arguments.front() ? "0.0" : expr(*c.arguments.front());
         return std::string(kRuntimeNs) + "makeBodyLimitMiddleware(" + limit + ")";
     }
+    if (name == "compression") {
+        needsNetwork_ = true;
+        const std::string ns = kRuntimeNs;
+        if (c.arguments.empty() || !c.arguments.front() ||
+            c.arguments.front()->kind != NodeKind::ObjectLiteral) {
+            return ns + "makeCompressionMiddleware()";
+        }
+        std::string options = "[&] { " + ns + "CompressionOptions o; ";
+        const auto& literal = static_cast<const ObjectLiteral&>(*c.arguments.front());
+        for (const auto& property : literal.properties) {
+            if (!property || !property->value) continue;
+            const auto key = objectKey(*property);
+            const auto& value = *property->value;
+            if (key == "threshold") {
+                const auto type = effectiveType(value).literalBaseType();
+                options += "o.threshold = " + ns +
+                    (type.kind == TypeKind::String ? "compressionThreshold(" : "compressionByteCount(") +
+                    expr(value) + "); ";
+            } else if (key == "chunkSize") {
+                options += "o.chunkSize = " + ns + "compressionByteCount(" + expr(value) + "); ";
+            } else if (key == "level" || key == "memLevel" || key == "strategy" || key == "windowBits") {
+                options += "o." + key + " = " + ns + "compressionInteger(" + expr(value) + "); ";
+            } else if (key == "enforceEncoding") {
+                options += "o.enforceEncoding = " + expr(value) + "; ";
+            } else if (key == "filter") {
+                options += "o.filter = " + ns + "makeCompressionFilter(" +
+                    networkArg(Type::unknown(), "compressionFilter", c, value, 0) + "); ";
+            } else if (key == "brotli" && value.kind == NodeKind::ObjectLiteral) {
+                for (const auto& child : static_cast<const ObjectLiteral&>(value).properties) {
+                    if (!child || !child->value || objectKey(*child) != "params" ||
+                        child->value->kind != NodeKind::ObjectLiteral) continue;
+                    const auto& params = static_cast<const ObjectLiteral&>(*child->value);
+                    for (const auto& param : params.properties) {
+                        if (!param || !param->value) continue;
+                        const auto name = objectKey(*param);
+                        int id = 0;
+                        const auto parsed = std::from_chars(name.data(), name.data() + name.size(), id);
+                        if (parsed.ec != std::errc{} || parsed.ptr != name.data() + name.size()) continue;
+                        options += "o.brotliParams.emplace_back(" + std::to_string(id) +
+                            ", " + ns + "compressionBrotliValue(" + expr(*param->value) + ")); ";
+                    }
+                }
+            }
+        }
+        return ns + "makeCompressionMiddleware(" + options + "return o; }())";
+    }
     if (name == "cors") {
         needsNetwork_ = true;
         std::string opts = std::string(kRuntimeNs) + "CorsOptions()";
@@ -1074,6 +1124,7 @@ std::string Generator::emitNetworkCall(const CallExpr& c, const MemberExpr& m) {
     if (m.property == "fetch") return emitNetworkFetch(c, c.arguments);
     if (m.property == "lookup") return emitNetworkIdentifier(c, "lookup");
     if (m.property == "createServer") return emitNetworkIdentifier(c, "createServer");
+    if (m.property == "compression") return emitNetworkIdentifier(c, "compression");
     if (m.property == "createTcpServer" || m.property == "TcpServer") {
         return emitNetworkIdentifier(c, "createTcpServer");
     }

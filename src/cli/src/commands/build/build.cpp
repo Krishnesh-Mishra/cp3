@@ -945,6 +945,11 @@ std::optional<NativeBuildFlags> applyNativePackages(
         const std::vector<const NativePackage*> row =
             selectNativePackages({"std/network"});
         natives.insert(natives.end(), row.begin(), row.end());
+        if (programText.find("::cp3::runtime::network::makeCompressionMiddleware(") !=
+            std::string::npos) {
+            const auto compression = selectNativePackages({"std/network/compression"});
+            natives.insert(natives.end(), compression.begin(), compression.end());
+        }
     }
     std::sort(natives.begin(), natives.end());
     natives.erase(std::unique(natives.begin(), natives.end()), natives.end());

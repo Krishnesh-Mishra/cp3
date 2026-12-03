@@ -6,12 +6,21 @@ title: Network
 `std/network` provides HTTP client and server APIs, WebSockets, raw TCP/UDP/TLS sockets, DNS and middleware. Import named bindings:
 
 ```ts
-import { fetch, lookup, WebSocket, WebSocketServer, createServer, tls, Router, static, cors, bodyLimit, cookieParser, Headers, Request, Response, FormData, AbortSignal } from "std/network";
+import { fetch, lookup, WebSocket, WebSocketServer, createServer, tls, Router, static, cors, bodyLimit, cookieParser, compression, Headers, Request, Response, FormData, AbortSignal } from "std/network";
 ```
 
 Raw-socket names (`createTcpServer`, `connectTcp`, `TcpSocket`, `TcpServer`, `createUdpSocket`, `UdpSocket`, `createTlsServer`, `connectTls`, `TlsSocket`, `TlsServer`) are exported since v0.2.1. `std/network/types` publishes these class names for annotation positions only (annotations; no runtime surface).
 
 Numeric widths: a `typescript` package keeps `number`; a `native` package uses exact widths (`status` and ports are `u16`, the server option `threads` is `u8`, byte counts are `usize`/`u64`). Network operations fail for DNS, connection, timeout, protocol and certificate reasons; check status codes and treat bodies as external input.
+
+## HTTP response compression
+
+| API | Signature | Behavior |
+| --- | --- | --- |
+| `compression` | `compression(options?): Middleware` | Use with `app.use(...)` to negotiate `br`, `gzip`, or `deflate` for eligible responses. |
+| `HttpResponse.flush` | `flush(): undefined` | Sends pending encoder output after `write()` while keeping the response open. |
+
+See [response compression](../../standard-library/13-network.md#response-compression) for defaults, filters, and streamed responses.
 
 ## `fetch`
 

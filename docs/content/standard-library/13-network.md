@@ -3,10 +3,10 @@ title: Networking
 ---
 # Networking
 
-`std/network` exports `fetch`, `WebSocket`, `WebSocketServer`, `createServer`, `lookup`, `tls`, `Headers`, `Request`, `Response`, `FormData`, `AbortSignal`, `Router`, `static`, `cors`, `bodyLimit`, and `cookieParser` as named imports:
+`std/network` exports `fetch`, `WebSocket`, `WebSocketServer`, `createServer`, `lookup`, `tls`, `Headers`, `Request`, `Response`, `FormData`, `AbortSignal`, `Router`, `static`, `cors`, `bodyLimit`, `cookieParser`, and `compression` as named imports:
 
 ```ts
-import { fetch, WebSocket, WebSocketServer, createServer, lookup, tls, Headers, Request, Response, FormData, AbortSignal, Router, static, cors, bodyLimit, cookieParser } from "std/network";
+import { fetch, WebSocket, WebSocketServer, createServer, lookup, tls, Headers, Request, Response, FormData, AbortSignal, Router, static, cors, bodyLimit, cookieParser, compression } from "std/network";
 ```
 
 Network APIs are asynchronous and depend on DNS, remote hosts, ports, and operating-system resources. Handle rejection and close resources when finished.
@@ -101,7 +101,42 @@ Responses support chainable `status(code)` and `header(name, value)`, `cookie(na
 
 `new Router(options?)` builds a mountable route set with the same `get`/`post`/`put`/`delete`/`patch`/`head`/`options`/`all` methods, plus `use`/middleware, `route(path)` chains, and nested routers. Mount with `app.use("/prefix", router)`; params, cases where `strict` or `caseSensitive` constrain matching, and custom path patterns (`:name`, `*`) follow Express-style semantics. `static(dir)` serves files, `cors(options)` answers `OPTIONS` preflights and stamps CORS headers, `bodyLimit(n)` rejects oversize bodies with 413, and `cookieParser()` fills `req.cookies`.
 
-Use editor completion for the precise callback types in the compiler version you target. CP3's HTTP API is not a full Express or Node compatibility layer.
+Use editor completion for the available route and middleware callback signatures.
+
+## Response compression
+
+Import `compression` from `std/network`. Install it before the routes or static middleware that send the response.
+
+```ts
+import { createServer, compression } from "std/network";
+
+const app = createServer();
+app.use(compression({ threshold: "1kb", level: 1 }));
+app.get("/", (req, res): undefined => {
+  res.text("A response worth compressing.\n".repeat(80));
+});
+app.listen(8080);
+```
+
+`curl --compressed -i http://localhost:8080/` asks the server for an encoding and decodes the body on receipt. CP3 reads `Accept-Encoding` and its quality weights. When supported codings tie, it prefers Brotli (`br`), then `gzip`, then `deflate`. It preserves `Vary` and adds `Accept-Encoding` where the representation can vary.
+
+Pass the following options in a `compression({...})` object literal.
+
+| Option | Default | Behavior |
+| --- | --- | --- |
+| `threshold` | `"1kb"` | Minimum known body size. Use a byte count or a binary-unit size string such as `"4kb"` or `"1.5mb"`. An unknown-length stream can start compressing with its first write. |
+| `level` | `-1` | zlib's default setting. Use `0` through `9` to tune gzip/deflate. Level `1` favors speed. |
+| `chunkSize` | `16384` | Encoder output buffer size in bytes, with a minimum of 64 bytes. |
+| `memLevel` | `8` | zlib memory level from `1` to `9`. |
+| `strategy` | `0` | zlib strategy from `0` to `4`. |
+| `windowBits` | `15` | zlib window size from `8` to `15`. |
+| `enforceEncoding` | `"identity"` | Encoding to use when the client omits `Accept-Encoding`. Values are `"identity"`, `"gzip"`, `"deflate"`, or `"br"`. |
+| `filter` | Content-type check | A synchronous `(req, res) => boolean` predicate called when response headers are ready. It replaces the default MIME-type check. |
+| `brotli` | Quality 4 | Encoder settings such as `{ params: { 1: 4 } }`. The numeric keys are [Brotli encoder parameters](https://github.com/google/brotli/blob/v1.2.0/c/include/brotli/encode.h). Key `1` sets quality. |
+
+The default filter selects common compressible types such as text, JSON, JavaScript, XML, and SVG. Responses with `Cache-Control: no-transform`, an existing non-identity content encoding, or a partial range stay unchanged. Responses to `HEAD` and bodyless statuses have no compressed body. A strong `ETag` becomes weak if the middleware transforms the representation.
+
+For streams, set `Content-Type` before the first `res.write()`. Call `res.flush()` after a message that clients need immediately, such as an SSE event. Call `res.end()` to finish the compressed stream. Frequent flushes can increase the number of transmitted bytes. The encoder runs on the server's request loop, so test the compression level with your typical response sizes and concurrency.
 
 ## DNS (`lookup`)
 

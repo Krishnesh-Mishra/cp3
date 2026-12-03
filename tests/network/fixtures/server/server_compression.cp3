@@ -1,0 +1,66 @@
+import { compression, createServer } from "std/network";
+import { Buffer } from "std/buffer";
+
+const app = createServer({ threads: 2 });
+function makePayload(): string { return "compression makes repeated text smaller.\n".repeat(100); }
+app.get("/unmounted", (req, res): undefined => { res.text(makePayload()); });
+app.use("/forced", compression({ threshold: 0, enforceEncoding: "gzip" }));
+app.get("/forced", (req, res): undefined => { res.text("forced"); });
+app.use("/custom", compression({
+  threshold: 0,
+  filter: (req, res) => req.path === "/custom",
+}));
+app.get("/custom", (req, res): undefined => {
+  res.header("Content-Type", "application/octet-stream");
+  res.text("custom");
+});
+app.use(compression({
+  threshold: "1kb",
+  level: 1,
+  memLevel: 5,
+  windowBits: 12,
+  chunkSize: 64,
+  strategy: 0,
+  brotli: { params: { 1: 4 } },
+}));
+app.get("/text", (req, res): undefined => {
+  res.header("Vary", "Origin");
+  res.header("ETag", '"plain-tag"');
+  res.text(makePayload());
+});
+app.head("/text", (req, res): undefined => { res.text(makePayload()); });
+app.get("/small", (req, res): undefined => { res.text("small"); });
+app.get("/binary", (req, res): undefined => {
+  res.header("Content-Type", "application/octet-stream");
+  res.text(makePayload());
+});
+app.get("/no-transform", (req, res): undefined => {
+  res.header("Cache-Control", "private, No-Transform");
+  res.text(makePayload());
+});
+app.get("/encoded", (req, res): undefined => {
+  res.header("Content-Encoding", "custom");
+  res.text(makePayload());
+});
+app.get("/partial", (req, res): undefined => {
+  res.header("Content-Range", "bytes 0-4099/5000");
+  res.text(makePayload(), 206);
+});
+app.get("/empty", (req, res): undefined => { res.text(makePayload(), 204); });
+app.get("/json", (req, res): undefined => { res.json({ payload: makePayload() }); });
+app.get("/stream", async (req, res): Promise<undefined> => {
+  res.header("Content-Type", "text/plain");
+  res.write(Buffer.from("000102ff", "hex"));
+  res.flush();
+  await sleep(1000);
+  res.write(makePayload());
+  res.end();
+});
+app.get("/short-stream", (req, res): undefined => {
+  res.header("Content-Type", "text/plain");
+  res.header("Content-Length", "5");
+  res.write("short");
+  res.end();
+});
+app.get("/asset.txt", (req, res): undefined => { res.sendFile("asset.txt"); });
+app.listen(48237);

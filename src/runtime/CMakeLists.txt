@@ -40,6 +40,7 @@ set(cp3_runtime_sources
     ../std/network/runtime/runtime_fetch_io.cpp
     ../std/network/runtime/runtime_dns.cpp
     ../std/network/server/runtime_server.cpp
+    ../std/network/server/runtime_compression.cpp
     ../std/network/ws/runtime_ws.cpp
     ../std/network/ws/runtime_ws_client.cpp
     ../std/network/ws/runtime_ws_frames.cpp
@@ -59,6 +60,8 @@ target_include_directories(cp3_runtime PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/../../vendor/third_party/moodycamel/include"
     "${CMAKE_CURRENT_SOURCE_DIR}/../../vendor/third_party/libuv/include"
     "${CMAKE_CURRENT_SOURCE_DIR}/../../vendor/third_party/uWebSockets/include"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../../vendor/third_party/zlib/include"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../../vendor/third_party/brotli/include"
     "${CMAKE_CURRENT_SOURCE_DIR}/../../vendor/third_party/pcre2/include"
     # src/parallel/parallel.cpp includes <tbb/parallel_for.h> (the parallel.*
     # scheduler; spec 13). Headers only; the per-program link line gets -ltbb

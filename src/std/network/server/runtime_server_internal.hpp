@@ -18,6 +18,7 @@
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <thread>
 #include <utility>
@@ -105,6 +106,16 @@ struct ServerImpl {
     std::map<std::string, bool> routingSettings;
 };
 
+enum class ResponseWrite { Data, Flush, Finish };
+
+class ResponseBodyFilter {
+public:
+    virtual ~ResponseBodyFilter() = default;
+    virtual bool prepare(HttpResponse& response, detail::ResponseImpl& impl,
+                         std::optional<std::size_t> length) = 0;
+    virtual std::string_view encode(std::string_view input, ResponseWrite operation) = 0;
+};
+
 /// The buffered response bound to one request.
 struct ResponseImpl {
     void* native = nullptr;  // uWS::HttpResponse<false|true>* (see ServerImpl::ssl)
@@ -112,8 +123,9 @@ struct ResponseImpl {
     double status = 200.0;
     bool headStarted = false;
     bool finished = false;
+    bool headRequest = false;
     std::vector<std::pair<std::string, std::string>> headers;
-    std::string body;
+    std::unique_ptr<ResponseBodyFilter> bodyFilter;
 };
 
 /// SocketContextOptions for one SSLApp from the server's TLS material. The

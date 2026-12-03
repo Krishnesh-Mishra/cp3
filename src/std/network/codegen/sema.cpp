@@ -20,6 +20,7 @@
 // =============================================================================
 #include "detail/analyzer.h"
 
+#include <charconv>
 #include <cmath>
 #include <optional>
 #include <string>
@@ -223,6 +224,7 @@ std::vector<Field> httpResponseFields(TypeSystem ts) {
               Type::function({Type::unionOf({Type::string(), bufferType()})},
                              Type::voidType()), false},
         Field{"end", Type::function({}, Type::voidType()), false},
+        Field{"flush", Type::function({}, Type::voidType()), false},
         // Cookie agent.
         Field{"clearCookie",
               withOptionalTail(Type::function(
@@ -791,6 +793,7 @@ StdMemberDoc networkObjectMemberDoc(const std::string& objectTypeName,
         if (member == "cookie") return {"cookie(name: string, value: string, options?: object): HttpResponse", "Appends a `Set-Cookie` header; options may carry `maxAge` (seconds), `path`, `httpOnly` and `secure`. Returns the response for chaining."};
         if (member == "write") return {"write(chunk: string | Buffer): void", "Appends a string or raw Buffer bytes to a chunked response. Finish the response with `end()`."};
         if (member == "end") return {"end(): void", "Finishes a chunked response started with `write()`."};
+        if (member == "flush") return {"flush(): void", "Sends pending compression output for a streaming response."};
     }
     if (type == "FetchResponse") {
         if (member == "ok") return {"ok: boolean", "Whether the response status is in the successful 200–299 range."};
@@ -995,6 +998,7 @@ std::optional<Type> Analyzer::networkMember(const std::string& prop) {
     if (prop == "static" || prop == "cors" || prop == "bodyLimit") {
         return Type::function({ambient()}, httpMiddleware());
     }
+    if (prop == "compression") return withOptionalTail(Type::function({ambient()}, httpMiddleware()));
     // webserver agents (pasted).
     if (prop == "cookieParser") {
         return withOptionalTail(Type::function({ambient()}, httpMiddleware()));
@@ -1190,6 +1194,11 @@ bool Analyzer::tryInferNetworkCall(CallExpr& call, const Identifier& id, Type& o
         out = httpMiddleware();
         return true;
     }
+    if (id.name == "compression") {
+        checkCompressionOptions(call);
+        out = httpMiddleware();
+        return true;
+    }
     // webserver agents (pasted).
     if (id.name == "cookieParser") {
         inferArgs(call);
@@ -1293,6 +1302,87 @@ void Analyzer::validateTlsOptionsLiteral(const ObjectLiteral& options, const Sou
 /// thread counts are checked here (0, negative, fractional and non-number
 /// literals become CP3401); a computed value is validated by the runtime
 /// constructor, and the literal 1 keeps the single-loop path.
+void Analyzer::checkCompressionOptions(CallExpr& call) {
+    if (call.arguments.empty()) return;
+    if (call.arguments.size() != 1 || !call.arguments.front()) {
+        report(diagcode::kArityMismatch, anchorSpan(call.span),
+               "compression(options?) takes at most one argument");
+        inferArgs(call);
+        return;
+    }
+    Expr& options = *call.arguments.front();
+    const auto bad = [&](const Node& node, const std::string& message) {
+        report(diagcode::kTypeMismatch, anchorSpan(node.span), "compression: " + message);
+    };
+    if (options.kind != NodeKind::ObjectLiteral) {
+        inferArgs(call);
+        bad(options, "options must be an object literal");
+        return;
+    }
+    auto& literal = static_cast<ObjectLiteral&>(options);
+    for (const auto& prop : literal.properties) {
+        if (!prop || !prop->value || prop->computed || keyName(prop->key.get()) != "filter") continue;
+        if (prop->value->kind == NodeKind::ArrowFunction) {
+            contextualArrowTypes_[prop->value->nodeId] = Type::function(
+                {networkValue(kHttpRequest), networkValue(kHttpResponse)}, Type::boolean());
+        }
+    }
+    const auto numeric = [&](Expr& value) {
+        const Type type = typeOfExpr(value).literalBaseType();
+        return isPermissive(type) || type.kind == TypeKind::Number ||
+            (type.kind == TypeKind::Native && type.name != "bool");
+    };
+    for (const auto& prop : literal.properties) {
+        if (!prop || !prop->value) continue;
+        const auto key = prop->computed ? std::string{} : keyName(prop->key.get());
+        Expr& value = *prop->value;
+        if (key != "brotli" || value.kind != NodeKind::ObjectLiteral) inferExpr(value);
+        const Type type = typeOfExpr(value).literalBaseType();
+        if (key == "threshold") {
+            if (type.kind != TypeKind::String && !numeric(value)) bad(value, "threshold needs a number or byte-size string");
+        } else if (key == "enforceEncoding") {
+            if (type.kind != TypeKind::String && !isPermissive(type)) bad(value, "enforceEncoding needs a string");
+        } else if (key == "filter") {
+            if ((type.kind != TypeKind::Function && !isPermissive(type)) ||
+                (type.kind == TypeKind::Function &&
+                 (type.parts.back().literalBaseType().kind != TypeKind::Boolean &&
+                  type.parts.back().name != "bool")) ||
+                (type.kind == TypeKind::Function && type.parts.size() > 3)) {
+                bad(value, "filter must synchronously return a boolean");
+            }
+        } else if (key == "chunkSize" || key == "level" || key == "memLevel" ||
+                   key == "strategy" || key == "windowBits") {
+            if (!numeric(value)) bad(value, key + " needs a number");
+        } else if (key == "brotli") {
+            if (value.kind != NodeKind::ObjectLiteral) {
+                bad(value, "brotli needs an object literal");
+                continue;
+            }
+            for (const auto& option : static_cast<ObjectLiteral&>(value).properties) {
+                if (!option || !option->value) continue;
+                if (option->computed || keyName(option->key.get()) != "params" ||
+                    option->value->kind != NodeKind::ObjectLiteral) {
+                    inferExpr(*option->value);
+                    bad(*option, "brotli accepts a params object literal");
+                    continue;
+                }
+                for (const auto& param : static_cast<ObjectLiteral&>(*option->value).properties) {
+                    if (!param || !param->value) continue;
+                    inferExpr(*param->value);
+                    const auto name = keyName(param->key.get());
+                    int parameter = 0;
+                    const auto parsed = std::from_chars(name.data(), name.data() + name.size(), parameter);
+                    if (param->computed || parsed.ec != std::errc{} ||
+                        parsed.ptr != name.data() + name.size() || parameter < 0 ||
+                        !numeric(*param->value)) bad(*param, "Brotli params need numeric keys and values");
+                }
+            }
+        } else {
+            bad(*prop, "unknown option '" + key + "'");
+        }
+    }
+}
+
 bool Analyzer::checkCreateServerOptions(CallExpr& call) {
     // Type the `onError` arrow with its request/response handler context
     // before the options object is inferred (its params need the typed
@@ -1555,6 +1645,15 @@ Type Analyzer::inferNetworkConstruct(const std::string& name, ExprList& args,
 }
 
 bool Analyzer::tryInferNetworkMemberCall(CallExpr& call, MemberExpr& m, Type& out) {
+    if (m.property == "compression" && m.object && m.object->kind == NodeKind::Identifier) {
+        const auto& id = static_cast<const Identifier&>(*m.object);
+        Binding binding;
+        if (id.name == "network" && lookup(id.name, binding) && binding.isAmbient) {
+            checkCompressionOptions(call);
+            out = httpMiddleware();
+            return true;
+        }
+    }
     // `network.createServer(...)` (D79): the namespace spelling of the same
     // construction path, with the same options validation.
     if (m.property == "createServer" && m.object &&
@@ -1619,6 +1718,20 @@ bool Analyzer::tryInferNetworkMemberCall(CallExpr& call, MemberExpr& m, Type& ou
                             m.property == "all";
         const Type recv = m.object ? typeOfExpr(*m.object) : Type::unknown();
         const bool isServer = recv.kind == TypeKind::Object && recv.name == kHttpServer;
+        if (isServer && m.property == "use" && call.arguments.size() == 2) {
+            const auto& handler = call.arguments[1];
+            if (handler && handler->kind == NodeKind::ArrowFunction) {
+                contextualArrowTypes_[handler->nodeId] = httpMiddleware();
+            }
+            inferArgs(call);
+            FuncSig sig;
+            sig.name = "use";
+            sig.params = {Type::string(), Type::unionOf({httpMiddleware(), networkValue(kRouter)})};
+            sig.ret = Type::voidType();
+            checkArgs(sig, call);
+            out = Type::voidType();
+            return true;
+        }
         if (isVerb && isServer && call.arguments.size() == 3) {
             inferArgs(call);
             FuncSig sig;

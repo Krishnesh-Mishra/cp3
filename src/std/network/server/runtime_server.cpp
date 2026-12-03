@@ -225,7 +225,15 @@ StringMap parseQuery(const std::string& text) {
 StringMap requestHeaders(NativeRequest* req) {
     StringMap map = collections::makeMap<std::string, std::string>();
     for (const auto& [key, value] : *req) {
-        map->set(lowerAscii(std::string(key)), std::string(value));
+        auto name = lowerAscii(std::string(key));
+        if (name == "accept-encoding") {
+            if (auto previous = map->get(name)) {
+                previous->append(", ").append(value);
+                map->set(name, *previous);
+                continue;
+            }
+        }
+        map->set(name, std::string(value));
     }
     return map;
 }
@@ -319,32 +327,67 @@ std::string fileContentType(const std::string& path) {
     return "application/octet-stream";
 }
 
-/// Sends `impl.body` as the whole response (Content-Length) or as the tail of a
-/// chunked one, adding a content type when the handler set none.
-void sendBuffered(ResponseImpl& impl, const std::string& contentType, bool chunked) {
+void prepareBody(HttpResponse& response, ResponseImpl& impl,
+                 std::optional<std::size_t> size) {
+    if (impl.bodyFilter && !impl.headStarted) {
+        auto filter = std::move(impl.bodyFilter);
+        if (filter->prepare(response, impl, size) && !impl.finished) {
+            impl.bodyFilter = std::move(filter);
+        }
+    }
+}
+
+bool forbidsBody(double status) {
+    return status < 200 || status == 204 || status == 205 || status == 304;
+}
+
+/// Writes a whole response or the tail of an existing chunked response.
+void sendBuffered(HttpResponse& response, ResponseImpl& impl, std::string_view contentType,
+                  std::string_view body = {}) {
     if (impl.finished) return;
-    impl.finished = true;
+    if (impl.native == nullptr) {
+        impl.finished = true;
+        return;
+    }
     if (!contentType.empty() && !hasHeader(impl, "content-type")) {
         impl.headers.emplace_back("Content-Type", contentType);
     }
+    const bool chunked = impl.headStarted;
+    prepareBody(response, impl, body.size());
+    if (impl.finished) return;
+    if (impl.bodyFilter) body = impl.bodyFilter->encode(body, detail::ResponseWrite::Finish);
+    impl.finished = true;
     startHead(impl);
-    if (impl.native == nullptr) return;
     withNativeResponse(impl.native, impl.ssl, [&](auto* res) {
+        if (!chunked && forbidsBody(impl.status)) {
+            res->endWithoutBody(impl.status == 205 ? std::optional<std::size_t>(0) : std::nullopt);
+            return;
+        }
+        if (impl.headRequest) {
+            res->endWithoutBody(body.size());
+            return;
+        }
         if (chunked) {
-            if (!impl.body.empty()) res->write(impl.body);
+            if (!body.empty()) res->write(body);
             res->end();
             return;
         }
-        res->end(impl.body);
+        res->end(body);
     });
+    impl.bodyFilter.reset();
 }
 
 }  // namespace
 
 HttpResponse::HttpResponse() : impl_(std::make_shared<detail::ResponseImpl>()) {}
 
-void HttpResponse::bindNative(void* native, bool ssl) {
-    if (impl_) { impl_->native = native; impl_->ssl = ssl; }
+void HttpResponse::bindNative(void* native, bool ssl, bool headRequest) {
+    if (impl_) {
+        impl_->native = native;
+        impl_->ssl = ssl;
+        impl_->headRequest = headRequest;
+        if (native == nullptr) impl_->bodyFilter.reset();
+    }
 }
 
 bool HttpResponse::sent() const { return impl_ != nullptr && impl_->finished; }
@@ -362,48 +405,51 @@ HttpResponse& HttpResponse::header(const std::string& name, const std::string& v
 void HttpResponse::text(const std::string& data, double code) {
     if (!impl_ || impl_->finished) return;
     if (code > 0) impl_->status = code;
-    impl_->body = data;
-    sendBuffered(*impl_, "text/plain; charset=utf-8", false);
+    sendBuffered(*this, *impl_, "text/plain; charset=utf-8", data);
 }
 
 void HttpResponse::json(double data, double code) {
     if (!impl_ || impl_->finished) return;
     if (code > 0) impl_->status = code;
-    impl_->body = cp3::runtime::json::stringify(data);
-    sendBuffered(*impl_, "application/json; charset=utf-8", false);
+    sendBuffered(*this, *impl_, "application/json; charset=utf-8",
+                 cp3::runtime::json::stringify(data));
 }
 
 void HttpResponse::json(const std::string& data, double code) {
     if (!impl_ || impl_->finished) return;
     if (code > 0) impl_->status = code;
-    impl_->body = cp3::runtime::json::stringify(data);
-    sendBuffered(*impl_, "application/json; charset=utf-8", false);
+    sendBuffered(*this, *impl_, "application/json; charset=utf-8",
+                 cp3::runtime::json::stringify(data));
 }
 
 void HttpResponse::json(bool data, double code) {
     if (!impl_ || impl_->finished) return;
     if (code > 0) impl_->status = code;
-    impl_->body = cp3::runtime::json::stringify(data);
-    sendBuffered(*impl_, "application/json; charset=utf-8", false);
+    sendBuffered(*this, *impl_, "application/json; charset=utf-8",
+                 cp3::runtime::json::stringify(data));
 }
 
 void HttpResponse::json(const ::cp3::runtime::json::Value& data, double code) {
     if (!impl_ || impl_->finished) return;
     if (code > 0) impl_->status = code;
-    impl_->body = cp3::runtime::json::stringify(data);
-    sendBuffered(*impl_, "application/json; charset=utf-8", false);
+    sendBuffered(*this, *impl_, "application/json; charset=utf-8",
+                 cp3::runtime::json::stringify(data));
 }
 
 void HttpResponse::send(double code) {
     if (!impl_ || impl_->finished) return;
     if (code > 0) impl_->status = code;
-    sendBuffered(*impl_, "", false);
+    sendBuffered(*this, *impl_, "");
 }
 
 void HttpResponse::writeChunk(std::string_view chunk) {
-    if (!impl_ || impl_->finished) return;
+    if (!impl_ || impl_->finished || impl_->native == nullptr || chunk.empty()) return;
+    if (!impl_->headStarted && (impl_->headRequest || forbidsBody(impl_->status))) return;
+    prepareBody(*this, *impl_, std::nullopt);
+    if (impl_->finished) return;
     startHead(*impl_);
-    if (impl_->native == nullptr) return;
+    if (impl_->bodyFilter) chunk = impl_->bodyFilter->encode(chunk, detail::ResponseWrite::Data);
+    if (chunk.empty()) return;
     withNativeResponse(impl_->native, impl_->ssl, [chunk](auto* res) {
         res->write(chunk);  // no content-length written: uWS switches to chunked
     });
@@ -417,9 +463,20 @@ void HttpResponse::write(const buffer::Buffer& chunk) {
     writeChunk(chunk.view());
 }
 
+void HttpResponse::flush() {
+    if (!impl_ || impl_->finished || !impl_->headStarted || !impl_->native ||
+        !impl_->bodyFilter) return;
+    const auto chunk = impl_->bodyFilter->encode({}, detail::ResponseWrite::Flush);
+    if (!chunk.empty()) {
+        withNativeResponse(impl_->native, impl_->ssl, [chunk](auto* res) {
+            res->write(chunk);
+        });
+    }
+}
+
 void HttpResponse::end() {
     if (!impl_ || impl_->finished) return;
-    sendBuffered(*impl_, "", true);
+    sendBuffered(*this, *impl_, "");
 }
 
 void HttpResponse::redirect(const std::string& url, double code) {
@@ -427,7 +484,7 @@ void HttpResponse::redirect(const std::string& url, double code) {
     if (code <= 0) code = 302.0;
     impl_->status = code;
     impl_->headers.emplace_back("Location", url);
-    sendBuffered(*impl_, "text/plain; charset=utf-8", false);
+    sendBuffered(*this, *impl_, "text/plain; charset=utf-8");
 }
 
 HttpResponse& HttpResponse::cookie(const std::string& setCookieValue) {
@@ -444,12 +501,10 @@ void HttpResponse::sendFile(const std::string& path) {
                      std::istreambuf_iterator<char>());
     } else {
         impl_->status = 404.0;
-        impl_->body = "Not Found";
-        sendBuffered(*impl_, "text/plain; charset=utf-8", false);
+        sendBuffered(*this, *impl_, "text/plain; charset=utf-8", "Not Found");
         return;
     }
-    impl_->body = bytes;
-    sendBuffered(*impl_, fileContentType(path), false);
+    sendBuffered(*this, *impl_, fileContentType(path), bytes);
 }
 
 // =============================================================================
@@ -500,7 +555,8 @@ void onRequest(const std::shared_ptr<ServerImpl>& server, NativeRes<Ssl>* res,
         }
         pending->context.request.setProtocol(scheme);
     }
-    pending->context.response.bindNative(res, server && server->ssl);
+    pending->context.response.bindNative(
+        res, server && server->ssl, pending->context.request.method == "HEAD");
     res->onAborted([pending] {
         // The native response is gone: drop the pointer so a handler that
         // resumes later cannot write through it, and stop the chain.

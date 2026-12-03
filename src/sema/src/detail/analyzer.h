@@ -493,6 +493,7 @@ private:
     // invalid shape/value and returns true when the call opts into scale mode
     // (a `threads` value that is not the literal 1).
     bool checkCreateServerOptions(CallExpr& call);
+    void checkCompressionOptions(CallExpr& call);
     // `tls({...})` / `createServer({tls: {...}})` options validation: walks
     // the literal, checks the key set and the string shapes, reports the
     // first problem (see validateTlsOptionsLiteral in src/std/network).

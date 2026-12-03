@@ -311,7 +311,7 @@ if (Test-Path -LiteralPath $caSrc) {
     Copy-Item -LiteralPath $caSrc -Destination (Join-Path $stage "share\openssl\cacert.pem") -Force
     Info "CA bundle -> share\openssl\cacert.pem"
 }
-foreach ($vendor in @("libsodium", "libuv", "uWebSockets", "xxhash", "simdutf", "pcre2", "oneTBB", "openssl", "mimalloc")) {
+foreach ($vendor in @("libsodium", "libuv", "uWebSockets", "xxhash", "simdutf", "pcre2", "oneTBB", "openssl", "mimalloc", "zlib", "brotli")) {
     $libDir = Join-Path $stage "vendor\third_party\$vendor\lib"
     if (Test-Path -LiteralPath $libDir) {
         # Keep only this package's windows-<Arch> archives; drop other platforms.

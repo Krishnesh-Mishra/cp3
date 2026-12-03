@@ -64,7 +64,7 @@ constexpr AnnotationNameEntry kNetworkAnnotationNames[] = {
 // Genuinely function/record exports: no nominal class to annotate against
 // (annotation spelling resolves to the binding or nothing).
 constexpr const char* kStdValueOnlyExports[] = {
-    "env", "fetch", "lookup", "static", "cors", "bodyLimit", "cookieParser",
+    "env", "fetch", "lookup", "static", "cors", "bodyLimit", "cookieParser", "compression",
 };
 
 const char* annotationNameFor(const std::string& imported) {

@@ -108,7 +108,7 @@ inline const NativePackage kNetworkNativePackage{
      "WebSocket", "WebSocket", "WebSocket",
      "makeJsonMiddleware(|makeUrlEncodedMiddleware(|body_parse::", "webserver::errors::", "MiddlewareEngine(|webserver::",
      "addRegexRoute(|matchPath(|PathSpec",
-     "emitwebserverResponseCall|res.set(|setwebserverResponse|createServerWithConfig(|res.render(", "dns::lookup(|dnsResolve(",
+     "emitwebserverResponseCall|res.set(|setwebserverResponse|createServerWithConfig(|res.render(|makeCompressionMiddleware(", "dns::lookup(|dnsResolve(",
      "TcpSocket|TcpServer|createTcpServer(|connectTcp(", "connectTcp(", "TcpServer|createTcpServer(", "TcpServer|createTcpServer(",
      "createUdpSocket(|UdpSocket", "createTlsServer(|connectTls(|TlsSocket|TlsServer|fetch(|WebSocket|makeTlsOptions(", ""},
     {{"windows-x64", {"vendor/third_party/uWebSockets/lib/windows-x64",
@@ -143,6 +143,28 @@ inline const NativePackage kNetworkNativePackage{
        "vendor/third_party/openssl/lib/linux-arm64"},
       {"-luSockets", "-luv", "-lsodium", "-lxxhash", "-lssl", "-lcrypto",
        "-pthread", "-ldl", "-lrt"}}},
+};
+
+inline const NativePackage kHttpCompressionNativePackage{
+    "std/network/compression",
+    {"vendor/third_party/zlib/include", "vendor/third_party/brotli/include"},
+    {},
+    {"src/std/network/server/runtime_compression.cpp"},
+    {},
+    {},
+    {},
+    {{"windows-x64",
+      {"vendor/third_party/zlib/lib/windows-x64", "vendor/third_party/brotli/lib/windows-x64"},
+      {"-lcp3z", "-lbrotlienc", "-lbrotlicommon"}},
+     {"windows-arm64",
+      {"vendor/third_party/zlib/lib/windows-arm64", "vendor/third_party/brotli/lib/windows-arm64"},
+      {"-lcp3z", "-lbrotlienc", "-lbrotlicommon"}},
+     {"linux-x64",
+      {"vendor/third_party/zlib/lib/linux-x64", "vendor/third_party/brotli/lib/linux-x64"},
+      {"-lcp3z", "-lbrotlienc", "-lbrotlicommon", "-lm"}},
+     {"linux-arm64",
+      {"vendor/third_party/zlib/lib/linux-arm64", "vendor/third_party/brotli/lib/linux-arm64"},
+      {"-lcp3z", "-lbrotlienc", "-lbrotlicommon", "-lm"}}},
 };
 
 }  // namespace cp3::cli::detail

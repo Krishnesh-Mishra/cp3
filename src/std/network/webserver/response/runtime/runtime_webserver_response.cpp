@@ -235,21 +235,7 @@ void HttpResponse::render(const std::string& view,
             html.assign(std::istreambuf_iterator<char>(in),
                         std::istreambuf_iterator<char>());
         } else {
-            impl_->status = 500.0;
-            impl_->body = "Failed to render view '" + view + "'";
-            // Direct buffered send (sendBuffered is internal to
-            // runtime_server.cpp): mark finished so the dispatcher stops.
-            impl_->headers.emplace_back("Content-Type", "text/plain; charset=utf-8");
-            impl_->headStarted = true;
-            impl_->finished = true;
-            if (auto* native = static_cast<detail::NativeResponse*>(impl_->native)) {
-                native->writeStatus(std::to_string(static_cast<long long>(impl_->status)) + " Internal Server Error");
-                for (const auto& [n, v] : impl_->headers) {
-                    if (lowerAscii(n) == "content-length") continue;
-                    native->writeHeader(n, v);
-                }
-                native->end(impl_->body);
-            }
+            text("Failed to render view '" + view + "'", 500.0);
             return;
         }
     }

@@ -14,10 +14,14 @@ pending-surface checks.
 
 ## Running
 
-The suite (phases A, B, C, D, S, G, T; default cp3c `build/bin/cp3c.exe`):
+The suite (phases A, B, C, D, S, G, T, Z; default cp3c `build/bin/cp3c.exe`):
 
     python tests/network/run_network_suite.py --cp3c <cp3c> [--only A,B,S,G,T]
            [--json] [--results DIR] [--skip-pending]
+
+Run response compression by itself with `--only Z`. Its two-thread server
+listens on 48237 and verifies negotiated encodings, response headers, binary
+streaming, and middleware scope.
 
 The benchmark pre-flight smoke (compiles, boots and contract-checks
 `benchmarks/cases/health-server/cp3`; never times anything; never binds 8080 -

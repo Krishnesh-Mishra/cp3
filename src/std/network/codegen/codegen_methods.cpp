@@ -334,7 +334,9 @@ std::string Generator::networkArg(const Type& receiver, const std::string& prope
                                   const CallExpr& c, const Expr& arg, std::size_t index) {
     if (arg.kind != NodeKind::ArrowFunction) return expr(arg);
     std::vector<std::string> context;
-    if (receiver.name == kHttpServer) {
+    if (property == "compressionFilter") {
+        context = {kReqType, kResType};
+    } else if (receiver.name == kHttpServer) {
         if (property == "listen") {
             context = {};
         } else if (property == "onError") {

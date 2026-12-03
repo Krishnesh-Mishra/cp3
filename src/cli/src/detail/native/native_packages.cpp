@@ -54,6 +54,7 @@ const std::vector<const NativePackage*>& nativePackages() {
         &kStringNativePackage,
         &kCryptoNativePackage,
         &kNetworkNativePackage,
+        &kHttpCompressionNativePackage,
         &kTypedArraysNativePackage,
         &kDateNativePackage,
         &kBufferNativePackage,

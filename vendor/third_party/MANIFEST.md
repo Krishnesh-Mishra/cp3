@@ -28,6 +28,18 @@ like the windows-x64 and linux-x64 builds).
 
 ## Pins
 
+### HTTP response compression
+
+- zlib 1.4 from [zlib.net](https://zlib.net/zlib-1.4.tar.gz), SHA-256 `02dd159783677a749c04adbdd02b55b8a2bcc7e054f51b76b549199a916ad584`.
+- Brotli 1.2.0 from [Google's release source](https://github.com/google/brotli/tree/v1.2.0), SHA-256 `816c96e8e8f193b40151dad7e8ff37b1221d019dbcb9c35cd3fadbfe6477dfec` for the GitHub tag archive.
+
+`python vendor/third_party/build-http-compression.py <target> --cc <target-compiler>`
+builds the static archives with CMake and Ninja. Pass `--cross` for a cross compiler.
+The supported targets are Windows and Linux x64/ARM64. The native package uses
+`-lcp3z -lbrotlienc -lbrotlicommon` and adds `-lm` on Linux. The output archives
+were built with GCC 16.1.0 (Windows x64), llvm-mingw Clang 23.1.5 (Windows ARM64),
+and GCC 15.2.0 (Linux x64 and ARM64).
+
 | library | repo URL | tag | commit (full SHA) |
 | --- | --- | --- | --- |
 | libsodium 1.0.22 | https://github.com/jedisct1/libsodium.git | 1.0.22-RELEASE | 77e1ce5d6dee871c49ef211222ba18ef0c486bda |

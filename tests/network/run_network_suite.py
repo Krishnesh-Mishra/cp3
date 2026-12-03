@@ -23,7 +23,7 @@
 # observed evidence, never weakened.
 #
 # Usage:
-#   python tests/network/run_network_suite.py --cp3c <path> [--only A,B,C,D,S,G,T]
+#   python tests/network/run_network_suite.py --cp3c <path> [--only A,B,C,D,S,G,T,Z]
 #          [--json] [--results DIR] [--skip-pending]
 #   python tests/network/run_network_suite.py --cp3c <path> --smoke-bench-server
 #
@@ -35,14 +35,18 @@
 from __future__ import annotations
 
 import argparse
+import gzip
 import hashlib
+import http.client
 import json
 import os
 import re
+import shutil
 import socket
 import subprocess
 import sys
 import time
+import zlib
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -69,6 +73,7 @@ PORT_WS_CP3 = 48206      # phase D cp3 WebSocketServer
 PORT_PROBE = 48207       # phase S cp3 probe target
 PORT_TLS_HTTPS = 48235   # phase T cp3 HTTPS server -> python urllib
 PORT_TLS_WSS = 48236     # phase T cp3 WebSocketServer({tls}) -> python RFC6455-TLS client
+PORT_COMPRESSION = 48237  # phase Z HTTP response compression
 PORT_SMOKE = 48209       # --smoke-bench-server
 NEW_SURFACE_PORTS = {          # phase B new-surface fixture ports; each binds only
     48216: "server_next_chain",       # when its fixture gets that far
@@ -80,7 +85,7 @@ NEW_SURFACE_PORTS = {          # phase B new-surface fixture ports; each binds o
 }
 
 TARGET_SECONDS = 90.0
-PHASES = ["A", "B", "C", "D", "S", "G", "T"]
+PHASES = ["A", "B", "C", "D", "S", "G", "T", "Z"]
 
 
 # =============================================================================
@@ -772,6 +777,125 @@ class Suite:
         self.stop_server(proc, "server_probe_target")
 
     # ---------------------------------------------------------------- smoke
+    def phase_z(self) -> None:
+        self.phase = "Z"
+        payload = b"compression makes repeated text smaller.\n" * 100
+        # Independent quality-4 Brotli reference generated with node:zlib.
+        brotli_vector = bytes.fromhex(
+            "1b031000444fd695f490d4620f020c410313cf4197690b4d5769153ddcf54a58ef"
+            "1165131cffb0557fe501800a0c"
+        )
+        scratch = (self.results or ROOT / "build/scratch/net-suite") / "compression"
+        scratch.mkdir(parents=True, exist_ok=True)
+        (scratch / "package.json").write_text(json.dumps({
+            "name": "compression-fixture", "type": "application",
+            "main": "server.cp3", "typeSystem": "typescript",
+        }), encoding="utf-8")
+        shutil.copyfile(FIXTURES / "server" / "server_compression.cp3", scratch / "server.cp3")
+        (scratch / "asset.txt").write_bytes(payload)
+        build = subprocess.run(
+            [str(self.cp3c), "build", "server.cp3"],
+            cwd=scratch, capture_output=True, text=True, timeout=self.budget())
+        self.write_log("compression_build", (build.stdout or "") + "\n" + (build.stderr or ""))
+        if build.returncode != 0:
+            self.add("Z0", "compression server builds", "FAIL", extract_error(build.stderr))
+            return
+
+        executables = list((scratch / ".cp3").rglob(f"server{EXE}"))
+        if not executables:
+            self.add("Z0", "compression server builds", "FAIL", "missing server executable")
+            return
+        executable = max(executables, key=lambda candidate: candidate.stat().st_mtime)
+        proc = subprocess.Popen([str(executable.resolve())], cwd=scratch,
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        self._procs.append((proc, "compression_server"))
+        if not wait_port(PORT_COMPRESSION, 10):
+            self.add("Z0", "compression server listens", "FAIL", "port did not open")
+            return
+
+        def probe(case, path, accept, coding, expected, *, method="GET", status=200):
+            try:
+                with_connection = http.client.HTTPConnection("127.0.0.1", PORT_COMPRESSION, timeout=3)
+                try:
+                    with_connection.putrequest(method, path, skip_accept_encoding=True)
+                    if accept is not None:
+                        for line in accept if isinstance(accept, tuple) else (accept,):
+                            with_connection.putheader("Accept-Encoding", line)
+                    with_connection.endheaders()
+                    reply = with_connection.getresponse()
+                    wire = reply.read()
+                finally:
+                    with_connection.close()
+                assert reply.status == status, f"status {reply.status} != {status}"
+                assert reply.getheader("Content-Encoding") == coding, reply.getheaders()
+                if coding == "gzip":
+                    wire = gzip.decompress(wire)
+                elif coding == "deflate":
+                    wire = zlib.decompress(wire)
+                if callable(expected):
+                    expected(wire)
+                else:
+                    assert wire == expected, f"payload mismatch ({len(wire)} bytes)"
+                if path == "/text" and method == "GET":
+                    assert set(reply.getheader("Vary", "").lower().replace(" ", "").split(",")) == {
+                        "origin", "accept-encoding"}
+                    assert reply.getheader("ETag") == ('W/"plain-tag"' if coding else '"plain-tag"')
+                self.add(case, f"{method} {path} with {accept!r}", "PASS", coding or "identity")
+            except (AssertionError, OSError, ValueError, http.client.HTTPException) as exc:
+                self.add(case, f"{method} {path} with {accept!r}", "FAIL", repr(exc))
+
+        try:
+            probe("Z1", "/text", None, None, payload)
+            probe("Z2", "/text", "GZIP", "gzip", payload)
+            probe("Z3", "/text", "br;q=0, gzip;q=0.4, deflate;q=0.7", "deflate", payload)
+            probe("Z4", "/text", "br, gzip", "br", brotli_vector)
+            probe("Z5", "/text", "*;q=0.5, br;q=0", "gzip", payload)
+            probe("Z6", "/text", "gzip;q=0.4, identity;q=0.8", None, payload)
+            probe("Z7", "/text", ("br;q=0", "gzip;q=1"), "gzip", payload)
+            probe("Z8", "/small", "gzip", None, b"small")
+            probe("Z9", "/binary", "gzip", None, payload)
+            probe("Z10", "/no-transform", "gzip", None, payload)
+            probe("Z11", "/encoded", "gzip", "custom", payload)
+            probe("Z12", "/partial", "gzip", None, payload, status=206)
+            probe("Z13", "/empty", "gzip", None, b"", status=204)
+            probe("Z14", "/text", "gzip", None, b"", method="HEAD")
+            probe("Z15", "/forced", None, "gzip", b"forced")
+            probe("Z16", "/custom", "gzip", "gzip", b"custom")
+            probe("Z17", "/asset.txt", "gzip", "gzip", payload)
+            probe("Z18", "/json", "gzip", "gzip",
+                  lambda body: self.assert_compression_json(body, payload))
+            probe("Z19", "/short-stream", "gzip", None, b"short")
+            probe("Z20", "/unmounted", "gzip", None, payload)
+            client = http.client.HTTPConnection("127.0.0.1", PORT_COMPRESSION, timeout=0.8)
+            try:
+                prefix = b"\x00\x01\x02\xff"
+                client.request("GET", "/stream", headers={"Accept-Encoding": "gzip"})
+                reply = client.getresponse()
+                assert reply.getheader("Content-Encoding") == "gzip"
+                assert reply.getheader("Transfer-Encoding") == "chunked"
+                decoder = zlib.decompressobj(31)
+                initial = b""
+                while len(initial) < len(prefix):
+                    chunk = reply.read1()
+                    assert chunk, "stream ended before its first flush"
+                    initial += decoder.decompress(chunk)
+                assert not decoder.eof, "first flush finished the stream"
+                client.sock.settimeout(3)
+                rest = decoder.decompress(reply.read()) + decoder.flush()
+                assert decoder.eof and initial + rest == prefix + payload
+                self.add("Z21", "flush sends binary data before end", "PASS", "gzip round-trip")
+            except (AssertionError, OSError, zlib.error, http.client.HTTPException) as exc:
+                self.add("Z21", "flush sends binary data before end", "FAIL", repr(exc))
+            finally:
+                client.close()
+        finally:
+            proc.terminate()
+            self.stop_server(proc, "compression_server")
+
+    @staticmethod
+    def assert_compression_json(body: bytes, payload: bytes) -> None:
+        assert json.loads(body) == {"payload": payload.decode()}
+
     def run_smoke(self, smoke_port: int, scratch: Path) -> None:
         self.phase = "SM"
         self.emit("[smoke] benchmarks/cases/health-server/cp3 contract via cp3 fetch "
@@ -914,7 +1038,7 @@ def main(argv=None) -> int:
     parser.add_argument("--overall-timeout", type=float, default=300.0)
     args = parser.parse_args(argv)
 
-    cp3c = Path(args.cp3c)
+    cp3c = Path(args.cp3c).resolve()
     if not cp3c.is_file():
         sys.stderr.write(f"run_network_suite: cp3c not found: {cp3c}\n")
         return 2
@@ -950,7 +1074,7 @@ def main(argv=None) -> int:
                     continue
                 {"A": suite.phase_a, "B": suite.phase_b, "C": suite.phase_c,
                  "D": suite.phase_d, "S": suite.phase_s, "G": suite.phase_g,
-                 "T": suite.phase_t}[phase]()
+                 "T": suite.phase_t, "Z": suite.phase_z}[phase]()
     finally:
         suite.cleanup()
 

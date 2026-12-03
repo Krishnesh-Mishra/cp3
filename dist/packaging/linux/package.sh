@@ -316,7 +316,7 @@ for archive in \
 done
 # Drop every other platform's archives (and the Windows COFF archives kept at
 # the vendor lib root for Windows builds): the package is for linux-$ARCH only.
-for vendor in libsodium libuv uWebSockets xxhash simdutf pcre2 oneTBB openssl mimalloc; do
+for vendor in libsodium libuv uWebSockets xxhash simdutf pcre2 oneTBB openssl mimalloc zlib brotli; do
     libdir="$STAGE/vendor/third_party/$vendor/lib"
     [ -d "$libdir" ] || continue
     find "$libdir" -mindepth 1 -maxdepth 1 -type d \

@@ -56,7 +56,7 @@ Strings and arrays are language builtins, not stdlib modules: see
 | [Cryptography](./10-crypto.md) | Random bytes, hashes, UUIDs, and authenticated encryption |
 | [Buffer](./11-buffer.md) | Byte buffers and text encodings |
 | [Collections](./12-collections.md) | Map, Set, LRUCache, Queue, Stack, PriorityQueue, RingBuffer, BitSet, MultiMap, ConcurrentMap |
-| [Network](./13-network.md) | Fetch, HTTP server and TLS, WebSockets, raw TCP/UDP/TLS sockets |
+| [Network](./13-network.md) | Fetch, HTTP servers and compression, TLS, WebSockets, raw TCP/UDP/TLS sockets |
 | [Typed arrays](./16-typed-arrays.md) | Fixed-width numeric arrays, buffers, and DataView |
 | [Regular expressions](./17-regular-expressions.md) | Core regex literals, flags, match results, and string splitting |
 | [I/O readiness](./18-io.md) | Non-blocking fd readiness and `pollUntilDone` for native socket libraries |

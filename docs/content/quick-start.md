@@ -7,6 +7,8 @@ icon: Rocket
 
 This walkthrough creates the normal application project, checks its source, runs it, and builds a release executable. CP3 can also scaffold a package; that is a library project with exports rather than a program entry point.
 
+A full CP3 installation includes its native toolchain. Check your installation with `cp3 --version`. If you are coming from Node.js, the [JavaScript and TypeScript guide](./for-js-developers.md) walks through imports, sorting, checked JSON, and HTTP middleware.
+
 ## 1. Create an application
 
 ```sh

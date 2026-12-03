@@ -287,6 +287,8 @@ private:
 
 /// The `res` handed to route handlers. `status`/`header` chain; `text`, `json`,
 /// `send`, `write` and `end` are terminal (the first one wins).
+struct CompressionOptions;
+
 class HttpResponse {
 public:
     HttpResponse();
@@ -341,15 +343,18 @@ public:
     /// §network), the Buffer arm writes the raw bytes.
     void write(const std::string& chunk);
     void write(const buffer::Buffer& chunk);
+    /// Send pending compressed bytes without ending a streaming response.
+    void flush();
     /// `res.end()`: terminates a chunked response.
     void end();
 
     /// Internal: the server binds the native response for this request.
-    void bindNative(void* native, bool ssl = false);
+    void bindNative(void* native, bool ssl = false, bool headRequest = false);
     /// True once a terminal write happened (the chain stops on it).
     bool sent() const;
 
 private:
+    friend struct CompressionMiddleware;
     void writeChunk(std::string_view chunk);
     std::shared_ptr<detail::ResponseImpl> impl_;
 };
@@ -621,8 +626,27 @@ public:
             if (req.originalUrl.empty()) req.originalUrl = saved;
             req.baseUrl = savedBase + mount;
             req.path = p.size() <= mount.size() ? std::string("/") : p.substr(mount.size());
-            Next restoreNext([&saved, &savedBase, &req, &next] { req.path = saved; req.baseUrl = savedBase; next(); });
-            return inner(req, res, restoreNext).then([&saved, &savedBase, &req]() { req.path = saved; req.baseUrl = savedBase; return Promise<void>::resolve(); }, [&saved, &savedBase, &req](Thrown e) -> Promise<void> { req.path = saved; req.baseUrl = savedBase; throw e; });
+            const auto restore = [saved = std::move(saved), savedBase = std::move(savedBase), &req] {
+                req.path = saved;
+                req.baseUrl = savedBase;
+            };
+            auto continuation = std::make_shared<Next>([restore, next]() mutable {
+                restore();
+                next();
+            });
+            try {
+                auto result = inner(req, res, *continuation);
+                if (result.settled()) {
+                    restore();
+                    return result;
+                }
+                return result.then(
+                    [restore, continuation]() { restore(); },
+                    [restore, continuation](Thrown e) { restore(); throw e; });
+            } catch (...) {
+                restore();
+                throw;
+            }
         });
     }
     template <class F>
@@ -894,6 +918,37 @@ Promise<FetchResponse> fetch(const Request& request);
 // Ledger L: webserver-style middleware factories (for `app.use(...)`)
 // =============================================================================
 using MiddlewareFn = detail::RouteFn;
+
+struct CompressionOptions {
+    std::size_t threshold = 1024;
+    std::size_t chunkSize = 16384;
+    int level = -1;
+    int memLevel = 8;
+    int strategy = 0;
+    int windowBits = 15;
+    std::string enforceEncoding = "identity";
+    std::function<bool(HttpRequest&, HttpResponse&)> filter;
+    std::vector<std::pair<int, std::uint32_t>> brotliParams;
+};
+
+std::size_t compressionThreshold(std::string_view value);
+std::size_t compressionByteCount(double value);
+int compressionInteger(double value);
+std::uint32_t compressionBrotliValue(double value);
+MiddlewareFn makeCompressionMiddleware(CompressionOptions options = {});
+
+template <class F>
+auto makeCompressionFilter(F filter) {
+    return [filter = std::move(filter)](HttpRequest& req, HttpResponse& res) mutable -> bool {
+        if constexpr (std::is_invocable_r_v<bool, F&, HttpRequest&, HttpResponse&>) {
+            return filter(req, res);
+        } else if constexpr (std::is_invocable_r_v<bool, F&, HttpRequest&>) {
+            return filter(req);
+        } else {
+            return filter();
+        }
+    };
+}
 /// Serves regular files under `dir` for GET/HEAD requests whose path maps to
 /// an existing file (traversal outside `dir` is refused); other requests
 /// continue the chain with `next()`.
