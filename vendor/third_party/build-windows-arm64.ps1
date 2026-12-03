@@ -308,6 +308,7 @@ function Build-Simdutf {
 # --- pcre2 ---------------------------------------------------------------------------
 function Build-Pcre2 {
     $dir = Clone-Pin "pcre2" "https://github.com/PCRE2Project/pcre2.git" "pcre2-10.49" "6f9d7c1373262c541324a16a358785b33ef116cf"
+    Invoke $Tools["git"] @("-C", $dir, "submodule", "update", "--init", "--depth", "1", "deps/sljit") | Out-Null
     $bdir = Join-Path $WORK "build\pcre2"
     Invoke $Tools["cmake"] @("-S", $dir, "-B", $bdir, "-G", "Ninja",
         "-DCMAKE_BUILD_TYPE=Release",
@@ -319,6 +320,7 @@ function Build-Pcre2 {
         "-DPCRE2_BUILD_PCRE2_32=OFF",
         "-DPCRE2_BUILD_TESTS=OFF",
         "-DPCRE2_BUILD_PCRE2GREP=OFF",
+        "-DPCRE2_SUPPORT_JIT=ON",
         "-DPCRE2_DEBUG=OFF") | Out-Null
     Invoke $Tools["cmake"] @("--build", $bdir, "--parallel", $Jobs) | Out-Null
     $archive = Get-ChildItem -LiteralPath $bdir -Recurse -Filter "libpcre2-8.a" | Select-Object -First 1

@@ -89,7 +89,7 @@ stored by target architecture under each vendor's `lib/linux-*/` directory.
 | uWebSockets/lib/linux-arm64/libuSockets.a | 129758 | 11E13DEF4009B831E64C92CDFD74F6F359E399D75F828E7766932950627A099D |
 | simdutf/lib/linux-arm64/libsimdutf.a | 347304 | E9DB567C5C85A037EB4A5D6DD15AB2258C7EEBEA0A173457B12F5CB12B6E2461 |
 | xxhash/lib/linux-arm64/libxxhash.a | 75368 | 55FDCE25D000E049CAC4DF8C2E0DFB8F098E8F397F2E5CE0DA1F6797230E113E |
-| pcre2/lib/linux-arm64/libpcre2-8.a | 556894 | C1989D9429C61AA614A942FCA483AAE93C9FA918FE20033EB5BA1960990ED6FE |
+| pcre2/lib/linux-arm64/libpcre2-8.a | 862682 | 58F75605605591F02DCE3A9556F94BFC4297DCFF633CE26DE502C5D290C72EE7 |
 | openssl/lib/linux-arm64/libssl.a | 2253444 | EDEF2CBB103B2946C6F81A76EB48383EEAAB1272BF4AB9ACB3DC5F0E4CA34D48 |
 | openssl/lib/linux-arm64/libcrypto.a | 12382582 | CC9774428E47BFC12C3B36C1021FC60C329D192CE25F4C2F753467B54AB27CD8 |
 | libsodium/lib/windows-arm64/libsodium.a | 656564 | 8B6A80F521CBCC7EA98F6A7C75722379FA64F7D0667C5AE77D25BD6C3C0E983B |
@@ -97,12 +97,12 @@ stored by target architecture under each vendor's `lib/linux-*/` directory.
 | uWebSockets/lib/windows-arm64/libuSockets.a | 76908 | 3F460E5F342FF2EAF3511926C4364B3B09258B783A0FB4E9956022742D10A972 |
 | xxhash/lib/windows-arm64/libxxhash.a | 38050 | 04D2E0134C4028E019DE9E7A567DA0E10945ABC85C9EBF2CD19E8D4590B04793 |
 | simdutf/lib/windows-arm64/libsimdutf.a | 268912 | D2F19F4C5D658427E2FE59ED768A585537CB89800AE039374F2C70DCC1BAD1DC |
-| pcre2/lib/windows-arm64/libpcre2-8.a | 461700 | F76B342A145F46C6548E6055CC61A5572A37B95E5CF333DE1AB08C8E67E9CAB4 |
+| pcre2/lib/windows-arm64/libpcre2-8.a | 890866 | 6D0D1E1D23FF688CFF50389C29F7296B3D0365E2ECDC2CB53090B4A339BC6F0F |
 | openssl/lib/windows-arm64/libssl.a | 1472650 | FA2B17F26EF9EC662FF4EFDEFB1A839ADE9C5E33E430FFA8BCC8475AAFCF8F7C |
 | openssl/lib/windows-arm64/libcrypto.a | 7564256 | 49F108E46728B423FF2CD6A0B8BF73A996C0B0FB91AC374DD771232E0353687E |
 | uWebSockets/lib/libuWebSockets.a | 1438 | EB0D1543E48D0F3077BE44104532502AA5C65E8E632564F24973B9384F9ECBF5 |
-| pcre2/lib/libpcre2-8.a | 574408 | 79EF3EBB2F088D5FEC2B96035F2EFB173A18109C47523EF7976113ED7AC2E7E4 |
-| pcre2/lib/linux-x64/libpcre2-8.a | 635630 | AA643CEEB27B1B5550A6147EF0AB54E58DC33E951491570E8A6D1C6F645A86F6 |
+| pcre2/lib/libpcre2-8.a | 922652 | 2EBFAB39C1811699065737349EA0F45A310BF9A2D4E8F242D7348A255F0C5CC2 |
+| pcre2/lib/linux-x64/libpcre2-8.a | 1010850 | F4B6F23C174E854DA04665F9C055EE4B32BB4636EAFCDE07BFD9A6FA9353D6F4 |
 | simdutf/lib/windows-x64/libsimdutf.a | 821310 | 56050F12DCC7A07F627F36101A4213F2404CB6F4E708586201AA217E55D52741 |
 | simdutf/lib/linux-x64/libsimdutf.a | 783928 | 27B5E7465DB60E146EC1B037E78F9A78711B44AB840D666AEEE8C3FA2042FE11 |
 | xxhash/lib/windows-x64/libxxhash.a | 66088 | 473DA47FD46228A7A2E166078096493AA581B45E46BE9B43E371ED51F7C229DD |
@@ -341,13 +341,14 @@ Effective commands, with src/build/install under build/scratch/vend/:
 ```
 git clone --depth 1 --branch pcre2-10.49 https://github.com/PCRE2Project/pcre2.git src/pcre2
 git -C src/pcre2 checkout --detach 6f9d7c1373262c541324a16a358785b33ef116cf
+git -C src/pcre2 submodule update --init --depth 1 deps/sljit
 
 cmake -G Ninja -S src/pcre2 -B build/pcre2 \
   -DCMAKE_BUILD_TYPE=Release \
   -DBUILD_SHARED_LIBS=OFF -DBUILD_STATIC_LIBS=ON \
   -DPCRE2_BUILD_PCRE2_8=ON -DPCRE2_BUILD_PCRE2_16=OFF -DPCRE2_BUILD_PCRE2_32=OFF \
   -DPCRE2_BUILD_TESTS=OFF -DPCRE2_BUILD_PCRE2GREP=OFF \
-  -DPCRE2_SUPPORT_JIT=OFF -DPCRE2_STATIC_PIC=OFF \
+  -DPCRE2_SUPPORT_JIT=ON -DPCRE2_STATIC_PIC=OFF \
   -DCMAKE_INSTALL_PREFIX=install/pcre2
 cmake --build build/pcre2 --parallel 4
 cmake --install build/pcre2
@@ -357,8 +358,9 @@ Flag notes (all verified in the delivered build/scratch/vend/build/pcre2/
 CMakeCache.txt):
 - 8-bit width only, static only: the wrapper binds the 8-bit API; 16/32-bit
   widths and the shared library would be dead weight (D70 ships static only).
-- JIT off: M1 runs on the interpreter; turn it back on only if regex
-  throughput ever matters (sljit is vendored in the source but not built).
+- The four target archives enable JIT using pinned SLJIT
+  `de0259c7aaf36aa40cba8014f3fad3edde9307f9`. CP3 prepares JIT code after
+  a pattern reaches 32 match attempts.
 - PCRE2_STATIC_PIC=OFF: the archive is linked into static programs.
 - Unicode support is the upstream default (PCRE2_SUPPORT_UNICODE:BOOL=ON);
   the JS `u`/`v` flags map to PCRE2_UTF on top of it.
@@ -428,8 +430,7 @@ Notes:
    archive bytes are upstream's.
 5. PCRE2: only the 8-bit width is shipped and only libpcre2-8.a (the include
    tree also carries pcre2posix.h, but the POSIX archive is not delivered);
-   JIT is off, so matching runs on the interpreter. Unicode support is on
-   (upstream default). See the flag notes in the PCRE2 build section.
+   JIT and Unicode support are enabled. See the PCRE2 build section.
 6. See also: build/scratch/vend/WAVE-VEND-REPORT.md for the full wave report,
    issues and handoff.
 

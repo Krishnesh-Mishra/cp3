@@ -82,6 +82,7 @@ git -C "$SRC/pcre2" checkout --detach "$SHA"
     echo "build-linux.sh: pcre2 checkout does not match pinned SHA $SHA" >&2
     exit 1
 }
+git -C "$SRC/pcre2" submodule update --init --depth 1 deps/sljit
 
 echo "[pcre2 $ARCH] cmake (${HOST_TRIPLE})"
 CMAKE_ARGS=(-S "$SRC/pcre2" -B "$BUILD" -G Ninja
@@ -92,6 +93,7 @@ CMAKE_ARGS=(-S "$SRC/pcre2" -B "$BUILD" -G Ninja
             -DPCRE2_BUILD_PCRE2_32=OFF
             -DPCRE2_BUILD_TESTS=OFF
             -DPCRE2_BUILD_PCRE2GREP=OFF
+            -DPCRE2_SUPPORT_JIT=ON
             -DPCRE2_DEBUG=OFF)
 if [[ -n "$TOOLCHAIN" ]]; then
     CMAKE_ARGS+=(-DCMAKE_TOOLCHAIN_FILE="$TOOLCHAIN")

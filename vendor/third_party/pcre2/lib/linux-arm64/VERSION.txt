@@ -1,1 +1,6 @@
-pcre2=6f9d7c1373262c541324a16a358785b33ef116cf arch=arm64 built=2026-11-08T05:16:17Z
+https://github.com/PCRE2Project/pcre2.git pcre2-10.49 6f9d7c1373262c541324a16a358785b33ef116cf 2026-12-03
+target=linux-arm64
+compiler=aarch64-linux-gnu-gcc-15.2.0
+jit=on
+sljit=de0259c7aaf36aa40cba8014f3fad3edde9307f9
+sha256=58f75605605591f02dce3a9556f94bfc4297dcff633ce26de502c5d290c72ee7

@@ -1,1 +1,6 @@
-https://github.com/PCRE2Project/pcre2.git pcre2-10.49 6f9d7c1373262c541324a16a358785b33ef116cf 2026-10-19
+https://github.com/PCRE2Project/pcre2.git pcre2-10.49 6f9d7c1373262c541324a16a358785b33ef116cf 2026-12-03
+target=linux-x64
+compiler=gcc-15.2.0
+jit=on
+sljit=de0259c7aaf36aa40cba8014f3fad3edde9307f9
+sha256=f4b6f23c174e854da04665f9c055ee4b32bb4636eafcde07bfd9a6fa9353d6f4

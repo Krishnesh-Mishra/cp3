@@ -13,6 +13,7 @@
 // =============================================================================
 #include "cp3/core/regex.hpp"
 
+#include <atomic>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -46,6 +47,8 @@ std::string canonicalFlags(const std::string& flags) {
 // reach cp3/core/regex.hpp (the engine stays behind the pimpl).
 struct Engine {
     pcre2_code* code = nullptr;
+    std::atomic<pcre2_code*> jitCode{nullptr};
+    std::atomic<unsigned> matchCount{0};
     std::uint32_t captures = 0;  // number of capture groups (excluding $0)
     bool global = false;         // `g`: stateful left-to-right iteration
     bool sticky = false;         // `y`: every attempt anchored at lastIndex
@@ -58,6 +61,7 @@ struct Engine {
     Engine& operator=(const Engine&) = delete;
 
     ~Engine() {
+        if (auto* optimized = jitCode.load(std::memory_order_relaxed)) pcre2_code_free(optimized);
         if (code != nullptr) pcre2_code_free(code);
     }
 };
@@ -73,6 +77,26 @@ struct MatchResult {
     std::size_t end = 0;
 };
 
+pcre2_code* matchCode(Engine& engine) {
+    if (auto* optimized = engine.jitCode.load(std::memory_order_acquire)) return optimized;
+
+    // Keep cold and one-use patterns on the interpreter. Compile a copy so
+    // simultaneous readers can finish matching with the immutable original.
+    constexpr unsigned kJitAfter = 32;
+    if (engine.matchCount.load(std::memory_order_relaxed) >= kJitAfter ||
+        engine.matchCount.fetch_add(1, std::memory_order_relaxed) != kJitAfter - 1) {
+        return engine.code;
+    }
+    auto* optimized = pcre2_code_copy(engine.code);
+    if (!optimized) return engine.code;
+    if (pcre2_jit_compile(optimized, PCRE2_JIT_COMPLETE) != 0) {
+        pcre2_code_free(optimized);
+        return engine.code;
+    }
+    engine.jitCode.store(optimized, std::memory_order_release);
+    return optimized;
+}
+
 // One match attempt at an explicit byte offset, with no g/y state involved
 // (`Regex::split` scans through this).
 MatchResult attemptFrom(Engine& engine, const std::string& subject,
@@ -81,10 +105,14 @@ MatchResult attemptFrom(Engine& engine, const std::string& subject,
     if (start > subject.size()) return result;
     pcre2_match_data* data =
         pcre2_match_data_create_from_pattern(engine.code, nullptr);
-    const int rc = pcre2_match(
-        engine.code, reinterpret_cast<PCRE2_SPTR>(subject.data()),
+    const auto* input = reinterpret_cast<PCRE2_SPTR>(subject.data());
+    int rc = pcre2_match(
+        matchCode(engine), input,
         static_cast<PCRE2_SIZE>(subject.size()), static_cast<PCRE2_SIZE>(start),
         0, data, nullptr);
+    if (rc == PCRE2_ERROR_JIT_STACKLIMIT) {
+        rc = pcre2_match(engine.code, input, subject.size(), start, 0, data, nullptr);
+    }
     if (rc < 0) {
         // PCRE2_ERROR_NOMATCH (or a bad subject offset): JS "no match".
         pcre2_match_data_free(data);

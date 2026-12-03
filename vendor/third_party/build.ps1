@@ -87,7 +87,7 @@ foreach ($tool in 'git','gcc','g++','cmake','ninja','mingw32-make','ar') {
 }
 Require-Path $Bash 'Git Bash (C:\Program Files\Git\bin\bash.exe)'
 foreach ($s in 'libsodium_build.sh','libsodium_make.sh','usockets_build.sh','uwebsockets_lib_build.sh',
-               'pcre2_build.ps1','pcre2_vendor_copy.ps1','vendor_copy.ps1','run_smokes.ps1') {
+               'vendor_copy.ps1','run_smokes.ps1') {
     Require-Path (Join-Path $Scripts $s) 'recorded step script'
 }
 
@@ -175,14 +175,27 @@ Copy-Item (Join-Path $Tp 'uWebSockets\lib\libuWebSockets.a') (Join-Path $winX64 
 Copy-Item (Join-Path $Tp 'uWebSockets\VERSION.txt') (Join-Path $winX64 'VERSION.txt') -Force
 
 # ---------------------------------------------------------------------------
-# 7. PCRE2 10.49 (core regex backend, DECISIONS D70; CMake + Ninja, static
-#    8-bit only, tests/grep/JIT off - see MANIFEST.md for the exact flags).
-#    pcre2_build.ps1 builds/installs into the vend prefix; pcre2_vendor_copy.ps1
-#    copies include/ + lib/libpcre2-8.a + LICENCE.md into vendor/third_party/pcre2/
-#    and writes its VERSION.txt ("<repo URL> <tag> <full SHA> <date built>").
+# 7. PCRE2 10.49, static 8-bit with the pinned SLJIT backend.
 # ---------------------------------------------------------------------------
-Invoke-Line ('powershell.exe -NoProfile -ExecutionPolicy Bypass -File {0}' -f (Join-Path $Scripts 'pcre2_build.ps1'))
-Invoke-Line ('powershell.exe -NoProfile -ExecutionPolicy Bypass -File {0}' -f (Join-Path $Scripts 'pcre2_vendor_copy.ps1'))
+$Pcre2Source = Join-Path $SrcDir 'pcre2'
+$Pcre2Build = Join-Path $BldDir 'pcre2'
+$Pcre2Vendor = Join-Path $Tp 'pcre2'
+& git -C $Pcre2Source submodule update --init --depth 1 deps/sljit
+if ($LASTEXITCODE) { throw 'PCRE2 SLJIT checkout failed' }
+$Pcre2Args = @(
+    '-S', $Pcre2Source, '-B', $Pcre2Build, '-G', 'Ninja', '-DCMAKE_C_COMPILER=gcc',
+    '-DCMAKE_BUILD_TYPE=Release', '-DBUILD_SHARED_LIBS=OFF', '-DPCRE2_BUILD_PCRE2_8=ON',
+    '-DPCRE2_BUILD_PCRE2_16=OFF', '-DPCRE2_BUILD_PCRE2_32=OFF',
+    '-DPCRE2_BUILD_PCRE2GREP=OFF', '-DPCRE2_BUILD_TESTS=OFF', '-DPCRE2_SUPPORT_JIT=ON'
+)
+& cmake @Pcre2Args
+if ($LASTEXITCODE) { throw 'PCRE2 configuration failed' }
+& cmake --build $Pcre2Build --parallel 4 --target pcre2-8-static
+if ($LASTEXITCODE) { throw 'PCRE2 static build failed' }
+Copy-Item -LiteralPath (Join-Path $Pcre2Build 'libpcre2-8.a') -Destination (Join-Path $Pcre2Vendor 'lib/libpcre2-8.a') -Force
+Copy-Item -LiteralPath (Join-Path $Pcre2Build 'interface/pcre2.h'),(Join-Path $Pcre2Build 'interface/pcre2posix.h') -Destination (Join-Path $Pcre2Vendor 'include') -Force
+Copy-Item -LiteralPath (Join-Path $Pcre2Source 'LICENCE.md') -Destination (Join-Path $Pcre2Vendor 'LICENCE.md') -Force
+Copy-Item -LiteralPath (Join-Path $Pcre2Source 'deps/sljit/LICENSE') -Destination (Join-Path $Pcre2Vendor 'SLJIT-LICENSE.txt') -Force
 
 # ---------------------------------------------------------------------------
 # 8. libuWebSockets.a (header-only upstream; built from one documented TU
@@ -193,7 +206,6 @@ Invoke-Line ('"{0}" {1}' -f $Bash, (Join-Path $Scripts 'uwebsockets_lib_build.sh
 # ---------------------------------------------------------------------------
 # 9. VERSION.txt pins ("<repo URL> <tag> <full SHA> <date built>"). The date is
 #    the date the delivered artifacts were built; update it if you regenerate.
-#    (pcre2/VERSION.txt is written by pcre2_vendor_copy.ps1 in step 7.)
 # ---------------------------------------------------------------------------
 Set-Content -Path (Join-Path $Tp 'libsodium\VERSION.txt')   -Value 'https://github.com/jedisct1/libsodium.git 1.0.22-RELEASE 77e1ce5d6dee871c49ef211222ba18ef0c486bda 2026-10-18' -Encoding ASCII
 Set-Content -Path (Join-Path $Tp 'libuv\VERSION.txt')       -Value 'https://github.com/libuv/libuv.git v1.53.0 840404ce8ba7cc0204be52389a6cfff9f2c90fb6 2026-10-18' -Encoding ASCII
