@@ -3,6 +3,8 @@
 // =============================================================================
 #include "cp3/async/eventloop.hpp"
 
+#include <unordered_map>
+
 #include <algorithm>
 #include <chrono>
 #include <utility>
@@ -11,6 +13,10 @@
 #include "cp3/core/cycle.hpp"
 
 namespace cp3::runtime {
+
+struct EventLoop::TimerIndex {
+    std::unordered_map<TimerId, std::size_t> positions;
+};
 
 EventLoop::EventLoop() = default;
 EventLoop::~EventLoop() = default;
@@ -67,20 +73,44 @@ bool EventLoop::cancelTimer(TimerId id) {
 
 void EventLoop::heapPush(TimerEntry entry) {
     timers_.push_back(std::move(entry));
-    heapSiftUp(timers_.size() - 1);
+    if (timerIndex_) {
+        try {
+            timerIndex_->positions.emplace(timers_.back().id, timers_.size() - 1);
+        } catch (const std::bad_alloc&) {
+            timerIndex_.reset();
+            largeTimerCancellations_ = 0;
+        }
+    }
+    if (timerIndex_) {
+        heapSiftUp<true>(timers_.size() - 1);
+    } else {
+        heapSiftUp<false>(timers_.size() - 1);
+    }
 }
 
+template <bool Indexed>
+void EventLoop::heapSwap(std::size_t left, std::size_t right) noexcept {
+    std::swap(timers_[left], timers_[right]);
+    if constexpr (Indexed) {
+        auto& positions = timerIndex_->positions;
+        positions.find(timers_[left].id)->second = left;
+        positions.find(timers_[right].id)->second = right;
+    }
+}
+
+template <bool Indexed>
 void EventLoop::heapSiftUp(std::size_t index) {
     while (index > 0) {
         const std::size_t parent = (index - 1) / 2;
         if (!timerBefore(timers_[index], timers_[parent])) {
             return;
         }
-        std::swap(timers_[index], timers_[parent]);
+        heapSwap<Indexed>(index, parent);
         index = parent;
     }
 }
 
+template <bool Indexed>
 void EventLoop::heapSiftDown(std::size_t index) {
     const std::size_t size = timers_.size();
     while (true) {
@@ -96,37 +126,62 @@ void EventLoop::heapSiftDown(std::size_t index) {
         if (!timerBefore(timers_[next], timers_[index])) {
             return;
         }
-        std::swap(timers_[index], timers_[next]);
+        heapSwap<Indexed>(index, next);
         index = next;
     }
 }
 
-void EventLoop::heapPopFront() {
-    if (timers_.size() == 1) {
-        timers_.pop_back();
-        return;
+template <bool Indexed>
+void EventLoop::heapErase(std::size_t index) {
+    const std::size_t last = timers_.size() - 1;
+    if constexpr (Indexed) timerIndex_->positions.erase(timers_[index].id);
+    if (index != last) {
+        timers_[index] = std::move(timers_.back());
+        if constexpr (Indexed) timerIndex_->positions.find(timers_[index].id)->second = index;
     }
-    timers_.front() = std::move(timers_.back());
     timers_.pop_back();
-    heapSiftDown(0);
+    if (timers_.empty()) {
+        if constexpr (Indexed) timerIndex_.reset();
+        largeTimerCancellations_ = 0;
+    } else if (index != last) {
+        if (index != 0 && timerBefore(timers_[index], timers_[(index - 1) / 2])) {
+            heapSiftUp<Indexed>(index);
+        } else {
+            heapSiftDown<Indexed>(index);
+        }
+    }
 }
 
 bool EventLoop::cancelFromHeap(TimerId id) {
-    for (std::size_t index = 0; index < timers_.size(); ++index) {
-        if (timers_[index].id != id) {
-            continue;
+    // Avoid a hash table for normal small queues and for large queues that
+    // mostly fire their timers. Build one after repeated large-queue scans.
+    constexpr std::size_t kIndexThreshold = 128;
+    constexpr unsigned kCancellationsBeforeIndex = 8;
+    if (!timerIndex_ && timers_.size() >= kIndexThreshold &&
+        largeTimerCancellations_ >= kCancellationsBeforeIndex) {
+        try {
+            auto index = std::make_unique<TimerIndex>();
+            index->positions.reserve(timers_.size());
+            for (std::size_t i = 0; i < timers_.size(); ++i) {
+                index->positions.emplace(timers_[i].id, i);
+            }
+            timerIndex_ = std::move(index);
+        } catch (const std::bad_alloc&) {
+            largeTimerCancellations_ = 0;
         }
-        const std::size_t last = timers_.size() - 1;
-        if (index != last) {
-            timers_[index] = std::move(timers_[last]);
-            timers_.pop_back();
-            // The replacement can belong above or below its new slot.
-            heapSiftUp(index);
-            heapSiftDown(index);
-        } else {
-            timers_.pop_back();
-        }
+    }
+    if (timerIndex_) {
+        const auto position = timerIndex_->positions.find(id);
+        if (position == timerIndex_->positions.end()) return false;
+        heapErase<true>(position->second);
         return true;
+    }
+    if (timers_.size() >= kIndexThreshold) ++largeTimerCancellations_;
+    for (std::size_t index = 0; index < timers_.size(); ++index) {
+        if (timers_[index].id == id) {
+            heapErase<false>(index);
+            return true;
+        }
     }
     return false;
 }
@@ -150,7 +205,8 @@ bool EventLoop::popNextDue(std::int64_t now, Task& out) {
     }
     if (!timers_.empty() && timers_.front().deadline <= now) {
         out = std::move(timers_.front().task);
-        heapPopFront();
+        if (timerIndex_) heapErase<true>(0);
+        else heapErase<false>(0);
         return true;
     }
     return false;

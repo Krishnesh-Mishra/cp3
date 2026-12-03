@@ -9,6 +9,7 @@
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 #include "cp3/core/error.hpp"
 #include "cp3/async/eventloop.hpp"
@@ -144,6 +145,38 @@ void testMicrotasksBeforeTimers() {
     CP3_CHECK_EQ(order, std::string("ABT"));
 }
 
+void testCancellingLargeTimerQueue() {
+    cp3::runtime::EventLoop loop;
+    std::vector<cp3::runtime::EventLoop::TimerId> ids;
+    std::vector<int> fired;
+    for (int i = 0; i < 256; ++i) {
+        ids.push_back(loop.addTimer(-1000, [&fired, i] { fired.push_back(i); }));
+    }
+    for (std::size_t i = 0; i < ids.size(); i += 2) {
+        CP3_CHECK(loop.cancelTimer(ids[i]));
+    }
+    CP3_CHECK(!loop.cancelTimer(ids.front()));
+    const auto added = loop.addTimer(-1000, [&fired] { fired.push_back(-1); });
+    CP3_CHECK(loop.cancelTimer(added));
+    loop.addTimer(-1000, [&fired] { fired.push_back(256); });
+    loop.run();
+
+    std::vector<int> expected;
+    for (int i = 1; i < 256; i += 2) expected.push_back(i);
+    expected.push_back(256);
+    CP3_CHECK(fired == expected);
+}
+
+void testIntervalReleasesCaptures() {
+    auto value = std::make_shared<int>(42);
+    const std::weak_ptr<int> retained = value;
+    const auto handle = cp3::runtime::setInterval([value] {}, 10000);
+    value.reset();
+    CP3_CHECK(!retained.expired());
+    cp3::runtime::clearInterval(handle);
+    CP3_CHECK(retained.expired());
+}
+
 void testMoveOnlyPromiseHandlers() {
     int observed = 0;
     Promise<int> source = Promise<int>::pending();
@@ -193,6 +226,8 @@ int main() {
     testPromiseVoid();
     testCoroutines();
     testMicrotasksBeforeTimers();
+    testCancellingLargeTimerQueue();
+    testIntervalReleasesCaptures();
     testMoveOnlyPromiseHandlers();
     testResolverCopiesShareSettlement();
     return cp3test::summary("promise_test");

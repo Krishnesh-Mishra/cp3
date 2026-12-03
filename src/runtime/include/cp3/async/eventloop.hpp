@@ -33,6 +33,7 @@
 #include <cstring>
 #include <deque>
 #include <functional>
+#include <memory>
 #include <mutex>
 #include <new>
 #include <type_traits>
@@ -331,6 +332,9 @@ private:
     std::vector<TimerEntry> readyTimers_;
     std::size_t readyHead_ = 0;
     std::vector<TimerEntry> timers_;
+    struct TimerIndex;
+    std::unique_ptr<TimerIndex> timerIndex_;
+    unsigned largeTimerCancellations_ = 0;
 
     bool readyEmpty() const noexcept { return readyHead_ >= readyTimers_.size(); }
     void readyPush(TimerEntry entry) { readyTimers_.push_back(std::move(entry)); }
@@ -343,9 +347,14 @@ private:
     }
 
     void heapPush(TimerEntry entry);
+    template <bool Indexed>
+    void heapSwap(std::size_t left, std::size_t right) noexcept;
+    template <bool Indexed>
     void heapSiftUp(std::size_t index);
+    template <bool Indexed>
     void heapSiftDown(std::size_t index);
-    void heapPopFront();
+    template <bool Indexed>
+    void heapErase(std::size_t index);
     bool cancelFromHeap(TimerId id);
     bool nextDueIsReady(std::int64_t now) const noexcept;
     bool popNextDue(std::int64_t now, Task& out);

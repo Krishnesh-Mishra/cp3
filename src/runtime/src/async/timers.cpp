@@ -31,8 +31,19 @@ struct IntervalState {
     std::int64_t nextDeadline = 0;
     EventLoop::TimerId current = 0;
     bool active = true;
-    std::function<void()> arm;
 };
+
+void armInterval(const std::shared_ptr<IntervalState>& state) {
+    // Advance from the previous deadline so late wake-ups do not shift the
+    // interval. Only the pending timer and the registry own the state.
+    const std::int64_t delay = state->nextDeadline - EventLoop::nowMs();
+    state->current = state->loop->addTimer(delay, [state]() {
+        if (!state->active) return;
+        state->nextDeadline += state->periodMs;
+        state->fn();
+        if (state->active) armInterval(state);
+    });
+}
 
 // Lazy function-local statics, not namespace-scope objects: a namespace-scope
 // std::mutex/std::map forces a static initializer (and destructor registration)
@@ -62,30 +73,15 @@ TimerHandle setInterval(Task fn, double intervalMs) {
                           ? 1
                           : static_cast<std::int64_t>(intervalMs);
     state->nextDeadline = EventLoop::nowMs() + state->periodMs;
-    state->arm = [state]() {
-        // Fixed schedule: every firing is due `periodMs` after the previous
-        // *deadline*, not after the previous firing, so a late wake-up (coarse
-        // OS timer granularity, a busy loop) never shifts the phase. `addTimer`
-        // keeps the overdue deadline, so missed slots fire back-to-back in the
-        // current timer phase, ahead of later-deadlined timers - the no-drift
-        // catch-up `uv__run_timers` gives a repeating timer.
-        const std::int64_t delay = state->nextDeadline - EventLoop::nowMs();
-        state->current = state->loop->addTimer(delay, [state]() {
-            if (!state->active) {
-                return;
-            }
-            state->nextDeadline += state->periodMs;
-            state->fn();
-            if (state->active) {
-                state->arm();
-            }
-        });
-    };
-
     std::lock_guard<std::mutex> lock(intervalMutex());
     const TimerHandle handle = nextInterval++;
     intervals().emplace(handle, state);
-    state->arm();
+    try {
+        armInterval(state);
+    } catch (...) {
+        intervals().erase(handle);
+        throw;
+    }
     return handle;
 }
 
