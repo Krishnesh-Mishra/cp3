@@ -43,6 +43,7 @@
 // =============================================================================
 #pragma once
 
+#include <bit>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -66,6 +67,31 @@ namespace detail {
 // codepoint. Input is assumed well-formed.
 inline bool isCodePointStart(unsigned char c) {
     return (static_cast<unsigned char>(c) & 0xC0u) != 0x80u;
+}
+
+// Find a zero-based code-point position, or text.size() when it is absent.
+// The first byte starts the first group, including on malformed input.
+inline std::size_t codePointOffset(std::string_view text, std::size_t index) {
+    if (index == 0 || text.empty()) return 0;
+
+    std::size_t offset = 1;
+    constexpr std::uint64_t highBits = 0x8080808080808080ull;
+    while (index > sizeof(std::uint64_t) &&
+           text.size() - offset >= sizeof(std::uint64_t)) {
+        std::uint64_t word;
+        std::memcpy(&word, text.data() + offset, sizeof(word));
+        // Mark bytes with the 10xxxxxx prefix using their high bit.
+        const auto continuation = word & ~(word << 1) & highBits;
+        index -= sizeof(word) - static_cast<std::size_t>(std::popcount(continuation));
+        offset += sizeof(word);
+    }
+    while (offset < text.size()) {
+        if (isCodePointStart(static_cast<unsigned char>(text[offset])) && --index == 0) {
+            break;
+        }
+        ++offset;
+    }
+    return offset;
 }
 
 inline bool isTrimSpace(unsigned char c) {
@@ -241,21 +267,15 @@ std::string concat(const Parts&... parts) {
 // --- indexing ----------------------------------------------------------------
 
 inline std::string charAt(const std::string& s, double index) {
-    if (!(index >= 0.0)) return std::string();
-    const std::size_t want = static_cast<std::size_t>(std::trunc(index));
-    std::size_t at = 0;
-    std::size_t codepoint = 0;
-    while (at < s.size()) {
-        std::size_t next = at + 1;
-        while (next < s.size() &&
-               !detail::isCodePointStart(static_cast<unsigned char>(s[next]))) {
-            ++next;
-        }
-        if (codepoint == want) return s.substr(at, next - at);
-        at = next;
-        ++codepoint;
+    if (!(index >= 0.0 && index < static_cast<double>(s.size()))) return {};
+    const auto at = detail::codePointOffset(s, static_cast<std::size_t>(index));
+    if (at == s.size()) return {};
+    std::size_t next = at + 1;
+    while (next < s.size() &&
+           !detail::isCodePointStart(static_cast<unsigned char>(s[next]))) {
+        ++next;
     }
-    return std::string();
+    return s.substr(at, next - at);
 }
 
 // `charCodeAt(i)`: the raw UTF-8 byte at byte position `i` (docs 09's
@@ -367,25 +387,13 @@ inline void appendUtf8(std::string& out, std::uint32_t cp) {
 // units). An out-of-range, non-integer or non-finite position returns NaN,
 // the same result `charCodeAt` gives off the end.
 inline double codePointAt(const std::string& s, double index) {
-    if (std::isnan(index) || std::isinf(index) ||
-        std::trunc(index) != index || index < 0.0) {
+    if (!(index >= 0.0 && index < static_cast<double>(s.size())) ||
+        std::trunc(index) != index) {
         return std::numeric_limits<double>::quiet_NaN();
     }
-    const std::size_t want = static_cast<std::size_t>(index);
-    std::size_t at = 0;
-    std::size_t codepoint = 0;
-    while (at < s.size()) {
-        if (codepoint == want) {
-            return static_cast<double>(detail::decodeUtf8(s, at));
-        }
-        at += 1;
-        while (at < s.size() &&
-               !detail::isCodePointStart(static_cast<unsigned char>(s[at]))) {
-            ++at;
-        }
-        ++codepoint;
-    }
-    return std::numeric_limits<double>::quiet_NaN();
+    const auto at = detail::codePointOffset(s, static_cast<std::size_t>(index));
+    if (at == s.size()) return std::numeric_limits<double>::quiet_NaN();
+    return static_cast<double>(detail::decodeUtf8(s, at));
 }
 
 // `String.fromCodePoint(...codes)`: each code is a Unicode scalar in
