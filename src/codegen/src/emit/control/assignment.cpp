@@ -15,13 +15,16 @@
 // =============================================================================
 #include "detail/generator/generator.h"
 
+#include <algorithm>
 #include <optional>
 #include <string>
+#include <vector>
 
 #include "cp3/diag/diagnostic_codes.hpp"
 #include "cp3/host/native_types.hpp"
 #include "detail/generator/mangle.h"
 #include "detail/generator/type_map.h"
+#include "detail/int/builtin_tables.h"
 
 namespace cp3 {
 
@@ -154,6 +157,9 @@ struct AssignEmitter {
     Generator& g;
 
     std::string identifier(const AssignmentExpr& a, const Identifier& id);
+    std::string stringSelfAppend(const AssignmentExpr& a, const Identifier& id,
+                                 const std::string& target);
+    bool safeAppendOperand(const Expr& operand);
     // The one proven R2 write, in the int64 register (empty when this
     // assignment is not it).
     std::string int64WriteText(const AssignmentExpr& a);
@@ -378,6 +384,88 @@ std::string AssignEmitter::int64WriteText(const AssignmentExpr& a) {
            std::to_string(b.mod) + ")))";
 }
 
+// String self-appends can reuse the destination buffer if computing the suffix
+// cannot write through the binding or call user code.
+bool AssignEmitter::safeAppendOperand(const Expr& operand) {
+    switch (operand.kind) {
+        case NodeKind::NumberLiteral:
+        case NodeKind::StringLiteral:
+        case NodeKind::BoolLiteral:
+        case NodeKind::Identifier:
+            return true;
+        case NodeKind::UnaryExpr: {
+            const auto& unary = static_cast<const UnaryExpr&>(operand);
+            return unary.op != UnaryOp::Delete && unary.operand &&
+                   safeAppendOperand(*unary.operand);
+        }
+        case NodeKind::BinaryExpr: {
+            const auto& binary = static_cast<const BinaryExpr&>(operand);
+            return binary.left && binary.right && safeAppendOperand(*binary.left) &&
+                   safeAppendOperand(*binary.right);
+        }
+        case NodeKind::ConditionalExpr: {
+            const auto& branch = static_cast<const ConditionalExpr&>(operand);
+            return branch.condition && branch.whenTrue && branch.whenFalse &&
+                   safeAppendOperand(*branch.condition) &&
+                   safeAppendOperand(*branch.whenTrue) && safeAppendOperand(*branch.whenFalse);
+        }
+        case NodeKind::CallExpr: {
+            const auto& call = static_cast<const CallExpr&>(operand);
+            if (!call.callee || call.optional) return false;
+            bool builtin = false;
+            if (call.callee->kind == NodeKind::Identifier) {
+                const auto& name = static_cast<const Identifier&>(*call.callee).name;
+                builtin = name == "parseTo" && !g.hasValueBinding(name) &&
+                          !g.functions_.contains(name);
+            } else if (call.callee->kind == NodeKind::MemberExpr) {
+                const auto& member = static_cast<const MemberExpr&>(*call.callee);
+                if (!member.object || member.optional) return false;
+                builtin = (member.property == "charAt" &&
+                           g.info(*member.object).shape == Shape::String &&
+                           safeAppendOperand(*member.object)) ||
+                          (member.property == "fromCharCode" &&
+                           isNamespaceObject(member.object.get(), "String") &&
+                           !g.hasValueBinding("String"));
+            }
+            return builtin && std::all_of(call.arguments.begin(), call.arguments.end(),
+                [&](const ExprPtr& arg) { return arg && safeAppendOperand(*arg); });
+        }
+        default:
+            return false;
+    }
+}
+
+std::string AssignEmitter::stringSelfAppend(const AssignmentExpr& a, const Identifier& id,
+                                            const std::string& target) {
+    if (a.op != AssignOp::Assign) return {};
+    const Expr* first = a.value.get();
+    std::vector<const Expr*> tail;
+    while (first && first->kind == NodeKind::BinaryExpr) {
+        const auto& add = static_cast<const BinaryExpr&>(*first);
+        if (add.op != BinaryOp::Add || !add.left || !add.right ||
+            g.info(*add.left).shape != Shape::String ||
+            g.info(*add.right).shape != Shape::String ||
+            !safeAppendOperand(*add.right)) return {};
+        tail.push_back(add.right.get());
+        first = add.left.get();
+    }
+    // Both identifiers are in the same lexical scope, with only binary
+    // operators between the assignment and the leftmost operand.
+    if (tail.empty() || !first || first->kind != NodeKind::Identifier ||
+        static_cast<const Identifier&>(*first).name != id.name) return {};
+    if (tail.size() == 1) return target + ".append(" + g.expr(*tail.front()) + ")";
+    // Materialize the suffix before modifying the destination. Braced
+    // initialization sequences operands and keeps their string temporaries
+    // alive through concatViews, including views of the destination itself.
+    g.needsString_ = true;
+    std::string call = target + ".append(::cp3::runtime::strings::concatViews({";
+    for (auto it = tail.rbegin(); it != tail.rend(); ++it) {
+        if (it != tail.rbegin()) call += ", ";
+        call += g.expr(**it);
+    }
+    return call + "}))";
+}
+
 std::string AssignEmitter::identifier(const AssignmentExpr& a,
                                       const Identifier& id) {
     const auto binding = g.lookup(id.name);
@@ -392,6 +480,9 @@ std::string AssignEmitter::identifier(const AssignmentExpr& a,
         (binding && binding->type.kind != TypeKind::Error)
             ? classify(binding->type)
             : g.info(*a.target);
+    if (binding && !binding->cell && T.shape == Shape::String) {
+        if (std::string append = stringSelfAppend(a, id, target); !append.empty()) return append;
+    }
     // The assigned value is emitted against the target's type (an object
     // literal assigned to a fresh field, a lambda stored in a function slot).
     const std::optional<Type> savedExpected = g.expected_;

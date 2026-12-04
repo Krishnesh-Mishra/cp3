@@ -264,6 +264,15 @@ std::string concat(const Parts&... parts) {
     return out;
 }
 
+inline std::string concatViews(std::initializer_list<std::string_view> parts) {
+    std::size_t size = 0;
+    for (const auto part : parts) size += part.size();
+    std::string out;
+    out.reserve(size);
+    for (const auto part : parts) out.append(part);
+    return out;
+}
+
 // --- indexing ----------------------------------------------------------------
 
 inline std::string charAt(const std::string& s, double index) {

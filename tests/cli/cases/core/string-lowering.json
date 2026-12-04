@@ -1,0 +1,26 @@
+{
+  "group": "performance-lowering",
+  "cases": [
+    {
+      "name": "string-self-append-keeps-order-and-aliases",
+      "argv": ["run", "src/index.cp3"],
+      "requires": "compiler",
+      "slow": true,
+      "setup": {
+        "files": {
+          "package.json": "{\"name\":\"string-append\",\"type\":\"application\",\"typeSystem\":\"native\",\"main\":\"src/index.cp3\"}",
+          "src/index.cp3": "import console from \"std/console\";\nlet text: string = \"α\";\nconst i: usize = 1;\ntext = text + \"abc\".charAt(i);\ntext = text + text;\ntext = text + \"[\" + text + \"]\";\nconst assigned = (text = text + String.fromCharCode(33));\nconsole.log(assigned, text);\nfunction suffix(): string { console.log(\"called\"); return \".\"; }\ntext = text + suffix();\nconsole.log(text);\n"
+        }
+      },
+      "expect": {
+        "exit": 0,
+        "stdout": { "contains": ["αbαb[αbαb]! αbαb[αbαb]!\ncalled\nαbαb[αbαb]!."] },
+        "files": {
+          ".cp3/build/src/index.cpp": {
+            "contains": ["text.append(", "text.append(::cp3::runtime::strings::concatViews({"]
+          }
+        }
+      }
+    }
+  ]
+}
