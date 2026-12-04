@@ -266,6 +266,25 @@ CallBuilder::ArgTexts CallBuilder::callArgTexts(
             g.expected_ = ptypes[i];
         }
         texts.value[i] = g.expr(*arg);
+        // Class member access unwraps a narrowed handle in the receiver
+        // emitter. A direct argument has no receiver, so unwrap it here
+        // when sema proved a non-null class value and the parameter takes it.
+        const bool hasExpectedArg = inRest ? elem.has_value()
+                                          : i < ptypes.size() && ptypes[i].has_value();
+        if (arg->kind == NodeKind::Identifier && hasExpectedArg &&
+            classify(*g.expected_).shape == Shape::ClassRef) {
+            const auto& id = static_cast<const Identifier&>(*arg);
+            const auto binding = g.lookup(id.name);
+            const Type* narrowed = g.sema_.typeOf(id.nodeId);
+            if (binding && narrowed && narrowed->kind == TypeKind::Class) {
+                const Shape storage = classify(binding->type).shape;
+                if (storage == Shape::Optional) {
+                    texts.value[i] = "(*(" + texts.value[i] + "))";
+                } else if (storage == Shape::Maybe) {
+                    texts.value[i] = "((" + texts.value[i] + ").value())";
+                }
+            }
+        }
         g.expected_ = saved;
     }
     // An explicit `undefined` that is not trailing must be substituted (a

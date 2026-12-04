@@ -92,6 +92,8 @@ public:
     std::unordered_map<std::string, std::vector<MemberWrite>> memberWrites;
     std::unordered_map<std::string, std::vector<IndexedMemberUse>>
         indexedMemberUses;
+    std::unordered_map<std::uint32_t, const CallExpr*> indexedCalls;
+    std::unordered_set<std::uint32_t> directCalleeUses;
     std::unordered_set<std::string> indexedMemberWrites;
 
 protected:
@@ -117,6 +119,14 @@ protected:
             }
         } else if (node.kind == NodeKind::CallExpr) {
             const auto& call = static_cast<const CallExpr&>(node);
+            if (call.callee && call.callee->kind == NodeKind::Identifier &&
+                !call.optional &&
+                std::none_of(call.arguments.begin(), call.arguments.end(),
+                             [](const ExprPtr& arg) {
+                                 return arg && arg->kind == NodeKind::SpreadElement;
+                             })) {
+                directCalleeUses.insert(call.callee->nodeId);
+            }
             for (std::size_t i = 0; i < call.arguments.size(); ++i) {
                 const Expr* argument = call.arguments[i].get();
                 if (argument && argument->kind == NodeKind::Identifier) {
@@ -130,6 +140,8 @@ protected:
                     const auto& id = static_cast<const Identifier&>(*member.object);
                     methodUses[key(id)].push_back(
                         {id.nodeId, &call, &member, frame_});
+                } else if (member.object && member.object->kind == NodeKind::IndexExpr) {
+                    indexedCalls.emplace(member.nodeId, &call);
                 }
             }
         } else if (node.kind == NodeKind::AssignmentExpr) {
@@ -225,8 +237,9 @@ private:
 // unknown function that could replace the last owning handle.
 class BorrowBodyScan final : public detail::StructuralWalk {
 public:
-    explicit BorrowBodyScan(std::string functionName)
-        : functionName_(std::move(functionName)) {}
+    BorrowBodyScan(const SemaResult& sema, std::uint32_t function,
+                   const std::unordered_set<std::uint32_t>& allowedCalls)
+        : sema_(sema), function_(function), allowedCalls_(allowedCalls) {}
 
     bool safe = true;
 
@@ -249,9 +262,13 @@ protected:
                 break;
             case NodeKind::CallExpr: {
                 const auto& call = static_cast<const CallExpr&>(node);
-                safe = call.callee && call.callee->kind == NodeKind::Identifier &&
-                    static_cast<const Identifier&>(*call.callee).name ==
-                        functionName_;
+                if (allowedCalls_.contains(call.nodeId)) break;
+                safe = false;
+                if (call.callee && call.callee->kind == NodeKind::Identifier) {
+                    const auto binding = sema_.resolvedBindings.find(call.callee->nodeId);
+                    safe = binding != sema_.resolvedBindings.end() &&
+                           binding->second == function_;
+                }
                 break;
             }
             default:
@@ -261,7 +278,9 @@ protected:
     }
 
 private:
-    std::string functionName_;
+    const SemaResult& sema_;
+    std::uint32_t function_;
+    const std::unordered_set<std::uint32_t>& allowedCalls_;
 };
 
 // Shared handles are required when the translation unit can transfer values
@@ -339,39 +358,50 @@ bool scalarFieldType(const Type& type) {
     }
 }
 
-bool pureConstructorValue(const Expr& value) {
+const detail::ClassMemberModel* dataField(const detail::ClassModel& model,
+                                          const std::string& name);
+
+bool pureLocalValue(const Expr& value, const detail::ClassModel* receiver = nullptr) {
     switch (value.kind) {
         case NodeKind::NumberLiteral:
         case NodeKind::StringLiteral:
         case NodeKind::BoolLiteral:
         case NodeKind::NullLiteral:
         case NodeKind::UndefinedLiteral:
-        case NodeKind::Identifier:
             return true;
+        case NodeKind::Identifier:
+            return receiver == nullptr;
+        case NodeKind::MemberExpr: {
+            const auto& member = static_cast<const MemberExpr&>(value);
+            if (!receiver || member.optional || !member.object ||
+                member.object->kind != NodeKind::ThisExpr) return false;
+            const auto* field = dataField(*receiver, member.property);
+            return field && !field->isStatic && scalarFieldType(field->type);
+        }
         case NodeKind::UnaryExpr: {
             const auto& unary = static_cast<const UnaryExpr&>(value);
             return unary.operand && unary.op != UnaryOp::Delete &&
-                   pureConstructorValue(*unary.operand);
+                   pureLocalValue(*unary.operand, receiver);
         }
         case NodeKind::BinaryExpr: {
             const auto& binary = static_cast<const BinaryExpr&>(value);
             return binary.left && binary.right &&
-                   pureConstructorValue(*binary.left) &&
-                   pureConstructorValue(*binary.right);
+                   pureLocalValue(*binary.left, receiver) &&
+                   pureLocalValue(*binary.right, receiver);
         }
         case NodeKind::LogicalExpr: {
             const auto& logical = static_cast<const LogicalExpr&>(value);
             return logical.left && logical.right &&
-                   pureConstructorValue(*logical.left) &&
-                   pureConstructorValue(*logical.right);
+                   pureLocalValue(*logical.left, receiver) &&
+                   pureLocalValue(*logical.right, receiver);
         }
         case NodeKind::ConditionalExpr: {
             const auto& conditional = static_cast<const ConditionalExpr&>(value);
             return conditional.condition && conditional.whenTrue &&
                    conditional.whenFalse &&
-                   pureConstructorValue(*conditional.condition) &&
-                   pureConstructorValue(*conditional.whenTrue) &&
-                   pureConstructorValue(*conditional.whenFalse);
+                   pureLocalValue(*conditional.condition, receiver) &&
+                   pureLocalValue(*conditional.whenTrue, receiver) &&
+                   pureLocalValue(*conditional.whenFalse, receiver);
         }
         default:
             return false;
@@ -407,7 +437,7 @@ bool stackSafeConstructor(const detail::ClassModel& model) {
         }
         const auto& target = static_cast<const MemberExpr&>(*assignment.target);
         if (!target.object || target.object->kind != NodeKind::ThisExpr ||
-            target.property.empty() || !pureConstructorValue(*assignment.value)) {
+            target.property.empty() || !pureLocalValue(*assignment.value)) {
             return false;
         }
         bool fieldFound = false;
@@ -432,7 +462,8 @@ const detail::ClassMemberModel* dataField(const detail::ClassModel& model,
     return nullptr;
 }
 
-bool safeGetter(const detail::ClassModel& model, const std::string& name) {
+bool safeGetter(const detail::ClassModel& model, const std::string& name,
+                bool allowComputation = false) {
     for (const detail::ClassMemberModel& member : model.members) {
         if (member.name != name || member.method == nullptr || member.isAbstract || member.isVirtual ||
             member.method->isStatic || !member.method->params.empty() ||
@@ -446,6 +477,7 @@ bool safeGetter(const detail::ClassModel& model, const std::string& name) {
             return false;
         }
         const auto& ret = static_cast<const ReturnStatement&>(*body.body.front());
+        if (ret.argument && allowComputation) return pureLocalValue(*ret.argument, &model);
         if (!ret.argument || ret.argument->kind != NodeKind::MemberExpr) return false;
         const auto& field = static_cast<const MemberExpr&>(*ret.argument);
         if (!field.object || field.object->kind != NodeKind::ThisExpr) return false;
@@ -573,11 +605,19 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
     for (const StmtPtr& statement : program.body) {
         if (!statement || statement->kind != NodeKind::FunctionDeclaration) continue;
         const auto& function = static_cast<const FunctionDeclaration&>(*statement);
-        BorrowBodyScan borrowBody(function.name);
-        if (function.body) borrowBody.walk(*function.body);
+        if (!function.body || function.isAsync || function.isExported ||
+            !function.typeParams.empty() || namedExports.contains(function.name)) continue;
+        const auto functionUses = scan.uses.find(std::to_string(function.nodeId));
+        if (functionUses == scan.uses.end() ||
+            !std::all_of(functionUses->second.begin(), functionUses->second.end(),
+                         [&](const auto& use) {
+                             return scan.directCalleeUses.contains(use.first);
+                         })) continue;
         for (const ParameterPtr& parameter : function.params) {
             if (!parameter || !parameter->name ||
-                parameter->name->kind != NodeKind::Identifier) continue;
+                parameter->name->kind != NodeKind::Identifier ||
+                parameter->optional || parameter->defaultValue || parameter->isRef ||
+                parameter->isRest || scan.writtenBindings.contains(parameter->nodeId)) continue;
             const auto symbol = sema_.symbols.find(parameter->nodeId);
             if (symbol == sema_.symbols.end() ||
                 symbol->second.type.kind != TypeKind::Class) continue;
@@ -590,8 +630,11 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
             }
             const detail::ClassModel* model =
                 detail::ModelRegistry::get().classByName(symbol->second.type.name);
-            if (!model) continue;
+            // CycleRef uses its own parameter ABI. Keep ownership and the
+            // call-site spelling consistent for cyclic class graphs.
+            if (!model || model->cycleCollector) continue;
             std::unordered_set<std::uint32_t> allowed;
+            std::unordered_set<std::uint32_t> allowedCalls;
             for (const ObjectUse& use : members->second) {
                 if (!use.member) continue;
                 bool getter = false;
@@ -600,13 +643,13 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
                         if (method.member == use.member && method.call &&
                             safeGetter(*model, use.member->property)) {
                             getter = true;
+                            allowedCalls.insert(method.call->nodeId);
                             break;
                         }
                     }
                 }
                 const Type* memberType = sema_.typeOf(use.member->nodeId);
                 const bool fieldRead =
-                    borrowBody.safe &&
                     !use.member->optional &&
                     dataField(*model, use.member->property) != nullptr &&
                     memberType != nullptr &&
@@ -614,6 +657,9 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
                 if (getter || fieldRead) allowed.insert(use.identifier);
             }
             if (allowed.empty()) continue;
+            BorrowBodyScan borrowBody(sema_, function.nodeId, allowedCalls);
+            borrowBody.walk(*function.body);
+            if (!borrowBody.safe) continue;
             bool safe = true;
             // A direct write changes the object through the parameter. A
             // method call can retain `this` or return an alias, so both stay
@@ -830,17 +876,32 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
                                      methods != scan.methodUses.end() &&
                                      !methods->second.empty();
                     std::unordered_set<std::uint32_t> memberIndices;
+                    bool hasElementCall = false;
                     if (valueSafe) {
                         for (const IndexedMemberUse& use : indexedMembers->second) {
                             if (use.member == nullptr ||
                                 use.frame != candidate.frame ||
-                                use.member->optional ||
-                                dataField(*elementModel,
-                                          use.member->property) == nullptr) {
+                                use.member->optional) {
                                 valueSafe = false;
                                 break;
                             }
-                            const Type* memberType = sema_.typeOf(use.member->nodeId);
+                            const auto called = scan.indexedCalls.find(use.member->nodeId);
+                            const CallExpr* call =
+                                called == scan.indexedCalls.end() ? nullptr : called->second;
+                            if (call) {
+                                if (call->optional || !call->arguments.empty() ||
+                                    !safeGetter(*elementModel, use.member->property,
+                                                /*allowComputation=*/true)) {
+                                    valueSafe = false;
+                                    break;
+                                }
+                                hasElementCall = true;
+                            } else if (!dataField(*elementModel, use.member->property)) {
+                                valueSafe = false;
+                                break;
+                            }
+                            const Type* memberType =
+                                sema_.typeOf(call ? call->nodeId : use.member->nodeId);
                             if (memberType == nullptr ||
                                 !scalarFieldType(*memberType)) {
                                 valueSafe = false;
@@ -900,7 +961,7 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
                             }
                             field = &member;
                         }
-                        if (field && (field->type.kind == TypeKind::Number ||
+                        if (!hasElementCall && field && (field->type.kind == TypeKind::Number ||
                                       field->type.kind == TypeKind::Native ||
                                       field->type.kind == TypeKind::Boolean ||
                                       field->type.kind == TypeKind::Enum) &&

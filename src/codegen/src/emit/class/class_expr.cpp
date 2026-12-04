@@ -682,7 +682,13 @@ std::string Generator::emitModelCall(const CallExpr& c, const MemberExpr& m) {
             return "((" + recv + ")" + instanceOp + mapIdent(mem->name) +
                    ")(" + joinStrings(emitPlainArgs(c), ", ") + ")";
         }
-        return "(" + recv + ")" + instanceOp + mapIdent(mem->name) + "(" +
+        // The array owns mutable class values. Its checked read returns a
+        // const reference, while CP3 methods have no C++ const qualifier.
+        const std::string receiver =
+            nonOwningReceiver && m.object->kind == NodeKind::IndexExpr
+                ? "const_cast<" + cm->cpp + "&>(" + recv + ")"
+                : "(" + recv + ")";
+        return receiver + instanceOp + mapIdent(mem->name) + "(" +
                modelCallArgs(c, *mem) + ")";
     }
     if (const ObjectModel* om = objectModelOf(base);

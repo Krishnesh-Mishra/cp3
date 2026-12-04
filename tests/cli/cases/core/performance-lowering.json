@@ -34,6 +34,49 @@
       }
     },
     {
+      "name": "value-array-borrows-read-only-method-receiver",
+      "argv": ["run", "src/index.cp3"],
+      "requires": "compiler",
+      "slow": true,
+      "setup": {
+        "files": {
+          "package.json": "{\"name\":\"array-method-escape\",\"type\":\"application\",\"typeSystem\":\"native\",\"main\":\"src/index.cp3\"}",
+          "src/index.cp3": "import console from \"std/console\";\nclass Pair { a: i64; b: i64; constructor(a: i64, b: i64) { this.a = a; this.b = b; } function area(): i64 { return this.a * this.b; } }\nclass Counter { value: i64; constructor(value: i64) { this.value = value; } function inc(): i64 { this.value = this.value + 1; return this.value; } }\nconst pairs: Pair[] = [];\npairs.push(new Pair(3, 4));\nconst counters: Counter[] = [];\ncounters.push(new Counter(10));\nconst i: usize = 0;\nconsole.log(pairs[i].area(), counters[i].inc(), counters[i].inc());\ntry { console.log(pairs[i + 1].area()); } catch (e) { console.log(\"bounds\"); }\n"
+        }
+      },
+      "expect": {
+        "exit": 0,
+        "stdout": { "contains": ["12 11 12\nbounds"] },
+        "files": {
+          ".cp3/build/src/index.cpp": {
+            "contains": ["Array<::cp3_mod_src_index::Pair>"],
+            "not_contains": ["Array<::cp3_mod_src_index::Counter>"]
+          }
+        }
+      }
+    },
+    {
+      "name": "parameter-borrowing-keeps-owning-callable-abis",
+      "argv": ["run", "src/index.cp3"],
+      "requires": "compiler",
+      "slow": true,
+      "setup": {
+        "files": {
+          "package.json": "{\"name\":\"borrowed-parameter-abi\",\"type\":\"application\",\"typeSystem\":\"native\",\"main\":\"src/index.cp3\"}",
+          "src/index.cp3": "import console from \"std/console\";\nclass Node { next: Node | undefined; constructor(next: Node | undefined) { this.next = next; } }\nfunction count(node: Node): i64 { const next = node.next; if (next === undefined) return 1; return 1 + count(next); }\nclass Cell { value: i64; constructor(value: i64) { this.value = value; } }\nfunction read(cell: Cell): i64 { return cell.value; }\nconst callback: (cell: Cell) => i64 = read;\nconst tail = new Node(undefined);\nconsole.log(count(new Node(tail)), callback(new Cell(4)));\n"
+        }
+      },
+      "expect": {
+        "exit": 0,
+        "stdout": { "contains": ["2 4"] },
+        "files": {
+          ".cp3/build/src/index.cpp": {
+            "contains": ["count(::cp3::runtime::CycleRef<"]
+          }
+        }
+      }
+    },
+    {
       "name": "named-export-keeps-array-of-handles",
       "argv": [
         "run",

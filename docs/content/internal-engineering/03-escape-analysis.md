@@ -31,7 +31,7 @@ auto stack_object_3 = Cell(1);
 auto* const cell = &stack_object_3;
 ```
 
-A proven array can use ordinary array storage with the class instances stored directly as elements. Each push must construct a fresh value and indexed reads must expose only scalar fields.
+A proven array can use ordinary array storage with the class instances stored directly as elements. Each push must construct a fresh value. Indexed reads can access scalar fields or invoke proven read-only methods.
 
 ```cpp
 // `const xs: Cell[] = [];` with only proven pushes and scalar field reads
@@ -58,9 +58,9 @@ Five candidate shapes survive the current proof. If your code does not match one
 
 ### 3. Value arrays of fresh objects
 
-A proven array that only receives freshly constructed, stack-safe class instances can store the values contiguously. Its indexed accesses must all be scalar field reads. Reads that expose an element handle or depend on virtual behavior retain the ordinary representation. The array still owns its backing storage.
+A proven array that only receives freshly constructed, stack-safe class instances can store the values contiguously. Its indexed accesses may read scalar fields or call a non-virtual method with no parameters and a single return expression built from the object's scalar fields and literals. Detached methods, calls that can mutate or expose the receiver, and virtual dispatch retain the ordinary representation. The array still owns its backing storage.
 
-When the class has one plain numeric, boolean, or enum field, the array can store just that field. The constructor still runs for every pushed element. A later `items[i].value` reads the scalar at that index with the normal bounds behavior.
+When indexed accesses are field reads and the class has one plain numeric, boolean, or enum field, the array can store just that field. The constructor still runs for every pushed element. A later `items[i].value` reads the scalar at that index with the normal bounds behavior.
 
 ### 4. Alias bindings
 
@@ -68,7 +68,7 @@ When the class has one plain numeric, boolean, or enum field, the array can stor
 
 ### 5. Non-owning parameter passing
 
-For calls to top-level functions whose class-typed parameter is used only for scalar reads (verified getters or direct scalar data-field reads, no writes, no escaping uses, frame-confined), the analysis records a by-reference parameter (C++ `T&`) and the call site passes `*expr` instead of a copied handle — no atomic handle copy at the call.
+For direct calls to a private, synchronous top-level function, the compiler can borrow a class-typed parameter whose uses stay in that frame. It checks for direct data-field reads or verified getters, and checks the body for writes and unknown calls. The generated parameter is a C++ `T&`, and the call site passes `*expr` to avoid copying a handle. Cyclic classes and functions used as callbacks retain their owning signatures.
 
 ## What disqualifies a candidate (fail closed)
 
