@@ -24,6 +24,26 @@ caught("sub", () => {
   console.log(`${x}`);
 });
 
+caught("sub-u8", () => {
+  const x: u8 = 0;
+  const y: u8 = 1;
+  console.log(x - y);
+});
+
+caught("add-i128", () => {
+  const x = parseTo<i128>("170141183460469231731687303715884105727");
+  console.log(x + 1);
+});
+
+caught("sub-i128", () => {
+  const x = parseTo<i128>("-170141183460469231731687303715884105728");
+  console.log(x - 1);
+});
+
+const signedLeft: i64 = -6;
+const signedRight: i64 = -2;
+console.log(signedLeft + signedRight, signedLeft - signedRight);
+
 caught("mul", () => {
   let x: i32 = 100000;
   x = x * 100000;

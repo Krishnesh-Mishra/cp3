@@ -141,6 +141,11 @@ template <typename T, typename A, typename B>
 T add(A a, B b) {
     const T x = static_cast<T>(a);
     const T y = static_cast<T>(b);
+#if defined(__GNUC__) || defined(__clang__)
+    T result;
+    if (__builtin_add_overflow(x, y, &result)) overflow("+");
+    return result;
+#else
     if constexpr (std::is_signed_v<T>) {
         if ((y > 0 && x > std::numeric_limits<T>::max() - y) ||
             (y < 0 && x < std::numeric_limits<T>::min() - y)) {
@@ -150,12 +155,18 @@ T add(A a, B b) {
         if (x > std::numeric_limits<T>::max() - y) overflow("+");
     }
     return static_cast<T>(x + y);
+#endif
 }
 
 template <typename T, typename A, typename B>
 T sub(A a, B b) {
     const T x = static_cast<T>(a);
     const T y = static_cast<T>(b);
+#if defined(__GNUC__) || defined(__clang__)
+    T result;
+    if (__builtin_sub_overflow(x, y, &result)) overflow("-");
+    return result;
+#else
     if constexpr (std::is_signed_v<T>) {
         if ((y < 0 && x > std::numeric_limits<T>::max() + y) ||
             (y > 0 && x < std::numeric_limits<T>::min() + y)) {
@@ -165,6 +176,7 @@ T sub(A a, B b) {
         if (x < y) overflow("-");
     }
     return static_cast<T>(x - y);
+#endif
 }
 
 template <typename T, typename A, typename B>
