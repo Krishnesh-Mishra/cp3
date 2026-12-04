@@ -353,6 +353,17 @@ std::string detail::ArrayEmitter::methodCall(Generator& g, const CallExpr& c,
                    : std::string();
     };
     if (prop == "push" || prop == "unshift") {
+        if (!c.arguments.empty() &&
+            (c.arguments.size() > 1 ||
+             (c.arguments.front() && c.arguments.front()->kind == NodeKind::SpreadElement))) {
+            const auto expected = g.expected_;
+            g.expected_ = elem;
+            const std::string items = g.spreadListText(elem, c.arguments);
+            g.expected_ = expected;
+            return "([&]{ auto cp3_target = " + recvText +
+                   "; return ::cp3::runtime::arrayInsertItems(cp3_target, " + items +
+                   (prop == "unshift" ? ", true" : ", false") + "); }())";
+        }
         const char* fn = prop == "push" ? "arrayPush" : "arrayUnshift";
         return "::cp3::runtime::" + std::string(fn) + "<" + ec.cpp + ">(" +
                recvText + ", " + arg(0) + ")";

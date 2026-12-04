@@ -15,6 +15,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdlib>
+#include <iterator>
 #include <limits>
 #include <optional>
 #include <random>
@@ -299,6 +300,14 @@ template <class E>
 double arrayPush(std::vector<E>* a, E&& value) {
     a->push_back(std::move(value));
     return static_cast<double>(a->size());
+}
+
+template <class ArrayHandle, class E>
+double arrayInsertItems(const ArrayHandle& array, std::vector<E> items, bool atFront) {
+    const auto position = atFront ? array->begin() : array->end();
+    array->insert(position, std::make_move_iterator(items.begin()),
+                  std::make_move_iterator(items.end()));
+    return static_cast<double>(array->size());
 }
 
 // A capacity hint for a counted push loop (codegen: emit/push_reserve.cpp).
