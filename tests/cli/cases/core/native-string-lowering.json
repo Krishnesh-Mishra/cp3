@@ -1,0 +1,36 @@
+{
+  "group": "performance-lowering",
+  "cases": [
+    {
+      "name": "native-string-index-keeps-number-arithmetic-and-native-length",
+      "argv": [
+        "run",
+        "src/index.cp3"
+      ],
+      "requires": "compiler",
+      "slow": true,
+      "setup": {
+        "files": {
+          "package.json": "{\"name\":\"native-string-index\",\"type\":\"application\",\"typeSystem\":\"native\",\"main\":\"src/index.cp3\"}",
+          "src/index.cp3": "import console from \"std/console\";\nconst text = \"AZ\";\nconst values: i64[] = [1, 2, 3];\nconst first: usize = 0;\nconst second: usize = 1;\nconsole.log(text[first] / text[second]);\nconsole.log(text.length, values.length);\n"
+        }
+      },
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "contains": [
+            "0.7222222222222222\n2 3"
+          ]
+        },
+        "files": {
+          ".cp3/build/src/index.cpp": {
+            "not_contains": [
+              "static_cast<double>((text).size())",
+              "static_cast<double>((values)->size())"
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

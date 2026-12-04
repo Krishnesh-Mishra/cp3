@@ -426,16 +426,16 @@ std::string Generator::emitBuiltinMember(const MemberExpr& m) {
     if (std::string sep = emitPathMember(m); !sep.empty()) return sep;
     if (m.property == "length" && m.object) {
         if (info(*m.object).shape == Shape::String) {
-            // D63: `.length` is the UTF-8 byte count; a double keeps the
-            // generated expression numeric (the template `cp3_ts` overloads
-            // would be ambiguous for size_t).
+            // D63: `.length` is the UTF-8 byte count. It is a usize in native
+            // mode and a double in TypeScript mode.
             // The binding may be stored as `std::optional<std::string>` while
             // sema narrowed its type to `string`; the narrowing only edits
             // sema's view, not the C++ storage. The identifier emitter
             // already unwraps such narrowed receivers (`(*(it))` /
             // `(it).value()`), so re-wrapping here would corrupt the read.
-            std::string recv = expr(*m.object);
-            return "static_cast<double>((" + recv + ").size())";
+            const std::string length = "(" + expr(*m.object) + ").size()";
+            return options_.typeSystem == TypeSystem::Native
+                ? length : "static_cast<double>(" + length + ")";
         }
     }
     if (std::string proc = emitProcessMember(m); !proc.empty()) return proc;

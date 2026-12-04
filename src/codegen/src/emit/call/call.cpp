@@ -228,6 +228,17 @@ std::string Generator::emitParseToBuiltin(const CallExpr& c) {
             return "::cp3::runtime::checked::narrow<" + tc.cpp + ">(" + value +
                    ", \"" + target.name + "\")";
         }
+        if (nativeMode && source.kind == TypeKind::Number &&
+            isNativeInteger(target) && arg.kind == NodeKind::IndexExpr) {
+            const auto& index = static_cast<const IndexExpr&>(arg);
+            if (!index.optional && index.object &&
+                effectiveType(*index.object).literalBaseType().kind == TypeKind::String) {
+                // A string index presents a number, but it is always an exact
+                // byte. Check the target range using integer conversion.
+                return "::cp3::runtime::checked::narrow<" + tc.cpp +
+                       ">(static_cast<std::uint8_t>(" + value + "), \"" + target.name + "\")";
+            }
+        }
         // An explicit conversion is range-checked: narrowing a computed value
         // throws instead of truncating. Widening passes through unchanged.
         return "::cp3::runtime::checked::narrow<" + tc.cpp +

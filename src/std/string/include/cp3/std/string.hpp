@@ -54,6 +54,7 @@
 #include <limits>
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -523,6 +524,16 @@ inline std::uint8_t byteAt(const std::string& s, double index) {
         index < 0.0 || index >= static_cast<double>(s.size())) {
         indexFail();
     }
+    return static_cast<unsigned char>(s[static_cast<std::size_t>(index)]);
+}
+
+template <class I>
+    requires (std::is_integral_v<I> && !std::is_same_v<I, bool>)
+inline std::uint8_t byteAt(const std::string& s, I index) {
+    if constexpr (std::is_signed_v<I>) {
+        if (index < 0) indexFail();
+    }
+    if (static_cast<std::make_unsigned_t<I>>(index) >= s.size()) indexFail();
     return static_cast<unsigned char>(s[static_cast<std::size_t>(index)]);
 }
 

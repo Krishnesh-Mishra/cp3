@@ -377,7 +377,9 @@ std::string Generator::emitFamilyMember(const MemberExpr& m) {
         }
         if (recv.kind == TypeKind::Array) {
             needsTypedArray_ = true;
-            return "static_cast<double>((" + recvText + ")->size())";
+            const std::string length = "(" + recvText + ")->size()";
+            return options_.typeSystem == TypeSystem::Native
+                ? length : "static_cast<double>(" + length + ")";
         }
         if (recv.kind == TypeKind::Class && familyTag(recv.name) != nullptr) {
             needsTypedArray_ = true;
@@ -509,16 +511,12 @@ std::string Generator::emitFamilyIndexRead(const IndexExpr& ix) {
                ", " + idxText + ")";
     }
     if (ot.kind == TypeKind::String) {
-        // Docs 09: the raw UTF-8 byte at a byte position. The runtime
-        // returns the exact std byte-value width (`u8`); a TypeScript
-        // project keeps `number`, so the read widens there.
+        // Bracket indexing presents a UTF-8 byte as a number in both modes.
+        // Keep the widening here so numeric expressions use double arithmetic.
         needsString_ = true;
         const std::string read = "::cp3::runtime::strings::byteAt(" +
                                  expr(*ix.object) + ", " + idxText + ")";
-        if (options_.typeSystem == TypeSystem::TypeScript) {
-            return "static_cast<double>(" + read + ")";
-        }
-        return read;
+        return "static_cast<double>(" + read + ")";
     }
     return std::string();
 }
