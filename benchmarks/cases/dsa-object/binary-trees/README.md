@@ -80,12 +80,9 @@ its idiomatic node representation with no pooling.
   children.
 - python: a small `Node` class with `left`/`right` set to `None` for a leaf.
 - java: a small `Node` class with `Node left, right`.
-- cp3: a `class Node` with `children: Node[]`; a leaf is a node whose
-  `children` array is empty, and an internal node always has exactly two
-  children. cp3 does not narrow `Node | null` fields, so the children-array
-  shape is the supported recursive-tree form. Use a shared
-  `const EMPTY: Node[] = [];` for leaves. Use `typeSystem: "rust"` in
-  `package.json` for native `i64` loop counters.
+- cp3: a `class Node` with two optional child references. The traversal
+  narrows each reference through a local binding, and the native type system
+  supplies `i64` loop counters.
 
 No language may reuse or pool nodes: the allocation churn is the workload.
 

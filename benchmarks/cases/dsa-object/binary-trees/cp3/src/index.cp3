@@ -5,10 +5,8 @@ import console from "std/console";
 // depth 4/6/8/10/12 batches. One line, one integer: 1348958. Same workload
 // and same output as the C++, Rust, Go, JavaScript, Python and Java entries.
 //
-// A leaf is a Node whose shared EMPTY children array is empty; an internal
-// node always has exactly two children. cp3 does not narrow `Node | null`
-// fields and has no `!` assertion, so the children-array shape is the
-// supported recursive-tree form.
+// A node has two optional child references. The traversal narrows each
+// child through a local binding.
 //
 // Source: benchmarks/cases/binary-trees/cp3/src/index.cp3
 //
@@ -19,28 +17,31 @@ const MAX_DEPTH: i64 = 13;
 const MIN_DEPTH: i64 = 4;
 
 class Node {
-  children: Node[];
+  left: Node | undefined;
+  right: Node | undefined;
 
-  constructor(children: Node[]) {
-    this.children = children;
+  constructor(left: Node | undefined, right: Node | undefined) {
+    this.left = left;
+    this.right = right;
   }
 }
-
-const EMPTY: Node[] = [];
 
 function make(depth: i64): Node {
   if (depth === 0) {
-    return new Node(EMPTY);
+    return new Node(undefined, undefined);
   }
-  const kids: Node[] = [make(depth - 1), make(depth - 1)];
-  return new Node(kids);
+  const left = make(depth - 1);
+  const right = make(depth - 1);
+  return new Node(left, right);
 }
 
 function check(node: Node): i64 {
-  if (node.children.length === 0) {
+  const left = node.left;
+  const right = node.right;
+  if (left === undefined || right === undefined) {
     return 1;
   }
-  return 1 + check(node.children[0]) + check(node.children[1]);
+  return 1 + check(left) + check(right);
 }
 
 const stretchDepth: i64 = MAX_DEPTH + 1;
