@@ -56,6 +56,27 @@
       }
     },
     {
+      "name": "value-array-keeps-read-only-index-bindings-inline",
+      "argv": ["run", "src/index.cp3"],
+      "requires": "compiler",
+      "slow": true,
+      "setup": {
+        "files": {
+          "package.json": "{\"name\":\"value-array-index-binding\",\"type\":\"application\",\"typeSystem\":\"native\",\"main\":\"src/index.cp3\"}",
+          "src/index.cp3": "import console from \"std/console\";\nclass Entry { a: i64; b: i64; constructor(a: i64, b: i64) { this.a = a; this.b = b; } }\nconst entries: Entry[] = [];\nentries.push(new Entry(2, 3));\nconst index: usize = 0;\nif (index < entries.length) {\n  const borrowed: Entry = entries[index];\n  let i: i64 = 0;\n  while (i < 100) { entries.push(new Entry(i, i)); i = i + 1; }\n  console.log(borrowed.a, borrowed.b);\n}\nconst shared: Entry[] = [];\nshared.push(new Entry(7, 9));\nconst mutable = shared[index];\nmutable.a = 8;\nconsole.log(shared[index].a);\n"
+        }
+      },
+      "expect": {
+        "exit": 0,
+        "stdout": { "contains": ["2 3\n8"] },
+        "files": {
+          ".cp3/build/src/index.cpp": {
+            "contains": ["Array<::cp3_mod_src_index::Entry>", "const auto borrowed = ::cp3::runtime::arrayAt(", "Array<::cp3::runtime::Ref<::cp3_mod_src_index::Entry>>"]
+          }
+        }
+      }
+    },
+    {
       "name": "parameter-borrowing-keeps-owning-callable-abis",
       "argv": ["run", "src/index.cp3"],
       "requires": "compiler",

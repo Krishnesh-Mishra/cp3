@@ -476,7 +476,8 @@ std::optional<NarrowedModelReceiver> Generator::narrowedModelReceiver(
         const auto& id = static_cast<const Identifier&>(*m.object);
         const auto resolved = sema_.resolvedBindings.find(id.nodeId);
         nonOwningReceiver = resolved != sema_.resolvedBindings.end() &&
-            nonOwningParamDecls_.count(resolved->second) != 0;
+            (nonOwningParamDecls_.contains(resolved->second) ||
+             valueArrayIndexBindings_.contains(resolved->second));
     } else if (m.object->kind == NodeKind::IndexExpr) {
         nonOwningReceiver = isStackValueArray(*m.object);
     }

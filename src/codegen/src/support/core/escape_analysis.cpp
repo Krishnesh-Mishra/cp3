@@ -93,12 +93,24 @@ public:
     std::unordered_map<std::string, std::vector<IndexedMemberUse>>
         indexedMemberUses;
     std::unordered_map<std::uint32_t, const CallExpr*> indexedCalls;
+    std::unordered_map<std::uint32_t, const VariableDeclarator*> indexBindings;
     std::unordered_set<std::uint32_t> directCalleeUses;
     std::unordered_set<std::string> indexedMemberWrites;
 
 protected:
     bool onNode(const Node& node) override {
-        if (node.kind == NodeKind::MemberExpr) {
+        if (node.kind == NodeKind::VariableDeclaration) {
+            const auto& declaration = static_cast<const VariableDeclaration&>(node);
+            if (declaration.kind == VarKind::Const) {
+                for (const auto& binding : declaration.declarations) {
+                    if (!binding || !binding->id ||
+                        binding->id->kind != NodeKind::Identifier || !binding->init ||
+                        binding->init->kind != NodeKind::IndexExpr) continue;
+                    const auto& index = static_cast<const IndexExpr&>(*binding->init);
+                    if (!index.optional) indexBindings.emplace(index.nodeId, binding.get());
+                }
+            }
+        } else if (node.kind == NodeKind::MemberExpr) {
             const auto& member = static_cast<const MemberExpr&>(node);
             if (member.object && member.object->kind == NodeKind::Identifier) {
                 const auto& id = static_cast<const Identifier&>(*member.object);
@@ -486,12 +498,40 @@ bool safeGetter(const detail::ClassModel& model, const std::string& name,
     return false;
 }
 
+bool trivialScalarField(const Type& type) {
+    return type.kind == TypeKind::Number || type.kind == TypeKind::Native ||
+           type.kind == TypeKind::Boolean || type.kind == TypeKind::Enum;
+}
+
+bool indexBindingReadsFields(const EscapeScan& scan, const SemaResult& sema,
+                             const VariableDeclarator& binding,
+                             const detail::ClassModel& model, int frame) {
+    if (scan.writtenBindings.contains(binding.nodeId)) return false;
+    const auto key = std::to_string(binding.nodeId);
+    if (scan.memberWrites.contains(key) || scan.methodUses.contains(key)) return false;
+    const auto reads = scan.uses.find(key);
+    const auto members = scan.memberUses.find(key);
+    if (reads == scan.uses.end() || members == scan.memberUses.end()) return false;
+    std::unordered_set<std::uint32_t> fields;
+    for (const ObjectUse& use : members->second) {
+        if (!use.member || use.member->optional || use.frame != frame) return false;
+        const auto* field = dataField(model, use.member->property);
+        const Type* type = sema.typeOf(use.member->nodeId);
+        if (!field || field->isStatic || !type || !trivialScalarField(*type)) return false;
+        fields.insert(use.identifier);
+    }
+    return std::all_of(reads->second.begin(), reads->second.end(), [&](const auto& read) {
+        return read.second == frame && fields.contains(read.first);
+    });
+}
+
 }  // namespace
 
 void Generator::analyzeEscapeAllocations(const Program& program) {
     stackAllocDecls_.clear();
     stackAliasDecls_.clear();
     stackValueArrayDecls_.clear();
+    valueArrayIndexBindings_.clear();
     scalarArrayFields_.clear();
     nonOwningParamDecls_.clear();
     LocalRefSafetyScan localRefScan;
@@ -548,8 +588,15 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
         }
     }
     std::unordered_set<std::uint32_t> exportedBindings;
+    std::unordered_set<std::uint32_t> globalBindings;
     std::unordered_set<std::string> namedExports;
     for (const StmtPtr& statement : program.body) {
+        if (moduleNeedsGlobals_ && statement && statement->kind == NodeKind::VariableDeclaration) {
+            const auto& declaration = static_cast<const VariableDeclaration&>(*statement);
+            for (const auto& binding : declaration.declarations) {
+                if (binding) globalBindings.insert(binding->nodeId);
+            }
+        }
         if (!statement || statement->kind != NodeKind::ExportDeclaration) continue;
         const auto& exported = static_cast<const ExportDeclaration&>(*statement);
         if (exported.source.empty()) {
@@ -872,12 +919,12 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
                                      !elementModel->cycleCollector &&
                                      stackSafeConstructor(*elementModel) &&
                                      indexUses != scan.indexUses.end() &&
-                                     indexedMembers != scan.indexedMemberUses.end() &&
                                      methods != scan.methodUses.end() &&
                                      !methods->second.empty();
                     std::unordered_set<std::uint32_t> memberIndices;
+                    std::vector<std::uint32_t> indexBindings;
                     bool hasElementCall = false;
-                    if (valueSafe) {
+                    if (valueSafe && indexedMembers != scan.indexedMemberUses.end()) {
                         for (const IndexedMemberUse& use : indexedMembers->second) {
                             if (use.member == nullptr ||
                                 use.frame != candidate.frame ||
@@ -912,11 +959,26 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
                     }
                     if (valueSafe) {
                         for (const IndexUse& use : indexUses->second) {
-                            if (use.frame != candidate.frame ||
-                                memberIndices.count(use.expression) == 0) {
+                            if (memberIndices.contains(use.expression)) continue;
+                            const auto indexBinding = scan.indexBindings.find(use.expression);
+                            if (indexBinding == scan.indexBindings.end()) {
                                 valueSafe = false;
                                 break;
                             }
+                            const auto& binding = *indexBinding->second;
+                            const Type* type = sema_.typeOf(binding.nodeId);
+                            if (use.frame != candidate.frame || !type || *type != elementType ||
+                                globalBindings.contains(binding.nodeId) ||
+                                isExported(binding, use.frame) ||
+                                !indexBindingReadsFields(scan, sema_, binding, *elementModel, use.frame) ||
+                                !std::all_of(elementModel->members.begin(), elementModel->members.end(),
+                                             [](const detail::ClassMemberModel& member) {
+                                    return !member.field || member.isStatic || trivialScalarField(member.type);
+                                })) {
+                                valueSafe = false;
+                                break;
+                            }
+                            indexBindings.push_back(binding.nodeId);
                         }
                     }
                     if (valueSafe) {
@@ -948,6 +1010,7 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
                     }
                     if (valueSafe) {
                         stackValueArrayDecls_.insert(candidate.declaration->nodeId);
+                        valueArrayIndexBindings_.insert(indexBindings.begin(), indexBindings.end());
                         valueArrayElementClasses.insert(elementType.name);
                         // A class with one trivial data field needs no class
                         // header in the array. Keep constructor evaluation at
@@ -961,10 +1024,9 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
                             }
                             field = &member;
                         }
-                        if (!hasElementCall && field && (field->type.kind == TypeKind::Number ||
-                                      field->type.kind == TypeKind::Native ||
-                                      field->type.kind == TypeKind::Boolean ||
-                                      field->type.kind == TypeKind::Enum) &&
+                        if (!hasElementCall && indexBindings.empty() && field &&
+                            trivialScalarField(field->type) &&
+                            indexedMembers != scan.indexedMemberUses.end() &&
                             std::all_of(indexedMembers->second.begin(), indexedMembers->second.end(),
                                         [&](const IndexedMemberUse& read) {
                                             return read.member->property == field->name;

@@ -433,6 +433,9 @@ std::string Generator::declaratorText(const VariableDeclarator& d, VarKind kind)
         return std::string();
     }
     const std::string name = mapIdent(static_cast<const Identifier&>(*d.id).name);
+    if (d.init && valueArrayIndexBindings_.contains(d.nodeId)) {
+        return "const auto " + name + " = " + expr(*d.init);
+    }
     // A proven entry-body int64 binding declares its int64 spelling; the
     // name-keyed reads convert back (support/top_int64.cpp).
     if (const std::string text = int64DeclaratorText(d); !text.empty()) {

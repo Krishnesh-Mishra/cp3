@@ -293,6 +293,9 @@ bool needsJsonFile_ = false;   // JSON parseFile/stringifyToFile -> cp3/std/json
     // Arrays whose class elements are provably observed only through scalar
     // fields can store values instead of owning Ref<T> handles.
     std::unordered_set<std::uint32_t> stackValueArrayDecls_;
+    // Read-only index bindings snapshot a class value, so subsequent pushes
+    // cannot invalidate the binding by growing the array.
+    std::unordered_set<std::uint32_t> valueArrayIndexBindings_;
     struct ScalarArrayField {
         std::string name;
         Type type;
