@@ -1,0 +1,37 @@
+import console from "std/console";
+
+const values: i32[] = [];
+let i: i32 = 0;
+while (i < 4096) {
+  values.push(i % 4 - 2);
+  i = i + 1;
+}
+
+values.sort();
+let position: usize = 0;
+let matches = true;
+while (position < values.length) {
+  if (values[position] !== parseTo<i32>(position / 1024) - 2) matches = false;
+  position = position + 1;
+}
+console.log(matches);
+
+values.parallelSort((left, right) => right < left);
+position = 0;
+matches = true;
+while (position < values.length) {
+  if (values[position] !== 1 - parseTo<i32>(position / 1024)) matches = false;
+  position = position + 1;
+}
+console.log(matches);
+
+values.push(-2147483648, 2147483647);
+values.sort((left, right) => right > left);
+console.log(values[0], values[1], values[values.length - 1]);
+
+let calls: usize = 0;
+values.parallelSort((left, right) => {
+  calls = calls + 1;
+  return left > right;
+});
+console.log(calls > 0, values[0]);

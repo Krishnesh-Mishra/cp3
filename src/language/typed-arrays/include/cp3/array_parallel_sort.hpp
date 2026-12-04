@@ -17,12 +17,16 @@ Array<E> arrayParallelSort(const Array<E>& array, Compare compare = {}) {
                   std::is_same_v<E, bool>) {
         return arraySort(array, std::move(compare));
     } else {
+        if (tryArrayCountingSort<E, Compare>(array)) return array;
         constexpr std::size_t minChunkSize = 8192;
         const std::size_t size = array->size();
         const std::size_t chunks = std::min(
             size / minChunkSize,
             static_cast<std::size_t>(tbb::this_task_arena::max_concurrency()));
-        if (chunks < 2) return arraySort(array, std::move(compare));
+        if (chunks < 2) {
+            arraySortRange(array->begin(), array->end(), std::move(compare));
+            return array;
+        }
 
         const auto begin = array->begin();
         const std::size_t chunkSize = size / chunks + (size % chunks != 0);

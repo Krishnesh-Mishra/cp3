@@ -12,8 +12,10 @@
 #include "detail/generator/generator.h"
 
 #include <cstddef>
+#include <optional>
 #include <string>
 
+#include "cp3/host/native_types.hpp"
 #include "detail/generator/family.h"
 #include "detail/parallel/parallel.h"
 #include "detail/generator/type_map.h"
@@ -40,20 +42,29 @@ std::string elementTypeMessage(const Type& elem, const std::string& what) {
 
 // Only a direct comparison of the two inputs is guaranteed to read no
 // shared cp3 state. General callbacks keep their usual calling-thread behavior.
-bool canParallelizeComparator(const ArrowFunction& arrow) {
-    if (!arrow.expressionBody || !arrow.body || arrow.params.size() != 2 ||
+std::optional<bool> directSortOrder(const ArrowFunction& arrow) {
+    if (arrow.isAsync || !arrow.typeParams.empty() ||
+        !arrow.expressionBody || !arrow.body || arrow.params.size() != 2 ||
         !arrow.params[0] || !arrow.params[1] ||
-        arrow.body->kind != NodeKind::BinaryExpr) return false;
+        arrow.body->kind != NodeKind::BinaryExpr) return std::nullopt;
+    for (const auto& parameter : arrow.params) {
+        if (parameter->defaultValue || parameter->isRef || parameter->optional ||
+            parameter->isRest) return std::nullopt;
+    }
     const auto& comparison = static_cast<const BinaryExpr&>(*arrow.body);
     if (comparison.op != BinaryOp::LessThan && comparison.op != BinaryOp::GreaterThan)
-        return false;
+        return std::nullopt;
     const Identifier* first = asIdentifier(arrow.params[0]->name.get());
     const Identifier* second = asIdentifier(arrow.params[1]->name.get());
     const Identifier* left = asIdentifier(comparison.left.get());
     const Identifier* right = asIdentifier(comparison.right.get());
-    return first && second && left && right &&
-           ((left->name == first->name && right->name == second->name) ||
-            (left->name == second->name && right->name == first->name));
+    if (!first || !second || !left || !right || first->name == second->name) {
+        return std::nullopt;
+    }
+    const bool less = comparison.op == BinaryOp::LessThan;
+    if (left->name == first->name && right->name == second->name) return less;
+    if (left->name == second->name && right->name == first->name) return !less;
+    return std::nullopt;
 }
 
 // The cp3 type label of an index receiver, for the not-indexable diagnostic:
@@ -141,14 +152,17 @@ std::string Generator::arraySortCallText(const CallExpr& c, const MemberExpr& m,
     const auto* arrow = comparator && comparator->kind == NodeKind::ArrowFunction
                             ? static_cast<const ArrowFunction*>(comparator)
                             : nullptr;
+    const auto ascending = arrow ? directSortOrder(*arrow) : std::nullopt;
     const bool parallel = m.property == "parallelSort" &&
-                          (!comparator || (arrow && canParallelizeComparator(*arrow)));
+                          (!comparator || ascending.has_value());
     needsArrayParallelSort_ |= parallel;
     const char* name = parallel ? "arrayParallelSort" :
                        m.property == "toSorted" ? "arrayToSorted" : "arraySort";
     std::string out = "::cp3::runtime::" + std::string(name) + "<" + ec.cpp +
                       ">(" + familyReceiverText(*m.object, elem, c);
-    if (comparator) {
+    if (ascending.has_value() && isNativeInteger(elem)) {
+        if (!*ascending) out += ", std::greater<" + ec.cpp + ">{}";
+    } else if (comparator) {
         out += ", ";
         out += arrow ? emitArrow(*arrow, {ec.cpp, ec.cpp}) : expr(*comparator);
     }

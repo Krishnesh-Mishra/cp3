@@ -47,6 +47,11 @@ Arrays are built-in, typed, growable sequences: `T[]` and `Array<T>` are the sam
 
 A `const` binding can call these — `const` prevents rebinding, not mutation. See [mutability](../../language/01-variables-and-bindings/03-mutability.md).
 
+For large arrays of integers up to 32 bits, `sort` and `parallelSort` can use
+counting sort when the values fit a narrow range. This applies to the default
+order and simple ascending or descending comparisons of the two arguments.
+Other comparisons retain the stable comparison sort.
+
 ## Non-mutating methods
 
 | Method | Signature | Notes |
