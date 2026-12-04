@@ -58,6 +58,8 @@ Practical consequence: an escaping closure keeps everything it captured alive �
 
 How the cycle collector actually runs (`src/runtime/include/cp3/core/cycle.hpp`): the algorithm is **Bacon–Rajan trial deletion**, one collector per event loop, single-threaded, with no locks and no atomics. When a `CycleRef`'s count drops but does not reach zero, the object becomes a *suspect* (purple). At a loop safe point the collector walks the suspects' reachable set, trial-decrements internal edges, and an island whose external count is still positive is restored; one with no external reference left is freed. A pass is budgeted — at most 4096 visited objects and 200 µs — and is resumable, drained completely at loop exit. Acyclic values never pay for any of this: their handles, layout, and code are unchanged.
 
+If a suspect's last strong reference goes away between trials, the runtime removes it from the queue immediately. The control block can then be freed as soon as its weak observers are gone. A paused trial retains its existing queue ownership until it can resume safely.
+
 ## What this model is not
 
 - **Not tracing.** Nothing scans the heap. "Not reachable from my source variable" is not, by itself, what the collector uses — it uses counts and island proofs, and only for classified types.

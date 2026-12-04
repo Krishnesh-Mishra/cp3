@@ -32,8 +32,22 @@ void CycleCollector::suspect(CycleControl* control) {
     if (control->buffered) return;
     control->buffered = true;
     control->next = suspects_;
+    control->previousLink = &suspects_;
+    if (suspects_) suspects_->previousLink = &control->next;
     suspects_ = control;
     ++suspectCount_;
+}
+
+void CycleCollector::forgetExpired(CycleControl* control) noexcept {
+    // A paused trial may still use a queued control block. Keep the
+    // existing queue ownership until that trial finishes.
+    if (trialActive_) return;
+    *control->previousLink = control->next;
+    if (control->next) control->next->previousLink = control->previousLink;
+    control->next = nullptr;
+    control->previousLink = nullptr;
+    control->buffered = false;
+    --suspectCount_;
 }
 
 void CycleCollector::markGray(CycleControl* control) { gray_.push_back(control); }
@@ -99,6 +113,7 @@ std::size_t CycleCollector::collect() {
         while (s != nullptr) {
             CycleControl* next = s->next;
             s->next = nullptr;
+            s->previousLink = nullptr;
             s->buffered = false;
             if (s->expired) {
                 // Plain reference counting already destroyed the object; the

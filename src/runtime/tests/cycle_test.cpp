@@ -39,6 +39,30 @@ public:
 }  // namespace
 
 int main() {
+    // Acyclic objects may become suspects after a temporary copy. When the
+    // last strong owner leaves, the queue must release their control blocks.
+    {
+        CycleCollector& collector = CycleCollector::current();
+        auto first = CycleRef<TestNode>::make(1, 1);
+        auto middle = CycleRef<TestNode>::make(1, 2);
+        auto last = CycleRef<TestNode>::make(1, 3);
+        CycleWeakRef<TestNode> weak(middle);
+        { auto temporary = first; }
+        { auto temporary = middle; }
+        { auto temporary = last; }
+        CP3_CHECK_EQ(collector.suspectCount(), 3U);
+        middle.reset();
+        CP3_CHECK_EQ(collector.suspectCount(), 2U);
+        CP3_CHECK(weak.lock() == nullptr);
+        weak.reset();
+        last.reset();
+        CP3_CHECK_EQ(collector.suspectCount(), 1U);
+        CP3_CHECK_EQ(collector.drain(), 0U);
+        CP3_CHECK_EQ(first->value, 1);
+        first.reset();
+        CP3_CHECK_EQ(liveNodes, 0);
+    }
+
     // --- an unreachable island is freed ---------------------------------------
     {
         CycleRef<TestNode> a = CycleRef<TestNode>::make(1, 1);
@@ -107,12 +131,21 @@ int main() {
             CP3_CHECK_EQ(liveNodes, 8);
             // The budget cuts every pass short; the passes resume until the
             // island is reclaimed.
+            CP3_CHECK_EQ(collector.collect(), 0U);
+            {
+                auto temporary = CycleRef<TestNode>::make(1, 9);
+                { auto alias = temporary; }
+                temporary.reset();
+                CP3_CHECK_EQ(collector.suspectCount(), 1U);
+            }
             std::size_t freed = 0;
             for (int pass = 0; pass < 32 && freed == 0; ++pass) {
                 freed = collector.collect();
             }
             CP3_CHECK(freed > 0);
             CP3_CHECK_EQ(liveNodes, 0);
+            collector.drain();
+            CP3_CHECK_EQ(collector.suspectCount(), 0U);
         }
         collector.setBudget(CycleCollector::kMaxVisitedPerTick,
                             CycleCollector::kMaxMicrosPerTick);

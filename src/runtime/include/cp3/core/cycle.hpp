@@ -58,6 +58,7 @@ struct CycleControl {
     bool expired = false;         // the object was collected
     bool valueDestroyed = false;  // the object is gone, the block remains
     CycleControl* next = nullptr; // the intrusive suspects link
+    CycleControl** previousLink = nullptr;
 
     virtual ~CycleControl() = default;
 
@@ -104,6 +105,7 @@ public:
     // Buffers an object whose count dropped but did not reach zero. The
     // object becomes a suspect (purple) and is linked on the suspects list.
     void suspect(CycleControl* control);
+    void forgetExpired(CycleControl* control) noexcept;
 
     // One bounded collection pass. Returns the number of objects freed.
     // The pass is resumable: when the budget runs out, the next call
@@ -294,13 +296,11 @@ private:
             }
             c->destroyValue();
             c->expired = true;
+            if (c->buffered) CycleCollector::current().forgetExpired(c);
             if (c->weak == 0 && !c->buffered) {
                 delete c;
             }
-            // Otherwise the object is on the suspects list with `buffered`
-            // set: freeing it here would leave a dangling entry. The block
-            // is released when the collector dequeues it (not earlier; the
-            // list holds the only remaining reference).
+            // A budgeted trial can defer unlinking until the next collection.
             return;
         }
         // The object survives the release: it may be part of a cycle.
