@@ -1,0 +1,6 @@
+import console from "std/console";
+
+const values = [1, 2];
+console.log(values.push(...values));
+console.log(values.unshift(0, ...values));
+console.log(values.join(","));

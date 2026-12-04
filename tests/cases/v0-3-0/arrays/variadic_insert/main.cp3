@@ -11,5 +11,4 @@ function replace(): number {
 console.log(values.push(replace(), 5));
 console.log(original.join(","), values.join(","));
 console.log(original.unshift(1, 2));
-console.log(original.push(...original));
 console.log(original.join(","));
