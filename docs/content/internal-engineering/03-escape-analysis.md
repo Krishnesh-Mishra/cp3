@@ -62,6 +62,8 @@ A proven array that only receives freshly constructed, stack-safe class instance
 
 A local `const entry = items[i]` can stay on the same value path when the class has only plain numeric, boolean, or enum fields and the binding is used only to read those fields. The compiler copies the value at the checked index into a local, so later pushes cannot invalidate it. Captures, writes, and any use that exposes object identity keep the shared representation.
 
+An interface array can also store concrete values when every push constructs one of a small, known set of scalar-only implementations. This path requires every indexed use to call a verified read-only method. The generated union records the concrete class of each element and dispatches the original method after a bounds check.
+
 When indexed accesses are field reads and the class has one plain numeric, boolean, or enum field, the array can store just that field. The constructor still runs for every pushed element. A later `items[i].value` reads the scalar at that index with the normal bounds behavior.
 
 ### 4. Alias bindings

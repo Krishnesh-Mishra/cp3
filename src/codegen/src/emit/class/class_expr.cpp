@@ -710,6 +710,14 @@ std::string Generator::emitModelCall(const CallExpr& c, const MemberExpr& m) {
             return "((" + expr(*m.object) + ")->" + fn + ")(" + args + ")";
         }
         if (!f->isMethod) return std::string();
+        if (m.object->kind == NodeKind::IndexExpr && interfaceValueArrayType(*m.object)) {
+            // The escape proof admits only read-only scalar methods. C++
+            // method signatures are non-const even for these receivers.
+            const std::string result = classify(f->type.parts.back()).cpp;
+            return "std::visit([](const auto& cp3_item) -> " + result +
+                   " { using Item = std::remove_cvref_t<decltype(cp3_item)>; "
+                   "return const_cast<Item&>(cp3_item)." + fn + "(); }, " + recv + ")";
+        }
         const std::string rest = args.empty() ? std::string()
                                               : std::string(", ") + args;
         return "([&]{ const auto& cp3_r = (" + expr(*m.object) + "); return cp3_r." +

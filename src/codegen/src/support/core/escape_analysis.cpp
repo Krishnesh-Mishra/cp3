@@ -525,6 +525,78 @@ bool indexBindingReadsFields(const EscapeScan& scan, const SemaResult& sema,
     });
 }
 
+// A closed set of scalar-only implementations can be stored directly when
+// the interface element is only used as a receiver for a pure scalar method.
+std::string proveInterfaceValueArray(const EscapeScan& scan, const SemaResult& sema,
+                                     const detail::ObjectModel& model,
+                                     const std::string& binding, int frame) {
+    if (!model.isInterface || model.hasIndex) return {};
+    const auto pushes = scan.methodUses.find(binding);
+    const auto indices = scan.indexUses.find(binding);
+    const auto members = scan.indexedMemberUses.find(binding);
+    if (pushes == scan.methodUses.end() || indices == scan.indexUses.end() ||
+        members == scan.indexedMemberUses.end() ||
+        scan.indexedMemberWrites.contains(binding)) return {};
+
+    std::vector<const detail::ClassModel*> alternatives;
+    for (const MethodUse& use : pushes->second) {
+        if (use.frame != frame || !use.member || use.member->property != "push" ||
+            !use.call || use.call->optional || use.call->arguments.size() != 1 ||
+            !use.call->arguments.front() ||
+            use.call->arguments.front()->kind != NodeKind::NewExpr) return {};
+        const auto& fresh = static_cast<const NewExpr&>(*use.call->arguments.front());
+        const auto* type = sema.typeOf(fresh.nodeId);
+        const auto* concrete = type ? detail::classModelOf(*type) : nullptr;
+        const auto* identifier = fresh.callee && fresh.callee->kind == NodeKind::Identifier
+            ? &static_cast<const Identifier&>(*fresh.callee) : nullptr;
+        if (!concrete || !identifier || identifier->name != concrete->name ||
+            concrete->builtin || concrete->local || concrete->cycleCollector ||
+            !concrete->typeParams.empty() || !stackSafeConstructor(*concrete) ||
+            std::any_of(fresh.arguments.begin(), fresh.arguments.end(), [](const ExprPtr& arg) {
+                return !arg || arg->kind == NodeKind::SpreadElement;
+            })) return {};
+        if (std::find(alternatives.begin(), alternatives.end(), concrete) == alternatives.end()) {
+            // Keep the largest alternative small and the visit table bounded.
+            if (alternatives.size() == 8) return {};
+            std::size_t fieldCount = 0;
+            if (!std::all_of(concrete->members.begin(), concrete->members.end(),
+                             [&](const detail::ClassMemberModel& member) {
+                    if (!member.field || member.isStatic) return true;
+                    return ++fieldCount <= 4 && trivialScalarField(member.type);
+                })) return {};
+            alternatives.push_back(concrete);
+        }
+    }
+    if (alternatives.empty()) return {};
+
+    std::unordered_set<std::uint32_t> consumedIndices;
+    for (const IndexedMemberUse& use : members->second) {
+        if (!use.member || use.member->optional || use.frame != frame) return {};
+        const auto call = scan.indexedCalls.find(use.member->nodeId);
+        if (call == scan.indexedCalls.end() || call->second->optional ||
+            !call->second->arguments.empty() || !call->second->typeArgs.empty()) return {};
+        const auto* type = sema.typeOf(call->second->nodeId);
+        const auto* method = detail::findObjectField(model, use.member->property);
+        if (!type || !trivialScalarField(*type) || !method || !method->isMethod ||
+            method->optional || method->type.kind != TypeKind::Function ||
+            method->type.parts.size() != 1) return {};
+        for (const auto* concrete : alternatives) {
+            if (!safeGetter(*concrete, use.member->property, /*allowComputation=*/true)) return {};
+        }
+        consumedIndices.insert(use.index);
+    }
+    for (const IndexUse& use : indices->second) {
+        if (!consumedIndices.contains(use.expression)) return {};
+    }
+
+    std::string cpp = "std::variant<";
+    for (std::size_t i = 0; i < alternatives.size(); ++i) {
+        if (i != 0) cpp += ", ";
+        cpp += alternatives[i]->cpp;
+    }
+    return cpp + ">";
+}
+
 }  // namespace
 
 void Generator::analyzeEscapeAllocations(const Program& program) {
@@ -532,6 +604,7 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
     stackAliasDecls_.clear();
     stackValueArrayDecls_.clear();
     valueArrayIndexBindings_.clear();
+    interfaceValueArrayTypes_.clear();
     scalarArrayFields_.clear();
     nonOwningParamDecls_.clear();
     LocalRefSafetyScan localRefScan;
@@ -909,6 +982,15 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
                 // reference-count traffic while retaining value semantics for
                 // every observable operation.
                 const Type& elementType = arrayType->parts.front();
+                if (const auto* model = detail::objectModelOf(elementType)) {
+                    std::string cpp =
+                        proveInterfaceValueArray(scan, sema_, *model, name, candidate.frame);
+                    if (!cpp.empty()) {
+                        interfaceValueArrayTypes_.emplace(candidate.declaration->nodeId,
+                                                          std::move(cpp));
+                        stackValueArrayDecls_.insert(candidate.declaration->nodeId);
+                    }
+                }
                 if (elementType.kind == TypeKind::Class &&
                     scan.indexedMemberWrites.count(name) == 0) {
                     const detail::ClassModel* elementModel =
@@ -1171,31 +1253,40 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
     }
 }
 
-bool Generator::isStackValueArray(const Expr& expression) const {
+std::optional<std::uint32_t> Generator::valueArrayBindingId(const Expr& expression) const {
     const Expr* base = &expression;
     if (base->kind == NodeKind::IndexExpr) {
         base = static_cast<const IndexExpr&>(*base).object.get();
     }
-    if (base == nullptr || base->kind != NodeKind::Identifier) return false;
+    if (base == nullptr || base->kind != NodeKind::Identifier) return std::nullopt;
     const auto& id = static_cast<const Identifier&>(*base);
     const auto resolved = sema_.resolvedBindings.find(id.nodeId);
-    return resolved != sema_.resolvedBindings.end() &&
-           stackValueArrayDecls_.count(resolved->second) != 0;
+    if (resolved == sema_.resolvedBindings.end()) return std::nullopt;
+    return resolved->second;
+}
+
+bool Generator::isStackValueArray(const Expr& expression) const {
+    const auto binding = valueArrayBindingId(expression);
+    return binding && stackValueArrayDecls_.contains(*binding);
+}
+
+const std::string* Generator::interfaceValueArrayType(const Expr& expression) const {
+    const auto binding = valueArrayBindingId(expression);
+    if (!binding) return nullptr;
+    const auto type = interfaceValueArrayTypes_.find(*binding);
+    return type != interfaceValueArrayTypes_.end() ? &type->second : nullptr;
 }
 
 const Generator::ScalarArrayField* Generator::scalarArrayField(const Expr& expression) const {
-    const Expr* base = &expression;
-    if (base->kind == NodeKind::IndexExpr) {
-        base = static_cast<const IndexExpr&>(*base).object.get();
-    }
-    if (!base || base->kind != NodeKind::Identifier) return nullptr;
-    const auto binding = sema_.resolvedBindings.find(base->nodeId);
-    if (binding == sema_.resolvedBindings.end()) return nullptr;
-    const auto field = scalarArrayFields_.find(binding->second);
+    const auto binding = valueArrayBindingId(expression);
+    if (!binding) return nullptr;
+    const auto field = scalarArrayFields_.find(*binding);
     return field != scalarArrayFields_.end() ? &field->second : nullptr;
 }
 
 std::string Generator::valueArrayElementCpp(const Type& element, std::uint32_t binding) const {
+    if (const auto type = interfaceValueArrayTypes_.find(binding);
+        type != interfaceValueArrayTypes_.end()) return type->second;
     if (const auto field = scalarArrayFields_.find(binding); field != scalarArrayFields_.end()) {
         return detail::classify(field->second.type).cpp;
     }

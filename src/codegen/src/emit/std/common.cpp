@@ -128,8 +128,9 @@ std::string Generator::emitValueArrayPush(const CallExpr& c,
     const Type constructed = effectiveType(fresh);
     if (constructed.kind != TypeKind::Class) return std::string();
     const Type elementType = arrayElemOf(effectiveType(*m.object));
-    if (elementType.kind != TypeKind::Class ||
-        elementType.name != constructed.name) {
+    const auto* interfaceType = interfaceValueArrayType(*m.object);
+    if (!interfaceType &&
+        (elementType.kind != TypeKind::Class || elementType.name != constructed.name)) {
         return std::string();
     }
     const detail::ClassModel* model =
@@ -137,7 +138,9 @@ std::string Generator::emitValueArrayPush(const CallExpr& c,
     if (model == nullptr || model->builtin) return std::string();
     std::string value = emitModelNew(fresh, /*byValue=*/true);
     if (value.empty()) return std::string();
-    if (const auto* field = scalarArrayField(*m.object)) {
+    if (interfaceType) {
+        value = *interfaceType + "{" + value + "}";
+    } else if (const auto* field = scalarArrayField(*m.object)) {
         value = "(" + value + ")." + mapIdent(field->name);
     }
     const std::string receiver = familyReceiverText(*m.object, elementType, m);

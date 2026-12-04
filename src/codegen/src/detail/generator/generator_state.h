@@ -296,6 +296,7 @@ bool needsJsonFile_ = false;   // JSON parseFile/stringifyToFile -> cp3/std/json
     // Read-only index bindings snapshot a class value, so subsequent pushes
     // cannot invalidate the binding by growing the array.
     std::unordered_set<std::uint32_t> valueArrayIndexBindings_;
+    std::unordered_map<std::uint32_t, std::string> interfaceValueArrayTypes_;
     struct ScalarArrayField {
         std::string name;
         Type type;

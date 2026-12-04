@@ -77,6 +77,27 @@
       }
     },
     {
+      "name": "read-only-interface-array-stores-fresh-implementations-inline",
+      "argv": ["run", "src/index.cp3"],
+      "requires": "compiler",
+      "slow": true,
+      "setup": {
+        "files": {
+          "package.json": "{\"name\":\"inline-interface-array\",\"type\":\"application\",\"typeSystem\":\"native\",\"main\":\"src/index.cp3\"}",
+          "src/index.cp3": "import console from \"std/console\";\ninterface Measured { function score(): i64; }\nclass Left implements Measured { value: i64; constructor(value: i64) { this.value = value; } function score(): i64 { return this.value + 1; } }\nclass Right implements Measured { value: i64; constructor(value: i64) { this.value = value; } function score(): i64 { return this.value * 2; } }\nconst compact: Measured[] = [];\ncompact.push(new Left(2));\ncompact.push(new Right(4));\nlet i: usize = 0;\nwhile (i < compact.length) { console.log(compact[i].score()); i = i + 1; }\ntry { console.log(compact[i].score()); } catch (error) { console.log(\"bounds\"); }\nconst shared: Measured[] = [];\nconst retained = new Left(10);\nshared.push(retained);\nretained.value = 11;\nconsole.log(shared[0].score());\n"
+        }
+      },
+      "expect": {
+        "exit": 0,
+        "stdout": { "contains": ["3\n8\nbounds\n12"] },
+        "files": {
+          ".cp3/build/src/index.cpp": {
+            "contains": ["std::variant<::cp3_mod_src_index::Left, ::cp3_mod_src_index::Right>", "std::visit(", "Array<cp3_iface_Measured>"]
+          }
+        }
+      }
+    },
+    {
       "name": "parameter-borrowing-keeps-owning-callable-abis",
       "argv": ["run", "src/index.cp3"],
       "requires": "compiler",

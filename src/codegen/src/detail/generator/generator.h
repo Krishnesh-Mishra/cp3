@@ -615,6 +615,8 @@ Type asyncValueType(const MethodDeclaration& md) const;
     std::string emitFamilyMember(const MemberExpr& m);
     std::string emitFamilyIndexRead(const IndexExpr& ix);
     bool isStackValueArray(const Expr& expression) const;
+    std::optional<std::uint32_t> valueArrayBindingId(const Expr& expression) const;
+    const std::string* interfaceValueArrayType(const Expr& expression) const;
     const ScalarArrayField* scalarArrayField(const Expr& expression) const;
     std::string valueArrayElementCpp(const Type& element, std::uint32_t binding) const;
     std::string indexOperandText(const Expr& index);  // enum member -> number
