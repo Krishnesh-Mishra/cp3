@@ -50,7 +50,7 @@ Single entry point (Python 3 only, stdlib, no packages):
 ```bash
 python benchmarks/runner/run_benchmark.py                  # everything, defaults
 python benchmarks/runner/run_benchmark.py --only hello-world,string-churn
-python benchmarks/runner/run_benchmark.py --reps 3         # compute reps (best reported)
+python benchmarks/runner/run_benchmark.py --reps 10        # compute and HTTP trials
 python benchmarks/runner/run_benchmark.py --churn-scale stress
 python benchmarks/runner/run_benchmark.py --cp3c build/bin/cp3c.exe
 python benchmarks/runner/run_benchmark.py --strict         # exit 1 on any performance WARN or BIG WARN (CP3002 always fails)
@@ -64,11 +64,11 @@ in PowerShell, `.\run.ps1 --only word-frequency` does the same.
 | flag | meaning |
 | --- | --- |
 | `--only T[,T...]` | run a subset of tasks (see the task table below) |
-| `--reps N` | compute repetitions per entry; best is reported (default 2) |
+| `--reps N` | independent compute and HTTP trials per entry (default 15) |
 | `--hello-reps N` | hello-world runs; best and median are reported (default 15) |
 | `--churn-scale V` | string-churn scale: `default` (50,000), `stress` (300,000) or an integer |
 | `--cp3c PATH` | cp3 compiler (default `build/bin/cp3c.exe`) |
-| `--strict` | exit code 1 when the performance gate prints any WARN or BIG WARN; CP3002 blockers always exit 1 |
+| `--strict` | exit code 1 on performance warnings. CP3002 blockers and output mismatches always exit 1 |
 | `--results DIR` | tee the raw output to `DIR/run.txt` plus `DIR/meta.txt` (provenance, incl. the cp3c SHA-256) |
 | `--seconds S`, `--concurrency C`, `--latency N`, `--warmup N` | server load phases (defaults 3 s, 8 connections, 300 latency requests, 100 warmup) |
 | `--clients N` | client OS processes for `health-server-multi` (default 4, minimum useful 2); each owns `--concurrency` keep-alive connections |

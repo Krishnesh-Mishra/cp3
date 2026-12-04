@@ -245,7 +245,7 @@ GATE_WARNINGS: list[str] = []   # tier lines (BIG WARN / WARN), printed at the e
 GATE_NOTES: list[str] = []      # noise-scale notes, printed with the gate block
 LOAD_PROCS: list = []   # live load-client processes, killed on Ctrl+C
 TASK_SECTIONS: dict = {}   # task -> (stamp, text) for results.md
-GATE_BLOCKERS: list[str] = []   # CP3002 rows that cannot be measured at all
+GATE_BLOCKERS: list[str] = []   # compiler blockers and incorrect results
 GATE_NOT_RUN: list[str] = []    # attempted rows that produced no measurement
 
 
@@ -597,16 +597,18 @@ class Session:
                 self._connect()
 
 
-def wait_until_ready(port: int, process: subprocess.Popen, deadline_s: float = 20.0) -> float:
+def wait_until_ready(port: int, process: subprocess.Popen, started: float,
+                     deadline_s: float = 20.0) -> float:
     """Returns boot->ready milliseconds, or -1 if the server never answered."""
-    start = time.perf_counter()
-    while time.perf_counter() - start < deadline_s:
+    while time.perf_counter() - started < deadline_s:
         if process.poll() is not None:
             return -1.0
         try:
-            status, _, _ = http_get(port, "/healthz", timeout=0.5)
+            # An unopened loopback port can use the full timeout on Windows.
+            # Poll frequently enough to distinguish fast-starting servers.
+            status, _, _ = http_get(port, "/healthz", timeout=0.02)
             if status == 200:
-                return (time.perf_counter() - start) * 1000.0
+                return (time.perf_counter() - started) * 1000.0
         except (OSError, http.client.HTTPException):
             pass
         time.sleep(0.005)
@@ -970,9 +972,7 @@ def run_multi_client_load(port: int, seconds: float, concurrency: int,
     return ok, err, failures
 
 
-def run_server_trial(language: str, task: str, latency_count: int, warmup: int,
-                     seconds: float, concurrency: int, cp3c: Path,
-                     clients: int = 4, single_clients: int = 2) -> dict:
+def prepare_server_trial(language: str, task: str) -> tuple[dict, list[str]]:
     base = _find_task_dir(task) if _REGISTRY_OK else (CASES / task)
     row: dict = {"language": language, "variant": "", "build_ms": None,
                  "boot_ms": None, "p50": None, "p95": None, "rps": None,
@@ -980,7 +980,6 @@ def run_server_trial(language: str, task: str, latency_count: int, warmup: int,
                  "binary_kb": None, "note": "", "latencies": []}
     port = SERVER_PORTS[task][language]
 
-    # --- build step -------------------------------------------------------
     if language == "cp3":
         entry = base / "cp3"
         start = time.perf_counter()
@@ -990,7 +989,7 @@ def run_server_trial(language: str, task: str, latency_count: int, warmup: int,
             row["note"] = f"not runnable yet: {detail}"
             if "CP3002" in detail:
                 GATE_BLOCKERS.append(f"CP3002 BLOCKER {task}: {detail}")
-            return row
+            return row, []
         argv, variant = [detail, str(port)], f"std/network, os.cpus() loops" \
             if task.endswith("-multi") else "std/network (spec)"
         row["variant"] = variant
@@ -998,22 +997,28 @@ def run_server_trial(language: str, task: str, latency_count: int, warmup: int,
     else:
         ok, argv, variant, detail = prepare_server_entry(language, task, port, row)
         row["variant"] = variant
+        row["note"] = detail
         if not ok:
-            row["note"] = detail
-            return row
-        if detail:
-            row["note"] = detail
+            return row, []
+    return row, argv
 
-    # --- run it -----------------------------------------------------------
+
+def run_server_trial(language: str, task: str, latency_count: int, warmup: int,
+                     seconds: float, concurrency: int, prepared: dict, argv: list[str],
+                     clients: int = 4, single_clients: int = 2) -> dict:
+    base = _find_task_dir(task) if _REGISTRY_OK else (CASES / task)
+    port = SERVER_PORTS[task][language]
+    row = dict(prepared)
     log_path = BUILD / f"{task}-{language}.log"
     with open(log_path, "wb") as log:
+        started = time.perf_counter()
         process = subprocess.Popen(
             argv, stdout=log, stderr=subprocess.STDOUT, cwd=base,
             start_new_session=(os.name != "nt"))
         sampler = RssSampler(process.pid)
         sampler.start()
         try:
-            boot_ms = wait_until_ready(port, process)
+            boot_ms = wait_until_ready(port, process, started)
             if boot_ms < 0:
                 row["note"] = f"never became ready (exit={process.poll()})"
                 return row
@@ -1069,7 +1074,7 @@ def run_server_trial(language: str, task: str, latency_count: int, warmup: int,
 
 
 def run_server_repeated(language: str, task: str, reps: int, latency_count: int,
-                        warmup: int, seconds: float, concurrency: int, cp3c: Path,
+                        warmup: int, seconds: float, concurrency: int,
                         clients: int = 4, single_clients: int = 2) -> dict:
     """Run independent server processes and combine their measured trials.
 
@@ -1078,16 +1083,16 @@ def run_server_repeated(language: str, task: str, reps: int, latency_count: int,
     which uses all samples instead of averaging percentiles. A failed attempt
     remains visible in the attempt/error counts rather than disappearing.
     """
+    prepared, argv = prepare_server_trial(language, task)
+    if not argv:
+        return {**prepared, "attempts": 0, "successful_runs": 0}
+
     trials: list[dict] = []
-    non_retryable = ("not runnable", "build failed", "Java server deps missing",
-                     "Fastify not installed")
     for _ in range(reps):
         trial = run_server_trial(
-            language, task, latency_count, warmup, seconds, concurrency, cp3c,
+            language, task, latency_count, warmup, seconds, concurrency, prepared, argv,
             clients=clients, single_clients=single_clients)
         trials.append(trial)
-        if trial["boot_ms"] is None and trial["note"].startswith(non_retryable):
-            break
 
     # Preserve the last diagnostic when nothing ran; otherwise use the first
     # successful trial as the template for static fields such as the variant.
@@ -1110,9 +1115,6 @@ def run_server_repeated(language: str, task: str, reps: int, latency_count: int,
         rss_values = [trial["peak_rss_mb"] for trial in good
                       if trial["peak_rss_mb"] is not None]
         row["peak_rss_mb"] = median(rss_values)
-        build_values = [trial["build_ms"] for trial in trials
-                        if trial["build_ms"] is not None]
-        row["build_ms"] = median(build_values)
         detail = next((trial["note"] for trial in reversed(good)
                        if "warmup " in trial["note"]), "")
         prefix = detail.split(", warmup ", 1)[0] if ", warmup " in detail else ""
@@ -1296,17 +1298,16 @@ def run_dev_reload_trial(language: str, task: str, reps: int,
         return row
     variant = original.replace("Hello, world!", "Hi, world!")
     build_exe = BUILD / f"dev-reload-{language}{EXE}"
+    edit_times = []
     try:
         for edit in range(reps):
-            # even -> committed source, odd -> the one-line edit; with an odd
-            # rep count the last measurement happens on the committed source
-            # so the recorded output always matches the committed oracle.
+            # Even edits use the committed source, odd edits use the variant.
             write_variant = original if edit % 2 == 0 else variant
             source_path.write_text(write_variant, encoding="utf-8")
             expected = "Hello, world!" if edit % 2 == 0 else "Hi, world!"
             start = time.perf_counter()
             if language == "cp3":
-                result = run_command([str(CP3C), "run", entry_rel], cwd=scratch)
+                result = run_command([str(cp3c), "run", entry_rel], cwd=scratch)
             elif language == "cpp":
                 result = run_command(["g++", "-std=c++20", "-O3", "-o",
                                       str(build_exe), str(entry_path)])
@@ -1351,24 +1352,27 @@ def run_dev_reload_trial(language: str, task: str, reps: int,
                 row["note"] = f"no dev-reload path for {language}"
                 return row
             wall = (time.perf_counter() - start) * 1000.0
-            row["runs_ms"].append(wall)
             out = (result.stdout or "").strip()
-            row["output"] = out
             if result.returncode != 0:
                 row["note"] = f"run failed: {first_diagnostic(result.stderr or result.stdout)}"
                 return row
             if out != expected:
-                row["note"] = f"stale output {out!r} (expected {expected!r})"
+                row["output_error"] = f"edit {edit + 1}: output {out!r}; expected {expected!r}"
                 return row
+            edit_times.append(wall)
+            if edit % 2 == 0:
+                row["output"] = out
     finally:
         source_path.write_text(original, encoding="utf-8")
-    if row["runs_ms"]:
-        row["build_ms"] = row["runs_ms"][0]
+    row["runs_ms"] = edit_times
+    if edit_times:
+        row["build_ms"] = edit_times[0]
     return row
 
 
 def run_compute_trial(language: str, task: str, reps: int, cp3c: Path,
-                      extra: tuple[str, ...] = (), cp3_entry: Path | None = None) -> dict:
+                      extra: tuple[str, ...] = (), cp3_entry: Path | None = None,
+                      expected: str | None = None) -> dict:
     base = _find_task_dir(task) if _REGISTRY_OK else (CASES / task)
     row: dict = {"language": language, "build_ms": None, "runs_ms": [],
                  "output": None, "note": "", "peak_rss_mb": None, "binary_kb": None}
@@ -1409,7 +1413,7 @@ def run_compute_trial(language: str, task: str, reps: int, cp3c: Path,
             row["note"] = f"run failed: {first_diagnostic(warmup.stderr or warmup.stdout)}"
             return row
 
-    for _ in range(reps):
+    for sample in range(reps):
         child_env = None
         if task == "env-injection":
             child_env = os.environ.copy()
@@ -1417,9 +1421,16 @@ def run_compute_trial(language: str, task: str, reps: int, cp3c: Path,
         result, wall_ms, peak = run_measured(argv, timeout=900, env=child_env)
         if result.returncode != 0:
             row["note"] = f"run failed: {first_diagnostic(result.stderr or result.stdout)}"
+            row["runs_ms"].clear()
+            return row
+        out = (result.stdout or "").strip()
+        oracle = expected if expected is not None else row["output"]
+        if oracle is not None and out != oracle:
+            row["output_error"] = f"run {sample + 1}: output {out!r}; expected {oracle!r}"
+            row["runs_ms"].clear()
             return row
         row["runs_ms"].append(wall_ms)
-        row["output"] = (result.stdout or "").strip()
+        row["output"] = out
         if peak is not None:
             row["peak_rss_mb"] = max(row["peak_rss_mb"] or 0.0, peak / 1048576.0)
     return row
@@ -1980,7 +1991,8 @@ def print_server_table(task: str, rows: list[dict]) -> None:
             "lang": lang_cell(language),
             "variant": cell(row["variant"] or "-", "dim"),
             "build": build_cell(row, cached),
-            "ok": cell(f"{successful}/{attempts}", "green" if successful == attempts else "yellow"),
+            "ok": cell(f"{successful}/{attempts}",
+                       "green" if successful and successful == attempts else "yellow"),
             "errors": value_cell(str(row["errors"])),
             "rss": value_cell(rss_cell(row), language in best_rss),
             "bin": value_cell(binary_cell(row), language in best_bin),
@@ -2085,12 +2097,15 @@ def _print_compute_like(task: str, rows: list[dict], header_text: str,
                   if (expected is not None and row["output"] != expected)
                   or (expected is None and len(outputs) > 1
                       and row["output"] != completed[0]["output"])]
-    if mismatches:
+    output_errors = [f"{row['language']} {row['output_error']}"
+                     for row in rows if "output_error" in row]
+    if mismatches or output_errors:
         for row in mismatches:
-            note_line(g("bad"), ("red", "bold"),
-                      f"{row['language']} output {row['output']!r}; expected "
-                      f"{expected if expected is not None else completed[0]['output']!r}",
-                      ("red",))
+            oracle = expected if expected is not None else completed[0]["output"]
+            output_errors.append(f"{row['language']} output {row['output']!r}; expected {oracle!r}")
+        for error in output_errors:
+            GATE_BLOCKERS.append(f"output mismatch {task}: {error}")
+            note_line(g("bad"), ("red", "bold"), error, ("red",))
     elif completed:
         target = f"oracle {expected!r}" if expected is not None else "across languages"
         note_line(g("ok"), ("green",),
@@ -2131,8 +2146,7 @@ def print_gate() -> None:
                   ("dim",), indent=2)
     print("  " + paint(g("h") * max(10, min(UI.wrap, 110) - 2), "dim"))
     if GATE_BLOCKERS:
-        verdict = (f"gate: {len(GATE_BLOCKERS)} CP3002 blocker(s); "
-                   f"a row that cannot compile is a hard failure")
+        verdict = f"gate: {len(GATE_BLOCKERS)} compiler or output blocker(s)"
         print(f"  {paint(g('bad'), 'red', 'bold')} {paint(verdict, 'red', 'bold')}")
     elif GATE_WARNINGS:
         big = sum(1 for warning in GATE_WARNINGS if warning.startswith("BIG WARN "))
@@ -2410,7 +2424,7 @@ def main() -> int:
     parser.add_argument("--latency", type=int, default=300, help="latency phase request count")
     parser.add_argument("--warmup", type=int, default=100, help="warmup requests before measuring")
     parser.add_argument("--reps", type=positive_int, default=15,
-                        help="independent measured runs per test/language (default: 3)")
+                        help="independent measured runs per test/language (default: 15)")
     parser.add_argument("--hello-reps", type=positive_int, default=None,
                         help="optional hello-world override; otherwise uses --reps")
     parser.add_argument("--show-runs", action="store_true",
@@ -2540,10 +2554,10 @@ def main() -> int:
                     announce_skip(language)
                     GATE_NOT_RUN.append(f"{task}: {language}: toolchain not available")
                     continue
-                announce_run(task, language, task_index, task_total, 1)
+                announce_run(task, language, task_index, task_total, args.reps)
                 rows.append(run_server_repeated(
-                    language, task, 1 , args.latency, args.warmup,
-                    args.seconds, args.concurrency, cp3c,
+                    language, task, args.reps, args.latency, args.warmup,
+                    args.seconds, args.concurrency,
                     clients=args.clients, single_clients=args.single_clients))
             record_task(task, lambda: print_server_table(task, rows))
 
@@ -2635,7 +2649,8 @@ def main() -> int:
                     rows.append(run_dev_reload_trial(language, task, reps, cp3c))
                 else:
                     rows.append(run_compute_trial(language, task, reps, cp3c,
-                                                  extra=extra, cp3_entry=cp3_entry))
+                                                  extra=extra, cp3_entry=cp3_entry,
+                                                  expected=expected))
             if task == "hello-world":
                 record_task(task, lambda: print_hello_table(task, rows, header, expected=expected))
             else:

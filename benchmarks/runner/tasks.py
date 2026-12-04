@@ -152,6 +152,7 @@ EXPECTED = {
     "hello-world": "Hello, world!",
     "dev-reload": "Hello, world!",
     "giant-repo-dev-reload": "Hello, world!",
+    "sexp": "56938\n13287444230854067034",
     "sha256-churn": "218229",
     "buffer-copy": "688024",
     "typed-array-sum": "135618465",

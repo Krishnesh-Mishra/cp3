@@ -1,2 +1,45 @@
-fn xs_next(mut x: u64) -> u64 { x ^= x << 13; x ^= x >> 7; x ^= x << 17; x }
-fn main(){ let mut text=String::new(); let mut seed:u64=12345; for _ in 0..100 { let mut r=xs_next(seed); fn gen(depth:u64, r:u64, text:&mut String)->u64{ let mut rr=r; if depth==0||rr%4==0 { if ((rr>>8)%2)==0 { let n=3+(rr%12); for _ in 0..n { rr=xs_next(rr); text.push((b'a'+(rr%26) as u8) as char); } } else { text.push_str(&((rr>>16)%100000).to_string()); } text.push(' '); return rr; } text.push('('); let kids=2+((rr>>24)%4); for _ in 0..kids { rr=gen(depth-1,rr,text); } text.push(')'); text.push(' '); rr } seed=gen(4,r,&mut text); } let mut h:u64=1469598103934665603; for b in text.as_bytes(){ h=(h^(*b as u64))*1099511628211; } println!("{}",text.len()); println!("{}",h); }
+fn xs_next(mut state: u64) -> u64 {
+    state ^= state << 13;
+    state ^= state >> 7;
+    state ^= state << 17;
+    state
+}
+
+fn generate(depth: u32, seed: u64, text: &mut String) -> u64 {
+    let mut state = xs_next(seed);
+    if depth == 0 || state % 4 == 0 {
+        if (state >> 8) & 1 == 0 {
+            let length = 3 + state % 12;
+            for _ in 0..length {
+                state = xs_next(state);
+                text.push((b'a' + (state % 26) as u8) as char);
+            }
+        } else {
+            text.push_str(&((state >> 16) % 100_000).to_string());
+        }
+        text.push(' ');
+        return state;
+    }
+
+    text.push('(');
+    let children = 2 + (state >> 24) % 4;
+    for _ in 0..children {
+        state = generate(depth - 1, state, text);
+    }
+    text.push_str(") ");
+    state
+}
+
+fn main() {
+    let mut text = String::new();
+    let mut seed = 12345;
+    for _ in 0..100 {
+        seed = generate(4, seed, &mut text);
+    }
+    let mut hash = 1469598103934665603_u64;
+    for &byte in text.as_bytes() {
+        hash = (hash ^ u64::from(byte)).wrapping_mul(1099511628211);
+    }
+    println!("{}", text.len());
+    println!("{}", hash);
+}

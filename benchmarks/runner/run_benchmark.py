@@ -11,7 +11,7 @@ documented entry point.
 
 Useful flags (documented in benchmarks/README.md):
     --only <task[,task...]>   run a subset of tasks
-    --reps N                  compute repetitions per entry (best is reported)
+    --reps N                  independent compute and HTTP trials per entry
     --cp3c PATH               cp3 compiler binary (default: the platform's canonical
                             build tree — build/windows-release/bin/cp3c.exe on
                             Windows, build/linux-release/bin/cp3c elsewhere;
