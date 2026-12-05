@@ -386,6 +386,7 @@ Type asyncValueType(const MethodDeclaration& md) const;
     // A whole array in a formatter/truthiness test pulls the arr family (D69).
     void noteFamilyUse(const Expr& e);
     std::string emitBinary(const BinaryExpr& b);
+    std::string emitStringAddition(const BinaryExpr& b);
     // The `in` operator: a Map/Set membership test, an index-in-range test
     // over an array or a typed view, a field test over a fixed-shape object.
     std::string emitInOperator(const BinaryExpr& b);

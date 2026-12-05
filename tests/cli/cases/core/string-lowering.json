@@ -21,6 +21,29 @@
           }
         }
       }
+    },
+    {
+      "name": "string-concat-snapshots-before-later-effects",
+      "argv": [
+        "run",
+        "src/index.cp3"
+      ],
+      "requires": "compiler",
+      "slow": true,
+      "setup": {
+        "files": {
+          "package.json": "{\"name\":\"string-concat-order\",\"type\":\"application\",\"typeSystem\":\"native\",\"main\":\"src/index.cp3\"}",
+          "src/index.cp3": "import console from \"std/console\";\nlet first: string = \"old\";\nconst values: string[] = [\"array\"];\nfunction change(): string {\n  first = \"new\";\n  values[0] = \"changed\";\n  console.log(\"change\");\n  return \"-\";\n}\nfunction ending(): string { console.log(\"ending\"); return \"!\"; }\nconsole.log(first + change() + first + ending());\nvalues[0] = \"array\";\nconsole.log(values[0] + change() + values[0]);\nfirst = \"pair\";\nconsole.log(first + change());\nconsole.log((String.fromCharCode(0) + \"x\" + \"y\").length);\nfunction fail(): string { console.log(\"fail\"); throw new Error(\"stop\"); }\ntry {\n  console.log(\"prefix\" + fail() + ending());\n} catch { console.log(\"caught\"); }\n"
+        }
+      },
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "contains": [
+            "change\nending\nold-new!\nchange\narray-changed\nchange\npair-\n3\nfail\ncaught"
+          ]
+        }
+      }
     }
   ]
 }

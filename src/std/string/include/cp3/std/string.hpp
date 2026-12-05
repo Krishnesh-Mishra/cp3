@@ -52,6 +52,7 @@
 #include <cstring>
 #include <initializer_list>
 #include <limits>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <type_traits>
@@ -267,11 +268,38 @@ std::string concat(const Parts&... parts) {
 
 inline std::string concatViews(std::initializer_list<std::string_view> parts) {
     std::size_t size = 0;
-    for (const auto part : parts) size += part.size();
+    for (const auto part : parts) {
+        if (part.size() > std::numeric_limits<std::size_t>::max() - size) {
+            throw std::length_error("string concatenation exceeds maximum length");
+        }
+        size += part.size();
+    }
     std::string out;
+#if defined(__cpp_lib_string_resize_and_overwrite)
+    out.resize_and_overwrite(size, [&](char* bytes, std::size_t) noexcept {
+        for (const auto part : parts) {
+            if (part.empty()) continue;
+            std::memcpy(bytes, part.data(), part.size());
+            bytes += part.size();
+        }
+        return size;
+    });
+#else
     out.reserve(size);
     for (const auto part : parts) out.append(part);
+#endif
     return out;
+}
+
+// The aggregate initializes left before right. Keep the owned left buffer
+// available for growth while evaluating the entire right operand.
+struct ConcatPair {
+    std::string left;
+    const std::string& right;
+};
+
+inline std::string appendPair(ConcatPair parts) {
+    return std::move(parts.left) + parts.right;
 }
 
 // --- indexing ----------------------------------------------------------------

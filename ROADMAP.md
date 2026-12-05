@@ -165,11 +165,7 @@ Two framing decisions recorded up front:
 
 | Optimization | Description | Status |
 | --- | --- | --- |
-| Interned string literals | Share one copy of each literal; equality can become a pointer compare. Faster compares, less memory. | Planned |
-| Zero-copy string interning | Intern computed strings at compile time, not just literals. Runtime strings matching an interned string get a pointer to the interned copy. String allocation drops to near-zero for the common case. | Planned |
-| Rope or builder for string concatenation | Borrowed from Go builder, JVM StringBuilder. Turn `a + b + c` chains and loop appends into one builder with one allocation. Removes quadratic copying. | Planned |
 | Strings as views | Lower `slice`/`substring` to `string_view` when the source outlives the slice. Removes copies. | Planned |
-| Static runtime constant strings | Runtime-produced strings (`typeof` results, error class names, formatting fragments) allocate per call. Emit them as one static allocation per process. | Planned |
 | Exact-fit array trim | Capacity slack - up to 2x from geometric growth and the whole remaining span from counted-push reserve - lives for the process lifetime. Reallocate long-lived arrays to exact fit once their growth loop ends or a final size becomes known. | Planned |
 | Single-allocation array object | A cp3 array is `Ref<std::vector<E>>`: control block, 24-byte vector header, then the buffer - two heap blocks before the first element. Fuse count, size, capacity and elements into one allocation so an N-element array is a single block. | Planned |
 | Compiler-proven collection bulk size hints | Evaluate reservation when the compiler proves a large collection will be populated. Compare against Map's demand-driven growth and Set's existing eager reserve. | Planned |

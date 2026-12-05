@@ -11,6 +11,7 @@
 // =============================================================================
 #include "detail/generator/generator.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <optional>
 #include <string>
@@ -742,12 +743,72 @@ std::string Generator::condCondition(const Expr& e) {
     return text.substr(1, size - 2);
 }
 
+std::string Generator::emitStringAddition(const BinaryExpr& b) {
+    std::vector<const Expr*> parts;
+    auto collect = [&](auto&& self, const Expr& part) -> void {
+        if (part.kind == NodeKind::BinaryExpr) {
+            const auto& sub = static_cast<const BinaryExpr&>(part);
+            if (sub.op == BinaryOp::Add && sub.left && sub.right &&
+                info(*sub.left).shape == Shape::String &&
+                info(*sub.right).shape == Shape::String) {
+                self(self, *sub.left);
+                self(self, *sub.right);
+                return;
+            }
+        }
+        parts.push_back(&part);
+    };
+    collect(collect, *b.left);
+    collect(collect, *b.right);
+
+    const auto isPlainRead = [](const Expr& part) {
+        return part.kind == NodeKind::StringLiteral ||
+               part.kind == NodeKind::Identifier;
+    };
+    if (parts.size() == 2) {
+        const std::string left = expr(*b.left);
+        const std::string right = expr(*b.right);
+        if (isPlainRead(*b.left) && isPlainRead(*b.right)) {
+            return "(std::string(" + left + ") + " + right + ")";
+        }
+        needsString_ = true;
+        return "::cp3::runtime::strings::appendPair({std::string(" + left +
+               "), " + right + "})";
+    }
+
+    // Braced initialization evaluates the leaves in source order. Snapshot
+    // borrowed operands before a later expression can reassign their storage.
+    const auto lastPossibleEffect = std::find_if(parts.rbegin(), parts.rend(),
+        [&](const Expr* part) { return !isPlainRead(*part); }).base();
+    needsString_ = true;
+    std::string call = "::cp3::runtime::strings::concatViews({";
+    for (auto it = parts.begin(); it != parts.end(); ++it) {
+        if (it != parts.begin()) call += ", ";
+        const Expr& part = **it;
+        if (part.kind == NodeKind::StringLiteral) {
+            call += cppStringLiteral(static_cast<const StringLiteral&>(part).value);
+        } else {
+            const std::string value = expr(part);
+            if (lastPossibleEffect != parts.begin() && it < lastPossibleEffect - 1) {
+                call += "std::string(" + value + ")";
+            } else {
+                call += value;
+            }
+        }
+    }
+    return call + "})";
+}
+
 std::string Generator::emitBinary(const BinaryExpr& b) {
     if (b.op == BinaryOp::Instanceof) return emitInstanceof(b);
     // A comparison may lower a `%` operand without the `-0.0` bail (exprCmp).
     const bool cmp = isComparisonOp(b.op);
     const CppInfo L = info(*b.left);
     const CppInfo R = info(*b.right);
+    if (b.op == BinaryOp::Add &&
+        L.shape == Shape::String && R.shape == Shape::String) {
+        return emitStringAddition(b);
+    }
     std::string lhs = cmp ? exprCmp(*b.left) : expr(*b.left);
     std::string rhs = cmp ? exprCmp(*b.right) : expr(*b.right);
     // A bare `enum class` does not participate in arithmetic (spec 04).
@@ -801,33 +862,6 @@ std::string Generator::emitBinary(const BinaryExpr& b) {
     switch (b.op) {
         case BinaryOp::Add:
             if (L.shape == Shape::String || R.shape == Shape::String) {
-                // D8: only string + string is legal; sema rejects the rest.
-                // Flatten a chain into one preallocated builder so `a + b + c`
-                // does not allocate and copy a temporary for every `+`.
-                std::vector<const Expr*> parts;
-                auto collect = [&](auto&& self, const Expr& part) -> void {
-                    if (part.kind == NodeKind::BinaryExpr) {
-                        const auto& sub = static_cast<const BinaryExpr&>(part);
-                        if (sub.op == BinaryOp::Add && sub.left && sub.right &&
-                            info(*sub.left).shape == Shape::String &&
-                            info(*sub.right).shape == Shape::String) {
-                            self(self, *sub.left);
-                            self(self, *sub.right);
-                            return;
-                        }
-                    }
-                    parts.push_back(&part);
-                };
-                collect(collect, b);
-                if (parts.size() >= 3) {
-                    needsString_ = true;
-                    std::string call = "::cp3::runtime::strings::concat(";
-                    for (std::size_t i = 0; i < parts.size(); ++i) {
-                        if (i != 0) call += ", ";
-                        call += expr(*parts[i]);
-                    }
-                    return call + ")";
-                }
                 return "(std::string(" + lhs + ") + " + rhs + ")";
             }
             return "(" + lhs + " + " + rhs + ")";

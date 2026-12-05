@@ -1547,3 +1547,26 @@ Skip a general hash or perfect-hash stage. The shipped path caps each bucket at 
 Ten paired Windows release runs of the string-switch benchmark matched the expected checksum. Median elapsed time fell from 48.46 ms to 36.67 ms. Median per-run peak RSS held at approximately 6.85 MiB.
 
 The separate ten-repetition suite run verified the checksum across all eight languages. Go and Goose had lower medians than CP3. Large Windows timing outliers limit the ranking's reliability.
+
+## D87 - Build flat strings in evaluation order
+
+Pre-size one output for a chain of string additions. Use literal bytes directly and snapshot earlier operands when later expressions can change their storage. Evaluate operands in source order and stop on the first throw. For two operands, preserve the owned left buffer so the append can reuse it. Existing proved self-appends grow their destination directly, including inside loops.
+
+The focused regression reproduces an earlier variable or array element being read after a later operand changes it. It also checks that a throwing operand prevents evaluation of the operands that follow it.
+
+Sixteen paired Windows release runs per workload verified the checksums. Peak working-set and CPU measurements came from the process handle after exit.
+
+| Workload | Median wall time (ms) | Median CPU time (ms) | Median peak RSS (MiB) |
+| --- | --- | --- | --- |
+| `date-format` | 39.878 → 40.014 | 31.250 → 31.250 | 7.160 → 7.145 |
+| `respond` | 56.469 → 54.055 | 15.625 → 15.625 | 8.805 → 8.816 |
+| `strlist` | 79.279 → 76.295 | 54.688 → 54.688 | 15.176 → 15.176 |
+| `string-churn` | 280.470 → 285.035 | 257.812 → 250.000 | 7.227 → 7.223 |
+
+These results show mixed wall-clock changes and peak memory differences of a few pages. They establish no broad runtime speedup. The compiler also avoids emitting the nested additions before emitting the flattened chain.
+
+| Proposal | Decision and evidence |
+| --- | --- |
+| Store concatenations as ropes across the runtime | Keep flat strings. Multi-part addition already builds one output and eligibility-proven loop appends reuse capacity. Ropes add nodes and require flattening at consumers that expect contiguous bytes, such as string views and native calls. |
+| Intern all literals and computed strings | Keep content equality. Interning only literals does not canonicalize strings from input or native code. Canonicalizing arbitrary runtime values adds a lookup to construction and retaining every distinct key can grow process memory with input cardinality. The builder can use literal bytes directly at the call site. |
+| Make runtime constants process-wide owning strings | Skip the blanket change. The fixed `typeof` spellings already fit inline in the supported string representation. A process-wide owning value still has to be copied when an API returns an owned string and adds permanent storage. Error layout and borrowed slice candidates keep their separate eligibility rules. |
