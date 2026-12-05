@@ -14,6 +14,7 @@ set(cp3_runtime_test_units
     worker_test
     cycle_test
     counted_pipeline_test
+    set_insertion_test
 )
 
 foreach(unit IN LISTS cp3_runtime_test_units)
@@ -27,6 +28,10 @@ endforeach()
 
 target_include_directories(counted_pipeline_test PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/../../language/typed-arrays/include")
+target_include_directories(set_insertion_test PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/../../std/collections/include"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../../../vendor/third_party/moodycamel/include"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../../../vendor/third_party/unordered_dense/include")
 
 # io_test drives real socket descriptors through libuv's poller. The runtime
 # archive leaves the vendored native archives to the program link step, so the

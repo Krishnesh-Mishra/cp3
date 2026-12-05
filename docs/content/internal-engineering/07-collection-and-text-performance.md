@@ -15,6 +15,8 @@ title: Collection and text performance
 | Dense Map/Set tables | Tables use per-process seeded XXH3 bucket hashing with insertion order maintained separately. The seed initializes on first use. Map grows its hash index on demand. |
 | Concurrent standard-library `Queue` | moodycamel backs the queue with explicit bookkeeping for exact size and a cached head for `peek`. |
 
+Set insertion keeps the order vector and index aligned when copying a key fails. A failed index insertion rolls back the newly appended value before the error propagates.
+
 In ten paired Windows release runs, removing the eager Map reserve improved `small-map-churn` from 67.5 to 44.5 ms and `map-churn` from 54.6 to 46.4 ms. `word-frequency` measured 162.6 ms before and 158.8 ms after. The small-map benchmark exercises empty maps and maps of one to four keys. The other two exercise a large growing table and repeated lookups in an already populated table.
 
 Open work includes reducing duplicate Map/Set key storage, measuring compiler-proven bulk reservation hints, and widening checked access proofs. Set retains its initial reserve. [Collection candidates](https://github.com/Krishnesh-Mishra/cp3/blob/master/ROADMAP.md#strings-collections-promises-and-runtime-structures) · [Set capacity decision](https://github.com/Krishnesh-Mishra/cp3/blob/master/docs/.rough/DECISIONS.md#rejected-optimization-proposals)

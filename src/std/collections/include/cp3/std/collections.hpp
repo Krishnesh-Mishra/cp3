@@ -355,13 +355,14 @@ public:
 
     void add(const T& value) {
         if (has(value)) return;
-        const std::size_t idx = items_.size();
+        const std::size_t position = items_.size();
+        items_.push_back(value);
         try {
-            items_.push_back(value);
+            index_.emplace(value, position);
         } catch (...) {
+            items_.pop_back();
             throw;
         }
-        index_.emplace(value, idx);
     }
 
     bool has(const T& value) const {
