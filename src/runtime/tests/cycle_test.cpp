@@ -236,5 +236,49 @@ int main() {
         CP3_CHECK_EQ(liveNodes, 0);
     }
 
+    // A move can take a counted edge out of the visited graph without
+    // changing the reference counts. The old snapshot cannot reclaim it.
+    {
+        auto& collector = CycleCollector::current();
+        collector.setBudget(1, 1000000);
+        auto root = CycleRef<TestNode>::make(1, 1);
+        auto child = CycleRef<TestNode>::make(1, 2);
+        root->next = child;
+        child->next = root;
+        CycleWeakRef<TestNode> observer(child);
+        child.reset();
+        { auto alias = root; }
+        CP3_CHECK_EQ(collector.collect(), 0U);
+        auto taken = std::move(root->next);
+        CP3_CHECK_EQ(collector.drain(), 0U);
+        CP3_CHECK(observer.lock() != nullptr);
+        taken.reset();
+        root.reset();
+        collector.drain();
+        CP3_CHECK_EQ(liveNodes, 0);
+        collector.setBudget(CycleCollector::kMaxVisitedPerTick,
+                            CycleCollector::kMaxMicrosPerTick);
+    }
+
+    // Dropping a root while a trial is paused can destroy queued objects.
+    // Their expired weak handles must stay safe until the trial is cleared.
+    {
+        auto& collector = CycleCollector::current();
+        collector.setBudget(1, 1000000);
+        auto head = CycleRef<TestNode>::make(1, 1);
+        auto tail = CycleRef<TestNode>::make(1, 2);
+        head->next = tail;
+        CycleWeakRef<TestNode> observed(tail);
+        tail.reset();
+        { auto alias = head; }
+        CP3_CHECK_EQ(collector.collect(), 0U);
+        head.reset();
+        CP3_CHECK(observed.lock() == nullptr);
+        CP3_CHECK_EQ(collector.drain(), 0U);
+        CP3_CHECK_EQ(liveNodes, 0);
+        collector.setBudget(CycleCollector::kMaxVisitedPerTick,
+                            CycleCollector::kMaxMicrosPerTick);
+    }
+
     return cp3test::summary("cycle_test");
 }

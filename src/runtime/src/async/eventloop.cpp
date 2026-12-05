@@ -321,10 +321,8 @@ bool EventLoop::runOnce() {
     if (drainMicrotasks() > 0) {
         didWork = true;
     }
-    // The automatic cycle collector is incremental and bounded: it runs at
-    // the macrotask safe point, after the microtask queue has drained, and
-    // keeps the suspects under a per-tick budget.
-    cp3::runtime::CycleCollector::current().collect();
+    due.clear();
+    CycleCollector::collectAtSafePoint();
     return didWork;
 }
 
@@ -352,7 +350,7 @@ void EventLoop::stop() noexcept {
     wakeCv_.notify_all();
 }
 
-bool EventLoop::pumpReadyTasks() {
+bool EventLoop::pumpReadyTasks(CycleCollector* const& cycles) {
     bool incoming = false;
     takeIncomingLocked(mutex_, incoming_, readyTasks_, incoming);
     if (readyTasks_.empty()) {
@@ -361,31 +359,38 @@ bool EventLoop::pumpReadyTasks() {
     std::deque<Task> batch;
     batch.swap(readyTasks_);
     while (!batch.empty()) {
-        Task task = std::move(batch.front());
-        batch.pop_front();
-        task();
-        drainMicrotasks();
+        {
+            Task task = std::move(batch.front());
+            batch.pop_front();
+            task();
+            drainMicrotasks();
+        }
+        if (cycles) cycles->collect();
     }
     return true;
 }
 
-bool EventLoop::pumpDueTimers() {
+bool EventLoop::pumpDueTimers(CycleCollector* const& cycles) {
     bool didWork = false;
-    Task task;
     // Re-check "due" after every fired timer, the shape of libuv's
     // `uv__run_timers`: a repeating timer re-armed on its fixed schedule can
     // still be overdue (the loop woke late), and its catch-up firing must
     // happen in this same phase, ahead of later-deadlined timers that are also
     // due (e.g. an `await sleep(...)` that expired while the loop was blocked).
-    while (popNextDue(nowMs(), task)) {
-        task();
-        drainMicrotasks();
+    for (;;) {
+        {
+            Task task;
+            if (!popNextDue(nowMs(), task)) break;
+            task();
+            drainMicrotasks();
+        }
+        if (cycles) cycles->collect();
         didWork = true;
     }
     return didWork;
 }
 
-bool EventLoop::waitForNext() {
+bool EventLoop::waitForNext(CycleCollector* const& cycles) {
     if (!readyEmpty()) {
         return true;  // zero-delay timers are due now; pump them next turn
     }
@@ -413,7 +418,12 @@ bool EventLoop::waitForNext() {
         if (!microtasksEmpty() || !readyTasks_.empty()) {
             return true;  // work arrived: run it on the next turn
         }
+        if (cycles) cycles->collect();
     }
+
+    // A paused trial can progress at idle while still giving external
+    // callbacks a chance to run on each nonblocking poll above.
+    if (cycles && cycles->hasPendingWork()) return true;
 
     if (waitTurn && hasExternalWork()) {
         // An in-flight fetch, a listening server or an open socket IS pending
@@ -449,19 +459,22 @@ void EventLoop::run() {
         return;
     }
     inRun_ = true;
+    CycleCollector::Watch cycleWatch;
+    CycleCollector* const& cycles = cycleWatch.get();
 
     while (true) {
         drainMicrotasks();
-        if (pumpReadyTasks()) {
+        if (cycles) cycles->collect();
+        if (pumpReadyTasks(cycles)) {
             continue;
         }
         if (stopped_) {
             break;
         }
-        if (pumpDueTimers()) {
+        if (pumpDueTimers(cycles)) {
             continue;
         }
-        if (waitForNext()) {
+        if (waitForNext(cycles)) {
             continue;
         }
         break;

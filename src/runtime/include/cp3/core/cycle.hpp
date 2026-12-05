@@ -91,6 +91,8 @@ public:
 // are no locks and no atomics in the collector.
 class CycleCollector {
 public:
+    ~CycleCollector();
+
     // The budget of one tick: at most this many objects are visited.
     static constexpr std::size_t kMaxVisitedPerTick = 4096;
     // The suspects list grows past this before a tick is triggered.
@@ -100,11 +102,29 @@ public:
 
     // The collector of the current thread (the current event loop).
     static CycleCollector& current();
+    static void collectAtSafePoint();
+
+    // One run of the event loop caches this thread's collector in its stack
+    // frame. First use during a callback updates that frame lazily.
+    class Watch {
+    public:
+        Watch() noexcept;
+        ~Watch();
+        Watch(const Watch&) = delete;
+        Watch& operator=(const Watch&) = delete;
+
+        CycleCollector* const& get() const noexcept { return collector_; }
+
+    private:
+        CycleCollector* collector_;
+        CycleCollector** previous_;
+    };
 
     // Buffers an object whose count dropped but did not reach zero. The
     // object becomes a suspect (purple) and is linked on the suspects list.
     void suspect(CycleControl* control);
     void forgetExpired(CycleControl* control) noexcept;
+    void invalidateTrial() noexcept;
 
     // One bounded collection pass. Returns the number of objects freed.
     // The pass is resumable: when the budget runs out, the next call
@@ -118,11 +138,12 @@ public:
     std::size_t freedCount() const { return freed_; }
     // The number of suspects waiting for a pass.
     std::size_t suspectCount() const { return suspectCount_; }
+    bool hasPendingWork() const { return trialActive_ || suspects_ != nullptr; }
 
     // The budget of one tick. The runtime test driver lowers it to prove
     // that a budgeted collection resumes where it stopped.
     void setBudget(std::size_t visited, std::size_t micros) {
-        maxVisited_ = visited;
+        maxVisited_ = visited == 0 ? 1 : visited;
         maxMicros_ = micros;
     }
 
@@ -141,6 +162,8 @@ private:
     void restore();
     void preserveLive();
     std::size_t collectGarbage();
+    template <bool Budgeted>
+    std::size_t collectBatch();
 
     CycleControl* suspects_ = nullptr;
     std::size_t suspectCount_ = 0;
@@ -217,7 +240,7 @@ public:
         retain();
     }
     CycleRef(CycleRef&& other) noexcept
-        : control_(std::exchange(other.control_, nullptr)) {}
+        : control_(take(other)) {}
     ~CycleRef() { release(); }
 
     CycleRef& operator=(const CycleRef& other) noexcept {
@@ -230,8 +253,9 @@ public:
     }
     CycleRef& operator=(CycleRef&& other) noexcept {
         if (this == &other) return *this;
+        CycleControl* next = take(other);
         release();
-        control_ = std::exchange(other.control_, nullptr);
+        control_ = next;
         return *this;
     }
     CycleRef& operator=(std::nullptr_t) noexcept {
@@ -284,6 +308,14 @@ public:
     CycleControl* control() const noexcept { return control_; }
 
 private:
+    static CycleControl* take(CycleRef& from) noexcept {
+        CycleControl* control = std::exchange(from.control_, nullptr);
+        if (control && control->trial != 0 && control->color != CycleColor::Black) {
+            CycleCollector::current().invalidateTrial();
+        }
+        return control;
+    }
+
     void retain() noexcept {
         if (control_) ++control_->owners;
     }
@@ -291,14 +323,20 @@ private:
         CycleControl* c = control_;
         if (!c) return;
         control_ = nullptr;
-        if (--c->owners == 0) {
-            if (c->color == CycleColor::Black) {
-                // The collector owns this object: it frees it with the rest
-                // of the garbage island.
-                return;
-            }
+        --c->owners;
+        // The collector owns black controls until the destruction sweep ends.
+        if (c->color == CycleColor::Black) return;
+        const bool inTrial = c->color == CycleColor::Gray || c->trial != 0;
+        if (inTrial) CycleCollector::current().invalidateTrial();
+        if (c->owners == 0) {
             c->destroyValue();
             c->expired = true;
+            if (inTrial) {
+                // A paused trial still holds pointers to this control. The
+                // next pass clears those pointers before freeing it.
+                CycleCollector::current().suspect(c);
+                return;
+            }
             if (c->buffered) CycleCollector::current().forgetExpired(c);
             if (c->weak == 0 && !c->buffered) {
                 delete c;

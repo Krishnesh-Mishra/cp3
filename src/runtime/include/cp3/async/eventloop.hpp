@@ -42,6 +42,8 @@
 
 namespace cp3::runtime {
 
+class CycleCollector;
+
 /// A move-only, small-buffer task: the loop-wide `std::function<void()>`.
 ///
 /// `std::function` stores a closure inline only when it is trivially copyable
@@ -309,9 +311,9 @@ private:
                (a.deadline == b.deadline && a.id < b.id);
     }
 
-    bool pumpReadyTasks();  // adopt + run ready cross-thread tasks
-    bool pumpDueTimers();   // run every timer whose deadline has passed
-    bool waitForNext();     // block for the next timer/event; false = loop done
+    bool pumpReadyTasks(CycleCollector* const& cycles);
+    bool pumpDueTimers(CycleCollector* const& cycles);
+    bool waitForNext(CycleCollector* const& cycles);
     bool hasExternalWork() const noexcept;
 
     // --- timer storage ------------------------------------------------------

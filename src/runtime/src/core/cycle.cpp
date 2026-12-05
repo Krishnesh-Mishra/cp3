@@ -20,13 +20,44 @@
 
 namespace cp3::runtime {
 
+namespace {
+thread_local CycleCollector* activeCollector = nullptr;
+thread_local CycleCollector** activeWatch = nullptr;
+}
+
+CycleCollector::~CycleCollector() {
+    if (activeCollector == this) activeCollector = nullptr;
+}
+
 CycleCollector& CycleCollector::current() {
     thread_local CycleCollector collector;
     return collector;
 }
 
+void CycleCollector::collectAtSafePoint() {
+    if (activeCollector) activeCollector->collect();
+}
+
+CycleCollector::Watch::Watch() noexcept
+    : collector_(activeCollector), previous_(activeWatch) {
+    activeWatch = &collector_;
+}
+
+CycleCollector::Watch::~Watch() {
+    if (previous_) *previous_ = collector_;
+    activeWatch = previous_;
+}
+
+void CycleCollector::invalidateTrial() noexcept {
+    if (trialActive_) visitMode_ = VisitMode::Abort;
+}
+
 void CycleCollector::suspect(CycleControl* control) {
     if (control->buffered) return;
+    if (!suspects_ && !trialActive_) {
+        activeCollector = this;
+        if (activeWatch) *activeWatch = this;
+    }
     control->buffered = true;
     control->next = suspects_;
     control->previousLink = &suspects_;
@@ -50,11 +81,12 @@ void CycleCollector::forgetExpired(CycleControl* control) noexcept {
 void CycleCollector::markGray(CycleControl* control) { gray_.push_back(control); }
 
 void CycleCollector::restore() {
-    // The island is alive: undo the trial decrements and return the objects
-    // to plain reference counting.
+    // The graph changed. Release the old snapshot and give the candidates a
+    // fresh trial after the current callback, including any newly dead cycles.
     for (CycleControl* x : touched_) x->trial = 0;
     for (CycleControl* x : gray_) {
-        if (x->color == CycleColor::Gray) x->color = CycleColor::White;
+        if (!x->expired) x->color = CycleColor::Purple;
+        suspect(x);
     }
     touched_.clear();
     gray_.clear();
@@ -134,8 +166,16 @@ std::size_t CycleCollector::collectGarbage() {
 }
 
 std::size_t CycleCollector::collect() {
-    if (!trialActive_ && !suspects_) return 0;
-    const auto deadline = std::chrono::steady_clock::now() + std::chrono::microseconds(maxMicros_);
+    return collectBatch<true>();
+}
+
+template <bool Budgeted>
+std::size_t CycleCollector::collectBatch() {
+    if (!hasPendingWork()) return 0;
+    std::chrono::steady_clock::time_point deadline;
+    if constexpr (Budgeted) {
+        deadline = std::chrono::steady_clock::now() + std::chrono::microseconds(maxMicros_);
+    }
     // The budget is per tick, not per trial: a resumed trial gets a fresh
     // budget.
     visited_ = 0;
@@ -170,16 +210,17 @@ std::size_t CycleCollector::collect() {
         trialActive_ = true;
     }
     // MarkGray: walk the island, within the budget.
-    while (grayIndex_ < gray_.size()) {
-        if (visited_ >= maxVisited_) break;
-        if (visited_ > 0 && std::chrono::steady_clock::now() >= deadline) break;
+    while (visitMode_ != VisitMode::Abort && grayIndex_ < gray_.size()) {
+        if constexpr (Budgeted) {
+            if (visited_ >= maxVisited_) break;
+            if (visited_ > 0 && std::chrono::steady_clock::now() >= deadline) break;
+            ++visited_;
+        }
         CycleControl* x = gray_[grayIndex_++];
-        ++visited_;
         x->visitChildren(*this);
-        if (visitMode_ == VisitMode::Abort) break;
     }
     if (visitMode_ == VisitMode::Abort) {
-        // An external reference: the island is alive.
+        // Drop the invalid snapshot before returning to the loop.
         restore();
         trialActive_ = false;
         return 0;
@@ -204,10 +245,7 @@ std::size_t CycleCollector::collect() {
 
 std::size_t CycleCollector::drain() {
     std::size_t freed = 0;
-    for (;;) {
-        if (!trialActive_ && suspectCount_ == 0) break;
-        freed += collect();
-    }
+    while (hasPendingWork()) freed += collectBatch<false>();
     return freed;
 }
 

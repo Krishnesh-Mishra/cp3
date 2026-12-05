@@ -9,8 +9,10 @@
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
+#include "cp3/core/cycle.hpp"
 #include "cp3/core/error.hpp"
 #include "cp3/async/eventloop.hpp"
 #include "cp3/async/promise.hpp"
@@ -145,6 +147,99 @@ void testMicrotasksBeforeTimers() {
     CP3_CHECK_EQ(order, std::string("ABT"));
 }
 
+struct LoopCycle : cp3::runtime::CycleObject {
+    cp3::runtime::CycleRef<LoopCycle> next;
+
+    void cp3_cycle_visit(cp3::runtime::CycleCollector& collector) override {
+        collector.visitEdge(next);
+    }
+};
+
+void testReadyTaskReleasesCycleAfterMicrotasks() {
+    using namespace cp3::runtime;
+    EventLoop loop;
+    auto cycle = CycleRef<LoopCycle>::make(1);
+    cycle->next = cycle;
+    CycleWeakRef<LoopCycle> observer(cycle);
+    std::string order;
+    loop.postFromThread([&, owner = std::move(cycle)] {
+        CP3_CHECK(observer.lock() == owner);
+        order += 'A';
+        loop.post([&] {
+            CP3_CHECK(observer.lock());
+            order += 'M';
+        });
+    });
+    loop.postFromThread([&] {
+        CP3_CHECK(!observer.lock());
+        order += 'B';
+    });
+    loop.run();
+    CP3_CHECK_EQ(order, std::string("AMB"));
+    CycleCollector::current().drain();
+}
+
+void testExternalPollReleasesCycleAfterMicrotasks() {
+    using namespace cp3::runtime;
+    EventLoop loop;
+    CycleWeakRef<LoopCycle> observer;
+    std::string order;
+    loop.setExternalSource([&] {
+        if (!order.empty()) return false;
+        auto cycle = CycleRef<LoopCycle>::make(1);
+        cycle->next = cycle;
+        observer = CycleWeakRef<LoopCycle>(cycle);
+        order += 'P';
+        loop.post([&] {
+            CP3_CHECK(observer.lock());
+            order += 'M';
+            loop.addTimer(0, [&] {
+                CP3_CHECK(!observer.lock());
+                order += 'T';
+            });
+        });
+        return true;
+    }, {}, {});
+    loop.run();
+    CP3_CHECK_EQ(order, std::string("PMT"));
+    CycleCollector::current().drain();
+}
+
+void testTimerReleasesCycleBeforeNextTimer() {
+    using namespace cp3::runtime;
+    EventLoop loop;
+    CycleWeakRef<LoopCycle> observer;
+    loop.addTimer(0, [&] {
+        auto cycle = CycleRef<LoopCycle>::make(1);
+        cycle->next = cycle;
+        observer = CycleWeakRef<LoopCycle>(cycle);
+        loop.addTimer(0, [&] { CP3_CHECK(!observer.lock()); });
+    });
+    loop.run();
+    CycleCollector::current().drain();
+}
+
+void testIdleLoopFinishesPausedTrial() {
+    using namespace cp3::runtime;
+    auto& collector = CycleCollector::current();
+    collector.setBudget(1, 1000000);
+    EventLoop loop;
+    CycleWeakRef<LoopCycle> observer;
+    loop.addTimer(0, [&] {
+        std::vector<CycleRef<LoopCycle>> ring;
+        for (int i = 0; i < 12; ++i) ring.push_back(CycleRef<LoopCycle>::make(1));
+        for (std::size_t i = 0; i < ring.size(); ++i) {
+            ring[i]->next = ring[(i + 1) % ring.size()];
+        }
+        observer = CycleWeakRef<LoopCycle>(ring.front());
+    });
+    loop.run();
+    CP3_CHECK(!observer.lock());
+    collector.drain();
+    collector.setBudget(CycleCollector::kMaxVisitedPerTick,
+                        CycleCollector::kMaxMicrosPerTick);
+}
+
 void testCancellingLargeTimerQueue() {
     cp3::runtime::EventLoop loop;
     std::vector<cp3::runtime::EventLoop::TimerId> ids;
@@ -226,6 +321,11 @@ int main() {
     testPromiseVoid();
     testCoroutines();
     testMicrotasksBeforeTimers();
+    // The first cycle is created inside a timer, after the loop starts.
+    testTimerReleasesCycleBeforeNextTimer();
+    testReadyTaskReleasesCycleAfterMicrotasks();
+    testExternalPollReleasesCycleAfterMicrotasks();
+    testIdleLoopFinishesPausedTrial();
     testCancellingLargeTimerQueue();
     testIntervalReleasesCaptures();
     testMoveOnlyPromiseHandlers();
