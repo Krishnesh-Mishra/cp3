@@ -698,21 +698,27 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
         if (statement) scan.walk(*statement);
     }
 
-    const auto nonOwningArgument = [&](const CallArgUse& use) {
-        if (!use.call || !use.call->callee ||
-            use.call->callee->kind != NodeKind::Identifier) return false;
-        const auto binding = sema_.resolvedBindings.find(use.call->callee->nodeId);
-        if (binding == sema_.resolvedBindings.end()) return false;
-        for (const StmtPtr& statement : program.body) {
-            if (!statement || statement->kind != NodeKind::FunctionDeclaration) continue;
-            const auto& function = static_cast<const FunctionDeclaration&>(*statement);
-            if (function.nodeId != binding->second || use.argument >= function.params.size() ||
-                !function.params[use.argument]) continue;
-            if (nonOwningParamDecls_.count(function.params[use.argument]->nodeId) != 0)
-                return true;
+    std::unordered_map<std::uint32_t, const FunctionDeclaration*> functionsById;
+    for (const StmtPtr& statement : program.body) {
+        if (statement && statement->kind == NodeKind::FunctionDeclaration) {
+            functionsById.emplace(statement->nodeId,
+                static_cast<const FunctionDeclaration*>(statement.get()));
         }
-        return false;
+    }
+    const auto directCallee = [&](const CallExpr& call) -> const FunctionDeclaration* {
+        if (!call.callee || !scan.directCalleeUses.contains(call.callee->nodeId)) return nullptr;
+        const auto binding = sema_.resolvedBindings.find(call.callee->nodeId);
+        if (binding == sema_.resolvedBindings.end()) return nullptr;
+        const auto function = functionsById.find(binding->second);
+        return function == functionsById.end() ? nullptr : function->second;
     };
+    const auto nonOwningArgument = [&](const CallArgUse& use) {
+        const auto* callee = use.call ? directCallee(*use.call) : nullptr;
+        return callee && use.argument < callee->params.size() &&
+               callee->params[use.argument] &&
+               nonOwningParamDecls_.contains(callee->params[use.argument]->nodeId);
+    };
+    std::unordered_map<std::uint32_t, std::vector<std::uint32_t>> forwarders;
 
     // Summarize borrowed class parameters. A parameter can use a C++ reference
     // when its handle itself never escapes: every use is either a verified
@@ -745,14 +751,33 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
             const auto reads = scan.uses.find(binding);
             const auto members = scan.memberUses.find(binding);
             const auto methods = scan.methodUses.find(binding);
-            if (reads == scan.uses.end() || members == scan.memberUses.end()) {
-                continue;
-            }
             const detail::ClassModel* model =
                 detail::ModelRegistry::get().classByName(symbol->second.type.name);
             // CycleRef uses its own parameter ABI. Keep ownership and the
             // call-site spelling consistent for cyclic class graphs.
             if (!model || model->cycleCollector) continue;
+            if (reads == scan.uses.end()) continue;
+            if (members == scan.memberUses.end()) {
+                // This wrapper has no work other than forwarding the same
+                // object. Once its callee borrows, the wrapper can too.
+                if (function.params.size() != 1 || reads->second.size() != 1 ||
+                    function.body->kind != NodeKind::BlockStatement) continue;
+                const auto& body = static_cast<const BlockStatement&>(*function.body).body;
+                if (body.size() != 1 || !body.front() ||
+                    body.front()->kind != NodeKind::ReturnStatement) continue;
+                const auto& result = static_cast<const ReturnStatement&>(*body.front());
+                if (!result.argument || result.argument->kind != NodeKind::CallExpr) continue;
+                const auto& call = static_cast<const CallExpr&>(*result.argument);
+                if (call.arguments.size() != 1 || !call.arguments.front() ||
+                    call.arguments.front()->nodeId != reads->second.front().first) continue;
+                const auto* callee = directCallee(call);
+                if (!callee || callee->params.size() != 1 || !callee->params.front()) continue;
+                const auto target = sema_.symbols.find(callee->params.front()->nodeId);
+                if (target != sema_.symbols.end() && target->second.type == symbol->second.type) {
+                    forwarders[target->first].push_back(parameter->nodeId);
+                }
+                continue;
+            }
             std::unordered_set<std::uint32_t> allowed;
             std::unordered_set<std::uint32_t> allowedCalls;
             for (const ObjectUse& use : members->second) {
@@ -801,6 +826,14 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
                 }
             }
             if (safe) nonOwningParamDecls_.insert(parameter->nodeId);
+        }
+    }
+    std::vector<std::uint32_t> borrowed(nonOwningParamDecls_.begin(), nonOwningParamDecls_.end());
+    for (std::size_t i = 0; i < borrowed.size(); ++i) {
+        const auto uses = forwarders.find(borrowed[i]);
+        if (uses == forwarders.end()) continue;
+        for (const std::uint32_t parameter : uses->second) {
+            if (nonOwningParamDecls_.insert(parameter).second) borrowed.push_back(parameter);
         }
     }
 

@@ -74,6 +74,8 @@ When indexed accesses are field reads and the class has one plain numeric, boole
 
 For direct calls to a private, synchronous top-level function, the compiler can borrow a class-typed parameter whose uses stay in that frame. It checks for direct data-field reads or verified getters, and checks the body for writes and unknown calls. The generated parameter is a C++ `T&`, and the call site passes `*expr` to avoid copying a handle. Cyclic classes and functions used as callbacks retain their owning signatures.
 
+The proof propagates through a chain of private synchronous functions that only return a direct call forwarding their sole parameter unchanged. The parameter types must match, and the chain must reach a proved borrower. The caller passes an already-borrowed reference unchanged. On the `borrow-chain` workload, this also let the source object live on the stack. Ten paired Windows release runs went from 922.1 to 59.8 ms and from 6.82 to 6.35 MiB peak RSS.
+
 ## What disqualifies a candidate (fail closed)
 
 Every one of these keeps the ordinary `Ref<T>` path:
@@ -111,7 +113,7 @@ Eligible scoped values already use direct stack storage. The compiler emits fixe
 | Implemented | Remaining proof or experiment |
 | --- | --- |
 | Direct storage for proven local objects and arrays | Extend non-capture summaries beyond the call shapes this page describes. |
-| Borrowed call parameters and read-only method receivers | Extend borrowing to more call sites with matching owning and borrowed ABIs, including cross-module calls. |
+| Borrowed call parameters, private forwarding chains, and read-only method receivers | Extend borrowing to general function bodies and cross-module calls. |
 | Contiguous class values, scalar snapshots, and small closed interface variants | Extend containment proofs to additional object graphs while preserving aliases, identity, and mutation. |
 | Counted reserve hints for proven append loops | Measure exact-fit trimming for long-lived arrays and preserve the current capacity cap. |
 

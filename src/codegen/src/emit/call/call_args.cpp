@@ -309,6 +309,11 @@ CallBuilder::ArgTexts CallBuilder::callArgTexts(
                 texts.drop[i] || texts.value[i].empty()) continue;
             const Expr* arg = c.arguments[i].get();
             if (arg == nullptr || arg->kind == NodeKind::SpreadElement) continue;
+            if (arg->kind == NodeKind::Identifier) {
+                const auto binding = g.sema_.resolvedBindings.find(arg->nodeId);
+                if (binding != g.sema_.resolvedBindings.end() &&
+                    g.nonOwningParamDecls_.contains(binding->second)) continue;
+            }
             texts.value[i] = "(*(" + texts.value[i] + "))";
         }
     }
