@@ -12,14 +12,14 @@
       "setup": {
         "files": {
           "package.json": "{\"name\":\"native-string-index\",\"type\":\"application\",\"typeSystem\":\"native\",\"main\":\"src/index.cp3\"}",
-          "src/index.cp3": "import console from \"std/console\";\nconst text = \"AZ\";\nconst values: i64[] = [1, 2, 3];\nconst first: usize = 0;\nconst second: usize = 1;\nconsole.log(text[first] / text[second]);\nconsole.log(text.length, values.length);\n"
+          "src/index.cp3": "import console from \"std/console\";\nconst text = \"AZ\";\nconst values: i64[] = [1, 2, 3];\nconst first: usize = 0;\nconst second: usize = 1;\nconsole.log(text[first] / text[second]);\nconsole.log(text.length, values.length);\nconst bytes = String.fromCharCode(255, 0);\nconsole.log(parseTo<u16>(bytes[first]), parseTo<i8>(bytes[second]));\ntry { console.log(parseTo<i8>(bytes[first])); } catch (error) { console.log(error.name); }\n"
         }
       },
       "expect": {
         "exit": 0,
         "stdout": {
           "contains": [
-            "0.7222222222222222\n2 3"
+            "0.7222222222222222\n2 3\n255 0\nRangeError"
           ]
         },
         "files": {
