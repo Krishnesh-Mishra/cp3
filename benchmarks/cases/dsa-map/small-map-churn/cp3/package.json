@@ -1,0 +1,6 @@
+{
+  "name": "small-map-churn",
+  "type": "application",
+  "typeSystem": "native",
+  "main": "src/index.cp3"
+}

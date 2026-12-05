@@ -87,6 +87,8 @@ For any claim you want to verify about a specific program:
 
 Open work includes finer-grained ownership proofs, bounded allocator-pool experiments, and closure-context consolidation. [Memory optimization candidates](https://github.com/Krishnesh-Mishra/cp3/blob/master/ROADMAP.md#memory-optimisation)
 
+An owner count stored in each copied pointer was rejected. A second owning alias would carry a separate copy of the bits, so releasing one alias could never update the count carried by another. CP3's owner count must live in state shared by the aliases. Alternatives such as compact shared headers still belong in the memory backlog.
+
 ## Related pages
 
 - [Escape analysis](./03-escape-analysis.md) — removing allocations the compiler can prove are local

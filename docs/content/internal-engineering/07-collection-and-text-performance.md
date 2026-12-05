@@ -12,10 +12,12 @@ title: Collection and text performance
 | Capacity and representation proofs | Counted pushes can reserve a bounded capacity. Proven local arrays of eligible classes store values directly, with read-only specializations for some small closed interface sets. See [Escape analysis](./03-escape-analysis.md). |
 | Stable native sorting | Default ascending sort can use counting sort when a native integer range is narrow enough. Other shapes use the regular stable sort path. `parallelSort` uses the oneTBB backend for eligible work. |
 | Numeric callback fusion | An eligible `map`/`filter`/`reduce` sequence visits each source value without allocating the intermediate arrays. The compiler needs pure numeric callbacks and a seed that is safe to read early. Errors follow eager phase order. |
-| Dense Map/Set tables | Tables use per-process seeded XXH3 bucket hashing with insertion order maintained separately. The seed initializes on first use. |
+| Dense Map/Set tables | Tables use per-process seeded XXH3 bucket hashing with insertion order maintained separately. The seed initializes on first use. Map grows its hash index on demand. |
 | Concurrent standard-library `Queue` | moodycamel backs the queue with explicit bookkeeping for exact size and a cached head for `peek`. |
 
-Open work includes reducing duplicate Map/Set key storage, changing initial capacity only where tiny and large maps benefit, and widening checked access proofs. [Collection candidates](https://github.com/Krishnesh-Mishra/cp3/blob/master/ROADMAP.md#strings-collections-promises-and-runtime-structures)
+In ten paired Windows release runs, removing the eager Map reserve improved `small-map-churn` from 67.5 to 44.5 ms and `map-churn` from 54.6 to 46.4 ms. `word-frequency` measured 162.6 ms before and 158.8 ms after. The small-map benchmark exercises empty maps and maps of one to four keys. The other two exercise a large growing table and repeated lookups in an already populated table.
+
+Open work includes reducing duplicate Map/Set key storage, measuring demand-driven Set capacity and bulk reservation hints, and widening checked access proofs. [Collection candidates](https://github.com/Krishnesh-Mishra/cp3/blob/master/ROADMAP.md#strings-collections-promises-and-runtime-structures)
 
 ### Counted-source streaming
 

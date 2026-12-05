@@ -1,0 +1,5 @@
+{
+  "mode": "run",
+  "stdout": "0 false true false\n80 updated 1,2,3 0\n1 8 reused\n",
+  "exitCode": 0
+}

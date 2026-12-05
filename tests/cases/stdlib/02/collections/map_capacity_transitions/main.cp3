@@ -1,0 +1,18 @@
+import console from "std/console";
+import { Map } from "std/collections";
+
+const map = new Map<number, string>();
+console.log(map.size, map.has(0), map.get(0) === undefined, map.delete(0));
+map.clear();
+let i = 0;
+while (i < 80) {
+  map.set(i, "first");
+  i = i + 1;
+}
+map.set(1, "updated");
+map.delete(0);
+map.set(0, "last");
+console.log(map.size, map.get(1), map.keys().slice(0, 3).join(","), map.keys().slice(79).join(","));
+map.clear();
+map.set(8, "reused");
+console.log(map.size, map.keys().join(","), map.get(8));

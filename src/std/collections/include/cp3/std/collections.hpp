@@ -183,6 +183,9 @@ struct KeyEqual {
 // re-fetch after any `set` that may have grown the map. Within one probe
 // (`get`/`findRef`/`getOrInsert` return before any other insert) the
 // reference is valid.
+// The dense index grows on demand so an empty or tiny map does not reserve a
+// large table. The small-map-churn and word-frequency benchmarks cover both
+// ends of this allocation trade-off.
 template <class K, class V>
 class MapData {
     struct ValueEntry {
@@ -191,16 +194,6 @@ class MapData {
     };
 
 public:
-    // A `Map` starts reserved for 512 entries. The old node-based table
-    // aimed at 541 buckets (libstdc++'s prime just above 512, ~4 KB).
-    // On word-frequency (64 keys, 3M updates) the bucket count, not the load
-    // factor, dominated the lookup cost: 257 buckets -> 60.4 ms, 541 -> 56.0,
-    // 769 -> 55.6, 1031 -> 51.2 (best), versus 57.5-58.4 for the cpp entry.
-    // 541 is the smallest count that recovered the whole gap. The dense table
-    // sizes its index in power-of-two slot groups rather than primes, so the
-    // equivalent starting point is an element reserve of 512.
-    MapData() { values_.reserve(512); }
-
     void set(const K& key, const V& value) {
         const std::size_t orderIndex = order_.size();
         const auto [it, inserted] =

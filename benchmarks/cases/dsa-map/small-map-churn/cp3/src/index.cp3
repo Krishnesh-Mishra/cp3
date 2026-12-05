@@ -1,0 +1,19 @@
+import console from "std/console";
+import { Map } from "std/collections";
+
+const MAPS: i64 = 160000;
+const ZERO: i64 = 0;
+let total: i64 = 0;
+let i: i64 = 0;
+while (i < MAPS) {
+  const map = new Map<i64, i64>();
+  const entries: i64 = i % 5;
+  let key: i64 = 0;
+  while (key < entries) {
+    map.set(key, i * 17 + key);
+    key = key + 1;
+  }
+  total = total + parseTo<i64>(map.size) + (map.get(entries - 1) ?? ZERO);
+  i = i + 1;
+}
+console.log(total);
