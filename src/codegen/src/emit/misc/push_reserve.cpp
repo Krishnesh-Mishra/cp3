@@ -188,6 +188,15 @@ bool isSinglePushBranch(const Stmt* statement, const Identifier*& array) {
     if (statement->kind == NodeKind::expressionstatement) {
         return isSafePush(*statement, array);
     }
+    if (statement->kind == NodeKind::IfStatement) {
+        const auto& branch = static_cast<const IfStatement&>(*statement);
+        if (!branch.condition || !isSimpleValue(*branch.condition) ||
+            !isSinglePushBranch(branch.thenBranch.get(), array) || !array) return false;
+        if (!branch.elseBranch) return true;
+        const Identifier* alternate = nullptr;
+        return isSinglePushBranch(branch.elseBranch.get(), alternate) &&
+               alternate && alternate->name == array->name;
+    }
     if (statement->kind != NodeKind::BlockStatement) return false;
     const auto& block = static_cast<const BlockStatement&>(*statement);
     return block.body.size() == 1 && block.body.front() &&
@@ -236,11 +245,8 @@ bool matchBody(const WhileStatement& ws, const std::string& counter,
         if (!stmt) return false;
         if (stmt->kind == NodeKind::EmptyStatement) continue;
         if (stmt->kind == NodeKind::IfStatement) {
-            const auto& branch = static_cast<const IfStatement&>(*stmt);
             const Identifier* receiver = nullptr;
-            if (!branch.condition || !isSimpleValue(*branch.condition) ||
-                branch.elseBranch ||
-                !isSinglePushBranch(branch.thenBranch.get(), receiver) ||
+            if (!isSinglePushBranch(stmt.get(), receiver) ||
                 !receiver || (pushed && pushed->name != receiver->name)) {
                 return false;
             }
@@ -340,7 +346,9 @@ bool PushReserveEmitter::condition(const WhileStatement& ws,
     }
     const std::string boundText = g.expr(*b.right);
     const std::string current = g.expr(*b.left);
-    count = "(" + boundText + " - " + current +
+    // Reserve is a capped hint in double. Widen the operands before
+    // subtracting so an inactive native loop cannot overflow here.
+    count = "(static_cast<double>(" + boundText + ") - static_cast<double>(" + current + ")" +
             (b.op == BinaryOp::LessThanEqual ? " + 1.0" : "") + ")";
     return true;
 }

@@ -1,0 +1,26 @@
+{
+  "group": "performance-lowering",
+  "cases": [
+    {
+      "name": "native-push-reserve-widens-before-subtraction-and-counts-branches",
+      "argv": ["run", "src/index.cp3"],
+      "requires": "compiler",
+      "slow": true,
+      "setup": {
+        "files": {
+          "package.json": "{\"name\":\"native-push-reserve\",\"type\":\"application\",\"typeSystem\":\"native\",\"main\":\"src/index.cp3\"}",
+          "src/index.cp3": "import console from \"std/console\";\nconst lower: i64 = -9223372036854775808;\nlet cursor: i64 = 9223372036854775807;\nconst untouched: i64[] = [];\nwhile (cursor < lower) { untouched.push(cursor); cursor = cursor + 1; }\nconsole.log(untouched.length);\nconst values: i64[] = [];\nlet i: i64 = 0;\nwhile (i < 6) {\n  const kind = i % 3;\n  if (kind === 0) { values.push(i); }\n  else if (kind === 1) { values.push(i + 10); }\n  else { values.push(i + 20); }\n  i = i + 1;\n}\nconsole.log(values[0], values[1], values[2], values[3], values[4], values[5]);\n"
+        }
+      },
+      "expect": {
+        "exit": 0,
+        "stdout": { "contains": ["0\n0 11 22 3 14 25"] },
+        "files": {
+          ".cp3/build/src/index.cpp": {
+            "contains": ["arrayReservePush(untouched, (static_cast<double>(lower) - static_cast<double>(cursor))", "arrayReservePush(values,"]
+          }
+        }
+      }
+    }
+  ]
+}
