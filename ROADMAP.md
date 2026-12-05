@@ -163,7 +163,7 @@ Two framing decisions recorded up front:
 | Optimization | Description | Status |
 | --- | --- | --- |
 | Strings as views | Immediate `slice`/`substring` length reads and literal-needle searches borrow the source. Extend this to other consumers and local bindings with proven lifetimes. | Partial |
-| Exact-fit array trim | Capacity slack - up to 2x from geometric growth and the whole remaining span from counted-push reserve - lives for the process lifetime. Reallocate long-lived arrays to exact fit once their growth loop ends or a final size becomes known. | Planned |
+| Exact-fit array trim | Counted native pushes guarded by a literal divisibility test reserve for the selected indices. Evaluate other proven final sizes and long-lived arrays where reclaiming spare capacity can avoid raising peak memory or copying hot data. | Partial |
 | Single-allocation array object | A cp3 array is `Ref<std::vector<E>>`: control block, 24-byte vector header, then the buffer - two heap blocks before the first element. Fuse count, size, capacity and elements into one allocation so an N-element array is a single block. | Planned |
 | Compiler-proven collection bulk size hints | Evaluate reservation when the compiler proves a large collection will be populated. Compare against Map's demand-driven growth and Set's existing eager reserve. | Planned |
 | Map key de-duplication | `MapData` stores every key twice - in the dense hash table and in the `vector<optional<K>>` insertion order, with optional padding. Move to 4-byte slot indices or a stable-entry table so a string key is stored once; halves per-entry Map/Set memory. | Planned |

@@ -14,17 +14,22 @@
 // structurally and conservatively: a plain counter compared with `<` or `<=`,
 // exactly one push site per iteration (including one side-effect-free
 // conditional push), and one unit increment of that counter. A conditional
-// push reserves the iteration count as an upper bound. Break, continue,
-// multiple push sites and nested loops skip the hint.
+// push uses the iteration count as an upper bound unless a native integer
+// remainder test proves a tighter bound. Break, continue, multiple push
+// sites and nested loops skip the hint.
 // =============================================================================
 #include "detail/generator/generator.h"
 
+#include <cstdint>
+#include <limits>
+#include <optional>
 #include <string>
 #include <vector>
 
 #include "detail/generator/cpp_writer.h"
 #include "detail/generator/type_map.h"
 #include "detail/class/class_model.h"
+#include "cp3/host/native_types.hpp"
 
 namespace cp3 {
 
@@ -203,6 +208,35 @@ bool isSinglePushBranch(const Stmt* statement, const Identifier*& array) {
            isSinglePushBranch(block.body.front().get(), array);
 }
 
+std::optional<unsigned __int128> unsignedIntegerLiteral(const Expr* expression) {
+    if (!expression || expression->kind != NodeKind::NumberLiteral) return std::nullopt;
+    const auto& literal = static_cast<const NumberLiteral&>(*expression);
+    bool negative = false;
+    unsigned __int128 magnitude = 0;
+    if (!parseExactIntegerLiteral(literal.raw, negative, magnitude) || negative) {
+        return std::nullopt;
+    }
+    return magnitude;
+}
+
+// Match the remainder expression so the caller can check its native type
+// and the exact spelling of its divisor.
+const BinaryExpr* multipleTest(const IfStatement& branch, const std::string& counter) {
+    if (branch.elseBranch || !branch.condition ||
+        branch.condition->kind != NodeKind::BinaryExpr) return nullptr;
+    const auto& comparison = static_cast<const BinaryExpr&>(*branch.condition);
+    if (comparison.op != BinaryOp::StrictEqual || !comparison.left || !comparison.right ||
+        comparison.left->kind != NodeKind::BinaryExpr ||
+        comparison.right->kind != NodeKind::NumberLiteral ||
+        static_cast<const NumberLiteral&>(*comparison.right).value != 0) {
+        return nullptr;
+    }
+    const auto& remainder = static_cast<const BinaryExpr&>(*comparison.left);
+    const auto* input = asIdentifier(remainder.left.get());
+    return remainder.op == BinaryOp::Modulo && input && input->name == counter
+        ? &remainder : nullptr;
+}
+
 // An extra statement may update an unrelated accumulator (`total = total + i`)
 // but never the loop counter, the bound, or the array being pushed.
 bool isAllowedExtraStatement(const Expr& e, const std::string& counter,
@@ -233,7 +267,8 @@ bool isAllowedExtraStatement(const Expr& e, const std::string& counter,
 // extra statements are what the original two-statement matcher missed (for
 // example array-growth's running `total` update).
 bool matchBody(const WhileStatement& ws, const std::string& counter,
-               const std::string& bound, const Identifier*& array) {
+               const std::string& bound, const Identifier*& array,
+               const BinaryExpr*& sparseTest) {
     if (!ws.body || ws.body->kind != NodeKind::BlockStatement) return false;
     const auto& block = static_cast<const BlockStatement&>(*ws.body);
     const Identifier* pushed = nullptr;
@@ -251,6 +286,8 @@ bool matchBody(const WhileStatement& ws, const std::string& counter,
                 return false;
             }
             pushed = receiver;
+            const auto& branch = static_cast<const IfStatement&>(*stmt);
+            if (!sawIncrement) sparseTest = multipleTest(branch, counter);
             ++pushSites;
             continue;
         }
@@ -365,13 +402,32 @@ bool PushReserveEmitter::run(const WhileStatement& ws, CountedPush& found) {
     std::string bound;
     if (!condition(ws, counter->name, count, bound)) return false;
     const Identifier* array = nullptr;
-    if (!matchBody(ws, counter->name, bound, array) || !array) return false;
+    const BinaryExpr* sparseTest = nullptr;
+    if (!matchBody(ws, counter->name, bound, array, sparseTest) || !array) return false;
     if (array->name == counter->name) return false;
     const auto recv = g.lookup(array->name);
     if (!recv || recv->cell || classify(recv->type).shape != Shape::Array) {
         return false;
     }
     if (!g.lookup(counter->name)) return false;
+    const auto nativeAtMost64 = [&](const Expr& expression) {
+        const Type type = g.effectiveType(expression);
+        const auto* native = isNativeInteger(type) ? nativeById(type.name) : nullptr;
+        return native && native->bits <= 64;
+    };
+    if (sparseTest && nativeAtMost64(*b.left) && nativeAtMost64(*sparseTest)) {
+        const auto divisor = unsignedIntegerLiteral(sparseTest->right.get());
+        const auto literalBound = unsignedIntegerLiteral(b.right.get());
+        const bool exactBound = nativeAtMost64(*b.right) ||
+            (literalBound && *literalBound <= (1ULL << 53));
+        if (divisor && *divisor > 1 &&
+            *divisor <= std::numeric_limits<std::uint32_t>::max() && exactBound) {
+            count = "::cp3::runtime::countedPushMultiples(static_cast<__int128>(" +
+                g.expr(*b.left) + "), static_cast<__int128>(" + g.expr(*b.right) +
+                "), " + std::to_string(static_cast<std::uint32_t>(*divisor)) +
+                (b.op == BinaryOp::LessThanEqual ? ", true)" : ", false)");
+        }
+    }
     // Capacity is not observable from cp3, so the hint is safe in the int64
     // fast body too: it only reserves, and a failed reservation is ignored.
     found.count = count;

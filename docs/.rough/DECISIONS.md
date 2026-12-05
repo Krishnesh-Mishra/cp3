@@ -1599,3 +1599,11 @@ The separate ten-repetition suite verified the checksum in all eight languages. 
 | Use flat containers in runtime collections | Close as shipped for the audited layouts. Map and Set use dense hash indexes and eligible scalar arrays hold four elements inline. Other element types retain vector storage. Keep representation changes to individual workloads with evidence. |
 
 Ten repetitions of `small-array-churn` matched the oracle in eight languages. Ten repetitions of `string-churn` matched in all seven authored language entries. These runs verify the current representations and serve as benchmark references.
+
+## D91 - Reserve for the selected indices of sparse counted pushes
+
+For a counted native integer loop guarded by `counter % period === 0`, reserve for the multiples of the positive literal period. The reservation uses widened signed arithmetic for both signed and unsigned inputs and counts the eligible indices before the counter advances. Nested guards may reduce the actual number of pushes further. The loop retains its original evaluation and the reservation retains its existing capacity limit.
+
+Sixteen paired Windows release trials matched the sparse array oracle. Median elapsed time changed from 29.454 ms to 29.215 ms, median peak RSS moved from 7.289 MiB to 7.285 MiB, and median peak committed memory fell from 33.525 MiB to 2.527 MiB. The benefit on this workload is reduced committed capacity. Other proofs for retained arrays remain open.
+
+The ten-repetition suite verified all eight sparse-growth entries and all seven authored dense-growth entries. CP3 had the lowest median on both workloads in that run, with substantial timing variation on the native executables.

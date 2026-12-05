@@ -27,7 +27,7 @@ COMPUTE_TASKS = [
     "compute-single", "compute-single-int", "compute-multi",
     "hello-world", "dev-reload", "giant-repo-dev-reload", "string-churn", "sha256-churn", "buffer-copy",
     "typed-array-sum", "math-kernel", "word-frequency", "object-churn",
-    "array-growth", "small-array-churn", "closure-capture", "interface-dispatch",
+    "array-growth", "sparse-array-growth", "small-array-churn", "closure-capture", "interface-dispatch",
     "generics-mono", "json-roundtrip", "async-fanout", "env-injection",
     "file-roundtrip", "path-join", "date-format", "os-probe",
     "binary-trees", "borrow-chain", "map-churn", "small-map-churn", "utf8-text", "regex-scan", "string-switch",
@@ -50,7 +50,7 @@ CATEGORIES: dict[str, str] = {
     ]},
     # dsa-array (vectors, buffers, typed arrays)
     **{t: "dsa-array" for t in [
-        "array-growth", "small-array-churn", "buffer-copy", "typed-array-sum", "sum-array", "file-big", "blur",
+        "array-growth", "sparse-array-growth", "small-array-churn", "buffer-copy", "typed-array-sum", "sum-array", "file-big", "blur",
         "array-sort", "array-parallel-sort",
     ]},
     # dsa-object (objects, trees, scene)
@@ -177,6 +177,7 @@ EXPECTED = {
     "string-switch": "17999992",
     "substring-length": "4219996490",
     "substring-search": "1052472546",
+    "sparse-array-growth": "15565\n31129595310",
     "map-churn": "942471769",
     "small-map-churn": "174080512000",
     "utf8-text": "78156718",

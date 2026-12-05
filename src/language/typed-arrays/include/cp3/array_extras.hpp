@@ -319,6 +319,18 @@ double arrayInsertItems(const ArrayHandle& array, std::vector<E> items, bool atF
     return static_cast<double>(array->size());
 }
 
+inline double countedPushMultiples(__int128 first, __int128 bound,
+                                   std::uint32_t period, bool inclusive) {
+    // Both endpoints came from at most 64-bit integers. Widen before
+    // subtracting one, including at the minimum signed counter.
+    const __int128 last = inclusive ? bound : bound - 1;
+    if (first > last) return 0.0;
+    const auto floorDiv = [period](__int128 value) {
+        return value / period - (value % period < 0 ? 1 : 0);
+    };
+    return static_cast<double>(floorDiv(last) - floorDiv(first - 1));
+}
+
 // A capacity hint for a counted push loop (codegen: emit/push_reserve.cpp).
 // Capacity is not an observable cp3 value, so this can never change a program's
 // result: it only reserves room for the pushes the loop is about to perform.

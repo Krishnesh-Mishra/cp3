@@ -1,0 +1,16 @@
+import console from "std/console";
+const limit: i64 = 4000000;
+const values: i64[] = [];
+let i: i64 = 0;
+while (i < limit) {
+  if (i % 257 === 0) { values.push(i); }
+  i = i + 1;
+}
+let checksum: i64 = 0;
+let j: usize = 0;
+while (j < values.length) {
+  checksum = checksum + values[j];
+  j = j + 1;
+}
+console.log(values.length);
+console.log(checksum);

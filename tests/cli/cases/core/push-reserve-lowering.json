@@ -21,6 +21,40 @@
           }
         }
       }
+    },
+    {
+      "name": "native-sparse-push-reserves-only-multiples",
+      "argv": [
+        "run",
+        "src/index.cp3"
+      ],
+      "requires": "compiler",
+      "slow": true,
+      "setup": {
+        "files": {
+          "package.json": "{\"name\":\"sparse-reserve\",\"type\":\"application\",\"typeSystem\":\"native\",\"main\":\"src/index.cp3\"}",
+          "src/index.cp3": "import console from \"std/console\";\nconst signedValues: i64[] = [];\nlet i: i64 = -8;\nconst last: i64 = 8;\nwhile (i <= last) {\n  if (i % 3 === 0) { signedValues.push(i); }\n  i = i + 1;\n}\nconst high: i64[] = [];\nlet j: i64 = 9223372036854775803;\nconst limit: i64 = 9223372036854775807;\nwhile (j < limit) {\n  if (j % 2 === 0) { high.push(j); }\n  j = j + 1;\n}\nconst empty: i64[] = [];\nlet k: i64 = 3;\nwhile (k < 3) {\n  if (k % 5 === 0) { empty.push(k); }\n  k = k + 1;\n}\nconst low: i64[] = [];\nlet bottom: i64 = -9223372036854775808;\nconst bottomEnd: i64 = -9223372036854775804;\nwhile (bottom < bottomEnd) {\n  if (bottom % 2 === 0) { low.push(bottom); }\n  bottom = bottom + 1;\n}\nconst wide: u64[] = [];\nlet up: u64 = 18446744073709551612;\nconst upEnd: u64 = 18446744073709551615;\nwhile (up < upEnd) {\n  if (up % 2 === 0) { wide.push(up); }\n  up = up + 1;\n}\nconsole.log(signedValues.join(\",\"));\nconsole.log(high.join(\",\"));\nconsole.log(empty.length);\nconsole.log(low.join(\",\"));\nconsole.log(wide.join(\",\"));\n"
+        }
+      },
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "contains": [
+            "-6,-3,0,3,6\n9223372036854775804,9223372036854775806\n0\n-9223372036854775808,-9223372036854775806\n18446744073709551612,18446744073709551614"
+          ]
+        },
+        "files": {
+          ".cp3/build/src/index.cpp": {
+            "contains": [
+              "arrayReservePush(signedValues, ::cp3::runtime::countedPushMultiples(",
+              "arrayReservePush(high, ::cp3::runtime::countedPushMultiples(",
+              "arrayReservePush(empty, ::cp3::runtime::countedPushMultiples(",
+              "arrayReservePush(low, ::cp3::runtime::countedPushMultiples(",
+              "arrayReservePush(wide, ::cp3::runtime::countedPushMultiples("
+            ]
+          }
+        }
+      }
     }
   ]
 }
