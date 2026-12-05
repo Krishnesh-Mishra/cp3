@@ -497,7 +497,7 @@
         },
         {
           "name": "storage.modifier.cp3",
-          "match": "\\b(?:static|abstract|public|private|protected|async|get|set|weak|ref|readonly)\\b"
+          "match": "\\b(?:static|abstract|public|private|protected|async|get|set|ref|readonly)\\b"
         },
         {
           "name": "storage.modifier.extends.cp3",

@@ -21,6 +21,8 @@
 #include <string>
 #include <vector>
 
+#include "cp3/host/native_types.hpp"
+
 namespace cp3 {
 
 namespace {
@@ -156,8 +158,9 @@ void collectRefs(const CycleAnalysisInput& in, const Type& t, const std::string&
             return;
         }
         case TypeKind::Native: {
-            // A native handle can hold a reference the analysis cannot see.
-            out.push_back({kOpaqueNode, path + " (native)", true});
+            if (nativeById(t.name) == nullptr) {
+                out.push_back({kOpaqueNode, path + " (native)", true});
+            }
             return;
         }
         case TypeKind::Unknown:
@@ -262,6 +265,8 @@ bool isWalkableHandle(const Type& t) {
 // visible reference edges to OPAQUE instead (fail closed).
 bool knownNoClassRefs(const Type& t) {
     switch (t.kind) {
+        case TypeKind::Native:
+            return nativeById(t.name) != nullptr;
         case TypeKind::Number:
         case TypeKind::String:
         case TypeKind::Boolean:

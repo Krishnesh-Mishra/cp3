@@ -552,9 +552,7 @@ void Generator::emitClassAccessorMember(const ClassModel& cm,
 // Generator: member/method spelling helpers
 // -----------------------------------------------------------------------------
 
-std::string Generator::memberFieldText(const ClassMemberModel& m) {
-    const std::string name = mapIdent(m.name);
-    const std::string stat = m.isStatic ? "static inline " : "";
+Type Generator::memberStorageType(const ClassMemberModel& m) const {
     // The model type comes from the structural annotation re-parse, which
     // cannot see type aliases or enum kinds. When it has no spelling, sema's
     // resolved type for the annotation is the authoritative one.
@@ -583,6 +581,13 @@ std::string Generator::memberFieldText(const ClassMemberModel& m) {
             fieldType = untypedAsUnknown(*resolved);
         }
     }
+    return fieldType;
+}
+
+std::string Generator::memberFieldText(const ClassMemberModel& m) {
+    const std::string name = mapIdent(m.name);
+    const std::string stat = m.isStatic ? "static inline " : "";
+    const Type fieldType = memberStorageType(m);
     const Expr* initializer = nullptr;
     if (m.field) {
         initializer = m.field->initializer.get();
@@ -611,7 +616,8 @@ std::string Generator::memberFieldText(const ClassMemberModel& m) {
     // An explicit `unknown` field has no C++ spelling, but its initializer
     // fixes the representation (`count: unknown = 5`). Infer from the value
     // exactly as an `unknown` method return type does from its body.
-    const bool annotated = annotation != nullptr;
+    const bool annotated = (m.field && m.field->type) ||
+                           (m.parameterProperty && m.parameterProperty->type);
     if (!ci.representable && m.hasInitializer && initializer != nullptr &&
         (!annotated || fieldType.isUnknown())) {
         const CppInfo init = info(*initializer);

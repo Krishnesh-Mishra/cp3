@@ -1639,12 +1639,11 @@ void Analyzer::computeCycleCapable() {
                                                      : SourceSpan{};
         report(diagcode::kTypeMismatch, span,
                "reference cycle " + path +
-                   " has no weak edge; mark one edge weak to break the "
-                   "cycle (automatic resolution unavailable for this "
-                   "shape)" +
+                   " cannot be reclaimed automatically for this shape; "
+                   "restructure the owning fields" +
                    (autoWeakPick.empty()
                         ? std::string()
-                        : "; auto-weak candidate " + autoWeakPick +
+                        : "; inferred non-owning edge candidate " + autoWeakPick +
                               " -> " + autoWeakDst[autoWeakPick] +
                               " (report-only: whole-program ownership proof "
                               "not yet available)"));

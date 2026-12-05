@@ -46,7 +46,7 @@ Five candidate shapes survive the current proof. If your code does not match one
 
 `const c = new C(...)` becomes a direct local when **all** of the following hold:
 
-- `C` is a known user class with **no base class**, no weak fields, and no field initializers;
+- `C` is a known user class with **no base class** and no field initializers;
 - at most one constructor, and if one exists its body is only assignments of the form `this.<scalar field> = <pure expression>`;
 - field accesses are statically known **scalar** fields (number, string, boolean, enum, native scalar, scalar literal types), or narrowly accepted getter forms that return a known scalar field;
 - every use of the candidate stays in the defining frame and is a supported read/write pattern;
@@ -78,7 +78,7 @@ For direct calls to a private, synchronous top-level function, the compiler can 
 
 Every one of these keeps the ordinary `Ref<T>` path:
 
-- a base class, a weak field, a field initializer, or an unsupported constructor shape;
+- a base class, a field initializer, or an unsupported constructor shape;
 - a reference-valued or optional field used in a way the analysis does not understand;
 - an unknown or effectful call on the object or its array;
 - an alias the walk cannot trace through resolved bindings;
@@ -87,7 +87,7 @@ Every one of these keeps the ordinary `Ref<T>` path:
 - any member index/access pattern outside the structural analysis;
 - any unresolved binding identity.
 
-Adding a single unsupported construct — one weak member, one foreign call — is enough to send the candidate back to the shared path. The proof is deliberately not "mostly local is good enough."
+An unsupported use such as a foreign call can send the candidate back to shared storage.
 
 ## Thread-confined `LocalRef` (the sibling decision)
 
@@ -128,7 +128,7 @@ Whole-program escape summaries and escape analysis through `await` are still can
 2. A direct local appears as `auto stack_object_<n> = ...; auto* const name = &stack_object_<n>;`.
 3. A value array appears as `Array<ElementStruct>` or `Array<Scalar>`. A borrowed parameter appears as `T&` in the callee's signature and a dereference at the call site.
 4. A non-stack object in a clean unit appears as `makeLocalRef`/`LocalRef<…>`; in an ineligible unit, as `makeRef`/`Ref<…>`.
-5. To prove it did *not* fire, add one unsupported use (a return, an export, one weak field) and confirm the ordinary shared path is preserved — failure must be silent and semantically invisible.
+5. Add an escaping use such as a return or export to exercise the ordinary shared path.
 6. Verify observable behavior first (the correct tests), then measure with enough repetitions to report variation. A benchmark win is not evidence by itself; the generated code is.
 
 ## Related pages

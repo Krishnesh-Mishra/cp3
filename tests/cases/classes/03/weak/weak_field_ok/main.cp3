@@ -1,2 +1,2 @@
-class Parent { child: Child; }
-class Child { weak parent: Parent; }
+class Parent { child: Child | undefined; }
+class Child { parent: Parent | undefined; }

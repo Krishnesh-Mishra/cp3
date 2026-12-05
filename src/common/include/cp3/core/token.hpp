@@ -71,7 +71,7 @@ enum class TokenKind {
     KwNew, KwThis,
     KwImport, KwExport, KwFrom, KwAs, KwNative,
     KwAsync, KwAwait,
-    KwWeak, KwRef,
+    KwRef,
     KwInstanceof,
     KwTypeof,
     KwGet, KwSet,

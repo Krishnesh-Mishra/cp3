@@ -6,7 +6,7 @@ class Parent {
   }
 }
 class Child {
-  weak parent: Parent | null;
+  parent: Parent | null;
   value: number;
   constructor(value: number, parent: Parent | null) {
     this.value = value;

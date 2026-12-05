@@ -36,7 +36,7 @@ const std::unordered_map<std::string, TokenKind>& keywordTable() {
         {"enum", KwEnum}, {"new", KwNew}, {"this", KwThis},
         {"import", KwImport}, {"export", KwExport}, {"from", KwFrom},
         {"as", KwAs}, {"native", KwNative}, {"async", KwAsync}, {"await", KwAwait},
-        {"weak", KwWeak}, {"ref", KwRef}, {"typeof", KwTypeof},
+        {"ref", KwRef}, {"typeof", KwTypeof},
         {"get", KwGet}, {"set", KwSet},
         {"true", KwTrue}, {"false", KwFalse}, {"null", KwNull}, {"undefined", KwUndefined},
         {"void", KwVoid}, {"unknown", KwUnknown}, {"type", KwType},

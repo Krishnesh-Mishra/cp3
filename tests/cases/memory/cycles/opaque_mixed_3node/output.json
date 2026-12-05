@@ -4,6 +4,6 @@
   "exitCode": 1,
   "error": {
     "code": "CP3401",
-    "contains": "has no weak edge"
+    "contains": "cannot be reclaimed automatically"
   }
 }

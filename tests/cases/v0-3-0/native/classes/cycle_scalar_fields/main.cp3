@@ -1,0 +1,17 @@
+import console from "std/console";
+
+class Parent {
+  child: Child | undefined;
+  rank: i64 = 7;
+}
+
+class Child {
+  parent: Parent | undefined;
+  weight: f64 = 2.5;
+}
+
+const parent = new Parent();
+const child = new Child();
+parent.child = child;
+child.parent = parent;
+console.log(parent.rank, child.weight);

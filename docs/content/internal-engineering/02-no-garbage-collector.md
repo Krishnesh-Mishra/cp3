@@ -3,7 +3,7 @@ title: No garbage collector
 ---
 # No garbage collector
 
-CP3 manages object lifetimes without a tracing garbage collector. There is no periodic heap scan, no stop-the-world pause, and no background reclamation thread. Instead, the runtime combines three mechanisms, each documented below: **deterministic reference counting** for ordinary object graphs, a **non-tracing cycle collector** for the islands that plain counting cannot reclaim, and **weak links** when you want to express non-ownership directly.
+CP3 manages object lifetimes with deterministic reference counting for ordinary object graphs and localized trial deletion for eligible cycles. Runtime internals can also use non-owning handles.
 
 Understanding which mechanism applies to your object is the single most useful fact in this chapter.
 
@@ -13,7 +13,7 @@ Understanding which mechanism applies to your object is the single most useful f
 | --- | --- | --- |
 | `Ref<T>` — atomic reference counting | The default for class instances, arrays, and closures | Retains/releases are atomic operations on the control block; the object is destroyed exactly when the last handle goes away |
 | `CycleRef<T>` — Bacon–Rajan trial deletion | Cycle-capable class islands the compiler proves collector-safe | One allocation carries the object and its bookkeeping; collection happens at event-loop safe points, never inside a macrotask |
-| `WeakRef<T>` / `weak` fields | Non-owning back-links, observers, caches | No ownership; a read either acquires a strong handle or yields `undefined` |
+| Internal non-owning handles | Runtime observers and callbacks | A read acquires a strong handle if the target is still alive |
 
 If none of these apply (an unprovable cycle of opaque edges), the compiler rejects the program at compile time (CP3401) rather than fall back to a global collector. That is the trade CP3 makes: there is no invisible tracing pass, ever.
 
@@ -50,15 +50,16 @@ A capture that is never reassigned can be copied into the closure environment (a
 
 Practical consequence: an escaping closure keeps everything it captured alive — including large objects you did not think about. This is the most common accidental-retention source in CP3 programs, and the reason "it went out of scope" is not a lifetime proof.
 
-## Cycles: three answers
+## Cycles and reachability
 
 1. **Provable islands are reclaimed automatically.** At compile time, the compiler builds the whole-program strong-reference graph (class fields, inherited statics, arrays, collections, unions, closures at the type level) and computes strongly connected components. A component of size > 1, or a class with a self-edge, is **cycle-capable**; a class is **collector-eligible** only when every strong edge is a walkable handle (a direct class handle or an optional of one) to another eligible class, and no edge is opaque (an interface the compiler cannot enumerate, a type parameter, an opaque object field, a `ConcurrentMap` payload).
-2. **Islands that are not eligible are a compile error (CP3401).** "reference cycle ... has no weak edge" is not going away for unprovable cycles — the compiler fails closed rather than leak silently. Eligible islands compile and run with no `weak` annotation.
-3. **`weak` fields remain the direct tool** for non-owning back-links: parent/child back-pointers, observers, caches. A `weak` field is `WeakRef<T>` (backed by `std::weak_ptr<T>`); assigning stores a non-owning link; reading yields an optional — `T | undefined` — because the target may be gone. Reading an expired link is not an error; it is `undefined`. A weak field breaks the count chain deterministically and is the right answer when you want prompt release, not just eventual reclamation.
+2. **Unsupported owning cycles can produce CP3401.** The diagnostic identifies a cycle whose fields the collector cannot walk. Ordinary class references remain owning references, so keeping a child alive also preserves any parent it owns.
 
 The collector uses thread-local trial deletion. A surviving `CycleRef` release queues a suspect. External owners preserve their targets and the candidates reachable along strong edges. Other islands in the same batch can still be reclaimed. The live scan reuses the candidate workspace. Each pass clears trial counts on surviving controls, and the collector keeps control blocks alive while it destroys the collected members. [Bacon and Rajan’s cycle-collection paper](https://citeseerx.ist.psu.edu/document?doi=bbc24d224416a66bb0431194a85ea9139bd18ce6&repid=rep1&type=pdf)
 
-The runtime slices candidate visitation using a 4,096-node limit and a 200 µs clock check. Preparing candidates, finding survivors, and destroying objects still need separate budgeting. The generated entry point drains outstanding candidates after its event loop finishes. `EventLoop::runOnce` has a collection hook. The ordinary `EventLoop::run` pump has separate paths, so a timer callback can still observe an otherwise unreachable island before exit. Scheduling a resumable pass around arbitrary graph mutations is open work.
+The runtime slices candidate visitation using a 4,096-node limit and a 200 µs clock check. A move or release that invalidates a paused trial causes the collector to retry from fresh counts. A destroyed candidate's control block stays available until that snapshot is discarded. Ordinary posted tasks and timers offer a collection point after microtasks drain, and the main run loop does the same after external callbacks return. The idle loop can continue a paused trial before it waits. Preparing candidates, finding survivors, and destroying objects still need separate budgeting. The final drain runs to completion without polling the tick clock.
+
+The event pump caches the collector pointer for one invocation of the loop. The first queued suspect activates it. This keeps the acyclic callback path free of per-callback thread-local lookups.
 
 In a separate ten-pair runtime probe with identical node layouts, one million strong islands took 462.6 ms and 5.21 MiB, while the explicit-weak back-link variant took 218.2 ms and 4.92 MiB. Both released two million objects. The proposed 3% overhead target remains open.
 

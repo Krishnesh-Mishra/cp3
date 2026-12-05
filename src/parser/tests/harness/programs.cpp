@@ -49,7 +49,7 @@ const char* const kDeclarations[] = {
 const char* const kClasses[] = {
     "abstract class Base<T> extends Parent implements IFoo, IBar {",
     "  public static readonly VERSION: number = 1;",
-    "  weak parent: Parent;",
+    "  parent: Parent;",
     "  private name?: string;",
     "  protected items: number[] = [];",
     "",

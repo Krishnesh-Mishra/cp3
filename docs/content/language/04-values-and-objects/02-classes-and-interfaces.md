@@ -189,7 +189,7 @@ console.log(f.id);
 
 ## Strong reference cycles
 
-A strong reference cycle among ordinary (cycle-capable) classes — two class instances each holding the other — is reclaimed automatically when the whole island becomes unreachable; it is not an error to write one. `weak` fields remain supported as a manual, earlier-release escape hatch with the same semantics as before, now an optimization rather than a requirement. Classes whose fields the compiler cannot prove reclaimable keep the previous `CP3401` diagnostic, in which case a `weak` edge is required in source. The semantics of cycles and `weak` are documented with the runtime: see [No garbage collector](../../internal-engineering/02-no-garbage-collector.md).
+A strong reference cycle among eligible classes is reclaimed automatically once the island becomes unreachable. Write ordinary class fields for both directions of a parent–child relationship. If the compiler cannot follow the owning edges for a particular shape, it reports `CP3401`. Use a supported ownership shape when that happens. [No garbage collector](../../internal-engineering/02-no-garbage-collector.md)
 
 ## Runtime identity and storage
 

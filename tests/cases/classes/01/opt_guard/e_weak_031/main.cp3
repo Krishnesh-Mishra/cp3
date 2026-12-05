@@ -4,7 +4,7 @@ class Parent {
   constructor(child: Child) { this.child = child; }
 }
 class Child {
-  weak parent: Parent | null;
+  parent: Parent | null;
   value: number;
   constructor(value: number) { this.value = value; this.parent = null; }
 }

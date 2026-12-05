@@ -7,11 +7,12 @@ class Node {
 type NodeAlias = Node;
 
 class Holder {
-  weak next: NodeAlias;
+  next: NodeAlias | undefined;
 }
 
 let h = new Holder();
 let n = new Node();
 h.next = n;
 let x = h.next;
+console.log(h.next.value);
 if (x === undefined) { console.log("none"); } else { console.log("some"); }

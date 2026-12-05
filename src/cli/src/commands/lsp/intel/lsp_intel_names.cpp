@@ -394,7 +394,6 @@ const char* keywordDocumentation(const std::string& keyword) {
     if (keyword == "this") return "Refers to the current instance inside a class method or constructor.";
     if (keyword == "extends") return "Names a base class in a class declaration.";
     if (keyword == "implements") return "Names an interface a class promises to implement.";
-    if (keyword == "weak") return "Declares a weak class reference field, which does not keep the referenced object alive.";
     if (keyword == "of") return "Introduces the iterable expression in a `for...of` loop.";
     if (keyword == "in") return "Introduces the key-iteration expression in a `for...in` loop.";
     if (keyword == "void") return "The return type for a function that produces no value.";
@@ -740,7 +739,7 @@ const char* const kexpressionKeywords[] = {
 // The keywords a class member may start with.
 const char* const kClassBodyKeywords[] = {
     "static", "public", "private", "protected", "abstract", "async", "get",
-    "set", "function", "weak",
+    "set", "function",
 };
 
 // True when a completion kind names a type (a class, an interface, an enum

@@ -61,7 +61,7 @@ TokenKind keywordFor(std::string_view s) noexcept {
         {"export", TokenKind::KwExport},   {"from", TokenKind::KwFrom},
         {"as", TokenKind::KwAs},           {"native", TokenKind::KwNative},
         {"async", TokenKind::KwAsync},     {"await", TokenKind::KwAwait},
-        {"weak", TokenKind::KwWeak},       {"ref", TokenKind::KwRef},
+        {"ref", TokenKind::KwRef},
         {"instanceof", TokenKind::KwInstanceof},
         {"typeof", TokenKind::KwTypeof},   {"get", TokenKind::KwGet},
         {"set", TokenKind::KwSet},         {"true", TokenKind::KwTrue},

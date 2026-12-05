@@ -618,7 +618,7 @@ bool isCp3ReservedWord(const std::string& text) {
         "continue", "throw", "try", "catch", "finally", "class", "interface",
         "extends", "implements", "abstract", "static", "public", "private",
         "protected", "enum", "new", "this", "import", "export", "from",
-        "as", "native", "async", "await", "weak", "ref", "instanceof",
+        "as", "native", "async", "await", "ref", "instanceof",
         "typeof", "get", "set", "true", "false", "null", "undefined",
         "void", "unknown", "type", "any", "delete", "yield",
     };

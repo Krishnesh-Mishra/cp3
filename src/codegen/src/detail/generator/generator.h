@@ -238,6 +238,7 @@ private:
                                  const ClassMemberModel& m, std::string& out,
                                  int indent, std::string* defs);
     std::string memberFieldText(const ClassMemberModel& m);
+    Type memberStorageType(const ClassMemberModel& m) const;
     std::string methodReturnType(const MethodDeclaration& md,
                                  const ClassModel* cm = nullptr,
                                  const std::vector<std::string>& methodTypeParams = {});

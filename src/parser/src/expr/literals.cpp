@@ -96,20 +96,6 @@ ExprPtr ParserImpl::parseObjectLiteral() {
     (void)expect(TokenKind::RBrace, "expected '}' to close object literal");
     obj->span = spanFrom(start);
 
-    // `{ weak: value }` is the object-literal weak-link wrapper (spec §11).
-    if (obj->properties.size() == 1) {
-        const ObjectProperty& only = *obj->properties.front();
-        if (!only.computed && !only.shorthand && only.key &&
-            only.key->kind == NodeKind::Identifier) {
-            const auto& keyIdent = static_cast<const AstIdentifier&>(*only.key);
-            if (keyIdent.name == "weak" &&
-                (!only.value || only.value->kind != NodeKind::SpreadElement)) {
-                auto weak = std::make_unique<WeakExpr>(obj->span);
-                weak->value = std::move(obj->properties.front()->value);
-                return weak;
-            }
-        }
-    }
     return obj;
 }
 

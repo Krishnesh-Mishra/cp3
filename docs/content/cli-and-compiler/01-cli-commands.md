@@ -67,7 +67,7 @@ cp3 run src/index.cp3
 | `--strict-toolchain` | build commands | Fail if a saved exact toolchain pin is missing. |
 | `--project` / `--global` | `toolchain` | Save the choice in `package.json` / for all projects. |
 | `--show-runtime` (alias `--show`) | `build`, `run` | Mirror the runtime sources used by this build into `.cp3/build/_runtime/` (show-only). |
-| `--report` | `check` | Print the cycle-handling report (which classes may collect automatically, the manual `weak`-edge share). |
+| `--report` | `check` | Print the cycle-handling report, including candidate paths and unresolved cycle diagnostics. |
 | `--max-memory <MB\|N%>` | build commands | Cap codegen-phase memory (default: 70% of system RAM). |
 | `--verbose` | build commands | Print the selected toolchain and pipeline steps. |
 | `--once` | `dev` | Build/run once, then exit. |

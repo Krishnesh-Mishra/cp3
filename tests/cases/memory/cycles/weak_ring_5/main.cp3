@@ -4,7 +4,7 @@ class N1 { next: N2 | undefined; }
 class N2 { next: N3 | undefined; }
 class N3 { next: N4 | undefined; }
 class N4 { next: N5 | undefined; }
-class N5 { weak next: N0 | undefined; }
+class N5 { next: N0 | undefined; }
 let n0 = new N0();
 let n1 = new N1();
 let n2 = new N2();

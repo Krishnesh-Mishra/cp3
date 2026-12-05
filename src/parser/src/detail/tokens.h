@@ -58,7 +58,6 @@ struct MemberModifiers {
     AccessModifier access = AccessModifier::None;
     bool isStatic = false;
     bool isAbstract = false;
-    bool isWeak = false;
     bool isReadonly = false;
     bool isAsync = false;
     bool isOverride = false;

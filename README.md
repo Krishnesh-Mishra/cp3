@@ -120,7 +120,7 @@ That is the pitch in one example: code you already know how to write, checks you
 Being straight with you about the limits:
 
 - **Not Node, and not TypeScript.** `std/*` modules are CP3's own; npm packages do not import into CP3.
-- **Not a tracing GC language.** Deterministic reference counting, plus a non-tracing cycle collector for islands the compiler proves safe — anything else is either rejected at compile time (CP3401) or broken with a `weak` edge, never silently collected by a background pass ([the details](./internal-engineering/02-no-garbage-collector.md)).
+- **Automatic memory management.** Deterministic reference counting handles ordinary objects. A localized cycle collector reclaims cycles it can inspect. Unresolved cycles can produce `CP3401`. [Memory management](./docs/content/internal-engineering/02-no-garbage-collector.md)
 - **Not "the compiler will make it fast."** CP3 emits native code, but allocation, aliasing, and missed proof conditions still cost. The [optimization pipeline](./cli-and-compiler/03-optimization-pipeline.md) says what the compiler proves and what it does not.
 - **Not every allocation on the stack.** Escape analysis handles proven-local cases ([the proof rules](./internal-engineering/03-escape-analysis.md)); everything else keeps the managed path.
 

@@ -1510,3 +1510,15 @@ Keep the collector thread-local and retain the existing `weak` semantics and acy
 The proposal to wire resumable passes into every loop turn still needs a mutation-safe protocol. The existing limit checks during candidate visitation, while preparation, survivor propagation, and destruction can run longer. Keep the diagnostic fallback for opaque carriers and separately validate package boundaries, worker cloning with an identity map, and cross-thread collection storage before broadening eligibility.
 
 A second ten-pair runtime probe used the same node layout with either a strong or a weak back-link. Both modes verified two million destructions. The strong median was 462.6 ms at 5.21 MiB and the weak median was 218.2 ms at 4.92 MiB on this host. The 3% proposal remains unmet. Local allocation elision is a candidate when the compiler can prove the entire island is unobservable outside its scope.
+
+## D84 - Remove source-level weak references
+
+This supersedes D81's decision to keep an explicit `weak` field annotation. The lexer treats `weak` as an identifier. The old field modifier is a syntax error and `{ weak: value }` is an ordinary object literal. Internal non-owning handles and the collector retain their runtime roles. This is a source-language compatibility change. Code that formerly used a weak field gains an owning reference if migrated to a regular field, so its target's lifetime can change.
+
+Supported cycles use ordinary owning fields. Fixed-width native scalar fields do not introduce owning edges and no longer keep a cycle out of the collector. Opaque or unsupported shapes still receive CP3401 when the compiler diagnoses an unresolved cycle. The report describes unresolved cycles without instructing users to add the retired modifier.
+
+Cycle trials discard their snapshot after a move or release invalidates a counted edge. Expired controls remain pinned until the old snapshot is discarded. The ordinary event pump collects after posted tasks, timers, and external I/O turns and their microtasks. Idle turns resume a paused trial before waiting. The final synchronous drain omits the time check used for tick visitation. Full pause budgeting and broader graph coverage remain open.
+
+The event loop caches a pointer on its stack and sets it when the first suspect is queued. Looking up the collector through thread-local storage at each acyclic callback was rejected after a 400,000-timer probe measured 74.0 ms before and 80.8 ms with that prototype.
+
+Ten paired Windows release runs of the final implementation measured the acyclic timer chain at 69.1 → 69.6 ms and 4.93 → 4.95 MiB. One million two-node islands with periodic synchronous drains measured 290.4 → 287.7 ms and 5.20 → 5.18 MiB. These comparisons use the previous CP3 collector as baseline. The Rust performance and explicit-weak comparison targets need separate validation.

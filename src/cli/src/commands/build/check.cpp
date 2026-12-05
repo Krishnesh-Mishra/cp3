@@ -93,19 +93,14 @@ int cmdCheck(const CliOptions& opt) {
         //     strong edges (weak edges excluded, unknown fail-closed).
         //   * cycleEscapeSites - one line per strong field storing an object
         //     of a cycle-capable (or unknown) type.
-        //   * manual-weak share - the fraction of the cycle-capable classes
-        //     that still need a manually marked `weak` edge. A class counts
-        //     as needing one when the CP3401 cycle diagnostic names it in its
-        //     "reference cycle ... has no weak edge" path. The rest are exempt
-        //     single self-references (e.g. `Node.next`), which must keep
-        //     working. Groups already broken by a user `weak` edge never
-        //     become strong-cycle-capable, so they do not appear here.
+        //   * unresolved cycles named by the ownership diagnostic.
         const std::unordered_set<std::string> capable(
             sema.cycleCapableClasses.begin(), sema.cycleCapableClasses.end());
         std::unordered_set<std::string> unresolved;
         for (const Diagnostic& d : sink.diagnostics()) {
             if (d.code != diagcode::kTypeMismatch) continue;
-            if (d.message.find("has no weak edge") == std::string::npos) {
+            if (!d.message.starts_with("reference cycle ") ||
+                d.message.find(" cannot be reclaimed automatically ") == std::string::npos) {
                 continue;
             }
             // The cycle path is the only identifier-bearing phrase in this
@@ -127,14 +122,14 @@ int cmdCheck(const CliOptions& opt) {
 
         const int total = static_cast<int>(sema.cycleCapableClasses.size());
         std::fprintf(stderr, "cycle-capable classes (%d):\n", total);
-        int needsWeak = 0;
+        int unresolvedCount = 0;
         for (const std::string& c : sema.cycleCapableClasses) {
             if (unresolved.count(c) != 0) {
-                ++needsWeak;
-                std::fprintf(stderr, "  needs weak (unresolved): %s\n",
+                ++unresolvedCount;
+                std::fprintf(stderr, "  unresolved: %s\n",
                              c.c_str());
             } else {
-                std::fprintf(stderr, "  exempt (self-reference): %s\n",
+                std::fprintf(stderr, "  accepted: %s\n",
                              c.c_str());
             }
         }
@@ -150,14 +145,9 @@ int cmdCheck(const CliOptions& opt) {
 
         const double pct = total == 0
                                ? 0.0
-                               : 100.0 * needsWeak / static_cast<double>(total);
-        std::fprintf(stderr, "manual weak share: %d/%d (%.0f%%)\n", needsWeak,
-                     total, pct);
-        // Stages 2-3 (compiler-injected non-owning edges) are deferred: this
-        // report previews the analysis without changing any ownership.
-        std::fprintf(stderr,
-                     "auto-weak preview: no change (deferred); break cycles "
-                     "with an explicit weak edge\n");
+                               : 100.0 * unresolvedCount / static_cast<double>(total);
+        std::fprintf(stderr, "unresolved cycle share: %d/%d (%.0f%%)\n",
+                     unresolvedCount, total, pct);
 
         // The collector's view (the whole-program reference graph): every
         // cycle-capable strongly connected component with the concrete field

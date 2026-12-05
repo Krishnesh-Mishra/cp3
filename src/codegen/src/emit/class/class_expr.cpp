@@ -31,6 +31,13 @@ using namespace detail;
 
 namespace {
 
+bool readsHeldClass(const Type& storage, const Type* narrowed) {
+    if (!narrowed || narrowed->kind != TypeKind::Class) return false;
+    const CppInfo slot = classify(storage);
+    return (slot.shape == Shape::Optional || slot.shape == Shape::Maybe) &&
+           stripNullish(storage) == *narrowed;
+}
+
 // A setter store (`c.value = v`, D21) as an expression: evaluates to the
 // assigned value, like an assignment does.
 std::string setterStoreText(const std::string& setter,
@@ -431,7 +438,15 @@ std::optional<NarrowedModelReceiver> Generator::narrowedModelReceiver(
             if (const ClassModel* cm2 = classModelOf(stripNullish(baseT))) {
                 if (const ClassMemberModel* mem2 =
                         findClassMemberChain(*cm2, rm.property, nullptr)) {
-                    declaredInfo = classify(mem2->type);
+                    const Type storage = memberStorageType(*mem2);
+                    // An ordinary narrowed field read already extracts the
+                    // handle so a chained access must not unwrap it twice.
+                    const bool extracts = !rm.optional && !mem2->isMethod &&
+                        !mem2->isStatic && !mem2->isWeak &&
+                        !isAutoWeakField(sema_, *cm2, mem2->name) &&
+                        !findClassAccessor(*cm2, rm.property, true) &&
+                        readsHeldClass(storage, sema_.typeOf(rm.nodeId));
+                    if (!extracts) declaredInfo = classify(storage);
                 }
             }
         }
@@ -594,7 +609,9 @@ std::string Generator::emitModelMember(const MemberExpr& m) {
         if (mem->isStatic) return cm->cpp + "::" + mapIdent(mem->name);
         std::string field = "(" + recv + ")" + instanceOp + mapIdent(mem->name);
         if (const Type* narrowed = sema_.typeOf(m.nodeId)) {
-            field = narrowedMemberStorageRead(field, mem->type, *narrowed);
+            const Type storage = memberStorageType(*mem);
+            if (readsHeldClass(storage, narrowed)) return "(" + field + ").value()";
+            field = narrowedMemberStorageRead(field, storage, *narrowed);
         }
         return field;
     }

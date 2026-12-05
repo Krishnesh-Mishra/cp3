@@ -51,6 +51,8 @@ Selected Windows release comparisons from ten interleaved runs per configuration
 | `closure-capture` | Counted-source streaming | 86.9 ms, 83.4 MiB | 47.1 ms, 6.9 MiB |
 | `small-map-churn` | Demand-driven Map capacity | 67.5 ms | 44.5 ms |
 | One million two-node cycle islands | Independent reclamation and trial cleanup, runtime probe | 309.2 ms, 5.19 MiB | 293.5 ms, 5.18 MiB |
+| One million two-node cycle islands | Mutation-safe trials and synchronous draining | 290.4 ms, 5.20 MiB | 287.7 ms, 5.18 MiB |
+| 400,000 acyclic timers | Event-loop collection safe points | 69.1 ms, 4.93 MiB | 69.6 ms, 4.95 MiB |
 
 The checked arithmetic comparison also measured `compute-multi` at 53.9 ms before and 58.7 ms after on this host. The dedicated single-core fixture showed a larger change than the parallel fixture.
 

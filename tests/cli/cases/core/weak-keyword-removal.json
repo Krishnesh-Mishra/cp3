@@ -1,0 +1,19 @@
+{
+  "group": "weak-keyword-removal",
+  "cases": [
+    {
+      "name": "weak-is-an-ordinary-name",
+      "argv": ["run", "src/index.cp3"],
+      "requires": "compiler",
+      "slow": true,
+      "setup": {"files": {"src/index.cp3": "import console from \"std/console\";\nclass Holder { weak: number = 3; }\nconst weak = { weak: 4 };\nconsole.log(new Holder().weak, weak.weak);\n"}},
+      "expect": {"exit": 0, "stdout": {"contains": ["3 4"]}}
+    },
+    {
+      "name": "legacy-weak-field-is-rejected",
+      "argv": ["check", "src/index.cp3"],
+      "setup": {"files": {"src/index.cp3": "class Node { weak parent: Node | undefined; }\n"}},
+      "expect": {"exit": 1, "stderr": {"contains": ["expected ';'"]}}
+    }
+  ]
+}

@@ -1,5 +1,5 @@
 {
   "mode": "run",
-  "stdout": "some\n",
+  "stdout": "0\nsome\n",
   "exitCode": 0
 }

@@ -158,7 +158,7 @@ Two framing decisions recorded up front:
 
 | Optimization | Description | Status |
 | --- | --- | --- |
-| Budgeted cycle work across ordinary event-loop turns | Protect paused trial snapshots from strong-edge mutation and bound candidate preparation, survivor propagation, and destruction. Cover timers, worker loops, and network poll turns. Verify latency, peak RSS, weak reads, and byte-identical acyclic code generation. | Partial |
+| Budget all phases of cycle collection | Bound candidate preparation, survivor propagation, and destruction across loop turns. Verify latency and peak RSS under sustained mutation and cycle churn. | Partial |
 | Broader cycle ownership proofs | Extend walkable ownership to proven composed values. Validate cyclic structured-clone identity and enforce the thread-confined collector boundary before widening eligibility. Measure one million strong islands against an equivalent explicit-weak implementation. | Partial |
 | Ownership/move analysis | If a value has one owner, emit `std::move` and skip the refcount. Removes atomic increments, a major cost. | Planned |
 | Last-use move | At a variable's final use, emit `std::move`. Removes copies and refcount traffic. | Planned |
