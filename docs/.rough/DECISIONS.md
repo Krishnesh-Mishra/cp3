@@ -1578,3 +1578,13 @@ Lower `slice(...).length` and `substring(...).length` on strings to a byte view 
 Sixteen paired Windows release runs of `substring-length` matched the checksum `4219996490`. Median wall time fell from 111.705 ms to 38.466 ms, and median peak RSS fell from 7.178 MiB to 7.164 MiB. On `string-churn`, which exercises owned strings, median wall time moved from 299.500 ms to 296.179 ms and median peak RSS held at 7.223 MiB.
 
 The ten-repetition language suite verified the checksum for all eight entries. CP3 and C++ medians were within 2% in that run, with substantial timing variation.
+
+## D89 - Borrow ranges for literal-needle searches
+
+Search directly in an immediate `slice` or `substring` when the needle is a string literal. Keep the owned range when evaluating the needle could invalidate the source. Keep the ordinary search entry points for generated code that evaluates a receiver or needle outside the borrowed form.
+
+`indexOf` and `lastIndexOf` still produce indices in codepoints. Count UTF-8 start bytes in machine words and handle any remaining bytes one at a time. The tests cover Unicode indices and continuation bytes at the start of a byte slice.
+
+Sixteen paired Windows release trials matched the `substring-search` checksum `1052472546`. Median wall time fell from 234.331 ms to 101.407 ms and median peak RSS fell from 7.172 MiB to 7.156 MiB. For `string-churn`, median wall time was 297.348 ms before and 298.687 ms after, median CPU time fell from 265.625 ms to 250.000 ms, and median peak RSS moved from 7.219 MiB to 7.211 MiB.
+
+The separate ten-repetition suite verified the checksum in all eight languages. CP3's 99.39 ms median was higher than those of Goose, C++, Go, and Rust on this host. This benchmark exercises CP3's codepoint-index conversion after searching ASCII data.

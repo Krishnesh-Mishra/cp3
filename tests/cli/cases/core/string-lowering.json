@@ -76,6 +76,38 @@
           }
         }
       }
+    },
+    {
+      "name": "borrowed-slice-search-keeps-effectful-needles-owned",
+      "argv": [
+        "run",
+        "src/index.cp3"
+      ],
+      "requires": "compiler",
+      "slow": true,
+      "setup": {
+        "files": {
+          "package.json": "{\"name\":\"borrowed-slice-search\",\"type\":\"application\",\"typeSystem\":\"native\",\"main\":\"src/index.cp3\"}",
+          "src/index.cp3": "import console from \"std/console\";\nlet word: string = \"palpha-betaq\";\nfunction change(): string {\n  word = \"pzzzzz-zzzzq\";\n  return \"beta\";\n}\nconsole.log(word.slice(1, -1).indexOf(\"beta\"));\nconsole.log(word.substring(11, 1).lastIndexOf(\"a\"));\nconsole.log(word.slice(1, -1).startsWith(\"alpha\"), word.slice(1, -1).endsWith(\"beta\"));\nconsole.log(word.slice(1, -1).includes(change()));\nconsole.log(word.slice(1, -1).includes(\"beta\"));\nconsole.log(\"!α🙂ββ?\".slice(1, -1).indexOf(\"β\"), \"!α🙂ββ?\".slice(1, -1).lastIndexOf(\"β\"));\nconsole.log(word.slice(2, 2).includes(\"\"), word.slice(2, 2).indexOf(\"x\"));\nconsole.log(\"!abcdefg🙂α?\".slice(1, -1).indexOf(\"α\"), \"!🙂x\".slice(2, 6).indexOf(\"x\"));\n"
+        }
+      },
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "contains": [
+            "6\n9\ntrue true\ntrue\nfalse\n2 3\ntrue -1\n8 0"
+          ]
+        },
+        "files": {
+          ".cp3/build/src/index.cpp": {
+            "contains": [
+              "strings::indexOfView(::cp3::runtime::strings::sliceView(",
+              "strings::lastIndexOfView(::cp3::runtime::strings::substringView(",
+              "strings::includes(::cp3::runtime::strings::slice("
+            ]
+          }
+        }
+      }
     }
   ]
 }

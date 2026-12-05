@@ -91,6 +91,21 @@ std::string Generator::emitStringStaticCall(const CallExpr& c,
     return std::string();
 }
 
+std::string Generator::emitBorrowedStringRange(const Expr& e) {
+    if (e.kind != NodeKind::CallExpr) return {};
+    const auto& call = static_cast<const CallExpr&>(e);
+    if (call.optional || !call.callee || call.callee->kind != NodeKind::MemberExpr) {
+        return {};
+    }
+    const auto& method = static_cast<const MemberExpr&>(*call.callee);
+    if (method.optional || !method.object ||
+        (method.property != "slice" && method.property != "substring") ||
+        info(*method.object).shape != Shape::String) {
+        return {};
+    }
+    return emitStringMethodCall(call, method, true);
+}
+
 std::string Generator::emitStringMethodCall(const CallExpr& c, const MemberExpr& m,
                                             bool borrowSlice) {
     // Literal array element set: `["a", "b"].includes(x)` lowers to an equality
@@ -173,9 +188,27 @@ std::string Generator::emitStringMethodCall(const CallExpr& c, const MemberExpr&
     needsString_ = true;
     std::vector<std::string> args;
     args.reserve(c.arguments.size() + 1);
-    args.push_back(expr(*m.object));
-    for (std::string& arg : emitPlainArgs(c)) args.push_back(std::move(arg));
-    const std::string runtimeFn = borrowSlice ? std::string(fn) + "View" : fn;
+    std::string receiver;
+    // An evaluated needle can change or invalidate the slice's backing string.
+    // A literal has no such effects, and the search finishes in this expression.
+    if (!borrowSlice && !c.optional && !m.optional && c.arguments.size() == 1 &&
+        c.arguments.front() && c.arguments.front()->kind == NodeKind::StringLiteral &&
+        (m.property == "startsWith" || m.property == "endsWith" ||
+         m.property == "includes" || m.property == "indexOf" ||
+         m.property == "lastIndexOf")) {
+        receiver = emitBorrowedStringRange(*m.object);
+    }
+    const bool borrowedReceiver = !receiver.empty();
+    if (!borrowedReceiver) receiver = expr(*m.object);
+    args.push_back(std::move(receiver));
+    if (borrowedReceiver) {
+        const auto& needle = static_cast<const StringLiteral&>(*c.arguments.front());
+        args.push_back(cppStringLiteral(needle.value));
+    } else {
+        for (std::string& arg : emitPlainArgs(c)) args.push_back(std::move(arg));
+    }
+    const std::string runtimeFn =
+        borrowSlice || borrowedReceiver ? std::string(fn) + "View" : fn;
     const std::string call = "::cp3::runtime::strings::" + runtimeFn +
                              "(" + joinStrings(args, ", ") + ")";
     // `indexOf`/`lastIndexOf` return the exact std signed-index width

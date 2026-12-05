@@ -31,7 +31,7 @@ COMPUTE_TASKS = [
     "generics-mono", "json-roundtrip", "async-fanout", "env-injection",
     "file-roundtrip", "path-join", "date-format", "os-probe",
     "binary-trees", "borrow-chain", "map-churn", "small-map-churn", "utf8-text", "regex-scan", "string-switch",
-    "json-parse-large", "deep-recursion", "exception-cost", "file-big", "substring-length",
+    "json-parse-large", "deep-recursion", "exception-cost", "file-big", "substring-length", "substring-search",
     # memory/DSA (new, added in small commits; runner skips when dir absent)
     "tree-walk", "graph-bfs", "strlist", "lru", "interp", "blur",
     "calc", "particles", "push", "records", "scene", "sexp",
@@ -59,7 +59,8 @@ CATEGORIES: dict[str, str] = {
     ]},
     # dsa-string (string/word scans)
     **{t: "dsa-string" for t in [
-        "string-churn", "string-switch", "substring-length", "utf8-text", "regex-scan", "word-frequency", "strlist", "sexp",
+        "string-churn", "string-switch", "substring-length", "substring-search", "utf8-text",
+        "regex-scan", "word-frequency", "strlist", "sexp",
     ]},
     # dsa-map (hash maps, caches, graphs)
     **{t: "dsa-map" for t in [
@@ -175,6 +176,7 @@ EXPECTED = {
     "borrow-chain": "12499997500000",
     "string-switch": "17999992",
     "substring-length": "4219996490",
+    "substring-search": "1052472546",
     "map-churn": "942471769",
     "small-map-churn": "174080512000",
     "utf8-text": "78156718",

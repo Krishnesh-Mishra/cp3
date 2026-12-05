@@ -71,6 +71,23 @@ inline bool isCodePointStart(unsigned char c) {
     return (static_cast<unsigned char>(c) & 0xC0u) != 0x80u;
 }
 
+inline std::size_t countCodePointStarts(std::string_view text) {
+    constexpr std::uint64_t highBits = 0x8080808080808080ull;
+    std::size_t count = 0;
+    std::size_t offset = 0;
+    while (text.size() - offset >= sizeof(std::uint64_t)) {
+        std::uint64_t word;
+        std::memcpy(&word, text.data() + offset, sizeof(word));
+        const auto continuation = word & ~(word << 1) & highBits;
+        count += sizeof(word) - static_cast<std::size_t>(std::popcount(continuation));
+        offset += sizeof(word);
+    }
+    for (; offset < text.size(); ++offset) {
+        count += isCodePointStart(static_cast<unsigned char>(text[offset]));
+    }
+    return count;
+}
+
 // Find a zero-based code-point position, or text.size() when it is absent.
 // The first byte starts the first group, including on malformed input.
 inline std::size_t codePointOffset(std::string_view text, std::size_t index) {
@@ -567,18 +584,30 @@ inline std::uint8_t byteAt(const std::string& s, I index) {
 
 // --- predicates ---------------------------------------------------------------
 
-inline bool startsWith(const std::string& s, const std::string& prefix) {
+inline bool startsWithView(std::string_view s, std::string_view prefix) {
     return s.size() >= prefix.size() &&
            s.compare(0, prefix.size(), prefix) == 0;
 }
 
-inline bool endsWith(const std::string& s, const std::string& suffix) {
+inline bool endsWithView(std::string_view s, std::string_view suffix) {
     return s.size() >= suffix.size() &&
            s.compare(s.size() - suffix.size(), suffix.size(), suffix) == 0;
 }
 
+inline bool includesView(std::string_view s, std::string_view needle) {
+    return s.find(needle) != std::string_view::npos;
+}
+
+inline bool startsWith(const std::string& s, const std::string& prefix) {
+    return startsWithView(s, prefix);
+}
+
+inline bool endsWith(const std::string& s, const std::string& suffix) {
+    return endsWithView(s, suffix);
+}
+
 inline bool includes(const std::string& s, const std::string& needle) {
-    return s.find(needle) != std::string::npos;
+    return includesView(s, needle);
 }
 
 // Membership by equality: the lowering of `["a", "b"].includes(x)` for a
@@ -598,27 +627,26 @@ inline bool oneOf(const std::string& value,
 // is the exact std signed-index width (`isize`/`ptrdiff_t`, canonical
 // `i64`): -1 is the not-found sentinel, so an unsigned width cannot be
 // used. Codegen casts to `double` only in a TypeScript project.
-inline std::int64_t indexOf(const std::string& s, const std::string& needle) {
+inline std::int64_t indexOfView(std::string_view s, std::string_view needle) {
     const std::size_t pos = s.find(needle);
-    if (pos == std::string::npos) return -1;
-    std::size_t codepoints = 0;
-    for (std::size_t i = 0; i < pos; ++i) {
-        if (detail::isCodePointStart(static_cast<unsigned char>(s[i]))) ++codepoints;
-    }
-    return static_cast<std::int64_t>(codepoints);
+    if (pos == std::string_view::npos) return -1;
+    return static_cast<std::int64_t>(detail::countCodePointStarts(s.substr(0, pos)));
 }
 
 // Codepoint index of the last occurrence, or -1 (JS `lastIndexOf`). See
 // `indexOf` above for the exact width.
-inline std::int64_t lastIndexOf(const std::string& s,
-                                const std::string& needle) {
+inline std::int64_t lastIndexOfView(std::string_view s, std::string_view needle) {
     const std::size_t pos = s.rfind(needle);
-    if (pos == std::string::npos) return -1;
-    std::size_t codepoints = 0;
-    for (std::size_t i = 0; i < pos; ++i) {
-        if (detail::isCodePointStart(static_cast<unsigned char>(s[i]))) ++codepoints;
-    }
-    return static_cast<std::int64_t>(codepoints);
+    if (pos == std::string_view::npos) return -1;
+    return static_cast<std::int64_t>(detail::countCodePointStarts(s.substr(0, pos)));
+}
+
+inline std::int64_t indexOf(const std::string& s, const std::string& needle) {
+    return indexOfView(s, needle);
+}
+
+inline std::int64_t lastIndexOf(const std::string& s, const std::string& needle) {
+    return lastIndexOfView(s, needle);
 }
 
 // --- building -----------------------------------------------------------------

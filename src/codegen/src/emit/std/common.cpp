@@ -433,19 +433,8 @@ std::string Generator::emitBuiltinMember(const MemberExpr& m) {
             // sema's view, not the C++ storage. The identifier emitter
             // already unwraps such narrowed receivers (`(*(it))` /
             // `(it).value()`), so re-wrapping here would corrupt the read.
-            std::string value;
-            if (!m.optional && m.object->kind == NodeKind::CallExpr) {
-                const auto& call = static_cast<const CallExpr&>(*m.object);
-                if (!call.optional && call.callee &&
-                    call.callee->kind == NodeKind::MemberExpr) {
-                    const auto& method = static_cast<const MemberExpr&>(*call.callee);
-                    if (!method.optional && method.object &&
-                        (method.property == "slice" || method.property == "substring") &&
-                        info(*method.object).shape == Shape::String) {
-                        value = emitStringMethodCall(call, method, true);
-                    }
-                }
-            }
+            std::string value = m.optional ? std::string{} :
+                emitBorrowedStringRange(*m.object);
             if (value.empty()) value = expr(*m.object);
             const std::string length = "(" + value + ").size()";
             return options_.typeSystem == TypeSystem::Native

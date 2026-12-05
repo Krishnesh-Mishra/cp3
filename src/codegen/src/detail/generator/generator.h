@@ -802,6 +802,7 @@ Type asyncValueType(const MethodDeclaration& md) const;
     std::string emitEnvCall(const CallExpr& c, const MemberExpr& m);
     std::string emitStringMethodCall(const CallExpr& c, const MemberExpr& m,
                                      bool borrowSlice = false);
+    std::string emitBorrowedStringRange(const Expr& e);
     // `String.fromCharCode(...)` (src/std/string/codegen.cpp).
     std::string emitStringStaticCall(const CallExpr& c, const MemberExpr& m);
     // Language-level Number methods/statics (src/language/number/codegen.cpp).

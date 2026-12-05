@@ -1,0 +1,12 @@
+import console from "std/console";
+const text: string = "abcde01234".repeat(1024);
+let checksum: i64 = 0;
+let i: i64 = 0;
+while (i < 500000) {
+  const start = parseTo<f64>(i % 127);
+  const end = parseTo<f64>(2048 + i % 251);
+  checksum = checksum + parseTo<i64>(text.slice(start, end).indexOf("01234"));
+  checksum = checksum + parseTo<i64>(text.substring(end, start).lastIndexOf("abcde"));
+  i = i + 1;
+}
+console.log(checksum);
