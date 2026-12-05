@@ -7,12 +7,9 @@
 // visited-node budget and a time budget, and it is resumable: a pass that
 // runs out of budget continues where it stopped on the next call.
 //
-// The algorithm is Bacon-Rajan's trial deletion. The suspects and everything
-// they reach form the island under test. The walk *trials* the internal edges
-// away: every edge into an island object decrements its trial count. An
-// object whose trial count would exceed its real count has an external
-// reference, so the island is alive and every trial decrement is undone. An
-// island where every object is fully internal is garbage and is freed.
+// Trial deletion counts internal edges into candidates. External references
+// preserve their targets and the candidates reachable from those targets.
+// Unrelated garbage in the same batch is still reclaimed.
 //
 // There is no whole-heap scan, no stop-the-world pause and no background
 // thread: the collector is per-loop (thread-local) and single-threaded.
@@ -62,7 +59,41 @@ void CycleCollector::restore() {
     touched_.clear();
     gray_.clear();
     grayIndex_ = 0;
-    trialAbort_ = false;
+    visitMode_ = VisitMode::Trial;
+}
+
+void CycleCollector::markLive(CycleControl* control) {
+    // During the live scan, trial stores the candidate's current slot. Grow
+    // the live prefix in place, using it as the traversal queue.
+    auto& slot = gray_[control->trial];
+    auto& firstGarbage = gray_[grayIndex_++];
+    firstGarbage->trial = control->trial;
+    std::swap(slot, firstGarbage);
+    control->color = CycleColor::Live;
+}
+
+void CycleCollector::preserveLive() {
+    for (CycleControl* x : touched_) {
+        if (x->color != CycleColor::Gray) x->trial = 0;
+    }
+    grayIndex_ = 0;
+    for (std::size_t i = 0; i < gray_.size(); ++i) {
+        CycleControl* x = gray_[i];
+        const bool external = x->trial < x->owners;
+        x->trial = i;
+        if (external) markLive(x);
+    }
+    visitMode_ = VisitMode::Preserve;
+    for (std::size_t i = 0; i < grayIndex_; ++i) {
+        gray_[i]->visitChildren(*this);
+    }
+    visitMode_ = VisitMode::Trial;
+
+    for (CycleControl* x : gray_) {
+        if (x->color == CycleColor::Live) x->color = CycleColor::White;
+        x->trial = 0;
+    }
+    gray_.erase(gray_.begin(), gray_.begin() + static_cast<std::ptrdiff_t>(grayIndex_));
 }
 
 std::size_t CycleCollector::collectGarbage() {
@@ -72,6 +103,12 @@ std::size_t CycleCollector::collectGarbage() {
     // owned by the collector). Only once every value is destroyed may the
     // blocks be released: deleting a member's block mid-destruction would
     // leave the other members reading a freed control.
+    // Each garbage candidate had an incoming counted edge. Any extra
+    // entries in the touched list may survive and need their trial reset
+    // before a destructor queues them for a later pass.
+    if (touched_.size() > gray_.size()) {
+        for (CycleControl* x : touched_) x->trial = 0;
+    }
     for (CycleControl* x : gray_) {
         x->color = CycleColor::Black;
     }
@@ -97,7 +134,8 @@ std::size_t CycleCollector::collectGarbage() {
 }
 
 std::size_t CycleCollector::collect() {
-    const auto start = std::chrono::steady_clock::now();
+    if (!trialActive_ && !suspects_) return 0;
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::microseconds(maxMicros_);
     // The budget is per tick, not per trial: a resumed trial gets a fresh
     // budget.
     visited_ = 0;
@@ -106,7 +144,7 @@ std::size_t CycleCollector::collect() {
         gray_.clear();
         touched_.clear();
         grayIndex_ = 0;
-        trialAbort_ = false;
+        visitMode_ = VisitMode::Trial;
         CycleControl* s = suspects_;
         suspects_ = nullptr;
         suspectCount_ = 0;
@@ -134,18 +172,13 @@ std::size_t CycleCollector::collect() {
     // MarkGray: walk the island, within the budget.
     while (grayIndex_ < gray_.size()) {
         if (visited_ >= maxVisited_) break;
-        if (visited_ > 0) {
-            const auto now = std::chrono::steady_clock::now();
-            const auto micros = std::chrono::duration_cast<
-                std::chrono::microseconds>(now - start).count();
-            if (micros >= static_cast<long long>(maxMicros_)) break;
-        }
+        if (visited_ > 0 && std::chrono::steady_clock::now() >= deadline) break;
         CycleControl* x = gray_[grayIndex_++];
         ++visited_;
         x->visitChildren(*this);
-        if (trialAbort_) break;
+        if (visitMode_ == VisitMode::Abort) break;
     }
-    if (trialAbort_) {
+    if (visitMode_ == VisitMode::Abort) {
         // An external reference: the island is alive.
         restore();
         trialActive_ = false;
@@ -156,13 +189,12 @@ std::size_t CycleCollector::collect() {
         // stopped.
         return 0;
     }
-    // The scan: an object that still has an external reference keeps the
-    // island alive.
+    // An externally owned object preserves the objects it can reach, even
+    // when unrelated, fully internal cycles were buffered in the same pass.
     for (CycleControl* x : gray_) {
         if (x->trial < x->owners) {
-            restore();
-            trialActive_ = false;
-            return 0;
+            preserveLive();
+            break;
         }
     }
     const std::size_t freed = collectGarbage();

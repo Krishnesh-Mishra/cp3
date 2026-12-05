@@ -50,6 +50,7 @@ Selected Windows release comparisons from ten interleaved runs per configuration
 | `file-big` | Native length and byte-index lowering (`a3a45e0d`) | 460.1 ms | 368.2 ms |
 | `closure-capture` | Counted-source streaming | 86.9 ms, 83.4 MiB | 47.1 ms, 6.9 MiB |
 | `small-map-churn` | Demand-driven Map capacity | 67.5 ms | 44.5 ms |
+| One million two-node cycle islands | Independent reclamation and trial cleanup, runtime probe | 309.2 ms, 5.19 MiB | 293.5 ms, 5.18 MiB |
 
 The checked arithmetic comparison also measured `compute-multi` at 53.9 ms before and 58.7 ms after on this host. The dedicated single-core fixture showed a larger change than the parallel fixture.
 

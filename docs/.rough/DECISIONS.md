@@ -1500,3 +1500,13 @@ Keep a candidate in `ROADMAP.md` while it needs evaluation or implementation. Wh
 | Replace Set's membership check and append with single-probe insertion | Ten paired runs changed small-set churn from 56.9 to 52.9 ms and Set algebra from 65.2 to 69.0 ms. Keep the existing lookup ordering. Fix the independently reproduced partial-insert bug by rolling back the ordered vector if inserting the key into the index fails. |
 
 The Set comparison used two native programs. Small-set churn created 350,000 sets with zero to four integer keys and checked each size and last-key membership. Its checksum was `49000700000`. The algebra program ran 3,500 rounds of union, intersection, and difference over 128-key integer sets offset by 64 keys and checked the result sizes and membership. Its checksum was `7210265`.
+
+## D83 - Preserve independent islands within each cycle trial
+
+D81 remains the eligibility and diagnostic contract. Candidate collection keeps the transitive outgoing references of live candidates and reclaims unrelated garbage in the same batch. The live pass partitions the existing candidate vector in place. Clear stale trial counts before a survivor can enter the next pass. Keep the control blocks of collected members valid until the collector has finished destroying the values, including when a weak edge inside the island is released.
+
+Keep the collector thread-local and retain the existing `weak` semantics and acyclic handle layout. A compiler-generated acyclic source and header matched their pre-change SHA-256 hashes. A ten-pair runtime probe created one million two-node islands and drained at 1,024-island intervals. It verified two million reclaimed nodes per run. The median changed from 309.2 to 293.5 ms, and the measured peak RSS changed from 5.19 to 5.18 MiB.
+
+The proposal to wire resumable passes into every loop turn still needs a mutation-safe protocol. The existing limit checks during candidate visitation, while preparation, survivor propagation, and destruction can run longer. Keep the diagnostic fallback for opaque carriers and separately validate package boundaries, worker cloning with an identity map, and cross-thread collection storage before broadening eligibility.
+
+A second ten-pair runtime probe used the same node layout with either a strong or a weak back-link. Both modes verified two million destructions. The strong median was 462.6 ms at 5.21 MiB and the weak median was 218.2 ms at 4.92 MiB on this host. The 3% proposal remains unmet. Local allocation elision is a candidate when the compiler can prove the entire island is unobservable outside its scope.

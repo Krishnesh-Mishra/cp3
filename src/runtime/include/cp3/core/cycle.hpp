@@ -8,10 +8,8 @@
 // This runtime reclaims them with Bacon-Rajan's trial deletion. An object
 // whose count drops but does not reach zero becomes a suspect. At a loop safe
 // point the collector walks the suspects' reachable set and *trials* the
-// internal edges away: an object whose external count (its real count minus
-// the trial decrements) is still positive is alive, and the whole island is
-// restored; an island with no external reference left is garbage and is
-// freed.
+// internal edges away. External owners preserve the objects they can reach.
+// The remaining candidates are reclaimed.
 //
 // This is NOT a tracing collector. There is no whole-heap scan, no
 // stop-the-world pause and no background thread: only the suspects are
@@ -38,6 +36,7 @@ enum class CycleColor : std::uint8_t {
     Gray = 1,    // the trial deletion reached it
     Purple = 2,  // a suspect, buffered on the suspects list
     Black = 3,   // garbage: the collector owns it and frees it
+    Live = 4,    // preserved by an external owner or another live object
 };
 
 class CycleCollector;
@@ -134,16 +133,20 @@ public:
     void visitEdge(CycleRef<T>& edge);
 
 private:
+    enum class VisitMode : std::uint8_t { Trial, Preserve, Abort };
+
     // The gray set of the trial in progress.
     void markGray(CycleControl* control);
+    void markLive(CycleControl* control);
     void restore();
+    void preserveLive();
     std::size_t collectGarbage();
 
     CycleControl* suspects_ = nullptr;
     std::size_t suspectCount_ = 0;
     // The trial in progress.
     bool trialActive_ = false;
-    bool trialAbort_ = false;
+    VisitMode visitMode_ = VisitMode::Trial;
     std::size_t grayIndex_ = 0;
     std::vector<CycleControl*> gray_;    // the island
     std::vector<CycleControl*> touched_;  // every object with a trial count
@@ -316,13 +319,17 @@ private:
 template <class T>
 void CycleCollector::visitEdge(CycleRef<T>& edge) {
     CycleControl* child = edge.control();
-    if (child == nullptr || trialAbort_) return;
+    if (child == nullptr) return;
+    if (visitMode_ != VisitMode::Trial) {
+        if (visitMode_ == VisitMode::Preserve && child->color == CycleColor::Gray)
+            markLive(child);
+        return;
+    }
     if (child->trial == 0) touched_.push_back(child);
     ++child->trial;
     if (child->trial > child->owners) {
-        // More internal references than the child has: an external
-        // reference exists, so the island is alive.
-        trialAbort_ = true;
+        // The counts no longer describe a single graph snapshot.
+        visitMode_ = VisitMode::Abort;
         return;
     }
     if (child->trial == child->owners && child->color == CycleColor::White) {
@@ -424,10 +431,9 @@ private:
         if (!c) return;
         control_ = nullptr;
         if (--c->weak == 0 && c->owners == 0) {
-            if (c->buffered) {
-                // The object died and its entry is still queued on the
-                // suspects list: freeing the block here would dangle. The
-                // collector releases the block when it dequeues the entry.
+            if (c->buffered || (c->color == CycleColor::Black && !c->expired)) {
+                // A queued block or a block being destroyed still belongs
+                // to the collector, even when its last observer goes away.
                 return;
             }
             delete c;

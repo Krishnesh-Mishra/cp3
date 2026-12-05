@@ -25,7 +25,9 @@ int liveNodes = 0;
 // A node with one strong edge: the shape the collector walks.
 class TestNode : public CycleObject {
 public:
+    CycleWeakRef<TestNode> observer;
     CycleRef<TestNode> next;
+    CycleRef<TestNode> branch;
     int value = 0;
 
     explicit TestNode(int v) : value(v) { ++liveNodes; }
@@ -33,6 +35,7 @@ public:
 
     void cp3_cycle_visit(CycleCollector& collector) override {
         collector.visitEdge(next);
+        collector.visitEdge(branch);
     }
 };
 
@@ -149,6 +152,88 @@ int main() {
         }
         collector.setBudget(CycleCollector::kMaxVisitedPerTick,
                             CycleCollector::kMaxMicrosPerTick);
+    }
+
+    // A rooted cycle and an unrelated, unreachable cycle can be buffered
+    // for the same pass. The rooted one must not keep the unrelated one alive.
+    {
+        CycleCollector& collector = CycleCollector::current();
+        auto reachable = CycleRef<TestNode>::make(1, 1);
+        reachable->next = reachable;
+        { auto alias = reachable; }
+        auto garbage = CycleRef<TestNode>::make(1, 2);
+        garbage->next = garbage;
+        CycleWeakRef<TestNode> expired(garbage);
+        garbage.reset();
+
+        CP3_CHECK_EQ(collector.drain(), 1U);
+        CP3_CHECK(expired.lock() == nullptr);
+        CP3_CHECK_EQ(reachable->next->value, 1);
+
+        // Clean up even if the regression manifests, so this test is usable
+        // against the old collector too.
+        if (auto leaked = expired.lock()) leaked->next.reset();
+        reachable.reset();
+        collector.drain();
+        CP3_CHECK_EQ(liveNodes, 0);
+    }
+
+    // Reachability follows strong edges in their forward direction.
+    {
+        auto root = CycleRef<TestNode>::make(1, 1);
+        root->next = root;
+        auto child = CycleRef<TestNode>::make(1, 2);
+        child->next = child;
+        root->branch = child;
+        CycleWeakRef<TestNode> observed(child);
+        child.reset();
+        auto upstream = CycleRef<TestNode>::make(1, 3);
+        upstream->next = upstream;
+        upstream->branch = root;
+        CycleWeakRef<TestNode> expired(upstream);
+        upstream.reset();
+
+        auto& collector = CycleCollector::current();
+        CP3_CHECK_EQ(collector.drain(), 1U);
+        CP3_CHECK(expired.lock() == nullptr);
+        CP3_CHECK(observed.lock() != nullptr);
+        if (auto leaked = expired.lock()) leaked->next.reset();
+        root.reset();
+        CP3_CHECK_EQ(collector.drain(), 2U);
+        CP3_CHECK(observed.lock() == nullptr);
+    }
+
+    // Destroying a member may drop the last strong and weak edges to a
+    // different member before the collector has finished with its block.
+    {
+        auto first = CycleRef<TestNode>::make(1, 1);
+        auto second = CycleRef<TestNode>::make(1, 2);
+        first->next = second;
+        first->observer = second;
+        second->next = first;
+        second.reset();
+        first.reset();
+        CP3_CHECK_EQ(CycleCollector::current().drain(), 2U);
+        CP3_CHECK_EQ(liveNodes, 0);
+    }
+
+    // An edge to a rooted object outside the candidates is trial-counted.
+    // The next trial must not count that same edge after it has died.
+    {
+        auto rooted = CycleRef<TestNode>::make(1, 1);
+        rooted->next = rooted;
+        CycleWeakRef<TestNode> observer(rooted);
+        auto garbage = CycleRef<TestNode>::make(1, 2);
+        garbage->next = garbage;
+        garbage->branch = rooted;
+        garbage.reset();
+
+        auto& collector = CycleCollector::current();
+        CP3_CHECK_EQ(collector.drain(), 1U);
+        CP3_CHECK(observer.lock() != nullptr);
+        rooted.reset();
+        collector.drain();
+        CP3_CHECK_EQ(liveNodes, 0);
     }
 
     return cp3test::summary("cycle_test");
