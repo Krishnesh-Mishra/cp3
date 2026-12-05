@@ -17,7 +17,7 @@ title: Collection and text performance
 
 In ten paired Windows release runs, removing the eager Map reserve improved `small-map-churn` from 67.5 to 44.5 ms and `map-churn` from 54.6 to 46.4 ms. `word-frequency` measured 162.6 ms before and 158.8 ms after. The small-map benchmark exercises empty maps and maps of one to four keys. The other two exercise a large growing table and repeated lookups in an already populated table.
 
-Open work includes reducing duplicate Map/Set key storage, measuring demand-driven Set capacity and bulk reservation hints, and widening checked access proofs. [Collection candidates](https://github.com/Krishnesh-Mishra/cp3/blob/master/ROADMAP.md#strings-collections-promises-and-runtime-structures)
+Open work includes reducing duplicate Map/Set key storage, measuring compiler-proven bulk reservation hints, and widening checked access proofs. Set retains its initial reserve. [Collection candidates](https://github.com/Krishnesh-Mishra/cp3/blob/master/ROADMAP.md#strings-collections-promises-and-runtime-structures) · [Set capacity decision](https://github.com/Krishnesh-Mishra/cp3/blob/master/docs/.rough/DECISIONS.md#rejected-optimization-proposals)
 
 ### Counted-source streaming
 
