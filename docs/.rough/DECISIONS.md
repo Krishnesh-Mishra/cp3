@@ -1532,3 +1532,8 @@ Ten paired Windows release runs of the final implementation measured the acyclic
 | Make small immutable-looking classes value types by default | Rejected as a language-wide rule. Two immutable instances can still have distinct identity, and a retained reference can outlive the original frame. Existing lowering keeps those semantics through eligibility proofs. |
 
 Direct stack storage for proved local values and fixed layouts for ordinary statically shaped classes and records already ship. The roadmap keeps the remaining interprocedural ownership and borrowing work under one entry.
+
+| Proposal | Decision and evidence |
+| --- | --- |
+| Add a frontend scalar-replacement pass for an ordinary local `Point` | Closed as already covered by stack lowering and the native backend. On Windows release, CP3 emitted a stack `Point` and Clang's optimized IR for the field calculation contained only an `xor i32` and a return. The native executable printed the expected `13`. Reopen a narrower candidate if an eligible object survives backend scalar replacement in a measured workload. |
+| Use one escape verdict to authorize no-alias, bounds-check, and exception optimizations | Rejected as a common eligibility rule. A local object can have multiple aliases in the same frame. Local storage does not prove an index lies in range, and checked arithmetic can still throw on local values. Preserve the separate alias, range, and effect proof requirements in the relevant roadmap entries. |

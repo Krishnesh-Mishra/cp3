@@ -108,7 +108,7 @@ When all of that holds, it emits one `::cp3::runtime::arrayReservePush(arr, boun
 
 ## Coverage and remaining work
 
-Eligible scoped values already use direct stack storage. The compiler emits fixed C++ structs for statically known class and record shapes, so a named field read can use a direct field access. These are distinct optimizations. A fixed layout can still need managed ownership when the value escapes. The remaining work is to extend lifetime proofs and measure additional scalar replacement where emitted stack objects survive the native compiler's own optimizations.
+Eligible scoped values already use direct stack storage. The compiler emits fixed C++ structs for statically known class and record shapes, so a named field read can use a direct field access. A fixed layout can still need managed ownership when the value escapes. For a proved-local `Point`, release Clang reduced a two-field calculation to an `xor i32` and a return in optimized IR. Revisit scalar replacement when a measured hot path still materializes a local object after native optimization.
 
 | Implemented | Remaining proof or experiment |
 | --- | --- |
