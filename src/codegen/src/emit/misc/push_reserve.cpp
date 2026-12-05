@@ -88,7 +88,7 @@ bool isIncrementStatement(const Stmt& s, const std::string& counter) {
 // A value expression with no calls, allocations, member/index access or
 // nested assignment. These are the only extra statements allowed in a counted
 // push body: they cannot change the counter, the bound, or the array binding.
-bool isSimpleValue(const Expr& e) {
+bool isSimpleValue(const Expr& e, bool allowStorageReads = true) {
     switch (e.kind) {
         case NodeKind::NumberLiteral:
         case NodeKind::StringLiteral:
@@ -100,32 +100,36 @@ bool isSimpleValue(const Expr& e) {
             return true;
         case NodeKind::MemberExpr: {
             const auto& m = static_cast<const MemberExpr&>(e);
-            return !m.optional && m.object && isSimpleValue(*m.object);
+            return allowStorageReads && !m.optional && m.object &&
+                   isSimpleValue(*m.object, allowStorageReads);
         }
         case NodeKind::IndexExpr: {
             const auto& ix = static_cast<const IndexExpr&>(e);
-            return ix.object && ix.index && isSimpleValue(*ix.object) &&
-                   isSimpleValue(*ix.index);
+            return allowStorageReads && ix.object && ix.index &&
+                   isSimpleValue(*ix.object, allowStorageReads) &&
+                   isSimpleValue(*ix.index, allowStorageReads);
         }
         case NodeKind::BinaryExpr: {
             const auto& b = static_cast<const BinaryExpr&>(e);
-            return b.left && b.right && isSimpleValue(*b.left) &&
-                   isSimpleValue(*b.right);
+            return b.left && b.right && isSimpleValue(*b.left, allowStorageReads) &&
+                   isSimpleValue(*b.right, allowStorageReads);
         }
         case NodeKind::LogicalExpr: {
             const auto& l = static_cast<const LogicalExpr&>(e);
-            return l.left && l.right && isSimpleValue(*l.left) &&
-                   isSimpleValue(*l.right);
+            return l.left && l.right && isSimpleValue(*l.left, allowStorageReads) &&
+                   isSimpleValue(*l.right, allowStorageReads);
         }
         case NodeKind::UnaryExpr: {
             const auto& u = static_cast<const UnaryExpr&>(e);
-            return u.operand && isSimpleValue(*u.operand);
+            return (allowStorageReads || u.op != UnaryOp::Delete) && u.operand &&
+                   isSimpleValue(*u.operand, allowStorageReads);
         }
         case NodeKind::ConditionalExpr: {
             const auto& c = static_cast<const ConditionalExpr&>(e);
             return c.condition && c.whenTrue && c.whenFalse &&
-                   isSimpleValue(*c.condition) && isSimpleValue(*c.whenTrue) &&
-                   isSimpleValue(*c.whenFalse);
+                   isSimpleValue(*c.condition, allowStorageReads) &&
+                   isSimpleValue(*c.whenTrue, allowStorageReads) &&
+                   isSimpleValue(*c.whenFalse, allowStorageReads);
         }
         default:
             return false;
@@ -347,8 +351,9 @@ bool matchBody(const WhileStatement& ws, const std::string& counter,
 namespace detail {
 
 struct CountedPush {
-    std::string array;
+    std::string receiver;
     std::string count;
+    bool collection = false;
 };
 
 struct PushReserveEmitter {
@@ -359,6 +364,8 @@ struct PushReserveEmitter {
     bool run(const WhileStatement& ws, CountedPush& found);
     bool condition(const WhileStatement& ws, const std::string& counter,
                    std::string& count, std::string& bound);
+    bool matchCollectionFill(const WhileStatement& ws, const BinaryExpr& condition,
+                             const Identifier& counter, CountedPush& found);
 };
 
 // The condition `counter < bound` (or `<=`) with an identifier or numeric
@@ -390,6 +397,75 @@ bool PushReserveEmitter::condition(const WhileStatement& ws,
     return true;
 }
 
+bool PushReserveEmitter::matchCollectionFill(const WhileStatement& ws,
+                                             const BinaryExpr& condition,
+                                             const Identifier& counter,
+                                             CountedPush& found) {
+    const auto counterBinding = g.lookup(counter.name);
+    if (!counterBinding || counterBinding->cell || !isNativeInteger(counterBinding->type) ||
+        !ws.body || ws.body->kind != NodeKind::BlockStatement) return false;
+    const auto* counterType = nativeById(counterBinding->type.name);
+    if (!counterType || counterType->bits > 64) return false;
+
+    // Dynamic bounds often belong to tiny collections in hot loops. Require
+    // a known large bound and let the runtime check the remaining count.
+    constexpr unsigned minCount = 128;
+    const Expr& bound = *condition.right;
+    if (bound.kind == NodeKind::NumberLiteral) {
+        const auto literal = unsignedIntegerLiteral(&bound);
+        if (!literal || *literal < minCount || *literal > (1ULL << 53)) return false;
+    } else {
+        const auto binding = g.sema_.resolvedBindings.find(bound.nodeId);
+        if (binding == g.sema_.resolvedBindings.end() ||
+            g.effectiveType(bound) != counterBinding->type) return false;
+        const auto constant = g.numericConstBindings_.find(binding->second);
+        if (constant == g.numericConstBindings_.end() || !(constant->second >= minCount)) {
+            return false;
+        }
+    }
+
+    const auto& block = static_cast<const BlockStatement&>(*ws.body);
+    const CallExpr* insert = nullptr;
+    bool stepped = false;
+    for (const auto& statement : block.body) {
+        if (!statement || statement->kind == NodeKind::EmptyStatement) continue;
+        if (stepped || statement->kind != NodeKind::expressionstatement) return false;
+        const auto& expression = static_cast<const expressionstatement&>(*statement);
+        if (!expression.expression) return false;
+        if (insert) {
+            if (!isIncrementStatement(*statement, counter.name)) return false;
+            stepped = true;
+        } else {
+            if (expression.expression->kind != NodeKind::CallExpr) return false;
+            insert = &static_cast<const CallExpr&>(*expression.expression);
+        }
+    }
+    if (!stepped || !insert || insert->optional || !insert->callee ||
+        insert->callee->kind != NodeKind::MemberExpr || insert->arguments.empty()) return false;
+    const auto& method = static_cast<const MemberExpr&>(*insert->callee);
+    const auto* receiver = asIdentifier(method.object.get());
+    const auto* key = asIdentifier(insert->arguments.front().get());
+    if (method.optional || !receiver || !key || key->name != counter.name) return false;
+    const auto binding = g.lookup(receiver->name);
+    if (!binding || binding->cell) return false;
+    const Type& type = binding->type;
+    if (classify(type).shape != Shape::Collections || type.parts.empty() ||
+        type.parts.front() != counterBinding->type) return false;
+    const bool map = type.name == "Map" && method.property == "set" &&
+        insert->arguments.size() == 2 && insert->arguments[1] &&
+        isSimpleValue(*insert->arguments[1], false);
+    const bool set = type.name == "Set" && method.property == "add" &&
+        insert->arguments.size() == 1;
+    if (!map && !set) return false;
+
+    found.receiver = g.expr(*receiver);
+    found.count = "(static_cast<__int128>(" + g.expr(bound) +
+        ") - static_cast<__int128>(" + g.expr(counter) + ")" +
+        (condition.op == BinaryOp::LessThanEqual ? " + 1)" : ")");
+    found.collection = true;
+    return true;
+}
+
 bool PushReserveEmitter::run(const WhileStatement& ws, CountedPush& found) {
     if (!ws.condition || ws.condition->kind != NodeKind::BinaryExpr) return false;
     const auto& b = static_cast<const BinaryExpr&>(*ws.condition);
@@ -403,7 +479,9 @@ bool PushReserveEmitter::run(const WhileStatement& ws, CountedPush& found) {
     if (!condition(ws, counter->name, count, bound)) return false;
     const Identifier* array = nullptr;
     const BinaryExpr* sparseTest = nullptr;
-    if (!matchBody(ws, counter->name, bound, array, sparseTest) || !array) return false;
+    if (!matchBody(ws, counter->name, bound, array, sparseTest) || !array) {
+        return matchCollectionFill(ws, b, *counter, found);
+    }
     if (array->name == counter->name) return false;
     const auto recv = g.lookup(array->name);
     if (!recv || recv->cell || classify(recv->type).shape != Shape::Array) {
@@ -431,7 +509,7 @@ bool PushReserveEmitter::run(const WhileStatement& ws, CountedPush& found) {
     // Capacity is not observable from cp3, so the hint is safe in the int64
     // fast body too: it only reserves, and a failed reservation is ignored.
     found.count = count;
-    found.array = g.expr(*array);
+    found.receiver = g.expr(*array);
     return true;
 }
 
@@ -441,7 +519,11 @@ void Generator::emitPushReserveHint(const WhileStatement& ws, std::string& out,
                                     int indent) {
     detail::CountedPush found;
     if (!detail::PushReserveEmitter(*this).run(ws, found)) return;
-    line(out, indent, "::cp3::runtime::arrayReservePush(" + found.array + ", " +
+    if (found.collection) {
+        line(out, indent, found.receiver + "->reserveForCountedFill(" + found.count + ");");
+        return;
+    }
+    line(out, indent, "::cp3::runtime::arrayReservePush(" + found.receiver + ", " +
                           found.count + ");");
 }
 

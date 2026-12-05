@@ -71,6 +71,24 @@
 
 namespace cp3::runtime::collections {
 
+// The compiler uses this only for a counted sequence of distinct keys.
+// Reserve on empty collections, so neither insertion indices nor accounting
+// change if just one of the two allocations succeeds.
+template <class Index, class Order>
+void reserveEmptyCountedCollection(Index& index, Order& order, __int128 count) noexcept {
+    constexpr std::size_t bytesPerEntry =
+        sizeof(typename Index::value_type) + sizeof(typename Order::value_type) + 16;
+    constexpr std::size_t maxCount = 268435456 / bytesPerEntry;
+    if (count < 128 || count > maxCount || !order.empty() || !index.empty()) return;
+    const auto size = static_cast<std::size_t>(count);
+    try {
+        order.reserve(size);
+        index.reserve(size);
+    } catch (...) {
+        // Capacity is optional. Ordinary insertions handle subsequent growth.
+    }
+}
+
 // -----------------------------------------------------------------------------
 // Map
 // -----------------------------------------------------------------------------
@@ -194,6 +212,10 @@ class MapData {
     };
 
 public:
+    void reserveForCountedFill(__int128 count) noexcept {
+        reserveEmptyCountedCollection(values_, order_, count);
+    }
+
     void set(const K& key, const V& value) {
         const std::size_t orderIndex = order_.size();
         const auto [it, inserted] =
@@ -352,6 +374,10 @@ template <class T>
 class SetData {
 public:
     SetData() { index_.reserve(64); }
+
+    void reserveForCountedFill(__int128 count) noexcept {
+        reserveEmptyCountedCollection(index_, items_, count);
+    }
 
     void add(const T& value) {
         if (has(value)) return;

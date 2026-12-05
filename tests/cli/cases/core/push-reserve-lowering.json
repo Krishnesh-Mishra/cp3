@@ -55,6 +55,42 @@
           }
         }
       }
+    },
+    {
+      "name": "native-collection-reserve-requires-distinct-counted-keys",
+      "argv": [
+        "run",
+        "src/index.cp3"
+      ],
+      "requires": "compiler",
+      "slow": true,
+      "setup": {
+        "files": {
+          "package.json": "{\"name\":\"collection-reserve\",\"type\":\"application\",\"typeSystem\":\"native\",\"main\":\"src/index.cp3\"}",
+          "src/index.cp3": "import console from \"std/console\";\nimport { Map, Set } from \"std/collections\";\nconst map = new Map<i64, i64>();\nconst limit: i64 = 256;\nlet i: i64 = -1;\nwhile (i < limit) {\n  map.set(i, i + 10);\n  i = i + 1;\n}\nconst keys = map.keys();\nconsole.log(map.size, keys[0], keys[256], map.get(-1));\nconst items = new Set<i64>();\nlet j: i64 = 0;\nwhile (j <= 256) {\n  items.add(j);\n  j = j + 1;\n}\nconst values = items.values();\nconsole.log(items.size, values[0], values[256]);\nconst duplicates = new Map<i64, i64>();\nlet k: i64 = 0;\nwhile (k < limit) {\n  duplicates.set(k % 7, k);\n  k = k + 1;\n}\nconsole.log(duplicates.size);\nconst existing = new Set<i64>();\nexisting.add(900);\nlet n: i64 = 0;\nwhile (n < limit) {\n  existing.add(n);\n  n = n + 1;\n}\nconsole.log(existing.size, existing.values()[0]);\nconst tiny = new Map<i64, i64>();\nlet low: i64 = 0;\nwhile (low < 4) {\n  tiny.set(low, low);\n  low = low + 1;\n}\nconsole.log(tiny.size);\nconst source: i64[] = [7];\nconst fromStorage = new Map<i64, i64>();\nlet cursor: i64 = 0;\nwhile (cursor < limit) {\n  fromStorage.set(cursor, source[0]);\n  cursor = cursor + 1;\n}\nconsole.log(fromStorage.size, fromStorage.get(255));\n"
+        }
+      },
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "contains": [
+            "257 -1 255 9\n257 0 256\n7\n257 900\n4\n256 7"
+          ]
+        },
+        "files": {
+          ".cp3/build/src/index.cpp": {
+            "contains": [
+              "map->reserveForCountedFill(",
+              "items->reserveForCountedFill("
+            ],
+            "not_contains": [
+              "duplicates->reserveForCountedFill(",
+              "tiny->reserveForCountedFill(",
+              "fromStorage->reserveForCountedFill("
+            ]
+          }
+        }
+      }
     }
   ]
 }

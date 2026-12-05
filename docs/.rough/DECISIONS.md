@@ -1607,3 +1607,17 @@ For a counted native integer loop guarded by `counter % period === 0`, reserve f
 Sixteen paired Windows release trials matched the sparse array oracle. Median elapsed time changed from 29.454 ms to 29.215 ms, median peak RSS moved from 7.289 MiB to 7.285 MiB, and median peak committed memory fell from 33.525 MiB to 2.527 MiB. The benefit on this workload is reduced committed capacity. Other proofs for retained arrays remain open.
 
 The ten-repetition suite verified all eight sparse-growth entries and all seven authored dense-growth entries. CP3 had the lowest median on both workloads in that run, with substantial timing variation on the native executables.
+
+## D92 - Reserve empty Map and Set storage for counted fills
+
+Use a capacity hint when the compiler sees a native integer counter as the exact key in a simple counted fill with a known bound. Skip loops with derived keys, nonconstant bounds, or value expressions that read members or indexed storage. The runtime checks that the collection is empty and the remaining count is large enough, and limits the size of the hint. If allocation fails, ordinary insertions can grow the collection later. Insertion order and ordinary construction keep their existing behavior.
+
+All workloads matched their checksums over sixteen paired Windows release runs.
+
+| Workload | Median wall time (ms) | Median peak RSS (MiB) | Median peak commit (MiB) |
+| --- | --- | --- | --- |
+| `map-churn` | 37.621 → 35.653 | 14.730 → 13.699 | 14.312 → 10.613 |
+| `set-growth` | 62.162 → 58.912 | 18.896 → 13.289 | 18.887 → 8.924 |
+| `small-map-churn` | 58.401 → 57.738 | 7.230 → 7.227 | 2.727 → 2.723 |
+
+The small-Map case emitted no reservation. The ten-repetition suite verified all eight Set entries and all seven authored entries for each Map workload. CP3 led `map-churn` in that run, while Rust led `set-growth` and Go led `small-map-churn`. The native measurements had substantial timing variation.

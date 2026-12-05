@@ -1,0 +1,17 @@
+import console from "std/console";
+import { Set } from "std/collections";
+const LIMIT: i64 = 200000;
+const items = new Set<i64>();
+let i: i64 = 0;
+while (i < LIMIT) {
+  items.add(i);
+  i = i + 1;
+}
+console.log(items.size);
+let total: i64 = 0;
+let k: i64 = 0;
+while (k < LIMIT) {
+  if (items.has(k)) { total = total + k; }
+  k = k + 1;
+}
+console.log(total);
