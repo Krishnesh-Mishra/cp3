@@ -1,0 +1,10 @@
+import console from "std/console";
+
+const values: i64[] = [9007199254740993, -9007199254740993, 1e3];
+const first: usize = 0;
+console.log(values[first], values[first + 1], values[first + 2]);
+
+const wide: u128[] = [18446744073709551617, 340282366920938463463374607431768211455];
+const negative: i128[] = [-9223372036854775809, -18446744073709551617];
+console.log(wide[first].toString(), wide[first + 1].toString());
+console.log(negative[first].toString(), negative[first + 1].toString());

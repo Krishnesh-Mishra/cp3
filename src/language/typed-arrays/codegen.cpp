@@ -321,15 +321,6 @@ std::string Generator::arrayLiteralText(const ArrayLiteral& lit,
                                "the array literal");
             continue;
         }
-        // A native element takes the literal as an integer token: the braced
-        // initializer would reject `1.0` as a narrowing conversion, and an
-        // i64 element must not round-trip through double.
-        if (isNativeType(elem)) {
-            if (const auto k = integralLiteralValue(*el)) {
-                out += std::to_string(*k);
-                continue;
-            }
-        }
         // A tuple element (`[["a", 1]]` for `[string, number][]`): the inner
         // literal is a std::tuple value, not a nested array (spec 03).
         if (el->kind == NodeKind::ArrayLiteral &&
@@ -355,8 +346,18 @@ std::string Generator::arrayLiteralText(const ArrayLiteral& lit,
         {
             const std::optional<Type> savedExpected = expected_;
             expected_ = elem;
-            out += expr(*el);
+            const std::string value = expr(*el);
             expected_ = savedExpected;
+            // Emit the exact token against the element type first. The cast
+            // also permits integral decimal/exponent literals accepted by sema
+            // in a braced C++ initializer.
+            const auto* unary = el->kind == NodeKind::UnaryExpr
+                ? &static_cast<const UnaryExpr&>(*el) : nullptr;
+            const bool literal = el->kind == NodeKind::NumberLiteral ||
+                (unary && (unary->op == UnaryOp::Negate || unary->op == UnaryOp::Plus) &&
+                 unary->operand && unary->operand->kind == NodeKind::NumberLiteral);
+            out += isNativeInteger(elem) && literal
+                ? "static_cast<" + ec.cpp + ">(" + value + ")" : value;
         }
     }
     return out + "})";

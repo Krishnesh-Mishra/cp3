@@ -60,6 +60,13 @@ std::string arrayJoin(const Array<E>& a, const std::string& sep);
 inline std::string arrayElementText(double v) { return toString(v); }
 inline std::string arrayElementText(const std::string& v) { return v; }
 inline std::string arrayElementText(bool v) { return toString(v); }
+template <class T>
+    requires (std::is_integral_v<T> || std::is_same_v<T, float> ||
+              std::is_same_v<T, __int128> ||
+              std::is_same_v<T, unsigned __int128>)
+std::string arrayElementText(T v) {
+    return toString(v);
+}
 // A value-union element (`(number | string)[]` -> `std::variant`): render the
 // alternative the union currently holds.
 template <class... Ts>

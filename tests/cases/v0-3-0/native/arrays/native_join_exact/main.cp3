@@ -1,0 +1,9 @@
+import console from "std/console";
+
+const signed: i64[] = [-9223372036854775808, 9007199254740993];
+const wide: u128[] = [
+  parseTo<u128>("18446744073709551615"),
+  parseTo<u128>("340282366920938463463374607431768211455")
+];
+console.log(signed.join(","));
+console.log(wide.join(","));

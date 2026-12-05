@@ -41,15 +41,17 @@ std::string nativeIntegerToken(unsigned __int128 magnitude,
     if (magnitude <= static_cast<unsigned __int128>(kMax64)) {
         const unsigned long long value =
             static_cast<unsigned long long>(magnitude);
-        return std::to_string(value) + (row.isSigned ? "LL" : "ULL");
+        const std::string digits = std::to_string(value);
+        if (!row.isSigned) return digits + "ULL";
+        if (value <= (kMax64 >> 1)) return digits + "LL";
+        return "static_cast<unsigned __int128>(" + digits + "ULL)";
     }
     const unsigned long long low =
         static_cast<unsigned long long>(magnitude);
     const unsigned long long high =
         static_cast<unsigned long long>(magnitude >> 64);
-    return "(static_cast<unsigned long long>(" + std::to_string(high) +
-           "ULL) << 64) | static_cast<unsigned long long>(" +
-           std::to_string(low) + "ULL)";
+    return "((static_cast<unsigned __int128>(" + std::to_string(high) +
+           "ULL) << 64) | " + std::to_string(low) + "ULL)";
 }
 
 // An integer literal written directly into a native-integer context. The
