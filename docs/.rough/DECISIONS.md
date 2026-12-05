@@ -1588,3 +1588,14 @@ Search directly in an immediate `slice` or `substring` when the needle is a stri
 Sixteen paired Windows release trials matched the `substring-search` checksum `1052472546`. Median wall time fell from 234.331 ms to 101.407 ms and median peak RSS fell from 7.172 MiB to 7.156 MiB. For `string-churn`, median wall time was 297.348 ms before and 298.687 ms after, median CPU time fell from 265.625 ms to 250.000 ms, and median peak RSS moved from 7.219 MiB to 7.211 MiB.
 
 The separate ten-repetition suite verified the checksum in all eight languages. CP3's 99.39 ms median was higher than those of Goose, C++, Go, and Rust on this host. This benchmark exercises CP3's codepoint-index conversion after searching ASCII data.
+
+## D90 - Keep array identity and scope flat storage to proven layouts
+
+| Proposal | Decision and evidence |
+| --- | --- |
+| Copy-on-write on ordinary array assignment | Reject detaching an array from its aliases. Assignment already copies a handle and shares the elements. Four targeted cases verified alias mutation through direct bindings, nested bindings, and returned handles. An explicit copy operation can be studied separately if a workload shows a benefit. |
+| Use a shared backing allocation for all strings | Keep the flat string representation. A Windows allocation-counting probe compared ordinary strings with a shared immutable backing prototype. Across 12 runs with matching checksums, 1,000 eight-byte strings copied once needed zero allocations with flat storage and 1,000 with shared backing. In the same probe, 1,000 256-byte strings copied eight times needed 9,000 allocations with flat storage and 2,000 with shared backing. The probe used an unoptimized build to observe the allocation calls and did not measure timing. Large, repeatedly copied strings may justify a separate targeted proposal. |
+| Add a unique-owner fast path to copy-on-write | Close with the shared-storage proposal. A dynamic uniqueness fast path still checks ownership. Static ownership and last-use move proofs remain separate candidates. |
+| Use flat containers in runtime collections | Close as shipped for the audited layouts. Map and Set use dense hash indexes and eligible scalar arrays hold four elements inline. Other element types retain vector storage. Keep representation changes to individual workloads with evidence. |
+
+Ten repetitions of `small-array-churn` matched the oracle in eight languages. Ten repetitions of `string-churn` matched in all seven authored language entries. These runs verify the current representations and serve as benchmark references.

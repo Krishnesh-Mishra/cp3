@@ -141,7 +141,6 @@ Two framing decisions recorded up front:
 | Slab allocators per type | Allocate same-size objects from fixed pools. Less fragmentation, faster allocation. | Planned |
 | Object pooling | Reuse frequently created and destroyed objects. Skips `malloc` and `free`. | Planned |
 | Size-class ref pool with OS return | `RefPoolAllocator` caches up to 2 MB per type per thread and never returns memory to the OS. Replace with size-class pools shared across types under a global byte budget, with idle decay and decommit (`madvise`/`VirtualFree`). | Planned |
-| Flat containers | Use flat hash maps and small vectors instead of `std::unordered_map` and `std::vector`. Cache-friendly. | Planned |
 | Huge-page backing | Opt-in 2 MB pages (THP `madvise` on Linux, `MEM_LARGE_PAGES` on Windows) for large flat arrays, typed-array buffers and arena regions; fewer TLB misses on memory-bound loops. | Planned |
 | Allocation-free hot paths | Report allocations inside loops, then hoist or pool them. Predictable latency. | Planned |
 | Static initialization at compile time | Build module-level constants and tables in the compiler, not at startup. Zero startup cost. | Planned |
@@ -158,8 +157,6 @@ Two framing decisions recorded up front:
 | Slim refcount header | Replace the 16-byte `std::shared_ptr` control block (two atomic counters) with a single 8-byte count header for types the compiler proves never get a `weak` reference and never cross a thread; weak-capable types keep today's layout. Saves 8-16 bytes and one cache-line touch per object. | Planned |
 | RC elision and pairing | Borrowed from Swift OSSA, Lobster. Remove retain/release pairs that cancel inside a function. Fewer refcount operations. | Planned |
 | Deferred / batched release | Borrowed from Nim ORC, Go GC ideas. Collect releases and free them at a safe point, such as end of request. Smoother latency, cheaper frees. | Planned |
-| Copy-on-write arrays and strings | Borrowed from Swift, PHP. Share the buffer on copy and copy only on first write. Cheap passing and assignment. | Planned |
-| Unique-ownership fast path for COW | Borrowed from Swift. If the refcount is 1, mutate in place with no check. Fast mutation of owned data. | Planned |
 
 #### Strings, collections, promises and runtime structures
 
