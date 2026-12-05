@@ -1570,3 +1570,11 @@ These results show mixed wall-clock changes and peak memory differences of a few
 | Store concatenations as ropes across the runtime | Keep flat strings. Multi-part addition already builds one output and eligibility-proven loop appends reuse capacity. Ropes add nodes and require flattening at consumers that expect contiguous bytes, such as string views and native calls. |
 | Intern all literals and computed strings | Keep content equality. Interning only literals does not canonicalize strings from input or native code. Canonicalizing arbitrary runtime values adds a lookup to construction and retaining every distinct key can grow process memory with input cardinality. The builder can use literal bytes directly at the call site. |
 | Make runtime constants process-wide owning strings | Skip the blanket change. The fixed `typeof` spellings already fit inline in the supported string representation. A process-wide owning value still has to be copied when an API returns an owned string and adds permanent storage. Error layout and borrowed slice candidates keep their separate eligibility rules. |
+
+## D88 - Borrow ranges for immediate length reads
+
+Lower `slice(...).length` and `substring(...).length` on strings to a byte view consumed in the same expression. Use the existing range normalization for both the borrowed and owned paths. An owned string remains necessary when the result can outlive the source or code can modify the source before the last read.
+
+Sixteen paired Windows release runs of `substring-length` matched the checksum `4219996490`. Median wall time fell from 111.705 ms to 38.466 ms, and median peak RSS fell from 7.178 MiB to 7.164 MiB. On `string-churn`, which exercises owned strings, median wall time moved from 299.500 ms to 296.179 ms and median peak RSS held at 7.223 MiB.
+
+The ten-repetition language suite verified the checksum for all eight entries. CP3 and C++ medians were within 2% in that run, with substantial timing variation.

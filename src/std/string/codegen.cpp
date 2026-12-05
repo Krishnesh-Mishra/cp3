@@ -91,7 +91,8 @@ std::string Generator::emitStringStaticCall(const CallExpr& c,
     return std::string();
 }
 
-std::string Generator::emitStringMethodCall(const CallExpr& c, const MemberExpr& m) {
+std::string Generator::emitStringMethodCall(const CallExpr& c, const MemberExpr& m,
+                                            bool borrowSlice) {
     // Literal array element set: `["a", "b"].includes(x)` lowers to an equality
     // chain. Any other form on an array receiver is left to the array family
     // (src/language/arrays/codegen_methods.cpp) - never fall through to the string
@@ -174,7 +175,8 @@ std::string Generator::emitStringMethodCall(const CallExpr& c, const MemberExpr&
     args.reserve(c.arguments.size() + 1);
     args.push_back(expr(*m.object));
     for (std::string& arg : emitPlainArgs(c)) args.push_back(std::move(arg));
-    const std::string call = "::cp3::runtime::strings::" + std::string(fn) +
+    const std::string runtimeFn = borrowSlice ? std::string(fn) + "View" : fn;
+    const std::string call = "::cp3::runtime::strings::" + runtimeFn +
                              "(" + joinStrings(args, ", ") + ")";
     // `indexOf`/`lastIndexOf` return the exact std signed-index width
     // (`isize`/`ptrdiff_t`); a TypeScript project keeps `number`, so the

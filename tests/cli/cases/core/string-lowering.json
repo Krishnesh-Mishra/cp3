@@ -44,6 +44,38 @@
           ]
         }
       }
+    },
+    {
+      "name": "string-slice-length-borrows-within-expression",
+      "argv": [
+        "run",
+        "src/index.cp3"
+      ],
+      "requires": "compiler",
+      "slow": true,
+      "setup": {
+        "files": {
+          "package.json": "{\"name\":\"borrowed-slice\",\"type\":\"application\",\"typeSystem\":\"native\",\"main\":\"src/index.cp3\"}",
+          "src/index.cp3": "import console from \"std/console\";\nfunction text(): string { console.log(\"text\"); return \"abcdef\"; }\nfunction start(): f64 { console.log(\"start\"); return 1; }\nconst value: string = \"abcdefghij\";\nconsole.log(text().slice(start(), 4).length);\nconsole.log(value.slice(-4, -1).length, value.slice(7, 3).length);\nconsole.log(value.substring(8, 2).length);\nlet retained: string = value.substring(2, 5);\nconsole.log(retained);\n"
+        }
+      },
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "contains": [
+            "text\nstart\n3\n3 0\n6\ncde"
+          ]
+        },
+        "files": {
+          ".cp3/build/src/index.cpp": {
+            "contains": [
+              "::cp3::runtime::strings::sliceView(",
+              "::cp3::runtime::strings::substringView(",
+              "::cp3::runtime::strings::substring("
+            ]
+          }
+        }
+      }
     }
   ]
 }

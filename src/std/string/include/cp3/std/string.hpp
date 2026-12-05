@@ -728,15 +728,21 @@ inline std::string replaceAll(const std::string& s, const std::string& from,
 
 // JS `slice`: negatives count from the end; NaN (an omitted argument) means 0
 // for start and "to the end" for end.
-inline std::string slice(const std::string& s,
-                         double start = std::numeric_limits<double>::quiet_NaN(),
-                         double end = std::numeric_limits<double>::quiet_NaN()) {
+inline std::string_view sliceView(
+    const std::string& s, double start = std::numeric_limits<double>::quiet_NaN(),
+    double end = std::numeric_limits<double>::quiet_NaN()) {
     const double length = static_cast<double>(s.size());
     const double begin = detail::normalizeIndex(start, length, 0.0);
     const double stop = detail::normalizeIndex(end, length, length);
-    if (!(stop > begin)) return std::string();
-    return s.substr(static_cast<std::size_t>(begin),
-                    static_cast<std::size_t>(stop - begin));
+    if (!(stop > begin)) return {};
+    return std::string_view(s).substr(static_cast<std::size_t>(begin),
+                                      static_cast<std::size_t>(stop - begin));
+}
+
+inline std::string slice(const std::string& s,
+                         double start = std::numeric_limits<double>::quiet_NaN(),
+                         double end = std::numeric_limits<double>::quiet_NaN()) {
+    return std::string(sliceView(s, start, end));
 }
 
 // JS `split`: every occurrence of the separator ends a piece; a separator
@@ -763,8 +769,9 @@ inline std::vector<std::string> split(const std::string& s,
 }
 
 // JS `substring`: negative indices clamp to 0 and start/end swap when needed.
-inline std::string substring(const std::string& s, double start,
-                             double end = std::numeric_limits<double>::quiet_NaN()) {
+inline std::string_view substringView(
+    const std::string& s, double start,
+    double end = std::numeric_limits<double>::quiet_NaN()) {
     const double length = static_cast<double>(s.size());
     double begin = detail::normalizeIndex(start, length, 0.0);
     double stop = detail::normalizeIndex(end, length, length);
@@ -773,8 +780,13 @@ inline std::string substring(const std::string& s, double start,
         begin = stop;
         stop = tmp;
     }
-    return s.substr(static_cast<std::size_t>(begin),
-                    static_cast<std::size_t>(stop - begin));
+    return std::string_view(s).substr(static_cast<std::size_t>(begin),
+                                      static_cast<std::size_t>(stop - begin));
+}
+
+inline std::string substring(const std::string& s, double start,
+                             double end = std::numeric_limits<double>::quiet_NaN()) {
+    return std::string(substringView(s, start, end));
 }
 
 }  // namespace cp3::runtime::strings

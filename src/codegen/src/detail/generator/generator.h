@@ -800,7 +800,8 @@ Type asyncValueType(const MethodDeclaration& md) const;
     // std/env (src/std/env/codegen.cpp): the `{ env }` named import's
     // get/has/load calls, backed by cp3/std/env.hpp (composed on process).
     std::string emitEnvCall(const CallExpr& c, const MemberExpr& m);
-    std::string emitStringMethodCall(const CallExpr& c, const MemberExpr& m);
+    std::string emitStringMethodCall(const CallExpr& c, const MemberExpr& m,
+                                     bool borrowSlice = false);
     // `String.fromCharCode(...)` (src/std/string/codegen.cpp).
     std::string emitStringStaticCall(const CallExpr& c, const MemberExpr& m);
     // Language-level Number methods/statics (src/language/number/codegen.cpp).
