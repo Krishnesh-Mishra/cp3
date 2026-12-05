@@ -52,11 +52,6 @@ Selected Windows release comparisons from ten interleaved runs per configuration
 
 The checked arithmetic comparison also measured `compute-multi` at 53.9 ms before and 58.7 ms after on this host. The dedicated single-core fixture showed a larger change than the parallel fixture.
 
-### Evaluated approaches
+The earlier fused callback correctness fix moved `closure-capture` from 75.1 to 77.0 ms with a materialized source. Counted-source streaming reuses the same eager exception-order algorithm.
 
-- **`__builtin_panic`.** The project Clang toolchain rejects this spelling as an undeclared identifier. Checked operations use real runtime traps. Experiments with supported cold-path attributes are a separate roadmap item.
-- **Inline owning references inside short arrays.** A two-slot prototype went from 341.3 to 345.9 ms on `binary-trees` and from 49.9 to 51.2 ms on `tree-walk` in ten interleaved runs. The prototype was dropped. Revisit with evidence from a different layout or workload.
-- **Cold arithmetic diagnostic helper.** Preformatting overflow messages and moving the throw helper out of line went from 77.4 to 80.1 ms on `closure-capture` in ten interleaved runs. Peak RSS was effectively unchanged. The generated-code prototype was dropped. Benchmarks with frequent throws can evaluate the diagnostic path separately.
-- **Fused callback exception order.** The earlier correctness fix moved `closure-capture` from 75.1 to 77.0 ms in a paired run. That experiment used the materialized source. Counted-source streaming reuses the same exception-order algorithm.
-
-Add entries when a mechanism lands, with its eligibility, evidence, and any relevant negative trials. Record ideas still requiring implementation or evidence in the repository roadmap.
+Update the relevant engineering page when an optimization lands. Keep pending candidates in the repository roadmap and record rejected designs and measurements in the [decision log](https://github.com/Krishnesh-Mishra/cp3/blob/master/docs/.rough/DECISIONS.md#rejected-optimization-proposals).

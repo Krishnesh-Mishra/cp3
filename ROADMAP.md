@@ -41,6 +41,7 @@ Status: **candidate backlog**
 Measure each candidate against the current implementation before adopting it.
 The [optimization inventory](docs/content/internal-engineering/06-optimization-inventory.md)
 records mechanisms already in use, their scope, and selected benchmark results.
+The [decision log](docs/.rough/DECISIONS.md#d82---keep-the-optimization-roadmap-open-only-for-pending-work) records rejected proposals and the evidence behind them.
 
 **Hard rule for every item below: all v0.4 work is internal.** The user-facing
 language and standard-library API never change. A v0.3 program compiles
@@ -282,7 +283,6 @@ and observability. Memory rows live in the section above.
 | Windows accept scaling | On Windows the multi-loop server accepts on loop 0 and hands sockets via `addChildApp`. Evaluate IOCP-native shared-socket accept or per-loop binds to remove the single-acceptor bottleneck at high connection rates. | Planned |
 | Topology-aware thread placement | Detect CPU quota (cgroup, Job Object) and P/E-core topology, then size and pin event loops and pool threads to performance cores - avoiding the oversubscription thrash `hardware_concurrency` alone produces on asymmetric CPUs. | Planned |
 | Async fs offload | `std/fs` reads and writes run through blocking `std::ifstream` on the calling/loop thread. Move async fs onto the libuv pool (`uv_fs`) or Linux io_uring so file work never blocks an event loop, and size that pool with core count instead of the default 4. | Planned |
-| Exception-heavy arithmetic diagnostic path | A preformatted, out-of-line overflow prototype did not speed up `closure-capture`. Evaluate alternatives on workloads with frequent throws before changing the runtime, and check exact diagnostic messages. | Planned |
 | SIMD hex codec | Bulk Base64 already uses simdutf. Evaluate a bulk hex path with byte-exact encoding, matching invalid-input behavior, and a small-input fallback. | Partial |
 | Emitter dispatch table | `EventEmitter` keeps listeners in a node-based `std::map<std::string, ...>`: every `emit` is a tree walk with string compares. Replace with a flat hash map, or a compile-time event-id-indexed array where the event set is statically known, so per-emit dispatch is one index load. | Planned |
 | Route matcher preparation | The server dispatcher walks every route per request, re-splits each pattern on `/` during the match, copies each `Route` (handler refcount included) as it walks, and allocates a fresh params `Map` per parameterized match. Pre-split patterns at registration, index routes by method, hash-dispatch literal routes before the ordered wildcard/param walk, iterate without the per-route copy (registration-during-dispatch guard instead), and keep the params map lazy - the runtime half of the compile-time-routing row. | Planned |

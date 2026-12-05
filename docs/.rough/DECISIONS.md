@@ -1483,3 +1483,16 @@ parameters, `object`/`unknown`, interfaces without a closed implementer
 world it can enumerate at the C++ level) keep the manual `weak`
 requirement. The `.cp3` export/import of a cycle-capable class keeps its
 eligibility analysis on the import graph the importing unit sees.
+
+## D82 - Keep the optimization roadmap open only for pending work
+
+Keep a candidate in `ROADMAP.md` while it needs evaluation or implementation. When it ships, remove the completed scope and describe the implementation, eligibility, and measurements on the relevant Internal Engineering page. Keep any unevaluated remainder under a narrower roadmap entry. When a candidate is rejected, remove it and record the proposal and evidence here. Add a benchmark for a missing workload before changing the implementation, compare at least ten repetitions per configuration, and run focused correctness tests for affected edge cases.
+
+### Rejected optimization proposals
+
+| Proposal | Decision and evidence |
+| --- | --- |
+| Store the owner count in each pointer | Rejected on correctness. Each copied owning pointer carries its own bits, so releasing one owner cannot update the count in another. CP3 needs shared count state. The proposed C++ increment `++(ptr >> 48)` also fails to compile because the shifted result is a temporary. Compact shared headers are a separate candidate. |
+| Lower a proved panic through `__builtin_panic` | Rejected for the current toolchain. Clang in the Windows CP3 build reports an undeclared identifier. Supported attributes and proved-unreachable paths remain separate candidates. |
+| Store two owning references inline in small arrays | Rejected for the tested layout. Ten interleaved runs changed `binary-trees` from 341.3 to 345.9 ms and `tree-walk` from 49.9 to 51.2 ms. The prototype was removed. The existing inline path for eligible numeric arrays remains in use. |
+| Preformat arithmetic overflow messages and move the throw helper out of line | Rejected for the tested implementation. Ten interleaved runs changed `closure-capture` from 77.4 to 80.1 ms with effectively unchanged peak RSS. The prototype measured the normal arithmetic path. A future change intended for frequent throws needs an exception-heavy baseline. |
