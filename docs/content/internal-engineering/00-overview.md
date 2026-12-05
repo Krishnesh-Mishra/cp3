@@ -7,7 +7,7 @@ This section explains how CP3 works under the hood: how the compiler builds your
 
 The user guides describe what CP3 does. This section describes why and how — with the implementation map (files in `src/`, decisions, and invariants) attached to every claim. When this text and the source disagree, the source is right; please file the correction.
 
-## The five chapters
+## Chapters
 
 | # | Chapter | The question it answers |
 | --- | --- | --- |
@@ -16,6 +16,7 @@ The user guides describe what CP3 does. This section describes why and how — w
 | 3 | [Escape analysis](./03-escape-analysis.md) | When can the compiler skip the heap and reference counting entirely? |
 | 4 | [Async non-blocking I/O](./04-async-non-blocking-io.md) | How does `async`/`await`, the event loop, and the I/O reactor actually work? |
 | 5 | [Runtime libraries](./05-runtime-libraries.md) | Which native libraries CP3 stands on, and why each one is there |
+| 6 | [Optimization inventory](./06-optimization-inventory.md) | Which optimizations are already implemented, and where are their limits and measurements recorded? |
 
 ## How to read these pages
 

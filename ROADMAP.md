@@ -36,13 +36,11 @@ Summary of the release:
 
 ## v0.4.0 - Performance upgrades
 
-Status: **coming soon**
+Status: **candidate backlog**
 
-The v0.4 line is reserved for performance work. It will start after the v0.3.0
-two-type-modes release is complete and verified. The list below is a candidate
-backlog, not a commitment: every item will be evaluated, measured and ordered
-before implementation begins. No v0.4 optimization is implemented as part of
-v0.3.
+Measure each candidate against the current implementation before adopting it.
+The [optimization inventory](docs/content/internal-engineering/06-optimization-inventory.md)
+records mechanisms already in use, their scope, and selected benchmark results.
 
 **Hard rule for every item below: all v0.4 work is internal.** The user-facing
 language and standard-library API never change. A v0.3 program compiles
@@ -65,8 +63,8 @@ Program-level goals:
   of kilobytes, freed memory returned to the OS, and single-core throughput
   plus TBB-class multicore scaling as the speed target.
 
-Status column: **Planned** = not started, **Partial** = in progress, **Done** =
-landed and verified. All items are currently Planned.
+Status column: **Planned** means evaluation or implementation is pending.
+**Partial** means the row extends a mechanism already in the inventory.
 
 **LLVM boundary:** things Clang/LLVM already do automatically to the emitted
 C++ are deliberately not listed here - guaranteed copy elision and NRVO, SROA,
@@ -118,7 +116,7 @@ Two framing decisions recorded up front:
 | --- | --- | --- |
 | Whole-program escape analysis | Per-function EA gives up the moment a value is passed to a callee or stored in a container - which is most real code. Build the closed-world call graph and propagate does-not-capture summaries interprocedurally, so a whole call tree (`handle()` -> `validate()` -> `parse()`) is proved local at once instead of function by function. Takes EA coverage from leaf locals to entire call trees - the prerequisite that makes every other row in this section fire on real programs. | Planned |
 | Scalar replacement of non-escaping objects | When EA proves an object never escapes, do not just stack-allocate it - dissolve it into independent locals, which LLVM's SROA then promotes to registers. `let p = new Point(1, 2); return p.x + p.y;` compiles to two locals and an add: no allocation, no field loads, no refcount, no object at all. Stack allocation saves the malloc; scalar replacement saves the object. | Planned |
-| Containment analysis (inline local object graphs) | If a container never escapes, its elements never escape either - so store them inline. A local `User[]` of 10k users becomes one contiguous block of `User` structs: 1 allocation instead of 10,001, no 16-byte control blocks, no 8-byte pointer per element, sequential cache-friendly access instead of pointer chasing. This is where per-object overhead goes to zero rather than merely shrinking - the RAM multiplier. | Planned |
+| Broader containment analysis | Extend existing inline arrays for eligible classes and small closed interfaces to additional local object graphs. Prove element ownership and identity before changing representation. | Partial |
 | Escape analysis through `await` (async frame fusion) | EA dies at every `await` today: captured objects escape into the heap promise frame. When the coroutine frame itself is proved non-escaping, fuse the await chain so the async callee's frame inlines into the caller's, and promise captures stay visible to EA. Extends every guarantee in this section to server handler code - the hottest path in the language. Amplifies the `Async without heap` row. | Planned |
 | Escape analysis as a shared oracle | The same never-escapes / never-aliases / single-owner proofs drive the rest of the roadmap for free: thread-confined values get non-atomic refcounts, single-owner values get move semantics, non-escaping objects get `__restrict`/noalias emission so LLVM vectorizes loops it refuses today, known-local arrays get bounds-check elimination, provable lifetimes get `noexcept`. One analysis, many consumers - the multiplier that makes the EA investment pay back several times over. | Planned |
 
@@ -126,13 +124,12 @@ Two framing decisions recorded up front:
 
 | Optimization | Description | Status |
 | --- | --- | --- |
-| Escape analysis | If an object never leaves a function, put it on the stack instead of `Ref<T>` on the heap. Removes allocation and refcounting. | Planned |
 | Allocation-free by construction | Prove an object's lifetime is bounded by a known scope, then never emit a heap allocation for it. The object becomes a stack local or a register. The hot path has no allocation by design. | Planned |
 | Whole-program stack fusion | When the call graph is a tree (no recursion, no shared functions), emit one function with one stack frame instead of N frames. Per-call overhead drops to zero. | Planned |
 | Compile-time memory map | Compute the exact memory layout of the entire program at compile time and emit a static memory plan. Hot path becomes allocation-free by construction. | Planned |
 | Object-as-bit-pattern | Encode small objects as single integers when all fields are bounded integers. `Point{x: 1, y: 2}` becomes one `uint64_t`. Removes the struct allocation and field loads. | Planned |
 | Value types by default | Borrowed from Swift, Go, C# structs. Small immutable-shaped objects become stack structs, not `Ref<T>`. No allocation, no refcount. | Planned |
-| Arrays of numbers stored flat | Store `number[]` as `std::vector<int32_t>` rather than boxed elements. Cache-friendly layout. | Planned |
+| Narrower storage for proven TypeScript number arrays | Numeric arrays already store unboxed elements contiguously. Evaluate narrower representations only when the value range and observable Number behavior are preserved. | Planned |
 | Struct-of-arrays layout | Store hot fields of `User[]` in separate arrays when they are scanned often. Cache-friendly, vectorizable. | Planned |
 | Hidden-class elimination | Closed-world types become fixed structs, with no dynamic property lookup. No lookup cost. | Planned |
 | Perfect hashing for fixed keys | Objects with known keys become structs, not hash maps. Field access is one load. | Planned |
@@ -151,10 +148,7 @@ Two framing decisions recorded up front:
 | Bump allocator for startup data | Allocate program-lifetime data from a bump arena. Faster allocation, no free. | Planned |
 | Slab allocators per type | Allocate same-size objects from fixed pools. Less fragmentation, faster allocation. | Planned |
 | Object pooling | Reuse frequently created and destroyed objects. Skips `malloc` and `free`. | Planned |
-| Fast allocator default | Replace system `malloc` with mimalloc or snmalloc. Faster allocation, less contention. | Planned |
-| Thread-local allocation caches | Borrowed from tcmalloc, mimalloc. Per-thread free lists, no locks. Scales across threads. | Planned |
 | Size-class ref pool with OS return | `RefPoolAllocator` caches up to 2 MB per type per thread and never returns memory to the OS. Replace with size-class pools shared across types under a global byte budget, with idle decay and decommit (`madvise`/`VirtualFree`). | Planned |
-| Small-vector optimization | Keep usually-tiny arrays inline. No heap for small arrays. | Planned |
 | Flat containers | Use flat hash maps and small vectors instead of `std::unordered_map` and `std::vector`. Cache-friendly. | Planned |
 | Huge-page backing | Opt-in 2 MB pages (THP `madvise` on Linux, `MEM_LARGE_PAGES` on Windows) for large flat arrays, typed-array buffers and arena regions; fewer TLB misses on memory-bound loops. | Planned |
 | Allocation-free hot paths | Report allocations inside loops, then hoist or pool them. Predictable latency. | Planned |
@@ -166,13 +160,12 @@ Two framing decisions recorded up front:
 | --- | --- | --- |
 | Ownership/move analysis | If a value has one owner, emit `std::move` and skip the refcount. Removes atomic increments, a major cost. | Planned |
 | Last-use move | At a variable's final use, emit `std::move`. Removes copies and refcount traffic. | Planned |
-| Non-atomic refcount | Use plain increments when the value is proven to stay on one thread. Removes atomic cost. | Planned |
-| Refcount elision on borrows | Pass an object to a non-storing function as `const T&`. No increment/decrement per call. | Planned |
+| Finer-grained non-atomic refcounts | `LocalRef` already handles eligible compilation units. Evaluate per-type or allocation-site eligibility with worker, weak-reference, and cycle-safety coverage. | Partial |
+| Broader borrow inference | Extend the existing borrowed call paths to additional interprocedurally proven non-storing callees and call shapes. Check the generated ABI across modules. | Partial |
 | Refcount-in-pointer | Store the refcount in the unused high bits of the 64-bit pointer instead of a separate atomic field. `retain` becomes `++(ptr >> 48)`. Removes the object header and the separate atomic increment. | Planned |
 | Slim refcount header | Replace the 16-byte `std::shared_ptr` control block (two atomic counters) with a single 8-byte count header for types the compiler proves never get a `weak` reference and never cross a thread; weak-capable types keep today's layout. Saves 8-16 bytes and one cache-line touch per object. | Planned |
 | RC elision and pairing | Borrowed from Swift OSSA, Lobster. Remove retain/release pairs that cancel inside a function. Fewer refcount operations. | Planned |
 | Deferred / batched release | Borrowed from Nim ORC, Go GC ideas. Collect releases and free them at a safe point, such as end of request. Smoother latency, cheaper frees. | Planned |
-| Cycle detection only where possible | Borrowed from Nim ORC, Python. Run cycle analysis only for types that can form cycles, decided at compile time. No cycle-collector cost for most types. Shipped in v0.2.4: compile-time SCC classification + a collector-eligible fixpoint; eligible cycle islands are reclaimed by an event-loop-safe trial-deletion collector at safe points; CP3401 stays for everything else (fail closed). | Done (v0.2.4) |
 | Copy-on-write arrays and strings | Borrowed from Swift, PHP. Share the buffer on copy and copy only on first write. Cheap passing and assignment. | Planned |
 | Unique-ownership fast path for COW | Borrowed from Swift. If the refcount is 1, mutate in place with no check. Fast mutation of owned data. | Planned |
 
@@ -185,13 +178,12 @@ Two framing decisions recorded up front:
 | Rope or builder for string concatenation | Borrowed from Go builder, JVM StringBuilder. Turn `a + b + c` chains and loop appends into one builder with one allocation. Removes quadratic copying. | Planned |
 | Strings as views | Lower `slice`/`substring` to `string_view` when the source outlives the slice. Removes copies. | Planned |
 | Static runtime constant strings | Runtime-produced strings (`typeof` results, error class names, formatting fragments) allocate per call. Emit them as one static allocation per process. | Planned |
-| Map/filter/reduce fusion | Turn `a.map().filter().reduce()` into one loop with no temporary arrays. Removes intermediate allocations. | Planned |
-| Array pre-sizing | Reserve capacity when the final size is known, such as `map` or fixed pushes. No reallocation copies. | Planned |
 | Exact-fit array trim | Capacity slack - up to 2x from geometric growth and the whole remaining span from counted-push reserve - lives for the process lifetime. Reallocate long-lived arrays to exact fit once their growth loop ends or a final size becomes known. | Planned |
 | Single-allocation array object | A cp3 array is `Ref<std::vector<E>>`: control block, 24-byte vector header, then the buffer - two heap blocks before the first element. Fuse count, size, capacity and elements into one allocation so an N-element array is a single block. | Planned |
 | Lazy Map/Set reserve | Every `MapData` eagerly reserves 512 entries at construction (~4-16 KB per empty map, tuned for word-frequency). Start at 8-16 slots with 4x growth while small so the hot case reaches the same bucket count on its first inserts, and let the compiler hoist a reserve when the element count is provable. | Planned |
 | Map key de-duplication | `MapData` stores every key twice - in the dense hash table and in the `vector<optional<K>>` insertion order, with optional padding. Move to 4-byte slot indices or a stable-entry table so a string key is stored once; halves per-entry Map/Set memory. | Planned |
-| Closure-to-lambda inlining | Non-escaping callbacks become templated lambdas, not `std::function`. Inlined, no indirect call. | Planned |
+| Broader closure de-erasure | Numeric pipeline fusion already emits templated lambdas for eligible callbacks. Measure other non-escaping call sites before extending that lowering. | Partial |
+| Stream a proven counted source into a fused pipeline | A generated-code experiment reduced `closure-capture` from 80.3 to 45.0 ms and peak RSS from 83.3 to 6.8 MiB. Prove that the source is single-use, unaliased, and generated by a bounded counter. Preserve eager failure order and keep materialization for other sources. | Planned |
 | Closure context consolidation | A closure capturing N reassigned variables allocates N separate `Cell<T>` boxes, each its own refcounted allocation. Consolidate one closure's cells into a single context object: N allocations and N refcount streams become 1, like a JS-engine context. | Planned |
 | Compact nullish handles | `MaybeRef<T>` is `std::optional<shared_ptr<T>>` (24 bytes). Collapse to a pointer-sized handle with one reserved encoding where cp3 semantics allow, shrinking every optional field, weak read and union slot by 16 bytes. | Planned |
 | Async without heap | If a promise never escapes, keep the state machine on the stack; fuse sequential awaits. Cheaper async. | Planned |
@@ -209,9 +201,8 @@ Two framing decisions recorded up front:
 | Optimization | Description | Status |
 | --- | --- | --- |
 | Zero-copy parsing | Keep HTTP and JSON fields as views into the receive buffer. No string copies. | Planned |
-| Buffer reuse for I/O | Reuse read and write buffers per connection. No allocation per request. | Planned |
+| Broader per-connection buffer reuse | The fetch client already reuses receive storage and the server can borrow response payloads. Profile the remaining per-request allocations on long-lived connections. | Partial |
 | Lazy subsystem initialization | A console-only program pays event-loop, libuv-handle and pool setup at startup today. Initialize each subsystem (uv loop, thread pool, sodium, regex engine) on first use so a small program's RSS and startup approach a bare C++ `main`. | Planned |
-| Lazy hash seeding | The Map/Set bucket seed runs `sodium_init()` + `randombytes_buf()` at startup in every program that links collections (`src/runtime/src/core/bucket_hash.cpp`). Seed from OS entropy (`BCryptGenRandom`/`getrandom`) or defer to first Map/Set use, so small programs never pay the libsodium init - or link it only for the seed. | Planned |
 | Dead code removal | Remove unused functions, branches and fields across the whole project. Smaller, faster binary. | Planned |
 | Tree shaking across modules | Drop unused exports, classes and methods across the whole program. Smaller binary, better cache use. | Planned |
 | Identical code folding | Merge duplicate functions with `/OPT:ICF` or `--icf=all`. Smaller binary. | Planned |
@@ -264,7 +255,7 @@ and observability. Memory rows live in the section above.
 | Pipelined DB queries | Use libpq pipeline mode for multiple queries per round trip. Much lower latency. | Planned |
 | Connection and statement caching | Cache prepared statements per connection automatically. Skips repeated planning. | Planned |
 | Compiler flags | Evaluate `-O3`, `-march` per target, `-fno-plt`, `-fvisibility=hidden` and `-fno-semantic-interposition`. Free speed. | Planned |
-| LTO and ThinLTO | Optimize across all object files. 5% to 15% typical gain. | Planned |
+| ThinLTO trade-offs | Release builds already use LTO. Compare ThinLTO against current release builds for compile time, link memory, binary size, and runtime. | Partial |
 | PGO and BOLT | Profile, then rebuild and relayout using real hot paths: instrumented PGO (`-fprofile-instr-generate`/`-fprofile-instr-use`, flags already wired in `toolchain.cpp`) and sample-based AutoFDO (`-fprofile-sample-use` from perf/ETW production profiles, no instrumented build needed), then BOLT relayout. 10% to 30% typical gain. | Planned |
 | Function multiversioning and runtime ISA dispatch | Release builds compile with `-march=native` (`toolchain.cpp`): fastest on the build machine, but the binary faults on older CPUs and cannot be distributed. Emit hot kernels (string ops, codecs, hashing, bulk loops) in several ISA variants - baseline, AVX2, AVX-512, NEON/SVE - behind one CPUID/HWCAPS-checked dispatch (IFUNC resolvers on ELF, a manual resolver table on Windows COFF), so a single shipped binary runs at native speed on every machine. | Planned |
 | Prefetch hints | Insert prefetch in list and tree traversals. Hides memory latency. | Planned |
@@ -286,8 +277,8 @@ and observability. Memory rows live in the section above.
 | Auto-vectorization help | Borrowed from Mojo, ISPC. Emit loops in a shape clang can vectorize, with alignment and no-alias hints. 4x to 16x on numeric loops. | Planned |
 | Share-nothing thread handoff | Borrowed from Goose, Erlang, Go channels. Copy flat values between the loop and pool, no shared mutable state. No locks, no data races. | Planned |
 | Fast hash by key type | Borrowed from Swiss tables, Rust hashbrown. Integer keys use cheap hashes, short strings use fast hashes, small maps use linear search. Faster maps. | Planned |
-| Fast double formatting | `toString(double)` already uses the `std::to_chars` shortest round-trip path with an `snprintf` fallback (`runtime.cpp`). Verify the fallback never fires on shipped MinGW/Clang toolchains (a missing `to_chars<double>` would make `snprintf` the hot path), evaluate Ryu/Dragonbox if profiling still shows formatting hot, and add format-into-caller-buffer variants so `JSON.stringify`/console appends skip the per-call `std::string` allocation. ECMAScript Number::toString exactness (D9) stays bit-identical. | Planned |
-| Timer scheduling upgrade | The loop's timers are two vectors plus a head index. Replace with an intrusive 4-ary heap or a hierarchical timing wheel: O(1) insert/cancel for the common one-timer-per-connection case (timeouts, keepalives) on high-connection servers. | Planned |
+| Format into a caller-owned buffer | Dragonbox already supplies shortest digits. Measure writing those digits directly into JSON and console output buffers to avoid intermediate strings. Preserve the existing numeric spelling rules. | Planned |
+| Timer scheduling beyond indexed cancellation | The timer heap already indexes IDs when cancellation scans accumulate. Compare an intrusive heap or timing wheel against that baseline on sparse timers, cancellation-heavy workloads, and many live connections. | Partial |
 | Lock-free loop post path | Cross-thread posts to an event loop take a mutex over a `std::deque` and wake with one `uv_async_send` per post. Move to an MPSC lock-free queue with a pending-wakeup flag that coalesces redundant sends. | Planned |
 | Stdout write batching | `println` issues an `fwrite` plus an `fputc` per line. Combine into one buffered write per flush - and one `WriteFile` on Windows consoles, where the per-call cost dominates - keeping byte-identical output order. | Planned |
 | DNS result caching | Cache `getaddrinfo` results per hostname with TTL awareness and resolve off-loop, so repeated `fetch`/`lookup` calls to one host do not re-enter libuv's default 4-thread pool. | Planned |
@@ -295,11 +286,9 @@ and observability. Memory rows live in the section above.
 | Windows accept scaling | On Windows the multi-loop server accepts on loop 0 and hands sockets via `addChildApp`. Evaluate IOCP-native shared-socket accept or per-loop binds to remove the single-acceptor bottleneck at high connection rates. | Planned |
 | Topology-aware thread placement | Detect CPU quota (cgroup, Job Object) and P/E-core topology, then size and pin event loops and pool threads to performance cores - avoiding the oversubscription thrash `hardware_concurrency` alone produces on asymmetric CPUs. | Planned |
 | Async fs offload | `std/fs` reads and writes run through blocking `std::ifstream` on the calling/loop thread. Move async fs onto the libuv pool (`uv_fs`) or Linux io_uring so file work never blocks an event loop, and size that pool with core count instead of the default 4. | Planned |
-| Builtins-based checked arithmetic | Native-integer overflow checks are hand-rolled bound comparisons (`checked.hpp`). Lower `+ - *` to `__builtin_{add,sub,mul}_overflow` (one `jo` branch per op), keep division-by-zero and `INT_MIN / -1` traps, and preformat the cold trap messages instead of concatenating strings at the throw site. | Planned |
-| SIMD buffer codecs | `std/buffer` hex and base64 encode/decode are scalar byte-at-a-time loops over `std::string` storage. Move to word-parallel or SIMD codecs (simdutf ships base64; SSSE3/AVX2 table lookups for hex) for 5-10x on bulk conversions, with the byte-exact RFC 4648 output unchanged. | Planned |
+| Exception-heavy arithmetic diagnostic path | A preformatted, out-of-line overflow prototype did not speed up `closure-capture`. Evaluate alternatives on workloads with frequent throws before changing the runtime, and check exact diagnostic messages. | Planned |
+| SIMD hex codec | Bulk Base64 already uses simdutf. Evaluate a bulk hex path with byte-exact encoding, matching invalid-input behavior, and a small-input fallback. | Partial |
 | Emitter dispatch table | `EventEmitter` keeps listeners in a node-based `std::map<std::string, ...>`: every `emit` is a tree walk with string compares. Replace with a flat hash map, or a compile-time event-id-indexed array where the event set is statically known, so per-emit dispatch is one index load. | Planned |
-| Emit snapshot elision | Every `emit` copies the whole listener vector - one atomic refcount bump per listener per emit - to honor Node's clone-then-iterate rule (`emitter.hpp`). Iterate in place under a mutation-counter guard and fall back to the copy only when a listener adds/removes during the emit; removes the per-emit allocation and atomics from per-request server events. | Planned |
-| Parallel TU compilation | `cp3c build` compiles translation units in a serial loop (entry unit, each runtime TU, each extra module, each package impl). The units are independent; compile them on a `-j` worker pool so a full rebuild scales with cores. The incremental content-hash cache already minimizes which TUs compile at all. | Planned |
 | Route matcher preparation | The server dispatcher walks every route per request, re-splits each pattern on `/` during the match, copies each `Route` (handler refcount included) as it walks, and allocates a fresh params `Map` per parameterized match. Pre-split patterns at registration, index routes by method, hash-dispatch literal routes before the ordered wildcard/param walk, iterate without the per-route copy (registration-during-dispatch guard instead), and keep the params map lazy - the runtime half of the compile-time-routing row. | Planned |
 
 ### Library potential audit (vendored but underused)
@@ -310,20 +299,19 @@ all are internal, and none changes a user-visible API.
 
 | Library | Current state (evidence) | Untapped potential | Status |
 | --- | --- | --- | --- |
-| oneTBB | Vendored (`vendor/third_party/oneTBB`) but never linked: `parallel.*` runs on a hand-rolled fixed `std::thread` pool (`src/runtime/src/parallel/parallel.cpp`) because the spec banned third-party libraries there ("spec names TBB; no third-party libraries are allowed here"). | Work-stealing scheduler that balances uneven chunk costs, `parallel_for`/`parallel_reduce`/`parallel_pipeline`, `task_group` for async fanout, `enumerable_thread_specific` accumulators, `tbb::info` topology detection, `scalable_allocator`. Lifting the ban is an internal decision; the `parallel.*` user surface does not move. | Planned |
-| simdjson | Vendored; zero references in `src/`. JSON parsing is hand-rolled, with fast_float for numbers. | 2-3 GB/s stage-1 parsing behind `JSON.parse`/`parseFile`, ondemand typed parsing matched to `JSON.parse<T>` record shapes, and UTF-8 validation folded into the parse instead of a separate pass. | Planned |
+| oneTBB | Schedules numeric parallel kernels and parallel sorting. | Verify grain-size and topology choices against single-thread and multicore Windows and Linux workloads. | Partial |
+| simdjson | Parses JSON and provides the scanner used by the typed builders. | Evaluate narrower on-demand typed parse paths against the existing builders and exact-number tests. | Partial |
 | moodycamel | Vendored; zero references in `src/`. Worker-channel mailboxes (`cp3/parallel/worker_channel.hpp`) and the event loop's incoming queue are `std::deque` + `std::mutex`. | Lock-free MPSC/MPMC queues for channel mailboxes, loop post paths, parallel-pool work distribution and completions - an order of magnitude cheaper per operation at high message rates. | Planned |
-| PCRE2 | Used for RegExp, but `pcre2_jit_compile` is never called, and a fresh `pcre2_match_data` is created and freed on every match (`src/runtime/src/core/regex.cpp`). | JIT compilation (3-10x match throughput on typical patterns), match data cached per compiled engine, match-limit tuning, anchored-start optimizations. Pure internal fixes. | Planned |
+| PCRE2 | Hot regex patterns already prepare JIT code, with interpreter fallback. | Profile repeated matching before expanding match-data caching or changing limits. | Partial |
 | libuv | Drives loops, TCP/UDP, fs events and DNS, but fs reads/writes bypass `uv_fs` (blocking `std::ifstream` in `src/std/fs/runtime.cpp`), `UV_THREADPOOL_SIZE` is never raised from the default 4, and UDP receive never batches. | uv_fs offload for async file work, threadpool sized to cores for DNS/fs-heavy servers, batched UDP receive paths, and a loop-configuration audit (signal masking, no busy polling). | Planned |
-| uWebSockets | Serves HTTP/WS on the shared loop, compiled with `-DUWS_NO_ZLIB` (`src/std/network/runtime/runtime.cpp`): permessage-deflate is disabled. | A deliberate decision either way: vendor zlib-ng and enable WS compression plus HTTP gzip middleware, or keep NO_ZLIB as an explicit binary-size choice. Also audit uWS backpressure/`maxPayload` defaults and SSL context reuse. | Planned |
-| simdutf | Used only by `std/text` (TextEncoder/TextDecoder). | UTF-8 validation on JSON/network/fs ingest paths, `charAt`/`codePointAt`/length walking in `std/string`, UTF-8 to UTF-16 for Windows console/API calls, validated concatenation. | Planned |
+| uWebSockets | HTTP compression uses separate gzip, deflate, and Brotli encoders. WebSocket per-message compression is disabled. | Evaluate WebSocket compression separately against throughput, backpressure, and binary size. Review TLS context reuse on measured workloads. | Partial |
+| simdutf | Validates text decoding and handles bulk Base64. | Evaluate UTF-16 counting, offsets, and conversion only where they preserve the API's existing string semantics and beat scalar code on representative inputs. | Partial |
 | unordered_dense | Backs Map/Set values, but every map reserves 512 entries at construction and duplicates keys into an order vector. | Heterogeneous lookup (`is_transparent`) so `string_view` probes never build a temporary `std::string`, a tuned growth policy for the lazy-reserve change, and pairing with the Map key de-duplication row. | Planned |
 | fast_float | Used for number parsing in std/json, env and url. | The global `parseInt`/`parseFloat`/`Number(x)` conversions (`src/runtime/src/core/runtime.cpp`) are a hand-rolled scalar path; route them through fast_float with the ECMAScript grammar adaptations. | Planned |
-| xxhash | Vendored for bucket hashing. | XXH3 with a per-process secret for all internal hashing (package content hashes, compiler symbol interning, string dedup) and streaming XXH for the `std/hash` checksum family where it is faster than the current backend. | Planned |
+| xxhash | Seeded XXH3 backs Map/Set bucket hashing. | Measure individual internal hash sites before replacing their algorithms. Keep persisted identities and public checksum outputs stable. | Partial |
 | openssl | TLS for std/network. | Audit: shard `SSL_CTX`/session caches per worker loop so multicore handshakes do not contend on one cache, TLS 1.3 resumption/0-RTT defaults, and confirm the vendored build enables the AES-NI/GCM assembly paths. | Planned |
-| libsodium | Crypto primitives plus the per-process hash seed. | Lazy `sodium_init` behind first crypto/hash use (part of lazy subsystem initialization); placement is otherwise correct per the hash placement rule. | Planned |
+| libsodium | Supplies cryptographic primitives and the seed used lazily by bucket hashing. | Profile any remaining eager crypto initialization before expanding lazy startup. | Partial |
 
-New-vendor candidates (each must pay for itself in the benchmark gate before
-it is adopted): zlib-ng (WS/HTTP compression), Ryu or Dragonbox (double
-formatting), mimalloc or snmalloc (default allocator - see the fast-allocator
-row), liburing (Linux syscall batching - see the batched-syscalls row).
+Remaining new-vendor candidates include zlib-ng for WebSocket compression or
+a measured HTTP encoder swap, and liburing for Linux syscall batching. Compare
+against the current implementations before adding either dependency.

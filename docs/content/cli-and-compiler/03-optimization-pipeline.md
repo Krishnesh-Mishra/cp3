@@ -42,6 +42,7 @@ See [Build profiles and PGO](./11-build-profiles-and-pgo.md) for the flags and [
 
 ## Related pages
 
+- [Optimization inventory](../internal-engineering/06-optimization-inventory.md)
 - [Escape analysis](../internal-engineering/03-escape-analysis.md)
 - [Build profiles and PGO](./11-build-profiles-and-pgo.md)
 - [Generated C++ inspection](./10-generated-cpp-inspection.md)

@@ -7,6 +7,7 @@
     "02-no-garbage-collector",
     "03-escape-analysis",
     "04-async-non-blocking-io",
-    "05-runtime-libraries"
+    "05-runtime-libraries",
+    "06-optimization-inventory"
   ]
 }
