@@ -115,7 +115,7 @@ Two framing decisions recorded up front:
 
 | Optimization | Description | Status |
 | --- | --- | --- |
-| Whole-program escape analysis | Per-function EA gives up the moment a value is passed to a callee or stored in a container - which is most real code. Build the closed-world call graph and propagate does-not-capture summaries interprocedurally, so a whole call tree (`handle()` -> `validate()` -> `parse()`) is proved local at once instead of function by function. Takes EA coverage from leaf locals to entire call trees - the prerequisite that makes every other row in this section fire on real programs. | Planned |
+| Interprocedural escape and borrow summaries | Extend the existing direct-call borrowing proof across private synchronous call chains. Track whether a callee retains, returns, or mutates each argument. Preserve the owning ABI for callbacks, exports, and unproven calls. Verify cross-module calls before extending the proof across module boundaries. | Partial |
 | Scalar replacement of non-escaping objects | When EA proves an object never escapes, do not just stack-allocate it - dissolve it into independent locals, which LLVM's SROA then promotes to registers. `let p = new Point(1, 2); return p.x + p.y;` compiles to two locals and an add: no allocation, no field loads, no refcount, no object at all. Stack allocation saves the malloc; scalar replacement saves the object. | Planned |
 | Broader containment analysis | Extend existing inline arrays for eligible classes and small closed interfaces to additional local object graphs. Prove element ownership and identity before changing representation. For `interface-dispatch`, measure storing a scalar method result when every use requests that result and interval proofs rule out traps. | Partial |
 | Escape analysis through `await` (async frame fusion) | EA dies at every `await` today: captured objects escape into the heap promise frame. When the coroutine frame itself is proved non-escaping, fuse the await chain so the async callee's frame inlines into the caller's, and promise captures stay visible to EA. Extends every guarantee in this section to server handler code - the hottest path in the language. Amplifies the `Async without heap` row. | Planned |
@@ -125,15 +125,9 @@ Two framing decisions recorded up front:
 
 | Optimization | Description | Status |
 | --- | --- | --- |
-| Allocation-free by construction | Prove an object's lifetime is bounded by a known scope, then never emit a heap allocation for it. The object becomes a stack local or a register. The hot path has no allocation by design. | Planned |
-| Whole-program stack fusion | When the call graph is a tree (no recursion, no shared functions), emit one function with one stack frame instead of N frames. Per-call overhead drops to zero. | Planned |
-| Compile-time memory map | Compute the exact memory layout of the entire program at compile time and emit a static memory plan. Hot path becomes allocation-free by construction. | Planned |
 | Object-as-bit-pattern | Encode small objects as single integers when all fields are bounded integers. `Point{x: 1, y: 2}` becomes one `uint64_t`. Removes the struct allocation and field loads. | Planned |
-| Value types by default | Borrowed from Swift, Go, C# structs. Small immutable-shaped objects become stack structs, not `Ref<T>`. No allocation, no refcount. | Planned |
 | Narrower storage for proven TypeScript number arrays | Numeric arrays already store unboxed elements contiguously. Evaluate narrower representations only when the value range and observable Number behavior are preserved. | Planned |
 | Struct-of-arrays layout | Store hot fields of `User[]` in separate arrays when they are scanned often. Cache-friendly, vectorizable. | Planned |
-| Hidden-class elimination | Closed-world types become fixed structs, with no dynamic property lookup. No lookup cost. | Planned |
-| Perfect hashing for fixed keys | Objects with known keys become structs, not hash maps. Field access is one load. | Planned |
 | Dictionary of keys-as-enum | Borrowed from Zig comptime. Maps with literal-only keys become indexed arrays or structs. No hashing. | Planned |
 | Field reordering and packing | Sort struct fields by size and pack `bool`s together. Smaller objects, fewer cache misses. | Planned |
 | Field-cache-line packing | Reorder object fields by access frequency so hot fields share a cache line and cold fields are moved elsewhere. Hot-path object access goes from 2 cache lines to 1. | Planned |
@@ -163,7 +157,6 @@ Two framing decisions recorded up front:
 | Ownership/move analysis | If a value has one owner, emit `std::move` and skip the refcount. Removes atomic increments, a major cost. | Planned |
 | Last-use move | At a variable's final use, emit `std::move`. Removes copies and refcount traffic. | Planned |
 | Finer-grained non-atomic refcounts | `LocalRef` already handles eligible compilation units. Evaluate per-type or allocation-site eligibility with worker, weak-reference, and cycle-safety coverage. | Partial |
-| Broader borrow inference | Extend the existing borrowed call paths to additional interprocedurally proven non-storing callees and call shapes. Check the generated ABI across modules. | Partial |
 | Slim refcount header | Replace the 16-byte `std::shared_ptr` control block (two atomic counters) with a single 8-byte count header for types the compiler proves never get a `weak` reference and never cross a thread; weak-capable types keep today's layout. Saves 8-16 bytes and one cache-line touch per object. | Planned |
 | RC elision and pairing | Borrowed from Swift OSSA, Lobster. Remove retain/release pairs that cancel inside a function. Fewer refcount operations. | Planned |
 | Deferred / batched release | Borrowed from Nim ORC, Go GC ideas. Collect releases and free them at a safe point, such as end of request. Smoother latency, cheaper frees. | Planned |

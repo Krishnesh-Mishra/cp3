@@ -106,6 +106,8 @@ When all of that holds, it emits one `::cp3::runtime::arrayReservePush(arr, boun
 
 ## Coverage and remaining work
 
+Eligible scoped values already use direct stack storage. The compiler emits fixed C++ structs for statically known class and record shapes, so a named field read can use a direct field access. These are distinct optimizations. A fixed layout can still need managed ownership when the value escapes. The remaining work is to extend lifetime proofs and measure additional scalar replacement where emitted stack objects survive the native compiler's own optimizations.
+
 | Implemented | Remaining proof or experiment |
 | --- | --- |
 | Direct storage for proven local objects and arrays | Extend non-capture summaries beyond the call shapes this page describes. |

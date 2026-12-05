@@ -1522,3 +1522,13 @@ Cycle trials discard their snapshot after a move or release invalidates a counte
 The event loop caches a pointer on its stack and sets it when the first suspect is queued. Looking up the collector through thread-local storage at each acyclic callback was rejected after a 400,000-timer probe measured 74.0 ms before and 80.8 ms with that prototype.
 
 Ten paired Windows release runs of the final implementation measured the acyclic timer chain at 69.1 → 69.6 ms and 4.93 → 4.95 MiB. One million two-node islands with periodic synchronous drains measured 290.4 → 287.7 ms and 5.20 → 5.18 MiB. These comparisons use the previous CP3 collector as baseline. The Rust performance and explicit-weak comparison targets need separate validation.
+
+## D85 - Scope storage optimization to proved lifetimes
+
+| Proposal | Decision and evidence |
+| --- | --- |
+| Fuse every tree-shaped call graph into a single frame | Rejected as a blanket rule. A tree-shaped graph supplies no bound on the combined live stack footprint. Clang already inlines calls using a cost model. Evaluate any remaining source-level opportunity against emitted code and a specific workload. |
+| Compute an exact memory layout for the whole program at compile time | Rejected as a general policy. Input can determine how many objects stay live concurrently, so their exact demand can be unavailable at compile time. Bounded scopes and compiler-proven local storage are separate candidates. |
+| Make small immutable-looking classes value types by default | Rejected as a language-wide rule. Two immutable instances can still have distinct identity, and a retained reference can outlive the original frame. Existing lowering keeps those semantics through eligibility proofs. |
+
+Direct stack storage for proved local values and fixed layouts for ordinary statically shaped classes and records already ship. The roadmap keeps the remaining interprocedural ownership and borrowing work under one entry.
