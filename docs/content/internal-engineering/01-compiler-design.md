@@ -123,6 +123,7 @@ Useful commands around this machinery:
 | Bundled Clang | Full distributions supply a pinned compiler and native dependencies for supported targets. See [Build profiles](../cli-and-compiler/11-build-profiles-and-pgo.md) for the profile and toolchain choices. |
 | Release link and profile optimizations | Release builds request LTO and discard unreachable sections. PGO uses a compatible collected profile when one is available. |
 | Native checked arithmetic | Add, subtract, and multiply use the compiler's overflow intrinsics on Clang and GCC. Division and remainder retain their explicit traps or defined edge-case results. |
+| Exact `number` fast paths | Eligible pure functions use a guarded `int64_t` body and replay the ordinary double body when the arguments or an intermediate cannot be represented exactly. The entry-body analysis also recognizes bounded integral counters and certain multiply-and-remainder recurrences. It preserves Number boundary behavior, including negative zero. |
 
 Open work includes deeper module invalidation, ThinLTO comparisons, and broader interprocedural proofs. [Compiler and toolchain candidates](https://github.com/Krishnesh-Mishra/cp3/blob/master/ROADMAP.md#candidate-optimization-backlog)
 

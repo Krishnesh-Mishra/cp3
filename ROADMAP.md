@@ -117,7 +117,7 @@ Two framing decisions recorded up front:
 | --- | --- | --- |
 | Whole-program escape analysis | Per-function EA gives up the moment a value is passed to a callee or stored in a container - which is most real code. Build the closed-world call graph and propagate does-not-capture summaries interprocedurally, so a whole call tree (`handle()` -> `validate()` -> `parse()`) is proved local at once instead of function by function. Takes EA coverage from leaf locals to entire call trees - the prerequisite that makes every other row in this section fire on real programs. | Planned |
 | Scalar replacement of non-escaping objects | When EA proves an object never escapes, do not just stack-allocate it - dissolve it into independent locals, which LLVM's SROA then promotes to registers. `let p = new Point(1, 2); return p.x + p.y;` compiles to two locals and an add: no allocation, no field loads, no refcount, no object at all. Stack allocation saves the malloc; scalar replacement saves the object. | Planned |
-| Broader containment analysis | Extend existing inline arrays for eligible classes and small closed interfaces to additional local object graphs. Prove element ownership and identity before changing representation. | Partial |
+| Broader containment analysis | Extend existing inline arrays for eligible classes and small closed interfaces to additional local object graphs. Prove element ownership and identity before changing representation. For `interface-dispatch`, measure storing a scalar method result when every use requests that result and interval proofs rule out traps. | Partial |
 | Escape analysis through `await` (async frame fusion) | EA dies at every `await` today: captured objects escape into the heap promise frame. When the coroutine frame itself is proved non-escaping, fuse the await chain so the async callee's frame inlines into the caller's, and promise captures stay visible to EA. Extends every guarantee in this section to server handler code - the hottest path in the language. Amplifies the `Async without heap` row. | Planned |
 | Escape analysis as a shared oracle | The same never-escapes / never-aliases / single-owner proofs drive the rest of the roadmap for free: thread-confined values get non-atomic refcounts, single-owner values get move semantics, non-escaping objects get `__restrict`/noalias emission so LLVM vectorizes loops it refuses today, known-local arrays get bounds-check elimination, provable lifetimes get `noexcept`. One analysis, many consumers - the multiplier that makes the EA investment pay back several times over. | Planned |
 
@@ -228,10 +228,10 @@ and observability. Memory rows live in the section above.
 
 | Optimization | Description | Status |
 | --- | --- | --- |
-| Integer inference | TypeScript `number` is a double; if the range is provably small, emit `int32_t`. Faster math, vectorizable code. | Planned |
+| Narrower and broader exact integer inference | CP3 already uses guarded `int64_t` for eligible `number` functions and proved entry counters and recurrences. Evaluate additional exact ranges and narrower widths when they unlock vectorization or shrink storage. Preserve `number` fallback, negative zero, and rounding behavior. | Partial |
 | Bounds-check elimination | Prove that `for (i = 0; i < arr.length; i++)` needs no check inside the loop. Removes a branch per array access. | Planned |
 | Closed-world devirtualization | Since every class is visible, avoid virtual calls where only one implementation exists. Enables inlining. | Planned |
-| Emit `__restrict`, `const`, `noexcept` | TypeScript objects do not alias like raw pointers, so tell C++ the stronger aliasing and purity contracts. Lets Clang vectorize more. | Planned |
+| Emit proved `__restrict`, `const`, and `noexcept` | Emit each hint only where CP3 can prove the corresponding aliasing, mutation, or exception property. Measure whether the generated code enables additional backend optimization. | Planned |
 | Compile-time string switch | Lower `switch` on literals to a length check plus a hash/perfect-hash jump. Removes chains of string compares. | Planned |
 | Monomorphization of generics | Emit one specialized copy per concrete type, with no boxing. Native speed for generic code. | Planned |
 | `for...of` to indexed loop | Lower array iterators to plain pointer loops. Vectorizable code. | Planned |
@@ -242,7 +242,6 @@ and observability. Memory rows live in the section above.
 | Inline-caching removal | Remove runtime type checks where types are statically known. No dynamic dispatch. | Planned |
 | Async fusion | Sequential awaits on already-ready values skip the scheduler. Fewer context switches. | Planned |
 | Lookup-table generation | Replace pure computation over a small domain with a precomputed table. Constant-time math. | Planned |
-| Integer-overflow proofs | Prove a value cannot exceed 2^53, then use `int64` instead of `double`. Integer speed. | Planned |
 | SIMD intrinsics for known patterns | Use AVX2/NEON for `indexOf`, `includes`, `sum`, `fill` and `copy` on typed data. 4x to 16x on bulk operations. | Planned |
 | Fast JSON | Compile typed `JSON.parse<T>` and `JSON.stringify` into schema-specific code. Several times faster than generic JSON. | Planned |
 | Compile-time regex | Compile regex literals into a state machine at build time. No regex setup at runtime. | Planned |
