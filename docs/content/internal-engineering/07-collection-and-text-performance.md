@@ -1,0 +1,40 @@
+---
+title: Collection and text performance
+---
+# Collection and text performance
+
+## Arrays and collection lookups
+
+| Implemented | Eligibility and behavior |
+| --- | --- |
+| Inline numeric array storage | The first four elements of eligible arrays fit in the managed storage object. Larger arrays spill into a growable contiguous buffer. |
+| Raw backing for typed arrays | `Uint8Array`, `Float64Array`, and other typed views use a contiguous `ArrayBuffer`. Element loads and stores use fixed-width copies, including views whose byte offset requires unaligned access. |
+| Capacity and representation proofs | Counted pushes can reserve a bounded capacity. Proven local arrays of eligible classes store values directly, with read-only specializations for some small closed interface sets. See [Escape analysis](./03-escape-analysis.md). |
+| Stable native sorting | Default ascending sort can use counting sort when a native integer range is narrow enough. Other shapes use the regular stable sort path. `parallelSort` uses the oneTBB backend for eligible work. |
+| Numeric callback fusion | An eligible `map`/`filter`/`reduce` sequence visits each source value without allocating the intermediate arrays. The compiler needs pure numeric callbacks and a seed that is safe to read early. Errors follow eager phase order. |
+| Dense Map/Set tables | Tables use per-process seeded XXH3 bucket hashing with insertion order maintained separately. The seed initializes on first use. |
+| Concurrent standard-library `Queue` | moodycamel backs the queue with explicit bookkeeping for exact size and a cached head for `peek`. |
+
+Open work includes reducing duplicate Map/Set key storage, changing initial capacity only where tiny and large maps benefit, and widening checked access proofs. [Collection candidates](https://github.com/Krishnesh-Mishra/cp3/blob/master/ROADMAP.md#strings-collections-promises-and-runtime-structures)
+
+### Counted-source streaming
+
+For an eligible top-level native `i64` range, the compiler passes the original bounds directly to the fused pipeline. The matcher requires an empty `const` array, a declared `let` counter, a strict comparison against an immutable bound, one push of the current index, and an increment by one. The immediately following initializer must use the array as its only pipeline input. A second observation of the array, an alias, or a pipeline callback outside the existing purity rules keeps the materialized path.
+
+The compiler still leaves the counter at its final value. An initially empty range keeps the original value. The runtime uses the same phase-order logic for ranges and arrays, so a later `map` failure takes precedence over an earlier interleaved `filter` or `reduce` failure, just as it would in separate eager passes.
+
+In ten paired Windows release runs, `closure-capture` fell from 86.9 to 47.1 ms and peak RSS from 83.4 to 6.9 MiB. This optimization covers a strict top-level shape. Function-local sources and other loop shapes still use the ordinary array representation.
+
+## Strings and data codecs
+
+| Implemented | Eligibility and behavior |
+| --- | --- |
+| String self-append reuse | Proven `s = s + part` shapes append directly to the destination. Reads from aliases or shapes with observable evaluation-order differences use ordinary lowering. |
+| Word-at-a-time ASCII scans | UTF-8 code-point scans can skip runs of ASCII bytes using word-sized checks. Multi-byte character boundaries still use the Unicode path. |
+| Native indexed bytes | Integral subscripts keep exact bounds checks. The indexed result retains `number` arithmetic, and native lengths use `usize`. |
+| Bulk Base64 and UTF-8 validation | simdutf handles bulk Base64 and text decoder validation. CP3 preserves the public codec and invalid-input behavior. |
+| Shortest floating-point formatting | Dragonbox provides the significand and exponent. CP3 renders them using its existing text rules for numbers. Native integer formatting stays exact for values larger than a `number` can represent. |
+| Native JSON engines | simdjson parses, and glaze supports writing. Typed builders and JSON regression cases cover exact numeric values and record construction. |
+| Hot regex JIT | PCRE2 prepares JIT code after 32 match attempts. Cold patterns and cases that cannot use the JIT use the interpreter. |
+
+Open work includes direct-to-buffer number formatting and measured bulk hex, Unicode, and string-search improvements. Compare short inputs and bulk inputs separately before changing dispatch thresholds. See [Runtime libraries](./05-runtime-libraries.md) and the [library audit](https://github.com/Krishnesh-Mishra/cp3/blob/master/ROADMAP.md#library-potential-audit-vendored-but-underused).

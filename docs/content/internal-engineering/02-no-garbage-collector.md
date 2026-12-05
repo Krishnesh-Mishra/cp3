@@ -28,9 +28,9 @@ The ordinary reference handle is `Ref<T>`, which is literally `std::shared_ptr<T
 
 Objects are allocated with `makeRef<T>(args...)`, which calls `std::allocate_shared` through CP3's `RefPoolAllocator`: a thread-local, bounded free list (at most 2 MiB of cached blocks per thread per specialization) that can reuse a released block for a later allocation **of the same type**. The control block is still created and the count is still atomic — the pool is block reuse, not a bump arena, and it does not change lifetime semantics.
 
-## Arrays are `std::vector` behind a reference
+## Array storage behind a reference
 
-The ordinary array is `Ref<std::vector<E>>`. `makeArray` creates the shared vector; growth costs capacity reallocation plus moving or copying elements (for reference-element arrays, that movement also copies handles). Nothing here is managed for you beyond that: there is no hidden array copying and no magic pre-sizing.
+`makeArray` creates shared, contiguous array storage. Eligible numeric arrays keep their first four elements in that storage object. Other arrays use a vector, and inline arrays allocate a backing buffer when they outgrow the inline slots. Aliases share the same storage and observe writes through either handle.
 
 - `push` on a counted, proven loop can reserve capacity once (see [Escape analysis](./03-escape-analysis.md#the-counted-push-reserve-hint)).
 - `reserve` exists and is the honest tool when you know the size ahead of time.
@@ -76,9 +76,20 @@ For any claim you want to verify about a specific program:
 2. Look for `stack_object_` locals — evidence escape analysis fired (see [Escape analysis](./03-escape-analysis.md)).
 3. Runtime unit tests pin the collector contract (`src/runtime/tests/cycle_test.cpp`): an unreachable island is freed, a reachable one is not, a weak read after collection is `undefined`, and a budgeted pass resumes where it stopped.
 
+## Allocation and ownership performance
+
+| Implemented | Eligibility and guarantees |
+| --- | --- |
+| mimalloc | Supported compiler and generated-program builds link the allocator. CP3 ownership and destructor rules still govern which values are released. |
+| `LocalRef` | Eligible classes in compilation units without excluded sharing or observation features use non-atomic counts. See [Escape analysis](./03-escape-analysis.md#thread-confined-localref-the-sibling-decision) for the eligibility conditions. |
+| Selective trial deletion | Compile-time cycle classification limits tracking to eligible cycle-capable types. Expired candidates unlink promptly outside a paused trial. A paused trial keeps candidates alive long enough to complete its work safely. |
+| Inline small arrays | Eligible numeric arrays keep up to four elements in the managed storage object, then grow a contiguous buffer. Aliases keep the same backing object. |
+
+Open work includes finer-grained ownership proofs, bounded allocator-pool experiments, and closure-context consolidation. [Memory optimization candidates](https://github.com/Krishnesh-Mishra/cp3/blob/master/ROADMAP.md#memory-optimisation)
+
 ## Related pages
 
 - [Escape analysis](./03-escape-analysis.md) — removing allocations the compiler can prove are local
 - [Async non-blocking I/O](./04-async-non-blocking-io.md) — one event loop per thread, and where the collector runs
 - [Classes and interfaces](../language/04-values-and-objects/02-classes-and-interfaces.md) — the source-level class rules
-- [Weak references and reference cycles](../for-js-developers.md#weak-references-and-reference-cycles) — from the TypeScript side
+- [Strong reference cycles in the language guide](../language/04-values-and-objects/02-classes-and-interfaces.md#strong-reference-cycles)

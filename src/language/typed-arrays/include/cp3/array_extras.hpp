@@ -14,6 +14,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <cstdlib>
 #include <exception>
 #include <iterator>
@@ -484,13 +485,13 @@ R arrayReduce(const Array<E>& a, F fn, const R& initial) {
 // A fused eager map/filter/reduce pipeline. The compiler selects this only
 // when each callback is proven pure. A thrown error must still come from the
 // first failing phase in eager evaluation order.
-template <class R, class E, class M, class P, class F>
-R arrayMapFilterReduce(const Array<E>& a, M map, P pred, F reduce,
-                       const R& initial) {
-    const auto finishEarlierPhases = [&](std::size_t i, bool checkFilter) {
+template <class R, class I, class Get, class M, class P, class F>
+R mapFilterReduceIndexed(I start, I end, Get at, M& map, P& pred, F& reduce,
+                         const R& initial) {
+    const auto finishEarlierPhases = [&](I i, bool checkFilter) {
         std::exception_ptr filterFailure;
-        for (; i < a->size(); ++i) {
-            auto mapped = map((*a)[i]);
+        for (; i < end; ++i) {
+            auto mapped = map(at(i));
             if (checkFilter && !filterFailure) {
                 try {
                     (void)pred(mapped);
@@ -502,8 +503,8 @@ R arrayMapFilterReduce(const Array<E>& a, M map, P pred, F reduce,
         if (filterFailure) std::rethrow_exception(filterFailure);
     };
     R acc = initial;
-    for (std::size_t i = 0; i < a->size(); ++i) {
-        auto mapped = map((*a)[i]);
+    for (I i = start; i < end; ++i) {
+        auto mapped = map(at(i));
         bool keep;
         try {
             keep = pred(mapped);
@@ -520,6 +521,21 @@ R arrayMapFilterReduce(const Array<E>& a, M map, P pred, F reduce,
         }
     }
     return acc;
+}
+
+template <class R, class E, class M, class P, class F>
+R arrayMapFilterReduce(const Array<E>& a, M map, P pred, F reduce,
+                       const R& initial) {
+    return mapFilterReduceIndexed(std::size_t{0}, a->size(),
+        [&](std::size_t i) -> decltype(auto) { return (*a)[i]; },
+        map, pred, reduce, initial);
+}
+
+template <class R, class M, class P, class F>
+R rangeMapFilterReduce(std::int64_t start, std::int64_t end, M map, P pred,
+                       F reduce, const R& initial) {
+    return mapFilterReduceIndexed(start, end, [](std::int64_t i) { return i; },
+                                  map, pred, reduce, initial);
 }
 
 // `a.reduce(fn)` with no initial value (JS): the accumulator starts as the

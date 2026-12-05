@@ -104,6 +104,17 @@ A separate, equally narrow pass (`src/codegen/src/emit/misc/push_reserve.cpp`) r
 
 When all of that holds, it emits one `::cp3::runtime::arrayReservePush(arr, bound - i)` **before** the loop — the vector allocates its capacity once instead of growing geometrically. It reserves *capacity*, never *length*; a failed reservation is ignored; `length` semantics are untouched; and a 256 MiB cap applies. Do not generalize it to arbitrary loops — the fail-closed checks exist so the reservation never precedes an observable effect that wouldn't have happened anyway.
 
+## Coverage and remaining work
+
+| Implemented | Remaining proof or experiment |
+| --- | --- |
+| Direct storage for proven local objects and arrays | Extend non-capture summaries beyond the call shapes this page describes. |
+| Borrowed call parameters and read-only method receivers | Extend borrowing to more call sites with matching owning and borrowed ABIs, including cross-module calls. |
+| Contiguous class values, scalar snapshots, and small closed interface variants | Extend containment proofs to additional object graphs while preserving aliases, identity, and mutation. |
+| Counted reserve hints for proven append loops | Measure exact-fit trimming for long-lived arrays and preserve the current capacity cap. |
+
+Whole-program escape summaries and escape analysis through `await` are still candidates. [Escape-analysis candidates](https://github.com/Krishnesh-Mishra/cp3/blob/master/ROADMAP.md#escape-analysis-amplification)
+
 ## What remains out of scope
 
 - **No SROA.** The compiler does not split arbitrary aggregates into independent SSA values; value arrays are the entire extent of "decomposed" storage.

@@ -199,11 +199,7 @@ void Generator::runUnit(const Program& program, std::string& decls,
     analyzeEscapeAllocations(program);
     analyzeDataViewLoops(program);
 
-    for (const auto& stmtPtr : program.body) {
-        if (stmtPtr) {
-            emitTopLevel(*stmtPtr, decls, defs, mainBody);
-        }
-    }
+    emitTopLevelStatements(program, decls, defs, mainBody);
 
     if (scaleMode_) {
         // D79: replay the module-scope runtime initializers on every child loop

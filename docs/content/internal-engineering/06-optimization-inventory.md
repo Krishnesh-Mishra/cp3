@@ -5,6 +5,8 @@ title: Optimization inventory
 
 Look here before proposing a compiler, runtime, or toolchain optimization. The tables record implemented mechanisms and the conditions that let them run. The [escape analysis](./03-escape-analysis.md), [memory model](./02-no-garbage-collector.md), [runtime library](./05-runtime-libraries.md), and [build profile](../cli-and-compiler/11-build-profiles-and-pgo.md) pages describe the implementation in more detail.
 
+For a topic's implemented scope and open work, see [compiler design](./01-compiler-design.md#compiler-performance-work), [allocation and ownership](./02-no-garbage-collector.md#allocation-and-ownership-performance), [escape analysis](./03-escape-analysis.md#coverage-and-remaining-work), [async and network performance](./04-async-non-blocking-io.md#runtime-performance-work), and [collection and text performance](./07-collection-and-text-performance.md).
+
 ## Compiler and toolchain
 
 | Mechanism | Current scope | Where to start |
@@ -14,6 +16,7 @@ Look here before proposing a compiler, runtime, or toolchain optimization. The t
 | Non-atomic ownership and selective cycle collection | `LocalRef` applies to eligible compilation units. Compile-time cycle classification selects the types that need trial deletion. The cycle collector promptly unlinks expired pending candidates outside a paused trial. | [Memory model](./02-no-garbage-collector.md) |
 | Capacity hints for arrays | Array builders reserve known sizes. Recognized counted pushes can reserve once, including mutually exclusive branches that push to the same receiver. Wider bound arithmetic and a capacity cap keep the hint from overflowing or reserving an arbitrary amount. | [Counted pushes](./03-escape-analysis.md#the-counted-push-reserve-hint) |
 | Numeric callback fusion | Eligible pure numeric `map`/`filter`/`reduce` callbacks run in one loop. The seed must be safe to read before the loop. If a callback throws, it preserves the first error in eager phase order. | `src/language/arrays/codegen_methods.cpp`, `src/language/typed-arrays/include/cp3/array_extras.hpp` |
+| Counted-source streaming | A proven single-use native `i64[]` populated by a strict counted loop feeds the fused pipeline directly. The final counter value and eager exception order are preserved. | [Collection and text performance](./07-collection-and-text-performance.md#counted-source-streaming) |
 | String self-append and native byte indexing | A proven self-append can reuse its destination buffer. Index checks use the integral subscript directly where possible. Indexed bytes retain `number` arithmetic, and native lengths use `usize`. | `src/codegen/src/emit/control/assignment.cpp`, `src/std/string/include/cp3/std/string.hpp` |
 | Checked native arithmetic | Clang and GCC use overflow intrinsics for native add, subtract, and multiply. Explicit checks still cover division by zero and signed division overflow. Native array literals and `join` preserve integer precision. | `src/runtime/include/cp3/core/checked.hpp`, `src/language/typed-arrays/include/cp3/array_extras.hpp` |
 | Native build and link | Full distributions include a pinned Clang toolchain. Independent translation-unit jobs fan out within a build. Incremental builds use content-keyed object and precompiled-header caches. Release profiles use backend optimization and link-time optimization, with PGO when a profile is available. | `src/cli/src/commands/build/build.cpp`, [Build profiles](../cli-and-compiler/11-build-profiles-and-pgo.md) |
@@ -44,14 +47,15 @@ Selected Windows release comparisons from ten interleaved runs per configuration
 | `interface-dispatch` | Inline concrete variants (`a7af554f`) | 309.4 ms | 157.7 ms |
 | `interface-dispatch` | Counted reserve across exclusive branches (`579b8e13`) | 126.3 ms | 103.2 ms |
 | `file-big` | Native length and byte-index lowering (`a3a45e0d`) | 460.1 ms | 368.2 ms |
+| `closure-capture` | Counted-source streaming | 86.9 ms, 83.4 MiB | 47.1 ms, 6.9 MiB |
 
 The checked arithmetic comparison also measured `compute-multi` at 53.9 ms before and 58.7 ms after on this host. The dedicated single-core fixture showed a larger change than the parallel fixture.
 
 ### Evaluated approaches
 
+- **`__builtin_panic`.** The project Clang toolchain rejects this spelling as an undeclared identifier. Checked operations use real runtime traps. Experiments with supported cold-path attributes are a separate roadmap item.
 - **Inline owning references inside short arrays.** A two-slot prototype went from 341.3 to 345.9 ms on `binary-trees` and from 49.9 to 51.2 ms on `tree-walk` in ten interleaved runs. The prototype was dropped. Revisit with evidence from a different layout or workload.
 - **Cold arithmetic diagnostic helper.** Preformatting overflow messages and moving the throw helper out of line went from 77.4 to 80.1 ms on `closure-capture` in ten interleaved runs. Peak RSS was effectively unchanged. The generated-code prototype was dropped. Benchmarks with frequent throws can evaluate the diagnostic path separately.
-- **Fused callback exception order.** The correctness fix moved `closure-capture` from 75.1 to 77.0 ms in a paired run. Its purpose is preserving the eager error order. The source array is still materialized.
-- **Streamed counted source.** Handwritten generated C++ that streams the source into the existing checked arithmetic loop reduced `closure-capture` from 80.3 to 45.0 ms and peak RSS from 83.3 to 6.8 MiB in ten interleaved runs. The escaping-closure phase stayed the same. Compiler eligibility and error-order proofs remain on the roadmap.
+- **Fused callback exception order.** The earlier correctness fix moved `closure-capture` from 75.1 to 77.0 ms in a paired run. That experiment used the materialized source. Counted-source streaming reuses the same exception-order algorithm.
 
 Add entries when a mechanism lands, with its eligibility, evidence, and any relevant negative trials. Record ideas still requiring implementation or evidence in the repository roadmap.

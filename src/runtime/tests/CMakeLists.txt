@@ -13,6 +13,7 @@ set(cp3_runtime_test_units
     promise_test
     worker_test
     cycle_test
+    counted_pipeline_test
 )
 
 foreach(unit IN LISTS cp3_runtime_test_units)
@@ -23,6 +24,9 @@ foreach(unit IN LISTS cp3_runtime_test_units)
     target_link_libraries(${unit} PRIVATE cp3_runtime)
     cp3_set_warnings(${unit})
 endforeach()
+
+target_include_directories(counted_pipeline_test PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/../../language/typed-arrays/include")
 
 # io_test drives real socket descriptors through libuv's poller. The runtime
 # archive leaves the vendored native archives to the program link step, so the

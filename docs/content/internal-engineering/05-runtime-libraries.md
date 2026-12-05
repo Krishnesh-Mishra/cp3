@@ -64,6 +64,13 @@ Every dependency is code that ships into every user binary and every audit. CP3'
 
 One caveat to hold in mind: `fast_float` is pinned to a `master` commit rather than a tag, the vendored OpenSSL tree carries no `LICENSE` file of its own (Apache-2.0 is recorded in `VERSION.txt` and the manifest), and oneTBB is linked as a static archive even though upstream labels that configuration unsupported. All three are tracked in the vendoring manifest; none of them changes what your program links.
 
+## Performance choices and open evaluations
+
+- **Random-number generation.** `Math.random()` uses xoshiro256+ seeded through SplitMix64. `std/crypto` uses its own cryptographic randomness path.
+- **Runtime links.** Core parallel kernels, regular expressions, and other native families bring in their backend when generated C++ uses them. HTTP compression encoders have the same on-use link policy.
+- **Backend promotion.** PCRE2 moves eligible hot patterns to JIT code. Bulk Base64 has a SIMD path, while short inputs can use the scalar codec. Measure both sides when changing a threshold.
+- **Open evaluations.** Compare the remaining library ideas against the backends already in use, including Unicode and hex operations, narrower typed JSON paths, and TLS or WebSocket workloads. [Library candidates](https://github.com/Krishnesh-Mishra/cp3/blob/master/ROADMAP.md#library-potential-audit-vendored-but-underused)
+
 ## Related pages
 
 - [Async non-blocking I/O](./04-async-non-blocking-io.md) — the loop these libraries ride on

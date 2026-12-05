@@ -1,0 +1,40 @@
+{
+  "group": "performance-lowering",
+  "cases": [
+    {
+      "name": "native-counted-pipeline-streams-only-unobserved-sources",
+      "argv": [
+        "run",
+        "src/index.cp3"
+      ],
+      "requires": "compiler",
+      "slow": true,
+      "setup": {
+        "files": {
+          "package.json": "{\"name\":\"counted-pipeline\",\"type\":\"application\",\"typeSystem\":\"native\",\"main\":\"src/index.cp3\"}",
+          "src/index.cp3": "import console from \"std/console\";\nconst end: i64 = 5;\nconst seed: i64 = 10;\nconst source: i64[] = [];\nlet i: i64 = -2;\nwhile (i < end) { source.push(i); i = i + 1; }\nconst sum: i64 = source.map((x) => x + 1).filter((x) => x % 2 === 0).reduce((a, x) => a + x, seed);\nconsole.log(sum, i);\nconst empty: i64[] = [];\nlet j: i64 = 7;\nwhile (j < end) { empty.push(j); j = j + 1; }\nconst unchanged: i64 = empty.map((x) => x).filter((x) => x > 0).reduce((a, x) => a + x, seed);\nconsole.log(unchanged);\nconst observed: i64[] = [];\nlet k: i64 = 3;\nwhile (k < end) { observed.push(k); k = k + 1; }\nconst total: i64 = observed.map((x) => x).filter((x) => x > 0).reduce((a, x) => a + x, seed);\nconsole.log(total, observed.length, k);\nconst edgeEnd: i64 = 9223372036854775807;\nconst edge: i64[] = [];\nlet cursor: i64 = 9223372036854775806;\nwhile (cursor < edgeEnd) { edge.push(cursor); cursor = cursor + 1; }\nconst last: i64 = edge.map((x) => x).filter((x) => x > 0).reduce((a, x) => x, seed);\nconsole.log(last, cursor);\n"
+        }
+      },
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "contains": [
+            "16 5\n10\n17 2 5\n9223372036854775806 9223372036854775807"
+          ]
+        },
+        "files": {
+          ".cp3/build/src/index.cpp": {
+            "contains": [
+              "rangeMapFilterReduce<std::int64_t>",
+              "arrayMapFilterReduce<std::int64_t>"
+            ],
+            "not_contains": [
+              "arrayReservePush(cp3_mod_src_index::source",
+              "arrayReservePush(cp3_mod_src_index::empty"
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

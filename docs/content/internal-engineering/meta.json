@@ -8,6 +8,7 @@
     "03-escape-analysis",
     "04-async-non-blocking-io",
     "05-runtime-libraries",
-    "06-optimization-inventory"
+    "06-optimization-inventory",
+    "07-collection-and-text-performance"
   ]
 }

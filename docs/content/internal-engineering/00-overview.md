@@ -17,6 +17,7 @@ The user guides describe what CP3 does. This section describes why and how — w
 | 4 | [Async non-blocking I/O](./04-async-non-blocking-io.md) | How does `async`/`await`, the event loop, and the I/O reactor actually work? |
 | 5 | [Runtime libraries](./05-runtime-libraries.md) | Which native libraries CP3 stands on, and why each one is there |
 | 6 | [Optimization inventory](./06-optimization-inventory.md) | Which optimizations are already implemented, and where are their limits and measurements recorded? |
+| 7 | [Collection and text performance](./07-collection-and-text-performance.md) | How do arrays, collections, strings, and data codecs avoid allocations or extra passes? |
 
 ## How to read these pages
 

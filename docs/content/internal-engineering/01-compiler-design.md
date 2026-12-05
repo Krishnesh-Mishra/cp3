@@ -3,12 +3,12 @@ title: Compiler design
 ---
 # Compiler design
 
-CP3 is always built the same way: **your `.cp3` source is translated to C++20, and that C++ is handed to Clang.** There is no intermediate representation, no bytecode, no interpreter, and no second backend. This page walks the whole path: from the project folder on disk, through the frontend, code generation, and the native build, to the executable that lands in `.cp3/out`.
+CP3 is always built the same way: **your `.cp3` source is translated to C++23, and that C++ is handed to Clang.** There is no intermediate representation, no bytecode, no interpreter, and no second backend. This page walks the whole path: from the project folder on disk, through the frontend, code generation, and the native build, to the executable that lands in `.cp3/out`.
 
 ## The short version
 
 ```text
-main.cp3 ──► module graph ──► semantic analysis ──► C++20 text ──► clang++ ──► .cp3/out/main[.exe]
+main.cp3 ──► module graph ──► semantic analysis ──► C++23 text ──► clang++ ──► .cp3/out/main[.exe]
 ```
 
 Every stage is mandatory. A failure in an earlier stage prevents later stages from running: a syntax or type error never reaches Clang, and Clang is never asked to compile invalid CP3 semantics. The generated C++ is an implementation artifact — you can read it, but it is not the language specification.
@@ -42,9 +42,9 @@ Then semantic analysis runs (`analyzeProgramGraph`): names are resolved, types a
 
 `cp3 check` stops here: no C++ is written and the toolchain is never invoked.
 
-## Stage 3 — code generation: CP3 becomes C++20
+## Stage 3 — code generation: CP3 becomes C++23
 
-The code generator (`src/codegen`, the `cp3_codegen` static library) takes the checked AST and `SemaResult` and emits **C++20 source text**. There is deliberately no IR between the AST and the emitters (DECISION D1); analyses are whole-program passes over the checked tree, and emission walks it once.
+The code generator (`src/codegen`, the `cp3_codegen` static library) takes the checked AST and `SemaResult` and emits **C++23 source text**. There is deliberately no IR between the AST and the emitters (DECISION D1); analyses are whole-program passes over the checked tree, and emission walks it once.
 
 The generator's pipeline per unit (`CodeGenerator::runUnit`, `src/codegen/src/code_generator.cpp`):
 
@@ -62,7 +62,7 @@ Three output shapes exist:
 
 Programs with workers emit extra TUs for the worker entries. The generator's consumer is the toolchain driver: it writes `.cpp` files and invokes Clang. The package packer produces no C++ — a `.cp3pak` carries the package's `.cp3` sources (see [Packages and .cp3pak](../cli-and-compiler/12-packages.md)).
 
-## Stage 4 — native compilation: C++20 to machine code
+## Stage 4 — native compilation: C++23 to machine code
 
 Generated C++ and the runtime translation units selected for *this* program (via markers in the generated text, plus the runtime sources themselves) are compiled with a single, direct `clang++` invocation per translation unit (`build.cpp`, `compileArgs` in `toolchain.cpp`):
 
@@ -74,7 +74,7 @@ clang++ --target=x86_64-w64-windows-gnu --sysroot=<mingw> \
 
 Key properties:
 
-- **Clang is the only compiler.** cp3c validates every candidate by compiling, linking, and running a one-line C++20 program before accepting it. Minimum version is Clang 16. On Windows, CP3 targets **MinGW-w64 GNU** (never the MSVC triple); the target is rewritten automatically, and a sysroot is located by probing.
+- **Clang is the only compiler.** cp3c validates every candidate by compiling, linking, and running a one-line C++23 program before accepting it. Minimum version is Clang 16. On Windows, CP3 targets **MinGW-w64 GNU** (never the MSVC triple); the target is rewritten automatically, and a sysroot is located by probing.
 - **Resolution order** for the toolchain choice: `--toolchain` flag → `CP3_TOOLCHAIN` env → the project's `package.json` `"toolchain"` object → the global config (`%APPDATA%\cp3\toolchain.conf` on Windows, `$XDG_CONFIG_HOME/cp3/toolchain.conf` elsewhere) → newest usable installed Clang. A pinned version that has vanished fails hard under `--strict-toolchain`, otherwise falls back with a warning.
 - **Compile fan-out** within a build is bounded by `std::thread::hardware_concurrency()`, overridable with `CP3C_BUILD_PARALLEL=<n>`. The manifest is written by a single thread after the pool drains.
 - **Shared build slots** cap simultaneous native compiles, precompiled-header builds and links across CP3 processes. The default is the smaller of eight and the available logical CPUs. Set `CP3C_BUILD_SLOTS=<n>` consistently across your shells to adjust the shared cap, or set it to `0` to disable coordination. Frontend checks and user programs run independently of slots. CP3 uses named mutexes in the Windows session and file locks per user on Unix.
@@ -112,6 +112,19 @@ Useful commands around this machinery:
 - **No CMake for user programs.** cp3c invokes the Clang driver directly; the repository's own CMake build is only for building the compiler itself.
 - **No IR or alternative backend.** "Fast to try new optimizations" would have cost every correctness property the type checker establishes up front.
 - **No whole-program opaque recompilation in dev.** The plural pipeline exists precisely so edit-rebuild-restart stays local; `--release` is the explicit opt-in to global optimization.
+
+## Compiler performance work
+
+| Implemented | What it saves and when it applies |
+| --- | --- |
+| Content-keyed object reuse | Incremental builds reuse unchanged module and runtime objects. A shared-header or toolchain fingerprint change invalidates the dependent objects. |
+| Precompiled generated prologue | The incremental profile can reuse a precompiled header for standard and runtime headers. The portable path compiles the same prologue normally. |
+| Parallel translation-unit compilation | Independent C++ compile jobs run concurrently within a build. Linking waits for the required objects. |
+| Bundled Clang | Full distributions supply a pinned compiler and native dependencies for supported targets. See [Build profiles](../cli-and-compiler/11-build-profiles-and-pgo.md) for the profile and toolchain choices. |
+| Release link and profile optimizations | Release builds request LTO and discard unreachable sections. PGO uses a compatible collected profile when one is available. |
+| Native checked arithmetic | Add, subtract, and multiply use the compiler's overflow intrinsics on Clang and GCC. Division and remainder retain their explicit traps or defined edge-case results. |
+
+Open work includes deeper module invalidation, ThinLTO comparisons, and broader interprocedural proofs. [Compiler and toolchain candidates](https://github.com/Krishnesh-Mishra/cp3/blob/master/ROADMAP.md#candidate-optimization-backlog)
 
 ## Related pages
 

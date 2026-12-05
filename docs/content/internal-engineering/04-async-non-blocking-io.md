@@ -56,7 +56,21 @@ A native call that blocks freezes its loop. Pure blocking libraries without a po
 - `request(v)` resolves with the next `Out` message; `terminate()` is idempotent and drops queued messages and pending requests.
 - The compiler rejects what it cannot transfer: wrong payload shapes, mismatched channel directions, and — for inline workers — any capture of an enclosing variable binding (CP3909). Top-level functions, imports, builtins, and types stay visible, because they are code, not state.
 
-The `parallel.*` API is backed by **oneTBB** in the v0.2.6 change set — the vendored static `libtbb.a` linked into programs that use the parallel family (see [Runtime libraries](./05-runtime-libraries.md)). It runs supported work decomposition (`parallel.for`, `parallel.reduce`, `parallel.run`) under checker-enforced rules about captures, accumulator types, and mutation: prefer returning a reduction value over mutating captured state, because a captured mutable reference is rejected or races. Induction-variable widths and the first-error-wins error propagation are unchanged by the backend swap; the worker/Channel message-passing layer keeps its existing FIFO, drop-on-close mechanism.
+The numeric `parallel.*` kernels use **oneTBB**, supplied by a vendored static `libtbb.a` when a program needs it. The checker enforces rules about captures, accumulator types, and mutation. Return a reduction value when collecting a result. Worker and channel delivery use their own FIFO queues and drop queued work on close. See [Runtime libraries](./05-runtime-libraries.md).
+
+## Runtime performance work
+
+| Implemented | Scope |
+| --- | --- |
+| Indexed timer cancellation | The timer heap builds a timer-ID index when repeated cancellation scans warrant it. The ordinary heap path remains available for small timer sets. |
+| Listener snapshot reuse | `EventEmitter` reuses listeners between edits and preserves the current emission order when a callback changes registrations. Console's synchronous listener dispatch skips unused promises. |
+| Inline promise resolvers | Function2 stores the promise-state handle in the callable returned by `Promise.withResolvers()`. |
+| Worker message queue | A Rigtorp SPSC ring handles the fast path. FIFO overflow storage keeps order when the ring fills. |
+| HTTP and WebSocket copies | Eligible HTTP response chunks borrow the payload. Fetch reuses receive storage for response bodies. WebSocket sends borrow bytes and can mask directly into frames. |
+| HTTP response compression | `compression()` links streaming encoders when used. Responses negotiate encoding with the client. |
+| Bulk synchronous file reads | Large `fs.readFileSync` reads use bulk I/O. Async file work is a separate scheduling question. |
+
+Open work includes broader async callback de-erasure, timer strategies for cancellation-heavy traffic, and pooled fetch connections. Benchmark new changes with asynchronous handlers as well as synchronous handlers when the change affects suspension or scheduling. [Runtime and network candidates](https://github.com/Krishnesh-Mishra/cp3/blob/master/ROADMAP.md#candidate-optimization-backlog)
 
 ## What the event loop never does
 

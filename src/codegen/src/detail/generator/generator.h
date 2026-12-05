@@ -306,6 +306,8 @@ private:
     // --- declarations (emit_decl.cpp) ----------------------------------------
     void collectDeclaredNames(const Stmt& s);
     void emitTopLevel(const Stmt& s, std::string& decls, std::string& defs, std::string& mainBody);
+    void emitTopLevelStatements(const Program& program, std::string& decls,
+                                std::string& defs, std::string& mainBody);
     void emitExport(const ExportDeclaration& ed, std::string& decls,
                     std::string& defs, std::string& mainBody);
     void addFunction(const FunctionDeclaration& fd, std::string& decls, std::string& defs);

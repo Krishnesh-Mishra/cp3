@@ -13,8 +13,11 @@
 // =============================================================================
 #include "detail/generator/generator.h"
 
+#include <algorithm>
 #include <cstddef>
+#include <optional>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 #include "detail/generator/cpp_writer.h"
@@ -178,7 +181,130 @@ bool pureMapFilterReduce(const SemaResult& sema,
            numericValueType(accumulator) && numericValueType(initial);
 }
 
+const VariableDeclarator* singleBinding(const Stmt* statement, VarKind kind) {
+    if (!statement || statement->kind != NodeKind::VariableDeclaration) return nullptr;
+    const auto& declaration = static_cast<const VariableDeclaration&>(*statement);
+    if (declaration.kind != kind || declaration.declarations.size() != 1) return nullptr;
+    const auto* binding = declaration.declarations.front().get();
+    return binding && binding->id && binding->id->kind == NodeKind::Identifier &&
+           binding->init ? binding : nullptr;
+}
+
+std::uint32_t bindingOf(const SemaResult& sema, const Expr* expr) {
+    if (!expr || expr->kind != NodeKind::Identifier) return 0;
+    const auto binding = sema.resolvedBindings.find(expr->nodeId);
+    return binding == sema.resolvedBindings.end() ? 0 : binding->second;
+}
+
+bool nativeI64(const Type* type) {
+    return type && type->kind == TypeKind::Native && type->name == "i64";
+}
+
+const Expr* statementExpr(const StmtPtr& stmt) {
+    return stmt && stmt->kind == NodeKind::expressionstatement
+               ? static_cast<const expressionstatement&>(*stmt).expression.get()
+               : nullptr;
+}
+
+const BinaryExpr* countedPipelineRange(
+    const SemaResult& sema, const std::unordered_map<std::uint32_t, double>& constants,
+    const VariableDeclarator& array, const VariableDeclarator& counter,
+    const WhileStatement& loop, const VariableDeclarator& result) {
+    if (!loop.condition || loop.condition->kind != NodeKind::BinaryExpr ||
+        !loop.body || loop.body->kind != NodeKind::BlockStatement) return nullptr;
+    const auto& limit = static_cast<const BinaryExpr&>(*loop.condition);
+    if (limit.op != BinaryOp::LessThan || !limit.left || !limit.right ||
+        bindingOf(sema, limit.left.get()) != counter.nodeId ||
+        !nativeI64(sema.typeOf(limit.left->nodeId)) ||
+        !nativeI64(sema.typeOf(limit.right->nodeId)) ||
+        (limit.right->kind != NodeKind::NumberLiteral &&
+         !constants.contains(bindingOf(sema, limit.right.get())))) return nullptr;
+
+    const auto& body = static_cast<const BlockStatement&>(*loop.body).body;
+    if (body.size() != 2) return nullptr;
+    const Expr* push = statementExpr(body.front());
+    const Expr* advance = statementExpr(body.back());
+    if (!push || push->kind != NodeKind::CallExpr || !advance ||
+        advance->kind != NodeKind::AssignmentExpr) return nullptr;
+    const auto& increment = static_cast<const AssignmentExpr&>(*advance);
+    if (increment.op != AssignOp::Assign || !increment.target ||
+        increment.target->kind != NodeKind::Identifier || !increment.value ||
+        increment.value->kind != NodeKind::BinaryExpr) return nullptr;
+    const auto& assigned = static_cast<const Identifier&>(*increment.target);
+    const auto& counterName = static_cast<const Identifier&>(*counter.id);
+    const auto& add = static_cast<const BinaryExpr&>(*increment.value);
+    if (assigned.name != counterName.name || add.op != BinaryOp::Add ||
+        bindingOf(sema, add.left.get()) != counter.nodeId || !add.right ||
+        add.right->kind != NodeKind::NumberLiteral ||
+        static_cast<const NumberLiteral&>(*add.right).raw != "1") return nullptr;
+
+    const auto& append = static_cast<const CallExpr&>(*push);
+    if (!append.callee || append.callee->kind != NodeKind::MemberExpr ||
+        append.arguments.size() != 1 ||
+        bindingOf(sema, append.arguments.front().get()) != counter.nodeId) return nullptr;
+    const auto& pushMember = static_cast<const MemberExpr&>(*append.callee);
+    if (pushMember.property != "push" || pushMember.optional ||
+        bindingOf(sema, pushMember.object.get()) != array.nodeId) return nullptr;
+
+    if (result.init->kind != NodeKind::CallExpr) return nullptr;
+    const auto& reduce = static_cast<const CallExpr&>(*result.init);
+    if (!reduce.callee || reduce.callee->kind != NodeKind::MemberExpr) return nullptr;
+    const auto& reduceMember = static_cast<const MemberExpr&>(*reduce.callee);
+    const CallExpr* filter = nullptr;
+    const MemberExpr* filterMember = nullptr;
+    const CallExpr* map = nullptr;
+    const MemberExpr* mapMember = nullptr;
+    const ArrowFunction* mapFn = nullptr;
+    const ArrowFunction* filterFn = nullptr;
+    const ArrowFunction* reduceFn = nullptr;
+    if (!pureMapFilterReduce(sema, constants, reduce, reduceMember, filter,
+                             filterMember, map, mapMember, mapFn, filterFn, reduceFn) ||
+        bindingOf(sema, mapMember->object.get()) != array.nodeId) return nullptr;
+    const Type* source = sema.typeOf(mapMember->object->nodeId);
+    return nativeI64(&source->parts.front()) ? &limit : nullptr;
+}
+
 }  // namespace
+
+void Generator::emitTopLevelStatements(const Program& program, std::string& decls,
+                                       std::string& defs, std::string& mainBody) {
+    const bool canStream = !scaleMode_ && std::none_of(
+        program.body.begin(), program.body.end(), [](const StmtPtr& statement) {
+            return statement && statement->kind == NodeKind::ExportDeclaration;
+        });
+    std::optional<std::unordered_map<std::uint32_t, std::size_t>> useCounts;
+    for (std::size_t i = 0; i < program.body.size(); ++i) {
+        if (!program.body[i]) continue;
+        streamedPipelineRange_ = nullptr;
+        if (canStream && i >= 2 && i + 1 < program.body.size() &&
+            program.body[i]->kind == NodeKind::WhileStatement) {
+            const auto* array = singleBinding(program.body[i - 2].get(), VarKind::Const);
+            const auto* counter = singleBinding(program.body[i - 1].get(), VarKind::Let);
+            const auto* result = singleBinding(program.body[i + 1].get(), VarKind::Const);
+            if (array && counter && result && array->init->kind == NodeKind::ArrayLiteral &&
+                static_cast<const ArrayLiteral&>(*array->init).elements.empty()) {
+                const auto* range = countedPipelineRange(sema_, numericConstBindings_,
+                    *array, *counter, static_cast<const WhileStatement&>(*program.body[i]), *result);
+                if (range) {
+                    if (!useCounts) {
+                        useCounts.emplace();
+                        for (const auto& binding : sema_.resolvedBindings) {
+                            ++(*useCounts)[binding.second];
+                        }
+                    }
+                    // The append receiver and map receiver are the only uses.
+                    // An alias or later observation requires the actual array.
+                    if ((*useCounts)[array->nodeId] == 2) {
+                        streamedPipelineRange_ = range;
+                        ++i;
+                    }
+                }
+            }
+        }
+        emitTopLevel(*program.body[i], decls, defs, mainBody);
+        streamedPipelineRange_ = nullptr;
+    }
+}
 
 // The callback set (`map` / `filter` / `reduce` / `find` / `findIndex` /
 // `some` / `every`): each arrow lowers with its parameter context.
@@ -327,11 +453,23 @@ std::string detail::ArrayEmitter::methodCall(Generator& g, const CallExpr& c,
             const CppInfo accInfo = classify(g.effectiveType(c));
             const std::string source = g.familyReceiverText(
                 *mapMember->object, sourceElem, c);
+            const std::string arguments = g.emitArrow(*mapFn, {sourceInfo.cpp}) +
+                ", " + g.emitArrow(*filterFn, {mapInfo.cpp}) + ", " +
+                g.emitArrow(*reduceFn, {accInfo.cpp, mapInfo.cpp}) + ", " +
+                g.expr(*c.arguments[1]) + ")";
+            if (const auto* range = g.streamedPipelineRange_) {
+                const std::string cursor = g.expr(*range->left);
+                const std::string bound = g.expr(*range->right);
+                const std::string start = g.freshLabel("range_start_");
+                const std::string end = g.freshLabel("range_end_");
+                return "([&]() { const std::int64_t " + start + " = " + cursor +
+                    "; const std::int64_t " + end + " = " + bound + "; if (" +
+                    start + " < " + end + ") " + cursor + " = " + end +
+                    "; return ::cp3::runtime::rangeMapFilterReduce<" + accInfo.cpp +
+                    ">(" + start + ", " + end + ", " + arguments + "; }())";
+            }
             return "::cp3::runtime::arrayMapFilterReduce<" + accInfo.cpp + ">(" +
-                   source + ", " + g.emitArrow(*mapFn, {sourceInfo.cpp}) +
-                   ", " + g.emitArrow(*filterFn, {mapInfo.cpp}) + ", " +
-                   g.emitArrow(*reduceFn, {accInfo.cpp, mapInfo.cpp}) + ", " +
-                   g.expr(*c.arguments[1]) + ")";
+                   source + ", " + arguments;
         }
     }
     const bool callback = isOneOf(prop, kCallbacks);
