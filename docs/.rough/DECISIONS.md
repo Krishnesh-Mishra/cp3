@@ -1537,3 +1537,13 @@ Direct stack storage for proved local values and fixed layouts for ordinary stat
 | --- | --- |
 | Add a frontend scalar-replacement pass for an ordinary local `Point` | Closed as already covered by stack lowering and the native backend. On Windows release, CP3 emitted a stack `Point` and Clang's optimized IR for the field calculation contained only an `xor i32` and a return. The native executable printed the expected `13`. Reopen a narrower candidate if an eligible object survives backend scalar replacement in a measured workload. |
 | Use one escape verdict to authorize no-alias, bounds-check, and exception optimizations | Rejected as a common eligibility rule. A local object can have multiple aliases in the same frame. Local storage does not prove an index lies in range, and checked arithmetic can still throw on local values. Preserve the separate alias, range, and effect proof requirements in the relevant roadmap entries. |
+
+## D86 - Dispatch varied-length string literals by byte length
+
+Group sufficiently varied literal cases by byte length. Check string equality within the selected group in source order, including when two cases have identical text. Keep the existing dispatch for small switches, high-collision length distributions, dynamic case expressions, and literals with embedded NUL bytes.
+
+Skip a general hash or perfect-hash stage. The shipped path caps each bucket at four comparisons and computes the key length from the existing string. A hash would introduce a second walk over the input bytes on this path. Reconsider hashing for same-length literals if a representative workload demonstrates a benefit.
+
+Ten paired Windows release runs of the string-switch benchmark matched the expected checksum. Median elapsed time fell from 48.46 ms to 36.67 ms. Median per-run peak RSS held at approximately 6.85 MiB.
+
+The separate ten-repetition suite run verified the checksum across all eight languages. Go and Goose had lower medians than CP3. Large Windows timing outliers limit the ranking's reliability.

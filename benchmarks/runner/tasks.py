@@ -30,7 +30,7 @@ COMPUTE_TASKS = [
     "array-growth", "small-array-churn", "closure-capture", "interface-dispatch",
     "generics-mono", "json-roundtrip", "async-fanout", "env-injection",
     "file-roundtrip", "path-join", "date-format", "os-probe",
-    "binary-trees", "borrow-chain", "map-churn", "small-map-churn", "utf8-text", "regex-scan",
+    "binary-trees", "borrow-chain", "map-churn", "small-map-churn", "utf8-text", "regex-scan", "string-switch",
     "json-parse-large", "deep-recursion", "exception-cost", "file-big",
     # memory/DSA (new, added in small commits; runner skips when dir absent)
     "tree-walk", "graph-bfs", "strlist", "lru", "interp", "blur",
@@ -59,7 +59,7 @@ CATEGORIES: dict[str, str] = {
     ]},
     # dsa-string (string/word scans)
     **{t: "dsa-string" for t in [
-        "string-churn", "utf8-text", "regex-scan", "word-frequency", "strlist", "sexp",
+        "string-churn", "string-switch", "utf8-text", "regex-scan", "word-frequency", "strlist", "sexp",
     ]},
     # dsa-map (hash maps, caches, graphs)
     **{t: "dsa-map" for t in [
@@ -173,6 +173,7 @@ EXPECTED = {
     "os-probe": "208981",
     "binary-trees": "1348958",
     "borrow-chain": "12499997500000",
+    "string-switch": "17999992",
     "map-churn": "942471769",
     "small-map-churn": "174080512000",
     "utf8-text": "78156718",

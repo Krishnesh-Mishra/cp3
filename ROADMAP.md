@@ -225,7 +225,6 @@ and observability. Memory rows live in the section above.
 | Bounds-check elimination | Prove that `for (i = 0; i < arr.length; i++)` needs no check inside the loop. Removes a branch per array access. | Planned |
 | Closed-world devirtualization | Since every class is visible, avoid virtual calls where only one implementation exists. Enables inlining. | Planned |
 | Emit proved `__restrict`, `const`, and `noexcept` | Emit each hint only where CP3 can prove the corresponding aliasing, mutation, or exception property. Measure whether the generated code enables additional backend optimization. | Planned |
-| Compile-time string switch | Lower `switch` on literals to a length check plus a hash/perfect-hash jump. Removes chains of string compares. | Planned |
 | Monomorphization of generics | Emit one specialized copy per concrete type, with no boxing. Native speed for generic code. | Planned |
 | `for...of` to indexed loop | Lower array iterators to plain pointer loops. Vectorizable code. | Planned |
 | Purity analysis | Mark functions with no side effects, enabling caching, hoisting and reordering. Enables other passes. | Planned |

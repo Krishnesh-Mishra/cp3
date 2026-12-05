@@ -124,6 +124,7 @@ Useful commands around this machinery:
 | Release link and profile optimizations | Release builds request LTO and discard unreachable sections. PGO uses a compatible collected profile when one is available. |
 | Native checked arithmetic | Add, subtract, and multiply use the compiler's overflow intrinsics on Clang and GCC. Division and remainder retain their explicit traps or defined edge-case results. |
 | Exact `number` fast paths | Eligible pure functions use a guarded `int64_t` body and replay the ordinary double body when the arguments or an intermediate cannot be represented exactly. The entry-body analysis also recognizes bounded integral counters and certain multiply-and-remainder recurrences. It preserves Number boundary behavior, including negative zero. |
+| Literal string-switch dispatch | A string switch with at least eight literal cases, four byte lengths, and at most four cases per length dispatches by byte length before comparing the matching bucket. The compiler compares that bucket in source order and keeps the original case bodies, fallthrough, and default. Named discriminants are borrowed during dispatch. Small switches and switches with dynamic or embedded-NUL cases retain ordered dispatch. |
 
 Open work includes deeper module invalidation, ThinLTO comparisons, and broader interprocedural proofs. [Compiler and toolchain candidates](https://github.com/Krishnesh-Mishra/cp3/blob/master/ROADMAP.md#candidate-optimization-backlog)
 

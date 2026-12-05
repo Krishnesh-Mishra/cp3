@@ -5,14 +5,14 @@
 // and the break/continue statements. Every loop and switch carries generated
 // end / continue labels, so a `break`/`continue` lowers to a `goto` that can
 // reach the frame a JS label selects (a C++ `break` cannot). A plain switch
-// becomes a test chain plus labels so fall-through and a `default` in any
-// position keep JS semantics; a C++ switch cannot compare std::string and would
-// need the case bodies ordered to match its own dispatch. A same-enum switch
-// keeps its native lowering (emit/enum.cpp) behind the same frame.
+// uses labels so fall-through and a `default` in any position keep JS semantics.
+// Dispatch is an ordered test chain or a byte-length switch on string literals.
+// A same-enum switch keeps its native lowering behind the same frame.
 // =============================================================================
 #include "detail/generator/generator.h"
 
 #include <cstddef>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -460,6 +460,36 @@ std::string Generator::switchCaseCompare(const std::string& disc,
     return "(" + test + ", false)";
 }
 
+namespace {
+
+using StringCaseBuckets = std::map<std::size_t, std::vector<std::size_t>>;
+
+StringCaseBuckets bucketStringCases(const SwitchStatement& statement) {
+    constexpr std::size_t minLiteralCases = 8;
+    constexpr std::size_t minLengths = 4;
+    constexpr std::size_t maxCasesPerLength = 4;
+    if (statement.cases.size() < minLiteralCases) return {};
+
+    StringCaseBuckets buckets;
+    std::size_t literalCount = 0;
+    for (std::size_t i = 0; i < statement.cases.size(); ++i) {
+        const auto& entry = statement.cases[i];
+        if (!entry || entry->isDefault || !entry->test) continue;
+        if (entry->test->kind != NodeKind::StringLiteral) return {};
+        const auto& literal = static_cast<const StringLiteral&>(*entry->test);
+        // Preserve the ordinary literal construction for embedded NUL bytes.
+        if (literal.value.find('\0') != std::string::npos) return {};
+        auto& bucket = buckets[literal.value.size()];
+        if (bucket.size() == maxCasesPerLength) return {};
+        bucket.push_back(i);
+        ++literalCount;
+    }
+    if (literalCount < minLiteralCases || buckets.size() < minLengths) return {};
+    return buckets;
+}
+
+} // namespace
+
 std::string Generator::emitSwitch(const SwitchStatement& s,
                                   const std::string& jsLabel, std::string& out,
                                   int indent) {
@@ -486,7 +516,14 @@ std::string Generator::emitSwitch(const SwitchStatement& s,
     const std::string disc = s.discriminant ? expr(*s.discriminant) : "0.0";
     const CppInfo discInfo =
         s.discriminant ? info(*s.discriminant) : CppInfo{};
-    line(out, indent, "auto " + sw + " = " + disc + ";");
+    const auto buckets = discInfo.shape == Shape::String
+        ? bucketStringCases(s) : StringCaseBuckets{};
+    // Literal comparisons cannot mutate a named value during dispatch. Keep
+    // materializing other expressions, which may read from a temporary owner.
+    const bool borrowDiscriminant = !buckets.empty() &&
+        s.discriminant && s.discriminant->kind == NodeKind::Identifier;
+    const std::string binding = borrowDiscriminant ? "const auto& " : "auto ";
+    line(out, indent, binding + sw + " = " + disc + ";");
     line(out, indent, "goto " + dispatchLabel + ";");
 
     std::vector<std::string> caseLabels;
@@ -509,13 +546,27 @@ std::string Generator::emitSwitch(const SwitchStatement& s,
     line(out, indent, "goto " + breakLabel + ";");
 
     line(out, indent, dispatchLabel + ": {");
-    for (std::size_t i = 0; i < s.cases.size(); ++i) {
-        const SwitchCase* c = s.cases[i].get();
-        if (!c || c->isDefault || !c->test) continue;
-        const CppInfo testInfo = info(*c->test);
-        const std::string cond =
-            switchCaseCompare(sw, discInfo, expr(*c->test), testInfo);
-        line(out, indent + 1, "if (" + cond + ") goto " + caseLabels[i] + ";");
+    if (buckets.empty()) {
+        for (std::size_t i = 0; i < s.cases.size(); ++i) {
+            const SwitchCase* c = s.cases[i].get();
+            if (!c || c->isDefault || !c->test) continue;
+            const CppInfo testInfo = info(*c->test);
+            const std::string cond =
+                switchCaseCompare(sw, discInfo, expr(*c->test), testInfo);
+            line(out, indent + 1, "if (" + cond + ") goto " + caseLabels[i] + ";");
+        }
+    } else {
+        line(out, indent + 1, "switch (" + sw + ".size()) {");
+        for (const auto& [length, indices] : buckets) {
+            line(out, indent + 2, "case " + std::to_string(length) + ":");
+            for (const std::size_t i : indices) {
+                const auto& literal = static_cast<const StringLiteral&>(*s.cases[i]->test);
+                line(out, indent + 3, "if (" + sw + " == " + cppStringLiteral(literal.value) +
+                    ") goto " + caseLabels[i] + ";");
+            }
+            line(out, indent + 3, "break;");
+        }
+        line(out, indent + 1, "}");
     }
     if (defaultIndex != static_cast<std::size_t>(-1)) {
         line(out, indent + 1, "goto " + caseLabels[defaultIndex] + ";");
