@@ -131,6 +131,12 @@ bool pureMapFilterReduce(const SemaResult& sema,
                          const ArrowFunction*& reduceFn) {
     if (reduceMember.property != "reduce" || reduce.arguments.size() != 2 ||
         !reduce.arguments[1]) return false;
+    // A fused call evaluates its seed before visiting the input. Only admit
+    // a literal or a known numeric constant, whose read cannot have effects.
+    const Expr& seed = *reduce.arguments[1];
+    if (seed.kind != NodeKind::NumberLiteral &&
+        (seed.kind != NodeKind::Identifier ||
+         !pureNumericExpr(sema, constants, seed, {}))) return false;
     const Expr* filterExpr = reduceMember.object.get();
     if (!filterExpr || filterExpr->kind != NodeKind::CallExpr) return false;
     filter = static_cast<const CallExpr*>(filterExpr);

@@ -1,0 +1,33 @@
+import console from "std/console";
+
+const values: i64[] = [1, 0];
+const limit: i64 = 9223372036854775807;
+
+try {
+  console.log(values.map((x) => 10 / x).filter((x) => x > 0).reduce((a, x) => a + x, limit));
+} catch (error) {
+  console.log(error.message);
+}
+
+try {
+  console.log(values.map((x) => x).filter((x) => 10 / x > 0).reduce((a, x) => a + x, limit));
+} catch (error) {
+  console.log(error.message);
+}
+
+try {
+  console.log(values.map((x) => 10 / x).filter((x) => x * limit > 0).reduce((a, x) => a + x, limit));
+} catch (error) {
+  console.log(error.message);
+}
+
+function seed(): i64 {
+  console.log("seed evaluated");
+  return 0;
+}
+
+try {
+  console.log(values.map((x) => 10 / x).filter((x) => x > 0).reduce((a, x) => a + x, seed()));
+} catch (error) {
+  console.log(error.message);
+}

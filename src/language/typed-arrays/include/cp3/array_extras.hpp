@@ -15,6 +15,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdlib>
+#include <exception>
 #include <iterator>
 #include <limits>
 #include <optional>
@@ -481,15 +482,42 @@ R arrayReduce(const Array<E>& a, F fn, const R& initial) {
 }
 
 // A fused eager map/filter/reduce pipeline. The compiler selects this only
-// when each callback is proven pure, so interleaving the callbacks preserves
-// observable behavior while avoiding both full-sized intermediate arrays.
+// when each callback is proven pure. A thrown error must still come from the
+// first failing phase in eager evaluation order.
 template <class R, class E, class M, class P, class F>
 R arrayMapFilterReduce(const Array<E>& a, M map, P pred, F reduce,
                        const R& initial) {
+    const auto finishEarlierPhases = [&](std::size_t i, bool checkFilter) {
+        std::exception_ptr filterFailure;
+        for (; i < a->size(); ++i) {
+            auto mapped = map((*a)[i]);
+            if (checkFilter && !filterFailure) {
+                try {
+                    (void)pred(mapped);
+                } catch (...) {
+                    filterFailure = std::current_exception();
+                }
+            }
+        }
+        if (filterFailure) std::rethrow_exception(filterFailure);
+    };
     R acc = initial;
     for (std::size_t i = 0; i < a->size(); ++i) {
         auto mapped = map((*a)[i]);
-        if (pred(mapped)) acc = reduce(acc, mapped);
+        bool keep;
+        try {
+            keep = pred(mapped);
+        } catch (...) {
+            finishEarlierPhases(i + 1, false);
+            throw;
+        }
+        if (!keep) continue;
+        try {
+            acc = reduce(acc, mapped);
+        } catch (...) {
+            finishEarlierPhases(i + 1, true);
+            throw;
+        }
     }
     return acc;
 }
