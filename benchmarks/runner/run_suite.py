@@ -2569,8 +2569,8 @@ def main() -> int:
                 continue
             task_index += 1
             CURRENT_LANGUAGES = COMPUTE_LANGUAGES
-            extra: tuple[str, ...] = ("parallel",) if task == "array-parallel-sort" else ()
-            cp3_entry = CASES / "dsa-array" / task / "cp3" if task == "array-parallel-sort" else None
+            extra: tuple[str, ...] = ()
+            cp3_entry = None
             expected = EXPECTED.get(task)
             reps = args.reps
             if task == "hello-world":

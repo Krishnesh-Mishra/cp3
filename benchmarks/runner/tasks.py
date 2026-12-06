@@ -216,8 +216,6 @@ ENV_INJECTION_VALUE = "cp3-benchmark-value"
 
 def find_task_dir(task: str) -> Path:
     """Locate <task> under cases/<category>/ or legacy cases/<task>/."""
-    if task == "array-parallel-sort":
-        task = "array-sort"  # Both rows benchmark the same input and language entries.
     cached = find_task_dir.__dict__.get("_cache", {})
     if task in cached:
         return cached[task]

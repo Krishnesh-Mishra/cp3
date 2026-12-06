@@ -1089,26 +1089,25 @@ gate: BIG WARN (fix this): array-sort: cp3 29 ms is 1.39x go (21 ms), tripwire 1
 
 <!-- test:array-parallel-sort:start -->
 ### array-parallel-sort
-_Updated 2026-12-03T23:54:07 by `python benchmarks/runner/run_benchmark.py --reps 10 --seconds 10`._
+_Updated 2026-12-07T00:19:12 by `python benchmarks/runner/run_benchmark.py --only array-parallel-sort --reps 3`._
 
 ```text
-  ◆ array-parallel-sort  expected = 240000
+  * array-parallel-sort  expected = 240000
 25016 | cross-language checksum | median/best/p95 ms; CV = variation %
   lang    median ms  best ms  p95 ms    CV%         vs cp3  RSS MiB  bin KiB
-  ──────────────────────────────────────────────────────────────────────────
-  rust        16.14    14.29   21.40   13.9   1.52x faster      6.7      861
-  goose       19.96    17.24   29.56   17.8   1.23x faster      9.1       62
-  cpp         22.12    17.67   38.50   29.6   1.11x faster      6.5       44
-  go          22.79    18.51   36.41   26.0   1.08x faster     10.9     1784
-  cp3         24.52    22.11   236.6  146.2       baseline     14.1      863
-  js          131.8    119.6   139.8    4.8   5.38x slower     60.9        -
-  java        171.8    156.9   174.2    2.9   7.01x slower     51.5        3
-  python      424.4    396.7   504.3    6.7  17.31x slower     28.8        -
-    ✓  output verified: 8/8 match oracle '240000\n25016'
+  --------------------------------------------------------------------------
+  goose       31.59    28.08   41.83   21.1   1.26x faster      9.1       62
+  cpp         31.61    25.88   37.79   18.8   1.26x faster      6.5       44
+  go          36.12    34.37   39.54    7.2   1.10x faster     10.7     1784
+  cp3         39.73    33.01   270.3  118.2       baseline      9.6      868
+  rust        40.14    34.36   40.97    9.3   1.01x slower      7.8      860
+  js          136.8    129.9   137.2    3.1   3.44x slower     60.9        -
+  java        176.2    166.0   183.1    4.9   4.44x slower     51.9        2
+  python      439.1    429.0   439.9    1.4  11.05x slower     28.0        -
+    +  output verified: 8/8 match oracle '240000\n25016'
 
-gate: WARN array-parallel-sort: cp3 25 ms is 1.11x cpp (22 ms), watch 1.05x
-gate: BIG WARN (fix this): array-parallel-sort: cp3 25 ms is 1.52x rust (16 ms), tripwire 1.20x
-gate: BIG WARN (fix this): array-parallel-sort: cp3 25 ms is 1.08x go (23 ms), tripwire 1.00x
+gate: BIG WARN (fix this): array-parallel-sort: cp3 40 ms is 1.26x cpp (32 ms), tripwire 1.20x
+gate: BIG WARN (fix this): array-parallel-sort: cp3 40 ms is 1.10x go (36 ms), tripwire 1.00x
 ```
 <!-- test:array-parallel-sort:end -->
 <!-- latest-by-test:end -->
