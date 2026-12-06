@@ -15,6 +15,7 @@ title: Collection and text performance
 | Numeric callback fusion | An eligible `map`/`filter`/`reduce` sequence visits each source value without allocating the intermediate arrays. The compiler needs pure numeric callbacks and a seed that is safe to read early. Errors follow eager phase order. |
 | Dense Map/Set tables | Tables use per-process seeded XXH3 bucket hashing with insertion order maintained separately. The seed initializes on first use. Map grows its hash index on demand. |
 | Single-copy Map keys | Map keeps each key in the dense table and stores its entry position in insertion order. Deletion repairs the position of the entry moved into the empty slot. Compaction allocates its replacement order vector before updating entry positions. Ordered enumeration reads entries directly. |
+| Single-copy Set keys | Set uses the ordered table with an empty payload and compacts its order vector in place. String Set entries grow in fixed-size blocks, with the first value block allocated on insertion. Scalar Sets keep contiguous entry storage. |
 | Counted Map and Set reservation | A native integer loop with a known bound and one insertion per distinct counter value can reserve its index and insertion-order storage before filling. The runtime applies the hint only to an empty collection with at least 128 entries remaining. |
 | Concurrent standard-library `Queue` | moodycamel backs the queue with explicit bookkeeping for exact size and a cached head for `peek`. |
 
@@ -24,7 +25,7 @@ Array assignment copies a handle to the same array. Writes through an alias upda
 
 In ten paired Windows release runs, removing the eager Map reserve improved `small-map-churn` from 67.5 to 44.5 ms and `map-churn` from 54.6 to 46.4 ms. `word-frequency` measured 162.6 ms before and 158.8 ms after. The small-map benchmark exercises empty maps and maps of one to four keys. The other two exercise a large growing table and repeated lookups in an already populated table.
 
-Open work includes reducing duplicate Map/Set key storage, measuring compiler-proven bulk reservation hints, and widening checked access proofs. Set retains its initial reserve. [Collection candidates](https://github.com/Krishnesh-Mishra/cp3/blob/master/ROADMAP.md#strings-collections-promises-and-runtime-structures) · [Set capacity decision](https://github.com/Krishnesh-Mishra/cp3/blob/master/docs/.rough/DECISIONS.md#rejected-optimization-proposals)
+Open work includes borrowing keys for lookup, proving final array sizes, and widening checked access proofs. Set retains its initial bucket reserve. [Collection candidates](https://github.com/Krishnesh-Mishra/cp3/blob/master/ROADMAP.md#strings-collections-promises-and-runtime-structures)
 
 ### Counted-source streaming
 

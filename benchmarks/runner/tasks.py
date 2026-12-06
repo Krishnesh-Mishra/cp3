@@ -31,7 +31,7 @@ COMPUTE_TASKS = [
     "generics-mono", "json-roundtrip", "async-fanout", "env-injection",
     "file-roundtrip", "path-join", "date-format", "os-probe",
     "binary-trees", "borrow-chain", "map-churn", "small-map-churn", "ordered-map-churn",
-    "set-growth", "utf8-text", "regex-scan", "string-switch",
+    "set-growth", "ordered-set-churn", "utf8-text", "regex-scan", "string-switch",
     "json-parse-large", "deep-recursion", "exception-cost", "file-big", "substring-length", "substring-search",
     # memory/DSA (new, added in small commits; runner skips when dir absent)
     "tree-walk", "graph-bfs", "strlist", "lru", "interp", "blur",
@@ -65,7 +65,8 @@ CATEGORIES: dict[str, str] = {
     ]},
     # dsa-map (hash maps, caches, graphs)
     **{t: "dsa-map" for t in [
-        "map-churn", "small-map-churn", "ordered-map-churn", "set-growth", "lru", "graph-bfs", "push",
+        "map-churn", "small-map-churn", "ordered-map-churn", "set-growth", "ordered-set-churn",
+        "lru", "graph-bfs", "push",
     ]},
     # stdlib (one row per stdlib module)
     **{t: "stdlib" for t in [
@@ -183,6 +184,7 @@ EXPECTED = {
     "small-map-churn": "174080512000",
     "ordered-map-churn": "150000\n246706973",
     "set-growth": "200000\n19999900000",
+    "ordered-set-churn": "10000\n856660265",
     "utf8-text": "78156718",
     "regex-scan": "735703090",
     "json-parse-large": "613781",

@@ -1639,3 +1639,15 @@ Sixteen paired Windows release runs matched the workload checksums.
 `small-map-churn` wall time varied across passes. A forty-pair follow-up moved from 49.572 ms to 46.564 ms, with the same 31.250 ms median CPU time and the same 7.238 MiB maximum observed RSS. The initial sixteen pairs showed a higher wall-time median. Set storage remains a separate validation case.
 
 The ten-repetition ordered-map suite matched the checksum in all eight languages. CP3's median was 91.95 ms. Goose's was 64.01 ms with the prebuilt key backing described in the benchmark README. Native wall-clock runs showed substantial timing variation.
+
+## D94 - Keep Set keys once and grow string entries in blocks
+
+Reuse the ordered hash table with an empty payload. Compaction rewrites Set's order vector in place and retains its capacity, so an erase does not allocate or re-index the entire surviving tail. The unit regression checks one key copy per insertion, stable reinsertion order, and compaction while allocations of the old replacement-buffer size are denied.
+
+The first contiguous prototype lowered peak working set but raised peak commit during insertion. A string Set now uses segmented value storage and allocates the first value block on insertion. Integer and other Set keys keep the contiguous layout.
+
+In 16 paired Windows release runs, `ordered-set-churn` matched the checksum. Median wall time fell from 1169.256 ms to 56.824 ms, median peak RSS fell from 11.887 MiB to 10.213 MiB, and median peak commit fell from 7.895 MiB to 6.602 MiB. A 40-pair native short-string probe measured 76.687 ms to 72.618 ms and 193.6 to 187.5 million process cycles. Median peak RSS varied by 0.008 MiB and median peak commit fell from 2.480 to 2.469 MiB.
+
+The smaller scalar workload showed timing variation in the first 16 pairs. A 40-pair follow-up measured 55.750 ms to 52.265 ms and 111.0 to 104.6 million process cycles. Median peak RSS held at 7.195 MiB, and median peak commit varied by 0.004 MiB. The Set algebra and growth guards matched their checksums.
+
+The ten-repetition suite verified the two Set workloads across all eight languages. CP3's median was 43.40 ms for ordered churn and 47.11 ms for growth. The growth comparison flagged a Rust median of 42.72 ms. Native wall time varied substantially.

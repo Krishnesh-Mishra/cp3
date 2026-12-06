@@ -1,0 +1,12 @@
+const limit = 10_000, removed = 6_000;
+const prefix = "set-key-".repeat(10);
+const keyFor = (index) => prefix + String(index).padStart(6, "0");
+const items = new Set();
+for (let i = 0; i < limit; i++) items.add(keyFor(i));
+for (let i = 0; i < removed; i++) items.delete(keyFor(i));
+for (let i = 0; i < removed; i++) items.add(keyFor(i));
+const values = Array.from(items.values());
+let checksum = 0;
+for (const key of values) checksum = (checksum * 31 + Number(key.slice(80))) % 1_000_000_007;
+console.log(values.length);
+console.log(checksum);

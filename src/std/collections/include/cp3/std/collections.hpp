@@ -204,15 +204,25 @@ struct KeyEqual {
 // The dense index grows on demand so an empty or tiny map does not reserve a
 // large table. The small-map-churn and word-frequency benchmarks cover both
 // ends of this allocation trade-off.
-template <class K, class V>
+template <class K, class V, bool KeepOrderCapacity = false>
 class MapData {
     struct ValueEntry {
-        V value;
+        [[no_unique_address]] V value;
         std::size_t orderIndex;
     };
     static constexpr std::size_t erasedSlot = static_cast<std::size_t>(-1);
+    static constexpr bool segmentedStringKeys =
+        KeepOrderCapacity && std::is_same_v<K, std::string>;
 
 public:
+    MapData() = default;
+    explicit MapData(std::size_t indexCapacity) {
+        // Keep the initial buckets, but let the first insertion allocate
+        // a string Set's first value block.
+        if constexpr (segmentedStringKeys) values_.rehash(indexCapacity);
+        else values_.reserve(indexCapacity);
+    }
+
     void reserveForCountedFill(__int128 count) noexcept {
         reserveEmptyCountedCollection(values_, order_, count);
     }
@@ -240,6 +250,14 @@ public:
     }
 
     bool has(const K& key) const { return values_.find(key) != values_.end(); }
+
+    template <class Predicate>
+    bool allKeys(Predicate predicate) const {
+        for (const auto& entry : values_.values()) {
+            if (!predicate(entry.first)) return false;
+        }
+        return true;
+    }
 
     // The stored value for `key`, or nullptr when the key is absent: a mutable
     // pointer so an update can run in place, one probe instead of a `get`
@@ -340,20 +358,31 @@ private:
         // Rebuild only after tombstones outnumber live entries, so the linear
         // compaction cost is amortized over the deletions that triggered it.
         if (tombstones_ <= values_.size() || order_.size() <= 64) return;
-        std::vector<std::size_t> compact;
-        compact.reserve(values_.size());
-        for (const auto slot : order_) {
-            if (slot != erasedSlot) compact.push_back(slot);
+        if constexpr (KeepOrderCapacity) {
+            // Set retains its order capacity after erase. Reclaim the slots
+            // without allocating a replacement vector or growing it again.
+            order_.erase(std::remove(order_.begin(), order_.end(), erasedSlot), order_.end());
+        } else {
+            std::vector<std::size_t> compact;
+            compact.reserve(values_.size());
+            for (const auto slot : order_) {
+                if (slot != erasedSlot) compact.push_back(slot);
+            }
+            order_.swap(compact);
         }
-        for (std::size_t i = 0; i < compact.size(); ++i) {
-            (values_.begin() + static_cast<std::ptrdiff_t>(compact[i]))->second.orderIndex = i;
+        for (std::size_t i = 0; i < order_.size(); ++i) {
+            (values_.begin() + static_cast<std::ptrdiff_t>(order_[i]))->second.orderIndex = i;
         }
-        order_.swap(compact);
         tombstones_ = 0;
     }
 
     std::vector<std::size_t> order_;
-    ankerl::unordered_dense::map<K, ValueEntry, KeyHash<K>, KeyEqual<K>> values_;
+    // Grow string Set entries in blocks so table growth does not replace
+    // their entire contiguous value buffer.
+    using Index = std::conditional_t<segmentedStringKeys,
+        ankerl::unordered_dense::segmented_map<K, ValueEntry, KeyHash<K>, KeyEqual<K>>,
+        ankerl::unordered_dense::map<K, ValueEntry, KeyHash<K>, KeyEqual<K>>>;
+    Index values_;
     std::size_t tombstones_ = 0;
 };
 
@@ -369,10 +398,8 @@ Map<K, V> makeMap() {
 // Set
 // -----------------------------------------------------------------------------
 
-// The backing store of `Set<T>`: insertion-ordered values (the `items_`
-// vector is the iteration order, D44) plus a seeded hash index (`index_`,
-// same bucket hash as Map/LRU) so `add`/`has` are O(1) instead of the old
-// O(n) linear scan. Equality is SameValueZero via `sameKey`/`KeyEqual`:
+// Set uses Map's ordered hash table with an empty payload. Equality is
+// SameValueZero via `sameKey`/`KeyEqual`:
 // NaN dedupes with itself, -0 with +0, exactly as JS Set does. Handles
 // fall back to the salted-identity branch of KeyHash (identity, JS parity).
 template <class T>
@@ -383,52 +410,24 @@ using Set = Ref<SetData<T>>;
 template <class T>
 class SetData {
 public:
-    SetData() { index_.reserve(64); }
-
     void reserveForCountedFill(__int128 count) noexcept {
-        reserveEmptyCountedCollection(index_, items_, count);
+        entries_.reserveForCountedFill(count);
     }
 
     void add(const T& value) {
-        if (has(value)) return;
-        const std::size_t position = items_.size();
-        items_.push_back(value);
-        try {
-            index_.emplace(value, position);
-        } catch (...) {
-            items_.pop_back();
-            throw;
-        }
+        entries_.getOrInsert(value, Present{});
     }
 
-    bool has(const T& value) const {
-        return index_.find(value) != index_.end();
-    }
+    bool has(const T& value) const { return entries_.has(value); }
 
     // The cp3 surface calls this `delete`; `remove` avoids the keyword clash.
-    bool remove(const T& value) {
-        const auto it = index_.find(value);
-        if (it == index_.end()) return false;
-        const std::size_t idx = it->second;
-        items_.erase(items_.begin() + static_cast<std::ptrdiff_t>(idx));
-        index_.erase(it);
-        // O(n) re-index of the shifted tail: only entries after idx moved.
-        // Order vector mutation is unavoidable without tombstones; for
-        // remove-heavy sets this matches MapData's compaction tradeoff.
-        for (std::size_t i = idx; i < items_.size(); ++i) {
-            index_[items_[i]] = i;
-        }
-        return true;
-    }
+    bool remove(const T& value) { return entries_.remove(value); }
 
-    void clear() {
-        items_.clear();
-        index_.clear();
-    }
+    void clear() { entries_.clear(); }
 
-    std::uint64_t size() const { return static_cast<std::uint64_t>(items_.size()); }
+    std::uint64_t size() const { return entries_.size(); }
 
-    Array<T> values() const { return makeArray<T>(items_); }
+    Array<T> values() const { return entries_.keys(); }
 
     // Set algebra (ES2025): each returns a fresh set; `isSubsetOf` reports
     // whether every element appears in the other set. Order follows JS:
@@ -436,29 +435,26 @@ public:
     // keep receiver order.
     Set<T> unionSet(const Set<T>& other) const {
         Set<T> out = makeRef<SetData<T>>();
-        for (const auto& item : items_) out->add(item);
-        for (const auto& item : other->items_) out->add(item);
+        forEach([&](const T& item) { out->add(item); });
+        other->forEach([&](const T& item) { out->add(item); });
         return out;
     }
     Set<T> intersectionSet(const Set<T>& other) const {
         Set<T> out = makeRef<SetData<T>>();
-        for (const auto& item : items_) {
+        forEach([&](const T& item) {
             if (other->has(item)) out->add(item);
-        }
+        });
         return out;
     }
     Set<T> differenceSet(const Set<T>& other) const {
         Set<T> out = makeRef<SetData<T>>();
-        for (const auto& item : items_) {
+        forEach([&](const T& item) {
             if (!other->has(item)) out->add(item);
-        }
+        });
         return out;
     }
     bool isSubsetOf(const Set<T>& other) const {
-        for (const auto& item : items_) {
-            if (!other->has(item)) return false;
-        }
-        return true;
+        return entries_.allKeys([&](const T& item) { return other->has(item); });
     }
     // The constructor-from-iterable form: add every element (deduplicated).
     void addAll(const Array<T>& elements) {
@@ -468,12 +464,12 @@ public:
     // JS order: (value) per element; codegen matches the callback type.
     template <class F>
     void forEach(F fn) const {
-        for (const auto& item : items_) fn(item);
+        entries_.forEach([&](const Present&, const T& item) { fn(item); });
     }
 
 private:
-    std::vector<T> items_;
-    ankerl::unordered_dense::map<T, std::size_t, KeyHash<T>, KeyEqual<T>> index_;
+    struct Present {};
+    MapData<T, Present, true> entries_{64};
 };
 
 // -----------------------------------------------------------------------------
