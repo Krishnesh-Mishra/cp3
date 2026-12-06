@@ -213,7 +213,6 @@ and observability. Memory rows live in the section above.
 | Closed-world devirtualization at individual call sites | The compiler emits ordinary class methods directly when the override scan finds no override. Where a hierarchy still needs virtual dispatch, evaluate devirtualizing individual calls with a proved concrete receiver. | Partial |
 | Emit proved `__restrict`, `const`, and `noexcept` | Prove the relevant aliasing, mutation, or exception property. Include allocation and foreign calls in the throw analysis. Evaluate internal status results only where the original exception and its evaluation point are preserved. Measure incremental backend gains. | Planned |
 | Broader purity analysis | Extend the existing expression and helper proofs for parallel integer kernels and local object transformations. Account for allocation, traps, mutation, aliasing and escaping values before using the result to reorder work. | Partial |
-| Cold-path marking | Compare branch and function hints on measured rare error paths. Include valid workloads that intentionally catch errors, and compare against profile-guided layout where available. | Planned |
 | Tail-call and recursion to loop | Turn self-recursive tail calls into loops. No stack growth. | Planned |
 | Async fusion | Sequential awaits on already-ready values skip the scheduler. Fewer context switches. | Planned |
 | Lookup-table generation | Replace pure computation over a small domain with a precomputed table. Constant-time math. | Planned |

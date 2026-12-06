@@ -1677,3 +1677,9 @@ The focused regression first reproduced the owning calls and the heap allocation
 Sixteen interleaved Windows release pairs of `generics-mono` matched the expected output. Median wall time was 235.478 → 38.098 ms, peak working set was 7.156 → 7.125 MiB, and peak commit was 2.473 → 2.406 MiB. The generated code for the generic loop now constructs `Box<i64>` on the stack and calls `sumBox` by reference. The separate ten-run suite verified all seven authored entries. CP3 had the lowest median in that run, at 54.40 ms, with substantial variation in its wall-clock samples.
 
 Close the separate slim-header row as already covered by `LocalRef`. Its control block contains a single owner count and the value, as verified in `core/value.hpp`. Wider eligibility remains open. Keep last-use transfer in the ownership analysis row so one liveness proof covers both proposals.
+
+## D97 - Decline blanket cold hints on native arithmetic errors
+
+Tested marking the shared overflow and division-by-zero helpers as cold. This lets the optimizer change layout for every native arithmetic caller without individual workload profiles. The existing layout stays in use. Future hints need a specific measured hotspot.
+
+Both Windows release workloads matched the expected output in 16 interleaved pairs. On `compute-single-int`, median wall time was 343.600 → 345.437 ms and median CPU time stayed at 312.500 ms. Median peak working set was 7.125 → 7.127 MiB. On the exception-heavy `exception-cost` guard, median wall time was 1193.918 → 1206.453 ms and median CPU time and peak working set held at 1164.062 ms and 7.180 MiB. The hint changed the linked code layout without demonstrating a speed or memory benefit.
