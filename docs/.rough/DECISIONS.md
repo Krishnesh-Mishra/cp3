@@ -1651,3 +1651,19 @@ In 16 paired Windows release runs, `ordered-set-churn` matched the checksum. Med
 The smaller scalar workload showed timing variation in the first 16 pairs. A 40-pair follow-up measured 55.750 ms to 52.265 ms and 111.0 to 104.6 million process cycles. Median peak RSS held at 7.195 MiB, and median peak commit varied by 0.004 MiB. The Set algebra and growth guards matched their checksums.
 
 The ten-repetition suite verified the two Set workloads across all eight languages. CP3's median was 43.40 ms for ordered churn and 47.11 ms for growth. The growth comparison flagged a Rust median of 42.72 ms. Native wall time varied substantially.
+
+## D95 - Use existing native lowering and keep wider compiler proofs explicit
+
+| Proposal | Decision and evidence |
+| --- | --- |
+| Generic monomorphization | Close as shipped. The generic emitter produces concrete native instantiations through C++ templates. |
+| Lower ordinary array `for...of` to pointer loops | Close the extra lowering pass. The existing C++ range-for uses the native contiguous container's iterators and holds its owning handle through the loop. Four focused cases passed, covering numeric and string elements, break, and continue. |
+| Eliminate method tables for classes without overrides | Close the duplicate proposal. The class emitter takes its `virtual` qualifiers from the program-wide override analysis. Four focused cases passed, covering interface dispatch, abstract methods, inherited overrides, and explicit super calls. Per-call receiver proofs in a hierarchy with overrides remain open. |
+| Remove inline caches | Reject the proposed pass. The AOT backend emits concrete operations for statically resolved types. It has no inline cache to remove. Real dispatch through class overrides and interface or union values must still select the correct target. |
+| Use a full 128-bit intermediate for every checked 64-bit multiply | Reject the replacement. The native runtime asks Clang or GCC for the width-specific overflow result via `__builtin_mul_overflow`. An explicit wide intermediate would duplicate this work and would still need a check before narrowing. |
+| Remove modules based on unused exports | Reject that criterion. A module can execute observable initialization even when none of its exports are read. Both this proposal and the separate dead-code row are now tracked under source-level tree shaking, with initialization, native registration, and diagnostic preservation as part of its proof. Existing LTO and section GC cover native reachability. |
+| Add a generic exception-free fast path | Merge the pending work into proved hint emission. Adding `noexcept` without proving allocation and foreign calls cannot throw can turn a catchable failure into termination. Result-code lowering must preserve the original exception behavior. |
+
+The source audit also separated shipped compiler flags, instrumented PGO, and section GC from the remaining ELF visibility, sample-profile, and unwind-metadata experiments. The local benchmark gate and cycle report remain distinct from the proposed CI regression gate and per-function optimization report.
+
+Both focused Windows benchmarks matched the reference outputs across the seven authored entries over ten repetitions. CP3's median was 372.0 ms on `compute-single-int` versus 226.8 ms for Rust and 306.2 ms for C++. On `generics-mono` it was 315.9 ms versus 46.21 ms for Rust and 76.78 ms for C++. Timing varied substantially. These are measurements of the existing lowering and do not attribute either gap to a specific cost.

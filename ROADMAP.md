@@ -143,7 +143,7 @@ Two framing decisions recorded up front:
 | Size-class ref pool with OS return | `RefPoolAllocator` caches up to 2 MB per type per thread and never returns memory to the OS. Replace with size-class pools shared across types under a global byte budget, with idle decay and decommit (`madvise`/`VirtualFree`). | Planned |
 | Huge-page backing | Opt-in 2 MB pages (THP `madvise` on Linux, `MEM_LARGE_PAGES` on Windows) for large flat arrays, typed-array buffers and arena regions; fewer TLB misses on memory-bound loops. | Planned |
 | Allocation-free hot paths | Report allocations inside loops, then hoist or pool them. Predictable latency. | Planned |
-| Static initialization at compile time | Build module-level constants and tables in the compiler, not at startup. Zero startup cost. | Planned |
+| Static initialization at compile time | Evaluate precomputed storage for pure, non-throwing module-level values. Preserve import order, object identity, and observable allocation and initialization behavior. Measure startup and binary size. | Planned |
 
 #### Refcounting and ownership
 
@@ -185,11 +185,9 @@ Two framing decisions recorded up front:
 | Zero-copy parsing | Keep HTTP and JSON fields as views into the receive buffer. No string copies. | Planned |
 | Broader per-connection buffer reuse | The fetch client already reuses receive storage and the server can borrow response payloads. Profile the remaining per-request allocations on long-lived connections. | Partial |
 | Lazy subsystem initialization | A console-only program pays event-loop, libuv-handle and pool setup at startup today. Initialize each subsystem (uv loop, thread pool, sodium, regex engine) on first use so a small program's RSS and startup approach a bare C++ `main`. | Planned |
-| Dead code removal | Remove unused functions, branches and fields across the whole project. Smaller, faster binary. | Planned |
-| Tree shaking across modules | Drop unused exports, classes and methods across the whole program. Smaller binary, better cache use. | Planned |
-| Identical code folding | Merge duplicate functions with `/OPT:ICF` or `--icf=all`. Smaller binary. | Planned |
-| Dead-module elimination | If a module is imported but none of its exports are used, remove the entire module's codegen including runtime TUs (libsodium, libuv, etc.). Binary size drops by the size of unused modules. | Planned |
-| Section GC and unwind stripping | Compile with `-ffunction-sections -fdata-sections`, link with `--gc-sections` - wired in `toolchain.cpp` for every non-debug build (hello-world exe: 1619 KiB -> 512 KiB, together with console-via-C-stdio and lazy timer statics). Remaining: strip unwind tables where the EH design allows. | Partial |
+| Source-level tree shaking across modules | Prove when entire initializers, exports, classes, methods, or fields can be omitted before C++ emission. Preserve side-effect imports, initializer order, diagnostics, and native registration. LTO and section GC already prune unreachable native code. Measure frontend time and released binary size for the additional proof. | Partial |
+| Address-safe identical code folding | Compare linker modes that preserve address identity with the current link. Include function callbacks and native consumers that can compare entry points. Measure binary size and link cost on each supported object format. | Planned |
+| Unwind metadata for proved non-throwing native code | Evaluate platform-specific metadata reductions only where exception propagation, target ABI requirements, and supported stack walking are preserved. Measure size independently of the section GC already in use. | Partial |
 | Compiler arena and string interning | cp3c itself: allocate AST/sema nodes from per-compile arenas and intern source strings as `string_view` into the loaded buffer; lower peak compiler RSS and allocation traffic on large module graphs. | Planned |
 
 Rows already represented in this section are not repeated in the backlog
@@ -213,16 +211,12 @@ and observability. Memory rows live in the section above.
 | Optimization | Description | Status |
 | --- | --- | --- |
 | Narrower and broader exact integer inference | CP3 already uses guarded `int64_t` for eligible `number` functions and proved entry counters and recurrences. Evaluate additional exact ranges and narrower widths when they unlock vectorization or shrink storage. Preserve `number` fallback, negative zero, and rounding behavior. | Partial |
-| Bounds-check elimination | Prove that `for (i = 0; i < arr.length; i++)` needs no check inside the loop. Removes a branch per array access. | Planned |
-| Closed-world devirtualization | Since every class is visible, avoid virtual calls where only one implementation exists. Enables inlining. | Planned |
-| Emit proved `__restrict`, `const`, and `noexcept` | Emit each hint only where CP3 can prove the corresponding aliasing, mutation, or exception property. Measure whether the generated code enables additional backend optimization. | Planned |
-| Monomorphization of generics | Emit one specialized copy per concrete type, with no boxing. Native speed for generic code. | Planned |
-| `for...of` to indexed loop | Lower array iterators to plain pointer loops. Vectorizable code. | Planned |
-| Purity analysis | Mark functions with no side effects, enabling caching, hoisting and reordering. Enables other passes. | Planned |
-| Exception-free fast path | Mark provably non-throwing functions `noexcept`; use result codes internally. Smaller, faster code. | Planned |
-| Cold-path marking | Add `[[unlikely]]` and `[[gnu::cold]]` to error and throw branches. Better branch layout. | Planned |
+| Bounds-check elimination | Prove the indexed access uses the same receiver and index as the loop guard, and that mutation through aliases or calls cannot invalidate the bound. Limit the first experiment to a measured counted-loop hotspot. | Planned |
+| Closed-world devirtualization at individual call sites | The compiler emits ordinary class methods directly when the override scan finds no override. Where a hierarchy still needs virtual dispatch, evaluate devirtualizing individual calls with a proved concrete receiver. | Partial |
+| Emit proved `__restrict`, `const`, and `noexcept` | Prove the relevant aliasing, mutation, or exception property. Include allocation and foreign calls in the throw analysis. Evaluate internal status results only where the original exception and its evaluation point are preserved. Measure incremental backend gains. | Planned |
+| Broader purity analysis | Extend the existing expression and helper proofs for parallel integer kernels and local object transformations. Account for allocation, traps, mutation, aliasing and escaping values before using the result to reorder work. | Partial |
+| Cold-path marking | Compare branch and function hints on measured rare error paths. Include valid workloads that intentionally catch errors, and compare against profile-guided layout where available. | Planned |
 | Tail-call and recursion to loop | Turn self-recursive tail calls into loops. No stack growth. | Planned |
-| Inline-caching removal | Remove runtime type checks where types are statically known. No dynamic dispatch. | Planned |
 | Async fusion | Sequential awaits on already-ready values skip the scheduler. Fewer context switches. | Planned |
 | Lookup-table generation | Replace pure computation over a small domain with a precomputed table. Constant-time math. | Planned |
 | SIMD intrinsics for known patterns | Use AVX2/NEON for `indexOf`, `includes`, `sum`, `fill` and `copy` on typed data. 4x to 16x on bulk operations. | Planned |
@@ -234,22 +228,20 @@ and observability. Memory rows live in the section above.
 | Batched syscalls | Use `writev`, `sendmmsg`, `io_uring` or IOCP batching where supported. Fewer kernel transitions. | Planned |
 | Pipelined DB queries | Use libpq pipeline mode for multiple queries per round trip. Much lower latency. | Planned |
 | Connection and statement caching | Cache prepared statements per connection automatically. Skips repeated planning. | Planned |
-| Compiler flags | Evaluate `-O3`, `-march` per target, `-fno-plt`, `-fvisibility=hidden` and `-fno-semantic-interposition`. Free speed. | Planned |
+| ELF visibility and interposition flags | Release already uses `-O3`, native ISA selection, and Linux `-fno-plt`. Evaluate hidden visibility and disabled semantic interposition for CP3-owned symbols while preserving native interop and exported symbols. | Partial |
 | ThinLTO trade-offs | Release builds already use LTO. Compare ThinLTO against current release builds for compile time, link memory, binary size, and runtime. | Partial |
-| PGO and BOLT | Profile, then rebuild and relayout using real hot paths: instrumented PGO (`-fprofile-instr-generate`/`-fprofile-instr-use`, flags already wired in `toolchain.cpp`) and sample-based AutoFDO (`-fprofile-sample-use` from perf/ETW production profiles, no instrumented build needed), then BOLT relayout. 10% to 30% typical gain. | Planned |
+| Sample-based profiles and post-link layout | Instrumented PGO already ships. Compare sample-based profiles and BOLT separately on supported release targets using representative application profiles. Measure binary size, build cost, runtime, and peak memory. | Partial |
 | Function multiversioning and runtime ISA dispatch | Release builds compile with `-march=native` (`toolchain.cpp`): fastest on the build machine, but the binary faults on older CPUs and cannot be distributed. Emit hot kernels (string ops, codecs, hashing, bulk loops) in several ISA variants - baseline, AVX2, AVX-512, NEON/SVE - behind one CPUID/HWCAPS-checked dispatch (IFUNC resolvers on ELF, a manual resolver table on Windows COFF), so a single shipped binary runs at native speed on every machine. | Planned |
 | Prefetch hints | Insert prefetch in list and tree traversals. Hides memory latency. | Planned |
 | False-sharing avoidance | Align per-thread data to cache lines. Better multithreaded scaling. | Planned |
 | Thread-local state | Use per-thread caches and counters, merged later. No locks on hot paths. | Planned |
 | Lock-free queues for the offload pool | Use MPSC ring buffers for completions. Lower pool overhead. | Planned |
 | Sanitized debug builds | Run ASan and UBSan in debug mode; strip them in release mode. Catches unsafe analysis bugs. | Planned |
-| Optimization report | `cp3 build --report` lists allocations, refcounts and bounds checks left in each function. Shows where to fix next. | Planned |
-| Benchmark regression gate | Fail CI when a benchmark gets slower. Keeps gains from eroding. | Planned |
+| Per-function optimization report | Extend reporting beyond the cycle ownership decisions printed by `cp3 check --report`. Identify allocations, refcounts, and bounds checks that CP3 still emits for each function. | Planned |
+| Benchmark regression gate in CI | The benchmark runner has a local `--strict` comparison gate. Design a repeatable CI baseline that distinguishes CP3 regressions from timing noise and cross-language toolchain drift. | Partial |
 | Compile-time function memoization | Prove purity, then insert a result cache for any pure function called repeatedly with overlapping arguments. `fibonacci(n)` becomes O(n) instead of O(φⁿ). 100x on exponential-recursive functions. | Planned |
-| Method-table elimination | If a class is never subclassed (closed world), remove its method table entirely and emit direct calls. Removes the indirection on every method call. | Planned |
-| `__builtin_assume_aligned` | Tell the compiler a pointer is aligned to a known boundary, enabling SIMD vectorization. 2-4x on SIMD loops that Clang refuses to vectorize due to alignment uncertainty. | Planned |
-| `__int128` for 64-bit multiplication | Multiply two 64-bit numbers and get the full 128-bit result without a library call. Avoids a function call on every 64-bit multiply. | Planned |
-| `std::to_chars` / `std::from_chars` | Integer-to-string and string-to-integer without allocation, without locale, without `sprintf`. 5-10x faster than `std::to_string` for integer formatting. | Planned |
+| Proved alignment hints | Inspect vectorizer output for a measured kernel before adding alignment hints. Prove alignment for each applicable base and derived offset, including slices and fallback storage. | Planned |
+| Native integer text conversion | Compare a `from_chars` fast path for plain digits with the exact native parser, preserving widths, signs, radix prefixes, separators, and error classification. Benchmark formatting separately against the pinned standard library's existing integer conversion. | Planned |
 | `_BitScanForward` / `__builtin_ctz` | Count trailing zeros in one CPU instruction. 10-100x on bit-twiddling code. | Planned |
 | `__builtin_unreachable` in error paths | Mark a code path as impossible when CP3 has *proved* it unreachable, enabling more optimizations. Removes error-path code from hot paths. | Planned |
 | `-ffast-math` (surgical) | Disable IEEE 754 compliance on specific functions, not globally. 2-10x on numeric kernels. | Planned |
