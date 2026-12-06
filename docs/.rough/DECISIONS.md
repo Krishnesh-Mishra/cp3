@@ -1621,3 +1621,21 @@ All workloads matched their checksums over sixteen paired Windows release runs.
 | `small-map-churn` | 58.401 → 57.738 | 7.230 → 7.227 | 2.727 → 2.723 |
 
 The small-Map case emitted no reservation. The ten-repetition suite verified all eight Set entries and all seven authored entries for each Map workload. CP3 led `map-churn` in that run, while Rust led `set-growth` and Go led `small-map-churn`. The native measurements had substantial timing variation.
+
+## D93 - Keep Map keys in the dense table
+
+Store dense entry positions in Map's insertion-order vector. An erase updates the position of the entry that the dense table moves into the vacated slot. Values and entries can then be enumerated without a second hash lookup. The order vector uses `size_t` so the tombstone sentinel stays distinct from every possible dense slot, including the largest 32-bit slot.
+
+Compaction builds a replacement order vector before rewriting any entry positions. The prior compaction could partially change positions and then throw while copying a key. The fault regression observed 34 enumerated keys while the Map held 33 entries. After the fix, it also verifies the order of a reinserted key and an updated key.
+
+Sixteen paired Windows release runs matched the workload checksums.
+
+| Workload | Median wall time (ms) | Median peak RSS (MiB) |
+| --- | --- | --- |
+| `ordered-map-churn` | 125.241 → 112.721 | 65.438 → 38.762 |
+| `map-churn` | 37.600 → 36.384 | 13.697 → 12.000 |
+| `word-frequency` | 142.058 → 135.606 | 7.340 → 7.297 |
+
+`small-map-churn` wall time varied across passes. A forty-pair follow-up moved from 49.572 ms to 46.564 ms, with the same 31.250 ms median CPU time and the same 7.238 MiB maximum observed RSS. The initial sixteen pairs showed a higher wall-time median. Set storage remains a separate validation case.
+
+The ten-repetition ordered-map suite matched the checksum in all eight languages. CP3's median was 91.95 ms. Goose's was 64.01 ms with the prebuilt key backing described in the benchmark README. Native wall-clock runs showed substantial timing variation.

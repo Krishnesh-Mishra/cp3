@@ -33,9 +33,9 @@
 // -----------------------------------------------------------------------------
 //   * Insertion-ordered (DECISIONS D44): iteration visits the entries in the
 //     order the keys were first set, `Set` likewise for values; deleting a key
-//     removes just that entry. `Map` keeps the keys in an insertion-ordered
-//     vector (that vector is the iteration order) and the values in a hash
-//     index probed by key, so `set`/`get`/`has` are constant-time and a lookup
+//     removes just that entry. `Map` keeps dense entry indices in an
+//     insertion-ordered vector and probes the hash index by key, so
+//     `set`/`get`/`has` are constant-time and a lookup
 //     is one probe (an index that only mapped key -> row would add a dependent
 //     load to every update). `remove` erases from both.
 //   * `get` on a missing key yields no value (`V | undefined` in sema terms);
@@ -210,6 +210,7 @@ class MapData {
         V value;
         std::size_t orderIndex;
     };
+    static constexpr std::size_t erasedSlot = static_cast<std::size_t>(-1);
 
 public:
     void reserveForCountedFill(__int128 count) noexcept {
@@ -225,7 +226,7 @@ public:
             return;
         }
         try {
-            order_.emplace_back(key);
+            order_.push_back(static_cast<std::size_t>(it - values_.begin()));
         } catch (...) {
             values_.erase(it);
             throw;
@@ -260,7 +261,7 @@ public:
             values_.try_emplace(key, ValueEntry{fallback, orderIndex});
         if (!inserted) return it->second.value;
         try {
-            order_.emplace_back(key);
+            order_.push_back(static_cast<std::size_t>(it - values_.begin()));
             return it->second.value;
         } catch (...) {
             values_.erase(it);
@@ -272,8 +273,14 @@ public:
     bool remove(const K& key) {
         const auto it = values_.find(key);
         if (it == values_.end()) return false;
-        order_[it->second.orderIndex].reset();
+        const auto removedOrder = it->second.orderIndex;
+        const auto denseSlot = static_cast<std::size_t>(it - values_.begin());
         values_.erase(it);
+        order_[removedOrder] = erasedSlot;
+        // unordered_dense moves its last entry into the hole on erase.
+        if (denseSlot < values_.size()) {
+            order_[values_.values()[denseSlot].second.orderIndex] = denseSlot;
+        }
         ++tombstones_;
         compactOrderIfNeeded();
         return true;
@@ -292,8 +299,8 @@ public:
     Array<K> keys() const {
         std::vector<K> keys;
         keys.reserve(values_.size());
-        for (const auto& key : order_) {
-            if (key) keys.push_back(*key);
+        for (const auto slot : order_) {
+            if (slot != erasedSlot) keys.push_back(values_.values()[slot].first);
         }
         return makeArray<K>(std::move(keys));
     }
@@ -301,8 +308,8 @@ public:
     Array<V> values() const {
         std::vector<V> values;
         values.reserve(values_.size());
-        for (const auto& key : order_) {
-            if (key) values.push_back(values_.at(*key).value);
+        for (const auto slot : order_) {
+            if (slot != erasedSlot) values.push_back(values_.values()[slot].second.value);
         }
         return makeArray<V>(std::move(values));
     }
@@ -310,8 +317,10 @@ public:
     Array<std::pair<K, V>> entries() const {
         std::vector<std::pair<K, V>> entries;
         entries.reserve(values_.size());
-        for (const auto& key : order_) {
-            if (key) entries.emplace_back(*key, values_.at(*key).value);
+        for (const auto slot : order_) {
+            if (slot == erasedSlot) continue;
+            const auto& entry = values_.values()[slot];
+            entries.emplace_back(entry.first, entry.second.value);
         }
         return makeArray<std::pair<K, V>>(std::move(entries));
     }
@@ -319,8 +328,10 @@ public:
     // JS order: (value, key) per entry; codegen matches the callback types.
     template <class F>
     void forEach(F fn) const {
-        for (const auto& key : order_) {
-            if (key) fn(values_.at(*key).value, *key);
+        for (const auto slot : order_) {
+            if (slot == erasedSlot) continue;
+            const auto& entry = values_.values()[slot];
+            fn(entry.second.value, entry.first);
         }
     }
 
@@ -329,20 +340,19 @@ private:
         // Rebuild only after tombstones outnumber live entries, so the linear
         // compaction cost is amortized over the deletions that triggered it.
         if (tombstones_ <= values_.size() || order_.size() <= 64) return;
-        std::vector<std::optional<K>> compact;
+        std::vector<std::size_t> compact;
         compact.reserve(values_.size());
-        for (const auto& key : order_) {
-            if (!key) continue;
-            auto it = values_.find(*key);
-            if (it == values_.end()) continue;
-            it->second.orderIndex = compact.size();
-            compact.emplace_back(*key);
+        for (const auto slot : order_) {
+            if (slot != erasedSlot) compact.push_back(slot);
+        }
+        for (std::size_t i = 0; i < compact.size(); ++i) {
+            (values_.begin() + static_cast<std::ptrdiff_t>(compact[i]))->second.orderIndex = i;
         }
         order_.swap(compact);
         tombstones_ = 0;
     }
 
-    std::vector<std::optional<K>> order_;
+    std::vector<std::size_t> order_;
     ankerl::unordered_dense::map<K, ValueEntry, KeyHash<K>, KeyEqual<K>> values_;
     std::size_t tombstones_ = 0;
 };

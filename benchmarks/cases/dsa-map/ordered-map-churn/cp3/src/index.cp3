@@ -1,0 +1,30 @@
+import console from "std/console";
+import { Map } from "std/collections";
+const limit: i64 = 150000;
+const removed: i64 = 100000;
+const prefix = "map-key-".repeat(10);
+const map = new Map<string, i64>();
+let i: i64 = 0;
+while (i < limit) {
+  map.set(prefix + i.toString().padStart(6, "0"), i);
+  i = i + 1;
+}
+let j: i64 = 0;
+while (j < removed) {
+  map.delete(prefix + j.toString().padStart(6, "0"));
+  j = j + 1;
+}
+let k: i64 = 0;
+while (k < removed) {
+  map.set(prefix + k.toString().padStart(6, "0"), k);
+  k = k + 1;
+}
+const values = map.values();
+let checksum: i64 = 0;
+let entry: usize = 0;
+while (entry < values.length) {
+  checksum = (checksum * 31 + values[entry]) % 1000000007;
+  entry = entry + 1;
+}
+console.log(values.length);
+console.log(checksum);

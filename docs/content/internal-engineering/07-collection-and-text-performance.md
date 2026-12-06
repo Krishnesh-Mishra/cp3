@@ -14,6 +14,7 @@ title: Collection and text performance
 | Stable native sorting | Default ascending sort can use counting sort when a native integer range is narrow enough. Other shapes use the regular stable sort path. `parallelSort` uses the oneTBB backend for eligible work. |
 | Numeric callback fusion | An eligible `map`/`filter`/`reduce` sequence visits each source value without allocating the intermediate arrays. The compiler needs pure numeric callbacks and a seed that is safe to read early. Errors follow eager phase order. |
 | Dense Map/Set tables | Tables use per-process seeded XXH3 bucket hashing with insertion order maintained separately. The seed initializes on first use. Map grows its hash index on demand. |
+| Single-copy Map keys | Map keeps each key in the dense table and stores its entry position in insertion order. Deletion repairs the position of the entry moved into the empty slot. Compaction allocates its replacement order vector before updating entry positions. Ordered enumeration reads entries directly. |
 | Counted Map and Set reservation | A native integer loop with a known bound and one insertion per distinct counter value can reserve its index and insertion-order storage before filling. The runtime applies the hint only to an empty collection with at least 128 entries remaining. |
 | Concurrent standard-library `Queue` | moodycamel backs the queue with explicit bookkeeping for exact size and a cached head for `peek`. |
 
