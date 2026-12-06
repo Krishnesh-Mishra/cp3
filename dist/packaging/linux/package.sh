@@ -63,7 +63,7 @@ Usage: dist/packaging/linux/package.sh [options]
   --version <version>     product version (default: version.txt)
   --arch <arch>           package architecture label (default: uname -m)
   --no-vsix               do not stage dist/extensions/cp3-vscode/dist/*.vsix
-  --skip-smoke            do not compile/run a hello-world with the stage
+  --skip-smoke            do not compile/run the staged smoke program
   --no-run                do not execute the staged compiler at all (foreign
                           architecture with no emulator): the manifest records
                           compiler_version as unverified and the smoke is skipped
@@ -227,6 +227,12 @@ for family in "$ROOT"/src/std/*; do
                     [ "$platform" = "linux-$ARCH" ] || continue
                     ;;
                 src/*/include)
+                    include_key=${ref#src/}
+                    include_key=${include_key%/include}
+                    if [ ! -d "$STAGE/include/$include_key" ]; then
+                        copy_tree "$ROOT/$ref" "$STAGE/include/$include_key" \
+                            "native include tree $ref"
+                    fi
                     continue
                     ;;
                 vendor/third_party/*)
@@ -245,8 +251,8 @@ for family in "$ROOT"/src/std/*; do
     done
 
     # Support headers next to the copied units (pump.hpp, runtime_loop.hpp,
-    # etc.). The include tree is already staged under include/; native.hpp is
-    # compiler-side and never shipped.
+    # etc.). The public and native-row include trees are already staged under
+    # include/; native.hpp is compiler-side and never shipped.
     while IFS= read -r -d '' header; do
         rel=${header#"$ROOT/"}
         case "$rel" in
@@ -455,8 +461,11 @@ else
     trap 'rm -rf "$smoke"' EXIT
     cat > "$smoke/main.cp3" <<'EOF'
 import console from "std/console";
+import { createServer } from "std/network";
 
 const a = [1, 2, 3];
+const server = createServer();
+server.close();
 console.log(`package smoke ${a.length}`);
 EOF
     output=""
@@ -484,7 +493,7 @@ EOF
         printf '%s\n' "$output" >&2
         fail "staged smoke build failed (exit $status)"
     fi
-    info "smoke: staged compiler built and ran a hello program"
+    info "smoke: staged compiler built and ran a networking program"
     rm -rf "$smoke"
     trap - EXIT
 fi

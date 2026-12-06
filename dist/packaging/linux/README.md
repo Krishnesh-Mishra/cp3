@@ -31,7 +31,7 @@ From the repository root:
 # package an existing build only
 dist/packaging/linux/package.sh --build-dir build --out-dir build/out/linux-x64
 
-# skip the hello-world smoke test (no Clang on the build machine)
+# skip the staged networking smoke test
 dist/packaging/linux/package.sh --skip-smoke
 
 # package using the Linux-built vendor archives (build them first; the
@@ -57,6 +57,8 @@ Same contract as the Windows package:
 
 The `bin/cp3` shim sets `CP3_ROOT` to the install root before forwarding to
 `bin/cp3c`, so the tree works from any directory and through a `PATH` symlink.
+The staging smoke test builds and runs a program that uses `std/network` to
+exercise nested header roots and the packaged native libraries.
 
 ## Install
 
