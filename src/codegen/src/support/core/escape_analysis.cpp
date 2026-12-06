@@ -503,6 +503,18 @@ bool trivialScalarField(const Type& type) {
            type.kind == TypeKind::Boolean || type.kind == TypeKind::Enum;
 }
 
+// An instantiated generic reader can borrow when its only work is a single
+// field read or verified getter. The original argument keeps the object alive
+// through that expression, including when the returned field is itself a Ref.
+const Expr* genericBorrowResult(const FunctionDeclaration& function) {
+    if (function.params.size() != 1 ||
+        function.body->kind != NodeKind::BlockStatement) return nullptr;
+    const auto& statements = static_cast<const BlockStatement&>(*function.body).body;
+    if (statements.size() != 1 || !statements.front() ||
+        statements.front()->kind != NodeKind::ReturnStatement) return nullptr;
+    return static_cast<const ReturnStatement&>(*statements.front()).argument.get();
+}
+
 bool indexBindingReadsFields(const EscapeScan& scan, const SemaResult& sema,
                              const VariableDeclarator& binding,
                              const detail::ClassModel& model, int frame) {
@@ -732,7 +744,10 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
         if (!statement || statement->kind != NodeKind::FunctionDeclaration) continue;
         const auto& function = static_cast<const FunctionDeclaration&>(*statement);
         if (!function.body || function.isAsync || function.isExported ||
-            !function.typeParams.empty() || namedExports.contains(function.name)) continue;
+            namedExports.contains(function.name)) continue;
+        const bool generic = !function.typeParams.empty();
+        const Expr* genericResult = generic ? genericBorrowResult(function) : nullptr;
+        if (generic && !genericResult) continue;
         const auto functionUses = scan.uses.find(std::to_string(function.nodeId));
         if (functionUses == scan.uses.end() ||
             !std::all_of(functionUses->second.begin(), functionUses->second.end(),
@@ -758,6 +773,7 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
             if (!model || model->cycleCollector) continue;
             if (reads == scan.uses.end()) continue;
             if (members == scan.memberUses.end()) {
+                if (generic) continue;
                 // This wrapper has no work other than forwarding the same
                 // object. Once its callee borrows, the wrapper can too.
                 if (function.params.size() != 1 || reads->second.size() != 1 ||
@@ -786,6 +802,9 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
                 if (methods != scan.methodUses.end()) {
                     for (const MethodUse& method : methods->second) {
                         if (method.member == use.member && method.call &&
+                            (!generic || (method.call == genericResult &&
+                                          !method.call->optional &&
+                                          method.call->arguments.empty())) &&
                             safeGetter(*model, use.member->property)) {
                             getter = true;
                             allowedCalls.insert(method.call->nodeId);
@@ -795,6 +814,7 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
                 }
                 const Type* memberType = sema_.typeOf(use.member->nodeId);
                 const bool fieldRead =
+                    (!generic || use.member == genericResult) &&
                     !use.member->optional &&
                     dataField(*model, use.member->property) != nullptr &&
                     memberType != nullptr &&

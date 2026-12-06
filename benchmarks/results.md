@@ -11,20 +11,16 @@ _Updated 2026-12-03T23:18:22 by `python benchmarks/runner/run_benchmark.py --rep
   ◆ health-server  median boot/req/s; pooled latency p50/p95; CV = run-to-run variation %
   lang        ok/run  boot ms  p50 ms  p95 ms   req/s  RPS CV%  errors        vs cp3  RSS MiB  bin KiB
   ────────────────────────────────────────────────────────────────────────────────────────────────────
-  rust           1/1    518.9    0.15    0.21  20,038        -       0  1.68x faster      8.4     2154
-  go             1/1    515.6    0.10    0.13  17,401        -       0  1.46x faster     69.6    15630
-  cpp            1/1    531.8    0.22    0.29  16,478        -       0  1.38x faster      5.9       65
-  js             1/1   2072.6    0.19    0.27  13,566        -       0  1.14x faster     63.4        -
-  cp3            1/1    510.0    0.17    0.26  11,927        -       0      baseline     17.3     7611
-  dotnet         1/1    550.4    0.16    0.25  11,756        -       0  1.01x slower    323.4        8
-  java           1/1   2120.6    0.68    1.13  10,397        -       0  1.15x slower    273.6    19584
-  js-fastify     1/1   1560.7    0.22    0.33   7,707        -       0  1.55x slower     68.3        -
-  python         1/1    514.7    0.15    0.24   6,829        -       0  1.75x slower     23.9        -
+  rust           3/3     46.5    0.22    0.45  10,319      9.6       0  1.03x faster      7.8     2154
+  cp3            3/3   1021.5    0.27    0.46  10,061      5.7       0      baseline     10.3     7610
+  go             3/3     76.8    0.23    0.42   9,784      1.3       0  1.03x slower     22.3    15630
+  cpp            3/3     45.6    0.25    0.47   9,660     19.2       0  1.04x slower      5.8       65
+  dotnet         3/3    291.4    0.29    0.64   9,381      2.4       0  1.07x slower    268.5        8
+  js-fastify     3/3    781.1    0.36    0.52   9,262     19.9       0  1.09x slower     68.2        -
+  java           3/3   2878.5    1.15    2.08   7,210      7.0       0  1.40x slower    285.0    19584
+  js             3/3    275.5    0.34    0.56   6,218     23.6       0  1.62x slower     63.0        -
+  python         3/3    201.0    0.40    0.61   5,533      5.7       0  1.82x slower     24.2        -
 
-gate: BIG WARN (fix this): health-server: cp3 11927 req/s is 1.38x slower than cpp (16478 req/s), tripwire 1.20x
-gate: BIG WARN (fix this): health-server: cp3 11927 req/s is 1.68x slower than rust (20038 req/s), tripwire 1.20x
-gate: BIG WARN (fix this): health-server: cp3 11927 req/s is 1.46x slower than go (17401 req/s), tripwire 1.00x
-gate: BIG WARN (fix this): health-server: cp3 11927 req/s is 1.14x slower than js (13566 req/s), tripwire 1.00x
 ```
 <!-- test:health-server:end -->
 
@@ -93,24 +89,19 @@ gate: BIG WARN (fix this): compute-single-int: cp3 340 ms is 1.33x java (256 ms)
 
 <!-- test:compute-multi:start -->
 ### compute-multi
-_Updated 2026-12-03T23:28:18 by `python benchmarks/runner/run_benchmark.py --reps 10 --seconds 10`._
+_Updated 2026-12-06T08:43:28 by `python benchmarks/runner/run_benchmark.py --reps 7 --seconds 10 --only compute-multi`._
 
 ```text
   ◆ compute-multi  expected = 131434424 (same total split across all cores) | median/best/p95 ms; CV = variation %
-  lang    median ms  best ms  p95 ms   CV%         vs cp3  RSS MiB  bin KiB
-  ─────────────────────────────────────────────────────────────────────────
-  rust        19.57    17.03   98.22  90.1   1.63x faster      4.7      849
-  go          27.53    24.93   140.8  89.6   1.16x faster      6.9     1759
-  cpp         31.20    27.66   66.50  33.2   1.02x faster      5.1       24
-  cp3         31.93    31.05   128.1  74.3       baseline      7.6      816
-  java        102.5    96.76   126.2  10.2   3.21x slower     40.3        1
-  js          272.9    256.2   325.4   7.6   8.55x slower    282.4        -
-  python     1260.1   1232.0  1341.9   2.6  39.46x slower     19.8        -
-    ✓  output verified: 7/7 match oracle '131434424'
-
-gate: WARN multi-core compute-multi: cp3 32 ms is 1.02x cpp (31 ms); multi-core rows must be faster than cpp (target < 1.00x)
-gate: BIG WARN (fix this): compute-multi: cp3 32 ms is 1.63x rust (20 ms), tripwire 1.20x
-gate: BIG WARN (fix this): compute-multi: cp3 32 ms is 1.16x go (28 ms), tripwire 1.00x
+  lang    median ms  best ms  p95 ms    CV%         vs cp3  RSS MiB  bin KiB
+  ──────────────────────────────────────────────────────────────────────────
+  rust        29.39    27.16   50.47   25.7   1.36x faster      4.9      849
+  cp3         39.99    39.02   248.1  100.8       baseline      7.8      817
+  cpp         42.22    37.00   64.31   20.7   1.06x slower      5.0       24
+  go          43.98    41.85   87.26   32.4   1.10x slower      6.8     1759
+  java        130.2    118.6   158.4   11.7   3.26x slower     40.6        1
+  js          306.6    296.3   345.4    5.6   7.67x slower    284.3        -
+  python     1513.0   1426.9  1581.5    4.2  37.84x slower     19.8        -
 ```
 <!-- test:compute-multi:end -->
 

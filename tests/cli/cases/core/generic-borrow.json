@@ -1,0 +1,26 @@
+{
+  "group": "performance-lowering",
+  "cases": [{
+    "name": "generic-read-only-parameter-can-borrow",
+    "argv": ["run", "src/index.cp3"],
+    "requires": "compiler",
+    "slow": true,
+    "setup": {"files": {
+      "package.json": "{\"name\":\"generic-borrow\",\"type\":\"application\",\"typeSystem\":\"native\",\"main\":\"src/index.cp3\"}",
+      "src/index.cp3": "import console from \"std/console\";\nclass Box<T> { value: T; function get(): T { return this.value; } }\nfunction readBox<T>(box: Box<T>): T { return box.get(); }\nfunction readField<T>(box: Box<T>): T { return box.value; }\nfunction retainBox<T>(box: Box<T>): Box<T> { return box; }\nfunction writeBox<T>(box: Box<T>, value: T): T { box.value = value; return box.get(); }\nfunction run(): i64 { const local = new Box<i64>(); local.value = 7; return readBox<i64>(local) + readField(local); }\nconst retained = retainBox<i64>(new Box<i64>());\nconsole.log(run(), writeBox<i64>(retained, 9), readBox<i64>(retained));\n"
+    }},
+    "expect": {
+      "exit": 0,
+      "stdout": {"contains": ["14 9 9"]},
+      "files": {".cp3/build/src/index.cpp": {
+        "contains": [
+          "readBox(::cp3_mod_src_index::Box<T>&",
+          "readField(::cp3_mod_src_index::Box<T>&",
+          "retainBox(::cp3::runtime::Ref",
+          "writeBox(::cp3::runtime::Ref",
+          "auto* const local = &"
+        ]
+      }}
+    }
+  }]
+}
