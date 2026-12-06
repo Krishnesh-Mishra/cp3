@@ -76,6 +76,8 @@ For direct calls to a private, synchronous top-level function, the compiler can 
 
 The proof propagates through a chain of private synchronous functions that only return a direct call forwarding their sole parameter unchanged. The parameter types must match, and the chain must reach a proved borrower. The caller passes an already-borrowed reference unchanged. On the `borrow-chain` workload, this also let the source object live on the stack. Ten paired Windows release runs went from 922.1 to 59.8 ms and from 6.82 to 6.35 MiB peak RSS.
 
+A private generic function with one parameter can also borrow when its body only returns a data field of that parameter or calls a verified getter with no arguments on it. The instantiated signature takes a reference to the class, such as `Box<T>&`. The existing stack-allocation proof can then accept a local `Box<i64>` passed to that function. Writes and returning the handle itself keep the owning signature. On `generics-mono`, 16 interleaved Windows release pairs with matching output moved from 235.48 to 38.10 ms median wall time and from 7.156 to 7.125 MiB median peak working set.
+
 ## What disqualifies a candidate (fail closed)
 
 Every one of these keeps the ordinary `Ref<T>` path:

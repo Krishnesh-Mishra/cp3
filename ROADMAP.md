@@ -115,7 +115,7 @@ Two framing decisions recorded up front:
 
 | Optimization | Description | Status |
 | --- | --- | --- |
-| Borrow summaries for general function bodies | Exact private single-argument forwarding chains have shipped. Extend the proof to bodies with multiple statements and parameters by tracking whether each callee retains, returns, or mutates its arguments. Preserve owning ABIs for callbacks and exports. Verify cross-module summaries separately. | Partial |
+| Borrow summaries for general function bodies | Private single-argument forwarding chains and private generic readers with one direct field read or verified getter have shipped. Extend the proof to bodies with multiple statements and parameters by tracking whether each callee retains, returns, or mutates its arguments. Preserve owning ABIs for callbacks and exports. Verify cross-module summaries separately. | Partial |
 | Broader containment analysis | Extend existing inline arrays for eligible classes and small closed interfaces to additional local object graphs. Prove element ownership and identity before changing representation. For `interface-dispatch`, measure storing a scalar method result when every use requests that result and interval proofs rule out traps. | Partial |
 | Escape analysis through `await` (async frame fusion) | EA dies at every `await` today: captured objects escape into the heap promise frame. When the coroutine frame itself is proved non-escaping, fuse the await chain so the async callee's frame inlines into the caller's, and promise captures stay visible to EA. Extends every guarantee in this section to server handler code - the hottest path in the language. Amplifies the `Async without heap` row. | Planned |
 
@@ -151,10 +151,8 @@ Two framing decisions recorded up front:
 | --- | --- | --- |
 | Budget all phases of cycle collection | Bound candidate preparation, survivor propagation, and destruction across loop turns. Verify latency and peak RSS under sustained mutation and cycle churn. | Partial |
 | Broader cycle ownership proofs | Extend walkable ownership to proven composed values. Validate cyclic structured-clone identity and enforce the thread-confined collector boundary before widening eligibility. Measure one million strong islands against an equivalent explicit-weak implementation. | Partial |
-| Ownership/move analysis | If a value has one owner, emit `std::move` and skip the refcount. Removes atomic increments, a major cost. | Planned |
-| Last-use move | At a variable's final use, emit `std::move`. Removes copies and refcount traffic. | Planned |
-| Finer-grained non-atomic refcounts | `LocalRef` already handles eligible compilation units. Evaluate per-type or allocation-site eligibility with worker, weak-reference, and cycle-safety coverage. | Partial |
-| Slim refcount header | Replace the 16-byte `std::shared_ptr` control block (two atomic counters) with a single 8-byte count header for types the compiler proves never get a `weak` reference and never cross a thread; weak-capable types keep today's layout. Saves 8-16 bytes and one cache-line touch per object. | Planned |
+| Ownership and last-use move analysis | Prove where an owner can be transferred without any later use of its binding, including uses on alternate, exceptional, and captured paths. Measure avoided retain/release traffic while preserving observable release timing. | Planned |
+| Finer-grained non-atomic refcounts | Eligible `LocalRef` values already have a single owner counter. Evaluate per-type or allocation-site eligibility with worker, ownership-observation, and cycle-safety coverage. | Partial |
 | RC elision and pairing | Borrowed from Swift OSSA, Lobster. Remove retain/release pairs that cancel inside a function. Fewer refcount operations. | Planned |
 | Deferred / batched release | Borrowed from Nim ORC, Go GC ideas. Collect releases and free them at a safe point, such as end of request. Smoother latency, cheaper frees. | Planned |
 

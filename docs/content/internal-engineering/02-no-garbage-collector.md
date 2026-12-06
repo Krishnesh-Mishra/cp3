@@ -40,6 +40,8 @@ Objects are allocated with `makeRef<T>(args...)`, which calls `std::allocate_sha
 
 Some classes qualify for `LocalRef<T>` — a handle with a **plain (non-atomic) owner count**, same shared-ownership semantics, same last-owner destruction, no thread-confinement caveat **enforced by construction** (the compiler emits it only under a unit-level gate).
 
+The allocation holds a single `size_t` owner count next to the object, with any padding required by the object's alignment. The handle holds a pointer to this allocation. There is no separate weak-owner counter for this representation.
+
 The gate is deliberate and coarse (`analyzeEscapeAllocations`, `src/codegen/src/support/core/escape_analysis.cpp`): a compilation unit disqualifies itself entirely if it contains any worker/parallel boundary marker, any weak-reference use, any interface declaration, any exported value, or any inheritance. Eligible non-exported, non-generic classes in a clean unit use `LocalRef` instead of `Ref`; one disqualifying feature reverts all of them to atomic `Ref`. It is a compilation-unit decision, not a per-object escape proof — do not infer representation from syntax; inspect generated C++ (`makeRef` vs `makeLocalRef`, `Ref<` vs `LocalRef<`).
 
 When both an escape-analysis proof and a cycle-capable classification apply to one class, **`CycleRef` wins** over `LocalRef` in the generated spelling.

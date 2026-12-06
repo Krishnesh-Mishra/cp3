@@ -1667,3 +1667,13 @@ The ten-repetition suite verified the two Set workloads across all eight languag
 The source audit also separated shipped compiler flags, instrumented PGO, and section GC from the remaining ELF visibility, sample-profile, and unwind-metadata experiments. The local benchmark gate and cycle report remain distinct from the proposed CI regression gate and per-function optimization report.
 
 Both focused Windows benchmarks matched the reference outputs across the seven authored entries over ten repetitions. CP3's median was 372.0 ms on `compute-single-int` versus 226.8 ms for Rust and 306.2 ms for C++. On `generics-mono` it was 315.9 ms versus 46.21 ms for Rust and 76.78 ms for C++. Timing varied substantially. These are measurements of the existing lowering and do not attribute either gap to a specific cost.
+
+## D96 - Borrow the receiver of a private generic reader
+
+For private synchronous generic functions, accept a sole class parameter if the body consists of returning its real data field or invoking a verified zero-argument field getter on it. Calls must resolve directly to the declaration. Cyclic classes, escaping handles, mutable bodies, and calls through function values retain their existing ownership. This lets the caller keep the generic object on the stack when the existing local-object proof accepts every use.
+
+The focused regression first reproduced the owning calls and the heap allocation. After the change, it verified borrowing for explicit and inferred type arguments, stack placement, and the owning fallback for functions that return or mutate the handle. The private non-generic forwarding test also passed.
+
+Sixteen interleaved Windows release pairs of `generics-mono` matched the expected output. Median wall time was 235.478 → 38.098 ms, peak working set was 7.156 → 7.125 MiB, and peak commit was 2.473 → 2.406 MiB. The generated code for the generic loop now constructs `Box<i64>` on the stack and calls `sumBox` by reference. The separate ten-run suite verified all seven authored entries. CP3 had the lowest median in that run, at 54.40 ms, with substantial variation in its wall-clock samples.
+
+Close the separate slim-header row as already covered by `LocalRef`. Its control block contains a single owner count and the value, as verified in `core/value.hpp`. Wider eligibility remains open. Keep last-use transfer in the ownership analysis row so one liveness proof covers both proposals.
