@@ -60,6 +60,8 @@ The numeric `parallel.*` kernels use **oneTBB**, supplied by a vendored static `
 
 ## Runtime performance work
 
+The base HTTP dispatcher skips mismatched methods before copying handlers. It compares plain literal route paths directly and scans parameter and wildcard paths as borrowed string segments. Captures are still owned by the request. Matched handlers are copied before callbacks run so route registration during dispatch cannot invalidate the active handler.
+
 | Implemented | Scope |
 | --- | --- |
 | Indexed timer cancellation | The timer heap builds a timer-ID index when repeated cancellation scans warrant it. The ordinary heap path remains available for small timer sets. |

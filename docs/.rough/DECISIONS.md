@@ -27,7 +27,7 @@ matches and what `cp3c check`/`run`/`build` print. Human-pretty rendering (color
 source excerpts) is a later CLI layer that must not change the machine lines.
 
 ## D3 - Binary name is `cp3c`.
-`--version` prints `cp3c 0.3.0`. The specification's `cp3` is the future
+`--version` prints `cp3c 0.3.1`. The specification's `cp3` is the future
 end-user frontend name (a thin alias/wrapper), **not** the compiler binary. No
 rename in M1.
 
@@ -1683,3 +1683,9 @@ Close the separate slim-header row as already covered by `LocalRef`. Its control
 Tested marking the shared overflow and division-by-zero helpers as cold. This lets the optimizer change layout for every native arithmetic caller without individual workload profiles. The existing layout stays in use. Future hints need a specific measured hotspot.
 
 Both Windows release workloads matched the expected output in 16 interleaved pairs. On `compute-single-int`, median wall time was 343.600 → 345.437 ms and median CPU time stayed at 312.500 ms. Median peak working set was 7.125 → 7.127 MiB. On the exception-heavy `exception-cost` guard, median wall time was 1193.918 → 1206.453 ms and median CPU time and peak working set held at 1164.062 ms and 7.180 MiB. The hint changed the linked code layout without demonstrating a speed or memory benefit.
+
+## D98 - Match HTTP paths without splitting them into strings
+
+The base dispatcher compares plain literals directly, scans borrowed segments for dynamic routes, and avoids copying a route until its method and path match. A matched handler is still copied before invocation because a callback can register more routes. The targeted regression verifies empty segments, repeated and trailing slashes, wildcard overwrites, embedded literal stars, and registration order.
+
+Twelve interleaved Windows release pairs checked all 8,000 responses per run against their expected status and body. Median elapsed time moved from 1772.976 to 1693.419 ms, server CPU time from 296.875 to 281.250 ms, and peak working set from 11.383 to 11.359 MiB. Median peak commit varied by 0.003 MiB. The implementation eliminates both split buffers without adding per-route storage.

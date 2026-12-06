@@ -7,9 +7,11 @@ Release notes for published CP3 compiler builds. Every release lists its downloa
 
 ## Current
 
-- **[v0.3.0 — two type modes](./v0.3.0.md)** — the current release. `package.json` `typeSystem` accepts `"typescript"` (default) or `"native"`; native mode adds the Rust-like fixed-width vocabulary including `i128`/`u128`, no implicit numeric conversions, checked `parseTo`, native-mode `JSON.parse<T>` range checks, the `import native` C-type table, and a standard-library width table. The `"rust"`/`"cpp"` values, the `r_'`/`c_'`/`ts_'` prefixes, and `strictNumericCasts` are removed and are hard errors.
+- **[v0.3.1 — performance and automatic cycle ownership](./v0.3.1.md)** improves native code generation, collections, and cycle reclamation. Source that uses the former `weak` keyword requires a migration.
 
 ## Previous
+
+- [v0.3.0 — two type modes](./v0.3.0.md) introduces package-level TypeScript and native modes, checked conversions, and fixed-width native numeric types.
 
 - [v0.2.6 — native engine backends, type queries, source packages](./v0.2.6.md) — vendored simdjson/glaze/oneTBB/moodycamel behind `JSON`, `parallel.*` and `Queue<T>`; TypeScript type queries and utility types with closed-world diagnostics; `.cp3pak` becomes a source package under `formatVersion` 2; C++23 floor; harness retries only transient failures.
 - [v0.2.5 — native type widths, references intel, module navigation](./v0.2.5.md) — native integers across the standard-library surfaces typed by `typeSystem`, references / hover / rename through barrels and multi-file workspaces, member completion for imported types, parser diagnostics for empty import specifiers, the interface-dispatch ABI fix, and editor coverage for same-file goto-definitions.

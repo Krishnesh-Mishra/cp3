@@ -12,6 +12,7 @@
 #include <cstddef>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -32,68 +33,39 @@ namespace {
 ///     `/files/*` matches `/files/a/b` but not bare `/files` (webserver rule).
 ///   * `*` and `/*` as the whole pattern match any path; a `*` inside a
 ///     larger segment is NOT a wildcard (it compares literally).
-bool pathMatches(const std::string& pattern, const std::string& path,
-                 std::vector<std::pair<std::string, std::string>>* params) {
+bool pathMatches(std::string_view pattern, std::string_view path,
+                 std::vector<std::pair<std::string, std::string>>& params) {
     if (pattern == "*" || pattern == "/*") return true;
-    // Split both on '/', keeping empty segments (leading '/' -> first "",
-    // trailing '/' -> last ""), so "//" and trailing slashes compare exactly.
-    auto split = [](const std::string& s) {
-        std::vector<std::string> parts;
-        std::size_t start = 0;
-        for (;;) {
-            const std::size_t slash = s.find('/', start);
-            if (slash == std::string::npos) {
-                parts.push_back(s.substr(start));
-                return parts;
-            }
-            parts.push_back(s.substr(start, slash - start));
-            start = slash + 1;
-        }
-    };
-    const std::vector<std::string> pSegs = split(pattern);
-    const std::vector<std::string> sSegs = split(path);
-    std::size_t pi = 0;
-    std::size_t si = 0;
-    while (pi < pSegs.size()) {
-        const std::string& seg = pSegs[pi];
-        const bool last = pi + 1 == pSegs.size();
-        if (seg == "*") {
-            if (last) {
-                // Remainder (steps onto at least one remaining segment).
-                if (si >= sSegs.size()) return false;
-                if (params != nullptr) {
-                    std::string rest = sSegs[si];
-                    for (std::size_t k = si + 1; k < sSegs.size(); ++k) {
-                        rest += "/";
-                        rest += sSegs[k];
-                    }
-                    params->emplace_back("*", rest);
-                }
-                return true;
-            }
-            // Mid-pattern: exactly one segment.
-            if (si >= sSegs.size()) return false;
-            if (params != nullptr) {
-                params->emplace_back("*", sSegs[si]);
-            }
-            ++pi;
-            ++si;
-            continue;
-        }
-        if (si >= sSegs.size()) return false;
-        if (!seg.empty() && seg.front() == ':') {
-            if (params != nullptr) {
-                params->emplace_back(seg.substr(1), sSegs[si]);
-            }
-            ++pi;
-            ++si;
-            continue;
-        }
-        if (seg != sSegs[si]) return false;
-        ++pi;
-        ++si;
+    constexpr auto end = std::string_view::npos;
+    if (pattern.find(':') == end && pattern.find('*') == end) {
+        return pattern == path;
     }
-    return si == sSegs.size();
+
+    // Offsets at size() still denote a final empty segment. Only npos
+    // denotes exhaustion, keeping repeated and trailing slashes significant.
+    std::size_t patternStart = 0;
+    std::size_t pathStart = 0;
+    while (patternStart != end) {
+        if (pathStart == end) return false;
+        const auto patternSlash = pattern.find('/', patternStart);
+        const auto segment = pattern.substr(patternStart, patternSlash - patternStart);
+        if (segment == "*" && patternSlash == end) {
+            params.emplace_back("*", path.substr(pathStart));
+            return true;
+        }
+        const auto pathSlash = path.find('/', pathStart);
+        const auto value = path.substr(pathStart, pathSlash - pathStart);
+        if (segment == "*") {
+            params.emplace_back("*", value);
+        } else if (segment.starts_with(':')) {
+            params.emplace_back(segment.substr(1), value);
+        } else if (segment != value) {
+            return false;
+        }
+        patternStart = patternSlash == end ? end : patternSlash + 1;
+        pathStart = pathSlash == end ? end : pathSlash + 1;
+    }
+    return pathStart == end;
 }
 
 void runChain(const std::shared_ptr<PendingRequest>& pending);
@@ -177,12 +149,13 @@ void runChain(const std::shared_ptr<PendingRequest>& pending) {
     RequestContext& ctx = pending->context;
     while (!ctx.done && !ctx.response.sent() &&
            ctx.index < ctx.server->routes.size()) {
-        // Copy the route: a handler may register more routes (the vector can
-        // reallocate) while this one is being invoked.
-        const ServerImpl::Route route = ctx.server->routes[ctx.index++];
-        if (route.method != "*" && route.method != ctx.request.method) continue;
+        const auto& candidate = ctx.server->routes[ctx.index++];
+        if (candidate.method != "*" && candidate.method != ctx.request.method) continue;
         std::vector<std::pair<std::string, std::string>> captures;
-        if (!pathMatches(route.pattern, ctx.request.path, &captures)) continue;
+        if (!pathMatches(candidate.pattern, ctx.request.path, captures)) continue;
+        // Copy a match before invoking any callbacks. Registration from a
+        // handler or a param callback can reallocate the route vector.
+        const ServerImpl::Route route = candidate;
         // The matched route's `:name` parameters as one fresh Map per match, so
         // a chain that runs through several routes never sees stale captures.
         StringMap params = collections::makeMap<std::string, std::string>();
