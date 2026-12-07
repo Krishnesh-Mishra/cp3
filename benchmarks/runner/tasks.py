@@ -36,7 +36,7 @@ COMPUTE_TASKS = [
     # memory/DSA (new, added in small commits; runner skips when dir absent)
     "tree-walk", "graph-bfs", "strlist", "lru", "interp", "blur",
     "calc", "particles", "push", "records", "scene", "sexp",
-    "respond", "sum-array", "array-sort", "array-parallel-sort",
+    "respond", "sum-array", "array-sort", "array-parallel-sort", "linked-list",
 ]
 ALL_TASKS = SERVER_TASKS + COMPUTE_TASKS
 
@@ -56,7 +56,7 @@ CATEGORIES: dict[str, str] = {
     ]},
     # dsa-object (objects, trees, scene)
     **{t: "dsa-object" for t in [
-        "object-churn", "binary-trees", "borrow-chain", "tree-walk", "scene", "interp", "records",
+        "object-churn", "binary-trees", "borrow-chain", "tree-walk", "scene", "interp", "records", "linked-list",
     ]},
     # dsa-string (string/word scans)
     **{t: "dsa-string" for t in [
@@ -194,6 +194,7 @@ EXPECTED = {
     "sum-array": "4000000\n15987891712",
     "array-sort": "240000\n25016",
     "array-parallel-sort": "240000\n25016",
+    "linked-list": "500000\n922",
     "tree-walk": "16383\n66134180",
     "push": "1000000\n15625\n499758894813\n750050",
     "blur": "256\n7734030",

@@ -1,0 +1,83 @@
+import console from "std/console";
+
+const NODES: i64 = 500000;
+const PASSES: i64 = 4;
+const MOD: i64 = 65521;
+
+class Node {
+  value: i64;
+  next: Node | null;
+
+  constructor(value: i64, next: Node | null) {
+    this.value = value;
+    this.next = next;
+  }
+}
+
+function build(): Node {
+  let i: i64 = 0;
+  let head: Node = new Node(((i * 31 + 7) % 10007) + 1, null);
+  let tail: Node = head;
+  i = 1;
+  while (i < NODES) {
+    const node: Node = new Node(((i * 31 + 7) % 10007) + 1, null);
+    tail.next = node;
+    tail = node;
+    i = i + 1;
+  }
+  return head;
+}
+
+function fold(head: Node | null): i64 {
+  let hash: i64 = 0;
+  let cur: Node | null = head;
+  while (true) {
+    const node = cur;
+    if (node === null) break;
+    hash = (hash * 31 + node.value) % MOD;
+    cur = node.next;
+  }
+  return hash;
+}
+
+// Writes through a Node | null binding do not dereference in codegen,
+// so the reverse write goes through a bare Node parameter.
+function setNext(node: Node, next: Node | null): undefined {
+  node.next = next;
+  return undefined;
+}
+
+function reverse(head: Node | null): Node | null {
+  let prev: Node | null = null;
+  let cur: Node | null = head;
+  while (true) {
+    const node = cur;
+    if (node === null) break;
+    const next = node.next;
+    setNext(node, prev);
+    prev = node;
+    cur = next;
+  }
+  return prev;
+}
+
+let head: Node | null = build();
+let total: i64 = 0;
+let pass: i64 = 0;
+while (pass < PASSES) {
+  total = (total * 31 + fold(head)) % MOD;
+  head = reverse(head);
+  total = (total * 31 + fold(head)) % MOD;
+  pass = pass + 1;
+}
+console.log(NODES);
+console.log(total);
+
+// Release the chain link by link; destroying it in one drop recurses.
+while (true) {
+  const node = head;
+  if (node === null) break;
+  const next = node.next;
+  setNext(node, null);
+  head = next;
+}
