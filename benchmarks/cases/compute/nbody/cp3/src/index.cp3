@@ -1,0 +1,144 @@
+import console from "std/console";
+import Math from "std/math";
+
+const BODIES: usize = 5;
+const STEPS: i64 = 200000;
+const DT: f64 = 0.01;
+const G: f64 = 1.0;
+const DAYS_PER_YEAR: f64 = 365.24;
+const SOLAR_MASS: f64 = 39.47841760435743;
+const MOD: i64 = 65521;
+
+class Body {
+  x: f64;
+  y: f64;
+  z: f64;
+  vx: f64;
+  vy: f64;
+  vz: f64;
+  mass: f64;
+
+  constructor(x: f64, y: f64, z: f64, vx: f64, vy: f64, vz: f64, mass: f64) {
+    this.x = x;
+    this.y = y;
+    this.z = z;
+    this.vx = vx;
+    this.vy = vy;
+    this.vz = vz;
+    this.mass = mass;
+  }
+}
+
+function makeBodies(): Body[] {
+  let bodies: Body[] = [];
+  bodies.push(new Body(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, SOLAR_MASS));
+  bodies.push(new Body(4.84143144e+00, -1.16032004e+00, -1.03622044e-01,
+      1.66007664e-03 * DAYS_PER_YEAR, 7.69901118e-03 * DAYS_PER_YEAR,
+      -6.90460016e-05 * DAYS_PER_YEAR, 9.54791938e-04 * SOLAR_MASS));
+  bodies.push(new Body(8.34336671e+00, 4.12479856e+00, -4.03523417e-01,
+      -2.76742510e-03 * DAYS_PER_YEAR, 4.99852801e-03 * DAYS_PER_YEAR,
+      2.30417297e-05 * DAYS_PER_YEAR, 2.85885980e-04 * SOLAR_MASS));
+  bodies.push(new Body(1.28943695e+01, -1.51111514e+01, -2.23307578e-01,
+      2.96460137e-03 * DAYS_PER_YEAR, 2.37847173e-03 * DAYS_PER_YEAR,
+      -2.96589568e-05 * DAYS_PER_YEAR, 4.36624404e-05 * SOLAR_MASS));
+  bodies.push(new Body(1.53796971e+01, -2.59193146e+01, 1.79258772e-01,
+      2.68067772e-03 * DAYS_PER_YEAR, 1.62824170e-03 * DAYS_PER_YEAR,
+      -9.51592254e-05 * DAYS_PER_YEAR, 5.15138902e-05 * SOLAR_MASS));
+  let px: f64 = 0.0;
+  let py: f64 = 0.0;
+  let pz: f64 = 0.0;
+  let k: usize = 0;
+  while (k < BODIES) {
+    const b: Body = bodies[k];
+    px = px + b.vx * b.mass;
+    py = py + b.vy * b.mass;
+    pz = pz + b.vz * b.mass;
+    k = k + 1;
+  }
+  const sun: Body = bodies[0];
+  sun.vx = -px / SOLAR_MASS;
+  sun.vy = -py / SOLAR_MASS;
+  sun.vz = -pz / SOLAR_MASS;
+  return bodies;
+}
+
+function advance(bodies: Body[]): undefined {
+  let i: usize = 0;
+  while (i < BODIES) {
+    let j: usize = i + 1;
+    while (j < BODIES) {
+      const bi: Body = bodies[i];
+      const bj: Body = bodies[j];
+      const dx: f64 = bj.x - bi.x;
+      const dy: f64 = bj.y - bi.y;
+      const dz: f64 = bj.z - bi.z;
+      const distSq: f64 = dx * dx + dy * dy + dz * dz;
+      const mag: f64 = DT / (distSq * Math.sqrt(distSq));
+      bi.vx = bi.vx + dx * mag * bj.mass;
+      bi.vy = bi.vy + dy * mag * bj.mass;
+      bi.vz = bi.vz + dz * mag * bj.mass;
+      bj.vx = bj.vx - dx * mag * bi.mass;
+      bj.vy = bj.vy - dy * mag * bi.mass;
+      bj.vz = bj.vz - dz * mag * bi.mass;
+      j = j + 1;
+    }
+    i = i + 1;
+  }
+  let k: usize = 0;
+  while (k < BODIES) {
+    const b: Body = bodies[k];
+    b.x = b.x + b.vx * DT;
+    b.y = b.y + b.vy * DT;
+    b.z = b.z + b.vz * DT;
+    k = k + 1;
+  }
+  return undefined;
+}
+
+function energy(bodies: Body[]): f64 {
+  let e: f64 = 0.0;
+  let i: usize = 0;
+  while (i < BODIES) {
+    const b: Body = bodies[i];
+    e = e + 0.5 * b.mass * (b.vx * b.vx + b.vy * b.vy + b.vz * b.vz);
+    i = i + 1;
+  }
+  i = 0;
+  while (i < BODIES) {
+    let j: usize = i + 1;
+    while (j < BODIES) {
+      const bi: Body = bodies[i];
+      const bj: Body = bodies[j];
+      const dx: f64 = bi.x - bj.x;
+      const dy: f64 = bi.y - bj.y;
+      const dz: f64 = bi.z - bj.z;
+      const distSq: f64 = dx * dx + dy * dy + dz * dz;
+      const dist: f64 = Math.sqrt(distSq);
+      e = e - G * bi.mass * bj.mass / dist;
+      j = j + 1;
+    }
+    i = i + 1;
+  }
+  return e;
+}
+
+let bodies: Body[] = makeBodies();
+let step: i64 = 0;
+while (step < STEPS) {
+  advance(bodies);
+  step = step + 1;
+}
+let e: f64 = energy(bodies);
+let total: i64 = 0;
+let q: i64 = parseTo<i64>(Math.trunc(Math.abs(e) * 1000000000.0));
+total = (total * 31 + (q % MOD)) % MOD;
+let k: usize = 0;
+while (k < BODIES) {
+  const b: Body = bodies[k];
+  let v: i64 = parseTo<i64>(Math.trunc(b.x * 1000.0));
+  let norm: i64 = ((v % MOD) + MOD) % MOD;
+  total = (total * 31 + norm) % MOD;
+  k = k + 1;
+}
+console.log(BODIES);
+console.log(total);
