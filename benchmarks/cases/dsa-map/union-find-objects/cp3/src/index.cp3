@@ -1,0 +1,92 @@
+import console from "std/console";
+
+const N: i64 = 200000;
+const OPS: i64 = 300000;
+const MOD: i64 = 65521;
+const NU: u64 = 200000;
+
+function xs_next(x: u64): u64 {
+  let y: u64 = x;
+  y = y ^ (y << 13);
+  y = y ^ (y >> 7);
+  y = y ^ (y << 17);
+  return y;
+}
+
+class Elem {
+  id: i64;
+  parent!: Elem;
+  rank: i64;
+
+  constructor(id: i64) {
+    this.id = id;
+    this.rank = 0;
+  }
+}
+
+function find(x0: Elem): Elem {
+  let x: Elem = x0;
+  while (x.parent !== x) {
+    x.parent = x.parent.parent;
+    x = x.parent;
+  }
+  return x;
+}
+
+function unite(a: Elem, b: Elem): undefined {
+  let ra: Elem = find(a);
+  let rb: Elem = find(b);
+  if (ra === rb) return undefined;
+  if (ra.rank < rb.rank) {
+    const t: Elem = ra;
+    ra = rb;
+    rb = t;
+  }
+  rb.parent = ra;
+  if (ra.rank === rb.rank) {
+    ra.rank = ra.rank + 1;
+  }
+  return undefined;
+}
+
+const elems: Elem[] = [];
+let i: i64 = 0;
+while (i < N) {
+  const node: Elem = new Elem(i);
+  node.parent = node;
+  elems.push(node);
+  i = i + 1;
+}
+
+let r: u64 = 12345;
+let op: i64 = 0;
+while (op < OPS) {
+  r = xs_next(r);
+  const a: u64 = r % NU;
+  r = xs_next(r);
+  const b: u64 = r % NU;
+  unite(elems[a], elems[b]);
+  op = op + 1;
+}
+
+const seen: bool[] = [];
+let k: i64 = 0;
+while (k < N) {
+  seen.push(false);
+  k = k + 1;
+}
+
+let components: i64 = 0;
+let total: i64 = 0;
+let j: i64 = 0;
+while (j < N) {
+  const root: Elem = find(elems[j]);
+  total = (total * 31 + (root.id + 1)) % MOD;
+  if (!seen[root.id]) {
+    seen[root.id] = true;
+    components = components + 1;
+  }
+  j = j + 1;
+}
+console.log(components);
+console.log(total);
