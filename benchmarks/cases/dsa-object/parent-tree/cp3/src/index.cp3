@@ -1,0 +1,58 @@
+import console from "std/console";
+
+const DEPTH: i64 = 14;
+const PASSES: i64 = 4;
+const MOD: i64 = 65521;
+
+class Node {
+  value: i64;
+  parent: Node | null;
+  left: Node | null;
+  right: Node | null;
+
+  constructor(value: i64, parent: Node | null) {
+    this.value = value;
+    this.parent = parent;
+    this.left = null;
+    this.right = null;
+  }
+}
+
+function build(depth: i64, parent: Node | null, idx: i64): Node {
+  const node: Node = new Node(((idx * 31 + 7) % 10007) + 1, parent);
+  if (depth > 0) {
+    node.left = build(depth - 1, node, idx * 2);
+    node.right = build(depth - 1, node, idx * 2 + 1);
+  }
+  return node;
+}
+
+function visit(node: Node, totalIn: i64): i64 {
+  let total: i64 = (totalIn * 31 + node.value) % MOD;
+  let cur = node.parent;
+  while (true) {
+    const n = cur;
+    if (n === null) break;
+    total = (total * 31 + n.value) % MOD;
+    cur = n.parent;
+  }
+  const left = node.left;
+  if (left !== null) {
+    total = visit(left, total);
+  }
+  const right = node.right;
+  if (right !== null) {
+    total = visit(right, total);
+  }
+  return total;
+}
+
+const root: Node = build(DEPTH, null, 1);
+let total: i64 = 0;
+let pass: i64 = 0;
+while (pass < PASSES) {
+  total = visit(root, total);
+  pass = pass + 1;
+}
+console.log(32767);
+console.log(total);
