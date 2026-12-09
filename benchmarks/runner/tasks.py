@@ -233,6 +233,7 @@ EXPECTED = {
     "iterators-generators": "742858\n28501",
     "callback-emitter": "20000\n30895",
     "sort-big": "1000000\n22110",
+    "backtracking": "14200\n27860",
     "tree-walk": "16383\n66134180",
     "push": "1000000\n15625\n499758894813\n750050",
     "blur": "256\n7734030",

@@ -1,0 +1,135 @@
+import console from "std/console";
+
+// backtracking (cp3 entry) -- Phase A: count N-Queens solutions for N = 12 by
+// recursive backtracking. Phase B: solve a 9x9 Sudoku (54 givens, 27 cleared)
+// by recursive backtracking in row-major order. Both solvers are hand-written;
+// no library constraint solver is used. Folds use MOD = 65521.
+// Expected stdout (2 lines): 14200 then 27860.
+
+const MOD: i64 = 65521;
+
+// N-Queens occupancy: cols[col], diag1[row + col], diag2[row - col + 11].
+// All reads below are in bounds: row < 12 inside the loop body (row === 12
+// returns first), col is in [0, 12), row + col in [0, 23), row - col + 11 in
+// [0, 23).
+const cols: bool[] = [];
+const diag1: bool[] = [];
+const diag2: bool[] = [];
+let init: i64 = 0;
+while (init < 12) { cols.push(false); init = init + 1; }
+init = 0;
+while (init < 23) { diag1.push(false); diag2.push(false); init = init + 1; }
+
+let solutions: i64 = 0;
+let calls: i64 = 0;
+
+function place(row: i64): undefined {
+  calls = calls + 1;
+  if (row === 12) {
+    solutions = solutions + 1;
+    return undefined;
+  }
+  let col: i64 = 0;
+  while (col < 12) {
+    if (cols[col] === false && diag1[row + col] === false && diag2[row - col + 11] === false) {
+      cols[col] = true;
+      diag1[row + col] = true;
+      diag2[row - col + 11] = true;
+      place(row + 1);
+      cols[col] = false;
+      diag1[row + col] = false;
+      diag2[row - col + 11] = false;
+    }
+    col = col + 1;
+  }
+  return undefined;
+}
+
+// Sudoku grid, flat row-major (index r * 9 + c); 0 means empty.
+const grid: i64[] = [];
+init = 0;
+while (init < 81) { grid.push(0); init = init + 1; }
+let assignments: i64 = 0;
+let backtracks: i64 = 0;
+
+function validSudoku(r: i64, c: i64, d: i64): bool {
+  let k: i64 = 0;
+  while (k < 9) {
+    if (grid[r * 9 + k] === d) { return false; }
+    k = k + 1;
+  }
+  k = 0;
+  while (k < 9) {
+    if (grid[k * 9 + c] === d) { return false; }
+    k = k + 1;
+  }
+  const thirdR: i64 = r / 3;
+  const thirdC: i64 = c / 3;
+  const br: i64 = thirdR * 3;
+  const bc: i64 = thirdC * 3;
+  let rr: i64 = br;
+  while (rr < br + 3) {
+    let cc: i64 = bc;
+    while (cc < bc + 3) {
+      if (grid[rr * 9 + cc] === d) { return false; }
+      cc = cc + 1;
+    }
+    rr = rr + 1;
+  }
+  return true;
+}
+
+function solveSudoku(): bool {
+  let idx: i64 = -1;
+  let i: i64 = 0;
+  while (i < 81) {
+    if (grid[i] === 0) { idx = i; break; }
+    i = i + 1;
+  }
+  if (idx === -1) { return true; }
+  const r: i64 = idx / 9;
+  const c: i64 = idx % 9;
+  let d: i64 = 1;
+  while (d <= 9) {
+    if (validSudoku(r, c, d)) {
+      grid[idx] = d;
+      assignments = assignments + 1;
+      if (solveSudoku()) { return true; }
+      grid[idx] = 0;
+      backtracks = backtracks + 1;
+    }
+    d = d + 1;
+  }
+  return false;
+}
+
+let total: i64 = 0;
+
+// Phase A: N-Queens, N = 12.
+place(0);
+total = (total * 31 + (solutions % MOD)) % MOD;
+
+// Phase B: build the puzzle from the pattern grid, clearing (r * 9 + c) % 3 == 0.
+let r: i64 = 0;
+while (r < 9) {
+  let c: i64 = 0;
+  while (c < 9) {
+    const third: i64 = r / 3;
+    let v: i64 = (((r * 3 + third + c) % 9) + 1);
+    if ((r * 9 + c) % 3 === 0) { v = 0; }
+    grid[r * 9 + c] = v;
+    c = c + 1;
+  }
+  r = r + 1;
+}
+const solved: bool = solveSudoku();
+total = (total * 31 + (assignments % MOD)) % MOD;
+let gi: i64 = 0;
+while (gi < 81) {
+  total = (total * 31 + (grid[gi] % MOD)) % MOD;
+  gi = gi + 1;
+}
+total = (total * 31 + (backtracks % MOD)) % MOD;
+
+console.log(solutions);
+console.log(total);
