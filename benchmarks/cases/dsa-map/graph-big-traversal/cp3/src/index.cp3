@@ -1,0 +1,140 @@
+import console from "std/console";
+
+// graph-big-traversal (cp3 entry) -- build a big undirected graph of
+// 200000 nodes as int adjacency lists (i64[] rows holding neighbour ids,
+// no node objects), then BFS and iterative DFS from node 0, then a
+// components pass, folding each visited id. Same workload and same
+// output as the C++, Rust, Go, Java, JavaScript, Python and Goose entries.
+
+const VERTICES: i64 = 200000;
+const MOD: i64 = 65521;
+
+const adj: i64[][] = [];
+let ai: i64 = 0;
+while (ai < VERTICES) {
+  const row: i64[] = [];
+  adj.push(row);
+  ai = ai + 1;
+}
+
+const visited: bool[] = [];
+let vi: i64 = 0;
+while (vi < VERTICES) {
+  visited.push(false);
+  vi = vi + 1;
+}
+
+// Undirected edges, appended in the same order in every entry.
+let i: i64 = 0;
+while (i < VERTICES) {
+  const targets: i64[] = [(i + 1) % VERTICES, (i * 3 + 7) % VERTICES, (i * 7 + 3) % VERTICES, (i * 13 + 29) % VERTICES, (i * 31 + 101) % VERTICES];
+  let t: usize = 0;
+  while (t < targets.length) {
+    const j: i64 = targets[t];
+    if (j !== i) {
+      adj[i].push(j);
+      adj[j].push(i);
+    }
+    t = t + 1;
+  }
+  i = i + 1;
+}
+
+let total: i64 = 0;
+let visitedCount: i64 = 0;
+
+// BFS from 0: mark visited when enqueued, fold when dequeued.
+{
+  const queue: i64[] = [];
+  visited[0] = true;
+  queue.push(0);
+  let qh: usize = 0;
+  while (qh < queue.length) {
+    const cur: i64 = queue[qh];
+    total = (total * 31 + (cur + 1)) % MOD;
+    visitedCount = visitedCount + 1;
+    const row = adj[cur];
+    let k: usize = 0;
+    while (k < row.length) {
+      const nb: i64 = row[k];
+      if (visited[nb] === false) {
+        visited[nb] = true;
+        queue.push(nb);
+      }
+      k = k + 1;
+    }
+    qh = qh + 1;
+  }
+}
+
+// Reset visited flags.
+let ri: i64 = 0;
+while (ri < VERTICES) {
+  visited[ri] = false;
+  ri = ri + 1;
+}
+
+// Iterative DFS from 0: mark visited on push, fold on pop;
+// neighbours are pushed in adj order, so they pop in reverse.
+{
+  const stack: i64[] = [];
+  visited[0] = true;
+  stack.push(0);
+  while (stack.length > 0) {
+    const top: usize = stack.length - 1;
+    const cur: i64 = stack[top];
+    stack.pop();
+    total = (total * 31 + (cur + 1)) % MOD;
+    visitedCount = visitedCount + 1;
+    const row = adj[cur];
+    let k: usize = 0;
+    while (k < row.length) {
+      const nb: i64 = row[k];
+      if (visited[nb] === false) {
+        visited[nb] = true;
+        stack.push(nb);
+      }
+      k = k + 1;
+    }
+  }
+}
+
+// Reset visited flags.
+let ri2: i64 = 0;
+while (ri2 < VERTICES) {
+  visited[ri2] = false;
+  ri2 = ri2 + 1;
+}
+
+// Components pass: BFS (same queue discipline, no folding) from every
+// unvisited start node; fold the component count once at the end.
+let components: i64 = 0;
+let s: i64 = 0;
+while (s < VERTICES) {
+  if (visited[s] === false) {
+    components = components + 1;
+    const queue: i64[] = [];
+    visited[s] = true;
+    queue.push(s);
+    let qh: usize = 0;
+    while (qh < queue.length) {
+      const cur: i64 = queue[qh];
+      const row = adj[cur];
+      let k: usize = 0;
+      while (k < row.length) {
+        const nb: i64 = row[k];
+        if (visited[nb] === false) {
+          visited[nb] = true;
+          queue.push(nb);
+        }
+        k = k + 1;
+      }
+      qh = qh + 1;
+    }
+  }
+  s = s + 1;
+}
+total = (total * 31 + components) % MOD;
+
+console.log(VERTICES);
+console.log(total);
