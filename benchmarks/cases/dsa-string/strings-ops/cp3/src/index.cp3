@@ -1,0 +1,123 @@
+import console from "std/console";
+
+const WORDS: i64 = 20000;
+const MOD: i64 = 65521;
+
+function xs_next(x: u64): u64 {
+  let y: u64 = x;
+  y = y ^ (y << 13);
+  y = y ^ (y >> 7);
+  y = y ^ (y << 17);
+  return y;
+}
+
+// Uniform representation: the text is an i64 code array (one code per
+// character), built word by word with a single space code 32 between
+// words. No string is ever materialised; split/join/replace/indexOf
+// below are hand-written loops over these code arrays.
+function build(): i64[] {
+  let r: u64 = 12345;
+  const text: i64[] = [];
+  let w: i64 = 0;
+  while (w < WORDS) {
+    if (w > 0) text.push(32);
+    r = xs_next(r);
+    const len: i64 = 3 + parseTo<i64>(r % 8);
+    let j: i64 = 0;
+    while (j < len) {
+      r = xs_next(r);
+      text.push(97 + parseTo<i64>(r % 26));
+      j = j + 1;
+    }
+    w = w + 1;
+  }
+  return text;
+}
+
+const text: i64[] = build();
+let total: i64 = 0;
+
+// split: hand scan on space code 32; parts are the maximal runs
+// between spaces (single spaces, so no empty parts). Record each
+// part's start/length and fold len, first code, last code.
+const starts: i64[] = [];
+const lens: i64[] = [];
+const n: i64 = parseTo<i64>(text.length);
+let i: i64 = 0;
+while (i < n) {
+  if (text[i] === 32) {
+    i = i + 1;
+    continue;
+  }
+  const start: i64 = i;
+  while (i < n && text[i] !== 32) {
+    i = i + 1;
+  }
+  const len: i64 = i - start;
+  starts.push(start);
+  lens.push(len);
+  total = (total * 31 + len) % MOD;
+  total = (total * 31 + text[start]) % MOD;
+  total = (total * 31 + text[start + len - 1]) % MOD;
+}
+const parts: i64 = parseTo<i64>(starts.length);
+
+// join: hand copy of the parts into a new code array with '-'
+// code 45 between parts; fold the joined length, then every code.
+const joined: i64[] = [];
+let p: i64 = 0;
+while (p < parts) {
+  if (p > 0) joined.push(45);
+  let k: i64 = 0;
+  while (k < lens[p]) {
+    joined.push(text[starts[p] + k]);
+    k = k + 1;
+  }
+  p = p + 1;
+}
+total = (total * 31 + parseTo<i64>(joined.length)) % MOD;
+let ji: i64 = 0;
+while (ji < parseTo<i64>(joined.length)) {
+  total = (total * 31 + joined[ji]) % MOD;
+  ji = ji + 1;
+}
+
+// indexOf on the ORIGINAL text array: hand search for the pattern
+// codes [116, 104, 101] ("the"), counting overlapping occurrences.
+// Fold the first index (-1 folds as 0), then the count.
+let first: i64 = -1;
+let count: i64 = 0;
+i = 0;
+while (i + 3 <= n) {
+  if (text[i] === 116 && text[i + 1] === 104 && text[i + 2] === 101) {
+    if (first === -1) first = i;
+    count = count + 1;
+  }
+  i = i + 1;
+}
+let foldFirst: i64 = first;
+if (foldFirst < 0) foldFirst = 0;
+total = (total * 31 + foldFirst) % MOD;
+total = (total * 31 + count) % MOD;
+
+// replace: hand rewrite of code 101 ('e') to 69 ('E') in the joined
+// array in place, counting replacements; fold the count, then roll
+// every code of the replaced array into the total.
+let repl: i64 = 0;
+ji = 0;
+while (ji < parseTo<i64>(joined.length)) {
+  if (joined[ji] === 101) {
+    joined[ji] = 69;
+    repl = repl + 1;
+  }
+  ji = ji + 1;
+}
+total = (total * 31 + repl) % MOD;
+ji = 0;
+while (ji < parseTo<i64>(joined.length)) {
+  total = (total * 31 + joined[ji]) % MOD;
+  ji = ji + 1;
+}
+
+console.log(parts);
+console.log(total);
