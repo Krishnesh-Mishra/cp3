@@ -215,6 +215,7 @@ EXPECTED = {
     "matrix": "128\n12922",
     "megamorphic-calls": "200000\n6693",
     "dp-algorithms": "4\n22759",
+    "binary-search-heap": "20000\n28904",
     "tree-walk": "16383\n66134180",
     "push": "1000000\n15625\n499758894813\n750050",
     "blur": "256\n7734030",

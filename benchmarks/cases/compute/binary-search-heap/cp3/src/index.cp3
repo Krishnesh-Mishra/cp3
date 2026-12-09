@@ -1,0 +1,255 @@
+import console from "std/console";
+
+// binary-search-heap (cp3 entry) -- three phases folded into one
+// running total: hand binary searches over a fixed even-key array,
+// push/pop of a hand max-heap, then Dijkstra over a directed graph
+// driven by a hand min-heap. Same workload and same output as the
+// C++, Rust, Go, Java, JavaScript, Python and Goose entries.
+
+const SORTED_N: i64 = 500000;
+const SEARCHES: i64 = 200000;
+const HEAP_N: i64 = 200000;
+const VERTICES: i64 = 20000;
+const MOD: i64 = 65521;
+const INF: i64 = 1000000000;
+const MILLION: u64 = 1000000;
+
+function xs_next(x: u64): u64 {
+  let y: u64 = x;
+  y = y ^ (y << 13);
+  y = y ^ (y >> 7);
+  y = y ^ (y << 17);
+  return y;
+}
+
+// Hand-written 0-indexed max-heap over a plain array: parent (i-1)/2,
+// children 2i+1 and 2i+2. The array length is the heap size.
+function heapPushMax(heap: i64[], v: i64): undefined {
+  heap.push(v);
+  let i: usize = heap.length - 1;
+  while (i > 0) {
+    const p: usize = (i - 1) / 2;
+    if (heap[p] >= heap[i]) break;
+    const t: i64 = heap[p];
+    heap[p] = heap[i];
+    heap[i] = t;
+    i = p;
+  }
+  return undefined;
+}
+
+function heapPopMax(heap: i64[]): i64 {
+  const result: i64 = heap[0];
+  const last: i64 = heap[heap.length - 1];
+  heap.pop();
+  if (heap.length > 0) {
+    heap[0] = last;
+    let i: usize = 0;
+    while (true) {
+      const left: usize = 2 * i + 1;
+      const right: usize = 2 * i + 2;
+      let largest: usize = i;
+      if (left < heap.length && heap[left] > heap[largest]) largest = left;
+      if (right < heap.length && heap[right] > heap[largest]) largest = right;
+      if (largest === i) break;
+      const t: i64 = heap[i];
+      heap[i] = heap[largest];
+      heap[largest] = t;
+      i = largest;
+    }
+  }
+  return result;
+}
+
+class MinEntry {
+  dist: i64;
+  node: i64;
+
+  constructor(dist: i64, node: i64) {
+    this.dist = dist;
+    this.node = node;
+  }
+}
+
+// Hand-written min-heap of (dist, node) pairs in two parallel arrays,
+// compared by dist first and then by node id.
+function pqLess(hd: i64[], hn: i64[], a: usize, b: usize): bool {
+  if (hd[a] !== hd[b]) return hd[a] < hd[b];
+  return hn[a] < hn[b];
+}
+
+function pqPushMin(hd: i64[], hn: i64[], d: i64, u: i64): undefined {
+  hd.push(d);
+  hn.push(u);
+  let i: usize = hd.length - 1;
+  while (i > 0) {
+    const p: usize = (i - 1) / 2;
+    if (!pqLess(hd, hn, i, p)) break;
+    const td: i64 = hd[p];
+    hd[p] = hd[i];
+    hd[i] = td;
+    const tn: i64 = hn[p];
+    hn[p] = hn[i];
+    hn[i] = tn;
+    i = p;
+  }
+  return undefined;
+}
+
+function pqPopMin(hd: i64[], hn: i64[]): MinEntry {
+  const result: MinEntry = new MinEntry(hd[0], hn[0]);
+  const lastD: i64 = hd[hd.length - 1];
+  const lastN: i64 = hn[hn.length - 1];
+  hd.pop();
+  hn.pop();
+  if (hd.length > 0) {
+    hd[0] = lastD;
+    hn[0] = lastN;
+    let i: usize = 0;
+    while (true) {
+      const left: usize = 2 * i + 1;
+      const right: usize = 2 * i + 2;
+      let smallest: usize = i;
+      if (left < hd.length && pqLess(hd, hn, left, smallest)) smallest = left;
+      if (right < hd.length && pqLess(hd, hn, right, smallest)) smallest = right;
+      if (smallest === i) break;
+      const td: i64 = hd[i];
+      hd[i] = hd[smallest];
+      hd[smallest] = td;
+      const tn: i64 = hn[i];
+      hn[i] = hn[smallest];
+      hn[smallest] = tn;
+      i = smallest;
+    }
+  }
+  return result;
+}
+
+// Phase 1: even keys 0, 2, ..., 999998, then hand binary searches
+// over the xorshift64 stream seeded with 777.
+const arr: i64[] = [];
+let ai: i64 = 0;
+while (ai < SORTED_N) {
+  arr.push(ai * 2);
+  ai = ai + 1;
+}
+
+let total: i64 = 0;
+let state: u64 = 777;
+let s: i64 = 0;
+while (s < SEARCHES) {
+  state = xs_next(state);
+  const target: i64 = parseTo<i64>(state % MILLION);
+  let lo: i64 = 0;
+  let hi: i64 = SORTED_N - 1;
+  let found: i64 = -1;
+  while (lo <= hi) {
+    const mid: i64 = (lo + hi) / 2;
+    const mv: i64 = arr[mid];
+    if (mv === target) {
+      found = mid;
+      break;
+    } else if (mv < target) {
+      lo = mid + 1;
+    } else {
+      hi = mid - 1;
+    }
+  }
+  total = (total * 31 + (found + 1)) % MOD;
+  s = s + 1;
+}
+
+// Phase 2: continue the same stream; push 200000 values into the hand
+// max-heap, then pop them all in descending order.
+const heap: i64[] = [];
+let h: i64 = 0;
+while (h < HEAP_N) {
+  state = xs_next(state);
+  heapPushMax(heap, parseTo<i64>(state % MILLION));
+  h = h + 1;
+}
+let h2: i64 = 0;
+while (h2 < HEAP_N) {
+  const v: i64 = heapPopMax(heap);
+  total = (total * 31 + (v % MOD)) % MOD;
+  h2 = h2 + 1;
+}
+
+// Phase 3: directed graph built from a fresh stream seeded with 4242,
+// then Dijkstra from node 0 driven by the hand min-heap. Edges are
+// appended in the same order in every entry; duplicate targets and
+// their weights are kept.
+const adjTo: i64[][] = [];
+const adjW: i64[][] = [];
+let gi: i64 = 0;
+while (gi < VERTICES) {
+  const rowTo: i64[] = [];
+  adjTo.push(rowTo);
+  const rowW: i64[] = [];
+  adjW.push(rowW);
+  gi = gi + 1;
+}
+
+let gs: u64 = 4242;
+let i: i64 = 0;
+while (i < VERTICES) {
+  const targets: i64[] = [(i + 1) % VERTICES, (i * 7 + 3) % VERTICES, (i * 13 + 29) % VERTICES, (i * 31 + 101) % VERTICES];
+  let t: usize = 0;
+  while (t < targets.length) {
+    const j: i64 = targets[t];
+    if (j !== i) {
+      gs = xs_next(gs);
+      const w: i64 = 1 + parseTo<i64>(gs % 97);
+      adjTo[i].push(j);
+      adjW[i].push(w);
+    }
+    t = t + 1;
+  }
+  i = i + 1;
+}
+
+const dist: i64[] = [];
+let di: i64 = 0;
+while (di < VERTICES) {
+  dist.push(INF);
+  di = di + 1;
+}
+dist[0] = 0;
+
+const visited: bool[] = [];
+let vi: i64 = 0;
+while (vi < VERTICES) {
+  visited.push(false);
+  vi = vi + 1;
+}
+
+const pqD: i64[] = [];
+const pqN: i64[] = [];
+pqPushMin(pqD, pqN, 0, 0);
+while (pqD.length > 0) {
+  const entry: MinEntry = pqPopMin(pqD, pqN);
+  const d: i64 = entry.dist;
+  const u: i64 = entry.node;
+  if (d > dist[u] || visited[u] === true) {
+    // Stale entry: a shorter distance for this node was pushed later.
+  } else {
+    visited[u] = true;
+    total = (total * 31 + (d % MOD)) % MOD;
+    const tos = adjTo[u];
+    const ws = adjW[u];
+    let k: usize = 0;
+    while (k < tos.length) {
+      const v: i64 = tos[k];
+      const w: i64 = ws[k];
+      const nd: i64 = d + w;
+      if (nd < dist[v]) {
+        dist[v] = nd;
+        pqPushMin(pqD, pqN, nd, v);
+      }
+      k = k + 1;
+    }
+  }
+}
+
+console.log(VERTICES);
+console.log(total);
