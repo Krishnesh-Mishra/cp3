@@ -1,0 +1,74 @@
+import console from "std/console";
+
+// callback-emitter (cp3 entry) -- a hand-written emitter with one shared
+// fold. Register LISTENERS factory closures makeListener(k) for
+// k = 0..LISTENERS-1 on code k % 4, then for ROUNDS rounds emit codes
+// 0..3 in order with payload r. Each listener captures its own k and
+// folds (payload + k) into the shared module-level total. Same workload
+// and same output as every other language entry (see the task README).
+//
+// Source: benchmarks/cases/compute/callback-emitter/cp3/src/index.cp3
+//
+// Native i64 for every counter, payload and the shared total. The emit
+// walk is length-bounded with a usize cursor, as in closure-capture.
+
+const LISTENERS: i64 = 20000;
+const ROUNDS: i64 = 1000;
+const MOD: i64 = 65521;
+
+let total: i64 = 0;
+
+function makeListener(k: i64): ((payload: i64) => undefined) {
+  return (payload): undefined => {
+    total = (total * 31 + (payload + k)) % MOD;
+    return undefined;
+  };
+}
+
+class Emitter {
+  lists: ((payload: i64) => undefined)[][];
+
+  constructor() {
+    const list0: ((payload: i64) => undefined)[] = [];
+    const list1: ((payload: i64) => undefined)[] = [];
+    const list2: ((payload: i64) => undefined)[] = [];
+    const list3: ((payload: i64) => undefined)[] = [];
+    this.lists = [list0, list1, list2, list3];
+  }
+
+  function on(code: i64, fn: (payload: i64) => undefined): undefined {
+    this.lists[code].push(fn);
+    return undefined;
+  }
+
+  function emit(code: i64, payload: i64): undefined {
+    const listeners = this.lists[code];
+    let index: usize = 0;
+    while (index < listeners.length) {
+      listeners[index](payload);
+      index = index + 1;
+    }
+    return undefined;
+  }
+}
+
+const emitter: Emitter = new Emitter();
+let k: i64 = 0;
+while (k < LISTENERS) {
+  const code: i64 = k % 4;
+  emitter.on(code, makeListener(k));
+  k = k + 1;
+}
+
+let r: i64 = 0;
+while (r < ROUNDS) {
+  let code: i64 = 0;
+  while (code < 4) {
+    emitter.emit(code, r);
+    code = code + 1;
+  }
+  r = r + 1;
+}
+
+console.log(LISTENERS);
+console.log(total);
