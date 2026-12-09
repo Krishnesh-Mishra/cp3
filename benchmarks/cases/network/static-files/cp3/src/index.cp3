@@ -1,0 +1,81 @@
+import { createServer } from "std/network";
+import { Buffer } from "std/buffer";
+import console from "std/console";
+import process from "std/process";
+
+// static-files (cp3 entry) -- std/network only. The file table is generated
+// in memory at startup (the documented adaptation: generated content instead
+// of disk files, so every language serves byte-identical bodies).
+//
+// Contract, identical in every language entry:
+//   GET /healthz          -> 200 text/plain "ok"
+//   GET /static/hello.txt -> 200 text/plain "hello from static\n" (18 bytes)
+//   GET /static/data.bin  -> 200 application/octet-stream, 65536 bytes,
+//                            b[i] = (i * 31 + 7) % 256 for i in 0..65535
+//   anything else (unknown path, unknown /static/ name, any path containing
+//   "..", non-GET methods) -> 404 text/plain "not found". No directory
+//   listing.
+//
+// Binds 127.0.0.1 only; the port is argv[1] (default 8080), as in every
+// entry.
+//
+// Buffer is immutable and has no byte-index setter, so data.bin is built as
+// a hex string and decoded once here with Buffer.from(hex, "hex").
+
+let port: u16 = 8080;
+if (process.argv.length > 1) {
+  try {
+    port = parseTo<u16>(process.argv[1]);
+  } catch (error) {
+    console.error("Expected a port from 0 through 65535");
+    process.exit(2);
+  }
+}
+
+// In-memory file table, built identically in every entry.
+const HELLO: string = "hello from static\n";
+const DIGITS = "0123456789abcdef";
+let hex = "";
+let i: i64 = 0;
+while (i < 65536) {
+  const b: i64 = (i * 31 + 7) % 256;
+  hex = hex + DIGITS.charAt(parseTo<usize>(b / 16)) + DIGITS.charAt(parseTo<usize>(b % 16));
+  i = i + 1;
+}
+const DATA_BIN: Buffer = Buffer.from(hex, "hex");
+
+const app = createServer();
+
+// Path-traversal guard, first in the chain: any path containing ".." is a
+// 404 before routing, even if it would normalize onto a real file below.
+app.use((req, res, next) => {
+  if (req.path.includes("..")) {
+    res.status(404).header("content-type", "text/plain").text("not found");
+    return;
+  }
+});
+
+app.get("/healthz", (req, res) => {
+  res.header("content-type", "text/plain").text("ok");
+});
+
+app.get("/static/hello.txt", (req, res) => {
+  res.header("content-type", "text/plain").text(HELLO);
+});
+
+app.get("/static/data.bin", (req, res) => {
+  res.header("content-type", "application/octet-stream");
+  res.header("content-length", "65536");
+  res.write(DATA_BIN);
+  res.end();
+});
+
+// Anything that matched no route above: unknown paths, unknown /static/
+// names, and non-GET methods (app.get does not match them).
+app.use((req, res, next) => {
+  res.status(404).header("content-type", "text/plain").text("not found");
+});
+
+app.listen(port, () => {
+  console.log(`listening on http://127.0.0.1:${port}`);
+});
