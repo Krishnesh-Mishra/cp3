@@ -1,0 +1,86 @@
+import console from "std/console";
+
+const LEN: i64 = 500000;
+const PATLEN: i64 = 16;
+const MOD: i64 = 65521;
+
+function xsNext(x: u64): u64 {
+  let y: u64 = x;
+  y = y ^ (y << 13);
+  y = y ^ (y >> 7);
+  y = y ^ (y << 17);
+  return y;
+}
+
+let r: u64 = 86420;
+const text: i64[] = [];
+let i: i64 = 0;
+while (i < LEN) {
+  r = xsNext(r);
+  text.push(parseTo<i64>(r % 4));
+  i = i + 1;
+}
+
+const pattern: i64[] = [];
+let p: i64 = 0;
+while (p < PATLEN) {
+  r = xsNext(r);
+  pattern.push(parseTo<i64>(r % 4));
+  p = p + 1;
+}
+
+const plants: i64[] = [1000, 100000, 250000, 499000];
+let plantIdx: usize = 0;
+while (plantIdx < plants.length) {
+  const pos: i64 = plants[plantIdx];
+  let k: i64 = 0;
+  while (k < PATLEN) {
+    text[pos + k] = pattern[k];
+    k = k + 1;
+  }
+  plantIdx = plantIdx + 1;
+}
+
+const pi: i64[] = [];
+let z: i64 = 0;
+while (z < PATLEN) {
+  pi.push(0);
+  z = z + 1;
+}
+let pk: i64 = 0;
+i = 1;
+while (i < PATLEN) {
+  while (pk > 0 && pattern[pk] !== pattern[i]) {
+    pk = pi[pk - 1];
+  }
+  if (pattern[pk] === pattern[i]) pk = pk + 1;
+  pi[i] = pk;
+  i = i + 1;
+}
+
+let total: i64 = 0;
+let f: i64 = 0;
+while (f < PATLEN) {
+  total = (total * 31 + pi[f]) % MOD;
+  f = f + 1;
+}
+
+let count: i64 = 0;
+let j: i64 = 0;
+i = 0;
+while (i < LEN) {
+  while (j > 0 && text[i] !== pattern[j]) {
+    j = pi[j - 1];
+  }
+  if (text[i] === pattern[j]) j = j + 1;
+  if (j === PATLEN) {
+    count = count + 1;
+    total = (total * 31 + ((i - PATLEN + 1) % MOD)) % MOD;
+    j = pi[j - 1];
+  }
+  i = i + 1;
+}
+total = (total * 31 + count) % MOD;
+
+console.log(count);
+console.log(total);
