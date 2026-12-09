@@ -1,0 +1,46 @@
+import console from "std/console";
+
+const LEN: i64 = 200000;
+const MOD: i64 = 65521;
+
+function xs_next(x: u64): u64 {
+  let y: u64 = x;
+  y = y ^ (y << 13);
+  y = y ^ (y >> 7);
+  y = y ^ (y << 17);
+  return y;
+}
+
+let state: u64 = 31337;
+const seq: i64[] = [];
+let i: i64 = 0;
+while (i < LEN) {
+  state = xs_next(state);
+  seq.push(parseTo<i64>(state % 4));
+  i = i + 1;
+}
+
+const counts: i64[] = [];
+let init: i64 = 0;
+while (init < 4) {
+  counts.push(0);
+  init = init + 1;
+}
+
+let total: i64 = 0;
+let pos: i64 = LEN - 1;
+while (pos >= 0) {
+  const c: i64 = 3 - seq[pos];
+  total = (total * 31 + c) % MOD;
+  counts[c] = counts[c] + 1;
+  pos = pos - 1;
+}
+
+let k: i64 = 0;
+while (k < 4) {
+  total = (total * 31 + (counts[k] % MOD)) % MOD;
+  k = k + 1;
+}
+
+console.log(LEN);
+console.log(total);
