@@ -41,12 +41,19 @@ COMPUTE_TASKS = [
     "sort-comparator", "ast-interp", "map-filter-reduce", "iterators-generators", "megamorphic-calls",
     "callback-emitter", "sort-big", "binary-search-heap", "graph-big-traversal", "sieve",
     "matrix", "dp-algorithms", "backtracking", "hash-string-int",
+    "nbody", "spectral-norm", "fannkuch-redux", "mandelbrot", "fasta",
+    "k-nucleotide", "reverse-complement", "regex-redux",
+    "strings-ops", "string-builder", "parse-numbers", "char-iteration",
+    "kmp-search", "base64-hex", "unicode-upper", "template-format",
 ]
 ALL_TASKS = SERVER_TASKS + COMPUTE_TASKS
 
 CATEGORIES: dict[str, str] = {
     # network
     "health-server": "network", "health-server-multi": "network",
+    "json-post-route": "network", "keepalive-connections": "network",
+    "large-response": "network", "static-files": "network",
+    "websocket-echo": "network", "latency-rss": "network",
     # compute (pure cpu / loops / dispatch)
     **{t: "compute" for t in [
         "compute-single", "compute-single-int", "compute-multi",
@@ -54,6 +61,8 @@ CATEGORIES: dict[str, str] = {
         "generics-mono", "async-fanout", "deep-recursion", "exception-cost",
         "sort-comparator", "map-filter-reduce", "iterators-generators", "megamorphic-calls",
         "callback-emitter", "binary-search-heap", "sieve", "matrix", "dp-algorithms", "backtracking",
+        "nbody", "spectral-norm", "fannkuch-redux", "mandelbrot",
+        "fasta", "k-nucleotide", "reverse-complement", "regex-redux",
     ]},
     # dsa-array (vectors, buffers, typed arrays)
     **{t: "dsa-array" for t in [
@@ -69,6 +78,8 @@ CATEGORIES: dict[str, str] = {
     **{t: "dsa-string" for t in [
         "string-churn", "string-switch", "substring-length", "substring-search", "utf8-text",
         "regex-scan", "word-frequency", "strlist", "sexp", "trie",
+        "strings-ops", "string-builder", "parse-numbers", "char-iteration",
+        "kmp-search", "base64-hex", "unicode-upper", "template-format",
     ]},
     # dsa-map (hash maps, caches, graphs)
     **{t: "dsa-map" for t in [
@@ -217,6 +228,7 @@ EXPECTED = {
     "dp-algorithms": "4\n22759",
     "binary-search-heap": "20000\n28904",
     "sort-comparator": "200000\n54705",
+    "map-filter-reduce": "1000000\n39277",
     "tree-walk": "16383\n66134180",
     "push": "1000000\n15625\n499758894813\n750050",
     "blur": "256\n7734030",

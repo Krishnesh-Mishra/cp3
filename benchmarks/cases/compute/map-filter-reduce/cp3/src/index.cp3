@@ -1,0 +1,67 @@
+import console from "std/console";
+
+const N: i64 = 1000000;
+const PASSES: i64 = 4;
+const MOD: i64 = 65521;
+
+function xsNext(x: u64): u64 {
+  let y: u64 = x;
+  y = y ^ (y << 13);
+  y = y ^ (y >> 7);
+  y = y ^ (y << 17);
+  return y;
+}
+
+function mapArr(arr: i64[], f: (x: i64) => i64): i64[] {
+  const out: i64[] = [];
+  let i: usize = 0;
+  while (i < arr.length) {
+    out.push(f(arr[i]));
+    i = i + 1;
+  }
+  return out;
+}
+
+function filterArr(arr: i64[], pred: (x: i64) => bool): i64[] {
+  const out: i64[] = [];
+  let i: usize = 0;
+  while (i < arr.length) {
+    const x: i64 = arr[i];
+    if (pred(x)) {
+      out.push(x);
+    }
+    i = i + 1;
+  }
+  return out;
+}
+
+function reduceArr(arr: i64[], init: i64, f: (acc: i64, x: i64) => i64): i64 {
+  let acc: i64 = init;
+  let i: usize = 0;
+  while (i < arr.length) {
+    acc = f(acc, arr[i]);
+    i = i + 1;
+  }
+  return acc;
+}
+
+const base: i64[] = [];
+let r: u64 = 12345;
+let i: i64 = 0;
+while (i < N) {
+  r = xsNext(r);
+  base.push(parseTo<i64>(r % 1000));
+  i = i + 1;
+}
+
+let total: i64 = 0;
+let pass: i64 = 0;
+while (pass < PASSES) {
+  const mapped: i64[] = mapArr(base, (x) => x * 3 + 1);
+  const filtered: i64[] = filterArr(mapped, (x) => (x % 7) < 3);
+  const reduced: i64 = reduceArr(filtered, 0, (acc, x) => (acc * 31 + x) % MOD);
+  total = (total * 31 + reduced) % MOD;
+  pass = pass + 1;
+}
+console.log(N);
+console.log(total);
