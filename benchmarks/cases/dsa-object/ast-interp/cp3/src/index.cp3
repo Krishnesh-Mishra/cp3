@@ -1,0 +1,97 @@
+import console from "std/console";
+
+// ast-interp (cp3 entry) -- build a generated arithmetic AST of depth 10 in
+// preorder from a xorshift64 stream, count its nodes, then evaluate it
+// 2000 times and fold each result into a running total. Same workload and
+// same output as the other entries: 742 then 35079.
+//
+// Node kinds: 0 = const (value holds the constant, no children),
+// 1 = neg (only left), 2 = add, 3 = mul, 4 = sub (left and right).
+// Children are constructor-injected; eval normalizes every result with
+// foldEval so the values stay in i64 (see README).
+
+const DEPTH: i64 = 10;
+const REPEATS: i64 = 2000;
+const MOD: i64 = 65521;
+const SEED: u64 = 99991;
+
+let rngState: u64 = SEED;
+let createdNodes: i64 = 0;
+
+class Node {
+  kind: i64;
+  value: i64;
+  left: Node | null;
+  right: Node | null;
+
+  constructor(kind: i64, value: i64, left: Node | null, right: Node | null) {
+    this.kind = kind;
+    this.value = value;
+    this.left = left;
+    this.right = right;
+  }
+}
+
+function foldEval(v: i64): i64 {
+  return ((v % MOD) + MOD) % MOD;
+}
+
+function xs_next(x: u64): u64 {
+  let y: u64 = x;
+  y = y ^ (y << 13);
+  y = y ^ (y >> 7);
+  y = y ^ (y << 17);
+  return y;
+}
+
+function build(depth: i64): Node {
+  rngState = xs_next(rngState);
+  const r: u64 = rngState;
+  createdNodes = createdNodes + 1;
+  if (depth === 0) {
+    const value: i64 = parseTo<i64>(r % 100) - 50;
+    return new Node(0, value, null, null);
+  }
+  const kind: i64 = parseTo<i64>(r % 4) + 1;
+  if (kind === 1) {
+    const left = build(depth - 1);
+    return new Node(kind, 0, left, null);
+  }
+  const left = build(depth - 1);
+  const right = build(depth - 1);
+  return new Node(kind, 0, left, right);
+}
+
+function countNodes(node: Node | null): i64 {
+  const n = node;
+  if (n === null) return 0;
+  return 1 + countNodes(n.left) + countNodes(n.right);
+}
+
+function evalNode(node: Node | null): i64 {
+  const n = node;
+  if (n === null) return 0;
+  if (n.kind === 0) return foldEval(n.value);
+  if (n.kind === 1) {
+    const left = n.left;
+    if (left === null) return 0;
+    return foldEval(-evalNode(left));
+  }
+  const left = n.left;
+  const right = n.right;
+  if (left === null || right === null) return 0;
+  if (n.kind === 2) return foldEval(evalNode(left) + evalNode(right));
+  if (n.kind === 3) return foldEval(evalNode(left) * evalNode(right));
+  return foldEval(evalNode(left) - evalNode(right));
+}
+
+const root: Node = build(DEPTH);
+const nodeCount: i64 = countNodes(root);
+let total: i64 = 0;
+let pass: i64 = 0;
+while (pass < REPEATS) {
+  total = (total * 31 + foldEval(evalNode(root))) % MOD;
+  pass = pass + 1;
+}
+console.log(nodeCount);
+console.log(total);

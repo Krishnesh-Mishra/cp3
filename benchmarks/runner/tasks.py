@@ -229,6 +229,7 @@ EXPECTED = {
     "binary-search-heap": "20000\n28904",
     "sort-comparator": "200000\n54705",
     "map-filter-reduce": "1000000\n39277",
+    "ast-interp": "742\n35079",
     "tree-walk": "16383\n66134180",
     "push": "1000000\n15625\n499758894813\n750050",
     "blur": "256\n7734030",
