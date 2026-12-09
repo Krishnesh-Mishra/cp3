@@ -1,0 +1,151 @@
+import { createTcpServer } from "std/network";
+import console from "std/console";
+import process from "std/process";
+
+// keepalive-connections (cp3 entry) -- std/network only.
+//
+// STATUS: FAILED at link time with cp3c 0.3.1 -- see ../README.md for the
+// exact diagnostic (undefined symbol tcpClientStart, referenced by
+// runtime_tcp_socket.o; a minimal server-only createTcpServer program
+// fails identically, so this is a compiler/runtime-selection bug, not
+// this program). The program passes `cp3c check` and is left as-is.
+//
+// DEVIATION from the health-server cp3 entry: createServer() (HttpServer)
+// exposes no connection lifecycle hook -- neither a "connection" event
+// nor a live-connection count (see src/std/network/include/cp3/std/
+// network.hpp, class HttpServer) -- so GET /count, defined as the number
+// of currently open client connections, cannot be maintained on that
+// API. This entry therefore uses the raw TCP server from the same
+// std/network module (createTcpServer), incrementing a shared counter on
+// every accepted connection and decrementing it on the socket "close"
+// event, and frames HTTP/1.1 itself, like the hand-rolled C++/Rust
+// entries. Package layout, argv handling and the listen log line follow
+// the health-server cp3 entry.
+//
+// Contract, identical in every language entry:
+//   GET /healthz  -> 200 text/plain "ok"
+//   GET /count    -> 200 text/plain "<currently open client connections>"
+//   anything else -> 404 text/plain "not found"
+//
+// Binds 127.0.0.1 only and takes the port as argv[1] (default 8080).
+// createTcpServer runs every accepted socket on one shared loop (its
+// handlers are never concurrent), so the plain counter needs no lock.
+// Each connection loops over sequential requests (HTTP/1.1 keep-alive)
+// until the client closes, sends Connection: close, or the peer errors.
+// Request bodies (per Content-Length) are consumed before the next
+// request on the connection is parsed. Query strings are stripped from
+// the request target before routing.
+
+let port: u16 = 8080;
+if (process.argv.length > 1) {
+  try {
+    port = parseTo<u16>(process.argv[1]);
+  } catch (error) {
+    console.error("Expected a port from 0 through 65535");
+    process.exit(2);
+  }
+}
+
+let openConnections: i64 = 0;
+const server = createTcpServer();
+
+server.on("connection", (socket) => {
+  openConnections += 1;
+  let buf = "";
+  let countedDown = false;
+  socket.on("close", () => {
+    if (!countedDown) {
+      countedDown = true;
+      openConnections -= 1;
+    }
+  });
+  socket.on("data", (chunk) => {
+    buf += chunk;
+    while (true) {
+      const headEnd: isize = buf.indexOf("\r\n\r\n");
+      if (headEnd < 0) {
+        break;
+      }
+      const head: string = buf.substring(0, parseTo<f64>(headEnd));
+      const lines = head.split("\r\n");
+      const first = lines[0].split(" ");
+      let method = "";
+      let target = "";
+      let version = "";
+      if (first.length > 0) {
+        method = first[0];
+      }
+      if (first.length > 1) {
+        target = first[1];
+      }
+      if (first.length > 2) {
+        version = first[2];
+      }
+      let contentLength: isize = 0;
+      let connectionHeader = "";
+      let i: usize = 1;
+      while (i < lines.length) {
+        const line: string = lines[i];
+        const colon: isize = line.indexOf(":");
+        if (colon > 0) {
+          const name: string = line.substring(0, parseTo<f64>(colon)).trim().toLowerCase();
+          const value: string = line.substring(parseTo<f64>(colon + 1), parseTo<f64>(line.length)).trim();
+          if (name == "content-length") {
+            try {
+              contentLength = parseTo<isize>(value);
+            } catch (error) {
+              contentLength = 0;
+            }
+          } else if (name == "connection") {
+            connectionHeader = value.toLowerCase();
+          }
+        }
+        i += 1;
+      }
+      const total: isize = headEnd + 4 + contentLength;
+      if (buf.length < total) {
+        break;
+      }
+      buf = buf.substring(parseTo<f64>(total), buf.length);
+
+      let path: string = target;
+      const q: isize = target.indexOf("?");
+      if (q >= 0) {
+        path = target.substring(0, parseTo<f64>(q));
+      }
+
+      let keepAlive = false;
+      if (version == "HTTP/1.0") {
+        keepAlive = connectionHeader.includes("keep-alive");
+      } else {
+        keepAlive = !connectionHeader.includes("close");
+      }
+
+      let status = 404;
+      let reason = "Not Found";
+      let body = "not found";
+      if (method == "GET" && path == "/healthz") {
+        status = 200;
+        reason = "OK";
+        body = "ok";
+      } else if (method == "GET" && path == "/count") {
+        status = 200;
+        reason = "OK";
+        body = `${openConnections}`;
+      }
+
+      const connValue = keepAlive ? "keep-alive" : "close";
+      socket.write(
+        `HTTP/1.1 ${status} ${reason}\r\nContent-Type: text/plain\r\nContent-Length: ${body.length}\r\nConnection: ${connValue}\r\n\r\n${body}`,
+      );
+      if (!keepAlive) {
+        socket.end();
+        break;
+      }
+    }
+  });
+});
+
+server.listen(port, "127.0.0.1", () => {
+  console.log(`listening on http://127.0.0.1:${port}`);
+});
