@@ -1,0 +1,108 @@
+import console from "std/console";
+
+// megamorphic-calls (cp3 entry) -- mono vs megamorphic call sites. The mono
+// phase fills an array of 200,000 Circles only behind the Shape interface and
+// folds every area() through a Shape-typed variable; the mega phase refills
+// the same fold with a mixed array of four shape kinds behind Shape. Same
+// workload and same output as every other language entry (expected output in
+// the task README).
+
+interface Shape {
+  function area(): i64;
+}
+
+class Circle implements Shape {
+  radius: i64;
+
+  constructor(radius: i64) {
+    this.radius = radius;
+  }
+
+  function area(): i64 {
+    return this.radius * this.radius;
+  }
+}
+
+class Square implements Shape {
+  side: i64;
+
+  constructor(side: i64) {
+    this.side = side;
+  }
+
+  function area(): i64 {
+    return this.side * this.side;
+  }
+}
+
+class Rect implements Shape {
+  width: i64;
+  height: i64;
+
+  constructor(width: i64, height: i64) {
+    this.width = width;
+    this.height = height;
+  }
+
+  function area(): i64 {
+    return this.width * this.height;
+  }
+}
+
+class Triangle implements Shape {
+  base: i64;
+  height: i64;
+
+  constructor(base: i64, height: i64) {
+    this.base = base;
+    this.height = height;
+  }
+
+  function area(): i64 {
+    return (this.base * this.height) / 2;
+  }
+}
+
+const COUNT: i64 = 200000;
+const MOD: i64 = 65521;
+
+const arrayMono: Shape[] = [];
+let i: i64 = 0;
+while (i < COUNT) {
+  arrayMono.push(new Circle(i % 97 + 1));
+  i = i + 1;
+}
+
+let total: i64 = 0;
+let j: usize = 0;
+while (j < arrayMono.length) {
+  const shape: Shape = arrayMono[j];
+  total = (total * 31 + (shape.area() % MOD)) % MOD;
+  j = j + 1;
+}
+
+const arrayMega: Shape[] = [];
+let k: i64 = 0;
+while (k < COUNT) {
+  const kind = k % 4;
+  if (kind === 0) {
+    arrayMega.push(new Circle(k % 97 + 1));
+  } else if (kind === 1) {
+    arrayMega.push(new Square(k % 89 + 1));
+  } else if (kind === 2) {
+    arrayMega.push(new Rect(k % 83 + 1, k % 79 + 1));
+  } else {
+    arrayMega.push(new Triangle(k % 73 + 1, k % 71 + 1));
+  }
+  k = k + 1;
+}
+
+let m: usize = 0;
+while (m < arrayMega.length) {
+  const shape: Shape = arrayMega[m];
+  total = (total * 31 + (shape.area() % MOD)) % MOD;
+  m = m + 1;
+}
+
+console.log(COUNT);
+console.log(total);
