@@ -201,6 +201,7 @@ EXPECTED = {
     "avl-tree": "50000\n33029",
     "union-find-objects": "10779\n856",
     "graph-adj-list": "50000\n57288",
+    "bst-ops": "46406\n45716",
     "tree-walk": "16383\n66134180",
     "push": "1000000\n15625\n499758894813\n750050",
     "blur": "256\n7734030",

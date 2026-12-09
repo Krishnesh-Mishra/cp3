@@ -1,0 +1,181 @@
+import console from "std/console";
+
+const ITERATIONS: i64 = 100000;
+const KEY_MOD: u64 = 1000000;
+const MOD: i64 = 65521;
+
+let size: i64 = 0;
+
+class Node {
+  key: i64;
+  left: Node | null;
+  right: Node | null;
+
+  constructor(key: i64, left: Node | null, right: Node | null) {
+    this.key = key;
+    this.left = left;
+    this.right = right;
+  }
+}
+
+function xs_next(x: u64): u64 {
+  let y: u64 = x;
+  y = y ^ (y << 13);
+  y = y ^ (y >> 7);
+  y = y ^ (y << 17);
+  return y;
+}
+
+// Writes through a Node | null binding do not dereference in codegen,
+// so each write goes through a bare Node parameter (as in linked-list).
+function setLeft(node: Node, left: Node | null): undefined {
+  node.left = left;
+  return undefined;
+}
+
+function setRight(node: Node, right: Node | null): undefined {
+  node.right = right;
+  return undefined;
+}
+
+function setKey(node: Node, key: i64): undefined {
+  node.key = key;
+  return undefined;
+}
+
+function insert(root: Node | null, key: i64): Node | null {
+  const node = root;
+  if (node === null) {
+    size = size + 1;
+    return new Node(key, null, null);
+  }
+  if (key < node.key) {
+    const l = node.left;
+    setLeft(node, insert(l, key));
+  } else if (key > node.key) {
+    const r = node.right;
+    setRight(node, insert(r, key));
+  }
+  return node;
+}
+
+// Search returns steps when found and -steps when not found (0 for an
+// empty tree); steps counts the nodes visited.
+function search(root: Node | null, key: i64): i64 {
+  const node = root;
+  if (node === null) return 0;
+  if (key === node.key) return 1;
+  let rest: i64 = 0;
+  if (key < node.key) {
+    const l = node.left;
+    rest = search(l, key);
+  } else {
+    const r = node.right;
+    rest = search(r, key);
+  }
+  if (rest > 0) return rest + 1;
+  if (rest < 0) return rest - 1;
+  return -1;
+}
+
+function minKey(root: Node | null): i64 {
+  const node = root;
+  if (node === null) return 0;
+  const l = node.left;
+  if (l === null) return node.key;
+  return minKey(l);
+}
+
+function deleteNode(root: Node | null, key: i64): Node | null {
+  const node = root;
+  if (node === null) return null;
+  if (key < node.key) {
+    const l = node.left;
+    setLeft(node, deleteNode(l, key));
+    return node;
+  }
+  if (key > node.key) {
+    const r = node.right;
+    setRight(node, deleteNode(r, key));
+    return node;
+  }
+  const l = node.left;
+  const r = node.right;
+  if (l === null) {
+    size = size - 1;
+    return r;
+  }
+  if (r === null) {
+    size = size - 1;
+    return l;
+  }
+  const succ: i64 = minKey(r);
+  setKey(node, succ);
+  setRight(node, deleteNode(r, succ));
+  return node;
+}
+
+let root: Node | null = null;
+let r: u64 = 12345;
+let i: i64 = 0;
+while (i < ITERATIONS) {
+  r = xs_next(r);
+  const key: i64 = parseTo<i64>(r % KEY_MOD);
+  root = insert(root, key);
+  i = i + 1;
+}
+
+let total: i64 = 0;
+let foundCount2: i64 = 0;
+r = 12345;
+i = 0;
+while (i < ITERATIONS) {
+  r = xs_next(r);
+  const key: i64 = parseTo<i64>(r % KEY_MOD);
+  const result: i64 = search(root, key);
+  let steps: i64 = 0;
+  if (result >= 0) {
+    steps = result;
+  } else {
+    steps = -result;
+  }
+  total = (total * 31 + steps) % MOD;
+  if (result > 0) {
+    total = (total * 31 + key) % MOD;
+    foundCount2 = foundCount2 + 1;
+  }
+  i = i + 1;
+}
+
+r = 12345;
+i = 0;
+while (i < ITERATIONS) {
+  r = xs_next(r);
+  const key: i64 = parseTo<i64>(r % KEY_MOD);
+  if (i % 2 === 0) {
+    root = deleteNode(root, key);
+  }
+  i = i + 1;
+}
+
+r = 12345;
+i = 0;
+while (i < ITERATIONS) {
+  r = xs_next(r);
+  const key: i64 = parseTo<i64>(r % KEY_MOD);
+  const result: i64 = search(root, key);
+  let steps: i64 = 0;
+  if (result >= 0) {
+    steps = result;
+  } else {
+    steps = -result;
+  }
+  total = (total * 31 + steps) % MOD;
+  if (result > 0) {
+    total = (total * 31 + key) % MOD;
+  }
+  i = i + 1;
+}
+
+console.log(size);
+console.log(total);
