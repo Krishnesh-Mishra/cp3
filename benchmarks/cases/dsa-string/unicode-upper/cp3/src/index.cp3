@@ -1,0 +1,64 @@
+import console from "std/console";
+
+const LEN: i64 = 200000;
+const PASSES: i64 = 4;
+const MOD: i64 = 65521;
+
+function xs_next(x: u64): u64 {
+  let y: u64 = x;
+  y = y ^ (y << 13);
+  y = y ^ (y >> 7);
+  y = y ^ (y << 17);
+  return y;
+}
+
+function generate(): i64[] {
+  const codes: i64[] = [];
+  let r: u64 = 777777;
+  let i: i64 = 0;
+  while (i < LEN) {
+    r = xs_next(r);
+    codes.push(parseTo<i64>(r % 256));
+    i = i + 1;
+  }
+  return codes;
+}
+
+function upper(c: i64): i64 {
+  if (c >= 97 && c <= 122) {
+    return c - 32;
+  } else if (c >= 224 && c <= 254 && c !== 247) {
+    return c - 32;
+  } else if (c === 255) {
+    return 255;
+  } else {
+    return c;
+  }
+}
+
+function foldPass(codes: i64[], total0: i64): i64 {
+  let total: i64 = total0;
+  let changed: i64 = 0;
+  let i: i64 = 0;
+  while (i < LEN) {
+    const c: i64 = codes[i];
+    const up: i64 = upper(c);
+    if (up !== c) {
+      changed = changed + 1;
+    }
+    total = (total * 31 + up) % MOD;
+    i = i + 1;
+  }
+  total = (total * 31 + changed) % MOD;
+  return total;
+}
+
+const codes: i64[] = generate();
+let total: i64 = 0;
+let pass: i64 = 0;
+while (pass < PASSES) {
+  total = foldPass(codes, total);
+  pass = pass + 1;
+}
+console.log(LEN);
+console.log(total);
