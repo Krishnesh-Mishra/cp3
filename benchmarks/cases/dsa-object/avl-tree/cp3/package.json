@@ -1,0 +1,9 @@
+{
+  "name": "avl-tree",
+  "version": "1.0.0",
+  "description": "cp3 avl-tree benchmark entry",
+  "type": "application",
+  "main": "src/index.cp3",
+  "typeSystem": "native",
+  "scripts": { "start": "cp3c run src/index.cp3" }
+}

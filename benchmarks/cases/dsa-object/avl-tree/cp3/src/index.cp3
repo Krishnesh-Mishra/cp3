@@ -1,0 +1,219 @@
+import console from "std/console";
+
+const N: i64 = 100000;
+const MOD: i64 = 65521;
+
+class Node {
+  key: i64;
+  height: i64;
+  left: Node | null;
+  right: Node | null;
+
+  constructor(key: i64, height: i64, left: Node | null, right: Node | null) {
+    this.key = key;
+    this.height = height;
+    this.left = left;
+    this.right = right;
+  }
+}
+
+let g_size: i64 = 0;
+let g_steps: i64 = 0;
+
+function height(node: Node | null): i64 {
+  const n = node;
+  if (n === null) return 0;
+  return n.height;
+}
+
+function balance(node: Node | null): i64 {
+  const n = node;
+  if (n === null) return 0;
+  return height(n.left) - height(n.right);
+}
+
+function updateHeight(node: Node): undefined {
+  const lh: i64 = height(node.left);
+  const rh: i64 = height(node.right);
+  if (lh > rh) {
+    node.height = 1 + lh;
+  } else {
+    node.height = 1 + rh;
+  }
+  return undefined;
+}
+
+// Writes through a Node | null binding do not dereference in codegen,
+// so field writes go through bare Node parameters (as in linked-list).
+function setKey(node: Node, key: i64): undefined {
+  node.key = key;
+  return undefined;
+}
+
+function setLeft(node: Node, left: Node | null): undefined {
+  node.left = left;
+  return undefined;
+}
+
+function setRight(node: Node, right: Node | null): undefined {
+  node.right = right;
+  return undefined;
+}
+
+function rotateRight(y: Node): Node | null {
+  const x = y.left;
+  if (x === null) return y;
+  const t = x.right;
+  setRight(x, y);
+  setLeft(y, t);
+  updateHeight(y);
+  updateHeight(x);
+  return x;
+}
+
+function rotateLeft(x: Node): Node | null {
+  const y = x.right;
+  if (y === null) return x;
+  const t = y.left;
+  setLeft(y, x);
+  setRight(x, t);
+  updateHeight(x);
+  updateHeight(y);
+  return y;
+}
+
+function insertKey(root: Node | null, key: i64): Node | null {
+  const node = root;
+  if (node === null) {
+    g_size = g_size + 1;
+    return new Node(key, 1, null, null);
+  }
+  if (key < node.key) {
+    setLeft(node, insertKey(node.left, key));
+  } else if (key > node.key) {
+    setRight(node, insertKey(node.right, key));
+  } else {
+    return node;
+  }
+  updateHeight(node);
+  const bal: i64 = balance(node);
+  if (bal > 1) {
+    const leftChild = node.left;
+    if (leftChild !== null) {
+      if (key < leftChild.key) return rotateRight(node);
+      if (key > leftChild.key) {
+        setLeft(node, rotateLeft(leftChild));
+        return rotateRight(node);
+      }
+    }
+  }
+  if (bal < -1) {
+    const rightChild = node.right;
+    if (rightChild !== null) {
+      if (key > rightChild.key) return rotateLeft(node);
+      if (key < rightChild.key) {
+        setRight(node, rotateRight(rightChild));
+        return rotateLeft(node);
+      }
+    }
+  }
+  return node;
+}
+
+function minKey(node: Node): i64 {
+  let cur: Node | null = node;
+  while (true) {
+    const n = cur;
+    if (n === null) return 0;
+    const left = n.left;
+    if (left === null) return n.key;
+    cur = left;
+  }
+  return 0;
+}
+
+function deleteKey(root: Node | null, key: i64): Node | null {
+  const node = root;
+  if (node === null) return null;
+  if (key < node.key) {
+    setLeft(node, deleteKey(node.left, key));
+  } else if (key > node.key) {
+    setRight(node, deleteKey(node.right, key));
+  } else {
+    const leftChild = node.left;
+    const rightChild = node.right;
+    if (leftChild === null) {
+      g_size = g_size - 1;
+      return rightChild;
+    }
+    if (rightChild === null) {
+      g_size = g_size - 1;
+      return leftChild;
+    }
+    setKey(node, minKey(rightChild));
+    setRight(node, deleteKey(node.right, node.key));
+  }
+  updateHeight(node);
+  const bal: i64 = balance(node);
+  if (bal > 1) {
+    const leftChild = node.left;
+    if (leftChild !== null) {
+      if (balance(leftChild) < 0) {
+        setLeft(node, rotateLeft(leftChild));
+      }
+      return rotateRight(node);
+    }
+  }
+  if (bal < -1) {
+    const rightChild = node.right;
+    if (rightChild !== null) {
+      if (balance(rightChild) > 0) {
+        setRight(node, rotateRight(rightChild));
+      }
+      return rotateLeft(node);
+    }
+  }
+  return node;
+}
+
+function searchKey(root: Node | null, key: i64): bool {
+  const n = root;
+  if (n === null) return false;
+  g_steps = g_steps + 1;
+  if (key === n.key) return true;
+  if (key < n.key) return searchKey(n.left, key);
+  return searchKey(n.right, key);
+}
+
+let root: Node | null = null;
+let total: i64 = 0;
+let k: i64 = 0;
+while (k < N) {
+  root = insertKey(root, k);
+  k = k + 1;
+}
+total = (total * 31 + height(root)) % MOD;
+k = 0;
+while (k < N) {
+  g_steps = 0;
+  const found: bool = searchKey(root, k);
+  total = (total * 31 + g_steps) % MOD;
+  if (found) total = (total * 31 + k) % MOD;
+  k = k + 1;
+}
+k = 0;
+while (k < N) {
+  root = deleteKey(root, k);
+  k = k + 2;
+}
+total = (total * 31 + height(root)) % MOD;
+k = 0;
+while (k < N) {
+  g_steps = 0;
+  const found: bool = searchKey(root, k);
+  total = (total * 31 + g_steps) % MOD;
+  if (found) total = (total * 31 + k) % MOD;
+  k = k + 1;
+}
+console.log(g_size);
+console.log(total);
