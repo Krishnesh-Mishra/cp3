@@ -1138,6 +1138,60 @@ gate: BIG WARN (fix this): linked-list: cp3 388 ms is 2.23x java (174 ms), tripw
 ```
 <!-- test:linked-list:end -->
 
+<!-- test:bst-ops:start -->
+### bst-ops
+_Updated 2026-12-09T14:18:29 by `python benchmarks/runner/run_benchmark.py --only bst-ops --reps 3`._
+
+```text
+  * bst-ops  expected = 46406
+45716 | cross-language checksum | median/best/p95 ms; CV = variation %
+  lang    median ms  best ms  p95 ms    CV%        vs cp3  RSS MiB  bin KiB
+  -------------------------------------------------------------------------
+  goose       85.87    84.15   312.4   81.6  5.23x faster      6.5       58
+  go          86.32    84.46   665.9  120.2  5.20x faster      8.3     1754
+  cpp         94.66    79.09   262.3   69.9  4.75x faster      7.7       24
+  rust        106.1    87.62   550.6  105.6  4.23x faster      7.7      840
+  java        148.9    148.0   151.7    1.3  3.02x faster     42.8        2
+  js          251.3    250.5   252.2    0.3  1.79x faster     61.0        -
+  cp3         449.3    235.6   467.7   33.6      baseline     19.4      522
+  python     1007.5   1007.0  1019.6    0.7  2.24x slower     22.9        -
+    +  output verified: 8/8 match oracle '46406\n45716'
+
+gate: BIG WARN (fix this): bst-ops: cp3 449 ms is 4.75x cpp (95 ms), tripwire 1.20x
+gate: BIG WARN (fix this): bst-ops: cp3 449 ms is 4.23x rust (106 ms), tripwire 1.20x
+gate: BIG WARN (fix this): bst-ops: cp3 449 ms is 5.20x go (86 ms), tripwire 1.00x
+gate: BIG WARN (fix this): bst-ops: cp3 449 ms is 1.79x js (251 ms), tripwire 1.00x
+gate: BIG WARN (fix this): bst-ops: cp3 449 ms is 3.02x java (149 ms), tripwire 1.00x
+```
+<!-- test:bst-ops:end -->
+
+<!-- test:avl-tree:start -->
+### avl-tree
+_Updated 2026-12-09T14:16:38 by `python benchmarks/runner/run_benchmark.py --only avl-tree --reps 3`._
+
+```text
+  * avl-tree  expected = 50000
+33029 | cross-language checksum | median/best/p95 ms; CV = variation %
+  lang    median ms  best ms  p95 ms    CV%        vs cp3  RSS MiB  bin KiB
+  -------------------------------------------------------------------------
+  cpp         32.58    32.35   191.8  107.5  8.52x faster      9.3       25
+  go          41.45    41.36   794.0  148.7  6.70x faster      9.2     1756
+  rust        53.98    51.99   381.2  116.7  5.14x faster      9.3      842
+  goose       60.56    57.20   182.5   71.3  4.58x faster      7.3       59
+  js          126.2    110.6   138.6   11.2  2.20x faster     47.0        -
+  java        145.5    132.3   146.9    5.7  1.91x faster     43.3        3
+  cp3         277.6    176.6   450.9   46.0      baseline     21.5      526
+  python     1119.6   1110.2  1127.3    0.8  4.03x slower     25.3        -
+    +  output verified: 8/8 match oracle '50000\n33029'
+
+gate: BIG WARN (fix this): avl-tree: cp3 278 ms is 8.52x cpp (33 ms), tripwire 1.20x
+gate: BIG WARN (fix this): avl-tree: cp3 278 ms is 5.14x rust (54 ms), tripwire 1.20x
+gate: BIG WARN (fix this): avl-tree: cp3 278 ms is 6.70x go (41 ms), tripwire 1.00x
+gate: BIG WARN (fix this): avl-tree: cp3 278 ms is 2.20x js (126 ms), tripwire 1.00x
+gate: BIG WARN (fix this): avl-tree: cp3 278 ms is 1.91x java (146 ms), tripwire 1.00x
+```
+<!-- test:avl-tree:end -->
+
 <!-- test:trie:start -->
 ### trie
 _Updated 2026-12-09T14:15:39 by `python benchmarks/runner/run_benchmark.py --only trie --reps 3`._
@@ -1164,6 +1218,116 @@ gate: BIG WARN (fix this): trie: cp3 403 ms is 1.14x js (353 ms), tripwire 1.00x
 gate: BIG WARN (fix this): trie: cp3 403 ms is 3.25x java (124 ms), tripwire 1.00x
 ```
 <!-- test:trie:end -->
+
+<!-- test:graph-adj-list:start -->
+### graph-adj-list
+_Updated 2026-12-09T14:17:52 by `python benchmarks/runner/run_benchmark.py --only graph-adj-list --reps 3`._
+
+```text
+  * graph-adj-list  expected = 50000
+57288 | cross-language checksum | median/best/p95 ms; CV = variation %
+  lang    median ms  best ms  p95 ms    CV%         vs cp3  RSS MiB  bin KiB
+  --------------------------------------------------------------------------
+  goose       23.39    21.91   222.0  129.2  14.42x faster      8.2       58
+  go          31.50    31.36   695.4  151.7  10.71x faster     19.0     1752
+  cpp         34.94    34.05   201.1  106.8   9.65x faster     11.7       22
+  rust        45.36    43.88   461.9  131.1   7.44x faster     14.1      845
+  js          105.6    104.7   107.8    1.5   3.19x faster     75.9        -
+  java        117.0    103.9   137.0   14.0   2.88x faster     52.1        2
+  python      148.2    146.8   151.5    1.6   2.27x faster     25.8        -
+  cp3         337.2    119.0   356.3   48.7       baseline     22.4      538
+    +  output verified: 8/8 match oracle '50000\n57288'
+
+gate: BIG WARN (fix this): graph-adj-list: cp3 337 ms is 9.65x cpp (35 ms), tripwire 1.20x
+gate: BIG WARN (fix this): graph-adj-list: cp3 337 ms is 7.44x rust (45 ms), tripwire 1.20x
+gate: BIG WARN (fix this): graph-adj-list: cp3 337 ms is 10.71x go (31 ms), tripwire 1.00x
+gate: BIG WARN (fix this): graph-adj-list: cp3 337 ms is 3.19x js (106 ms), tripwire 1.00x
+gate: BIG WARN (fix this): graph-adj-list: cp3 337 ms is 2.27x python (148 ms), tripwire 1.00x
+gate: BIG WARN (fix this): graph-adj-list: cp3 337 ms is 2.88x java (117 ms), tripwire 1.00x
+```
+<!-- test:graph-adj-list:end -->
+
+<!-- test:union-find-objects:start -->
+### union-find-objects
+_Updated 2026-12-09T14:17:20 by `python benchmarks/runner/run_benchmark.py --only union-find-objects --reps 3`._
+
+```text
+  * union-find-objects  expected = 10779
+856 | cross-language checksum | median/best/p95 ms; CV = variation %
+  lang    median ms  best ms  p95 ms    CV%         vs cp3  RSS MiB  bin KiB
+  --------------------------------------------------------------------------
+  goose       24.43    23.68   209.3  124.7  12.21x faster      8.5       57
+  go          30.39    30.08   790.7  154.7   9.81x faster     13.5     1752
+  cpp         48.76    27.54   156.0   88.9   6.12x faster     11.9       21
+  rust        64.19    64.01   427.8  113.3   4.65x faster     18.7      842
+  java        141.5    140.9   158.8    6.9   2.11x faster     45.7        2
+  js          247.6    238.7   272.6    6.9   1.20x faster     86.3        -
+  cp3         298.3    85.81   321.7   55.2       baseline     33.5      533
+  python      555.7    541.8   574.9    3.0   1.86x slower     39.9        -
+    +  output verified: 8/8 match oracle '10779\n856'
+
+gate: BIG WARN (fix this): union-find-objects: cp3 298 ms is 6.12x cpp (49 ms), tripwire 1.20x
+gate: BIG WARN (fix this): union-find-objects: cp3 298 ms is 4.65x rust (64 ms), tripwire 1.20x
+gate: BIG WARN (fix this): union-find-objects: cp3 298 ms is 9.81x go (30 ms), tripwire 1.00x
+gate: BIG WARN (fix this): union-find-objects: cp3 298 ms is 1.20x js (248 ms), tripwire 1.00x
+gate: BIG WARN (fix this): union-find-objects: cp3 298 ms is 2.11x java (141 ms), tripwire 1.00x
+```
+<!-- test:union-find-objects:end -->
+
+<!-- test:skip-list:start -->
+### skip-list
+_Updated 2026-12-09T14:29:36 by `python benchmarks/runner/run_benchmark.py --only skip-list --reps 3`._
+
+```text
+  * skip-list  expected = 50000
+18096 | cross-language checksum | median/best/p95 ms; CV = variation %
+  lang    median ms  best ms  p95 ms    CV%         vs cp3  RSS MiB  bin KiB
+  --------------------------------------------------------------------------
+  goose       61.10    59.96   238.2   85.6  32.24x faster     14.4       58
+  cpp         64.55    64.37   192.7   69.1  30.51x faster     12.0       23
+  go          68.99    65.67   756.7  134.0  28.55x faster     12.3     1754
+  rust        78.42    76.12   390.4   99.5  25.12x faster     13.7      843
+  java        133.6    132.4   134.1    0.7  14.75x faster     53.2        2
+  js          173.4    167.5   179.8    3.5  11.36x faster     66.1        -
+  python     1093.9   1091.4  1099.7    0.4   1.80x faster     31.7        -
+  cp3        1969.9   1761.6  1974.3    6.4       baseline     22.2      541
+    +  output verified: 8/8 match oracle '50000\n18096'
+
+gate: BIG WARN (fix this): skip-list: cp3 1970 ms is 30.51x cpp (65 ms), tripwire 1.20x
+gate: BIG WARN (fix this): skip-list: cp3 1970 ms is 25.12x rust (78 ms), tripwire 1.20x
+gate: BIG WARN (fix this): skip-list: cp3 1970 ms is 28.55x go (69 ms), tripwire 1.00x
+gate: BIG WARN (fix this): skip-list: cp3 1970 ms is 11.36x js (173 ms), tripwire 1.00x
+gate: BIG WARN (fix this): skip-list: cp3 1970 ms is 1.80x python (1094 ms), tripwire 1.00x
+gate: BIG WARN (fix this): skip-list: cp3 1970 ms is 14.75x java (134 ms), tripwire 1.00x
+```
+<!-- test:skip-list:end -->
+
+<!-- test:parent-tree:start -->
+### parent-tree
+_Updated 2026-12-09T14:20:05 by `python benchmarks/runner/run_benchmark.py --only parent-tree --reps 3`._
+
+```text
+  * parent-tree  expected = 32767
+44205 | cross-language checksum | median/best/p95 ms; CV = variation %
+  lang    median ms  best ms  p95 ms    CV%        vs cp3  RSS MiB  bin KiB
+  -------------------------------------------------------------------------
+  goose       20.32    18.85   163.3  123.0  9.54x faster      4.8       57
+  go          25.52    24.53   696.0  155.8  7.59x faster      7.1     1752
+  rust        31.58    23.03   363.4  139.3  6.13x faster      6.4      840
+  java        104.3    76.73   106.8   17.4  1.86x faster     40.5        1
+  js          115.3    112.6   124.6    5.3  1.68x faster     45.0        -
+  cpp         159.9    148.3   213.0   19.9  1.21x faster      7.4       72
+  cp3         193.7    28.41   200.1   69.2      baseline     12.2      518
+  python      217.5    216.2   269.5   13.0  1.12x slower     17.1        -
+    +  output verified: 8/8 match oracle '32767\n44205'
+
+gate: BIG WARN (fix this): parent-tree: cp3 194 ms is 1.21x cpp (160 ms), tripwire 1.20x
+gate: BIG WARN (fix this): parent-tree: cp3 194 ms is 6.13x rust (32 ms), tripwire 1.20x
+gate: BIG WARN (fix this): parent-tree: cp3 194 ms is 7.59x go (26 ms), tripwire 1.00x
+gate: BIG WARN (fix this): parent-tree: cp3 194 ms is 1.68x js (115 ms), tripwire 1.00x
+gate: BIG WARN (fix this): parent-tree: cp3 194 ms is 1.86x java (104 ms), tripwire 1.00x
+```
+<!-- test:parent-tree:end -->
 <!-- latest-by-test:end -->
 
 ## Latest full run
