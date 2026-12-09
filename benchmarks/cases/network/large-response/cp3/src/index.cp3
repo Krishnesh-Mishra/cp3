@@ -1,0 +1,65 @@
+import { createServer } from "std/network";
+import console from "std/console";
+import process from "std/process";
+
+// large-response (cp3 entry) -- written to the frozen std/network API
+// (STDLIB-README "network"): createServer(), .get(), res.header(),
+// res.text(), .use() as a 404 fallback, .listen(port, cb). res.text() is the
+// terminal that frames the body with a Content-Length (res.write() is the
+// chunked-streaming terminal), and a Content-Type set via res.header()
+// before it is the one that goes on the wire.
+//
+// Contract, identical in every language entry:
+//   GET /healthz  -> 200 text/plain "ok"
+//   GET /big      -> 200 application/octet-stream, Content-Length 1048576,
+//                    body bytes b[i] = (i * 31 + 7) % 256 for i in 0..1048575
+//   anything else -> 404 text/plain "not found"
+//
+// Takes the port as argv[1] like every other entry (default 8080). Binds
+// 127.0.0.1 only (the std/network server's own bind).
+
+// The /big payload, generated once at startup: b[i] = (i * 31 + 7) % 256.
+// cp3 strings carry their bytes raw (String.fromCharCode(200) is the single
+// byte 0xC8, and NUL bytes survive the write path), so the text form is the
+// byte-exact 1 MiB body.
+const BODY_SIZE: i64 = 1048576;
+
+let payloadText: string = "";
+let i: i64 = 0;
+while (i < BODY_SIZE) {
+  payloadText = payloadText + String.fromCharCode(parseTo<u16>((i * 31 + 7) % 256));
+  i = i + 1;
+}
+
+// Parse argv[1] directly as the native u16 listen port.
+let port: u16 = 8080;
+if (process.argv.length > 1) {
+  try {
+    port = parseTo<u16>(process.argv[1]);
+  } catch (error) {
+    console.error("Expected a port from 0 through 65535");
+    process.exit(2);
+  }
+}
+const app = createServer();
+
+app.get("/healthz", (req, res) => {
+  res.header("Content-Type", "text/plain");
+  res.text("ok");
+});
+
+app.get("/big", (req, res) => {
+  res.header("Content-Type", "application/octet-stream");
+  res.text(payloadText);
+});
+
+// Anything that matched no route above.
+app.use((req, res, next) => {
+  res.status(404);
+  res.header("Content-Type", "text/plain");
+  res.text("not found");
+});
+
+app.listen(port, () => {
+  console.log(`listening on http://127.0.0.1:${port}`);
+});
