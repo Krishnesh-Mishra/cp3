@@ -442,6 +442,7 @@ private:
     std::optional<Type> envMember(const std::string& prop);
     std::optional<Type> consoleMember(const std::string& prop);
     std::optional<Type> jsonMember(const std::string& prop);
+    Type jsonStreamParserType(const Type& elem);
     // Native std modules; nullopt keeps the ambient shape.
     std::optional<Type> cryptoMember(const std::string& prop);
     std::optional<Type> networkMember(const std::string& prop);

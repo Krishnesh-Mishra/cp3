@@ -1,0 +1,10 @@
+import console from "std/console";
+import JSON from "std/json";
+interface Row { id: number; name: string; }
+try {
+  const parser = JSON.parser<Row>((row) => { console.log(`${row.id}:${row.name}`); });
+  parser.write('{"id":1,"id":2,"name":"Ada"}\n');
+  console.log("no-throw");
+} catch (e) {
+  console.log("caught");
+}

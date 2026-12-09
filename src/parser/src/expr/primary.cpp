@@ -22,23 +22,42 @@ namespace {
 
 // Ledger K (docs/design/remove-void-unknown.md): `JSON.parse` without a
 // type argument is a compile error; the result type is only known with
-// `JSON.parse<T>(...)`. This is the interim parser-side check: it mirrors
-// sema's own callee recognition in `tryInferJsonCall` (call_check.cpp),
-// which only looks at the callee's object name ("JSON") and property
-// ("parse"), so the two stages agree on which calls count. Moving the
-// check to sema (where imports are resolved) removes the shadowed-`JSON`
-// false positive; see design doc §6.2. True for a callee of the exact
-// shape `JSON.parse` (no type arguments on the call).
-bool isBareJsonParse(const Expr* callee) {
+// `JSON.parse<T>(...)`. The same rule applies to `JSON.parser<T>(...)`:
+// the callback's value type is only known with `<T>`. This is the interim
+// parser-side check: it mirrors sema's own callee recognition in
+// `tryInferJsonCall` (call_check.cpp), which only looks at the callee's
+// object name ("JSON") and property ("parse" / "parser"), so the two
+// stages agree on which calls count. Moving the check to sema (where
+// imports are resolved) removes the shadowed-`JSON` false positive; see
+// design doc §6.2. True for a callee of the exact shape `JSON.parse` or
+// `JSON.parser` (no type arguments on the call); on success `property`
+// holds the matched member name so the report can name it.
+bool bareJsonMember(const Expr* callee, std::string& property) {
     if (callee == nullptr || callee->kind != NodeKind::MemberExpr) {
         return false;
     }
     const auto& member = static_cast<const MemberExpr&>(*callee);
-    if (member.property != "parse" || member.object == nullptr ||
+    if ((member.property != "parse" && member.property != "parser") ||
+        member.object == nullptr ||
         member.object->kind != NodeKind::Identifier) {
         return false;
     }
-    return static_cast<const AstIdentifier&>(*member.object).name == "JSON";
+    if (static_cast<const AstIdentifier&>(*member.object).name != "JSON") {
+        return false;
+    }
+    property = member.property;
+    return true;
+}
+
+// The CP3208 wording for a bare `JSON.parse` / `JSON.parser` call. The
+// `parse` string is pinned by corpus fixtures and must not change; the
+// `parser` form is the analogous wording for its callback argument.
+std::string bareJsonTypeArgumentMessage(const std::string& property) {
+    if (property == "parser") {
+        return "JSON.parser requires a type argument; use "
+               "JSON.parser<T>(onValue)";
+    }
+    return "JSON.parse requires a type argument; use JSON.parse<T>(x)";
 }
 
 }  // namespace
@@ -74,10 +93,10 @@ ExprPtr ParserImpl::parseMemberAccess(ExprPtr expr, const Token& start) {
                 call->optional = true;
                 call->arguments = parseArguments();
                 call->span = spanFrom(qd);
-                if (isBareJsonParse(call->callee.get())) {
+                std::string bareProperty;
+                if (bareJsonMember(call->callee.get(), bareProperty)) {
                     report(diagcode::kJsonParseMissingTypeArgument,
-                           "JSON.parse requires a type argument; use "
-                           "JSON.parse<T>(x)");
+                           bareJsonTypeArgumentMessage(bareProperty));
                 }
                 expr = std::move(call);
             } else if (match(TokenKind::LBracket)) {
@@ -118,10 +137,10 @@ ExprPtr ParserImpl::parseMemberAccess(ExprPtr expr, const Token& start) {
             call->optional = false;
             call->arguments = parseArguments();
             call->span = spanFrom(start);
-            if (isBareJsonParse(call->callee.get())) {
+            std::string bareProperty;
+            if (bareJsonMember(call->callee.get(), bareProperty)) {
                 report(diagcode::kJsonParseMissingTypeArgument,
-                       "JSON.parse requires a type argument; use "
-                       "JSON.parse<T>(x)");
+                       bareJsonTypeArgumentMessage(bareProperty));
             }
             expr = std::move(call);
         } else if (check(TokenKind::Bang) && !peek().precededByNewline) {
@@ -159,11 +178,11 @@ ExprPtr ParserImpl::parseMemberAccess(ExprPtr expr, const Token& start) {
             call->typeArgs = std::move(typeArgs);
             call->arguments = parseArguments();
             call->span = spanFrom(start);
+            std::string bareProperty;
             if (call->typeArgs.empty() &&
-                isBareJsonParse(call->callee.get())) {
+                bareJsonMember(call->callee.get(), bareProperty)) {
                 report(diagcode::kJsonParseMissingTypeArgument,
-                       "JSON.parse requires a type argument; use "
-                       "JSON.parse<T>(x)");
+                       bareJsonTypeArgumentMessage(bareProperty));
             }
             expr = std::move(call);
         } else {

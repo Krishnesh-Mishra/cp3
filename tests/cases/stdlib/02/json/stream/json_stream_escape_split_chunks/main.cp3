@@ -1,0 +1,7 @@
+import console from "std/console";
+import JSON from "std/json";
+interface Row { id: number; name: string; }
+const parser = JSON.parser<Row>((row) => { console.log(`${row.id}:${row.name}`); });
+parser.write("{\"id\":1,\"name\":\"A\\u00");
+parser.write("42\\\"C\"}\n");
+parser.end();

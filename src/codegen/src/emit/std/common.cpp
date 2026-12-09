@@ -341,6 +341,11 @@ std::string Generator::emitBuiltinCall(const CallExpr& c, const MemberExpr& m) {
     // `std/fs` receivers (`statSync(...).isDirectory`, `rs.on(...)`,
     // `ws.write(...)`, `chunk.toString()`); src/std/fs/codegen.cpp.
     if (isFsReceiver(m.object.get())) return emitFsMemberCall(c, m);
+    // `std/json` streaming-parser handle (`p.write(chunk)`, `p.end()`);
+    // src/std/json/codegen.cpp.
+    if (isJsonStreamReceiver(m.object.get())) {
+        return emitJsonStreamMemberCall(c, m);
+    }
     // `std/date` (src/std/date/codegen.cpp): the `Date.*` statics and the Date
     // value's instance methods (`d.addDays(1)`, `d.getFullYear()`).
     if (std::string date = emitDateCall(c, m); !date.empty()) return date;

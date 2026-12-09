@@ -37,6 +37,50 @@ const ok = JSON.verify<Settings>(text);
 
 `verify<T>(text)` runs the exact same checker as `JSON.parse<T>` — same inline-`T` and interface rules, same required/optional and extra-key semantics, duplicate keys and malformed text included — but never throws: it returns `boolean`. A missing or mistyped required field is a `false`, not an exception; keys match case-sensitively and every duplicate key in the text makes the check fail.
 
+## Streaming parsing
+
+`JSON.parser<T>(...)` creates a push parser for input that arrives in chunks — NDJSON over a socket, a large array read from disk, or any text too big (or simply too incremental) to hold in one string. Feed chunks with `write(chunk)`; each value matching the parser's path is validated against `T` and delivered to the callback **synchronously, the moment it completes** — before the rest of the input has even arrived:
+
+```ts
+import JSON from "std/json";
+
+interface Row { id: number; name: string; }
+
+const parser = JSON.parser<Row>((row) => { console.log(row.name); });       // default path "$"
+const byElement = JSON.parser<Row>("$.*", (row) => { console.log(row.id); }); // array elements
+const nested = JSON.parser<Row>("$.data.*", (row) => { /* ... */ });          // array under key "data"
+
+parser.write('{"id":1,"name":"Ada"}\n{"id":2,"na');  // chunks may split anywhere, incl. mid-token
+parser.write('me":"Bo"}\n');
+parser.end();   // flushes a trailing scalar; throws if the input is truncated
+```
+
+Chunk splits may fall anywhere — mid-string, mid-escape, mid-number. The second form takes a JSON-path first argument selecting which values are delivered; the one-argument form defaults to `"$"`:
+
+- `"$"` — each top-level value (e.g. one `Row` per line of NDJSON)
+- `"$.*"` — the elements of a top-level array
+- `"$.data"` — the value of the top-level key `data`
+- `"$.data.*"` — the elements of the array under key `data`
+- general dotted segments with `*` wildcards, e.g. `"$.*.id"` selects the `id` member of every element of a top-level array
+
+`write(chunk)` also accepts `Buffer` chunks, so files and sockets can be forwarded straight through:
+
+```ts
+const parser = JSON.parser<Row>("$.*", (row) => { console.log(row.id); });
+const reader = fs.readFileStream("./rows.json");
+reader.on("data", (chunk) => { parser.write(chunk); });
+reader.on("end", () => { parser.end(); });
+```
+
+| Handle | Method | Input | Notes |
+| --- | --- | --- | --- |
+| `StreamParser` | `write(chunk)` | `string \| Buffer` | Feeds one chunk synchronously; matching values are delivered to the callback before `write` returns |
+| `StreamParser` | `end()` | — | Flushes a trailing number/literal (which otherwise completes only at a delimiter), throws if the input ended mid-value, and returns nothing |
+
+Error behavior matches `JSON.parse<T>`: per-value typed validation is identical (extra fields in a target value are ignored), and a failure throws a catchable `ParseError` **synchronously from the `write()`/`end()` call that completes the bad value** — the callback is not called for that value, but values already delivered stay delivered. The input syntax must be valid throughout, including regions the path skips (their shape is not checked), and duplicate keys anywhere throw. The parser is dead after any throw; do not reuse it.
+
+Under the hood, an incremental scanner finds value boundaries as bytes arrive and hands each completed value's text to the existing simdjson-backed conversion used by `JSON.parse<T>`.
+
 ## `JSON.parse<T>(text)`
 
 Parses JSON text and validates the decoded shape against the requested type:
@@ -66,7 +110,7 @@ Treat external JSON as untrusted input. A successful parse only establishes synt
 
 ## Supported surface
 
-The module exposes `parse<T>(text)`, the file-oriented `parseFileSync<T>` / `parseFile<T>` / `stringifyToFileSync` / `stringifyToFile` / `verify<T>` helpers, and `stringify(value, replacer?, space?)`. It is not a complete compatibility layer for every JavaScript `JSON` option; a reviver callback is not exposed.
+The module exposes `parse<T>(text)`, the file-oriented `parseFileSync<T>` / `parseFile<T>` / `stringifyToFileSync` / `stringifyToFile` / `verify<T>` helpers, the streaming `parser<T>(onValue)` / `parser<T>(path, onValue)` factory (whose handle takes `write(chunk)` / `end()`), and `stringify(value, replacer?, space?)`. It is not a complete compatibility layer for every JavaScript `JSON` option; a reviver callback is not exposed.
 
 ## Signature reference
 
@@ -79,6 +123,10 @@ The module exposes `parse<T>(text)`, the file-oriented `parseFileSync<T>` / `par
 | `JSON.stringifyToFileSync(path, value)` | `void` | Overwrites the file; throws on a write error |
 | `JSON.stringifyToFile(path, value)` | `Promise<void>` | Overwrites the file; rejects on a write error |
 | `JSON.verify<T>(text)` | `boolean` | Type argument required (`CP3208`); never throws — `false` on malformed JSON, a duplicate key, or a shape mismatch (including a missing required field) |
+| `JSON.parser<T>(onValue)` | `StreamParser` handle | Type argument required (`CP3208`); delivers each top-level value (path `"$"`) to `onValue` — see the handle rows below |
+| `JSON.parser<T>(path, onValue)` | `StreamParser` handle | Type argument required (`CP3208`); delivers the values matching `path` (e.g. `"$.*"`, `"$.data.*"`) to `onValue` |
+| `parser.write(chunk)` | `void` | `chunk` is `string \| Buffer`; throws synchronously (`ParseError`) when the chunk completes a malformed or mistyped value — that value never reaches the callback, and the parser is dead afterwards |
+| `parser.end()` | `void` | Flushes a trailing scalar; throws synchronously if the input is truncated; returns nothing |
 
 `replacer` is an ECMAScript replacer callback `(key, value) => replacement` (returning `undefined` omits a property) or a `string[]` allowlist of property names; `space` (number or string) controls pretty-print indentation. For back-compat, `stringify(value, indentNumber)` is still accepted as the second argument. A reviver callback is not exposed.
 

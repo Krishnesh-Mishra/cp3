@@ -778,6 +778,14 @@ Type asyncValueType(const MethodDeclaration& md) const;
     // stringify forms.
     std::string stringifyFastValue(const Expr& arg, const std::string& indent);
     std::string emitJsonParse(const CallExpr& c);
+    // The `parse<T>` expression for a text C++ expression (interface record,
+    // inline object record, then the primitive/array reader ladder). When
+    // `resultCppType` is given it receives the C++ spelling of `T` on success
+    // (classify of the sema-published type, else the annotation's type).
+    std::string parseExprForTypeNode(const TypeNode& tn,
+                                     const std::string& textCppExpr,
+                                     std::string* resultCppType);
+    std::string emitJsonParser(const CallExpr& c);
     std::string jsonRecordParse(const std::string& shape, const std::string& text);
     std::string jsonValueText(const Expr& e);
     std::string emitJsonMember(const MemberExpr& m);
@@ -791,6 +799,10 @@ Type asyncValueType(const MethodDeclaration& md) const;
     std::string emitJsonParseFile(const CallExpr& c, bool sync);
     std::string emitJsonStringifyToFile(const CallExpr& c, bool sync);
     std::string emitJsonVerify(const CallExpr& c);
+    // `std/json` streaming-parser handle (`$json:StreamParser` receivers):
+    // `write(chunk)` / `end()` lower verbatim onto the runtime handle.
+    bool isJsonStreamReceiver(const Expr* e) const;
+    std::string emitJsonStreamMemberCall(const CallExpr& c, const MemberExpr& m);
     std::string emitProcessCall(const CallExpr& c, const MemberExpr& m);
     std::string emitProcessMember(const MemberExpr& m);
     // `std/process` marker receivers: SpawnHandle members and argv lowering.

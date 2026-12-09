@@ -51,6 +51,9 @@
 //     the same checker as `parse<T>`, folded into `bool`; any failure
 //     (invalid JSON, missing/mistyped required field, duplicate key) is
 //     `false`. Never throws.
+//   `JSON.parser<T>([path,] onValue)` -> `json::StreamParser(path, handler)`
+//     (cp3/std/json_stream.hpp): each delivered slice parses like `parse<T>`
+//     and calls `onValue`; `write(chunk)` / `end()` lower verbatim onto it.
 //
 //   NOT covered here: untyped `JSON.parse(text)` in run mode (the result is
 //   `unknown`, which has no runtime representation; codegen reports a type
@@ -85,6 +88,7 @@
 // The glaze-backed dynamic-value writer (Ledger J): escapeString lives there,
 // and the `Value` tree emits through `glz::to<JSON, Value>`.
 #include "cp3/std/json_write.hpp"
+#include "cp3/std/json_stream.hpp"
 // NOT included unconditionally: cp3/std/json_file.hpp pulls cp3/std/fs.hpp,
 // which only exists under src/std/fs/include. The five file API members add
 // the include through the module-writer when a program names them.

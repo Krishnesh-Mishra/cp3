@@ -517,8 +517,9 @@ bool Analyzer::tryInferJsonCall(CallExpr& call, MemberExpr& m, Type& out) {
     const bool parseFileJson =
         m.property == "parseFileSync" || m.property == "parseFile";
     const bool verifyJson = m.property == "verify";
+    const bool parserJson = m.property == "parser";
     if ((m.property == "parse" || m.property == "stringify" ||
-         fileSyncJson || fileAsyncJson || verifyJson) && m.object &&
+         fileSyncJson || fileAsyncJson || verifyJson || parserJson) && m.object &&
         m.object->kind == NodeKind::Identifier &&
         static_cast<Identifier&>(*m.object).name == "JSON") {
         // JSON.stringify(value, replacer?, space?): `unknown` accepts any
@@ -591,6 +592,30 @@ bool Analyzer::tryInferJsonCall(CallExpr& call, MemberExpr& m, Type& out) {
                 t = Type::voidType();
                 if (m.property == "stringifyToFile") t = promiseOf(t);
             }
+            sig.ret = t;
+        } else if (parserJson) {
+            // parser<T>(onValue) / parser<T>(path, onValue): the callback's
+            // `T` resolves exactly like parse<T> (a missing type argument is
+            // the same CP3208 tail below, with `t` the undefined sentinel
+            // carried inside the handle). The return value is ignored, so
+            // the callback type is `(value: T) => undefined` (void); function
+            // assignability is deferred, so any callback return is accepted
+            // and the contextual arrow typing gives the parameter `T`.
+            Type elem = Type::undefined();
+            if (!call.typeArgs.empty() && call.typeArgs.front()) {
+                elem = resolveType(*call.typeArgs.front());
+            } else {
+                tArgMissing = true;
+            }
+            const Type cb = Type::function({elem}, Type::voidType());
+            if (call.arguments.size() == 2) {
+                sig.params = {Type::string(), cb};
+                sig.optional = {false, false};
+            } else {
+                sig.params = {cb};
+                sig.optional = {false};
+            }
+            t = jsonStreamParserType(elem);
             sig.ret = t;
         } else {
             sig.params = {Type::string()};

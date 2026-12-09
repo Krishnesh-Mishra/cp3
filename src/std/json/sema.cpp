@@ -27,6 +27,9 @@ namespace cp3 {
 
 namespace {
 
+// The streaming-parser handle marker (shared with src/std/json/codegen.cpp).
+const char* kStreamParser = "$json:StreamParser";
+
 // `(text: string) => unknown` / `(value: unknown, replacer?: ..., space?:
 // number | string) => string` and the file-oriented async/sync forms below.
 // The real call typing stays in tryInferJsonCall (call_check.cpp); these
@@ -69,6 +72,14 @@ Type jsonStringifyToFilePromiseSignature() {
 // `(text: string) => boolean`
 Type jsonVerifySignature() {
     return Type::function({Type::string()}, Type::boolean());
+}
+// `((value: unknown) => unknown) => unknown` placeholder — the real call
+// typing (the callback's `T` and the `StreamParser` handle) is bound in
+// `tryInferJsonCall` (call_check.cpp), exactly like `parse<T>`.
+Type jsonParserSignature() {
+    return Type::function(
+        {Type::function({Type::unknown()}, Type::unknown())},
+        Type::unknown());
 }
 
 const MemberRow kJsonRows[] = {
@@ -113,12 +124,31 @@ const MemberRow kJsonRows[] = {
      "Returns whether `text` parses as JSON and conforms to `T`, with the "
      "same rules as `parse<T>` (extra keys are ignored; a missing or "
      "mistyped required field makes it return `false`). Never throws."},
+    {"parser", jsonParserSignature,
+     "parser<T>(onValue: (value: T) => undefined): StreamParser",
+     "Creates a streaming JSON parser: push text with the returned handle's "
+     "`write(chunk)` (`chunk: string | Buffer`) and finish with `end()`. "
+     "`onValue` is called for each completed value, validated against `T` "
+     "with the same rules as `parse<T>`; its return value is ignored. The "
+     "optional first `path` argument selects which values are delivered — "
+     "`parser<T>(path, onValue)`, e.g. `\"$.*\"` or `\"$.data.*\"` — and "
+     "defaults to `\"$\"` (each top-level value)."},
 };
 
 }  // namespace
 
 std::optional<Type> Analyzer::jsonMember(const std::string& prop) {
     return lookupMember(kJsonRows, prop);
+}
+
+// The `StreamParser` handle `JSON.parser<T>` returns: a named open object
+// (the fs-stream precedent — `write`/`end` member typing and codegen live
+// outside sema) carrying the callback's element type in `parts`, exactly
+// like `Promise<T>` carries its value type (`promiseOf`, type_check.cpp).
+Type Analyzer::jsonStreamParserType(const Type& elem) {
+    Type handle = Type::named(TypeKind::Object, kStreamParser);
+    handle.parts.push_back(elem);
+    return handle;
 }
 
 std::vector<std::string> jsonMemberNames() { return memberNames(kJsonRows); }

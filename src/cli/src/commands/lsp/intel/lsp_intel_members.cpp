@@ -94,7 +94,8 @@ const char* const kMemberUniverse[] = {
     "addMinutes", "addSeconds", "isBefore", "isAfter", "diffMs", "byteLength",
     "byteOffset", "BYTES_PER_ELEMENT", "buffer", "on", "once", "off", "emit",
     "then", "catch", "catchError", "finally", "isFile", "isDirectory",
-    "modifiedAt", "stdout", "stderr", "stdin", "exitCode", "write", "kill",
+    "modifiedAt", "stdout", "stderr", "stdin", "exitCode", "write", "end",
+    "kill",
 };
 
 void appendUnique(std::vector<std::string>& names, const std::string& name) {

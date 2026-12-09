@@ -59,6 +59,32 @@ using namespace detail;
 
 namespace {
 
+// The streaming-parser handle marker sema publishes for `JSON.parser<T>`
+// (src/std/json/sema.cpp). Receivers of this type lower `write`/`end`
+// verbatim onto `::cp3::runtime::json::StreamParser` (the fs-stream
+// precedent, src/std/fs/codegen.cpp).
+constexpr const char* kJsonStreamParser = "$json:StreamParser";
+
+/// The candidate a typo most likely meant: the documented member that shares
+/// the longest prefix with the name (the fs stream suggestion rule).
+std::string jsonStreamMemberSuggestion(
+    const std::string& prop, const std::vector<std::string>& candidates) {
+    std::string best;
+    std::size_t bestLen = 0;
+    for (const std::string& candidate : candidates) {
+        std::size_t common = 0;
+        while (common < prop.size() && common < candidate.size() &&
+               prop[common] == candidate[common]) {
+            ++common;
+        }
+        if (common > bestLen) {
+            bestLen = common;
+            best = candidate;
+        }
+    }
+    return bestLen >= 2 ? best : std::string();
+}
+
 // One data field of a registered record shape: the cp3 side (name + type, for
 // the sema shape label) and the C++ side (member spelling + the extraction the
 // generated builder calls).
@@ -1028,6 +1054,31 @@ std::string Generator::emitJsonCall(const CallExpr& c, const MemberExpr& m) {
         }
         return "0.0";
     }
+    if (m.property == "parser") {
+        if (std::string out = emitJsonParser(c); !out.empty()) return out;
+        bool badArgs = c.arguments.size() != 1 && c.arguments.size() != 2;
+        for (const auto& arg : c.arguments) {
+            if (!arg || arg->kind == NodeKind::SpreadElement) badArgs = true;
+        }
+        if (badArgs) {
+            reportCodegenError(
+                c, diagcode::kArityMismatch,
+                "arity mismatch: JSON.parser expects a callback and an "
+                "optional path argument");
+        } else if (c.typeArgs.empty() || !c.typeArgs.front()) {
+            reportUnsupported(
+                c, diagcode::kTypeMismatch,
+                "type mismatch: untyped JSON.parser has no runtime "
+                "representation; use JSON.parser<T>");
+        } else {
+            reportUnsupported(
+                c, diagcode::kTypeMismatch,
+                "type mismatch: JSON.parser<T> does not support this type "
+                "argument or callback; only primitives, primitive arrays, "
+                "and plain interface records are supported");
+        }
+        return "0.0";
+    }
     return std::string();
 }
 
@@ -1307,15 +1358,48 @@ std::string Generator::emitJsonParse(const CallExpr& c) {
     }
     const Expr& textArg = *c.arguments.front();
     if (textArg.kind == NodeKind::SpreadElement) return std::string();
+    return parseExprForTypeNode(*c.typeArgs.front(), expr(textArg), nullptr);
+}
+
+std::string Generator::parseExprForTypeNode(const TypeNode& tn,
+                                            const std::string& textCppExpr,
+                                            std::string* resultCppType) {
+    // On success, spell `T` for a caller that needs the value's C++ type
+    // (the streaming parser's handler); left untouched on failure.
+    const auto finish = [this, &tn, resultCppType](
+                            const std::string& out) -> std::string {
+        if (out.empty() || resultCppType == nullptr) return out;
+        std::optional<Type> canonical;
+        if (const Type* published = sema_.typeOf(tn.nodeId);
+            published && !published->isError() && !published->isUnknown()) {
+            canonical = *published;
+        }
+        if (!canonical) canonical = typeFromTypeNode(tn, options_.typeSystem);
+        std::optional<std::string> cpp;
+        if (canonical) {
+            const CppInfo ci = classify(*canonical);
+            if (ci.representable && !ci.cpp.empty()) cpp = ci.cpp;
+        }
+        if (!cpp && tn.kind == NodeKind::NamedType) {
+            // A registered interface record: its wrapper spelling (the parse
+            // expression yields `Ref<plain>`, which the wrapper converts from).
+            const std::string& name = static_cast<const NamedType&>(tn).name;
+            if (jsonShapeStructs_.count(name) != 0) {
+                cpp = "cp3_iface_" + mapIdent(name);
+            }
+        }
+        if (!cpp) return std::string();
+        *resultCppType = *cpp;
+        return out;
+    };
+    const std::string& text = textCppExpr;
     // An interface T is a reified record shape (collectJsonShapes).
-    const TypeNode& tn = *c.typeArgs.front();
     if (tn.kind == NodeKind::NamedType) {
         const std::string& name = static_cast<const NamedType&>(tn).name;
         if (jsonShapeStructs_.count(name) != 0) {
-            return jsonRecordParse(name, expr(textArg));
+            return finish(jsonRecordParse(name, text));
         }
     }
-    const std::string text = expr(textArg);
     // An inline object annotation (`JSON.parse<{ x: number }>`): sema resolved
     // it to the `$o{...}` object shape. A plain record of primitives (and
     // nested plain records) lowers through the generated record builder;
@@ -1341,7 +1425,7 @@ std::string Generator::emitJsonParse(const CallExpr& c) {
                                       options_.typeSystem ==
                                           TypeSystem::Native)) {
             needsJson_ = true;
-            return *out;
+            return finish(*out);
         }
         return std::string();  // an unsupported object shape: CP3401
     }
@@ -1352,19 +1436,119 @@ std::string Generator::emitJsonParse(const CallExpr& c) {
         return "::cp3::runtime::json::" + reader + "(" + text + ")";
     };
     if (options_.typeSystem == TypeSystem::Native) {
-        if (const auto reader = nativeNumberReader(*mapped, "parse"); !reader.empty()) return call(reader);
+        if (const auto reader = nativeNumberReader(*mapped, "parse"); !reader.empty()) return finish(call(reader));
     }
-    if (mapped->kind == TypeKind::Number) return call("parseNumber");
-    if (mapped->kind == TypeKind::String) return call("parseString");
-    if (mapped->kind == TypeKind::Boolean) return call("parseBoolean");
+    if (mapped->kind == TypeKind::Number) return finish(call("parseNumber"));
+    if (mapped->kind == TypeKind::String) return finish(call("parseString"));
+    if (mapped->kind == TypeKind::Boolean) return finish(call("parseBoolean"));
     if (mapped->kind != TypeKind::Array || mapped->parts.empty()) {
         return std::string();
     }
     const TypeKind element = mapped->parts.front().kind;
-    if (element == TypeKind::Number) return call("parseArray<double>");
-    if (element == TypeKind::String) return call("parseArray<std::string>");
-    if (element == TypeKind::Boolean) return call("parseArray<bool>");
+    if (element == TypeKind::Number) return finish(call("parseArray<double>"));
+    if (element == TypeKind::String) return finish(call("parseArray<std::string>"));
+    if (element == TypeKind::Boolean) return finish(call("parseArray<bool>"));
     return std::string();
+}
+
+// `JSON.parser<T>([path,] onValue)`: the streaming-parser factory. Each
+// delivered slice is parsed with the exact `parse<T>` expression above over
+// the handler's text parameter, and the parsed value is handed to the
+// callback (the stringify-replacer wrapper shape: the callback is bound to
+// `cp3_fn` once, then called by the stored handler). A zero-parameter arrow
+// still parses (validation runs) but calls `cp3_fn()`; more than one
+// parameter has no spelling. `needsEventLoop_`/`needsFs_` stay clear: the
+// scanner is synchronous and its text arrives through `write`.
+std::string Generator::emitJsonParser(const CallExpr& c) {
+    if (c.arguments.size() != 1 && c.arguments.size() != 2) {
+        return std::string();
+    }
+    for (const auto& arg : c.arguments) {
+        if (!arg || arg->kind == NodeKind::SpreadElement) return std::string();
+    }
+    if (c.typeArgs.empty() || !c.typeArgs.front()) return std::string();
+    const TypeNode& tn = *c.typeArgs.front();
+    const Expr& callbackArg = *c.arguments.back();
+    const ArrowFunction* arrow = nullptr;
+    if (callbackArg.kind == NodeKind::ArrowFunction) {
+        arrow = &static_cast<const ArrowFunction&>(callbackArg);
+        if (arrow->params.size() > 1) return std::string();
+    }
+    const std::string path = c.arguments.size() == 2
+                                 ? expr(*c.arguments.front())
+                                 : cppStringLiteral("$");
+    std::string resultCppType;
+    const std::string parseExpr =
+        parseExprForTypeNode(tn, "cp3_raw", &resultCppType);
+    if (parseExpr.empty() || resultCppType.empty()) return std::string();
+    // The cp3 type of `T` (sema-published, else the annotation's), for the
+    // lexical declaration the arrow body reads its parameter through.
+    std::optional<Type> valueType;
+    if (const Type* published = sema_.typeOf(tn.nodeId);
+        published && !published->isError() && !published->isUnknown()) {
+        valueType = *published;
+    }
+    if (!valueType) valueType = typeFromTypeNode(tn, options_.typeSystem);
+    std::string callback;
+    std::string callArgs = "cp3_v";
+    if (arrow != nullptr) {
+        if (arrow->params.empty()) callArgs.clear();
+        // Type the lambda's parameter name for the body emission (the fs
+        // listener precedent): sema types it contextually as `T`, but a
+        // placeholder annotation would leave it undeclared in arrow.cpp's
+        // scope, and member reads in the body (`row.id`) need the binding.
+        pushScope();
+        const Parameter* p =
+            arrow->params.empty() ? nullptr : arrow->params.front().get();
+        if (p && p->name && p->name->kind == NodeKind::Identifier &&
+            valueType && !valueType->isUnknown() && !valueType->isError() &&
+            !(valueType->kind == TypeKind::Object &&
+              valueType->name == "$ambient")) {
+            declare(static_cast<const Identifier&>(*p->name).name, *valueType);
+        }
+        callback = emitArrow(*arrow, {resultCppType});
+        popScope();
+    } else {
+        // A named function / function-typed value: called with the one value
+        // (the replacer precedent).
+        callback = "(" + expr(callbackArg) + ")";
+    }
+    needsJson_ = true;
+    return "([&]{ auto cp3_fn = " + callback +
+           "; return ::cp3::runtime::json::StreamParser(" + path +
+           ", [cp3_fn](const std::string& cp3_raw){ " + resultCppType +
+           " cp3_v = " + parseExpr + "; cp3_fn(" + callArgs + "); }); }())";
+}
+
+bool Generator::isJsonStreamReceiver(const Expr* e) const {
+    if (e == nullptr) return false;
+    return effectiveType(*e).name == kJsonStreamParser;
+}
+
+// The streaming handle's member calls (the fs-stream precedent): `write`
+// forwards its arguments verbatim (the runtime gains the string and Buffer
+// overloads; C++ overload resolution picks, and a wrong count or type is a
+// C++ compile error exactly like `fs`'s write stream), `end` takes none,
+// and anything else is a member-not-found error (CP3305) with the
+// documented members as candidates.
+std::string Generator::emitJsonStreamMemberCall(const CallExpr& c,
+                                                const MemberExpr& m) {
+    if (m.object == nullptr) return std::string();
+    needsJson_ = true;
+    if (m.property == "write") {
+        return "(" + expr(*m.object) + ").write(" +
+               joinStrings(emitPlainArgs(c), ", ") + ")";
+    }
+    if (m.property == "end" && c.arguments.empty()) {
+        return "(" + expr(*m.object) + ").end()";
+    }
+    const std::vector<std::string> candidates = {"write", "end"};
+    std::string message = "'StreamParser' has no member '" + m.property + "'";
+    const std::string suggestion =
+        jsonStreamMemberSuggestion(m.property, candidates);
+    if (!suggestion.empty()) message += "; did you mean '" + suggestion + "'?";
+    reportCodegenError(c, diagcode::kMemberNotFound, message);
+    return "0.0";
 }
 
 std::string Generator::jsonRecordParse(const std::string& shape,
