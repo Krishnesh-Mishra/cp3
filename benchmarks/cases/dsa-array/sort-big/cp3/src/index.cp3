@@ -1,0 +1,264 @@
+import console from "std/console";
+
+const INT_N: i64 = 1000000;
+const STRING_N: i64 = 100000;
+const OBJECT_N: i64 = 200000;
+const STRING_LEN: i64 = 8;
+const MOD: i64 = 65521;
+
+class Item {
+  key: i64;
+  tag: i64;
+
+  constructor(key: i64, tag: i64) {
+    this.key = key;
+    this.tag = tag;
+  }
+}
+
+function xsNext(x: u64): u64 {
+  let y: u64 = x;
+  y = y ^ (y << 13);
+  y = y ^ (y >> 7);
+  y = y ^ (y << 17);
+  return y;
+}
+
+function compareStr(a: string, b: string): i64 {
+  let n: i64 = parseTo<i64>(a.length);
+  const blen: i64 = parseTo<i64>(b.length);
+  if (blen < n) n = blen;
+  let i: i64 = 0;
+  while (i < n) {
+    const ca: i64 = parseTo<i64>(a.charCodeAt(parseTo<usize>(i)));
+    const cb: i64 = parseTo<i64>(b.charCodeAt(parseTo<usize>(i)));
+    if (ca !== cb) {
+      if (ca < cb) return -1;
+      return 1;
+    }
+    i = i + 1;
+  }
+  const alen: i64 = parseTo<i64>(a.length);
+  if (alen < blen) return -1;
+  if (alen > blen) return 1;
+  return 0;
+}
+
+function sortInts(a: i32[], aux: i32[]): undefined {
+  const n: i64 = parseTo<i64>(a.length);
+  let width: i64 = 1;
+  while (width < n) {
+    let lo: i64 = 0;
+    while (lo < n) {
+      let mid: i64 = lo + width;
+      if (mid > n) mid = n;
+      let hi: i64 = lo + 2 * width;
+      if (hi > n) hi = n;
+      if (mid < hi) {
+        let i: i64 = lo;
+        let j: i64 = mid;
+        let k: i64 = lo;
+        while (i < mid && j < hi) {
+          if (a[i] <= a[j]) {
+            aux[k] = a[i];
+            i = i + 1;
+          } else {
+            aux[k] = a[j];
+            j = j + 1;
+          }
+          k = k + 1;
+        }
+        while (i < mid) {
+          aux[k] = a[i];
+          i = i + 1;
+          k = k + 1;
+        }
+        while (j < hi) {
+          aux[k] = a[j];
+          j = j + 1;
+          k = k + 1;
+        }
+        let p: i64 = lo;
+        while (p < hi) {
+          a[p] = aux[p];
+          p = p + 1;
+        }
+      }
+      lo = lo + 2 * width;
+    }
+    width = width * 2;
+  }
+  return undefined;
+}
+
+function sortStrings(a: string[], aux: string[]): undefined {
+  const n: i64 = parseTo<i64>(a.length);
+  let width: i64 = 1;
+  while (width < n) {
+    let lo: i64 = 0;
+    while (lo < n) {
+      let mid: i64 = lo + width;
+      if (mid > n) mid = n;
+      let hi: i64 = lo + 2 * width;
+      if (hi > n) hi = n;
+      if (mid < hi) {
+        let i: i64 = lo;
+        let j: i64 = mid;
+        let k: i64 = lo;
+        while (i < mid && j < hi) {
+          if (compareStr(a[i], a[j]) <= 0) {
+            aux[k] = a[i];
+            i = i + 1;
+          } else {
+            aux[k] = a[j];
+            j = j + 1;
+          }
+          k = k + 1;
+        }
+        while (i < mid) {
+          aux[k] = a[i];
+          i = i + 1;
+          k = k + 1;
+        }
+        while (j < hi) {
+          aux[k] = a[j];
+          j = j + 1;
+          k = k + 1;
+        }
+        let p: i64 = lo;
+        while (p < hi) {
+          a[p] = aux[p];
+          p = p + 1;
+        }
+      }
+      lo = lo + 2 * width;
+    }
+    width = width * 2;
+  }
+  return undefined;
+}
+
+function sortItems(a: Item[], aux: Item[]): undefined {
+  const n: i64 = parseTo<i64>(a.length);
+  let width: i64 = 1;
+  while (width < n) {
+    let lo: i64 = 0;
+    while (lo < n) {
+      let mid: i64 = lo + width;
+      if (mid > n) mid = n;
+      let hi: i64 = lo + 2 * width;
+      if (hi > n) hi = n;
+      if (mid < hi) {
+        let i: i64 = lo;
+        let j: i64 = mid;
+        let k: i64 = lo;
+        while (i < mid && j < hi) {
+          if (a[i].key <= a[j].key) {
+            aux[k] = a[i];
+            i = i + 1;
+          } else {
+            aux[k] = a[j];
+            j = j + 1;
+          }
+          k = k + 1;
+        }
+        while (i < mid) {
+          aux[k] = a[i];
+          i = i + 1;
+          k = k + 1;
+        }
+        while (j < hi) {
+          aux[k] = a[j];
+          j = j + 1;
+          k = k + 1;
+        }
+        let p: i64 = lo;
+        while (p < hi) {
+          a[p] = aux[p];
+          p = p + 1;
+        }
+      }
+      lo = lo + 2 * width;
+    }
+    width = width * 2;
+  }
+  return undefined;
+}
+
+let r: u64 = 12345;
+let total: i64 = 0;
+
+const ints: i32[] = [];
+let i: i64 = 0;
+while (i < INT_N) {
+  r = xsNext(r);
+  ints.push(parseTo<i32>(r % 1000000));
+  i = i + 1;
+}
+const auxInts: i32[] = [];
+i = 0;
+while (i < INT_N) {
+  auxInts.push(0);
+  i = i + 1;
+}
+sortInts(ints, auxInts);
+i = 0;
+while (i < INT_N) {
+  total = (total * 31 + parseTo<i64>(ints[i] % 65521)) % MOD;
+  i = i + 1;
+}
+
+const alpha: string = "abcdefghijklmnopqrstuvwxyz";
+const strings: string[] = [];
+i = 0;
+while (i < STRING_N) {
+  let s: string = "";
+  let j: i64 = 0;
+  while (j < STRING_LEN) {
+    r = xsNext(r);
+    s = s + alpha.charAt(parseTo<usize>(r % 26));
+    j = j + 1;
+  }
+  strings.push(s);
+  i = i + 1;
+}
+const auxStrings: string[] = [];
+i = 0;
+while (i < STRING_N) {
+  auxStrings.push("");
+  i = i + 1;
+}
+sortStrings(strings, auxStrings);
+i = 0;
+while (i < STRING_N) {
+  const s: string = strings[i];
+  let j: i64 = 0;
+  while (j < parseTo<i64>(s.length)) {
+    total = (total * 31 + parseTo<i64>(s.charCodeAt(parseTo<usize>(j)))) % MOD;
+    j = j + 1;
+  }
+  i = i + 1;
+}
+
+const items: Item[] = [];
+i = 0;
+while (i < OBJECT_N) {
+  r = xsNext(r);
+  items.push(new Item(parseTo<i64>(r % 100000), i));
+  i = i + 1;
+}
+const auxItems: Item[] = [];
+i = 0;
+while (i < OBJECT_N) {
+  auxItems.push(new Item(0, 0));
+  i = i + 1;
+}
+sortItems(items, auxItems);
+i = 0;
+while (i < OBJECT_N) {
+  total = (total * 31 + (items[i].tag % MOD)) % MOD;
+  i = i + 1;
+}
+
+console.log(INT_N);
+console.log(total);
