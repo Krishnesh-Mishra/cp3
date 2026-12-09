@@ -1,0 +1,288 @@
+import { createServer } from "std/network";
+import console from "std/console";
+import process from "std/process";
+
+// json-post-route (cp3 entry) -- direct std/network usage, mirroring the
+// other entries: app.get("/healthz"), app.post("/echo") reading the buffered
+// body with await req.text(), app.use() as the 404 fallback.
+//
+// Contract, identical in every language entry:
+//   GET /healthz -> 200 text/plain "ok"
+//   POST /echo {"name":"<s>","score":<int>,"ok":<bool>}
+//     -> 200 application/json {"name":"<s>","score":<score+1>,"ok":<bool>}
+//     -> 400 text/plain "bad request" (missing / wrong-typed field)
+//   anything else -> 404 text/plain "not found"
+//
+// Takes the port as argv[1] like every other entry (default 8080). The JSON
+// body is scanned by hand (no JSON library):
+// "name" is a string without escapes, "score" an integer, "ok" true/false.
+
+let g_body: string = "";
+let g_pos: usize = 0;
+let g_err: bool = false;
+
+function peekCode(): i64 {
+  if (g_pos >= g_body.length) return -1;
+  return parseTo<i64>(g_body.charCodeAt(g_pos));
+}
+
+function skipSpaces(): undefined {
+  while (g_pos < g_body.length) {
+    const c: i64 = peekCode();
+    if (c === 32 || c === 9 || c === 13 || c === 10) {
+      g_pos = g_pos + 1;
+    } else {
+      break;
+    }
+  }
+  return undefined;
+}
+
+function parseString(): string {
+  let value: string = "";
+  if (g_err || peekCode() !== 34) {
+    g_err = true;
+    return value;
+  }
+  g_pos = g_pos + 1;
+  while (g_pos < g_body.length) {
+    const c: i64 = peekCode();
+    if (c === 34) {
+      g_pos = g_pos + 1;
+      return value;
+    }
+    if (c === 92) {
+      g_err = true;
+      return value;
+    }
+    value = value + g_body.charAt(g_pos);
+    g_pos = g_pos + 1;
+  }
+  g_err = true;
+  return value;
+}
+
+function parseInt(): i64 {
+  let sign: i64 = 1;
+  let value: i64 = 0;
+  let digits: i64 = 0;
+  if (peekCode() === 45) {
+    sign = -1;
+    g_pos = g_pos + 1;
+  }
+  while (g_pos < g_body.length) {
+    const c: i64 = peekCode();
+    if (c < 48 || c > 57) break;
+    value = value * 10 + (c - 48);
+    digits = digits + 1;
+    g_pos = g_pos + 1;
+  }
+  if (digits === 0) {
+    g_err = true;
+    return 0;
+  }
+  return sign * value;
+}
+
+function parseBool(): bool {
+  const c: i64 = peekCode();
+  if (c === 116) {
+    g_pos = g_pos + 1;
+    if (peekCode() !== 114) { g_err = true; return false; }
+    g_pos = g_pos + 1;
+    if (peekCode() !== 117) { g_err = true; return false; }
+    g_pos = g_pos + 1;
+    if (peekCode() !== 101) { g_err = true; return false; }
+    g_pos = g_pos + 1;
+    return true;
+  }
+  if (c === 102) {
+    g_pos = g_pos + 1;
+    if (peekCode() !== 97) { g_err = true; return false; }
+    g_pos = g_pos + 1;
+    if (peekCode() !== 108) { g_err = true; return false; }
+    g_pos = g_pos + 1;
+    if (peekCode() !== 115) { g_err = true; return false; }
+    g_pos = g_pos + 1;
+    if (peekCode() !== 101) { g_err = true; return false; }
+    g_pos = g_pos + 1;
+    return false;
+  }
+  g_err = true;
+  return false;
+}
+
+function skipValue(): undefined {
+  if (g_err) return undefined;
+  const c: i64 = peekCode();
+  if (c === 34) {
+    parseString();
+    return undefined;
+  }
+  if (c === 116 || c === 102) {
+    parseBool();
+    return undefined;
+  }
+  if (c === 110) {
+    g_pos = g_pos + 1;
+    if (peekCode() !== 117) { g_err = true; return undefined; }
+    g_pos = g_pos + 1;
+    if (peekCode() !== 108) { g_err = true; return undefined; }
+    g_pos = g_pos + 1;
+    if (peekCode() !== 108) { g_err = true; return undefined; }
+    g_pos = g_pos + 1;
+    return undefined;
+  }
+  if (c === 45 || (c >= 48 && c <= 57)) {
+    let n: i64 = 0;
+    while (g_pos < g_body.length) {
+      const d: i64 = peekCode();
+      if (d === 45 || (d >= 48 && d <= 57) || d === 46 || d === 101 || d === 69 || d === 43) {
+        g_pos = g_pos + 1;
+        n = n + 1;
+      } else {
+        break;
+      }
+    }
+    if (n === 0) g_err = true;
+    return undefined;
+  }
+  g_err = true;
+  return undefined;
+}
+
+class Parsed {
+  name: string;
+  score: i64;
+  ok: bool;
+  valid: bool;
+
+  constructor(name: string, score: i64, ok: bool, valid: bool) {
+    this.name = name;
+    this.score = score;
+    this.ok = ok;
+    this.valid = valid;
+  }
+}
+
+function parseBody(body: string): Parsed {
+  g_body = body;
+  g_pos = 0;
+  g_err = false;
+  let name: string = "";
+  let score: i64 = 0;
+  let okValue: bool = false;
+  let seenName: bool = false;
+  let seenScore: bool = false;
+  let seenOk: bool = false;
+
+  skipSpaces();
+  if (peekCode() !== 123) {
+    return new Parsed(name, score, okValue, false);
+  }
+  g_pos = g_pos + 1;
+  skipSpaces();
+  if (peekCode() === 125) {
+    // {} -- every field is missing, so invalid (trailing junk check is in
+    // the shared tail below for the non-empty path; here it is invalid
+    // either way).
+    return new Parsed(name, score, okValue, false);
+  }
+  while (true) {
+    skipSpaces();
+    if (peekCode() !== 34) {
+      g_err = true;
+      break;
+    }
+    const key: string = parseString();
+    if (g_err) break;
+    skipSpaces();
+    if (peekCode() !== 58) {
+      g_err = true;
+      break;
+    }
+    g_pos = g_pos + 1;
+    skipSpaces();
+    if (key === "name") {
+      if (peekCode() !== 34) {
+        g_err = true;
+        break;
+      }
+      name = parseString();
+      seenName = true;
+    } else if (key === "score") {
+      score = parseInt();
+      seenScore = true;
+    } else if (key === "ok") {
+      okValue = parseBool();
+      seenOk = true;
+    } else {
+      skipValue();
+    }
+    if (g_err) break;
+    skipSpaces();
+    const sep: i64 = peekCode();
+    if (sep === 44) {
+      g_pos = g_pos + 1;
+      continue;
+    }
+    if (sep === 125) {
+      g_pos = g_pos + 1;
+      break;
+    }
+    g_err = true;
+    break;
+  }
+  if (g_err) {
+    return new Parsed(name, score, okValue, false);
+  }
+  skipSpaces();
+  if (g_pos < g_body.length) {
+    return new Parsed(name, score, okValue, false);
+  }
+  const valid: bool = seenName && seenScore && seenOk;
+  return new Parsed(name, score, okValue, valid);
+}
+
+let port: u16 = 8080;
+if (process.argv.length > 1) {
+  try {
+    port = parseTo<u16>(process.argv[1]);
+  } catch (error) {
+    console.error("Expected a port from 0 through 65535");
+    process.exit(2);
+  }
+}
+const app = createServer();
+
+app.get("/healthz", (req, res) => {
+  res.status(200).header("Content-Type", "text/plain");
+  res.text("ok");
+});
+
+app.post("/echo", async (req, res) => {
+  const body = await req.text();
+  const parsed = parseBody(body);
+  if (parsed.valid) {
+    const out = `{"name":"${parsed.name}","score":${parsed.score + 1},"ok":${parsed.ok ? "true" : "false"}}`;
+    res.status(200).header("Content-Type", "application/json");
+    res.text(out);
+  } else {
+    res.status(400).header("Content-Type", "text/plain");
+    res.text("bad request");
+  }
+});
+
+// Anything that matched no route above.
+app.use((req, res, next) => {
+  res.status(404).header("Content-Type", "text/plain");
+  res.text("not found");
+});
+
+// Deviation (documented in ../README.md): std/network's HttpServer.listen
+// takes (port, callback?) only -- the host form exists on TcpServer, not on
+// the HTTP server -- so this binds the wildcard address, exactly like the
+// pre-existing health-server cp3 entry. Clients reach it on 127.0.0.1.
+app.listen(port, () => {
+  console.log(`listening on http://127.0.0.1:${port}`);
+});

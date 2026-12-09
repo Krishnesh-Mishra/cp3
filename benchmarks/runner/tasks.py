@@ -20,7 +20,9 @@ HERE = Path(__file__).resolve().parent
 BENCHMARKS = HERE.parent
 CASES = BENCHMARKS / "cases"
 
-SERVER_TASKS = ["health-server", "health-server-multi"]
+SERVER_TASKS = ["health-server", "health-server-multi",
+                "json-post-route", "keepalive-connections", "large-response",
+                "static-files", "websocket-echo", "latency-rss"]
 
 COMPUTE_TASKS = [
     # compute (existing)

@@ -26,11 +26,16 @@ import socket
 import threading
 import time
 
-def make_request(path: str) -> bytes:
-    return (f"GET {path} HTTP/1.1\r\n"
+def make_request(path: str, method: str = "GET", body: bytes = b"") -> bytes:
+    head = (f"{method} {path} HTTP/1.1\r\n"
             "Host: 127.0.0.1\r\n"
-            "Connection: keep-alive\r\n"
-            "\r\n").encode("ascii")
+            "Connection: keep-alive\r\n")
+    if body or method not in ("GET", "HEAD"):
+        head += f"Content-Length: {len(body)}\r\n"
+        if body:
+            head += "Content-Type: application/json\r\n"
+    head += "\r\n"
+    return head.encode("ascii") + body
 
 
 def recv_more(sock: socket.socket, buffer: bytearray) -> None:
@@ -117,9 +122,12 @@ class HttpSession:
         self.conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5.0)
 
     def get(self, path: str) -> int:
+        return self.request("GET", path)
+
+    def request(self, method: str, path: str, body: bytes = b"") -> int:
         assert self.conn is not None
         try:
-            self.conn.request("GET", path)
+            self.conn.request(method, path, body=body or None)
             response = self.conn.getresponse()
             response.read()
             return response.status
@@ -144,9 +152,12 @@ def main() -> int:
     parser.add_argument("--path", default="/healthz")
     parser.add_argument("--client", choices=("raw", "http"), default="raw",
                         help="raw keep-alive parser (multicore row) or http.client (single row)")
+    parser.add_argument("--method", default="GET")
+    parser.add_argument("--body", default="")
     args = parser.parse_args()
 
-    request = make_request(args.path)
+    body_bytes = args.body.encode("ascii")
+    request = make_request(args.path, args.method, body_bytes)
     delay = args.start_at - time.time()
     if delay > 0:
         time.sleep(delay)
@@ -160,7 +171,8 @@ def main() -> int:
         http_session = HttpSession(args.port) if args.client == "http" else None
         while time.perf_counter() < deadline:
             try:
-                status = (http_session.get(args.path) if http_session is not None
+                status = (http_session.request(args.method, args.path, body_bytes)
+                          if http_session is not None
                           else raw.get(request))
                 if status == 200:
                     local_ok += 1

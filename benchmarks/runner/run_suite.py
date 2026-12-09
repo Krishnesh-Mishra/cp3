@@ -62,6 +62,7 @@
 from __future__ import annotations
 
 import argparse
+import base64
 import hashlib
 import http.client
 import io
@@ -72,6 +73,7 @@ import platform
 import re
 import shutil
 import signal
+import socket
 import statistics
 import subprocess
 import sys
@@ -165,7 +167,37 @@ SERVER_PORTS = {
         "dotnet": 18098,
         "goose": 18099,
     },
+    # New stdlib-only server tasks (languages: COMPUTE_LANGUAGES order).
+    "json-post-route": {
+        "cpp": 18200, "rust": 18201, "go": 18202, "js": 18203,
+        "python": 18204, "java": 18205, "cp3": 18206, "goose": 18207,
+    },
+    "keepalive-connections": {
+        "cpp": 18210, "rust": 18211, "go": 18212, "js": 18213,
+        "python": 18214, "java": 18215, "cp3": 18216, "goose": 18217,
+    },
+    "large-response": {
+        "cpp": 18220, "rust": 18221, "go": 18222, "js": 18223,
+        "python": 18224, "java": 18225, "cp3": 18226, "goose": 18227,
+    },
+    "static-files": {
+        "cpp": 18230, "rust": 18231, "go": 18232, "js": 18233,
+        "python": 18234, "java": 18235, "cp3": 18236, "goose": 18237,
+    },
+    "websocket-echo": {
+        "cpp": 18240, "rust": 18241, "go": 18242, "js": 18243,
+        "python": 18244, "java": 18245, "cp3": 18246, "goose": 18247,
+    },
+    "latency-rss": {
+        "cpp": 18250, "rust": 18251, "go": 18252, "js": 18253,
+        "python": 18254, "java": 18255, "cp3": 18256, "goose": 18257,
+    },
 }
+# Stdlib-only server tasks with task-specific contracts/probes (see
+# server_contract_probe); they use the compute language set, unlike the
+# framework-based health rows.
+NEW_SERVER_TASKS = {"json-post-route", "keepalive-connections", "large-response",
+                    "static-files", "websocket-echo", "latency-rss"}
 # Compute rows keep the native standard library for each language. Server rows
 # add the framework rows: Java (Spring Boot preferred, Undertow fallback),
 # .NET (Kestrel) and a second JS row for Fastify. Express is the `js` row.
@@ -596,6 +628,26 @@ class Session:
                     raise
                 self._connect()
 
+    def request_bytes(self, method: str, path: str, body: bytes | None = None,
+                      content_type: str | None = None):
+        """Returns (status, headers-lowercased, body bytes, round-trip ms)."""
+        if self.conn is None:
+            self._connect()
+        for attempt in (0, 1):
+            start = time.perf_counter()
+            try:
+                headers = {"Content-Type": content_type} if content_type else {}
+                self.conn.request(method, path, body=body, headers=headers)
+                response = self.conn.getresponse()
+                data = response.read()
+                hdrs = {k.lower(): v for k, v in response.getheaders()}
+                return response.status, hdrs, data, (time.perf_counter() - start) * 1000.0
+            except (OSError, http.client.HTTPException):
+                self.close()
+                if attempt == 1:
+                    raise
+                self._connect()
+
 
 def wait_until_ready(port: int, process: subprocess.Popen, started: float,
                      deadline_s: float = 20.0) -> float:
@@ -927,7 +979,8 @@ def kill_process_tree(process: subprocess.Popen) -> None:
 
 def run_multi_client_load(port: int, seconds: float, concurrency: int,
                           clients: int, path: str = "/healthz",
-                          client: str = "raw") -> tuple[int, int, list[str]]:
+                          client: str = "raw", method: str = "GET",
+                          body: bytes = b"") -> tuple[int, int, list[str]]:
     """Drive the server from several separate client OS processes.
 
     Each process owns `concurrency` keep-alive connections and runs for the
@@ -944,7 +997,8 @@ def run_multi_client_load(port: int, seconds: float, concurrency: int,
             [sys.executable, str(script), "--port", str(port),
              "--seconds", f"{seconds:g}", "--concurrency", str(concurrency),
              "--start-at", f"{start_at:.6f}", "--path", path,
-             "--client", client],
+             "--client", client, "--method", method,
+             "--body", body.decode("ascii")],
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True))
     LOAD_PROCS[:] = procs
     ok = err = 0
@@ -972,6 +1026,93 @@ def run_multi_client_load(port: int, seconds: float, concurrency: int,
     return ok, err, failures
 
 
+def prepare_new_server_entry(language: str, task: str, port: int,
+                             row: dict) -> tuple[bool, list[str], str, str]:
+    """Build a stdlib-only entry for the new server tasks.
+
+    Returns (ok, argv, variant, note) like prepare_server_entry. The entries
+    are single-file programs in the compute layout (cpp/main.cpp,
+    rust/main.rs, go/main.go, java/Main.java, js/main.mjs, python/main.py,
+    goose/main.goose), each taking the port as argv[1].
+    """
+    base = _find_task_dir(task) if _REGISTRY_OK else (CASES / task)
+
+    def build(output: Path, inputs: list[Path], argv: list[str],
+              cwd: Path | None = None, timeout: int = 600) -> tuple[bool, str]:
+        if output_current(output, inputs):
+            return True, "build: cached"
+        start = time.perf_counter()
+        result = run_command(argv, cwd=cwd, timeout=timeout)
+        row["build_ms"] = (time.perf_counter() - start) * 1000.0
+        if result.returncode != 0:
+            return False, f"build failed: {first_diagnostic(result.stderr or result.stdout)}"
+        return True, ""
+
+    if language == "cpp":
+        source = base / "cpp" / "main.cpp"
+        output = BUILD / f"{task}-cpp{EXE}"
+        argv = ["g++", "-std=c++20", "-O2", "-o", str(output), str(source)]
+        if os.name == "nt":
+            argv.append("-lws2_32")
+        ok, note = build(output, [source], argv)
+        if not ok:
+            return False, [], "", note
+        row["binary_kb"] = stripped_size_kb(output)
+        return True, [str(output), str(port)], "raw sockets (stdlib)", note
+    if language == "rust":
+        source = base / "rust" / "main.rs"
+        output = BUILD / f"{task}-rust{EXE}"
+        ok, note = build(output, [source],
+                         ["rustc", "-O", *rust_target_args(), "-o", str(output), str(source)])
+        if not ok:
+            return False, [], "", note
+        row["binary_kb"] = stripped_size_kb(output)
+        return True, [str(output), str(port)], "std::net (stdlib)", note
+    if language == "go":
+        go_dir = base / "go"
+        source = go_dir / "main.go"
+        output = BUILD / f"{task}-go{EXE}"
+        inputs = [source, go_dir / "go.mod", go_dir / "go.sum"]
+        if (go_dir / "go.mod").exists():
+            ok, note = build(output, inputs, ["go", "build", "-o", str(output), "."], cwd=go_dir)
+        else:
+            ok, note = build(output, inputs, ["go", "build", "-o", str(output), str(source)])
+        if not ok:
+            return False, [], "", note
+        row["binary_kb"] = stripped_size_kb(output)
+        return True, [str(output), str(port)], "net/http (stdlib)", note
+    if language == "java":
+        source = base / "java" / "Main.java"
+        outdir = BUILD / f"{task}-java-server"
+        class_file = outdir / "Main.class"
+        if output_current(class_file, [source]):
+            note = "build: cached"
+        else:
+            start = time.perf_counter()
+            outdir.mkdir(parents=True, exist_ok=True)
+            result = run_command(["javac", "-d", str(outdir), str(source)], timeout=300)
+            row["build_ms"] = (time.perf_counter() - start) * 1000.0
+            if result.returncode != 0:
+                return False, [], "", f"build failed: {first_diagnostic(result.stderr or result.stdout)}"
+            note = ""
+        row["binary_kb"] = stripped_size_kb(class_file)
+        return True, ["java", "-cp", str(outdir), "Main", str(port)], "JDK HttpServer (stdlib)", note
+    if language == "js":
+        return True, ["node", str(base / "js" / "main.mjs"), str(port)], "node:http (stdlib)", ""
+    if language == "python":
+        return True, [sys.executable, str(base / "python" / "main.py"), str(port)], "http.server (stdlib)", ""
+    if language == "goose":
+        source = base / "goose" / "main.goose"
+        output = BUILD / f"{task}-goose{EXE}"
+        ok, note = build(output, [source],
+                         [str(GOOSE_VENDORED), "build", "-o", str(output), str(source)])
+        if not ok:
+            return False, [], "", note
+        row["binary_kb"] = stripped_size_kb(output)
+        return True, [str(output), str(port)], "goose stdlib (attempt)", note
+    raise ValueError(language)
+
+
 def prepare_server_trial(language: str, task: str) -> tuple[dict, list[str]]:
     base = _find_task_dir(task) if _REGISTRY_OK else (CASES / task)
     row: dict = {"language": language, "variant": "", "build_ms": None,
@@ -995,12 +1136,460 @@ def prepare_server_trial(language: str, task: str) -> tuple[dict, list[str]]:
         row["variant"] = variant
         row["binary_kb"] = stripped_size_kb(Path(detail))
     else:
-        ok, argv, variant, detail = prepare_server_entry(language, task, port, row)
+        preparer = prepare_new_server_entry if task in NEW_SERVER_TASKS else prepare_server_entry
+        ok, argv, variant, detail = preparer(language, task, port, row)
         row["variant"] = variant
         row["note"] = detail
         if not ok:
             return row, []
     return row, argv
+
+
+# --------------------------------------------------------------------------
+# new stdlib server tasks: contract probes and task-specific load phases
+# --------------------------------------------------------------------------
+NEW_SERVER_ENDPOINTS = {
+    "json-post-route": ("POST", "/echo", b'{"name":"ada","score":41,"ok":true}'),
+    "large-response": ("GET", "/big", b""),
+    "static-files": ("GET", "/static/hello.txt", b""),
+    "keepalive-connections": ("GET", "/healthz", b""),
+}
+
+
+def _fold_bytes(data: bytes) -> int:
+    total = 0
+    for value in data:
+        total = (total * 31 + value) % 65521
+    return total
+
+
+def _ws_accept(key: str) -> str:
+    digest = hashlib.sha1(
+        (key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").encode("ascii")).digest()
+    return base64.b64encode(digest).decode("ascii")
+
+
+def _ws_send(sock: socket.socket, opcode: int, payload: bytes) -> None:
+    header = bytes([0x80 | opcode])
+    n = len(payload)
+    if n < 126:
+        header += bytes([0x80 | n])
+    elif n <= 0xFFFF:
+        header += bytes([0x80 | 126]) + n.to_bytes(2, "big")
+    else:
+        header += bytes([0x80 | 127]) + n.to_bytes(8, "big")
+    mask = b"\x01\x02\x03\x04"
+    masked = bytes(b ^ mask[i % 4] for i, b in enumerate(payload))
+    sock.sendall(header + mask + masked)
+
+
+def _ws_read_exact(sock: socket.socket, buf: bytearray, n: int) -> bytes:
+    while len(buf) < n:
+        chunk = sock.recv(65536)
+        if not chunk:
+            raise ConnectionError("server closed websocket")
+        buf.extend(chunk)
+    out = bytes(buf[:n])
+    del buf[:n]
+    return out
+
+
+def _ws_read_one(sock: socket.socket, buf: bytearray) -> tuple[bool, int, bytes]:
+    head = _ws_read_exact(sock, buf, 2)
+    fin = bool(head[0] & 0x80)
+    opcode = head[0] & 0x0F
+    masked = head[1] & 0x80
+    length = head[1] & 0x7F
+    if length == 126:
+        length = int.from_bytes(_ws_read_exact(sock, buf, 2), "big")
+    elif length == 127:
+        length = int.from_bytes(_ws_read_exact(sock, buf, 8), "big")
+    mask = _ws_read_exact(sock, buf, 4) if masked else None
+    payload = bytearray(_ws_read_exact(sock, buf, length)) if length else bytearray()
+    if mask is not None:
+        for i in range(length):
+            payload[i] ^= mask[i % 4]
+    return fin, opcode, bytes(payload)
+
+
+def _ws_read_message(sock: socket.socket, buf: bytearray) -> tuple[int, bytes]:
+    fin, opcode, data = _ws_read_one(sock, buf)
+    if opcode == 0x9 or opcode == 0x8:
+        return opcode, data
+    while not fin:
+        fin, _, more = _ws_read_one(sock, buf)
+        data += more
+    return opcode, data
+
+
+def _ws_connect(port: int):
+    key = "dGhlIHNhbXBsZSBub25jZQ=="
+    sock = socket.create_connection(("127.0.0.1", port), timeout=10.0)
+    sock.settimeout(10.0)
+    request = (
+        "GET /ws HTTP/1.1\r\n"
+        "Host: 127.0.0.1\r\n"
+        "Upgrade: websocket\r\n"
+        "Connection: Upgrade\r\n"
+        f"Sec-WebSocket-Key: {key}\r\n"
+        "Sec-WebSocket-Version: 13\r\n"
+        "\r\n"
+    ).encode("ascii")
+    sock.sendall(request)
+    buf = bytearray()
+    while b"\r\n\r\n" not in buf:
+        chunk = sock.recv(65536)
+        if not chunk:
+            raise ConnectionError("server closed during handshake")
+        buf.extend(chunk)
+    head_end = buf.index(b"\r\n\r\n")
+    head = bytes(buf[:head_end]).decode("latin1")
+    del buf[:head_end + 4]
+    lines = head.split("\r\n")
+    status = int(lines[0].split()[1]) if len(lines[0].split()) > 1 else 0
+    headers = {}
+    for line in lines[1:]:
+        name, _, value = line.partition(":")
+        headers[name.strip().lower()] = value.strip()
+    return sock, buf, status, headers, key
+
+
+def ws_probe(port: int) -> tuple[int, str]:
+    """Handshake + one text/binary/ping/close exchange. Returns (errors, detail)."""
+    fails: list[str] = []
+    try:
+        sock, buf, status, headers, key = _ws_connect(port)
+    except (OSError, ConnectionError, ValueError) as exc:
+        return 1, f"ws connect failed: {exc}"
+    try:
+        if status != 101:
+            fails.append(f"ws handshake status {status} != 101")
+            return len(fails), "; ".join(fails)
+        if headers.get("sec-websocket-accept") != _ws_accept(key):
+            fails.append("ws accept key mismatch")
+        exchanges = [
+            (0x1, b"hello", 0x1, b"hello", "text echo"),
+            (0x2, bytes(range(256)), 0x2, bytes(range(256)), "binary echo"),
+            (0x9, b"hi", 0xA, b"hi", "ping->pong"),
+        ]
+        for opcode, payload, want_op, want_data, label in exchanges:
+            _ws_send(sock, opcode, payload)
+            got_op, got_data = _ws_read_message(sock, buf)
+            if got_op != want_op or got_data != want_data:
+                fails.append(f"{label} mismatch (opcode {got_op}, {len(got_data)} bytes)")
+        _ws_send(sock, 0x8, b"")
+        got_op, _ = _ws_read_message(sock, buf)
+        if got_op != 0x8:
+            fails.append(f"close reply opcode {got_op} != 8")
+    except (OSError, ConnectionError, ValueError) as exc:
+        fails.append(f"ws exchange failed: {exc}")
+    finally:
+        try:
+            sock.close()
+        except OSError:
+            pass
+    return len(fails), "; ".join(fails[:4])
+
+
+def websocket_load_phase(port: int, seconds: float):
+    """Echo round-trips on one connection for `seconds`; latencies capped."""
+    latencies: list[float] = []
+    ok = err = 0
+    start = time.perf_counter()
+    try:
+        sock, buf, status, _headers, _key = _ws_connect(port)
+    except (OSError, ConnectionError, ValueError):
+        return 0, 1, [], time.perf_counter() - start
+    if status != 101:
+        sock.close()
+        return 0, 1, [], time.perf_counter() - start
+    deadline = start + seconds
+    i = 0
+    try:
+        while time.perf_counter() < deadline:
+            payload = f"msg{i}".encode("ascii")
+            t0 = time.perf_counter()
+            _ws_send(sock, 0x1, payload)
+            opcode, data = _ws_read_message(sock, buf)
+            ms = (time.perf_counter() - t0) * 1000.0
+            if opcode == 0x1 and data == payload:
+                ok += 1
+                if len(latencies) < 5000:
+                    latencies.append(ms)
+            else:
+                err += 1
+                break
+            i += 1
+        try:
+            _ws_send(sock, 0x8, b"")
+        except OSError:
+            pass
+    except (OSError, ConnectionError, ValueError):
+        err += 1
+    finally:
+        try:
+            sock.close()
+        except OSError:
+            pass
+    return ok, err, latencies, time.perf_counter() - start
+
+
+def server_contract_probe(task: str, port: int) -> tuple[int, str]:
+    """Task-specific correctness checks beyond GET /healthz (new server tasks)."""
+    fails: list[str] = []
+
+    def expect(label: str, status: int, body: bytes, want_status: int,
+               want_body: bytes | None = None, headers: dict | None = None,
+               want_cl: str | None = None) -> None:
+        if status != want_status:
+            fails.append(f"{label}: status {status} != {want_status}")
+            return
+        if want_body is not None and body != want_body:
+            fails.append(f"{label}: body mismatch ({len(body)} bytes, want {len(want_body)})")
+        if want_cl is not None and (headers or {}).get("content-length") != want_cl:
+            fails.append(f"{label}: Content-Length {(headers or {}).get('content-length')!r} != {want_cl!r}")
+
+    session = Session(port, timeout=10.0)
+    try:
+        status, _h, body, _ms = session.request_bytes("GET", "/healthz")
+        expect("healthz", status, body, 200, b"ok")
+        if task == "json-post-route":
+            cases = [
+                (b'{"name":"ada","score":41,"ok":true}', 200, b'{"name":"ada","score":42,"ok":true}'),
+                (b'{"name":"bo","score":-5,"ok":false}', 200, b'{"name":"bo","score":-4,"ok":false}'),
+                (b"{}", 400, b"bad request"),
+            ]
+            for payload, want_status, want_body in cases:
+                status, _h, body, _ms = session.request_bytes(
+                    "POST", "/echo", payload, "application/json")
+                expect(f"echo {payload[:24]!r}", status, body, want_status, want_body)
+            status, _h, body, _ms = session.request_bytes("GET", "/nope")
+            expect("nope", status, body, 404, b"not found")
+        elif task == "large-response":
+            status, headers, body, _ms = session.request_bytes("GET", "/big")
+            expect("big", status, body, 200, None, headers, "1048576")
+            if status == 200 and (len(body) != 1048576 or _fold_bytes(body) != 18807):
+                fails.append(f"big: len/fold mismatch (len={len(body)}, fold={_fold_bytes(body)})")
+            status, _h, body, _ms = session.request_bytes("GET", "/nope")
+            expect("nope", status, body, 404, b"not found")
+        elif task == "static-files":
+            status, headers, body, _ms = session.request_bytes("GET", "/static/hello.txt")
+            expect("hello.txt", status, body, 200, b"hello from static\n", headers, "18")
+            status, headers, body, _ms = session.request_bytes("GET", "/static/data.bin")
+            expect("data.bin", status, body, 200, None, headers, "65536")
+            if status == 200 and (len(body) != 65536 or _fold_bytes(body) != 59621):
+                fails.append(f"data.bin: len/fold mismatch (len={len(body)}, fold={_fold_bytes(body)})")
+            status, _h, body, _ms = session.request_bytes("GET", "/static/../hello.txt")
+            expect("traversal", status, body, 404, b"not found")
+            status, _h, body, _ms = session.request_bytes("POST", "/static/hello.txt", b"")
+            expect("post-static", status, body, 404, b"not found")
+        elif task == "keepalive-connections":
+            status, _h, body, _ms = session.request_bytes("GET", "/count")
+            try:
+                count_now = int(body.decode("ascii").strip())
+                if count_now < 1:
+                    fails.append(f"count: {count_now} < 1")
+            except ValueError:
+                fails.append(f"count: unparseable body {body[:24]!r}")
+            if status != 200:
+                fails.append(f"count: status {status} != 200")
+            status, _h, body, _ms = session.request_bytes("POST", "/healthz", b"")
+            expect("post-healthz", status, body, 404, b"not found")
+            status, _h, body, _ms = session.request_bytes("GET", "/nope")
+            expect("nope", status, body, 404, b"not found")
+        elif task == "latency-rss":
+            status, _h, body, _ms = session.request_bytes("GET", "/")
+            expect("root", status, body, 200, b"health-server ok")
+            status, _h, body, _ms = session.request_bytes("POST", "/healthz", b"")
+            expect("post-healthz", status, body, 404, b"not found")
+            status, _h, body, _ms = session.request_bytes("GET", "/nope")
+            expect("nope", status, body, 404, b"not found")
+        elif task == "websocket-echo":
+            status, _h, body, _ms = session.request_bytes("GET", "/nope")
+            expect("nope", status, body, 404, b"not found")
+            ws_errors, ws_detail = ws_probe(port)
+            if ws_errors:
+                fails.append(f"ws: {ws_detail}")
+    except (OSError, http.client.HTTPException, ValueError) as exc:
+        fails.append(f"probe connection failed: {exc}")
+    finally:
+        session.close()
+    return len(fails), "; ".join(fails[:4])
+
+
+def keepalive_load(port: int, count: int = 10000):
+    """Open `count` simultaneous keep-alive connections, sample /count while
+    all are open, then read the first response on each. Returns
+    (ok, err, max_count_observed, elapsed_seconds)."""
+    socks: list[socket.socket] = []
+    ok = err = 0
+    max_count = 0
+    start = time.perf_counter()
+    try:
+        for _ in range(count):
+            sock = socket.create_connection(("127.0.0.1", port), timeout=15.0)
+            sock.settimeout(20.0)
+            sock.sendall(b"GET /healthz HTTP/1.1\r\nHost: 127.0.0.1\r\n"
+                         b"Connection: keep-alive\r\n\r\n")
+            socks.append(sock)
+        try:
+            status, body, _ms = http_get(port, "/count", timeout=15.0)
+            if status == 200:
+                max_count = int(body.strip())
+        except (OSError, http.client.HTTPException, ValueError):
+            pass
+        for sock in socks:
+            try:
+                stream = sock.makefile("rb")
+                status_line = stream.readline().decode("latin1")
+                headers = {}
+                while True:
+                    line = stream.readline()
+                    if line in (b"\r\n", b"\n", b""):
+                        break
+                    name, _, value = line.decode("latin1").partition(":")
+                    headers[name.strip().lower()] = value.strip()
+                data = stream.read(int(headers.get("content-length", "0")))
+                if " 200 " in status_line and data == b"ok":
+                    ok += 1
+                else:
+                    err += 1
+            except (OSError, ValueError):
+                err += 1
+    except OSError:
+        err += 1
+    finally:
+        for sock in socks:
+            try:
+                sock.close()
+            except OSError:
+                pass
+    err += max(0, count - len(socks))
+    return ok, err, max_count, time.perf_counter() - start
+
+
+def _process_memory_mb(pid: int):
+    """(working_set_mb, peak_working_set_mb) via psapi on Windows, else None."""
+    if os.name != "nt":
+        return None
+    try:
+        import ctypes
+
+        class PMC(ctypes.Structure):
+            _fields_ = [("cb", ctypes.c_ulong), ("PageFaultCount", ctypes.c_ulong),
+                        ("PeakWorkingSetSize", ctypes.c_size_t),
+                        ("WorkingSetSize", ctypes.c_size_t),
+                        ("QuotaPeakPagedPoolUsage", ctypes.c_size_t),
+                        ("QuotaPagedPoolUsage", ctypes.c_size_t),
+                        ("QuotaPeakNonPagedPoolUsage", ctypes.c_size_t),
+                        ("QuotaNonPagedPoolUsage", ctypes.c_size_t),
+                        ("PagefileUsage", ctypes.c_size_t),
+                        ("PeakPagefileUsage", ctypes.c_size_t)]
+
+        kernel32 = ctypes.windll.kernel32
+        psapi = ctypes.windll.psapi
+        handle = kernel32.OpenProcess(0x1000, False, pid)
+        if not handle:
+            return None
+        try:
+            counters = PMC()
+            counters.cb = ctypes.sizeof(PMC)
+            if not psapi.GetProcessMemoryInfo(handle, ctypes.byref(counters), counters.cb):
+                return None
+            return (counters.WorkingSetSize / 1048576.0,
+                    counters.PeakWorkingSetSize / 1048576.0)
+        finally:
+            kernel32.CloseHandle(handle)
+    except (OSError, AttributeError):
+        return None
+
+
+def latency_soak(port: int, pid: int, seconds: float = 600.0, conns: int = 8,
+                 warmup_per: int = 200):
+    """Sustained-load soak: `conns` keep-alive workers loop GET /healthz for
+    `seconds` after per-connection warmup, recording latencies; a sampler
+    thread records working set every 5 s. Returns the trial fragment."""
+    latencies: list[float] = []
+    counts = {"ok": 0, "err": 0}
+    lock = threading.Lock()
+    samples: list[tuple[float, float, float]] = []
+    stop = threading.Event()
+    started = time.perf_counter()
+
+    def sampler() -> None:
+        while not stop.is_set():
+            values = _process_memory_mb(pid)
+            if values is not None:
+                samples.append((time.perf_counter() - started, values[0], values[1]))
+            stop.wait(5.0)
+
+    barrier = threading.Barrier(conns + 1)
+    begin = threading.Event()
+    deadline: list[float] = [0.0]
+
+    def worker() -> None:
+        session = Session(port, timeout=30.0)
+        try:
+            for _ in range(warmup_per):
+                try:
+                    session.get("/healthz")
+                except (OSError, http.client.HTTPException):
+                    pass
+            barrier.wait()
+            begin.wait()
+            local_ok = local_err = 0
+            while time.perf_counter() < deadline[0]:
+                try:
+                    status, _body, ms = session.get("/healthz")
+                    latencies.append(ms)
+                    if status == 200:
+                        local_ok += 1
+                    else:
+                        local_err += 1
+                except (OSError, http.client.HTTPException):
+                    local_err += 1
+            with lock:
+                counts["ok"] += local_ok
+                counts["err"] += local_err
+        finally:
+            session.close()
+
+    sampler_thread = threading.Thread(target=sampler, daemon=True)
+    sampler_thread.start()
+    threads = [threading.Thread(target=worker) for _ in range(conns)]
+    for thread in threads:
+        thread.start()
+    barrier.wait()
+    deadline[0] = time.perf_counter() + seconds
+    begin.set()
+    for thread in threads:
+        thread.join(timeout=seconds + 180)
+    stop.set()
+    sampler_thread.join(timeout=10)
+    final = _process_memory_mb(pid)
+    if final is not None:
+        samples.append((time.perf_counter() - started, final[0], final[1]))
+    steady = [mb for (elapsed, mb, _pk) in samples if elapsed >= 30.0] or [mb for (_t, mb, _p) in samples]
+    rss_start = samples[0][1] if samples else None
+    rss_end = samples[-1][1] if samples else None
+    rss_peak = max((pk for (_t, _m, pk) in samples), default=None)
+    if final is not None:
+        rss_peak = max(rss_peak or 0.0, final[1])
+    return {
+        "latencies": latencies,
+        "p50": median(latencies) if latencies else None,
+        "p95": percentile(latencies, 95) if latencies else None,
+        "p99": percentile(latencies, 99) if latencies else None,
+        "p999": percentile(latencies, 99.9) if latencies else None,
+        "requests": counts["ok"],
+        "errors": counts["err"],
+        "rps": counts["ok"] / seconds if seconds > 0 else float("nan"),
+        "rss_start_mb": rss_start,
+        "rss_median_mb": median(steady) if steady else None,
+        "rss_peak_mb": rss_peak,
+        "rss_end_mb": rss_end,
+        "rss_growth_mb": (rss_end - rss_start) if (rss_start is not None and rss_end is not None) else None,
+    }
 
 
 def run_server_trial(language: str, task: str, latency_count: int, warmup: int,
@@ -1024,6 +1613,11 @@ def run_server_trial(language: str, task: str, latency_count: int, warmup: int,
                 return row
             row["boot_ms"] = boot_ms
 
+            probe_errors = 0
+            probe_detail = ""
+            if task in NEW_SERVER_TASKS:
+                probe_errors, probe_detail = server_contract_probe(task, port)
+
             session = Session(port)
             for _ in range(warmup):
                 try:
@@ -1031,38 +1625,90 @@ def run_server_trial(language: str, task: str, latency_count: int, warmup: int,
                 except (OSError, http.client.HTTPException):
                     pass
 
-            latencies = []
-            errors = 0
-            for _ in range(latency_count):
-                try:
-                    status, _, ms = session.get("/healthz")
-                    if status != 200:
-                        errors += 1
-                    latencies.append(ms)
-                except (OSError, http.client.HTTPException):
-                    errors += 1
-            session.close()
-            row["latencies"] = latencies
-            row["p50"] = median(latencies)
-            row["p95"] = percentile(latencies, 95)
+            if task == "latency-rss":
+                session.close()
+                frag = latency_soak(port, process.pid)
+                latencies = frag.pop("latencies")
+                row["latencies"] = latencies
+                row.update(frag)
+                row["errors"] = probe_errors + frag["errors"]
 
-            if task.endswith("-multi"):
-                load_clients = clients
-                load_client = "raw"
+                def _num(value, fmt="{:.3f}"):
+                    return fmt.format(value) if value is not None else "-"
+
+                details = (f"probe errors={probe_errors} ({probe_detail}); soak 600s x 8 conns, "
+                           f"p99={_num(frag.get('p99'))}ms p99.9={_num(frag.get('p999'))}ms, "
+                           f"rss start={_num(frag.get('rss_start_mb'), '{:.1f}')} "
+                           f"median={_num(frag.get('rss_median_mb'), '{:.1f}')} "
+                           f"peak={_num(frag.get('rss_peak_mb'), '{:.1f}')} "
+                           f"end={_num(frag.get('rss_end_mb'), '{:.1f}')} "
+                           f"growth={_num(frag.get('rss_growth_mb'), '{:.1f}')} MB")
+                row["note"] = f"{row['note']}, {details}" if row["note"] else details
+            elif task == "websocket-echo":
+                session.close()
+                ws_ok, ws_err, ws_lat, _ws_elapsed = websocket_load_phase(port, seconds)
+                row["latencies"] = ws_lat
+                row["p50"] = median(ws_lat) if ws_lat else None
+                row["p95"] = percentile(ws_lat, 95) if ws_lat else None
+                row["requests"] = ws_ok
+                row["errors"] = probe_errors + ws_err
+                row["rps"] = ws_ok / seconds if seconds > 0 else float("nan")
+                details = (f"probe errors={probe_errors} ({probe_detail}); ws echo load {seconds:g}s, "
+                           f"{len(ws_lat)} latency echoes")
+                row["note"] = f"{row['note']}, {details}" if row["note"] else details
             else:
-                load_clients = single_clients
-                load_client = "http"
-            load_ok, load_err, failures = run_multi_client_load(
-                port, seconds, concurrency, load_clients, client=load_client)
-            row["requests"] = load_ok
-            row["errors"] = errors + load_err
-            row["rps"] = load_ok / seconds if seconds > 0 else float("nan")
-            details = (f"warmup {warmup}, {len(latencies)} latency reqs, "
-                       f"{load_clients} client procs x {concurrency} conns x "
-                       f"{seconds:g}s ({load_client})")
-            if failures:
-                details += f", load failures: {'; '.join(failures[:2])}"
-            row["note"] = f"{row['note']}, {details}" if row["note"] else details
+                method, path, body = NEW_SERVER_ENDPOINTS.get(task, ("GET", "/healthz", b""))
+                lat_count = min(latency_count, 30) if task == "large-response" else latency_count
+                latencies = []
+                errors = 0
+                for _ in range(lat_count):
+                    try:
+                        if task in NEW_SERVER_TASKS:
+                            status, _h, _data, ms = session.request_bytes(
+                                method, path, body or None,
+                                "application/json" if body else None)
+                        else:
+                            status, _, ms = session.get("/healthz")
+                        if status != 200:
+                            errors += 1
+                        latencies.append(ms)
+                    except (OSError, http.client.HTTPException):
+                        errors += 1
+                session.close()
+                row["latencies"] = latencies
+                row["p50"] = median(latencies)
+                row["p95"] = percentile(latencies, 95)
+
+                if task == "keepalive-connections":
+                    k_ok, k_err, k_max, k_elapsed = keepalive_load(port, 10000)
+                    row["requests"] = k_ok
+                    row["errors"] = probe_errors + errors + k_err
+                    row["rps"] = k_ok / k_elapsed if k_elapsed > 0 else float("nan")
+                    details = (f"probe errors={probe_errors} ({probe_detail}); warmup {warmup}, "
+                               f"{len(latencies)} latency reqs, keepalive 10000 conns "
+                               f"maxCount={k_max} in {k_elapsed:.1f}s")
+                    row["note"] = f"{row['note']}, {details}" if row["note"] else details
+                else:
+                    if task.endswith("-multi"):
+                        load_clients = clients
+                        load_client = "raw"
+                    else:
+                        load_clients = single_clients
+                        load_client = "http"
+                    load_ok, load_err, failures = run_multi_client_load(
+                        port, seconds, concurrency, load_clients, path=path,
+                        client=load_client, method=method, body=body)
+                    row["requests"] = load_ok
+                    row["errors"] = probe_errors + errors + load_err
+                    row["rps"] = load_ok / seconds if seconds > 0 else float("nan")
+                    details = (f"warmup {warmup}, {len(latencies)} latency reqs, "
+                               f"{load_clients} client procs x {concurrency} conns x "
+                               f"{seconds:g}s ({load_client})")
+                    if probe_errors:
+                        details = f"probe errors={probe_errors} ({probe_detail}); " + details
+                    if failures:
+                        details += f", load failures: {'; '.join(failures[:2])}"
+                    row["note"] = f"{row['note']}, {details}" if row["note"] else details
         finally:
             sampler.stop()
             sampler.join(timeout=5)
@@ -2001,8 +2647,10 @@ def print_server_table(task: str, rows: list[dict]) -> None:
             cells["errors"] = cell(str(row["errors"]), "yellow", "bold")
         if ran[language]:
             cells["boot"] = value_cell(f"{row['boot_ms']:.1f}", language in best_boot)
-            cells["p50"] = value_cell(f"{row['p50']:.2f}", language in best_p50)
-            cells["p95"] = value_cell(f"{row['p95']:.2f}", language in best_p95)
+            cells["p50"] = value_cell(f"{row['p50']:.2f}" if row["p50"] is not None else "-",
+                                     language in best_p50)
+            cells["p95"] = value_cell(f"{row['p95']:.2f}" if row["p95"] is not None else "-",
+                                     language in best_p95)
             cells["rps"] = value_cell(f"{row['rps']:,.0f}", language in best_rps)
             cells["cv"] = cell(cv_cell(row.get("runs_rps", [])), "dim")
         else:
@@ -2016,6 +2664,19 @@ def print_server_table(task: str, rows: list[dict]) -> None:
                            "styles": ("bold",) if is_cp3 else ()})
     render_table(columns, table_rows)
     print_row_notes(rows)
+    if task == "latency-rss":
+        for row in display_rows:
+            if ran[row["language"]]:
+                def _detail_num(value, fmt="{:.3f}"):
+                    return fmt.format(value) if value is not None else "-"
+
+                note_line(g("info"), ("dim",),
+                          f"{row['language']} p99={_detail_num(row.get('p99'))}ms "
+                          f"p99.9={_detail_num(row.get('p999'))}ms "
+                          f"rss start={_detail_num(row.get('rss_start_mb'), '{:.1f}')} "
+                          f"median={_detail_num(row.get('rss_median_mb'), '{:.1f}')} "
+                          f"end={_detail_num(row.get('rss_end_mb'), '{:.1f}')} "
+                          f"growth={_detail_num(row.get('rss_growth_mb'), '{:.1f}')} MB")
     if UI.show_runs:
         for row in display_rows:
             if ran[row["language"]]:
@@ -2547,16 +3208,21 @@ def main() -> int:
             if task not in wanted:
                 continue
             task_index += 1
-            CURRENT_LANGUAGES = SERVER_LANGUAGES
+            task_languages = COMPUTE_LANGUAGES if task in NEW_SERVER_TASKS else SERVER_LANGUAGES
+            CURRENT_LANGUAGES = task_languages
+            # The 10k-connection and 600s-soak trials run once per language:
+            # repeating them would multiply their (already long) cost without
+            # adding information beyond the repeated health-style trials.
+            reps_eff = 1 if task in ("latency-rss", "keepalive-connections") else args.reps
             rows = []
-            for language in SERVER_LANGUAGES:
-                if not present(language, server=True):
+            for language in task_languages:
+                if not present(language, server=task not in NEW_SERVER_TASKS):
                     announce_skip(language)
                     GATE_NOT_RUN.append(f"{task}: {language}: toolchain not available")
                     continue
-                announce_run(task, language, task_index, task_total, args.reps)
+                announce_run(task, language, task_index, task_total, reps_eff)
                 rows.append(run_server_repeated(
-                    language, task, args.reps, args.latency, args.warmup,
+                    language, task, reps_eff, args.latency, args.warmup,
                     args.seconds, args.concurrency,
                     clients=args.clients, single_clients=args.single_clients))
             record_task(task, lambda: print_server_table(task, rows))
