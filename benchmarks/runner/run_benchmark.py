@@ -37,7 +37,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 BENCHMARKS = HERE.parent
 ENGINE = HERE / "run_suite.py"
-PYCACHE = BENCHMARKS / ".cache" / "pycache"
+PYCACHE = HERE / ".cache" / "pycache"
 
 
 def main() -> int:

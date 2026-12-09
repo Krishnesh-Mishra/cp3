@@ -1,9 +1,9 @@
 # Downloads the pinned Undertow runtime jars used by the Java health-server
-# entries (benchmarks/cases/health-server/java and
-# benchmarks/cases/health-server-multi/java).
+# entries (benchmarks/custom/network/health-server/java and
+# benchmarks/custom/network/health-server-multi/java).
 #
 # Idempotent: an existing jar whose SHA-1 matches Maven Central is left alone.
-# The jars land in benchmarks/.cache/deps/java/undertow, which is gitignored.
+# The jars land in benchmarks/runner/.cache/deps/java/undertow, which is gitignored.
 #
 # Usage:
 #   powershell -ExecutionPolicy Bypass -File benchmarks/runner/setup-java-undertow.ps1
@@ -17,7 +17,7 @@ $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 
 if (-not $Destination) {
-    $Destination = Join-Path $PSScriptRoot '..\.cache\deps\java\undertow'
+    $Destination = Join-Path $PSScriptRoot '.cache\deps\java\undertow'
 }
 
 $mavenBase = 'https://repo1.maven.org/maven2'

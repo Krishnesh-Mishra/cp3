@@ -1,0 +1,5 @@
+import { makeValues, printChecksum } from "./workload.cp3";
+
+const values = makeValues();
+values.parallelSort((left, right) => left < right);
+printChecksum(values);

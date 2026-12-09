@@ -12,7 +12,7 @@ node_modules/
 docs/local-docs-viewer/node_modules/
 
 # ---- benchmark framework dependencies / build trees ----
-benchmarks/.cache/
+benchmarks/runner/.cache/
 benchmarks/**/target/
 benchmarks/**/build/
 benchmarks/**/node_modules/
@@ -66,7 +66,7 @@ tests/cases/**/.cp3/
 # Must stay after the *.a / *.lib rules above (last match wins).
 !vendor/third_party/**/*.a
 !vendor/third_party/**/*.lib
-benchmarks/cases/health-server/cp3/merged.txt
+benchmarks/custom/network/health-server/cp3/merged.txt
 
 # ---- documentation site (fumadocs / Next.js static export) ----
 docs/site/.next/
@@ -78,5 +78,5 @@ docs/site/next-env.d.ts
 .log/
 
 # ---- network_config_full_options server fixture output dirs ----
-tests/cases/stdlib/02/network/config/network_config_full_options/public/
-tests/cases/stdlib/02/network/config/network_config_full_options/views/
+tests/cases/v0-3-2/network/config/network_config_full_options/public/
+tests/cases/v0-3-2/network/config/network_config_full_options/views/
