@@ -1,0 +1,81 @@
+import console from "std/console";
+
+const SEG_LEN: i64 = 250000;
+const MOD: i64 = 65521;
+const TWENTY_SIX: u64 = 26;
+const HUNDRED: u64 = 100;
+
+function xs_next(x: u64): u64 {
+  let y: u64 = x;
+  y = y ^ (y << 13);
+  y = y ^ (y >> 7);
+  y = y ^ (y << 17);
+  return y;
+}
+
+let state: u64 = 12345;
+let total: i64 = 0;
+
+// Segment ONE: 250000 random letters, code = next % 26 ('a' + code).
+const one: i64[] = [];
+let i: i64 = 0;
+while (i < SEG_LEN) {
+  state = xs_next(state);
+  one.push(parseTo<i64>(state % TWENTY_SIX));
+  i = i + 1;
+}
+let countOne: i64 = 0;
+let k: i64 = 0;
+while (k < SEG_LEN) {
+  total = (total * 31 + one[k]) % MOD;
+  countOne = countOne + 1;
+  k = k + 1;
+}
+
+// Segment THREE: 250000 residues repeating "acgtacgtac"
+// (codes 0, 2, 6, 19, 0, 2, 6, 19, 0, 2); the stream does not advance.
+const pattern: i64[] = [0, 2, 6, 19, 0, 2, 6, 19, 0, 2];
+const three: i64[] = [];
+i = 0;
+while (i < SEG_LEN) {
+  three.push(pattern[i % 10]);
+  i = i + 1;
+}
+let countThree: i64 = 0;
+k = 0;
+while (k < SEG_LEN) {
+  total = (total * 31 + three[k]) % MOD;
+  countThree = countThree + 1;
+  k = k + 1;
+}
+
+// Segment TWO: 250000 weighted residues over "acgt" only, drawn from the
+// same stream (weights a=30, c=20, g=20, t=30).
+const two: i64[] = [];
+i = 0;
+while (i < SEG_LEN) {
+  state = xs_next(state);
+  const draw: i64 = parseTo<i64>(state % HUNDRED);
+  let code: i64 = 0;
+  if (draw < 30) {
+    code = 0;
+  } else if (draw < 50) {
+    code = 2;
+  } else if (draw < 70) {
+    code = 6;
+  } else {
+    code = 19;
+  }
+  two.push(code);
+  i = i + 1;
+}
+let countTwo: i64 = 0;
+k = 0;
+while (k < SEG_LEN) {
+  total = (total * 31 + two[k]) % MOD;
+  countTwo = countTwo + 1;
+  k = k + 1;
+}
+
+console.log(countOne + countThree + countTwo);
+console.log(total);
