@@ -1,0 +1,206 @@
+import console from "std/console";
+
+const MOD: i64 = 65521;
+
+function xs_next(x: u64): u64 {
+  let y: u64 = x;
+  y = y ^ (y << 13);
+  y = y ^ (y >> 7);
+  y = y ^ (y << 17);
+  return y;
+}
+
+let total: i64 = 0;
+
+// Phase A: LCS, 700 x 700 strings, 701 x 701 flat i64 table.
+{
+  const WA: i64 = 701;
+  let r: u64 = 555;
+  const sa: i64[] = [];
+  let i: i64 = 0;
+  while (i < 700) {
+    r = xs_next(r);
+    sa.push(parseTo<i64>(r % 20));
+    i = i + 1;
+  }
+  const ta: i64[] = [];
+  i = 0;
+  while (i < 700) {
+    r = xs_next(r);
+    ta.push(parseTo<i64>(r % 20));
+    i = i + 1;
+  }
+  const dpA: i64[] = [];
+  let z: i64 = 0;
+  while (z < WA * WA) {
+    dpA.push(0);
+    z = z + 1;
+  }
+  i = 1;
+  while (i < WA) {
+    let j: i64 = 1;
+    while (j < WA) {
+      if (sa[i - 1] === ta[j - 1]) {
+        dpA[i * WA + j] = dpA[(i - 1) * WA + (j - 1)] + 1;
+      } else {
+        const up: i64 = dpA[(i - 1) * WA + j];
+        const left: i64 = dpA[i * WA + (j - 1)];
+        let best: i64 = up;
+        if (left > best) { best = left; }
+        dpA[i * WA + j] = best;
+      }
+      j = j + 1;
+    }
+    i = i + 1;
+  }
+  total = (total * 31 + dpA[700 * WA + 700]) % MOD;
+}
+
+// Phase B: edit distance, 400 x 400 strings, 401 x 401 flat i64 table.
+{
+  const WB: i64 = 401;
+  let r: u64 = 555;
+  const ea: i64[] = [];
+  let i: i64 = 0;
+  while (i < 400) {
+    r = xs_next(r);
+    ea.push(parseTo<i64>(r % 26));
+    i = i + 1;
+  }
+  const eb: i64[] = [];
+  i = 0;
+  while (i < 400) {
+    r = xs_next(r);
+    eb.push(parseTo<i64>(r % 26));
+    i = i + 1;
+  }
+  const dpB: i64[] = [];
+  let z: i64 = 0;
+  while (z < WB * WB) {
+    dpB.push(0);
+    z = z + 1;
+  }
+  i = 0;
+  while (i < WB) {
+    dpB[i * WB + 0] = i;
+    i = i + 1;
+  }
+  let j: i64 = 0;
+  while (j < WB) {
+    dpB[0 * WB + j] = j;
+    j = j + 1;
+  }
+  i = 1;
+  while (i < WB) {
+    j = 1;
+    while (j < WB) {
+      let cost: i64 = 1;
+      if (ea[i - 1] === eb[j - 1]) { cost = 0; }
+      let best: i64 = dpB[(i - 1) * WB + j] + 1;
+      const ins: i64 = dpB[i * WB + (j - 1)] + 1;
+      if (ins < best) { best = ins; }
+      const sub: i64 = dpB[(i - 1) * WB + (j - 1)] + cost;
+      if (sub < best) { best = sub; }
+      dpB[i * WB + j] = best;
+      j = j + 1;
+    }
+    i = i + 1;
+  }
+  total = (total * 31 + dpB[400 * WB + 400]) % MOD;
+}
+
+// Phase C: knapsack, 300 items, capacity 3000, 301 x 3001 flat i64 table.
+{
+  const WC: i64 = 3001;
+  let r: u64 = 555;
+  const weights: i64[] = [];
+  const values: i64[] = [];
+  let i: i64 = 0;
+  while (i < 300) {
+    r = xs_next(r);
+    weights.push(1 + parseTo<i64>(r % 50));
+    r = xs_next(r);
+    values.push(1 + parseTo<i64>(r % 100));
+    i = i + 1;
+  }
+  const dpC: i64[] = [];
+  let z: i64 = 0;
+  while (z < 301 * WC) {
+    dpC.push(0);
+    z = z + 1;
+  }
+  i = 1;
+  while (i < 301) {
+    const wi: i64 = weights[i - 1];
+    const vi: i64 = values[i - 1];
+    let cap: i64 = 0;
+    while (cap < WC) {
+      if (wi <= cap) {
+        let best: i64 = dpC[(i - 1) * WC + cap];
+        const take: i64 = dpC[(i - 1) * WC + (cap - wi)] + vi;
+        if (take > best) { best = take; }
+        dpC[i * WC + cap] = best;
+      } else {
+        dpC[i * WC + cap] = dpC[(i - 1) * WC + cap];
+      }
+      cap = cap + 1;
+    }
+    i = i + 1;
+  }
+  total = (total * 31 + dpC[300 * WC + 3000]) % MOD;
+}
+
+// Phase D: Floyd-Warshall, N = 110, flat N x N i64 table.
+{
+  const N: i64 = 110;
+  const INF: i64 = 1000000000;
+  let r: u64 = 555;
+  const dist: i64[] = [];
+  let z: i64 = 0;
+  while (z < N * N) {
+    dist.push(INF);
+    z = z + 1;
+  }
+  let i: i64 = 0;
+  while (i < N) {
+    dist[i * N + i] = 0;
+    i = i + 1;
+  }
+  i = 0;
+  while (i < N) {
+    const targets: i64[] = [(i + 1) % N, (i * 7 + 3) % N, (i * 13 + 29) % N];
+    let t: usize = 0;
+    while (t < targets.length) {
+      const j: i64 = targets[t];
+      if (j !== i) {
+        r = xs_next(r);
+        const w: i64 = 1 + parseTo<i64>(r % 97);
+        if (w < dist[i * N + j]) { dist[i * N + j] = w; }
+      }
+      t = t + 1;
+    }
+    i = i + 1;
+  }
+  let k: i64 = 0;
+  while (k < N) {
+    i = 0;
+    while (i < N) {
+      let j: i64 = 0;
+      while (j < N) {
+        const cand: i64 = dist[i * N + k] + dist[k * N + j];
+        if (cand < dist[i * N + j]) { dist[i * N + j] = cand; }
+        j = j + 1;
+      }
+      i = i + 1;
+    }
+    k = k + 1;
+  }
+  i = 0;
+  while (i < N) {
+    total = (total * 31 + (dist[i] % MOD)) % MOD;
+    i = i + 1;
+  }
+}
+
+console.log(4);
+console.log(total);
