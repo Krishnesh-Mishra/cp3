@@ -1,0 +1,9 @@
+{
+  "name": "k-nucleotide",
+  "version": "1.0.0",
+  "description": "cp3 k-nucleotide benchmark entry",
+  "type": "application",
+  "main": "src/index.cp3",
+  "typeSystem": "native",
+  "scripts": { "start": "cp3c run src/index.cp3" }
+}

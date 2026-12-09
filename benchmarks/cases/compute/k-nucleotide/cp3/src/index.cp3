@@ -1,0 +1,77 @@
+import console from "std/console";
+
+// k-nucleotide (cp3 entry) -- deterministic k-mer counting over a
+// generated base sequence. Counts live in a hand-written array indexed
+// by the base-4 code of each k-mer; no standard-library hash map is used.
+// Requires `typeSystem: "native"` (see package.json) for exact u64.
+//
+// Expected output: 200000 then 32755.
+
+const LEN: i64 = 200000;
+const MOD: i64 = 65521;
+
+function xs_next(x: u64): u64 {
+  let y: u64 = x;
+  y = y ^ (y << 13);
+  y = y ^ (y >> 7);
+  y = y ^ (y << 17);
+  return y;
+}
+
+let r: u64 = 99991;
+const seq: i64[] = [];
+let i: i64 = 0;
+while (i < LEN) {
+  r = xs_next(r);
+  seq.push(parseTo<i64>(r % 4));
+  i = i + 1;
+}
+
+let total: i64 = 0;
+let k: i64 = 1;
+while (k <= 4) {
+  let size: i64 = 1;
+  let t0: i64 = 0;
+  while (t0 < k) {
+    size = size * 4;
+    t0 = t0 + 1;
+  }
+  const counts: i64[] = [];
+  let z: i64 = 0;
+  while (z < size) {
+    counts.push(0);
+    z = z + 1;
+  }
+  let pos: i64 = 0;
+  while (pos <= LEN - k) {
+    let idx: i64 = 0;
+    let t: i64 = 0;
+    while (t < k) {
+      idx = idx * 4 + seq[pos + t];
+      t = t + 1;
+    }
+    counts[idx] = counts[idx] + 1;
+    pos = pos + 1;
+  }
+  let maxIdx: i64 = 0;
+  let maxCount: i64 = 0;
+  let sIdx: i64 = 0;
+  while (sIdx < size) {
+    if (counts[sIdx] > maxCount) {
+      maxCount = counts[sIdx];
+      maxIdx = sIdx;
+    }
+    sIdx = sIdx + 1;
+  }
+  let f: i64 = 0;
+  while (f < size) {
+    total = (total * 31 + (counts[f] % MOD)) % MOD;
+    f = f + 1;
+  }
+  total = (total * 31 + maxIdx) % MOD;
+  total = (total * 31 + (maxCount % MOD)) % MOD;
+  k = k + 1;
+}
+
+console.log(LEN);
+console.log(total);
