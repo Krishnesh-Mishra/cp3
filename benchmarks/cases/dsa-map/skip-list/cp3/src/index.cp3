@@ -1,0 +1,170 @@
+import console from "std/console";
+
+const N: i64 = 100000;
+const MAXLVL: i64 = 12;
+const MOD: i64 = 65521;
+const HASH_MULT: u64 = 2654435761;
+const HASH_MOD: u64 = 4294967296;
+
+class Node {
+  key: i64;
+  forward: (Node | null)[];
+
+  constructor(key: i64, forward: (Node | null)[]) {
+    this.key = key;
+    this.forward = forward;
+  }
+}
+
+function makeForward(n: i64): (Node | null)[] {
+  const f: (Node | null)[] = [];
+  // Push through a typed null variable: pushing the null literal directly
+  // leaves an engaged optional holding a null handle, which defeats the
+  // null guards below and dereferences null.
+  const none: Node | null = null;
+  let i: i64 = 0;
+  while (i < n) {
+    f.push(none);
+    i = i + 1;
+  }
+  return f;
+}
+
+// Writes through a Node | null binding do not dereference in codegen,
+// so forward writes go through a bare Node parameter.
+function setFwd(node: Node, lvl: i64, next: Node | null): undefined {
+  node.forward[lvl] = next;
+  return undefined;
+}
+
+function level_of(key: i64): i64 {
+  let z: u64 = parseTo<u64>(key + 1);
+  z = (z * HASH_MULT) % HASH_MOD;
+  let level: i64 = 1;
+  while (z >= 2147483648 && level < MAXLVL) {
+    level = level + 1;
+    z = (z << 1) % HASH_MOD;
+  }
+  return level;
+}
+
+let head: Node = new Node(-1, makeForward(MAXLVL));
+let size: i64 = 0;
+let total: i64 = 0;
+
+function descent(key: i64, update: (Node | null)[]): undefined {
+  let cur: Node | null = head;
+  let lvl: i64 = MAXLVL - 1;
+  while (lvl >= 0) {
+    while (true) {
+      const node = cur;
+      if (node === null) break;
+      const nx = node.forward[lvl];
+      if (nx === null) break;
+      if (nx.key >= key) break;
+      cur = nx;
+    }
+    update[lvl] = cur;
+    lvl = lvl - 1;
+  }
+  return undefined;
+}
+
+function newUpdate(): (Node | null)[] {
+  const update: (Node | null)[] = [];
+  let i: i64 = 0;
+  while (i < MAXLVL) {
+    update.push(head);
+    i = i + 1;
+  }
+  return update;
+}
+
+function insert(key: i64): undefined {
+  const update: (Node | null)[] = newUpdate();
+  descent(key, update);
+  const lev: i64 = level_of(key);
+  const node: Node = new Node(key, makeForward(lev));
+  let lvl: i64 = 0;
+  while (lvl < lev) {
+    const u = update[lvl];
+    if (u !== null) {
+      const succ = u.forward[lvl];
+      node.forward[lvl] = succ;
+      setFwd(u, lvl, node);
+    }
+    lvl = lvl + 1;
+  }
+  size = size + 1;
+  return undefined;
+}
+
+function remove(key: i64): undefined {
+  const update: (Node | null)[] = newUpdate();
+  descent(key, update);
+  const u0 = update[0];
+  if (u0 !== null) {
+    const found = u0.forward[0];
+    if (found !== null && found.key === key) {
+      const lev: i64 = level_of(key);
+      let lvl: i64 = 0;
+      while (lvl < lev) {
+        const succ = found.forward[lvl];
+        const u = update[lvl];
+        if (u !== null) {
+          setFwd(u, lvl, succ);
+        }
+        lvl = lvl + 1;
+      }
+      size = size - 1;
+    }
+  }
+  return undefined;
+}
+
+function search(key: i64): undefined {
+  let cur: Node | null = head;
+  let steps: i64 = 0;
+  let lvl: i64 = MAXLVL - 1;
+  while (lvl >= 0) {
+    while (true) {
+      const node = cur;
+      if (node === null) break;
+      const nx = node.forward[lvl];
+      if (nx === null) break;
+      if (nx.key > key) break;
+      cur = nx;
+      steps = steps + 1;
+    }
+    lvl = lvl - 1;
+  }
+  total = (total * 31 + steps) % MOD;
+  const end: Node | null = cur;
+  if (end !== null && end.key === key) {
+    total = (total * 31 + 1) % MOD;
+  }
+  return undefined;
+}
+
+let key: i64 = 0;
+while (key < N) {
+  insert(key);
+  key = key + 1;
+}
+key = 0;
+while (key < N) {
+  search(key);
+  key = key + 1;
+}
+key = 0;
+while (key < N) {
+  remove(key);
+  key = key + 2;
+}
+key = 0;
+while (key < N) {
+  search(key);
+  key = key + 1;
+}
+console.log(size);
+console.log(total);
