@@ -1,0 +1,110 @@
+import console from "std/console";
+
+// graph-adj-list (cp3 entry) -- build a graph of 50000 node objects, each
+// holding a list of references to its neighbours, then BFS and iterative
+// DFS from node 0, folding each visited id. Same workload and same output
+// as the C++, Rust, Go, Java, JavaScript, Python and Goose entries.
+
+const VERTICES: i64 = 50000;
+const MOD: i64 = 65521;
+
+class Node {
+  id: i64;
+  adj: Node[];
+  visited: bool;
+
+  constructor(id: i64) {
+    this.id = id;
+    this.adj = [];
+    this.visited = false;
+  }
+}
+
+// Roster of every node object; traversal goes through adj references.
+const nodes: Node[] = [];
+let ci: i64 = 0;
+while (ci < VERTICES) {
+  nodes.push(new Node(ci));
+  ci = ci + 1;
+}
+
+// Undirected edges, appended in the same order in every entry.
+let i: i64 = 0;
+while (i < VERTICES) {
+  const a = nodes[i];
+  const targets: i64[] = [(i + 1) % VERTICES, (i * 7 + 3) % VERTICES, (i * 13 + 29) % VERTICES, (i * 31 + 101) % VERTICES];
+  let t: usize = 0;
+  while (t < targets.length) {
+    const j: i64 = targets[t];
+    if (j !== i) {
+      const b = nodes[j];
+      a.adj.push(b);
+      b.adj.push(a);
+    }
+    t = t + 1;
+  }
+  i = i + 1;
+}
+
+let total: i64 = 0;
+let visitedCount: i64 = 0;
+
+// BFS from nodes[0]: mark visited when enqueued, fold when dequeued.
+{
+  const queue: Node[] = [];
+  const root = nodes[0];
+  root.visited = true;
+  queue.push(root);
+  let qh: usize = 0;
+  while (qh < queue.length) {
+    const cur = queue[qh];
+    total = (total * 31 + (cur.id + 1)) % MOD;
+    visitedCount = visitedCount + 1;
+    let k: usize = 0;
+    while (k < cur.adj.length) {
+      const nb = cur.adj[k];
+      if (nb.visited === false) {
+        nb.visited = true;
+        queue.push(nb);
+      }
+      k = k + 1;
+    }
+    qh = qh + 1;
+  }
+}
+
+// Reset visited flags via the roster.
+let ri: i64 = 0;
+while (ri < VERTICES) {
+  const n = nodes[ri];
+  n.visited = false;
+  ri = ri + 1;
+}
+
+// Iterative DFS from nodes[0]: mark visited on push, fold on pop;
+// neighbours are pushed in adj order, so they pop in reverse.
+{
+  const stack: Node[] = [];
+  const root = nodes[0];
+  root.visited = true;
+  stack.push(root);
+  while (stack.length > 0) {
+    const top: usize = stack.length - 1;
+    const cur = stack[top];
+    stack.pop();
+    total = (total * 31 + (cur.id + 1)) % MOD;
+    visitedCount = visitedCount + 1;
+    let k: usize = 0;
+    while (k < cur.adj.length) {
+      const nb = cur.adj[k];
+      if (nb.visited === false) {
+        nb.visited = true;
+        stack.push(nb);
+      }
+      k = k + 1;
+    }
+  }
+}
+
+console.log(VERTICES);
+console.log(total);
