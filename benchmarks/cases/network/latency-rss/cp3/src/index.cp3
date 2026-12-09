@@ -1,0 +1,72 @@
+import { createServer } from "std/network";
+import console from "std/console";
+import process from "std/process";
+
+// latency-rss (cp3 entry) -- written to the frozen std/network API
+// (STDLIB-README "network"): createServer(), .get(), res.text(), .use() as a
+// 404 fallback, .listen(port, cb). Handlers may be synchronous; there is no
+// per-request state here to share.
+//
+// Contract, identical in every language entry:
+//   GET /healthz  -> 200 text/plain "ok"
+//   GET /         -> 200 text/plain "health-server ok"
+//   anything else -> 404 text/plain "not found"
+//
+// Takes the port as argv[1] like every other entry (default 8080).
+//
+// Allocation discipline (this benchmark measures steady-state RSS and
+// tail latency over a long soak): handlers reply with constant strings
+// and keep no user-level per-request state -- nothing is logged, cached
+// or accumulated between requests. Per-request req/res objects are the
+// framework's transient dispatch objects, created and released per
+// request by std/network itself. A single event loop (the createServer()
+// default) serves every connection, matching the health-server row.
+//
+// Parse argv[1] directly as the native u16 listen port.
+
+let port: u16 = 8080;
+if (process.argv.length > 1) {
+  try {
+    port = parseTo<u16>(process.argv[1]);
+  } catch (error) {
+    console.error("Expected a port from 0 through 65535");
+    process.exit(2);
+  }
+}
+const app = createServer();
+
+// std/network routes match on the path (query string stripped), but the
+// shared wire contract compares the raw request-target: every entry
+// answers 404 to "/healthz?x=1". Reject any request with a non-empty
+// query before routing; exact targets fall through to the .get() routes
+// below. (req.originalUrl would carry the raw target, but the native
+// server dispatch never populates it -- declared in sema, assigned
+// nowhere in the server runtime -- so the query Map is the available
+// signal; "/healthz?" with an empty query still routes here. See the
+// README deviations.) Content-Type is set explicitly so it is exactly
+// "text/plain" like every other entry (res.text would otherwise append
+// a charset).
+app.use((req, res, next) => {
+  if (req.query.size > 0) {
+    res.status(404).header("content-type", "text/plain").text("not found");
+    return;
+  }
+  next();
+});
+
+app.get("/healthz", (req, res) => {
+  res.header("content-type", "text/plain").text("ok");
+});
+
+app.get("/", (req, res) => {
+  res.header("content-type", "text/plain").text("health-server ok");
+});
+
+// Anything that matched no route above.
+app.use((req, res, next) => {
+  res.status(404).header("content-type", "text/plain").text("not found");
+});
+
+app.listen(port, () => {
+  console.log(`listening on http://127.0.0.1:${port}`);
+});
