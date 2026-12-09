@@ -1,0 +1,92 @@
+import console from "std/console";
+
+// regex-redux (cp3 entry) -- deterministic hand-scanned adaptation:
+// generate codes, count them, hand-filter the ambiguity codes, and
+// recount the filtered codes, all folded into one running total.
+// No pattern-matching library is used; every scan is a plain loop
+// over the i64 code array. Same workload and same output as the
+// C++, Rust, Go, Java, JavaScript, Python and Goose entries.
+
+const LEN: i64 = 200000;
+const MOD: i64 = 65521;
+const FOUR: u64 = 4;
+
+function xs_next(x: u64): u64 {
+  let y: u64 = x;
+  y = y ^ (y << 13);
+  y = y ^ (y >> 7);
+  y = y ^ (y << 17);
+  return y;
+}
+
+// Generate LEN codes 0..7 from the xorshift64 stream seeded with
+// 2718: the base code is next % 4 (a, c, g, t), and every 1000th
+// position draws again and overrides with 4 + (next % 4)
+// (b, d, h, v).
+const codes: i64[] = [];
+let state: u64 = 2718;
+let pos: i64 = 0;
+while (pos < LEN) {
+  state = xs_next(state);
+  let code: i64 = parseTo<i64>(state % FOUR);
+  if (pos % 1000 === 999) {
+    state = xs_next(state);
+    code = 4 + parseTo<i64>(state % FOUR);
+  }
+  codes.push(code);
+  pos = pos + 1;
+}
+
+let total: i64 = 0;
+
+// Phase 1: count each code 0..7 over the text and fold the counts.
+const counts: i64[] = [0, 0, 0, 0, 0, 0, 0, 0];
+let i: i64 = 0;
+while (i < LEN) {
+  const code: i64 = codes[i];
+  counts[code] = counts[code] + 1;
+  i = i + 1;
+}
+let c: i64 = 0;
+while (c < 8) {
+  total = (total * 31 + (counts[c] % MOD)) % MOD;
+  c = c + 1;
+}
+
+// Phase 2: hand-filter, keeping only codes 0..3 and dropping
+// 4..7; fold each kept code in order, then the drop count.
+const filtered: i64[] = [];
+let replacements: i64 = 0;
+let j: i64 = 0;
+while (j < LEN) {
+  const code: i64 = codes[j];
+  if (code >= 0 && code <= 3) {
+    filtered.push(code);
+  } else {
+    replacements = replacements + 1;
+  }
+  j = j + 1;
+}
+let k: usize = 0;
+while (k < filtered.length) {
+  total = (total * 31 + filtered[k]) % MOD;
+  k = k + 1;
+}
+total = (total * 31 + replacements) % MOD;
+
+// Phase 3: recount codes 0..3 over the filtered array and fold.
+const recount: i64[] = [0, 0, 0, 0];
+let m: usize = 0;
+while (m < filtered.length) {
+  const code: i64 = filtered[m];
+  recount[code] = recount[code] + 1;
+  m = m + 1;
+}
+let r: i64 = 0;
+while (r < 4) {
+  total = (total * 31 + (recount[r] % MOD)) % MOD;
+  r = r + 1;
+}
+
+console.log(LEN);
+console.log(total);
