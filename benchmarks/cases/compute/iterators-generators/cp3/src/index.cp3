@@ -1,0 +1,127 @@
+import console from "std/console";
+
+// iterators-generators (cp3 entry) -- three hand-written iterator objects
+// consumed by explicit while (hasNext()) loops: an array iterator, a
+// Fibonacci generator-style iterator, and a range iterator. Same workload,
+// protocol and output as every other entry (expected lines in the README).
+
+const N: i64 = 500000;
+const FIB_COUNT: i64 = 100000;
+const RANGE_STEP: i64 = 7;
+const RANGE_END: i64 = 1000000;
+const MOD: i64 = 65521;
+const FIB_MOD: i64 = 1000003;
+
+function xs_next(x: u64): u64 {
+  let y: u64 = x;
+  y = y ^ (y << 13);
+  y = y ^ (y >> 7);
+  y = y ^ (y << 17);
+  return y;
+}
+
+class ArrayIter {
+  arr: i64[];
+  index: i64;
+  limit: i64;
+
+  constructor(arr: i64[], index: i64, limit: i64) {
+    this.arr = arr;
+    this.index = index;
+    this.limit = limit;
+  }
+
+  function hasNext(): bool {
+    return this.index < this.limit;
+  }
+
+  function next(): i64 {
+    const v: i64 = this.arr[this.index];
+    this.index = this.index + 1;
+    return v;
+  }
+}
+
+class FibIter {
+  a: i64;
+  b: i64;
+  left: i64;
+
+  constructor(a: i64, b: i64, left: i64) {
+    this.a = a;
+    this.b = b;
+    this.left = left;
+  }
+
+  function hasNext(): bool {
+    return this.left > 0;
+  }
+
+  function next(): i64 {
+    const v: i64 = this.a;
+    const na: i64 = this.b;
+    const nb: i64 = (this.a + this.b) % FIB_MOD;
+    this.a = na;
+    this.b = nb;
+    this.left = this.left - 1;
+    return v;
+  }
+}
+
+class RangeIter {
+  cur: i64;
+  step: i64;
+  end: i64;
+
+  constructor(cur: i64, step: i64, end: i64) {
+    this.cur = cur;
+    this.step = step;
+    this.end = end;
+  }
+
+  function hasNext(): bool {
+    return this.cur < this.end;
+  }
+
+  function next(): i64 {
+    const v: i64 = this.cur;
+    this.cur = this.cur + this.step;
+    return v;
+  }
+}
+
+let r: u64 = 12345;
+const arr: i64[] = [];
+let i: i64 = 0;
+while (i < N) {
+  r = xs_next(r);
+  arr.push(parseTo<i64>(r % 100000));
+  i = i + 1;
+}
+
+let consumed: i64 = 0;
+let total: i64 = 0;
+
+const arrayIter: ArrayIter = new ArrayIter(arr, 0, N);
+while (arrayIter.hasNext()) {
+  const v: i64 = arrayIter.next();
+  consumed = consumed + 1;
+  total = (total * 31 + (v % MOD)) % MOD;
+}
+
+const fibIter: FibIter = new FibIter(0, 1, FIB_COUNT);
+while (fibIter.hasNext()) {
+  const v: i64 = fibIter.next();
+  consumed = consumed + 1;
+  total = (total * 31 + (v % MOD)) % MOD;
+}
+
+const rangeIter: RangeIter = new RangeIter(0, RANGE_STEP, RANGE_END);
+while (rangeIter.hasNext()) {
+  const v: i64 = rangeIter.next();
+  consumed = consumed + 1;
+  total = (total * 31 + (v % MOD)) % MOD;
+}
+
+console.log(consumed);
+console.log(total);
