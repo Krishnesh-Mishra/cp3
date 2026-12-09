@@ -1,0 +1,204 @@
+import console from "std/console";
+
+// template-format (cp3 entry) -- hand-written template formatter over
+// integer codes: records from xorshift64 seeded with 13579 are substituted
+// into the template code array by scanning for '{' (123) ... '}' (125),
+// hand-comparing the placeholder name codes to the known key code arrays,
+// and appending hand-formatted value codes to an output code array. No
+// library string substitution/format function is used anywhere.
+
+const RECORDS: i64 = 20000;
+const MOD: i64 = 65521;
+
+// Template codes for:
+// user={name} score={score} ratio={ratio} ok={ok} items={items}
+const TEMPLATE: i64[] = [
+  117, 115, 101, 114, 61, 123, 110, 97, 109, 101, 125, 32,
+  115, 99, 111, 114, 101, 61, 123, 115, 99, 111, 114, 101, 125, 32,
+  114, 97, 116, 105, 111, 61, 123, 114, 97, 116, 105, 111, 125, 32,
+  111, 107, 61, 123, 111, 107, 125, 32,
+  105, 116, 101, 109, 115, 61, 123, 105, 116, 101, 109, 115, 125,
+];
+const KEY_NAME: i64[] = [110, 97, 109, 101];
+const KEY_SCORE: i64[] = [115, 99, 111, 114, 101];
+const KEY_RATIO: i64[] = [114, 97, 116, 105, 111];
+const KEY_OK: i64[] = [111, 107];
+const KEY_ITEMS: i64[] = [105, 116, 101, 109, 115];
+
+function xs_next(x: u64): u64 {
+  let y: u64 = x;
+  y = y ^ (y << 13);
+  y = y ^ (y >> 7);
+  y = y ^ (y << 17);
+  return y;
+}
+
+// Hand-written decimal formatting by divmod: digits via a reversed buffer,
+// no leading zeros except 0 itself. Writes into out at outLen, returns
+// the new length.
+function appendDecimal(out: i64[], outLen: i64, value: i64): i64 {
+  if (value === 0) {
+    out[outLen] = 48;
+    return outLen + 1;
+  }
+  const rev: i64[] = [0, 0, 0, 0, 0, 0, 0, 0];
+  let revLen: i64 = 0;
+  let t: i64 = value;
+  while (t > 0) {
+    rev[revLen] = 48 + (t % 10);
+    revLen = revLen + 1;
+    t = t / 10;
+  }
+  let len: i64 = outLen;
+  let k: i64 = revLen - 1;
+  while (k >= 0) {
+    out[len] = rev[k];
+    len = len + 1;
+    k = k - 1;
+  }
+  return len;
+}
+
+// Hand comparison of aLen codes in a against bLen codes in b.
+function equalCodes(a: i64[], aLen: i64, b: i64[], bLen: i64): bool {
+  if (aLen !== bLen) {
+    return false;
+  }
+  let i: i64 = 0;
+  while (i < aLen) {
+    if (a[i] !== b[i]) {
+      return false;
+    }
+    i = i + 1;
+  }
+  return true;
+}
+
+let state: u64 = 13579;
+let total: i64 = 0;
+const out: i64[] = [
+  0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+  0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+  0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+  0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+  0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+  0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+  0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+  0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+];
+const templateLen: i64 = parseTo<i64>(TEMPLATE.length);
+let rec: i64 = 0;
+while (rec < RECORDS) {
+  const nameCodes: i64[] = [0, 0, 0, 0, 0];
+  let j: i64 = 0;
+  while (j < 5) {
+    state = xs_next(state);
+    nameCodes[j] = 97 + parseTo<i64>(state % 26);
+    j = j + 1;
+  }
+  state = xs_next(state);
+  const score: i64 = parseTo<i64>(state % 100000);
+  state = xs_next(state);
+  const ratioThousandths: i64 = parseTo<i64>(state % 100000);
+  state = xs_next(state);
+  const ok: bool = (state % 2) === 0;
+  const items: i64[] = [0, 0, 0];
+  j = 0;
+  while (j < 3) {
+    state = xs_next(state);
+    items[j] = parseTo<i64>(state % 1000);
+    j = j + 1;
+  }
+
+  let outLen: i64 = 0;
+  let ti: i64 = 0;
+  while (ti < templateLen) {
+    const code: i64 = TEMPLATE[ti];
+    if (code !== 123) {
+      out[outLen] = code;
+      outLen = outLen + 1;
+      ti = ti + 1;
+    } else {
+      ti = ti + 1; // skip '{'
+      const ph: i64[] = [0, 0, 0, 0, 0, 0, 0, 0];
+      let phLen: i64 = 0;
+      while (ti < templateLen && TEMPLATE[ti] !== 125) {
+        ph[phLen] = TEMPLATE[ti];
+        phLen = phLen + 1;
+        ti = ti + 1;
+      }
+      ti = ti + 1; // skip '}'
+      if (equalCodes(ph, phLen, KEY_NAME, 4)) {
+        j = 0;
+        while (j < 5) {
+          out[outLen] = nameCodes[j];
+          outLen = outLen + 1;
+          j = j + 1;
+        }
+      } else if (equalCodes(ph, phLen, KEY_SCORE, 5)) {
+        outLen = appendDecimal(out, outLen, score);
+      } else if (equalCodes(ph, phLen, KEY_RATIO, 5)) {
+        const intPart: i64 = ratioThousandths / 1000;
+        const frac: i64 = ratioThousandths % 1000;
+        outLen = appendDecimal(out, outLen, intPart);
+        out[outLen] = 46;
+        outLen = outLen + 1;
+        out[outLen] = 48 + frac / 100;
+        outLen = outLen + 1;
+        out[outLen] = 48 + (frac / 10) % 10;
+        outLen = outLen + 1;
+        out[outLen] = 48 + frac % 10;
+        outLen = outLen + 1;
+      } else if (equalCodes(ph, phLen, KEY_OK, 2)) {
+        if (ok) {
+          out[outLen] = 116;
+          outLen = outLen + 1;
+          out[outLen] = 114;
+          outLen = outLen + 1;
+          out[outLen] = 117;
+          outLen = outLen + 1;
+          out[outLen] = 101;
+          outLen = outLen + 1;
+        } else {
+          out[outLen] = 102;
+          outLen = outLen + 1;
+          out[outLen] = 97;
+          outLen = outLen + 1;
+          out[outLen] = 108;
+          outLen = outLen + 1;
+          out[outLen] = 115;
+          outLen = outLen + 1;
+          out[outLen] = 101;
+          outLen = outLen + 1;
+        }
+      } else if (equalCodes(ph, phLen, KEY_ITEMS, 5)) {
+        out[outLen] = 91;
+        outLen = outLen + 1;
+        outLen = appendDecimal(out, outLen, items[0]);
+        out[outLen] = 44;
+        outLen = outLen + 1;
+        out[outLen] = 32;
+        outLen = outLen + 1;
+        outLen = appendDecimal(out, outLen, items[1]);
+        out[outLen] = 44;
+        outLen = outLen + 1;
+        out[outLen] = 32;
+        outLen = outLen + 1;
+        outLen = appendDecimal(out, outLen, items[2]);
+        out[outLen] = 93;
+        outLen = outLen + 1;
+      }
+    }
+  }
+
+  total = (total * 31 + outLen) % MOD;
+  let i: i64 = 0;
+  while (i < outLen) {
+    total = (total * 31 + out[i]) % MOD;
+    i = i + 1;
+  }
+  rec = rec + 1;
+}
+
+console.log(RECORDS);
+console.log(total);
