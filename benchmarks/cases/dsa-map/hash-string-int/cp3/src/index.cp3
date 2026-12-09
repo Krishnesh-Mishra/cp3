@@ -1,0 +1,191 @@
+import console from "std/console";
+
+// hash-string-int (cp3 entry) -- one hand-written open-addressing table
+// (parallel arrays, linear probing) exercised with integer keys, then reset
+// and exercised with string keys. No standard-library associative table is used. Requires
+// `typeSystem: "native"` (see package.json) for exact u64 widths; wrapping
+// multiplication/addition spell the modulo-2^64 hash arithmetic, because
+// checked `*`/`+` would trap on overflow.
+//
+// Expected output: 181169 then 34992.
+
+const CAP: u64 = 524288;
+const CAPMASK: u64 = 524287;
+const INT_OPS: u64 = 200000;
+const STR_OPS: u64 = 100000;
+const MOD: i64 = 65521;
+const ALPHA: string = "abcdefghijklmnopqrstuvwxyz";
+
+const used: u8[] = [];
+const keyInt: i64[] = [];
+const keyHash: u64[] = [];
+const vals: i64[] = [];
+const strArr: string[] = [];
+
+function xs_next(x: u64): u64 {
+  let y: u64 = x;
+  y = y ^ (y << 13);
+  y = y ^ (y >> 7);
+  y = y ^ (y << 17);
+  return y;
+}
+
+function hashInt(key: u64): u64 {
+  let z: u64 = key.wrappingAdd(11400714819323198485);
+  z = (z ^ (z >> 30)).wrappingMul(13787848793156543929);
+  z = (z ^ (z >> 27)).wrappingMul(10723151780598845931);
+  return z ^ (z >> 31);
+}
+
+function hashString(s: string): u64 {
+  let h: u64 = 14695981039346656037;
+  let k: usize = 0;
+  while (k < s.length) {
+    const c: u64 = parseTo<u64>(s.charCodeAt(k)) - 97;
+    h = (h ^ c).wrappingMul(1099511628211);
+    k = k + 1;
+  }
+  return h;
+}
+
+function putInt(key: u64, value: i64): i64 {
+  const keyI: i64 = parseTo<i64>(key);
+  const h: u64 = hashInt(key);
+  let idx: u64 = h & CAPMASK;
+  while (used[idx] !== 0) {
+    if (keyHash[idx] === h && keyInt[idx] === keyI) {
+      vals[idx] = value;
+      return 0;
+    }
+    idx = (idx + 1) & CAPMASK;
+  }
+  used[idx] = 1;
+  keyInt[idx] = keyI;
+  keyHash[idx] = h;
+  vals[idx] = value;
+  return 1;
+}
+
+function getInt(key: u64): i64 {
+  const keyI: i64 = parseTo<i64>(key);
+  const h: u64 = hashInt(key);
+  let idx: u64 = h & CAPMASK;
+  while (used[idx] !== 0) {
+    if (keyHash[idx] === h && keyInt[idx] === keyI) {
+      return vals[idx];
+    }
+    idx = (idx + 1) & CAPMASK;
+  }
+  return -1;
+}
+
+function putString(s: string, value: i64): i64 {
+  const h: u64 = hashString(s);
+  let idx: u64 = h & CAPMASK;
+  while (used[idx] !== 0) {
+    if (keyHash[idx] === h && strArr[idx] === s) {
+      vals[idx] = value;
+      return 0;
+    }
+    idx = (idx + 1) & CAPMASK;
+  }
+  used[idx] = 1;
+  keyHash[idx] = h;
+  strArr[idx] = s;
+  vals[idx] = value;
+  return 1;
+}
+
+function getString(s: string): i64 {
+  const h: u64 = hashString(s);
+  let idx: u64 = h & CAPMASK;
+  while (used[idx] !== 0) {
+    if (keyHash[idx] === h && strArr[idx] === s) {
+      return vals[idx];
+    }
+    idx = (idx + 1) & CAPMASK;
+  }
+  return -1;
+}
+
+let init: u64 = 0;
+while (init < CAP) {
+  used.push(0);
+  keyInt.push(0);
+  keyHash.push(0);
+  vals.push(0);
+  strArr.push("");
+  init = init + 1;
+}
+
+let distinctInt: i64 = 0;
+let total: i64 = 0;
+let r: u64 = 12345;
+let i: u64 = 0;
+while (i < INT_OPS) {
+  r = xs_next(r);
+  const key: u64 = r % 1000000;
+  distinctInt = distinctInt + putInt(key, parseTo<i64>(key) * 3 + 1);
+  i = i + 1;
+}
+r = 12345;
+i = 0;
+while (i < INT_OPS) {
+  r = xs_next(r);
+  const key: u64 = r % 1000000;
+  const found: i64 = getInt(key);
+  const fv: i64 = found < 0 ? 0 : found;
+  total = (total * 31 + (fv % MOD)) % MOD;
+  i = i + 1;
+}
+total = (total * 31 + distinctInt) % MOD;
+
+let resetIdx: u64 = 0;
+while (resetIdx < CAP) {
+  used[resetIdx] = 0;
+  resetIdx = resetIdx + 1;
+}
+
+let distinctString: i64 = 0;
+r = 12345;
+i = 0;
+while (i < STR_OPS) {
+  let s: string = "";
+  let first: i64 = 0;
+  let last: i64 = 0;
+  let j: u64 = 0;
+  while (j < 8) {
+    r = xs_next(r);
+    const c: u64 = r % 26;
+    if (j === 0) {
+      first = parseTo<i64>(c);
+    }
+    if (j === 7) {
+      last = parseTo<i64>(c);
+    }
+    s = s + ALPHA.charAt(parseTo<usize>(c));
+    j = j + 1;
+  }
+  distinctString = distinctString + putString(s, first * 100 + last);
+  i = i + 1;
+}
+r = 12345;
+i = 0;
+while (i < STR_OPS) {
+  let s: string = "";
+  let j: u64 = 0;
+  while (j < 8) {
+    r = xs_next(r);
+    const c: u64 = r % 26;
+    s = s + ALPHA.charAt(parseTo<usize>(c));
+    j = j + 1;
+  }
+  const found: i64 = getString(s);
+  const fv: i64 = found < 0 ? 0 : found;
+  total = (total * 31 + (fv % MOD)) % MOD;
+  i = i + 1;
+}
+total = (total * 31 + distinctString) % MOD;
+
+console.log(distinctInt);
+console.log(total);
