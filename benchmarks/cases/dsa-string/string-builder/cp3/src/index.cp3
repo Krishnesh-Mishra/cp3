@@ -1,0 +1,126 @@
+import console from "std/console";
+
+// string-builder (cp3 entry) -- hand-written Builder over a growable
+// code array: appends 100000 pieces of 6 codes each (a letter code and
+// five digit codes from an xorshift64 stream seeded with 2468), folding
+// a snapshot every 10000 pieces and the full buffer at the end, then
+// rebuilds the first 1000 pieces by hand copying into a fresh array
+// each step (quadratic concat) and folds that too. Same workload and
+// same output as the C++, Rust, Go, Java, JavaScript, Python and
+// Goose entries. Codes are stored as ints; no string type is involved.
+
+const SEED: u64 = 2468;
+const PIECES: i64 = 100000;
+const SNAP_EVERY: i64 = 10000;
+const CONCAT_PIECES: i64 = 1000;
+const MOD: i64 = 65521;
+
+class Builder {
+  buf: i64[];
+
+  constructor() {
+    this.buf = [];
+  }
+
+  appendCode(code: i64): undefined {
+    this.buf.push(code);
+    return undefined;
+  }
+
+  appendPiece(piece: i64[]): undefined {
+    let i: usize = 0;
+    while (i < piece.length) {
+      this.appendCode(piece[i]);
+      i = i + 1;
+    }
+    return undefined;
+  }
+
+  toCodes(): i64[] {
+    return this.buf;
+  }
+}
+
+function xsNext(x: u64): u64 {
+  let y: u64 = x;
+  y = y ^ (y << 13);
+  y = y ^ (y >> 7);
+  y = y ^ (y << 17);
+  return y;
+}
+
+// Rolling fold over codes[lo..hi]: h = (h * 31 + code) % MOD per code.
+function foldRange(codes: i64[], lo: i64, hi: i64): i64 {
+  let hash: i64 = 0;
+  let i: i64 = lo;
+  while (i < hi) {
+    hash = (hash * 31 + codes[i]) % MOD;
+    i = i + 1;
+  }
+  return hash;
+}
+
+let total: i64 = 0;
+let state: u64 = SEED;
+const b: Builder = new Builder();
+let p: i64 = 0;
+while (p < PIECES) {
+  const piece: i64[] = [];
+  state = xsNext(state);
+  piece.push(97 + parseTo<i64>(state % 26));
+  let k: i64 = 0;
+  while (k < 5) {
+    state = xsNext(state);
+    piece.push(48 + parseTo<i64>(state % 10));
+    k = k + 1;
+  }
+  b.appendPiece(piece);
+  if ((p + 1) % SNAP_EVERY === 0) {
+    const snapshot: i64[] = b.toCodes();
+    const snapLen: i64 = parseTo<i64>(snapshot.length);
+    total = (total * 31 + (snapLen % MOD)) % MOD;
+    total = (total * 31 + foldRange(snapshot, snapLen - 16, snapLen)) % MOD;
+  }
+  p = p + 1;
+}
+
+const finalLen: i64 = parseTo<i64>(b.toCodes().length);
+total = (total * 31 + (finalLen % MOD)) % MOD;
+total = (total * 31 + foldRange(b.toCodes(), 0, finalLen)) % MOD;
+
+// Concat phase: regenerate the same stream from the seed and rebuild
+// its first CONCAT_PIECES pieces by hand-copying into a new array.
+state = SEED;
+let s: i64[] = [];
+let q: i64 = 0;
+while (q < CONCAT_PIECES) {
+  const piece: i64[] = [];
+  state = xsNext(state);
+  piece.push(97 + parseTo<i64>(state % 26));
+  let k: i64 = 0;
+  while (k < 5) {
+    state = xsNext(state);
+    piece.push(48 + parseTo<i64>(state % 10));
+    k = k + 1;
+  }
+  const t: i64[] = [];
+  let i: usize = 0;
+  while (i < s.length) {
+    t.push(s[i]);
+    i = i + 1;
+  }
+  let j: usize = 0;
+  while (j < piece.length) {
+    t.push(piece[j]);
+    j = j + 1;
+  }
+  s = t;
+  q = q + 1;
+}
+
+const concatLen: i64 = parseTo<i64>(s.length);
+total = (total * 31 + (concatLen % MOD)) % MOD;
+total = (total * 31 + foldRange(s, 0, concatLen)) % MOD;
+
+console.log(finalLen);
+console.log(total);
