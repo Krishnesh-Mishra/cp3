@@ -1,0 +1,90 @@
+import console from "std/console";
+
+const N: i64 = 11;
+const MOD: i64 = 65521;
+
+const perm: i64[] = [];
+let init: i64 = 0;
+while (init < N) {
+  perm.push(init + 1);
+  init = init + 1;
+}
+const temp: i64[] = [];
+init = 0;
+while (init < N) {
+  temp.push(0);
+  init = init + 1;
+}
+const count: i64[] = [];
+init = 0;
+while (init <= N) {
+  count.push(0);
+  init = init + 1;
+}
+let mInit: i64 = 1;
+while (mInit <= N) {
+  count[mInit] = mInit;
+  mInit = mInit + 1;
+}
+
+let fact: i64 = 1;
+let fi: i64 = 2;
+while (fi <= N) {
+  fact = fact * fi;
+  fi = fi + 1;
+}
+
+let maxFlips: i64 = 0;
+let total: i64 = 0;
+let p: i64 = 0;
+while (p < fact) {
+  let i: i64 = 0;
+  while (i < N) {
+    temp[i] = perm[i];
+    i = i + 1;
+  }
+  let flips: i64 = 0;
+  while (temp[0] !== 1) {
+    const k: i64 = temp[0];
+    let lo: i64 = 0;
+    let hi: i64 = k - 1;
+    while (lo < hi) {
+      const t: i64 = temp[lo];
+      temp[lo] = temp[hi];
+      temp[hi] = t;
+      lo = lo + 1;
+      hi = hi - 1;
+    }
+    flips = flips + 1;
+  }
+  if (flips > maxFlips) {
+    maxFlips = flips;
+  }
+  if (p % 2 === 0) {
+    total = (total * 31 + flips) % MOD;
+  } else {
+    total = ((total * 31 - flips) % MOD + MOD) % MOD;
+  }
+  if (p + 1 < fact) {
+    let m: i64 = 2;
+    while (m <= N) {
+      const first: i64 = perm[0];
+      let j: i64 = 0;
+      while (j < m - 1) {
+        perm[j] = perm[j + 1];
+        j = j + 1;
+      }
+      perm[m - 1] = first;
+      if (count[m] > 1) {
+        count[m] = count[m] - 1;
+        break;
+      }
+      count[m] = m;
+      m = m + 1;
+    }
+  }
+  p = p + 1;
+}
+
+console.log(maxFlips);
+console.log(total);
