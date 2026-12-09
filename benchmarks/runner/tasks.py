@@ -38,6 +38,9 @@ COMPUTE_TASKS = [
     "calc", "particles", "push", "records", "scene", "sexp",
     "respond", "sum-array", "array-sort", "array-parallel-sort", "linked-list",
     "bst-ops", "avl-tree", "trie", "graph-adj-list", "union-find-objects", "skip-list", "parent-tree",
+    "sort-comparator", "ast-interp", "map-filter-reduce", "iterators-generators", "megamorphic-calls",
+    "callback-emitter", "sort-big", "binary-search-heap", "graph-big-traversal", "sieve",
+    "matrix", "dp-algorithms", "backtracking", "hash-string-int",
 ]
 ALL_TASKS = SERVER_TASKS + COMPUTE_TASKS
 
@@ -49,16 +52,18 @@ CATEGORIES: dict[str, str] = {
         "compute-single", "compute-single-int", "compute-multi",
         "hello-world", "dev-reload", "giant-repo-dev-reload", "closure-capture", "interface-dispatch",
         "generics-mono", "async-fanout", "deep-recursion", "exception-cost",
+        "sort-comparator", "map-filter-reduce", "iterators-generators", "megamorphic-calls",
+        "callback-emitter", "binary-search-heap", "sieve", "matrix", "dp-algorithms", "backtracking",
     ]},
     # dsa-array (vectors, buffers, typed arrays)
     **{t: "dsa-array" for t in [
         "array-growth", "sparse-array-growth", "small-array-churn", "buffer-copy", "typed-array-sum", "sum-array", "file-big", "blur",
-        "array-sort", "array-parallel-sort",
+        "array-sort", "array-parallel-sort", "sort-big",
     ]},
     # dsa-object (objects, trees, scene)
     **{t: "dsa-object" for t in [
         "object-churn", "binary-trees", "borrow-chain", "tree-walk", "scene", "interp", "records", "linked-list",
-        "bst-ops", "avl-tree", "parent-tree",
+        "bst-ops", "avl-tree", "parent-tree", "ast-interp",
     ]},
     # dsa-string (string/word scans)
     **{t: "dsa-string" for t in [
@@ -69,6 +74,7 @@ CATEGORIES: dict[str, str] = {
     **{t: "dsa-map" for t in [
         "map-churn", "small-map-churn", "ordered-map-churn", "set-growth", "ordered-set-churn",
         "lru", "graph-bfs", "push", "graph-adj-list", "union-find-objects", "skip-list",
+        "graph-big-traversal", "hash-string-int",
     ]},
     # stdlib (one row per stdlib module)
     **{t: "stdlib" for t in [
@@ -204,6 +210,7 @@ EXPECTED = {
     "bst-ops": "46406\n45716",
     "parent-tree": "32767\n44205",
     "skip-list": "50000\n18096",
+    "sieve": "348513\n58728",
     "tree-walk": "16383\n66134180",
     "push": "1000000\n15625\n499758894813\n750050",
     "blur": "256\n7734030",
