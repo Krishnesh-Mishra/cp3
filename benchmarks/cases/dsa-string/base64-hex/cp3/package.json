@@ -1,0 +1,9 @@
+{
+  "name": "base64-hex",
+  "version": "1.0.0",
+  "description": "cp3 base64-hex benchmark entry",
+  "type": "application",
+  "main": "src/index.cp3",
+  "typeSystem": "native",
+  "scripts": { "start": "cp3c run src/index.cp3" }
+}

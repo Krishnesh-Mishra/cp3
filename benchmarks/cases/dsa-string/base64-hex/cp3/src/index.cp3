@@ -1,0 +1,102 @@
+import console from "std/console";
+
+// base64-hex (cp3 entry) -- hand hex encode, hand base64 encode, tail
+// padding and hand base64 decode over LEN bytes from xorshift64 seeded
+// with 11223. No library base64/hex codec is used anywhere.
+
+const LEN: i64 = 300003;
+const MOD: i64 = 65521;
+const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+function xs_next(x: u64): u64 {
+  let y: u64 = x;
+  y = y ^ (y << 13);
+  y = y ^ (y >> 7);
+  y = y ^ (y << 17);
+  return y;
+}
+
+const bytes: i64[] = [];
+let state: u64 = 11223;
+let gi: i64 = 0;
+while (gi < LEN) {
+  state = xs_next(state);
+  bytes.push(parseTo<i64>(state % 256));
+  gi = gi + 1;
+}
+
+let total: i64 = 0;
+
+// Phase 1: hex. The hex table is "0123456789abcdef"; digit d is
+// table[d]. Fold each digit value (hi, then lo) itself, 0..15.
+let i: i64 = 0;
+while (i < LEN) {
+  const b: i64 = bytes[i];
+  const hi: i64 = b / 16;
+  const lo: i64 = b % 16;
+  total = (total * 31 + hi) % MOD;
+  total = (total * 31 + lo) % MOD;
+  i = i + 1;
+}
+
+// Phase 2: base64 encode triples. Fold each alphabet code (ASCII)
+// in order; LEN is divisible by 3, so there are no '=' pads here.
+let t: i64 = 0;
+while (t < LEN) {
+  const b0: i64 = bytes[t];
+  const b1: i64 = bytes[t + 1];
+  const b2: i64 = bytes[t + 2];
+  const n: i64 = (b0 << 16) | (b1 << 8) | b2;
+  const idx0: i64 = (n >> 18) & 63;
+  const idx1: i64 = (n >> 12) & 63;
+  const idx2: i64 = (n >> 6) & 63;
+  const idx3: i64 = n & 63;
+  total = (total * 31 + parseTo<i64>(ALPHABET.charCodeAt(parseTo<usize>(idx0)))) % MOD;
+  total = (total * 31 + parseTo<i64>(ALPHABET.charCodeAt(parseTo<usize>(idx1)))) % MOD;
+  total = (total * 31 + parseTo<i64>(ALPHABET.charCodeAt(parseTo<usize>(idx2)))) % MOD;
+  total = (total * 31 + parseTo<i64>(ALPHABET.charCodeAt(parseTo<usize>(idx3)))) % MOD;
+  t = t + 3;
+}
+
+// Phase 3: tail padding. Missing bytes are zero for the index
+// computation; pad positions fold '=' (61) instead of a code.
+const n1: i64 = parseTo<i64>(200) << 16;
+const p0: i64 = (n1 >> 18) & 63;
+const p1: i64 = (n1 >> 12) & 63;
+total = (total * 31 + parseTo<i64>(ALPHABET.charCodeAt(parseTo<usize>(p0)))) % MOD;
+total = (total * 31 + parseTo<i64>(ALPHABET.charCodeAt(parseTo<usize>(p1)))) % MOD;
+total = (total * 31 + 61) % MOD;
+total = (total * 31 + 61) % MOD;
+
+const n2: i64 = (parseTo<i64>(200) << 16) | (parseTo<i64>(201) << 8);
+const q0: i64 = (n2 >> 18) & 63;
+const q1: i64 = (n2 >> 12) & 63;
+const q2: i64 = (n2 >> 6) & 63;
+total = (total * 31 + parseTo<i64>(ALPHABET.charCodeAt(parseTo<usize>(q0)))) % MOD;
+total = (total * 31 + parseTo<i64>(ALPHABET.charCodeAt(parseTo<usize>(q1)))) % MOD;
+total = (total * 31 + parseTo<i64>(ALPHABET.charCodeAt(parseTo<usize>(q2)))) % MOD;
+total = (total * 31 + 61) % MOD;
+
+// Phase 4: hand-decode. Regenerate the Phase 2 indices from the
+// bytes identically, decode each triple back to bytes, fold them.
+let j: i64 = 0;
+while (j < LEN) {
+  const b0: i64 = bytes[j];
+  const b1: i64 = bytes[j + 1];
+  const b2: i64 = bytes[j + 2];
+  const n: i64 = (b0 << 16) | (b1 << 8) | b2;
+  const idx0: i64 = (n >> 18) & 63;
+  const idx1: i64 = (n >> 12) & 63;
+  const idx2: i64 = (n >> 6) & 63;
+  const idx3: i64 = n & 63;
+  const d0: i64 = (idx0 << 2) | (idx1 >> 4);
+  const d1: i64 = ((idx1 & 15) << 4) | (idx2 >> 2);
+  const d2: i64 = ((idx2 & 3) << 6) | idx3;
+  total = (total * 31 + d0) % MOD;
+  total = (total * 31 + d1) % MOD;
+  total = (total * 31 + d2) % MOD;
+  j = j + 3;
+}
+
+console.log(LEN);
+console.log(total);
