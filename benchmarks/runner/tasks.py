@@ -37,6 +37,7 @@ COMPUTE_TASKS = [
     "tree-walk", "graph-bfs", "strlist", "lru", "interp", "blur",
     "calc", "particles", "push", "records", "scene", "sexp",
     "respond", "sum-array", "array-sort", "array-parallel-sort", "linked-list",
+    "bst-ops", "avl-tree", "trie", "graph-adj-list", "union-find-objects", "skip-list", "parent-tree",
 ]
 ALL_TASKS = SERVER_TASKS + COMPUTE_TASKS
 
@@ -57,16 +58,17 @@ CATEGORIES: dict[str, str] = {
     # dsa-object (objects, trees, scene)
     **{t: "dsa-object" for t in [
         "object-churn", "binary-trees", "borrow-chain", "tree-walk", "scene", "interp", "records", "linked-list",
+        "bst-ops", "avl-tree", "parent-tree",
     ]},
     # dsa-string (string/word scans)
     **{t: "dsa-string" for t in [
         "string-churn", "string-switch", "substring-length", "substring-search", "utf8-text",
-        "regex-scan", "word-frequency", "strlist", "sexp",
+        "regex-scan", "word-frequency", "strlist", "sexp", "trie",
     ]},
     # dsa-map (hash maps, caches, graphs)
     **{t: "dsa-map" for t in [
         "map-churn", "small-map-churn", "ordered-map-churn", "set-growth", "ordered-set-churn",
-        "lru", "graph-bfs", "push",
+        "lru", "graph-bfs", "push", "graph-adj-list", "union-find-objects", "skip-list",
     ]},
     # stdlib (one row per stdlib module)
     **{t: "stdlib" for t in [
@@ -195,6 +197,7 @@ EXPECTED = {
     "array-sort": "240000\n25016",
     "array-parallel-sort": "240000\n25016",
     "linked-list": "500000\n922",
+    "trie": "264534\n25805",
     "tree-walk": "16383\n66134180",
     "push": "1000000\n15625\n499758894813\n750050",
     "blur": "256\n7734030",

@@ -1137,6 +1137,33 @@ gate: BIG WARN (fix this): linked-list: cp3 388 ms is 1.91x js (203 ms), tripwir
 gate: BIG WARN (fix this): linked-list: cp3 388 ms is 2.23x java (174 ms), tripwire 1.00x
 ```
 <!-- test:linked-list:end -->
+
+<!-- test:trie:start -->
+### trie
+_Updated 2026-12-09T14:15:39 by `python benchmarks/runner/run_benchmark.py --only trie --reps 3`._
+
+```text
+  * trie  expected = 264534
+25805 | cross-language checksum | median/best/p95 ms; CV = variation %
+  lang    median ms  best ms  p95 ms    CV%        vs cp3  RSS MiB  bin KiB
+  -------------------------------------------------------------------------
+  goose       70.35    69.70   235.3   76.3  5.73x faster     10.6       58
+  go          72.20    69.51   851.0  136.1  5.58x faster     16.0     1752
+  cpp         91.29    85.98   270.2   70.3  4.41x faster     16.8       21
+  rust        120.3    119.1   575.8   96.9  3.35x faster     21.0      843
+  java        124.0    122.3   128.5    2.6  3.25x faster     46.4        2
+  js          353.4    349.4   388.2    5.9  1.14x faster     86.9        -
+  cp3         403.0    181.1   423.1   40.0      baseline     55.8      535
+  python      987.6    979.8  1012.4    1.7  2.45x slower     40.0        -
+    +  output verified: 8/8 match oracle '264534\n25805'
+
+gate: BIG WARN (fix this): trie: cp3 403 ms is 4.41x cpp (91 ms), tripwire 1.20x
+gate: BIG WARN (fix this): trie: cp3 403 ms is 3.35x rust (120 ms), tripwire 1.20x
+gate: BIG WARN (fix this): trie: cp3 403 ms is 5.58x go (72 ms), tripwire 1.00x
+gate: BIG WARN (fix this): trie: cp3 403 ms is 1.14x js (353 ms), tripwire 1.00x
+gate: BIG WARN (fix this): trie: cp3 403 ms is 3.25x java (124 ms), tripwire 1.00x
+```
+<!-- test:trie:end -->
 <!-- latest-by-test:end -->
 
 ## Latest full run

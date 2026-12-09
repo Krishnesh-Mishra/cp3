@@ -1,0 +1,188 @@
+import console from "std/console";
+
+const WORDS: i64 = 50000;
+const LEN: i64 = 8;
+const MOD: i64 = 65521;
+
+class Node {
+  ch: i64;
+  child: Node | null;
+  sibling: Node | null;
+  terminal: bool;
+
+  constructor(ch: i64, child: Node | null, sibling: Node | null, terminal: bool) {
+    this.ch = ch;
+    this.child = child;
+    this.sibling = sibling;
+    this.terminal = terminal;
+  }
+}
+
+function xsNext(x: u64): u64 {
+  let y: u64 = x;
+  y = y ^ (y << 13);
+  y = y ^ (y >> 7);
+  y = y ^ (y << 17);
+  return y;
+}
+
+function findChild(start: Node | null, code: i64): Node | null {
+  let cur: Node | null = start;
+  while (true) {
+    const node = cur;
+    if (node === null) break;
+    if (node.ch === code) return node;
+    cur = node.sibling;
+  }
+  return null;
+}
+
+// Writes through a Node | null binding do not dereference in codegen,
+// so the append writes go through bare Node parameters.
+function setChild(parent: Node, child: Node | null): undefined {
+  parent.child = child;
+  return undefined;
+}
+
+function setSibling(node: Node, sibling: Node | null): undefined {
+  node.sibling = sibling;
+  return undefined;
+}
+
+function setTerminal(node: Node): undefined {
+  node.terminal = true;
+  return undefined;
+}
+
+function appendChild(parent: Node, node: Node): undefined {
+  const first = parent.child;
+  if (first === null) {
+    setChild(parent, node);
+    return undefined;
+  }
+  let cur: Node | null = parent.child;
+  while (true) {
+    const last = cur;
+    if (last === null) break;
+    if (last.sibling === null) {
+      setSibling(last, node);
+      break;
+    }
+    cur = last.sibling;
+  }
+  return undefined;
+}
+
+const root: Node = new Node(-1, null, null, false);
+let nodeCount: i64 = 0;
+
+let r: u64 = 12345;
+let w: i64 = 0;
+while (w < WORDS) {
+  let cur: Node | null = root;
+  let finalNode: Node | null = root;
+  let p: i64 = 0;
+  while (p < LEN) {
+    r = xsNext(r);
+    const code: i64 = parseTo<i64>(r % 26);
+    const parent = cur;
+    if (parent === null) break;
+    const found = findChild(parent.child, code);
+    if (found !== null) {
+      cur = found;
+      finalNode = found;
+    } else {
+      const node: Node = new Node(code, null, null, false);
+      nodeCount = nodeCount + 1;
+      appendChild(parent, node);
+      cur = node;
+      finalNode = node;
+    }
+    p = p + 1;
+  }
+  const fin = finalNode;
+  if (fin !== null) setTerminal(fin);
+  w = w + 1;
+}
+
+let total: i64 = 0;
+
+r = 12345;
+w = 0;
+while (w < WORDS) {
+  let cur: Node | null = root;
+  let alive: bool = true;
+  let lastCode: i64 = 0;
+  let p: i64 = 0;
+  while (p < LEN) {
+    r = xsNext(r);
+    const code: i64 = parseTo<i64>(r % 26);
+    lastCode = code;
+    if (alive) {
+      const parent = cur;
+      if (parent === null) {
+        alive = false;
+      } else {
+        const found = findChild(parent.child, code);
+        if (found === null) {
+          alive = false;
+        } else {
+          cur = found;
+        }
+      }
+    }
+    p = p + 1;
+  }
+  let foundWord: bool = false;
+  if (alive) {
+    const node = cur;
+    if (node !== null) foundWord = node.terminal;
+  }
+  let foundFlag: i64 = 0;
+  if (foundWord) foundFlag = 1;
+  total = (total * 31 + foundFlag) % MOD;
+  total = (total * 31 + lastCode) % MOD;
+  w = w + 1;
+}
+
+r = 12345;
+w = 0;
+while (w < WORDS) {
+  let cur: Node | null = root;
+  let alive: bool = true;
+  let lastCode: i64 = 0;
+  let p: i64 = 0;
+  while (p < LEN) {
+    r = xsNext(r);
+    let code: i64 = parseTo<i64>(r % 26);
+    if (p === LEN - 1) code = (code + 1) % 26;
+    lastCode = code;
+    if (alive) {
+      const parent = cur;
+      if (parent === null) {
+        alive = false;
+      } else {
+        const found = findChild(parent.child, code);
+        if (found === null) {
+          alive = false;
+        } else {
+          cur = found;
+        }
+      }
+    }
+    p = p + 1;
+  }
+  let foundWord: bool = false;
+  if (alive) {
+    const node = cur;
+    if (node !== null) foundWord = node.terminal;
+  }
+  let foundFlag: i64 = 0;
+  if (foundWord) foundFlag = 1;
+  total = (total * 31 + foundFlag) % MOD;
+  total = (total * 31 + lastCode) % MOD;
+  w = w + 1;
+}
+
+console.log(nodeCount);
+console.log(total);
