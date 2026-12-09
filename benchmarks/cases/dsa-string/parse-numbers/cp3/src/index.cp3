@@ -1,0 +1,157 @@
+import console from "std/console";
+
+const COUNT: i64 = 200000;
+const MOD: i64 = 65521;
+
+function xs_next(x: u64): u64 {
+  let y: u64 = x;
+  y = y ^ (y << 13);
+  y = y ^ (y >> 7);
+  y = y ^ (y << 17);
+  return y;
+}
+
+function norm(v: i64): i64 {
+  return ((v % MOD) + MOD) % MOD;
+}
+
+// Hand-written parse of the integer part only: optional '-' (45), then
+// digits (48..57) until '.' (46). No library conversion is used.
+function parseIntHand(codes: i64[]): i64 {
+  let idx: i64 = 0;
+  let sign: i64 = 1;
+  if (codes[idx] === 45) {
+    sign = -1;
+    idx = idx + 1;
+  }
+  let v: i64 = 0;
+  while (idx < parseTo<i64>(codes.length) && codes[idx] !== 46) {
+    v = v * 10 + (codes[idx] - 48);
+    idx = idx + 1;
+  }
+  return sign * v;
+}
+
+// Hand-written parse in integer thousandths: sign * (intPart * 1000 + frac),
+// where the exactly three fractional digits form frac (e.g. 007 -> 7).
+function parseThousandthsHand(codes: i64[]): i64 {
+  let idx: i64 = 0;
+  let sign: i64 = 1;
+  if (codes[idx] === 45) {
+    sign = -1;
+    idx = idx + 1;
+  }
+  let intPart: i64 = 0;
+  while (idx < parseTo<i64>(codes.length) && codes[idx] !== 46) {
+    intPart = intPart * 10 + (codes[idx] - 48);
+    idx = idx + 1;
+  }
+  idx = idx + 1; // skip '.'
+  let frac: i64 = 0;
+  while (idx < parseTo<i64>(codes.length)) {
+    frac = frac * 10 + (codes[idx] - 48);
+    idx = idx + 1;
+  }
+  return sign * (intPart * 1000 + frac);
+}
+
+// Hand-written format of a thousandths value back to codes by divmod:
+// optional '-', integer digits via a reversed buffer, '.', then three
+// zero-padded fractional digits. Writes into buf, returns its length.
+function formatBack(v: i64, buf: i64[]): i64 {
+  let len: i64 = 0;
+  let neg: bool = v < 0;
+  let mag: i64 = v;
+  if (neg) mag = -v;
+  if (neg) {
+    buf[len] = 45;
+    len = len + 1;
+  }
+  const intPart: i64 = mag / 1000;
+  const fracPart: i64 = mag % 1000;
+  if (intPart === 0) {
+    buf[len] = 48;
+    len = len + 1;
+  } else {
+    const rev: i64[] = [0, 0, 0, 0, 0, 0, 0, 0];
+    let revLen: i64 = 0;
+    let t: i64 = intPart;
+    while (t > 0) {
+      rev[revLen] = 48 + (t % 10);
+      revLen = revLen + 1;
+      t = t / 10;
+    }
+    let k: i64 = revLen - 1;
+    while (k >= 0) {
+      buf[len] = rev[k];
+      len = len + 1;
+      k = k - 1;
+    }
+  }
+  buf[len] = 46;
+  len = len + 1;
+  buf[len] = 48 + fracPart / 100;
+  len = len + 1;
+  buf[len] = 48 + (fracPart / 10) % 10;
+  len = len + 1;
+  buf[len] = 48 + fracPart % 10;
+  len = len + 1;
+  return len;
+}
+
+const entries: i64[][] = [];
+let r: u64 = 1357;
+let i: i64 = 0;
+while (i < COUNT) {
+  r = xs_next(r);
+  const neg: bool = (r % 4) === 0;
+  r = xs_next(r);
+  const intPart: i64 = parseTo<i64>(r % 100000);
+  r = xs_next(r);
+  const fracPart: i64 = parseTo<i64>(r % 1000);
+  const codes: i64[] = [];
+  if (neg) codes.push(45);
+  if (intPart === 0) {
+    codes.push(48);
+  } else {
+    const rev: i64[] = [0, 0, 0, 0, 0, 0, 0, 0];
+    let revLen: i64 = 0;
+    let t: i64 = intPart;
+    while (t > 0) {
+      rev[revLen] = 48 + (t % 10);
+      revLen = revLen + 1;
+      t = t / 10;
+    }
+    let k: i64 = revLen - 1;
+    while (k >= 0) {
+      codes.push(rev[k]);
+      k = k - 1;
+    }
+  }
+  codes.push(46);
+  codes.push(48 + fracPart / 100);
+  codes.push(48 + (fracPart / 10) % 10);
+  codes.push(48 + fracPart % 10);
+  entries.push(codes);
+  i = i + 1;
+}
+
+let total: i64 = 0;
+const fmtBuf: i64[] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+i = 0;
+while (i < COUNT) {
+  const codes = entries[i];
+  const vi: i64 = parseIntHand(codes);
+  total = (total * 31 + norm(vi)) % MOD;
+  const vt: i64 = parseThousandthsHand(codes);
+  total = (total * 31 + norm(vt)) % MOD;
+  const flen: i64 = formatBack(vt, fmtBuf);
+  let k: i64 = 0;
+  while (k < flen) {
+    total = (total * 31 + fmtBuf[k]) % MOD;
+    k = k + 1;
+  }
+  i = i + 1;
+}
+console.log(COUNT);
+console.log(total);
