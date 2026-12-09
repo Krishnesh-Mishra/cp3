@@ -1,0 +1,91 @@
+import console from "std/console";
+
+const N: i64 = 200000;
+const MOD: i64 = 65521;
+
+function xs_next(x: u64): u64 {
+  let y: u64 = x;
+  y = y ^ (y << 13);
+  y = y ^ (y >> 7);
+  y = y ^ (y << 17);
+  return y;
+}
+
+function generate(): i32[] {
+  const arr: i32[] = [];
+  let r: u64 = 12345;
+  let i: i64 = 0;
+  while (i < N) {
+    r = xs_next(r);
+    arr.push(parseTo<i32>(r % 1000000));
+    i = i + 1;
+  }
+  return arr;
+}
+
+function sortRange(arr: i32[], tmp: i32[], lo: i64, hi: i64, cmp: (a: i32, b: i32) => bool): undefined {
+  if (hi - lo <= 1) return undefined;
+  const mid: i64 = (lo + hi) / 2;
+  sortRange(arr, tmp, lo, mid, cmp);
+  sortRange(arr, tmp, mid, hi, cmp);
+  let i: i64 = lo;
+  let j: i64 = mid;
+  let k: i64 = lo;
+  while (i < mid && j < hi) {
+    if (cmp(arr[i], arr[j])) {
+      tmp[k] = arr[i];
+      i = i + 1;
+    } else {
+      tmp[k] = arr[j];
+      j = j + 1;
+    }
+    k = k + 1;
+  }
+  while (i < mid) {
+    tmp[k] = arr[i];
+    i = i + 1;
+    k = k + 1;
+  }
+  while (j < hi) {
+    tmp[k] = arr[j];
+    j = j + 1;
+    k = k + 1;
+  }
+  let p: i64 = lo;
+  while (p < hi) {
+    arr[p] = tmp[p];
+    p = p + 1;
+  }
+  return undefined;
+}
+
+function sortWithComparator(arr: i32[], cmp: (a: i32, b: i32) => bool): undefined {
+  const tmp: i32[] = [];
+  let t: i64 = 0;
+  while (t < N) {
+    tmp.push(0);
+    t = t + 1;
+  }
+  sortRange(arr, tmp, 0, N, cmp);
+  return undefined;
+}
+
+function fold(arr: i32[], total0: i64): i64 {
+  let total: i64 = total0;
+  let i: i64 = 0;
+  while (i < N) {
+    total = (total * 31 + parseTo<i64>(arr[i])) % MOD;
+    i = i + 1;
+  }
+  return total;
+}
+
+let total: i64 = 0;
+let arr: i32[] = generate();
+sortWithComparator(arr, (a, b) => a < b);
+total = fold(arr, total);
+arr = generate();
+sortWithComparator(arr, (a, b) => a > b);
+total = fold(arr, total);
+console.log(N);
+console.log(total);
