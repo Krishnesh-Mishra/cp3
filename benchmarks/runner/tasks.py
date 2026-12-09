@@ -238,6 +238,7 @@ EXPECTED = {
     "nbody": "5\n56247",
     "spectral-norm": "400\n31062",
     "fannkuch-redux": "51\n1648",
+    "mandelbrot": "600\n3284",
     "tree-walk": "16383\n66134180",
     "push": "1000000\n15625\n499758894813\n750050",
     "blur": "256\n7734030",
