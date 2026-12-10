@@ -1,0 +1,101 @@
+import console from "std/console";
+import process from "std/process";
+import { fetch } from "std/network";
+
+// http-client-concurrent (cp3 entry) -- std/network fetch only.
+//
+// Run: http-client-concurrent.exe <port>
+//      (the runner-owned mock server's port)
+//
+// Workload (identical in every language, see ../README.md):
+//   REQUESTS=5000 GET /item?i=N requests, in waves of 256 concurrent
+//   (launch 256, await Promise.all over a runtime array of promises
+//   from declared-typed async fns, next wave).  chk(N) = (N*31+7) %
+//   1000003; the expected body is exactly `item-${N}-${chk(N)}`.  A
+//   mismatch or any error counts as a failure.  fold = sum(chk(N) for
+//   successes) % 1000000007.
+//
+// Output (two lines on full success):
+//   <success count>
+//   fold=<fold>
+//   and, only when there were failures, a third line: ERR <failures>
+//
+// Mechanism: await fetch(url) + await res.status/await res.text()
+// per request, one declared-typed async fn (Promise<i64>) per
+// request, joined per wave with Promise.all over the runtime-built
+// array -- the probe-proven spelling (no .then reassignment chains,
+// which cp3 types as Promise<unknown>).
+
+const REQUESTS: i64 = 5000;
+const WAVE: i64 = 256;
+const CHK_MOD: i64 = 1000003;
+const FOLD_MOD: i64 = 1000000007;
+
+let port: u16 = 8080;
+if (process.argv.length > 1) {
+  try {
+    port = parseTo<u16>(process.argv[1]);
+  } catch (error) {
+    console.error("Expected a port from 0 through 65535");
+    process.exit(2);
+  }
+}
+const BASE: string = `http://127.0.0.1:${port}`;
+
+function chk(n: i64): i64 {
+  return (n * 31 + 7) % CHK_MOD;
+}
+
+async function fetchOne(n: i64): Promise<i64> {
+  const c: i64 = chk(n);
+  try {
+    const res = await fetch(`${BASE}/item?i=${n}`, { timeout: 10000 });
+    if (res.status !== 200) {
+      return -1;
+    }
+    const body: string = await res.text();
+    const expected: string = `item-${n}-${c}`;
+    if (body === expected) {
+      return c;
+    }
+    return -1;
+  } catch (e) {
+    return -1;
+  }
+}
+
+let count: i64 = 0;
+let errs: i64 = 0;
+let fold: i64 = 0;
+let start: i64 = 0;
+while (start < REQUESTS) {
+  let end: i64 = start + WAVE;
+  if (end > REQUESTS) {
+    end = REQUESTS;
+  }
+  const promises: Promise<i64>[] = [];
+  let n: i64 = start;
+  while (n < end) {
+    promises.push(fetchOne(n));
+    n = n + 1;
+  }
+  const values = await Promise.all(promises);
+  let k: i64 = 0;
+  while (k < end - start) {
+    const value: i64 = values[k];
+    if (value >= 0) {
+      count = count + 1;
+      fold = (fold + value) % FOLD_MOD;
+    } else {
+      errs = errs + 1;
+    }
+    k = k + 1;
+  }
+  start = end;
+}
+
+console.log(count);
+console.log(`fold=${fold}`);
+if (errs > 0) {
+  console.log(`ERR ${errs}`);
+}
