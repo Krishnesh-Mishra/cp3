@@ -107,6 +107,9 @@ Promise<void> ConfiguredApp::dispatch(HttpRequest& req, HttpResponse& res) {
 void ConfiguredApp::install() {
     if (installed_) return;
     installed_ = true;
+    // The dispatcher's shim scope must not shadow this app's own
+    // RequestScope (it carries the configured views/settings).
+    server_.markConfiguredApp();
     server_.use([this](HttpRequest& req, HttpResponse& res, Next&) -> Promise<void> {
         return dispatch(req, res);
     });

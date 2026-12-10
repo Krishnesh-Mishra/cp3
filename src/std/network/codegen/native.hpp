@@ -104,7 +104,7 @@ inline const NativePackage kNetworkNativePackage{
     // the fetch, server and regex TUs all instantiate the std Map, which
     // references `bucketHashBytes` (this row only applies to network programs
     // anyway).
-    {"", "fetch(|Request(|Response(|Response::|FormData(|Headers(|HttpRequest|bodyStream()|FetchBodyStream", "fetch(|Request(|Response(|Response::|FormData(|Headers(", "dnsResolve(|dnsResolveAll(|dns::lookup(",
+    {"", "fetch(|Request(|Response(|Response::|FormData(|Headers(|HttpRequest|HttpServer(|createServer|bodyStream()|FetchBodyStream|TlsSocket|TlsServer|connectTls(|createTlsServer(|WebSocket|makeTlsOptions(", "fetch(|Request(|Response(|Response::|FormData(|Headers(|HttpRequest|HttpServer(|createServer|bodyStream()|FetchBodyStream|TlsSocket|TlsServer|connectTls(|createTlsServer(|WebSocket|makeTlsOptions(", "dnsResolve(|dnsResolveAll(|dns::lookup(|fetch(|HttpServer(",
      "makeStaticMiddleware(|makeCorsMiddleware(|makeBodyLimitMiddleware(|createServerWithConfig(",
      "addRegexRoute(", "HttpServer(|createServerWithConfig(|HttpRequest",
      "HttpServer(|createServerWithConfig(|HttpRequest", "HttpServer(|createServerWithConfig(|HttpRequest",
@@ -113,7 +113,7 @@ inline const NativePackage kNetworkNativePackage{
      "addRegexRoute(|matchPath(|PathSpec",
      "emitwebserverResponseCall|res.set(|setwebserverResponse|createServerWithConfig(|res.render(|renderResponse(|makeCompressionMiddleware(|makeBodyLimitMiddleware(|makeStaticMiddleware(|makeCorsMiddleware(", "dns::lookup(|dns::lookupAll(|dnsResolve(",
      "TcpSocket|TcpServer|createTcpServer(|connectTcp(", "connectTcp(", "TcpServer|createTcpServer(", "TcpServer|createTcpServer(",
-     "createUdpSocket(|UdpSocket", "createTlsServer(|connectTls(|TlsSocket|TlsServer|fetch(|Request(|Response(|Response::|FormData(|Headers(|WebSocket|makeTlsOptions(", ""},
+     "createUdpSocket(|UdpSocket", "createTlsServer(|connectTls(|TlsSocket|TlsServer|fetch(|Request(|Response(|Response::|FormData(|Headers(|HttpRequest|HttpServer(|createServer|bodyStream()|FetchBodyStream|WebSocket|makeTlsOptions(", ""},
     {{"windows-x64", {"vendor/third_party/uWebSockets/lib/windows-x64",
                        "vendor/third_party/libuv/lib/windows-x64",
                        "vendor/third_party/libsodium/lib/windows-x64",

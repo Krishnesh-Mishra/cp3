@@ -208,7 +208,7 @@ void dispatch(const std::shared_ptr<PendingRequest>& pending) {
     // res.render, fresh res.locals, trust-proxy resolution). The scope is
     // stored on the RequestContext so it outlives async continuations.
     RequestContext& ctx = pending->context;
-    if (!ctx.scope && ctx.server != nullptr) {
+    if (!ctx.scope && ctx.server != nullptr && !ctx.server->configuredApp) {
         ctx.scope = std::make_shared<::cp3::runtime::webserver::RequestScope>(
             settingsAppFor(*ctx.server), ctx.request, ctx.response);
     }

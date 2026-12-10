@@ -1292,6 +1292,11 @@ void HttpServer::setErrorHandlerImpl(detail::ErrorFn handler) const {
     impl_->errorHandler = std::move(handler);
 }
 
+void HttpServer::markConfiguredApp() const {
+    if (!impl_) return;
+    impl_->configuredApp = true;
+}
+
 void HttpServer::setTrustProxy(bool on) const {
     if (!impl_) return;
     impl_->trustProxy = on;

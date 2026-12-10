@@ -225,7 +225,8 @@ std::string Generator::emitwebserverSettingsMemberCall(const CallExpr& c,
             isServer ? "(" + expr(*m.object) + ")"
                      : "(" + expr(*m.object) + ").server()";
         if (m.property == "get" && c.arguments.size() == 1 &&
-            c.arguments[0]) {
+            c.arguments[0] &&
+            c.arguments[0]->kind != NodeKind::SpreadElement) {
             needswebserverSettings_ = true;
             // The routing keys keep their pinned boolean read; everything
             // else is the settings table read.

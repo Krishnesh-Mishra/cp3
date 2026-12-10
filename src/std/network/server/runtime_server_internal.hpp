@@ -111,6 +111,12 @@ struct ServerImpl {
     // constructs a RequestScope over it so res.render/res.locals/trust
     // proxy work on bare createServer() apps too.
     std::shared_ptr<::cp3::runtime::webserver::webserverApp> settingsApp;
+    // Set by ConfiguredApp::install(): this server's dispatch is owned by a
+    // ConfiguredApp (createServer({...}) config path), whose own
+    // RequestScope over ITS settings app must win — the dispatcher must not
+    // construct the shim scope above (it lacks the configured views/settings
+    // and shadows the configured app during res.render).
+    bool configuredApp = false;
     // Express discovery: bound port after a successful listen (0 = none).
     int boundPort = 0;
     // `app.on("listening"|"error", cb)` handlers.

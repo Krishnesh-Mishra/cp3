@@ -1562,6 +1562,10 @@ public:
     /// in v0.2 (client-cert mTLS is not supported) and the passphrase only
     /// decrypts an encrypted `key`. `minProtocol` must be TLSv1.2 or TLSv1.3.
     void setTlsOptions(const tls::TlsOptions& options) const;
+    /// INTERNAL (not generated): mark this server as owned by a
+    /// ConfiguredApp (createServer({...})), so the dispatcher leaves
+    /// RequestScope construction to the configured app's own dispatch.
+    void markConfiguredApp() const;
 
 private:
     void addRouteImpl(const char* method, const std::string& path,

@@ -142,6 +142,10 @@ HttpServer createServerWithConfig(const CreateServerConfig& config) {
     }
     HttpServer server = config.threads > 0.0 ? HttpServer(config.threads)
                                              : HttpServer();
+    // Configured path owns render state via the response-family view dir
+    // (set below): the dispatcher must not construct the settings-shim
+    // scope, whose default views/engine settings would shadow the fallback.
+    server.markConfiguredApp();
     if (tlsEnabled) server.setTlsOptions(tlsOptions);
     if (config.hasBodyLimit) {
         server.use(makeBodyLimitMiddleware(config.bodyLimit));
