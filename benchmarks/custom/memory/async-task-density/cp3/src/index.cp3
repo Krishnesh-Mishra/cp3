@@ -1,0 +1,80 @@
+import console from "std/console";
+
+// async-task-density (cp3 entry) -- 80,000 concurrent async tasks
+// suspended on one shared gate promise, then released all at once.
+//
+// Task i builds a Payload (s=256 chars
+// String.fromCharCode(97+((i+7*j)%26)) for j=0..255,
+// sumCodes=sum of the char codes of s), awaits the shared gate with
+// the payload, its index and sumCodes live in the suspended frame,
+// then returns i + sumCodes + s.length. The gate is a single
+// Promise.withResolvers<i64>() record created before any task (a dummy
+// i64 payload: Promise.withResolvers<void>() is CP3420). Invoking an
+// async function runs it eagerly to its first await, so every task
+// reaches the gate during the creation loop and every payload exists
+// before the hold. Main awaits sleep(1500) while all tasks are
+// suspended (the hold the suite RSS sampler catches), resolves the
+// gate with 0, joins all tasks with Promise.all over the runtime-built
+// promises array, and folds the contributions as a commutative sum
+// mod 1000000007. Output is two lines: the count, then the sum.
+//
+// The output is identical to the JS, Python, Go and Java entries.
+//
+// Native-mode spellings: String.fromCharCode takes u16 and charCodeAt
+// takes usize, so the i64 codes/indices/length go through parseTo<T>.
+
+const FRAMES: i64 = 80000;
+const MOD: i64 = 1000000007;
+
+class Payload {
+  i: i64;
+  s: string;
+  sumCodes: i64;
+
+  constructor(i: i64) {
+    this.i = i;
+    this.s = "";
+    let j: i64 = 0;
+    while (j < 256) {
+      this.s = this.s + String.fromCharCode(parseTo<u16>(97 + ((i + 7 * j) % 26)));
+      j = j + 1;
+    }
+    let sumCodes: i64 = 0;
+    let k: i64 = 0;
+    while (k < 256) {
+      sumCodes = sumCodes + parseTo<i64>(this.s.charCodeAt(parseTo<usize>(k)));
+      k = k + 1;
+    }
+    this.sumCodes = sumCodes;
+  }
+}
+
+async function work(i: i64, gate: Promise<i64>): Promise<i64> {
+  const payload: Payload = new Payload(i);
+  await gate;
+  return payload.i + payload.sumCodes + parseTo<i64>(payload.s.length);
+}
+
+const gate = Promise.withResolvers<i64>();
+
+const promises: Promise<i64>[] = [];
+let n: i64 = 0;
+while (n < FRAMES) {
+  promises.push(work(n, gate.promise));
+  n = n + 1;
+}
+
+await sleep(1500);
+gate.resolve(0);
+
+const values = await Promise.all(promises);
+
+let total: i64 = 0;
+let m: i64 = 0;
+while (m < FRAMES) {
+  total = (total + values[m]) % MOD;
+  m = m + 1;
+}
+
+console.log(FRAMES);
+console.log(total);
