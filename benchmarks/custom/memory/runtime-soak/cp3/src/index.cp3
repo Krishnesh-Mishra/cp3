@@ -1,0 +1,103 @@
+import console from "std/console";
+import fs from "std/fs";
+import os from "std/os";
+import path from "std/path";
+import process from "std/process";
+
+// runtime-soak (cp3 entry) -- 2,000 sessions x 160 rounds of
+// sequential mailbox receive + await sleep(0) mock response + LCG
+// update, with four persist/drop/reload cycles and a boolean
+// RSS-growth check.
+//
+// Same workload, same constants and same output in every language
+// entry. State init: state[a] = (97*a + 13) % MOD, so session 0's
+// initial constant is 13. Each round r, sessions run in order
+// a = 0..1999: msg reads the predecessor's current state (session 0
+// reads its initial constant 13), msg = (pred + r) % MOD; after
+// await sleep(0), h = (msg*31 + a + r) % MOD; state[a] =
+// (state[a]*1103515245 + 12345 + h) % MOD; acc = (acc + h) % MOD.
+// After rounds 39/79/119/159 all states are written to a temp file
+// (one integer per line), dropped, reloaded and unlinked. Output:
+// acc, then 1 iff RSS growth < 512 MiB.
+//
+// RSS: process.memoryUsage().rss, the real resident set size in
+// bytes. Raw RSS is never printed or folded, only the boolean;
+// the suite's benchlib peak-RSS sampler is the primary observation.
+// Every intermediate stays far below 2^63 (state*1103515245 is at
+// most ~1.1e15), so the i64 arithmetic matches the JS entries'
+// safe-integer arithmetic exactly.
+
+const SESSIONS: i64 = 2000;
+const ROUNDS: i64 = 160;
+const MOD: i64 = 1000003;
+const INIT0: i64 = 13;
+const RSS_LIMIT: i64 = 536870912;
+const ONE: i64 = 1;
+const ZERO: i64 = 0;
+
+const FILE = path.join(os.tmpdir(), "cp3-bench-runtime-soak.txt");
+
+function rssBytes(): i64 {
+  return parseTo<i64>(process.memoryUsage().rss);
+}
+
+function persistAndReload(state: i64[]): i64[] {
+  let text = "";
+  let i: i64 = 0;
+  while (i < SESSIONS) {
+    text = text + `${state[i]}\n`;
+    i = i + 1;
+  }
+  fs.writeFileSync(FILE, text);
+  const contents = fs.readFileSync(FILE);
+  const lines = contents.split("\n");
+  const loaded: i64[] = [];
+  let index: usize = 0;
+  while (index < lines.length) {
+    const raw = lines[index];
+    index = index + 1;
+    if (raw.length === 0) {
+      continue;
+    }
+    loaded.push(parseTo<i64>(raw));
+  }
+  fs.unlinkSync(FILE);
+  return loaded;
+}
+
+const rssStart: i64 = rssBytes();
+
+let state: i64[] = [];
+let a0: i64 = 0;
+while (a0 < SESSIONS) {
+  state.push((97 * a0 + 13) % MOD);
+  a0 = a0 + 1;
+}
+let acc: i64 = 0;
+
+let r: i64 = 0;
+while (r < ROUNDS) {
+  let a: i64 = 0;
+  while (a < SESSIONS) {
+    let pred: i64 = INIT0;
+    if (a > 0) {
+      pred = state[a - 1];
+    }
+    const msg: i64 = (pred + r) % MOD;
+    await sleep(0);
+    const h: i64 = (msg * 31 + a + r) % MOD;
+    state[a] = (state[a] * 1103515245 + 12345 + h) % MOD;
+    acc = (acc + h) % MOD;
+    a = a + 1;
+  }
+  if ((r + 1) % 40 === 0) {
+    const loaded: i64[] = persistAndReload(state);
+    state = [];
+    state = loaded;
+  }
+  r = r + 1;
+}
+
+const rssOk: i64 = rssBytes() - rssStart < RSS_LIMIT ? ONE : ZERO;
+console.log(acc);
+console.log(rssOk);
