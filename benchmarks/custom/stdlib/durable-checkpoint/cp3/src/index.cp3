@@ -1,0 +1,121 @@
+import console from "std/console";
+import fs from "std/fs";
+import process from "std/process";
+
+// durable-checkpoint (cp3 entry) -- kill-and-recover checkpointing,
+// written naturally against std/fs like the other entries.
+//
+// Modes (argv[1]):
+//   write    commit records 0..COMMIT_FIRST-1 as atomic checkpoints:
+//            write the whole checkpoint to checkpoint.log.tmp, fsync it,
+//            then rename it over checkpoint.log. After exactly
+//            COMMIT_FIRST commits, print "READY 10000" and block forever.
+//   recover  read checkpoint.log, verify seqs are contiguous 0..k-1 and
+//            every checksum is valid, commit the remaining records
+//            k..TOTAL-1 the same way, then print count + fold.
+//
+// Record line: seq,value,checksum
+//   value    = (seq * 37 + 11) % 10007
+//   checksum = (seq * 1009 + value * 917 + 13) % 1000003
+// Fold: sum(values over all TOTAL records) % 1000003.
+//
+// STATUS: expected to fail to build today -- std/fs has no fsyncSync and
+// no renameSync (writeFileSync flushes only), so there is no way to make
+// a checkpoint durable-and-atomic. Left natural; see the case README.
+
+const TOTAL: i64 = 20000;
+const COMMIT_FIRST: i64 = 10000;
+const PRIME: i64 = 1000003;
+const LOG = "checkpoint.log";
+const TMP = "checkpoint.log.tmp";
+
+function recordValue(seq: i64): i64 {
+  return (seq * 37 + 11) % 10007;
+}
+
+function recordChecksum(seq: i64, val: i64): i64 {
+  return (seq * 1009 + val * 917 + 13) % PRIME;
+}
+
+function recordLine(seq: i64): string {
+  const val = recordValue(seq);
+  return `${seq},${val},${recordChecksum(seq, val)}\n`;
+}
+
+// One atomic checkpoint commit: tmp file, fsync, rename over the log.
+function commit(contents: string) {
+  fs.writeFileSync(TMP, contents);
+  fs.fsyncSync(TMP);
+  fs.renameSync(TMP, LOG);
+}
+
+function doWrite() {
+  let contents = "";
+  let seq: i64 = 0;
+  while (seq < COMMIT_FIRST) {
+    contents = contents + recordLine(seq);
+    commit(contents);
+    seq = seq + 1;
+  }
+  console.log(`READY ${COMMIT_FIRST}`);
+  while (true) {}
+}
+
+function doRecover() {
+  let contents = "";
+  let fold: i64 = 0;
+  let count: i64 = 0;
+  if (fs.existsSync(LOG)) {
+    contents = fs.readFileSync(LOG);
+    const lines = contents.split("\n");
+    let index: usize = 0;
+    while (index < lines.length) {
+      const raw = lines[index];
+      index = index + 1;
+      if (raw.length === 0) {
+        continue;
+      }
+      const parts = raw.split(",");
+      if (parts.length !== 3) {
+        console.error(`bad record: ${raw}`);
+        process.exit(1);
+      }
+      const seq = parseTo<i64>(parts[0]);
+      const val = parseTo<i64>(parts[1]);
+      const chk = parseTo<i64>(parts[2]);
+      if (seq !== count) {
+        console.error(`seq gap: expected ${count}, got ${seq}`);
+        process.exit(1);
+      }
+      if (val !== recordValue(seq) || chk !== recordChecksum(seq, val)) {
+        console.error(`checksum mismatch at seq ${seq}`);
+        process.exit(1);
+      }
+      fold = (fold + val) % PRIME;
+      count = count + 1;
+    }
+  }
+  if (count > TOTAL) {
+    console.error(`log has ${count} records, more than TOTAL=${TOTAL}`);
+    process.exit(1);
+  }
+  let seq: i64 = count;
+  while (seq < TOTAL) {
+    contents = contents + recordLine(seq);
+    commit(contents);
+    fold = (fold + recordValue(seq)) % PRIME;
+    seq = seq + 1;
+  }
+  console.log(TOTAL);
+  console.log(fold);
+}
+
+if (process.argv.length < 2 || (process.argv[1] !== "write" && process.argv[1] !== "recover")) {
+  console.error("usage: durable-checkpoint write|recover");
+  process.exit(2);
+}
+if (process.argv[1] === "write") {
+  doWrite();
+} else {
+  doRecover();
+}
