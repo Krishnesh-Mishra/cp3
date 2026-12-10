@@ -1,0 +1,82 @@
+import console from "std/console";
+
+// worker-transfer (cp3 entry) -- 4 persistent Workers (src/worker.cp3),
+// pool created once; 800 rounds, one request per worker per round.
+// Each round issues all 4 requests before awaiting any reply, then
+// folds replies in worker order. See README for the typescript-mode
+// package note (native-mode record payloads fail CP3907).
+
+type Msg = { id: number, kind: number, text: string, inner: { values: number[] } };
+
+const WORKERS = 4;
+const ROUNDS = 800;
+const MOD = 1000003;
+
+const w0 = new Worker("./worker.cp3");
+const w1 = new Worker("./worker.cp3");
+const w2 = new Worker("./worker.cp3");
+const w3 = new Worker("./worker.cp3");
+
+function makeMsg(id: number): Msg {
+  const kind = id % 3;
+  if (kind === 1) {
+    const values: number[] = [];
+    for (let i = 0; i < 1024; i++) values.push((i * 37 + id * 101) % 10007);
+    return { id: id, kind: kind, text: "", inner: { values: values } };
+  }
+  let text = "";
+  const n = kind === 0 ? 65536 : 32768;
+  for (let i = 0; i < n; i++) {
+    text += String.fromCharCode(kind === 0 ? 97 + ((i * 7 + id * 13) % 26) : 33 + ((i * 31 + id * 17) % 94));
+  }
+  const empty: number[] = [];
+  return { id: id, kind: kind, text: text, inner: { values: empty } };
+}
+
+function foldReply(reply: Msg, total: number): number {
+  let t = (total * 31 + reply.kind) % MOD;
+  let length = 0;
+  let first = 0;
+  let last = 0;
+  let s = 0;
+  if (reply.kind === 1) {
+    const values = reply.inner.values;
+    length = values.length;
+    first = values[0];
+    last = values[length - 1];
+    for (let i = 0; i < length; i++) s += values[i];
+  } else {
+    length = reply.text.length;
+    first = reply.text.charCodeAt(0);
+    last = reply.text.charCodeAt(length - 1);
+    for (let i = 0; i < length; i++) s += reply.text.charCodeAt(i);
+  }
+  t = (t * 31 + length) % MOD;
+  t = (t * 31 + first) % MOD;
+  t = (t * 31 + last) % MOD;
+  t = (t * 31 + (s % MOD)) % MOD;
+  return t;
+}
+
+let total = 0;
+for (let round = 0; round < ROUNDS; round++) {
+  const base = round * WORKERS;
+  const p0 = w0.request(makeMsg(base));
+  const p1 = w1.request(makeMsg(base + 1));
+  const p2 = w2.request(makeMsg(base + 2));
+  const p3 = w3.request(makeMsg(base + 3));
+  const r0 = await p0;
+  const r1 = await p1;
+  const r2 = await p2;
+  const r3 = await p3;
+  total = foldReply(r0, total);
+  total = foldReply(r1, total);
+  total = foldReply(r2, total);
+  total = foldReply(r3, total);
+}
+w0.terminate();
+w1.terminate();
+w2.terminate();
+w3.terminate();
+console.log(`${ROUNDS * WORKERS}`);
+console.log(`${total}`);

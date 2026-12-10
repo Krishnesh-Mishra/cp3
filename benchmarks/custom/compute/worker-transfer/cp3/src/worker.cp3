@@ -1,0 +1,5 @@
+export default (thread: Thread<{ id: number, kind: number, text: string, inner: { values: number[] } }, { id: number, kind: number, text: string, inner: { values: number[] } }>) => {
+  thread.on("message", (data) => {
+    thread.postMessage(data);
+  });
+};
