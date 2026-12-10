@@ -168,7 +168,7 @@ Toolchain used: cp3c 0.3.1 (`build/windows-release`), g++ 16.1.0
 
 ## Results
 
-_Updated 2026-12-09T17:10:59 by `python benchmarks/runner/run_benchmark.py --only compute-single,hello-world,string-churn,dev-reload,array-parallel-sort,health-server,json-post-route --reps 1 --hello-reps 2 --seconds 2 --latency 20 --warmup 10`._
+_Updated 2026-12-09T17:10:59 by `python benchmarks/runner/run_benchmark.py --only compute-single,hello-world,string-churn,array-parallel-sort,health-server,json-post-route --reps 1 --hello-reps 2 --seconds 2 --latency 20 --warmup 10`._
 
 ```text
   * json-post-route  median boot/req/s; pooled latency p50/p95; CV = run-to-run variation %

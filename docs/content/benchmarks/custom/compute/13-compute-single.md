@@ -75,7 +75,7 @@ also the result, not a flaw in the entry. Rerun it on your machine - `python
 
 ## Results
 
-_Updated 2026-12-09T17:03:32 by `python benchmarks/runner/run_benchmark.py --only compute-single,hello-world,string-churn,dev-reload,array-parallel-sort,health-server,json-post-route --reps 1 --hello-reps 2 --seconds 2 --latency 20 --warmup 10`._
+_Updated 2026-12-09T17:03:32 by `python benchmarks/runner/run_benchmark.py --only compute-single,hello-world,string-churn,array-parallel-sort,health-server,json-post-route --reps 1 --hello-reps 2 --seconds 2 --latency 20 --warmup 10`._
 
 ```text
   * compute-single  expected = 131434424 (total Collatz steps for 1..1,000,000) | median/best/p95 ms; CV = variation %

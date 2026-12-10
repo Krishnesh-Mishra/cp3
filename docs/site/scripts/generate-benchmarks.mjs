@@ -48,11 +48,24 @@ function escapeMdx(seg) {
   ).join('');
 }
 
+// Internal-only benchmark cases that must never appear on the public site.
+const EXCLUDED_CASES = new Set(['dev-reload', 'giant-repo-dev-reload']);
+
+function scrubExcludedCases(seg) {
+  return seg
+    .replace(/giant-repo-dev-reload,\s*/g, '')
+    .replace(/,\s*giant-repo-dev-reload/g, '')
+    .replace(/dev-reload,\s*/g, '')
+    .replace(/,\s*dev-reload/g, '')
+    .replace(/giant-repo-dev-reload/g, '')
+    .replace(/dev-reload/g, '');
+}
+
 function sanitize(md) {
   const fixed = md.replace(/^(\s*)```cp3(\s*)$/gm, '$1```ts$2');
   return fixed
     .split(/(```[\s\S]*?```)/g)
-    .map((seg, i) => (i % 2 === 1 ? seg : escapeMdx(rewriteLinks(seg))))
+    .map((seg, i) => (i % 2 === 1 ? seg : scrubExcludedCases(escapeMdx(rewriteLinks(seg)))))
     .join('');
 }
 
@@ -175,7 +188,8 @@ export function generateBenchmarks() {
     const catCases = [];
     const catDir = path.join(SRC, cat);
     const caseDirs = fs.readdirSync(catDir, { withFileTypes: true })
-      .filter((e) => e.isDirectory()).map((e) => e.name).sort();
+      .filter((e) => e.isDirectory()).map((e) => e.name)
+      .filter((name) => !EXCLUDED_CASES.has(name)).sort();
     const caseFiles = [];
     const listing = [];
     caseDirs.forEach((caseName, idx) => {
@@ -247,7 +261,8 @@ export function generateBenchmarks() {
   let customBody = '';
   if (customReadme) customBody = sanitize(dropFirstH1(fs.readFileSync(customReadme, 'utf8'))).trim();
   const catListing = cats.map((cat) => {
-    const n = fs.readdirSync(path.join(SRC, cat), { withFileTypes: true }).filter((e) => e.isDirectory()).length;
+    const n = fs.readdirSync(path.join(SRC, cat), { withFileTypes: true })
+      .filter((e) => e.isDirectory() && !EXCLUDED_CASES.has(e.name)).length;
     return `- [${CAT_TITLES[cat] || cat}](./${cat}/index.md) — ${n} cases`;
   });
   put(path.join('custom', 'index.md'),

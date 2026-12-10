@@ -37,13 +37,6 @@
   ],
   "weakest": [
    {
-    "name": "dev-reload",
-    "url": "/benchmarks/custom/compute/17-dev-reload/",
-    "category": "compute",
-    "margin": null,
-    "deficit": 46.12
-   },
-   {
     "name": "skip-list",
     "url": "/benchmarks/custom/dsa-map/10-skip-list/",
     "category": "dsa-map",
@@ -139,13 +132,6 @@
     }
    ],
    "weakest": [
-    {
-     "name": "dev-reload",
-     "url": "/benchmarks/custom/compute/17-dev-reload/",
-     "category": "compute",
-     "margin": null,
-     "deficit": 46.12
-    },
     {
      "name": "nbody",
      "url": "/benchmarks/custom/compute/33-nbody/",
