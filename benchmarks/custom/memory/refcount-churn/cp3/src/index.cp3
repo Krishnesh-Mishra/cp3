@@ -1,0 +1,68 @@
+import console from "std/console";
+
+// refcount-churn (cp3 entry) -- ZERO allocation inside the hot loop: 1024
+// preallocated objects and a 4096-slot ring of object references;
+// 8,000,000 iterations of LCG pick -> 3-deep identity pass -> ring store
+// (overwriting drops the previous reference) -> fold read. Acyclic class
+// handles are Ref<T> (shared_ptr) in cp3 codegen, so every pass, store and
+// drop in this loop is a retain/release pair. One checksum at the end.
+// Same workload and same output as the C++, Rust, Go, JavaScript, Python
+// and Java entries (expected value in the task README).
+//
+// Source: benchmarks/custom/memory/refcount-churn/cp3/src/index.cp3
+
+const POOL: i64 = 1024;
+const RING: i64 = 4096;
+const ITER: i64 = 8000000;
+const MOD: i64 = 1000000007;
+
+class Obj {
+  id: i64;
+  val: i64;
+
+  constructor(id: i64, val: i64) {
+    this.id = id;
+    this.val = val;
+  }
+}
+
+function f1(o: Obj): Obj { return o; }
+function f2(o: Obj): Obj { return o; }
+function f3(o: Obj): Obj { return o; }
+
+const pool: Obj[] = [];
+let p: i64 = 0;
+while (p < POOL) {
+  pool.push(new Obj(p, (p * 1103515245 + 12345) % 1000003));
+  p = p + 1;
+}
+
+const ring: (Obj | null)[] = [];
+// Push through a typed null variable: pushing the null literal directly
+// leaves an engaged optional holding a null handle (see skip-list entry).
+const none: Obj | null = null;
+let r: i64 = 0;
+while (r < RING) {
+  ring.push(none);
+  r = r + 1;
+}
+
+let state: u64 = 123456789;
+let total: i64 = 0;
+let iter: i64 = 0;
+while (iter < ITER) {
+  state = state ^ ((state << 13) & 4294967295);
+  state = state ^ (state >> 17);
+  state = state ^ ((state << 5) & 4294967295);
+  const idx: i64 = parseTo<i64>(state % 1024);
+  const obj: Obj = f3(f2(f1(pool[idx])));
+  ring[iter % RING] = obj;
+  total = (total + obj.val) % MOD;
+  if (iter % 1024 === 0) {
+    let temp: Obj | null = obj;
+    temp = null;
+  }
+  iter = iter + 1;
+}
+
+console.log(total);
