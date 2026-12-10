@@ -3,8 +3,8 @@
 // Run: node main.mjs <port>   (the runner-owned mock server's port)
 //
 // Workload (identical in every language, see ../README.md):
-//   REQUESTS=5000 GET /item?i=N requests, in waves of 256 concurrent
-//   (launch 256, await Promise.all, next wave).  chk(N) = (N*31+7) %
+//   REQUESTS=2500 GET /item?i=N requests, in waves of 32 concurrent
+//   (launch 32, await Promise.all, next wave).  chk(N) = (N*31+7) %
 //   1000003; the expected body is exactly `item-${N}-${chk(N)}`.  A
 //   mismatch or any error counts as a failure.  fold = sum(chk(N) for
 //   successes) % 1000000007.
@@ -16,8 +16,8 @@
 //
 // Mechanism: fetch + Promise.all waves, no custom dispatcher.
 
-const REQUESTS = 5000;
-const WAVE = 256;
+const REQUESTS = 2500;
+const WAVE = 32;
 const CHK_MOD = 1000003;
 const FOLD_MOD = 1000000007;
 

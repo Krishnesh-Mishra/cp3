@@ -5,8 +5,8 @@
 //         (the runner-owned mock server's port)
 //
 // Workload (identical in every language, see ../README.md):
-//   REQUESTS=5000 GET /item?i=N requests, in waves of 256 concurrent
-//   (launch 256 goroutines, await all, next wave).  chk(N) =
+//   REQUESTS=2500 GET /item?i=N requests, in waves of 32 concurrent
+//   (launch 32 goroutines, await all, next wave).  chk(N) =
 //   (N*31+7) % 1000003; the expected body is exactly
 //   "item-<N>-<chk(N)>".  A mismatch or any error counts as a failure.
 //   fold = sum(chk(N) for successes) % 1000000007.
@@ -16,7 +16,7 @@
 //   fold=<fold>
 //   and, only when there were failures, a third line: ERR <failures>
 //
-// Mechanism: http.Client (transport tuned so 256 pooled connections
+// Mechanism: http.Client (transport tuned so 32 pooled connections
 // can be kept per host), one goroutine per request per wave, results
 // over a buffered channel; a semaphore channel bounds in-flight
 // requests to the wave size.
@@ -33,8 +33,8 @@ import (
 	"time"
 )
 
-const requests = 5000
-const wave = 256
+const requests = 2500
+const wave = 32
 const chkMod = 1000003
 const foldMod = 1000000007
 

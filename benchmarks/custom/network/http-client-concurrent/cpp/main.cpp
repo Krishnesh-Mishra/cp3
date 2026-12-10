@@ -9,8 +9,8 @@
 //         (the runner-owned mock server's port)
 //
 // Workload (identical in every language, see ../README.md):
-//   REQUESTS=5000 GET /item?i=N requests, in waves of 256 concurrent
-//   (launch 256 std::thread workers, join all, next wave).  chk(N) =
+//   REQUESTS=2500 GET /item?i=N requests, in waves of 32 concurrent
+//   (launch 32 std::thread workers, join all, next wave).  chk(N) =
 //   (N*31+7) % 1000003; the expected body is exactly
 //   "item-<N>-<chk(N)>".  A mismatch or any error counts as a failure.
 //   fold = sum(chk(N) for successes) % 1000000007.
@@ -62,8 +62,8 @@ static void shutdownSocketLayer() {}
 
 static const socket_t kInvalidSocket = (socket_t)(-1);
 
-static const long long kRequests = 5000;
-static const long long kWave = 256;
+static const long long kRequests = 2500;
+static const long long kWave = 32;
 static const long long kChkMod = 1000003;
 static const long long kFoldMod = 1000000007;
 

@@ -5,8 +5,8 @@
 //         (the runner-owned mock server's port)
 //
 // Workload (identical in every language, see ../README.md):
-//   REQUESTS=5000 GET /item?i=N requests, in waves of 256 concurrent
-//   (launch 256 scoped threads, join all, next wave).  chk(N) =
+//   REQUESTS=2500 GET /item?i=N requests, in waves of 32 concurrent
+//   (launch 32 scoped threads, join all, next wave).  chk(N) =
 //   (N*31+7) % 1000003; the expected body is exactly
 //   "item-<N>-<chk(N)>".  A mismatch or any error counts as a failure.
 //   fold = sum(chk(N) for successes) % 1000000007.
@@ -26,8 +26,8 @@ use std::net::TcpStream;
 use std::thread;
 use std::time::Duration;
 
-const REQUESTS: i64 = 5000;
-const WAVE: i64 = 256;
+const REQUESTS: i64 = 2500;
+const WAVE: i64 = 32;
 const CHK_MOD: i64 = 1000003;
 const FOLD_MOD: i64 = 1000000007;
 

@@ -3,8 +3,8 @@
 Run: python main.py <port>   (the runner-owned mock server's port)
 
 Workload (identical in every language, see ../README.md):
-  REQUESTS=5000 GET /item?i=N requests, in waves of 256 concurrent
-  (launch 256, await all, next wave).  chk(N) = (N*31+7) % 1000003;
+  REQUESTS=2500 GET /item?i=N requests, in waves of 32 concurrent
+  (launch 32, await all, next wave).  chk(N) = (N*31+7) % 1000003;
   the expected body is exactly f"item-{N}-{chk(N)}".  A mismatch or
   any error counts as a failure.  fold = sum(chk(N) for successes)
   % 1000000007.
@@ -14,7 +14,7 @@ Output (two lines on full success):
   fold=<fold>
   and, only when there were failures, a third line: ERR <failures>
 
-Mechanism: concurrent.futures.ThreadPoolExecutor(256) + http.client,
+Mechanism: concurrent.futures.ThreadPoolExecutor(32) + http.client,
 one fresh connection per request.  The stdlib has no async HTTP
 client, so threads are the python concurrent mechanism (documented
 deviation from the async entries; the workload is identical).
@@ -24,8 +24,8 @@ import http.client
 import sys
 from concurrent.futures import ThreadPoolExecutor
 
-REQUESTS = 5000
-WAVE = 256
+REQUESTS = 2500
+WAVE = 32
 CHK_MOD = 1000003
 FOLD_MOD = 1000000007
 

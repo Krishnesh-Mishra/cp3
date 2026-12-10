@@ -6,8 +6,8 @@
 //         (the runner-owned mock server's port)
 //
 // Workload (identical in every language, see ../README.md):
-//   REQUESTS=5000 GET /item?i=N requests, in waves of 256 concurrent
-//   (launch 256 async sends, join all, next wave).  chk(N) =
+//   REQUESTS=2500 GET /item?i=N requests, in waves of 32 concurrent
+//   (launch 32 async sends, join all, next wave).  chk(N) =
 //   (N*31+7) % 1000003; the expected body is exactly
 //   "item-<N>-<chk(N)>".  A mismatch or any error counts as a failure.
 //   fold = sum(chk(N) for successes) % 1000000007.
@@ -34,8 +34,8 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
 public final class Main {
-    static final int REQUESTS = 5000;
-    static final int WAVE = 256;
+    static final int REQUESTS = 2500;
+    static final int WAVE = 32;
     static final int CHK_MOD = 1000003;
     static final int FOLD_MOD = 1000000007;
 

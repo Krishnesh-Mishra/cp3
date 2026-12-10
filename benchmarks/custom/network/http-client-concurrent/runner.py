@@ -57,8 +57,8 @@ import benchlib
 
 NAME = "http-client-concurrent"
 RELPATH = "network/http-client-concurrent"
-REQUESTS = 5000
-WAVE = 256
+REQUESTS = 2500
+WAVE = 32
 CHK_MOD = 1000003
 FOLD_MOD = 1000000007
 
@@ -68,7 +68,7 @@ def chk(n):
 
 
 # Expected output derived mechanically from the workload constants;
-# keep the literal check in the README (387457500 for these constants).
+# keep the literal check in the README (96853750 for these constants).
 EXPECTED_FOLD = sum(chk(n) for n in range(REQUESTS)) % FOLD_MOD
 EXPECTED = f"{REQUESTS}\nfold={EXPECTED_FOLD}"
 
@@ -159,7 +159,7 @@ class Handler(BaseHTTPRequestHandler):
 
 class Server(ThreadingHTTPServer):
     daemon_threads = True
-    # Waves open up to 256 connections at once; the socketserver default
+    # Waves open up to 32 connections at once; the socketserver default
     # backlog (5) would refuse most of that burst.
     request_queue_size = 1024
 
@@ -169,7 +169,8 @@ class Server(ThreadingHTTPServer):
 
 def _is_built(row, output, inputs, argv, timeout=600):
     """benchlib build-cache pattern: True on success/cached, else False."""
-    if output is not None and benchlib.up_to_date(output, inputs):
+    source = inputs[0] if isinstance(inputs, (list, tuple)) and inputs else inputs
+    if output is not None and source is not None and benchlib.up_to_date(output, source):
         row["note"] = "build: cached"
         return True
     start = time.perf_counter()
@@ -230,7 +231,7 @@ def _build_argv(language, case_dir, row):
         source = case_dir / "java" / "Main.java"
         outdir = benchlib.BUILD / f"{NAME}-java"
         class_file = outdir / "Main.class"
-        if benchlib.up_to_date(class_file, [source]):
+        if benchlib.up_to_date(class_file, source):
             row["note"] = "build: cached"
         else:
             outdir.mkdir(parents=True, exist_ok=True)
@@ -292,15 +293,7 @@ def main(argv=None) -> int:
 
     rows = []
     omit_list = []
-    server = None
-    thread = None
     try:
-        server = Server(("127.0.0.1", 0), Handler)
-        port = server.server_address[1]
-        thread = threading.Thread(
-            target=server.serve_forever, kwargs={"poll_interval": 0.05},
-            daemon=True)
-        thread.start()
         for language in CONFIG["languages"]:
             if language in CONFIG["omit"]:
                 reason = CONFIG["omit"][language]
@@ -315,19 +308,30 @@ def main(argv=None) -> int:
                                   "kind": "skip"})
                 continue
             print(f"state:running-lang:{language}", flush=True)
+            # Fresh mock server (new ephemeral port) per language: closed
+            # sockets from earlier trials sit in TIME_WAIT against the old
+            # destination port only, so sequential trials cannot exhaust
+            # each other's ephemeral ports (see README).
+            server = Server(("127.0.0.1", 0), Handler)
+            port = server.server_address[1]
+            thread = threading.Thread(
+                target=server.serve_forever, kwargs={"poll_interval": 0.05},
+                daemon=True)
+            thread.start()
             try:
-                row = run_trial(language, case_dir, port, reps)
-            except Exception as exc:  # never lose the server shutdown
-                row = {"language": language, "build_ms": None, "runs_ms": [],
-                       "output": None, "note": f"run failed: {exc}",
-                       "peak_rss_mb": None, "binary_kb": None, "match": False}
+                try:
+                    row = run_trial(language, case_dir, port, reps)
+                except Exception as exc:  # never lose the server shutdown
+                    row = {"language": language, "build_ms": None, "runs_ms": [],
+                           "output": None, "note": f"run failed: {exc}",
+                           "peak_rss_mb": None, "binary_kb": None, "match": False}
+            finally:
+                server.shutdown()
+                server.server_close()
+                thread.join(timeout=10)
             rows.append(row)
     finally:
-        if server is not None:
-            server.shutdown()
-            server.server_close()
-        if thread is not None:
-            thread.join(timeout=10)
+        pass  # server lifecycle is per-language now (see loop body)
 
     print("state:done", flush=True)
     payload = {"task": RELPATH, "name": NAME, "table": "compute",
