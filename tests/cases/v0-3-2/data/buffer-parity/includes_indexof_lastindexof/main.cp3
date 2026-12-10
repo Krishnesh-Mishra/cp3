@@ -1,0 +1,14 @@
+import console from "std/console";
+import { Buffer } from "std/data";
+
+const b = Buffer.from("hello world hello");
+console.log(b.includes("world"));
+console.log(b.includes(111));
+console.log(b.includes(Buffer.from("hello"), 1));
+console.log(b.includes("z"));
+console.log(b.indexOf("hello"));
+console.log(b.indexOf("hello", 1));
+console.log(b.lastIndexOf("hello"));
+console.log(b.lastIndexOf(108));
+console.log(b.indexOf("z"));
+console.log(b.indexOf("o", -1));

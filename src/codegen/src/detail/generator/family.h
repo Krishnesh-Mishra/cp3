@@ -95,6 +95,55 @@ inline bool arrayElementInfo(const Type& elem, CppInfo& ec) {
             return true;
         }
     }
+    // The std/network value handles (`$network:WebSocket` /
+    // `$network:WebSocketServer`, src/std/network/codegen/sema.cpp): nominal
+    // runtime classes in cp3/std/network.hpp, spelled as plain (copyable,
+    // shared-impl) values - but ONLY at this array-element gate.
+    // `WebSocketServer::clients()` returns `Array<WebSocket>`, so index
+    // reads, element bindings and `for...of` over it must spell the
+    // element. Spelling the markers in `classify` generally would also
+    // spell module-scope globals (`inline WebSocketServer wss{};`), which
+    // these types cannot support (no default constructor; WebSocket's is
+    // private) - the gate-local spelling keeps every non-array use on the
+    // deduced (`auto`) path it had before. The other `$network:*` markers
+    // stay unspellable: HttpRequest/HttpResponse ride handler function
+    // types by reference, Tcp/Tls/Udp sockets live in sub-headers this
+    // spelling cannot assume, and no API returns any of them in an array.
+    if (elem.kind == TypeKind::Object &&
+        (elem.name == "$network:WebSocket" ||
+         elem.name == "$network:WebSocketServer")) {
+        ec.type = elem;
+        ec.shape = Shape::Object;
+        ec.representable = true;
+        ec.cpp = std::string("::cp3::runtime::network::") +
+                 (elem.name == "$network:WebSocket" ? "WebSocket"
+                                                    : "WebSocketServer");
+        return true;
+    }
+    // The std/network `req.range()` elements (`$network:RangeSpec`): plain
+    // runtime structs (webserver/request), spelled at this gate only so
+    // `req.range(n)[i].start` reads work; non-array uses stay on `auto`.
+    if (elem.kind == TypeKind::Object && elem.name == "$network:RangeSpec") {
+        ec.type = elem;
+        ec.shape = Shape::Object;
+        ec.representable = true;
+        ec.cpp = "::cp3::runtime::webserver::request::RangeSpec";
+        return true;
+    }
+    // The std/fs Dirent handle (`$fs:Dirent`, src/std/fs/sema.cpp): a plain
+    // runtime struct spelled by value, for the same gate-local reason -
+    // `Dir::read()` / `readdir(..., { withFileTypes: true })` return
+    // `Array<Dirent>`, so index reads, element bindings and `for...of` over
+    // them must spell the element, while every non-array use stays on the
+    // deduced (`auto`) path. The other `$fs:*` markers are never array
+    // elements, so they stay unspellable here.
+    if (elem.kind == TypeKind::Object && elem.name == "$fs:Dirent") {
+        ec.type = elem;
+        ec.shape = Shape::Object;
+        ec.representable = true;
+        ec.cpp = "::cp3::runtime::fs::Dirent";
+        return true;
+    }
     return false;
 }
 

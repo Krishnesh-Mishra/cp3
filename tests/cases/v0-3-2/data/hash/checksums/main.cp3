@@ -1,5 +1,5 @@
 import console from "std/console";
-import { Buffer } from "std/buffer";
+import { Buffer } from "std/data";
 import hash from "std/hash";
 
 // Checksums, not security: these are fast non-crypto checksums for cache

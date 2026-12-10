@@ -1,0 +1,29 @@
+import console from "std/console";
+import { Buffer } from "std/data";
+
+const b = Buffer.alloc(48);
+console.log(b.writeUInt8(255, 0));
+console.log(b.writeInt8(-1, 1));
+console.log(b.writeUInt16LE(4660, 2));
+console.log(b.writeUInt16BE(4660, 4));
+console.log(b.writeInt32LE(-2, 6));
+console.log(b.writeFloatLE(1.5, 10));
+console.log(b.writeDoubleBE(2.5, 14));
+console.log(b.writeUIntLE(11259375, 22, 3));
+console.log(b.writeIntBE(-2, 25, 2));
+console.log(b.writeBigInt64LE(-2, 27));
+console.log(b.writeBigUInt64BE(1234567890123, 35));
+console.log(b.toString("hex"));
+
+console.log(b.readUInt8(0));
+console.log(b.readInt8(1));
+console.log(b.readUInt16LE(2));
+console.log(b.readUInt16BE(4));
+console.log(b.readInt32LE(6));
+console.log(b.readUInt32LE(6));
+console.log(b.readFloatLE(10));
+console.log(b.readDoubleBE(14));
+console.log(b.readUIntLE(22, 3));
+console.log(b.readIntBE(25, 2));
+console.log(b.readBigInt64LE(27));
+console.log(b.readBigUInt64BE(35));

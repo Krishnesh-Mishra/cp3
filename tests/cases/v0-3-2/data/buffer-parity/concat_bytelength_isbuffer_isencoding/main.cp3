@@ -1,0 +1,20 @@
+import console from "std/console";
+import { Buffer } from "std/data";
+
+const a = Buffer.from("ab");
+const b = Buffer.from("cd");
+console.log(Buffer.concat([a, b]).toString());
+console.log(Buffer.concat([a, b], 3).toString());
+console.log(Buffer.concat([]).length);
+
+console.log(Buffer.byteLength("hello"));
+console.log(Buffer.byteLength("héllo"));
+console.log(Buffer.byteLength("abc", "utf16le"));
+console.log(Buffer.byteLength(a));
+
+console.log(Buffer.isBuffer(a));
+console.log(Buffer.isBuffer("x"));
+console.log(Buffer.isBuffer(42));
+console.log(Buffer.isEncoding("utf16le"));
+console.log(Buffer.isEncoding("ascii"));
+console.log(Buffer.isEncoding("bogus"));

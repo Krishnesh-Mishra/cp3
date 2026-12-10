@@ -919,13 +919,19 @@ Type Analyzer::resolveNamedType(NamedType& nt) {
         }
         return Type::array(firstArg);
     }
-    // The nominal `Buffer` of std/buffer (docs/standard-library/04 §buffer):
+    // The nominal `Buffer` of std/data (docs/standard-library/04 §buffer):
     // the annotation resolves only while the `import { Buffer } from
-    // "std/buffer"` binding is in scope, so the name never leaks into a
+    // "std/data"` binding is in scope, so the name never leaks into a
     // program that does not import the module.
     if (isByteBufferTypeName(nt.name)) {
         Binding b;
         if (lookup(nt.name, b) && b.isAmbient) return byteBufferType();
+    }
+    // `Blob`/`File` of std/data: the same gated-on-import resolution.
+    if (isByteBlobTypeName(nt.name)) {
+        Binding b;
+        if (lookup(nt.name, b) && b.isAmbient)
+            return Type::named(TypeKind::Class, nt.name);
     }
     if (isTextTypeName(nt.name)) {
         Binding b;

@@ -76,8 +76,8 @@ std::string renderIndexModule(const NativeModule& module) {
     }
     out += "\n";
 
-    // `Buffer` is a named std/buffer type; import it so the index checks cleanly.
-    if (moduleUsesBuffer(module)) out += "import { Buffer } from \"std/buffer\";\n\n";
+    // `Buffer` is a named std/data type; import it so the index checks cleanly.
+    if (moduleUsesBuffer(module)) out += "import { Buffer } from \"std/data\";\n\n";
 
     for (const NativeEnum& en : module.enums) {
         out += "export enum " + en.name + " {\n";

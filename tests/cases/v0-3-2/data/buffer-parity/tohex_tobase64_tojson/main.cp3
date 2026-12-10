@@ -1,0 +1,15 @@
+import console from "std/console";
+import { Buffer } from "std/data";
+
+const b = Buffer.from("hello");
+console.log(b.toHex());
+console.log(b.toBase64());
+console.log(b.toBase64({ alphabet: "base64url", omitPadding: true }));
+console.log(b.toBase64({ alphabet: "base64url" }));
+console.log(b.toBase64({ omitPadding: true }));
+
+const j = b.toJSON();
+console.log(j.type);
+console.log(j.data.length);
+console.log(j.data[0]);
+console.log(j.data[4]);

@@ -668,12 +668,16 @@ private:
     // --- std/readline --------------------------------------------------------
     Type readlineObjectType(const std::string& name);
 
-    // --- the std/buffer `Buffer` family (src/std/buffer/sema.cpp) ------------
+    // --- the std/data `Buffer` family (src/std/data/sema.cpp) ------------
     // Buffer member table, statics, and the D47 encoding check.
     Type byteBufferMember(const Type& recv, const std::string& prop);
     bool tryInferBufferStaticCall(CallExpr& call, MemberExpr& m, Type& out);
     bool tryInferBufferCall(CallExpr& call, MemberExpr& m, Type& out);
     bool checkByteBufferEncoding(const Expr* arg);
+    // `new Blob(parts, options?)` / `new File(parts, name, options?)`
+    // (std/data, src/std/data/sema.cpp).
+    Type inferDataConstruct(const std::string& name, ExprList& args,
+                            const SourceSpan& span);
     // --- parallel.* capture safety (parallel_check.cpp) ----------------------
     // Parallel closure capture safety (CP3901/CP3902).
     void checkParallelCall(CallExpr& call);

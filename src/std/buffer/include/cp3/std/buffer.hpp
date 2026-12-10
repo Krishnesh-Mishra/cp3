@@ -1,7 +1,7 @@
 // =============================================================================
-// cp3/std/buffer.hpp - `std/buffer` `Buffer` backing surface.
+// cp3/std/data.hpp - `std/data` `Buffer` backing surface.
 //
-// OWNERSHIP: the std/buffer family (src/std/buffer/**). Additive to the
+// OWNERSHIP: the std/data family (src/std/data/**). Additive to the
 // generated-code ABI (D14): everything is `inline`, header-only, and mirrors
 // the STDLIB docs §04 buffer class one-to-one.
 //
@@ -20,17 +20,24 @@
 // `Buffer` type itself is `::cp3::runtime::buffer::Buffer` (codegen classify).
 //
 // -----------------------------------------------------------------------------
-// SEMANTICS (pinned by tests/cases/stdlib/buffer_*)
+// SEMANTICS (pinned by tests/cases/stdlib/buffer_* and
+// tests/cases/v0-3-2/data/buffer-parity)
 // -----------------------------------------------------------------------------
-//   * A Buffer is an immutable byte sequence with value semantics: `slice`
-//     copies (the documented surface has no writes, so there is no aliasing to
-//     preserve) and `==`/`!=` compare the bytes.
-//   * Encodings (D47): "utf8" (default; a cp3 string is already a UTF-8 byte
-//     string), "base64" (RFC 4648 with padding) and "hex" (lowercase on
-//     encode; decode accepts either case). A literal in any other encoding is
-//     rejected at compile time by sema (CP3401); when the encoding is not a
-//     literal this header still validates it and throws a catchable cp3 error
-//     instead of decoding wrongly.
+//   * A Buffer is a MUTABLE Node-style byte sequence: `slice`/`subarray`
+//     share the same backing storage as the receiver, so a write through one
+//     view (`buf[i] = v`, `fill`, `write`, ...) is observable through every
+//     alias. `Buffer.from(buffer)` is the copying form. `==`/`!=` compare
+//     the bytes.
+//   * Encodings: "utf8"/"utf-8" (default; a cp3 string is already a UTF-8
+//     byte string), "base64" (RFC 4648 with padding), "base64url" (unpadded),
+//     "hex" (lowercase on encode; decode accepts either case), "ascii"
+//     (encode keeps the low byte of each code point, decode masks & 0x7f),
+//     "latin1"/"binary" (byte = code & 0xFF both ways) and
+//     "utf16le"/"ucs2" (UTF-16LE with surrogate pairs; a lone surrogate
+//     decodes to U+FFFD). A literal in any other encoding is rejected at
+//     compile time by sema (CP3401); when the encoding is not a literal this
+//     header still validates it and throws a catchable cp3 error instead of
+//     decoding wrongly.
 //   * `alloc(size)` is zero-filled; `size` must be a non-negative integer (a
 //     negative, fractional or absurd size is a catchable cp3 error, never a
 //     std::bad_alloc that no cp3 `catch` could take).
@@ -44,10 +51,12 @@
 #pragma once
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <functional>
 #include <limits>
 #include <memory>
 #include <new>
@@ -55,6 +64,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -63,6 +73,7 @@
 #include <simdutf.h>
 #endif
 
+#include "cp3/async/promise.hpp"
 #include "cp3/core/error.hpp"
 #include "cp3/core/value.hpp"
 
@@ -309,6 +320,219 @@ inline std::string base64UrlDecode(const std::string& text) {
     return out;
 }
 
+// --- Node encoding set: ascii / latin1 / utf16le ----------------------------
+// A cp3 string is a UTF-8 byte string, so the single-byte and UTF-16 codecs
+// walk its code points. Invalid UTF-8 decodes leniently (U+FFFD per bad
+// byte); Node's exact replacement policy for malformed UTF-8 is not pinned.
+inline void appendUtf8(std::string& out, std::uint32_t cp) {
+    if (cp < 0x80) {
+        out.push_back(static_cast<char>(cp));
+    } else if (cp < 0x800) {
+        out.push_back(static_cast<char>(0xc0u | (cp >> 6)));
+        out.push_back(static_cast<char>(0x80u | (cp & 0x3fu)));
+    } else if (cp < 0x10000) {
+        out.push_back(static_cast<char>(0xe0u | (cp >> 12)));
+        out.push_back(static_cast<char>(0x80u | ((cp >> 6) & 0x3fu)));
+        out.push_back(static_cast<char>(0x80u | (cp & 0x3fu)));
+    } else {
+        out.push_back(static_cast<char>(0xf0u | (cp >> 18)));
+        out.push_back(static_cast<char>(0x80u | ((cp >> 12) & 0x3fu)));
+        out.push_back(static_cast<char>(0x80u | ((cp >> 6) & 0x3fu)));
+        out.push_back(static_cast<char>(0x80u | (cp & 0x3fu)));
+    }
+}
+
+// The code points of a UTF-8 byte string (invalid bytes become U+FFFD).
+inline std::vector<std::uint32_t> utf8CodePoints(std::string_view text) {
+    std::vector<std::uint32_t> out;
+    std::size_t i = 0;
+    while (i < text.size()) {
+        const unsigned char lead = static_cast<unsigned char>(text[i]);
+        if (lead < 0x80) {
+            out.push_back(lead);
+            ++i;
+            continue;
+        }
+        std::size_t width = 0;
+        std::uint32_t cp = 0;
+        if ((lead & 0xe0u) == 0xc0u) { width = 2; cp = lead & 0x1fu; }
+        else if ((lead & 0xf0u) == 0xe0u) { width = 3; cp = lead & 0x0fu; }
+        else if ((lead & 0xf8u) == 0xf0u) { width = 4; cp = lead & 0x07u; }
+        bool valid = width != 0 && i + width <= text.size();
+        if (valid) {
+            for (std::size_t k = 1; k < width; ++k) {
+                const unsigned char cont = static_cast<unsigned char>(text[i + k]);
+                if ((cont & 0xc0u) != 0x80u) { valid = false; break; }
+                cp = (cp << 6) | (cont & 0x3fu);
+            }
+        }
+        if (!valid || (width == 2 && cp < 0x80) || (width == 3 && cp < 0x800) ||
+            (width == 4 && cp < 0x10000) || cp > 0x10ffff ||
+            (cp >= 0xd800 && cp <= 0xdfff)) {
+            out.push_back(0xfffd);
+            ++i;
+            continue;
+        }
+        out.push_back(cp);
+        i += width;
+    }
+    return out;
+}
+
+inline bool isUtf16Encoding(const std::string& encoding) {
+    return encoding == "utf16le" || encoding == "ucs2" || encoding == "utf-16le";
+}
+
+inline bool isEncodingName(const std::string& encoding) {
+    return encoding == "utf8" || encoding == "utf-8" || encoding == "ascii" ||
+           encoding == "latin1" || encoding == "binary" || encoding == "base64" ||
+           encoding == "base64url" || encoding == "base64Url" ||
+           encoding == "hex" || isUtf16Encoding(encoding);
+}
+
+// Encode a cp3 (UTF-8) string into bytes under `encoding`.
+inline std::string encodeStringToBytes(const std::string& input,
+                                       const std::string& encoding) {
+    if (encoding == "utf8" || encoding == "utf-8") return input;
+    if (encoding == "hex") return hexDecode(input);
+    if (encoding == "base64") return base64Decode(input);
+    if (encoding == "base64url" || encoding == "base64Url")
+        return base64UrlDecode(input);
+    if (encoding == "ascii" || encoding == "latin1" || encoding == "binary") {
+        std::string out;
+        out.reserve(input.size());
+        for (const std::uint32_t cp : utf8CodePoints(input)) {
+            // ascii and latin1/binary share the low-byte encode; ascii decode
+            // is where the high bit is stripped (see below).
+            out.push_back(static_cast<char>(cp & 0xffu));
+        }
+        return out;
+    }
+    if (isUtf16Encoding(encoding)) {
+        std::string out;
+        out.reserve(input.size() * 2);
+        auto unit = [&out](std::uint16_t u) {
+            out.push_back(static_cast<char>(u & 0xffu));
+            out.push_back(static_cast<char>((u >> 8) & 0xffu));
+        };
+        for (const std::uint32_t cp : utf8CodePoints(input)) {
+            if (cp < 0x10000) {
+                unit(static_cast<std::uint16_t>(cp));
+            } else {
+                const std::uint32_t v = cp - 0x10000;
+                unit(static_cast<std::uint16_t>(0xd800u + (v >> 10)));
+                unit(static_cast<std::uint16_t>(0xdc00u + (v & 0x3ffu)));
+            }
+        }
+        return out;
+    }
+    fail("Buffer.from: unsupported encoding \"" + encoding + "\"");
+}
+
+// Decode bytes into a cp3 (UTF-8) string under `encoding`.
+inline std::string decodeBytesToString(std::string_view bytes,
+                                       const std::string& encoding) {
+    if (encoding == "utf8" || encoding == "utf-8") return std::string(bytes);
+    if (encoding == "hex") return hexEncode(std::string(bytes));
+    if (encoding == "base64") return base64Encode(std::string(bytes));
+    if (encoding == "base64url" || encoding == "base64Url")
+        return base64UrlEncode(std::string(bytes));
+    if (encoding == "ascii") {
+        std::string out;
+        out.reserve(bytes.size());
+        for (char c : bytes) appendUtf8(out, static_cast<unsigned char>(c) & 0x7fu);
+        return out;
+    }
+    if (encoding == "latin1" || encoding == "binary") {
+        std::string out;
+        out.reserve(bytes.size());
+        for (char c : bytes) appendUtf8(out, static_cast<unsigned char>(c));
+        return out;
+    }
+    if (isUtf16Encoding(encoding)) {
+        std::string out;
+        std::size_t i = 0;
+        auto unitAt = [&bytes](std::size_t pos) {
+            return static_cast<std::uint16_t>(static_cast<unsigned char>(bytes[pos]) |
+                (static_cast<unsigned char>(bytes[pos + 1]) << 8));
+        };
+        while (i + 2 <= bytes.size()) {
+            const std::uint16_t first = unitAt(i);
+            i += 2;
+            if (first >= 0xd800 && first <= 0xdbff) {
+                if (i + 2 <= bytes.size()) {
+                    const std::uint16_t second = unitAt(i);
+                    if (second >= 0xdc00 && second <= 0xdfff) {
+                        i += 2;
+                        appendUtf8(out, 0x10000u +
+                            ((static_cast<std::uint32_t>(first - 0xd800) << 10) |
+                             (second - 0xdc00)));
+                        continue;
+                    }
+                }
+                appendUtf8(out, 0xfffd);  // lone high surrogate
+                continue;
+            }
+            if (first >= 0xdc00 && first <= 0xdfff) {
+                appendUtf8(out, 0xfffd);  // lone low surrogate
+                continue;
+            }
+            appendUtf8(out, first);
+        }
+        if (i < bytes.size()) appendUtf8(out, 0xfffd);  // trailing odd byte
+        return out;
+    }
+    fail("Buffer.toString: unsupported encoding \"" + encoding + "\"");
+}
+
+// --- numeric read/write helpers ----------------------------------------------
+// Offsets truncate toward zero (JS `ToIntegerOrInfinity` for the common
+// cases); a negative or overrunning offset/width is a catchable range error,
+// never a wild access.
+inline std::size_t checkedOffset(double offset, std::size_t width,
+                                 std::size_t length, const char* what) {
+    if (std::isnan(offset) || offset < 0.0 || offset > static_cast<double>(length)) {
+        fail(std::string(what) + ": offset out of range");
+    }
+    const std::size_t at = static_cast<std::size_t>(std::trunc(offset));
+    if (width > length - at) {
+        fail(std::string(what) + ": offset out of range");
+    }
+    return at;
+}
+
+inline double checkedInteger(double value, double lo, double hi, const char* what) {
+    const double v = std::trunc(value);
+    if (std::isnan(v) || v < lo || v > hi) {
+        fail(std::string(what) + ": value out of range");
+    }
+    return v;
+}
+
+inline std::size_t checkedByteLength(double byteLength, const char* what) {
+    const double v = std::trunc(byteLength);
+    if (std::isnan(v) || v < 1.0 || v > 6.0) {
+        fail(std::string(what) + ": byteLength must be between 1 and 6");
+    }
+    return static_cast<std::size_t>(v);
+}
+
+// The start index of a search (`includes`/`indexOf`): negatives count from
+// the end and clamp into [0, len] (JS semantics).
+inline std::size_t searchStart(double offset, std::size_t len) {
+    double from = std::isnan(offset) ? 0.0 : std::trunc(offset);
+    if (from < 0.0) from = std::max(0.0, static_cast<double>(len) + from);
+    if (from > static_cast<double>(len)) from = static_cast<double>(len);
+    return static_cast<std::size_t>(from);
+}
+
+inline std::string lowerAscii(std::string text) {
+    for (char& c : text) {
+        if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+    }
+    return text;
+}
+
 // The `start`/`end` pair of `slice` as absolute [from, to) bounds (JS
 // `Buffer.prototype.slice`: truncate, count negatives from the end, clamp).
 inline std::size_t sliceBegin(double start, double len) {
@@ -431,21 +655,25 @@ inline std::string btoa(const std::string& bytes) {
     return detail::base64Encode(bytes);
 }
 
-// The nominal `Buffer` byte sequence. Immutable: the factory functions below
-// are the only writers, and codegen never spells the constructor itself.
+// The nominal `Buffer` byte sequence. Mutable, Node-style: the factories
+// below copy their input into fresh storage, and `slice`/`subarray` view the
+// SAME owner as the receiver, so writes through any alias (`buf[i] = v`,
+// `fill`, `write`, the numeric writers) are visible through every other
+// alias. Codegen never spells the constructor itself.
 //
-// A Buffer is a shared immutable owner plus an [offset, length) view. `from`
-// owns one string and `slice` views the same owner, so the documented value
-// semantics (immutability, byte equality, `toString` copying) are unchanged
-// while a slice no longer copies its bytes.
+// A Buffer is a shared mutable owner plus an [offset, length) view. The
+// handle itself copies by value (shared_ptr), but the pointee is mutable:
+// holding the Buffer through a `const Buffer&` does not freeze the bytes,
+// matching the other runtime handles. `Buffer.from(buffer)` is the explicit
+// copying form; plain assignment aliases.
 class Buffer {
 public:
     Buffer() = default;
     explicit Buffer(std::string bytes)
         : Buffer(detail::BufferString(bytes.begin(), bytes.end())) {}
     explicit Buffer(detail::BufferString bytes)
-        : owner_(std::allocate_shared<const detail::BufferString>(
-              ::cp3::runtime::RefPoolAllocator<const detail::BufferString>{},
+        : owner_(std::allocate_shared<detail::BufferString>(
+              ::cp3::runtime::RefPoolAllocator<detail::BufferString>{},
               std::move(bytes))),
           length_(owner_->size()) {}
 
@@ -464,14 +692,647 @@ public:
 private:
     friend Buffer slice(const Buffer&, double, double);
     friend Buffer slice(const Buffer&, std::int64_t, std::int64_t);
-    Buffer(std::shared_ptr<const detail::BufferString> owner, std::size_t offset,
+    Buffer(std::shared_ptr<detail::BufferString> owner, std::size_t offset,
            std::size_t length)
         : owner_(std::move(owner)), offset_(offset), length_(length) {}
 
-    std::shared_ptr<const detail::BufferString> owner_;
+    // The writable bytes of this view. A default Buffer has no owner; the
+    // empty static string keeps `mutableData()` non-null in that case (every
+    // mutating entry point range-checks against length_ == 0 first, and the
+    // one-byte-on-empty writes below only ever store in range).
+    char* mutableData() const noexcept {
+        return owner_ ? owner_->data() + offset_ : emptySlot();
+    }
+    const char* data() const noexcept {
+        return owner_ ? owner_->data() + offset_ : emptySlot();
+    }
+    static char* emptySlot() noexcept {
+        static char slot = '\0';
+        return &slot;
+    }
+
+public:
+    // ---- index access (`buf[i]`) -------------------------------------------
+    // Node: an out-of-range read is `undefined`, an out-of-range write is
+    // silently ignored. cp3 has no per-read undefined here (the sema type is
+    // `number`), so an out-of-range read yields NaN and a write stores
+    // `(uint8)(int64)trunc(v)` in range only.
+    double byteAt(double index) const {
+        if (std::isnan(index)) return std::numeric_limits<double>::quiet_NaN();
+        const double i = std::trunc(index);
+        if (i < 0.0 || i >= static_cast<double>(length_)) {
+            return std::numeric_limits<double>::quiet_NaN();
+        }
+        return static_cast<double>(static_cast<unsigned char>(data()[static_cast<std::size_t>(i)]));
+    }
+    void setByte(double index, double value) const {
+        if (std::isnan(index) || std::isnan(value)) return;
+        const double i = std::trunc(index);
+        if (i < 0.0 || i >= static_cast<double>(length_) || !owner_) return;
+        mutableData()[static_cast<std::size_t>(i)] =
+            static_cast<char>(static_cast<std::uint8_t>(static_cast<std::int64_t>(std::trunc(value))));
+    }
+
+    // ---- views and comparisons ---------------------------------------------
+    Buffer subarray(double start, double end) const {
+        const double len = static_cast<double>(length_);
+        const std::size_t from = detail::sliceBegin(start, len);
+        const std::size_t to = detail::sliceEnd(end, len);
+        if (to <= from) return Buffer();
+        return Buffer(owner_, offset_ + from, to - from);
+    }
+    Buffer subarray(double start) const {
+        return subarray(start, static_cast<double>(length_));
+    }
+    Buffer subarray() const { return *this; }
+
+    bool equals(const Buffer& other) const { return view() == other.view(); }
+
+    // Lexicographic byte order (Node `buf.compare`): the first differing
+    // unsigned byte decides; a strict prefix is the smaller buffer.
+    int compare(const Buffer& other) const {
+        const std::string_view a = view();
+        const std::string_view b = other.view();
+        const std::size_t n = std::min(a.size(), b.size());
+        for (std::size_t i = 0; i < n; ++i) {
+            const auto x = static_cast<unsigned char>(a[i]);
+            const auto y = static_cast<unsigned char>(b[i]);
+            if (x != y) return x < y ? -1 : 1;
+        }
+        if (a.size() == b.size()) return 0;
+        return a.size() < b.size() ? -1 : 1;
+    }
+
+    // ---- search -------------------------------------------------------------
+    bool includes(double value, double byteOffset = 0) const {
+        return indexOf(std::string(1, static_cast<char>(byteValueOf(value))), byteOffset) >= 0;
+    }
+    bool includes(const std::string& value, double byteOffset = 0,
+                  const std::string& encoding = "utf8") const {
+        return indexOf(value, byteOffset, encoding) >= 0;
+    }
+    bool includes(const Buffer& value, double byteOffset = 0) const {
+        return indexOf(value, byteOffset) >= 0;
+    }
+
+    double indexOf(double value, double byteOffset = 0) const {
+        return indexOf(std::string(1, static_cast<char>(byteValueOf(value))), byteOffset);
+    }
+    double indexOf(const std::string& value, double byteOffset = 0,
+                   const std::string& encoding = "utf8") const {
+        return indexOfBytes(detail::encodeStringToBytes(value, encoding), byteOffset, false);
+    }
+    double indexOf(const Buffer& value, double byteOffset = 0) const {
+        return indexOfBytes(std::string(value.view()), byteOffset, false);
+    }
+
+    double lastIndexOf(double value,
+                       double byteOffset = std::numeric_limits<double>::quiet_NaN()) const {
+        return lastIndexOf(std::string(1, static_cast<char>(byteValueOf(value))), byteOffset);
+    }
+    double lastIndexOf(const std::string& value,
+                       double byteOffset = std::numeric_limits<double>::quiet_NaN(),
+                       const std::string& encoding = "utf8") const {
+        return indexOfBytes(detail::encodeStringToBytes(value, encoding), byteOffset, true);
+    }
+    double lastIndexOf(const Buffer& value,
+                       double byteOffset = std::numeric_limits<double>::quiet_NaN()) const {
+        return indexOfBytes(std::string(value.view()), byteOffset, true);
+    }
+
+    // ---- mutation -----------------------------------------------------------
+    const Buffer& fill(double value, double start = 0,
+                 double end = std::numeric_limits<double>::quiet_NaN(),
+                 const std::string& encoding = "utf8") const {
+        (void)encoding;
+        return fillBytes(std::string(1, static_cast<char>(byteValueOf(value))), start, end);
+    }
+    const Buffer& fill(const std::string& value, double start = 0,
+                 double end = std::numeric_limits<double>::quiet_NaN(),
+                 const std::string& encoding = "utf8") const {
+        return fillBytes(detail::encodeStringToBytes(value, encoding), start, end);
+    }
+    const Buffer& fill(const Buffer& value, double start = 0,
+                 double end = std::numeric_limits<double>::quiet_NaN(),
+                 const std::string& encoding = "utf8") const {
+        (void)encoding;
+        return fillBytes(std::string(value.view()), start, end);
+    }
+
+    double copy(const Buffer& target, double targetStart = 0, double srcStart = 0,
+                double srcEnd = std::numeric_limits<double>::quiet_NaN()) const {
+        const double len = static_cast<double>(length_);
+        const double tlen = static_cast<double>(target.length_);
+        if (std::isnan(targetStart) || targetStart < 0.0 || targetStart > tlen) {
+            detail::fail("Buffer.copy: targetStart out of range");
+        }
+        if (std::isnan(srcStart) || srcStart < 0.0 || srcStart > len) {
+            detail::fail("Buffer.copy: sourceStart out of range");
+        }
+        double end = srcEnd;
+        if (std::isnan(end)) end = len;
+        else {
+            end = std::trunc(end);
+            if (end < 0.0) end = len + end;
+        }
+        end = std::min(std::max(end, 0.0), len);
+        const std::size_t from = static_cast<std::size_t>(std::trunc(srcStart));
+        const std::size_t to = end <= static_cast<double>(from)
+            ? from : static_cast<std::size_t>(end);
+        const std::size_t at = static_cast<std::size_t>(std::trunc(targetStart));
+        std::size_t count = to - from;
+        if (count > target.length_ - at) count = target.length_ - at;
+        if (count == 0 || !target.owner_) return 0.0;
+        // Stage through a copy so an overlapping self-copy is well defined.
+        const std::string staged(view().substr(from, count));
+        std::memcpy(target.mutableData() + at, staged.data(), count);
+        return static_cast<double>(count);
+    }
+
+    double write(const std::string& value, double offset = 0, double length = -1,
+                 const std::string& encoding = "utf8") const {
+        const std::string bytes = detail::encodeStringToBytes(value, encoding);
+        const double len = static_cast<double>(length_);
+        if (std::isnan(offset) || offset < 0.0 || offset > len) {
+            detail::fail("Buffer.write: offset out of range");
+        }
+        const std::size_t at = static_cast<std::size_t>(std::trunc(offset));
+        std::size_t room = length_ - at;
+        if (length >= 0.0 && !std::isnan(length)) {
+            room = std::min(room, static_cast<std::size_t>(std::trunc(length)));
+        }
+        const std::size_t count = std::min(room, bytes.size());
+        if (count != 0) {
+            if (!owner_) detail::fail("Buffer.write: offset out of range");
+            std::memcpy(mutableData() + at, bytes.data(), count);
+        }
+        return static_cast<double>(count);
+    }
+
+    const Buffer& swap16() const { return swapGroups(2, "Buffer.swap16"); }
+    const Buffer& swap32() const { return swapGroups(4, "Buffer.swap32"); }
+    const Buffer& swap64() const { return swapGroups(8, "Buffer.swap64"); }
+
+    // ---- rendering ----------------------------------------------------------
+    std::string toHex() const { return detail::hexEncode(bytes()); }
+    std::string toBase64() const { return detail::base64Encode(bytes()); }
+    // Node `toBase64({ alphabet, omitPadding })` lowered by codegen.
+    std::string toBase64With(bool urlAlphabet, bool omitPadding) const {
+        std::string out = detail::base64Encode(bytes());
+        if (urlAlphabet) {
+            for (char& c : out) {
+                if (c == '+') c = '-';
+                else if (c == '/') c = '_';
+            }
+        }
+        if (omitPadding) {
+            while (!out.empty() && out.back() == '=') out.pop_back();
+        }
+        return out;
+    }
+    std::pair<std::string, std::vector<double>> toJSONData() const {
+        std::vector<double> data;
+        data.reserve(length_);
+        for (char c : view()) data.push_back(static_cast<double>(static_cast<unsigned char>(c)));
+        return {"Buffer", std::move(data)};
+    }
+    Array<double> values() const {
+        std::vector<double> out;
+        out.reserve(length_);
+        for (char c : view()) out.push_back(static_cast<double>(static_cast<unsigned char>(c)));
+        return makeArray<double>(std::move(out));
+    }
+    Array<double> keys() const {
+        std::vector<double> out;
+        out.reserve(length_);
+        for (std::size_t i = 0; i < length_; ++i) out.push_back(static_cast<double>(i));
+        return makeArray<double>(std::move(out));
+    }
+    Array<std::tuple<double, double>> entries() const {
+        std::vector<std::tuple<double, double>> out;
+        out.reserve(length_);
+        for (std::size_t i = 0; i < length_; ++i) {
+            out.emplace_back(static_cast<double>(i),
+                             static_cast<double>(static_cast<unsigned char>(view()[i])));
+        }
+        return makeArray<std::tuple<double, double>>(std::move(out));
+    }
+
+    // ---- numeric writers (each returns the offset just past the write) ------
+    double writeUInt8(double value, double offset = 0) const {
+        const double v = detail::checkedInteger(value, 0, 255, "Buffer.writeUInt8");
+        const std::size_t at = detail::checkedOffset(offset, 1, length_, "Buffer.writeUInt8");
+        mutableData()[at] = static_cast<char>(v);
+        return static_cast<double>(at + 1);
+    }
+    double writeInt8(double value, double offset = 0) const {
+        const double v = detail::checkedInteger(value, -128, 127, "Buffer.writeInt8");
+        const std::size_t at = detail::checkedOffset(offset, 1, length_, "Buffer.writeInt8");
+        mutableData()[at] = static_cast<char>(static_cast<std::int8_t>(v));
+        return static_cast<double>(at + 1);
+    }
+    double writeUInt16LE(double value, double offset = 0) const { return writeU16(value, offset, true, "Buffer.writeUInt16LE"); }
+    double writeUInt16BE(double value, double offset = 0) const { return writeU16(value, offset, false, "Buffer.writeUInt16BE"); }
+    double writeInt16LE(double value, double offset = 0) const { return writeU16(static_cast<double>(static_cast<std::uint16_t>(static_cast<std::int16_t>(detail::checkedInteger(value, -32768, 32767, "Buffer.writeInt16LE")))), offset, true, "Buffer.writeInt16LE"); }
+    double writeInt16BE(double value, double offset = 0) const { return writeU16(static_cast<double>(static_cast<std::uint16_t>(static_cast<std::int16_t>(detail::checkedInteger(value, -32768, 32767, "Buffer.writeInt16BE")))), offset, false, "Buffer.writeInt16BE"); }
+    double writeUInt32LE(double value, double offset = 0) const { return writeU32(value, offset, true, "Buffer.writeUInt32LE"); }
+    double writeUInt32BE(double value, double offset = 0) const { return writeU32(value, offset, false, "Buffer.writeUInt32BE"); }
+    double writeInt32LE(double value, double offset = 0) const { return writeU32(static_cast<double>(static_cast<std::uint32_t>(static_cast<std::int32_t>(detail::checkedInteger(value, -2147483648.0, 2147483647.0, "Buffer.writeInt32LE")))), offset, true, "Buffer.writeInt32LE"); }
+    double writeInt32BE(double value, double offset = 0) const { return writeU32(static_cast<double>(static_cast<std::uint32_t>(static_cast<std::int32_t>(detail::checkedInteger(value, -2147483648.0, 2147483647.0, "Buffer.writeInt32BE")))), offset, false, "Buffer.writeInt32BE"); }
+    double writeFloatLE(double value, double offset = 0) const { return writeFloat(value, offset, true, "Buffer.writeFloatLE"); }
+    double writeFloatBE(double value, double offset = 0) const { return writeFloat(value, offset, false, "Buffer.writeFloatBE"); }
+    double writeDoubleLE(double value, double offset = 0) const { return writeDouble(value, offset, true, "Buffer.writeDoubleLE"); }
+    double writeDoubleBE(double value, double offset = 0) const { return writeDouble(value, offset, false, "Buffer.writeDoubleBE"); }
+    double writeBigInt64LE(std::int64_t value, double offset = 0) const { return writeU64(static_cast<std::uint64_t>(value), offset, true, "Buffer.writeBigInt64LE"); }
+    double writeBigInt64BE(std::int64_t value, double offset = 0) const { return writeU64(static_cast<std::uint64_t>(value), offset, false, "Buffer.writeBigInt64BE"); }
+    double writeBigUInt64LE(std::uint64_t value, double offset = 0) const { return writeU64(value, offset, true, "Buffer.writeBigUInt64LE"); }
+    double writeBigUInt64BE(std::uint64_t value, double offset = 0) const { return writeU64(value, offset, false, "Buffer.writeBigUInt64BE"); }
+    double writeUIntLE(double value, double offset, double byteLength) const {
+        return writeUIntBytes(value, offset, byteLength, true, "Buffer.writeUIntLE");
+    }
+    double writeUIntBE(double value, double offset, double byteLength) const {
+        return writeUIntBytes(value, offset, byteLength, false, "Buffer.writeUIntBE");
+    }
+    double writeIntLE(double value, double offset, double byteLength) const {
+        return writeIntBytes(value, offset, byteLength, true, "Buffer.writeIntLE");
+    }
+    double writeIntBE(double value, double offset, double byteLength) const {
+        return writeIntBytes(value, offset, byteLength, false, "Buffer.writeIntBE");
+    }
+
+    // ---- numeric readers -----------------------------------------------------
+    double readUInt8(double offset = 0) const {
+        const std::size_t at = detail::checkedOffset(offset, 1, length_, "Buffer.readUInt8");
+        return static_cast<double>(static_cast<unsigned char>(data()[at]));
+    }
+    double readInt8(double offset = 0) const {
+        const std::size_t at = detail::checkedOffset(offset, 1, length_, "Buffer.readInt8");
+        return static_cast<double>(static_cast<std::int8_t>(data()[at]));
+    }
+    double readUInt16LE(double offset = 0) const { return static_cast<double>(readU16(offset, true, "Buffer.readUInt16LE")); }
+    double readUInt16BE(double offset = 0) const { return static_cast<double>(readU16(offset, false, "Buffer.readUInt16BE")); }
+    double readInt16LE(double offset = 0) const { return static_cast<double>(static_cast<std::int16_t>(readU16(offset, true, "Buffer.readInt16LE"))); }
+    double readInt16BE(double offset = 0) const { return static_cast<double>(static_cast<std::int16_t>(readU16(offset, false, "Buffer.readInt16BE"))); }
+    double readUInt32LE(double offset = 0) const { return static_cast<double>(readU32(offset, true, "Buffer.readUInt32LE")); }
+    double readUInt32BE(double offset = 0) const { return static_cast<double>(readU32(offset, false, "Buffer.readUInt32BE")); }
+    double readInt32LE(double offset = 0) const { return static_cast<double>(static_cast<std::int32_t>(readU32(offset, true, "Buffer.readInt32LE"))); }
+    double readInt32BE(double offset = 0) const { return static_cast<double>(static_cast<std::int32_t>(readU32(offset, false, "Buffer.readInt32BE"))); }
+    double readFloatLE(double offset = 0) const { return readFloat(offset, true, "Buffer.readFloatLE"); }
+    double readFloatBE(double offset = 0) const { return readFloat(offset, false, "Buffer.readFloatBE"); }
+    double readDoubleLE(double offset = 0) const { return readDouble(offset, true, "Buffer.readDoubleLE"); }
+    double readDoubleBE(double offset = 0) const { return readDouble(offset, false, "Buffer.readDoubleBE"); }
+    std::int64_t readBigInt64LE(double offset = 0) const { return static_cast<std::int64_t>(readU64(offset, true, "Buffer.readBigInt64LE")); }
+    std::int64_t readBigInt64BE(double offset = 0) const { return static_cast<std::int64_t>(readU64(offset, false, "Buffer.readBigInt64BE")); }
+    std::uint64_t readBigUInt64LE(double offset = 0) const { return readU64(offset, true, "Buffer.readBigUInt64LE"); }
+    std::uint64_t readBigUInt64BE(double offset = 0) const { return readU64(offset, false, "Buffer.readBigUInt64BE"); }
+    double readUIntLE(double offset, double byteLength) const {
+        const std::size_t width = detail::checkedByteLength(byteLength, "Buffer.readUIntLE");
+        const std::size_t at = detail::checkedOffset(offset, width, length_, "Buffer.readUIntLE");
+        double v = 0.0;
+        for (std::size_t i = 0; i < width; ++i) {
+            v += std::ldexp(static_cast<double>(static_cast<unsigned char>(data()[at + i])),
+                             static_cast<int>(8 * i));
+        }
+        return v;
+    }
+    double readUIntBE(double offset, double byteLength) const {
+        const std::size_t width = detail::checkedByteLength(byteLength, "Buffer.readUIntBE");
+        const std::size_t at = detail::checkedOffset(offset, width, length_, "Buffer.readUIntBE");
+        double v = 0.0;
+        for (std::size_t i = 0; i < width; ++i) {
+            v = v * 256.0 + static_cast<double>(static_cast<unsigned char>(data()[at + i]));
+        }
+        return v;
+    }
+    double readIntLE(double offset, double byteLength) const {
+        const double u = readUIntLE(offset, byteLength);
+        const double sign = std::ldexp(1.0, static_cast<int>(8 * detail::checkedByteLength(byteLength, "Buffer.readIntLE")));
+        return u >= sign / 2.0 ? u - sign : u;
+    }
+    double readIntBE(double offset, double byteLength) const {
+        const double u = readUIntBE(offset, byteLength);
+        const double sign = std::ldexp(1.0, static_cast<int>(8 * detail::checkedByteLength(byteLength, "Buffer.readIntBE")));
+        return u >= sign / 2.0 ? u - sign : u;
+    }
+
+private:
+    static std::uint8_t byteValueOf(double value) {
+        if (std::isnan(value)) return 0;
+        return static_cast<std::uint8_t>(static_cast<std::int64_t>(std::trunc(value)) & 0xff);
+    }
+
+    double indexOfBytes(const std::string& needleBytes, double byteOffset, bool reverse) const {
+        const std::string_view hay = view();
+        const std::size_t from = detail::searchStart(byteOffset, hay.size());
+        if (needleBytes.empty()) {
+            return static_cast<double>(reverse ? std::min(from, hay.size()) : from);
+        }
+        if (hay.size() < needleBytes.size()) return -1.0;
+        if (!reverse) {
+            if (from > hay.size() - needleBytes.size()) return -1.0;
+            const std::size_t pos = hay.find(std::string_view(needleBytes), from);
+            return pos == std::string_view::npos ? -1.0 : static_cast<double>(pos);
+        }
+        // Node's lastIndexOf starts the backward search AT byteOffset: the
+        // match may begin no later than byteOffset (default: the last byte).
+        std::size_t limit = std::isnan(byteOffset)
+            ? hay.size()
+            : detail::searchStart(byteOffset, hay.size());
+        if (limit > hay.size() - needleBytes.size()) limit = hay.size() - needleBytes.size();
+        for (std::size_t pos = limit + 1; pos-- > 0;) {
+            if (hay.compare(pos, needleBytes.size(), needleBytes) == 0) {
+                return static_cast<double>(pos);
+            }
+        }
+        return -1.0;
+    }
+
+    const Buffer& fillBytes(const std::string& pattern, double start, double end) const {
+        if (pattern.empty()) detail::fail("Buffer.fill: value must not be empty");
+        const double len = static_cast<double>(length_);
+        double from = std::isnan(start) ? 0.0 : std::trunc(start);
+        if (from < 0.0) from = std::max(0.0, len + from);
+        if (from > len) from = len;
+        double to = std::isnan(end) ? len : std::trunc(end);
+        if (to < 0.0) to = std::max(0.0, len + to);
+        if (to > len) to = len;
+        if (to <= from) return *this;
+        if (!owner_) detail::fail("Buffer.fill: offset out of range");
+        char* bytes = mutableData();
+        for (std::size_t i = static_cast<std::size_t>(from);
+             i < static_cast<std::size_t>(to); ++i) {
+            bytes[i] = pattern[(i - static_cast<std::size_t>(from)) % pattern.size()];
+        }
+        return *this;
+    }
+
+    const Buffer& swapGroups(std::size_t width, const char* what) const {
+        if (length_ % width != 0) {
+            detail::fail(std::string(what) + ": length must be a multiple of the group size");
+        }
+        if (!owner_) return *this;
+        char* bytes = mutableData();
+        for (std::size_t i = 0; i + width <= length_; i += width) {
+            for (std::size_t k = 0; k < width / 2; ++k) {
+                std::swap(bytes[i + k], bytes[i + width - 1 - k]);
+            }
+        }
+        return *this;
+    }
+
+    double writeU16(double value, double offset, bool little, const char* what) const {
+        const double v = detail::checkedInteger(value, 0, 65535, what);
+        const std::size_t at = detail::checkedOffset(offset, 2, length_, what);
+        const auto u = static_cast<std::uint16_t>(v);
+        mutableData()[at] = static_cast<char>(little ? (u & 0xffu) : ((u >> 8) & 0xffu));
+        mutableData()[at + 1] = static_cast<char>(little ? ((u >> 8) & 0xffu) : (u & 0xffu));
+        return static_cast<double>(at + 2);
+    }
+    double writeU32(double value, double offset, bool little, const char* what) const {
+        const double v = detail::checkedInteger(value, 0, 4294967295.0, what);
+        const std::size_t at = detail::checkedOffset(offset, 4, length_, what);
+        const auto u = static_cast<std::uint32_t>(v);
+        for (int k = 0; k < 4; ++k) {
+            const int shift = little ? 8 * k : 8 * (3 - k);
+            mutableData()[at + static_cast<std::size_t>(k)] =
+                static_cast<char>((u >> shift) & 0xffu);
+        }
+        return static_cast<double>(at + 4);
+    }
+    double writeU64(std::uint64_t u, double offset, bool little, const char* what) const {
+        const std::size_t at = detail::checkedOffset(offset, 8, length_, what);
+        for (int k = 0; k < 8; ++k) {
+            const int shift = little ? 8 * k : 8 * (7 - k);
+            mutableData()[at + static_cast<std::size_t>(k)] =
+                static_cast<char>((u >> shift) & 0xffu);
+        }
+        return static_cast<double>(at + 8);
+    }
+    double writeFloat(double value, double offset, bool little, const char* what) const {
+        const std::size_t at = detail::checkedOffset(offset, 4, length_, what);
+        const float f = static_cast<float>(value);
+        std::uint32_t bits = 0;
+        std::memcpy(&bits, &f, sizeof(bits));
+        // Store through the u32 path in the requested byte order.
+        for (int k = 0; k < 4; ++k) {
+            const int shift = little ? 8 * k : 8 * (3 - k);
+            mutableData()[at + static_cast<std::size_t>(k)] =
+                static_cast<char>((bits >> shift) & 0xffu);
+        }
+        return static_cast<double>(at + 4);
+    }
+    double writeDouble(double value, double offset, bool little, const char* what) const {
+        return writeU64(doubleBits(value), offset, little, what);
+    }
+    static std::uint64_t doubleBits(double value) {
+        std::uint64_t bits = 0;
+        std::memcpy(&bits, &value, sizeof(bits));
+        return bits;
+    }
+    double writeUIntBytes(double value, double offset, double byteLength, bool little,
+                          const char* what) const {
+        const std::size_t width = detail::checkedByteLength(byteLength, what);
+        const double max = std::ldexp(1.0, static_cast<int>(8 * width)) - 1.0;
+        const double v = detail::checkedInteger(value, 0, max, what);
+        const std::size_t at = detail::checkedOffset(offset, width, length_, what);
+        for (std::size_t k = 0; k < width; ++k) {
+            const std::size_t idx = little ? k : (width - 1 - k);
+            const double byte = std::fmod(std::ldexp(v, -static_cast<int>(8 * k)), 256.0);
+            mutableData()[at + idx] = static_cast<char>(static_cast<std::uint8_t>(byte));
+        }
+        return static_cast<double>(at + width);
+    }
+    double writeIntBytes(double value, double offset, double byteLength, bool little,
+                         const char* what) const {
+        const std::size_t width = detail::checkedByteLength(byteLength, what);
+        const double range = std::ldexp(1.0, static_cast<int>(8 * width));
+        const double v = detail::checkedInteger(value, -range / 2.0, range / 2.0 - 1.0, what);
+        const double u = v < 0.0 ? v + range : v;
+        return writeUIntBytes(u, offset, byteLength, little, what);
+    }
+
+    std::uint16_t readU16(double offset, bool little, const char* what) const {
+        const std::size_t at = detail::checkedOffset(offset, 2, length_, what);
+        const auto b0 = static_cast<unsigned char>(data()[at]);
+        const auto b1 = static_cast<unsigned char>(data()[at + 1]);
+        return little ? static_cast<std::uint16_t>(b0 | (b1 << 8))
+                      : static_cast<std::uint16_t>((b0 << 8) | b1);
+    }
+    std::uint32_t readU32(double offset, bool little, const char* what) const {
+        const std::size_t at = detail::checkedOffset(offset, 4, length_, what);
+        std::uint32_t u = 0;
+        for (int k = 0; k < 4; ++k) {
+            const int shift = little ? 8 * k : 8 * (3 - k);
+            u |= static_cast<std::uint32_t>(static_cast<unsigned char>(data()[at + static_cast<std::size_t>(k)])) << shift;
+        }
+        return u;
+    }
+    std::uint64_t readU64(double offset, bool little, const char* what) const {
+        const std::size_t at = detail::checkedOffset(offset, 8, length_, what);
+        std::uint64_t u = 0;
+        for (int k = 0; k < 8; ++k) {
+            const int shift = little ? 8 * k : 8 * (7 - k);
+            u |= static_cast<std::uint64_t>(static_cast<unsigned char>(data()[at + static_cast<std::size_t>(k)])) << shift;
+        }
+        return u;
+    }
+    double readFloat(double offset, bool little, const char* what) const {
+        const std::uint32_t bits = readU32(offset, little, what);
+        float f = 0.0f;
+        std::memcpy(&f, &bits, sizeof(f));
+        return static_cast<double>(f);
+    }
+    double readDouble(double offset, bool little, const char* what) const {
+        const std::uint64_t bits = readU64(offset, little, what);
+        double d = 0.0;
+        std::memcpy(&d, &bits, sizeof(d));
+        return d;
+    }
+
+    std::shared_ptr<detail::BufferString> owner_;
     std::size_t offset_ = 0;
     std::size_t length_ = 0;
 };
+
+// =============================================================================
+// Blob / File / BlobStream (the Web `Blob` family, in the buffer family)
+// =============================================================================
+
+// The handle `Blob.stream()` returns. DEVIATION (documented): delivery is
+// SYNCHRONOUS — the first `on("data", cb)` registration immediately invokes
+// `cb` once with the whole byte content as a Buffer, then any registered
+// `on("end", cb)` handlers; an `on("end")` registered after delivery fires
+// immediately too, and errors never occur. The fetch streaming workstream's
+// unified body handle will replace this later; until then the chunking and
+// backpressure of a real ReadableStream are not modelled.
+class BlobStream {
+    struct Impl {
+        std::string bytes;
+        std::vector<std::function<void(Buffer)>> dataHandlers;
+        std::vector<std::function<void()>> endHandlers;
+        std::vector<std::function<void(std::string)>> errorHandlers;
+        bool delivered = false;
+        bool cancelled = false;
+    };
+
+public:
+    BlobStream() = default;
+    explicit BlobStream(std::string bytes)
+        : impl_(std::make_shared<Impl>()) {
+        impl_->bytes = std::move(bytes);
+    }
+
+    void on(const std::string& event, std::function<void(Buffer)> handler) const {
+        if (!impl_ || impl_->cancelled) return;
+        if (event == "data") {
+            if (impl_->delivered) return;
+            impl_->delivered = true;
+            const Buffer chunk(impl_->bytes);
+            // Copy the handler lists: a handler may register more handlers
+            // (the `end` registration-after-delivery path fires at once).
+            const auto data = impl_->dataHandlers;
+            const auto end = impl_->endHandlers;
+            if (handler) handler(chunk);
+            for (const auto& h : data) {
+                if (h) h(chunk);
+            }
+            for (const auto& h : end) {
+                if (h) h();
+            }
+        } else if (event == "error") {
+            // Never errors: registration is accepted and never called.
+            if (handler) {
+                (void)handler;
+            }
+        }
+    }
+    void on(const std::string& event, std::function<void(std::string)> handler) const {
+        if (!impl_ || impl_->cancelled) return;
+        if (event == "error" && handler) impl_->errorHandlers.push_back(std::move(handler));
+    }
+    void on(const std::string& event, std::function<void()> handler) const {
+        if (!impl_ || impl_->cancelled) return;
+        if (event == "end") {
+            if (impl_->delivered) {
+                if (handler) handler();
+                return;
+            }
+            if (handler) impl_->endHandlers.push_back(std::move(handler));
+        } else if (event == "data") {
+            // A payload-less data listener triggers delivery to itself.
+            on(event, std::function<void(Buffer)>{});
+            if (handler) handler();
+        }
+    }
+
+    void cancel() const {
+        if (impl_) impl_->cancelled = true;
+    }
+
+private:
+    std::shared_ptr<Impl> impl_;
+};
+
+// An immutable byte container with a MIME-ish type (Web `Blob`). The type is
+// lowercased ASCII at construction, per spec. Readers resolve immediately
+// (the content is already in memory).
+class Blob {
+public:
+    Blob() = default;
+    Blob(std::string bytes, std::string type)
+        : data_(std::move(bytes)), type_(detail::lowerAscii(std::move(type))) {}
+
+    std::size_t size() const noexcept { return data_.size(); }
+    const std::string& type() const noexcept { return type_; }
+    const std::string& rawBytes() const noexcept { return data_; }
+
+    Blob slice(double start = 0, double end = std::numeric_limits<double>::quiet_NaN(),
+               const std::string& contentType = "") const {
+        const double len = static_cast<double>(data_.size());
+        const std::size_t from = detail::sliceBegin(start, len);
+        const std::size_t to = detail::sliceEnd(end, len);
+        if (to <= from) return Blob("", contentType);
+        return Blob(data_.substr(from, to - from), contentType);
+    }
+
+    Promise<std::string> text() const { return Promise<std::string>::resolve(data_); }
+    Promise<Buffer> arrayBuffer() const { return Promise<Buffer>::resolve(Buffer(data_)); }
+    Promise<Buffer> bytes() const { return Promise<Buffer>::resolve(Buffer(data_)); }
+    BlobStream stream() const { return BlobStream(data_); }
+
+protected:
+    std::string data_;
+    std::string type_;
+};
+
+// A `Blob` with a name and a last-modified timestamp (ms since the epoch).
+// `lastModified < 0` means "now" (the runtime stamps the construction time).
+class File : public Blob {
+public:
+    File() = default;
+    File(std::string bytes, std::string type, std::string name, double lastModified)
+        : Blob(std::move(bytes), std::move(type)),
+          name_(std::move(name)),
+          lastModified_(lastModified < 0 ? BlobFileNow() : lastModified) {}
+
+    const std::string& name() const noexcept { return name_; }
+    double lastModified() const noexcept { return lastModified_; }
+
+private:
+    static double BlobFileNow() {
+        return static_cast<double>(std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::system_clock::now().time_since_epoch()).count());
+    }
+    std::string name_;
+    double lastModified_ = 0.0;
+};
+
+/// The bytes one Blob-construction part contributes. One overload per part
+/// kind codegen admits (string / Buffer / Blob — File converts to its Blob
+/// base); anything else is a codegen type error, not a silent coercion.
+inline std::string blobPartBytes(const std::string& part) { return part; }
+inline std::string blobPartBytes(const Buffer& part) { return part.bytes(); }
+inline std::string blobPartBytes(const Blob& part) { return part.rawBytes(); }
 
 /// `Buffer.alloc(size)`: a zero-filled buffer of `size` bytes. The `double`
 /// form is the TypeScript project's entry point (codegen passes the `number`
@@ -492,6 +1353,17 @@ inline Buffer alloc(std::uint64_t size) {
         detail::BufferString(static_cast<std::size_t>(size), '\0'));
 }
 
+/// `Buffer.allocUnsafe(size)`: Node leaves the bytes uninitialised; this
+/// runtime zero-fills instead (a deterministic deviation — leaked recycled
+/// heap bytes must never reach cp3 code). Validation matches `alloc`.
+inline Buffer allocUnsafe(double size) {
+    if (!(size >= 0.0) || size != std::floor(size) || size > detail::kMaxSize) {
+        detail::fail("Buffer.allocUnsafe: size must be a non-negative integer");
+    }
+    return Buffer(detail::BufferString(static_cast<std::size_t>(size), '\0'));
+}
+inline Buffer allocUnsafe(std::uint64_t size) { return alloc(size); }
+
 /// `Buffer.from(input)`: the UTF-8 bytes of `input` (the default encoding).
 inline Buffer from(const std::string& input) { return Buffer(input); }
 
@@ -500,32 +1372,130 @@ inline Buffer from(const std::string& input) { return Buffer(input); }
 /// extra copy.
 inline Buffer from(std::string&& input) { return Buffer(std::move(input)); }
 
-/// `Buffer.from(input, encoding)`: decode `input` from `utf8`/`base64`/
-/// `base64url`/`hex`. `base64url` is the RFC 4648 §5 unpadded variant;
+/// `Buffer.from(buffer)`: a COPY — later mutations of either buffer do not
+/// affect the other (the explicit-copy counterpart of aliasing assignment).
+inline Buffer from(const Buffer& input) { return Buffer(input.bytes()); }
+
+/// `Buffer.from(bytes)`: one byte per array element,
+/// `(uint8)(int64)trunc(v)` (Node's `& 0xFF` coercion).
+inline Buffer from(const std::vector<double>& input) {
+    detail::BufferString out;
+    out.reserve(input.size());
+    for (double v : input) {
+        const auto b = std::isnan(v)
+            ? std::uint8_t{0}
+            : static_cast<std::uint8_t>(static_cast<std::int64_t>(std::trunc(v)) & 0xff);
+        out.push_back(static_cast<char>(b));
+    }
+    return Buffer(std::move(out));
+}
+
+/// `Buffer.from(array)` where the array is a cp3 `Array<number>` handle.
+inline Buffer from(const Array<double>& input) {
+    if (!input) return Buffer();
+    std::vector<double> values;
+    values.reserve((*input).size());
+    for (double v : *input) values.push_back(v);
+    return from(values);
+}
+
+/// `Buffer.from(blob)`: a copy of the blob's bytes (File converts to Blob).
+inline Buffer from(const Blob& input) { return Buffer(input.rawBytes()); }
+
+/// `Buffer.from(input, encoding)`: decode/encode under the Node encoding set
+/// (`utf8`, `base64`, `base64url`, `hex`, `ascii`, `latin1`/`binary`,
+/// `utf16le`/`ucs2`). `base64url` is the RFC 4648 §5 unpadded variant;
 /// `base64Url` is accepted as an alias spelling.
 inline Buffer from(const std::string& input, const std::string& encoding) {
-    if (encoding == "utf8") return from(input);
-    if (encoding == "base64") return Buffer(detail::base64Decode(input));
-    if (encoding == "base64url" || encoding == "base64Url")
-        return Buffer(detail::base64UrlDecode(input));
-    if (encoding == "hex") return Buffer(detail::hexDecode(input));
-    detail::fail("Buffer.from: unsupported encoding \"" + encoding +
-                 "\" (only \"utf8\", \"base64\", \"base64url\" and \"hex\")");
+    return Buffer(detail::encodeStringToBytes(input, encoding));
 }
 
 /// `buf.toString()`: the buffer's bytes as a UTF-8 string.
 inline std::string toString(const Buffer& value) { return value.bytes(); }
 
-/// `buf.toString(encoding)`: `utf8` (identity), `base64`, `base64url`
-/// (unpadded) or lowercase `hex`. `base64Url` is accepted as an alias.
+/// `buf.toString(encoding)`: the Node encoding set (see `from`).
 inline std::string toString(const Buffer& value, const std::string& encoding) {
-    if (encoding == "utf8") return value.bytes();
-    if (encoding == "base64") return detail::base64Encode(value.bytes());
-    if (encoding == "base64url" || encoding == "base64Url")
-        return detail::base64UrlEncode(value.bytes());
-    if (encoding == "hex") return detail::hexEncode(value.bytes());
-    detail::fail("Buffer.toString: unsupported encoding \"" + encoding +
-                 "\" (only \"utf8\", \"base64\", \"base64url\" and \"hex\")");
+    return detail::decodeBytesToString(value.view(), encoding);
+}
+
+/// `Buffer.concat(list[, totalLength])`: a fresh buffer holding the parts in
+/// order. A `totalLength` below the summed length truncates; one above
+/// zero-pads the tail (both are Node's documented behaviours).
+inline Buffer concat(const Array<Buffer>& list) {
+    detail::BufferString out;
+    if (!list) return Buffer(std::move(out));
+    std::size_t total = 0;
+    for (const Buffer& part : *list) {
+        if (part.view().size() > out.max_size() - total) {
+            throw std::length_error("Buffer concatenation is too large");
+        }
+        total += part.view().size();
+    }
+    out.resize(total);
+    std::size_t offset = 0;
+    for (const Buffer& part : *list) {
+        const std::string_view bytes = part.view();
+        if (!bytes.empty()) std::memcpy(out.data() + offset, bytes.data(), bytes.size());
+        offset += bytes.size();
+    }
+    return Buffer(std::move(out));
+}
+
+inline Buffer concat(const Array<Buffer>& list, double totalLength) {
+    if (std::isnan(totalLength) || totalLength < 0.0 ||
+        totalLength != std::floor(totalLength) || totalLength > detail::kMaxSize) {
+        detail::fail("Buffer.concat: totalLength must be a non-negative integer");
+    }
+    detail::BufferString out;
+    out.assign(static_cast<std::size_t>(totalLength), '\0');
+    if (!list) return Buffer(std::move(out));
+    std::size_t offset = 0;
+    for (const Buffer& part : *list) {
+        if (offset >= out.size()) break;
+        const std::string_view bytes = part.view();
+        const std::size_t count = std::min(bytes.size(), out.size() - offset);
+        if (count != 0) std::memcpy(out.data() + offset, bytes.data(), count);
+        offset += count;
+    }
+    return Buffer(std::move(out));
+}
+
+inline Buffer concat(const std::vector<Buffer>& list) {
+    return concat(makeArray<Buffer>(list));
+}
+
+/// `Buffer.byteLength(string[, encoding])` / `Buffer.byteLength(buffer)`:
+/// the exact `usize`-width length (`u64` at this layer).
+inline std::uint64_t byteLength(const Buffer& value) { return value.size(); }
+inline std::uint64_t byteLength(const std::string& value) {
+    return static_cast<std::uint64_t>(value.size());
+}
+inline std::uint64_t byteLength(const std::string& value, const std::string& encoding) {
+    return static_cast<std::uint64_t>(detail::encodeStringToBytes(value, encoding).size());
+}
+
+/// `Buffer.isEncoding(encoding)`: true for the supported encoding names.
+inline bool isEncoding(const std::string& encoding) {
+    return detail::isEncodingName(encoding);
+}
+
+/// `Buffer.isBuffer(value)`: codegen dispatches on the expression's static
+/// type, so the generic form is the false answer and the Buffer overload
+/// (selected for a Buffer-typed argument) the true one.
+template <class T>
+bool isBuffer(const T&) { return false; }
+inline bool isBuffer(const Buffer&) { return true; }
+
+/// `Buffer.compare(a, b)`: lexicographic byte order (see `Buffer::compare`).
+inline int compare(const Buffer& a, const Buffer& b) { return a.compare(b); }
+
+/// `buf[i]` reads for codegen (NaN out of range; see `Buffer::byteAt`).
+inline double byteAt(const Buffer& value, double index) { return value.byteAt(index); }
+
+/// `buf[i] = v` writes for codegen; returns the assigned value.
+inline double bufferIndexWrite(const Buffer& value, double index, double assigned) {
+    value.setByte(index, assigned);
+    return assigned;
 }
 
 namespace detail {
@@ -582,8 +1552,9 @@ Buffer fromConcat(const Parts&... parts) {
 }
 
 /// `buf.slice(start, end)`: the bytes in [start, end) (JS semantics). The
-/// result is an immutable view of the same owner, not an observable alias:
-/// there is no write surface, and `toString` still copies.
+/// result is a MUTABLE view of the same owner (Node semantics): writes
+/// through the slice are visible in the receiver and vice versa.
+/// `Buffer.from(buffer)` is the copying alternative.
 ///
 /// The `double` form is the TypeScript project's entry point (fractional
 /// indices truncate, NaN means the default); the exact-width form takes the
@@ -647,7 +1618,7 @@ inline std::string inspect(const Buffer& value) {
     return out;
 }
 
-/// Byte-content equality (the value semantics of an immutable byte sequence).
+/// Byte-content equality (mutable storage, value comparison).
 inline bool operator==(const Buffer& a, const Buffer& b) {
     return a.view() == b.view();
 }

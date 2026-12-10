@@ -99,6 +99,7 @@ void applyNeedsMask(ProgramNeeds& needs, std::uint64_t mask) {
     needs.worker |= (mask & (std::uint64_t{1} << 34)) != 0;
     needs.arraySort |= (mask & (std::uint64_t{1} << 35)) != 0;
     needs.arrayParallelSort |= (mask & (std::uint64_t{1} << 36)) != 0;
+    needs.webserverRequest |= (mask & (std::uint64_t{1} << 37)) != 0;
 }
 
 // The native-header unique-append the merge uses for reused fragments.
@@ -292,6 +293,7 @@ std::string needsIncludes(const ProgramNeeds& n) {
         out += "#include \"cp3/std/network/tls.hpp\"\n";
     }
     if (n.webserverSettings) out += "#include \"cp3/std/network/webserver/settings.hpp\"\n";
+    if (n.webserverRequest) out += "#include \"cp3/std/network/webserver/request.hpp\"\n";
     if (n.collections) out += "#include \"cp3/std/collections.hpp\"\n";
     if (n.buffer) out += "#include \"cp3/std/buffer.hpp\"\n";
     if (n.fs) out += "#include \"cp3/std/fs.hpp\"\n";
@@ -769,6 +771,7 @@ void Generator::emitProgramUnit(const ProgramLink& link,
     needsMask |= inner.needsWorker_ ? (std::uint64_t{1} << 34) : 0;
     needsMask |= inner.needsArraySort_ ? (std::uint64_t{1} << 35) : 0;
     needsMask |= inner.needsArrayParallelSort_ ? (std::uint64_t{1} << 36) : 0;
+    needsMask |= inner.needswebserverRequest_ ? (std::uint64_t{1} << 37) : 0;
 
     ProgramNeeds& n = assembly.needs;
     n.consoleStderr |= inner.consoleStderr_;
@@ -794,6 +797,7 @@ void Generator::emitProgramUnit(const ProgramLink& link,
     n.readline |= inner.needsReadline_;
     n.network |= inner.needsNetwork_;
     n.webserverSettings |= inner.needswebserverSettings_;
+    n.webserverRequest |= inner.needswebserverRequest_;
     n.typedArray |= inner.needsTypedArray_;
     n.collections |= inner.needsCollections_;
     n.buffer |= inner.needsBuffer_;

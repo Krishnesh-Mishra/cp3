@@ -320,8 +320,10 @@ Type Analyzer::memberOfProbe(const Type& ot, const std::string& prop,
                 return Type::unknown();
             }
             if (isRegexClass(ot)) return memberOfRegex(ot, prop, span);  // D48
-            // The nominal std/buffer `Buffer` (src/std/buffer/sema.cpp).
-            if (isByteBufferClass(ot)) return byteBufferMember(ot, prop);
+            // The nominal std/data `Buffer`/`Blob`/`File`/`BlobStream`
+            // (src/std/buffer/sema.cpp).
+            if (isByteBufferClass(ot) || isByteDataClass(ot))
+                return byteBufferMember(ot, prop);
             // User classes (spec 15): resolved member tables with privacy
             // and weak-field reads (class_check.cpp).
             if (findClass(ot.name)) return userClassMember(ot, prop, span);
@@ -700,6 +702,11 @@ Type Analyzer::indexOfProbe(const Type& ot, IndexExpr& ix) {
             if (isTypedArrayClass(ot)) {
                 checkNativeIndexType(ix);
                 return typedIndexRead(ix);
+            }
+            // A Buffer byte read (`buf[i]`): a `number` (the byte value).
+            if (isByteBufferClass(ot)) {
+                checkNativeIndexType(ix);
+                return Type::number();
             }
             // Record<string, V> / Map<string, V> subscript: a missing key
             // reads `undefined` (same rule as Map.get); a write is checked

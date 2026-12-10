@@ -743,6 +743,15 @@ void Analyzer::checkAssignToTarget(Expr& target, const Type& valType,
                 checkAssign(valType, Type::number(), span, false);
                 return;
             }
+            if (isByteBufferClass(ot)) {
+                // A Buffer byte target is `number` (`buf[i] = v` stores the
+                // truncated byte; out-of-range stores are ignored at
+                // runtime, Node-style).
+                if (ix.index) inferExpr(*ix.index);
+                setType(ix, Type::number());
+                checkAssign(valType, Type::number(), span, false);
+                return;
+            }
             Type mt = indexOf(ot, ix);
             setType(ix, mt);
             if (mt.isError()) return;

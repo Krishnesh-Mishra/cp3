@@ -390,6 +390,14 @@ Type Analyzer::inferNew(NewExpr& n) {
             Type txt = inferTextConstruct(ctor, n.arguments, n.span);
             if (!txt.isUnknown()) return withType(n, txt);
         }
+        if ((ctor == "Blob" || ctor == "File") && lookup(id.name, b) &&
+            isAmbientType(b.type)) {
+            // `new Blob(parts, options?)` / `new File(parts, name, options?)`:
+            // std/data (src/std/buffer/sema.cpp).
+            setType(id, b.type);
+            Type data = inferDataConstruct(ctor, n.arguments, n.span);
+            if (!data.isUnknown()) return withType(n, data);
+        }
 
         if (lookup(id.name, b) && isAmbientType(b.type)) {
             // `new URL(...)` / `new URLSearchParams(...)`: std/url.

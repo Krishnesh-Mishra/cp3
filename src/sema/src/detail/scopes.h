@@ -266,7 +266,7 @@ bool isEventEmitterType(const Type& t);
 // `cp3::Error` hierarchy. A user class may extend one, and only an Error
 // (or a subclass) may be thrown.
 bool isErrorClassName(const std::string& name);
-// The std/buffer class name as a right-hand operand of `instanceof` (the
+// The std/data class name as a right-hand operand of `instanceof` (the
 // nominal type is ambient; codegen registers a builtin model for it).
 bool isBufferClassName(const std::string& name);
 bool isErrorClass(const Type& t);
@@ -298,15 +298,27 @@ bool isFamilyCtorName(const std::string& name);
 // The 14 class names the family registers as type annotations.
 const std::vector<std::string>& familyTypeNames();
 
-// --- the std/buffer family (src/std/buffer/sema.cpp) -------------------------
+// --- the std/data family (src/std/data/sema.cpp) -------------------------
 //
 // `Buffer` is a nominal `TypeKind::Class` value, like the typed-array classes.
-// Its value binding comes from `import { Buffer } from "std/buffer"`; the type
+// Its value binding comes from `import { Buffer } from "std/data"`; the type
 // annotation resolves only while that ambient binding is in scope, so the name
 // never leaks into a program that does not import the module.
 Type byteBufferType();
 bool isByteBufferClass(const Type& t);
 bool isByteBufferTypeName(const std::string& name);
+
+// The `Blob`/`File` values and the `BlobStream` handle of std/data
+// (src/std/data/sema.cpp): nominal classes like `Buffer`. `BlobStream` is
+// reached only by inference from `blob.stream()`, never imported directly.
+Type byteBlobType();
+Type byteFileType();
+Type byteBlobStreamType();
+bool isByteBlobClass(const Type& t);
+bool isByteFileClass(const Type& t);
+bool isByteBlobStreamClass(const Type& t);
+bool isByteDataClass(const Type& t);
+bool isByteBlobTypeName(const std::string& name);
 
 // The read-only members of a Buffer (`buf.length`), rejected by the assignment
 // checker (`checkAssignToTarget`).

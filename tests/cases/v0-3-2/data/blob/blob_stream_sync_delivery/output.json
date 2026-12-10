@@ -1,0 +1,5 @@
+{
+  "mode": "run",
+  "stdout": "streamed\nend\nafter-cancel\n",
+  "exitCode": 0
+}

@@ -1,0 +1,19 @@
+import console from "std/console";
+import { Buffer } from "std/data";
+
+// latin1/binary: byte = code & 0xFF both ways.
+console.log(Buffer.from("Aé", "latin1").toString("hex"));
+console.log(Buffer.from([233]).toString("latin1") === "é");
+console.log(Buffer.from("A", "binary").toString("hex"));
+
+// ascii: encode keeps the low byte; decode masks & 0x7f (Node).
+console.log(Buffer.from("Aé", "ascii").toString("hex"));
+console.log(Buffer.from([200, 65]).toString("ascii"));
+
+// utf16le/ucs2: UTF-16LE with surrogate pairs; lone surrogate -> U+FFFD.
+console.log(Buffer.from("hé", "utf16le").toString("hex"));
+console.log(Buffer.from("hé", "utf16le").toString("utf16le"));
+console.log(Buffer.from("𝄞", "utf16le").toString("hex"));
+console.log(Buffer.from("A", "ucs2").toString("hex"));
+console.log(Buffer.from([0, 216]).toString("utf16le") === "�");
+console.log(Buffer.from("�", "utf16le").toString("hex"));

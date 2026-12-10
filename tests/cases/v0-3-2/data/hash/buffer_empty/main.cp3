@@ -1,5 +1,5 @@
 import console from "std/console";
-import { Buffer } from "std/buffer";
+import { Buffer } from "std/data";
 import hash from "std/hash";
 
 // Empty and non-empty Buffer inputs hash the exact bytes, identically to

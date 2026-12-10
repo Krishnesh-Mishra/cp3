@@ -1,5 +1,5 @@
 import console from "std/console";
-import { Buffer } from "std/buffer";
+import { Buffer } from "std/data";
 
 const data = "00faffc1".repeat(300);
 const plain = Buffer.from(data, "hex");

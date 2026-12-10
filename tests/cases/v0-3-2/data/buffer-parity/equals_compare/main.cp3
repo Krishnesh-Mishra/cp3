@@ -1,0 +1,10 @@
+import console from "std/console";
+import { Buffer } from "std/data";
+
+console.log(Buffer.from("abc").equals(Buffer.from("abc")));
+console.log(Buffer.from("abc").equals(Buffer.from("abd")));
+console.log(Buffer.compare(Buffer.from("abc"), Buffer.from("abd")));
+console.log(Buffer.compare(Buffer.from("abd"), Buffer.from("abc")));
+console.log(Buffer.compare(Buffer.from("abc"), Buffer.from("abc")));
+console.log(Buffer.from("ab").compare(Buffer.from("abc")));
+console.log(Buffer.from("b").compare(Buffer.from("a")));

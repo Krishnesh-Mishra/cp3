@@ -871,6 +871,9 @@ Type asyncValueType(const MethodDeclaration& md) const;
     std::string emitByteBufferStaticCall(const CallExpr& c, const MemberExpr& m);
     std::string emitByteBufferMethodCall(const CallExpr& c, const MemberExpr& m);
     std::string emitByteBufferMember(const MemberExpr& m);
+    // `new Blob(parts, options?)` / `new File(parts, name, options?)`
+    // (std/data); "" = not mine.
+    std::string emitByteBufferNew(const NewExpr& n);
     // `std/network` receivers are recognised by the sema marker names
     // ("$network:*"): named imports, `new` forms, member calls/reads.
     bool isNetworkObject(const Expr* e) const;

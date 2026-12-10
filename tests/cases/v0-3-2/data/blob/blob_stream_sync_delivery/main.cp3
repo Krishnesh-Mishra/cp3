@@ -1,0 +1,19 @@
+import console from "std/console";
+import { Buffer, Blob } from "std/data";
+
+const blob = new Blob(["streamed"]);
+const stream = blob.stream();
+stream.on("end", () => {
+  console.log("end");
+});
+stream.on("data", (chunk) => {
+  console.log(chunk.toString());
+});
+
+// A cancelled stream delivers nothing.
+const other = blob.stream();
+other.cancel();
+other.on("data", (chunk) => {
+  console.log("never");
+});
+console.log("after-cancel");

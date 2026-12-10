@@ -423,6 +423,7 @@ std::string Generator::emitNewExprValue(const NewExpr& n) {
 
     if (std::string em = emitEventEmitterNew(n); !em.empty()) return em;
     if (std::string promise = emitPromiseNew(n); !promise.empty()) return promise;
+    if (std::string data = emitByteBufferNew(n); !data.empty()) return data;
     return emitFamilyNew(n);
 }
 

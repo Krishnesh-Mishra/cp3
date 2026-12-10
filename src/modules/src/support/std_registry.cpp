@@ -41,10 +41,15 @@ const StdModuleDef kStdModules[] = {
     {"std/path", true, {}},
     {"std/os", true, {}},
     {"std/crypto", true, {}},
-    {"std/network", true, {"fetch", "lookup", "WebSocket", "WebSocketServer", "createServer", "tls", "Headers", "Request", "Response", "FormData", "AbortSignal", "static", "cors", "bodyLimit", "compression", "Router", "webserver", "cookieParser", "createTcpServer", "connectTcp", "TcpServer", "TcpSocket", "createUdpSocket", "UdpSocket", "createTlsServer", "connectTls", "TlsServer", "TlsSocket"}},
+    {"std/network", true, {"fetch", "lookupAll", "lookup", "WebSocket", "WebSocketServer", "createServer", "tls", "Headers", "Request", "Response", "FormData", "AbortSignal", "AbortController", "static", "cors", "bodyLimit", "compression", "Router", "webserver", "cookieParser", "json", "urlencoded", "text", "raw", "multipart", "createTcpServer", "connectTcp", "TcpServer", "TcpSocket", "createUdpSocket", "UdpSocket", "createTlsServer", "connectTls", "TlsServer", "TlsSocket"}},
+    {"std/network/fetch", false, {"fetch", "Headers", "Request", "Response", "FormData", "AbortSignal", "AbortController"}},
+    {"std/network/websocket", false, {"WebSocket", "WebSocketServer"}},
+    {"std/network/server", false, {"createServer", "tls", "Router", "webserver"}},
+    {"std/network/middleware", false, {"static", "cors", "bodyLimit", "compression", "cookieParser", "json", "urlencoded", "text", "raw", "multipart"}},
+    {"std/network/transport", false, {"lookup", "lookupAll", "createTcpServer", "connectTcp", "TcpServer", "TcpSocket", "createUdpSocket", "UdpSocket", "createTlsServer", "connectTls", "TlsServer", "TlsSocket", "tls"}},
     {"std/env", false, {"env"}},
     {"std/collections", false, {"Map", "Set", "LRUCache", "Queue", "Stack", "PriorityQueue", "RingBuffer", "BitSet", "MultiMap", "ConcurrentMap"}},
-    {"std/buffer", false, {"Buffer"}},
+    {"std/data", false, {"Buffer", "Blob", "File"}},
     {"std/url", true, {"URL", "URLSearchParams"}},
     {"std/time", true, {}},
     {"std/hash", true, {}},
@@ -59,7 +64,6 @@ const StdModuleDef kStdModules[] = {
     // is deliberately absent: the collections family is TS-style ambient
     // (like Map/Set in TypeScript), so the extra facade would be dead weight.
     {"std/network/types", true, {"WebSocket", "WebSocketServer", "Headers", "Request", "Response", "FormData", "AbortSignal", "Router", "TlsSocket", "TlsServer", "TcpSocket", "TcpServer", "UdpSocket"}},
-    {"std/buffer/types", false, {"Buffer"}},
     {"std/url/types", true, {"URL", "URLSearchParams"}},
     {"std/date/types", true, {"Date"}},
     {"std/text/types", false, {"TextEncoder", "TextDecoder"}},
@@ -77,6 +81,12 @@ const RemovedModuleDef kRemovedModules[] = {
     {"std/events",
      "std/events is not a module: EventEmitter is a language builtin, no "
      "import is needed (see language-spec 14)"},
+    {"std/buffer",
+     "std/buffer is not a module: Buffer moved to std/data, use "
+     "`import { Buffer } from \"std/data\"`"},
+    {"std/buffer/types",
+     "std/buffer/types is not a module: Buffer moved to std/data, use "
+     "`import { Buffer } from \"std/data\"`"},
     {"std/log",
      "std/log was removed before v0.2: use console.log/console.info for "
      "logging output"},

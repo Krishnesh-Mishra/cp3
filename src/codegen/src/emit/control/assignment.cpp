@@ -557,6 +557,10 @@ std::string AssignEmitter::identifier(const AssignmentExpr& a,
 std::string Generator::emitAssignment(const AssignmentExpr& a) {
     if (a.target->kind == NodeKind::MemberExpr) {
         const auto& member = static_cast<const MemberExpr&>(*a.target);
+        // webserver locals / res.statusMessage writes (settings family).
+        if (std::string w = emitwebserverLocalsAssign(a, member); !w.empty()) {
+            return w;
+        }
         // A class/interface/structural-object field write (spec 15).
         if (std::string w = emitModelAssign(a, member); !w.empty()) {
             return w;
@@ -582,6 +586,7 @@ std::string Generator::emitAssignment(const AssignmentExpr& a) {
                 !w.empty()) {
                 return w;
             }
+            if (std::string w = emitwebserverLocalsIndexWrite(a); !w.empty()) return w;
             if (std::string w = emitFamilyIndexWrite(a); !w.empty()) return w;
             // A tuple slot (`t[0] = 2`): std::get<i> is the lvalue.
             const auto& ix = static_cast<const IndexExpr&>(*a.target);

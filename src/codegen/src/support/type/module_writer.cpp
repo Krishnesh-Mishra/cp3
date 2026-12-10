@@ -167,6 +167,7 @@ std::string Generator::sourceIncludes() const {
         out += "#include \"cp3/std/network/tls.hpp\"\n";
     }
     if (needswebserverSettings_) out += "#include \"cp3/std/network/webserver/settings.hpp\"\n";
+    if (needswebserverRequest_) out += "#include \"cp3/std/network/webserver/request.hpp\"\n";
     if (needsCollections_) {
         out += "#include \"cp3/std/collections.hpp\"\n";  // Map/Set (D44)
         out += "#include \"cp3/std/object.hpp\"\n";  // freeze registry (`std/object.hpp`)

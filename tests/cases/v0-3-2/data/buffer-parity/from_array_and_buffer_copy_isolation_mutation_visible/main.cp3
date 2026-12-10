@@ -1,0 +1,17 @@
+import console from "std/console";
+import { Buffer } from "std/data";
+
+const fromArray = Buffer.from([72, 105]);
+console.log(fromArray.toString());
+
+// `Buffer.from(buffer)` COPIES: later mutations of the source do not leak.
+const src = Buffer.from("hello");
+const copy = Buffer.from(src);
+src[0] = 72;
+console.log(copy.toString());
+console.log(src.toString());
+
+// Plain assignment ALIASES the same mutable storage (Node semantics).
+const alias = src;
+alias[1] = 65;
+console.log(src.toString());

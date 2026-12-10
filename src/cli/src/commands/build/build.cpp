@@ -905,9 +905,10 @@ std::optional<NativeBuildFlags> applyNativePackages(
             selectNativePackages({"std/url"});
         natives.insert(natives.end(), row.begin(), row.end());
     }
-    if (programText.find("cp3/std/buffer.hpp") != std::string::npos) {
+    if (programText.find("cp3/std/buffer.hpp") != std::string::npos ||
+        programText.find("cp3/std/data.hpp") != std::string::npos) {
         const std::vector<const NativePackage*> row =
-            selectNativePackages({"std/buffer"});
+            selectNativePackages({"std/data"});
         natives.insert(natives.end(), row.begin(), row.end());
     }
     if (programText.find("cp3/std/text.hpp") != std::string::npos) {

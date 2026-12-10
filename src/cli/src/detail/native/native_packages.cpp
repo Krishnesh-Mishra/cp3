@@ -73,9 +73,22 @@ std::vector<const NativePackage*> selectNativePackages(
     const std::vector<std::string>& importedStdSpecifiers) {
     std::vector<const NativePackage*> selected;
     for (const NativePackage* row : nativePackages()) {
-        const bool imported =
+        bool imported =
             std::find(importedStdSpecifiers.begin(), importedStdSpecifiers.end(),
                       row->specifier) != importedStdSpecifiers.end();
+        // std/network's named-only sub-specifiers (fetch/websocket/server/
+        // transport) share the umbrella's native package: their generated
+        // code names the same runtime TUs, marker-gated per TU.
+        if (!imported && row == &kNetworkNativePackage) {
+            for (const char* part :
+                 {"std/network/fetch", "std/network/websocket",
+                  "std/network/server", "std/network/transport"}) {
+                imported = std::find(importedStdSpecifiers.begin(),
+                                      importedStdSpecifiers.end(),
+                                      part) != importedStdSpecifiers.end();
+                if (imported) break;
+            }
+        }
         if (imported) selected.push_back(row);
     }
     return selected;

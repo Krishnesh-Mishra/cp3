@@ -42,6 +42,7 @@ struct ProgramNeeds {
     bool readline = false;
     bool network = false;
     bool webserverSettings = false;
+    bool webserverRequest = false;
     bool arraySort = false;
     bool arrayParallelSort = false;
     bool typedArray = false;

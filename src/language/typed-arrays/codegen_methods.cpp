@@ -483,6 +483,13 @@ std::string Generator::emitFamilyIndexRead(const IndexExpr& ix) {
     if (std::string tuple = emitGenericIndexRead(ix); !tuple.empty()) {
         return tuple;
     }
+    if (ot.kind == TypeKind::Class && ot.name == "Buffer") {
+        // A std/data Buffer byte read (`buf[i]`): the byte value, or NaN out
+        // of range (the runtime helper owns the rule).
+        needsBuffer_ = true;
+        return "::cp3::runtime::buffer::byteAt(" + expr(*ix.object) + ", " +
+               idxText + ")";
+    }
     if (ot.kind == TypeKind::Class) {
         const char* tag = familyTag(ot.name);
         if (tag == nullptr) return std::string();
@@ -573,6 +580,13 @@ std::string Generator::familyIndexWriteText(const IndexExpr& ix,
         // A `parallel.run` result element write: `std::array` subscript.
         return "((" + expr(*ix.object) + ")[static_cast<std::size_t>(" + idxText +
                ")] = " + value + ")";
+    }
+    if (ot.kind == TypeKind::Class && ot.name == "Buffer") {
+        // A std/data Buffer byte write (`buf[i] = v`): stores the truncated
+        // byte in range, ignored out of range (Node-style).
+        needsBuffer_ = true;
+        return "::cp3::runtime::buffer::bufferIndexWrite(" + expr(*ix.object) +
+               ", " + idxText + ", " + value + ")";
     }
     if (ot.kind == TypeKind::Class) {
         const char* tag = familyTag(ot.name);
