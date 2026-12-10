@@ -1,0 +1,79 @@
+import console from "std/console";
+
+// actor-mailbox (cp3 entry) -- hand-rolled per-actor queues, simulated
+// sequentially at top level (no stdlib actor primitive is used).
+//
+// Phase 1 (sequential fill): MSGS messages; each draws target from a
+// xorshift32 generator (seed 2654435769, shifts 13/17/5, masked to
+// 32 bits each step on an i64 state holding the unsigned value) and
+// enqueues value (msg * 31 + 7) % 10007 on that actor if its queue
+// length (lens minus head index) is below CAP, else counts overflow.
+// Phase 2 (drain): passes over actors in index order, up to 64 items
+// per actor per pass via head indices, folding drained values into
+// sum, awaiting sleep(0) between passes.
+//
+// Same workload and same output as every other language entry (see
+// the task README).
+
+const ACTORS: i64 = 2000;
+const CAP: i64 = 128;
+const MSGS: i64 = 3000000;
+const DRAIN_PER_PASS: i64 = 64;
+const MASK: i64 = 4294967295;
+
+let queues: i64[][] = [];
+let heads: i64[] = [];
+let lens: i64[] = [];
+let a: i64 = 0;
+while (a < ACTORS) {
+  const q: i64[] = [];
+  queues.push(q);
+  heads.push(0);
+  lens.push(0);
+  a = a + 1;
+}
+
+let state: i64 = 2654435769;
+let overflow: i64 = 0;
+let msg: i64 = 0;
+while (msg < MSGS) {
+  state = state ^ ((state << 13) & MASK);
+  state = state ^ (state >> 17);
+  state = state ^ ((state << 5) & MASK);
+  state = state & MASK;
+  const target: i64 = state % ACTORS;
+  const value: i64 = (msg * 31 + 7) % 10007;
+  const queue: i64[] = queues[target];
+  if (lens[target] - heads[target] < CAP) {
+    queue.push(value);
+    lens[target] = lens[target] + 1;
+  } else {
+    overflow = overflow + 1;
+  }
+  msg = msg + 1;
+}
+
+let drained: i64 = 0;
+let sum: i64 = 0;
+while (true) {
+  let drainedThisPass: i64 = 0;
+  let actor: i64 = 0;
+  while (actor < ACTORS) {
+    const queue: i64[] = queues[actor];
+    let taken: i64 = 0;
+    while (taken < DRAIN_PER_PASS && heads[actor] < lens[actor]) {
+      sum = sum + queue[heads[actor]];
+      heads[actor] = heads[actor] + 1;
+      drained = drained + 1;
+      drainedThisPass = drainedThisPass + 1;
+      taken = taken + 1;
+    }
+    actor = actor + 1;
+  }
+  if (drainedThisPass == 0) break;
+  await sleep(0);
+}
+
+console.log(drained);
+console.log(sum);
+console.log(overflow);
