@@ -36,7 +36,16 @@ function useXkcdChart(kind: 'Bar' | 'Pie', labels: string[], data: number[], col
         },
       };
       if (kind === 'Bar') new chartXkcd.Bar(svg, options);
-      else new chartXkcd.Pie(svg, { ...options, options: { ...options.options, innerRadius: 0.55 } });
+      else
+        new chartXkcd.Pie(svg, {
+          ...options,
+          options: {
+            ...options.options,
+            innerRadius: 0.55,
+            showLegend: true,
+            legendPosition: chartXkcd.config.positionType.upRight,
+          },
+        });
     };
     draw();
     const observer = new MutationObserver(draw);

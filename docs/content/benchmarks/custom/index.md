@@ -17,7 +17,7 @@ Add a task: create `cases/<category>/<task>/` with per-language folders + `READM
 
 ## Categories
 
-- [Compute](./compute/index.md) — 43 cases
+- [Compute](./compute/index.md) — 41 cases
 - [DSA: array](./dsa-array/index.md) — 11 cases
 - [DSA: map](./dsa-map/index.md) — 12 cases
 - [DSA: object](./dsa-object/index.md) — 12 cases

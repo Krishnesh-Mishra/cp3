@@ -14,6 +14,10 @@ const SRC = path.join(BENCH, 'custom');
 const RESULTS_FILE = path.join(BENCH, 'results.md');
 const OUT = path.join(repoRoot, 'docs', 'content', 'benchmarks');
 
+// Internal-only cases that must never appear anywhere on the site
+// (pages, listings, or aggregated overview figures).
+const EXCLUDED_CASES = new Set(['dev-reload', 'giant-repo-dev-reload']);
+
 const CAT_TITLES = {
   compute: 'Compute',
   'dsa-array': 'DSA: array',
@@ -48,24 +52,17 @@ function escapeMdx(seg) {
   ).join('');
 }
 
-// Internal-only benchmark cases that must never appear on the public site.
-const EXCLUDED_CASES = new Set(['dev-reload', 'giant-repo-dev-reload']);
-
-function scrubExcludedCases(seg) {
-  return seg
-    .replace(/giant-repo-dev-reload,\s*/g, '')
-    .replace(/,\s*giant-repo-dev-reload/g, '')
-    .replace(/dev-reload,\s*/g, '')
-    .replace(/,\s*dev-reload/g, '')
-    .replace(/giant-repo-dev-reload/g, '')
-    .replace(/dev-reload/g, '');
-}
-
 function sanitize(md) {
-  const fixed = md.replace(/^(\s*)```cp3(\s*)$/gm, '$1```ts$2');
+  let fixed = md.replace(/^(\s*)```cp3(\s*)$/gm, '$1```ts$2');
+  // excluded internal cases must never appear anywhere, including inside
+  // provenance lines of other cases' recorded results
+  for (const ex of EXCLUDED_CASES) {
+    fixed = fixed.split(`${ex},`).join('').split(`,${ex}`).join('').split(ex).join('');
+  }
+  fixed = fixed.split('\n').map((l) => (l.includes('_Updated') ? l.replace(/ {2,}/g, ' ') : l)).join('\n');
   return fixed
     .split(/(```[\s\S]*?```)/g)
-    .map((seg, i) => (i % 2 === 1 ? seg : scrubExcludedCases(escapeMdx(rewriteLinks(seg)))))
+    .map((seg, i) => (i % 2 === 1 ? seg : escapeMdx(rewriteLinks(seg))))
     .join('');
 }
 
@@ -119,6 +116,15 @@ function parseCaseRows(sec) {
     // (ASCII dashes, box-drawing dashes, spaced dash segments)
     const start = lines.findIndex((l) => l.includes('vs cp3'));
     if (start < 0) continue;
+    const header = lines[start];
+    const rssIdx = header.indexOf('RSS');
+    const binIdx = rssIdx >= 0 ? header.indexOf('bin', rssIdx) : -1;
+    const rssOf = (line) => {
+      if (rssIdx < 0) return null;
+      const slice = line.slice(rssIdx, binIdx > rssIdx ? binIdx : undefined).trim();
+      const v = Number(slice);
+      return Number.isFinite(v) ? v : null;
+    };
     for (const line of lines.slice(start + 1)) {
       const trimmed = line.trim();
       if (trimmed.startsWith('gate:')) break;
@@ -128,7 +134,7 @@ function parseCaseRows(sec) {
       const vs = line.match(/(\d+(?:\.\d+)?)x\s+(faster|slower)/);
       const isBase = /\bbaseline\b/.test(line);
       if (!vs && !isBase && !line.includes('no run')) continue;
-      rows.push({ lang: m[1], kind: isBase ? 'baseline' : vs ? vs[2] : 'none', x: vs ? Number(vs[1]) : null });
+      rows.push({ lang: m[1], kind: isBase ? 'baseline' : vs ? vs[2] : 'none', x: vs ? Number(vs[1]) : null, rss: rssOf(line) });
     }
     if (rows.length) break;
   }
@@ -148,7 +154,26 @@ function aggregate(list) {
   for (const c of counted) rankDist[Math.min(c.rank, 4) - 1]++;
   const coverage = new Map();
   for (const c of list) for (const l of c.langs) coverage.set(l, (coverage.get(l) || 0) + 1);
-  const brief = ({ name, url, category, margin, deficit }) => ({ name, url, category, margin, deficit });
+  const brief = (c) => ({
+    name: c.name, url: c.url, category: c.category, margin: c.margin, deficit: c.deficit,
+    cp3Rss: c.cp3Rss, minOtherRss: c.minOtherRss, rssRatio: c.rssRatio,
+  });
+  const ramCases = counted.filter((c) => c.rssRatio != null);
+  const rssByLang = new Map();
+  for (const c of counted) {
+    for (const r of c.rows) {
+      if (r.rss == null) continue;
+      if (!rssByLang.has(r.lang)) rssByLang.set(r.lang, []);
+      rssByLang.get(r.lang).push(r.rss);
+    }
+  }
+  const medianRssByLang = [...rssByLang.entries()]
+    .filter(([, vals]) => vals.length >= 3)
+    .map(([lang, vals]) => ({ lang, medianRss: median(vals) }))
+    .sort((a, b) => a.medianRss - b.medianRss)
+    .slice(0, 8);
+  const tableSort = (a, b) =>
+    (b.deficit ?? -1) - (a.deficit ?? -1) || (b.margin ?? -1) - (a.margin ?? -1);
   return {
     total: list.length,
     withResults: list.filter((c) => c.hasSection).length,
@@ -160,6 +185,15 @@ function aggregate(list) {
     strongest: counted.filter((c) => c.margin != null).sort((a, b) => b.margin - a.margin).slice(0, 3).map(brief),
     weakest: counted.filter((c) => c.deficit != null).sort((a, b) => b.deficit - a.deficit).slice(0, 3).map(brief),
     coverage: [...coverage.entries()].map(([lang, count]) => ({ lang, count })).sort((a, b) => b.count - a.count || a.lang.localeCompare(b.lang)),
+    ramCounted: ramCases.length,
+    lowestRssCount: counted.filter((c) => c.cp3IsLowestRss).length,
+    medianCp3Rss: median(counted.filter((c) => c.cp3Rss != null).map((c) => c.cp3Rss)),
+    medianRssRatio: median(ramCases.map((c) => c.rssRatio)),
+    medianRssByLang,
+    lowestRss: counted.filter((c) => c.cp3IsLowestRss && c.minOtherRss != null && c.cp3Rss != null)
+      .sort((a, b) => b.minOtherRss / b.cp3Rss - a.minOtherRss / a.cp3Rss).slice(0, 3).map(brief),
+    highestRss: ramCases.filter((c) => c.rssRatio > 1).sort((a, b) => b.rssRatio - a.rssRatio).slice(0, 3).map(brief),
+    casesTable: [...counted].sort(tableSort).map(brief),
   };
 }
 
@@ -188,11 +222,11 @@ export function generateBenchmarks() {
     const catCases = [];
     const catDir = path.join(SRC, cat);
     const caseDirs = fs.readdirSync(catDir, { withFileTypes: true })
-      .filter((e) => e.isDirectory()).map((e) => e.name)
-      .filter((name) => !EXCLUDED_CASES.has(name)).sort();
+      .filter((e) => e.isDirectory()).map((e) => e.name).sort();
     const caseFiles = [];
     const listing = [];
     caseDirs.forEach((caseName, idx) => {
+      if (EXCLUDED_CASES.has(caseName)) return;
       const fname = `${String(idx + 1).padStart(2, '0')}-${caseName}.md`;
       caseFiles.push(fname);
       listing.push(`- [${caseName}](./${fname})`);
@@ -212,6 +246,10 @@ export function generateBenchmarks() {
       const rows = parseCaseRows(sections.get(caseName));
       const cp3Idx = rows.findIndex((r) => r.lang === 'cp3');
       const rank = cp3Idx >= 0 ? cp3Idx + 1 : null;
+      const cp3Row = cp3Idx >= 0 ? rows[cp3Idx] : null;
+      const otherRss = rows.filter((r) => r.lang !== 'cp3' && r.rss != null).map((r) => r.rss);
+      const minOtherRss = otherRss.length ? Math.min(...otherRss) : null;
+      const cp3Rss = cp3Row && cp3Row.rss != null ? cp3Row.rss : null;
       catCases.push({
         name: caseName,
         category: cat,
@@ -221,6 +259,11 @@ export function generateBenchmarks() {
         margin: rank === 1 && rows[1] && rows[1].kind === 'slower' ? rows[1].x : null,
         deficit: rank != null && rank > 1 && rows[0] && rows[0].kind === 'faster' ? rows[0].x : null,
         langs: rows.map((r) => r.lang),
+        rows,
+        cp3Rss,
+        minOtherRss,
+        cp3IsLowestRss: cp3Rss != null && minOtherRss != null && cp3Rss <= minOtherRss,
+        rssRatio: cp3Rss != null && minOtherRss != null && minOtherRss > 0 ? Math.round((cp3Rss / minOtherRss) * 100) / 100 : null,
       });
       put(path.join('custom', cat, fname),
         frontmatter(caseName, desc || null) + body + '\n\n## Results\n\n' + resultsBody(caseName, sections) + '\n');

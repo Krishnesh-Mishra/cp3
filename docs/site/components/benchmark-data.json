@@ -1,16 +1,16 @@
 {
  "totals": {
-  "total": 133,
-  "withResults": 122,
-  "counted": 119,
+  "total": 131,
+  "withResults": 120,
+  "counted": 117,
   "firstCount": 18,
   "medianRank": 5,
-  "medianDeficit": 4.12,
+  "medianDeficit": 3.89,
   "rankDist": [
    18,
    10,
    6,
-   85
+   83
   ],
   "strongest": [
    {
@@ -18,21 +18,30 @@
     "url": "/benchmarks/custom/memory/02-async-task-density/",
     "category": "memory",
     "margin": 2.27,
-    "deficit": null
+    "deficit": null,
+    "cp3Rss": 97.6,
+    "minOtherRss": 126.5,
+    "rssRatio": 0.77
    },
    {
     "name": "sha256-churn",
     "url": "/benchmarks/custom/stdlib/17-sha256-churn/",
     "category": "stdlib",
     "margin": 2.25,
-    "deficit": null
+    "deficit": null,
+    "cp3Rss": 6.4,
+    "minOtherRss": 5.9,
+    "rssRatio": 1.08
    },
    {
     "name": "env-injection",
     "url": "/benchmarks/custom/stdlib/05-env-injection/",
     "category": "stdlib",
     "margin": 2.2,
-    "deficit": null
+    "deficit": null,
+    "cp3Rss": 6.5,
+    "minOtherRss": 4.2,
+    "rssRatio": 1.55
    }
   ],
   "weakest": [
@@ -41,44 +50,60 @@
     "url": "/benchmarks/custom/dsa-map/10-skip-list/",
     "category": "dsa-map",
     "margin": null,
-    "deficit": 32.24
+    "deficit": 32.24,
+    "cp3Rss": 22.2,
+    "minOtherRss": 12,
+    "rssRatio": 1.85
    },
    {
     "name": "nbody",
     "url": "/benchmarks/custom/compute/33-nbody/",
     "category": "compute",
     "margin": null,
-    "deficit": 16.87
+    "deficit": 16.87,
+    "cp3Rss": 6.1,
+    "minOtherRss": 4.3,
+    "rssRatio": 1.42
+   },
+   {
+    "name": "refcount-churn",
+    "url": "/benchmarks/custom/memory/05-refcount-churn/",
+    "category": "memory",
+    "margin": null,
+    "deficit": 15.66,
+    "cp3Rss": 7.2,
+    "minOtherRss": 4.8,
+    "rssRatio": 1.5
    }
   ],
   "coverage": [
    {
     "lang": "cp3",
-    "count": 119
+    "count": 117
    },
    {
     "lang": "java",
-    "count": 117
-   },
-   {
-    "lang": "js",
-    "count": 117
-   },
-   {
-    "lang": "python",
-    "count": 117
-   },
-   {
-    "lang": "go",
     "count": 115
    },
    {
+    "lang": "js",
+    "count": 115
+   },
+   {
+    "lang": "python",
+    "count": 115
+   },
+   {
+    "lang": "go",
+    "count": 113
+   },
+   {
     "lang": "cpp",
-    "count": 106
+    "count": 104
    },
    {
     "lang": "rust",
-    "count": 101
+    "count": 99
    },
    {
     "lang": "goose",
@@ -92,21 +117,1295 @@
     "lang": "js-fastify",
     "count": 2
    }
+  ],
+  "ramCounted": 115,
+  "lowestRssCount": 9,
+  "medianCp3Rss": 12.2,
+  "medianRssRatio": 1.86,
+  "medianRssByLang": [
+   {
+    "lang": "cpp",
+    "medianRss": 6.15
+   },
+   {
+    "lang": "rust",
+    "medianRss": 6.25
+   },
+   {
+    "lang": "goose",
+    "medianRss": 6.6
+   },
+   {
+    "lang": "go",
+    "medianRss": 11.9
+   },
+   {
+    "lang": "cp3",
+    "medianRss": 12.2
+   },
+   {
+    "lang": "python",
+    "medianRss": 20.5
+   },
+   {
+    "lang": "js",
+    "medianRss": 50.9
+   },
+   {
+    "lang": "java",
+    "medianRss": 52.1
+   }
+  ],
+  "lowestRss": [
+   {
+    "name": "recursive-task-spawn",
+    "url": "/benchmarks/custom/compute/35-recursive-task-spawn/",
+    "category": "compute",
+    "margin": 1.34,
+    "deficit": null,
+    "cp3Rss": 62.4,
+    "minOtherRss": 150.6,
+    "rssRatio": 0.41
+   },
+   {
+    "name": "async-frame-capture",
+    "url": "/benchmarks/custom/memory/01-async-frame-capture/",
+    "category": "memory",
+    "margin": 1.4,
+    "deficit": null,
+    "cp3Rss": 80.2,
+    "minOtherRss": 192.7,
+    "rssRatio": 0.42
+   },
+   {
+    "name": "json-roundtrip",
+    "url": "/benchmarks/custom/stdlib/08-json-roundtrip/",
+    "category": "stdlib",
+    "margin": 1.35,
+    "deficit": null,
+    "cp3Rss": 6.3,
+    "minOtherRss": 12.7,
+    "rssRatio": 0.5
+   }
+  ],
+  "highestRss": [
+   {
+    "name": "context-deduplication",
+    "url": "/benchmarks/custom/memory/03-context-deduplication/",
+    "category": "memory",
+    "margin": null,
+    "deficit": 2.15,
+    "cp3Rss": 289.9,
+    "minOtherRss": 7.4,
+    "rssRatio": 39.18
+   },
+   {
+    "name": "bounded-async-queue",
+    "url": "/benchmarks/custom/compute/09-bounded-async-queue/",
+    "category": "compute",
+    "margin": null,
+    "deficit": 1.92,
+    "cp3Rss": 167.4,
+    "minOtherRss": 4.5,
+    "rssRatio": 37.2
+   },
+   {
+    "name": "actor-ping-pong",
+    "url": "/benchmarks/custom/compute/03-actor-ping-pong/",
+    "category": "compute",
+    "margin": null,
+    "deficit": 3.31,
+    "cp3Rss": 103.2,
+    "minOtherRss": 4.3,
+    "rssRatio": 24
+   }
+  ],
+  "casesTable": [
+   {
+    "name": "skip-list",
+    "url": "/benchmarks/custom/dsa-map/10-skip-list/",
+    "category": "dsa-map",
+    "margin": null,
+    "deficit": 32.24,
+    "cp3Rss": 22.2,
+    "minOtherRss": 12,
+    "rssRatio": 1.85
+   },
+   {
+    "name": "nbody",
+    "url": "/benchmarks/custom/compute/33-nbody/",
+    "category": "compute",
+    "margin": null,
+    "deficit": 16.87,
+    "cp3Rss": 6.1,
+    "minOtherRss": 4.3,
+    "rssRatio": 1.42
+   },
+   {
+    "name": "refcount-churn",
+    "url": "/benchmarks/custom/memory/05-refcount-churn/",
+    "category": "memory",
+    "margin": null,
+    "deficit": 15.66,
+    "cp3Rss": 7.2,
+    "minOtherRss": 4.8,
+    "rssRatio": 1.5
+   },
+   {
+    "name": "graph-adj-list",
+    "url": "/benchmarks/custom/dsa-map/01-graph-adj-list/",
+    "category": "dsa-map",
+    "margin": null,
+    "deficit": 14.42,
+    "cp3Rss": 22.4,
+    "minOtherRss": 8.2,
+    "rssRatio": 2.73
+   },
+   {
+    "name": "k-nucleotide",
+    "url": "/benchmarks/custom/compute/28-k-nucleotide/",
+    "category": "compute",
+    "margin": null,
+    "deficit": 13.56,
+    "cp3Rss": 10,
+    "minOtherRss": 3.4,
+    "rssRatio": 2.94
+   },
+   {
+    "name": "union-find-objects",
+    "url": "/benchmarks/custom/dsa-map/12-union-find-objects/",
+    "category": "dsa-map",
+    "margin": null,
+    "deficit": 12.21,
+    "cp3Rss": 33.5,
+    "minOtherRss": 8.5,
+    "rssRatio": 3.94
+   },
+   {
+    "name": "strings-ops",
+    "url": "/benchmarks/custom/dsa-string/10-strings-ops/",
+    "category": "dsa-string",
+    "margin": null,
+    "deficit": 10.05,
+    "cp3Rss": 12.3,
+    "minOtherRss": 3.5,
+    "rssRatio": 3.51
+   },
+   {
+    "name": "interface-dispatch",
+    "url": "/benchmarks/custom/compute/26-interface-dispatch/",
+    "category": "compute",
+    "margin": null,
+    "deficit": 9.99,
+    "cp3Rss": 277.7,
+    "minOtherRss": 63.7,
+    "rssRatio": 4.36
+   },
+   {
+    "name": "array-parallel-sort",
+    "url": "/benchmarks/custom/dsa-array/02-array-parallel-sort/",
+    "category": "dsa-array",
+    "margin": null,
+    "deficit": 9.95,
+    "cp3Rss": 9.9,
+    "minOtherRss": 6.5,
+    "rssRatio": 1.52
+   },
+   {
+    "name": "fasta",
+    "url": "/benchmarks/custom/compute/22-fasta/",
+    "category": "compute",
+    "margin": null,
+    "deficit": 9.89,
+    "cp3Rss": 14.3,
+    "minOtherRss": 5.8,
+    "rssRatio": 2.47
+   },
+   {
+    "name": "parent-tree",
+    "url": "/benchmarks/custom/dsa-object/09-parent-tree/",
+    "category": "dsa-object",
+    "margin": null,
+    "deficit": 9.54,
+    "cp3Rss": 12.2,
+    "minOtherRss": 4.8,
+    "rssRatio": 2.54
+   },
+   {
+    "name": "regex-redux",
+    "url": "/benchmarks/custom/compute/36-regex-redux/",
+    "category": "compute",
+    "margin": null,
+    "deficit": 9.29,
+    "cp3Rss": 11.6,
+    "minOtherRss": 5.7,
+    "rssRatio": 2.04
+   },
+   {
+    "name": "megamorphic-calls",
+    "url": "/benchmarks/custom/compute/32-megamorphic-calls/",
+    "category": "compute",
+    "margin": null,
+    "deficit": 8.79,
+    "cp3Rss": 35.8,
+    "minOtherRss": 10.2,
+    "rssRatio": 3.51
+   },
+   {
+    "name": "binary-trees",
+    "url": "/benchmarks/custom/dsa-object/03-binary-trees/",
+    "category": "dsa-object",
+    "margin": null,
+    "deficit": 8.76,
+    "cp3Rss": 9.7,
+    "minOtherRss": 4.8,
+    "rssRatio": 2.02
+   },
+   {
+    "name": "spectral-norm",
+    "url": "/benchmarks/custom/compute/40-spectral-norm/",
+    "category": "compute",
+    "margin": null,
+    "deficit": 8.54,
+    "cp3Rss": 6.4,
+    "minOtherRss": 4.3,
+    "rssRatio": 1.49
+   },
+   {
+    "name": "avl-tree",
+    "url": "/benchmarks/custom/dsa-object/02-avl-tree/",
+    "category": "dsa-object",
+    "margin": null,
+    "deficit": 8.52,
+    "cp3Rss": 21.5,
+    "minOtherRss": 7.3,
+    "rssRatio": 2.95
+   },
+   {
+    "name": "matrix",
+    "url": "/benchmarks/custom/compute/31-matrix/",
+    "category": "compute",
+    "margin": null,
+    "deficit": 8.33,
+    "cp3Rss": 7.6,
+    "minOtherRss": 3.5,
+    "rssRatio": 2.17
+   },
+   {
+    "name": "dp-algorithms",
+    "url": "/benchmarks/custom/compute/18-dp-algorithms/",
+    "category": "compute",
+    "margin": null,
+    "deficit": 8.32,
+    "cp3Rss": 21.5,
+    "minOtherRss": 7.2,
+    "rssRatio": 2.99
+   },
+   {
+    "name": "base64-hex",
+    "url": "/benchmarks/custom/dsa-string/01-base64-hex/",
+    "category": "dsa-string",
+    "margin": null,
+    "deficit": 7.96,
+    "cp3Rss": 12.8,
+    "minOtherRss": 4.9,
+    "rssRatio": 2.61
+   },
+   {
+    "name": "unicode-upper",
+    "url": "/benchmarks/custom/dsa-string/17-unicode-upper/",
+    "category": "dsa-string",
+    "margin": null,
+    "deficit": 7.94,
+    "cp3Rss": 10,
+    "minOtherRss": 3.6,
+    "rssRatio": 2.78
+   },
+   {
+    "name": "iterators-generators",
+    "url": "/benchmarks/custom/compute/27-iterators-generators/",
+    "category": "compute",
+    "margin": null,
+    "deficit": 7.91,
+    "cp3Rss": 14.4,
+    "minOtherRss": 8.1,
+    "rssRatio": 1.78
+   },
+   {
+    "name": "reverse-complement",
+    "url": "/benchmarks/custom/compute/37-reverse-complement/",
+    "category": "compute",
+    "margin": null,
+    "deficit": 7.58,
+    "cp3Rss": 10.2,
+    "minOtherRss": 3.5,
+    "rssRatio": 2.91
+   },
+   {
+    "name": "respond",
+    "url": "/benchmarks/custom/stdlib/16-respond/",
+    "category": "stdlib",
+    "margin": null,
+    "deficit": 7.23,
+    "cp3Rss": 8.8,
+    "minOtherRss": 4.4,
+    "rssRatio": 2
+   },
+   {
+    "name": "zero-copy-buffer-slice",
+    "url": "/benchmarks/custom/memory/07-zero-copy-buffer-slice/",
+    "category": "memory",
+    "margin": null,
+    "deficit": 7.21,
+    "cp3Rss": 22.9,
+    "minOtherRss": 12.3,
+    "rssRatio": 1.86
+   },
+   {
+    "name": "template-format",
+    "url": "/benchmarks/custom/dsa-string/14-template-format/",
+    "category": "dsa-string",
+    "margin": null,
+    "deficit": 7.16,
+    "cp3Rss": 6.1,
+    "minOtherRss": 3.8,
+    "rssRatio": 1.61
+   },
+   {
+    "name": "binary-serialization",
+    "url": "/benchmarks/custom/stdlib/01-binary-serialization/",
+    "category": "stdlib",
+    "margin": null,
+    "deficit": 7.09,
+    "cp3Rss": 30,
+    "minOtherRss": 11.3,
+    "rssRatio": 2.65
+   },
+   {
+    "name": "kmp-search",
+    "url": "/benchmarks/custom/dsa-string/03-kmp-search/",
+    "category": "dsa-string",
+    "margin": null,
+    "deficit": 6.56,
+    "cp3Rss": 14.4,
+    "minOtherRss": 3.4,
+    "rssRatio": 4.24
+   },
+   {
+    "name": "ast-interp",
+    "url": "/benchmarks/custom/dsa-object/01-ast-interp/",
+    "category": "dsa-object",
+    "margin": null,
+    "deficit": 6.25,
+    "cp3Rss": 6.1,
+    "minOtherRss": 4.2,
+    "rssRatio": 1.45
+   },
+   {
+    "name": "sexp",
+    "url": "/benchmarks/custom/dsa-string/06-sexp/",
+    "category": "dsa-string",
+    "margin": null,
+    "deficit": 6.09,
+    "cp3Rss": 7.1,
+    "minOtherRss": 4.7,
+    "rssRatio": 1.51
+   },
+   {
+    "name": "linked-list",
+    "url": "/benchmarks/custom/dsa-object/07-linked-list/",
+    "category": "dsa-object",
+    "margin": null,
+    "deficit": 6.07,
+    "cp3Rss": 60.4,
+    "minOtherRss": 9.6,
+    "rssRatio": 6.29
+   },
+   {
+    "name": "state-hibernate-resume",
+    "url": "/benchmarks/custom/stdlib/19-state-hibernate-resume/",
+    "category": "stdlib",
+    "margin": null,
+    "deficit": 6.02,
+    "cp3Rss": 125.7,
+    "minOtherRss": 34.7,
+    "rssRatio": 3.62
+   },
+   {
+    "name": "trie",
+    "url": "/benchmarks/custom/dsa-string/16-trie/",
+    "category": "dsa-string",
+    "margin": null,
+    "deficit": 5.73,
+    "cp3Rss": 55.8,
+    "minOtherRss": 10.6,
+    "rssRatio": 5.26
+   },
+   {
+    "name": "hash-string-int",
+    "url": "/benchmarks/custom/dsa-map/04-hash-string-int/",
+    "category": "dsa-map",
+    "margin": null,
+    "deficit": 5.7,
+    "cp3Rss": 47,
+    "minOtherRss": 20.9,
+    "rssRatio": 2.25
+   },
+   {
+    "name": "actor-mailbox",
+    "url": "/benchmarks/custom/compute/02-actor-mailbox/",
+    "category": "compute",
+    "margin": null,
+    "deficit": 5.63,
+    "cp3Rss": 9.9,
+    "minOtherRss": 3.6,
+    "rssRatio": 2.75
+   },
+   {
+    "name": "sort-comparator",
+    "url": "/benchmarks/custom/compute/39-sort-comparator/",
+    "category": "compute",
+    "margin": null,
+    "deficit": 5.43,
+    "cp3Rss": 9,
+    "minOtherRss": 6,
+    "rssRatio": 1.5
+   },
+   {
+    "name": "bst-ops",
+    "url": "/benchmarks/custom/dsa-object/05-bst-ops/",
+    "category": "dsa-object",
+    "margin": null,
+    "deficit": 5.23,
+    "cp3Rss": 19.4,
+    "minOtherRss": 6.5,
+    "rssRatio": 2.98
+   },
+   {
+    "name": "parse-numbers",
+    "url": "/benchmarks/custom/dsa-string/04-parse-numbers/",
+    "category": "dsa-string",
+    "margin": null,
+    "deficit": 5.22,
+    "cp3Rss": 51.5,
+    "minOtherRss": 18,
+    "rssRatio": 2.86
+   },
+   {
+    "name": "char-iteration",
+    "url": "/benchmarks/custom/dsa-string/02-char-iteration/",
+    "category": "dsa-string",
+    "margin": null,
+    "deficit": 5.02,
+    "cp3Rss": 22.3,
+    "minOtherRss": 11.5,
+    "rssRatio": 1.94
+   },
+   {
+    "name": "binary-search-heap",
+    "url": "/benchmarks/custom/compute/08-binary-search-heap/",
+    "category": "compute",
+    "margin": null,
+    "deficit": 4.91,
+    "cp3Rss": 17.3,
+    "minOtherRss": 9.8,
+    "rssRatio": 1.77
+   },
+   {
+    "name": "string-builder",
+    "url": "/benchmarks/custom/dsa-string/07-string-builder/",
+    "category": "dsa-string",
+    "margin": null,
+    "deficit": 4.91,
+    "cp3Rss": 19.3,
+    "minOtherRss": 9,
+    "rssRatio": 2.14
+   },
+   {
+    "name": "runtime-soak",
+    "url": "/benchmarks/custom/memory/06-runtime-soak/",
+    "category": "memory",
+    "margin": null,
+    "deficit": 4.73,
+    "cp3Rss": 10.9,
+    "minOtherRss": 4.6,
+    "rssRatio": 2.37
+   },
+   {
+    "name": "graph-big-traversal",
+    "url": "/benchmarks/custom/dsa-map/03-graph-big-traversal/",
+    "category": "dsa-map",
+    "margin": null,
+    "deficit": 4.72,
+    "cp3Rss": 60.7,
+    "minOtherRss": 29.4,
+    "rssRatio": 2.06
+   },
+   {
+    "name": "sse-stream-parser",
+    "url": "/benchmarks/custom/stdlib/18-sse-stream-parser/",
+    "category": "stdlib",
+    "margin": null,
+    "deficit": 4.67,
+    "cp3Rss": 78.3,
+    "minOtherRss": 20.5,
+    "rssRatio": 3.82
+   },
+   {
+    "name": "tool-dispatch",
+    "url": "/benchmarks/custom/compute/42-tool-dispatch/",
+    "category": "compute",
+    "margin": null,
+    "deficit": 4.64,
+    "cp3Rss": 7,
+    "minOtherRss": 3.8,
+    "rssRatio": 1.84
+   },
+   {
+    "name": "mandelbrot",
+    "url": "/benchmarks/custom/compute/29-mandelbrot/",
+    "category": "compute",
+    "margin": null,
+    "deficit": 4.57,
+    "cp3Rss": 6.3,
+    "minOtherRss": 4.3,
+    "rssRatio": 1.47
+   },
+   {
+    "name": "exception-cost",
+    "url": "/benchmarks/custom/compute/20-exception-cost/",
+    "category": "compute",
+    "margin": null,
+    "deficit": 4.46,
+    "cp3Rss": 6.4,
+    "minOtherRss": 4.9,
+    "rssRatio": 1.31
+   },
+   {
+    "name": "callback-emitter",
+    "url": "/benchmarks/custom/compute/10-callback-emitter/",
+    "category": "compute",
+    "margin": null,
+    "deficit": 4.44,
+    "cp3Rss": 8,
+    "minOtherRss": 4.9,
+    "rssRatio": 1.63
+   },
+   {
+    "name": "sort-big",
+    "url": "/benchmarks/custom/dsa-array/08-sort-big/",
+    "category": "dsa-array",
+    "margin": null,
+    "deficit": 4.33,
+    "cp3Rss": 51.4,
+    "minOtherRss": 18.8,
+    "rssRatio": 2.73
+   },
+   {
+    "name": "worker-transfer",
+    "url": "/benchmarks/custom/compute/43-worker-transfer/",
+    "category": "compute",
+    "margin": null,
+    "deficit": 4.12,
+    "cp3Rss": 9,
+    "minOtherRss": 5.1,
+    "rssRatio": 1.76
+   },
+   {
+    "name": "embedding-cosine-search",
+    "url": "/benchmarks/custom/compute/19-embedding-cosine-search/",
+    "category": "compute",
+    "margin": null,
+    "deficit": 3.89,
+    "cp3Rss": 23.3,
+    "minOtherRss": 12.5,
+    "rssRatio": 1.86
+   },
+   {
+    "name": "tokenizer-bpe",
+    "url": "/benchmarks/custom/dsa-string/15-tokenizer-bpe/",
+    "category": "dsa-string",
+    "margin": null,
+    "deficit": 3.85,
+    "cp3Rss": 22.1,
+    "minOtherRss": 8.1,
+    "rssRatio": 2.73
+   },
+   {
+    "name": "map-filter-reduce",
+    "url": "/benchmarks/custom/compute/30-map-filter-reduce/",
+    "category": "compute",
+    "margin": null,
+    "deficit": 3.84,
+    "cp3Rss": 30,
+    "minOtherRss": 23,
+    "rssRatio": 1.3
+   },
+   {
+    "name": "json-stream-incremental",
+    "url": "/benchmarks/custom/stdlib/10-json-stream-incremental/",
+    "category": "stdlib",
+    "margin": null,
+    "deficit": 3.61,
+    "cp3Rss": 48,
+    "minOtherRss": 11.8,
+    "rssRatio": 4.07
+   },
+   {
+    "name": "backtracking",
+    "url": "/benchmarks/custom/compute/07-backtracking/",
+    "category": "compute",
+    "margin": null,
+    "deficit": 3.46,
+    "cp3Rss": 6.1,
+    "minOtherRss": 4.4,
+    "rssRatio": 1.39
+   },
+   {
+    "name": "actor-ping-pong",
+    "url": "/benchmarks/custom/compute/03-actor-ping-pong/",
+    "category": "compute",
+    "margin": null,
+    "deficit": 3.31,
+    "cp3Rss": 103.2,
+    "minOtherRss": 4.3,
+    "rssRatio": 24
+   },
+   {
+    "name": "hello-world",
+    "url": "/benchmarks/custom/compute/25-hello-world/",
+    "category": "compute",
+    "margin": null,
+    "deficit": 3.07,
+    "cp3Rss": 5.5,
+    "minOtherRss": 4.2,
+    "rssRatio": 1.31
+   },
+   {
+    "name": "small-array-churn",
+    "url": "/benchmarks/custom/dsa-array/07-small-array-churn/",
+    "category": "dsa-array",
+    "margin": null,
+    "deficit": 3.06,
+    "cp3Rss": 6.3,
+    "minOtherRss": 3.9,
+    "rssRatio": 1.62
+   },
+   {
+    "name": "strlist",
+    "url": "/benchmarks/custom/dsa-string/11-strlist/",
+    "category": "dsa-string",
+    "margin": null,
+    "deficit": 3.06,
+    "cp3Rss": 14.4,
+    "minOtherRss": 9.2,
+    "rssRatio": 1.57
+   },
+   {
+    "name": "sieve",
+    "url": "/benchmarks/custom/compute/38-sieve/",
+    "category": "compute",
+    "margin": null,
+    "deficit": 2.98,
+    "cp3Rss": 44.2,
+    "minOtherRss": 42.5,
+    "rssRatio": 1.04
+   },
+   {
+    "name": "http-client-concurrent",
+    "url": "/benchmarks/custom/network/03-http-client-concurrent/",
+    "category": "network",
+    "margin": null,
+    "deficit": 2.98,
+    "cp3Rss": 20.9,
+    "minOtherRss": 6.3,
+    "rssRatio": 3.32
+   },
+   {
+    "name": "records",
+    "url": "/benchmarks/custom/dsa-object/10-records/",
+    "category": "dsa-object",
+    "margin": null,
+    "deficit": 2.63,
+    "cp3Rss": 17.2,
+    "minOtherRss": 7.4,
+    "rssRatio": 2.32
+   },
+   {
+    "name": "compute-single-int",
+    "url": "/benchmarks/custom/compute/14-compute-single-int/",
+    "category": "compute",
+    "margin": null,
+    "deficit": 2.57,
+    "cp3Rss": 6,
+    "minOtherRss": 4.2,
+    "rssRatio": 1.43
+   },
+   {
+    "name": "cyclic-object-graph",
+    "url": "/benchmarks/custom/memory/04-cyclic-object-graph/",
+    "category": "memory",
+    "margin": null,
+    "deficit": 2.52,
+    "cp3Rss": 7.2,
+    "minOtherRss": 4.8,
+    "rssRatio": 1.5
+   },
+   {
+    "name": "file-big",
+    "url": "/benchmarks/custom/dsa-array/06-file-big/",
+    "category": "dsa-array",
+    "margin": null,
+    "deficit": 2.38,
+    "cp3Rss": 34,
+    "minOtherRss": 20.3,
+    "rssRatio": 1.67
+   },
+   {
+    "name": "large-response",
+    "url": "/benchmarks/custom/network/06-large-response/",
+    "category": "network",
+    "margin": null,
+    "deficit": 2.35,
+    "cp3Rss": 13.4,
+    "minOtherRss": 6.1,
+    "rssRatio": 2.2
+   },
+   {
+    "name": "subprocess-streaming",
+    "url": "/benchmarks/custom/stdlib/20-subprocess-streaming/",
+    "category": "stdlib",
+    "margin": null,
+    "deficit": 2.35,
+    "cp3Rss": 14.5,
+    "minOtherRss": 5.6,
+    "rssRatio": 2.59
+   },
+   {
+    "name": "closure-capture",
+    "url": "/benchmarks/custom/compute/11-closure-capture/",
+    "category": "compute",
+    "margin": null,
+    "deficit": 2.27,
+    "cp3Rss": 82.6,
+    "minOtherRss": 4.5,
+    "rssRatio": 18.36
+   },
+   {
+    "name": "tree-walk",
+    "url": "/benchmarks/custom/dsa-object/12-tree-walk/",
+    "category": "dsa-object",
+    "margin": null,
+    "deficit": 2.24,
+    "cp3Rss": 7.6,
+    "minOtherRss": 4.7,
+    "rssRatio": 1.62
+   },
+   {
+    "name": "context-deduplication",
+    "url": "/benchmarks/custom/memory/03-context-deduplication/",
+    "category": "memory",
+    "margin": null,
+    "deficit": 2.15,
+    "cp3Rss": 289.9,
+    "minOtherRss": 7.4,
+    "rssRatio": 39.18
+   },
+   {
+    "name": "array-sort",
+    "url": "/benchmarks/custom/dsa-array/03-array-sort/",
+    "category": "dsa-array",
+    "margin": null,
+    "deficit": 2.03,
+    "cp3Rss": 9.9,
+    "minOtherRss": 6.2,
+    "rssRatio": 1.6
+   },
+   {
+    "name": "prompt-context-builder",
+    "url": "/benchmarks/custom/stdlib/15-prompt-context-builder/",
+    "category": "stdlib",
+    "margin": null,
+    "deficit": 1.99,
+    "cp3Rss": 11.2,
+    "minOtherRss": 4.9,
+    "rssRatio": 2.29
+   },
+   {
+    "name": "graph-bfs",
+    "url": "/benchmarks/custom/dsa-map/02-graph-bfs/",
+    "category": "dsa-map",
+    "margin": null,
+    "deficit": 1.97,
+    "cp3Rss": 17.9,
+    "minOtherRss": 9.8,
+    "rssRatio": 1.83
+   },
+   {
+    "name": "word-frequency",
+    "url": "/benchmarks/custom/dsa-string/19-word-frequency/",
+    "category": "dsa-string",
+    "margin": null,
+    "deficit": 1.95,
+    "cp3Rss": 6.5,
+    "minOtherRss": 4.3,
+    "rssRatio": 1.51
+   },
+   {
+    "name": "bounded-async-queue",
+    "url": "/benchmarks/custom/compute/09-bounded-async-queue/",
+    "category": "compute",
+    "margin": null,
+    "deficit": 1.92,
+    "cp3Rss": 167.4,
+    "minOtherRss": 4.5,
+    "rssRatio": 37.2
+   },
+   {
+    "name": "path-join",
+    "url": "/benchmarks/custom/stdlib/14-path-join/",
+    "category": "stdlib",
+    "margin": null,
+    "deficit": 1.9,
+    "cp3Rss": 6.1,
+    "minOtherRss": 4.3,
+    "rssRatio": 1.42
+   },
+   {
+    "name": "sum-array",
+    "url": "/benchmarks/custom/dsa-array/10-sum-array/",
+    "category": "dsa-array",
+    "margin": null,
+    "deficit": 1.87,
+    "cp3Rss": 69.3,
+    "minOtherRss": 19.5,
+    "rssRatio": 3.55
+   },
+   {
+    "name": "utf8-text",
+    "url": "/benchmarks/custom/dsa-string/18-utf8-text/",
+    "category": "dsa-string",
+    "margin": null,
+    "deficit": 1.78,
+    "cp3Rss": 6.8,
+    "minOtherRss": 4.6,
+    "rssRatio": 1.48
+   },
+   {
+    "name": "deep-recursion",
+    "url": "/benchmarks/custom/compute/16-deep-recursion/",
+    "category": "compute",
+    "margin": null,
+    "deficit": 1.69,
+    "cp3Rss": 6.2,
+    "minOtherRss": 2.3,
+    "rssRatio": 2.7
+   },
+   {
+    "name": "blur",
+    "url": "/benchmarks/custom/dsa-array/04-blur/",
+    "category": "dsa-array",
+    "margin": null,
+    "deficit": 1.68,
+    "cp3Rss": 8.6,
+    "minOtherRss": 4.4,
+    "rssRatio": 1.95
+   },
+   {
+    "name": "map-churn",
+    "url": "/benchmarks/custom/dsa-map/05-map-churn/",
+    "category": "dsa-map",
+    "margin": null,
+    "deficit": 1.55,
+    "cp3Rss": 15,
+    "minOtherRss": 6.4,
+    "rssRatio": 2.34
+   },
+   {
+    "name": "json-schema-validation",
+    "url": "/benchmarks/custom/stdlib/09-json-schema-validation/",
+    "category": "stdlib",
+    "margin": null,
+    "deficit": 1.54,
+    "cp3Rss": 7.3,
+    "minOtherRss": 4.8,
+    "rssRatio": 1.52
+   },
+   {
+    "name": "buffer-copy",
+    "url": "/benchmarks/custom/dsa-array/05-buffer-copy/",
+    "category": "dsa-array",
+    "margin": null,
+    "deficit": 1.46,
+    "cp3Rss": 6.4,
+    "minOtherRss": 4.5,
+    "rssRatio": 1.42
+   },
+   {
+    "name": "file-roundtrip",
+    "url": "/benchmarks/custom/stdlib/06-file-roundtrip/",
+    "category": "stdlib",
+    "margin": null,
+    "deficit": 1.46,
+    "cp3Rss": 9.6,
+    "minOtherRss": 4.9,
+    "rssRatio": 1.96
+   },
+   {
+    "name": "dag-scheduler",
+    "url": "/benchmarks/custom/compute/15-dag-scheduler/",
+    "category": "compute",
+    "margin": null,
+    "deficit": 1.44,
+    "cp3Rss": 123.6,
+    "minOtherRss": 55.7,
+    "rssRatio": 2.22
+   },
+   {
+    "name": "typed-array-sum",
+    "url": "/benchmarks/custom/dsa-array/11-typed-array-sum/",
+    "category": "dsa-array",
+    "margin": null,
+    "deficit": 1.43,
+    "cp3Rss": 14.8,
+    "minOtherRss": 12.9,
+    "rssRatio": 1.15
+   },
+   {
+    "name": "scene",
+    "url": "/benchmarks/custom/dsa-object/11-scene/",
+    "category": "dsa-object",
+    "margin": null,
+    "deficit": 1.37,
+    "cp3Rss": 5.2,
+    "minOtherRss": 3.7,
+    "rssRatio": 1.41
+   },
+   {
+    "name": "compute-multi",
+    "url": "/benchmarks/custom/compute/12-compute-multi/",
+    "category": "compute",
+    "margin": null,
+    "deficit": 1.36,
+    "cp3Rss": 7.8,
+    "minOtherRss": 4.9,
+    "rssRatio": 1.59
+   },
+   {
+    "name": "push",
+    "url": "/benchmarks/custom/dsa-map/08-push/",
+    "category": "dsa-map",
+    "margin": null,
+    "deficit": 1.34,
+    "cp3Rss": 33.5,
+    "minOtherRss": 12.3,
+    "rssRatio": 2.72
+   },
+   {
+    "name": "os-probe",
+    "url": "/benchmarks/custom/stdlib/12-os-probe/",
+    "category": "stdlib",
+    "margin": null,
+    "deficit": 1.27,
+    "cp3Rss": 9,
+    "minOtherRss": 4.3,
+    "rssRatio": 2.09
+   },
+   {
+    "name": "generics-mono",
+    "url": "/benchmarks/custom/compute/23-generics-mono/",
+    "category": "compute",
+    "margin": null,
+    "deficit": 1.25,
+    "cp3Rss": 6.3,
+    "minOtherRss": 4.2,
+    "rssRatio": 1.5
+   },
+   {
+    "name": "calc",
+    "url": "/benchmarks/custom/stdlib/02-calc/",
+    "category": "stdlib",
+    "margin": null,
+    "deficit": 1.19,
+    "cp3Rss": 6.3,
+    "minOtherRss": 3.1,
+    "rssRatio": 2.03
+   },
+   {
+    "name": "fannkuch-redux",
+    "url": "/benchmarks/custom/compute/21-fannkuch-redux/",
+    "category": "compute",
+    "margin": null,
+    "deficit": 1.17,
+    "cp3Rss": 6.3,
+    "minOtherRss": 4.4,
+    "rssRatio": 1.43
+   },
+   {
+    "name": "health-server",
+    "url": "/benchmarks/custom/network/01-health-server/",
+    "category": "network",
+    "margin": null,
+    "deficit": 1.17,
+    "cp3Rss": 18.1,
+    "minOtherRss": 6.3,
+    "rssRatio": 2.87
+   },
+   {
+    "name": "particles",
+    "url": "/benchmarks/custom/stdlib/13-particles/",
+    "category": "stdlib",
+    "margin": null,
+    "deficit": 1.17,
+    "cp3Rss": 5.4,
+    "minOtherRss": 3.6,
+    "rssRatio": 1.5
+   },
+   {
+    "name": "actor-broadcast",
+    "url": "/benchmarks/custom/compute/01-actor-broadcast/",
+    "category": "compute",
+    "margin": null,
+    "deficit": 1.06,
+    "cp3Rss": 10.9,
+    "minOtherRss": 4.4,
+    "rssRatio": 2.48
+   },
+   {
+    "name": "math-kernel",
+    "url": "/benchmarks/custom/stdlib/11-math-kernel/",
+    "category": "stdlib",
+    "margin": null,
+    "deficit": 1.06,
+    "cp3Rss": 6,
+    "minOtherRss": 4.2,
+    "rssRatio": 1.43
+   },
+   {
+    "name": "async-fanout",
+    "url": "/benchmarks/custom/compute/05-async-fanout/",
+    "category": "compute",
+    "margin": null,
+    "deficit": 1.04,
+    "cp3Rss": 10.2,
+    "minOtherRss": 12,
+    "rssRatio": 0.85
+   },
+   {
+    "name": "interp",
+    "url": "/benchmarks/custom/dsa-object/06-interp/",
+    "category": "dsa-object",
+    "margin": null,
+    "deficit": 1.04,
+    "cp3Rss": 6.1,
+    "minOtherRss": 3.3,
+    "rssRatio": 1.85
+   },
+   {
+    "name": "timer-density",
+    "url": "/benchmarks/custom/compute/41-timer-density/",
+    "category": "compute",
+    "margin": null,
+    "deficit": 1.02,
+    "cp3Rss": 27.6,
+    "minOtherRss": 46.2,
+    "rssRatio": 0.6
+   },
+   {
+    "name": "async-task-density",
+    "url": "/benchmarks/custom/memory/02-async-task-density/",
+    "category": "memory",
+    "margin": 2.27,
+    "deficit": null,
+    "cp3Rss": 97.6,
+    "minOtherRss": 126.5,
+    "rssRatio": 0.77
+   },
+   {
+    "name": "sha256-churn",
+    "url": "/benchmarks/custom/stdlib/17-sha256-churn/",
+    "category": "stdlib",
+    "margin": 2.25,
+    "deficit": null,
+    "cp3Rss": 6.4,
+    "minOtherRss": 5.9,
+    "rssRatio": 1.08
+   },
+   {
+    "name": "env-injection",
+    "url": "/benchmarks/custom/stdlib/05-env-injection/",
+    "category": "stdlib",
+    "margin": 2.2,
+    "deficit": null,
+    "cp3Rss": 6.5,
+    "minOtherRss": 4.2,
+    "rssRatio": 1.55
+   },
+   {
+    "name": "object-churn",
+    "url": "/benchmarks/custom/dsa-object/08-object-churn/",
+    "category": "dsa-object",
+    "margin": 1.86,
+    "deficit": null,
+    "cp3Rss": 25.2,
+    "minOtherRss": 46.2,
+    "rssRatio": 0.55
+   },
+   {
+    "name": "regex-scan",
+    "url": "/benchmarks/custom/dsa-string/05-regex-scan/",
+    "category": "dsa-string",
+    "margin": 1.72,
+    "deficit": null,
+    "cp3Rss": 9,
+    "minOtherRss": 5,
+    "rssRatio": 1.8
+   },
+   {
+    "name": "async-task-churn",
+    "url": "/benchmarks/custom/compute/06-async-task-churn/",
+    "category": "compute",
+    "margin": 1.59,
+    "deficit": null,
+    "cp3Rss": 167.3,
+    "minOtherRss": 14.5,
+    "rssRatio": 11.54
+   },
+   {
+    "name": "array-growth",
+    "url": "/benchmarks/custom/dsa-array/01-array-growth/",
+    "category": "dsa-array",
+    "margin": 1.53,
+    "deficit": null,
+    "cp3Rss": 158.7,
+    "minOtherRss": 261.2,
+    "rssRatio": 0.61
+   },
+   {
+    "name": "json-parse-large",
+    "url": "/benchmarks/custom/stdlib/07-json-parse-large/",
+    "category": "stdlib",
+    "margin": 1.47,
+    "deficit": null,
+    "cp3Rss": 14,
+    "minOtherRss": 16.8,
+    "rssRatio": 0.83
+   },
+   {
+    "name": "async-frame-capture",
+    "url": "/benchmarks/custom/memory/01-async-frame-capture/",
+    "category": "memory",
+    "margin": 1.4,
+    "deficit": null,
+    "cp3Rss": 80.2,
+    "minOtherRss": 192.7,
+    "rssRatio": 0.42
+   },
+   {
+    "name": "json-roundtrip",
+    "url": "/benchmarks/custom/stdlib/08-json-roundtrip/",
+    "category": "stdlib",
+    "margin": 1.35,
+    "deficit": null,
+    "cp3Rss": 6.3,
+    "minOtherRss": 12.7,
+    "rssRatio": 0.5
+   },
+   {
+    "name": "recursive-task-spawn",
+    "url": "/benchmarks/custom/compute/35-recursive-task-spawn/",
+    "category": "compute",
+    "margin": 1.34,
+    "deficit": null,
+    "cp3Rss": 62.4,
+    "minOtherRss": 150.6,
+    "rssRatio": 0.41
+   },
+   {
+    "name": "compute-single",
+    "url": "/benchmarks/custom/compute/13-compute-single/",
+    "category": "compute",
+    "margin": 1.21,
+    "deficit": null,
+    "cp3Rss": 6.9,
+    "minOtherRss": 4.7,
+    "rssRatio": 1.47
+   },
+   {
+    "name": "date-format",
+    "url": "/benchmarks/custom/stdlib/03-date-format/",
+    "category": "stdlib",
+    "margin": 1.13,
+    "deficit": null,
+    "cp3Rss": 6,
+    "minOtherRss": 4.8,
+    "rssRatio": 1.25
+   },
+   {
+    "name": "static-files",
+    "url": "/benchmarks/custom/network/08-static-files/",
+    "category": "network",
+    "margin": 1.12,
+    "deficit": null,
+    "cp3Rss": 10.9,
+    "minOtherRss": 5.3,
+    "rssRatio": 2.06
+   },
+   {
+    "name": "string-churn",
+    "url": "/benchmarks/custom/dsa-string/08-string-churn/",
+    "category": "dsa-string",
+    "margin": 1.08,
+    "deficit": null,
+    "cp3Rss": 7,
+    "minOtherRss": 5.1,
+    "rssRatio": 1.37
+   },
+   {
+    "name": "health-server-multi",
+    "url": "/benchmarks/custom/network/02-health-server-multi/",
+    "category": "network",
+    "margin": 1,
+    "deficit": null,
+    "cp3Rss": 30.7,
+    "minOtherRss": 6,
+    "rssRatio": 5.12
+   },
+   {
+    "name": "json-post-route",
+    "url": "/benchmarks/custom/network/04-json-post-route/",
+    "category": "network",
+    "margin": null,
+    "deficit": null,
+    "cp3Rss": null,
+    "minOtherRss": null,
+    "rssRatio": null
+   },
+   {
+    "name": "keepalive-connections",
+    "url": "/benchmarks/custom/network/05-keepalive-connections/",
+    "category": "network",
+    "margin": null,
+    "deficit": null,
+    "cp3Rss": null,
+    "minOtherRss": null,
+    "rssRatio": null
+   }
   ]
  },
  "categories": {
   "compute": {
-   "total": 43,
-   "withResults": 43,
-   "counted": 41,
+   "total": 41,
+   "withResults": 41,
+   "counted": 39,
    "firstCount": 3,
    "medianRank": 6,
-   "medianDeficit": 4.45,
+   "medianDeficit": 4.28,
    "rankDist": [
     3,
     4,
     2,
-    32
+    30
    ],
    "strongest": [
     {
@@ -114,21 +1413,30 @@
      "url": "/benchmarks/custom/compute/06-async-task-churn/",
      "category": "compute",
      "margin": 1.59,
-     "deficit": null
+     "deficit": null,
+     "cp3Rss": 167.3,
+     "minOtherRss": 14.5,
+     "rssRatio": 11.54
     },
     {
      "name": "recursive-task-spawn",
      "url": "/benchmarks/custom/compute/35-recursive-task-spawn/",
      "category": "compute",
      "margin": 1.34,
-     "deficit": null
+     "deficit": null,
+     "cp3Rss": 62.4,
+     "minOtherRss": 150.6,
+     "rssRatio": 0.41
     },
     {
      "name": "compute-single",
      "url": "/benchmarks/custom/compute/13-compute-single/",
      "category": "compute",
      "margin": 1.21,
-     "deficit": null
+     "deficit": null,
+     "cp3Rss": 6.9,
+     "minOtherRss": 4.7,
+     "rssRatio": 1.47
     }
    ],
    "weakest": [
@@ -137,48 +1445,558 @@
      "url": "/benchmarks/custom/compute/33-nbody/",
      "category": "compute",
      "margin": null,
-     "deficit": 16.87
+     "deficit": 16.87,
+     "cp3Rss": 6.1,
+     "minOtherRss": 4.3,
+     "rssRatio": 1.42
     },
     {
      "name": "k-nucleotide",
      "url": "/benchmarks/custom/compute/28-k-nucleotide/",
      "category": "compute",
      "margin": null,
-     "deficit": 13.56
+     "deficit": 13.56,
+     "cp3Rss": 10,
+     "minOtherRss": 3.4,
+     "rssRatio": 2.94
+    },
+    {
+     "name": "interface-dispatch",
+     "url": "/benchmarks/custom/compute/26-interface-dispatch/",
+     "category": "compute",
+     "margin": null,
+     "deficit": 9.99,
+     "cp3Rss": 277.7,
+     "minOtherRss": 63.7,
+     "rssRatio": 4.36
     }
    ],
    "coverage": [
     {
      "lang": "cp3",
-     "count": 41
+     "count": 39
     },
     {
      "lang": "java",
-     "count": 41
+     "count": 39
     },
     {
      "lang": "js",
-     "count": 41
+     "count": 39
     },
     {
      "lang": "python",
-     "count": 41
+     "count": 39
     },
     {
      "lang": "go",
-     "count": 40
+     "count": 38
     },
     {
      "lang": "cpp",
-     "count": 35
+     "count": 33
     },
     {
      "lang": "rust",
-     "count": 34
+     "count": 32
     },
     {
      "lang": "goose",
      "count": 25
+    }
+   ],
+   "ramCounted": 39,
+   "lowestRssCount": 3,
+   "medianCp3Rss": 10.2,
+   "medianRssRatio": 1.77,
+   "medianRssByLang": [
+    {
+     "lang": "cpp",
+     "medianRss": 5.2
+    },
+    {
+     "lang": "rust",
+     "medianRss": 5.45
+    },
+    {
+     "lang": "goose",
+     "medianRss": 5.9
+    },
+    {
+     "lang": "go",
+     "medianRss": 8.05
+    },
+    {
+     "lang": "cp3",
+     "medianRss": 10.2
+    },
+    {
+     "lang": "python",
+     "medianRss": 20.6
+    },
+    {
+     "lang": "js",
+     "medianRss": 46.5
+    },
+    {
+     "lang": "java",
+     "medianRss": 48.4
+    }
+   ],
+   "lowestRss": [
+    {
+     "name": "recursive-task-spawn",
+     "url": "/benchmarks/custom/compute/35-recursive-task-spawn/",
+     "category": "compute",
+     "margin": 1.34,
+     "deficit": null,
+     "cp3Rss": 62.4,
+     "minOtherRss": 150.6,
+     "rssRatio": 0.41
+    },
+    {
+     "name": "timer-density",
+     "url": "/benchmarks/custom/compute/41-timer-density/",
+     "category": "compute",
+     "margin": null,
+     "deficit": 1.02,
+     "cp3Rss": 27.6,
+     "minOtherRss": 46.2,
+     "rssRatio": 0.6
+    },
+    {
+     "name": "async-fanout",
+     "url": "/benchmarks/custom/compute/05-async-fanout/",
+     "category": "compute",
+     "margin": null,
+     "deficit": 1.04,
+     "cp3Rss": 10.2,
+     "minOtherRss": 12,
+     "rssRatio": 0.85
+    }
+   ],
+   "highestRss": [
+    {
+     "name": "bounded-async-queue",
+     "url": "/benchmarks/custom/compute/09-bounded-async-queue/",
+     "category": "compute",
+     "margin": null,
+     "deficit": 1.92,
+     "cp3Rss": 167.4,
+     "minOtherRss": 4.5,
+     "rssRatio": 37.2
+    },
+    {
+     "name": "actor-ping-pong",
+     "url": "/benchmarks/custom/compute/03-actor-ping-pong/",
+     "category": "compute",
+     "margin": null,
+     "deficit": 3.31,
+     "cp3Rss": 103.2,
+     "minOtherRss": 4.3,
+     "rssRatio": 24
+    },
+    {
+     "name": "closure-capture",
+     "url": "/benchmarks/custom/compute/11-closure-capture/",
+     "category": "compute",
+     "margin": null,
+     "deficit": 2.27,
+     "cp3Rss": 82.6,
+     "minOtherRss": 4.5,
+     "rssRatio": 18.36
+    }
+   ],
+   "casesTable": [
+    {
+     "name": "nbody",
+     "url": "/benchmarks/custom/compute/33-nbody/",
+     "category": "compute",
+     "margin": null,
+     "deficit": 16.87,
+     "cp3Rss": 6.1,
+     "minOtherRss": 4.3,
+     "rssRatio": 1.42
+    },
+    {
+     "name": "k-nucleotide",
+     "url": "/benchmarks/custom/compute/28-k-nucleotide/",
+     "category": "compute",
+     "margin": null,
+     "deficit": 13.56,
+     "cp3Rss": 10,
+     "minOtherRss": 3.4,
+     "rssRatio": 2.94
+    },
+    {
+     "name": "interface-dispatch",
+     "url": "/benchmarks/custom/compute/26-interface-dispatch/",
+     "category": "compute",
+     "margin": null,
+     "deficit": 9.99,
+     "cp3Rss": 277.7,
+     "minOtherRss": 63.7,
+     "rssRatio": 4.36
+    },
+    {
+     "name": "fasta",
+     "url": "/benchmarks/custom/compute/22-fasta/",
+     "category": "compute",
+     "margin": null,
+     "deficit": 9.89,
+     "cp3Rss": 14.3,
+     "minOtherRss": 5.8,
+     "rssRatio": 2.47
+    },
+    {
+     "name": "regex-redux",
+     "url": "/benchmarks/custom/compute/36-regex-redux/",
+     "category": "compute",
+     "margin": null,
+     "deficit": 9.29,
+     "cp3Rss": 11.6,
+     "minOtherRss": 5.7,
+     "rssRatio": 2.04
+    },
+    {
+     "name": "megamorphic-calls",
+     "url": "/benchmarks/custom/compute/32-megamorphic-calls/",
+     "category": "compute",
+     "margin": null,
+     "deficit": 8.79,
+     "cp3Rss": 35.8,
+     "minOtherRss": 10.2,
+     "rssRatio": 3.51
+    },
+    {
+     "name": "spectral-norm",
+     "url": "/benchmarks/custom/compute/40-spectral-norm/",
+     "category": "compute",
+     "margin": null,
+     "deficit": 8.54,
+     "cp3Rss": 6.4,
+     "minOtherRss": 4.3,
+     "rssRatio": 1.49
+    },
+    {
+     "name": "matrix",
+     "url": "/benchmarks/custom/compute/31-matrix/",
+     "category": "compute",
+     "margin": null,
+     "deficit": 8.33,
+     "cp3Rss": 7.6,
+     "minOtherRss": 3.5,
+     "rssRatio": 2.17
+    },
+    {
+     "name": "dp-algorithms",
+     "url": "/benchmarks/custom/compute/18-dp-algorithms/",
+     "category": "compute",
+     "margin": null,
+     "deficit": 8.32,
+     "cp3Rss": 21.5,
+     "minOtherRss": 7.2,
+     "rssRatio": 2.99
+    },
+    {
+     "name": "iterators-generators",
+     "url": "/benchmarks/custom/compute/27-iterators-generators/",
+     "category": "compute",
+     "margin": null,
+     "deficit": 7.91,
+     "cp3Rss": 14.4,
+     "minOtherRss": 8.1,
+     "rssRatio": 1.78
+    },
+    {
+     "name": "reverse-complement",
+     "url": "/benchmarks/custom/compute/37-reverse-complement/",
+     "category": "compute",
+     "margin": null,
+     "deficit": 7.58,
+     "cp3Rss": 10.2,
+     "minOtherRss": 3.5,
+     "rssRatio": 2.91
+    },
+    {
+     "name": "actor-mailbox",
+     "url": "/benchmarks/custom/compute/02-actor-mailbox/",
+     "category": "compute",
+     "margin": null,
+     "deficit": 5.63,
+     "cp3Rss": 9.9,
+     "minOtherRss": 3.6,
+     "rssRatio": 2.75
+    },
+    {
+     "name": "sort-comparator",
+     "url": "/benchmarks/custom/compute/39-sort-comparator/",
+     "category": "compute",
+     "margin": null,
+     "deficit": 5.43,
+     "cp3Rss": 9,
+     "minOtherRss": 6,
+     "rssRatio": 1.5
+    },
+    {
+     "name": "binary-search-heap",
+     "url": "/benchmarks/custom/compute/08-binary-search-heap/",
+     "category": "compute",
+     "margin": null,
+     "deficit": 4.91,
+     "cp3Rss": 17.3,
+     "minOtherRss": 9.8,
+     "rssRatio": 1.77
+    },
+    {
+     "name": "tool-dispatch",
+     "url": "/benchmarks/custom/compute/42-tool-dispatch/",
+     "category": "compute",
+     "margin": null,
+     "deficit": 4.64,
+     "cp3Rss": 7,
+     "minOtherRss": 3.8,
+     "rssRatio": 1.84
+    },
+    {
+     "name": "mandelbrot",
+     "url": "/benchmarks/custom/compute/29-mandelbrot/",
+     "category": "compute",
+     "margin": null,
+     "deficit": 4.57,
+     "cp3Rss": 6.3,
+     "minOtherRss": 4.3,
+     "rssRatio": 1.47
+    },
+    {
+     "name": "exception-cost",
+     "url": "/benchmarks/custom/compute/20-exception-cost/",
+     "category": "compute",
+     "margin": null,
+     "deficit": 4.46,
+     "cp3Rss": 6.4,
+     "minOtherRss": 4.9,
+     "rssRatio": 1.31
+    },
+    {
+     "name": "callback-emitter",
+     "url": "/benchmarks/custom/compute/10-callback-emitter/",
+     "category": "compute",
+     "margin": null,
+     "deficit": 4.44,
+     "cp3Rss": 8,
+     "minOtherRss": 4.9,
+     "rssRatio": 1.63
+    },
+    {
+     "name": "worker-transfer",
+     "url": "/benchmarks/custom/compute/43-worker-transfer/",
+     "category": "compute",
+     "margin": null,
+     "deficit": 4.12,
+     "cp3Rss": 9,
+     "minOtherRss": 5.1,
+     "rssRatio": 1.76
+    },
+    {
+     "name": "embedding-cosine-search",
+     "url": "/benchmarks/custom/compute/19-embedding-cosine-search/",
+     "category": "compute",
+     "margin": null,
+     "deficit": 3.89,
+     "cp3Rss": 23.3,
+     "minOtherRss": 12.5,
+     "rssRatio": 1.86
+    },
+    {
+     "name": "map-filter-reduce",
+     "url": "/benchmarks/custom/compute/30-map-filter-reduce/",
+     "category": "compute",
+     "margin": null,
+     "deficit": 3.84,
+     "cp3Rss": 30,
+     "minOtherRss": 23,
+     "rssRatio": 1.3
+    },
+    {
+     "name": "backtracking",
+     "url": "/benchmarks/custom/compute/07-backtracking/",
+     "category": "compute",
+     "margin": null,
+     "deficit": 3.46,
+     "cp3Rss": 6.1,
+     "minOtherRss": 4.4,
+     "rssRatio": 1.39
+    },
+    {
+     "name": "actor-ping-pong",
+     "url": "/benchmarks/custom/compute/03-actor-ping-pong/",
+     "category": "compute",
+     "margin": null,
+     "deficit": 3.31,
+     "cp3Rss": 103.2,
+     "minOtherRss": 4.3,
+     "rssRatio": 24
+    },
+    {
+     "name": "hello-world",
+     "url": "/benchmarks/custom/compute/25-hello-world/",
+     "category": "compute",
+     "margin": null,
+     "deficit": 3.07,
+     "cp3Rss": 5.5,
+     "minOtherRss": 4.2,
+     "rssRatio": 1.31
+    },
+    {
+     "name": "sieve",
+     "url": "/benchmarks/custom/compute/38-sieve/",
+     "category": "compute",
+     "margin": null,
+     "deficit": 2.98,
+     "cp3Rss": 44.2,
+     "minOtherRss": 42.5,
+     "rssRatio": 1.04
+    },
+    {
+     "name": "compute-single-int",
+     "url": "/benchmarks/custom/compute/14-compute-single-int/",
+     "category": "compute",
+     "margin": null,
+     "deficit": 2.57,
+     "cp3Rss": 6,
+     "minOtherRss": 4.2,
+     "rssRatio": 1.43
+    },
+    {
+     "name": "closure-capture",
+     "url": "/benchmarks/custom/compute/11-closure-capture/",
+     "category": "compute",
+     "margin": null,
+     "deficit": 2.27,
+     "cp3Rss": 82.6,
+     "minOtherRss": 4.5,
+     "rssRatio": 18.36
+    },
+    {
+     "name": "bounded-async-queue",
+     "url": "/benchmarks/custom/compute/09-bounded-async-queue/",
+     "category": "compute",
+     "margin": null,
+     "deficit": 1.92,
+     "cp3Rss": 167.4,
+     "minOtherRss": 4.5,
+     "rssRatio": 37.2
+    },
+    {
+     "name": "deep-recursion",
+     "url": "/benchmarks/custom/compute/16-deep-recursion/",
+     "category": "compute",
+     "margin": null,
+     "deficit": 1.69,
+     "cp3Rss": 6.2,
+     "minOtherRss": 2.3,
+     "rssRatio": 2.7
+    },
+    {
+     "name": "dag-scheduler",
+     "url": "/benchmarks/custom/compute/15-dag-scheduler/",
+     "category": "compute",
+     "margin": null,
+     "deficit": 1.44,
+     "cp3Rss": 123.6,
+     "minOtherRss": 55.7,
+     "rssRatio": 2.22
+    },
+    {
+     "name": "compute-multi",
+     "url": "/benchmarks/custom/compute/12-compute-multi/",
+     "category": "compute",
+     "margin": null,
+     "deficit": 1.36,
+     "cp3Rss": 7.8,
+     "minOtherRss": 4.9,
+     "rssRatio": 1.59
+    },
+    {
+     "name": "generics-mono",
+     "url": "/benchmarks/custom/compute/23-generics-mono/",
+     "category": "compute",
+     "margin": null,
+     "deficit": 1.25,
+     "cp3Rss": 6.3,
+     "minOtherRss": 4.2,
+     "rssRatio": 1.5
+    },
+    {
+     "name": "fannkuch-redux",
+     "url": "/benchmarks/custom/compute/21-fannkuch-redux/",
+     "category": "compute",
+     "margin": null,
+     "deficit": 1.17,
+     "cp3Rss": 6.3,
+     "minOtherRss": 4.4,
+     "rssRatio": 1.43
+    },
+    {
+     "name": "actor-broadcast",
+     "url": "/benchmarks/custom/compute/01-actor-broadcast/",
+     "category": "compute",
+     "margin": null,
+     "deficit": 1.06,
+     "cp3Rss": 10.9,
+     "minOtherRss": 4.4,
+     "rssRatio": 2.48
+    },
+    {
+     "name": "async-fanout",
+     "url": "/benchmarks/custom/compute/05-async-fanout/",
+     "category": "compute",
+     "margin": null,
+     "deficit": 1.04,
+     "cp3Rss": 10.2,
+     "minOtherRss": 12,
+     "rssRatio": 0.85
+    },
+    {
+     "name": "timer-density",
+     "url": "/benchmarks/custom/compute/41-timer-density/",
+     "category": "compute",
+     "margin": null,
+     "deficit": 1.02,
+     "cp3Rss": 27.6,
+     "minOtherRss": 46.2,
+     "rssRatio": 0.6
+    },
+    {
+     "name": "async-task-churn",
+     "url": "/benchmarks/custom/compute/06-async-task-churn/",
+     "category": "compute",
+     "margin": 1.59,
+     "deficit": null,
+     "cp3Rss": 167.3,
+     "minOtherRss": 14.5,
+     "rssRatio": 11.54
+    },
+    {
+     "name": "recursive-task-spawn",
+     "url": "/benchmarks/custom/compute/35-recursive-task-spawn/",
+     "category": "compute",
+     "margin": 1.34,
+     "deficit": null,
+     "cp3Rss": 62.4,
+     "minOtherRss": 150.6,
+     "rssRatio": 0.41
+    },
+    {
+     "name": "compute-single",
+     "url": "/benchmarks/custom/compute/13-compute-single/",
+     "category": "compute",
+     "margin": 1.21,
+     "deficit": null,
+     "cp3Rss": 6.9,
+     "minOtherRss": 4.7,
+     "rssRatio": 1.47
     }
    ]
   },
@@ -201,7 +2019,10 @@
      "url": "/benchmarks/custom/dsa-array/01-array-growth/",
      "category": "dsa-array",
      "margin": 1.53,
-     "deficit": null
+     "deficit": null,
+     "cp3Rss": 158.7,
+     "minOtherRss": 261.2,
+     "rssRatio": 0.61
     }
    ],
    "weakest": [
@@ -210,21 +2031,30 @@
      "url": "/benchmarks/custom/dsa-array/02-array-parallel-sort/",
      "category": "dsa-array",
      "margin": null,
-     "deficit": 9.95
+     "deficit": 9.95,
+     "cp3Rss": 9.9,
+     "minOtherRss": 6.5,
+     "rssRatio": 1.52
     },
     {
      "name": "sort-big",
      "url": "/benchmarks/custom/dsa-array/08-sort-big/",
      "category": "dsa-array",
      "margin": null,
-     "deficit": 4.33
+     "deficit": 4.33,
+     "cp3Rss": 51.4,
+     "minOtherRss": 18.8,
+     "rssRatio": 2.73
     },
     {
      "name": "small-array-churn",
      "url": "/benchmarks/custom/dsa-array/07-small-array-churn/",
      "category": "dsa-array",
      "margin": null,
-     "deficit": 3.06
+     "deficit": 3.06,
+     "cp3Rss": 6.3,
+     "minOtherRss": 3.9,
+     "rssRatio": 1.62
     }
    ],
    "coverage": [
@@ -260,6 +2090,190 @@
      "lang": "goose",
      "count": 4
     }
+   ],
+   "ramCounted": 10,
+   "lowestRssCount": 1,
+   "medianCp3Rss": 12.35,
+   "medianRssRatio": 1.61,
+   "medianRssByLang": [
+    {
+     "lang": "goose",
+     "medianRss": 7.65
+    },
+    {
+     "lang": "cpp",
+     "medianRss": 9.7
+    },
+    {
+     "lang": "rust",
+     "medianRss": 10.35
+    },
+    {
+     "lang": "cp3",
+     "medianRss": 12.35
+    },
+    {
+     "lang": "go",
+     "medianRss": 17.2
+    },
+    {
+     "lang": "python",
+     "medianRss": 25.9
+    },
+    {
+     "lang": "java",
+     "medianRss": 52.2
+    },
+    {
+     "lang": "js",
+     "medianRss": 58.5
+    }
+   ],
+   "lowestRss": [
+    {
+     "name": "array-growth",
+     "url": "/benchmarks/custom/dsa-array/01-array-growth/",
+     "category": "dsa-array",
+     "margin": 1.53,
+     "deficit": null,
+     "cp3Rss": 158.7,
+     "minOtherRss": 261.2,
+     "rssRatio": 0.61
+    }
+   ],
+   "highestRss": [
+    {
+     "name": "sum-array",
+     "url": "/benchmarks/custom/dsa-array/10-sum-array/",
+     "category": "dsa-array",
+     "margin": null,
+     "deficit": 1.87,
+     "cp3Rss": 69.3,
+     "minOtherRss": 19.5,
+     "rssRatio": 3.55
+    },
+    {
+     "name": "sort-big",
+     "url": "/benchmarks/custom/dsa-array/08-sort-big/",
+     "category": "dsa-array",
+     "margin": null,
+     "deficit": 4.33,
+     "cp3Rss": 51.4,
+     "minOtherRss": 18.8,
+     "rssRatio": 2.73
+    },
+    {
+     "name": "blur",
+     "url": "/benchmarks/custom/dsa-array/04-blur/",
+     "category": "dsa-array",
+     "margin": null,
+     "deficit": 1.68,
+     "cp3Rss": 8.6,
+     "minOtherRss": 4.4,
+     "rssRatio": 1.95
+    }
+   ],
+   "casesTable": [
+    {
+     "name": "array-parallel-sort",
+     "url": "/benchmarks/custom/dsa-array/02-array-parallel-sort/",
+     "category": "dsa-array",
+     "margin": null,
+     "deficit": 9.95,
+     "cp3Rss": 9.9,
+     "minOtherRss": 6.5,
+     "rssRatio": 1.52
+    },
+    {
+     "name": "sort-big",
+     "url": "/benchmarks/custom/dsa-array/08-sort-big/",
+     "category": "dsa-array",
+     "margin": null,
+     "deficit": 4.33,
+     "cp3Rss": 51.4,
+     "minOtherRss": 18.8,
+     "rssRatio": 2.73
+    },
+    {
+     "name": "small-array-churn",
+     "url": "/benchmarks/custom/dsa-array/07-small-array-churn/",
+     "category": "dsa-array",
+     "margin": null,
+     "deficit": 3.06,
+     "cp3Rss": 6.3,
+     "minOtherRss": 3.9,
+     "rssRatio": 1.62
+    },
+    {
+     "name": "file-big",
+     "url": "/benchmarks/custom/dsa-array/06-file-big/",
+     "category": "dsa-array",
+     "margin": null,
+     "deficit": 2.38,
+     "cp3Rss": 34,
+     "minOtherRss": 20.3,
+     "rssRatio": 1.67
+    },
+    {
+     "name": "array-sort",
+     "url": "/benchmarks/custom/dsa-array/03-array-sort/",
+     "category": "dsa-array",
+     "margin": null,
+     "deficit": 2.03,
+     "cp3Rss": 9.9,
+     "minOtherRss": 6.2,
+     "rssRatio": 1.6
+    },
+    {
+     "name": "sum-array",
+     "url": "/benchmarks/custom/dsa-array/10-sum-array/",
+     "category": "dsa-array",
+     "margin": null,
+     "deficit": 1.87,
+     "cp3Rss": 69.3,
+     "minOtherRss": 19.5,
+     "rssRatio": 3.55
+    },
+    {
+     "name": "blur",
+     "url": "/benchmarks/custom/dsa-array/04-blur/",
+     "category": "dsa-array",
+     "margin": null,
+     "deficit": 1.68,
+     "cp3Rss": 8.6,
+     "minOtherRss": 4.4,
+     "rssRatio": 1.95
+    },
+    {
+     "name": "buffer-copy",
+     "url": "/benchmarks/custom/dsa-array/05-buffer-copy/",
+     "category": "dsa-array",
+     "margin": null,
+     "deficit": 1.46,
+     "cp3Rss": 6.4,
+     "minOtherRss": 4.5,
+     "rssRatio": 1.42
+    },
+    {
+     "name": "typed-array-sum",
+     "url": "/benchmarks/custom/dsa-array/11-typed-array-sum/",
+     "category": "dsa-array",
+     "margin": null,
+     "deficit": 1.43,
+     "cp3Rss": 14.8,
+     "minOtherRss": 12.9,
+     "rssRatio": 1.15
+    },
+    {
+     "name": "array-growth",
+     "url": "/benchmarks/custom/dsa-array/01-array-growth/",
+     "category": "dsa-array",
+     "margin": 1.53,
+     "deficit": null,
+     "cp3Rss": 158.7,
+     "minOtherRss": 261.2,
+     "rssRatio": 0.61
+    }
    ]
   },
   "dsa-map": {
@@ -282,21 +2296,30 @@
      "url": "/benchmarks/custom/dsa-map/10-skip-list/",
      "category": "dsa-map",
      "margin": null,
-     "deficit": 32.24
+     "deficit": 32.24,
+     "cp3Rss": 22.2,
+     "minOtherRss": 12,
+     "rssRatio": 1.85
     },
     {
      "name": "graph-adj-list",
      "url": "/benchmarks/custom/dsa-map/01-graph-adj-list/",
      "category": "dsa-map",
      "margin": null,
-     "deficit": 14.42
+     "deficit": 14.42,
+     "cp3Rss": 22.4,
+     "minOtherRss": 8.2,
+     "rssRatio": 2.73
     },
     {
      "name": "union-find-objects",
      "url": "/benchmarks/custom/dsa-map/12-union-find-objects/",
      "category": "dsa-map",
      "margin": null,
-     "deficit": 12.21
+     "deficit": 12.21,
+     "cp3Rss": 33.5,
+     "minOtherRss": 8.5,
+     "rssRatio": 3.94
     }
    ],
    "coverage": [
@@ -332,6 +2355,159 @@
      "lang": "goose",
      "count": 5
     }
+   ],
+   "ramCounted": 8,
+   "lowestRssCount": 0,
+   "medianCp3Rss": 27.95,
+   "medianRssRatio": 2.3,
+   "medianRssByLang": [
+    {
+     "lang": "cpp",
+     "medianRss": 11.95
+    },
+    {
+     "lang": "goose",
+     "medianRss": 14.4
+    },
+    {
+     "lang": "go",
+     "medianRss": 16.25
+    },
+    {
+     "lang": "rust",
+     "medianRss": 16.4
+    },
+    {
+     "lang": "cp3",
+     "medianRss": 27.95
+    },
+    {
+     "lang": "python",
+     "medianRss": 36.4
+    },
+    {
+     "lang": "java",
+     "medianRss": 73
+    },
+    {
+     "lang": "js",
+     "medianRss": 80.9
+    }
+   ],
+   "lowestRss": [],
+   "highestRss": [
+    {
+     "name": "union-find-objects",
+     "url": "/benchmarks/custom/dsa-map/12-union-find-objects/",
+     "category": "dsa-map",
+     "margin": null,
+     "deficit": 12.21,
+     "cp3Rss": 33.5,
+     "minOtherRss": 8.5,
+     "rssRatio": 3.94
+    },
+    {
+     "name": "graph-adj-list",
+     "url": "/benchmarks/custom/dsa-map/01-graph-adj-list/",
+     "category": "dsa-map",
+     "margin": null,
+     "deficit": 14.42,
+     "cp3Rss": 22.4,
+     "minOtherRss": 8.2,
+     "rssRatio": 2.73
+    },
+    {
+     "name": "push",
+     "url": "/benchmarks/custom/dsa-map/08-push/",
+     "category": "dsa-map",
+     "margin": null,
+     "deficit": 1.34,
+     "cp3Rss": 33.5,
+     "minOtherRss": 12.3,
+     "rssRatio": 2.72
+    }
+   ],
+   "casesTable": [
+    {
+     "name": "skip-list",
+     "url": "/benchmarks/custom/dsa-map/10-skip-list/",
+     "category": "dsa-map",
+     "margin": null,
+     "deficit": 32.24,
+     "cp3Rss": 22.2,
+     "minOtherRss": 12,
+     "rssRatio": 1.85
+    },
+    {
+     "name": "graph-adj-list",
+     "url": "/benchmarks/custom/dsa-map/01-graph-adj-list/",
+     "category": "dsa-map",
+     "margin": null,
+     "deficit": 14.42,
+     "cp3Rss": 22.4,
+     "minOtherRss": 8.2,
+     "rssRatio": 2.73
+    },
+    {
+     "name": "union-find-objects",
+     "url": "/benchmarks/custom/dsa-map/12-union-find-objects/",
+     "category": "dsa-map",
+     "margin": null,
+     "deficit": 12.21,
+     "cp3Rss": 33.5,
+     "minOtherRss": 8.5,
+     "rssRatio": 3.94
+    },
+    {
+     "name": "hash-string-int",
+     "url": "/benchmarks/custom/dsa-map/04-hash-string-int/",
+     "category": "dsa-map",
+     "margin": null,
+     "deficit": 5.7,
+     "cp3Rss": 47,
+     "minOtherRss": 20.9,
+     "rssRatio": 2.25
+    },
+    {
+     "name": "graph-big-traversal",
+     "url": "/benchmarks/custom/dsa-map/03-graph-big-traversal/",
+     "category": "dsa-map",
+     "margin": null,
+     "deficit": 4.72,
+     "cp3Rss": 60.7,
+     "minOtherRss": 29.4,
+     "rssRatio": 2.06
+    },
+    {
+     "name": "graph-bfs",
+     "url": "/benchmarks/custom/dsa-map/02-graph-bfs/",
+     "category": "dsa-map",
+     "margin": null,
+     "deficit": 1.97,
+     "cp3Rss": 17.9,
+     "minOtherRss": 9.8,
+     "rssRatio": 1.83
+    },
+    {
+     "name": "map-churn",
+     "url": "/benchmarks/custom/dsa-map/05-map-churn/",
+     "category": "dsa-map",
+     "margin": null,
+     "deficit": 1.55,
+     "cp3Rss": 15,
+     "minOtherRss": 6.4,
+     "rssRatio": 2.34
+    },
+    {
+     "name": "push",
+     "url": "/benchmarks/custom/dsa-map/08-push/",
+     "category": "dsa-map",
+     "margin": null,
+     "deficit": 1.34,
+     "cp3Rss": 33.5,
+     "minOtherRss": 12.3,
+     "rssRatio": 2.72
+    }
    ]
   },
   "dsa-object": {
@@ -353,7 +2529,10 @@
      "url": "/benchmarks/custom/dsa-object/08-object-churn/",
      "category": "dsa-object",
      "margin": 1.86,
-     "deficit": null
+     "deficit": null,
+     "cp3Rss": 25.2,
+     "minOtherRss": 46.2,
+     "rssRatio": 0.55
     }
    ],
    "weakest": [
@@ -362,21 +2541,30 @@
      "url": "/benchmarks/custom/dsa-object/09-parent-tree/",
      "category": "dsa-object",
      "margin": null,
-     "deficit": 9.54
+     "deficit": 9.54,
+     "cp3Rss": 12.2,
+     "minOtherRss": 4.8,
+     "rssRatio": 2.54
     },
     {
      "name": "binary-trees",
      "url": "/benchmarks/custom/dsa-object/03-binary-trees/",
      "category": "dsa-object",
      "margin": null,
-     "deficit": 8.76
+     "deficit": 8.76,
+     "cp3Rss": 9.7,
+     "minOtherRss": 4.8,
+     "rssRatio": 2.02
     },
     {
      "name": "avl-tree",
      "url": "/benchmarks/custom/dsa-object/02-avl-tree/",
      "category": "dsa-object",
      "margin": null,
-     "deficit": 8.52
+     "deficit": 8.52,
+     "cp3Rss": 21.5,
+     "minOtherRss": 7.3,
+     "rssRatio": 2.95
     }
    ],
    "coverage": [
@@ -412,6 +2600,200 @@
      "lang": "goose",
      "count": 7
     }
+   ],
+   "ramCounted": 11,
+   "lowestRssCount": 1,
+   "medianCp3Rss": 12.2,
+   "medianRssRatio": 2.02,
+   "medianRssByLang": [
+    {
+     "lang": "goose",
+     "medianRss": 6.5
+    },
+    {
+     "lang": "rust",
+     "medianRss": 7.05
+    },
+    {
+     "lang": "cpp",
+     "medianRss": 7.4
+    },
+    {
+     "lang": "go",
+     "medianRss": 8.75
+    },
+    {
+     "lang": "cp3",
+     "medianRss": 12.2
+    },
+    {
+     "lang": "python",
+     "medianRss": 17.1
+    },
+    {
+     "lang": "java",
+     "medianRss": 42.8
+    },
+    {
+     "lang": "js",
+     "medianRss": 45.7
+    }
+   ],
+   "lowestRss": [
+    {
+     "name": "object-churn",
+     "url": "/benchmarks/custom/dsa-object/08-object-churn/",
+     "category": "dsa-object",
+     "margin": 1.86,
+     "deficit": null,
+     "cp3Rss": 25.2,
+     "minOtherRss": 46.2,
+     "rssRatio": 0.55
+    }
+   ],
+   "highestRss": [
+    {
+     "name": "linked-list",
+     "url": "/benchmarks/custom/dsa-object/07-linked-list/",
+     "category": "dsa-object",
+     "margin": null,
+     "deficit": 6.07,
+     "cp3Rss": 60.4,
+     "minOtherRss": 9.6,
+     "rssRatio": 6.29
+    },
+    {
+     "name": "bst-ops",
+     "url": "/benchmarks/custom/dsa-object/05-bst-ops/",
+     "category": "dsa-object",
+     "margin": null,
+     "deficit": 5.23,
+     "cp3Rss": 19.4,
+     "minOtherRss": 6.5,
+     "rssRatio": 2.98
+    },
+    {
+     "name": "avl-tree",
+     "url": "/benchmarks/custom/dsa-object/02-avl-tree/",
+     "category": "dsa-object",
+     "margin": null,
+     "deficit": 8.52,
+     "cp3Rss": 21.5,
+     "minOtherRss": 7.3,
+     "rssRatio": 2.95
+    }
+   ],
+   "casesTable": [
+    {
+     "name": "parent-tree",
+     "url": "/benchmarks/custom/dsa-object/09-parent-tree/",
+     "category": "dsa-object",
+     "margin": null,
+     "deficit": 9.54,
+     "cp3Rss": 12.2,
+     "minOtherRss": 4.8,
+     "rssRatio": 2.54
+    },
+    {
+     "name": "binary-trees",
+     "url": "/benchmarks/custom/dsa-object/03-binary-trees/",
+     "category": "dsa-object",
+     "margin": null,
+     "deficit": 8.76,
+     "cp3Rss": 9.7,
+     "minOtherRss": 4.8,
+     "rssRatio": 2.02
+    },
+    {
+     "name": "avl-tree",
+     "url": "/benchmarks/custom/dsa-object/02-avl-tree/",
+     "category": "dsa-object",
+     "margin": null,
+     "deficit": 8.52,
+     "cp3Rss": 21.5,
+     "minOtherRss": 7.3,
+     "rssRatio": 2.95
+    },
+    {
+     "name": "ast-interp",
+     "url": "/benchmarks/custom/dsa-object/01-ast-interp/",
+     "category": "dsa-object",
+     "margin": null,
+     "deficit": 6.25,
+     "cp3Rss": 6.1,
+     "minOtherRss": 4.2,
+     "rssRatio": 1.45
+    },
+    {
+     "name": "linked-list",
+     "url": "/benchmarks/custom/dsa-object/07-linked-list/",
+     "category": "dsa-object",
+     "margin": null,
+     "deficit": 6.07,
+     "cp3Rss": 60.4,
+     "minOtherRss": 9.6,
+     "rssRatio": 6.29
+    },
+    {
+     "name": "bst-ops",
+     "url": "/benchmarks/custom/dsa-object/05-bst-ops/",
+     "category": "dsa-object",
+     "margin": null,
+     "deficit": 5.23,
+     "cp3Rss": 19.4,
+     "minOtherRss": 6.5,
+     "rssRatio": 2.98
+    },
+    {
+     "name": "records",
+     "url": "/benchmarks/custom/dsa-object/10-records/",
+     "category": "dsa-object",
+     "margin": null,
+     "deficit": 2.63,
+     "cp3Rss": 17.2,
+     "minOtherRss": 7.4,
+     "rssRatio": 2.32
+    },
+    {
+     "name": "tree-walk",
+     "url": "/benchmarks/custom/dsa-object/12-tree-walk/",
+     "category": "dsa-object",
+     "margin": null,
+     "deficit": 2.24,
+     "cp3Rss": 7.6,
+     "minOtherRss": 4.7,
+     "rssRatio": 1.62
+    },
+    {
+     "name": "scene",
+     "url": "/benchmarks/custom/dsa-object/11-scene/",
+     "category": "dsa-object",
+     "margin": null,
+     "deficit": 1.37,
+     "cp3Rss": 5.2,
+     "minOtherRss": 3.7,
+     "rssRatio": 1.41
+    },
+    {
+     "name": "interp",
+     "url": "/benchmarks/custom/dsa-object/06-interp/",
+     "category": "dsa-object",
+     "margin": null,
+     "deficit": 1.04,
+     "cp3Rss": 6.1,
+     "minOtherRss": 3.3,
+     "rssRatio": 1.85
+    },
+    {
+     "name": "object-churn",
+     "url": "/benchmarks/custom/dsa-object/08-object-churn/",
+     "category": "dsa-object",
+     "margin": 1.86,
+     "deficit": null,
+     "cp3Rss": 25.2,
+     "minOtherRss": 46.2,
+     "rssRatio": 0.55
+    }
    ]
   },
   "dsa-string": {
@@ -433,14 +2815,20 @@
      "url": "/benchmarks/custom/dsa-string/05-regex-scan/",
      "category": "dsa-string",
      "margin": 1.72,
-     "deficit": null
+     "deficit": null,
+     "cp3Rss": 9,
+     "minOtherRss": 5,
+     "rssRatio": 1.8
     },
     {
      "name": "string-churn",
      "url": "/benchmarks/custom/dsa-string/08-string-churn/",
      "category": "dsa-string",
      "margin": 1.08,
-     "deficit": null
+     "deficit": null,
+     "cp3Rss": 7,
+     "minOtherRss": 5.1,
+     "rssRatio": 1.37
     }
    ],
    "weakest": [
@@ -449,21 +2837,30 @@
      "url": "/benchmarks/custom/dsa-string/10-strings-ops/",
      "category": "dsa-string",
      "margin": null,
-     "deficit": 10.05
+     "deficit": 10.05,
+     "cp3Rss": 12.3,
+     "minOtherRss": 3.5,
+     "rssRatio": 3.51
     },
     {
      "name": "base64-hex",
      "url": "/benchmarks/custom/dsa-string/01-base64-hex/",
      "category": "dsa-string",
      "margin": null,
-     "deficit": 7.96
+     "deficit": 7.96,
+     "cp3Rss": 12.8,
+     "minOtherRss": 4.9,
+     "rssRatio": 2.61
     },
     {
      "name": "unicode-upper",
      "url": "/benchmarks/custom/dsa-string/17-unicode-upper/",
      "category": "dsa-string",
      "margin": null,
-     "deficit": 7.94
+     "deficit": 7.94,
+     "cp3Rss": 10,
+     "minOtherRss": 3.6,
+     "rssRatio": 2.78
     }
    ],
    "coverage": [
@@ -499,6 +2896,239 @@
      "lang": "goose",
      "count": 10
     }
+   ],
+   "ramCounted": 16,
+   "lowestRssCount": 0,
+   "medianCp3Rss": 12.55,
+   "medianRssRatio": 2.04,
+   "medianRssByLang": [
+    {
+     "lang": "cpp",
+     "medianRss": 6.35
+    },
+    {
+     "lang": "rust",
+     "medianRss": 6.7
+    },
+    {
+     "lang": "goose",
+     "medianRss": 7.85
+    },
+    {
+     "lang": "cp3",
+     "medianRss": 12.55
+    },
+    {
+     "lang": "go",
+     "medianRss": 13.25
+    },
+    {
+     "lang": "python",
+     "medianRss": 17.3
+    },
+    {
+     "lang": "js",
+     "medianRss": 45.85
+    },
+    {
+     "lang": "java",
+     "medianRss": 49.9
+    }
+   ],
+   "lowestRss": [],
+   "highestRss": [
+    {
+     "name": "trie",
+     "url": "/benchmarks/custom/dsa-string/16-trie/",
+     "category": "dsa-string",
+     "margin": null,
+     "deficit": 5.73,
+     "cp3Rss": 55.8,
+     "minOtherRss": 10.6,
+     "rssRatio": 5.26
+    },
+    {
+     "name": "kmp-search",
+     "url": "/benchmarks/custom/dsa-string/03-kmp-search/",
+     "category": "dsa-string",
+     "margin": null,
+     "deficit": 6.56,
+     "cp3Rss": 14.4,
+     "minOtherRss": 3.4,
+     "rssRatio": 4.24
+    },
+    {
+     "name": "strings-ops",
+     "url": "/benchmarks/custom/dsa-string/10-strings-ops/",
+     "category": "dsa-string",
+     "margin": null,
+     "deficit": 10.05,
+     "cp3Rss": 12.3,
+     "minOtherRss": 3.5,
+     "rssRatio": 3.51
+    }
+   ],
+   "casesTable": [
+    {
+     "name": "strings-ops",
+     "url": "/benchmarks/custom/dsa-string/10-strings-ops/",
+     "category": "dsa-string",
+     "margin": null,
+     "deficit": 10.05,
+     "cp3Rss": 12.3,
+     "minOtherRss": 3.5,
+     "rssRatio": 3.51
+    },
+    {
+     "name": "base64-hex",
+     "url": "/benchmarks/custom/dsa-string/01-base64-hex/",
+     "category": "dsa-string",
+     "margin": null,
+     "deficit": 7.96,
+     "cp3Rss": 12.8,
+     "minOtherRss": 4.9,
+     "rssRatio": 2.61
+    },
+    {
+     "name": "unicode-upper",
+     "url": "/benchmarks/custom/dsa-string/17-unicode-upper/",
+     "category": "dsa-string",
+     "margin": null,
+     "deficit": 7.94,
+     "cp3Rss": 10,
+     "minOtherRss": 3.6,
+     "rssRatio": 2.78
+    },
+    {
+     "name": "template-format",
+     "url": "/benchmarks/custom/dsa-string/14-template-format/",
+     "category": "dsa-string",
+     "margin": null,
+     "deficit": 7.16,
+     "cp3Rss": 6.1,
+     "minOtherRss": 3.8,
+     "rssRatio": 1.61
+    },
+    {
+     "name": "kmp-search",
+     "url": "/benchmarks/custom/dsa-string/03-kmp-search/",
+     "category": "dsa-string",
+     "margin": null,
+     "deficit": 6.56,
+     "cp3Rss": 14.4,
+     "minOtherRss": 3.4,
+     "rssRatio": 4.24
+    },
+    {
+     "name": "sexp",
+     "url": "/benchmarks/custom/dsa-string/06-sexp/",
+     "category": "dsa-string",
+     "margin": null,
+     "deficit": 6.09,
+     "cp3Rss": 7.1,
+     "minOtherRss": 4.7,
+     "rssRatio": 1.51
+    },
+    {
+     "name": "trie",
+     "url": "/benchmarks/custom/dsa-string/16-trie/",
+     "category": "dsa-string",
+     "margin": null,
+     "deficit": 5.73,
+     "cp3Rss": 55.8,
+     "minOtherRss": 10.6,
+     "rssRatio": 5.26
+    },
+    {
+     "name": "parse-numbers",
+     "url": "/benchmarks/custom/dsa-string/04-parse-numbers/",
+     "category": "dsa-string",
+     "margin": null,
+     "deficit": 5.22,
+     "cp3Rss": 51.5,
+     "minOtherRss": 18,
+     "rssRatio": 2.86
+    },
+    {
+     "name": "char-iteration",
+     "url": "/benchmarks/custom/dsa-string/02-char-iteration/",
+     "category": "dsa-string",
+     "margin": null,
+     "deficit": 5.02,
+     "cp3Rss": 22.3,
+     "minOtherRss": 11.5,
+     "rssRatio": 1.94
+    },
+    {
+     "name": "string-builder",
+     "url": "/benchmarks/custom/dsa-string/07-string-builder/",
+     "category": "dsa-string",
+     "margin": null,
+     "deficit": 4.91,
+     "cp3Rss": 19.3,
+     "minOtherRss": 9,
+     "rssRatio": 2.14
+    },
+    {
+     "name": "tokenizer-bpe",
+     "url": "/benchmarks/custom/dsa-string/15-tokenizer-bpe/",
+     "category": "dsa-string",
+     "margin": null,
+     "deficit": 3.85,
+     "cp3Rss": 22.1,
+     "minOtherRss": 8.1,
+     "rssRatio": 2.73
+    },
+    {
+     "name": "strlist",
+     "url": "/benchmarks/custom/dsa-string/11-strlist/",
+     "category": "dsa-string",
+     "margin": null,
+     "deficit": 3.06,
+     "cp3Rss": 14.4,
+     "minOtherRss": 9.2,
+     "rssRatio": 1.57
+    },
+    {
+     "name": "word-frequency",
+     "url": "/benchmarks/custom/dsa-string/19-word-frequency/",
+     "category": "dsa-string",
+     "margin": null,
+     "deficit": 1.95,
+     "cp3Rss": 6.5,
+     "minOtherRss": 4.3,
+     "rssRatio": 1.51
+    },
+    {
+     "name": "utf8-text",
+     "url": "/benchmarks/custom/dsa-string/18-utf8-text/",
+     "category": "dsa-string",
+     "margin": null,
+     "deficit": 1.78,
+     "cp3Rss": 6.8,
+     "minOtherRss": 4.6,
+     "rssRatio": 1.48
+    },
+    {
+     "name": "regex-scan",
+     "url": "/benchmarks/custom/dsa-string/05-regex-scan/",
+     "category": "dsa-string",
+     "margin": 1.72,
+     "deficit": null,
+     "cp3Rss": 9,
+     "minOtherRss": 5,
+     "rssRatio": 1.8
+    },
+    {
+     "name": "string-churn",
+     "url": "/benchmarks/custom/dsa-string/08-string-churn/",
+     "category": "dsa-string",
+     "margin": 1.08,
+     "deficit": null,
+     "cp3Rss": 7,
+     "minOtherRss": 5.1,
+     "rssRatio": 1.37
+    }
    ]
   },
   "memory": {
@@ -520,14 +3150,20 @@
      "url": "/benchmarks/custom/memory/02-async-task-density/",
      "category": "memory",
      "margin": 2.27,
-     "deficit": null
+     "deficit": null,
+     "cp3Rss": 97.6,
+     "minOtherRss": 126.5,
+     "rssRatio": 0.77
     },
     {
      "name": "async-frame-capture",
      "url": "/benchmarks/custom/memory/01-async-frame-capture/",
      "category": "memory",
      "margin": 1.4,
-     "deficit": null
+     "deficit": null,
+     "cp3Rss": 80.2,
+     "minOtherRss": 192.7,
+     "rssRatio": 0.42
     }
    ],
    "weakest": [
@@ -536,21 +3172,30 @@
      "url": "/benchmarks/custom/memory/05-refcount-churn/",
      "category": "memory",
      "margin": null,
-     "deficit": 15.66
+     "deficit": 15.66,
+     "cp3Rss": 7.2,
+     "minOtherRss": 4.8,
+     "rssRatio": 1.5
     },
     {
      "name": "zero-copy-buffer-slice",
      "url": "/benchmarks/custom/memory/07-zero-copy-buffer-slice/",
      "category": "memory",
      "margin": null,
-     "deficit": 7.21
+     "deficit": 7.21,
+     "cp3Rss": 22.9,
+     "minOtherRss": 12.3,
+     "rssRatio": 1.86
     },
     {
      "name": "runtime-soak",
      "url": "/benchmarks/custom/memory/06-runtime-soak/",
      "category": "memory",
      "margin": null,
-     "deficit": 4.73
+     "deficit": 4.73,
+     "cp3Rss": 10.9,
+     "minOtherRss": 4.6,
+     "rssRatio": 2.37
     }
    ],
    "coverage": [
@@ -586,6 +3231,170 @@
      "lang": "goose",
      "count": 4
     }
+   ],
+   "ramCounted": 7,
+   "lowestRssCount": 2,
+   "medianCp3Rss": 22.9,
+   "medianRssRatio": 1.5,
+   "medianRssByLang": [
+    {
+     "lang": "rust",
+     "medianRss": 4.9
+    },
+    {
+     "lang": "cpp",
+     "medianRss": 5.2
+    },
+    {
+     "lang": "goose",
+     "medianRss": 6.1
+    },
+    {
+     "lang": "go",
+     "medianRss": 11.5
+    },
+    {
+     "lang": "cp3",
+     "medianRss": 22.9
+    },
+    {
+     "lang": "python",
+     "medianRss": 23.6
+    },
+    {
+     "lang": "js",
+     "medianRss": 50.5
+    },
+    {
+     "lang": "java",
+     "medianRss": 54.1
+    }
+   ],
+   "lowestRss": [
+    {
+     "name": "async-frame-capture",
+     "url": "/benchmarks/custom/memory/01-async-frame-capture/",
+     "category": "memory",
+     "margin": 1.4,
+     "deficit": null,
+     "cp3Rss": 80.2,
+     "minOtherRss": 192.7,
+     "rssRatio": 0.42
+    },
+    {
+     "name": "async-task-density",
+     "url": "/benchmarks/custom/memory/02-async-task-density/",
+     "category": "memory",
+     "margin": 2.27,
+     "deficit": null,
+     "cp3Rss": 97.6,
+     "minOtherRss": 126.5,
+     "rssRatio": 0.77
+    }
+   ],
+   "highestRss": [
+    {
+     "name": "context-deduplication",
+     "url": "/benchmarks/custom/memory/03-context-deduplication/",
+     "category": "memory",
+     "margin": null,
+     "deficit": 2.15,
+     "cp3Rss": 289.9,
+     "minOtherRss": 7.4,
+     "rssRatio": 39.18
+    },
+    {
+     "name": "runtime-soak",
+     "url": "/benchmarks/custom/memory/06-runtime-soak/",
+     "category": "memory",
+     "margin": null,
+     "deficit": 4.73,
+     "cp3Rss": 10.9,
+     "minOtherRss": 4.6,
+     "rssRatio": 2.37
+    },
+    {
+     "name": "zero-copy-buffer-slice",
+     "url": "/benchmarks/custom/memory/07-zero-copy-buffer-slice/",
+     "category": "memory",
+     "margin": null,
+     "deficit": 7.21,
+     "cp3Rss": 22.9,
+     "minOtherRss": 12.3,
+     "rssRatio": 1.86
+    }
+   ],
+   "casesTable": [
+    {
+     "name": "refcount-churn",
+     "url": "/benchmarks/custom/memory/05-refcount-churn/",
+     "category": "memory",
+     "margin": null,
+     "deficit": 15.66,
+     "cp3Rss": 7.2,
+     "minOtherRss": 4.8,
+     "rssRatio": 1.5
+    },
+    {
+     "name": "zero-copy-buffer-slice",
+     "url": "/benchmarks/custom/memory/07-zero-copy-buffer-slice/",
+     "category": "memory",
+     "margin": null,
+     "deficit": 7.21,
+     "cp3Rss": 22.9,
+     "minOtherRss": 12.3,
+     "rssRatio": 1.86
+    },
+    {
+     "name": "runtime-soak",
+     "url": "/benchmarks/custom/memory/06-runtime-soak/",
+     "category": "memory",
+     "margin": null,
+     "deficit": 4.73,
+     "cp3Rss": 10.9,
+     "minOtherRss": 4.6,
+     "rssRatio": 2.37
+    },
+    {
+     "name": "cyclic-object-graph",
+     "url": "/benchmarks/custom/memory/04-cyclic-object-graph/",
+     "category": "memory",
+     "margin": null,
+     "deficit": 2.52,
+     "cp3Rss": 7.2,
+     "minOtherRss": 4.8,
+     "rssRatio": 1.5
+    },
+    {
+     "name": "context-deduplication",
+     "url": "/benchmarks/custom/memory/03-context-deduplication/",
+     "category": "memory",
+     "margin": null,
+     "deficit": 2.15,
+     "cp3Rss": 289.9,
+     "minOtherRss": 7.4,
+     "rssRatio": 39.18
+    },
+    {
+     "name": "async-task-density",
+     "url": "/benchmarks/custom/memory/02-async-task-density/",
+     "category": "memory",
+     "margin": 2.27,
+     "deficit": null,
+     "cp3Rss": 97.6,
+     "minOtherRss": 126.5,
+     "rssRatio": 0.77
+    },
+    {
+     "name": "async-frame-capture",
+     "url": "/benchmarks/custom/memory/01-async-frame-capture/",
+     "category": "memory",
+     "margin": 1.4,
+     "deficit": null,
+     "cp3Rss": 80.2,
+     "minOtherRss": 192.7,
+     "rssRatio": 0.42
+    }
    ]
   },
   "network": {
@@ -607,14 +3416,20 @@
      "url": "/benchmarks/custom/network/08-static-files/",
      "category": "network",
      "margin": 1.12,
-     "deficit": null
+     "deficit": null,
+     "cp3Rss": 10.9,
+     "minOtherRss": 5.3,
+     "rssRatio": 2.06
     },
     {
      "name": "health-server-multi",
      "url": "/benchmarks/custom/network/02-health-server-multi/",
      "category": "network",
      "margin": 1,
-     "deficit": null
+     "deficit": null,
+     "cp3Rss": 30.7,
+     "minOtherRss": 6,
+     "rssRatio": 5.12
     }
    ],
    "weakest": [
@@ -623,21 +3438,30 @@
      "url": "/benchmarks/custom/network/03-http-client-concurrent/",
      "category": "network",
      "margin": null,
-     "deficit": 2.98
+     "deficit": 2.98,
+     "cp3Rss": 20.9,
+     "minOtherRss": 6.3,
+     "rssRatio": 3.32
     },
     {
      "name": "large-response",
      "url": "/benchmarks/custom/network/06-large-response/",
      "category": "network",
      "margin": null,
-     "deficit": 2.35
+     "deficit": 2.35,
+     "cp3Rss": 13.4,
+     "minOtherRss": 6.1,
+     "rssRatio": 2.2
     },
     {
      "name": "health-server",
      "url": "/benchmarks/custom/network/01-health-server/",
      "category": "network",
      "margin": null,
-     "deficit": 1.17
+     "deficit": 1.17,
+     "cp3Rss": 18.1,
+     "minOtherRss": 6.3,
+     "rssRatio": 2.87
     }
    ],
    "coverage": [
@@ -681,6 +3505,145 @@
      "lang": "js-fastify",
      "count": 2
     }
+   ],
+   "ramCounted": 5,
+   "lowestRssCount": 0,
+   "medianCp3Rss": 18.1,
+   "medianRssRatio": 2.87,
+   "medianRssByLang": [
+    {
+     "lang": "rust",
+     "medianRss": 6.2
+    },
+    {
+     "lang": "cpp",
+     "medianRss": 6.3
+    },
+    {
+     "lang": "cp3",
+     "medianRss": 18.1
+    },
+    {
+     "lang": "python",
+     "medianRss": 24.4
+    },
+    {
+     "lang": "go",
+     "medianRss": 56.3
+    },
+    {
+     "lang": "js",
+     "medianRss": 59.3
+    },
+    {
+     "lang": "java",
+     "medianRss": 353.5
+    }
+   ],
+   "lowestRss": [],
+   "highestRss": [
+    {
+     "name": "health-server-multi",
+     "url": "/benchmarks/custom/network/02-health-server-multi/",
+     "category": "network",
+     "margin": 1,
+     "deficit": null,
+     "cp3Rss": 30.7,
+     "minOtherRss": 6,
+     "rssRatio": 5.12
+    },
+    {
+     "name": "http-client-concurrent",
+     "url": "/benchmarks/custom/network/03-http-client-concurrent/",
+     "category": "network",
+     "margin": null,
+     "deficit": 2.98,
+     "cp3Rss": 20.9,
+     "minOtherRss": 6.3,
+     "rssRatio": 3.32
+    },
+    {
+     "name": "health-server",
+     "url": "/benchmarks/custom/network/01-health-server/",
+     "category": "network",
+     "margin": null,
+     "deficit": 1.17,
+     "cp3Rss": 18.1,
+     "minOtherRss": 6.3,
+     "rssRatio": 2.87
+    }
+   ],
+   "casesTable": [
+    {
+     "name": "http-client-concurrent",
+     "url": "/benchmarks/custom/network/03-http-client-concurrent/",
+     "category": "network",
+     "margin": null,
+     "deficit": 2.98,
+     "cp3Rss": 20.9,
+     "minOtherRss": 6.3,
+     "rssRatio": 3.32
+    },
+    {
+     "name": "large-response",
+     "url": "/benchmarks/custom/network/06-large-response/",
+     "category": "network",
+     "margin": null,
+     "deficit": 2.35,
+     "cp3Rss": 13.4,
+     "minOtherRss": 6.1,
+     "rssRatio": 2.2
+    },
+    {
+     "name": "health-server",
+     "url": "/benchmarks/custom/network/01-health-server/",
+     "category": "network",
+     "margin": null,
+     "deficit": 1.17,
+     "cp3Rss": 18.1,
+     "minOtherRss": 6.3,
+     "rssRatio": 2.87
+    },
+    {
+     "name": "static-files",
+     "url": "/benchmarks/custom/network/08-static-files/",
+     "category": "network",
+     "margin": 1.12,
+     "deficit": null,
+     "cp3Rss": 10.9,
+     "minOtherRss": 5.3,
+     "rssRatio": 2.06
+    },
+    {
+     "name": "health-server-multi",
+     "url": "/benchmarks/custom/network/02-health-server-multi/",
+     "category": "network",
+     "margin": 1,
+     "deficit": null,
+     "cp3Rss": 30.7,
+     "minOtherRss": 6,
+     "rssRatio": 5.12
+    },
+    {
+     "name": "json-post-route",
+     "url": "/benchmarks/custom/network/04-json-post-route/",
+     "category": "network",
+     "margin": null,
+     "deficit": null,
+     "cp3Rss": null,
+     "minOtherRss": null,
+     "rssRatio": null
+    },
+    {
+     "name": "keepalive-connections",
+     "url": "/benchmarks/custom/network/05-keepalive-connections/",
+     "category": "network",
+     "margin": null,
+     "deficit": null,
+     "cp3Rss": null,
+     "minOtherRss": null,
+     "rssRatio": null
+    }
    ]
   },
   "stdlib": {
@@ -702,21 +3665,30 @@
      "url": "/benchmarks/custom/stdlib/17-sha256-churn/",
      "category": "stdlib",
      "margin": 2.25,
-     "deficit": null
+     "deficit": null,
+     "cp3Rss": 6.4,
+     "minOtherRss": 5.9,
+     "rssRatio": 1.08
     },
     {
      "name": "env-injection",
      "url": "/benchmarks/custom/stdlib/05-env-injection/",
      "category": "stdlib",
      "margin": 2.2,
-     "deficit": null
+     "deficit": null,
+     "cp3Rss": 6.5,
+     "minOtherRss": 4.2,
+     "rssRatio": 1.55
     },
     {
      "name": "json-parse-large",
      "url": "/benchmarks/custom/stdlib/07-json-parse-large/",
      "category": "stdlib",
      "margin": 1.47,
-     "deficit": null
+     "deficit": null,
+     "cp3Rss": 14,
+     "minOtherRss": 16.8,
+     "rssRatio": 0.83
     }
    ],
    "weakest": [
@@ -725,21 +3697,30 @@
      "url": "/benchmarks/custom/stdlib/16-respond/",
      "category": "stdlib",
      "margin": null,
-     "deficit": 7.23
+     "deficit": 7.23,
+     "cp3Rss": 8.8,
+     "minOtherRss": 4.4,
+     "rssRatio": 2
     },
     {
      "name": "binary-serialization",
      "url": "/benchmarks/custom/stdlib/01-binary-serialization/",
      "category": "stdlib",
      "margin": null,
-     "deficit": 7.09
+     "deficit": 7.09,
+     "cp3Rss": 30,
+     "minOtherRss": 11.3,
+     "rssRatio": 2.65
     },
     {
      "name": "state-hibernate-resume",
      "url": "/benchmarks/custom/stdlib/19-state-hibernate-resume/",
      "category": "stdlib",
      "margin": null,
-     "deficit": 6.02
+     "deficit": 6.02,
+     "cp3Rss": 125.7,
+     "minOtherRss": 34.7,
+     "rssRatio": 3.62
     }
    ],
    "coverage": [
@@ -775,6 +3756,290 @@
      "lang": "goose",
      "count": 9
     }
+   ],
+   "ramCounted": 19,
+   "lowestRssCount": 2,
+   "medianCp3Rss": 8.8,
+   "medianRssRatio": 1.96,
+   "medianRssByLang": [
+    {
+     "lang": "goose",
+     "medianRss": 4.9
+    },
+    {
+     "lang": "cpp",
+     "medianRss": 5.05
+    },
+    {
+     "lang": "rust",
+     "medianRss": 5.4
+    },
+    {
+     "lang": "cp3",
+     "medianRss": 8.8
+    },
+    {
+     "lang": "go",
+     "medianRss": 12.6
+    },
+    {
+     "lang": "python",
+     "medianRss": 13.5
+    },
+    {
+     "lang": "js",
+     "medianRss": 44.4
+    },
+    {
+     "lang": "java",
+     "medianRss": 60.8
+    }
+   ],
+   "lowestRss": [
+    {
+     "name": "json-roundtrip",
+     "url": "/benchmarks/custom/stdlib/08-json-roundtrip/",
+     "category": "stdlib",
+     "margin": 1.35,
+     "deficit": null,
+     "cp3Rss": 6.3,
+     "minOtherRss": 12.7,
+     "rssRatio": 0.5
+    },
+    {
+     "name": "json-parse-large",
+     "url": "/benchmarks/custom/stdlib/07-json-parse-large/",
+     "category": "stdlib",
+     "margin": 1.47,
+     "deficit": null,
+     "cp3Rss": 14,
+     "minOtherRss": 16.8,
+     "rssRatio": 0.83
+    }
+   ],
+   "highestRss": [
+    {
+     "name": "json-stream-incremental",
+     "url": "/benchmarks/custom/stdlib/10-json-stream-incremental/",
+     "category": "stdlib",
+     "margin": null,
+     "deficit": 3.61,
+     "cp3Rss": 48,
+     "minOtherRss": 11.8,
+     "rssRatio": 4.07
+    },
+    {
+     "name": "sse-stream-parser",
+     "url": "/benchmarks/custom/stdlib/18-sse-stream-parser/",
+     "category": "stdlib",
+     "margin": null,
+     "deficit": 4.67,
+     "cp3Rss": 78.3,
+     "minOtherRss": 20.5,
+     "rssRatio": 3.82
+    },
+    {
+     "name": "state-hibernate-resume",
+     "url": "/benchmarks/custom/stdlib/19-state-hibernate-resume/",
+     "category": "stdlib",
+     "margin": null,
+     "deficit": 6.02,
+     "cp3Rss": 125.7,
+     "minOtherRss": 34.7,
+     "rssRatio": 3.62
+    }
+   ],
+   "casesTable": [
+    {
+     "name": "respond",
+     "url": "/benchmarks/custom/stdlib/16-respond/",
+     "category": "stdlib",
+     "margin": null,
+     "deficit": 7.23,
+     "cp3Rss": 8.8,
+     "minOtherRss": 4.4,
+     "rssRatio": 2
+    },
+    {
+     "name": "binary-serialization",
+     "url": "/benchmarks/custom/stdlib/01-binary-serialization/",
+     "category": "stdlib",
+     "margin": null,
+     "deficit": 7.09,
+     "cp3Rss": 30,
+     "minOtherRss": 11.3,
+     "rssRatio": 2.65
+    },
+    {
+     "name": "state-hibernate-resume",
+     "url": "/benchmarks/custom/stdlib/19-state-hibernate-resume/",
+     "category": "stdlib",
+     "margin": null,
+     "deficit": 6.02,
+     "cp3Rss": 125.7,
+     "minOtherRss": 34.7,
+     "rssRatio": 3.62
+    },
+    {
+     "name": "sse-stream-parser",
+     "url": "/benchmarks/custom/stdlib/18-sse-stream-parser/",
+     "category": "stdlib",
+     "margin": null,
+     "deficit": 4.67,
+     "cp3Rss": 78.3,
+     "minOtherRss": 20.5,
+     "rssRatio": 3.82
+    },
+    {
+     "name": "json-stream-incremental",
+     "url": "/benchmarks/custom/stdlib/10-json-stream-incremental/",
+     "category": "stdlib",
+     "margin": null,
+     "deficit": 3.61,
+     "cp3Rss": 48,
+     "minOtherRss": 11.8,
+     "rssRatio": 4.07
+    },
+    {
+     "name": "subprocess-streaming",
+     "url": "/benchmarks/custom/stdlib/20-subprocess-streaming/",
+     "category": "stdlib",
+     "margin": null,
+     "deficit": 2.35,
+     "cp3Rss": 14.5,
+     "minOtherRss": 5.6,
+     "rssRatio": 2.59
+    },
+    {
+     "name": "prompt-context-builder",
+     "url": "/benchmarks/custom/stdlib/15-prompt-context-builder/",
+     "category": "stdlib",
+     "margin": null,
+     "deficit": 1.99,
+     "cp3Rss": 11.2,
+     "minOtherRss": 4.9,
+     "rssRatio": 2.29
+    },
+    {
+     "name": "path-join",
+     "url": "/benchmarks/custom/stdlib/14-path-join/",
+     "category": "stdlib",
+     "margin": null,
+     "deficit": 1.9,
+     "cp3Rss": 6.1,
+     "minOtherRss": 4.3,
+     "rssRatio": 1.42
+    },
+    {
+     "name": "json-schema-validation",
+     "url": "/benchmarks/custom/stdlib/09-json-schema-validation/",
+     "category": "stdlib",
+     "margin": null,
+     "deficit": 1.54,
+     "cp3Rss": 7.3,
+     "minOtherRss": 4.8,
+     "rssRatio": 1.52
+    },
+    {
+     "name": "file-roundtrip",
+     "url": "/benchmarks/custom/stdlib/06-file-roundtrip/",
+     "category": "stdlib",
+     "margin": null,
+     "deficit": 1.46,
+     "cp3Rss": 9.6,
+     "minOtherRss": 4.9,
+     "rssRatio": 1.96
+    },
+    {
+     "name": "os-probe",
+     "url": "/benchmarks/custom/stdlib/12-os-probe/",
+     "category": "stdlib",
+     "margin": null,
+     "deficit": 1.27,
+     "cp3Rss": 9,
+     "minOtherRss": 4.3,
+     "rssRatio": 2.09
+    },
+    {
+     "name": "calc",
+     "url": "/benchmarks/custom/stdlib/02-calc/",
+     "category": "stdlib",
+     "margin": null,
+     "deficit": 1.19,
+     "cp3Rss": 6.3,
+     "minOtherRss": 3.1,
+     "rssRatio": 2.03
+    },
+    {
+     "name": "particles",
+     "url": "/benchmarks/custom/stdlib/13-particles/",
+     "category": "stdlib",
+     "margin": null,
+     "deficit": 1.17,
+     "cp3Rss": 5.4,
+     "minOtherRss": 3.6,
+     "rssRatio": 1.5
+    },
+    {
+     "name": "math-kernel",
+     "url": "/benchmarks/custom/stdlib/11-math-kernel/",
+     "category": "stdlib",
+     "margin": null,
+     "deficit": 1.06,
+     "cp3Rss": 6,
+     "minOtherRss": 4.2,
+     "rssRatio": 1.43
+    },
+    {
+     "name": "sha256-churn",
+     "url": "/benchmarks/custom/stdlib/17-sha256-churn/",
+     "category": "stdlib",
+     "margin": 2.25,
+     "deficit": null,
+     "cp3Rss": 6.4,
+     "minOtherRss": 5.9,
+     "rssRatio": 1.08
+    },
+    {
+     "name": "env-injection",
+     "url": "/benchmarks/custom/stdlib/05-env-injection/",
+     "category": "stdlib",
+     "margin": 2.2,
+     "deficit": null,
+     "cp3Rss": 6.5,
+     "minOtherRss": 4.2,
+     "rssRatio": 1.55
+    },
+    {
+     "name": "json-parse-large",
+     "url": "/benchmarks/custom/stdlib/07-json-parse-large/",
+     "category": "stdlib",
+     "margin": 1.47,
+     "deficit": null,
+     "cp3Rss": 14,
+     "minOtherRss": 16.8,
+     "rssRatio": 0.83
+    },
+    {
+     "name": "json-roundtrip",
+     "url": "/benchmarks/custom/stdlib/08-json-roundtrip/",
+     "category": "stdlib",
+     "margin": 1.35,
+     "deficit": null,
+     "cp3Rss": 6.3,
+     "minOtherRss": 12.7,
+     "rssRatio": 0.5
+    },
+    {
+     "name": "date-format",
+     "url": "/benchmarks/custom/stdlib/03-date-format/",
+     "category": "stdlib",
+     "margin": 1.13,
+     "deficit": null,
+     "cp3Rss": 6,
+     "minOtherRss": 4.8,
+     "rssRatio": 1.25
+    }
    ]
   }
  },
@@ -798,21 +4063,30 @@
      "url": "/benchmarks/custom/dsa-object/08-object-churn/",
      "category": "dsa-object",
      "margin": 1.86,
-     "deficit": null
+     "deficit": null,
+     "cp3Rss": 25.2,
+     "minOtherRss": 46.2,
+     "rssRatio": 0.55
     },
     {
      "name": "regex-scan",
      "url": "/benchmarks/custom/dsa-string/05-regex-scan/",
      "category": "dsa-string",
      "margin": 1.72,
-     "deficit": null
+     "deficit": null,
+     "cp3Rss": 9,
+     "minOtherRss": 5,
+     "rssRatio": 1.8
     },
     {
      "name": "array-growth",
      "url": "/benchmarks/custom/dsa-array/01-array-growth/",
      "category": "dsa-array",
      "margin": 1.53,
-     "deficit": null
+     "deficit": null,
+     "cp3Rss": 158.7,
+     "minOtherRss": 261.2,
+     "rssRatio": 0.61
     }
    ],
    "weakest": [
@@ -821,21 +4095,30 @@
      "url": "/benchmarks/custom/dsa-map/10-skip-list/",
      "category": "dsa-map",
      "margin": null,
-     "deficit": 32.24
+     "deficit": 32.24,
+     "cp3Rss": 22.2,
+     "minOtherRss": 12,
+     "rssRatio": 1.85
     },
     {
      "name": "graph-adj-list",
      "url": "/benchmarks/custom/dsa-map/01-graph-adj-list/",
      "category": "dsa-map",
      "margin": null,
-     "deficit": 14.42
+     "deficit": 14.42,
+     "cp3Rss": 22.4,
+     "minOtherRss": 8.2,
+     "rssRatio": 2.73
     },
     {
      "name": "union-find-objects",
      "url": "/benchmarks/custom/dsa-map/12-union-find-objects/",
      "category": "dsa-map",
      "margin": null,
-     "deficit": 12.21
+     "deficit": 12.21,
+     "cp3Rss": 33.5,
+     "minOtherRss": 8.5,
+     "rssRatio": 3.94
     }
    ],
    "coverage": [
@@ -871,6 +4154,550 @@
      "lang": "goose",
      "count": 26
     }
+   ],
+   "ramCounted": 45,
+   "lowestRssCount": 2,
+   "medianCp3Rss": 14.8,
+   "medianRssRatio": 1.95,
+   "medianRssByLang": [
+    {
+     "lang": "goose",
+     "medianRss": 7.8
+    },
+    {
+     "lang": "cpp",
+     "medianRss": 8.8
+    },
+    {
+     "lang": "rust",
+     "medianRss": 9.3
+    },
+    {
+     "lang": "go",
+     "medianRss": 12.45
+    },
+    {
+     "lang": "cp3",
+     "medianRss": 14.8
+    },
+    {
+     "lang": "python",
+     "medianRss": 22.9
+    },
+    {
+     "lang": "java",
+     "medianRss": 50.7
+    },
+    {
+     "lang": "js",
+     "medianRss": 56.2
+    }
+   ],
+   "lowestRss": [
+    {
+     "name": "object-churn",
+     "url": "/benchmarks/custom/dsa-object/08-object-churn/",
+     "category": "dsa-object",
+     "margin": 1.86,
+     "deficit": null,
+     "cp3Rss": 25.2,
+     "minOtherRss": 46.2,
+     "rssRatio": 0.55
+    },
+    {
+     "name": "array-growth",
+     "url": "/benchmarks/custom/dsa-array/01-array-growth/",
+     "category": "dsa-array",
+     "margin": 1.53,
+     "deficit": null,
+     "cp3Rss": 158.7,
+     "minOtherRss": 261.2,
+     "rssRatio": 0.61
+    }
+   ],
+   "highestRss": [
+    {
+     "name": "linked-list",
+     "url": "/benchmarks/custom/dsa-object/07-linked-list/",
+     "category": "dsa-object",
+     "margin": null,
+     "deficit": 6.07,
+     "cp3Rss": 60.4,
+     "minOtherRss": 9.6,
+     "rssRatio": 6.29
+    },
+    {
+     "name": "trie",
+     "url": "/benchmarks/custom/dsa-string/16-trie/",
+     "category": "dsa-string",
+     "margin": null,
+     "deficit": 5.73,
+     "cp3Rss": 55.8,
+     "minOtherRss": 10.6,
+     "rssRatio": 5.26
+    },
+    {
+     "name": "kmp-search",
+     "url": "/benchmarks/custom/dsa-string/03-kmp-search/",
+     "category": "dsa-string",
+     "margin": null,
+     "deficit": 6.56,
+     "cp3Rss": 14.4,
+     "minOtherRss": 3.4,
+     "rssRatio": 4.24
+    }
+   ],
+   "casesTable": [
+    {
+     "name": "skip-list",
+     "url": "/benchmarks/custom/dsa-map/10-skip-list/",
+     "category": "dsa-map",
+     "margin": null,
+     "deficit": 32.24,
+     "cp3Rss": 22.2,
+     "minOtherRss": 12,
+     "rssRatio": 1.85
+    },
+    {
+     "name": "graph-adj-list",
+     "url": "/benchmarks/custom/dsa-map/01-graph-adj-list/",
+     "category": "dsa-map",
+     "margin": null,
+     "deficit": 14.42,
+     "cp3Rss": 22.4,
+     "minOtherRss": 8.2,
+     "rssRatio": 2.73
+    },
+    {
+     "name": "union-find-objects",
+     "url": "/benchmarks/custom/dsa-map/12-union-find-objects/",
+     "category": "dsa-map",
+     "margin": null,
+     "deficit": 12.21,
+     "cp3Rss": 33.5,
+     "minOtherRss": 8.5,
+     "rssRatio": 3.94
+    },
+    {
+     "name": "strings-ops",
+     "url": "/benchmarks/custom/dsa-string/10-strings-ops/",
+     "category": "dsa-string",
+     "margin": null,
+     "deficit": 10.05,
+     "cp3Rss": 12.3,
+     "minOtherRss": 3.5,
+     "rssRatio": 3.51
+    },
+    {
+     "name": "array-parallel-sort",
+     "url": "/benchmarks/custom/dsa-array/02-array-parallel-sort/",
+     "category": "dsa-array",
+     "margin": null,
+     "deficit": 9.95,
+     "cp3Rss": 9.9,
+     "minOtherRss": 6.5,
+     "rssRatio": 1.52
+    },
+    {
+     "name": "parent-tree",
+     "url": "/benchmarks/custom/dsa-object/09-parent-tree/",
+     "category": "dsa-object",
+     "margin": null,
+     "deficit": 9.54,
+     "cp3Rss": 12.2,
+     "minOtherRss": 4.8,
+     "rssRatio": 2.54
+    },
+    {
+     "name": "binary-trees",
+     "url": "/benchmarks/custom/dsa-object/03-binary-trees/",
+     "category": "dsa-object",
+     "margin": null,
+     "deficit": 8.76,
+     "cp3Rss": 9.7,
+     "minOtherRss": 4.8,
+     "rssRatio": 2.02
+    },
+    {
+     "name": "avl-tree",
+     "url": "/benchmarks/custom/dsa-object/02-avl-tree/",
+     "category": "dsa-object",
+     "margin": null,
+     "deficit": 8.52,
+     "cp3Rss": 21.5,
+     "minOtherRss": 7.3,
+     "rssRatio": 2.95
+    },
+    {
+     "name": "base64-hex",
+     "url": "/benchmarks/custom/dsa-string/01-base64-hex/",
+     "category": "dsa-string",
+     "margin": null,
+     "deficit": 7.96,
+     "cp3Rss": 12.8,
+     "minOtherRss": 4.9,
+     "rssRatio": 2.61
+    },
+    {
+     "name": "unicode-upper",
+     "url": "/benchmarks/custom/dsa-string/17-unicode-upper/",
+     "category": "dsa-string",
+     "margin": null,
+     "deficit": 7.94,
+     "cp3Rss": 10,
+     "minOtherRss": 3.6,
+     "rssRatio": 2.78
+    },
+    {
+     "name": "template-format",
+     "url": "/benchmarks/custom/dsa-string/14-template-format/",
+     "category": "dsa-string",
+     "margin": null,
+     "deficit": 7.16,
+     "cp3Rss": 6.1,
+     "minOtherRss": 3.8,
+     "rssRatio": 1.61
+    },
+    {
+     "name": "kmp-search",
+     "url": "/benchmarks/custom/dsa-string/03-kmp-search/",
+     "category": "dsa-string",
+     "margin": null,
+     "deficit": 6.56,
+     "cp3Rss": 14.4,
+     "minOtherRss": 3.4,
+     "rssRatio": 4.24
+    },
+    {
+     "name": "ast-interp",
+     "url": "/benchmarks/custom/dsa-object/01-ast-interp/",
+     "category": "dsa-object",
+     "margin": null,
+     "deficit": 6.25,
+     "cp3Rss": 6.1,
+     "minOtherRss": 4.2,
+     "rssRatio": 1.45
+    },
+    {
+     "name": "sexp",
+     "url": "/benchmarks/custom/dsa-string/06-sexp/",
+     "category": "dsa-string",
+     "margin": null,
+     "deficit": 6.09,
+     "cp3Rss": 7.1,
+     "minOtherRss": 4.7,
+     "rssRatio": 1.51
+    },
+    {
+     "name": "linked-list",
+     "url": "/benchmarks/custom/dsa-object/07-linked-list/",
+     "category": "dsa-object",
+     "margin": null,
+     "deficit": 6.07,
+     "cp3Rss": 60.4,
+     "minOtherRss": 9.6,
+     "rssRatio": 6.29
+    },
+    {
+     "name": "trie",
+     "url": "/benchmarks/custom/dsa-string/16-trie/",
+     "category": "dsa-string",
+     "margin": null,
+     "deficit": 5.73,
+     "cp3Rss": 55.8,
+     "minOtherRss": 10.6,
+     "rssRatio": 5.26
+    },
+    {
+     "name": "hash-string-int",
+     "url": "/benchmarks/custom/dsa-map/04-hash-string-int/",
+     "category": "dsa-map",
+     "margin": null,
+     "deficit": 5.7,
+     "cp3Rss": 47,
+     "minOtherRss": 20.9,
+     "rssRatio": 2.25
+    },
+    {
+     "name": "bst-ops",
+     "url": "/benchmarks/custom/dsa-object/05-bst-ops/",
+     "category": "dsa-object",
+     "margin": null,
+     "deficit": 5.23,
+     "cp3Rss": 19.4,
+     "minOtherRss": 6.5,
+     "rssRatio": 2.98
+    },
+    {
+     "name": "parse-numbers",
+     "url": "/benchmarks/custom/dsa-string/04-parse-numbers/",
+     "category": "dsa-string",
+     "margin": null,
+     "deficit": 5.22,
+     "cp3Rss": 51.5,
+     "minOtherRss": 18,
+     "rssRatio": 2.86
+    },
+    {
+     "name": "char-iteration",
+     "url": "/benchmarks/custom/dsa-string/02-char-iteration/",
+     "category": "dsa-string",
+     "margin": null,
+     "deficit": 5.02,
+     "cp3Rss": 22.3,
+     "minOtherRss": 11.5,
+     "rssRatio": 1.94
+    },
+    {
+     "name": "string-builder",
+     "url": "/benchmarks/custom/dsa-string/07-string-builder/",
+     "category": "dsa-string",
+     "margin": null,
+     "deficit": 4.91,
+     "cp3Rss": 19.3,
+     "minOtherRss": 9,
+     "rssRatio": 2.14
+    },
+    {
+     "name": "graph-big-traversal",
+     "url": "/benchmarks/custom/dsa-map/03-graph-big-traversal/",
+     "category": "dsa-map",
+     "margin": null,
+     "deficit": 4.72,
+     "cp3Rss": 60.7,
+     "minOtherRss": 29.4,
+     "rssRatio": 2.06
+    },
+    {
+     "name": "sort-big",
+     "url": "/benchmarks/custom/dsa-array/08-sort-big/",
+     "category": "dsa-array",
+     "margin": null,
+     "deficit": 4.33,
+     "cp3Rss": 51.4,
+     "minOtherRss": 18.8,
+     "rssRatio": 2.73
+    },
+    {
+     "name": "tokenizer-bpe",
+     "url": "/benchmarks/custom/dsa-string/15-tokenizer-bpe/",
+     "category": "dsa-string",
+     "margin": null,
+     "deficit": 3.85,
+     "cp3Rss": 22.1,
+     "minOtherRss": 8.1,
+     "rssRatio": 2.73
+    },
+    {
+     "name": "small-array-churn",
+     "url": "/benchmarks/custom/dsa-array/07-small-array-churn/",
+     "category": "dsa-array",
+     "margin": null,
+     "deficit": 3.06,
+     "cp3Rss": 6.3,
+     "minOtherRss": 3.9,
+     "rssRatio": 1.62
+    },
+    {
+     "name": "strlist",
+     "url": "/benchmarks/custom/dsa-string/11-strlist/",
+     "category": "dsa-string",
+     "margin": null,
+     "deficit": 3.06,
+     "cp3Rss": 14.4,
+     "minOtherRss": 9.2,
+     "rssRatio": 1.57
+    },
+    {
+     "name": "records",
+     "url": "/benchmarks/custom/dsa-object/10-records/",
+     "category": "dsa-object",
+     "margin": null,
+     "deficit": 2.63,
+     "cp3Rss": 17.2,
+     "minOtherRss": 7.4,
+     "rssRatio": 2.32
+    },
+    {
+     "name": "file-big",
+     "url": "/benchmarks/custom/dsa-array/06-file-big/",
+     "category": "dsa-array",
+     "margin": null,
+     "deficit": 2.38,
+     "cp3Rss": 34,
+     "minOtherRss": 20.3,
+     "rssRatio": 1.67
+    },
+    {
+     "name": "tree-walk",
+     "url": "/benchmarks/custom/dsa-object/12-tree-walk/",
+     "category": "dsa-object",
+     "margin": null,
+     "deficit": 2.24,
+     "cp3Rss": 7.6,
+     "minOtherRss": 4.7,
+     "rssRatio": 1.62
+    },
+    {
+     "name": "array-sort",
+     "url": "/benchmarks/custom/dsa-array/03-array-sort/",
+     "category": "dsa-array",
+     "margin": null,
+     "deficit": 2.03,
+     "cp3Rss": 9.9,
+     "minOtherRss": 6.2,
+     "rssRatio": 1.6
+    },
+    {
+     "name": "graph-bfs",
+     "url": "/benchmarks/custom/dsa-map/02-graph-bfs/",
+     "category": "dsa-map",
+     "margin": null,
+     "deficit": 1.97,
+     "cp3Rss": 17.9,
+     "minOtherRss": 9.8,
+     "rssRatio": 1.83
+    },
+    {
+     "name": "word-frequency",
+     "url": "/benchmarks/custom/dsa-string/19-word-frequency/",
+     "category": "dsa-string",
+     "margin": null,
+     "deficit": 1.95,
+     "cp3Rss": 6.5,
+     "minOtherRss": 4.3,
+     "rssRatio": 1.51
+    },
+    {
+     "name": "sum-array",
+     "url": "/benchmarks/custom/dsa-array/10-sum-array/",
+     "category": "dsa-array",
+     "margin": null,
+     "deficit": 1.87,
+     "cp3Rss": 69.3,
+     "minOtherRss": 19.5,
+     "rssRatio": 3.55
+    },
+    {
+     "name": "utf8-text",
+     "url": "/benchmarks/custom/dsa-string/18-utf8-text/",
+     "category": "dsa-string",
+     "margin": null,
+     "deficit": 1.78,
+     "cp3Rss": 6.8,
+     "minOtherRss": 4.6,
+     "rssRatio": 1.48
+    },
+    {
+     "name": "blur",
+     "url": "/benchmarks/custom/dsa-array/04-blur/",
+     "category": "dsa-array",
+     "margin": null,
+     "deficit": 1.68,
+     "cp3Rss": 8.6,
+     "minOtherRss": 4.4,
+     "rssRatio": 1.95
+    },
+    {
+     "name": "map-churn",
+     "url": "/benchmarks/custom/dsa-map/05-map-churn/",
+     "category": "dsa-map",
+     "margin": null,
+     "deficit": 1.55,
+     "cp3Rss": 15,
+     "minOtherRss": 6.4,
+     "rssRatio": 2.34
+    },
+    {
+     "name": "buffer-copy",
+     "url": "/benchmarks/custom/dsa-array/05-buffer-copy/",
+     "category": "dsa-array",
+     "margin": null,
+     "deficit": 1.46,
+     "cp3Rss": 6.4,
+     "minOtherRss": 4.5,
+     "rssRatio": 1.42
+    },
+    {
+     "name": "typed-array-sum",
+     "url": "/benchmarks/custom/dsa-array/11-typed-array-sum/",
+     "category": "dsa-array",
+     "margin": null,
+     "deficit": 1.43,
+     "cp3Rss": 14.8,
+     "minOtherRss": 12.9,
+     "rssRatio": 1.15
+    },
+    {
+     "name": "scene",
+     "url": "/benchmarks/custom/dsa-object/11-scene/",
+     "category": "dsa-object",
+     "margin": null,
+     "deficit": 1.37,
+     "cp3Rss": 5.2,
+     "minOtherRss": 3.7,
+     "rssRatio": 1.41
+    },
+    {
+     "name": "push",
+     "url": "/benchmarks/custom/dsa-map/08-push/",
+     "category": "dsa-map",
+     "margin": null,
+     "deficit": 1.34,
+     "cp3Rss": 33.5,
+     "minOtherRss": 12.3,
+     "rssRatio": 2.72
+    },
+    {
+     "name": "interp",
+     "url": "/benchmarks/custom/dsa-object/06-interp/",
+     "category": "dsa-object",
+     "margin": null,
+     "deficit": 1.04,
+     "cp3Rss": 6.1,
+     "minOtherRss": 3.3,
+     "rssRatio": 1.85
+    },
+    {
+     "name": "object-churn",
+     "url": "/benchmarks/custom/dsa-object/08-object-churn/",
+     "category": "dsa-object",
+     "margin": 1.86,
+     "deficit": null,
+     "cp3Rss": 25.2,
+     "minOtherRss": 46.2,
+     "rssRatio": 0.55
+    },
+    {
+     "name": "regex-scan",
+     "url": "/benchmarks/custom/dsa-string/05-regex-scan/",
+     "category": "dsa-string",
+     "margin": 1.72,
+     "deficit": null,
+     "cp3Rss": 9,
+     "minOtherRss": 5,
+     "rssRatio": 1.8
+    },
+    {
+     "name": "array-growth",
+     "url": "/benchmarks/custom/dsa-array/01-array-growth/",
+     "category": "dsa-array",
+     "margin": 1.53,
+     "deficit": null,
+     "cp3Rss": 158.7,
+     "minOtherRss": 261.2,
+     "rssRatio": 0.61
+    },
+    {
+     "name": "string-churn",
+     "url": "/benchmarks/custom/dsa-string/08-string-churn/",
+     "category": "dsa-string",
+     "margin": 1.08,
+     "deficit": null,
+     "cp3Rss": 7,
+     "minOtherRss": 5.1,
+     "rssRatio": 1.37
+    }
    ]
   },
   "standardLibrary": {
@@ -892,21 +4719,30 @@
      "url": "/benchmarks/custom/stdlib/17-sha256-churn/",
      "category": "stdlib",
      "margin": 2.25,
-     "deficit": null
+     "deficit": null,
+     "cp3Rss": 6.4,
+     "minOtherRss": 5.9,
+     "rssRatio": 1.08
     },
     {
      "name": "env-injection",
      "url": "/benchmarks/custom/stdlib/05-env-injection/",
      "category": "stdlib",
      "margin": 2.2,
-     "deficit": null
+     "deficit": null,
+     "cp3Rss": 6.5,
+     "minOtherRss": 4.2,
+     "rssRatio": 1.55
     },
     {
      "name": "json-parse-large",
      "url": "/benchmarks/custom/stdlib/07-json-parse-large/",
      "category": "stdlib",
      "margin": 1.47,
-     "deficit": null
+     "deficit": null,
+     "cp3Rss": 14,
+     "minOtherRss": 16.8,
+     "rssRatio": 0.83
     }
    ],
    "weakest": [
@@ -915,21 +4751,30 @@
      "url": "/benchmarks/custom/stdlib/16-respond/",
      "category": "stdlib",
      "margin": null,
-     "deficit": 7.23
+     "deficit": 7.23,
+     "cp3Rss": 8.8,
+     "minOtherRss": 4.4,
+     "rssRatio": 2
     },
     {
      "name": "binary-serialization",
      "url": "/benchmarks/custom/stdlib/01-binary-serialization/",
      "category": "stdlib",
      "margin": null,
-     "deficit": 7.09
+     "deficit": 7.09,
+     "cp3Rss": 30,
+     "minOtherRss": 11.3,
+     "rssRatio": 2.65
     },
     {
      "name": "state-hibernate-resume",
      "url": "/benchmarks/custom/stdlib/19-state-hibernate-resume/",
      "category": "stdlib",
      "margin": null,
-     "deficit": 6.02
+     "deficit": 6.02,
+     "cp3Rss": 125.7,
+     "minOtherRss": 34.7,
+     "rssRatio": 3.62
     }
    ],
    "coverage": [
@@ -972,6 +4817,360 @@
     {
      "lang": "js-fastify",
      "count": 2
+    }
+   ],
+   "ramCounted": 24,
+   "lowestRssCount": 2,
+   "medianCp3Rss": 10.25,
+   "medianRssRatio": 2.05,
+   "medianRssByLang": [
+    {
+     "lang": "goose",
+     "medianRss": 4.9
+    },
+    {
+     "lang": "cpp",
+     "medianRss": 5.8
+    },
+    {
+     "lang": "rust",
+     "medianRss": 6
+    },
+    {
+     "lang": "cp3",
+     "medianRss": 10.25
+    },
+    {
+     "lang": "python",
+     "medianRss": 14.1
+    },
+    {
+     "lang": "go",
+     "medianRss": 15.55
+    },
+    {
+     "lang": "js",
+     "medianRss": 51.5
+    },
+    {
+     "lang": "java",
+     "medianRss": 92.1
+    }
+   ],
+   "lowestRss": [
+    {
+     "name": "json-roundtrip",
+     "url": "/benchmarks/custom/stdlib/08-json-roundtrip/",
+     "category": "stdlib",
+     "margin": 1.35,
+     "deficit": null,
+     "cp3Rss": 6.3,
+     "minOtherRss": 12.7,
+     "rssRatio": 0.5
+    },
+    {
+     "name": "json-parse-large",
+     "url": "/benchmarks/custom/stdlib/07-json-parse-large/",
+     "category": "stdlib",
+     "margin": 1.47,
+     "deficit": null,
+     "cp3Rss": 14,
+     "minOtherRss": 16.8,
+     "rssRatio": 0.83
+    }
+   ],
+   "highestRss": [
+    {
+     "name": "health-server-multi",
+     "url": "/benchmarks/custom/network/02-health-server-multi/",
+     "category": "network",
+     "margin": 1,
+     "deficit": null,
+     "cp3Rss": 30.7,
+     "minOtherRss": 6,
+     "rssRatio": 5.12
+    },
+    {
+     "name": "json-stream-incremental",
+     "url": "/benchmarks/custom/stdlib/10-json-stream-incremental/",
+     "category": "stdlib",
+     "margin": null,
+     "deficit": 3.61,
+     "cp3Rss": 48,
+     "minOtherRss": 11.8,
+     "rssRatio": 4.07
+    },
+    {
+     "name": "sse-stream-parser",
+     "url": "/benchmarks/custom/stdlib/18-sse-stream-parser/",
+     "category": "stdlib",
+     "margin": null,
+     "deficit": 4.67,
+     "cp3Rss": 78.3,
+     "minOtherRss": 20.5,
+     "rssRatio": 3.82
+    }
+   ],
+   "casesTable": [
+    {
+     "name": "respond",
+     "url": "/benchmarks/custom/stdlib/16-respond/",
+     "category": "stdlib",
+     "margin": null,
+     "deficit": 7.23,
+     "cp3Rss": 8.8,
+     "minOtherRss": 4.4,
+     "rssRatio": 2
+    },
+    {
+     "name": "binary-serialization",
+     "url": "/benchmarks/custom/stdlib/01-binary-serialization/",
+     "category": "stdlib",
+     "margin": null,
+     "deficit": 7.09,
+     "cp3Rss": 30,
+     "minOtherRss": 11.3,
+     "rssRatio": 2.65
+    },
+    {
+     "name": "state-hibernate-resume",
+     "url": "/benchmarks/custom/stdlib/19-state-hibernate-resume/",
+     "category": "stdlib",
+     "margin": null,
+     "deficit": 6.02,
+     "cp3Rss": 125.7,
+     "minOtherRss": 34.7,
+     "rssRatio": 3.62
+    },
+    {
+     "name": "sse-stream-parser",
+     "url": "/benchmarks/custom/stdlib/18-sse-stream-parser/",
+     "category": "stdlib",
+     "margin": null,
+     "deficit": 4.67,
+     "cp3Rss": 78.3,
+     "minOtherRss": 20.5,
+     "rssRatio": 3.82
+    },
+    {
+     "name": "json-stream-incremental",
+     "url": "/benchmarks/custom/stdlib/10-json-stream-incremental/",
+     "category": "stdlib",
+     "margin": null,
+     "deficit": 3.61,
+     "cp3Rss": 48,
+     "minOtherRss": 11.8,
+     "rssRatio": 4.07
+    },
+    {
+     "name": "http-client-concurrent",
+     "url": "/benchmarks/custom/network/03-http-client-concurrent/",
+     "category": "network",
+     "margin": null,
+     "deficit": 2.98,
+     "cp3Rss": 20.9,
+     "minOtherRss": 6.3,
+     "rssRatio": 3.32
+    },
+    {
+     "name": "large-response",
+     "url": "/benchmarks/custom/network/06-large-response/",
+     "category": "network",
+     "margin": null,
+     "deficit": 2.35,
+     "cp3Rss": 13.4,
+     "minOtherRss": 6.1,
+     "rssRatio": 2.2
+    },
+    {
+     "name": "subprocess-streaming",
+     "url": "/benchmarks/custom/stdlib/20-subprocess-streaming/",
+     "category": "stdlib",
+     "margin": null,
+     "deficit": 2.35,
+     "cp3Rss": 14.5,
+     "minOtherRss": 5.6,
+     "rssRatio": 2.59
+    },
+    {
+     "name": "prompt-context-builder",
+     "url": "/benchmarks/custom/stdlib/15-prompt-context-builder/",
+     "category": "stdlib",
+     "margin": null,
+     "deficit": 1.99,
+     "cp3Rss": 11.2,
+     "minOtherRss": 4.9,
+     "rssRatio": 2.29
+    },
+    {
+     "name": "path-join",
+     "url": "/benchmarks/custom/stdlib/14-path-join/",
+     "category": "stdlib",
+     "margin": null,
+     "deficit": 1.9,
+     "cp3Rss": 6.1,
+     "minOtherRss": 4.3,
+     "rssRatio": 1.42
+    },
+    {
+     "name": "json-schema-validation",
+     "url": "/benchmarks/custom/stdlib/09-json-schema-validation/",
+     "category": "stdlib",
+     "margin": null,
+     "deficit": 1.54,
+     "cp3Rss": 7.3,
+     "minOtherRss": 4.8,
+     "rssRatio": 1.52
+    },
+    {
+     "name": "file-roundtrip",
+     "url": "/benchmarks/custom/stdlib/06-file-roundtrip/",
+     "category": "stdlib",
+     "margin": null,
+     "deficit": 1.46,
+     "cp3Rss": 9.6,
+     "minOtherRss": 4.9,
+     "rssRatio": 1.96
+    },
+    {
+     "name": "os-probe",
+     "url": "/benchmarks/custom/stdlib/12-os-probe/",
+     "category": "stdlib",
+     "margin": null,
+     "deficit": 1.27,
+     "cp3Rss": 9,
+     "minOtherRss": 4.3,
+     "rssRatio": 2.09
+    },
+    {
+     "name": "calc",
+     "url": "/benchmarks/custom/stdlib/02-calc/",
+     "category": "stdlib",
+     "margin": null,
+     "deficit": 1.19,
+     "cp3Rss": 6.3,
+     "minOtherRss": 3.1,
+     "rssRatio": 2.03
+    },
+    {
+     "name": "health-server",
+     "url": "/benchmarks/custom/network/01-health-server/",
+     "category": "network",
+     "margin": null,
+     "deficit": 1.17,
+     "cp3Rss": 18.1,
+     "minOtherRss": 6.3,
+     "rssRatio": 2.87
+    },
+    {
+     "name": "particles",
+     "url": "/benchmarks/custom/stdlib/13-particles/",
+     "category": "stdlib",
+     "margin": null,
+     "deficit": 1.17,
+     "cp3Rss": 5.4,
+     "minOtherRss": 3.6,
+     "rssRatio": 1.5
+    },
+    {
+     "name": "math-kernel",
+     "url": "/benchmarks/custom/stdlib/11-math-kernel/",
+     "category": "stdlib",
+     "margin": null,
+     "deficit": 1.06,
+     "cp3Rss": 6,
+     "minOtherRss": 4.2,
+     "rssRatio": 1.43
+    },
+    {
+     "name": "sha256-churn",
+     "url": "/benchmarks/custom/stdlib/17-sha256-churn/",
+     "category": "stdlib",
+     "margin": 2.25,
+     "deficit": null,
+     "cp3Rss": 6.4,
+     "minOtherRss": 5.9,
+     "rssRatio": 1.08
+    },
+    {
+     "name": "env-injection",
+     "url": "/benchmarks/custom/stdlib/05-env-injection/",
+     "category": "stdlib",
+     "margin": 2.2,
+     "deficit": null,
+     "cp3Rss": 6.5,
+     "minOtherRss": 4.2,
+     "rssRatio": 1.55
+    },
+    {
+     "name": "json-parse-large",
+     "url": "/benchmarks/custom/stdlib/07-json-parse-large/",
+     "category": "stdlib",
+     "margin": 1.47,
+     "deficit": null,
+     "cp3Rss": 14,
+     "minOtherRss": 16.8,
+     "rssRatio": 0.83
+    },
+    {
+     "name": "json-roundtrip",
+     "url": "/benchmarks/custom/stdlib/08-json-roundtrip/",
+     "category": "stdlib",
+     "margin": 1.35,
+     "deficit": null,
+     "cp3Rss": 6.3,
+     "minOtherRss": 12.7,
+     "rssRatio": 0.5
+    },
+    {
+     "name": "date-format",
+     "url": "/benchmarks/custom/stdlib/03-date-format/",
+     "category": "stdlib",
+     "margin": 1.13,
+     "deficit": null,
+     "cp3Rss": 6,
+     "minOtherRss": 4.8,
+     "rssRatio": 1.25
+    },
+    {
+     "name": "static-files",
+     "url": "/benchmarks/custom/network/08-static-files/",
+     "category": "network",
+     "margin": 1.12,
+     "deficit": null,
+     "cp3Rss": 10.9,
+     "minOtherRss": 5.3,
+     "rssRatio": 2.06
+    },
+    {
+     "name": "health-server-multi",
+     "url": "/benchmarks/custom/network/02-health-server-multi/",
+     "category": "network",
+     "margin": 1,
+     "deficit": null,
+     "cp3Rss": 30.7,
+     "minOtherRss": 6,
+     "rssRatio": 5.12
+    },
+    {
+     "name": "json-post-route",
+     "url": "/benchmarks/custom/network/04-json-post-route/",
+     "category": "network",
+     "margin": null,
+     "deficit": null,
+     "cp3Rss": null,
+     "minOtherRss": null,
+     "rssRatio": null
+    },
+    {
+     "name": "keepalive-connections",
+     "url": "/benchmarks/custom/network/05-keepalive-connections/",
+     "category": "network",
+     "margin": null,
+     "deficit": null,
+     "cp3Rss": null,
+     "minOtherRss": null,
+     "rssRatio": null
     }
    ]
   }
