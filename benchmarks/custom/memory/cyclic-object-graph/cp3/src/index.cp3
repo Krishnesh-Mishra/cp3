@@ -1,0 +1,77 @@
+import console from "std/console";
+
+const RINGS: i64 = 250;
+const NODES: i64 = 2000;
+const STEPS: i64 = 6007;
+const MOD: i64 = 65521;
+
+class Node {
+  id: i64;
+  val: i64;
+  next: Node | null;
+
+  constructor(id: i64, val: i64) {
+    this.id = id;
+    this.val = val;
+    this.next = null;
+  }
+}
+
+// Field assignment through a nullable-narrowed variable emits broken
+// C++, so every link write goes through this non-nullable helper
+// (the parent-tree / linked-list pattern).
+function link(p: Node, nxt: Node): undefined {
+  p.next = nxt;
+  return undefined;
+}
+
+function build(ring: i64): Node {
+  const firstId: i64 = ring * NODES;
+  let head: Node = new Node(firstId, firstId % 97);
+  let tail: Node = head;
+  let pos: i64 = 1;
+  while (pos < NODES) {
+    const id: i64 = ring * NODES + pos;
+    const node: Node = new Node(id, id % 97);
+    link(tail, node);
+    tail = node;
+    pos = pos + 1;
+  }
+  link(tail, head);
+  return head;
+}
+
+// `walk` takes `Node | null` and the caller passes `slot` directly
+// (the linked-list `fold` pattern). Narrowing a copy of `slot` to a
+// non-nullable parameter emitted a broken optional->CycleRef
+// conversion; see README.
+function walk(head: Node | null, totalIn: i64): i64 {
+  let total: i64 = totalIn;
+  let cur: Node | null = head;
+  let step: i64 = 0;
+  while (step < STEPS) {
+    const node = cur;
+    if (node === null) break;
+    total = (total + node.val) % MOD;
+    cur = node.next;
+    step = step + 1;
+  }
+  return total;
+}
+
+let slot: Node | null = null;
+let total: i64 = 0;
+let steps: i64 = 0;
+let ring: i64 = 0;
+while (ring < RINGS) {
+  slot = build(ring);
+  total = walk(slot, total);
+  steps = steps + STEPS;
+  slot = null;
+  await sleep(0);
+  await sleep(0);
+  await sleep(0);
+  ring = ring + 1;
+}
+console.log(total);
+console.log(steps);
