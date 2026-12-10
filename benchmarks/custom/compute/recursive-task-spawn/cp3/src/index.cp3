@@ -1,0 +1,67 @@
+import console from "std/console";
+
+// recursive-task-spawn (cp3 entry) -- recursive async task tree.
+//
+// Tree (identical in every entry): FANOUT=3, DEPTH=10 (levels 0..10,
+// 88573 nodes). Root is node(0, 0); the children of node(depth, index)
+// are node(depth+1, index*FANOUT + k + 1) for k = 0, 1, 2.
+//
+// node(depth, index):
+//   await sleep(0)                 // timer yield, before anything else
+//   if (cancelled) return 0;       // cooperative token, checked at the yield
+//   own = (index * 31 + depth) % MOD;
+//   if (depth == DEPTH) return own;
+//   spawn FANOUT child tasks into a runtime array, await Promise.all(tasks)
+//   return (own + sum(children)) % MOD;
+//
+// Phase A runs with the token clear. Phase B sets the token before the
+// root task starts, so the root alone visits the checkpoint, returns 0
+// and spawns nothing. The cancellation here is a cooperative boolean
+// flag read at the await point -- the identical-by-design mechanism in
+// every entry of this row. No AbortController is attempted: the workload
+// defines a cooperative token. Output is identical in every entry; see
+// ../README.md.
+//
+// Native i64 for depth, index, the fold and the checksum; bool (not
+// boolean) for the token in native mode. The Promise.all result is
+// summed over the fixed FANOUT bound rather than values.length (a usize
+// in native mode). Every intermediate stays far below 2^63: each node
+// reduces modulo MOD before returning.
+
+const FANOUT: i64 = 3;
+const DEPTH: i64 = 10;
+const MOD: i64 = 1000000007;
+
+let cancelled: bool = false;
+
+async function node(depth: i64, index: i64): Promise<i64> {
+  await sleep(0);
+  if (cancelled) {
+    return 0;
+  }
+  let own: i64 = (index * 31 + depth) % MOD;
+  if (depth >= DEPTH) {
+    return own;
+  }
+  const tasks: Promise<i64>[] = [];
+  let k: i64 = 0;
+  while (k < FANOUT) {
+    tasks.push(node(depth + 1, index * FANOUT + k + 1));
+    k = k + 1;
+  }
+  const values = await Promise.all(tasks);
+  let sum: i64 = own;
+  let i: i64 = 0;
+  while (i < FANOUT) {
+    sum = (sum + values[i]) % MOD;
+    i = i + 1;
+  }
+  return sum;
+}
+
+let phaseA: i64 = await node(0, 0);
+cancelled = true;
+let phaseB: i64 = await node(0, 0);
+
+console.log(`phaseA=${phaseA}`);
+console.log(`phaseB=${phaseB}`);
