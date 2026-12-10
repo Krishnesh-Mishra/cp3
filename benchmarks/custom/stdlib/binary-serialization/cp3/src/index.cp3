@@ -1,0 +1,212 @@
+import console from "std/console";
+
+// binary-serialization (cp3 entry) -- generate 80,000 records, encode them
+// two-pass into one exact-size Uint8Array through a DataView (little-endian
+// setters), decode sequentially verifying every field (floats by raw bits),
+// and fold.
+//
+// Shipped-binary spelling only (build/windows-release/bin/cp3c.exe, cp3c
+// 0.3.1, the binary the suite runs): Buffer write*/read* numeric methods
+// (writeUInt32LE, readFloatLE, ...) are CP3305 there, so encode/decode go
+// through DataView over the Uint8Array (setUint32/setInt32/setFloat64/
+// setUint16/setUint8 and the matching getters, littleEndian=true), the
+// probe-verified fallback. DataView setter value arguments take `number`
+// on the shipped binary, so integer values are spelled parseTo<f64>(...);
+// offsets are isize and getter results convert with parseTo<i64>, exactly
+// as in dsa-array/typed-array-sum. f64 bits are compared/folded through a
+// scratch 8-byte DataView (getUint32 lo/hi) and through the encoded bytes.
+// Format (LE): u32le count; per record u8 flags (bit0 hasOpt, bits1-3
+// tagCount), i32le id, f64le score, u16le nameLen + name bytes, per tag
+// u16le len + bytes, optional f64le optScore.
+
+class Rec {
+  id: i64;
+  score: f64;
+  name: string;
+  tags: string[];
+  hasOpt: i64;
+  opt: f64;
+  constructor(id: i64, score: f64, name: string, tags: string[], hasOpt: i64, opt: f64) {
+    this.id = id;
+    this.score = score;
+    this.name = name;
+    this.tags = tags;
+    this.hasOpt = hasOpt;
+    this.opt = opt;
+  }
+}
+
+const RECORDS: i64 = 80000;
+const MOD: i64 = 1000000007;
+const MOD_SMALL: i64 = 1000003;
+
+function fail(msg: string): i64 {
+  throw new Error(msg);
+  return 0;
+}
+
+const records: Rec[] = [];
+let gi: i64 = 0;
+while (gi < RECORDS) {
+  const tags: string[] = [];
+  let t: i64 = 0;
+  const tagCount: i64 = gi % 5;
+  while (t < tagCount) {
+    tags.push(`t${t}`);
+    t = t + 1;
+  }
+  let hasOpt: i64 = 0;
+  if (gi % 3 === 0) { hasOpt = 1; }
+  const optScore: f64 = parseTo<f64>((gi * 53) % 10000) / 1000.0;
+  records.push(new Rec(
+    gi,
+    parseTo<f64>((gi * 37) % 100000) / 1000.0,
+    `rec-${gi}`,
+    tags,
+    hasOpt,
+    optScore
+  ));
+  gi = gi + 1;
+}
+
+let total: i64 = 4;
+let pi: usize = 0;
+while (pi < records.length) {
+  const r: Rec = records[pi];
+  total = total + 1 + 4 + 8 + 2 + parseTo<i64>(r.name.length);
+  let pt: usize = 0;
+  while (pt < r.tags.length) {
+    total = total + 2 + parseTo<i64>(r.tags[pt].length);
+    pt = pt + 1;
+  }
+  if (r.hasOpt === 1) { total = total + 8; }
+  pi = pi + 1;
+}
+
+const bytes = new Uint8Array(parseTo<usize>(total));
+const view = new DataView(bytes.buffer);
+const scratchBytes = new Uint8Array(8);
+const scratch = new DataView(scratchBytes.buffer);
+
+let pos: isize = 0;
+view.setUint32(pos, parseTo<f64>(RECORDS), true);
+pos = pos + 4;
+let ei: usize = 0;
+while (ei < records.length) {
+  const r: Rec = records[ei];
+  const flags: i64 = r.hasOpt + parseTo<i64>(r.tags.length) * 2;
+  view.setUint8(pos, parseTo<f64>(flags));
+  pos = pos + 1;
+  view.setInt32(pos, parseTo<f64>(r.id), true);
+  pos = pos + 4;
+  view.setFloat64(pos, r.score, true);
+  pos = pos + 8;
+  view.setUint16(pos, parseTo<f64>(parseTo<i64>(r.name.length)), true);
+  pos = pos + 2;
+  let j: usize = 0;
+  while (j < r.name.length) {
+    view.setUint8(pos, parseTo<f64>(parseTo<i64>(r.name.charCodeAt(j))));
+    pos = pos + 1;
+    j = j + 1;
+  }
+  let tj: usize = 0;
+  while (tj < r.tags.length) {
+    const tag: string = r.tags[tj];
+    view.setUint16(pos, parseTo<f64>(parseTo<i64>(tag.length)), true);
+    pos = pos + 2;
+    let k: usize = 0;
+    while (k < tag.length) {
+      view.setUint8(pos, parseTo<f64>(parseTo<i64>(tag.charCodeAt(k))));
+      pos = pos + 1;
+      k = k + 1;
+    }
+    tj = tj + 1;
+  }
+  if (r.hasOpt === 1) {
+    view.setFloat64(pos, r.opt, true);
+    pos = pos + 8;
+  }
+  ei = ei + 1;
+}
+if (pos !== parseTo<isize>(total)) { fail("encode length"); }
+
+let idSum: i64 = 0;
+let bitsFold: i64 = 0;
+let nameHash: i64 = 0;
+
+let dpos: isize = 0;
+const count: i64 = parseTo<i64>(view.getUint32(dpos, true));
+dpos = dpos + 4;
+if (count !== RECORDS) { fail("count"); }
+let di: usize = 0;
+while (di < records.length) {
+  const r: Rec = records[di];
+  const wantFlags: i64 = r.hasOpt + parseTo<i64>(r.tags.length) * 2;
+  const flags: i64 = parseTo<i64>(view.getUint8(dpos));
+  dpos = dpos + 1;
+  if (flags !== wantFlags) { fail("flags"); }
+  const did: i64 = parseTo<i64>(view.getInt32(dpos, true));
+  dpos = dpos + 4;
+  if (did !== r.id) { fail("id"); }
+  idSum = (idSum + did) % MOD;
+  const scorePos: isize = dpos;
+  const dscore: f64 = view.getFloat64(dpos, true);
+  dpos = dpos + 8;
+  if (dscore !== r.score) { fail("score"); }
+  const dlo: i64 = parseTo<i64>(view.getUint32(scorePos, true));
+  const dhi: i64 = parseTo<i64>(view.getUint32(scorePos + 4, true));
+  scratch.setFloat64(0, r.score, true);
+  const olo: i64 = parseTo<i64>(scratch.getUint32(0, true));
+  const ohi: i64 = parseTo<i64>(scratch.getUint32(4, true));
+  if (dlo !== olo) { fail("score lo bits"); }
+  if (dhi !== ohi) { fail("score hi bits"); }
+  bitsFold = (bitsFold * 31 + dlo % MOD_SMALL + dhi % MOD_SMALL) % MOD;
+  const nameLen: i64 = parseTo<i64>(view.getUint16(dpos, true));
+  dpos = dpos + 2;
+  if (nameLen !== parseTo<i64>(r.name.length)) { fail("name len"); }
+  let j: usize = 0;
+  while (j < r.name.length) {
+    const b: i64 = parseTo<i64>(view.getUint8(dpos));
+    dpos = dpos + 1;
+    if (b !== parseTo<i64>(r.name.charCodeAt(j))) { fail("name byte"); }
+    nameHash = (nameHash * 31 + b) % MOD_SMALL;
+    j = j + 1;
+  }
+  let tj: usize = 0;
+  while (tj < r.tags.length) {
+    const tag: string = r.tags[tj];
+    const tagLen: i64 = parseTo<i64>(view.getUint16(dpos, true));
+    dpos = dpos + 2;
+    if (tagLen !== parseTo<i64>(tag.length)) { fail("tag len"); }
+    let k: usize = 0;
+    while (k < tag.length) {
+      const b: i64 = parseTo<i64>(view.getUint8(dpos));
+      dpos = dpos + 1;
+      if (b !== parseTo<i64>(tag.charCodeAt(k))) { fail("tag byte"); }
+      nameHash = (nameHash * 31 + b) % MOD_SMALL;
+      k = k + 1;
+    }
+    tj = tj + 1;
+  }
+  if (r.hasOpt === 1) {
+    const optPos: isize = dpos;
+    const dopt: f64 = view.getFloat64(dpos, true);
+    dpos = dpos + 8;
+    if (dopt !== r.opt) { fail("opt"); }
+    const odlo: i64 = parseTo<i64>(view.getUint32(optPos, true));
+    const odhi: i64 = parseTo<i64>(view.getUint32(optPos + 4, true));
+    scratch.setFloat64(0, r.opt, true);
+    const oolo: i64 = parseTo<i64>(scratch.getUint32(0, true));
+    const oohi: i64 = parseTo<i64>(scratch.getUint32(4, true));
+    if (odlo !== oolo) { fail("opt lo bits"); }
+    if (odhi !== oohi) { fail("opt hi bits"); }
+    bitsFold = (bitsFold * 31 + odlo % MOD_SMALL + odhi % MOD_SMALL) % MOD;
+  }
+  di = di + 1;
+}
+if (dpos !== parseTo<isize>(total)) { fail("decode length"); }
+
+console.log(total);
+console.log(idSum);
+console.log(bitsFold);
+console.log(nameHash);
