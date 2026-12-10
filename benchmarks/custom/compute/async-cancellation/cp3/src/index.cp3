@@ -1,0 +1,77 @@
+import console from "std/console";
+
+// async-cancellation (cp3 entry) -- 50,000 async tasks; every even task is
+// aborted after all tasks have started, and every task runs its cleanup.
+//
+// Task n waits BASE_DELAY_MS + (n % 20) ms, then adds n to firedSum. The
+// main body launches all 50,000 tasks, yields once (so every task has
+// started and registered its wait), then aborts every even n. A task whose
+// wait loses the race against its AbortSignal counts `cancelled`; every
+// task counts `finallyCount` from its finally block on the way out.
+//
+// This entry deliberately mirrors the JavaScript entry's structure:
+// new AbortController(), pass controller.signal to the task, race the
+// pending sleep against the abort signal, abort() the evens, and clean up
+// in finally. It is the natural spelling of the workload in cp3's
+// JS-shaped async surface; whether that surface exists is exactly what
+// this row probes (see ../README.md).
+//
+// Identical constants, task structure and output in every language entry;
+// see ../README.md for the expected output and the per-language notes.
+//
+// Native i64 for every counter and index; firedSum peaks at 625,000,000,
+// far inside 64 bits.
+
+const N: i64 = 50000;
+const BASE_DELAY_MS: i64 = 500;
+
+let firedSum: i64 = 0;
+let cancelled: i64 = 0;
+let finallyCount: i64 = 0;
+
+function abortPromise(signal): Promise<undefined> {
+  return new Promise<undefined>((resolve, reject) => {
+    signal.addEventListener("abort", () => {
+      reject(new Error("AbortError"));
+    });
+  });
+}
+
+async function run(n: i64, signal): Promise<undefined> {
+  try {
+    await Promise.race([sleep(BASE_DELAY_MS + (n % 20)), abortPromise(signal)]);
+    firedSum = firedSum + n;
+  } catch (e) {
+    cancelled = cancelled + 1;
+  } finally {
+    finallyCount = finallyCount + 1;
+  }
+}
+
+const controllers = [];
+const promises: Promise<undefined>[] = [];
+let n: i64 = 0;
+while (n < N) {
+  const controller = new AbortController();
+  controllers.push(controller);
+  promises.push(run(n, controller.signal));
+  n = n + 1;
+}
+
+// Yield once: invoking an async function runs it synchronously to its first
+// await, so every task has started and registered its timer by now.
+await Promise.resolve();
+
+let m: i64 = 0;
+while (m < N) {
+  if (m % 2 === 0) {
+    controllers[m].abort();
+  }
+  m = m + 1;
+}
+
+await Promise.all(promises);
+
+console.log(`fired_sum=${firedSum}`);
+console.log(`cancelled=${cancelled}`);
+console.log(`finally=${finallyCount}`);
