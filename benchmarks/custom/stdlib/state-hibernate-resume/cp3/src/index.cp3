@@ -1,0 +1,99 @@
+import console from "std/console";
+import fs from "std/fs";
+import JSON from "std/json";
+
+// state-hibernate-resume (cp3 entry) -- 40,000 state records hibernate to an
+// NDJSON tmpfile and resume, 3 cycles.
+//
+// Same workload, same constants and same output as every other entry.
+// Records are Rec values {id, state, hist[24], pending[6]}. Each cycle
+// JSON.stringifies every record to one compact line, writes the whole file
+// to the fixed working-directory file state-hibernate.tmp, drops the
+// in-memory array, reads the file back, JSON.parse<Rec>s each line, and
+// advances state = (state * 31 + sum(hist) + pending.length) % 1000000007.
+// The file is unlinked after each cycle. Prints one integer: the sum of all
+// states modulo 1000000007 after 3 cycles.
+//
+// The per-record NDJSON shape is the workload definition in every language:
+// JSON.parse<Rec[]> (an array of records) is not used. Lines are collected
+// in a string array and joined once per cycle, so building the text does
+// not pay repeated concatenation of the whole file.
+
+interface Rec {
+  id: i64;
+  state: i64;
+  hist: i64[];
+  pending: i64[];
+}
+
+const RECORDS: i64 = 40000;
+const HIST_N: i64 = 24;
+const PEND_N: i64 = 6;
+const CYCLES: i64 = 3;
+const MOD: i64 = 1000000007;
+const FILE = "state-hibernate.tmp";
+
+let records: Rec[] = [];
+let i: i64 = 0;
+while (i < RECORDS) {
+  const hist: i64[] = [];
+  let j: i64 = 0;
+  while (j < HIST_N) {
+    hist.push(((i + 1) * (j + 3) + 17 * j + 5) % 100);
+    j = j + 1;
+  }
+  const pending: i64[] = [];
+  let k: i64 = 0;
+  while (k < PEND_N) {
+    pending.push(((i + 1) * (k + 7) + 29 * k + 3) % 50);
+    k = k + 1;
+  }
+  const idv: i64 = i;
+  const statev: i64 = (i * 31 + 7) % MOD;
+  const rec: Rec = { id: idv, state: statev, hist: hist, pending: pending };
+  records.push(rec);
+  i = i + 1;
+}
+
+let cycle: i64 = 0;
+while (cycle < CYCLES) {
+  const parts: string[] = [];
+  let n: usize = 0;
+  while (n < records.length) {
+    const r = records[n];
+    parts.push(JSON.stringify({ id: r.id, state: r.state, hist: r.hist, pending: r.pending }));
+    n = n + 1;
+  }
+  const text = parts.join("\n") + "\n";
+  fs.writeFileSync(FILE, text);
+  const read = fs.readFileSync(FILE);
+  const lines = read.split("\n");
+  const next: Rec[] = [];
+  let idx: usize = 0;
+  while (idx < lines.length) {
+    const line = lines[idx];
+    if (line.length > 0) {
+      let r = JSON.parse<Rec>(line);
+      let sumHist: i64 = 0;
+      let j: usize = 0;
+      while (j < r.hist.length) {
+        sumHist = sumHist + r.hist[j];
+        j = j + 1;
+      }
+      r.state = (r.state * 31 + sumHist + parseTo<i64>(r.pending.length)) % MOD;
+      next.push(r);
+    }
+    idx = idx + 1;
+  }
+  fs.unlinkSync(FILE);
+  records = next;
+  cycle = cycle + 1;
+}
+
+let total: i64 = 0;
+let m: usize = 0;
+while (m < records.length) {
+  total = (total + records[m].state) % MOD;
+  m = m + 1;
+}
+console.log(`${total}`);
