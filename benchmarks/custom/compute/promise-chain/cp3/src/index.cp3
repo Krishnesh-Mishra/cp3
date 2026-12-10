@@ -1,0 +1,38 @@
+import console from "std/console";
+
+// promise-chain (cp3 entry) -- a 2,000,000-link .then() chain.
+//
+// Start from a resolved promise; every link's continuation takes the
+// previous value v, counts one side-effect increment, and returns v + 1.
+// .then() is called CHAIN times in one synchronous loop, building the
+// whole chain of pending promises before any continuation runs; awaiting
+// the tail then yields the final value.
+//
+// This entry deliberately mirrors the JavaScript entry's structure: the
+// natural spelling of the workload in cp3's JS-shaped promise surface.
+// Whether that surface types .then() is exactly what this row probes (see
+// ../README.md). It is NOT the sequential-await loop of async-fanout
+// phase 2, which awaits an already-resolved value at every step instead
+// of chaining continuations.
+//
+// The output is identical to every other language entry (see ../README.md).
+//
+// Native i64 for the chain constant, the side counter and every value;
+// the final value is CHAIN itself, far inside 64 bits.
+
+const CHAIN: i64 = 2000000;
+
+let side: i64 = 0;
+
+let p: Promise<i64> = Promise.resolve(0);
+for (let i: i64 = 0; i < CHAIN; i++) {
+  p = p.then((v: i64) => {
+    side = side + 1;
+    return v + 1;
+  });
+}
+
+const result: i64 = await p;
+
+console.log(`final=${result}`);
+console.log(`side=${side}`);
