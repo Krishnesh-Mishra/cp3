@@ -1,0 +1,82 @@
+import console from "std/console";
+
+// async-frame-capture (cp3 entry) -- 80,000 concurrent async tasks, each
+// retaining a payload object across two await points.
+//
+// Task i builds a Payload (a=i, b=(i*31)%1000, arr=[i..i+15],
+// s=32 chars String.fromCharCode(97+((i+7*j)%26))), awaits sleep(0)
+// twice with the payload live in the coroutine frame, then returns
+// a+b+sum(arr)+sum(char codes of s). All tasks are created first, joined
+// with Promise.all over the runtime-built promises array, and folded by
+// index: total=(total*31+v)%1000003.
+//
+// The output is identical to the JS, Python, Go and Java entries.
+//
+// Native-mode spellings: String.fromCharCode takes u16 and charCodeAt
+// takes usize, so the i64 codes/indices are converted with parseTo<T>.
+// Invoking an async function runs it synchronously to its first await,
+// so every payload exists (in its heap coroutine frame) before any task
+// resumes from its first sleep(0) -- the retention this row measures.
+
+const FRAMES: i64 = 80000;
+const MOD: i64 = 1000003;
+
+class Payload {
+  a: i64;
+  b: i64;
+  arr: i64[];
+  s: string;
+
+  constructor(i: i64) {
+    this.a = i;
+    this.b = (i * 31) % 1000;
+    this.arr = [];
+    let k: i64 = 0;
+    while (k < 16) {
+      this.arr.push(i + k);
+      k = k + 1;
+    }
+    this.s = "";
+    let j: i64 = 0;
+    while (j < 32) {
+      this.s = this.s + String.fromCharCode(parseTo<u16>(97 + ((i + 7 * j) % 26)));
+      j = j + 1;
+    }
+  }
+}
+
+async function work(i: i64): Promise<i64> {
+  const payload: Payload = new Payload(i);
+  await sleep(0);
+  await sleep(0);
+  let total: i64 = payload.a + payload.b;
+  let k: i64 = 0;
+  while (k < 16) {
+    total = total + payload.arr[k];
+    k = k + 1;
+  }
+  let j: i64 = 0;
+  while (j < 32) {
+    total = total + parseTo<i64>(payload.s.charCodeAt(parseTo<usize>(j)));
+    j = j + 1;
+  }
+  return total;
+}
+
+const promises: Promise<i64>[] = [];
+let n: i64 = 0;
+while (n < FRAMES) {
+  promises.push(work(n));
+  n = n + 1;
+}
+
+const values = await Promise.all(promises);
+
+let folded: i64 = 0;
+let m: i64 = 0;
+while (m < FRAMES) {
+  folded = (folded * 31 + values[m]) % MOD;
+  m = m + 1;
+}
+
+console.log(folded);
