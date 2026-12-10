@@ -1,0 +1,11 @@
+{
+  "title": "Types and inference",
+  "defaultOpen": false,
+  "pages": [
+    "01-primitive-types",
+    "02-inference-and-unions",
+    "03-composite-types",
+    "04-retired-type-names",
+    "05-resolving-type-errors"
+  ]
+}

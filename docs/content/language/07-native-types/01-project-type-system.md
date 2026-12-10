@@ -1,8 +1,6 @@
 ---
 title: Selecting the project type mode
 ---
-# Selecting the project type mode
-
 CP3 has two type modes, selected per package by the `typeSystem` field in
 `package.json`. Both modes are the same language; they differ only in the numeric
 vocabulary and the checking rules that go with it. This page explains the
@@ -186,7 +184,7 @@ Moving a v0.2.6 project to v0.3.0 is a short, mechanical pass:
 
 ## Related pages
 
-- [Types and inference](../01-variables-and-bindings/02-types.md) explains ordinary CP3 types.
+- [Types and inference](../01-variables-and-bindings/02-types/index.md) explains ordinary CP3 types.
 - [Numeric rules](./03-numeric-rules.md) explains literals, checked arithmetic, `parseTo`, arrays and indices.
 - [Limitations and diagnostics](./04-limitations.md) lists unsupported forms and common diagnostics.
 - [Native interop](../../cli-and-compiler/07-native-interop.md) covers the C-library boundary and the package-boundary conversion table.

@@ -1,8 +1,6 @@
 ---
 title: Dates and times
 ---
-# Dates and times
-
 CP3's `Date` is a built-in class family. The static constructor operations are available through the `std/date` default namespace:
 
 ```ts
@@ -132,4 +130,4 @@ This avoids a hidden mutation through an alias. Keep the original value when bot
 ## Related pages
 
 - [Time and stopwatches](./21-time.md) — monotonic elapsed-time measurements (`std/time`), which never use the wall clock
-- [JSON](./09-json.md) — serialization for storing `toISOString()` output
+- [JSON](./09-json/index.md) — serialization for storing `toISOString()` output

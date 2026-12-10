@@ -1,8 +1,6 @@
 ---
 title: Errors and exceptions
 ---
-# Errors and exceptions
-
 CP3 reports source and type errors during compilation, and its runtime can produce catchable failures for supported operations. A compiler diagnostic and a runtime exception are different events and are handled by different parts of the program.
 
 ## Compiler diagnostics
@@ -90,6 +88,6 @@ The language fixtures under `tests/cases/errors` cover thrown-`Error` programs, 
 
 ## Related pages
 
-- [Conditions and loops](../03-control-flow/01-conditions-and-loops.md)
+- [Conditions and loops](../03-control-flow/01-conditions-and-loops/index.md)
 - [Modules and exports](./01-modules.md)
 - [Global builtins](../99-global-builtins.md)

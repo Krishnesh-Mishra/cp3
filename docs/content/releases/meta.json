@@ -1,7 +1,8 @@
-{
+﻿{
   "title": "Releases",
   "description": "Release notes for published CP3 builds",
   "root": true,
+  "defaultOpen": false,
   "pagesIndex": "00-overview",
   "pages": [
     "v0.3.1",

@@ -1,8 +1,6 @@
 ---
 title: Project settings and build cache
 ---
-# Project settings and build cache
-
 A CP3 project is its `package.json` and its entry point. This page explains the fields you can set, what lives under `.cp3/`, and how the incremental cache decides what to reuse.
 
 ## What `cp3 init` writes

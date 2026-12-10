@@ -1,8 +1,6 @@
 ---
 title: Enums
 ---
-# Enums
-
 CP3 supports enum declarations with number- or string-backed members. The checker enforces one backing kind per declaration, validates member access and assignment, and treats number-backed enums as numbers in arithmetic and relational expressions.
 
 ## Declaring and using an enum
@@ -108,6 +106,6 @@ Use an enum when values form a closed named set and the backing representation i
 
 ## Related pages
 
-- [Types and inference](../01-variables-and-bindings/02-types.md)
-- [Control flow and narrowing](../03-control-flow/01-conditions-and-loops.md)
+- [Types and inference](../01-variables-and-bindings/02-types/index.md)
+- [Control flow and narrowing](../03-control-flow/01-conditions-and-loops/index.md)
 - [Classes and interfaces](./02-classes-and-interfaces.md)

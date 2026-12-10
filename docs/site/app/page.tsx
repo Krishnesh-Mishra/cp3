@@ -32,7 +32,7 @@ export default function HomePage() {
               href="/for-js-developers"
               className="rounded-lg border border-fd-border bg-fd-card px-5 py-2.5 text-sm font-medium text-fd-foreground transition-colors hover:bg-fd-accent hover:text-fd-accent-foreground"
             >
-              For JS & TypeScript developers
+              JS/TS Migration Guide
             </Link>
             <a
               href="https://github.com/Krishnesh-Mishra/cp3"

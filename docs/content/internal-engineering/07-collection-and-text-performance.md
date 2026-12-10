@@ -1,8 +1,6 @@
 ---
 title: Collection and text performance
 ---
-# Collection and text performance
-
 ## Arrays and collection lookups
 
 | Implemented | Eligibility and behavior |

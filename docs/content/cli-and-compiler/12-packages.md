@@ -1,8 +1,6 @@
 ---
 title: Packages and .cp3pak
 ---
-# Packages and `.cp3pak`
-
 A CP3 package is a library project — `"type": "package"` in `package.json`, with `export default { ... }` as its entry contract — whose build produces a single `.cp3pak` file instead of an executable. This page describes what a `.cp3pak` contains, how `cp3 install` behaves, and the rules for `cp3 publish`.
 
 ## Authoring a package

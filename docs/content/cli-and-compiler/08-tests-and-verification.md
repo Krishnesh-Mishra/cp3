@@ -1,8 +1,6 @@
 ---
 title: Tests and compiler verification
 ---
-# Tests and compiler verification
-
 CP3 has several verification layers. A parser or semantic test does not prove that generated C++ compiles; a successful build does not prove runtime output, edge cases, or diagnostics. Choose tests that match the changed layer and keep the verified claim precise.
 
 ## The conformance runner

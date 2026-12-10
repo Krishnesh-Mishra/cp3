@@ -14,5 +14,6 @@
     "70-classes",
     "80-banned",
     "90-concurrency"
-  ]
+  ],
+  "root": true
 }

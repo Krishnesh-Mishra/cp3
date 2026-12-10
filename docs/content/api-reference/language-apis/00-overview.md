@@ -1,8 +1,6 @@
 ---
 title: Language APIs
 ---
-# Language APIs
-
 The language-level surface: the value APIs and global functions that exist without any import. If a name here works, you can call it in every CP3 program.
 
 ## Pages

@@ -1,8 +1,6 @@
 ---
 title: Global builtins
 ---
-# Global builtins
-
 These names are always in scope: no import is needed, and a user binding with the same name shadows the builtin. Signatures below are the checked surface; the standard-library chapters cover the imported modules. Closed surfaces (the collection classes, `EventEmitter`, the `std/*` modules) report an unknown member (`CP3305`) with candidate names; see each table.
 
 A few names are mode-specific: `parseInt`/`parseFloat` exist only in a `"typescript"` package, and `parseTo` exists in both modes. See [Global builtins by mode](#numeric-conversion-globals-by-mode).
@@ -18,7 +16,7 @@ const set = new Set<string>(["x", "y"]);
 console.log(map.get("a"));
 ```
 
-`Promise`, `EventEmitter`, and the typed-array constructors (`Int32Array`, …) are ambient the same way; `std/*/types` modules (for example `std/url/types`, `std/buffer/types`, `std/date/types`) exist for annotation-only imports of standard-library type names. Type-only imports exercise no runtime loader; they cannot be used as values.
+`Promise`, `EventEmitter`, and the typed-array constructors (`Int32Array`, …) are ambient the same way; `std/*/types` modules (for example `std/url/types`, `std/date/types`) exist for annotation-only imports of standard-library type names. Type-only imports exercise no runtime loader; they cannot be used as values.
 
 A `Map` can be a class field with a declared type, and its `entries()` array (pairs spelled `[K, V]`) is storable, iterable, and spreadable:
 

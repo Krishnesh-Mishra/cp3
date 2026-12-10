@@ -1,8 +1,6 @@
 ---
 title: Internal Engineering
 ---
-# Internal Engineering
-
 This section explains how CP3 works under the hood: how the compiler builds your program, how values live and die, and what the runtime is made of. Read it if you contribute to the compiler, investigate performance, or want to know exactly what your code becomes.
 
 The user guides describe what CP3 does. This section describes why and how — with the implementation map (files in `src/`, decisions, and invariants) attached to every claim. When this text and the source disagree, the source is right; please file the correction.

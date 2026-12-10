@@ -1,8 +1,6 @@
 ---
 title: Compiler optimization and guarantees
 ---
-# Compiler optimization and guarantees
-
 CP3 optimizes only what it can prove, and keeps the ordinary, checked path when it cannot. This page lists the optimizations that can affect your program, what controls them, and how to verify that they happened.
 
 ## What the compiler may do for you

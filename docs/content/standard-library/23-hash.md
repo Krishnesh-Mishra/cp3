@@ -1,8 +1,6 @@
 ---
 title: Checksums
 ---
-# Checksums
-
 `std/hash` is a default namespace for fast non-cryptographic checksums:
 
 ```ts

@@ -1,8 +1,6 @@
 ---
 title: Arrays and object literals
 ---
-# Arrays and object literals
-
 Arrays and object values carry reference semantics. The compiler still checks their element and property shapes where a declared type provides that information.
 
 ## Array literals and element types
@@ -110,4 +108,4 @@ These types have different element, bounds, and mutation behavior; they are not 
 - [Arrays](./04-arrays.md)
 - [Classes and interfaces](./02-classes-and-interfaces.md)
 - [Global builtins](../99-global-builtins.md)
-- [Types and inference](../01-variables-and-bindings/02-types.md)
+- [Types and inference](../01-variables-and-bindings/02-types/index.md)

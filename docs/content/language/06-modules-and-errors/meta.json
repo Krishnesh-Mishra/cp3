@@ -1,4 +1,5 @@
-{
+﻿{
   "title": "Modules and errors",
+  "defaultOpen": false,
   "pages": ["01-modules", "02-errors"]
 }

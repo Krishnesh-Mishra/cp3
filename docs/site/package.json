@@ -8,6 +8,8 @@
     "build": "next build"
   },
   "dependencies": {
+    "@heroui/react": "^3.2.9",
+    "@heroui/styles": "^3.2.9",
     "fumadocs-core": "16.19.0",
     "fumadocs-mdx": "15.6.1",
     "fumadocs-ui": "16.19.0",

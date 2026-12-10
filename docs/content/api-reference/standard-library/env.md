@@ -1,8 +1,6 @@
 ---
 title: Environment
 ---
-# Environment
-
 `std/env` reads the process environment and loads `.env` files. Import the `env` namespace as a named import:
 
 ```ts

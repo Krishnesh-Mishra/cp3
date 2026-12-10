@@ -1,5 +1,6 @@
-{
+﻿{
   "title": "Native types",
+  "defaultOpen": false,
   "pages": [
     "00-overview",
     "01-project-type-system",

@@ -1,8 +1,6 @@
 ---
 title: Releases
 ---
-# Releases
-
 Release notes for published CP3 compiler builds. Every release lists its download table, highlights, the changes since the previous release, and the known issues that shipped. CP3 is under active development — check the release notes before comparing behavior across versions.
 
 ## Current

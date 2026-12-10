@@ -1,4 +1,5 @@
-{
+﻿{
   "title": "Control flow",
+  "defaultOpen": false,
   "pages": ["01-conditions-and-loops"]
 }

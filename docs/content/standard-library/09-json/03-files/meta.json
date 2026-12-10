@@ -1,0 +1,8 @@
+{
+  "title": "Files",
+  "defaultOpen": false,
+  "pages": [
+    "01-parse-a-file",
+    "02-stringify-to-files"
+  ]
+}

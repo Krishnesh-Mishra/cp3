@@ -1,8 +1,6 @@
 ---
 title: Time and stopwatches
 ---
-# Time and stopwatches
-
 `std/time` measures elapsed time with a monotonic clock, and `console.time` /
 `console.timeEnd` offer the same clock as per-label timers. Neither uses the
 wall clock, so a system-clock adjustment never moves a measurement.

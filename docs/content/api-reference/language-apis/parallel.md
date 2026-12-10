@@ -1,8 +1,6 @@
 ---
 title: parallel
 ---
-# parallel
-
 `parallel` is a bare builtin — no import — for CPU-bound work split across native threads. It is not `async`: `parallel.*` closures run on pool threads with no event loop. Ranges are half-open (`start` included, `end` excluded). See [Global builtins](../../language/99-global-builtins.md) for the checked signatures and [the async guide](../../internal-engineering/04-async-non-blocking-io.md) for the loop model.
 
 ## Members

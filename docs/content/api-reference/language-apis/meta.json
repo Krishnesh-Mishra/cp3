@@ -14,5 +14,6 @@
     "event-emitter",
     "parallel",
     "global-functions"
-  ]
+  ],
+  "root": true
 }

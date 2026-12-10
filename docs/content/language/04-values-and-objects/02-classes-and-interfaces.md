@@ -1,8 +1,6 @@
 ---
 title: Classes and interfaces
 ---
-# Classes and interfaces
-
 Classes define object shapes and behavior. Interfaces define the methods and fields a value must supply to satisfy a contract. The semantic analyzer checks class declarations, member access, inheritance limits, and interface conformance.
 
 ## A class
@@ -94,7 +92,7 @@ import { Point } from "./shapes.cp3";
 const p: Point = { x: 1, y: 2 };
 ```
 
-Interfaces and object type literals accept index signatures (`[name: string]: T`, `[n: number]: T`); see [Object shapes](../01-variables-and-bindings/02-types.md).
+Interfaces and object type literals accept index signatures (`[name: string]: T`, `[n: number]: T`); see [Object shapes](../01-variables-and-bindings/02-types/index.md).
 
 ## Object literals and structural shapes
 
@@ -202,6 +200,6 @@ CP3 does not inherit every dynamic JavaScript class feature. The type checker re
 ## Related pages
 
 - [Bindings and declarations](../01-variables-and-bindings/01-bindings.md)
-- [Types and inference](../01-variables-and-bindings/02-types.md)
+- [Types and inference](../01-variables-and-bindings/02-types/index.md)
 - [Mutability and immutability](../01-variables-and-bindings/03-mutability.md)
 - [Global builtins](../99-global-builtins.md)

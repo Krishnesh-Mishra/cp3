@@ -1,8 +1,6 @@
 ---
 title: No garbage collector
 ---
-# No garbage collector
-
 CP3 manages object lifetimes with deterministic reference counting for ordinary object graphs and localized trial deletion for eligible cycles. Runtime internals can also use non-owning handles.
 
 Understanding which mechanism applies to your object is the single most useful fact in this chapter.

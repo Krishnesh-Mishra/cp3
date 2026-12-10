@@ -1,8 +1,6 @@
 ---
 title: Process arguments, environment, and child processes
 ---
-# Process arguments, environment, and child processes
-
 Import `std/process` to access the running program's arguments and environment, choose an exit code, or launch another program:
 
 ```ts

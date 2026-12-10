@@ -1,8 +1,6 @@
 ---
 title: Escape analysis
 ---
-# Escape analysis
-
 Escape analysis lets eligible class instances live directly in a local variable or an array's element storage. The compiler checks how the instance is constructed and used before it removes the shared handle and its per-instance allocation. If a value escapes its defining region, the compiler retains shared ownership.
 
 This chapter explains what the compiler recognizes today, what disqualifies a candidate, and how you verify that the proof fired for your program.

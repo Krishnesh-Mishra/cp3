@@ -1,8 +1,6 @@
 ---
 title: Regular expressions
 ---
-# Regular expressions
-
 Regular expressions are a core CP3 literal, not an imported module — there is no `std/regex`. A literal `/pattern/flags` creates a `RegExp` value, compiled by a vendored PCRE2 build. CP3 strings are UTF-8 byte strings; offsets are byte positions, not JavaScript UTF-16 code units.
 
 ## Flags

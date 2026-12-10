@@ -1,8 +1,6 @@
 ---
 title: JSON
 ---
-# JSON
-
 `std/json` provides JSON parsing and serialization. Bind the import as `JSON` — the compiler recognizes the `JSON` namespace identifier:
 
 ```ts
@@ -34,4 +32,4 @@ The parse and stringify backends are vendored native libraries (simdjson for par
 - Streaming (`JSON.parser<T>`): `write(chunk)` is synchronous and delivers each completed value matching the path (`"$"`, `"$.*"`, `"$.data.*"`, wildcards) to the callback before returning; `write` also accepts `Buffer` chunks (e.g. forwarded `fs.readFileStream` data events), and `end()` flushes a trailing scalar, throws on truncated input, and returns nothing.
 - Streaming errors throw synchronously from the `write()`/`end()` call that completes the bad value (same typed validation and duplicate-key rules as `parse<T>`); the bad value never reaches the callback, values already delivered stay delivered, and the parser is dead after any throw.
 
-Behavior details: [guide](../../standard-library/09-json.md)
+Behavior details: [guide](../../standard-library/09-json/index.md)

@@ -1,48 +1,30 @@
 import { source } from '@/lib/source';
-import { DocsLayout } from 'fumadocs-ui/layouts/glass';
-import { baseOptions } from '@/lib/layout.shared';
-import { BookOpen, Braces, Rocket } from 'lucide-react';
-import type { LayoutTab } from 'fumadocs-ui/layouts/shared';
+import { DocsShell } from '@/components/docs-shell';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import type { ReactNode } from 'react';
 
-const norm = (url: string) => (url.length > 1 && url.endsWith('/') ? url.slice(0, -1) : url);
+// version.txt at the repo root is the single version source
+const version = (() => {
+  try {
+    return `v${readFileSync(join(process.cwd(), '..', '..', 'version.txt'), 'utf8').trim().replace(/^v/, '')}`;
+  } catch {
+    return null;
+  }
+})();
 
-const pages = source.getPages();
-const urlsFor = (match: (url: string) => boolean) =>
-  new Set(pages.filter((page) => match(norm(page.url))).map((page) => norm(page.url)));
-
-const releasesUrls = urlsFor((url) => url.startsWith('/releases'));
-const apiReferenceUrls = urlsFor((url) => url.startsWith('/api-reference'));
-const docsUrls = urlsFor((url) => !url.startsWith('/api-reference') && !url.startsWith('/releases'));
-
-const tabs: (LayoutTab & { urls?: Set<string> })[] = [
-  {
-    title: 'Docs',
-    description: 'Guides: language, standard library, CLI & compiler, internal engineering',
-    url: '/introduction',
-    icon: <BookOpen />,
-    urls: docsUrls,
-  },
-  {
-    title: 'API reference',
-    description: 'Language APIs, standard library signatures, every error code',
-    url: '/api-reference/00-overview',
-    icon: <Braces />,
-    urls: apiReferenceUrls,
-  },
-  {
-    title: 'Releases',
-    description: 'Release notes for published CP3 builds',
-    url: '/releases/00-overview',
-    icon: <Rocket />,
-    urls: releasesUrls,
-  },
-];
-
+// Navigation levels:
+//   Level 1+2 - horizontal tab rows in the header (Docs / API / Releases,
+//               then Language / Standard Library / ...); see DocsHeader.
+//   Level 3   - the selected section's pages/chapters, in the sidebar.
+//               Section folders are fumadocs roots (`"root": true`), so the
+//               sidebar only ever shows the selected section.
+//   Level 4   - sub-pages inside a page (e.g. Loops inside Conditions and
+//               loops), as expandable arrow folders in the sidebar.
 export default function Layout({ children }: { children: ReactNode }) {
   return (
-    <DocsLayout tree={source.getPageTree()} {...baseOptions()} tabs={tabs}>
+    <DocsShell tree={source.getPageTree()} version={version}>
       {children}
-    </DocsLayout>
+    </DocsShell>
   );
 }

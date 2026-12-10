@@ -1,8 +1,6 @@
 ---
 title: Object
 ---
-# Object
-
 `Object.*` is a language builtin — no import. It operates on object literals and class instances with statically known shapes; CP3 has no runtime property table for plain objects. `Record<string, V>` canonicalizes to `Map<string, V>`. See the [global builtins guide](../../language/99-global-builtins.md) and [arrays and objects](../../language/04-values-and-objects/01-arrays-and-objects.md) for the full model.
 
 ## Field access and enumeration

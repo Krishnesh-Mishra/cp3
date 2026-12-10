@@ -1,0 +1,10 @@
+{
+  "title": "Primitive types",
+  "defaultOpen": false,
+  "pages": [
+    "01-number",
+    "02-string",
+    "03-boolean",
+    "04-undefined-and-null"
+  ]
+}

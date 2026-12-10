@@ -1,8 +1,6 @@
 ---
 title: Generated C++ inspection
 ---
-# Generated C++ inspection
-
 Generated C++ is an important debugging artifact, but it is not CP3 source and not the language's normative contract. Use it to determine what the compiler emitted for a particular build, then trace unexpected behavior back to the owning CP3 compiler or runtime layer.
 
 ## Preserve the right build output

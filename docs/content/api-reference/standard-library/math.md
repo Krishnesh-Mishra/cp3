@@ -1,8 +1,6 @@
 ---
 title: Math
 ---
-# Math
-
 `std/math` provides numeric constants and functions. Import the default namespace:
 
 ```ts

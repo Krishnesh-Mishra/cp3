@@ -1,8 +1,6 @@
 ---
 title: Hash
 ---
-# Hash
-
 `std/hash` provides fast **non-cryptographic** checksums. Import the default namespace:
 
 ```ts

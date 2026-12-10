@@ -1,8 +1,6 @@
 ---
 title: Standard library overview
 ---
-# Standard library overview
-
 CP3 ships a versioned standard library with the compiler and runtime. Imported modules are explicit: use the module specifier and import form listed below. A familiar API name does not imply that CP3 implements all of Node.js, the browser platform, or a JavaScript package.
 
 ## Import conventions
@@ -20,17 +18,18 @@ Some modules use named exports because their values are types or singleton objec
 
 ```ts
 import { env } from "std/env";
-import { Buffer } from "std/buffer";
+import { Buffer } from "std/data";
 ```
 
 The collections family is TypeScript-style ambient: `Map`, `Set`, `LRUCache`, `MultiMap`, `ConcurrentMap`, `Queue`, `Stack`, `PriorityQueue`, `RingBuffer` and `BitSet` resolve with no import, mirroring TypeScript. `import { Map, Set } from "std/collections"` still works and narrows identically.
 
-For annotation positions, `std/<module>/types` modules re-export the type names of `std/network`, `std/buffer`, `std/url`, `std/date` and `std/text` so they can be imported as types without pulling in the runtime surface:
+For annotation positions, `std/<module>/types` modules re-export the type names of `std/network`, `std/url`, `std/date` and `std/text` so they can be imported as types without pulling in the runtime surface:
 
 ```ts
 import { URL, URLSearchParams } from "std/url/types";
-import { Buffer } from "std/buffer/types";
 ```
+
+`Buffer` is imported directly from `std/data` for annotation positions as well as for values.
 
 Type-only imports exercise no runtime loader. There is no `std/collections/types` by design.
 
@@ -52,7 +51,7 @@ Strings and arrays are language builtins, not stdlib modules: see
 | [Operating system](./06-os.md) | Host and machine information |
 | [Math](./07-math.md) | Numeric constants and common functions |
 | [Date](./08-date.md) | Current time, parsing, formatting, and date arithmetic |
-| [JSON](./09-json.md) | Serialization and checked parsing |
+| [JSON](./09-json/index.md) | Serialization and checked parsing |
 | [Cryptography](./10-crypto.md) | Random bytes, hashes, UUIDs, and authenticated encryption |
 | [Buffer](./11-buffer.md) | Byte buffers and text encodings |
 | [Collections](./12-collections.md) | Map, Set, LRUCache, Queue, Stack, PriorityQueue, RingBuffer, BitSet, MultiMap, ConcurrentMap |
@@ -92,7 +91,7 @@ from one shared kind table.
 
 `std/math` is the exception: every parameter and result is `f64` in native mode
 (and `number` in typescript mode). `std/json` follows the `JSON.parse<T>` rules
-in [JSON](./09-json.md). The
+in [JSON](./09-json/index.md). The
 [project type mode](../language/07-native-types/01-project-type-system.md#standard-library-integer-widths)
 page states the same table next to the `typeSystem` setting.
 

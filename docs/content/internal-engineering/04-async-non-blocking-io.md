@@ -1,8 +1,6 @@
 ---
 title: Async non-blocking I/O
 ---
-# Async non-blocking I/O
-
 CP3 runs async work on **one event loop per thread** — never a hidden pool, never a background thread you cannot see. Async sequencing (`async`/`await`, promises, timers) and multithreaded execution (workers, `parallel.*`) are different machines with different rules, and this page covers both: how the loop works, how libuv and uWebSockets ride it, and what you must know to keep it unblocked.
 
 ## The two-loop design: one authoritative, one subordinate

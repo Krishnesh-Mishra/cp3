@@ -1,8 +1,10 @@
 {
   "title": "Standard Library",
+  "root": true,
   "defaultOpen": false,
   "pagesIndex": "00-overview",
   "pages": [
+    "00-overview",
     "01-console",
     "02-env",
     "03-process",

@@ -1,8 +1,6 @@
 ---
 title: Collections
 ---
-# Collections
-
 The collection types are TypeScript-style ambient builtins: `Map`, `Set`, `LRUCache`, `MultiMap`, `ConcurrentMap`, `Queue`, `Stack`, `PriorityQueue`, `RingBuffer` and `BitSet` resolve in both value and type positions with no import, mirroring TypeScript. `import { Map, Set } from "std/collections"` stays valid for source compatibility and narrows identically:
 
 ```ts
@@ -376,5 +374,5 @@ They all resolve with no import (ambient); `import { Map, Set, ... } from "std/c
 ## Related pages
 
 - [Global builtins](../language/99-global-builtins.md) — `Object.fromEntries`, `Object.groupBy`, and the `Object.*` record statics
-- [JSON](./09-json.md) — `Record<string, V>` canonicalizes to `Map<string, V>`
+- [JSON](./09-json/index.md) — `Record<string, V>` canonicalizes to `Map<string, V>`
 - [Hash](./23-hash.md) — non-cryptographic checksums (unrelated to collection hashing)

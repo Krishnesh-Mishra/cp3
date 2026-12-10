@@ -1,8 +1,6 @@
 ---
 title: Process
 ---
-# Process
-
 `std/process` exposes the running program's arguments, environment, lifecycle and stdio. Import the default namespace:
 
 ```ts

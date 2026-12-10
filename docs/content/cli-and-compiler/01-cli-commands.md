@@ -1,8 +1,6 @@
 ---
 title: CLI commands
 ---
-# CLI commands
-
 The CP3 CLI runs project workflows and compiler utilities. The installed executable may be named `cp3` or `cp3c` — use whichever your environment installs. This page lists every command and the options worth knowing; the supported spelling for the full option list is always `cp3 help`:
 
 ```sh

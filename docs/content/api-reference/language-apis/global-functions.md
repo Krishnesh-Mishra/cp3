@@ -1,8 +1,6 @@
 ---
 title: Global functions
 ---
-# Global functions
-
 These names are always in scope — no import. A user binding with the same name shadows the builtin. See the [global builtins guide](../../language/99-global-builtins.md) for the full checked surface. (`console` is **not** a language builtin; it is [`std/console`](../../standard-library/01-console.md). `process.nextTick` is [`std/process`](../../standard-library/03-process.md), not a language global.)
 
 ## Parsing

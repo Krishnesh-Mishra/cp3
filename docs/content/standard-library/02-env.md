@@ -1,8 +1,6 @@
 ---
 title: Environment variables
 ---
-# Environment variables
-
 `std/env` exports the `env` namespace as a named import:
 
 ```ts

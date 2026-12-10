@@ -1,15 +1,13 @@
 ---
 title: Modules and exports
 ---
-# Modules and exports
-
 Modules organize CP3 code and define explicit import boundaries. A module specifier is resolved by the CP3 module loader; it is not a request to execute an arbitrary Node package.
 
 ## Import a standard module
 
 ```ts
 import console from "std/console";
-import { Buffer } from "std/buffer";
+import { Buffer } from "std/data";
 ```
 
 The importer must use the form supported by that module's registry entry. Some modules expose a default namespace, others named values, and some support both. The [standard-library overview](../../standard-library/00-overview.md) lists the current import form for every registered module.
@@ -32,7 +30,7 @@ The default import name is chosen by the importer. A named import must match an 
 import { add as sum } from "./math.cp3";
 ```
 
-Standard modules have their own registered export forms. For example, `std/console` uses a default namespace, while `std/buffer` and `std/collections` use named exports. Use the registry-backed forms from the [standard-library overview](../../standard-library/00-overview.md).
+Standard modules have their own registered export forms. For example, `std/console` uses a default namespace, while `std/data` and `std/collections` use named exports. Use the registry-backed forms from the [standard-library overview](../../standard-library/00-overview.md).
 
 A local module may also use a namespace import — `import * as math from "./math.cp3"` — and reach the exported values as members.
 

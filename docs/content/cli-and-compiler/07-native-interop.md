@@ -1,8 +1,6 @@
 ---
 title: Native packages and ABI boundaries
 ---
-# Native packages and ABI boundaries
-
 CP3 source types do not tame a foreign pointer, a C++ class, a Rust reference, or arbitrary native declarations. When you cross the FFI line, you are responsible for the ABI, the ownership, and the error behavior — exactly as if you were writing a thin C shim, because you are.
 
 ## Native scalar types are not general FFI

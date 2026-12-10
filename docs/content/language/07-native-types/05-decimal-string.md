@@ -2,8 +2,6 @@
 title: Decimal String
 ---
 
-# Decimal String
-
 A `DecimalString` is a string that carries all the digits of a native integer
 into a TypeScript package. CP3 uses it for `i64`, `u64`, `isize`, `usize`,
 `i128`, and `u128`. TypeScript's `number` cannot represent every value of those

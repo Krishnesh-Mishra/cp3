@@ -1,8 +1,6 @@
 ---
 title: API reference
 ---
-# API reference
-
 Signature-level reference for everything CP3 exposes — no prose, just the surface. If you want the guides, start from the **Docs** tab; this section is the dictionary you keep open while you work.
 
 ## The three areas

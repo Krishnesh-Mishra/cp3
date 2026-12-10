@@ -1,0 +1,10 @@
+{
+  "title": "JS/TS Migration Guide",
+  "defaultOpen": false,
+  "pages": [
+    "01-your-first-program",
+    "02-rules-that-change",
+    "03-data-errors-and-apis",
+    "04-servers-packages-and-organization"
+  ]
+}

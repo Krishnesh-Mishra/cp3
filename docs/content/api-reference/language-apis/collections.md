@@ -1,8 +1,6 @@
 ---
 title: Collections
 ---
-# Collections
-
 `Map`, `Set`, and the extended collection classes are ambient builtins — no import, mirroring TypeScript. `import { Map, Set } from "std/collections"` remains valid for source compatibility and narrows identically. Collections are reference values: assigning a binding copies the handle, not the entries, and they are not synchronization primitives. See the [collections guide](../../standard-library/12-collections.md) for behavior, ordering, and key-equality rules.
 
 ## Map

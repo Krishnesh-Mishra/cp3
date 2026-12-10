@@ -1,8 +1,6 @@
 ---
 title: URL extensions
 ---
-# URL extensions
-
 `std/url` is documented in [URL and query strings](./19-url.md). This page covers the extension behaviors layered on top of that surface: RFC 3986 base resolution, normalization, IPv6/userinfo handling, form-urlencoded serialization details, and permissive percent-decoding. It lists the same import forms and full signatures so it can be read alongside the core page.
 
 ```ts

@@ -1,8 +1,6 @@
 ---
 title: Cryptography
 ---
-# Cryptography
-
 `std/crypto` provides secure random data, hashes, HMAC, BLAKE2b, UUID helpers and AES-256-GCM authenticated encryption. Import the default namespace:
 
 ```ts

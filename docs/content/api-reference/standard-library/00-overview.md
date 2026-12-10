@@ -1,8 +1,6 @@
 ---
 title: Standard library APIs
 ---
-# Standard library APIs
-
 Signature-level pages for every `std/...` module. Each page lists the import form, the exported surface, and per-member signatures — the dictionary, not the tutorial.
 
 | Module | Provides |

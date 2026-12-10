@@ -1,8 +1,6 @@
 ---
 title: Text encoding
 ---
-# Text encoding
-
 `TextEncoder` and `TextDecoder` are named exports from `std/text`:
 
 ```ts

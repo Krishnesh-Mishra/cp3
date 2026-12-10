@@ -1,8 +1,6 @@
 ---
 title: Cryptography
 ---
-# Cryptography
-
 `std/crypto` is a default namespace for secure random data, hashes, and authenticated encryption:
 
 ```ts
@@ -69,7 +67,7 @@ The module surface consists of `randomUUID`, `randomBytes`, `sha256`, `sha512`, 
 | `uuidValidate` | `uuidValidate(uuid: string): boolean` | True iff `uuid` is a canonical UUID string (format only; version/variant nibbles not constrained) |
 | `uuidVersion` | `uuidVersion(uuid: string): number` | Version nibble (`0`–`15`) of a canonical UUID string; `0` when not canonical |
 
-The module is a closed namespace: a misspelled or unsupported member is rejected by the compiler. `randomBytes` returns the nominal `Buffer` type from `std/buffer`, so import Buffer if you annotate it directly. Hash methods accept either text or Buffer; the Buffer bytes are hashed as bytes, not as a printed representation.
+The module is a closed namespace: a misspelled or unsupported member is rejected by the compiler. `randomBytes` returns the nominal `Buffer` type from `std/data`, so import Buffer if you annotate it directly. Hash methods accept either text or Buffer; the Buffer bytes are hashed as bytes, not as a printed representation.
 
 Numeric crypto values follow the project mode: `randomBytes`/`getRandomValues` take a `usize` length in native mode (`number` in typescript mode), and `uuidVersion` returns a `u8` byte value in native mode (`number` in typescript mode).
 

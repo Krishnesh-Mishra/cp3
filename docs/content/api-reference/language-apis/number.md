@@ -1,9 +1,7 @@
 ---
 title: Number
 ---
-# Number
-
-`number` is CP3's general numeric type: an IEEE-754 64-bit floating-point value, similar in representation to JavaScript's `number`. Literals include decimal, hexadecimal (`0x`), binary (`0b`), and octal (`0o`) forms with optional `_` separators; fractional and exponent spellings (`2.5`, `1e3`) are accepted and keep `number`. See [types](../../language/01-variables-and-bindings/02-types.md) for literal rules.
+`number` is CP3's general numeric type: an IEEE-754 64-bit floating-point value, similar in representation to JavaScript's `number`. Literals include decimal, hexadecimal (`0x`), binary (`0b`), and octal (`0o`) forms with optional `_` separators; fractional and exponent spellings (`2.5`, `1e3`) are accepted and keep `number`. See [types](../../language/01-variables-and-bindings/02-types/index.md) for literal rules.
 
 ## `number` vs native integer types
 
@@ -75,7 +73,7 @@ These coerce the argument with `Number(x)` before testing (JS behavior — they 
 
 ## CP3411 (mixed-shape arithmetic)
 
-Adding a `string` to a `number` — in either order — is a compile error (`CP3411`), as is any implicit numeric conversion in a `"native"` package: `i32 + f64`, `i32 + i64`, mixed signedness, and a native value flowing into a slot of another native type. Interpolate with a template literal or convert explicitly with `parseTo<T>(x)`. See [Global functions](./global-functions.md) and the [types guide](../../language/01-variables-and-bindings/02-types.md).
+Adding a `string` to a `number` — in either order — is a compile error (`CP3411`), as is any implicit numeric conversion in a `"native"` package: `i32 + f64`, `i32 + i64`, mixed signedness, and a native value flowing into a slot of another native type. Interpolate with a template literal or convert explicitly with `parseTo<T>(x)`. See [Global functions](./global-functions.md) and the [types guide](../../language/01-variables-and-bindings/02-types/index.md).
 
 ## Related pages
 

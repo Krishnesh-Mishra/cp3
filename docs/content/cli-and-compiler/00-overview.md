@@ -1,8 +1,6 @@
 ---
 title: CLI and compiler
 ---
-# CLI and compiler
-
 This section is the practical guide to the CP3 command line: what the commands do, which settings a project can carry, the build profiles and flags, and how to read failures. If you want to ship a CP3 program, you live here.
 
 ## Start with the task

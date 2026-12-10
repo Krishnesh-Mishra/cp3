@@ -1,8 +1,6 @@
 ---
 title: Native type limitations and diagnostics
 ---
-# Native type limitations and diagnostics
-
 Native mode is deliberately a small scalar tier. It is not a parser for arbitrary
 Rust or C++ declarations. Recognizing a name means the analyzer has a CP3 value
 representation and rules for that type; it does not mean the compiler can import
@@ -102,5 +100,5 @@ the separate foreign boundary.
 
 - [Select the project mode](./01-project-type-system.md)
 - [Numeric rules](./03-numeric-rules.md)
-- [Types and inference](../01-variables-and-bindings/02-types.md)
+- [Types and inference](../01-variables-and-bindings/02-types/index.md)
 - [Diagnostics and generated help](../../cli-and-compiler/06-diagnostics.md)

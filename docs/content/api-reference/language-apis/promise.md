@@ -1,8 +1,6 @@
 ---
 title: Promise
 ---
-# Promise
-
 `Promise<T>` is CP3's language-level async primitive; no import. One event loop per thread, eager async semantics: calling an `async` function starts it immediately, `await` always suspends to a queued microtask, and continuations run FIFO. See the [async guide](../../internal-engineering/04-async-non-blocking-io.md) and [global builtins](../../language/99-global-builtins.md).
 
 ## Instance members
@@ -36,7 +34,7 @@ An ordinary `return p` where `p: Promise<T>` from an async function makes the re
 
 ## `for await`
 
-`for await (const x of xs)` binds the awaited value instead of the raw element: a promise-typed element resolves to its value (a promise of nothing resolves to `undefined`); anything else is its own value. Legal only inside an `async` function or at the top level. It is the ordinary `for...of` shape with the bound value awaited — not an async-iterator protocol. See [loops](../../language/03-control-flow/01-conditions-and-loops.md).
+`for await (const x of xs)` binds the awaited value instead of the raw element: a promise-typed element resolves to its value (a promise of nothing resolves to `undefined`); anything else is its own value. Legal only inside an `async` function or at the top level. It is the ordinary `for...of` shape with the bound value awaited — not an async-iterator protocol. See [loops](../../language/03-control-flow/01-conditions-and-loops/index.md).
 
 ## Rejection behavior
 

@@ -1,8 +1,6 @@
 ---
 title: Paths
 ---
-# Paths
-
 `std/path` provides platform-aware path operations through its default namespace:
 
 ```ts

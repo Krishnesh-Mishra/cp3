@@ -1,8 +1,6 @@
 ---
 title: Native scalar types
 ---
-# Native scalar types
-
 CP3 has two type modes, selected per package by the `typeSystem` field in
 `package.json`. Both modes are the same language; they differ only in the
 numeric vocabulary and the checking rules that go with it. There are no type-name
@@ -69,6 +67,6 @@ benefit is precise numeric representation and honest interop declarations.
 
 ## Related type guides
 
-- [Types and inference](../01-variables-and-bindings/02-types.md) explains CP3's ordinary types and type checking.
+- [Types and inference](../01-variables-and-bindings/02-types/index.md) explains CP3's ordinary types and type checking.
 - [Native interop](../../cli-and-compiler/07-native-interop.md) explains the C-library boundary.
 - [Compiler pipeline](../../cli-and-compiler/02-compilation-pipeline.md) explains when type resolution happens.

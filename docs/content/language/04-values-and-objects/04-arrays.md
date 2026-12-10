@@ -1,8 +1,6 @@
 ---
 title: Arrays
 ---
-# Arrays
-
 Arrays are built-in typed, growable sequences. They do not require importing a standard module. An annotation such as `number[]` describes an array whose elements are numbers.
 
 ```ts

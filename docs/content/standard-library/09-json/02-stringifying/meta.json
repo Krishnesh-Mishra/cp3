@@ -1,0 +1,8 @@
+{
+  "title": "Stringifying",
+  "defaultOpen": false,
+  "pages": [
+    "01-stringify-a-value",
+    "02-replacer-and-space-options"
+  ]
+}

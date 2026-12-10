@@ -1,8 +1,6 @@
 ---
 title: Network
 ---
-# Network
-
 `std/network` provides HTTP client and server APIs, WebSockets, raw TCP/UDP/TLS sockets, DNS and middleware. Import named bindings:
 
 ```ts
@@ -51,11 +49,36 @@ See [response compression](../../standard-library/13-network.md#response-compres
 
 ## WebSocket client
 
-`new WebSocket(url: string): WebSocket` — `ws://` or `wss://`; the server certificate is verified exactly like `https://`. Members: `on(event: string, listener): void`; `send(data: string | Buffer): void`; `close(code?: number, reason?: string): void`. Events: `"open"` (wait for it before sending), `"message"` (text frames as strings, binary as `Buffer`), `"close"` (code and reason), `"error"`. One handler slot per event — re-registering replaces the previous listener. An open socket keeps the event loop alive; close it when done.
+`new WebSocket(url: string, protocols?: string | string[], options?: { headers?: Map<string, string> | Headers, origin?: string, maxPayload?: number, handshakeTimeout?: number, perMessageDeflate?: boolean | { enabled?: boolean, level?: number, threshold?: number, clientNoContextTakeover?: boolean, serverNoContextTakeover?: boolean, serverMaxWindowBits?: number, concurrencyLimit?: number }, skipUTF8Validation?: boolean }): WebSocket` — `ws://` or `wss://`; the server certificate is verified exactly like `https://`. `protocols` offers subprotocol names; the negotiated one lands on `protocol`. `options.headers` are extra handshake lines (framing-owned names skipped), `origin` sends one `Origin:` header, `maxPayload` caps inbound frames (default 16 MiB), `handshakeTimeout` (ms) fails a stalled handshake before open, `perMessageDeflate` offers the `permessage-deflate` extension (negotiation only — client frames stay uncompressed), and `skipUTF8Validation` is accepted as a no-op.
+
+| Member | Signature | Notes |
+| --- | --- | --- |
+| `readyState` | `number` | `0` CONNECTING, `1` OPEN, `2` CLOSING, `3` CLOSED; `close()` sets CLOSING synchronously |
+| `url` | `string` | The constructor URL |
+| `protocol` | `string` | The negotiated subprotocol, `""` when none |
+| `extensions` | `string` | The negotiated `Sec-WebSocket-Extensions` value, `""` when none (client-side; always `""` on server-accepted sockets) |
+| `bufferedAmount` | `number` | Payload bytes queued by `send`/`ping`/`pong` but not yet written out |
+| `CONNECTING` / `OPEN` / `CLOSING` / `CLOSED` | `number` | Ready-state constants (`0`/`1`/`2`/`3`), on the instance and as `WebSocket.*` statics |
+| `on` | `on(event: string, listener): void` | One handler slot per event — re-registering replaces |
+| `send` | `send(data: string \| Buffer): void` | Throws unless OPEN |
+| `ping` / `pong` | `ping(data?: string \| Buffer): void` / `pong(data?: string \| Buffer): void` | Control frames; payloads over 123 bytes throw; both throw unless OPEN |
+| `close` | `close(code?: number, reason?: string): void` | Closing handshake (default code `1000`); before OPEN it aborts the attempt (close event reports `1006`) |
+| `terminate` | `terminate(): void` | Drops the transport with no close frame (peer sees `1006`) |
+
+Events: `"open"` (wait for it before sending), `"message"` (text frames as strings, binary as `Buffer`, picked by the handler parameter shape), `"ping"` / `"pong"` (control-frame payloads delivered the same way; pings are still auto-ponged), `"close"` (`(code, reason)`), `"error"`, `"unexpected-response"` (`(statusCode, statusText)` on a non-101 handshake answer, before `"error"`/`"close"`). An open socket keeps the event loop alive; close it when done.
 
 ## WebSocket server
 
-`new WebSocketServer(options: { port: number, path?, tls? }): WebSocketServer` — `path` defaults to `"*"`; `tls` enables TLS (inline options object or `tls({...})`; PEM **file paths**). Members: `on(event: string, listener): void` with `"connection"` (a WebSocket handle, optionally with the HTTP request); `close(): void`. Server connections use the same `WebSocket` handle surface.
+`new WebSocketServer(options: { port: number, path?: string, tls?, host?: string, protocols?: string[], maxPayload?: number, perMessageDeflate?: boolean | { enabled?: boolean, level?: number, threshold?: number, clientNoContextTakeover?: boolean, serverNoContextTakeover?: boolean, serverMaxWindowBits?: number, concurrencyLimit?: number }, verifyClient?: (info: { origin: string, secure: boolean, req: HttpRequest }) => boolean, handleProtocols?: (protocols: string[], req: HttpRequest) => string, backlog?: number, clientTracking?: boolean }): WebSocketServer` — `path` defaults to `"*"`, `host` defaults to all interfaces, `maxPayload` defaults to 16 MiB (larger messages are never delivered; the connection is closed instead); `tls` enables TLS (inline options object or `tls({...})`; PEM **file paths**); `protocols` is the subprotocol allow-list — negotiation picks the first client-offered protocol present in the list. `perMessageDeflate` negotiates the extension (no-context-takeover/`concurrencyLimit` selects dedicated streams; `serverMaxWindowBits` 9–15 picks the dedicated window; `level`/`threshold`/numeric `concurrencyLimit` are accepted and ignored — uWS has no counterparts, and its `UWS_NO_ZLIB` mock streams negotiate but pass bytes through). `verifyClient` returning `false` answers `401` without upgrading. `handleProtocols` (chosen `""` = none) overrides the allow-list pick. `backlog` is accepted and ignored (no uWS listen overload takes one). `clientTracking: false` makes `clients()` always return `[]`.
+
+| Member | Signature | Notes |
+| --- | --- | --- |
+| `on` | `on(event: string, listener): void` | `"connection"` fires with `(ws, req?)`; `"listening"` (`()`) and `"error"` (`(message: string)`) for the bind outcome — delivered at registration when the synchronous bind already happened, otherwise a listen failure throws from `port()`/`clients()` |
+| `clients` | `clients(): WebSocket[]` | The live connection handles (`[]` always when `clientTracking: false`) |
+| `port` | `port(): number` | The bound port |
+| `close` | `close(): void` | Stops the listener and its connections |
+
+The connection request `req` is populated from the upgrade: `method`, `path` (query excluded), `originalUrl`, `query`/`headers`/`cookies` as `Map<string, string>` (header names lower-cased; cookies only when a `Cookie` header was sent), `ip`, and `protocol` (`"ws"` or `"wss"`). Server connections use the same `WebSocket` handle surface as the client, events included.
 
 ## HTTP server — `createServer`
 
@@ -63,16 +86,22 @@ See [response compression](../../standard-library/13-network.md#response-compres
 
 | Member | Signature | Notes |
 | --- | --- | --- |
-| `get` / `post` / `put` / `delete` / `patch` / `head` / `options` / `any` | `(path: string, handler: (req: HttpRequest, res: HttpResponse) => void) => void` | Route registration |
-| `all` | `(path: string, handler) => void` | All methods |
-| `use` | `use(middleware)` / `use(prefix: string, middleware)` / `use(router: Router)` / `use(prefix: string, router: Router)` | Mount middleware or a router |
+| `get` / `post` / `put` / `delete` / `patch` / `head` / `options` / `any` | `(path: string \| string[], handler \| handler[]) => void` | Route registration; array paths register once per element, handler arrays run in order. One-argument `get(name)` reads a setting instead |
+| `all` | `(path: string \| string[], handler \| handler[]) => void` | All methods |
+| `use` | `use(middleware)` / `use(prefix: string, middleware)` / `use(router: Router)` / `use(prefix: string, router: Router)` / `use(subApp: HttpServer)` / `use(prefix: string, subApp: HttpServer)` | Mount middleware, a router, or a sub-app (routes copied at mount time with the prefix prepended) |
 | `enable` / `disable` | `(name: string) => HttpServer` | App settings |
 | `enabled` / `disabled` | `(name: string) => boolean` | |
-| `set` | `set(name: string, value) => HttpServer` | Chainable app settings (e.g. `"secret"` for signed cookies) |
+| `set` | `set(name: string, value) => HttpServer` | Chainable app settings (e.g. `"secret"` for signed cookies, `"trust proxy"`, `"view engine"`, `"views"`). Values are scalars or string arrays; function values are rejected |
+| `engine` | `engine(ext: string, fn: (file: string, options) => string) => HttpServer` | View engine registration (unified with `webserver()`) |
+| `locals` / `settings` | `Locals` / settings table | `app.locals` bag and the settings table `app.get`/`app.set` address |
+| `render` | `render(view: string, options?): string` | Renders through this app's engines/locals, returns the HTML |
 | `route` | `route(path: string): RouteChain` | `.get/.post/...` chains, handler or handler array, returning the chain |
 | `param` | `param(name: string, (req, res, next, value) => void): void` | Route-param hook |
 | `onError` | `onError((err, req, res) => void): void` | Error handler |
-| `listen` | `listen(port: number, callback?: () => void): void` | Ports are `u16` in a `native` package, `number` in a `typescript` package |
+| `listen` | `listen(port: number, callback?: () => void): void`; `listen(port, host: string, callback?)`; `listen(port, host: string, backlog: number, callback?)` | Ports are `u16` in a `native` package, `number` in a `typescript` package. Port `0` binds an ephemeral port. Backlog is accepted for parity (no uWS backlog knob) |
+| `addressPort` | `addressPort(): number` | The bound port after a successful listen (0 before/failure) |
+| `on` | `on("listening", cb)` / `on("error", (message: string) => void)` | Listen lifecycle; without an error handler a failed bind throws |
+| `path` / `mountpath` | `path(): string` / `mountpath: string` | Mount path (`"/"` at the top level; the prefix when mounted) |
 | `close` | `close(): void` | Stops the listener and connections |
 
 ### Request (`HttpRequest`)
@@ -83,6 +112,13 @@ See [response compression](../../standard-library/13-network.md#response-compres
 | `params` / `query` / `headers` / `cookies` / `signedCookies` | `Map<string, string>` | Route params; query string; headers; parsed `Cookie` values; verified signed cookies (`s:` values against the `secret`) — tampered ones are omitted |
 | `baseUrl` / `originalUrl` | `string` | Mount-path reads (router) |
 | `ip` / `protocol` | `string` | `protocol` is `http` unless `trustProxy` sees `X-Forwarded-Proto` |
+| `get(name)` / `header(name)` | `(name: string) => string` | Header value, `""` when absent |
+| `host` | `string` | Alias of `hostname` (Host without the port) |
+| `ips` | `string[]` | Trust-proxy-resolved chain, client first (`[ip]` without trust proxy) |
+| `url` | `string` | `baseUrl + path + query string` |
+| `route` | `string` | The matched route pattern (e.g. `/users/:id`) |
+| `app` | `HttpServer` | The handling server (`req.app.path()` is the mount path) |
+| `range(size)` | `(size: number) => RangeSpec[]` | Parsed `Range` header (`start`/`end`, clamped); `[]` when absent/invalid |
 | `body` | buffered body | Bodies are buffered before dispatch |
 | `text()` | `Promise<string>` | |
 | `json<T>()` | `Promise<T>` | |
@@ -98,7 +134,10 @@ See [response compression](../../standard-library/13-network.md#response-compres
 | `redirect` | `redirect(url: string, status?: number): void` | Terminal |
 | `text` | `text(text: string, status?: number): void` | Terminal |
 | `json` | `json(payload?, status?: number): void` | Terminal; object/array literals are lowered natively |
-| `send` | `send(status?: number): void` | Terminal |
+| `send` | `send(payload?: unknown): void` | Terminal. String → `text/html`, Buffer → `application/octet-stream`, object/array/other → JSON, number → pinned status + empty body, no argument → buffered/empty |
+| `sendStatus` | `sendStatus(code: number): void` | Terminal; reason phrase as a `text/plain` body |
+| `jsonp` | `jsonp(payload, status?: number): void` | Terminal; `callback(<json>);` (`text/javascript`) when the query carries `callback`, else plain JSON |
+| `statusMessage` | `statusMessage: string` | Writable reason phrase for the status line (`""` = default) |
 | `write` | `write(chunk: string \| Buffer): void` | Chunked write |
 | `end` | `end(): void` | Terminates chunked writes |
 | `sendFile` | `sendFile(path: string): void` | |
@@ -111,7 +150,7 @@ The first terminal response operation wins; later attempts do not start a new re
 
 ## `Router` and middleware
 
-`new Router(options?): Router` — a mountable route set with the same verbs (`get`/`post`/`put`/`delete`/`patch`/`head`/`options`/`all`), `use`/`use(prefix, …)`/`param`/`route(path)` chains, plus `handle`/`handler`/`mountMiddleware`. Mount with `app.use("/prefix", router)`; `:name` params, `*` patterns and `strict`/`caseSensitive` follow Express-style semantics. Middleware factories: `static(dir)` (serve files), `cors(options)` (answers `OPTIONS` preflights and stamps CORS headers), `bodyLimit(n)` (413 over the limit), `cookieParser()` (fills `req.cookies`; `cookieParser(secret)` verifies signed cookies).
+`new Router(options?): Router` — a mountable route set with the same verbs (`get`/`post`/`put`/`delete`/`patch`/`head`/`options`/`all`), `use`/`use(prefix, …)`/`param`/`route(path)` chains, plus `handle`/`handler`/`mountMiddleware`. Mount with `app.use("/prefix", router)`; `:name` params, `:name?` optional params, `*name` named wildcards, `:name(regex)` constrained segments, `*` patterns and `strict`/`caseSensitive` follow Express-style semantics. Middleware factories: `static(dir)` (serve files), `cors(options)` (answers `OPTIONS` preflights and stamps CORS headers), `bodyLimit(n)` (413 over the limit), `cookieParser()` (fills `req.cookies`; `cookieParser(secret)` verifies signed cookies).
 
 ## DNS — `lookup`
 

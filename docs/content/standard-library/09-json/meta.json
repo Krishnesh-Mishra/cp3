@@ -1,0 +1,10 @@
+{
+  "title": "JSON",
+  "defaultOpen": false,
+  "pages": [
+    "01-parsing",
+    "02-stringifying",
+    "03-files",
+    "04-streaming"
+  ]
+}

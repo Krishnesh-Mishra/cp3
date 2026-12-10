@@ -1,8 +1,6 @@
 ---
 title: Compiler design
 ---
-# Compiler design
-
 CP3 is always built the same way: **your `.cp3` source is translated to C++23, and that C++ is handed to Clang.** There is no intermediate representation, no bytecode, no interpreter, and no second backend. This page walks the whole path: from the project folder on disk, through the frontend, code generation, and the native build, to the executable that lands in `.cp3/out`.
 
 ## The short version

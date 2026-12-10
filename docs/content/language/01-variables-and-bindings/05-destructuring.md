@@ -1,8 +1,6 @@
 ---
 title: Destructuring declarations
 ---
-# Destructuring declarations
-
 Destructuring binds local names from an array-like value or an object-shaped value. CP3 checks the source shape and the type of each extracted value; destructuring is not a way to bypass static checking.
 
 ## Array patterns
@@ -163,6 +161,6 @@ Destructuring is a readability feature. It does not guarantee a faster represent
 ## Related pages and tests
 
 - [Bindings and declarations](./01-bindings.md)
-- [Types and inference](./02-types.md)
+- [Types and inference](./02-types/index.md)
 - [Scope and initialization](./04-scope-and-initialization.md)
 - Test family: `tests/cases/destructuring`

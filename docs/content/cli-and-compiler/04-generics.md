@@ -1,8 +1,6 @@
 ---
 title: Generics and the build
 ---
-# Generics and the build
-
 Type arguments on generic functions, classes, interfaces, and type aliases are **checked at compile time** and instantiated into concrete native forms in the generated code — they are not a dynamically typed escape hatch, and they are not implicitly free either.
 
 ```ts

@@ -1,8 +1,6 @@
 ---
 title: URL and query strings
 ---
-# URL and query strings
-
 `std/url` provides percent-encoding helpers plus the `URL` and `URLSearchParams` classes, imported as named bindings:
 
 ```ts

@@ -1,8 +1,6 @@
 ---
 title: How a build flows
 ---
-# How a build flows
-
 You don't need to know the internals to use CP3 — but when a build fails, knowing *where* it failed makes the fix obvious. This page is the user-level map: what each command does, where the files go, and how to recognize each kind of failure.
 
 ## The flow, end to end

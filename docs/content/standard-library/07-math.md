@@ -1,15 +1,13 @@
 ---
 title: Math
 ---
-# Math
-
 `std/math` is a default namespace import for numeric constants and functions:
 
 ```ts
 import math from "std/math";
 ```
 
-The CP3 `number` type is a 64-bit floating-point value. A numeric helper may return an integer-valued number, but the type system does not turn it into a fixed-width integer. See [Numeric types](../language/01-variables-and-bindings/02-types.md).
+The CP3 `number` type is a 64-bit floating-point value. A numeric helper may return an integer-valued number, but the type system does not turn it into a fixed-width integer. See [Numeric types](../language/01-variables-and-bindings/02-types/index.md).
 
 ## Constants and random values
 
@@ -111,7 +109,7 @@ Numeric widths follow the package mode: every `std/math` parameter and result is
 
 ## Related pages
 
-- [Types and inference](../language/01-variables-and-bindings/02-types.md)
+- [Types and inference](../language/01-variables-and-bindings/02-types/index.md)
 - [Native numeric types](../language/07-native-types/03-numeric-rules.md)
 - [Cryptography](./10-crypto.md) for secure random APIs
 - [Typed arrays](./16-typed-arrays.md) for fixed-width numeric storage

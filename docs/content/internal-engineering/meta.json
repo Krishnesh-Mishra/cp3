@@ -1,8 +1,10 @@
 {
   "title": "Internal Engineering",
+  "root": true,
   "defaultOpen": false,
   "pagesIndex": "00-overview",
   "pages": [
+    "00-overview",
     "01-compiler-design",
     "02-no-garbage-collector",
     "03-escape-analysis",

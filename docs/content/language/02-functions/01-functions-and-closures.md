@@ -1,8 +1,6 @@
 ---
 title: Functions and closures
 ---
-# Functions and closures
-
 Functions are named values with checked parameters and a declared result. Use annotations at the function boundary even when local expressions can be inferred; the signature is the contract callers compile against.
 
 ## Declaration and return type
@@ -113,5 +111,5 @@ The checker validates argument count, argument types, callability, and return ty
 
 - [Bindings and declarations](../01-variables-and-bindings/01-bindings.md)
 - [Generics](../05-generics/01-generics.md)
-- [Conditions and loops](../03-control-flow/01-conditions-and-loops.md)
+- [Conditions and loops](../03-control-flow/01-conditions-and-loops/index.md)
 - [Errors and exceptions](../06-modules-and-errors/02-errors.md)

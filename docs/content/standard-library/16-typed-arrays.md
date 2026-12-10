@@ -1,9 +1,7 @@
 ---
 title: Typed arrays, buffers, and DataView
 ---
-# Typed arrays, buffers, and DataView
-
-Typed arrays, `ArrayBuffer`, `SharedArrayBuffer`, and `DataView` are built-in language families. They do not require a `std/typed-arrays` import. These types model fixed-width binary storage; they are not interchangeable with growable CP3 arrays or the `Buffer` type from `std/buffer`.
+Typed arrays, `ArrayBuffer`, `SharedArrayBuffer`, and `DataView` are built-in language families. They do not require a `std/typed-arrays` import. These types model fixed-width binary storage; they are not interchangeable with growable CP3 arrays or the `Buffer` type from `std/data`.
 
 ## Pick the right representation
 

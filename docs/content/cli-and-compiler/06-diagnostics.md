@@ -1,8 +1,6 @@
 ---
 title: Diagnostics and generated help
 ---
-# Diagnostics and generated help
-
 A CP3 diagnostic is compiler feedback tied to your source: a stable code, a message, a source span, sometimes notes and suggestions. The compiler can also generate a local HTML help page for a diagnostic, linking the guide sections judged most relevant.
 
 ## Read the diagnostic before editing

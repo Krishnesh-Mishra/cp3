@@ -2,13 +2,11 @@
 title: Introduction
 icon: Lightbulb
 ---
-# Introduction
-
 ## What is CP3?
 
 CP3 is a statically typed language that compiles your `.cp3` program ahead of time to a **native executable**. You write familiar TypeScript-shaped code; the compiler checks it, lowers it to C++, and hands it to Clang. What lands in your hands is a single machine binary — no VM, no bundled JavaScript runtime, no package to install before your program can run.
 
-Full CP3 installations bundle the native compiler. Follow [Quick start](./quick-start.md) to create a project or use the [JavaScript and TypeScript guide](./for-js-developers.md) to port existing code.
+Full CP3 installations bundle the native compiler. Follow [Quick start](./quick-start.md) to create a project or use the [JavaScript and TypeScript guide](./for-js-developers/index.md) to port existing code.
 
 - **Familiar syntax** — `const`, `let`, typed parameters, classes, interfaces, modules, `async`/`await`.
 - **Static checking** — the compiler rejects invalid assignments and calls before any native code is produced.
@@ -130,6 +128,6 @@ Being straight with you about the limits:
 ## Where to go next
 
 - [Quick start](./quick-start.md) — create, run, and build your first project.
-- [For JavaScript and TypeScript developers](./for-js-developers.md) — the migration map from TS to CP3.
+- [JS/TS Migration Guide](./for-js-developers/index.md) — the migration map from TS to CP3.
 - [Internal Engineering](./internal-engineering/00-overview.md) — how CP3 is built, why there is no GC, and what the compiler proves for you.
 - [Compiler design](./internal-engineering/01-compiler-design.md) — what happens between your `.cp3` file and the executable.

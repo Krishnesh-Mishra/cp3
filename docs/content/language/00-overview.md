@@ -1,17 +1,15 @@
 ---
-title: Chapter 1 · The language
+title: Language overview
 ---
-# Chapter 1 · The language
-
-This chapter describes CP3 source rules: how names are declared, how values are typed, how control flow works, and how the compiler treats functions, objects, modules, and errors. It assumes basic programming experience. Readers coming from JS/TS can start with the [migration guide](../for-js-developers.md); the pages below define CP3 behavior precisely.
+This section describes CP3 source rules: how names are declared, how values are typed, how control flow works, and how the compiler treats functions, objects, modules, and errors. It assumes basic programming experience. Readers coming from JS/TS can start with the [migration guide](../for-js-developers/index.md); the pages below define CP3 behavior precisely.
 
 ## A useful reading order
 
 1. [Bindings and declarations](./01-variables-and-bindings/01-bindings.md): `const`, `let`, `var`, annotations, and initialization.
-2. [Types and inference](./01-variables-and-bindings/02-types.md): primitives, arrays, unions, inference, and the two type modes.
+2. [Types and inference](./01-variables-and-bindings/02-types/index.md): primitives, arrays, unions, inference, and the two type modes.
 3. [Mutability](./01-variables-and-bindings/03-mutability.md): binding reassignment versus mutation through a reference.
 4. [Scope and initialization](./01-variables-and-bindings/04-scope-and-initialization.md): lexical scope, hoisting, shadowing, and reads before declaration.
-5. [Functions](./02-functions/01-functions-and-closures.md) and [control flow](./03-control-flow/01-conditions-and-loops.md).
+5. [Functions](./02-functions/01-functions-and-closures.md) and [control flow](./03-control-flow/01-conditions-and-loops/index.md).
 6. [Arrays and objects](./04-values-and-objects/01-arrays-and-objects.md), [classes and interfaces](./04-values-and-objects/02-classes-and-interfaces.md), then [enums](./04-values-and-objects/03-enums.md).
 7. [Generics](./05-generics/01-generics.md), [modules](./06-modules-and-errors/01-modules.md), and [errors](./06-modules-and-errors/02-errors.md).
 
@@ -78,9 +76,9 @@ The compiler test cases are grouped by language area under `tests/cases`: for ex
 ## Chapter pages
 
 - [Bindings and declarations](./01-variables-and-bindings/01-bindings.md)
-- [Types and inference](./01-variables-and-bindings/02-types.md)
+- [Types and inference](./01-variables-and-bindings/02-types/index.md)
 - [Functions and closures](./02-functions/01-functions-and-closures.md)
-- [Conditions and loops](./03-control-flow/01-conditions-and-loops.md)
+- [Conditions and loops](./03-control-flow/01-conditions-and-loops/index.md)
 - [Arrays and object literals](./04-values-and-objects/01-arrays-and-objects.md)
 - [Classes and interfaces](./04-values-and-objects/02-classes-and-interfaces.md)
 - [Enums](./04-values-and-objects/03-enums.md)

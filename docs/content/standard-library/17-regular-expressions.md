@@ -1,8 +1,6 @@
 ---
 title: Regular expressions
 ---
-# Regular expressions
-
 The runtime uses PCRE2. A pattern that reaches 32 match attempts can switch to JIT-compiled matching. Captures, flags, and the internal match cursor follow the same CP3 rules on both paths.
 
 Regular expressions are a core CP3 literal, not an imported `std/regex` module. A literal such as `/pattern/flags` creates a `RegExp` value. CP3 uses a PCRE2-backed runtime with a deliberately documented surface and several differences from JavaScript's UTF-16 semantics.

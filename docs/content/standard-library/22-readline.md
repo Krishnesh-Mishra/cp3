@@ -1,8 +1,6 @@
 ---
 title: Readline
 ---
-# Readline
-
 `std/readline` reads lines from standard input. It is a default namespace import with no named exports:
 
 ```ts

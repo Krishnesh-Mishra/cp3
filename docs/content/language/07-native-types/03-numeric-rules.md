@@ -1,8 +1,6 @@
 ---
 title: Numeric rules in both modes
 ---
-# Numeric rules in both modes
-
 CP3 has two numeric vocabularies, selected per package by `typeSystem`. This
 page states the rules for each mode: literal defaults, arithmetic, conversions,
 conditions, arrays and indices, and `parseTo`.
@@ -230,5 +228,5 @@ When a type error appears:
 
 - [Select the project mode](./01-project-type-system.md) configures `typeSystem`.
 - [Limitations and diagnostics](./04-limitations.md) lists unsupported forms.
-- [Types and inference](../01-variables-and-bindings/02-types.md) explains CP3's ordinary types.
+- [Types and inference](../01-variables-and-bindings/02-types/index.md) explains CP3's ordinary types.
 - [Global builtins](../99-global-builtins.md) documents `parseTo`, `parseInt`, and `parseFloat`.

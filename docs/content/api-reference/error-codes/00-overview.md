@@ -1,8 +1,6 @@
 ---
 title: Error codes
 ---
-# Error codes
-
 Every `CP`-numbered diagnostic the CP3 compiler can print, grouped by the stage that reports it. Each page shows the trigger, a minimal reproducer, what happens when it fires, and how to fix it — plus the codes it is commonly confused with.
 
 | Range | Group | Stage |

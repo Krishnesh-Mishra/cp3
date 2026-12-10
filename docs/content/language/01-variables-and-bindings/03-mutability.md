@@ -1,8 +1,6 @@
 ---
 title: Mutability and immutability
 ---
-# Mutability and immutability
-
 When reading a CP3 program, separate two questions:
 
 1. May this **binding** be assigned a different value?
@@ -133,6 +131,6 @@ The variable cases cover rejected reassignment of constants, permitted array and
 ## Related pages
 
 - [Bindings and declarations](./01-bindings.md)
-- [Types and inference](./02-types.md)
+- [Types and inference](./02-types/index.md)
 - [Scope and initialization](./04-scope-and-initialization.md)
 - [Escape analysis](../../internal-engineering/03-escape-analysis.md)

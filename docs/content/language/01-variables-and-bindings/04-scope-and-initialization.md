@@ -1,8 +1,6 @@
 ---
 title: Scope, hoisting, and initialization
 ---
-# Scope, hoisting, and initialization
-
 Scope answers where a binding can be named. Initialization answers what value it has at a particular point in execution. They are separate rules: a `var` name can be visible before its source declaration while still holding `undefined` because its initializer has not run.
 
 ## Block scope for `let` and `const`

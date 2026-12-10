@@ -1,0 +1,9 @@
+{
+  "title": "Conditions",
+  "defaultOpen": false,
+  "pages": [
+    "01-if-else-and-narrowing",
+    "02-switch",
+    "03-boolean-operators"
+  ]
+}

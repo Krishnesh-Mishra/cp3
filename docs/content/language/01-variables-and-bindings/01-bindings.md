@@ -1,8 +1,6 @@
 ---
 title: Bindings and declarations
 ---
-# Bindings and declarations
-
 A binding associates a name with a value. CP3 has `const`, `let`, and `var` declarations. Choose the declaration by asking whether the name itself will receive a different value later; changing a field or array element is a separate operation.
 
 ## `const`: a binding that stays put
@@ -96,9 +94,9 @@ An empty collection does not reveal an element type by inspection. Annotate it:
 const names: string[] = [];
 ```
 
-Under `"typeSystem": "native"`, an un-annotated binding initialized with a plain integer literal infers a native integer instead of `number` — `const port = 8080` is not `number` there. See [Types and inference](./02-types.md#un-annotated-literal-bindings-in-native-mode) for the exact rules.
+Under `"typeSystem": "native"`, an un-annotated binding initialized with a plain integer literal infers a native integer instead of `number` — `const port = 8080` is not `number` there. See [Types and inference](./02-types/02-inference-and-unions/01-inference-and-annotation.md#un-annotated-literal-bindings-in-native-mode) for the exact rules.
 
-For more about union compatibility, inference, and project-dependent native type names, see [Types and inference](./02-types.md).
+For more about union compatibility, inference, and project-dependent native type names, see [Types and inference](./02-types/index.md).
 
 ## Initializers and absent values
 
@@ -170,7 +168,7 @@ The exact diagnostic code is emitted by the compiler. The per-error help page ra
 
 ## Related pages and tests
 
-- [Types and inference](./02-types.md)
+- [Types and inference](./02-types/index.md)
 - [Mutability and immutability](./03-mutability.md)
 - [Scope and initialization](./04-scope-and-initialization.md)
 - [Destructuring](./05-destructuring.md)

@@ -1,8 +1,6 @@
 ---
 title: URL
 ---
-# URL
-
 `std/url` provides percent-encoding helpers plus the `URL` and `URLSearchParams` classes. Both named bindings and the default namespace are part of the closed surface; unknown members are compile-time errors:
 
 ```ts

@@ -1,8 +1,6 @@
 ---
 title: Array
 ---
-# Array
-
 Arrays are built-in, typed, growable sequences: `T[]` and `Array<T>` are the same type. Assignments and method arguments are checked against the element type; an empty array usually needs an annotation. See the [arrays guide](../../language/04-values-and-objects/04-arrays.md) and [arrays and objects](../../language/04-values-and-objects/01-arrays-and-objects.md) for semantics.
 
 ## Construction

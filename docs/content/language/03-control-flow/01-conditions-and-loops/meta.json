@@ -1,0 +1,9 @@
+{
+  "title": "Conditions and loops",
+  "defaultOpen": false,
+  "pages": [
+    "01-conditions",
+    "02-loops",
+    "03-return-and-unreachable-paths"
+  ]
+}

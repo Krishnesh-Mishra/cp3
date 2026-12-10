@@ -1,8 +1,6 @@
 ---
 title: Strings
 ---
-# Strings
-
 `string` is a built-in immutable text type. CP3 stores its contents as UTF-8 bytes. That representation matters: `.length` reports bytes, while `charAt` and string `for...of` walk UTF-8 code points. Neither measure counts user-perceived grapheme clusters.
 
 ```ts

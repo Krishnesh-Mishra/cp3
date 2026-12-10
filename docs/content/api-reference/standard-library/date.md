@@ -1,8 +1,6 @@
 ---
 title: Date
 ---
-# Date
-
 CP3's `Date` is a built-in nominal class family. The `std/date` default namespace provides the static operations; instance methods operate on `Date` values:
 
 ```ts

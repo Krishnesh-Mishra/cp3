@@ -1,0 +1,11 @@
+{
+  "title": "Loops",
+  "defaultOpen": false,
+  "pages": [
+    "01-for",
+    "02-while-and-do-while",
+    "03-for-of-and-for-await",
+    "04-for-in",
+    "05-break-continue-and-labels"
+  ]
+}

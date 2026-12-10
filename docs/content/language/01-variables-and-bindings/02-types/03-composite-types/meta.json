@@ -1,0 +1,10 @@
+{
+  "title": "Composite types",
+  "defaultOpen": false,
+  "pages": [
+    "01-arrays-and-tuples",
+    "02-object-shapes-and-interfaces",
+    "03-function-types-and-aliases",
+    "04-literal-types-and-enums"
+  ]
+}

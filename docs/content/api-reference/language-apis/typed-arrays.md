@@ -1,9 +1,7 @@
 ---
 title: Typed arrays
 ---
-# Typed arrays
-
-Typed arrays, `ArrayBuffer`, `SharedArrayBuffer`, and `DataView` are language builtins — no import. They model fixed-width binary storage and are not interchangeable with growable `T[]` or the `Buffer` type from `std/buffer`. See the [typed-arrays guide](../../standard-library/16-typed-arrays.md) for the full model.
+Typed arrays, `ArrayBuffer`, `SharedArrayBuffer`, and `DataView` are language builtins — no import. They model fixed-width binary storage and are not interchangeable with growable `T[]` or the `Buffer` type from `std/data`. See the [typed-arrays guide](../../standard-library/16-typed-arrays.md) for the full model.
 
 ## The families
 
@@ -95,4 +93,4 @@ An access that starts inside the view but extends past its end is out of range; 
 
 - [Typed arrays guide](../../standard-library/16-typed-arrays.md)
 - [Array](./array.md) — the growable `T[]` surface
-- [std/buffer](../../standard-library/11-buffer.md) — byte buffers with text encodings
+- [std/data](../../standard-library/11-buffer.md) — byte buffers with text encodings

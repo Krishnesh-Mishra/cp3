@@ -1,8 +1,6 @@
 ---
 title: EventEmitter
 ---
-# EventEmitter
-
 `EventEmitter` is a language builtin — no import. `new EventEmitter()` is the untyped bus; `new EventEmitter<Events>()` is the typed bus where an interface `Events` map defines the legal event names and payloads. See the [global builtins guide](../../language/99-global-builtins.md) for the full typed-map rules.
 
 ## Untyped bus

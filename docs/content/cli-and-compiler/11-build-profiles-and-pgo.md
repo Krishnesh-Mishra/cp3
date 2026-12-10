@@ -1,8 +1,6 @@
 ---
 title: Build profiles and PGO
 ---
-# Build profiles and PGO
-
 The build profile decides which optimization flags the native compiler receives and what the incremental cache is allowed to reuse. Two commands behave differently out of the box: **`cp3 build` produces a release binary**, while **`cp3 run` and `cp3 warm` use the fast cached incremental profile**. Record the profile with any number you intend to compare.
 
 ## The three profiles

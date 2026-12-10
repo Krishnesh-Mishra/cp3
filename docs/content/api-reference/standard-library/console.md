@@ -1,8 +1,6 @@
 ---
 title: Console
 ---
-# Console
-
 `std/console` provides terminal output and input helpers. Import the default namespace:
 
 ```ts

@@ -1,0 +1,230 @@
+'use client';
+
+import { Tabs } from '@heroui/react';
+import { useGlassLayout } from 'fumadocs-ui/layouts/glass';
+import { SidebarTrigger } from 'fumadocs-ui/components/sidebar/base';
+import { Cp3Logo } from '@/components/cp3-logo';
+import Link from 'next/link';
+import { PanelLeft } from 'lucide-react';
+
+function GithubIcon({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 16 16" fill="currentColor" className={className} aria-hidden="true">
+      <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z" />
+    </svg>
+  );
+}
+import { usePathname } from 'next/navigation';
+import { useEffect, useState } from 'react';
+
+// Header layout (LangChain-docs style):
+//   Row 1 - own top bar: brand, Level-1 links (Docs / API reference /
+//           Releases), search, GitHub, theme switch.
+//   Row 2 - HeroUI secondary Tabs for the Level-2 sections of the active
+//           part (Language, Standard Library, ...).
+// The sidebar below shows the selected section's pages/chapters, with
+// sub-pages inside expandable arrow folders.
+interface TabDef {
+  title: string;
+  url: string;
+  match: string[];
+}
+
+const L1: TabDef[] = [
+  {
+    title: 'Docs',
+    url: '/introduction',
+    match: ['/introduction', '/quick-start', '/for-js-developers', '/language/', '/standard-library/', '/cli-and-compiler/', '/internal-engineering/'],
+  },
+  { title: 'API reference', url: '/api-reference/00-overview', match: ['/api-reference/'] },
+  { title: 'Releases', url: '/releases/00-overview', match: ['/releases/'] },
+];
+
+const L2: Record<string, TabDef[]> = {
+  Docs: [
+    { title: 'Getting started', url: '/introduction', match: ['/introduction', '/quick-start', '/for-js-developers'] },
+    { title: 'Language', url: '/language/00-overview', match: ['/language/'] },
+    { title: 'Standard Library', url: '/standard-library/00-overview', match: ['/standard-library/'] },
+    { title: 'CLI & compiler', url: '/cli-and-compiler/00-overview', match: ['/cli-and-compiler/'] },
+    { title: 'Internal Engineering', url: '/internal-engineering/00-overview', match: ['/internal-engineering/'] },
+  ],
+  'API reference': [
+    { title: 'Language APIs', url: '/api-reference/language-apis/00-overview', match: ['/api-reference/language-apis/'] },
+    { title: 'Standard Library', url: '/api-reference/standard-library/00-overview', match: ['/api-reference/standard-library/'] },
+    { title: 'Error codes', url: '/api-reference/error-codes/00-overview', match: ['/api-reference/error-codes/'] },
+  ],
+  Releases: [
+    { title: 'Overview', url: '/releases/00-overview', match: ['/releases/00-overview'] },
+    { title: 'v0.3.1', url: '/releases/v0.3.1', match: ['/releases/v0.3.1'] },
+    { title: 'v0.3.0', url: '/releases/v0.3.0', match: ['/releases/v0.3.0'] },
+    { title: 'v0.2.6', url: '/releases/v0.2.6', match: ['/releases/v0.2.6'] },
+    { title: 'v0.2.5', url: '/releases/v0.2.5', match: ['/releases/v0.2.5'] },
+    { title: 'v0.2.4', url: '/releases/v0.2.4', match: ['/releases/v0.2.4'] },
+    { title: 'v0.2.2', url: '/releases/v0.2.2', match: ['/releases/v0.2.2'] },
+    { title: 'v0.2.1', url: '/releases/v0.2.1', match: ['/releases/v0.2.1'] },
+    { title: 'v0.2', url: '/releases/v0.2', match: ['/releases/v0.2'] },
+  ],
+};
+
+const cn = (...parts: (string | false | undefined)[]) => parts.filter(Boolean).join(' ');
+
+function isActive(tab: TabDef, pathname: string) {
+  return tab.match.some(
+    (m) => pathname === m || pathname.startsWith(m.endsWith('/') ? m : `${m}/`),
+  );
+}
+
+export function DocsHeader({ version }: { version?: string | null }) {
+  const pathname = usePathname() ?? '/';
+  const { slots } = useGlassLayout();
+  const l1 = L1.find((tab) => isActive(tab, pathname)) ?? L1[0];
+  const l2tabs = L2[l1.title];
+  const selected = l2tabs.find((tab) => isActive(tab, pathname)) ?? l2tabs[0];
+  const sidebar = slots.sidebar.use();
+  const SearchFull = slots.searchTrigger ? slots.searchTrigger.full : undefined;
+  const SearchSm = slots.searchTrigger ? slots.searchTrigger.sm : undefined;
+  const ThemeSwitch = slots.themeSwitch;
+
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 8);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
+  // getting-started pages show only the intro pages in the sidebar
+  // (see the html[data-docs-section='getting-started'] rules in global.css)
+  useEffect(() => {
+    document.documentElement.dataset.docsSection =
+      selected.title === 'Getting started' ? 'getting-started' : 'other';
+    // on small screens the tab list scrolls: bring the selected tab into view
+    document
+      .querySelector('.docs-section-tabs [data-selected="true"]')
+      ?.scrollIntoView({ inline: 'center', block: 'nearest' });
+  }, [selected.title, pathname]);
+
+  return (
+    <>
+    <header
+      // span the full layout width (sidebar column included), unlike the
+      // default glass header which only covers the content columns
+      style={{ gridArea: '1 / 1 / 2 / -1' }}
+      className={cn(
+        'sticky top-0 z-40 min-w-0 self-start overflow-x-clip border-b border-fd-border bg-fd-background/95 backdrop-blur-md transition-shadow duration-300',
+        scrolled && 'shadow-[0_10px_36px_-16px_rgba(0,0,0,0.45)]',
+      )}
+    >
+      {/* Row 1: top bar */}
+      <div className="mx-auto flex h-14 w-full min-w-0 max-w-[1600px] items-center gap-2 px-4 sm:px-6">
+        <SidebarTrigger className="flex size-9 shrink-0 items-center justify-center rounded-lg text-fd-muted-foreground hover:bg-fd-accent hover:text-fd-accent-foreground md:hidden" />
+
+        <Link href="/" className="flex shrink-0 items-center" aria-label="CP3 home">
+          <Cp3Logo className="h-5 w-auto" />
+        </Link>
+        {version && (
+          <Link
+            href="/releases/00-overview"
+            className="ml-2 hidden shrink-0 items-center rounded-full border border-fd-border px-2 py-0.5 text-xs font-medium text-fd-muted-foreground transition-colors hover:border-fd-primary/50 hover:text-fd-foreground sm:inline-flex"
+          >
+            {version}
+          </Link>
+        )}
+
+        <nav aria-label="Documentation parts" className="ml-2 flex min-w-0 flex-1 basis-0 items-center gap-1 overflow-x-auto [scrollbar-width:none] sm:ml-4 [&::-webkit-scrollbar]:hidden">
+          {L1.map((tab) => {
+            const active = tab.title === l1.title;
+            return (
+              <Link
+                key={tab.title}
+                href={tab.url}
+                aria-current={active ? 'page' : undefined}
+                className={cn(
+                  'group relative inline-flex whitespace-nowrap px-3 py-1.5 text-sm transition-colors',
+                  active
+                    ? 'font-semibold text-fd-foreground'
+                    : 'text-fd-muted-foreground hover:text-fd-foreground',
+                )}
+              >
+                {tab.title}
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    'absolute inset-x-3 bottom-0.5 h-0.5 origin-left rounded-full bg-fd-primary transition-transform duration-300 ease-out',
+                    active ? 'scale-x-100' : 'scale-x-0 group-hover:scale-x-90',
+                  )}
+                />
+              </Link>
+            );
+          })}
+        </nav>
+
+        <div className="ml-auto flex items-center gap-1.5">
+          <span aria-hidden="true" className="mx-1 hidden h-6 w-px bg-fd-border lg:block" />
+          {SearchFull && (
+            <>
+              <span className="flex h-9 items-center max-md:hidden">
+                <SearchFull />
+              </span>
+              <span className="md:hidden">{SearchSm && <SearchSm />}</span>
+            </>
+          )}
+          <a
+            href="https://github.com/Krishnesh-Mishra/cp3"
+            target="_blank"
+            rel="noreferrer"
+            aria-label="GitHub"
+            className="flex size-9 items-center justify-center rounded-lg text-fd-muted-foreground transition-colors hover:bg-fd-accent hover:text-fd-accent-foreground max-sm:hidden"
+          >
+            <GithubIcon className="size-5" />
+          </a>
+          {ThemeSwitch && <ThemeSwitch />}
+        </div>
+      </div>
+
+      {/* Row 2: HeroUI secondary tabs (Level 2). Hidden on Releases:
+          the sidebar already lists versions there. */}
+      {l1.title !== 'Releases' && (
+      <div className="mx-auto w-full min-w-0 max-w-[1600px] px-4 sm:px-6">
+        <Tabs
+          variant="secondary"
+          align="start"
+          selectedKey={selected.url}
+          aria-label={`${l1.title} sections`}
+          className="docs-section-tabs w-full "
+        >
+          <Tabs.ListContainer>
+            <Tabs.List aria-label={`${l1.title} sections`}>
+              {l2tabs.map((tab) => (
+                <Tabs.Tab
+                  key={tab.url}
+                  className='text-center max-w-fit'
+                  id={tab.url}
+                  href={tab.url}
+                  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                  render={(domProps: any) => <Link {...domProps} />}
+                >
+                  <span className='pr-12 -mx-1'>
+                  {tab.title}</span>
+                  <Tabs.Indicator />
+                </Tabs.Tab>
+              ))}
+            </Tabs.List>
+          </Tabs.ListContainer>
+        </Tabs>
+      </div>
+      )}
+    </header>
+    {sidebar.collapsible && sidebar.collapsed && (
+      <button
+        type="button"
+        aria-label="Show Sidebar"
+        onClick={() => sidebar.setCollapsed(false)}
+        className="sidebar-reopen-btn fixed left-4 top-[104px] z-30 flex size-10 items-center justify-center rounded-full border border-fd-border bg-fd-popover text-fd-muted-foreground shadow-lg transition-all duration-200 hover:scale-105 hover:text-fd-foreground active:scale-95 max-md:hidden"
+      >
+        <PanelLeft className="size-5" />
+      </button>
+    )}
+    </>
+  );
+}

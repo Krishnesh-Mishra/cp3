@@ -1,8 +1,6 @@
 ---
 title: I/O readiness
 ---
-# I/O readiness
-
 `std/io` exposes reactor primitives for native libraries that already hold a socket and a non-blocking step API. It does not make a blocking C call concurrent. Import the default namespace:
 
 ```ts

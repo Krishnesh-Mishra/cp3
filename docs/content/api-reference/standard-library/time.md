@@ -1,8 +1,6 @@
 ---
 title: Time
 ---
-# Time
-
 `std/time` measures elapsed time with a monotonic clock; neither it nor `console.time` uses the wall clock, so a system-clock adjustment never moves a measurement. Import the default namespace:
 
 ```ts

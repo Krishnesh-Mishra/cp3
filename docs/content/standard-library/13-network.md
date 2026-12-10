@@ -1,8 +1,6 @@
 ---
 title: Networking
 ---
-# Networking
-
 `std/network` exports `fetch`, `WebSocket`, `WebSocketServer`, `createServer`, `lookup`, `tls`, `Headers`, `Request`, `Response`, `FormData`, `AbortSignal`, `Router`, `static`, `cors`, `bodyLimit`, `cookieParser`, and `compression` as named imports:
 
 ```ts
@@ -58,25 +56,106 @@ A timeout of zero means no timeout. A request that never settles remains pending
 
 ## WebSocket client
 
-`new WebSocket(url)` creates a client connection over `ws://` or `wss://`. The socket supports event registration, `send` for string or Buffer payloads, and `close(code?, reason?)`. Event callbacks cover connection open, message, close, and error according to the runtime surface. Over `wss://`, the server certificate is verified exactly like `https://` (embedded Mozilla CA, SNI, TLS1.2 floor, `SSL_CERT_FILE` override).
+`new WebSocket(url, protocols?, options?)` creates a client connection over `ws://` or `wss://`. The optional second argument offers subprotocols — a single name (`"chat"`) or a list (`["chat", "super"]`); the negotiated protocol is then readable on the socket. Over `wss://`, the server certificate is verified exactly like `https://` (embedded Mozilla CA, SNI, TLS1.2 floor, `SSL_CERT_FILE` override).
+
+The optional third argument is a Node `ws`-style options object:
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `headers` | — | Extra handshake headers: a `Map<string, string>` or a `Headers` value. Framing-owned names are skipped case-insensitively (`Host`, `Connection`, `Upgrade`, any `Sec-WebSocket-*`); lines containing CR/LF are dropped. |
+| `origin` | — | Sends one `Origin: <value>` handshake header. |
+| `maxPayload` | `16 MiB` | Maximum inbound frame size in bytes (`0` = the default). A larger frame fails the connection (error, then close `1006`). |
+| `handshakeTimeout` | `0` (none) | Milliseconds to complete the handshake; on expiry the client fails with `std/network: WebSocket handshake timed out` (error, then close `1006`) and never opens. |
+| `perMessageDeflate` | — | `permessage-deflate` offer: `true`, or `{ enabled?, level?, threshold?, clientNoContextTakeover?, serverNoContextTakeover?, serverMaxWindowBits?, concurrencyLimit? }` (see the server mapping table below). |
+| `skipUTF8Validation` | `false` | Accepted for Node parity; a no-op here (the client does not validate UTF-8, and a uWS server always validates text frames). |
+
+Client compression deviation: when the extension is negotiated the client still sends **uncompressed** frames (RFC 6455 allows a sender to leave frames uncompressed even after negotiation) and does not inflate compressed frames from non-cp3 peers. The vendored uWS build compiles with `UWS_NO_ZLIB`, so its server-side deflate/inflate streams pass bytes through unchanged while still negotiating the extension — a cp3 server's compressed-flagged frames therefore arrive intact at a cp3 client.
 
 ```ts
-const socket = new WebSocket("wss://127.0.0.1:9000/events");
+const socket = new WebSocket("wss://127.0.0.1:9000/events", ["chat"]);
 socket.on("open", (): undefined => socket.send("hello"));
 ```
 
-Wait for the `"open"` event before sending application messages. `"message"` receives text frames as strings and binary frames as Buffer values. `"close"` receives a code and reason; `"error"` receives an error value. There is one handler slot per event, so registering a later listener for the same event replaces the previous listener. Close the socket when the exchange is complete; an open socket keeps event-loop work alive.
+Wait for the `"open"` event before sending application messages: `send`, `ping`, and `pong` called while the socket is not OPEN **throw** (catchable in-program). There is one handler slot per event, so registering a later listener for the same event replaces the previous listener. An open socket keeps event-loop work alive — close it when the exchange is complete.
+
+### Properties and constants
+
+| Member | Type | Meaning |
+| --- | --- | --- |
+| `readyState` | `number` | `0` CONNECTING, `1` OPEN, `2` CLOSING, `3` CLOSED. A `close()` call moves the socket to CLOSING synchronously. |
+| `url` | `string` | The constructor URL. |
+| `protocol` | `string` | The negotiated subprotocol, or `""` when none was negotiated. |
+| `extensions` | `string` | The negotiated `Sec-WebSocket-Extensions` value (for example `"permessage-deflate; client_no_context_takeover; server_no_context_takeover"`), or `""` when none was negotiated. Client-side only; always `""` on a server-accepted socket. |
+| `bufferedAmount` | `number` | Payload bytes handed to `send`/`ping`/`pong` that have not been written out yet. |
+| `CONNECTING` / `OPEN` / `CLOSING` / `CLOSED` | `number` | Ready-state constants `0`/`1`/`2`/`3`, readable both on the instance (`ws.OPEN`) and as statics (`WebSocket.OPEN`). |
+
+### Methods
+
+| Method | Meaning |
+| --- | --- |
+| `send(data: string \| Buffer)` | Sends a text frame (string) or binary frame (Buffer). Throws before OPEN. |
+| `ping(data?: string \| Buffer)` | Sends a ping control frame; the peer answers with a pong automatically. Payloads over 123 bytes throw. Throws before OPEN. |
+| `pong(data?: string \| Buffer)` | Sends a pong control frame (manual reply). Payloads over 123 bytes throw. Throws before OPEN. |
+| `close(code?, reason?)` | Starts the closing handshake (defaults: code `1000`, empty reason) and moves `readyState` to CLOSING immediately. On a still-CONNECTING socket it aborts the connection attempt instead (the close event then reports `1006`). |
+| `terminate()` | Drops the transport immediately, with no close frame; the peer observes an abnormal closure (`1006`). |
+
+### Events (`ws.on(event, handler)`)
+
+- `"open"` — the handshake completed; the socket is OPEN and may send.
+- `"message"` — a data frame arrived. The payload reaches the handler as a `string` for text frames and as a `Buffer` for binary frames, selected by the handler parameter shape (untyped/`string` parameter → text slot; `Buffer` parameter → binary slot).
+- `"ping"` / `"pong"` — a ping/pong control frame arrived (payload delivered like `"message"`). Ping frames are still answered automatically: the client sends a pong with the same payload right after the handler runs, so registering a `"ping"` handler only observes, never duplicates, the reply.
+- `"close"` — `(code, reason)`; `1006` means the connection dropped without a close frame (transport failure, `terminate()`, or abort before open).
+- `"error"` — a transport or handshake failure. An error is followed by `"close"` with `1006`.
+- `"unexpected-response"` — `(statusCode, statusText)`; the handshake was answered with a non-101 status (for example a plain HTTP server, or a `verifyClient` refusal). It fires before `"error"`/`"close"`.
 
 ## WebSocket server
 
-`new WebSocketServer({ port, path?, tls? })` accepts a port, an optional route path (default `"*"`), and an optional `tls` key. Passing `tls` enables TLS for accepted connections — the value is either an inline options object or a value from `tls({...})`; `cert` and `key` must be PEM **file paths** (see **TLS trust and certificates**). Without `tls`, the server is plain `ws://`.
+`new WebSocketServer({ port, path?, tls?, host?, protocols?, maxPayload?, perMessageDeflate?, verifyClient?, handleProtocols?, backlog?, clientTracking? })` binds a WebSocket listener:
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `port` | — | Listening port (required). |
+| `path` | `"*"` | Route path for upgrades. |
+| `tls` | — | Enables TLS for accepted connections (inline options or a `tls({...})` value; `cert`/`key` are PEM **file paths**). Without `tls`, the server is plain `ws://`. |
+| `host` | all interfaces | Bind address (IP literal or hostname). |
+| `protocols` | — (none) | Subprotocol allow-list (`string[]`). Negotiation picks the first **client-offered** protocol present in this list; with no list, the client's first offered protocol wins; with no overlap (or nothing offered) no subprotocol is negotiated (`protocol` stays `""`). |
+| `maxPayload` | `16 MiB` | Maximum inbound message size in bytes. A larger message is never delivered to the message handler; the connection is closed instead. |
+| `perMessageDeflate` | — (disabled) | `true`, or `{ enabled?, level?, threshold?, clientNoContextTakeover?, serverNoContextTakeover?, serverMaxWindowBits?, concurrencyLimit? }`. See the mapping table below. |
+| `verifyClient` | — (accept all) | `(info) => boolean` upgrade gate. `info` is `{ origin, secure, req }` — the `Origin` header value (`""` when absent), whether the upgrade arrived over TLS, and the captured upgrade request. Returning `false` (or throwing) answers `401 Unauthorized` and never upgrades; the client sees an error/close `1006`. |
+| `handleProtocols` | — (allow-list logic) | `(protocols, req) => string` subprotocol picker: receives the client-offered list and the upgrade request, and returns the chosen protocol (`""` = none), overriding the `protocols` allow-list negotiation. |
+| `backlog` | — | Accepted for Node parity and **ignored**: this uWS version's listen options take libusockets flags, not a listen backlog, and no overload accepts one. |
+| `clientTracking` | `true` | When `false`, `clients()` always returns an empty array; connection routing (message/close delivery) is unaffected. |
 
 ```ts
-const wss = new WebSocketServer({ port: 9000, tls: { cert: "cert.pem", key: "key.pem" } });
+const wss = new WebSocketServer({ port: 9000, protocols: ["chat"], tls: { cert: "cert.pem", key: "key.pem" } });
 wss.on("connection", (ws): undefined => { ws.on("message", (msg) => ws.send("echo")); });
 ```
 
-Register a `"connection"` handler that receives a WebSocket, optionally with the HTTP request. A server connection is represented by the same WebSocket handle surface. Call `close()` during shutdown.
+Register a `"connection"` handler that receives the accepted socket and, optionally, the HTTP upgrade request. The request is populated from the handshake:
+
+- `method` / `path` / `originalUrl` — request method, URL path (query string excluded), and the full URL including the query string.
+- `query` — `Map<string, string>` of query parameters.
+- `headers` — `Map<string, string>` of request headers (names lower-cased, e.g. `sec-websocket-version`).
+- `cookies` — `Map<string, string>` parsed from the `Cookie` header, when one was sent.
+- `ip` — the client's remote address.
+- `protocol` — `"ws"` (or `"wss"` over TLS).
+
+The server handle itself supports `close()` (stop listening and drop connections), `clients()` (the currently connected WebSocket handles, as an array — iterate it to broadcast to every live socket), and `port()` (the bound port, which resolves the requested port once listening).
+
+Server events: besides `"connection"`, `wss.on("listening", () => …)` fires once the listener is bound and `wss.on("error", (message) => …)` fires when the listen fails. Binding is synchronous during construction, so a handler registered right after `new WebSocketServer(...)` is delivered to immediately at registration; a listen failure with no `"error"` handler ever registered instead throws from `port()`/`clients()`.
+
+`perMessageDeflate` sub-option mapping (the vendored uWS `behavior.compression` is a `CompressOptions` bit enum of compressor/decompressor window sizes — there is no options struct):
+
+| Sub-option | Effect |
+| --- | --- |
+| `enabled` (or the boolean form) | Negotiates `permessage-deflate` with offering clients. Off/absent: compression disabled. |
+| `clientNoContextTakeover` / `serverNoContextTakeover` / `concurrencyLimit > 0` | Selects dedicated per-socket compressor+decompressor streams instead of the shared pair. The numeric `concurrencyLimit` value itself is not enforced. |
+| `serverMaxWindowBits` | In dedicated mode only, `9`–`15` picks the dedicated compressor window (`3KB`…`256KB`); `0`/out of range keeps the `256KB` default. Ignored in shared mode. |
+| `level`, `threshold` | No uWS counterpart — accepted and ignored (the vendored streams always deflate at the zlib default level with no size threshold; and with `UWS_NO_ZLIB` the mock streams negotiate the extension but pass bytes through). |
+
+Deviations from Node `ws` on this surface: `send(data, options)` compression hints and send callbacks are not offered; `skipUTF8Validation` is a no-op (above); client frames are never compressed (above); and `backlog` is ignored (above).
+
+Each accepted connection is a full WebSocket handle with the same properties, constants, methods (`send`, `ping`, `pong`, `close`, `terminate`), and events (`"open"`, `"message"`, `"ping"`, `"pong"`, `"close"`, `"error"`) as the client, including the negotiated subprotocol on `ws.protocol`. Ping frames from a client are auto-ponged before the `"ping"` handler runs. Call `close()` on the server during shutdown.
 
 ## HTTP server with `createServer`
 
@@ -96,6 +175,20 @@ server.listen(8080, (): undefined => console.log("ready"));
 The server supports `get`, `post`, `put`, `delete`, `patch`, `head`, `options`, `any`, and `use`. `listen(port, callback?)` begins accepting requests; `close()` shuts down the listener and connections. Request values include method, path, route `params`, query Map, headers Map, `cookies` Map, `ip`, and `protocol` (`http` unless `trustProxy` sees `X-Forwarded-Proto`). Request bodies are buffered before dispatch; `text()` and `json<T>()` read that body. The `port` and status-code parameters are `number` in a `typescript` package and `u16` in a `native` package, matching the values returned by `res.status`.
 
 Responses support chainable `status(code)` and `header(name, value)`, `cookie(name, value, { maxAge?, path?, domain?, secure?, httpOnly?, signed?, sameSite? }?)` (`maxAge` is in seconds), `redirect(url, status?)`, `sendFile(path)`, and `render(view)` (serves from the configured `views` directory), plus terminal `text`, `json`, and `send` operations. `write(string | Buffer)` and `end()` provide chunked response writes. The first terminal response operation wins; code that tries to send a second response does not start a new response.
+
+### Express completion (server surface)
+
+A `createServer()` app and a `webserver()` app now share one settings surface: `app.engine(ext, fn)`, `app.locals`, `app.settings`, `app.render(view, options?)`, one-argument `app.get(name)`, `app.set(name, value)`, and `app.enable`/`disable`/`enabled` all work on both, and `res.render`/`res.locals`/`req.protocol` resolve through the same per-request scope (trust proxy included). Setting values are scalars (string, number, boolean, null, string array); function-valued settings are not supported. `"trust proxy"` accepts a boolean, a hop count, the named ranges (`loopback`, `linklocal`, `uniquelocal`, `trust all`), a single CIDR string (`"10.0.0.0/8"`), or a CIDR list (`["10.0.0.0/8", "192.168.0.0/16"]`): the forwarded chain is walked from the socket and the client is the first untrusted hop.
+
+`res.send(payload?)` dispatches on the payload: a string answers `text/html`, a `Buffer` answers `application/octet-stream`, an object/array (or other value) answers JSON, another scalar answers JSON, and a number keeps the pinned cp3 meaning — that status with an empty body (this deviates from Express, whose `res.send(200)` bodies `"OK"`; cp3 fixtures pin the empty form). `res.sendStatus(code)` sends the status with its reason phrase as the body. `res.jsonp(payload, status?)` answers `callback(<json>);` as `text/javascript` when the query carries `callback`, else plain JSON. `res.statusMessage` is a writable string: when set, it replaces the default reason phrase on the status line.
+
+Request helpers: `req.get(name)` / `req.header(name)` (the header value or `""`), `req.host` (alias of `hostname`), `req.ips` (the trust-proxy-resolved chain, client first; without trust proxy just `[req.ip]`), `req.url` (`baseUrl + path + query string`), `req.route` (the matched pattern, e.g. `"/users/:id"`), `req.app` (the handling server; without a bound server a fresh default one), and `req.range(size)` (parsed `Range` header entries with numeric `start`/`end`, clamped to `size`; missing/invalid yields `[]`).
+
+Listening and discovery: `app.listen(port, host?, callback?)` and `app.listen(port, host, backlog, callback?)` (backlog is accepted for Express parity; the vendored uWS listen API has no backlog knob). `app.addressPort()` returns the bound port (port `0` binds an ephemeral one). `app.on("listening", cb)` fires on a successful bind; `app.on("error", cb)` receives the failure text instead of a throw (without it, a failed bind still throws).
+
+Paths and handlers: verb first arguments accept `string | string[]` (array paths register once per element), and handler arrays (`app.get(path, [h1, h2])`) run in order on every app/router receiver. Sub-apps mount with `app.use(prefix, subApp)` / `app.use(subApp)`: the sub-app's routes registered **at mount time** are copied into the parent with the prefix prepended (a deviation from Express live mounting), and `subApp.mountpath` / `subApp.path()` report the prefix (inside a handler, `req.app.path()` does). Mounting a `webserver()` routing app as a sub-app is not supported; mount a `createServer()` app.
+
+Route patterns additionally support `:name?` optional parameters (may be absent), `*name` named wildcards (`req.params` gains the named entry), and `:name(regex)` constrained segments (the segment must fully match, e.g. `:id(\d+)`) on both the server dispatcher and `Router`.
 
 ## Router and middleware helpers
 
@@ -279,6 +372,6 @@ Networking is built on the compiler's bundled libuv and OpenSSL (TLS 1.2 floor),
 ## Related pages
 
 - [I/O readiness](./18-io.md) — reactor primitives for native socket libraries
-- [JSON](./09-json.md) — `response.json<T>()` parsing
+- [JSON](./09-json/index.md) — `response.json<T>()` parsing
 - [URL extensions](./24-url-extensions.md) — URL handling behind fetch and servers
 - [Cryptography](./10-crypto.md) — key material and hashes

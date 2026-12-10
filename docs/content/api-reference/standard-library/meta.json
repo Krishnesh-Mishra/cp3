@@ -26,5 +26,6 @@
     "readline",
     "hash",
     "url-extensions"
-  ]
+  ],
+  "root": true
 }

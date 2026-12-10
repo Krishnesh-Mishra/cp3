@@ -1,8 +1,6 @@
 ---
 title: Native toolchains
 ---
-# Native toolchains
-
 CP3 lowers your program to C++ and uses Clang to build the executable. Full installations include a private, versioned toolchain and work offline after installation.
 
 ## What you install

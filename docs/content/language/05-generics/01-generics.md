@@ -1,8 +1,6 @@
 ---
 title: Generics
 ---
-# Generics
-
 Generics let functions, classes, interfaces, and supported type aliases preserve relationships between types. CP3 checks generic arguments and constraints during analysis, before the program is built.
 
 ## Generic functions
@@ -223,7 +221,7 @@ Generic methods on function-local classes are rejected (`CP3707`). Type-level qu
 
 ## Related pages
 
-- [Types and inference](../01-variables-and-bindings/02-types.md)
+- [Types and inference](../01-variables-and-bindings/02-types/index.md)
 - [Classes and interfaces](../04-values-and-objects/02-classes-and-interfaces.md)
 - [Mutability and immutability](../01-variables-and-bindings/03-mutability.md)
-- [Control flow and narrowing](../03-control-flow/01-conditions-and-loops.md)
+- [Control flow and narrowing](../03-control-flow/01-conditions-and-loops/index.md)

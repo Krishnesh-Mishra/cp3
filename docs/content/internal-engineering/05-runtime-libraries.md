@@ -1,8 +1,6 @@
 ---
 title: Runtime libraries
 ---
-# Runtime libraries
-
 CP3 does not reinvent the hot paths, the parsers, or the protocol stacks. Every hard problem in a systems language — TLS, crypto, HTTP parsing, regex, JSON parsing and serialization, UTF-8 validation, concurrent maps — is handed to a **pinned, static-vendored, in-git** native library that the generated executable links directly. Nothing is fetched at build time, nothing depends on the user's system libraries, and the same bytes ship in every installer.
 
 This chapter lists what CP3 actually uses, what it deliberately does not, and how the pieces are wired.
@@ -28,7 +26,7 @@ This chapter lists what CP3 actually uses, what it deliberately does not, and ho
 | **fast_float** | pinned `master` @ `6a3fabc3` | Apache-2.0 | JSON number parsing in `std/json`'s reader as it stands today. In the v0.2.6 change set the `std/json` parse backend is simdjson (row below), which owns the scanner and the number bytes; no other in-tree consumer exists (`std/env` and `std/url` never moved onto it). |
 | **simdjson** | v5.1.1 | Apache-2.0 | The `std/json` **parse** backend in the v0.2.6 change set - `JSON.parse<T>`, `parseFile`/`parseFileSync`, the file-API read path, and the number/scanner. The engine decides the scanner cursor; the hand-written record/array builders consume it. Public API and diagnostics are unchanged. Vendored as a single amalgamated translation unit (`vendor/third_party/simdjson/include/simdjson.h` + `src/simdjson.cpp`) compiled into the consuming program - no archive. |
 | **glaze** | v9.1.0 | MIT | The `std/json` **stringify** backend in the v0.2.6 change set - `JSON.stringify`, `stringifyToFile`/`stringifyToFileSync`. JSON serialization only; glaze's CSV/CBOR/BSON and every non-JSON serializer are explicitly excluded. Header-only (`vendor/third_party/glaze/include/glaze/`); templates instantiate on demand - nothing to link. Public API unchanged. |
-| **simdutf** | v6.1.0 | Apache-2.0 / MIT | Validates UTF-8 for `TextDecoder.decode` in `std/text` and handles bulk Base64 conversions in `std/buffer`. |
+| **simdutf** | v6.1.0 | Apache-2.0 / MIT | Validates UTF-8 for `TextDecoder.decode` in `std/text` and handles bulk Base64 conversions in `std/data`. |
 | **oneTBB** | v2023.1.0 | Apache-2.0 | Schedules `parallel.for`, `parallel.reduce`, and `Array.parallelSort` work. The native build selects the static archive when generated code uses one of these backends. |
 | **moodycamel concurrentqueue** | v1.0.4 | BSD-2-Clause | Re-backs `std/collections`' `Queue<T>` only, in the v0.2.6 change set - exact size semantics via atomic counters (not moodycamel's `size_approx`), with `peek()` served from a cached head slot. Every other collection keeps its current backing (unordered_dense, vectors, heaps). Header-only (`vendor/third_party/moodycamel/`). Public API unchanged. |
 | **clang-c headers** | LLVM `llvmorg-23.1.0` | Apache-2.0 (LLVM exception) | Declare the C interface used by `cp3 native-install` to parse C and C++ headers. Full distributions load libclang from the bundled toolchain by default. |

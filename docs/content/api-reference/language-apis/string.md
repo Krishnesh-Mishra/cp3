@@ -1,8 +1,6 @@
 ---
 title: String
 ---
-# String
-
 `string` is CP3's built-in immutable text type; values are stored as UTF-8 bytes. Methods return new strings. See the [strings guide](../../language/04-values-and-objects/05-strings.md) for the byte vs code-point model in depth.
 
 ## Length and representation
@@ -81,7 +79,7 @@ Both replace methods return new strings; the source is unchanged. Replacement te
 
 ## Template literals
 
-Template literals (`` `...${expr}...` ``) interpolate any expression; each interpolated expression is stringified with the runtime formatter. There are no tagged templates. `` `${n}` `` is the preferred spelling when a string may hold a non-string value. See [types](../../language/01-variables-and-bindings/02-types.md) for the grammar.
+Template literals (`` `...${expr}...` ``) interpolate any expression; each interpolated expression is stringified with the runtime formatter. There are no tagged templates. `` `${n}` `` is the preferred spelling when a string may hold a non-string value. See [types](../../language/01-variables-and-bindings/02-types/index.md) for the grammar.
 
 ## Related pages
 

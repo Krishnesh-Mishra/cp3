@@ -1,5 +1,6 @@
-{
+﻿{
   "title": "Values and objects",
+  "defaultOpen": false,
   "pages": [
     "01-arrays-and-objects",
     "02-classes-and-interfaces",

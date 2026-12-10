@@ -1,8 +1,6 @@
 ---
 title: Operating system
 ---
-# Operating system
-
 `std/os` reports information about the runtime host. Import the default namespace:
 
 ```ts
