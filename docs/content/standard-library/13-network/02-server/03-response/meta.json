@@ -1,0 +1,9 @@
+{
+  "title": "Response",
+  "defaultOpen": false,
+  "pages": [
+    "01-sending-a-response",
+    "02-headers-and-helper-methods",
+    "03-streaming-flush-and-files"
+  ]
+}

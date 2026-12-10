@@ -1,81 +1,85 @@
 ---
 title: Process
 ---
-`std/process` exposes the running program's arguments, environment, lifecycle and stdio. Import the default namespace:
+A process is a running program. `std/process` exposes the current program's arguments, environment, working directory, lifecycle and standard streams, and provides child-process execution.
+
+Import it as a default import; the binding name is `process`:
 
 ```ts
 import process from "std/process";
 ```
 
-The namespace is closed — an unsupported member is a compile-time diagnostic. Numeric widths: a `typescript` package keeps `number`; a `native` package uses exact widths (`pid`/`ppid` are `u32`; `exit`/`exitCode`/`ExecResult.exitCode` and the `"exit"` payload are `i32`; `uptime()` is `f64`; `hrtime()` is `[i64, i64]`).
+The namespace is closed: an unsupported member is a compile-time diagnostic. The full treatment is in the [process guide](/standard-library/03-process/); this page is a lookup table. Numeric widths: in a `"typescript"` project numbers are `number`; in a `"native"` project the widths on this page become exact (`pid`/`ppid` are `u32`, exit codes and the `"exit"` payload are `i32`, `uptime()` is `f64`, `hrtime()` is `[i64, i64]`).
 
-## API at a glance
+## The program at a glance
 
-| Member | Signature / type | Notes |
+| Name | Signature | Parameters | Returns | What it does |
+| --- | --- | --- | --- | --- |
+| `process.argv` | `process.argv: string[]` | — | `string[]` | The command-line arguments the program was started with; the first item is the program's own name. |
+| `process.env` | `process.env: Map<string, string>` | — | `Map<string, string>` | This process's settings as a lookup table (use `.get()`/`.set()` — no bracket spelling). Empty operating-system values start out absent; see [env](./env.md). |
+| `process.exit` | `process.exit(code: number): void` | The exit code to report | `void` | Flushes output, then stops the program with that code. Nothing after it runs. |
+| `process.exitCode` | `process.exitCode: number` | — | `number` | The stored exit code (starts at 0). Setting it changes the code the program will report when it ends normally — it does not stop anything by itself. |
+| `process.cwd` | `process.cwd(): string` | — | `string` | The folder the program is currently working in. |
+| `process.chdir` | `process.chdir(path: string): void` | A folder path | `void` | Moves the working folder there. Throws on failure. |
+| `process.pid` | `process.pid: number` | — | `number` | This program's own process id (a number the operating system assigns). `u32` in a `"native"` project. |
+| `process.ppid` | `process.ppid: number` | — | `number` | The id of the program that started this one (its parent). |
+| `process.uptime` | `process.uptime(): number` | — | `number` | Seconds since the program started, measured steadily (clock changes do not affect it). |
+| `process.memoryUsage` | `process.memoryUsage(): MemoryUsage` | — | `MemoryUsage` | A record `{ rss, heapTotal, heapUsed, external, arrayBuffers }`. Only `rss` (the real memory in use, in bytes) is meaningful; the four heap fields are always 0 in CP3. |
+| `process.hrtime` | `process.hrtime(): [number, number]` | — | `[number, number]` | A high-resolution steady timestamp as `[seconds, nanoseconds]` since an unspecified starting point — use differences between two readings, not the absolute value. |
+| `process.platform` | `process.platform: string` | — | `string` | `"win32"`, `"darwin"` or `"linux"` — the kind of operating system running the program. |
+| `process.arch` | `process.arch: string` | — | `string` | `"x64"` or `"arm64"` — the processor kind. |
+| `process.version` | `process.version: string` | — | `string` | The CP3 runtime version string. |
+| `process.nextTick` | `process.nextTick(callback: () => void): void` | A function taking no arguments | `void` | Queues the callback to run before timers and promise continuations, in order. The earliest "run this soon" available. |
+| `process.onShutdown` | `process.onShutdown(listener: (code: number) => void): void` | A function taking the exit code | `void` | Shorthand for listening to `"exit"` once: runs exactly once, in registration order, when the program is ending. |
+
+## Running other programs (child processes)
+
+| Name | Signature | Parameters | Returns | What it does |
+| --- | --- | --- | --- | --- |
+| `process.exec` | `process.exec(cmd: string, args: string[]): Promise<ExecResult>` | The program to run, and its arguments as a list | `Promise<ExecResult>` | Runs a program start-to-finish and waits. The result holds its full `stdout` text, `stderr` text and `exitCode`. It only rejects when the program cannot even be *started* — a program that runs and fails still resolves, so check `exitCode`. All output is buffered in memory. |
+| `process.spawn` | `process.spawn(cmd: string, args: string[]): SpawnHandle` | The program, and its arguments | `SpawnHandle` | Starts a program and hands back a handle immediately; outcomes arrive as events (below). A program that cannot be started throws right away. There is no shell parsing — pass arguments separately, never glue them into one string. |
+
+A spawned child is driven through its handle — listen for these announcements, and register listeners immediately:
+
+| Announcement | Payload | Meaning |
 | --- | --- | --- |
-| `process.argv` | `string[]` | Arguments; executable name is the first item |
-| `process.env` | `Map<string, string>` | In-memory environment map (CP3 `Map`; not bracket-indexed); empty OS values seed as absent |
-| `process.exit` | `exit(code: number): void` | Flushes stdio, then terminates; code after it does not run |
-| `process.exitCode` | `number` | Stored exit code (default `0`); assigning does not exit |
-| `process.cwd` | `cwd(): string` | Current working directory |
-| `process.chdir` | `chdir(path: string): void` | Changes the working directory; throws on failure |
-| `process.pid` / `process.ppid` | `number` (`u32` in a `native` package) | Process id / parent process id |
-| `process.uptime` | `uptime(): number` | Seconds since start, monotonic |
-| `process.memoryUsage` | `memoryUsage(): MemoryUsage` | `{ rss, heapTotal, heapUsed, external, arrayBuffers }`; `rss` is real bytes, the four heap fields are always `0` |
-| `process.hrtime` | `hrtime(): [number, number]` | `[seconds, nanoseconds]` since an unspecified monotonic origin |
-| `process.platform` | `string` | `"win32"`, `"darwin"` or `"linux"` |
-| `process.arch` | `string` | `"x64"` or `"arm64"` |
-| `process.version` | `string` | CP3 runtime version string |
-| `process.nextTick` | `nextTick(callback: () => void): void` | Queues `callback` before timers and promise continuations, FIFO |
-| `process.onShutdown` | `onShutdown(listener: (code: number) => void): void` | Sugar for `on("exit", ...)`; runs once, in registration order |
+| `"data"` | `string` | A chunk of the child's normal output arrived. |
+| `"stderr"` | `string` | A chunk of the child's error output arrived. |
+| `"exit"` | `number` | The child has finished; the payload is its exit status. |
 
-## Child processes
+The handle also offers `write(text: string): void` (sends text to the child's input; writing after the child closed its input does nothing), and `kill(): void` (asks the child to stop; it then reports `"exit"` with a platform-dependent non-zero code, and grandchildren are not guaranteed to stop). Callbacks arrive as ordinary event-loop tasks.
 
-| Member | Signature | Notes |
+## Lifecycle announcements and signals
+
+`process.on(event, listener)` — the runtime dispatches exactly these names; other names are quietly ignored:
+
+| Announcement | Payload | Meaning |
 | --- | --- | --- |
-| `process.exec` | `exec(cmd: string, args: string[]): Promise<ExecResult>` | Buffered child; resolves after exit with `{ stdout: string, stderr: string, exitCode: number }`; rejects only when the command cannot be launched — check `exitCode`; buffers all output |
-| `process.spawn` | `spawn(cmd: string, args: string[]): SpawnHandle` | Returns immediately; a child that cannot be started throws synchronously; no shell parsing — pass `args` separately |
+| `"SIGINT"` | `string` (the signal name) | Someone pressed Ctrl+C (or sent the same signal). Listeners run on the event-loop thread, then shutdown hooks run, and the program ends with code 130. |
+| `"SIGTERM"` | `string` (the signal name) | The operating system asked the program to stop politely. Same flow, ending code 143. |
+| `"exit"` | `number` (the final exit code) | The program is ending: `process.exitCode` on the normal path, or 128 + signal number on the signal path. Runs exactly once — via an `atexit` handler, on signals, and on normal finish — and a throwing listener does not stop the remaining ones. |
+| `"unhandledRejection"` | `string` | A promise failed with nobody watching; the payload is the failure's text. (Unhandled failures are still fatal — see [Promise](../language-apis/promise.md).) |
 
-`SpawnHandle` events (`on(event, listener)`; event name must be a string literal):
+Listeners run synchronously, in registration order. When a listener takes a payload, the announcement name must be written as a string literal.
 
-| Event | Payload | Notes |
-| --- | --- | --- |
-| `"data"` | `string` | Chunk read from the child's stdout |
-| `"stderr"` | `string` | Chunk read from the child's stderr |
-| `"exit"` | `number` (`i32` in a `native` package) | Exit status when the child terminates |
+## The three standard streams
 
-`child.write(text: string): void` writes to the child's stdin (no `Buffer` overload; text after the child closed its input is a no-op). `child.kill(): void` requests termination; the child reports `"exit"` with a platform-dependent non-zero code; it does not guarantee descendant processes stop. Register listeners immediately; callbacks arrive as event-loop tasks.
+| Name | Signature | Parameters | Returns | What it does |
+| --- | --- | --- | --- | --- |
+| `process.stdout` | `process.stdout.write(text: string): void` | Text without a line break | `void` | Writes text to the normal output and flushes it straight away. |
+| `process.stderr` | `process.stderr.write(text: string): void` | Text without a line break | `void` | Same, to the error output. |
+| `process.stdin` | `process.stdin: StdinStream` | — | `StdinStream` | The keyboard/pipe input side — members below. |
 
-## Lifecycle events and signals
+`process.stdin` members (all of them settle normally at end-of-input; none ever reject):
 
-`process.on(event, listener)` — the runtime dispatches exactly these names (unknown names are ignored):
+| Name | Signature | Parameters | Returns | What it does |
+| --- | --- | --- | --- | --- |
+| `readAll` | `readAll(): Promise<string>` | — | `Promise<string>` | Everything until end-of-input, as one text. |
+| `readLines` | `readLines(): Promise<string[]>` | — | `Promise<string[]>` | Every remaining line as a list, line endings removed (`\r\n` counts as one ending). |
+| `readLine` | `readLine(): Promise<string>` | — | `Promise<string>` | The next line, ending removed; `""` at end-of-input. Calling repeatedly never loses bytes between calls. |
+| `on` | `on(event: "line" \| "close", listener: (value: string) => void): void` | `"line"` or `"close"`, and a function | `void` | Listens in the background: `"line"` per completed line, `"close"` once at end-of-input with `""`. Listening does not steal lines from a pending `readLine()` — both see the same stream. |
+| `close` | `close(): void` | — | `void` | Stops accepting new reads; reads already pending still settle normally. |
 
-| Event | Payload | Notes |
-| --- | --- | --- |
-| `"SIGINT"` | `string` (the signal name) | Delivered on the event-loop thread once the OS signal arrives |
-| `"SIGTERM"` | `string` (the signal name) | Delivered like `"SIGINT"` |
-| `"exit"` | `number` (`i32` in a `native` package) | `process.exitCode`, or `128+signum` (`130`/`143`) on the signal path |
-| `"unhandledRejection"` | `string` | The rejection reason text |
+The `console` family's input helpers (`console.input()`, `readKey()`) run their own reader on the same keyboard stream — mixing the two in one program makes them race. Use one input method per program (see also [`std/readline`](./readline.md)).
 
-Listeners are synchronous, run in registration order; an event name must be a string literal when the listener takes a payload. On `SIGINT`/`SIGTERM`, listeners run, then the exit hooks run, and the process ends with `128+signum`. `"exit"` listeners run exactly once, from an `atexit` handler, on the plain `exit` path, on signals, and on normal drain; a throwing hook does not stop the remaining hooks.
-
-## Standard streams
-
-| Member | Signature | Notes |
-| --- | --- | --- |
-| `process.stdout` / `process.stderr` | `StdioStream` | `.write(text: string): void` — writes with no newline, then flushes |
-| `process.stdin` | `StdinStream` | See below |
-
-`process.stdin` members (all settle at EOF; never reject):
-
-| Member | Signature | Notes |
-| --- | --- | --- |
-| `readAll` | `readAll(): Promise<string>` | All bytes to EOF as one string |
-| `readLines` | `readLines(): Promise<string[]>` | Every line, terminators removed (`\r\n` is one terminator) |
-| `readLine` | `readLine(): Promise<string>` | The next line, terminator removed; `""` on EOF; successive calls never lose bytes |
-| `on` | `on(event: "line" \| "close", listener: (value: string) => void): void` | `"line"` per completed line; `"close"` once at EOF with `""`; a tap — never consumes a line a pending `readLine` also sees |
-| `close` | `close(): void` | Stops accepting new reads; already-pending reads settle normally |
-
-The console family (`console.input()`/`readKey()`) runs its own stdin pump; mixing it with `process.stdin` races on fd 0.
-
-Behavior details: [guide](../../standard-library/03-process.md)
+Behavior details: [process guide](/standard-library/03-process/)

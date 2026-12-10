@@ -1,7 +1,7 @@
 ---
 title: Optimization inventory
 ---
-Look here before proposing a compiler, runtime, or toolchain optimization. The tables record implemented mechanisms and the conditions that let them run. The [escape analysis](./03-escape-analysis.md), [memory model](./02-no-garbage-collector.md), [runtime library](./05-runtime-libraries.md), and [build profile](../cli-and-compiler/11-build-profiles-and-pgo.md) pages describe the implementation in more detail.
+This inventory should be consulted before proposing a compiler, runtime, or toolchain optimization. The tables record implemented mechanisms and the conditions that permit them to run. The [escape analysis](./03-escape-analysis.md), [memory model](./02-no-garbage-collector.md), [runtime library](./05-runtime-libraries.md), and [build profile](../cli-and-compiler/11-build-profiles-and-pgo.md) pages describe the implementation in more detail.
 
 For a topic's implemented scope and open work, see [compiler design](./01-compiler-design.md#compiler-performance-work), [allocation and ownership](./02-no-garbage-collector.md#allocation-and-ownership-performance), [escape analysis](./03-escape-analysis.md#coverage-and-remaining-work), [async and network performance](./04-async-non-blocking-io.md#runtime-performance-work), and [collection and text performance](./07-collection-and-text-performance.md).
 

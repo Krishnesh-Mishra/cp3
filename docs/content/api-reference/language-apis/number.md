@@ -1,82 +1,81 @@
 ---
 title: Number
 ---
-`number` is CP3's general numeric type: an IEEE-754 64-bit floating-point value, similar in representation to JavaScript's `number`. Literals include decimal, hexadecimal (`0x`), binary (`0b`), and octal (`0o`) forms with optional `_` separators; fractional and exponent spellings (`2.5`, `1e3`) are accepted and keep `number`. See [types](../../language/01-variables-and-bindings/02-types/index.md) for literal rules.
+The `number` type is a 64-bit floating-point value. It supports decimal, fractional, exponent (`1e3`), hexadecimal (`0xFF`), binary and octal literals, with optional `_` separators such as `1_000_000`.
 
-## `number` vs native integer types
-
-`number` is available in a `"typescript"` package (the default) and is an IEEE-754 double. It exactly represents integers only up to 2^53. Use a native integer (`i8`, `u32`, `i64`, `u128`, `f32`, …) when the format or API requires a fixed width; native types are available only in a `"native"` package. Native arithmetic is overflow-checked and has **no implicit numeric conversions**: `i32 + f64`, `i32 + i64`, and mixed signedness are compile errors (`CP3411`), and a value of one native numeric type never flows into a slot of another without `parseTo`. There are no type-name prefixes and no `strictNumericCasts` switch in v0.3.0. See [native numeric behavior](../../language/07-native-types/03-numeric-rules.md) and [Selecting the project type mode](../../language/07-native-types/01-project-type-system.md).
+A `number` represents whole numbers exactly only in the range -(2^53 - 1) to 2^53 - 1 (about nine quadrillion). Larger integers require the native fixed-width types (`i32`, `u64`, and so on); see the [type guide](/language/01-variables-and-bindings/02-types/). No import is required for anything on this page; this page is a lookup table following the [types guide](/language/01-variables-and-bindings/02-types/).
 
 ## Parsing and conversion
 
-| Member | Signature | Notes |
-| --- | --- | --- |
-| `parseTo` | `parseTo(value, number): number` · `parseTo(value, string): string` · `parseTo(value, boolean): boolean` | Bidirectional scalar converter; the target is a static type keyword. Two-argument form — the result type follows the target keyword. Exists in both modes. |
-| `parseTo` | `parseTo<T>(value): T` | Type-argument form; `T` may be any scalar type, including any native numeric type in native mode (e.g. `parseTo<u16>(port)`). |
-| `parseInt` | `parseInt(text: string): number` | **Typescript mode only**; legacy JS-compat global, always `number`, one argument, no radix parameter. Details on [Global functions](./global-functions.md). |
-| `parseFloat` | `parseFloat(text: string): number` | **Typescript mode only**; legacy JS-compat global, always `number`, one argument. Details on [Global functions](./global-functions.md). |
+| Name | Signature | Parameters | Returns | What it does |
+| --- | --- | --- | --- | --- |
+| `parseTo` | `parseTo(value, number): number` · `parseTo(value, string): string` · `parseTo(value, boolean): boolean` | A value, and the kind of thing to turn it into | The chosen kind | The careful converter. Text that is not valid, or a value that does not fit, stops the program with an error instead of silently rounding — never a quiet wrong answer. Works in both project modes. |
+| `parseTo<T>` | `parseTo<T>(value): T` | A value, with the target kind written in angle brackets | `T` | Same converter, other spelling: `parseTo<u16>("8080")` turns the text `"8080"` into the exact small integer type `u16`. |
+| `parseInt` | `parseInt(text: string): number` | Text to read | `number` | The loose, old-style reader: reads whole-number digits from the start of the text and stops at the first non-digit. **TypeScript-mode projects only** (see [global functions](./global-functions.md)). |
+| `parseFloat` | `parseFloat(text: string): number` | Text to read | `number` | The loose reader for decimals: reads `12.5` from `"12.5kg"`. **TypeScript-mode projects only.** |
 
-`parseTo` rules (see [native numeric behavior](../../language/07-native-types/03-numeric-rules.md)):
+The conversion rules are as follows (details in [native numeric rules](/language/07-native-types/03-numeric-rules)):
 
-- The target must be a **scalar** type — not an array or an object.
-- A literal source is checked against the target at compile time; an unrepresentable string literal is a `CP3401`-family compile error.
-- A runtime string that is not valid text throws `SyntaxError`; an out-of-range or inexact (fraction → integer) value throws `RangeError` naming the value and the target — never a silent truncation.
-- A non-literal `string` argument outside a `try` block draws the `CP3521` warning.
-- In native mode there are no implicit numeric conversions: every cross-width assignment, argument, or return needs `parseTo<T>(x)`.
-- `parseTo(value, string)` converts any scalar to its text form; the reverse direction (`parseTo<u16>("4294967295")`) converts text to the target type with a compile-time literal check or a runtime range check.
+- `parseTo` can only convert single values (text, numbers, true/false) — not lists or objects.
+- When the text is written directly in source code (a *literal*, like `"8080"`), the compiler checks it immediately and reports an error if it cannot fit.
+- When the text arrives at run time (typed by a user, read from a file), a bad value throws — catch it with `try`/`catch`. Reading a run-time string with `parseTo` outside a `try` block earns a warning (`CP3521`).
+- In a `"native"` project there are **no** automatic number conversions at all: an `i32` will not quietly become an `i64`. Use `parseTo<T>(x)` whenever the kind changes.
 
 ```ts
-const port = parseTo<u16>("8080");   // literal: checked at compile time
-const n = parseTo("123", number);
-const text = parseTo(port, string);
+const port = parseTo<u16>("8080");   // checked while compiling
+const n = parseTo("123", number);    // the other spelling
+const text = parseTo(port, string);  // and back to text
 ```
 
-## `Number` statics and methods (language-level, no import)
+## `Number.` helpers and constants
 
-| Member | Signature | Notes |
-| --- | --- | --- |
-| `Number.isInteger` | `Number.isInteger(value: number): boolean` | True when finite with no fractional part. |
-| `Number.isSafeInteger` | `Number.isSafeInteger(value: number): boolean` | True for finite integers in `-(2^53 - 1)..2^53 - 1`. |
-| `Number.isFinite` | `Number.isFinite(value: number): boolean` | True when finite (not `NaN` or an infinity). Strict — does not coerce. |
-| `Number.isNaN` | `Number.isNaN(value: number): boolean` | True when `value` is `NaN`. Strict — does not coerce. |
-| `Number.parseInt` | `Number.parseInt(text: string): number` | Same as the global `parseInt`. |
-| `Number.parseFloat` | `Number.parseFloat(text: string): number` | Same as the global `parseFloat`. |
-| `Number.MAX_SAFE_INTEGER` | `number` | `2^53 - 1` = `9007199254740991`. |
-| `Number.MIN_SAFE_INTEGER` | `number` | `-(2^53 - 1)`. |
-| `Number.EPSILON` | `number` | Difference between `1` and the next representable double. |
-| `Number.MAX_VALUE` | `number` | Largest finite double. |
-| `Number.MIN_VALUE` | `number` | Smallest positive double (subnormal). |
-| `Number.POSITIVE_INFINITY` | `number` | Positive infinity. |
-| `Number.NEGATIVE_INFINITY` | `number` | Negative infinity. |
-| `Number.NaN` | `number` | The not-a-number value. |
-| `toFixed` | `toFixed(digits?: number): string` | Fixed-point with `digits` digits after the decimal point (0 by default). |
-| `toPrecision` | `toPrecision(precision?: number): string` | Fixed or exponential notation with `precision` significant digits. |
-| `toExponential` | `toExponential(digits?: number): string` | Exponential notation with `digits` digits after the decimal point. |
-| `toString` | `toString(radix?: number): string` | Text in the given radix (default 10). |
+`Number.` provides static checkers and constants on the number type.
 
-`Number(x)` is the coercion global: `Number(value): number`, JS-style conversion of any argument. See [Global functions](./global-functions.md).
+| Name | Signature | Parameters | Returns | What it does |
+| --- | --- | --- | --- | --- |
+| `Number.isInteger` | `Number.isInteger(value: number): boolean` | A number | `boolean` | Yes if it is a whole number with no fractional part (and not infinite). |
+| `Number.isSafeInteger` | `Number.isSafeInteger(value: number): boolean` | A number | `boolean` | Yes if it is a whole number in the range a `number` counts exactly, −(2^53 − 1) to 2^53 − 1. |
+| `Number.isFinite` | `Number.isFinite(value: number): boolean` | A number | `boolean` | Yes if it is an ordinary finite number — not `NaN` and not an infinity. |
+| `Number.isNaN` | `Number.isNaN(value: number): boolean` | A number | `boolean` | Yes if it is `NaN` ("not a number", the result of failed loose parsing). |
+| `Number.parseInt` | `Number.parseInt(text: string): number` | Text to read | `number` | Same loose reader as the global `parseInt`. |
+| `Number.parseFloat` | `Number.parseFloat(text: string): number` | Text to read | `number` | Same loose reader as the global `parseFloat`. |
+| `Number.MAX_SAFE_INTEGER` | `Number.MAX_SAFE_INTEGER: number` | — | `number` | 9007199254740991 — the largest whole number a `number` counts exactly. |
+| `Number.MIN_SAFE_INTEGER` | `Number.MIN_SAFE_INTEGER: number` | — | `number` | The negative of that: −9007199254740991. |
+| `Number.EPSILON` | `Number.EPSILON: number` | — | `number` | The tiniest step `number` can make near 1. |
+| `Number.MAX_VALUE` | `Number.MAX_VALUE: number` | — | `number` | The largest finite `number` there is. |
+| `Number.MIN_VALUE` | `Number.MIN_VALUE: number` | — | `number` | The smallest positive `number` (closer to zero than anything else). |
+| `Number.POSITIVE_INFINITY` | `Number.POSITIVE_INFINITY: number` | — | `number` | Positive infinity. |
+| `Number.NEGATIVE_INFINITY` | `Number.NEGATIVE_INFINITY: number` | — | `number` | Negative infinity. |
+| `Number.NaN` | `Number.NaN: number` | — | `number` | The "not a number" value. |
 
-## `isNaN` and `isFinite` (globals)
+## Writing a number as text
 
-These coerce the argument with `Number(x)` before testing (JS behavior — they are **not** the strict `Number.isNaN` / `Number.isFinite` statics):
+| Name | Signature | Parameters | Returns | What it does |
+| --- | --- | --- | --- | --- |
+| `toFixed` | `toFixed(digits?: number): string` | How many decimal places (default 0) | `string` | Writes the number with exactly that many digits after the point: `(2).toFixed(2)` gives `"2.00"`. |
+| `toPrecision` | `toPrecision(precision?: number): string` | How many significant digits in total | `string` | Writes the number using that many meaningful digits, switching to scientific notation when that fits better. |
+| `toExponential` | `toExponential(digits?: number): string` | Digits after the point | `string` | Writes the number in scientific form, like `"1.23e3"`. |
+| `toString` | `toString(radix?: number): string` | Optional base (default 10) | `string` | Writes the number as text. With base 16 the result is hexadecimal text. |
 
-| Member | Signature | Notes |
-| --- | --- | --- |
-| `isNaN` | `isNaN(value): boolean` | True when the coerced value is `NaN`. |
-| `isFinite` | `isFinite(value): boolean` | True when the coerced value is finite. |
+`Number(x)` is the converting function: `Number(value): number` turns most values into a number the loose way. See [global functions](./global-functions.md).
 
-## Scientific notation and ordering
+## Global testing functions
 
-- Exponent spellings such as `1e3` and `2.5e-2` are `number` literals.
-- `+0` and `-0` are distinct values; `0` is falsy and `NaN` compares false against everything including itself.
-- Division of two `number` operands is numeric division (`7 / 2` is `3.5`); native integer division is a distinct operation (truncates toward zero; divide by zero throws).
+| Name | Signature | Parameters | Returns | What it does |
+| --- | --- | --- | --- | --- |
+| `isNaN` | `isNaN(value): boolean` | Anything | `boolean` | Converts the value to a number first, then asks if it came out as `NaN`. |
+| `isFinite` | `isFinite(value): boolean` | Anything | `boolean` | Converts first, then asks if the result is an ordinary finite number. |
 
-## CP3411 (mixed-shape arithmetic)
+These looser globals convert their argument first; the strict `Number.isNaN` / `Number.isFinite` above never convert — they only accept a `number` in the first place.
 
-Adding a `string` to a `number` — in either order — is a compile error (`CP3411`), as is any implicit numeric conversion in a `"native"` package: `i32 + f64`, `i32 + i64`, mixed signedness, and a native value flowing into a slot of another native type. Interpolate with a template literal or convert explicitly with `parseTo<T>(x)`. See [Global functions](./global-functions.md) and the [types guide](../../language/01-variables-and-bindings/02-types/index.md).
+## Numerical notes
+
+- `7 / 2` is `3.5`: dividing two `number`s gives a decimal answer. (Native whole-number types divide differently — the answer is rounded down toward zero, and dividing by zero stops the program.)
+- `0` counts as "false" when tested, and `NaN` is not equal to anything, not even itself.
+- Adding text and a number — `"total: " + 5` — is a compile error (`CP3411`). Put the value inside a template literal instead: `` `total: ${n}` ``.
 
 ## Related pages
 
-- [Global functions](./global-functions.md) — `parseInt`, `parseTo`, `isNaN`, `isFinite`, `structuredClone`
-- [Native numeric behavior](../../language/07-native-types/03-numeric-rules.md)
-- [Selecting the project type mode](../../language/07-native-types/01-project-type-system.md)
+- [Global functions](./global-functions.md) — `parseInt`, `parseTo`, `isNaN`, `isFinite`
+- [Native numeric rules](/language/07-native-types/03-numeric-rules) — exact integer types and conversions
+- [Project type modes](/language/07-native-types/01-project-type-system) — `"typescript"` vs `"native"` projects

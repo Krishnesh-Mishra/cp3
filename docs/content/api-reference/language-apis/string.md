@@ -1,88 +1,88 @@
 ---
 title: String
 ---
-`string` is CP3's built-in immutable text type; values are stored as UTF-8 bytes. Methods return new strings. See the [strings guide](../../language/04-values-and-objects/05-strings.md) for the byte vs code-point model in depth.
+A `string` value is a sequence of characters stored as UTF-8 bytes. Methods operate on string values and return new strings; the receiver is not modified. A *method* is invoked with dot syntax, as in `name.toUpperCase()`. Positions are counted in two units in CP3 — bytes and whole characters — as noted per method below.
 
-## Length and representation
+Storage as UTF-8 bytes affects `length` and `charCodeAt`, which count bytes rather than characters. No import is required. The step-by-step treatment is in the [strings guide](/language/04-values-and-objects/05-strings/); this page is a lookup table.
 
-| Member | Signature | Notes |
-| --- | --- | --- |
-| `length` | `length: number` | UTF-8 **byte** count, not code-point or grapheme count. |
-| `text[index]` | `number` | Raw UTF-8 byte value at byte offset `index` (same as `charCodeAt`). |
-| `charAt` | `charAt(index: number): string` | Whole UTF-8 code point at code-point position; out-of-range returns `""`. |
-| `at` | `at(index: number): string` | Currently lowered to the same operation as `charAt`; do not assume ECMAScript `String.prototype.at` semantics for negative indices. |
-| `charCodeAt` | `charCodeAt(index: usize): number` | Raw UTF-8 byte at byte position `index` (`number` in a typescript project); out-of-range or non-integer returns `NaN`. |
-| `codePointAt` | `codePointAt(index: number): number` | Unicode scalar value at code-point position; out-of-range or non-integer returns `NaN`. |
+## Looking at one character
 
-String `for...of` visits whole code points. No operation performs grapheme segmentation or Unicode normalization; a combining mark is its own code point. Byte search results are byte positions — do not use them as code-point indices without converting.
+| Name | Signature | Parameters | Returns | What it does |
+| --- | --- | --- | --- | --- |
+| `length` | `length` | — | `number` | How many bytes the text takes up. Plain ASCII characters are 1 byte each; some others (like `é`) take 2, so this can be more than the character count. |
+| `text[index]` | `text[index]` | `index`: byte position | `number` | The raw byte value at that byte position — the same number `charCodeAt` gives. |
+| `charAt` | `charAt(index: number): string` | `index`: character position, counting whole characters from 0 | `string` | The whole character at that spot. If there is no character there, you get `""` (empty text). |
+| `at` | `at(index: number): string` | `index`: character position | `string` | Same as `charAt` in CP3. Unlike JavaScript, a negative position does **not** count from the end — it just finds nothing. |
+| `charCodeAt` | `charCodeAt(index: usize): number` | `index`: byte position | `number` | The byte value at that byte position. If there is no byte there, the result is `NaN` (the "not a number" value). |
+| `codePointAt` | `codePointAt(index: usize): number` | `index`: character position, counting whole characters | `number` | The character's Unicode number (its entry number in the worldwide character table). `NaN` when there is no character there. |
 
-## Statics and coercion
+Looping over text with `for...of` visits whole characters, one by one. CP3 never merges characters into "graphemes" and never normalises accents — a letter plus its combining accent counts as two characters.
 
-| Member | Signature | Notes |
-| --- | --- | --- |
-| `String.fromCharCode` | `String.fromCharCode(...codes: number[]): string` | Byte-oriented inverse of `charCodeAt`; each code is reduced modulo 256 and appended as one raw UTF-8 byte. No arguments → `""`. |
-| `String.fromCodePoint` | `String.fromCodePoint(...codes: number[]): string` | UTF-8 encodes each Unicode scalar code. Codes outside `0..0x10FFFF` or UTF-16 surrogates are a hard `RangeError` (prints `cp3: RangeError: ...` and exits; not catchable). Fractional codes truncate toward zero. No arguments → `""`. |
-| `String.raw` | `String.raw(chunk: string): string` / `String.raw(parts: string[], ...substitutions: string[]): string` | The raw-string helper as an ordinary call (CP3 has no tagged templates). One-argument form returns its argument unchanged; two-argument form joins `parts` with the substitutions verbatim (`raw(["a", "b"], "x")` → `"axb"`). No escape processing is applied. |
-| `String()` | `String(value): string` | Coercion global; argument unconstrained; lowers onto `toString`. |
+## Making text from numbers
 
-## Searching
+| Name | Signature | Parameters | Returns | What it does |
+| --- | --- | --- | --- | --- |
+| `String.fromCharCode` | `String.fromCharCode(...codes: number[]): string` | Any number of byte values | `string` | Makes text out of byte values, one byte each (values wrap around every 256). The reverse of `charCodeAt`. No values → `""`. |
+| `String.fromCodePoint` | `String.fromCodePoint(...codes: number[]): string` | Any number of Unicode character numbers | `string` | Makes the real printed characters from their Unicode numbers. A number that is not a valid character stops the program with a `RangeError`. No values → `""`. |
+| `String.raw` | `String.raw(chunk: string): string` / `String.raw(parts: string[], ...subs: string[]): string` | A piece of text, or pieces plus inserted values | `string` | Hands back your text exactly as written, with nothing escaped or interpreted. CP3 has no tagged templates, so this is the plain function form. |
+| `String()` | `String(value): string` | Anything | `string` | Turns any value into its text form. |
 
-| Method | Signature | Notes |
-| --- | --- | --- |
-| `includes` | `includes(search: string): boolean` | True when the byte sequence occurs. |
-| `startsWith` | `startsWith(search: string): boolean` | True when the string begins with `search`. |
-| `endsWith` | `endsWith(search: string): boolean` | True when the string ends with `search`. |
-| `indexOf` | `indexOf(search: string, fromIndex?: number): number` | Byte position of first match, or `-1`. |
-| `lastIndexOf` | `lastIndexOf(search: string, fromIndex?: number): number` | Byte position of last match, or `-1`. |
-| `matchAll` | `matchAll(regexp: RegExp): string[][]` | Eager array of match arrays (`[full, group1, ...]`), same shape as `RegExp.exec`. Requires a global (`g`) regexp — a non-global regexp is a hard `TypeError` (exits). Scan runs on a fresh clone; empty matches stop the scan. See [regular expressions](../../standard-library/17-regular-expressions.md). |
+## Finding things in text
 
-Search is literal substring matching; it does not tokenize, collate, normalize, or treat the search string as a pattern.
+| Name | Signature | Parameters | Returns | What it does |
+| --- | --- | --- | --- | --- |
+| `includes` | `includes(search: string): boolean` | The text to look for | `boolean` | Answers yes or no: is the searched text in there somewhere? |
+| `startsWith` | `startsWith(search: string): boolean` | The text to look for | `boolean` | Yes if the text begins with the searched text. |
+| `endsWith` | `endsWith(search: string): boolean` | The text to look for | `boolean` | Yes if the text ends with the searched text. |
+| `indexOf` | `indexOf(search: string, fromIndex?: number): number` | Text to find, and optionally where to start looking | `number` | Byte position of the first match, or `-1` when it is not there. |
+| `lastIndexOf` | `lastIndexOf(search: string, fromIndex?: number): number` | Text to find, and optionally where to start looking backwards from | `number` | Byte position of the last match, or `-1`. |
+| `matchAll` | `matchAll(regexp: RegExp): string[][]` | A pattern (regular expression) with the `g` flag | `string[][]` | Every match of the pattern as a list of lists: each inner list is one match followed by its captured groups. See [regular expressions](/standard-library/17-regular-expressions). |
 
-## Extracting substrings
+Searching above looks for exact text, letter for letter — it does not treat `search` as a pattern, and byte positions are reported, not character positions.
 
-| Method | Signature | Notes |
-| --- | --- | --- |
-| `slice` | `slice(start?: number, end?: number): string` | Byte-oriented range; negative positions count from the end. |
-| `substring` | `substring(start?: number, end?: number): string` | Byte-oriented range; negative positions clamp to 0 and swapped endpoints are exchanged. |
+## Cutting out a piece
 
-On multibyte text a byte boundary can fall inside an encoded code point; these APIs do not promise to adjust boundaries to code points. Use `charAt` or code-point iteration instead.
+| Name | Signature | Parameters | Returns | What it does |
+| --- | --- | --- | --- | --- |
+| `slice` | `slice(start?: number, end?: number): string` | Start and end byte positions (end not included) | `string` | A copy of the piece between the two positions. Negative positions count back from the end. |
+| `substring` | `substring(start: number, end?: number): string` | Start byte position, and optionally an end position (not included) | `string` | A copy of a piece, like `slice`, except negative positions are treated as 0 and the ends swap if they are backwards. |
 
-## Replacing and splitting
+Both work in bytes, so cutting in the middle of a multi-byte character can produce broken text. When in doubt, take characters one at a time with `charAt` instead.
 
-| Method | Signature | Notes |
-| --- | --- | --- |
-| `replace` | `replace(search: string \| RegExp, replacement: string): string` | Replaces the first matching occurrence; a global regexp replaces every occurrence. |
-| `replaceAll` | `replaceAll(search: string \| RegExp, replacement: string): string` | Replaces every occurrence; a non-global regexp is a runtime `TypeError`. |
-| `split` | `split(separator: string \| RegExp): string[]` | String separators match literally; a `RegExp` uses CP3's regexp runtime. |
+## Swapping and splitting
 
-Both replace methods return new strings; the source is unchanged. Replacement text is inserted literally — `$` is not a group-reference marker. See [regular expressions](../../standard-library/17-regular-expressions.md) for match semantics.
+| Name | Signature | Parameters | Returns | What it does |
+| --- | --- | --- | --- | --- |
+| `replace` | `replace(search: string \| RegExp, replacement: string): string` | What to find, and what to put in its place | `string` | A copy with the first match swapped out. With a global (`g`) pattern, every match is swapped. The replacement text is used exactly as typed — `$` starts nothing special. |
+| `replaceAll` | `replaceAll(search: string \| RegExp, replacement: string): string` | What to find, and what to put in its place | `string` | A copy with every match swapped out. A pattern without the `g` flag is an error at run time. |
+| `split` | `split(separator: string \| RegExp): string[]` | The dividing text or pattern | `string[]` | Cuts the text at every separator and returns the pieces as a list. Plain text separators match letter for letter. |
 
-## Trimming, case, padding, repetition
+The original text is never changed; these methods always return a new string.
 
-| Method | Signature | Notes |
-| --- | --- | --- |
-| `trim` | `trim(): string` | Removes surrounding ASCII whitespace (space, tab, LF, VT, FF, CR); no full Unicode whitespace table. |
-| `trimStart` | `trimStart(): string` | Leading ASCII whitespace removed. |
-| `trimEnd` | `trimEnd(): string` | Trailing ASCII whitespace removed. |
-| `toUpperCase` | `toUpperCase(): string` | ASCII case mapping only; non-ASCII UTF-8 bytes pass through unchanged. Not locale-aware. |
-| `toLowerCase` | `toLowerCase(): string` | ASCII case mapping only. |
-| `repeat` | `repeat(count: number): string` | Count is truncated and negative values clamp to zero; avoid untrusted counts. |
-| `padStart` | `padStart(targetLength: number, fill?: string): string` | Pads on the left; default fill is a space. Length unit is the stored (byte) length. |
-| `padEnd` | `padEnd(targetLength: number, fill?: string): string` | Pads on the right; default fill is a space. |
+## Tidying, case, padding and repeating
 
-## Concatenation and `+`
+| Name | Signature | Parameters | Returns | What it does |
+| --- | --- | --- | --- | --- |
+| `trim` | `trim(): string` | — | `string` | Removes blank-ish characters (spaces, tabs, line breaks) from both ends. |
+| `trimStart` | `trimStart(): string` | — | `string` | Removes those characters from the start only. |
+| `trimEnd` | `trimEnd(): string` | — | `string` | Removes those characters from the end only. |
+| `toUpperCase` | `toUpperCase(): string` | — | `string` | Turns `a`–`z` into `A`–`Z`. Accented and non-English letters are left alone. |
+| `toLowerCase` | `toLowerCase(): string` | — | `string` | Turns `A`–`Z` into `a`–`z`. Other letters are left alone. |
+| `repeat` | `repeat(count: number): string` | How many copies to make | `string` | The text repeated that many times in a row. A negative count behaves like 0. |
+| `padStart` | `padStart(length: number, pad?: string): string` | Target length, and optional filler text (default one space) | `string` | Pads the front with filler until the text reaches the target length. Already-longer text is unchanged. |
+| `padEnd` | `padEnd(length: number, pad?: string): string` | Target length, and optional filler text (default one space) | `string` | Pads the back instead: `"7".padEnd(3, "0")` gives `"700"`. |
 
-| Rule | Detail |
+## Joining text with `+`
+
+| Form | Behaviour |
 | --- | --- |
-| `string + string` | String concatenation. |
-| `string + non-string` | Compile error `CP3411` — e.g. `"a" + 1`, `"x" + true`. Interpolate with template literals or convert explicitly: `` `${n}` `` or `"count: " + String(n)`. |
+| `text + text` | The two pieces stick together into one longer string. |
+| `text + anything else` | A compile error (`CP3411`) — CP3 will not guess how to print the other value inside the text. |
 
-## Template literals
-
-Template literals (`` `...${expr}...` ``) interpolate any expression; each interpolated expression is stringified with the runtime formatter. There are no tagged templates. `` `${n}` `` is the preferred spelling when a string may hold a non-string value. See [types](../../language/01-variables-and-bindings/02-types/index.md) for the grammar.
+To include a number or another value in text, use a template literal (`` `total: ${n}` ``) or convert first with `String(n)`. See [concatenation and conversion](/language/04-values-and-objects/05-strings/06-concatenation-and-conversion).
 
 ## Related pages
 
-- [Arrays](../../language/04-values-and-objects/04-arrays.md)
 - [Global functions](./global-functions.md) — `String`, `atob`, `btoa`, `structuredClone`
-- [Regular expressions](../../standard-library/17-regular-expressions.md)
+- [Arrays](./array.md) — the list type that `split` hands back
+- [Regular expressions](/standard-library/17-regular-expressions) — pattern searching in depth

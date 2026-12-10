@@ -1,0 +1,12 @@
+{
+  "title": "Functions and closures",
+  "defaultOpen": false,
+  "pages": [
+    "01-declaring-and-calling",
+    "02-parameters",
+    "03-arrow-functions",
+    "04-closures",
+    "05-async-functions",
+    "06-this-and-methods"
+  ]
+}

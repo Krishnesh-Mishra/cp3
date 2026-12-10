@@ -1,32 +1,34 @@
 ---
 title: Environment
 ---
-`std/env` reads the process environment and loads `.env` files. Import the `env` namespace as a named import:
+Configuration that must not be embedded in source code — a credential, a server address, a mode switch — is conventionally supplied through the *environment*: operating-system name-and-text pairs passed to the process. `std/env` reads those pairs (always as text), converts them on request, and loads them from a `.env` file (a text file of `NAME=value` lines).
+
+Import it as a named import; the binding name is `env`:
 
 ```ts
 import { env } from "std/env";
 ```
 
-Environment values arrive as strings. `env.get<T>` converts on read but is not a schema system — validate application ranges and formats yourself. The compiler's supported members are exactly `get`, `has` and `load`; any other `env` member is a diagnostic, not a property lookup.
+This module is distinct from the `process.env` map (see [Process](./process.md)); the two lookups are related but separate. `env.get<T>` converts text to the requested type; it does not validate ranges or formats, which remain the caller's responsibility. The supported members are exactly `get`, `has` and `load`; any other member is a compile-time diagnostic. The full treatment is in the [env guide](/standard-library/02-env); this page is a lookup table.
 
 ## Members
 
-| Member | Signature | Notes |
-| --- | --- | --- |
-| `env.get<T>` | `get<T>(key: string): T` | Reads a variable as `T`; string when `T` is omitted |
-| `env.get<T>` | `get<T>(key: string, options: { default: T }): T` | Returns `options.default` when missing; `T` is inferred from the default when omitted |
-| `env.has` | `has(key: string): boolean` | Presence check against the runtime environment map |
-| `env.load` | `load(path: string): void` | Reads a `.env`-style file into `process.env`; throws if the file cannot be opened; path relative to the working directory unless absolute |
+| Name | Signature | Parameters | Returns | What it does |
+| --- | --- | --- | --- | --- |
+| `env.get` | `env.get<T>(key: string): T` | The setting's name | `T` | Reads a setting as the type named in `<>` (text when `<>` is omitted). Throws if the setting is missing and no default was given. |
+| `env.get` (with default) | `env.get<T>(key: string, options: { default: T }): T` | The name, and a fallback object | `T` | Reads the setting, or hands back `options.default` when it is missing. When `<T>` is omitted, the type is inferred from the default value. |
+| `env.has` | `env.has(key: string): boolean` | The setting's name | `boolean` | Yes if the setting is present (see the empty-value rule below). |
+| `env.load` | `env.load(path: string): void` | A file path (relative to the working directory unless absolute) | `void` | Reads a `.env`-style file into this process's settings, so later `env.get`/`has` can see them. Throws if the file cannot be opened. Does not touch the parent shell or the file itself. |
 
-## Missing-value semantics
+## When a setting is missing or empty
 
-| Call | Missing-value behavior |
+| Call | What happens |
 | --- | --- |
-| `env.get<T>(key)` | Throws when the variable is absent and no default is provided |
-| `env.get<T>(key, { default })` | Returns the default |
-| `env.has(key)` | `false` when the key is missing, or the OS value is present but empty (`KEY=`); `true` for values written via `env.load` / `process.env.set`, even when empty |
-| `env.load(path)` | Throws if the file cannot be read |
+| `env.get<T>(key)` with no default | Throws when the setting is absent. |
+| `env.get<T>(key, { default })` | Returns the default instead. |
+| `env.has(key)` | Answers `false` when the key is missing — and also when the operating system supplied it empty (`KEY=` with nothing after the `=`). Values written in by `env.load` (or `process.env.set`) count as present even when empty. |
+| `env.load(path)` | Throws if the file cannot be read. |
 
-Absence-as-empty is governed by the seeding rule: an empty OS variable looks absent to `has`, while any value written through `load` (even empty) is tracked by the map. To require a non-empty value, check content as well. `env.load` populates the current process only; it does not touch the parent shell or the file. `std/env` is not the `process.env` map — see [Process](./process.md) for the map itself, and note their lookup surfaces are related but not the same type or import.
+In short: an empty operating-system value looks "absent" to `has`, while anything this process wrote counts as present. Requiring a non-empty value requires checking the contents as well as presence.
 
-Behavior details: [guide](../../standard-library/02-env.md)
+Behavior details: [env guide](/standard-library/02-env)

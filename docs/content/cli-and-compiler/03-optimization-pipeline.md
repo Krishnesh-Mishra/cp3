@@ -1,47 +1,57 @@
 ---
 title: Compiler optimization and guarantees
 ---
-CP3 optimizes only what it can prove, and keeps the ordinary, checked path when it cannot. This page lists the optimizations that can affect your program, what controls them, and how to verify that they happened.
+**Optimization** means making the finished program faster or smaller *without changing program behaviour*. This page describes the two kinds of optimization CP3 applies: optimization within the CP3-to-C++ translation, and optimization performed by the C++ compiler, which the build profiles enable (see [Build profiles and PGO](./11-build-profiles-and-pgo.md)).
 
-## What the compiler may do for you
+The governing rule is as follows: **CP3 optimizes only what it can prove, and retains the ordinary checked path when it cannot.** If a proof fails, the safe version runs, without speedup.
 
-| Optimization | What it means for you | Proof it needs |
+## Part 1: optimization during translation
+
+These optimizations occur during translation from CP3 to C++. They are not controlled directly; they are influenced only by writing code in forms that satisfy the required proofs.
+
+| Optimization | Effect | Required proof |
 | --- | --- | --- |
-| Reserved capacity on proven append loops | A `while` loop that pushes into one array with a known bound can avoid repeated growth reallocations; `push` behavior and `length` are unchanged. | A recognized counter, bound, increment, and single push site — otherwise the hint is simply not emitted. |
-| Stack storage for proven-local objects | Some short-lived class instances and local arrays are stored directly instead of through managed references; observable behavior is unchanged. | Constructor and use-shape proofs; any unsupported construct keeps the ordinary representation. |
-| Non-atomic reference counts (`LocalRef`) | Eligible classes in a clean compilation unit can use a cheaper ownership count with identical alias and destruction semantics. | A unit-wide scan: no workers/parallel use, no weak references, no interfaces, no inheritance, nothing exported. One disqualifier reverts all of the unit's classes to the atomic path. |
-| Counted-loop `reserve` upper bounds | Conditional pushes in a recognized loop may reserve an upper-bound capacity instead of growing; the hint never changes `length`. | The same loop shape proof plus a provable bound. |
-| Release-profile machine optimizations | `-O3`, link-time optimization, `-march=native`-style ISA, loop unrolling, and PGO when a profile exists. | The native compiler's own analysis, applied to the generated C++. |
+| Reserved capacity on proven append loops | A loop that pushes into one array with a known bound can reserve room up front instead of regrowing the array repeatedly. `push` behaviour and `length` are unchanged. | A recognized counter, bound, increment, and a single push site — otherwise no hint is emitted. |
+| Stack storage for proven-local objects ("escape analysis") | Short-lived objects whose lifetime the compiler can prove stays inside one function may live directly on the stack instead of through managed references. | Constructor and use-shape proofs; any unsupported construct keeps the ordinary representation. |
+| Non-atomic reference counts (`LocalRef`) | Eligible classes in a clean compilation unit use a cheaper ownership count with identical aliasing and destruction behaviour. | A unit-wide safety scan: one disqualifier (workers/parallel use, weak references, interfaces, inheritance, exports) reverts the whole unit to the standard counting. |
+| Counted-loop reserve upper bounds | Conditional pushes in a recognized loop may reserve an upper-bound capacity. The hint never changes `length`. | The same loop-shape proof plus a provable bound. |
 
-## What never happens
+These are *proof-gated optimizations*: when the proof succeeds the optimized form is emitted; when it fails the normal form is emitted. Source code is unchanged in either case, which is why generated C++ is the sole evidence of the selected form (see [Verification of build optimizations](#verification-of-build-optimizations)).
 
-- No tracing garbage collector is ever inserted, and no pass waits for one.
-- No allocation is guaranteed to be stack allocated — "local variable" is not a promise.
-- No transformation rewrites your semantics to make a benchmark pass; an unproven proof means the safe path, silently and correctly.
+## Part 2: optimization by the C++ compiler
 
-## Escape analysis in one sentence
+All optimizations enabled by the profiles, including `-O3`, link-time optimization (LTO: optimization across files at link time), `-march=native` (instructions for the processor of the current machine), loop unrolling, `-fno-math-errno`, and profile-guided optimization (PGO), are applied by **Clang to the generated C++**, not by CP3 to the source. CP3 supplies conforming C++ and the appropriate flags; the flags, defaults, and opt-outs (`--no-lto`, `--no-native`, …) are described in [Build profiles and PGO](./11-build-profiles-and-pgo.md).
 
-Objects whose lifetime the compiler can prove are local may be created without allocating the usual reference machinery; everything else stays on the managed path. That is all the source you need — the full model is in [Escape analysis](../internal-engineering/03-escape-analysis.md), and the memory model overall is in [No garbage collector](../internal-engineering/02-no-garbage-collector.md).
+The distinction between the two parts is significant: Part 1 changes *the generated C++*; Part 2 changes *the processing that Clang applies to that C++*. Poor performance may originate in either layer, and the corrective action differs.
 
-## How to check what a build actually did
+## Excluded transformations
 
-- Compile with `--show-runtime` to see the generated C++ (`--show` is an alias). Any object the compiler proved local appears as a direct local, not a handle.
-- For machine-level questions (vectorized or not?), ask the native compiler for an optimization report and confirm it names the loop in the generated code — then re-check with a repetition-rich benchmark.
-- Compare identical workloads with the same profile and toolchain; a best run is not a median, and a median is not a proof.
+- **No garbage collector is ever inserted**, and no pass waits for one. Memory follows CP3's ownership rules; optimization never changes who owns what.
+- **No allocation is promised stack storage.** "Local variable" describes scope, not placement. Escape analysis *may* place a proven-local object on the stack; it never guarantees it.
+- **No semantic rewriting to improve a benchmark result.** An unproven transformation is not applied. Correct behaviour takes precedence over speed.
 
-## When to pick a profile
+## Verification of build optimizations
 
-- Development loop: the default incremental profile (`cp3 run`) — fast cached rebuilds.
-- Shipping: `cp3 build` (release).
-- Debugging: `--debug`.
-- Performance work: fix the profile to release; mixing profiles makes comparisons meaningless.
+1. Build with `--show-runtime` (alias `--show`) and read the generated code under `.cp3/build/` (plus the mirrored runtime sources in `.cp3/build/_runtime/`). A proven-local object appears as a direct local, not a handle; a reserve hint appears before its loop. See [Generated C++ inspection](./10-generated-cpp-inspection.md).
+2. For machine-level questions ("was that loop vectorized?"), request a Clang optimization report *on the generated file* and confirm that it names the loop in question. A report concerning runtime internals is not evidence concerning program code.
+3. Compare equivalent conditions: same profile, same toolchain, same machine, repeated runs. The best single run is not a median, and a median is not proof.
 
-See [Build profiles and PGO](./11-build-profiles-and-pgo.md) for the flags and [Tests and verification](./08-tests-and-verification.md) for the measurement checklist.
+## Profile selection
+
+- Routine editing: the default incremental profile (`cp3c run`), with cached rebuilds.
+- Distribution and benchmarks: `cp3c build` (release).
+- Debugging with symbols: `--debug`.
+
+Fix the profile before comparing any two timings; mixing profiles invalidates the comparison. All flags are described in [Build profiles and PGO](./11-build-profiles-and-pgo.md). Measurement requirements are given in [Tests and verification](./08-tests-and-verification.md).
+
+## Escape analysis model
+
+If the compiler can prove that an object lifetime never leaves the frame that created it, the object may omit the usual reference machinery entirely; all other objects remain on the managed path. That statement constitutes the complete user-visible model. The full mechanism, and the design that excludes a garbage collector, are described in the internal-engineering chapters.
 
 ## Related pages
 
-- [Optimization inventory](../internal-engineering/06-optimization-inventory.md)
 - [Escape analysis](../internal-engineering/03-escape-analysis.md)
+- [No garbage collector](../internal-engineering/02-no-garbage-collector.md)
+- [Optimization inventory](../internal-engineering/06-optimization-inventory.md)
 - [Build profiles and PGO](./11-build-profiles-and-pgo.md)
 - [Generated C++ inspection](./10-generated-cpp-inspection.md)
-- [Optimization and arrays, in the language guide](../language/04-values-and-objects/04-arrays.md)

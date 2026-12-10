@@ -1,0 +1,167 @@
+---
+title: "Inheritance and abstract classes"
+---
+## What this lesson covers
+
+**Inheritance** lets one class build on another: the child (**subclass**) starts with everything the parent (**base class**) has, then adds or replaces pieces. This lesson covers `extends`, **overriding** methods, calling the parent's version with `super`, `instanceof` tests, and **abstract** classes — recipes that deliberately cannot be instantiated until a subclass completes them.
+
+## The words in plain language
+
+- A **base class** (parent) is the class being extended; a **subclass** (child) is the one doing the extending, written `class Dog extends Animal`.
+- To **override** a method is to declare, in the subclass, a method with the same name as a base method — the subclass version *replaces* it whenever code calls through the subclass.
+- **Dispatch** is the run-time choice of *which* version of a method runs. In CP3, calling `a.greet()` chooses the version belonging to the object `a` actually holds, even if `a` is declared with the base type.
+- `super.method()` calls the **base class's** version of a method explicitly, bypassing the override.
+- `instanceof` asks: "was this object made by this class (or a subclass of it)?"
+- An **abstract** class or method is a deliberate hole in the recipe: it declares behaviour's *shape* but provides no body, and the class cannot be instantiated until a subclass fills every hole.
+
+## `extends` and overriding
+
+```ts
+import console from "std/console";
+
+class Animal {
+  greet(): string {
+    return "base-greet";
+  }
+}
+
+class Dog extends Animal {
+  greet(): string {
+    return "dog-greet";
+  }
+}
+
+const a: Animal = new Dog(); // declared as Animal, actually a Dog
+console.log(a.greet()); // dog-greet — dispatch picks Dog's version
+const plain = new Animal();
+console.log(plain.greet()); // base-greet
+```
+
+The override is *checked* against the base member: same name, compatible signature — a mismatched override is a compile error, not a silent surprise. Fields are inherited too: a subclass instance carries the base's field boxes (initialised by the base's initialisers/constructors per the class model) plus its own.
+
+Multiple inheritance is rejected: a class extends **one** base. Interface implementation (many contracts) is the sanctioned way to combine behaviours — see [Interfaces and shapes](./04-interfaces-and-shapes.md).
+
+## Calling the parent version: `super.method()`
+
+```ts
+import console from "std/console";
+
+class Animal {
+  speak(): string {
+    return "...";
+  }
+}
+
+class Dog extends Animal {
+  speak(): string {
+    return super.speak() + " woof";
+  }
+}
+
+console.log(new Dog().speak()); // ... woof
+```
+
+`super.method()` is a *base-qualified* call: it always runs the base implementation, whatever the object's actual class. Use it to extend behaviour ("base behaviour, plus mine") rather than replace it.
+
+## Asking what an object really is: `instanceof`
+
+```ts
+import console from "std/console";
+
+class Animal {
+  greet(): string {
+    return "hello";
+  }
+}
+
+class Dog extends Animal {}
+
+const pet: Animal = new Dog();
+console.log(`${pet instanceof Dog}`); // true
+console.log(`${pet instanceof Animal}`); // true — a Dog is an Animal
+console.log(`${new Animal() instanceof Dog}`); // false
+```
+
+`instanceof` is also a **narrowing** tool: inside the true branch of `if (pet instanceof Dog)`, the checker treats `pet` as a `Dog`, so Dog-only members become accessible (see [Narrowing](/language/03-control-flow/01-conditions-and-loops/01-conditions/01-if-else-and-narrowing)).
+
+## Abstract classes and abstract methods
+
+```ts
+import console from "std/console";
+
+abstract class Shape {
+  abstract area(): number;
+
+  name(): string {
+    return "shape";
+  }
+}
+
+class Circle extends Shape {
+  area(): number {
+    return 3;
+  }
+}
+
+const c = new Circle();
+console.log(`${c.area()} ${c.name()}`); // 3 shape — own area(), inherited name()
+// const s = new Shape(); // compile error (CP3413): abstract classes cannot be instantiated
+// class Square extends Shape {} // compile error (CP3701): missing area()
+```
+
+Rules:
+
+- `abstract class` cannot be instantiated (`new Shape()` is `CP3413`).
+- An `abstract` method declares a signature with **no body**. A concrete (instantiable) subclass must implement every abstract member it inherits; forgetting one is `CP3701`, and the diagnostic lists what is missing.
+- Concrete methods on an abstract class are inherited normally — `name()` above works on every subclass.
+
+## One combined example
+
+```ts
+import console from "std/console";
+
+abstract class Worker {
+  abstract describe(): string;
+  greet(): string {
+    return `hi, I am a ${this.describe()}`;
+  }
+}
+
+class Bee extends Worker {
+  describe(): string {
+    return "bee";
+  }
+}
+
+const w: Worker = new Bee();
+console.log(w.greet()); // subclass supplies describe(); greet() is inherited: hi, I am a bee
+console.log(`${w instanceof Bee}`); // true
+```
+
+Note the *template method* pattern hiding there: the base class's `greet()` calls `this.describe()`, which dispatches to the subclass implementation. That single pattern is the backbone of most class-hierarchy designs.
+
+## How it works underneath
+
+- Dispatch is determined by the object's actual class, not the static type of the variable holding it — that is what "virtual dispatch" means. A method overridden anywhere in the program participates, including calls through base-typed and interface-typed handles.
+- Private (`#name`/`private`) members are excluded from dispatch: they belong to the declaring class alone, so a subclass member of the same name is a different member, not an override.
+- A method that returns `this` (fluent style: `add(x) { …; return this; }`) is fully supported, including across module boundaries.
+
+## Common pitfalls
+
+1. Declaring the variable as the base type does **not** freeze behaviour to the base version — the object's real class wins the dispatch.
+2. `super.method()` is the only way to reach the overridden base version; there is no "call the parent through the instance".
+3. An abstract class is a hole-filling contract: the subclass *must* implement every abstract member, or it too is abstract (and still cannot be instantiated until completed).
+4. One base class only. For multiple behaviours, implement multiple interfaces.
+
+## Inheritance across modules
+
+An exported class imported in another file is **nominal**, not merely structural: `new Imported()`, `instanceof`, `extends`, and `implements` all work in the importing file, including for generic classes — the importer's compiler re-registers the declaration. (Cross-module behaviour generally is covered in [Modules](/language/06-modules-and-errors/01-modules).)
+
+## Recap
+
+1. `class Child extends Parent` inherits fields and methods; redeclaring a method overrides it, checked against the base signature.
+2. Dispatch follows the object's actual class. `super.m()` reaches the base version on purpose.
+3. `instanceof` tests the real class and narrows inside the true branch.
+4. `abstract` classes/methods declare holes: no instantiation of the abstract class (`CP3413`), and concrete subclasses must fill them (`CP3701`).
+
+Next lesson: [Interfaces and shapes](./04-interfaces-and-shapes.md) — promises a class or object can make, and how the checker enforces them.

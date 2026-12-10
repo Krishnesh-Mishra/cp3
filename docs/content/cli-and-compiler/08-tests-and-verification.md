@@ -1,94 +1,77 @@
 ---
 title: Tests and compiler verification
 ---
-CP3 has several verification layers. A parser or semantic test does not prove that generated C++ compiles; a successful build does not prove runtime output, edge cases, or diagnostics. Choose tests that match the changed layer and keep the verified claim precise.
+Two distinct testing activities must be distinguished:
+
+1. **Testing CP3 programs** — `cp3c test` (described in [Test your programs](./01-cli-commands/06-test.md)). This page does not repeat that description.
+2. **Testing the compiler itself** — the repository conformance suite, packaging suites, compiler build, and benchmarks. That subject is covered here, for contributors modifying CP3 and for anyone verifying a compiler claim.
+
+The governing principle is as follows: **a test proves only the layer it exercises.** A parser test does not prove that generated C++ compiles. A successful build does not prove runtime output, edge cases, or diagnostics. Each claim must be matched to a test at its own layer, and the verified layers must be stated exactly.
 
 ## The conformance runner
 
-Run the repository's test harness from the project root:
+From the repository root:
 
 ```powershell
 python tests/runner/run_tests.py
-```
-
-The runner supports two case layouts under `tests/cases`: a named `main.cp3` paired with `output.json` in a case directory, and a flat `<name>.cp3` paired with `<name>.expect.json`. The fixed-name layout remains common in older families. Both use JSON assertions; read `tests/cases/README.md` and the runner discovery code before adding a fixture. Cases may also include helper modules alongside the entry source.
-
-## Check-mode cases
-
-A `mode: "check"` case validates front-end behavior without generating and executing a native program. These are suitable for parser acceptance, module lookup, type rules, and diagnostics. They cannot prove that codegen emits valid C++ or that runtime behavior is correct. In the fixed-name layout, the check case lives in its own directory; in the flat layout it is identified by its sibling expectation file.
-
-An error case should pin the diagnostic code and relevant source location or message fragment where the harness supports it. Prefer an assertion that describes the public failure contract instead of the entire incidental wording.
-
-## Run-mode cases
-
-A `mode: "run"` case builds and executes the program, then checks observable output and process status. Use these for code generation, runtime helpers, and standard-library behavior. Include empty, boundary, and error cases when those are part of the API contract. The fixed-name `output.json` format and flat `.expect.json` format encode the same kind of expected result; do not move cases between layouts without checking any helper-file path assumptions.
-
-A successful run fixture exercises the configured native compiler. If a feature is expected to fail at a specific stage, assert that stage and its source diagnostic rather than accepting a later C++ compile failure.
-
-## Focused filters and jobs
-
-Use the runner's `--filter` argument to select a relevant category or path, and `--no-bench` when you only want correctness cases. For example:
-
-```powershell
 python tests/runner/run_tests.py --filter typed-arrays --no-bench
-python tests/runner/run_tests.py --filter native_strict --no-bench
-```
-
-## The module-boundary and packaging suites
-
-Two suites cover the surfaces the language corpus cannot express with a single command:
-
-- `tests/cases/v0-2-5/` - module-boundary and checker cases in the ordinary corpus layout (one command per case): a name used in one module must resolve in the module that imports it, `cp3 check` must report what `cp3 build` reports, and the checker must type a program the way TypeScript does. `tests/cases/v0-2-5/README.md` lists every case with the defect it pins.
-- `tests/v0.2.5/package-test/` - the packaging corpus: a case is a scenario (build a package, pack it, install it, consume it from another project), driven by its own runner. It runs after the language corpus; `--no-package-tests` skips it and `--package-test-args` forwards options to it.
-
-```powershell
 python tests/runner/run_tests.py --filter v0-2-5 --no-bench
-python tests/v0.2.5/package-test/runner.py --verbose
+python tests/runner/run_tests.py --jobs 1 --verbose
+python tests/runner/run_tests.py --help
 ```
 
+These `--filter`, `--no-bench`, `--jobs`, `--verbose`, `--json`, `--timeout`, `--progress`/`--no-progress`, `--bench`, `--bench-args`, `--strict-ambiguous`, `--write-registry`, `--cp3c`, `--no-package-tests`, and `--package-test-args` flags belong to this **Python runner** — not to `cp3c`. (`cp3c test` has no filter flag; see the linked lesson.) The runner accepts a path to a specific `cp3c` binary via `--cp3c`; otherwise it uses the compiler in the build tree. Confirm the available flags with `--help` in the checkout rather than copying a command from an older report.
 
-Use `--jobs 1` when isolating ordering, resource, or intermittent issues. Use `--verbose` to see each case. Check `python tests/runner/run_tests.py --help` for the exact options in the current checkout; do not copy a stale command from an old report.
+Cases live under `tests/cases` in two layouts:
 
-## Add tests beside the feature family
+- a named `main.cp3` paired with `output.json` inside a case directory;
+- a flat `<name>.cp3` paired with `<name>.expect.json`.
 
-Find the closest existing test family before creating a new path. Keep one concern per case where possible: valid form, invalid form, boundary value, and observable runtime result should be independently understandable. Related helper files should stay in the same case directory if the harness expects them there.
+Read `tests/cases/README.md` and the runner discovery code before adding a fixture; helper modules may be located beside the entry source. Do not move a case between layouts without checking helper-path assumptions, and do not edit an expected output merely to make a change pass. If the intended semantics have changed, update the contract deliberately and state the reason the previous expectation was incorrect.
 
-Do not move an existing test or edit its expected output just to make a change pass. If intended semantics change, update the language contract and the affected test deliberately, and explain why the old expectation is no longer correct.
+## Check-mode and run-mode cases
 
-## Compiler build is a separate gate
+- A **`mode: "check"`** case validates front-end behaviour only: parser acceptance, module lookup, type rules, diagnostics. It cannot prove code generation emits valid C++, that linking works, or that runtime behaviour is right.
+- A **`mode: "run"`** case builds and executes the program, then checks observable output and process status: code generation, runtime helpers, standard-library behaviour. Include empty, boundary, and error cases when they are part of the contract.
+- An error case should pin the diagnostic **code** and the relevant location or message fragment where the harness supports it — assert the public failure contract, not the entire incidental wording. If a feature is *expected* to fail at a specific stage, assert that stage instead of accepting a subsequent unrelated C++ failure.
 
-Build the CP3 compiler with the documented CMake build tree:
+## Additional test suites
+
+- **Module-boundary cases** (`tests/cases/v0-2-5/`, one command per case): names must resolve in the importing module, `cp3c check` must report what `cp3c build` reports, the checker must agree with TypeScript-style expectations. `tests/cases/v0-2-5/README.md` lists every case and the defect it pins. Focus them with `--filter v0-2-5 --no-bench`.
+- **Packaging corpus** (`tests/v0.2.5/package-test/`): whole scenarios — build a package, pack it, install it, consume it from another project — driven by its own runner (`python tests/v0.2.5/package-test/runner.py --verbose`). It runs after the language corpus; `--no-package-tests` skips it and `--package-test-args` forwards options to it.
+
+Use `--jobs 1` when isolating ordering, resource, or intermittent issues; `--verbose` shows each case.
+
+## Compiler build as a separate verification gate
 
 ```powershell
 cmake --build build
 ```
 
-CMake reuses object files when their inputs remain current. It may reconfigure when `CMakeLists.txt`, configure dependencies, or documentation globs change. A CMake build verifies compilation and linking of the compiler; it does not run the conformance suite.
+CMake reuses object files while inputs remain current and may reconfigure when `CMakeLists.txt` or configure dependencies change. A successful compiler build proves that the compiler *compiles and links*; it executes no conformance cases. Building `.cp3` programs uses the `cp3c` commands and is a separate activity (see the [overview](./00-overview.md)).
 
-## Performance verification is separate
+## Separate performance verification
 
-Performance changes need unchanged benchmark source, a compiler rebuilt with the intended code, verified output, repeated measurements, and generated-code evidence for the claimed transformation. Use the benchmark runner's named target and repetitions, for example:
+Performance claims need: unchanged benchmark source, a compiler rebuilt with the intended code, verified program output, repeated measurements, and evidence in the generated code for the claimed transformation. The benchmark runner's documented subset and repetition flags are:
 
 ```powershell
 python benchmarks/runner/run_benchmark.py --only typed-array-sum --reps 7
 ```
 
-Do not run server or network benchmark suites when the task only concerns local CPU kernels. Report median and variation, not only the best run. Keep benchmark results separate from correctness conclusions.
+(`--only <task[,task...]>` selects tasks; `--reps N` sets independent trials per entry; `--hello-reps N` sizes the hello-world entry — all runner flags, forwarded to the benchmark engine, not `cp3c` flags.) Report median and variation, not only the best run. Keep benchmark results separate from correctness conclusions, and do not run server/network suites for a purely local CPU question.
 
-## Recommended validation sequence for a compiler patch
+## A validation sequence for a compiler patch
 
-1. Build the compiler once after the implementation changes are ready.
+1. Build the compiler once the implementation is ready (`cmake --build build`).
 2. Run the focused check-mode and run-mode cases for the affected feature.
-3. Inspect generated C++ if code generation or optimization changed.
-4. Run any explicitly requested benchmarks only after correctness checks or according to the task's agreed order.
+3. If code generation or optimisation changed, inspect the generated C++ (see [Generated C++ inspection](./10-generated-cpp-inspection.md)).
+4. Run requested benchmarks only after correctness, or in the order the task agreed.
 5. Run the full suite once before release when required.
-6. Report the exact commands and whether each passed, failed, or was not run.
-
-This sequence avoids treating a successful compile or one green test as broad proof. If the user gives a different required order, follow that order.
+6. Report the exact commands and whether each passed, failed, or was not run — "tests pass" without the layer is not a claim.
 
 ## Related pages
 
-- [CLI commands](./01-cli-commands.md)
+- [Test your programs](./01-cli-commands/06-test.md)
 - [Diagnostics and generated help](./06-diagnostics.md)
 - [Generated C++ inspection](./10-generated-cpp-inspection.md)
 - [Compiler optimization and guarantees](./03-optimization-pipeline.md)

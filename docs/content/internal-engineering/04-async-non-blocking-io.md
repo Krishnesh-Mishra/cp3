@@ -1,9 +1,9 @@
 ---
 title: Async non-blocking I/O
 ---
-CP3 runs async work on **one event loop per thread** — never a hidden pool, never a background thread you cannot see. Async sequencing (`async`/`await`, promises, timers) and multithreaded execution (workers, `parallel.*`) are different machines with different rules, and this page covers both: how the loop works, how libuv and uWebSockets ride it, and what you must know to keep it unblocked.
+CP3 executes asynchronous work on **one event loop per thread**, without a hidden pool or an unobserved background thread. Asynchronous sequencing (`async`/`await`, promises, and timers) and multithreaded execution (workers and `parallel.*`) are distinct mechanisms governed by different rules; this page describes both the operation of the loop, the integration of libuv and uWebSockets with that loop, and the conditions required to keep the loop unblocked.
 
-## The two-loop design: one authoritative, one subordinate
+## Two-loop design
 
 CP3's runtime `EventLoop` (`src/runtime/include/cp3/async/eventloop.hpp`) is the **only** scheduling authority, and there is exactly one per thread (`currentLoop()`). It owns timers, promise continuations, and the exit rule: **a program exits when there is no pending work** — an open server counts as pending work, which is why `app.listen(...)` keeps the process alive.
 
@@ -30,13 +30,13 @@ resolver record goes out of scope. The first call to settle the promise wins.
 
 `async` functions are lowered to **C++20 coroutines** with JavaScript's eager semantics: calling an async function starts it immediately. `await` always suspends to a queued microtask — never inline — and the continuation resumes after the loop drains the microtask queue, which is emptied completely and FIFO between macrotasks.
 
-Promises are first-class: `Promise<T>` with `.then` / `.catchError` / `.finally`, combinators (`all`, `race`, `allSettled`, `any`), `Promise.withResolvers()`, and `for await` as the ordinary `for...of` shape with the bound value awaited (not an async-iterator protocol — it suspends the coroutine on each iteration). A rejected promise that nobody observes is **fatal at loop drain** (an unhandled-rejection abort, not a warning), which is deliberate: silent background failures are worse than loud ones.
+Promises are first-class: `Promise<T>` with `.then` / `.catchError` / `.finally`, combinators (`all`, `race`, `allSettled`, `any`), `Promise.withResolvers()`, and `for await` as the ordinary `for...of` shape with the bound value awaited (not an async-iterator protocol — it suspends the coroutine on each iteration). A rejected promise that nobody observes is **fatal at loop drain** (an unhandled-rejection abort, not a warning), which is deliberate: unreported background failures are more harmful than failures reported at loop drain.
 
 ## Timers and the heap
 
 Runtime timers live in a binary min-heap ordered by `(deadline, insertion id)`, with a fast FIFO path for delay-zero timers. Repeating timers use libuv's fixed-schedule semantics (`deadline += period`, minimum 1 ms), and the timer phase drains due timers back-to-back. Await-able sleeps, microtasks, and `setImmediate` are scheduled on the same machinery.
 
-## Where non-blocking calls actually suspend
+## Suspension points for non-blocking calls
 
 An `await` suspends the *current coroutine*; it does not move code to another thread and it does not make a blocking C call non-blocking. The async CP3 exposes:
 
@@ -44,9 +44,9 @@ An `await` suspends the *current coroutine*; it does not move code to another th
 - **`std/network` servers** — `createServer()` builds a uWebSockets `uWS::App` (or `SSLApp` for TLS) on the same loop; HTTP parsing and WebSocket framing happen inside uWS, in-process, in the same event loop. `createServer({ threads: n })` starts `n` OS threads, each with **its own loop and its own uWS app** (Windows: loop-0 listener plus a pre-open socket handoff; POSIX: `SO_REUSEPORT` listeners) — still one loop per thread, not one process and not a second scheduler.
 - **HTTP fetch** — plain `http://` over its own libuv TCP pump; `https://` rides the same OpenSSL `TlsSocket` engine as everything else. One request per connection; a response body is fully buffered before resolution.
 
-A native call that blocks freezes its loop. Pure blocking libraries without a pollable descriptor are on the (not yet shipped) pool path, not the reactor path. If you need CPU parallelism, that is what `parallel.*` and workers are for — not `async`.
+A native call that blocks prevents its loop from progressing. Pure blocking libraries without a pollable descriptor are on the (not yet shipped) pool path, not the reactor path. CPU parallelism is provided by `parallel.*` and workers, not by `async`.
 
-## Workers and `parallel.*`: real threads, explicit rules
+## Workers and `parallel.*`
 
 **Workers** (`new Worker("./worker.cp3")` or an inline closure) run on a separate OS thread with its **own event loop**. The sides communicate only by typed messages through `Thread<In, Out>`:
 
@@ -72,9 +72,9 @@ The base HTTP dispatcher skips mismatched methods before copying handlers. It co
 
 Open work includes broader async callback de-erasure, timer strategies for cancellation-heavy traffic, and pooled fetch connections. Benchmark new changes with asynchronous handlers as well as synchronous handlers when the change affects suspension or scheduling. [Runtime and network candidates](https://github.com/Krishnesh-Mishra/cp3/blob/master/ROADMAP.md#candidate-optimization-backlog)
 
-## What the event loop never does
+## Event-loop exclusions
 
-- It never runs a background thread you didn't ask for.
+- It never runs a background thread that was not requested.
 - It never stops the world. The cycle collector's trial-deletion pass (see [No garbage collector](./02-no-garbage-collector.md)) runs *at safe points* in this loop, budgeted and resumable — it is not a hidden GC interlude.
 - It never shares mutable state across threads for you. Cross-thread delivery goes through `postFromThread` (mutex + condition variable + libuv async wake) — the one sanctioned path — and ownership of everything else stays explicit.
 
@@ -96,6 +96,6 @@ Open work includes broader async callback de-erasure, timer strategies for cance
 ## Related pages
 
 - [No garbage collector](./02-no-garbage-collector.md) — lifetime across the loop boundary
-- [Async and concurrency, in the language](../language/99-global-builtins.md) — checked `parallel.*` signatures and diagnostics
-- [I/O readiness (std/io)](../standard-library/18-io.md) and [Network](../standard-library/13-network.md) — the user-facing APIs
+- [Async and concurrency, in the language](../language/99-global-builtins/index.md) — checked `parallel.*` signatures and diagnostics
+- [I/O readiness (std/io)](../standard-library/18-io.md) and [Network](../standard-library/13-network/index.md) — the user-facing APIs
 - [Runtime libraries](./05-runtime-libraries.md) — libuv, uWebSockets and the rest of the native substrate

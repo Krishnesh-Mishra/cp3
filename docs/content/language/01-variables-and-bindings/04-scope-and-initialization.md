@@ -1,13 +1,23 @@
 ---
 title: Scope, hoisting, and initialization
 ---
-Scope answers where a binding can be named. Initialization answers what value it has at a particular point in execution. They are separate rules: a `var` name can be visible before its source declaration while still holding `undefined` because its initializer has not run.
+## What this lesson covers
 
-## Block scope for `let` and `const`
+Two questions that are often merged into one, separated here: *where can a name be seen* (**scope**), and *what value does it hold at a given moment* (**initialization**). This lesson teaches block scope for `let`/`const`, the read-before-declaration error, shadowing (a nested name hiding an outer one), loop scope, and how closures interact with lifetime. The `var` keyword's special hoisting was taught in [Bindings](./01-bindings/03-var-and-hoisting.md); this page summarises it where it belongs in the full picture.
 
-`let` and `const` belong to the block in which they are declared. A nested block can use a local name without making it available after the block:
+## The words in plain language
+
+- **Scope** is the region of code where a name can be used. A block `{ ... }` acts as a room for naming purposes: names declared inside are visible inside the room, and the room's labels cease to be visible on exit. In other words, scope states *where a label means something*.
+- A **block** is a `{ ... }` group of statements: a function body, an `if` arm, a loop body, or a bare block written explicitly in the source.
+- **Initialization** is a binding receiving its first value. For `let x = 5;` that happens on the declaration line. For `let x;` CP3 starts the binding at `undefined`. Declaration and initialization are usually the same line — but with `var` they come apart (below).
+- **Shadowing** is declaring a name in a nested scope that hides an outer name of the same spelling. Inside the nested scope the inner binding wins; the outer one is untouched and reappears when the nested scope ends.
+- Reading a `let`/`const` name **before its declaration** in the same scope is a compile-time error in CP3. (JavaScript programmers may know a similar rule as the temporal dead zone; CP3 refuses the program — there is no run-time "dead zone" value to observe.)
+
+## Block scope: rooms within rooms
 
 ```ts
+import console from "std/console";
+
 function calculate(): number {
   let result = 1;
   {
@@ -16,81 +26,84 @@ function calculate(): number {
   }
   return result;
 }
+
+console.log(`${calculate()}`);
 ```
 
-The name `temporary` is not visible after its closing block. A `for` loop's `let` initializer also has loop scope; a test confirms that its counter does not leak after the loop.
+Expected output:
 
-## Read before declaration: lexical bindings
+```text
+3
+```
 
-CP3 diagnoses a read of a `let` or `const` before its declaration. The source name is not available as a usable initialized binding before that declaration:
+- `result` belongs to `calculate`'s room, so the inner block can read and update it.
+- `temporary` belongs to the inner block's room only. After the closing `}`, the name means nothing: `console.log` of `temporary` after the block is a compile error ("cannot find the name"). Keep declarations close to their first use, inside the smallest room that needs them.
+
+Loop headers follow the same rule: `for (let counter = 0; ...)` — `counter` lives for the loop only and does not leak afterwards (a test pins this: reading `counter` after the loop is an error). Each iteration also gets its own binding for closures to capture — the [Closures lesson](../02-functions/01-functions-and-closures/04-closures.md) proves `0 1 2` with running code.
+
+## Reading before the declaration
 
 ```ts
-console.log(value); // compile-time diagnostic
+// console.log(value); // compile-time error with let/const
 let value = 3;
 ```
 
-Keep declarations before their uses and initialize a value near its declaration. This catches source-order mistakes during `cp3 check` rather than silently looking up some later initializer.
+With `let` or `const`, CP3 diagnoses the early read and refuses to build. There is no "it prints the later value" and no `undefined` surprise — the mistake is caught in `cp3 check`, at the exact line, while it can still be fixed. Write declarations before their uses.
 
-## `var` function scope
+## var, summarised in one paragraph
 
-`var` is hoisted to the enclosing function scope (or the module's outer scope). Its declaration is discovered before normal statement checking, including when it is nested inside a block or loop. Hoisting does not move the initializer.
+`var` plays by classic JavaScript rules, taught fully in [var: the legacy declaration](./01-bindings/03-var-and-hoisting.md): the *name* is hoisted to the enclosing function (or module top level) and reads as `undefined` before its line; the *initializer* runs only when its line runs; blocks, loops, branches, and `try` bodies do not contain it; nested functions never share it. The rule in one sentence: **`let`/`const` — the name exists from its line, inside its block; `var` — the name exists from the top of its function, everywhere in that function.**
 
-```ts
-console.log(value); // prints "undefined"
-var value = 5;
-```
-
-The compiler predeclares the binding with type `undefined`. When execution reaches the declaration, the initializer assigns the value. Before that point the variable has not become `5`.
-
-Hoisting scans nested blocks, condition branches, loops, `try`/`catch`/`finally`, and switch bodies, but does not descend into a nested function. A `var` inside a function belongs to that function, not the function that created it.
-
-## Missing initializer
-
-For a `let` declaration with no initializer, CP3 initializes the local to `undefined`:
+## Missing initializers
 
 ```ts
+import console from "std/console";
+
 let value;
-console.log(value); // undefined
-```
-
-If the variable will later hold a different type, annotate the complete state explicitly:
-
-```ts
+console.log(value);
 let selected: number | undefined;
-if (hasSelection()) {
+if (value === undefined) {
   selected = 12;
 }
+console.log(`${selected}`);
 ```
 
-The `undefined` arm is part of the type and remains relevant when reading `selected`. A declaration without an initializer is not a way to opt out of type checking.
+Expected output:
 
-## Shadowing
+```text
+undefined
+12
+```
 
-A nested lexical scope can declare a name that shadows an outer name in supported cases:
+An un-annotated `let value;` starts at `undefined` (printed above). When the name will later hold a real kind, annotate the complete set of states — `number | undefined` — so the checker verifies both the absent start and the later assignment, and every read records that the absent case is possible. A missing initializer is never a way to opt out of the kind system; it is the `undefined` state, spelled.
+
+## Shadowing, used deliberately
 
 ```ts
-const label = "outer";
-function show(): string {
-  const label = "inner";
-  return label;
+import console from "std/console";
+
+let x = 1;
+{
+  let x = 2;
+  console.log(`${x}`);
 }
+console.log(`${x}`);
 ```
 
-Inside `show`, `label` refers to the inner binding. The outer constant remains unchanged. Shadowing is useful for short scopes but can obscure which value a closure or later statement sees; distinct names are often clearer.
+Expected output:
 
-Redeclaring `let` or `const` in the same scope is rejected. A nested block is a separate scope, so a local shadow is not the same as a same-scope redeclaration.
+```text
+2
+1
+```
 
-## Function and module scope
+Inside the block, `x` means the inner binding; after it, the outer `x` is visible again, unchanged. Redeclaring the *same* name in the *same* scope is a duplicate-declaration error (`CP3303`) — shadowing is only possible across a scope boundary. Use shadowing sparingly (short-lived inner computations, loop variables); distinct names are usually clearer, and a closure defined in the inner scope keeps seeing the inner binding even after the block ends.
 
-Function bodies introduce their own local scope. Nested functions do not inherit the caller's local scope merely because they are called from inside it; they capture names from the lexical scope where they were defined.
+## Functions, modules, and lifetime
 
-Module-level bindings belong to the module. An exported binding can be observed by importers and therefore has a wider lifetime than an ordinary local. The module's names and exports are described in [Modules and exports](../06-modules-and-errors/01-modules.md).
-
-## Scope does not imply storage duration
-
-Lexical scope describes name visibility in CP3 source. It does not guarantee a particular storage location or lifetime; a closure can extend the lifetime of a captured value. Do not infer "stack allocated" from "declared inside a function." See [Functions and closures](../02-functions/01-functions-and-closures.md) for the language-level rules.
-
-## Shadowing and closure examples
+- A function body is its own scope. A nested function does **not** inherit its caller's locals merely by being called there; it sees the names of the scope where it was *written*, plus anything it captures (the closures lesson's subject).
+- Module-level bindings belong to the module and can outlive any single function call; exported ones are observable by importers. Module rules live in [Modules](/language/06-modules-and-errors/01-modules).
+- Scope is about *name visibility in source*, not about where bytes live. A closure that captures a binding keeps that binding's state alive after the defining block or function returns:
 
 ```ts
 function makeCounter(): () => number {
@@ -102,23 +115,21 @@ function makeCounter(): () => number {
 }
 ```
 
-The returned closure outlives the call that created it, so it must retain its captured `count` state. A local block ending does not end a captured binding's lifetime while a closure that uses it remains reachable.
-
-This is one reason scope and ownership are related but not identical topics. Source scope controls lookup; closure storage controls lifetime. Read [Functions and closures](../02-functions/01-functions-and-closures.md) and [Closure storage and lifetime](../../internal-engineering/02-no-garbage-collector.md).
+The returned function outlives `makeCounter`, so `count` must survive too. Never infer "stack-allocated" or "freed at `}`" from scope alone — storage and lifetime are the compiler's business (see [Closure storage](/internal-engineering/02-no-garbage-collector) for the honest machinery).
 
 ## Common mistakes
 
-- **Assuming `var`'s initializer is hoisted.** Only the binding is predeclared; the assignment happens at the declaration.
-- **Assuming a `let` loop counter leaks.** The loop binding is scoped to the loop.
-- **Using a no-initializer declaration for a dynamically typed state.** The type remains checked; annotate a union when multiple states are intended.
-- **Treating a returned closure's capture as a short-lived local.** The closure can keep it alive after the outer function returns.
-- **Treating source block exit as proof of stack allocation.** Code generation must prove that no use escapes.
+- **Reading a `let` before its line** expecting `undefined` (that is `var`'s behaviour). With `let`/`const` it is a compile error — declare first.
+- **Assuming a loop counter leaks.** `for (let i = ...)` scopes `i` to the loop.
+- **Assuming `var`'s initializer hoists.** Only the name does.
+- **Confusing a same-scope redeclaration with shadowing.** Same room: `CP3303` error. Nested room: legal shadow.
+- **Treating block exit as proof a captured value died.** A reachable closure keeps its captures alive.
 
-## Related pages
+## Recap
 
-The `tests/cases/variables` cases cover block scope, loop-scope non-leakage, same-scope redeclaration, lexical read-before-declaration, `var` hoisting, uninitialized locals, and shadowing. `tests/cases/functions-closures` covers captured values and lifetime behavior.
+- Scope = where a name can be seen; blocks are rooms, and `let`/`const` names live and die with their room.
+- Read-before-declaration is a compile error for `let`/`const`; `var` alone hoists its name (as `undefined`) to function scope.
+- `let x;` starts at `undefined`; annotate unions (`T | undefined`) when absence is a real, readable state.
+- Shadowing needs a scope boundary; closures capture by their written scope and can extend a binding's lifetime.
 
-- [Bindings and declarations](./01-bindings.md)
-- [Mutability](./03-mutability.md)
-- [Destructuring declarations](./05-destructuring.md)
-- [Closure storage](../../internal-engineering/02-no-garbage-collector.md)
+Next lesson: [Destructuring](./05-destructuring.md) — unpacking lists and objects into several names at once.

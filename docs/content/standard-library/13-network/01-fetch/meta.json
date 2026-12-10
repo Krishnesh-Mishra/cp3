@@ -1,0 +1,11 @@
+{
+  "title": "Fetch",
+  "defaultOpen": false,
+  "pages": [
+    "01-fetching-a-url",
+    "02-request-options",
+    "03-reading-the-response",
+    "04-fetch-with-a-request-object",
+    "05-errors-and-timeouts"
+  ]
+}

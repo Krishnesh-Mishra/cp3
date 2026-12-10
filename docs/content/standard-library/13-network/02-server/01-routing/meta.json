@@ -1,0 +1,9 @@
+{
+  "title": "Routing",
+  "defaultOpen": false,
+  "pages": [
+    "01-path-patterns",
+    "02-route-options-regex-and-settings",
+    "03-router-sub-apps-and-chains"
+  ]
+}

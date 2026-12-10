@@ -1,47 +1,46 @@
 ---
 title: Promise
 ---
-`Promise<T>` is CP3's language-level async primitive; no import. One event loop per thread, eager async semantics: calling an `async` function starts it immediately, `await` always suspends to a queued microtask, and continuations run FIFO. See the [async guide](../../internal-engineering/04-async-non-blocking-io.md) and [global builtins](../../language/99-global-builtins.md).
+A `Promise<T>` represents a value of type `T` that is not yet available. Asynchronous operations (file access, waiting, network requests) deliver results as promises so that execution can continue while the operation is in progress.
+
+There is one event loop per thread. Asynchronous execution is eager: calling an `async` function begins execution immediately, and `await` always suspends to a queued microtask. No import is required. The full treatment is in the [async guide](/internal-engineering/04-async-non-blocking-io) and the [global builtins chapter](/language/99-global-builtins); this page is a lookup table.
 
 ## Instance members
 
-Handlers are checked against the promise's value type. `.then` receives the value (nullary for a promise that carries nothing), `.catch`/`.catchError` receives the rejection (the handler parameter is not type-checked; rejection reasons are `Error` handles — the throw-only-`Error` law applies), and `.finally`'s handler is nullary. `catch` is accepted as a spelling and lowers to `catchError` (`catch` is a keyword in C++); both are the same operation.
+| Name | Signature | Parameters | Returns | What it does |
+| --- | --- | --- | --- | --- |
+| `then` | `then(onFulfilled): Promise` | A function to run with the answer when it arrives (it may also take no arguments if the promise carries none) | `Promise` | Chains the next step. Runs the handler with the value and returns a **new** promise for its result. If the handler returns a promise, the new promise adopts that promise's settlement. |
+| `catch` / `catchError` | `catch(onRejected): Promise` | A function to run with the failure when the promise fails | `Promise` | Handles a failure instead of propagating it. `catch` and `catchError` are two spellings of the same operation. The rejection reason is always an `Error` value. |
+| `finally` | `finally(onFinally): Promise` | A function taking no arguments | `Promise` | Runs no matter how the promise settled — success or failure — then passes the original outcome along unchanged. |
 
-| Member | Signature | Notes |
-| --- | --- | --- |
-| `then` | `then(onFulfilled): Promise<…>` | Returns a **new** promise for the handler's result; the handler's own parameter is contextually typed. A returned promise is adopted (see below). |
-| `catch` / `catchError` | `catch(onRejected): Promise<…>` | Observes a rejection; forwards the same value type downstream. Rejection reason is JS `any`; at runtime it is an `Error`. |
-| `finally` | `finally(onFinally): Promise<…>` | Nullary handler; the rejection/value passes through unchanged. |
+Handler functions are checked against the value type of the promise.
 
-## Static members
+## Creating promises
 
-| Member | Signature | Notes |
-| --- | --- | --- |
-| `Promise.resolve` | `Promise.resolve(value): Promise<V>` | Carries the argument's type; passing an existing promise through returns it unchanged (JS identity). |
-| `Promise.reject` | `Promise.reject(reason): Promise<undefined>` | A rejected promise; rejection carries no value. Pass an `Error` as the reason. |
-| `Promise.all` | `Promise.all(array: Promise<V>[]): Promise<V[]>` | Resolves with every value in input order; rejects with the first rejection. |
-| `Promise.race` | `Promise.race(array: Promise<V>[]): Promise<V>` | Settles with the first input to settle, fulfilled or rejected. |
-| `Promise.any` | `Promise.any(array: Promise<V>[]): Promise<V>` | Resolves with the first fulfilled value; rejects with an `AggregateError` when every input rejects (or the array is empty). |
-| `Promise.allSettled` | `Promise.allSettled(array: Promise<V>[]): Promise<{ ok: boolean, value: V, reason: Error }[]>` | Always resolves; each input recorded as `{ ok, value, reason }`. The record destructures like a plain object record. |
-| `Promise.withResolvers` | `Promise.withResolvers<T>(): { promise: Promise<T>, resolve: (value: T) => undefined, reject: (reason: Error) => undefined }` | Bridges callbacks into async code. Always supply the type argument — omitting it leaves the value type unresolved. |
-| `new Promise<T>(executor)` | executor runs synchronously; `resolve: (value: T) => undefined` (nullary for `Promise<undefined>`/`Promise<void>`), `reject: (reason: Error) => undefined` | Rejection reasons are `Error`-typed. |
+| Name | Signature | Parameters | Returns | What it does |
+| --- | --- | --- | --- | --- |
+| `Promise.resolve` | `Promise.resolve(value): Promise<V>` | Any value (or an existing promise) | `Promise<V>` | A promise that is already settled, carrying the given value. Passing an existing promise returns that same promise. |
+| `Promise.reject` | `Promise.reject(reason): Promise<undefined>` | An `Error` describing the failure | `Promise<undefined>` | A promise that has already failed. Pass an `Error` as the reason. |
+| `Promise.all` | `Promise.all(array: Promise<V>[]): Promise<V[]>` | A list of promises (plain values count as already-done promises too) | `Promise<V[]>` | Waits for **all** of them; the answers arrive in the order you listed them. The first failure fails the whole thing. |
+| `Promise.race` | `Promise.race(array: Promise<V>[]): Promise<V>` | A list of promises or plain values | `Promise<V>` | Like a race: whichever settles first — success or failure — decides the result. |
+| `Promise.any` | `Promise.any(array: Promise<V>[]): Promise<V>` | A list of promises or plain values | `Promise<V>` | The first **success** wins. If every one fails (or the list is empty), the result is a failed promise holding an `AggregateError` (a bundle of all the failures). |
+| `Promise.allSettled` | `Promise.allSettled(array: Promise<V>[]): Promise<{ ok: boolean, value: V, reason: Error }[]>` | A list of promises or plain values | `Promise<…[]>` | Waits for all of them and always succeeds: you get one small record per input saying whether it worked (`ok`), its value, or its failure reason. |
+| `Promise.withResolvers` | `Promise.withResolvers<T>(): { promise: Promise<T>, resolve: (value: T) => undefined, reject: (reason: Error) => undefined }` | Nothing (the `<T>` kind is required) | An object with a promise and its two controllers | Bridges callback-style code into promise-style code. Always write the `<T>`, or the value kind stays unknown. |
+| `new Promise<T>(executor)` | `new Promise<T>(executor): Promise<T>` | A function that runs right away and receives `resolve` and `reject` functions | `Promise<T>` | Builds a promise by hand: call `resolve(value)` when the work finishes, `reject(error)` when it fails. For a promise carrying nothing, `resolve` takes no argument. |
 
-Combinators treat plain values as already-resolved promises, including mixed literals (`[1, Promise.resolve(2), 3]`); a mixed non-literal source is a compile error. Awaiting a non-promise yields the value itself.
+Mixed lists are accepted: `[1, Promise.resolve(2), 3]` treats the plain numbers as already-settled promises. `await` on a non-promise yields that value unchanged.
 
-## Adoption semantics
+## How results flow
 
-An ordinary `return p` where `p: Promise<T>` from an async function makes the returned promise adopt `p` — consumers observe `p`'s settlement, not a promise-of-a-promise. `await p` likewise unwraps: `await` on a promise yields its value (and on a non-promise, the value itself). Returning a promise from `.then` flattens the same way.
+- **Returning a promise adopts it.** If an `async` function returns a promise, the caller waits for *that* promise; the result is never a promise-of-a-promise. `await p` unwraps likewise, and a `.then` handler returning a promise flattens the same way.
+- **`for await` unwraps each item.** `for await (const x of xs)` binds the *awaited* value of each item (a promise of nothing becomes `undefined`); anything else is its own value. It is the ordinary loop, not an async-iterator protocol. Legal inside `async` functions and at the top level. See [for…of and for await](/language/03-control-flow/01-conditions-and-loops/02-loops/03-for-of-and-for-await).
 
-## `for await`
+## Unhandled failures
 
-`for await (const x of xs)` binds the awaited value instead of the raw element: a promise-typed element resolves to its value (a promise of nothing resolves to `undefined`); anything else is its own value. Legal only inside an `async` function or at the top level. It is the ordinary `for...of` shape with the bound value awaited — not an async-iterator protocol. See [loops](../../language/03-control-flow/01-conditions-and-loops/index.md).
-
-## Rejection behavior
-
-A rejected promise that nobody observes is **fatal at loop drain** (an unhandled-rejection abort, not a warning). Caught rejections must be handled with `.catch`/`.catchError` or `try`/`catch` around an `await`; unobserved rejections cannot be silently dropped.
+A promise that fails with no handler attached is **fatal**: when the event loop drains, the program aborts. Every failure must be handled with `.catch`/`.catchError`, or with `try`/`catch` around the corresponding `await`.
 
 ## Related pages
 
-- [Async guide (internal)](../../internal-engineering/04-async-non-blocking-io.md) — event loop, microtasks, coroutine model
+- [Async guide](/internal-engineering/04-async-non-blocking-io) — the event loop, microtasks and how waiting works
 - [Global functions](./global-functions.md) — `sleep`, `setTimeout`, `queueMicrotask`
-- [Errors](../../language/06-modules-and-errors/02-errors.md)
+- [Errors](/language/06-modules-and-errors/02-errors)

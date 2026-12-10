@@ -1,0 +1,11 @@
+{
+  "title": "Middleware",
+  "defaultOpen": false,
+  "pages": [
+    "01-compression",
+    "02-cors",
+    "03-static-files",
+    "04-body-limit",
+    "05-writing-your-own-middleware"
+  ]
+}

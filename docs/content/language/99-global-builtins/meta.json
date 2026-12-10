@@ -1,0 +1,10 @@
+{
+  "title": "Global builtins",
+  "defaultOpen": false,
+  "pages": [
+    "01-numbers-text-and-conversions",
+    "02-objects-promises-and-errors",
+    "03-timers-events-and-parallel",
+    "04-import-free-constructors"
+  ]
+}

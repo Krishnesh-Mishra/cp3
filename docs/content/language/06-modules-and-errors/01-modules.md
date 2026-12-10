@@ -1,141 +1,207 @@
 ---
-title: Modules and exports
+title: "Modules and exports"
 ---
-Modules organize CP3 code and define explicit import boundaries. A module specifier is resolved by the CP3 module loader; it is not a request to execute an arbitrary Node package.
+## What this lesson covers
 
-## Import a standard module
+A **module** is one source file treated as a unit with a public surface: it decides what to **export** (make available to other files) and keeps everything else private. Other files **import** the exported pieces. This lesson teaches every import and export form CP3 supports, how specifiers resolve, and the behaviours (live bindings, one-time initialisation, cycles) that working programmers must understand.
+
+## The words in plain language
+
+- A **module** is a source file with a boundary: exports go out, imports come in, everything else stays inside.
+- An **export** is a declaration marked for outside use: `export function add(…)`.
+- An **import** brings exported names into your file's scope.
+- A **specifier** is the string naming where to load from: `"./math.cp3"` (a project file) or `"std/console"` (a standard-library module).
+- A **default export** is the *one* unnamed export a module may have; importers name it themselves. **Named exports** carry fixed names importers must match.
+- A **namespace import** (`import * as math`) binds the whole export surface as one object you reach members through.
+- A **barrel** is a module whose job is re-exporting: `export * from "./math.cp3"` forwards another module's named exports under its own name.
+
+## Importing: the forms
 
 ```ts
-import console from "std/console";
-import { Buffer } from "std/data";
+import console from "std/console"; // default import — the name is YOUR choice
+import { Buffer } from "std/data"; // named import(s)
+import double, { add } from "./math.cp3"; // both at once
+import { add as sum } from "./math.cp3"; // alias: local name differs from export name
+import * as math from "./math.cp3"; // namespace: math.add(...)
 ```
 
-The importer must use the form supported by that module's registry entry. Some modules expose a default namespace, others named values, and some support both. The [standard-library overview](../../standard-library/00-overview.md) lists the current import form for every registered module.
+Rules that matter:
 
-## Import project modules
+- **Standard modules** (`std/console`, `std/data`, `std/collections`, …) each expose specific forms — follow the [standard-library overview](/standard-library/00-overview) per module. For example `std/console` uses a default namespace (`console.log`), while `std/data` and `std/collections` use named exports (`{ Buffer }`, `{ Map }`).
+- **Project modules** use relative specifiers like `"./math.cp3"`. Bare specifiers (no `./`) also resolve in the current compiler; when a package and a file both claim a bare name, the package wins.
+- A **missing named export** is a compile-time error at the import site, naming what is missing — not a link failure later.
+- The default import's local name is chosen by the importer: `import whatever from "./x.cp3"` binds the default export as `whatever`.
 
-Project source can import other CP3 modules using relative specifiers such as `./math.cp3`. Bare specifiers (without the `./` prefix) also resolve in the current compiler; when a package and a file both claim the same bare name, the package wins. Keep imports explicit and use the project entry and directory layout created by `cp3 init`. A missing or unresolved module is reported before C++ generation, naming the specifier at the import site.
-
-## Default and named imports
-
-A local module may export one default value and named declarations. An importer can request either or both:
-
-```ts
-import double, { add } from "./math.cp3";
-```
-
-The default import name is chosen by the importer. A named import must match an exported name; import aliases rename the local binding without renaming the export:
+## Exporting: the forms
 
 ```ts
-import { add as sum } from "./math.cp3";
-```
-
-Standard modules have their own registered export forms. For example, `std/console` uses a default namespace, while `std/data` and `std/collections` use named exports. Use the registry-backed forms from the [standard-library overview](../../standard-library/00-overview.md).
-
-A local module may also use a namespace import — `import * as math from "./math.cp3"` — and reach the exported values as members.
-
-## Exports
-
-Modules can export supported declarations and values: `export function`, `export const`, `export let`, `export class`, `export interface`, `export type`, `export enum`, and `export default`. An `export default function` is legal:
-
-```ts
-export default function add(left: number, right: number): number {
-  return left + right;
+// math.cp3
+export function add(a: number, b: number): number {
+  return a + b;
+}
+export const PI: number = 3.14159;
+export let count = 0; // mutable exported binding (live — see below)
+export class Frame {
+  id: number;
+  constructor(id: number) {
+    this.id = id;
+  }
+}
+export interface Point {
+  x: number;
+  y: number;
+}
+export type Pair<T> = [T, T];
+export enum Mode {
+  Safe,
+  Fast,
+}
+export default function doubleIt(n: number): number {
+  return n * 2;
 }
 ```
 
-`export *` re-exports every named export of another module (a barrel); `export default` of an object literal is supported and its function members can be called from the importing file. Exports are live bindings: an importer that reads an exported `let` after the exporter's function mutates it observes the new value:
+Plus the list and re-export forms:
+
+```ts
+function helper(): number {
+  return 1;
+}
+export { helper }; // export a previously declared name
+export { helper as util }; // … under a different public name
+
+// barrel.cp3
+export * from "./math.cp3"; // re-export every named export (not the default)
+```
+
+Additional supported forms, all pinned by the test corpus:
+
+- `export default` of an **object literal** — its function members are callable from the importer.
+- `export default` of an **arrow function**.
+- `export {}` list form.
+
+## Live bindings: imports observe later changes
+
+An imported `let` is a **live binding**, not a copy: if the exporting module's functions mutate it, importers reading the name see the new value.
 
 ```ts
 // counter.cp3
 export let count = 0;
-export function increment(): undefined { count = count + 1; }
-
-// main.cp3
-import { count, increment } from "./counter.cp3";
+export function increment(): undefined {
+  count = count + 1;
+}
 ```
 
-Package projects have a package-specific export contract; `cp3 init --type package` scaffolds the package entry.
+```ts
+// main.cp3
+import console from "std/console";
+import { count, increment } from "./counter.cp3";
 
-## Imported classes, interfaces, aliases, and enums
+increment();
+increment();
+console.log(`${count}`); // 2 — the importer's view tracks the exporter's binding
+```
 
-A class, interface, type alias, or enum exported from one module and imported in another works in annotation and constructor positions across the boundary — the importer's compiler re-registers the declaration from the dependency:
+## Types across the boundary
+
+Classes, interfaces, type aliases, and enums exported from one module work in annotation and constructor positions in another — the importer's compiler re-registers the declaration from the dependency. Imported classes are **nominal**: `new Imported()`, `instanceof`, `extends`, and `implements` all work, including for generic classes (`new Box<number>()`).
 
 ```ts
 // frame.cp3
 export class Frame {
   id: number;
-  constructor(id: number) { this.id = id; }
+  constructor(id: number) {
+    this.id = id;
+  }
 }
-
-// main.cp3
-import { Frame } from "./frame.cp3";
-const f = new Frame(7);
-console.log(f.id);
 ```
 
-Annotated fields and parameters can name an imported class or interface (`sock: TcpSocket | undefined`), generic type arguments work across the boundary (`new Box<number>()`), and `Array<T>` is accepted in type positions. Annotations on the imported declarations resolve normally; a declaration exported as `type`, `interface`, or `class` resolves in annotation positions in the importing file. An exported object literal with arrow-function members keeps those members: the importer can call, destructure, and read them across the boundary.
+```ts
+// main.cp3
+import console from "std/console";
+import { Frame } from "./frame.cp3";
+
+const f = new Frame(7);
+console.log(f.id); // 7
+```
+
+An exported object literal with arrow-function members keeps those members across the boundary — the importer can call, destructure, and read them.
 
 ## Resolution and diagnostics
 
-The module loader considers project files, standard module names, and package metadata according to its resolution rules. A misspelled `std/...` specifier is not silently treated as a global — a bare `Math` is `CP3301`. A `type: "package"` entry module with no exports is flagged at check time (`CP3511`, a warning). A missing named export is a compile-time issue at the import site, not at link time; the diagnostic names the missing export.
+- The loader considers project files, standard module names, and package metadata (packages resolve through installed packages under `.cp3/packages/`, never through npm).
+- A misspelled `std/…` specifier is **not** silently treated as a global: a bare `Math` is `CP3301`; import it in the form that module's registry entry documents instead.
+- A `"typescript"`-mode package entry module with no exports is flagged at check time (`CP3511`, a warning).
+- The whole module graph is analysed **before** code generation, so a type error in an imported module is reported against that module's own source, with its import path.
 
-## Module initialization
+## Initialisation: once, in dependency order
 
-Imported modules are resolved and linked as part of the build pipeline. Imported modules' top-level statements run once, in dependency order, before the importing module's body.
+Imported modules' top-level statements run **once**, in dependency order, before the importing module's body. Importing the same module from many files does not re-run it.
 
-## Module cycles
+## Cycles: allowed, fragile
 
-The test corpus includes circular imports. An import cycle does not by itself invalidate a program, but module-cycle initialization order is a fragile design point: prefer one-directional dependencies. Read the message at the import site when a cycle is rejected, and inspect the cycle fixtures under `tests/cases/modules`.
+Circular imports exist in the test corpus and do not by themselves invalidate a program — but initialisation order inside a cycle is a fragile design point (a module may read a binding before the cycle partner has initialised it). Prefer one-directional dependencies: leaf utilities import nothing from their consumers; shared contracts live in a low-level module both sides import.
 
-## Worker modules
-
-CP3 has a language-level worker construct for CPU-bound or blocking work. A worker is a separate compilation unit with its own module state, communicating with the main thread through a typed channel. `Worker` and `Thread` are ambient; no import is needed.
-
-The channel is typed by one annotation, `Thread<In, Out>`, on the worker's entry arrow — `In` is the main-to-worker direction, `Out` is the worker-to-main direction. `undefined` in a direction spells "this direction carries no values":
+## One combined example
 
 ```ts
-const w = new Worker((thread: Thread<number, number>) => {
-  thread.on("message", (data) => {
-    thread.postMessage(data * 2);
-  });
-});
-const reply = await w.request(14);
-w.terminate();
+// lib.cp3
+export const VERSION: string = "1.0";
+export function greet(name: string): string {
+  return `hello ${name}`;
+}
+export default function main(): string {
+  return "entry";
+}
 ```
 
-The file form defaults the entry to a module whose `export default` is the arrow:
+```ts
+import console from "std/console";
+import main, { greet, VERSION } from "./lib.cp3";
+
+console.log(`${greet("Ada")} v${VERSION}`); // hello Ada v1.0
+console.log(main()); // entry
+```
+
+## Worker modules (a specialised module form)
+
+CP3 has a language-level **worker** construct for CPU-bound or blocking work: a separate compilation unit with its own module state, communicating with the main thread over a typed channel. `Worker` and `Thread` are ambient — no import needed. The channel is typed by one annotation, `Thread<In, Out>`, on the worker's entry arrow (`In` = main→worker payload type, `Out` = worker→main; `undefined` in a direction means "no values travel that way"):
 
 ```ts
 // worker_impl.cp3
 export default (thread: Thread<number, number>) => {
   thread.on("message", (data) => {
-    thread.postMessage(data);
+    thread.postMessage(data * 2);
   });
 };
-
-// main.cp3
-const w = new Worker("./worker_impl.cp3");
 ```
-
-The worker side binds `on("message", listener)` and `postMessage(value)`; the main side binds `on("message", listener)`, `on("error", listener)`, `postMessage(value)`, `await w.request(value)`, and `w.terminate()`. A throw inside the worker surfaces as an `"error"` event on the main-side handle, not as a crash:
 
 ```ts
-w.on("error", (err) => {
-  console.log("the worker failed");
-});
+import console from "std/console";
+
+const w = new Worker("./worker_impl.cp3");
+const reply = await w.request(14); // 28
+console.log(`${reply}`); // 28
+w.terminate();
 ```
 
-Payloads are deep-copied between the two sides: numbers, strings, booleans, arrays, records, enums, and unions/options of those are supported. A payload that is not copyable (a function, a handle, a class instance with function members) is rejected with `CP3907`. The payload must match the direction's type (`Thread<In, Out>`): sending to the main-to-worker direction a value the annotation does not cover is `CP3908`, and a send into an empty direction is `CP3906` (`request()` on an `Out`-empty worker is likewise rejected).
+- Inline form: `new Worker((thread: Thread<number, number>) => { … })` — an `async`-free arrow (an `async` worker arrow is rejected, `CP3914`) that may not reference enclosing/module state (`CP3909`); top-level functions, imports, builtins, and types stay visible. The file form exists precisely to give each worker its own module state.
+- Worker side: `on("message", listener)`, `postMessage(value)`. Main side: `on("message", …)`, `on("error", …)`, `postMessage(value)`, `await w.request(value)`, `w.terminate()`. A throw inside the worker surfaces as an `"error"` event, not a crash.
+- Payloads are deep-copied (numbers, strings, booleans, arrays, records, enums, unions/options of those). A non-copyable payload (a function, a handle, a class instance with function members) is `CP3907`; a payload not matching the direction's type is `CP3908`; sending into an empty direction is `CP3906`. A worker module with no default-export arrow carrying the annotation is `CP3905`.
 
-The inline form is an `async`-free arrow whose single parameter carries the `Thread<In, Out>` annotation; the annotation is the single source of truth for the channel. The entry is not a coroutine: an `async` worker arrow is rejected (`CP3914`). The inline arrow may not reference module-level or enclosing-function bindings (`CP3909`) — top-level functions, imports, builtins, and types stay visible, but enclosing state is not; the file form gives each worker its own module state for exactly this reason. A worker module with no default-export arrow carrying the annotation is rejected (`CP3905`).
+## Common pitfalls
 
-## Module graphs
+1. **Importing a name that is not exported** — compile-time error at the import. Check the export list (or `std` registry entry) first.
+2. **Assuming the default export has a fixed name** — the importer chooses the local name; only its *existence* (at most one per module) is fixed.
+3. **Expecting `export *` to forward the default** — it re-exports *named* exports only.
+4. **Designing import cycles** — they compile, but initialisation order inside them is fragile. Point dependencies one way.
+5. **Mutating an imported `const`** — exports are live bindings; treat imported `let`s as shared state and prefer accessor functions for controlled mutation.
 
-A program is a graph of modules rooted at the entry point. The compiler analyzes the whole graph before generating the native program, so a type error in an imported module is reported against that module's source with its full import path shown. Cross-package imports resolve through installed packages (`.cp3/packages/`), not through npm.
+## Recap
 
-## Related pages
+- Imports: default (your name), named (`{ add }`, `{ add as sum }`), namespace (`import * as m`), and combined forms.
+- Exports: declaration forms, `export { … }` lists, `export *` barrels, and at most one `export default` (function, arrow, or object literal).
+- Bindings are live; modules initialise once, in dependency order; the graph is type-checked whole before generation.
+- Workers are typed-channel separate units (`Thread<In, Out>`), inline or file-based.
 
-- [Errors and exceptions](./02-errors.md)
-- [Global builtins](../99-global-builtins.md)
-- [Standard-library overview](../../standard-library/00-overview.md)
+Next lesson: [Errors and exceptions](./02-errors.md) — what can go wrong at run time, what the compiler forbids, and how `throw`/`try`/`catch`/`finally` fit together.

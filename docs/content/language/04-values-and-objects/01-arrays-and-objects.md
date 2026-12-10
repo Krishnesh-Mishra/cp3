@@ -1,61 +1,37 @@
 ---
-title: Arrays and object literals
+title: "Arrays and object literals"
 ---
-Arrays and object values carry reference semantics. The compiler still checks their element and property shapes where a declared type provides that information.
+## What this lesson covers
 
-## Array literals and element types
+Two everyday ways of bundling values: the **array** (a numbered row — taught fully in the [Arrays chapter](./04-arrays/index.md)) and the **object literal** (a labelled bundle — a value with named fields). This lesson teaches object literals properly, explains the one idea that governs both — **aliasing**, sharing one underlying object through two names — and ends with how to choose the right container for a job.
 
-```ts
-const scores: number[] = [8, 13, 21];
-const names = ["Ada", "Grace"];
-```
+## The words in plain language
 
-The element type can be inferred from a non-empty literal. Give an empty array an annotation because there is no element from which to infer a useful type:
+- An **object** is a bundle of named values. Each name is a **property** (also called a **field** when you talk about classes) with its own value: a `user` object might have a `name` property holding `"Asha"` and an `active` property holding `true`.
+- An **object literal** is an object written out on the spot, in braces: `{ name: "Asha", active: true }`. "Literal" means "written literally, here".
+- A **shape** is the list of property names and their kinds that an object is expected to have. An **interface** is a named shape you can reuse (full treatment in [Classes and interfaces](./02-classes-and-interfaces/index.md)).
+- A **reference** is a handle pointing at an object. Copying a reference copies the handle, not the object.
 
-```ts
-const pending: string[] = [];
-```
+## Object literals, and checking them against a shape
 
-`Array<T>` is the equivalent generic spelling in an annotation, and `Array<T>(n)` (or `new Array<T>(n)`) constructs a length-form array. The type argument is required for the length form; a bare `new Array(n)` is rejected (`CP3401`) unless the element type is pinned by an annotation or a `.fill(...)` chain. See [Arrays](./04-arrays.md) for the method surface.
-
-An array annotation may carry the `readonly` qualifier — `readonly number[]` or `readonly [number, number]`. It is accepted only on array and tuple types; it does not add any runtime behavior.
-
-## Index signatures in object type literals
-
-Interfaces and object type literals accept an index signature `[name: string]: T` (or `[n: number]: T`):
+Property values are inferred from their initialisers — `"Asha"` makes `name` a `string`, `true` makes `active` a `boolean`. You can also pin a shape with an interface annotation, and the compiler then checks the literal against it: missing properties and wrong kinds are compile errors, and a fresh literal with *extra* properties is flagged too, which catches typos early.
 
 ```ts
-interface Dict {
-  [name: string]: number;
+import console from "std/console";
+
+interface User {
+  name: string;
+  active: boolean;
 }
+
+const user: User = { name: "Asha", active: true };
+console.log(user.name); // Asha
+console.log(`${user.active}`); // true
+user.name = "Asha R.";
+console.log(user.name); // Asha R.
 ```
 
-Member access resolves to the index value type, and an object literal carrying extra properties is accepted against a shape with an index signature even if it does not mention every named member. Use `Map<K, V>` when the key set is fully dynamic; CP3 does not offer index signatures on arbitrary classes.
-
-## Indexed access
-
-```ts
-const first: number = scores[0];
-```
-
-The index expression is checked against the array's element type. In supported operations an absent element reads as `undefined` — such as `pop` and `shift` on an empty array; do not confuse that with an in-range indexed value. Typed arrays and `DataView` have their own bounds and conversion rules.
-
-## Array methods
-
-CP3 implements a broad array method surface, including `push`, `pop`, `shift`, `unshift`, `map`, `filter`, `reduce`, `find`, `some`, `every`, `slice`, `sort`, `includes`, and `indexOf`. Exact callbacks and return types are listed on the arrays page. See [Array methods](./04-arrays.md) for the full reference.
-
-Some operations mutate the existing array (`push`, `pop`, `sort`, `unique`, `shuffle`); others return a new array (`map`, `filter`, `slice`). Read the individual method description before assuming JS behavior or a copy boundary.
-
-## Object literals
-
-```ts
-const user = {
-  name: "Asha",
-  active: true,
-};
-```
-
-Object property values are inferred from their initializers. An interface can declare an expected object shape:
+Writing a property that the shape does not declare, or omitting one it requires, fails at compile time — the braces are checked, not just trusted:
 
 ```ts
 interface User {
@@ -63,49 +39,91 @@ interface User {
   active: boolean;
 }
 
-const user: User = { name: "Asha", active: true };
+// const bad: User = { name: "Bo" };              // missing "active" — compile error
+// const extra: User = { name: "Bo", active: true, age: 9 };  // excess "age" — compile error
 ```
 
-The analyzer checks missing and excess properties in the source forms covered by its structural object checks. Interfaces and object type literals accept an index signature (`[name: string]: T`); use a supported `Map<K, V>` when keys are fully dynamic at runtime.
+### Open shapes: index signatures
 
-## Object spread
-
-An object literal may spread a source: `{ ...base, extra: 1 }`. When the source has a statically known closed shape, its fields are contributed to the literal's shape; an unknown, computed, or open source keeps the literal open rather than inventing fields. The object is assembled by assignment in source order, so a later property overrides a key contributed by an earlier spread — `{ ...base, y: 3 }` produces an object whose `y` is `3`.
+Sometimes the property names are not known ahead of time. An **index signature** — `[name: string]: number` — says "any string-named property holds a number":
 
 ```ts
+interface ScoreTable {
+  [name: string]: number;
+}
+
+const table: ScoreTable = { ada: 9, bo: 4 };
+console.log(`${table["ada"]}`); // 9
+```
+
+With an index signature, extra properties are accepted (everything must still be a `number`). If the key set matters at run time — you need to iterate keys, check presence, delete entries — use a `Map` instead (see *Choosing a container* below). Index signatures are for *shapes*; `Map` is for *dynamic collections*. CP3 does not offer index signatures on arbitrary classes.
+
+## Building a new object from an old one: spread
+
+**Spread** — writing `...base` inside a new literal — copies `base`'s properties into the new object, in order. A property written *after* the spread overrides the copied one. The result is a brand-new object; `base` is untouched. But it is a **shallow** copy: nested objects inside are shared, not cloned.
+
+```ts
+import console from "std/console";
+
 const base = { x: 1, y: 2 };
-const extended = { ...base, y: 3 }; // { x: number, y: number }
-extended.y; // 3
+const extended = { ...base, y: 3 };
+console.log(`${extended.x} ${extended.y}`); // 1 3
+console.log(`${base.y}`); // 2 — base unchanged
 ```
 
-Object spread is not a runtime deep clone: the result is built field by field, so nested objects stay shared references. A spread of a general array (e.g. `add(...xs)`) is also accepted in call position for a fixed arity. To build a new shape from a reused object, prefer spread; `Object.assign(target, source)` mutates the target in place instead — and with a fresh literal target it produces the merged shape (JS key order, later sources win), which is the difference to know when printing or enumerating the result. See [Global builtins](../99-global-builtins.md) for the full `Object.*` surface.
+When the spread source has a statically known closed shape, its fields join the new object's shape — that is why `extended.y` type-checks. An open or computed source keeps the result's shape open rather than inventing fields.
 
-## Aliasing and mutation
+## The governing idea: aliasing
 
-Assigning an array or object reference usually copies a handle, not the whole graph. Two bindings may therefore observe a mutation through the same underlying value. The language does not promise copy-on-write or deep immutability for `const` references.
+Here is the single most important behaviour of arrays and objects, stated once and for all:
+
+> **Assigning an array or object copies the *handle*, not the contents. Two names can steer the same underlying object, and a change made through one name is visible through the other.**
 
 ```ts
-const original = [1];
-const alias = original;
-alias.push(2);
-// original now observes the added element as well
+import console from "std/console";
+
+const original = { count: 1 };
+const alias = original; // same object, second name
+alias.count = 2;
+console.log(`${original.count}`); // 2 — the change is visible here too
 ```
 
-This sharing model is part of CP3's lifetime rules for reference-shaped values. See [Values and references](../../internal-engineering/02-no-garbage-collector.md).
+`const` does not change this. `const` only forbids *rebinding the name* to a different object; the object's insides stay editable through any alias. That is why `original.push(...)` on `const original = [...]` is legal (see [Adding and removing](./04-arrays/02-adding-and-removing.md)).
+
+When you genuinely want a separate container:
+
+- Arrays: `slice()` or `Array.from(arr)` — a new row with the same values (still shallow: inner objects are shared).
+- Objects: spread into a fresh literal, `{ ...obj }`.
+- `Object.assign(target, source)` is the mutating cousin: it copies properties *into* `target` and returns `target`. With a fresh literal target it merges sources in order (later sources win); with an existing variable it edits that object in place. The full `Object.*` surface lives in [Global builtins](/language/99-global-builtins).
+
+## Array annotations worth knowing (quick reference)
+
+```ts
+const scores: number[] = [8, 13, 21];
+const names: string[] = []; // annotation pins the element type of an empty row
+```
+
+- `Array<T>` is the same type as `T[]`, spelled the long way.
+- `readonly number[]` / `readonly [number, number]` mark array and tuple types as read-only at the type level. It adds no run-time behaviour; it is a promise the checker enforces (writes are rejected).
+- Reading `scores[0]` is fully checked (see the Arrays chapter for the out-of-range rules — a catchable Error, not `undefined`).
 
 ## Choosing a container
 
-- Use `T[]` for ordered, indexable sequences.
-- Use `Map<K, V>` for key/value lookup.
-- Use `Set<T>` for distinct values.
-- Use typed arrays for fixed-width numeric storage and binary interfaces.
-- Use `Buffer` for byte strings and encoding conversion.
+| Your data is… | Use | Why |
+| --- | --- | --- |
+| An ordered row you index by position | `T[]` | Position access, `length`, the whole [Arrays chapter](./04-arrays/index.md) |
+| Key → value pairs with run-time keys | `Map<K, V>` | Lookup, insertion-order iteration, presence checks |
+| A set of distinct values | `Set<T>` | Membership tests without duplicates |
+| Fixed-width numbers / binary layouts | typed arrays | Exact element widths and conversions ([Native types](/language/07-native-types/00-overview/)) |
+| Raw bytes and encoding conversion | `Buffer` | Byte strings, transcoding ([Native types](/language/07-native-types/00-overview/)) |
 
-These types have different element, bounds, and mutation behavior; they are not interchangeable merely because JavaScript can represent them all as objects.
+These are deliberately different families with different bounds and mutation behaviour. Choosing by the *shape of the question* ("where is it?" → array; "what goes with this key?" → Map; "have I seen it?" → Set) avoids most container bugs.
 
-## Related pages
+## Recap
 
-- [Arrays](./04-arrays.md)
-- [Classes and interfaces](./02-classes-and-interfaces.md)
-- [Global builtins](../99-global-builtins.md)
-- [Types and inference](../01-variables-and-bindings/02-types/index.md)
+1. An object literal bundles named properties; an interface annotation checks the bundle's shape at compile time, including missing/excess properties on fresh literals.
+2. Index signatures describe open shapes; run-time key sets belong to `Map`.
+3. Spread builds a new object shallowly: later properties win, nested objects stay shared.
+4. Aliasing: names copy handles, not contents. `const` protects the name, not the insides. Copy deliberately with spread/`slice`/`Array.from` when you need independence.
+
+Next lesson: [Classes and interfaces](./02-classes-and-interfaces/index.md) — objects with behaviour attached, and the contracts they can promise to satisfy.

@@ -1,6 +1,6 @@
 {
   "defaultOpen": false,
-  "title": "Modules and native imports (CP3601-CP3610)",
+  "title": "Modules, imports and closed type queries (CP3601-CP3610, CP3620-CP3625)",
   "pages": [
     "cp3601",
     "cp3602",
@@ -11,6 +11,12 @@
     "cp3607",
     "cp3608",
     "cp3609",
-    "cp3610"
+    "cp3610",
+    "cp3620",
+    "cp3621",
+    "cp3622",
+    "cp3623",
+    "cp3624",
+    "cp3625"
   ]
 }

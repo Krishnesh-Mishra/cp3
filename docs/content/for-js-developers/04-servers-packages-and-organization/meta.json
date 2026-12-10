@@ -1,0 +1,8 @@
+{
+  "title": "Servers, packages, and organizing code",
+  "defaultOpen": false,
+  "pages": [
+    "01-http-server",
+    "02-modules-and-packages"
+  ]
+}

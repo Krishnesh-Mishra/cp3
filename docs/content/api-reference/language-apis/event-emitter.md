@@ -1,68 +1,54 @@
 ---
 title: EventEmitter
 ---
-`EventEmitter` is a language builtin — no import. `new EventEmitter()` is the untyped bus; `new EventEmitter<Events>()` is the typed bus where an interface `Events` map defines the legal event names and payloads. See the [global builtins guide](../../language/99-global-builtins.md) for the full typed-map rules.
+An `EventEmitter` is a publish-subscribe object. Listeners register for named events with `on`; `emit` invokes the listeners registered for an event with the supplied values. The untyped form `new EventEmitter()` accepts any event name and any payload. The typed form `new EventEmitter<Events>()` restricts event names and payloads to those declared in the interface `Events`.
 
-## Untyped bus
+No import is required. The checked-surface rules are treated in the [global builtins chapter](/language/99-global-builtins); this page is a lookup table. Payloads are checked only on the typed form.
 
-| Member | Signature | Notes |
-| --- | --- | --- |
-| `on` | `on(event: string, listener): undefined` | Registers `listener`; fires on every matching `emit`. |
-| `once` | `once(event: string, listener): undefined` | Fires at most once, then removed. |
-| `off` | `off(event: string, listener): undefined` | Removes the listener that is the same box registered for the event. |
-| `emit` | `emit(event: string, ...args): undefined` | Calls every listener for `event`, in order. |
-| `onAny` | `onAny(listener: (name: string, ...args) => undefined): undefined` | Wildcard channel; only legal on a map with an index signature. |
-| `offAny` | `offAny(listener): undefined` | Removes a wildcard listener. |
-| `isValidEventName` | `isValidEventName(name: string): boolean` | True when `name` is declared (any name, with an index signature); narrows `name` in the guarded branch. |
+## Untyped form: `new EventEmitter()`
 
-Payloads are not checked on the untyped bus — annotate the listener parameters where you need them.
+| Name | Signature | Parameters | Returns | What it does |
+| --- | --- | --- | --- | --- |
+| `on` | `on(event: string, listener): undefined` | An announcement name and the function to call | `undefined` | Registers the listener; it runs on every matching `emit`. |
+| `once` | `once(event: string, listener): undefined` | A name and a function | `undefined` | Like `on`, but the listener is removed after its first run. |
+| `off` | `off(event: string, listener): undefined` | A name and the exact same listener function | `undefined` | Removes that listener. See the identity note below: a distinct function object does not match. |
+| `emit` | `emit(event: string, ...args): undefined` | An announcement name, then up to 8 values to hand along | `undefined` | Calls every listener registered for that name, in registration order. |
+| `onAny` | `onAny(listener: (name: string, ...args) => undefined): undefined` | A function receiving the announcement name first | `undefined` | A wildcard: hears *every* announcement. Only legal on a board whose type map allows any name (index signature). |
+| `offAny` | `offAny(listener): undefined` | The wildcard function | `undefined` | Unsigns a wildcard listener. |
+| `isValidEventName` | `isValidEventName(name: string): boolean` | A name | `boolean` | Yes if that name is legal for this emitter (declared in its type map, or any name when the map allows any name). On the typed form, a yes answer also narrows the name for the checker in the guarded branch. |
 
-An `emit` carries up to 8 values. A listener takes the values it declares: a nullary listener takes none; a listener declaring more parameters than were emitted sees `undefined` for the missing ones (JS parity). Listener identity is by box — two inline arrows are two different listeners, so `off("go", () => { ... })` never removes an earlier `on("go", () => { ... })`. Keep a named reference.
+For example, `bus.on("go", (a, b) => { … })` followed by `bus.emit("go", "x", 1)` calls the listener with `a = "x"` and `b = 1`.
 
-```ts
-const bus = new EventEmitter();
-bus.on("go", (a: string, b: number) => {
-  console.log(`${a} ${b}`);
-});
-bus.emit("go", "x", 1);
-```
+The following behaviours apply:
 
-## Typed bus: `EventEmitter<Events>`
+- An announcement carries up to 8 values. A listener takes however many it declares: fewer is fine, and extra declared parameters simply receive `undefined`.
+- Listeners are matched by function identity: two inline arrows are distinct listeners, so `off("go", () => { … })` never removes an earlier `on("go", () => { … })`. The function should be kept in a named variable where removal may be needed later.
+- Payloads are not checked on the untyped form; listener parameters must be annotated explicitly where their types matter.
 
-With an interface `Events` map, `on`/`once`/`off`/`emit` are checked against the map at compile time:
+## Typed form: `EventEmitter<Events>`
+
+With an interface map, the compiler checks every announcement at compile time:
 
 ```ts
 interface Events {
   hello: (m: Msg) => undefined;
   logout: () => undefined;
 }
-
 const bus = new EventEmitter<Events>();
-bus.on("hello", (m) => console.log(m.text)); // m is Msg
-bus.emit("hello", { id: 1, text: "hi" });
-bus.on("the-event", (ev) => console.log(ev)); // rejected: CP3305
-bus.emit("hello", "wrong payload");           // rejected: CP3401
+bus.on("hello", (m) => { /* m is a Msg — no annotation needed */ });
+bus.emit("hello", { id: 1, text: "hi" });  // checked field by field
 ```
 
-Rules:
+The rules are as follows:
 
-- The event name must name a member of the map — a string literal, a literal-typed variable, or an all-literal union — or the map must declare an index signature (`[name: string]: (m: Msg) => undefined`), which accepts any dynamic name.
-- Listener parameters are contextually typed from the map; annotations must agree with the map (mutual assignability), and a handler may not declare more parameters than the map provides.
-- Unknown event names are rejected with `CP3305`; a wrong payload count with `CP3403`; a payload or listener shape that does not fit the map's listener signature with `CP3401`.
-- A dynamic name on a member-only map is rejected at the `emit` site with `CP3401` ("the Events map has concrete event names"). Guard with `if (bus.isValidEventName(name))` — the guarded branch narrows `name` — or wrap the emit in `try`/`catch`.
-- `onAny`/`offAny` are legal only with an index signature; on a member-only map they are rejected (all events are named, so a wildcard can never fire).
-- A fresh literal payload to `bus.emit` is checked against the map's parameter types, field by field.
-- `bus.isValidEventName(name)` returns `boolean` and narrows `name` in the guarded branch.
-
-## Diagnostics
-
-| Code | Trigger |
-| --- | --- |
-| `CP3305` | Unknown event name / unknown member on a closed surface. |
-| `CP3401` | Payload or listener shape does not fit the map's listener signature (also: a dynamic name where the map has only concrete events). |
-| `CP3403` | Payload count mismatch against the map's listener signature. |
+- The announcement name must be one listed in the map — written directly, held in a variable with a literal type, or picked from a union of literals. A map may instead declare an index signature (`[name: string]: (m: Msg) => undefined`), which accepts any name.
+- Listener parameters are inferred from the map; an explicit annotation must agree with the map, and a listener may not declare more parameters than the map provides.
+- A made-up announcement name is rejected (`CP3305`); the wrong number of values is `CP3403`; values of the wrong kind are `CP3401`.
+- Emitting with a *variable* name on a map with only concrete names is rejected (`CP3401`). Guard it first: `if (bus.isValidEventName(name)) { bus.emit(name, …) }` — the guard proves the name — or wrap the emit in `try`/`catch`.
+- `onAny`/`offAny` need an index-signature map; on a concrete-only map they are rejected, since the wildcard could never lawfully fire.
+- A payload written out by hand is checked field by field against the map.
 
 ## Related pages
 
-- [Global builtins guide](../../language/99-global-builtins.md) — the checked surface and typed-map rules
-- [Errors](../../language/06-modules-and-errors/02-errors.md)
+- [Global builtins chapter](/language/99-global-builtins) — the checked-board rules in full
+- [Errors](/language/06-modules-and-errors/02-errors)

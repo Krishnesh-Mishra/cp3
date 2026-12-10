@@ -1,0 +1,11 @@
+{
+  "title": "std/data — Buffer, Blob, File",
+  "defaultOpen": false,
+  "pages": [
+    "01-creating-a-buffer",
+    "02-reading-and-writing-bytes",
+    "03-transforming-buffers",
+    "04-blob-and-file",
+    "05-encoding-and-conversion"
+  ]
+}

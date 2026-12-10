@@ -1,0 +1,107 @@
+---
+title: CLI commands
+---
+This chapter describes compiler commands, one command at a time.
+
+## Command line structure
+
+Each **command** is a verb such as `run`, `build`, or `check`, entered on one line. The command may be followed by:
+
+- a **file** — the `.cp3` program to process;
+- **flags** — options that modify one setting, usually beginning with `--`;
+- **program arguments** — arguments intended for the program, not for the compiler. Every item after a lone `--` is a program argument. The compiler stops parsing flags at that point.
+
+```sh
+cp3c run app.cp3 --release
+cp3c run app.cp3 -- --verbose-input hello
+```
+
+In the second line, `--verbose-input` is *not* a compiler flag. It is passed to the program because it follows `--`. Common pitfall: omitting `--`. The compiler then reports an "unknown option" for an argument intended for the program.
+
+## Help and version placement
+
+Help is available only as the first word:
+
+```sh
+cp3c help
+cp3c --help
+cp3c -h
+cp3c version
+cp3c --version
+cp3c -v
+```
+
+`help` and `version` work only as the **first word**, or with `-h`/`--help`/`-v`/`--version` as the first word. After a command they are errors:
+
+```sh
+cp3c build --help
+```
+
+```text
+cp3c: unknown option '--help'
+```
+
+That exits with code `2` (a usage error — see below). Three commands are the exceptions, because they read their own arguments: `cp3c toolchain help`, `cp3c docs --help`, and `cp3c native-install --help` all print their own help. `cp3c lsp` and `cp3c dap` accept only `--stdio` and nothing else.
+
+## Exit codes
+
+Every command terminates with a number called the **exit code**. Terminals and scripts may test this value:
+
+- `0` — success. The operation completed.
+- `1` — compile error. The source code, or a library used by the program, was rejected; diagnostics were printed.
+- `2` — usage error. The command line was incorrect: unknown flag, missing file argument, or conflicting flags.
+
+Two commands also pass through a program exit code: `cp3c run` and `cp3c exec` return **the program exit code** when the program runs. Accordingly, `cp3c run app.cp3` exiting with `7` normally indicates that the program selected `7`, not that the compiler failed.
+
+## Shared option parser
+
+All built-in commands share one option parser. Consequently, `cp3c build --all` is *accepted* (parsed without error) even though `--all` has an effect only for `cp3c clean`. The flag is read, stored, and then ignored by `build`.
+
+Absence of an error does not establish that a flag had an effect. Each lesson below lists only the flags honoured by its command. Where a flag is parsed but ignored, the lesson states that fact.
+
+A few parser rules apply everywhere:
+
+- `--release`, `--debug`, and `--incremental` cannot be combined; giving two is a usage error.
+- `--pgo` and `--pgo-generate` cannot be combined.
+- `--pgo-generate` needs the release profile.
+- `--project` and `--global` belong only to `cp3c toolchain`.
+- Most value flags accept both `--name value` and `--name=value`.
+
+Defaults come from the parser and the command implementations. Where this chapter states a default, it was read from that code, not from habit.
+
+## Command reference
+
+| Lesson | Commands | Function |
+| --- | --- | --- |
+| [Run, build, and warm](./01-run-build-and-warm.md) | `run`, `build`, `warm` | Build a program; run it (`run`), retain the executable (`build`), or prepare all artifacts in advance (`warm`). |
+| [Check](./02-check.md) | `check` | Verify the source without completing the build. |
+| [Dev mode](./03-dev.md) | `dev` | Rebuild and restart automatically after each save. |
+| [Format and clean](./04-fmt-and-clean.md) | `fmt`, `clean` | Format the source text; remove build output. |
+| [Init](./05-init.md) | `init` | Create a new project with initial files. |
+| [Test](./06-test.md) | `test` | Discover test files, build and run each one, and report results. |
+| [Scripts and hooks](./07-scripts-and-hooks.md) | any script name | Run scripts stored in `package.json`. |
+| [Editor, LSP, and DAP](./08-editor-lsp-and-dap.md) | `editor-plugin`, `lsp`, `dap` | Connect editors: install the extension, serve language features, and support debugging. |
+| [Docs, version, help](./09-docs-version-help.md) | `docs`, `version`, `help` | Read the bundled guide; report the compiler version. |
+
+Two additional command families are described in separate chapters: C++ compiler selection in [Native toolchains](../05-native-toolchains.md) and packages in [Packages and .cp3pak](../12-packages.md). Build profile flags (`--release`, `--no-lto`, `--pgo`, …) are described in [Build profiles and PGO](../11-build-profiles-and-pgo.md) and linked from each command lesson.
+
+## File shorthand
+
+The verb `run` may be omitted:
+
+```sh
+cp3c app.cp3 one two
+```
+
+This is equivalent to `cp3c run app.cp3 one two`: the compiler builds the file and the program receives `one` and `two` as arguments. A bare `.cp3` path is the only shorthand; no shorthand exists for `build` or `check`.
+
+## Package scripts
+
+If a project defines a named script in `package.json`, entering its name runs the script: `cp3c start`. Built-in command words remain reserved; a script cannot shadow `run`. [Scripts and hooks](./07-scripts-and-hooks.md) states the exact rule, including the three legacy exceptions.
+
+## Related pages
+
+- [How a build flows](../02-compilation-pipeline/index.md)
+- [Build profiles and PGO](../11-build-profiles-and-pgo.md)
+- [Project settings and build cache](../09-project-settings-and-cache/index.md)
+- [Quick start](../../quick-start.md)

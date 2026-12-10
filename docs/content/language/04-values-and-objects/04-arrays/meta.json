@@ -1,0 +1,12 @@
+{
+  "title": "Arrays",
+  "defaultOpen": false,
+  "pages": [
+    "01-creating-and-indexing",
+    "02-adding-and-removing",
+    "03-searching",
+    "04-transforming",
+    "05-sorting-and-rearranging",
+    "06-slicing-copying-and-joining"
+  ]
+}

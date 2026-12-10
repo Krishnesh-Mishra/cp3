@@ -1,89 +1,91 @@
 ---
 title: "Types and inference"
 ---
-CP3 checks values before it generates the native program. A type describes which values a binding can hold and which operations are valid. The analyzer uses explicit annotations and inferred types together; inference saves repetition but does not make the program dynamically typed.
+## What this lesson covers
 
-## Common value types
+Creating a labelled box (a **binding**) and moving its value are covered in the preceding lessons. This chapter answers the next question: *what kinds of values may a box hold, and how does the compiler stop the wrong kind from being placed in it?* That kind is its **type**.
 
-| Type | Meaning | Example |
+The chapter covers the following:
+
+1. Name the everyday value kinds: `number`, `string`, `boolean`, `undefined`, and `null`.
+2. Read a **union** type (`number | undefined`) and use the guards that make unions safe to use (**narrowing**).
+3. Describe lists, tuples, object shapes, and function shapes *as types* — operations on those values are covered in later chapters; this chapter covers spelling and checking the kinds.
+4. Fix the type errors that occur in practice, using the compiler's own diagnostic codes.
+
+## The words in plain language
+
+- A **type** is the kind of a value: the promise about what may sit in a box. `string` means text; `number` means a floating-point number; `boolean` means `true` or `false`.
+- **Inference** is the compiler working a type out from the first value, so the kind need not be written explicitly. `let count = 0;` infers `count: number`. Inference fills in the note — it never removes it. Once recorded, the type guards every later assignment.
+- An **annotation** is the type written explicitly (`let count: number = 0;`). Annotations are required exactly where inference has nothing to work from: an absent starting value, an empty list, or a deliberate union.
+- A **union** (`A | B`) means "one of these kinds". `number | undefined` means "a number, or nothing yet". The vertical bar is pronounced "or".
+- Two different "nothing" values exist, on purpose:
+  - `undefined` — *no value (yet)*: a `let x;` start, or an omitted optional argument.
+  - `null` — an *explicit* nothing: a value deliberately set to "empty" by the program.
+  They are not interchangeable: a `number | undefined` box refuses `null`, and vice versa. The [undefined and null lesson](./01-primitive-types/04-undefined-and-null.md) explains when to use each.
+- `object` is CP3's spelling for "an untyped value": the box stores whatever the initializer holds, and in return offers *no* named fields. It is covered in the [retired type names lesson](./04-retired-type-names.md) as the legal replacement for the banned `unknown`/`any` spellings.
+
+## The everyday kinds, at a glance
+
+| Type | Means | Example binding |
 | --- | --- | --- |
-| `number` | CP3's general numeric value; represented as a 64-bit floating-point number | `let price: number = 12.5;` |
+| `number` | A 64-bit floating-point value (fractions included) | `let price: number = 12.5;` |
 | `string` | Text | `const name: string = "Mira";` |
 | `boolean` | `true` or `false` | `let ready: boolean = false;` |
-| `undefined` | The absent-value sentinel | `let x: number \| undefined = undefined;` |
-| `null` | A separate null value, distinct from `undefined` | `let x: string \| null = null;` |
-| `object` | An untyped value: it stores whatever the initializer holds, but has no members | `let data: object = response;` |
+| `undefined` | No value yet | `let x: number \| undefined = undefined;` |
+| `null` | Explicitly empty | `let x: string \| null = null;` |
+| `object` | Untyped stored value; no fields offered | `let data: object = response;` |
 
-The distinction between `null` and `undefined` is intentional. A union such as `number | undefined` does not accept `null`, and a union such as `number | null` does not accept `undefined`.
+The checker uses these kinds *before* a program runs. `let mode = "safe"; mode = "fast";` is fine (same kind), while the next line, `mode = 3;`, is a compile error — not because `let` is strict about any particular intention, but because the recorded kind is enforced on every assignment.
 
-## In this section
+## The map of this chapter
 
-### Primitive types
+### The primitive kinds (one lesson each)
 
-- [`number`](./01-primitive-types/01-number.md)
-- [`string`](./01-primitive-types/02-string.md)
-- [`boolean`](./01-primitive-types/03-boolean.md)
-- [`undefined` and `null`](./01-primitive-types/04-undefined-and-null.md)
+- [`number`](./01-primitive-types/01-number.md) — the everyday numeric kind: fractions, division, literal spellings (`0x`, `0b`, `_` separators), and the exact-integer boundary every programmer must respect.
+- [`string`](./01-primitive-types/02-string.md) — text as a *kind*: literals, template literals, and the one encoding fact (UTF-8) that differs from JavaScript behaviour. String *operations* live in the values chapter.
+- [`boolean`](./01-primitive-types/03-boolean.md) — `true`/`false`, conditions, and CP3's ban on numeric conditions.
+- [`undefined` and `null`](./01-primitive-types/04-undefined-and-null.md) — the two nothings, optionality, and the `??` fallback operator.
 
 ### Inference and unions
 
-- [Inference and annotation](./02-inference-and-unions/01-inference-and-annotation.md)
-- [Nullable and union types](./02-inference-and-unions/02-nullable-and-union-types.md)
-- [Type narrowing](./02-inference-and-unions/03-type-narrowing.md)
+- [Inference and annotation](./02-inference-and-unions/01-inference-and-annotation.md) — when the compiler fills in the note, when it must be written, and how the rule changes in a `"native"` package.
+- [Nullable and union types](./02-inference-and-unions/02-nullable-and-union-types.md) — spelling "or" types, optional parameters, optional chaining (`?.`), and the nullish fallback (`??`).
+- [Type narrowing](./02-inference-and-unions/03-type-narrowing.md) — how a proven check ("it is not `undefined` here") permits a union value to be used safely on the next line.
 
-### Composite types
+### Composite kinds (spellings and checks)
 
-- [Arrays and tuples](./03-composite-types/01-arrays-and-tuples.md)
-- [Object shapes and interfaces](./03-composite-types/02-object-shapes-and-interfaces.md)
-- [Function types and aliases](./03-composite-types/03-function-types-and-aliases.md)
-- [Literal types and enums](./03-composite-types/04-literal-types-and-enums.md)
+- [Arrays and tuples](./03-composite-types/01-arrays-and-tuples.md) — list kinds (`number[]`) and fixed-position kinds (`[number, string]`), as *types*. Operations are in the values chapter.
+- [Object shapes and interfaces](./03-composite-types/02-object-shapes-and-interfaces.md) — named record shapes, required and optional fields, extra-field rules, and index signatures.
+- [Function types and aliases](./03-composite-types/03-function-types-and-aliases.md) — describing a function as a kind, and giving any kind a reusable nickname with `type`.
+- [Literal types and enums](./03-composite-types/04-literal-types-and-enums.md) — kinds made of specific values (`"a" | "b"`), `as const`, and enum names used as types.
 
-- [Retired type names: `any`, `void`, `unknown`](./04-retired-type-names.md)
-- [Resolving type errors](./05-resolving-type-errors.md)
+### When the checker says no
 
-## Quick selection table
+- [Retired type names: `any`, `void`, `unknown`](./04-retired-type-names.md) — the three spellings CP3 rejects on purpose, and what to write instead.
+- [Resolving type errors](./05-resolving-type-errors.md) — a field guide to the real diagnostic codes (`CP3401`, `CP3411`, `CP3302`, …) and the fix each one is asking for.
 
-| Need | Prefer |
-| --- | --- |
-| General application arithmetic (default mode) | `number` |
-| Preserve exact values above the usual floating-point integer range | Native mode: `i64`/`u64`/`i128`/`u128` |
-| Match a Rust-facing scalar declaration | `"typeSystem": "native"` |
-| Match a C/C++ scalar declaration | `"typeSystem": "native"` plus the interop C-type table |
-| Keep ordinary CP3 numeric types | `"typeSystem": "typescript"` (the default) |
-| Describe an optional native scalar | `nativeType \| undefined` or `nativeType \| null` |
-| Describe a pointer, borrow, or array declarator | Not a native value type; use a supported interop boundary |
+## The two numeric vocabularies (preview)
 
-## Native interoperability types
+Every CP3 package picks *one* way to spell numbers, in its `package.json`:
 
-Native scalar annotations are ordinary type names in a native-mode package: there
-is no prefix and no per-site vocabulary switch. See the
-[native types chapter](../../07-native-types/00-overview.md) for the supported
-names, numeric rules, and limitations, and
-[Native interop](../../../cli-and-compiler/07-native-interop.md) before using them in
-an application API or a foreign-function boundary.
+- `"typescript"` (the default): `number`, `string`, `boolean`. Everyday arithmetic.
+- `"native"`: `i8`…`i128`, `u8`…`u128`, `isize`, `usize`, `f32`, `f64`, `bool`, `string` — fixed-width kinds with checked arithmetic and no implicit conversions.
 
-A scalar annotation can express the checker's native numeric type. It does not by
-itself import a header, resolve a symbol, define a calling convention, transfer
-ownership, or prove that a target platform uses the same width for `long` or
-`size_t`. Those concerns belong to the interop boundary.
+This chapter teaches the default vocabulary. The [Native types chapter](../../07-native-types/00-overview.md) teaches the other one, including how values cross between packages that picked differently (the decimal-string rule).
 
-## Type design checklist
+## Choosing a type — a working checklist
 
-Before publishing a type in a module API, decide:
+Before writing an annotation, answer four questions:
 
-1. Is the value always present, or can it be `undefined` or `null`?
-2. Is this ordinary numeric work (`number`) or a fixed-width native boundary?
-3. Is the collection mutable, and can another binding alias it?
-4. Is the object a named fixed shape, a class instance, or a dynamic-key collection?
-5. Does the function perform asynchronous work or return a promise?
-6. Does a native spelling depend on the project's mode?
-7. Are conversions between numeric widths explicit (`parseTo`)?
-8. Which compiler tests demonstrate the feature's supported syntax?
+1. Can this value be absent? If yes, which nothing — `| undefined`, `| null`, or both?
+2. Is this ordinary arithmetic (`number`) or an exact fixed-width boundary (the native chapter)?
+3. Is it a plain value, a list, a fixed tuple, a named shape, or a function?
+4. Will another part of the program need to *prove* something about it (a guard, a narrowing check)?
 
-## Related pages
+## Recap
 
-- [Bindings and declarations](../01-bindings.md)
-- [Mutability and immutability](../03-mutability.md)
-- [Native type-system selection](../../07-native-types/01-project-type-system.md)
-- [Native numeric behavior](../../07-native-types/03-numeric-rules.md)
-- [Native limitations and diagnostics](../../07-native-types/04-limitations.md)
+- A type is an enforced promise about a box's contents; inference writes the promise automatically, annotations write it explicitly — either way it is checked on every use.
+- `undefined` (no value yet) and `null` (explicitly empty) are different kinds and never substitute for each other.
+- Unions (`A | B`) spell "one of these kinds"; narrowing is how code proves which one, line by line.
+
+Next lesson: [`number`](./01-primitive-types/01-number.md).

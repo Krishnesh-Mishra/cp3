@@ -1,7 +1,24 @@
 ---
 title: Readline
 ---
-`std/readline` reads lines from standard input. It is a default namespace import with no named exports:
+## Definition
+
+When you run a program in a terminal and it asks *"What is your name?"*, you type letters and press Enter. Your program receives one **line** of text — everything you typed, up to (but not including) the Enter.
+
+That is all this module does, and it does it three ways:
+
+1. **Ask for one line** and wait for it (`readLine`).
+2. **Collect every line** until the input ends (`readLines`, `readAll`).
+3. **Listen as lines arrive**, one by one, the moment each is completed (`createReader`).
+
+Two words to define before code:
+
+- **Standard input** (often written `stdin`) is the program's incoming pipe: the keyboard in a terminal, or a file/pipe redirected into the program (`program < names.txt`). Programs are expected to read it; when it runs out, that is called **end-of-file** (EOF) — in plain words, "the pipe is empty and nobody is adding more".
+- **Line terminator** is the invisible marker ending a line. On pressing Enter you produce `\n` (or `\r\n` on Windows). Readers in this module hand you the line *without* its terminator, so you never see those markers.
+
+The governing rule of this chapter: **end-of-file is normal, not an error.** Every read here *resolves* (finishes successfully) at EOF with a sensible empty answer. A program reading a keyboard user who walks away, or a file that ends mid-list, gets `""` or `[]` — never a crash. Common pitfall: writing code that loops forever on `""` expecting more input; treat `""` as "nobody is speaking anymore".
+
+## Step 1: bring in the module
 
 ```ts
 import readline from "std/readline";
@@ -9,59 +26,72 @@ import readline from "std/readline";
 const line = await readline.readLine();
 ```
 
-Every read resolves rather than rejecting: end-of-file is the normal end of stdin, not an error. `\r\n` counts as one line terminator (a trailing `\r` is stripped). All reads delegate to the same stdin pump `process.stdin` uses, so a program that also reads `process.stdin` shares one buffered line queue.
+Default namespace import, no named exports. Using `import { readLine } from "std/readline"` is rejected — the module-level helpers are reached as `readline.readLine()` etc. The closed member list is `readLine`, `readLines`, `readAll`, `createReader`.
 
-## `readline.readLine()`
+### The one-consumer rule (read this before mixing modules)
 
-Resolves with the next line from stdin, terminator removed. On EOF the promise resolves with `""` instead of rejecting. Successive calls never lose bytes.
+All reads here delegate to the same stdin pump that [`process.stdin`](./03-process/) uses: one shared, buffered line queue. That means `readline.readLine()` and `process.stdin.readLine()` can be mixed safely — successive calls continue where the last left off, no bytes lost.
 
-## `readline.readLines()`
+The exception, and it matters: [`console.input()` / `console.readKey()`](./01-console/) run their *own separate* stdin pump. Mixing the console family with readline in one program races on the same raw input (`fd 0`) and lines can be stolen by the other pump. **Rule: one stdin consumer family per program.** Pick `std/readline` (+ `process.stdin`) *or* the console input helpers, never both.
 
-Reads stdin to EOF and resolves with every remaining line, terminators removed. Resolves only at EOF; the event loop is retained while the read is pending, so awaiting this keeps the program running until stdin closes.
+## Step 2: one line at a time — `readLine()`
 
-## `readline.readAll()`
+```ts
+const name = await readline.readLine(); // next line, terminator removed; "" at EOF
+```
 
-Reads stdin to EOF and resolves with every byte as one string, never rejecting. EOF is the normal end.
+Step by step:
 
-## `readline.createReader()`
+1. The promise waits until a full line has arrived (or EOF).
+2. It resolves with that line, terminator stripped (`\r\n` counts as one terminator — a trailing `\r` is removed).
+3. Successive calls continue from exactly where the previous one stopped. Bytes are never lost between calls.
 
-Creates a `LineReader` over stdin for programs that need lines as they arrive:
+Lines are split on `\n` with a trailing `\r` stripped — the same rule Windows text needs.
+
+## Step 3: everything that remains — `readLines()` and `readAll()`
+
+```ts
+const lines = await readline.readLines(); // string[] — all remaining lines
+const everything = await readline.readAll(); // string — all remaining bytes as one text
+```
+
+1. `readLines()` reads to EOF and resolves with every remaining line, terminators removed. It resolves **only at EOF** — so awaiting it keeps your program running until stdin closes. Honest consequence: piping a never-ending stream into stdin means this point is never reached. There is no backpressure story in this module; `readLines` is a "collect the whole input" tool, not a streaming one.
+2. `readAll()` reads to EOF and resolves with every remaining byte as one string. Never rejects.
+
+Common pitfall: calling `readLines()` when you actually wanted interactive one-at-a-time reading, then wondering why the program "hangs" — it is correctly waiting for EOF from a terminal that will never send it until you press Ctrl+Z/Ctrl+D (or close the pipe). Interactive programs use `readLine()` in a loop.
+
+## Step 4: listening as lines arrive — `createReader()`
+
+Sometimes you do not want to *ask* for lines; you want to be *told* about each one the moment it completes, while other work goes on. `createReader()` creates a `LineReader` over stdin:
 
 ```ts
 const reader = readline.createReader();
 reader.on("line", (line) => {
   console.log("got:", line);
 });
-const all = await reader.readLines();
+const all = await reader.readLines(); // still available, same contract
 ```
 
-The reader's `on` is a pure observation tap: it never consumes a line that a pending `readLine` also sees. Calling `close()` detaches the reader — its listeners stop firing and its later reads resolve immediately — but stdin stays open for other consumers. The reader itself is copyable (the closed flag is shared).
+The reader has four members:
 
-### `reader.on(event, listener)`
+1. **`reader.on(event, listener)`** — observe, do not consume. The listener is a pure *tap*: it sees every completed line but never steals one from a pending `readLine()` — both the pending read *and* the listener observe the same line. Events are the string literals `"line"` (payload: the line text, terminator removed) and `"close"` (payload: `""`, fired exactly once when stdin reaches EOF). A listener may declare the string payload or take no parameter at all.
+2. **`reader.readLine()`** — next line, same contract as the module-level helper, scoped to this reader.
+3. **`reader.readLines()`** — all remaining lines to EOF, scoped to this reader.
+4. **`reader.close()`** — detach *this reader*: its listeners stop firing and its later reads resolve immediately (`readLine()` → `""`, `readLines()` → `[]`). Crucially, `close()` does **not** close stdin itself — other consumers keep reading happily. The reader value is copyable (copies share the closed flag), so closing one alias closes the reader for all of them.
 
-`event` is one of the string literals `"line"` or `"close"`:
-
-- `"line"` fires once per completed line; the listener receives the line without its terminator.
-- `"close"` fires once when stdin reaches EOF, with `""`.
-
-The listener may declare the string payload or take no parameter at all; omitting the parameter is the nullary form. `"close"` fires exactly once per open reader.
-
-### `reader.readLine()` and `reader.readLines()`
-
-Same contract as the module-level helpers, but scoped to this reader: after `close()`, `readLine()` resolves with `""` and `readLines()` resolves with an empty array.
-
-### `reader.close()`
-
-Detaches this reader. Listeners stop firing; later reads resolve immediately. Does not close stdin for other consumers.
-
-## Example
+### A complete interactive loop
 
 ```ts
+import console from "std/console";
 import readline from "std/readline";
 
-async function main() {
+async function main(): Promise<void> {
   const name = await readline.readLine();
-  console.log("hello", name);
+  if (name === "") {
+    console.log("No input — goodbye.");
+    return;
+  }
+  console.log("hello,", name);
   const rest = await readline.readLines();
   console.log("remaining lines:", rest.length);
 }
@@ -69,33 +99,42 @@ async function main() {
 await main();
 ```
 
+With input `ada` then EOF, expected output:
+
+```text
+hello, ada
+remaining lines: 0
+```
+
+## How it works underneath
+
+One pump thread owns `fd 0`: it reads raw bytes, splits them into lines (`\n` terminators, trailing `\r` stripped), and posts completed lines to the event loop, where the shared line queue serves every consumer in this module and [`process.stdin`](./03-process/). Waiting for a line never blocks other async work, because the reading happens on that pump thread and only the *delivery* touches your task. The module-level helpers are thin delegates over this one queue — which is why mixing them with `process.stdin` is safe, and mixing them with the console pump is not.
+
+## What readline is not
+
+1. **Not a line editor.** No editing keys, no history, no completion — despite the module's name, inherited from Node's `readline`. It reads lines; it does not help a human type them. (Single-key reading lives in [`console.readKey()`](./01-console/).)
+2. **The constructor of `LineReader` is not public surface** — readers are born only from `createReader()`, and reading after `close()` resolves immediately instead of erroring. That resolve-immediately-after-close behavior is deliberate: shutdown paths racing active readers settle gently rather than crashing.
+3. **Taps see everything completed while registered.** Registering `on("line", ...)` late means earlier lines are gone — the tap observes the future, it does not replay the past. If you need the past, `readLines()`/`readAll()` are the replay buttons.
+
 ## API summary
 
-| Member | Signature (exact types) | Semantics |
+| Member | Signature | In one sentence |
 | --- | --- | --- |
-| `readline.readLine` | `readLine(): Promise<string>` | Next line of stdin, terminator removed; `""` on EOF instead of rejecting. Successive calls never lose bytes. |
-| `readline.readLines` | `readLines(): Promise<string[]>` | All remaining lines to EOF, terminators removed (`\r\n` is one terminator). |
-| `readline.readAll` | `readAll(): Promise<string>` | All remaining stdin bytes as one string; never rejects. |
-| `readline.createReader` | `createReader(): LineReader` | A line reader over stdin (see below). |
-| `reader.readLine` | `readLine(): Promise<string>` | Next line; `""` on EOF or once this reader is closed. |
-| `reader.readLines` | `readLines(): Promise<string[]>` | All remaining lines to EOF; empty once this reader is closed. |
-| `reader.on` | `on(event: "line" \| "close", listener: (value: string) => void): void` | Observes every completed line (`"line"`) or stdin EOF (`"close"`, once, with `""`). A tap: it never consumes a line a pending `readLine` also sees. |
-| `reader.close` | `close(): void` | Detaches this reader: its listeners stop firing and its later reads resolve immediately. Stdin stays open for other consumers. |
+| `readline.readLine` | `readLine(): Promise<string>` | Next line, terminator removed; `""` at EOF; never rejects |
+| `readline.readLines` | `readLines(): Promise<string[]>` | All remaining lines to EOF; resolves only at EOF |
+| `readline.readAll` | `readAll(): Promise<string>` | All remaining input as one string; never rejects |
+| `readline.createReader` | `createReader(): LineReader` | A line reader over stdin |
+| `reader.on` | `on(event: "line" \| "close", listener): void` | Observe lines/close without consuming them |
+| `reader.readLine` | `readLine(): Promise<string>` | `""` at EOF or after this reader is closed |
+| `reader.readLines` | `readLines(): Promise<string[]>` | All remaining lines; empty array after close |
+| `reader.close` | `close(): void` | Detach this reader only; stdin stays open for others |
 
-The namespace object is closed: a member outside the table is a compile-time error with the documented names as candidates.
+## Recap
 
-## Semantics
+1. Reading lines from standard input: one (`readLine`), all (`readLines`/`readAll`), or as-they-arrive (`createReader` + `on`).
+2. EOF is a normal ending everywhere here: reads resolve empty, never reject.
+3. `\r\n` is one terminator; lines arrive terminator-free; successive reads never lose bytes.
+4. One stdin family per program: readline + `process.stdin` share a pump; the console input helpers run their own and race with it.
+5. `close()` on a reader detaches only that reader — stdin itself keeps serving everyone else.
 
-All reads delegate to the same stdin pump `process.stdin` uses: `std/readline` and `process.stdin` share one buffered line queue. Lines are split on `\n` with a trailing `\r` stripped. The module has a default export only; `import { readLine } from "std/readline"` is rejected, use the default import form above.
-
-## Limits
-
-- One stdin consumer per program: `std/readline` and `process.stdin` share one pump and one buffered line queue, but `console.input()` / `console.readKey()` run their own stdin pump — mixing the console family with readline in one program races. Use one stdin consumer per program.
-- No backpressure story: `readLines()` resolves only at EOF, and the loop is retained while the pump is alive — a program that pipes a never-ending stream into stdin does not reach the point of use.
-- No readline-style editing, history, or completion: this module reads lines, it is not an interactive line editor.
-
-## Related pages
-
-- [Console](./01-console.md) — `console.input`, `console.readKey`, and the `keypress` / `line` / `close` stdin listeners
-- [Process](./03-process.md) — `process.stdin`, the shared pump behind every read here
-- [Time and stopwatches](./21-time.md) — monotonic timers for the same event loop
+Next: [Checksums](./23-hash.md) — fast fingerprints that answer "did it change?".

@@ -1,136 +1,128 @@
 ---
 title: Mutability and immutability
 ---
-When reading a CP3 program, separate two questions:
+## What this lesson covers
 
-1. May this **binding** be assigned a different value?
-2. May the **value** currently referenced by the binding be changed?
+The most misunderstood sentence in this course is "`const` means the value cannot change". It does not. This lesson separates the two questions that are often merged into one — *may this name be moved to a different value?* and *may the thing the name points at be changed?* — and answers each precisely.
 
-`const` and `let` control reassignment of the binding. The type and operations of the value control what can be mutated through it. A `const` reference does not make an array, object, or class instance deeply immutable.
+## The words in plain language
 
-## Binding mutability: `const` and `let`
+- **Reassigning a binding** moves the label: `name = other;`. `const` forbids exactly this, in every disguise (`=`, `+=`, `++`, through a closure).
+- **Mutating a value** changes the contents behind a label: pushing onto a list, assigning a field, calling a method that updates shared state. `const` does not, by itself, forbid this.
+- An **alias** is a second name pointing at the same contents. Mutating through one alias is visible through the other — they share the thing behind the labels.
+- **`let` versus `const`** controls only the first question (may the label move?). The *kind* of the value and the rules of its operations control the second.
 
-Use `const` when the name should stay bound to its initialized value:
+In other words: `const` glues the label to the box. It does not lock the box.
 
-```ts
-const serviceName: string = "indexer";
-const retryLimit = 4;
-```
-
-This is rejected because it assigns a new value to the binding:
+## The core pattern, combined
 
 ```ts
-const retries = 0;
-retries = 1; // compile-time error
-```
+import console from "std/console";
 
-Use `let` when the binding itself must receive a new value:
-
-```ts
-let retries = 0;
-retries = retries + 1;
-```
-
-The reassigned value must still satisfy the binding's declared or inferred type. `let title = "draft"` does not make `title` dynamically typed; assigning a number is a type error.
-
-## A constant reference can refer to mutable data
-
-This is valid because the array handle remains the same while the array's contents change:
-
-```ts
 const readings: number[] = [10, 20];
 readings.push(30);
 readings[0] = 11;
-```
 
-The following is a different operation and is rejected because it rebinds the name:
-
-```ts
-const readings: number[] = [10, 20];
-// readings = [30, 40]; // const binding cannot be reassigned
-```
-
-The same distinction applies to class references and object values. A constant name prevents replacing its reference; it does not freeze every field or method reachable through the value.
-
-## Mutability is not deep immutability
-
-CP3's `const` is not a recursive freeze operation. Given a reference to a mutable value, code may call a mutating method or assign to a writable member if the type and access rules permit it. For example, these actions have different targets:
-
-```ts
 const config = { retries: 2 };
-config.retries = 3;       // changes a member of the referenced object
-// config = { retries: 4 }; // rebinds the constant name
+config.retries = 3;
+
+console.log(`${readings.length} ${readings[0]} ${config.retries}`);
 ```
 
-Whether a particular object member can be assigned also depends on the object's structural type, class declaration, access modifiers, and whether the property itself is declared writable. `const` alone does not answer that question.
+Expected output:
 
-## Captures preserve the same rule
-
-A closure that captures a binding can read it later. Capturing a `const` does not permit reassignment through the closure:
-
-```ts
-const threshold = 12;
-const isLarge = (value: number): boolean => value > threshold;
+```text
+3 11 3
 ```
 
-A closure capturing a mutable `let` observes the binding's current value according to the capture semantics implemented by CP3. See [Functions and closures](../02-functions/01-functions-and-closures.md) and [Closure storage and lifetime](../../internal-engineering/02-no-garbage-collector.md).
+- `readings.push(30)` and `readings[0] = 11` *mutate* the list. The label `readings` never moved, so `const` is satisfied.
+- `config.retries = 3` mutates a field of the object behind the label. Again, no label moved.
+- What `const` *does* forbid, on the very next line, is moving the labels: `readings = [30, 40];` or `config = { retries: 4 };`. Those are compile errors (`CP3408`).
+
+## Three assignments, three different rules
+
+| Operation | What changes | Controlled by |
+| --- | --- | --- |
+| `name = other;` | Which value the label points at | `const` (forbidden) vs `let`/`var` (allowed) |
+| `record.count = 4;` | A field of the pointed-at object | The field's declared kind, access rules, and any readonly-like marking |
+| `items[index] = value;` | An element of the pointed-at list | The element kind and index rules |
+
+The middle row hides a subtlety: whether a *particular field* may be written depends on more than the binding. A field declared `readonly` on a class cannot be assigned outside its class rules; an `as const` object's fields reject writes entirely (`CP3625`); an interface field is writable when the binding and shape permit. `const` alone answers none of those questions — it answers only the first row.
+
+## Aliases: two labels, one contents
 
 ```ts
+import console from "std/console";
+
+const a = [1, 2];
+const b = a;
+b.push(3);
+
+console.log(`${a.length} ${b.length}`);
+```
+
+Expected output:
+
+```text
+3 3
+```
+
+`b = a` copies the *label reference*, not the contents: both names point at the same list, so pushing through `b` grows the list seen through `a`. This sharing is why list and object parameters behave the same way — a function receiving a list can mutate the caller's list through it (unless the parameter kind is `readonly number[]`, which signals read intent; see [Arrays and tuples](./02-types/03-composite-types/01-arrays-and-tuples.md) for what that marker does and does not enforce today). Primitive values (`number`, `string`, `boolean`) do not share this way: `let x = 5; let y = x; y = 6;` leaves `x` at `5`, because numbers are copied by value. The test suite pins both behaviours (`array_share_ref`, `prim_number_copy`).
+
+## Captures keep the same rule
+
+A closure (a function that remembers surrounding names — taught in [Functions](../02-functions/01-functions-and-closures/04-closures.md)) obeys the identical split:
+
+- Capturing a `const` name never unlocks reassignment through the closure.
+- Capturing a `let` name lets the closure update it, and the update is visible outside:
+
+```ts
+import console from "std/console";
+
 let total = 0;
 const add = (value: number): undefined => {
   total = total + value;
 };
 add(5);
+
+console.log(`${total}`);
 ```
 
-Use a clear owner for mutable state. Capturing a name does not make the state thread-safe; the [thread-safety guide](../../internal-engineering/04-async-non-blocking-io.md) explains the limits of shared state across worker or parallel execution.
+Expected output:
 
-## Fields and array elements
-
-There are three separate assignment cases:
-
-| Source operation | What changes | Controlled by |
-| --- | --- | --- |
-| `name = other` | The binding's value/reference | `const` versus `let`/`var` |
-| `record.count = 4` | A field on the referenced object | The field's declared type and access rules |
-| `items[index] = value` | An element in the referenced array | The element type and array/index semantics |
-
-The array example below mutates an element without rebinding the `const` handle:
-
-```ts
-const scores: number[] = [7, 8];
-scores[1] = 9;
+```text
+5
 ```
 
-Typed-array elements add numeric conversion rules and out-of-range behavior. Do not transfer ordinary-array assumptions to typed arrays; see [Typed arrays and DataView](../../standard-library/16-typed-arrays.md).
+Give mutable shared state a clear owner like this. Capturing does **not** make the state thread-safe: the [Async and concurrency](/internal-engineering/04-async-non-blocking-io) pages explain what sharing across event-loop turns and worker threads does and does not guarantee. `const` on a name pointing at mutable contents establishes no synchronization at all.
 
-## Choosing a declaration
+## Choosing the declaration, honestly
 
 | Need | Declaration |
 | --- | --- |
-| The name is initialized once and never replaced | `const` |
-| The name is reassigned later | `let` |
-| Existing code relies on legacy function-scoped hoisting | `var` |
-| A referenced array or object changes, but its handle does not | Usually `const` |
-| A value may be absent and later set | An explicit optional/union type and `let` |
+| Name set once, never replaced | `const` (the default recommendation) |
+| Name replaced during the run | `let` |
+| Contents change, label does not | Usually `const` — mutation is a contents question |
+| Value may start absent, arrive later | `let` with an explicit union kind (`T \| undefined`) |
 
-Prefer the narrowest binding mutability that matches the code. It helps both the analyzer and reviewers see which operations are intended.
+Prefer the narrowest label rule that matches the code. It tells the checker — and every reader — which operations are intended.
 
-## Common misconceptions
+## Freeze marks and typed arrays
 
-- **“`const` means immutable object.”** It means the binding cannot be reassigned.
-- **“`let` makes a value dynamically typed.”** The value is still checked against the inferred or annotated type.
-- **“A captured value is copied.”** Capture behavior depends on the value shape and mutability; inspect the closure rules.
-- **“A `const` array cannot change.”** Methods such as `push` mutate the array contents without replacing the handle.
-- **“Immutability automatically makes sharing thread-safe.”** It does not establish ownership, synchronization, or safe access to mutable children.
+- **`Object.freeze` and friends** mark values in a small registry the checker consults only for directly-visible forms; freeze state reached through a variable is not tracked, and freeze is never deep. The exact surface is taught in [Global builtins](../99-global-builtins/02-objects-promises-and-errors.md). Do not build a safety argument on it.
+- **Typed arrays** add numeric conversion rules at their indices (native mode) or ordinary `number` behaviour (typescript mode); do not transfer ordinary-array assumptions to them — see [Typed arrays](/standard-library/16-typed-arrays).
 
-## What the tests pin
+## Common misconceptions, retired
 
-The variable cases cover rejected reassignment of constants, permitted array and object-member mutation through a constant handle, reassignment of `let`, type mismatch on reassignment, and captured constant assignment. These checks live under `tests/cases/variables`; use them to distinguish binding rules from deeper object mutability.
+- *"`const` means immutable object."* It means the binding cannot be reassigned. Contents follow their own rules.
+- *"`let` makes a value dynamically typed."* The kind is still enforced on every assignment.
+- *"`const` array cannot change."* `push`, index assignment, and friends mutate contents happily.
+- *"Immutability implies thread safety."* It implies neither ownership nor synchronization.
 
-## Related pages
+## Recap
 
-- [Bindings and declarations](./01-bindings.md)
-- [Types and inference](./02-types/index.md)
-- [Scope and initialization](./04-scope-and-initialization.md)
-- [Escape analysis](../../internal-engineering/03-escape-analysis.md)
+- Two separate questions: may the label move (`const`/`let`), and may the contents change (kind and operation rules).
+- Aliases share contents for lists/objects; primitives copy by value.
+- Closures obey the same split; captured `let` is shared state with one obvious owner.
+
+Next lesson: [Scope and initialization](./04-scope-and-initialization.md) — where names can be seen, and when they receive their first value.

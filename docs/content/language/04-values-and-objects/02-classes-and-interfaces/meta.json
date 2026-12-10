@@ -1,0 +1,10 @@
+{
+  "title": "Classes and interfaces",
+  "defaultOpen": false,
+  "pages": [
+    "01-fields-and-constructors",
+    "02-methods-accessors-and-statics",
+    "03-inheritance-and-abstract",
+    "04-interfaces-and-shapes"
+  ]
+}

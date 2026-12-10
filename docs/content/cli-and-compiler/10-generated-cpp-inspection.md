@@ -1,54 +1,74 @@
 ---
 title: Generated C++ inspection
 ---
-Generated C++ is an important debugging artifact, but it is not CP3 source and not the language's normative contract. Use it to determine what the compiler emitted for a particular build, then trace unexpected behavior back to the owning CP3 compiler or runtime layer.
+The compiler writes C++ source files for the program under `.cp3/build/`. Inspecting those files is the most direct method of determining what the compiler emitted for a given construct. This lesson describes both the inspection procedure and the limits of the conclusions that inspection supports.
 
-## Preserve the right build output
+**Generated C++ is evidence, not source.** It is regenerated on every build, it does not constitute the language contract, and editing it has no effect. Correct the `.cp3` code, or report the compiler defect with both sources attached.
 
-For application builds, pass `--show-runtime` or its `--show` alias to copy the runtime headers and translation units used by the build into `.cp3/build/_runtime/`, laid out exactly like the repository. The mirror is a show-only aid: it is created only when missing, never re-copied or rewritten by later builds, and the build never compiles from it — the runtime objects it links live in `.cp3/cache/_runtime/`. A `README.md` in the mirror states that editing those files changes nothing; delete it (or run `cp3c clean`) and pass `--show-runtime` again to regenerate it from the current sources. Keep the exact output alongside the compiler version and build profile when reporting a code-generation issue.
+## Preservation of build output
 
-The generated source may be split across module translation units and support files. Start with the module containing the source function, then follow included helpers and runtime calls. Do not search only one generated file and conclude that no helper exists elsewhere.
+```sh
+cp3c run app.cp3 --show-runtime
+cp3c build app.cp3 --show
+ls .cp3/build
+```
 
-## Map source constructs to generated code
+`--show-runtime` (alias `--show`, on `build`/`run`) additionally mirrors the runtime headers and translation units this build used into `.cp3/build/_runtime/`, laid out exactly like the repository. Three properties, all deliberate:
 
-A useful inspection table is:
+1. **Show-only.** The build never compiles from the mirror; the objects it links are stored in `.cp3/cache/_runtime/`. Editing or deleting mirror files cannot change the resulting binary; a `README.md` in the mirror states that fact.
+2. **Created once.** An existing mirror is never re-copied or rewritten by later builds. Delete it (or run `cp3c clean`) and pass `--show-runtime` again to regenerate it from current sources.
+3. **Complete or absent.** The copy is all-or-nothing; a failed copy leaves no partial mirror, and the next `--show-runtime` retries.
 
-| CP3 construct | What to locate |
+For application builds, the generated sources may be split across per-module translation units plus the shared header (incremental builds). Begin with the module containing the function in question, then follow includes and helper calls. Searching one file and concluding that a helper does not exist is invalid; helpers often reside in the shared header or runtime units. For release builds the layout is whole-program; the same procedure applies with a different layout.
+
+Retain the exact output together with the compiler version (`cp3c version`), the build profile, and the toolchain (`cp3c toolchain current`) when reporting a code-generation issue. Generated code without its build context is incomplete evidence.
+
+## Mapping CP3 constructs to generated code
+
+Names and spellings change between versions; follow expressions to their call targets rather than memorizing spellings. The following items should be located:
+
+| CP3 construct in the source | Corresponding form in the C++ |
 | --- | --- |
-| `new Class()` | Constructor call, allocation helper, and resulting handle or local object |
-| Array literal / `push` | Vector creation, element type, capacity hint, growth helper |
-| Closure | Closure object, captured fields, mutable capture cell, call form |
-| Typed-array/DataView access | Offset calculation, helper call, range check, byte-order conversion |
-| `await` | Promise continuation and event-loop scheduling path |
-| Standard module call | Codegen intrinsic or runtime function and its error path |
+| `new ClassName()` | Constructor/allocator call and the resulting handle — or a direct local object if escape analysis proved it local. |
+| Array literal / `push` | Vector creation, element type, any capacity-reserve hint before a loop, growth helper calls. |
+| Closure | Closure object, captured fields (including mutable capture cells), and the call form. |
+| Typed-array / DataView access | Offset calculation, helper call, range check, byte-order conversion. |
+| `await` | Promise continuation and the event-loop scheduling path. |
+| Standard-module call | The codegen intrinsic or runtime function used, and its error path. |
+| Generic instantiation | The concrete emitted form for those type arguments (see [Generics and the build](./04-generics.md)). |
 
-The exact generated C++ names can change. Follow the expression to its call target and inspect that implementation rather than depending on a generated spelling in application code.
+## Verification of optimization
 
-## Determine whether an optimization fired
+A source-level optimization is effective only if the emitter applied it. Inspect the relevant code for the expected *change*: a removed allocation, one `reserve` before the loop instead of growth calls inside it, a direct local instead of a handle, or eliminated helper calls. If the original checked helper remains, the transformation did not reach that use; the proof failed and the safe path was retained, as designed (see [Compiler optimization and guarantees](./03-optimization-pipeline.md)).
 
-A source-level optimization or semantic fact only matters if the emitter consumes it. Look for the expected change in the hot code: a removed allocation, one reserve before a loop, a direct memory access, or eliminated helper calls. If the output still contains the original checked helper, the transformation did not reach that use.
+Proof-gated passes require a pair of examples for verification: a positive case (conforming shape → optimized form present) and a negative case (aliasing, mutation, unknown calls → safe fallback retained). A single example proves little; the pair establishes that the gate functions correctly.
 
-When a pass is proof-gated, inspect both positive and negative examples. The positive case should contain the fast form; a case with aliasing, mutation, unknown calls, or unsupported syntax should retain the safe fallback.
+## Matching optimiser reports to generated source
 
-## Match optimization reports to generated source
+Request an optimization report from the native compiler **for the generated file**, and retain the report file name and line. A diagnostic pointing into `shared_ptr` internals, a runtime header, or a support function is not evidence that the loop in question was vectorized. For vectorization, require a report tied to the generated loop and inspect the reported vector width. For escape analysis, inspect the transformed storage. For array reservation, inspect the reserve call and confirm its placement before the loop. The procedure for requesting backend reports is toolchain-specific (Clang `-Rpass`-family remarks); the requirement, same file, same loop, and same build, is not.
 
-Pass backend report flags through the same native toolchain command that builds the generated program. Keep the report's filename and source line. A diagnostic pointing to `shared_ptr` internals, a runtime header, or a support function is not evidence that a benchmark's numeric loop was vectorized.
+## When generated C++ fails to compile or link
 
-For vectorization, require a report tied to the generated loop and inspect the reported vector width. For escape analysis, inspect the transformed object storage. For array reservation, inspect the vector reserve call and confirm its placement before the loop.
+Record the full native command (`--verbose` prints it), the first compiler error, the generated source path, and the CP3 source that produced it. Then determine the owning layer:
 
-## Debug compile and link failures
+- **Generated code is incorrect for valid CP3** → compiler defect. Report with the CP3 reproducer and the generated artifact.
+- **A header or library cannot be satisfied by the toolchain** → toolchain or target problem (see [Native toolchains](./05-native-toolchains.md)).
+- **Link failure (`undefined symbol`)** → inspect library search paths, link order, target architecture, runtime objects, and toolchain selection. A link failure is distinct from a compile failure and requires separate treatment.
+- A successful `cp3c check` result distinguishes none of these conditions, because it does not reach this stage (see [Check](./01-cli-commands/02-check.md)).
 
-If generated C++ fails, record the full native command, first compiler error, generated source path, and CP3 source location map. Determine whether the failure comes from a compiler bug, a missing include, an unsupported target feature, or invalid CP3 reaching codegen. Fix the owning CP3 source where possible; do not patch an ephemeral generated file as the final fix.
+Do not patch the generated `.cpp` as the correction. The patch is removed at the next build, and the report must be directed at the owning layer.
 
-A link failure is different from a C++ compile failure. Check undefined symbols, library order, target architecture, runtime objects, and toolchain selection. A successful `cp3 check` says nothing about either native stage.
+## Disposability of generated artifacts
 
-## Generated artifacts are disposable
+Build output may be deleted and regenerated at any time; `cp3c clean` performs that removal. Commit compiler source, tests, and runtime code as required by the workflow. Transient generated application C++, benchmark executables, and temporary optimizer reports should not be committed unless a task explicitly requires them.
 
-Build output can be deleted and regenerated. Commit compiler source, tests, runtime code, or intentionally maintained generated assets only when the repository's workflow requires them. Do not commit transient benchmark executables, temporary reports, or generated application C++ unless explicitly requested.
+## Inspection procedure
+
+The inspection procedure is as follows: (1) state the claim ("this loop should reserve once"); (2) locate the generated loop; (3) verify the expected form (one reserve, before the loop); (4) if absent, determine which proof condition is missing (bound, alias, unknown call) and simplify the CP3 shape until the proof can succeed, or accept the safe path as the correct result. Screenshots of generated code support reports; the procedure above makes them conclusive.
 
 ## Related pages
 
-- [How a build flows](./02-compilation-pipeline.md)
+- [How a build flows](./02-compilation-pipeline/index.md)
 - [Compiler optimization and guarantees](./03-optimization-pipeline.md)
+- [Diagnostics and generated help](./06-diagnostics.md)
 - [Tests and verification](./08-tests-and-verification.md)
-- [Compiler design](../internal-engineering/01-compiler-design.md)

@@ -1,0 +1,14 @@
+{
+  "title": "Server",
+  "defaultOpen": false,
+  "pages": [
+    "01-routing",
+    "02-request",
+    "03-response",
+    "04-middleware",
+    "05-cookies",
+    "06-body-parsing",
+    "07-errors-settings-and-config",
+    "08-websockets-on-the-server"
+  ]
+}

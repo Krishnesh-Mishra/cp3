@@ -1,0 +1,9 @@
+{
+  "title": "Data, errors, and finding APIs",
+  "defaultOpen": false,
+  "pages": [
+    "01-files-and-json",
+    "02-errors-and-async",
+    "03-node-to-cp3-map"
+  ]
+}

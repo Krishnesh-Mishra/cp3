@@ -1,7 +1,9 @@
 ---
 title: Date
 ---
-CP3's `Date` is a built-in nominal class family. The `std/date` default namespace provides the static operations; instance methods operate on `Date` values:
+A `Date` value represents a single instant in time, stored as milliseconds since the epoch (1 January 1970, UTC). All CP3 dates are UTC: the `getUTC*` getters return the same values as the corresponding `get*` getters. Time zones and daylight-saving adjustments are not represented.
+
+Import it as a default import (the name `Date` is also available as a global; see [global functions](../language-apis/global-functions.md)):
 
 ```ts
 import Date from "std/date";
@@ -9,58 +11,63 @@ import Date from "std/date";
 const started = Date.now();
 ```
 
-All CP3 Dates are UTC — the `getUTC*` family returns exactly the same values as the non-UTC getters. A Date is **not** mutated by the `add*` family (those return new Date values), while the `set*` family rewrites the receiver in place and returns the new timestamp. Unknown static or instance members are not the JavaScript Date API. `Date.parse(s)`, `getTime()`, `setTime(ms)`, `diffMs(other)` and the setters' returned milliseconds are `i64` in a `native` package and `number` in a `typescript` package; the calendar parameters and calendar getters are `i32` in a `native` package and `number` in a `typescript` package.
+There is no `new Date(...)` constructor form; values are created with `Date.now()` or `Date.fromISOString(s)`. `Date.parse(s)` returns a raw millisecond *count*, not a `Date`. The instance methods fall into two families with opposite effects:
 
-There is no `new Date(...)` constructor form in the v0.2 surface; create values with `Date.now()` or `Date.fromISOString(s)`. `Date.parse(s)` yields a raw millisecond timestamp, not a Date.
+- `set*` **changes the date itself** and hands back the new millisecond count.
+- `add*` **leaves the date alone** and hands back a brand-new `Date` moved by the amount.
 
-## Static members
+Widths: in a `"native"` project, millisecond counts (`getTime`, `setTime`, `parse`, `diffMs`, and what setters return) are `i64`, and calendar pieces (year, month, …) are `i32`; in a `"typescript"` project they are all `number`. The tables below use the `i64` spelling for millisecond counts. Learn the details in the [date guide](/standard-library/08-date/); use this page as a quick lookup afterwards. `"std/date/types"` publishes the `Date` name for type positions.
 
-| Member | Signature | Notes |
-| --- | --- | --- |
-| `now` | `now(): Date` | Current date and time |
-| `fromISOString` | `fromISOString(s: string): Date` | Parses an ISO-8601 string; invalid input is not an optional value — handle parse failure |
-| `parse` | `parse(s: string): i64` | Parses ISO-8601 into milliseconds since the epoch |
+## Making dates (static members)
 
-## Instance reads
+| Name | Signature | Parameters | Returns | What it does |
+| --- | --- | --- | --- | --- |
+| `now` | `now(): Date` | — | `Date` | The current date and time, right now. |
+| `fromISOString` | `fromISOString(s: string): Date` | An ISO-8601 text like `"2026-01-15T10:30:00Z"` | `Date` | Parses the text into a `Date`. Unparseable text is **not** a soft failure — handle the parse error yourself. |
+| `parse` | `parse(s: string): i64` | An ISO-8601 text | `i64` | Parses the text into a raw millisecond count since the epoch (a plain number, *not* a `Date`). |
 
-| Member | Signature | Notes |
-| --- | --- | --- |
-| `toISOString` | `toISOString(): string` | ISO-8601 representation |
-| `toString` | `toString(): string` | Human-readable representation |
-| `getTime` | `getTime(): i64` | Milliseconds since the epoch |
-| `getFullYear` | `getFullYear(): number` | Calendar year |
-| `getMonth` | `getMonth(): number` | Month, zero-indexed (`0` is January) |
-| `getDate` | `getDate(): number` | Day of the month |
-| `getDay` | `getDay(): number` | Day of the week (`0` = Sunday) |
-| `getHours`, `getMinutes`, `getSeconds` | `(): number` | Time components |
-| `getUTCFullYear`, `getUTCMonth`, `getUTCDate`, `getUTCDay`, `getUTCHours`, `getUTCMinutes`, `getUTCSeconds` | `(): number` | Identical to the non-UTC getters (all Dates are UTC) |
+## Reading a date (instance getters)
 
-## Instance writes — in place
+| Name | Signature | Parameters | Returns | What it does |
+| --- | --- | --- | --- | --- |
+| `toISOString` | `toISOString(): string` | — | `string` | The date written out as ISO-8601 text — safe to store and read back with `fromISOString`. |
+| `toString` | `toString(): string` | — | `string` | A human-readable version for showing people. |
+| `getTime` | `getTime(): i64` | — | `i64` | Milliseconds since the epoch — the date's raw count. |
+| `getFullYear` | `getFullYear(): number` | — | `number` | The calendar year (e.g. 2026). |
+| `getMonth` | `getMonth(): number` | — | `number` | The month, counted from **0** (0 is January, 11 is December). Months are zero-based. |
+| `getDate` | `getDate(): number` | — | `number` | The day of the month (1–31). |
+| `getDay` | `getDay(): number` | — | `number` | The day of the week (0 is Sunday, 6 is Saturday). |
+| `getHours` | `getHours(): number` | — | `number` | The hour of the day (0–23, UTC). |
+| `getMinutes` | `getMinutes(): number` | — | `number` | The minute of the hour (0–59, UTC). |
+| `getSeconds` | `getSeconds(): number` | — | `number` | The second of the minute (0–59, UTC). |
+| `getUTCFullYear` / `getUTCMonth` / `getUTCDate` / `getUTCDay` / `getUTCHours` / `getUTCMinutes` / `getUTCSeconds` | `(): number` | — | `number` | The same answers as the getters above — CP3 dates are always UTC, so both spellings agree. |
 
-| Member | Signature | Notes |
-| --- | --- | --- |
-| `setTime` | `setTime(ms: i64): i64` | Sets this Date from a millisecond timestamp |
-| `setFullYear` | `setFullYear(year: number): i64` | Sets the UTC year in place |
-| `setMonth` | `setMonth(month: number): i64` | Sets the UTC month (0-indexed) in place |
-| `setDate` | `setDate(day: number): i64` | Sets the UTC day of the month in place |
-| `setHours` | `setHours(hour: number): i64` | Sets the UTC hour in place |
-| `setMinutes` | `setMinutes(minute: number): i64` | Sets the UTC minute in place |
-| `setSeconds` | `setSeconds(second: number): i64` | Sets the UTC second in place |
+## Changing a date in place (`set*` family)
 
-Each returns the new timestamp (`number` in TypeScript).
+Each of these rewrites the date itself and returns the new millisecond count (`number` in a `"typescript"` project).
 
-## Arithmetic and comparison — immutable
+| Name | Signature | Parameters | Returns | What it does |
+| --- | --- | --- | --- | --- |
+| `setTime` | `setTime(ms: i64): i64` | A millisecond count since the epoch | `i64` | Sets the whole date from a raw count. |
+| `setFullYear` | `setFullYear(year: number): i64` | The year | `i64` | Changes the year (UTC), keeping the rest. |
+| `setMonth` | `setMonth(month: number): i64` | The month, 0-based (0 is January) | `i64` | Changes the month (UTC). |
+| `setDate` | `setDate(day: number): i64` | The day of the month | `i64` | Changes the day (UTC). |
+| `setHours` | `setHours(hour: number): i64` | The hour (0–23) | `i64` | Changes the hour (UTC). |
+| `setMinutes` | `setMinutes(minute: number): i64` | The minute (0–59) | `i64` | Changes the minute (UTC). |
+| `setSeconds` | `setSeconds(second: number): i64` | The second (0–59) | `i64` | Changes the second (UTC). |
 
-| Member | Signature | Notes |
-| --- | --- | --- |
-| `addDays` | `addDays(n: number): Date` | New Date moved `n` days; receiver untouched |
-| `addHours` | `addHours(n: number): Date` | New Date moved `n` hours; receiver untouched |
-| `addMinutes` | `addMinutes(n: number): Date` | New Date moved `n` minutes; receiver untouched |
-| `addSeconds` | `addSeconds(n: number): Date` | New Date moved `n` seconds; receiver untouched |
-| `isBefore` | `isBefore(other: Date): boolean` | Compares timestamps |
-| `isAfter` | `isAfter(other: Date): boolean` | Compares timestamps |
-| `diffMs` | `diffMs(other: Date): i64` | This timestamp minus `other`'s, in milliseconds |
+## Moving and comparing (the `add*` family — original untouched)
 
-Calendar components are not a duration: use `diffMs` for elapsed time. `"std/date/types"` publishes `Date` for annotation positions.
+| Name | Signature | Parameters | Returns | What it does |
+| --- | --- | --- | --- | --- |
+| `addDays` | `addDays(n: number): Date` | Days to move (negative moves back) | `Date` | A **new** date `n` days later; this date is unchanged. No copying needed — safe to chain. |
+| `addHours` | `addHours(n: number): Date` | Hours to move | `Date` | A new date `n` hours later. |
+| `addMinutes` | `addMinutes(n: number): Date` | Minutes to move | `Date` | A new date `n` minutes later. |
+| `addSeconds` | `addSeconds(n: number): Date` | Seconds to move | `Date` | A new date `n` seconds later. |
+| `isBefore` | `isBefore(other: Date): boolean` | Another date | `boolean` | Yes if this date is earlier than the other. |
+| `isAfter` | `isAfter(other: Date): boolean` | Another date | `boolean` | Yes if this date is later than the other. |
+| `diffMs` | `diffMs(other: Date): i64` | Another date | `i64` | This date's count minus the other's, in milliseconds. Negative when this date is earlier. This is the way to measure elapsed time between two dates. |
 
-Behavior details: [guide](../../standard-library/08-date.md)
+Calendar pieces are not durations — "one month later" is a calendar question, not a fixed number of milliseconds; use `diffMs` for honest elapsed time.
+
+Behavior details: [date guide](/standard-library/08-date/)

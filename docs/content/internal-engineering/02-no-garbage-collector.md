@@ -3,13 +3,13 @@ title: No garbage collector
 ---
 CP3 manages object lifetimes with deterministic reference counting for ordinary object graphs and localized trial deletion for eligible cycles. Runtime internals can also use non-owning handles.
 
-Understanding which mechanism applies to your object is the single most useful fact in this chapter.
+The applicable mechanism determines the lifetime, cost, and collection behavior of an object.
 
 ## The three mechanisms
 
 | Mechanism | Applies to | Cost profile |
 | --- | --- | --- |
-| `Ref<T>` — atomic reference counting | The default for class instances, arrays, and closures | Retains/releases are atomic operations on the control block; the object is destroyed exactly when the last handle goes away |
+| `Ref<T>` — atomic reference counting | The default for class instances, arrays, and closures | Retains and releases are atomic operations on the control block; the object is destroyed exactly when the last handle is released |
 | `CycleRef<T>` — Bacon–Rajan trial deletion | Cycle-capable class islands the compiler proves collector-safe | One allocation carries the object and its bookkeeping; collection happens at event-loop safe points, never inside a macrotask |
 | Internal non-owning handles | Runtime observers and callbacks | A read acquires a strong handle if the target is still alive |
 
@@ -31,10 +31,10 @@ Objects are allocated with `makeRef<T>(args...)`, which calls `std::allocate_sha
 `makeArray` creates shared, contiguous array storage. Eligible numeric arrays keep their first four elements in that storage object. Other arrays use a vector, and inline arrays allocate a backing buffer when they outgrow the inline slots. Aliases share the same storage and observe writes through either handle.
 
 - `push` on a counted, proven loop can reserve capacity once (see [Escape analysis](./03-escape-analysis.md#the-counted-push-reserve-hint)).
-- `reserve` exists and is the honest tool when you know the size ahead of time.
-- For hot paths over fixed-width data, typed arrays (`Float64Array` and friends, `DataView`, `ArrayBuffer`) store raw binary with **no per-element references at all** — the fastest, simplest storage CP3 offers when the shape fits.
+- `reserve` is available when the required capacity is known in advance.
+- For hot paths over fixed-width data, typed arrays (including `Float64Array`, `DataView`, and `ArrayBuffer`) store raw binary with **no per-element references** — the lowest-overhead storage form CP3 provides when the data shape permits it.
 
-## LocalRef: paying for counting only where someone might look
+## LocalRef: non-atomic counting
 
 Some classes qualify for `LocalRef<T>` — a handle with a **plain (non-atomic) owner count**, same shared-ownership semantics, same last-owner destruction, no thread-confinement caveat **enforced by construction** (the compiler emits it only under a unit-level gate).
 
@@ -44,11 +44,11 @@ The gate is deliberate and coarse (`analyzeEscapeAllocations`, `src/codegen/src/
 
 When both an escape-analysis proof and a cycle-capable classification apply to one class, **`CycleRef` wins** over `LocalRef` in the generated spelling.
 
-## Closures capture — and captured bindings can extend lifetimes
+## Closure captures and lifetime extension
 
 A capture that is never reassigned can be copied into the closure environment (a small scalar capture is often stored inline). A captured binding that **is** reassigned lowers to a shared **cell** (`Cell<T>` in `value.hpp`): the enclosing function and every closure observe one box, which is the source-level fact CP3 preserves. The box is allocated when the first reassigned capture is created, and lives as long as any capturing closure survives.
 
-Practical consequence: an escaping closure keeps everything it captured alive — including large objects you did not think about. This is the most common accidental-retention source in CP3 programs, and the reason "it went out of scope" is not a lifetime proof.
+Consequently, an escaping closure retains every captured value, including large objects that are not obviously part of the closure state. This is the most common source of accidental retention in CP3 programs, and it means that leaving lexical scope is not, by itself, a lifetime proof.
 
 ## Cycles and reachability
 
@@ -65,17 +65,17 @@ In a separate ten-pair runtime probe with identical node layouts, one million st
 
 If a suspect's last strong reference goes away between trials, the runtime removes it from the queue immediately. The control block can then be freed as soon as its weak observers are gone. A paused trial retains its existing queue ownership until it can resume safely.
 
-## What this model is not
+## Model exclusions
 
-- **Not tracing.** Nothing scans the heap. "Not reachable from my source variable" is not, by itself, what the collector uses — it uses counts and island proofs, and only for classified types.
-- **Not refcounting-is-free.** Every handle copy is atomic work (or plain-count work, for `LocalRef`). Hot paths with heavy churn pay for it; use `--show-runtime` and benchmarks before blaming the model.
+- **Not tracing.** Nothing scans the heap. The collector does not use reachability from a source variable by itself; it uses reference counts and island proofs, and only for classified types.
+- **Not zero-cost reference counting.** Every handle copy is atomic work (or plain-count work, for `LocalRef`). Hot paths with heavy churn incur this cost; generated code should be inspected with `--show-runtime` and measured with benchmarks before performance problems are attributed to the model.
 - **Not escape analysis.** Escape analysis ([next chapter](./03-escape-analysis.md)) can remove the allocation entirely for proven-local objects. It is an optimization; the reference-counting semantics above are the contract.
 - **Not destruction-order guarantees.** Sibling objects with no owning relation are not destroyed in a specified order. If cleanup order matters, say so with a scoped API or explicit cleanup.
 - **Not thread synchronization.** Atomic counts keep handles safe to copy; they do not make fields safe to mutate concurrently. Cross-thread sharing needs a protocol ([Async non-blocking I/O](./04-async-non-blocking-io.md), thread safety).
 
 ## Inspecting the model
 
-For any claim you want to verify about a specific program:
+To verify a claim about a specific program:
 
 1. Compile with `--show-runtime` and read the generated C++: `Ref<` vs `LocalRef<` vs `CycleRef<` at construction sites tells you which path the compiler chose.
 2. Look for `stack_object_` locals — evidence escape analysis fired (see [Escape analysis](./03-escape-analysis.md)).
@@ -86,7 +86,7 @@ For any claim you want to verify about a specific program:
 | Implemented | Eligibility and guarantees |
 | --- | --- |
 | mimalloc | Supported compiler and generated-program builds link the allocator. CP3 ownership and destructor rules still govern which values are released. |
-| `LocalRef` | Eligible classes in compilation units without excluded sharing or observation features use non-atomic counts. See [Escape analysis](./03-escape-analysis.md#thread-confined-localref-the-sibling-decision) for the eligibility conditions. |
+| `LocalRef` | Eligible classes in compilation units without excluded sharing or observation features use non-atomic counts. See [Escape analysis](./03-escape-analysis.md#thread-confined-localref) for the eligibility conditions. |
 | Selective trial deletion | Compile-time cycle classification limits tracking to eligible cycle-capable types. Expired candidates unlink promptly outside a paused trial. A live island no longer blocks the collection of unrelated garbage in the same batch. |
 | Inline small arrays | Eligible numeric arrays keep up to four elements in the managed storage object, then grow a contiguous buffer. Aliases keep the same backing object. |
 
@@ -98,5 +98,5 @@ Ownership-layout proposals that were ruled out are recorded in the [decision log
 
 - [Escape analysis](./03-escape-analysis.md) — removing allocations the compiler can prove are local
 - [Async non-blocking I/O](./04-async-non-blocking-io.md) — one event loop per thread, and where the collector runs
-- [Classes and interfaces](../language/04-values-and-objects/02-classes-and-interfaces.md) — the source-level class rules
-- [Strong reference cycles in the language guide](../language/04-values-and-objects/02-classes-and-interfaces.md#strong-reference-cycles)
+- [Classes and interfaces](../language/04-values-and-objects/02-classes-and-interfaces/index.md) — the source-level class rules
+- [Strong reference cycles in the language guide](../language/04-values-and-objects/02-classes-and-interfaces/index.md)

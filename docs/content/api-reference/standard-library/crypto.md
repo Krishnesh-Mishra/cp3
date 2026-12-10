@@ -1,39 +1,39 @@
 ---
 title: Cryptography
 ---
-`std/crypto` provides secure random data, hashes, HMAC, BLAKE2b, UUID helpers and AES-256-GCM authenticated encryption. Import the default namespace:
+`std/crypto` provides cryptographic primitives: secure random bytes, hash functions (SHA-256, SHA-512, BLAKE2b), HMAC, UUID generation and parsing, and AES-256-GCM authenticated encryption. `math.random()` is not a substitute for any of these functions; it is predictable by design.
+
+Bring it in with a default import:
 
 ```ts
 import crypto from "std/crypto";
 ```
 
-Backed by the compiler's bundled libsodium (vendored for windows-x64, windows-arm64, linux-x64, linux-arm64); importing the module pulls in the native crypto dependency. `std/math.random()` is not a substitute for any of this. Hash methods accept `string | Buffer`; a Buffer is hashed as bytes, not as printed text. The namespace is closed — unsupported members are compile-time errors.
-
-Numeric widths follow the package mode: `randomBytes`/`getRandomValues` take a `usize` length in a `"native"` package (`number` in a `"typescript"` package), and `uuidVersion` returns a `u8` byte value in a `"native"` package (`number` in a `"typescript"` package).
+Hash functions accept text or a `Buffer` (bytes from [`std/data`](./buffer.md)); a `Buffer` is hashed as its raw bytes, not as printed text. The namespace is closed — unsupported members are compile-time errors. Importing the module pulls in the bundled libsodium crypto library. Widths: `randomBytes`/`getRandomValues` take a `usize` length in `"native"` projects (`number` in `"typescript"`), and `uuidVersion` returns a `u8` in `"native"` (`number` in `"typescript"`). The full treatment is in the [crypto guide](/standard-library/10-crypto/); this page is a lookup table.
 
 ## Members
 
-| Member | Signature | Notes |
-| --- | --- | --- |
-| `randomUUID` | `randomUUID(): string` | RFC 4122 v4 UUID, 36 chars with hyphens |
-| `randomBytes` | `randomBytes(length: number): Buffer` | Cryptographic bytes; length must be a finite non-negative integer ≤ 2,147,483,647; `0` returns an empty Buffer; other values throw |
-| `getRandomValues` | `getRandomValues(length: number): Buffer` | Alias of `randomBytes` (same rules) |
-| `sha256` | `sha256(data: string \| Buffer): string` | Lowercase hex, 64 chars |
-| `sha512` | `sha512(data: string \| Buffer): string` | Lowercase hex, 128 chars |
-| `sha256Raw` | `sha256Raw(data: string \| Buffer): Buffer` | Raw 32 digest bytes, for byte consumers |
-| `hmacSha256` | `hmacSha256(key: string \| Buffer, data: string \| Buffer): string` | Lowercase hex HMAC-SHA-256; key may be any length |
-| `hmacSha512` | `hmacSha512(key: string \| Buffer, data: string \| Buffer): string` | Lowercase hex HMAC-SHA-512 |
-| `blake2b` | `blake2b(data: string \| Buffer): string` | Lowercase hex, unkeyed BLAKE2b, 32-byte output |
-| `AES256` | `AES256(key: string, data: string): string` | Base64 envelope (12-byte nonce ‖ ciphertext ‖ 16-byte tag); fresh random nonce per call; key string is hashed with BLAKE2b-256 |
-| `AES256Decrypt` | `AES256Decrypt(key: string, encrypted: string): string` | Decrypts and verifies the tag; throws a catchable error on wrong key, tampering, malformed base64, or too-short envelope; wrong key never returns plaintext |
-| `uuidParse` | `uuidParse(uuid: string): Buffer` | 16 raw bytes of a canonical UUID; throws on malformed input |
-| `uuidValidate` | `uuidValidate(uuid: string): boolean` | True for canonical `8-4-4-4-12` hex (case-insensitive); version/variant nibbles not constrained |
-| `uuidVersion` | `uuidVersion(uuid: string): number` | Version nibble `0`–`15` of a canonical UUID; `0` when not canonical |
+| Name | Signature | Parameters | Returns | What it does |
+| --- | --- | --- | --- | --- |
+| `randomUUID` | `randomUUID(): string` | — | `string` | A fresh random identifier in the standard 36-character text form (`8-4-4-4-12` hex groups, version 4). |
+| `randomBytes` | `randomBytes(length: number): Buffer` | How many bytes (a whole number from 0 to 2,147,483,647) | `Buffer` | That many cryptographically random bytes. `0` gives an empty buffer; anything invalid throws. |
+| `getRandomValues` | `getRandomValues(length: number): Buffer` | How many bytes (same limits) | `Buffer` | A second name for `randomBytes`, with identical rules. |
+| `sha256` | `sha256(data: string \| Buffer): string` | Text or bytes | `string` | The SHA-256 fingerprint as 64 lowercase hex characters. Same input always gives the same fingerprint. |
+| `sha512` | `sha512(data: string \| Buffer): string` | Text or bytes | `string` | The stronger SHA-512 fingerprint, 128 hex characters. |
+| `sha256Raw` | `sha256Raw(data: string \| Buffer): Buffer` | Text or bytes | `Buffer` | The raw 32 bytes of the SHA-256 fingerprint, for consumers that want bytes rather than hex text. |
+| `hmacSha256` | `hmacSha256(key: string \| Buffer, data: string \| Buffer): string` | A secret key (any length) and the data | `string` | A keyed fingerprint: hex HMAC-SHA-256. Only someone with the key can produce or verify it — the classic way to sign a message. |
+| `hmacSha512` | `hmacSha512(key: string \| Buffer, data: string \| Buffer): string` | A secret key and the data | `string` | The SHA-512 version of the above. |
+| `blake2b` | `blake2b(data: string \| Buffer): string` | Text or bytes | `string` | A fast modern fingerprint (BLAKE2b, 32-byte output) as lowercase hex. |
+| `AES256` | `AES256(key: string, data: string): string` | A key text and the text to protect | `string` | Encrypts the text and hands back a base64 envelope (a fresh random nonce, the ciphertext, and a tamper-check tag). Encrypting the same text twice gives different envelopes — that is correct and desired. |
+| `AES256Decrypt` | `AES256Decrypt(key: string, encrypted: string): string` | The key text and an envelope from `AES256` | `string` | Decrypts and verifies the tamper tag. A wrong key, modified envelope, malformed base64 or too-short envelope all throw a catchable error — a wrong key never returns the plaintext. |
+| `uuidParse` | `uuidParse(uuid: string): Buffer` | A UUID in the standard text form | `Buffer` | Its 16 raw bytes. Throws on malformed input. |
+| `uuidValidate` | `uuidValidate(uuid: string): boolean` | A candidate UUID text | `boolean` | Yes if it has the canonical `8-4-4-4-12` hex shape (letter case ignored). It checks shape only — any version nibble passes. |
+| `uuidVersion` | `uuidVersion(uuid: string): number` | A UUID text | `number` | The version digit (0–15) from a canonical UUID; `0` when the text is not canonical. |
 
-## Notes
+## Limits
 
-- Hashes are one-way, not encryption; not password-hashing — this module exposes no password derivation.
-- `AES256`'s key derivation is a fixed hash of the key string, not a salted KDF; supply high-entropy key material, not a password. Empty plaintext is supported; encrypting the same key+data twice yields different ciphertext, both decrypting to the same plaintext. The API takes no associated data, no Buffer plaintext, and no caller-supplied nonces.
-- Compare HMACs in full (or not at all); a truncated comparison is not a constant-time check. Treat a decryption/authentication error as invalid data. The runtime keeps a small per-thread cache for repeated short SHA-256 inputs — an implementation detail, not something to rely on for semantics or timing.
+- Hashes are one-way digests, **not** encryption, and none of these functions is password hashing; no password-derivation function is provided. Passwords must not be stored using `sha256`.
+- `AES256` derives the key from the key text by BLAKE2b-256 hashing, a fixed procedure that is not a salted password-stretching KDF; a long random key must be supplied rather than a memorable password. Empty plaintext is supported; there is no associated-data option, no `Buffer` plaintext, and no caller-supplied nonce.
+- HMAC results must be compared in full; comparison of a truncated prefix is not a safe check. Any decryption or authentication failure must be treated as invalid data.
 
-Behavior details: [guide](../../standard-library/10-crypto.md)
+Behavior details: [crypto guide](/standard-library/10-crypto/)

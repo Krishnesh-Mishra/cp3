@@ -3,11 +3,11 @@ title: Quick start
 chapter: Welcome
 icon: Rocket
 ---
-This walkthrough creates the normal application project, checks its source, runs it, and builds a release executable. CP3 can also scaffold a package; that is a library project with exports rather than a program entry point.
+This guide creates a standard application project, checks its source, runs the program, and builds a release executable. CP3 can also scaffold a package; a package project defines a library with exports rather than a program entry point.
 
 A full CP3 installation includes its native toolchain. Check your installation with `cp3 --version`. If you are coming from Node.js, the [JavaScript and TypeScript guide](./for-js-developers/index.md) walks through imports, sorting, checked JSON, and HTTP middleware.
 
-## 1. Create an application
+## 1. Creating an application
 
 ```sh
 cp3 init hello-app --yes
@@ -16,7 +16,7 @@ cd hello-app
 
 `--yes` accepts scaffold defaults so the command works in scripts and non-interactive shells. Without it, an interactive terminal asks for the project type, name, a description, an author, and the type-system vocabulary; the two choice questions are arrow-key menus. The command creates `package.json` and `src/index.cp3`. It leaves files already present in the destination untouched unless `--force` is passed.
 
-The generated application source is intentionally small:
+The generated application source is intentionally limited in scope:
 
 ```ts
 import console from "std/console";
@@ -26,7 +26,7 @@ console.log("Hello from hello-app!");
 
 The scaffold manifest contains a `main` entry, a `typeSystem` selection, standard command scripts, and a `build` section. The `type` field describes CP3's application or package mode; it does not activate Node's module loader.
 
-## 2. Know the project files
+## 2. Project files
 
 ```text
 hello-app/
@@ -62,17 +62,17 @@ cp3 init hello-app --yes --type-system native
 
 The CLI rejects an unsupported choice rather than silently treating an arbitrary string as a type system.
 
-## 4. Check the source
+## 4. Source checking
 
 ```sh
 cp3 check src/index.cp3
 ```
 
-`check` loads modules, parses the source, resolves names, and runs semantic and type analysis. It is useful as a quick feedback step and does not execute the program. It also does not prove that native C++ compilation and linking will succeed; those occur during a build or run.
+`check` loads modules, parses the source, resolves names, and runs semantic and type analysis. It provides a short feedback step and does not execute the program. It also does not prove that native C++ compilation and linking will succeed; those occur during a build or run.
 
 When a check fails, read the first diagnostic and its source location. CP3 error codes are stable identifiers that are useful for searching tests and documentation. The [diagnostics guide](./cli-and-compiler/06-diagnostics.md) explains the local help page and what a code does and does not guarantee.
 
-## 5. Run the entry
+## 5. Running the entry point
 
 ```sh
 cp3 run src/index.cp3
@@ -80,9 +80,9 @@ cp3 run src/index.cp3
 
 `run` compiles as needed, links the executable, and starts it. You may omit the path when the CLI can find the project manifest and its `main` value. Run the command from the intended project directory so the nearest `package.json` is the one used.
 
-The first run may take longer because the native compiler must build generated sources and runtime support. Later runs can reuse compatible cached build products. A changed source dependency, compiler, toolchain, target, or build option can invalidate some of that cache. See [Project settings and build cache](./cli-and-compiler/09-project-settings-and-cache.md).
+The first run may take longer because the native compiler must build generated sources and runtime support. Later runs can reuse compatible cached build products. A changed source dependency, compiler, toolchain, target, or build option can invalidate some of that cache. See [Project settings and build cache](./cli-and-compiler/09-project-settings-and-cache/index.md).
 
-## 6. Build an executable
+## 6. Building an executable
 
 ```sh
 cp3 build src/index.cp3 --release
@@ -98,13 +98,13 @@ cp3 help
 
 See [Build profiles and PGO](./cli-and-compiler/11-build-profiles-and-pgo.md) for what profile names mean in this compiler.
 
-## 7. Understand the scaffold scripts
+## 7. Scaffold scripts
 
 The default manifest includes commands named `start`, `verify`, and `build`. They invoke `cp3c run`, `cp3c check`, and `cp3c build` against the configured entry. They are convenience metadata; CP3 does not require npm to execute them. Inspect the generated command text before relying on it in a package manager or shell integration.
 
 The application scaffold enables `bundleNativeDlls` in its build section. Package scaffolds instead list files to include in the package archive and generate a default export object. See [Packages and .cp3pak](./cli-and-compiler/12-packages.md). Packaging behavior is distinct from building and running an application.
 
-## 8. Project versus compiler build
+## 8. Project build versus compiler build
 
 There are two separate builds:
 
@@ -113,7 +113,7 @@ There are two separate builds:
 
 Rebuilding the compiler is necessary after changing compiler source. It is not necessary for an ordinary `.cp3` source edit. The application build cache and the repository's CMake object files are separate.
 
-## 9. Common first-project problems
+## 9. Common pitfalls
 
 | Symptom | What to check |
 | --- | --- |
@@ -125,7 +125,7 @@ Rebuilding the compiler is necessary after changing compiler source. It is not n
 | Native compile or link error | Preserve generated source and the full command; `cp3 check` does not run these later stages. |
 | Program exits with an error | Distinguish a CP3 exception from a process exit status and inspect the source path shown by the runtime. |
 
-## 10. A small next exercise
+## 10. Typed function exercise
 
 Add a typed function, call it from the entry, and check the project again:
 
@@ -142,7 +142,7 @@ The parameter and return annotations are checked by CP3. Change one argument to 
 ## Related pages
 
 - [JS/TS Migration Guide](./for-js-developers/index.md)
-- [Bindings and declarations](./language/01-variables-and-bindings/01-bindings.md)
+- [Bindings and declarations](./language/01-variables-and-bindings/01-bindings/index.md)
 - [Type-system selection](./language/07-native-types/01-project-type-system.md)
-- [CLI commands](./cli-and-compiler/01-cli-commands.md)
-- [Compilation pipeline](./cli-and-compiler/02-compilation-pipeline.md)
+- [CLI commands](./cli-and-compiler/01-cli-commands/index.md)
+- [Compilation pipeline](./cli-and-compiler/02-compilation-pipeline/index.md)

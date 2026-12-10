@@ -1,0 +1,9 @@
+{
+  "title": "Cryptography",
+  "defaultOpen": false,
+  "pages": [
+    "01-randomness-and-uuid",
+    "02-hashes-and-hmac",
+    "03-encryption"
+  ]
+}

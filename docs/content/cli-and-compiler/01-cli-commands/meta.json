@@ -1,0 +1,15 @@
+{
+  "title": "CLI commands",
+  "defaultOpen": false,
+  "pages": [
+    "01-run-build-and-warm",
+    "02-check",
+    "03-dev",
+    "04-fmt-and-clean",
+    "05-init",
+    "06-test",
+    "07-scripts-and-hooks",
+    "08-editor-lsp-and-dap",
+    "09-docs-version-help"
+  ]
+}

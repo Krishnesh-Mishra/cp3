@@ -1,0 +1,12 @@
+{
+  "title": "Collections",
+  "defaultOpen": false,
+  "pages": [
+    "01-map",
+    "02-set",
+    "03-lru-cache-and-multimap",
+    "04-queues-stacks-heaps-and-rings",
+    "05-bitset-and-concurrent-map",
+    "06-iterators-and-common-patterns"
+  ]
+}

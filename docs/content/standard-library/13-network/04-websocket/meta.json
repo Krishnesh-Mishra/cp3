@@ -1,0 +1,9 @@
+{
+  "title": "WebSocket",
+  "defaultOpen": false,
+  "pages": [
+    "01-the-client",
+    "02-the-server",
+    "03-messages-frames-and-pings"
+  ]
+}

@@ -3,13 +3,13 @@ title: Compiler design
 ---
 CP3 is always built the same way: **your `.cp3` source is translated to C++23, and that C++ is handed to Clang.** There is no intermediate representation, no bytecode, no interpreter, and no second backend. This page walks the whole path: from the project folder on disk, through the frontend, code generation, and the native build, to the executable that lands in `.cp3/out`.
 
-## The short version
+## Overview
 
 ```text
 main.cp3 ──► module graph ──► semantic analysis ──► C++23 text ──► clang++ ──► .cp3/out/main[.exe]
 ```
 
-Every stage is mandatory. A failure in an earlier stage prevents later stages from running: a syntax or type error never reaches Clang, and Clang is never asked to compile invalid CP3 semantics. The generated C++ is an implementation artifact — you can read it, but it is not the language specification.
+Every stage is mandatory. A failure in an earlier stage prevents later stages from running: a syntax or type error never reaches Clang, and Clang is never asked to compile invalid CP3 semantics. The generated C++ is an implementation artifact; it may be inspected, but it is not the language specification.
 
 ## Stage 1 — project discovery and the `.cp3` folder
 
@@ -48,7 +48,7 @@ The generator's pipeline per unit (`CodeGenerator::runUnit`, `src/codegen/src/co
 
 1. **Pre-passes** — captures analysis (closure cells), enum/collection/JSON-shape collection, array reference analysis, worker-site collection, model registry, then the **escape analysis** (`analyzeEscapeAllocations`) and the DataView-loop scan. All of these run *before* any C++ spelling is produced.
 2. **Emission walk** — top-level statements emit into three sections: declarations, definitions, and `main`'s body. Two separate declaration sections exist for classes (forward declarations first), so emit order never depends on source order.
-3. **Assembly** — `decls`, `defs`, and the main body are assembled into a `.cpp`/`.hpp` pair, with `#include` lines selected by a usage scan (`applyUsageIncludes`) — a program that never mentions math pays nothing for `cp3/std/math.hpp`.
+3. **Assembly** — `decls`, `defs`, and the main body are assembled into a `.cpp`/`.hpp` pair, with `#include` lines selected by a usage scan (`applyUsageIncludes`) — a program that never references math functions does not require `cp3/std/math.hpp`.
 
 Three output shapes exist:
 
@@ -73,7 +73,7 @@ clang++ --target=x86_64-w64-windows-gnu --sysroot=<mingw> \
 Key properties:
 
 - **Clang is the only compiler.** cp3c validates every candidate by compiling, linking, and running a one-line C++23 program before accepting it. Minimum version is Clang 16. On Windows, CP3 targets **MinGW-w64 GNU** (never the MSVC triple); the target is rewritten automatically, and a sysroot is located by probing.
-- **Resolution order** for the toolchain choice: `--toolchain` flag → `CP3_TOOLCHAIN` env → the project's `package.json` `"toolchain"` object → the global config (`%APPDATA%\cp3\toolchain.conf` on Windows, `$XDG_CONFIG_HOME/cp3/toolchain.conf` elsewhere) → newest usable installed Clang. A pinned version that has vanished fails hard under `--strict-toolchain`, otherwise falls back with a warning.
+- **Resolution order** for the toolchain choice: `--toolchain` flag → `CP3_TOOLCHAIN` env → the project's `package.json` `"toolchain"` object → the global config (`%APPDATA%\cp3\toolchain.conf` on Windows, `$XDG_CONFIG_HOME/cp3/toolchain.conf` elsewhere) → newest usable installed Clang. A pinned version that is no longer present causes the build to fail under `--strict-toolchain`; without that option, resolution falls back with a warning.
 - **Compile fan-out** within a build is bounded by `std::thread::hardware_concurrency()`, overridable with `CP3C_BUILD_PARALLEL=<n>`. The manifest is written by a single thread after the pool drains.
 - **Shared build slots** cap simultaneous native compiles, precompiled-header builds and links across CP3 processes. The default is the smaller of eight and the available logical CPUs. Set `CP3C_BUILD_SLOTS=<n>` consistently across your shells to adjust the shared cap, or set it to `0` to disable coordination. Frontend checks and user programs run independently of slots. CP3 uses named mutexes in the Windows session and file locks per user on Unix.
 - **Profiles** differ in flags and in cache behavior:
@@ -93,11 +93,11 @@ Two reuse layers stack on top of each other:
 1. **Object cache** (`.cp3/cache/build-manifest.txt`, format `cp3c-manifest-v3`): one line per translation unit — profile key, source identity, content hash (fnv1a64), include-tree fingerprint, compiler key (`clang|<version>|<path>|<target flags>`). A TU is reused only on an exact match of all four; any change to the include tree retires every object, by design (CP3 does not track per-file header dependencies yet).
 2. **Fragment cache** (`cp3-incremental-cache/3`, Incremental profile only): each unit's generated text is keyed by its own source hash, the interface hashes of its dependencies, and a whole-program shape hash. A hit splices the cached fragments byte-identically — the unit's re-emission is skipped entirely, even before the C++ compiler is involved.
 
-The PCH (Incremental only) precompiles the always-on headers; it is rebuilt only when its own stamp moves, and a PCH failure never fails the build — translation units just compile without it.
+The PCH (Incremental only) precompiles the always-on headers; it is rebuilt only when its own stamp changes, and a PCH failure never fails the build — translation units are compiled without it.
 
-In practice: a no-change rebuild invokes no Clang and no link at all; an edit to one file recompiles one unit (plus anything whose interface hash moved) and relinks.
+A rebuild with no changes invokes neither Clang nor the linker. An edit to one file recompiles that unit, plus any unit whose interface hash changed, and relinks the program.
 
-Useful commands around this machinery:
+Related commands:
 
 - `cp3c run` — incremental build + execute.
 - `cp3c warm` — the same full build, but never executes; fills the cache.
@@ -105,11 +105,11 @@ Useful commands around this machinery:
 - `cp3c clean` — delete `.cp3/build`, `.cp3/cache`, `.cp3/out`.
 - `--show-runtime` — mirror the generated C++ and the selected runtime TUs for inspection.
 
-## What CP3 deliberately does not do
+## Design exclusions
 
-- **No CMake for user programs.** cp3c invokes the Clang driver directly; the repository's own CMake build is only for building the compiler itself.
-- **No IR or alternative backend.** "Fast to try new optimizations" would have cost every correctness property the type checker establishes up front.
-- **No whole-program opaque recompilation in dev.** The plural pipeline exists precisely so edit-rebuild-restart stays local; `--release` is the explicit opt-in to global optimization.
+- **No CMake for user programs.** cp3c invokes the Clang driver directly; the repository CMake build is used only to build the compiler itself.
+- **No IR or alternative backend.** An intermediate representation or alternative backend would have compromised the correctness properties established by the type checker.
+- **No whole-program opaque recompilation in development builds.** The plural pipeline keeps the edit-rebuild-restart cycle local to the affected units; `--release` is the explicit opt-in to global optimization.
 
 ## Compiler performance work
 
@@ -127,12 +127,12 @@ Useful commands around this machinery:
 | Exact `number` fast paths | Eligible pure functions use a guarded `int64_t` body and replay the ordinary double body when the arguments or an intermediate cannot be represented exactly. The entry-body analysis also recognizes bounded integral counters and certain multiply-and-remainder recurrences. It preserves Number boundary behavior, including negative zero. |
 | Literal string-switch dispatch | A string switch with at least eight literal cases, four byte lengths, and at most four cases per length dispatches by byte length before comparing the matching bucket. The compiler compares that bucket in source order and keeps the original case bodies, fallthrough, and default. Named discriminants are borrowed during dispatch. Small switches and switches with dynamic or embedded-NUL cases retain ordered dispatch. |
 
-Open work includes deeper module invalidation, ThinLTO comparisons, and broader interprocedural proofs. [Compiler and toolchain candidates](https://github.com/Krishnesh-Mishra/cp3/blob/master/ROADMAP.md#candidate-optimization-backlog)
+Open work includes more comprehensive module invalidation, ThinLTO comparisons, and broader interprocedural proofs. [Compiler and toolchain candidates](https://github.com/Krishnesh-Mishra/cp3/blob/master/ROADMAP.md#candidate-optimization-backlog)
 
 ## Related pages
 
-- [Compilation pipeline](../cli-and-compiler/02-compilation-pipeline.md) — the user-facing stage summary and failure triage
+- [Compilation pipeline](../cli-and-compiler/02-compilation-pipeline/index.md) — the user-facing stage summary and failure triage
 - [Native toolchains](../cli-and-compiler/05-native-toolchains.md) — toolchain resolution, pins, and the wizard
-- [Project settings and build cache](../cli-and-compiler/09-project-settings-and-cache.md) — manifest fields and cache behavior
+- [Project settings and build cache](../cli-and-compiler/09-project-settings-and-cache/index.md) — manifest fields and cache behavior
 - [Generated C++ inspection](../cli-and-compiler/10-generated-cpp-inspection.md) — reading the output this page produces
 - [No garbage collector](./02-no-garbage-collector.md) — what the generated C++ says about your objects

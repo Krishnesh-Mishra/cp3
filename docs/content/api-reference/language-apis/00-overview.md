@@ -1,19 +1,21 @@
 ---
 title: Language APIs
 ---
-The language-level surface: the value APIs and global functions that exist without any import. If a name here works, you can call it in every CP3 program.
+The language APIs are the built-in value types and global functions available in every CP3 program without an import: text (`String`), numbers (`Number`), lists (`Array`), objects (`Object`), typed arrays, asynchronous values (`Promise`), lookup tables (`Map`, `Set`), `EventEmitter`, `parallel.*`, and the global functions.
+
+The step-by-step treatment is in the [Language guide](/language/00-overview) and the [global builtins chapter](/language/99-global-builtins); the pages below are lookup tables of exact spellings and return types. Imported modules are documented in the [standard library](../standard-library/00-overview.md) pages.
 
 ## Pages
 
-- [String](./string.md) — string operations, methods and UTF-8 behavior
-- [Number](./number.md) — `number` rules, native integer conversions, parsing and formatting
-- [Array](./array.md) — the `Array<T>` / `T[]` surface
-- [Object](./object.md) — the `Object.*` builtin: `assign`, `fromEntries`, `groupBy`, `is`, `freeze`, `keys`…
-- [Typed arrays](./typed-arrays.md) — the fixed-width families, `ArrayBuffer`, `SharedArrayBuffer`, `DataView`
-- [Promise](./promise.md) — `Promise<T>`, combinators, `withResolvers`, adoption
-- [Collections](./collections.md) — `Map`, `Set`, and the `std/collections` ambient surface
-- [EventEmitter](./event-emitter.md) — typed `EventEmitter<Events>`
-- [parallel.*](./parallel.md) — `parallel.for`, `parallel.reduce`, `parallel.run`
-- [Global functions](./global-functions.md) — `parseInt`, `parseTo`, `isNaN`, `structuredClone`, timers and friends
-
-For imported modules, see the [standard library](../standard-library/00-overview.md) section instead.
+| Page | Contents |
+| --- | --- |
+| [String](./string.md) | Working with text: finding, cutting, changing and joining pieces of words. |
+| [Number](./number.md) | Working with numbers: converting text to numbers safely, and formatting numbers back to text. |
+| [Array](./array.md) | Lists of things: adding, removing, searching, sorting and transforming them. |
+| [Object](./object.md) | Named boxes of data: listing their fields, copying and merging them. |
+| [Typed arrays](./typed-arrays.md) | Lists of numbers with a fixed size each, for working with raw bytes. |
+| [Promise](./promise.md) | "I will finish later" values: waiting for results without freezing the program. |
+| [Collections](./collections.md) | Lookup tables (`Map`), no-duplicates sets (`Set`), and queue-like helpers. |
+| [EventEmitter](./event-emitter.md) | A notice board: when something happens, everyone who signed up hears about it. |
+| [parallel.*](./parallel.md) | Splitting heavy number work across several worker threads at once. |
+| [Global functions](./global-functions.md) | Handy functions that are always in reach: timers, cloning, base64, and conversions. |

@@ -1,72 +1,83 @@
 ---
 title: Global functions
 ---
-These names are always in scope — no import. A user binding with the same name shadows the builtin. See the [global builtins guide](../../language/99-global-builtins.md) for the full checked surface. (`console` is **not** a language builtin; it is [`std/console`](../../standard-library/01-console.md). `process.nextTick` is [`std/process`](../../standard-library/03-process.md), not a language global.)
+The names on this page are global builtins: they are in scope in every program without an import. A user binding with the same name shadows the builtin. The page covers timers, cloning, base64 encoding and scalar conversions.
 
-## Parsing
+The full checked surface is treated in the [global builtins chapter](/language/99-global-builtins); this page is a lookup table. `console` is not a language builtin; it is available from [`std/console`](../standard-library/console.md). `process.nextTick` is available from [`std/process`](../standard-library/process.md), not as a language global.
 
-| Member | Signature | Notes |
-| --- | --- | --- |
-| `parseInt` | `parseInt(text: string): number` | Skips leading whitespace and an optional sign; a `0x`/`0X` prefix selects base 16, otherwise base 10. Stops at the first non-digit character; `NaN` when there are no digits. Exactly one argument — **no radix parameter**; a second argument is a program error. |
-| `parseFloat` | `parseFloat(text: string): number` | Accepts the longest decimal prefix (digits, optional fraction and exponent); `NaN` when none. One argument. |
-| `parseTo` | `parseTo(value, number)` / `parseTo(value, string)` / `parseTo(value, boolean)` · `parseTo<T>(value): T` | Bidirectional scalar converter, present in **both** modes. A literal source is checked at compile time; a runtime string that is not valid text throws `SyntaxError`, and an out-of-range or inexact (fraction → integer) value throws `RangeError` — never a silent truncation. The target must be scalar, not an array or object. See [Number](./number.md) for the scalar vocabulary and conversion rules. |
+## Reading numbers out of text
 
-`parseInt`/`parseFloat` are **typescript-mode** globals and always return `number`; native mode has no `parseInt`/`parseFloat` — the compiler points at `parseTo`, which is checked and never lossy. A non-literal `string` passed to `parseTo` outside a `try` block draws the `CP3521` warning.
+| Name | Signature | Parameters | Returns | What it does |
+| --- | --- | --- | --- | --- |
+| `parseInt` | `parseInt(text: string): number` | Just the text (exactly one argument — a second "radix" argument is an error) | `number` | Reads whole-number digits from the start of the text, skipping leading blanks and an optional sign (`"0x…"` means hexadecimal). Stops at the first non-digit; `NaN` if there are no digits at all. **TypeScript-mode projects only.** |
+| `parseFloat` | `parseFloat(text: string): number` | Just the text | `number` | Reads a decimal number (digits, optional fraction and exponent) from the start of the text. `NaN` if there is no number there. **TypeScript-mode projects only.** |
+| `parseTo` | `parseTo(value, number): number` · `parseTo(value, string): string` · `parseTo(value, boolean): boolean` · `parseTo<T>(value): T` | A value, and the kind to turn it into (written either after the comma or in `<>`) | The chosen kind | The careful converter, present in **both** project modes. Bad text or a value that does not fit throws instead of silently rounding. See [Number](./number.md) for the rules. |
+
+The two loose readers return `NaN` for unreadable text and never throw. In a `"native"` project they do not exist; the compiler suggests `parseTo`, which is checked and never lossy. A run-time (non-literal) string passed to `parseTo` outside a `try` block earns the `CP3521` warning.
 
 ## Testing numbers
 
-| Member | Signature | Notes |
+| Name | Signature | Parameters | Returns | What it does |
+| --- | --- | --- | --- | --- |
+| `isNaN` | `isNaN(value): boolean` | Anything | `boolean` | Yes if the value, first converted to a number the loose way (`Number(value)`), comes out as `NaN`. (The strict version that needs no converting is `Number.isNaN`.) |
+| `isFinite` | `isFinite(value): boolean` | Anything | `boolean` | Yes if the converted value is an ordinary finite number. (Strict cousin: `Number.isFinite`.) |
+
+## Converting any value
+
+| Name | Signature | Parameters | Returns | What it does |
+| --- | --- | --- | --- | --- |
+| `Number` | `Number(value): number` | Anything | `number` | Turns the value into a number the loose, JavaScript way. |
+| `String` | `String(value): string` | Anything | `string` | Turns the value into its text form. |
+| `Boolean` | `Boolean(value): boolean` | Anything | `boolean` | Turns the value into true/false the JavaScript way (0, `""`, `null`, `undefined` and `NaN` count as false). |
+
+Extra arguments to these four are ignored, and a spread (`...`) contributes its first element — old JavaScript habits are kept here.
+
+Two number constants are available as plain global names:
+
+| Name | Type | What it is |
 | --- | --- | --- |
-| `isNaN` | `isNaN(value): boolean` | True when the coerced value is `NaN`. Argument is unconstrained; coerced with `Number(x)` semantics (JS behavior, **not** the strict `Number.isNaN`). |
-| `isFinite` | `isFinite(value): boolean` | True when the coerced value is finite. Same coercion rule. |
+| `NaN` | `number` | "Not a number" — what failed loose parsing produces. |
+| `Infinity` | `number` | Positive infinity (write `-Infinity` for the negative end). |
 
-## Coercions
+## Copying and base64
 
-| Member | Signature | Notes |
-| --- | --- | --- |
-| `Number` | `Number(value): number` | JS-style conversion of any argument. |
-| `String` | `String(value): string` | Unconstrained argument; lowers onto `toString`. |
-| `Boolean` | `Boolean(value): boolean` | JS-style truthiness conversion. |
+| Name | Signature | Parameters | Returns | What it does |
+| --- | --- | --- | --- | --- |
+| `structuredClone` | `structuredClone(value): <same type>` | Any supported value (numbers, text, lists, records, class instances built from those) | The same kind | A deep copy: a brand-new value that looks exactly like the original, so changing the copy never touches the original. The copy keeps the original's type. |
+| `atob` | `atob(text: string): string` | Base64 text | `string` | Decodes base64 back into byte-text. Malformed input is a catchable error. |
+| `btoa` | `btoa(text: string): string` | Byte-text | `string` | Encodes text as base64 (the letters-and-numbers code used in links and pasted data). |
 
-Extra arguments to `Number`/`Boolean`/`isNaN`/`isFinite` are ignored, and a spread contributes its first element (JS parity).
+CP3 text is UTF-8; for richer byte encodings use the [buffer codec](../standard-library/buffer.md).
 
-## Cloning and base64
+## Timers and the "next turn" queue
 
-| Member | Signature | Notes |
-| --- | --- | --- |
-| `structuredClone` | `structuredClone(value): <same type>` | Deep-copies the value; the result has the argument's type. Works on any supported value shape: primitives, strings, arrays, records, class instances, and structures built from them. |
-| `atob` | `atob(text: string): string` | Decodes base64 to byte text; one argument; rejects malformed input with a catchable error. |
-| `btoa` | `btoa(text: string): string` | Encodes byte text as base64; one argument. |
+A *timer* waits for time to pass, then runs a callback (a function taking no arguments). Timer handles are plain `number` values passed to the corresponding `clear*` function to cancel. While timers are pending the program stays alive; with nothing pending, it exits.
 
-A CP3 string is UTF-8; for byte-oriented encoding beyond base64 use the [buffer codec](../../standard-library/11-buffer.md).
+| Name | Signature | Parameters | Returns | What it does |
+| --- | --- | --- | --- | --- |
+| `setTimeout` | `setTimeout(callback: () => undefined, delay: number): number` | A function, and a wait in milliseconds | `number` (a handle) | Runs the function once, after the delay. |
+| `setInterval` | `setInterval(callback: () => undefined, interval: number): number` | A function, and a gap in milliseconds | `number` (a handle) | Runs the function again and again, every gap, until cleared. |
+| `clearTimeout` | `clearTimeout(handle: number): undefined` | A handle from `setTimeout` | `undefined` | Cancels a pending one-off timer. Too late is harmless. |
+| `clearInterval` | `clearInterval(handle: number): undefined` | A handle from `setInterval` | `undefined` | Stops a repeating timer. |
+| `sleep` | `sleep(ms: number): Promise<undefined>` | How many milliseconds to wait | `Promise<undefined>` | The awaitable timer: `await sleep(500)` suspends the current async function for half a second while other work continues. |
+| `queueMicrotask` | `queueMicrotask(callback: () => undefined): undefined` | A function | `undefined` | Puts the function at the front of the "next tiny turn" queue — it runs very soon, before timers and normal waiting. |
+| `setImmediate` | `setImmediate(callback: () => undefined): undefined` | A function | `undefined` | Runs the function on the next trip around the event loop, after queued microtasks. |
 
-## Timers and the microtask queue
+`process.nextTick(callback)` (in [`std/process`](../standard-library/process.md)) queues the callback earlier than timers and promise continuations, in order. It is not a language builtin.
 
-Timer callbacks take no CP3-level arguments. Timer handles are plain `number`s. Pending timers keep the loop alive; a program with no pending work exits.
+## Dates, without importing
 
-| Member | Signature | Notes |
-| --- | --- | --- |
-| `setTimeout` | `setTimeout(callback: () => undefined, delay: number): number` | Runs `callback` after `delay` milliseconds; returns a handle for `clearTimeout`. |
-| `setInterval` | `setInterval(callback: () => undefined, interval: number): number` | Runs `callback` every `interval` milliseconds until cleared; returns a handle for `clearInterval`. |
-| `clearTimeout` | `clearTimeout(handle: number): undefined` | Cancels a pending timeout. |
-| `clearInterval` | `clearInterval(handle: number): undefined` | Stops an interval. |
-| `sleep` | `sleep(ms: number): Promise<undefined>` | Resolves after `ms` milliseconds; `await sleep(ms)` suspends the current async context. |
-| `queueMicrotask` | `queueMicrotask(callback: () => undefined): undefined` | Enqueues the callback on the microtask queue. |
-| `setImmediate` | `setImmediate(callback: () => undefined): undefined` | Runs the callback on the next loop turn, after queued microtasks. |
+`Date` is also a global name: `Date.now()` returns the current date and time. The full date module is [`std/date`](../standard-library/date.md).
 
-`process.nextTick(callback)` exists on [`std/process`](../../standard-library/03-process.md) (queues before timers and promise continuations, FIFO) — it is not a language builtin.
+## Fixing up an error's stack trace
 
-## `Error.captureStackTrace`
-
-```ts
-Error.captureStackTrace(error, fn?)
-```
-
-Refreshes `error.stack` from its current representation. `stack` is `name: message` at construction; the captured text gains one `at <fn>` frame when `fn` is given. The first argument must be an `Error`. Returns nothing. See [Errors](../../language/06-modules-and-errors/02-errors.md).
+| Name | Signature | Parameters | Returns | What it does |
+| --- | --- | --- | --- | --- |
+| `Error.captureStackTrace` | `Error.captureStackTrace(error, fn?): undefined` | An `Error` value; optionally a function to name in the trace | `undefined` | Refreshes the error's `stack` text (which starts as `name: message`) so it reflects where things stand now; with `fn` given, the captured text gains an `at <fn>` line. See [Errors](/language/06-modules-and-errors/02-errors). |
 
 ## Related pages
 
-- [Global builtins guide](../../language/99-global-builtins.md) — the checked surface this page summarizes
-- [Number](./number.md) — `parseTo`, `Number.*` statics and methods
-- [Promise](./promise.md) — `Promise.withResolvers`, combinators
-- [Errors](../../language/06-modules-and-errors/02-errors.md)
+- [Global builtins chapter](/language/99-global-builtins)
+- [Number](./number.md) — `parseTo`, `Number.*` checkers and constants
+- [Promise](./promise.md) — waiting, timers and microtasks
+- [Errors](/language/06-modules-and-errors/02-errors)

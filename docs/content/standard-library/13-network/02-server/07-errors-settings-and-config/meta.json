@@ -1,0 +1,9 @@
+{
+  "title": "Errors, settings, and config",
+  "defaultOpen": false,
+  "pages": [
+    "01-errors-and-onerror",
+    "02-create-server-configuration",
+    "03-settings-trust-proxy-and-views"
+  ]
+}

@@ -1,59 +1,61 @@
 ---
 title: Console
 ---
-`std/console` provides terminal output and input helpers. Import the default namespace:
+`console` provides terminal output and input: printing values, timers and counters for diagnostics, and reading lines and keypresses from standard input.
+
+Import it as a default import; the binding name is `console`:
 
 ```ts
 import console from "std/console";
 ```
 
-The surface is closed: a member outside the table is a compile-time error. Console methods are complete calls, not writable stream objects.
+The surface is closed: a member outside the table is a compile-time error. Console methods are complete calls, not writable stream objects. The full treatment is in the [console guide](/standard-library/01-console/); this page is a lookup table.
 
-## Output
+## Printing things
 
-| Member | Signature | Notes |
-| --- | --- | --- |
-| `log` | `log(...args): void` | Writes printable values to stdout, space-separated, with a trailing newline |
-| `info` | `info(...args): void` | Same stream and format as `log` (naming convenience) |
-| `warn` | `warn(...args): void` | Writes to stderr with a trailing newline |
-| `error` | `error(...args): void` | Writes to stderr with a trailing newline |
-| `assert` | `assert(condition, ...args): void` | Writes the remaining values to stderr only when `condition` is false; never throws, not control flow |
-| `dir` | `dir(value): void` | Prints the value the way `log` does; inspection-depth options are ignored in v0.2 |
-| `trace` | `trace(...args): void` | Prints a `Trace:` line with the arguments; no stack trace in v0.2 |
-| `group` | `group(...args): void` | Prints the arguments, then indents following stdout lines by two spaces |
-| `groupEnd` | `groupEnd(): void` | Closes the innermost open group; never reduces indent below zero |
-| `table` | `table(rows): void` | `(index) (value)` listing for an array, `key value` lines for an object literal (insertion order) |
+| Name | Signature | Parameters | Returns | What it does |
+| --- | --- | --- | --- | --- |
+| `log` | `log(...args): void` | Anything printable | `void` | Prints the values to the normal output, separated by spaces, ending with a line break. |
+| `info` | `info(...args): void` | Anything printable | `void` | Prints exactly like `log`; an alternative name for the same operation. |
+| `warn` | `warn(...args): void` | Anything printable | `void` | Prints to the error output (the channel used for problems), with a line break. |
+| `error` | `error(...args): void` | Anything printable | `void` | Prints to the error output, with a line break. |
+| `assert` | `assert(condition, ...args): void` | A condition, and a message to show when it fails | `void` | Shows the message **only when the condition is false** — "this should never happen, and if it does, say so". Never stops the program; it is not control flow. |
+| `dir` | `dir(value): void` | One value | `void` | Prints the value laid out readably, like `log` (fancy depth options are ignored in this version). |
+| `trace` | `trace(...args): void` | Anything printable | `void` | Prints a `Trace:` line followed by the arguments (no stack trace in this version). |
+| `group` | `group(...args): void` | Optional heading values | `void` | Prints the values, then indents everything printed afterwards by two spaces — handy for nesting related output. |
+| `groupEnd` | `groupEnd(): void` | — | `void` | Ends the innermost group (un-indents). Stops at zero indent. |
+| `table` | `table(rows): void` | A list, or an object written out by hand | `void` | Prints a tidy mini-table: for a list, each item on its own numbered row; for an object, one `name value` line per field, in written order. |
 
-Values print using the runtime's printable-value rules; a class may define `toString(): string` to control its appearance. Use `std/json` when output must be valid JSON.
+Values print using the runtime's printable rules; a class can control its own appearance by defining `toString(): string`. When the output must be valid JSON text, use [`std/json`](./json.md).
 
-## Reading input and stdin events
+## Reading typed input
 
-| Member | Signature | Notes |
-| --- | --- | --- |
-| `input` | `input(prompt?: string): Promise<string>` | Reads one line from stdin; resolves to `""` at EOF; writes the prompt before reading |
-| `readKey` | `readKey(): Promise<string>` | One keypress; named keys (`"Enter"`, `"ArrowUp"`) by name, else the character; raw mode while pending |
-| `on` | `on(event: "keypress" \| "line" \| "close", listener: (value: string) => void): void` | `keypress` per key; `line` per line (terminator removed); `close` once at EOF with `""` |
-| `off` | `off(event: "keypress" \| "line" \| "close", listener): void` | Removes the exact registered listener; the parameter may be omitted |
+| Name | Signature | Parameters | Returns | What it does |
+| --- | --- | --- | --- | --- |
+| `input` | `input(prompt?: string): Promise<string>` | An optional prompt to show first | `Promise<string>` | Waits for a line to be typed and submitted, then resolves to that line. Shows the prompt before waiting. At the end of input it gives `""` instead of hanging. |
+| `readKey` | `readKey(): Promise<string>` | — | `Promise<string>` | Waits for a single keypress. Ordinary keys answer with the character; special keys answer with names like `"Enter"` or `"ArrowUp"`. |
+| `on` | `on(event: "keypress" \| "line" \| "close", listener: (value: string) => void): void` | Which announcement, and the function to call | `void` | Registers the function for typed-input announcements: every keypress (`"keypress"`), every finished line (`"line"`, line ending removed), or the end of input once (`"close"`, with `""`). |
+| `off` | `off(event: "keypress" \| "line" \| "close", listener): void` | Which announcement, and the exact function to remove | `void` | Removes a listener. The function must be the same function object that was registered. |
 
-## Counting and timers
+## Counting and timing
 
-| Member | Signature | Notes |
-| --- | --- | --- |
-| `count` | `count(label?: string): void` | Prints `label: N` (default label `default`), incrementing before printing |
-| `countReset` | `countReset(label?: string): void` | Resets the counter for `label` (default `default`) |
-| `time` | `time(label?: string): void` | Records the start instant for `label` (default `default`); re-calling restarts that timer |
-| `timeEnd` | `timeEnd(label?: string): void` | Prints `label: <ms>ms` (three decimals) to stdout and removes the label; for a label never started, prints nothing and writes `Timer "label" does not exist` to stderr |
+| Name | Signature | Parameters | Returns | What it does |
+| --- | --- | --- | --- | --- |
+| `count` | `count(label?: string): void` | A label (default `"default"`) | `void` | Keeps a per-label tally and prints `label: N`, counting up first — so the first call prints 1. |
+| `countReset` | `countReset(label?: string): void` | A label (default `"default"`) | `void` | Resets that label's tally to zero (the next `count` prints 1 again). |
+| `time` | `time(label?: string): void` | A label (default `"default"`) | `void` | Starts (or restarts) a stopwatch for that label. Nothing is printed yet. |
+| `timeEnd` | `timeEnd(label?: string): void` | A label (default `"default"`) | `void` | Prints `label: <ms>ms` (three decimal places) and stops that stopwatch. If the label was never started, it instead writes `Timer "label" does not exist` to the error output and prints nothing. |
 
-Timers read the same monotonic clock as `std/time`; see [Time](./time.md).
+These timers use the same steady clock as [`std/time`](./time.md), so system-clock changes cannot disturb a measurement.
 
-## Terminal controls
+## Screen controls
 
-| Member | Signature | Notes |
-| --- | --- | --- |
-| `clear` | `clear(): void` | Clears the terminal screen |
-| `hide` | `hide(): void` | Windows only: hides the owning console window; process continues in the background; no-op elsewhere |
-| `show` | `show(): void` | Windows only: restores the hidden console window; no-op elsewhere |
+| Name | Signature | Parameters | Returns | What it does |
+| --- | --- | --- | --- | --- |
+| `clear` | `clear(): void` | — | `void` | Clears the terminal screen. |
+| `hide` | `hide(): void` | — | `void` | Windows only: hides the console window while the program continues to run in the background. Does nothing elsewhere. |
+| `show` | `show(): void` | — | `void` | Windows only: brings a hidden console window back. Does nothing elsewhere. |
 
-There is no `console.stdout`/`console.write` surface and no styling helpers; use `process.stdout` / `process.stderr` for streams (see [Process](./process.md)). Mixing `console.input()`/`readKey()`/`on` with `process.stdin` in one program races on fd 0 — use one stdin consumer per program.
+There is no `console.stdout` or `console.write` — for raw streams use [`process.stdout` / `process.stderr`](./process.md). Note: mixing `console.input()`/`readKey()`/`on` with `process.stdin` in the same program makes two readers fight over the same keyboard input — pick one input method per program.
 
-Behavior details: [guide](../../standard-library/01-console.md)
+Behavior details: [console guide](/standard-library/01-console/)

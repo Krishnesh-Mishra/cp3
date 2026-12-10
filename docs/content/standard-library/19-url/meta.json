@@ -1,0 +1,9 @@
+{
+  "title": "URL and query strings",
+  "defaultOpen": false,
+  "pages": [
+    "01-percent-encoding",
+    "02-the-url-class",
+    "03-query-parameters"
+  ]
+}

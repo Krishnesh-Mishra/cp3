@@ -1,7 +1,17 @@
 ---
 title: URL extensions
 ---
-`std/url` is documented in [URL and query strings](./19-url.md). This page covers the extension behaviors layered on top of that surface: RFC 3986 base resolution, normalization, IPv6/userinfo handling, form-urlencoded serialization details, and permissive percent-decoding. It lists the same import forms and full signatures so it can be read alongside the core page.
+## Definition
+
+The [URL chapter](./19-url/) taught the everyday surface: parse an address, read its ten parts, edit its query pairs. This page gathers the **deeper rules** underneath that surface — the ones that explain *why* results look the way they do when inputs get tricky:
+
+1. **Base resolution** — exactly how a relative address merges into a base (RFC 3986 §5.2).
+2. **Normalization** — the tidying every parsed address receives (lowercasing, dot-segment removal, default-port stripping).
+3. **IPv6 and userinfo splits** — where the colons and brackets really cut.
+4. **Form-urlencoded details** — the byte rules `URLSearchParams` parse/serialize by.
+5. **Permissive percent-decoding** — why malformed escapes never throw here.
+
+It lists the same import forms and full signatures so it can be read alongside the core page, but the *reason* to come here is the semantics sections. If a result in the core chapters ever surprises you, the explanation lives below.
 
 ```ts
 import { URL, URLSearchParams } from "std/url";
@@ -83,6 +93,30 @@ Parse and serialize use the WHATWG `application/x-www-form-urlencoded` byte set:
 
 Invalid-URL construction throws a catchable CP3 `Error` whose message is `"TypeError: Invalid URL"`.
 
+## One combined example
+
+```ts
+import console from "std/console";
+import { URL } from "std/url";
+
+const base = "https://EXAMPLE.com:443/a/b/page?q=1#frag";
+console.log(new URL("../c", base).href);        // https://example.com/a/c
+console.log(new URL("//cdn.example.com/x", base).href); // https://cdn.example.com/x
+console.log(new URL("?page=2", base).href);     // https://example.com/a/b/page?page=2
+console.log(new URL("https://example.com/a/./b/../c", base).pathname); // /a/c
+console.log(new URL("https://[::1]:8080/x").hostname); // ::1
+```
+
+Expected output:
+
+```text
+https://example.com/a/c
+https://cdn.example.com/x
+https://example.com/a/b/page?page=2
+/a/c
+::1
+```
+
 ## Limits
 
 - No setters on `URL` components: assignment outside the documented snapshot reads is a compile-time error. `URL.toString()` is in the surface and returns the same serialization as `href`.
@@ -91,9 +125,17 @@ Invalid-URL construction throws a catchable CP3 `Error` whose message is `"TypeE
 - No `atob` / `btoa` here: those globals are base64 <-> byte text (`string` to `string`, exactly one argument) and belong with the buffer codec, not with URL parsing.
 - Percent-encoding is byte-oriented over UTF-8: `encodeURI` / `encodeURIComponent` iterate the string's bytes, so non-ASCII input is escaped byte-by-byte as `%HH` sequences of its UTF-8 encoding.
 
+## Recap
+
+1. Resolution merges relatives into the base per RFC 3986 §5.2; the fragment always comes from the input, the query is inherited only when the input has none.
+2. Normalization lowercases scheme/host, removes dot segments, strips default ports, and gives pathless authority URLs `pathname: "/"`.
+3. IPv6 keeps brackets in `host`, drops them in `hostname`; userinfo splits at last `@` then first `:`.
+4. Form rules: `+`↔space, unreserved set raw, rest uppercase `%HH`; malformed escapes pass through everywhere.
+5. Invalid construction throws catchable `Error("TypeError: Invalid URL")`; snapshots never live-rebind.
+
 ## Related pages
 
-- [Core URL surface](./19-url.md)
-- [Buffers](./11-buffer.md) — hex/base64 byte rendering
+- [URL core](./19-url/) — percent helpers, the class, and query parameters in course order
+- [Buffers](/standard-library/11-buffer/) — hex/base64 byte rendering
 - [Text encoding](./20-text.md) — `TextEncoder` / `TextDecoder` (UTF-8-only)
-- [Network](./13-network.md) — fetch and HTTP server APIs that consume URLs
+- [Network](/standard-library/13-network/) — fetch and HTTP server APIs that consume URLs

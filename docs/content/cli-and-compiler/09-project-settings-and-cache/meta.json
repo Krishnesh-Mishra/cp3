@@ -1,0 +1,10 @@
+{
+  "title": "Project settings and build cache",
+  "defaultOpen": false,
+  "pages": [
+    "01-manifest-fields",
+    "02-the-dot-cp3-folder",
+    "03-how-reuse-decides",
+    "04-environment-variables"
+  ]
+}

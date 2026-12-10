@@ -1,0 +1,12 @@
+{
+  "title": "How a build flows",
+  "defaultOpen": false,
+  "pages": [
+    "01-reading-the-source",
+    "02-loading-modules",
+    "03-type-checking",
+    "04-generating-cpp",
+    "05-compiling-and-linking",
+    "06-running-the-program"
+  ]
+}

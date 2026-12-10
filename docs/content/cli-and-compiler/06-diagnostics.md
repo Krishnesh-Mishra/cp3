@@ -1,58 +1,92 @@
 ---
 title: Diagnostics and generated help
 ---
-A CP3 diagnostic is compiler feedback tied to your source: a stable code, a message, a source span, sometimes notes and suggestions. The compiler can also generate a local HTML help page for a diagnostic, linking the guide sections judged most relevant.
+A **diagnostic** is a compiler error message consisting of a stable code, a statement of the problem, the exact location in the source file, and often notes and suggestions. This lesson describes how to interpret a diagnostic correctly. The first diagnostic normally identifies the underlying problem; subsequent diagnostics usually report consequences.
 
-## Read the diagnostic before editing
+## Examples
 
-Start with the **earliest** diagnostic in the output. Read the code, message, location, and notes together — a note may name the declaration that conflicts with the current use, which the message alone cannot. The location is a CP3 file and span, which is more useful than any generated-C++ line. If an error names a missing or unknown member, compare its spelling against the module's guide page first: CP3 standard modules have closed supported surfaces, and a similarly named Node or browser API is not automatically available.
+```sh
+cp3c check src/index.cp3
+cp3c build src/index.cp3
+cp3c docs
+```
+
+Introduce a minor error deliberately, run `check`, and interpret the output using this lesson.
+
+## Structure of a diagnostic
+
+Every diagnostic printed by the CLI has up to four components. Read them in order:
+
+1. **The machine line** — always printed, even to a pipe: the code (for example `CP3411`), severity, file and span, and message. This line is the interface on which tools and test suites rely.
+2. **The formatted block** — on an interactive terminal, or with `--verbose`: the source line with carets (`^^^^`) under the exact span. The environment variable `NO_COLOR` disables colour while retaining the formatted layout.
+3. **Notes** — related facts, often naming the declaration that conflicts with the current use. A note is substantive; it forms part of the explanation.
+4. **Suggestions** — specific corrective actions, such as the exact import line to add when a standard-module name is used without its import.
+
+After error/fatal diagnostics the compiler also prints a `help: file:` line (see below). Warnings print too, but a `check` or build fails (exit `1`) only on error/fatal severity.
+
+## Diagnostic priority
+
+**Begin with the earliest diagnostic. Correct that diagnostic. Re-run.** Compilers continue after an error to identify further problems in the same pass, so later messages often describe consequences rather than causes. A single correction commonly removes numerous subsequent errors.
+
+**Rely on the span.** The location is a `.cp3` file and line, and is more informative than any generated-C++ line. If the message names a missing member, compare the spelling with the module guide page: CP3 standard modules have closed, documented surfaces, and a similar API from Node or the browser is not automatically included.
 
 ## Diagnostic codes
 
-Codes like `CP3401` or `CP3906` are stable class labels for diagnostic categories. Use them to search the compiler and the test suite, to link an issue, or to compare behavior across revisions — but a code does not tell you *what to change*; the message and surrounding types do.
+Codes such as `CP3401`, `CP3411`, or `CP3906` are stable labels for *categories* of problem. They support searching, citation in defect reports, and comparison of behaviour across versions. A code alone does not indicate the required change; the message, notes, and surrounding types provide that information.
 
-Two codes added or expanded in the v0.3.0 two-type-modes release:
+Two codes from the two-type-modes release (v0.3.0), as examples of new checking strictness:
 
 | Code | Kind | Meaning |
 | --- | --- | --- |
-| `CP3809` | error | A condition is not boolean (banned JavaScript syntax). Applies to `if`/`while`/`do-while`/`for`/ternary tests in **both** modes. |
-| `CP3521` | warning | `parseTo` with a non-literal string argument outside a `try` block can throw `SyntaxError`/`RangeError` at runtime. |
-| `CP3411` | error | Expanded role: now reports **every** implicit numeric conversion in native mode (`i32 + f64`, `i32 + i64`, mixed signedness, a native value into another native slot), naming both types and suggesting `parseTo<T>(x)`. |
-| `CP3401` | error | Expanded role: also reports an unrepresentable `parseTo` string literal and an out-of-range literal array index. |
+| `CP3809` | error | A condition is not boolean — applies to `if`/`while`/`do-while`/`for`/ternary tests in **both** modes (banned JavaScript-style truthiness). |
+| `CP3411` | error | An implicit numeric conversion in native mode (mixed widths or kinds). The message names both types and suggests the explicit conversion `parseTo<T>(x)`. |
 
-See the per-code pages under [Error codes](../api-reference/error-codes/00-overview.md).
+The per-code reference lives under [Error codes](../api-reference/error-codes/00-overview.md).
 
-## The local per-error help page
+## The generated help page
 
-When CP3 can create a help page, it writes an HTML file into the system temporary directory and prints a `file:` URL. Open it in a browser to see the code, the message, the source excerpt (with caret when available), the notes and suggestions, and the guide sections the compiler judged most relevant to this diagnostic.
+For each error/fatal diagnostic, the compiler writes a small local HTML page to the system temporary directory and prints its `file:` address:
 
-Treat the page as a reading aid: the "relevance" ranking is approximate, and the compiler message remains the authority on what the program must change. If no page is produced, the terminal output is complete by itself — the help page is optional assistance.
-
-## The full documentation server
-
-```sh
-cp3 docs
+```text
+help: file:///C:/Users/you/AppData/Local/Temp/cp3-diagnostic-CP3411-123456789.html
 ```
 
-Serves the guide embedded in the compiler on loopback (default port `4173`; `--port 0` asks the OS for a free port). Stop it with the normal interrupt. It does not depend on a remote website.
+The page contains the code and message, the source excerpt with a caret, the notes and suggestions, and up to three guide sections ranked by textual similarity between the diagnostic and each guide section. The page states explicitly that the ranking measures *word overlap*, is not a probability, and that the compiler message remains authoritative for the required change.
 
-## CP3 errors vs native failures
+Treat the page as an aid to interpretation, not as a determination. If no page is produced (for example, if the temporary directory is unavailable), the terminal output is complete.
 
-| Output clue | Stage | What it means |
+## Documentation server
+
+```sh
+cp3c docs
+```
+
+This serves the documentation embedded in the compiler on loopback, port `4173` by default (`--port 0` selects a free port). Full details are given in [Docs, version, and help](./01-cli-commands/09-docs-version-help.md). The generated help page provides per-diagnostic access to the same material.
+
+## CP3 errors versus native failures
+
+| Output clue | Stage | Meaning |
 | --- | --- | --- |
-| `CP3xxxx` code and span | Lex / parse / modules / types | CP3 rejected the source or an imported interface. |
-| Generated `.cpp` and C++ diagnostic | Native compile | Compiler/runtime/toolchain issue, or a code-generator bug — report it. |
-| `undefined symbol` / missing library | Link | A native dependency is missing or misconfigured. |
-| Stack trace or thrown value after launch | Execution | The built program failed at runtime. |
+| `CP3xxxx` code and span | Read / load / check | CP3 rejected the source or an imported interface. The binary was never built. |
+| Generated `.cpp` with a C++ diagnostic | Native compile | Compiler/runtime/toolchain issue, or a code-generation bug — report it. |
+| `undefined symbol` / missing library | Link | A native dependency is missing or misconfigured. Check the toolchain. |
+| Stack trace or thrown value after launch | Execution | The built program failed at runtime. It is a program bug until proven otherwise. |
 
-`cp3 check` is the front end only: a green check proves nothing about native compilation, linking, or running — but it is a fast first gate.
+Note the limit of `cp3c check`: it covers the front-end stages plus an internal rehearsal of code generation. A successful result proves nothing about C++ compilation, linking, or execution. It nevertheless provides a rapid initial verification and should be used routinely.
 
-## Reporting a good issue
+## Defect reporting requirements
 
-Include: a minimal source reproducer, the exact compiler version (`cp3 version`), the full diagnostic, the OS, the selected `typeSystem` (`"typescript"` or `"native"`), and the command you ran. State the failing stage (check, native compile, link, run). For code-generation or performance issues, also include the generated C++ from the same build (`--show-runtime` preserves the runtime sources used), the toolchain and version, the profile and flags, and the measurement details. A timing or screenshot alone is never enough.
+Include all of the following items; omission is the principal cause of delayed resolution:
 
-## Related pages
+- a minimal CP3 source reproducer (the smallest file that reproduces the failure);
+- the exact compiler version (`cp3c version`) and operating system;
+- the full diagnostic output, earliest first;
+- the project `typeSystem` (`"typescript"` or `"native"`) and the exact command executed;
+- the failing stage (reading, loading, checking, native compile, link, run).
+- For code-generation or performance issues: the generated C++ from the same build (use `--show-runtime`), the toolchain choice (`cp3c toolchain current`), the profile and flags, and measurement details.
 
-- [CLI commands](./01-cli-commands.md)
-- [Generated C++ inspection](./10-generated-cpp-inspection.md)
-- [Tests and verification](./08-tests-and-verification.md)
+A screenshot of a timing graph is not sufficient.
+
+## Machine and formatted renderings
+
+The machine line and the formatted block are two renderings of the same diagnostic: the first for tools (stable and searchable), the second for human readers (excerpts, carets, and colour on a terminal unless `NO_COLOR` is set). Notes always receive their own machine line; formatted rendering is added when output is a terminal or `--verbose` was supplied. Scripts that process diagnostics must match on the machine line code and span, never on formatted text, which may change between versions.

@@ -1,31 +1,31 @@
 ---
 title: Standard library APIs
 ---
-Signature-level pages for every `std/...` module. Each page lists the import form, the exported surface, and per-member signatures — the dictionary, not the tutorial.
+The standard library consists of optional modules that are imported explicitly, for example with `import fs from "std/fs"`. Each module provides one facility: files, paths, dates, networking, and so on.
 
-| Module | Provides |
-| --- | --- |
-| [Console](./console.md) | `console.log`, timers, tables, input |
-| [Environment](./env.md) | `.env` loading and typed lookups |
-| [Process](./process.md) | exit, argv, env, child processes, signals, stdio |
-| [File system](./fs.md) | sync and promise-based file and directory operations, `fs.watch` |
-| [Path](./path.md) | platform-aware path manipulation |
-| [Operating system](./os.md) | host, machine, user and temp information |
-| [Math](./math.md) | constants and functions |
-| [Date](./date.md) | UTC-millisecond `Date` operations |
-| [JSON](./json.md) | checked parsing, stringify, `parseFile`, `verify` |
-| [Cryptography](./crypto.md) | random bytes, UUIDs, hashes, HMAC, AES-256-GCM |
-| [Buffer](./buffer.md) | byte buffers and text encodings |
-| [Collections](./collections.md) | `Map`, `Set`, `LRUCache`, queues, stacks, and friends (ambient, no import needed) |
-| [Network](./network.md) | `fetch`, HTTP server, WebSockets, raw TCP/UDP/TLS sockets |
-| [Typed arrays](./typed-arrays.md) | fixed-width arrays, buffers, `DataView` |
-| [Regular expressions](./regular-expressions.md) | regex literals, methods, flags |
-| [I/O readiness](./io.md) | non-blocking fd readiness for native libraries |
-| [URL](./url.md) | `URL`, `URLSearchParams`, percent-encoding |
-| [Text](./text.md) | `TextEncoder`, `TextDecoder` |
-| [Time](./time.md) | monotonic stopwatches, `console.time` |
-| [Readline](./readline.md) | line reading over stdin |
-| [Hash](./hash.md) | crc32/crc32c/fnv/xxh64 |
-| [URL extensions](./url-extensions.md) | base resolution, normalization |
+The step-by-step treatment of each module is in the [standard library guide](/standard-library/00-overview); the pages below are lookup tables of import forms, names and signatures. A *namespace* in a signature such as `fs.readFileSync(...)` is the module binding name in the importing program.
 
-For behavior details and runnable examples, the [guide pages](../standard-library/00-overview.md) are the right place.
+| Toolbox | Page | Function |
+| --- | --- | --- |
+| Console | [console](./console.md) | Print messages, time how long things take, and read typed input. |
+| Environment | [env](./env.md) | Read settings the operating system provides, and load `.env` files. |
+| Process | [process](./process.md) | Command-line arguments, exit codes, running other programs, standard streams. |
+| File system | [fs](./fs.md) | Read, write, copy and watch files and folders. |
+| Path | [path](./path.md) | Join and tidy up file paths (pure text work — no files are touched). |
+| Operating system | [os](./os.md) | Host information: name, memory, processor count. |
+| Math | [math](./math.md) | Ready-made constants (`PI`, `E`) and calculator functions. |
+| Date | [Date](./date.md) | Create and compare dates and times (always in UTC — see the page). |
+| JSON | [json](./json.md) | Turn JSON text into values and back, with type checking. |
+| Cryptography | [crypto](./crypto.md) | True random bytes, secure hashes and encryption. |
+| Buffer / Blob / File (`std/data`) | [buffer](./buffer.md) | Raw bytes and text encodings: the building blocks under files and networks. |
+| Collections | [collections](./collections.md) | `Map`, `Set` and queue-like helpers (also available with no import). |
+| Network | [network](./network.md) | Fetch web pages, run a web server, chat over WebSockets, raw sockets and DNS. |
+| Typed arrays | [typed-arrays](./typed-arrays.md) | Fixed-size number lists and raw byte views (built in — no import needed). |
+| Regular expressions | [regular-expressions](./regular-expressions.md) | Search text with patterns like "three digits, then a dash". |
+| I/O readiness | [io](./io.md) | Wait until a socket is ready; for native-library socket handling. |
+| URL | [url](./url.md) | Split web addresses into pieces and work with query strings. |
+| Text | [text](./text.md) | Turn text into UTF-8 bytes and back again. |
+| Time | [time](./time.md) | Stopwatches for measuring how long things take. |
+| Readline | [readline](./readline.md) | Read lines typed by the user, one at a time. |
+| Hash | [hash](./hash.md) | Fast fingerprint checksums for cache keys and change detection. |
+| URL extensions | [url-extensions](./url-extensions.md) | How web addresses are resolved and tidied up, in detail. |

@@ -1,0 +1,12 @@
+{
+  "title": "Strings",
+  "defaultOpen": false,
+  "pages": [
+    "01-length-and-indexing",
+    "02-searching",
+    "03-slicing-and-repeating",
+    "04-case-and-whitespace",
+    "05-splitting-and-replacing",
+    "06-concatenation-and-conversion"
+  ]
+}

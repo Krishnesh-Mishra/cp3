@@ -1,96 +1,101 @@
 ---
 title: Typed arrays
 ---
-Typed arrays, `ArrayBuffer`, `SharedArrayBuffer`, and `DataView` are language builtins — no import. They model fixed-width binary storage and are not interchangeable with growable `T[]` or the `Buffer` type from `std/data`. See the [typed-arrays guide](../../standard-library/16-typed-arrays.md) for the full model.
+A typed array is a fixed-length sequence of numeric slots, each occupying a fixed number of bytes (1, 2, 4 or 8). Typed arrays model binary storage directly — file formats, images and network data — and are not interchangeable with growable `T[]` arrays or with the `Buffer` type from `std/data`. They cannot grow, and every slot always holds a number.
+
+Typed arrays, `ArrayBuffer`, `SharedArrayBuffer` and `DataView` are language builtins; no import is required. The full model is in the [typed arrays guide](/standard-library/16-typed-arrays); this page is a lookup table. For text encodings and byte buffers, see [`std/data`](../standard-library/buffer.md).
 
 ## The families
 
-| Class | Element width | Stored representation |
-| --- | ---: | --- |
-| `Int8Array` | 1 byte | signed 8-bit integer |
-| `Uint8Array` | 1 byte | unsigned 8-bit integer |
-| `Uint8ClampedArray` | 1 byte | unsigned 8-bit integer, clamped writes |
-| `Int16Array` | 2 bytes | signed 16-bit integer |
-| `Uint16Array` | 2 bytes | unsigned 16-bit integer |
-| `Int32Array` | 4 bytes | signed 32-bit integer |
-| `Uint32Array` | 4 bytes | unsigned 32-bit integer |
-| `Float32Array` | 4 bytes | IEEE single precision |
-| `Float64Array` | 8 bytes | IEEE double precision |
-| `BigInt64Array` | 8 bytes | signed 64-bit storage |
-| `BigUint64Array` | 8 bytes | unsigned 64-bit storage |
-
-The currently exposed indexed value type is `number`. The BigInt-named arrays do not expose JavaScript `bigint`: stored 64-bit values convert through `double`, so integers above the exact binary64 range lose precision on read. Do not use them for exact large-integer arithmetic through indexed reads.
-
-## Construction
-
-Typed-array constructors accept one of three forms (checked by the compiler). Multi-byte elements require an aligned byte offset; invalid alignment and out-of-range view lengths are diagnosed by the constructor path (a runtime `RangeError`).
-
-| Form | Example | |
+| Name | Bytes per number | What each slot stores |
 | --- | --- | --- |
-| Length | `new Float64Array(3)` | Allocates new backing storage; elements are zero-initialized. |
-| Input array | `new Uint8Array([65, 66, 67])` | Allocates storage and writes the converted values. |
-| Buffer + offset/length | `new Uint32Array(buffer, byteOffset?, length?)` | Creates a view over an existing `ArrayBuffer`. `byteOffset` must be aligned to the element width; `length` must fit the remaining bytes. |
+| `Int8Array` | 1 | Whole number from −128 to 127. |
+| `Uint8Array` | 1 | Whole number from 0 to 255. |
+| `Uint8ClampedArray` | 1 | Whole number 0 to 255, but out-of-range writes are squeezed into range instead of wrapping. |
+| `Int16Array` | 2 | Whole number from −32,768 to 32,767. |
+| `Uint16Array` | 2 | Whole number from 0 to 65,535. |
+| `Int32Array` | 4 | Whole number from about −2.1 billion to 2.1 billion. |
+| `Uint32Array` | 4 | Whole number from 0 to about 4.3 billion. |
+| `Float32Array` | 4 | Decimal number with single precision (fewer digits). |
+| `Float64Array` | 8 | Decimal number with double precision (the usual `number`). |
+| `BigInt64Array` | 8 | Very large whole numbers — but read back through a `number`, so values past the exact `number` range lose precision (see below). |
+| `BigUint64Array` | 8 | Same idea, without negatives. |
 
-`ArrayBuffer` allocates a fixed byte length: `new ArrayBuffer(byteLength)`. `SharedArrayBuffer` is the shared-storage family — sharing storage does not make accesses atomic or synchronized; coordinate explicitly. `DataView` is covered below.
+Every slot reads back as a plain CP3 `number`. The two "Big…" arrays store 64-bit values, but since values are exposed only as `number`, huge values come back rounded — do not use them for exact giant-integer arithmetic through normal reads.
 
-## Writing and indexed access
+## Making one
 
-Writes convert values to the element representation:
+| Name | Signature | Parameters | Returns | What it does |
+| --- | --- | --- | --- | --- |
+| Length form | `new Float64Array(3): Float64Array` | How many slots to make | A new typed array | Fresh storage, every slot zero. Same pattern for all eleven families. |
+| From values | `new Uint8Array([65, 66, 67]): Uint8Array` | A list of numbers | A new typed array | Fresh storage filled with the given values, converted to the slot kind. |
+| View form | `new Uint32Array(buffer, byteOffset?, length?): Uint32Array` | An `ArrayBuffer` (or shared buffer), optional byte offset, optional slot count | A view | Views the existing bytes using this family's element type. The offset must line up with the slot size (a multiple of 2, 4 or 8 bytes for wider kinds), and the length must fit in the bytes that remain — otherwise a `RangeError` stops the program. |
 
-- Integer types truncate fractional values and wrap to their fixed-width range (`257` → `1` in a `Uint8Array`).
-- Non-finite numbers convert to zero for integer storage.
-- `Uint8ClampedArray` clamps to `[0, 255]` and rounds ties to even (`257` → `255`, `-1` → `0`).
-- `Float32Array` rounds to single precision; `Float64Array` retains double.
+`new ArrayBuffer(byteLength)` makes a plain bag of that many zero bytes; `new SharedArrayBuffer(byteLength)` makes one that several threads can share — sharing does **not** make reads and writes safe, so coordinate access yourself. `DataView` is covered at the end of this page.
 
-| Operation | Result | Notes |
-| --- | --- | --- |
-| in-range read | `number` | |
-| out-of-range read (negative, fractional, or ≥ `length`) | `undefined` | e.g. `const missing: number \| undefined = bytes[5]` |
-| out-of-range write | ignored | |
-| `subarray(begin?, end?)` | view over the same bytes | Writes through either view are shared. |
-| `slice(begin?, end?)` | new independent copy | Own buffer. |
-| `set(source, offset?)` | `undefined` | Copies values in; destination does not resize; a source that does not fit is a runtime `RangeError`. |
-| `fill(value, start?, end?)` | the view | Writes the converted value to the range. |
-| `copyWithin(target, start?, end?)` | the view | Moves elements within the view. |
-| `reverse()` | the view | Reverses in place. |
-| `indexOf(value, fromIndex?)` | `number` | Index of first match or `-1`. |
-| `includes(value, fromIndex?)` | `boolean` | |
-| `join(separator?)` | `string` | |
-| `length`, `byteLength`, `byteOffset`, `buffer`, `BYTES_PER_ELEMENT` | | Describe the view. `buffer` is the backing `ArrayBuffer`; `length`/`byteLength`/`byteOffset` are counts, `BYTES_PER_ELEMENT` is a byte width. |
+## Reading, writing and viewing
 
-Out-of-range views and an invalid `set` offset fail through the checked error path (a runtime `RangeError` is reported and the process exits; this path is not catchable).
+Writing converts the value into the slot's kind first:
 
-## ArrayBuffer and SharedArrayBuffer
+- Whole-number kinds drop any fractional part and wrap around their range (`257` written into a `Uint8Array` becomes `1`).
+- `Uint8ClampedArray` instead squeezes into 0–255 and rounds halves to even (`257` becomes `255`, `-1` becomes `0`).
+- A non-finite number (`NaN`, infinities) written into a whole-number kind becomes 0.
+- `Float32Array` rounds to its smaller precision; `Float64Array` keeps full precision.
 
-| Member | Signature | Notes |
-| --- | --- | --- |
-| `new ArrayBuffer(byteLength)` | `ArrayBuffer` | Owns a fixed-length byte sequence; slice it to make a separate buffer. |
-| `byteLength` | count | Byte length. |
-| `slice` | `slice(begin?, end?): ArrayBuffer` | New, separate buffer copied from the selected range. |
+| Name | Signature | Parameters | Returns | What it does |
+| --- | --- | --- | --- | --- |
+| `ta[i]` read | `ta[i]` | A slot position | `number \| undefined` | The slot's number. Outside the list (negative, fractional, or past the end) the result is `undefined`. |
+| `ta[i]` write | `ta[i] = value` | A slot position and a number | — | Stores the converted value. Writing outside the list is silently ignored. |
+| `subarray` | `subarray(begin?, end?): this` | Optional first and last positions (end not included) | A view | A second window onto the **same** bytes. Writing through either window changes what the other sees. |
+| `slice` | `slice(begin?, end?): this` | Optional first and last positions | A new typed array | An independent copy with its own storage. |
+| `set` | `set(source, offset?): undefined` | Values to copy in, optional starting slot | `undefined` | Copies values into the slots without resizing. If they do not fit, a `RangeError` stops the program. |
+| `fill` | `fill(value, start?, end?): this` | The value, optional range | The typed array | Writes the converted value into every slot in the range. |
+| `copyWithin` | `copyWithin(target, start?, end?): this` | Copy destination, source start, optional source end | The typed array | Copies a stretch of slots onto another stretch of the same list. |
+| `reverse` | `reverse(): this` | — | The typed array | Flips the slots around, in place. |
+| `indexOf` | `indexOf(value, fromIndex?): number` | A number to find, optional starting slot | `number` | First matching slot position, or `-1`. |
+| `includes` | `includes(value, fromIndex?): boolean` | A number to find, optional starting slot | `boolean` | Yes if the number is in there. |
+| `join` | `join(separator?): string` | Optional separator text | `string` | All slot values glued into one text. |
+| `length` | `length: number` | — | `number` | How many slots the view has. |
+| `byteLength` | `byteLength: number` | — | `number` | How many bytes the view covers. |
+| `byteOffset` | `byteOffset: number` | — | `number` | Where the view starts inside its buffer, in bytes. |
+| `buffer` | `buffer: ArrayBuffer` | — | `ArrayBuffer` | The underlying bag of bytes this window looks through. |
+| `BYTES_PER_ELEMENT` | `BYTES_PER_ELEMENT: number` | — | `number` | Bytes in one slot (the middle column of the families table). |
 
-`SharedArrayBuffer` supports the same constructor form. Neither the buffer nor the typed views synchronize concurrent access — if multiple workers or parallel tasks can touch the same bytes, coordinate explicitly.
+Views that do not fit their buffer, and `set` copies that overflow, fail with a `RangeError` that exits the program (this one cannot be caught).
 
-## DataView
+## `ArrayBuffer` and `SharedArrayBuffer`
 
-`DataView` interprets bytes in an `ArrayBuffer` at explicit byte offsets. Accesses are assembled from bytes, so unaligned offsets are supported. The default byte order for multi-byte accesses is **big-endian**; pass `true` as the last argument to select little-endian. The one-byte forms have no byte order.
+| Name | Signature | Parameters | Returns | What it does |
+| --- | --- | --- | --- | --- |
+| `new ArrayBuffer` | `new ArrayBuffer(byteLength): ArrayBuffer` | How many bytes | `ArrayBuffer` | A fixed-length bag of zero bytes. |
+| `byteLength` | `byteLength: number` | — | `number` | How many bytes it holds. |
+| `slice` | `slice(begin?, end?): ArrayBuffer` | Optional start and end byte positions | `ArrayBuffer` | A new, separate bag copied from that stretch of bytes. |
 
-| Member | Signature | Notes |
-| --- | --- | --- |
-| `new DataView(buffer, byteOffset?, byteLength?)` | `DataView` | Covers the whole buffer or a selected byte range. |
-| `buffer`, `byteOffset`, `byteLength` | | `byteOffset`/`byteLength` describe the view; accesses are relative to the view, not the buffer start. |
-| `getInt8` / `setInt8` | `(offset: number)` / `(offset: number, value: number)` | One byte; range check is view-relative and includes the full width. |
-| `getUint8` / `setUint8` | same shape | One byte. |
-| `getInt16` / `setInt16` | `(offset, [littleEndian?])` / `(offset, value, [littleEndian?])` | Two bytes; big-endian default. |
-| `getUint16` / `setUint16` | same shape | Two bytes. |
-| `getInt32` / `setInt32` | same shape | Four bytes. |
-| `getUint32` / `setUint32` | same shape | Four bytes. |
-| `getFloat32` / `setFloat32` | same shape | Four bytes. |
-| `getFloat64` / `setFloat64` | same shape | Eight bytes. |
+`SharedArrayBuffer` takes the same constructor. Neither kind locks or synchronises anything; where threads can touch the same bytes, access must be coordinated explicitly.
 
-An access that starts inside the view but extends past its end is out of range; so is an access with a negative offset. Both fail through the checked error path (a runtime `RangeError`; the process exits; not catchable). Do not rely on host endianness — pass the flag explicitly for each multi-byte operation. See the [typed-arrays guide](../../standard-library/16-typed-arrays.md) for the binary-layout guidance.
+## `DataView`
+
+A `DataView` is a pair of glasses that reads *individual numbers out of a byte bag at exact byte positions*, at any offset — alignments do not matter. Multi-byte numbers are **big-endian** by default (most significant byte first); pass `true` as the last argument to read little-endian instead. The one-byte forms have no byte order.
+
+| Name | Signature | Parameters | Returns | What it does |
+| --- | --- | --- | --- | --- |
+| `new DataView` | `new DataView(buffer, byteOffset?, byteLength?): DataView` | A buffer, optional starting byte, optional length | `DataView` | A view over the whole buffer, or just the chosen stretch. All positions below are counted from the view's own start. |
+| `buffer` | `buffer: ArrayBuffer` | — | `ArrayBuffer` | The underlying byte bag. |
+| `byteOffset` | `byteOffset: number` | — | `number` | Where the view starts inside the buffer. |
+| `byteLength` | `byteLength: number` | — | `number` | How many bytes the view covers. |
+| `getInt8` / `setInt8` | `getInt8(offset: number): number` / `setInt8(offset: number, value: number): undefined` | Byte position; value to write | `number` / `undefined` | Reads or writes one signed byte. |
+| `getUint8` / `setUint8` | `getUint8(offset: number): number` / `setUint8(offset: number, value: number): undefined` | Byte position; value to write | `number` / `undefined` | One unsigned byte (0–255). |
+| `getInt16` / `setInt16` | `getInt16(offset: number, littleEndian?: boolean): number` / `setInt16(offset: number, value: number, littleEndian?: boolean): undefined` | Byte position; value; optional byte order | `number` / `undefined` | Two bytes. Default order is big-endian. |
+| `getUint16` / `setUint16` | `getUint16(offset: number, littleEndian?: boolean): number` / `setUint16(offset: number, value: number, littleEndian?: boolean): undefined` | Byte position; value; optional byte order | `number` / `undefined` | Two unsigned bytes. |
+| `getInt32` / `setInt32` | `getInt32(offset: number, littleEndian?: boolean): number` / `setInt32(offset: number, value: number, littleEndian?: boolean): undefined` | Byte position; value; optional byte order | `number` / `undefined` | Four bytes. |
+| `getUint32` / `setUint32` | `getUint32(offset: number, littleEndian?: boolean): number` / `setUint32(offset: number, value: number, littleEndian?: boolean): undefined` | Byte position; value; optional byte order | `number` / `undefined` | Four unsigned bytes. |
+| `getFloat32` / `setFloat32` | `getFloat32(offset: number, littleEndian?: boolean): number` / `setFloat32(offset: number, value: number, littleEndian?: boolean): undefined` | Byte position; value; optional byte order | `number` / `undefined` | A single-precision decimal in four bytes. |
+| `getFloat64` / `setFloat64` | `getFloat64(offset: number, littleEndian?: boolean): number` / `setFloat64(offset: number, value: number, littleEndian?: boolean): undefined` | Byte position; value; optional byte order | `number` / `undefined` | A double-precision decimal in eight bytes. |
+
+A read or write that starts inside the view but runs past its end — or starts at a negative position — stops the program with a `RangeError`. The host byte order must not be assumed; the flag must be passed explicitly whenever the order matters.
 
 ## Related pages
 
-- [Typed arrays guide](../../standard-library/16-typed-arrays.md)
-- [Array](./array.md) — the growable `T[]` surface
-- [std/data](../../standard-library/11-buffer.md) — byte buffers with text encodings
+- [Typed arrays guide](/standard-library/16-typed-arrays)
+- [Array](./array.md) — the growable list type
+- [Buffer, Blob and File (`std/data`)](../standard-library/buffer.md) — byte buffers with text encodings

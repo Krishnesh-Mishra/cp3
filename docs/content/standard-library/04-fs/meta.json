@@ -1,0 +1,11 @@
+{
+  "title": "File system",
+  "defaultOpen": false,
+  "pages": [
+    "01-reading-and-writing",
+    "02-directories-and-metadata",
+    "03-path-operations",
+    "04-file-handles",
+    "05-streams-glob-and-watching"
+  ]
+}

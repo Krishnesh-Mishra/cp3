@@ -1,46 +1,46 @@
 ---
 title: Regular expressions
 ---
-Regular expressions are a core CP3 literal, not an imported module — there is no `std/regex`. A literal `/pattern/flags` creates a `RegExp` value, compiled by a vendored PCRE2 build. CP3 strings are UTF-8 byte strings; offsets are byte positions, not JavaScript UTF-16 code units.
+A *regular expression* is a pattern describing a set of strings, used to search text for substrings matching the pattern. A literal `/pattern/flags` creates a `RegExp` value compiled by a vendored PCRE2 engine. CP3 strings are UTF-8 byte strings; match positions are byte positions, not JavaScript UTF-16 code units.
 
-## Flags
+There is no `std/regex` module: patterns are written directly in source code between slashes, optionally followed by flag letters, as in `/[0-9]{3}/g`. The full treatment is in the [regular expressions guide](/standard-library/17-regular-expressions); this page is a lookup table.
 
-The documented set is `dgimsuvy`, reported in canonical flag order by `flags`:
+## Flags (the letters after the closing slash)
 
-| Flag | Behavior |
+| Flag | What it changes |
 | --- | --- |
-| `g` | Global matching; `test`/`exec` retain position across calls |
-| `i` | Case-insensitive |
-| `m` | Multiline anchors |
-| `s` | `.` matches line terminators |
-| `u` | UTF mode (PCRE2) |
-| `v` | Accepted as UTF mode (treated as `u`) |
-| `y` | Sticky matching at the current position |
-| `d` | Accepted; match indices are not exposed |
+| `g` | Global: `test`/`exec` remember where they stopped, so repeated calls walk through the text match by match. |
+| `i` | Ignore case: `abc` also matches `ABC`. |
+| `m` | Multiline: `^` and `$` match at line starts/ends, not only at the whole text's edges. |
+| `s` | Dot-all: `.` also matches line breaks. |
+| `u` | UTF mode (PCRE2's UTF support). |
+| `v` | Accepted as UTF mode too (treated like `u`). |
+| `y` | Sticky: matches only exactly at the current position. |
+| `d` | Accepted, but match indices are not exposed — harmless to write. |
 
-Unknown or duplicate flags are compile-time errors. The pattern must escape `/`.
+Unknown or repeated flags are compile-time errors, and a literal `/` inside the pattern must be escaped as `\/`. The `flags` property (below) reports flags back in canonical order.
 
-## `RegExp` members (closed surface — anything else is a member error)
+## `RegExp` members (a closed surface — anything else is a member error)
 
-| Member | Signature | Notes |
-| --- | --- | --- |
-| `test` | `test(subject: string): boolean` | Whether the pattern matches |
-| `match` | `match(subject: string): string[]` | Every match of the pattern in `subject` |
-| `exec` | `exec(subject: string): string[]` | One match + capture groups; `g`/`y` cursors resume from the last call; a failed match resets the cursor |
-| `source` | `source: string` | Pattern text |
-| `flags` | `flags: string` | Canonical flag order |
+| Name | Signature | Parameters | Returns | What it does |
+| --- | --- | --- | --- | --- |
+| `test` | `test(subject: string): boolean` | The text to check | `boolean` | Yes if the pattern matches anywhere in the text (with `g`/`y`, "anywhere" means from the remembered position). |
+| `match` | `match(subject: string): string[]` | The text to search | `string[]` | Every match of the pattern in the text: with `g`, the whole matches only; without `g`, the first match plus its captured groups. No match gives an empty list — never `null`. |
+| `exec` | `exec(subject: string): string[]` | The text to search | `string[]` | One match plus its captured groups: `[fullMatch, group1, …]`. With `g`/`y` the search resumes where the last call stopped, and a failed match resets that cursor. A group that did not take part comes back as `""`, not `undefined`. |
+| `source` | `source: string` | — | `string` | The pattern text itself, exactly as written in the literal. |
+| `flags` | `flags: string` | — | `string` | The flags, in canonical order. |
 
-No match returns an empty array (not `null`). A group that did not participate is `""`, not `undefined`. With `g`, `match` returns whole matches only (no groups). `g`/`y` state is shared by bindings copied from the literal; `lastIndex` is not readable or writable. Named groups are not part of this surface.
+Two quirks worth remembering: the remembered `g`/`y` position is shared by copies of the same pattern (passing the literal to two variables still shares one cursor), and that position (`lastIndex` in JavaScript) is **not** readable or writable here. Named groups are not part of this surface.
 
-## String methods that take a `RegExp`
+## String methods that accept a pattern
 
-| Member | Signature | Notes |
-| --- | --- | --- |
-| `split` | `split(separator: string \| RegExp): string[]` | Regex splitting includes participating capture groups; no match → the whole subject; an empty match advances one byte; does not touch a `g`/`y` cursor |
-| `replace` | `replace(search: string \| RegExp, replacement: string): string` | First match replaced, or all when the RegExp is global; a plain string matches literally |
-| `replaceAll` | `replaceAll(search: string \| RegExp, replacement: string): string` | Every occurrence; a non-global RegExp is a runtime `TypeError` |
-| `matchAll` | `matchAll(regexp: RegExp): string[][]` | Every match of a **global** RegExp as an `[full, group1, …]` array (the `exec` shape); scan stops after the first empty match; requires the `g` flag |
+| Name | Signature | Parameters | Returns | What it does |
+| --- | --- | --- | --- | --- |
+| `split` | `split(separator: string \| RegExp): string[]` | The divider (text or pattern) | `string[]` | Cuts the text at every separator. Pattern splitting keeps participating capture groups in the pieces; no match returns the whole text; an empty match steps forward one byte. It does not touch any `g`/`y` cursor. |
+| `replace` | `replace(search: string \| RegExp, replacement: string): string` | What to find and what to put instead | `string` | A copy with the first match swapped out — or every match, when the pattern is global. Plain text searches match letter for letter. |
+| `replaceAll` | `replaceAll(search: string \| RegExp, replacement: string): string` | What to find and what to put instead | `string` | A copy with every match swapped out. A pattern without the `g` flag is a run-time `TypeError`. |
+| `matchAll` | `matchAll(regexp: RegExp): string[][]` | A pattern **with** the `g` flag | `string[][]` | Every match as a list of lists (`[full, group1, …]` per match, the `exec` shape). The scan stops after the first empty match. (Also on the [String page](../language-apis/string.md).) |
 
-There is no `s.match(regex)` or `s.search(regex)` — use the RegExp instance's `match`/`test` or the methods above. `matchAll`, `replace` and `replaceAll` signatures are verified against the compiler's string-surface tables (`src/std/string`); the guide's regex page does not enumerate them. Regex behavior is governed by the vendored PCRE2 engine, not the host; avoid ambiguous nested quantifiers on untrusted input and measure adversarial cases.
+There is deliberately no `text.match(pattern)` or `text.search(pattern)` — use the `RegExp` object's own `match`/`test`, or the string methods above. Regex behaviour comes from the vendored PCRE2 engine, not from your host machine; avoid convoluted nested quantifiers on untrusted input (such patterns can be forced to run in excessive time) and measure adversarial cases.
 
-Behavior details: [guide](../../standard-library/17-regular-expressions.md)
+Behavior details: [regular expressions guide](/standard-library/17-regular-expressions)

@@ -1,14 +1,16 @@
 ---
 title: API reference
 ---
-Signature-level reference for everything CP3 exposes — no prose, just the surface. If you want the guides, start from the **Docs** tab; this section is the dictionary you keep open while you work.
+This section is a signature-level reference for the CP3 language and standard library. The [Language](/language/00-overview) and [Standard library](/standard-library/00-overview) sections provide the step-by-step treatment; this section provides compact lookup tables of names, signatures, parameters, return types and one-sentence descriptions.
+
+Each row also links back to the tutorial chapter that treats the same surface in full. Where a row requires more background, the linked chapter is the authoritative explanation.
 
 ## The three areas
 
-| Area | What's inside |
+| Area | What is inside |
 | --- | --- |
-| [Language APIs](./language-apis/00-overview.md) | The built-in value APIs and global functions — `String`, `Number`, `Array`, `Object`, typed arrays, `Promise`, `Map`/`Set`, `EventEmitter`, `parallel.*`, and the rest. No import required. |
-| [Standard library APIs](./standard-library/00-overview.md) | The `std/...` module surface: every import form, exported value, and signature, one page per module. |
-| [Error codes](./error-codes/00-overview.md) | Every `CP`-numbered diagnostic the compiler can print — what triggers it, what happens, and how to fix it. One page per code, with a minimal reproducer. |
+| [Language APIs](./language-apis/00-overview.md) | Things that are always available with no import: text (`String`), numbers (`Number`), lists (`Array`), objects (`Object`), fixed-size number lists (typed arrays), `Promise`, `Map`/`Set`, `EventEmitter`, `parallel.*`, and everyday global functions. |
+| [Standard library APIs](./standard-library/00-overview.md) | Modules imported with a statement such as `import fs from "std/fs"`: files, paths, math, dates, JSON, crypto, networking, and more — one page per module. |
+| [Error codes](./error-codes/00-overview.md) | Every numbered diagnostic the compiler can print (for example `CP3401`). Each code has its own page stating what went wrong and how to correct it, with a minimal example. |
 
-Every page in this section lists the surface as it exists in the current compiler, not as it was documented at some earlier release. When the code and a page disagree, the code wins — please report the difference.
+Readers new to CP3 should begin with the [Quick start](/quick-start) and the [Language guide](/language/00-overview) and return here for exact names and spellings. These pages describe the current compiler; where a page and the compiler disagree, the compiler is authoritative and the discrepancy should be reported.

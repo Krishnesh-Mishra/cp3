@@ -1,97 +1,111 @@
 ---
 title: Destructuring declarations
 ---
-Destructuring binds local names from an array-like value or an object-shaped value. CP3 checks the source shape and the type of each extracted value; destructuring is not a way to bypass static checking.
+## What this lesson covers
 
-## Array patterns
+**Destructuring** unpacks one value into several names in a single declaration: positions out of a list, fields out of an object, the rest into a leftover bundle. This lesson teaches array patterns, object patterns, renaming, defaults, rest (`...`), holes, computed literal keys, parameter patterns, and the assignment form (`[p, q] = [q, p];` for swaps). Destructuring is a readability feature, not a checking shortcut: every extracted name is type-checked against the source shape.
 
-Use an array pattern when the source is a tuple or array and positions matter:
+## The words in plain language
+
+- A **pattern** is the shape written on the left of `=`: `[x, y]` or `{ name, age }`. It describes *where each new name's value comes from*.
+- An **array pattern** takes values by **position**: the first name gets element 0, the second element 1, and so on.
+- An **object pattern** takes values by **field name**: `{ name }` reads the source's `name` field.
+- A **hole** is an empty slot in an array pattern (`[red, , blue]`): that position is skipped, deliberately.
+- A **rest binding** (`...rest`) collects everything the pattern did not name: remaining positions for arrays, remaining fields for objects.
+- A **default** in a pattern (`age = 18`) supplies a value when the extracted position/field is absent (`undefined`).
+- **Renaming** (`name: displayName`) reads field `name` into a local called `displayName`. The source is never renamed or mutated by a pattern.
+
+## The core pattern, combined
 
 ```ts
+import console from "std/console";
+
 const point: [number, number] = [12, 8];
 const [x, y] = point;
-```
 
-The names are assigned according to position. A tuple gives the analyzer positional types, so `x` and `y` are numbers here. A general array has one element type rather than a distinct type for each position.
+const user = { name: "Ada", age: 36 };
+const { name, age } = user;
+const { name: displayName } = user;
 
-Array patterns may omit positions and may bind the remaining tuple items with a rest pattern:
-
-```ts
 const rgb: [number, number, number] = [30, 80, 120];
 const [red, , blue] = rgb;
-const [first, ...tail] = rgb;
+const [head, ...tail] = rgb;
+
+console.log(`${x} ${y} ${name} ${displayName}`);
+console.log(`${red} ${blue} ${head} ${tail.length} ${tail[1]}`);
 ```
 
-A pattern default applies when the position is absent from the source — `const [x = 7] = []` binds `x` to `7` (the rest arm clamps instead of reading out of bounds). The rest binding collects the remaining elements after the consumed positions; the remaining tuple's positional types survive. The test suite includes tuple rest cases, including a rest pattern with no remaining entries:
+Expected output:
 
-```ts
-const [head, ...rest] = rgb; // head: number, rest: [number, number]
-const [only, ...none] = [7];  // only: number, none collects nothing
+```text
+12 8 Ada Ada
+30 120 30 2 80
 ```
 
-Array destructuring requires an array or tuple compatible source. A string is not accepted as an array source merely because it can be iterated in some JavaScript contexts. The `array_source_error` case pins this rejection.
+The parts, in order:
 
-## Object patterns
+1. `[x, y]` from a **tuple** `[number, number]`: positions have distinct kinds, so both names are `number`. From a general array (`number[]`) every extracted name shares the one element kind.
+2. `{ name, age }` binds fields by name — shorthand for "read field `name`, call the local `name`".
+3. `{ name: displayName }` separates the source field (`name`) from the local name (`displayName`).
+4. `[red, , blue]` skips position 1 with a hole; `[head, ...tail]` puts the remaining positions (`80`, `120`) into a new tuple-typed `tail`.
 
-Use an object pattern to bind fields by name:
+Over a general array the same shapes apply, with the source's single element kind: `const [first, ...rest] = [1, 2, 3];` gives `first` the element kind and `rest` a list of it, `rest.length` value `2`.
 
-```ts
-const user = { name: "Ada", active: true };
-const { name, active } = user;
-```
-
-The shorthand `{ name }` means “read the source's `name` field and bind it to a local also named `name`.” A renamed property makes the source and local names explicit:
+## Defaults: absent positions and fields
 
 ```ts
-const { name: displayName } = user;
-```
+import console from "std/console";
 
-Here `name` is the source property and `displayName` is the new binding. The pattern does not rename or mutate the source object.
+let fromShort: [number] = [1];
+let [a, b = 2] = fromShort;
 
-For an optional source member, the extracted local retains the optional type:
-
-```ts
 interface Person {
   name: string;
   age?: number;
 }
+let person: Person = { name: "Ada" };
+let { name: n, age: a2 = 18 } = person;
 
-function label(person: Person): string {
-  const { name, age } = person;
-  if (age === undefined) return name;
-  return `${name} (${age})`;
-}
+console.log(`${a} ${b} ${n} ${a2}`);
 ```
 
-Handle the absent case according to the type. Do not assume every optional property has a value just because the pattern binds a local name.
+Expected output:
 
-## Rest properties
+```text
+1 2 Ada 18
+```
 
-An object rest binding collects the source fields not explicitly selected:
+A default applies when the extracted value is absent. It also rescues the extreme case: `const [x = 7] = [];` binds `x` to `7` even though the source list is empty (the compiler uses the pattern's defaults to type the empty literal). When the position *is* present, the default is ignored: `[b = 7]` over `[5]` binds `5`.
+
+For an *optional* source field with no default, the extracted local keeps the optional kind: from the `Person` above, `const { age } = person;` makes `age: number | undefined`, and it must be narrowed or defaulted before arithmetic (see [Type narrowing](./02-types/02-inference-and-unions/03-type-narrowing.md)).
+
+## Rest, in both shapes
 
 ```ts
+import console from "std/console";
+
 const person = { name: "Ada", age: 36, city: "London" };
 const { age, ...profile } = person;
+
+const rgb: [number, number, number] = [30, 80, 120];
+const [first, ...rest] = rgb;
+
+console.log(`${age} ${profile.name} ${profile.city}`);
+console.log(`${first} ${rest.length} ${rest[0]} ${rest[1]}`);
 ```
 
-`profile` contains the remaining known fields. Interface and structural object cases are covered in `tests/cases/destructuring`, including rest in a function parameter. The rest binding has a shape derived from the source members left out of the pattern.
+Expected output:
 
-Use a rest pattern when the remaining fields are part of the intended value. It creates a new object-shaped result; it is not an aliasing promise that writes to the result will update the original object.
-
-## Literal computed property names
-
-The parser and analyzer support a computed property pattern for literal keys:
-
-```ts
-const record = { x: 7 };
-const { ["x"]: value } = record;
+```text
+36 Ada London
+30 2 80 120
 ```
 
-The key is known at compile time. A general variable key is not equivalent to an arbitrary dynamic property lookup; the current tests include a computed-key diagnostic case. Use an ordinary named property when the key is statically known.
+Object rest (`...profile`) is a *new* object-shaped value holding the fields the pattern did not name, with a shape derived from the source — writing to `profile` does not write back into `person`. Array/tuple rest keeps positional kinds where the source is a tuple: over `[7]` with `[only, ...none]`, `none` collects nothing (`none.length` is `0`).
 
-## Destructuring in parameters
+## Patterns as parameters
 
-Object patterns are also accepted in function parameter declarations when the source type is annotated:
+Patterns may appear in parameter lists, where the annotation types the incoming value:
 
 ```ts
 interface Person {
@@ -101,66 +115,94 @@ interface Person {
 
 function show({ name, ...rest }: Person): undefined {
   console.log(name);
-  console.log(rest.age);
+  console.log(`${rest.age ?? 0}`);
 }
+
+function showPlain({ name, age }: { name: string, age: number }): string {
+  return name + age.toString();
+}
+
+show({ name: "Ada", age: 36 });
+console.log(showPlain({ name: "Ada", age: 36 }));
 ```
 
-The annotation types the input object and therefore the extracted bindings. An absent annotation may leave the analyzer without enough shape information, just as with an ordinary untyped parameter.
+Expected output:
 
-## Declarations without an initializer
+```text
+Ada
+36
+Ada36
+```
 
-A destructuring declaration with no initializer binds every extracted name to `undefined`, matching the supported `let name;` behavior:
+An annotation is what gives the pattern a known source shape; without one the extracted names have nothing to check against, as with an untyped ordinary parameter. Even the combined form — a rest parameter whose single argument is itself a pattern (`function f(...[a, b]: number[])`) — is accepted and tested; reach for it only when the call shape really is "one list argument, unpacked".
+
+## The assignment form: swaps without a temporary type dance
+
+Patterns are not only for declarations. Writing a pattern on the *left* of `=` against existing bindings reassigns them (object patterns need parentheses so the line is not read as a block):
 
 ```ts
-let [left, right];
-console.log(left);  // undefined
-console.log(right); // undefined
+import console from "std/console";
+
+let p = 11;
+let q = 22;
+[p, q] = [q, p];
+
+let name = "Ada";
+let age = 36;
+({ name, age } = { name: "Grace", age: 45 });
+
+console.log(`${p} ${q} ${name} ${age}`);
 ```
 
-This behavior is unusual enough to call out explicitly. It does not imply that every pattern source can be omitted in every context. Prefer an explicit type and initializer when the value will be used as a real array or object:
+Expected output:
+
+```text
+22 11 Grace 45
+```
+
+The keyword rules travel with the bindings: pattern assignment into `const` names is a const-reassignment error, exactly as with plain assignment.
+
+## Computed literal keys
+
+When the field name is a fixed literal, it may be written computed:
 
 ```ts
-let [first, second]: [number, number] = [0, 0];
+const record = { x: 7 };
+const { ["x"]: value } = record;
 ```
 
-The exact accepted annotation forms are bounded by the parser and test corpus. The `destructure_no_initializer` case records the current default behavior.
+`value` is `7`. The key must be a compile-time literal — a variable key (`let key = "x"; let { [key]: value } = record;`) is rejected (`CP3401`: computed destructuring keys must be literals). Use the ordinary named form whenever the key is statically known.
 
-## Type errors and missing fields
+## The no-initializer corner (read carefully)
 
-The analyzer checks that every requested property exists on the known source shape. A typo is diagnosed at compile time:
+A destructuring declaration is normally required to have a source value, and inside a function that requirement is enforced: `let { a, b };` is error `CP3507` ("a destructuring declaration needs an initializer"). At *module top level*, one tested form slips through the other way: `let [a, b];` binds both names to `undefined` and prints `undefined`. The two behaviours are context-dependent, neither is a pattern to rely on: **always give a destructuring declaration an initializer.** The top-level accident exists in the suite as documentation of current lowering, not as an idiom to copy.
 
-```ts
-const user = { name: "Ada" };
-// const { email } = user; // missing-property error
-```
+## Errors the checker catches
 
-It also checks source compatibility and extracted-value types. Relevant negative tests cover a missing property, a non-array source, an unsupported computed key, and a rest parameter type mismatch. Fix the source shape or pattern instead of casting away the diagnostic.
+| Mistake | Diagnostic | Page/behaviour |
+| --- | --- | --- |
+| Requesting a field the shape does not have (`let { z } = { x: 1 };`) | `CP3305` (member not found) | Compile error naming the missing field |
+| Array pattern over text (`let [first] = "hi";`) | `CP3401` | Array patterns need an array or tuple source; strings are not array sources |
+| Variable computed key | `CP3401` | Only literal computed keys |
 
-## Mutability of the new bindings
-
-Destructuring does not choose mutability by itself. Prefix the declaration with `const`, `let`, or `var` and follow the normal binding rules:
-
-```ts
-const { name } = user; // name cannot be rebound
-let { age } = user;    // age binding may be reassigned if its type allows
-```
-
-The extracted value may itself be a reference. A constant local referring to a mutable object still prevents rebinding only; see [Mutability and immutability](./03-mutability.md).
-
-## Destructuring versus direct access
+## Destructuring versus direct access — choosing
 
 | Form | Good fit |
 | --- | --- |
-| `const { id } = item` | A few named fields are used repeatedly in a local scope. |
-| `item.id` | Keeping ownership and origin visible is more important than shortening a name. |
-| `const [head, ...tail] = tuple` | Position and tuple shape are part of the operation. |
-| `item[key]` | The key is genuinely dynamic and the type system supports that indexed access. |
+| `const { id } = item;` | A few named fields used repeatedly nearby |
+| `item.id` | Keeping the origin of the value visible and obvious |
+| `const [head, ...tail] = tuple;` | Position and tuple shape are the point of the operation |
+| `item[key]` | Only where the key is dynamic at run time *and* the kind supports indexed access (a fixed shape will reject new keys) |
 
-Destructuring is a readability feature. It does not guarantee a faster representation than member access. The generated C++ remains an implementation detail unless you are investigating performance.
+## Mutability of the extracted names
 
-## Related pages and tests
+The pattern does not choose mutability; the keyword does: `const { name } = user;` makes `name` a non-reassignable binding, `let { age } = user;` allows reassignment. And as everywhere else, a `const` extracted list/object can still have its *contents* mutated — see [Mutability](./03-mutability.md).
 
-- [Bindings and declarations](./01-bindings.md)
-- [Types and inference](./02-types/index.md)
-- [Scope and initialization](./04-scope-and-initialization.md)
-- Test family: `tests/cases/destructuring`
+## Recap
+
+- Array patterns take positions (holes skip, `...rest` collects the tail); object patterns take fields (rename with `field: local`, `...rest` collects the leftovers).
+- Defaults fill absent positions/fields; optional fields without defaults stay `number | undefined`-style unions.
+- Parameter patterns need an annotation to type the source; assignment patterns swap existing bindings.
+- Missing fields, string sources, and variable computed keys are compile errors — and destructuring declarations should always have an initializer (function-local omission is `CP3507`).
+
+Next chapter: [Functions](../02-functions/01-functions-and-closures/index.md).

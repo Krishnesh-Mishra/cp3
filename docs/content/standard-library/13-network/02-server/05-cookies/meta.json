@@ -1,0 +1,8 @@
+{
+  "title": "Cookies",
+  "defaultOpen": false,
+  "pages": [
+    "01-setting-and-clearing-cookies",
+    "02-reading-and-signing-cookies"
+  ]
+}

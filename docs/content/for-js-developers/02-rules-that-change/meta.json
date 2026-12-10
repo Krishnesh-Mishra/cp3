@@ -1,0 +1,11 @@
+{
+  "title": "Rules that change",
+  "defaultOpen": false,
+  "pages": [
+    "01-bindings-equality-and-null",
+    "02-types-any-void-unknown",
+    "03-arrays-strings-and-sort",
+    "04-functions-classes-and-this",
+    "05-numeric-modes"
+  ]
+}

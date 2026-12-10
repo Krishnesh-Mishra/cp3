@@ -1,63 +1,69 @@
 ---
 title: Object
 ---
-`Object.*` is a language builtin — no import. It operates on object literals and class instances with statically known shapes; CP3 has no runtime property table for plain objects. `Record<string, V>` canonicalizes to `Map<string, V>`. See the [global builtins guide](../../language/99-global-builtins.md) and [arrays and objects](../../language/04-values-and-objects/01-arrays-and-objects.md) for the full model.
+An *object* is a value with named fields of statically known shape, as in `{ name: "Ada", age: 36 }`. `Object` is the built-in namespace of static helpers for such values: enumerating fields, copying and merging objects, equality testing, and modification flags.
 
-## Field access and enumeration
+No import is required; the namespace is always available. The full treatment is in the [arrays and objects guide](/language/04-values-and-objects/01-arrays-and-objects) and the [global builtins chapter](/language/99-global-builtins); this page is a lookup table. Plain objects have only statically known fields: there is no runtime property table and no prototype chain (the prototype is always `null`; see below).
 
-| Member | Signature | Notes |
-| --- | --- | --- |
-| `Object.keys` | `Object.keys(object: object): string[]` | Field names of a statically known shape, in field order. |
-| `Object.values` | `Object.values(object: object): V[]` | Field values; `V` is the unified field type. |
-| `Object.entries` | `Object.entries(object: object): [string, V][]` | `[name, value]` pairs in field order. |
-| `Object.fromEntries` | `Object.fromEntries(entries: [string, V][]): Map<string, V>` | Builds the canonical `Map<string, V>` (the `Record<string, V>` type). Keys must be strings. |
-| `Object.groupBy` | `Object.groupBy(list: T[], callback: (item: T, index: number) => string): Map<string, T[]>` | Groups items by the callback's string key (the canonical `Record<string, T[]>`). For non-string keys use `Map.groupBy` — see [Collections](./collections.md). |
+## Listing the fields
 
-## Merging and copying
+| Name | Signature | Parameters | Returns | What it does |
+| --- | --- | --- | --- | --- |
+| `Object.keys` | `Object.keys(object: object): string[]` | An object whose fields are known in advance | `string[]` | The field names, in the order they were written. |
+| `Object.values` | `Object.values(object: object): V[]` | An object with known fields | `V[]` | The field values, in field order (`V` is the kind all the values share). |
+| `Object.entries` | `Object.entries(object: object): [string, V][]` | An object with known fields | `[string, V][]` | Field name and value pairs, in field order. |
+| `Object.fromEntries` | `Object.fromEntries(entries: [string, V][]): Map<string, V>` | A list of name/value pairs | `Map<string, V>` | Builds a lookup table (`Map`) out of the pairs. Keys must be text. This is also what the type `Record<string, V>` means. |
+| `Object.groupBy` | `Object.groupBy(list: T[], callback: (item: T, index: number) => string): Map<string, T[]>` | A list, and a function picking a text label for each item | `Map<string, T[]>` | Sorts the items into labelled piles and returns a lookup table of piles: one pile per label. For non-text labels use `Map.groupBy` — see [collections](./collections.md). |
 
-| Member | Signature | Notes |
-| --- | --- | --- |
-| `Object.assign` | `Object.assign(target, ...sources): target` | Copies fields from every source into `target` and returns it. `null`/`undefined` sources are ignored. A fresh literal target becomes a new merged object (JS key order, later sources win); a reused binding target is mutated in place and keeps its declared shape — a source with a new field is a compile error. For new shapes prefer `{...t, ...u}`. |
+## Copying and merging
 
-Freeze is tracked only where the checker can see the `Object.freeze(...)` form directly: `Object.assign(Object.freeze(o), ...)` throws a catchable `TypeError` at runtime. A frozen object reached through a variable is not tracked.
+| Name | Signature | Parameters | Returns | What it does |
+| --- | --- | --- | --- | --- |
+| `Object.assign` | `Object.assign(target, ...sources): target` | A target object, then one or more source objects | The target | Copies every field from each source into the target, later sources winning on field clashes, and hands back the target. `null`/`undefined` sources are skipped. |
 
-## Equality and identity
+The behaviour of `Object.assign` depends on the target:
 
-| Member | Signature | Notes |
-| --- | --- | --- |
-| `Object.is` | `Object.is(a, b): boolean` | Same-value equality: `NaN` equals `NaN`, `-0` is not `+0`; reference handles compare by identity; strings and booleans compare by value. |
+- If the target is a **fresh** object written at the call site (`Object.assign({ a: 1 }, other)`), the result is a new merged object; its fields are the union, in the order written.
+- If the target is an **existing variable**, it is changed in place and keeps its original shape — a source carrying a brand-new field is rejected at compile time. For building new shapes, `{ ...t, ...u }` (spread) is usually clearer.
 
-## Immutability flags
+Marking an object frozen (next section) only truly guards the direct spelling `Object.assign(Object.freeze(o), …)`; a frozen object reached through a variable is not checked.
 
-Freeze, seal, and preventExtensions are tracked syntactically; nested values are not frozen (not a deep freeze). Pass values explicitly where the guarantee matters.
+## Is it the same value?
 
-| Member | Signature | Notes |
-| --- | --- | --- |
-| `Object.freeze` | `Object.freeze(o: T): T` | Marks `o` frozen (frozen implies sealed and non-extensible). Returns `o`. |
-| `Object.seal` | `Object.seal(o: T): T` | Marks `o` non-extensible and non-configurable; writable fields stay writable. Returns `o`. |
-| `Object.preventExtensions` | `Object.preventExtensions(o: T): T` | Marks `o` non-extensible; existing fields stay writable and configurable. Returns `o`. |
-| `Object.isFrozen` | `Object.isFrozen(o: T): boolean` | True when `o` is frozen. |
-| `Object.isSealed` | `Object.isSealed(o: T): boolean` | True when `o` is sealed or frozen. |
-| `Object.isExtensible` | `Object.isExtensible(o: T): boolean` | False when `o` is frozen, sealed, or prevented. |
+| Name | Signature | Parameters | Returns | What it does |
+| --- | --- | --- | --- | --- |
+| `Object.is` | `Object.is(a, b): boolean` | Two values of any kind | `boolean` | The strictest "are these the same?" test: `NaN` counts as the same as `NaN`, `-0` counts as different from `+0`, text and true/false compare by content, and objects compare by identity (same box, or it is a no). |
 
-## Prototype (absence of)
+## Restricting modification
 
-CP3 objects have no prototype chain.
+These three are flags that the checker records for the object passed as argument; they are **not** deep: nested values remain unfrozen and changeable.
 
-| Member | Signature | Notes |
-| --- | --- | --- |
-| `Object.getPrototypeOf` | `Object.getPrototypeOf(o: T): null` | CP3 objects have no prototype; always `null`. |
-| `Object.setPrototypeOf` | `Object.setPrototypeOf(o: T, proto: null): T` | Only `null` is accepted as the prototype; returns `o`. |
+| Name | Signature | Parameters | Returns | What it does |
+| --- | --- | --- | --- | --- |
+| `Object.freeze` | `Object.freeze(o: T): T` | An object | The same object | Marks it fully protected from modification: no field changes, additions or removals. The strongest restriction. |
+| `Object.seal` | `Object.seal(o: T): T` | An object | The same object | Marks it so existing fields cannot be added or removed, but their values can still be changed. |
+| `Object.preventExtensions` | `Object.preventExtensions(o: T): T` | An object | The same object | Marks it so no new fields can be added; existing fields stay fully changeable. The lightest lock. |
+| `Object.isFrozen` | `Object.isFrozen(o: T): boolean` | An object | `boolean` | Yes if it was frozen with `Object.freeze`. |
+| `Object.isSealed` | `Object.isSealed(o: T): boolean` | An object | `boolean` | Yes if it was sealed — frozen counts as sealed too. |
+| `Object.isExtensible` | `Object.isExtensible(o: T): boolean` | An object | `boolean` | Yes if new fields may still be added (that is, none of the three locks above was applied). |
 
-## Object literals and spread
+## The prototype question (there is none)
 
-- Object literals carry reference semantics; property types are inferred from initializers; missing and excess properties are checked against declared shapes.
-- Object spread `{ ...base, y: 3 }` contributes the statically known fields of `base` and overrides earlier keys. It is not a runtime deep clone — nested objects stay shared references.
-- Index signatures (`[name: string]: T`) exist on interfaces and object type literals, not on arbitrary classes; for fully dynamic keys use `Map<K, V>`. Plain-object subscript is rejected (`Map<string, V>` / `Record<string, V>` subscript is supported — see [Collections](./collections.md)).
-- `for...in` over plain objects is rejected (`CP3805`).
+JavaScript objects inherit from a "prototype" parent object. CP3 objects do not have one — these two helpers exist so familiar code keeps working, and both are deliberately boring:
+
+| Name | Signature | Parameters | Returns | What it does |
+| --- | --- | --- | --- | --- |
+| `Object.getPrototypeOf` | `Object.getPrototypeOf(o: T): null` | An object with known fields | `null` | Always `null` — there is no parent object to hand back. |
+| `Object.setPrototypeOf` | `Object.setPrototypeOf(o: T, proto: null): T` | An object, and `null` | The same object | Accepts only `null` and gives the object back unchanged. Anything else is a compile error. |
+
+## Object literals and spread, briefly
+
+- `{ ...base, y: 3 }` copies the known fields of `base` into a new object and adds or overrides `y`. It is a shallow copy: objects nested inside are still shared, not cloned.
+- Fields can only be read by the names written in the type. For truly free-form keys (any text → value), use `Map<string, V>` — plain objects reject made-up subscripts. (`Map`/`Record` subscripts do work — see [collections](./collections.md).)
+- `for...in` over a plain object is rejected (`CP3805`); use `Object.keys(...)` and loop over the names instead.
 
 ## Related pages
 
-- [Global builtins guide](../../language/99-global-builtins.md) — full `Object.*` table and freeze notes
+- [Global builtins chapter](/language/99-global-builtins) — the full `Object.*` story
 - [Collections](./collections.md) — `Map`, `Set`, `Object.fromEntries`, `Object.groupBy`
-- [Arrays and objects](../../language/04-values-and-objects/01-arrays-and-objects.md)
+- [Arrays and objects guide](/language/04-values-and-objects/01-arrays-and-objects)

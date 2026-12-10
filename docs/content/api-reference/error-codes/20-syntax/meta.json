@@ -1,6 +1,6 @@
 {
   "defaultOpen": false,
-  "title": "Syntax (CP3201-CP3208)",
+  "title": "Syntax (CP3201-CP3209)",
   "pages": [
     "cp3201",
     "cp3202",
@@ -9,6 +9,7 @@
     "cp3205",
     "cp3206",
     "cp3207",
-    "cp3208"
+    "cp3208",
+    "cp3209"
   ]
 }

@@ -5,11 +5,11 @@ Escape analysis lets eligible class instances live directly in a local variable 
 
 This chapter explains what the compiler recognizes today, what disqualifies a candidate, and how you verify that the proof fired for your program.
 
-## Why it matters
+## Rationale
 
-Allocation and reference-count traffic are two separate costs, and [No garbage collector](./02-no-garbage-collector.md) covers both. For object-heavy code (parsing, building intermediate records, loop-local temporaries), the winner is not "a faster allocator" — it is removing the allocation. Escape analysis is CP3's tool for that, and it is deliberately narrow so it never changes observable behavior.
+Allocation and reference-count traffic are two separate costs, and [No garbage collector](./02-no-garbage-collector.md) covers both. For object-heavy code (parsing, building intermediate records, loop-local temporaries), the principal optimization is removal of the allocation rather than a faster allocator. Escape analysis provides that optimization, and it is deliberately narrow so that observable behavior is never changed.
 
-## How it works
+## Proof procedure
 
 The pass is `analyzeEscapeAllocations` in `src/codegen/src/support/core/escape_analysis.cpp`, run during code generation *after* semantic analysis resolves bindings and *before* any C++ is emitted. It does not reason about source names; it walks the checked AST and binds every use to a resolved binding identity (an unresolved binding silently fails every check — the analysis is fail-closed by construction).
 
@@ -36,7 +36,7 @@ A proven array can use ordinary array storage with the class instances stored di
 auto xs = cp3::runtime::makeArray<Cell>(std::vector<Cell>{});
 ```
 
-## What the compiler recognizes today
+## Recognized candidate shapes
 
 Five candidate shapes survive the current proof. If your code does not match one of them, the ordinary shared path is kept — that is the correct outcome, not a failure.
 
@@ -62,7 +62,7 @@ A local `const entry = items[i]` can stay on the same value path when the class 
 
 An interface array can also store concrete values when every push constructs one of a small, known set of scalar-only implementations. This path requires every indexed use to call a verified read-only method. The generated union records the concrete class of each element and dispatches the original method after a bounds check.
 
-When indexed accesses are field reads and the class has one plain numeric, boolean, or enum field, the array can store just that field. The constructor still runs for every pushed element. A later `items[i].value` reads the scalar at that index with the normal bounds behavior.
+When indexed accesses are field reads and the class has one plain numeric, boolean, or enum field, the array can store only that field. The constructor still runs for every pushed element. A later `items[i].value` reads the scalar at that index with the normal bounds behavior.
 
 ### 4. Alias bindings
 
@@ -76,7 +76,7 @@ The proof propagates through a chain of private synchronous functions that only 
 
 A private generic function with one parameter can also borrow when its body only returns a data field of that parameter or calls a verified getter with no arguments on it. The instantiated signature takes a reference to the class, such as `Box<T>&`. The existing stack-allocation proof can then accept a local `Box<i64>` passed to that function. Writes and returning the handle itself keep the owning signature. On `generics-mono`, 16 interleaved Windows release pairs with matching output moved from 235.48 to 38.10 ms median wall time and from 7.156 to 7.125 MiB median peak working set.
 
-## What disqualifies a candidate (fail closed)
+## Disqualifying conditions
 
 Every one of these keeps the ordinary `Ref<T>` path:
 
@@ -91,9 +91,9 @@ Every one of these keeps the ordinary `Ref<T>` path:
 
 An unsupported use such as a foreign call can send the candidate back to shared storage.
 
-## Thread-confined `LocalRef` (the sibling decision)
+## Thread-confined `LocalRef`
 
-The same pass also chooses the class representation: classes in a compilation unit that shows **no worker/parallel boundary, no weak references, no interfaces, no inheritance, and nothing exported** may use the non-atomic `LocalRef<T>` instead of `Ref<T>` (see [No garbage collector](./02-no-garbage-collector.md#localref-paying-for-counting-only-where-someone-might-look)). That decision is unit-wide and coarse — it is *not* escape analysis and it does not stack-allocate anything; it removes atomic traffic for handles that would exist anyway. Stack storage and `LocalRef` compose: a stack candidate never allocates at all, and a non-stack candidate in a clean unit may still use `LocalRef`.
+The same pass also chooses the class representation: classes in a compilation unit that shows **no worker/parallel boundary, no weak references, no interfaces, no inheritance, and nothing exported** may use the non-atomic `LocalRef<T>` instead of `Ref<T>` (see [No garbage collector](./02-no-garbage-collector.md#localref-non-atomic-counting)). That decision is unit-wide and coarse — it is *not* escape analysis and it does not stack-allocate anything; it removes atomic traffic for handles that would exist anyway. Stack storage and `LocalRef` compose: a stack candidate never allocates at all, and a non-stack candidate in a clean unit may still use `LocalRef`.
 
 ## The counted-push reserve hint
 
@@ -104,7 +104,7 @@ A separate, equally narrow pass (`src/codegen/src/emit/misc/push_reserve.cpp`) r
 - a push receiver that is a plain array identifier with a single non-spread argument;
 - no `break`/`continue`/nested loops/unrecognized calls.
 
-When all of that holds, it emits one `::cp3::runtime::arrayReservePush(arr, bound - i)` **before** the loop — the vector allocates its capacity once instead of growing geometrically. It reserves *capacity*, never *length*; a failed reservation is ignored; `length` semantics are untouched; and a 256 MiB cap applies. Do not generalize it to arbitrary loops — the fail-closed checks exist so the reservation never precedes an observable effect that wouldn't have happened anyway.
+When all of that holds, it emits one `::cp3::runtime::arrayReservePush(arr, bound - i)` **before** the loop — the vector allocates its capacity once instead of growing geometrically. It reserves *capacity*, never *length*; a failed reservation is ignored; `length` semantics are untouched; and a 256 MiB cap applies. Do not generalize it to arbitrary loops — the fail-closed checks exist so that the reservation never precedes an observable effect that otherwise would not have occurred.
 
 ## Coverage and remaining work
 
@@ -119,24 +119,24 @@ Eligible scoped values already use direct stack storage. The compiler emits fixe
 
 Whole-program escape summaries and escape analysis through `await` are still candidates. [Escape-analysis candidates](https://github.com/Krishnesh-Mishra/cp3/blob/master/ROADMAP.md#escape-analysis-amplification)
 
-## What remains out of scope
+## Exclusions
 
 - **No SROA.** The compiler does not split arbitrary aggregates into independent SSA values; value arrays are the entire extent of "decomposed" storage.
 - **No arena.** Short-lived objects are not bulk-allocated from a thread-local arena; escaping objects keep individual `Ref<T>` handles.
 - **No general dataflow.** This is a local, intra-frame proof over resolved bindings — a whole-program ownership system would be a different compiler.
-- **DataView loop analysis is a recorded, unconsumed scaffold.** The pass (`analyzeDataViewLoops`, same file) detects narrow `getUint8`/`getFloat64` reduction loops over fresh fixed-size typed arrays, but nothing in the emitters consumes `fastDataViewReads_` today. Do not expect vectorized loads from this; the typed-array hot loop is only as fast as the generated code says it is — inspect it.
+- **DataView loop analysis is a recorded, unconsumed scaffold.** The pass (`analyzeDataViewLoops`, same file) detects narrow `getUint8`/`getFloat64` reduction loops over fresh fixed-size typed arrays, but nothing in the emitters consumes `fastDataViewReads_` today. No vectorized loads should be expected from this pass; the performance of the typed-array hot loop is determined by the generated code and must be verified by inspection.
 
-## How to prove it fired
+## Verification procedure
 
 1. Build or run with `--show-runtime` and read the generated module function.
 2. A direct local appears as `auto stack_object_<n> = ...; auto* const name = &stack_object_<n>;`.
 3. A value array appears as `Array<ElementStruct>` or `Array<Scalar>`. A borrowed parameter appears as `T&` in the callee's signature and a dereference at the call site.
 4. A non-stack object in a clean unit appears as `makeLocalRef`/`LocalRef<…>`; in an ineligible unit, as `makeRef`/`Ref<…>`.
 5. Add an escaping use such as a return or export to exercise the ordinary shared path.
-6. Verify observable behavior first (the correct tests), then measure with enough repetitions to report variation. A benchmark win is not evidence by itself; the generated code is.
+6. Verify observable behavior first, using the relevant tests, then measure with sufficient repetitions to report variation. A benchmark improvement is not evidence by itself; the generated code is determinative.
 
 ## Related pages
 
 - [No garbage collector](./02-no-garbage-collector.md) — lifetimes, `Ref`, `LocalRef`, weak links, and the cycle collector
 - [Compiler design](./01-compiler-design.md) — where in the pipeline the analysis runs
-- [Arrays](../language/04-values-and-objects/04-arrays.md) and [Optimization pipeline](../cli-and-compiler/03-optimization-pipeline.md) — user-facing summary of this machinery
+- [Arrays](../language/04-values-and-objects/04-arrays/index.md) and [Optimization pipeline](../cli-and-compiler/03-optimization-pipeline.md) — user-facing summary of this machinery

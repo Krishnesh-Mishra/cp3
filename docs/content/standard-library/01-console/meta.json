@@ -1,0 +1,10 @@
+{
+  "title": "Console",
+  "defaultOpen": false,
+  "pages": [
+    "01-output",
+    "02-debugging-helpers",
+    "03-input",
+    "04-terminal-controls"
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "title": "First CP3 program",
+  "defaultOpen": false,
+  "pages": [
+    "01-create-and-run",
+    "02-console-math-and-builtins"
+  ]
+}

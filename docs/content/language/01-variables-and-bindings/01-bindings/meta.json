@@ -1,0 +1,9 @@
+{
+  "title": "Bindings and declarations",
+  "defaultOpen": false,
+  "pages": [
+    "01-declaring-names",
+    "02-assigning-and-updating",
+    "03-var-and-hoisting"
+  ]
+}

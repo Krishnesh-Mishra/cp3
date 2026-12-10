@@ -1,57 +1,65 @@
 ---
 title: Collections
 ---
-The collection types are TypeScript-style ambient builtins — `Map`, `Set`, `LRUCache`, `Queue`, `Stack`, `PriorityQueue`, `RingBuffer`, `BitSet`, `MultiMap`, `ConcurrentMap` resolve in value and type positions with no import. `import { Map, Set, … } from "std/collections"` remains valid for source compatibility and narrows identically; there are no per-type modules and **no** `std/collections/types` facade (ambient collections need no annotation facade). Collections are reference values — assigning a binding shares the collection, and they are not synchronization primitives (except `ConcurrentMap`).
+The collection types store values with key-based or membership-based access. `Map<K, V>` associates keys with values for lookup by key. `Set<T>` contains each element at most once and supports membership tests and set operations. The extended classes provide bounded caches, queues, stacks, heaps, ring buffers, bit sets, multi-valued maps and a concurrent map.
 
-Numeric widths: a `typescript` package keeps `number`; a `native` package uses `usize` for `size` and LRUCache's `capacity`, and `isize` for `indexOf`-style results. Key equality: primitives by value, references by identity; prefer stable primitive or serialized keys.
+In CP3 these types are available without an import, following TypeScript practice, and `import { Map, Set } from "std/collections"` remains valid and equivalent. There are no per-type submodules and no `std/collections/types` facade. Collections are reference values: assigning a binding shares the collection. Except for `ConcurrentMap`, collections are not thread-safe synchronization primitives.
 
-## `Map<K, V>`
+The full treatment is in the [collections guide](/standard-library/12-collections); this page is a lookup table. The [language collections page](../language-apis/collections.md) lists the same surface; this page adds the import note and the full member tables in one place.
 
-| Member | Signature | Notes |
+Number widths: a `"typescript"` project keeps `number`; a `"native"` project uses `usize` for `size` and the cache `capacity`, and `isize` for search-style results. Keys compare by content for plain values and by identity for objects; stable text or number keys are preferred over mutable objects.
+
+## `Map<K, V>` — look values up by key
+
+| Name | Signature | Parameters | Returns | What it does |
+| --- | --- | --- | --- | --- |
+| `new Map()` | `new Map<K, V>(): Map<K, V>` | Both kinds in `<>` are required | `Map<K, V>` | An empty lookup table (key kind, then value kind). |
+| `new Map(entries)` | `new Map<K, V>(entries: [K, V][]): Map<K, V>` | A list of `[key, value]` pairs | `Map<K, V>` | A table pre-filled from pairs (for example `Object.entries(...)`). Not a general iterable. |
+| `set` | `set(key: K, value: V): void` | A key and its value | `void` | Stores the value under the key, replacing any old one. A replaced key keeps its original place in the order. |
+| `get` | `get(key: K): V \| undefined` | A key | `V \| undefined` | The stored value, or `undefined` when the key is missing (use `has` to tell "missing" from a stored `undefined`). |
+| `has` | `has(key: K): boolean` | A key | `boolean` | Yes if the key is in the table. |
+| `delete` | `delete(key: K): boolean` | A key | `boolean` | Removes the key; answers yes if it was there. |
+| `clear` | `clear(): void` | — | `void` | Removes everything. |
+| `keys` | `keys(): K[]` | — | `K[]` | All keys as a fresh list, in insertion order. |
+| `values` | `values(): V[]` | — | `V[]` | All values as a fresh list, same order. |
+| `entries` | `entries(): [K, V][]` | — | `[K, V][]` | All `[key, value]` pairs as a fresh list — storable, iterable and spreadable. |
+| `forEach` | `forEach(callback: (value: V, key: K) => void): void` | A function to run per entry | `void` | Runs the callback for every entry. Argument order: **value first, then key**. |
+| `Map.groupBy` | `Map.groupBy(list: T[], callback: (item: T, index: number) => K): Map<K, T[]>` | A list and a labelling function | `Map<K, T[]>` | Sorts items into piles by the function's label (any kind, not just text) and returns a table of piles: labels in first-seen order, items in input order inside each pile. |
+| `size` | `size: number` | — | `number` | How many keys are stored. Read-only. |
+
+## `Set<T>` — a list with no duplicates
+
+| Name | Signature | Parameters | Returns | What it does |
+| --- | --- | --- | --- | --- |
+| `new Set()` | `new Set<T>(): Set<T>` | The item kind in `<>` is required | `Set<T>` | An empty set. |
+| `new Set(elements)` | `new Set<T>(elements: T[]): Set<T>` | A list of items | `Set<T>` | A set pre-filled from the list (duplicates merge). |
+| `add` | `add(value: T): void` | An item | `void` | Puts the item in if it is not already there. |
+| `has` | `has(value: T): boolean` | An item | `boolean` | Yes if the item is in the set. |
+| `delete` | `delete(value: T): boolean` | An item | `boolean` | Removes the item; answers yes if it was there. |
+| `clear` | `clear(): void` | — | `void` | Empties the set. |
+| `values` | `values(): T[]` | — | `T[]` | All items as a fresh list, in insertion order. |
+| `forEach` | `forEach(callback: (value: T) => void): void` | A function to run per item | `void` | Runs the callback once per item, in insertion order. |
+| `union` | `union(other: Set<T>): Set<T>` | Another set | `Set<T>` | A **new** set: this set's items, then anything new from the other. Originals unchanged. |
+| `intersection` | `intersection(other: Set<T>): Set<T>` | Another set | `Set<T>` | A new set with only the items present in both. |
+| `difference` | `difference(other: Set<T>): Set<T>` | Another set | `Set<T>` | A new set with this set's items that are not in the other. |
+| `isSubsetOf` | `isSubsetOf(other: Set<T>): boolean` | Another set | `boolean` | Yes if every item here is also in the other set. |
+| `size` | `size: number` | — | `number` | How many items the set holds. Read-only. |
+
+`for...of` walks lists and text, not bare collections — loop over `values()`/`entries()` instead. The type `Record<string, V>` is a `Map<string, V>` underneath (see [Object](../language-apis/object.md)); order is insertion order everywhere, and replacing a map value does not move its key.
+
+## The extended family
+
+| Name | Constructor | Members (what each does) |
 | --- | --- | --- |
-| `new Map<K, V>()` | `Map<K, V>` | Both type arguments required |
-| `new Map<K, V>(entries)` | `Map<K, V>` | Accepts an array of `[K, V]` pairs (e.g. `Object.entries`); not a general iterable |
-| `set` | `set(key: K, value: V): void` | Inserts/replaces; replaced key keeps its insertion position |
-| `get` | `get(key: K): V \| undefined` | `undefined` distinguishes missing from stored |
-| `has` / `delete` | `(key: K) => boolean` | `delete` reports whether the key was present |
-| `clear` | `clear(): void` | |
-| `keys` / `values` / `entries` | `(): K[]`, `(): V[]`, `(): [K, V][]` | Insertion order; snapshot arrays, `entries()` is storable/iterable/spreadable |
-| `forEach` | `forEach(callback: (value: V, key: K) => void): void` | Arg order is `(value, key)` |
-| `Map.groupBy` | `Map.groupBy(list: T[], callback: (item: T, index: number) => K): Map<K, T[]>` | Static; array input only; keys first-seen order; groups preserve input order; `K` follows the callback's return type |
-| `size` | `usize` (count) | Read-only |
+| `LRUCache<K, V>` | `new LRUCache<K, V>(capacity: number)` | A size-capped lookup table that throws out the least-recently-used entry when full: `set(key, value): void` and `get(key): V \| undefined` mark a key most-recently-used; `has(key): boolean` does not refresh recency; `delete(key): boolean`; `clear(): void`; `keys(): K[]` (most-recently-used first); read-only `size` and `capacity`. |
+| `Queue<T>` | `new Queue<T>()` | A first-in-first-out line: `enqueue(value): void` joins the back; `dequeue(): T \| undefined` takes from the front; `peek(): T \| undefined` looks without taking; `clear(): void`; `isEmpty(): boolean`; read-only `size`. |
+| `Stack<T>` | `new Stack<T>()` | A last-in-first-out pile: `push(value): void` puts on top; `pop(): T \| undefined` takes from the top; `peek(): T \| undefined` looks at the top; `clear(): void`; `isEmpty(): boolean`; read-only `size`. |
+| `PriorityQueue<T>` | `new PriorityQueue<T>()` or `new PriorityQueue<T>(comparator)` | Always hands out the most urgent item next: `push(value): void`; `pop(): T`; `peek(): T` (both **throw** when empty). Default urgency is smallest-first (by `<`); a comparator `(a, b) => boolean` saying "a outranks b" replaces it. Equal-urgency items come out in no particular order. |
+| `RingBuffer<T>` | `new RingBuffer<T>(capacity: number)` | A fixed-size circular buffer: `push(value): void` overwrites the oldest item when full; `pop(): T \| undefined` takes the oldest; `peek(): T \| undefined`; `clear(): void`; read-only `size`, `capacity`, `isFull`. |
+| `BitSet` | `new BitSet()` or `new BitSet(size: number)` | A set of bits addressed by numeric index (no type arguments): `set(index): void` switches on (growing as needed); `clear(index): void`; `get(index): boolean`; `count(): number` counts the on-switches; `and(other)`, `or(other)`, `xor(other)` combine two sets into fresh ones. |
+| `MultiMap<K, V>` | `new MultiMap<K, V>()` | Each key holds a *list* of values: `add(key, value): void`; `get(key): V[]` (in add order; empty list when absent); `has(key): boolean`; `delete(key): boolean`; `clear(): void`; read-only `size` (distinct keys). |
+| `ConcurrentMap<K, V>` | `new ConcurrentMap<K, V>()` | A thread-safe lookup table: every single operation (`set`/`get`/`has`/`delete`/`size`) is atomic, but a `has` followed by a `get` can be interrupted by another thread. No cross-thread ordering guarantee. |
 
-## `Set<T>`
+Collections are not sorted; a copied list must be sorted for value-based order. A map or set does not have plain-object field semantics; the methods above (and the `Object.*` helpers) must be used instead.
 
-| Member | Signature | Notes |
-| --- | --- | --- |
-| `new Set<T>()` | `Set<T>` | One type argument required |
-| `new Set<T>(elements)` | `Set<T>` | Accepts an array of elements |
-| `add` | `add(value: T): void` | Inserts if absent; returns `void` |
-| `has` / `delete` | `(value: T) => boolean` | |
-| `clear` | `clear(): void` | |
-| `values` | `values(): T[]` | Insertion order; snapshot |
-| `forEach` | `forEach(callback: (value: T) => void): void` | Insertion order |
-| `union` | `union(other: Set<T>): Set<T>` | Fresh set; receiver order, then values new to `other` |
-| `intersection` | `intersection(other: Set<T>): Set<T>` | Fresh set; receiver order |
-| `difference` | `difference(other: Set<T>): Set<T>` | Fresh set; receiver order |
-| `isSubsetOf` | `isSubsetOf(other: Set<T>): boolean` | Every receiver value in `other` |
-| `size` | `usize` (count) | Read-only |
-
-`for...of` walks arrays and strings, not bare collections; iterate `values()`/`entries()`. `Record<string, V>` canonicalizes to `Map<string, V>` at runtime.
-
-## Extended collections
-
-| Class | Constructor | Members |
-| --- | --- | --- |
-| `LRUCache<K, V>` | `new LRUCache<K, V>(capacity: number)` | `set(key: K, value: V): void` (marks MRU); `get(key: K): V \| undefined` (marks MRU); `has(key: K): boolean` (no recency); `delete(key: K): boolean`; `clear(): void`; `keys(): K[]` (MRU first); read-only `size`, `capacity`; inserting past `capacity` evicts the LRU entry |
-| `Queue<T>` | `new Queue<T>()` | `enqueue(value: T): void`; `dequeue(): T \| undefined`; `peek(): T \| undefined`; `clear(): void`; `isEmpty(): boolean`; `size` |
-| `Stack<T>` | `new Stack<T>()` | `push(value: T): void`; `pop(): T \| undefined`; `peek(): T \| undefined`; `clear(): void`; `isEmpty(): boolean`; `size` |
-| `PriorityQueue<T>` | `new PriorityQueue<T>()` or `new PriorityQueue<T>(comparator: (a: T, b: T) => boolean)` | Default min-heap on `<`; comparator true when `a` outranks `b`; `push(value: T): void`; `pop(): T`; `peek(): T` — `pop`/`peek` **throw `Error` when empty**; equal-priority order unspecified |
-| `RingBuffer<T>` | `new RingBuffer<T>(capacity: number)` | Fixed capacity; full overwrites the oldest; `push(value: T): void`; `pop(): T \| undefined` (oldest first); `peek(): T \| undefined`; `clear(): void`; read-only `size`, `capacity`, `isFull` |
-| `BitSet` | `new BitSet()` or `new BitSet(size: number)` | No type arguments; indices are `number`; `set(index: number): void` (grows); `clear(index: number): void`; `get(index: number): boolean`; `count(): number`; `and(other: BitSet): BitSet`, `or(...)`, `xor(...)` — fresh sets |
-| `MultiMap<K, V>` | `new MultiMap<K, V>()` | `add(key: K, value: V): void`; `get(key: K): V[]` (add order; empty array when absent); `has(key: K): boolean`; `delete(key: K): boolean`; `clear(): void`; `size` (distinct keys) |
-| `ConcurrentMap<K, V>` | `new ConcurrentMap<K, V>()` | Mutex-guarded, thread-safe; members atomic w.r.t. each other on the instance (`set`/`get`/`has`/`delete`/`size`); no cross-thread ordering guarantee; `has` is not atomic with a following `get` |
-
-Insertion order governs iteration; replacing a Map value does not move its key. The collections are not sorted — sort a separate array for value-based order. Map/Set do not inherit plain-object property semantics. `import { Map, Set } from "std/collections"` is source-compatible with the ambient names.
-
-Behavior details: [guide](../../standard-library/12-collections.md)
+Behavior details: [collections guide](/standard-library/12-collections/)

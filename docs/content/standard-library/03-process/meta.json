@@ -1,0 +1,10 @@
+{
+  "title": "Process",
+  "defaultOpen": false,
+  "pages": [
+    "01-arguments-environment-and-facts",
+    "02-child-processes-and-streams",
+    "03-lifecycle",
+    "04-info-and-timing"
+  ]
+}
