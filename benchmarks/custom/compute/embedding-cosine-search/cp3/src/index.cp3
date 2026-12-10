@@ -1,0 +1,138 @@
+import console from "std/console";
+import Math from "std/math";
+
+// embedding-cosine-search (cp3 entry) -- cosine top-10 search over a
+// synthetic integer corpus, flat f64[] arrays (the spectral-norm pattern).
+//
+// Identical workload in every language: DIM=128, N=8000 corpus vectors,
+// Q=8 queries after the corpus, LCG32 seed 424242 a=1664525 c=1013904223,
+// component = ((state>>27)%32)-16 stored as f64, exact integer normSq,
+// score = dot/sqrt(normSqV*normSqQ), hand-written top-10 insertion
+// (score desc, tie lower index first), fold rank indices into h. See
+// ../README.md for why the component uses the top five bits.
+//
+// The LCG state is kept in i64 modulo 2^32 (1664525 * state fits in i64:
+// state < 2^32, so the product is < 7.2e15), and the top five bits are
+// taken by division by 2^27, which is >>27 for this non-negative state.
+
+const DIM: i64 = 128;
+const N: i64 = 8000;
+const Q: i64 = 8;
+const TOPK: i64 = 10;
+const MOD: i64 = 1000000007;
+
+const corpus: f64[] = [];
+const queries: f64[] = [];
+const corpusNorms: i64[] = [];
+const queryNorms: i64[] = [];
+
+let state: i64 = 424242;
+let v: i64 = 0;
+let q: i64 = 0;
+let d: i64 = 0;
+let c: i64 = 0;
+let normSq: i64 = 0;
+
+while (v < N) {
+  normSq = 0;
+  d = 0;
+  while (d < DIM) {
+    state = (1664525 * state + 1013904223) % 4294967296;
+    c = ((state / 134217728) % 32) - 16;
+    corpus.push(parseTo<f64>(c));
+    normSq = normSq + c * c;
+    d = d + 1;
+  }
+  corpusNorms.push(normSq);
+  v = v + 1;
+}
+
+while (q < Q) {
+  normSq = 0;
+  d = 0;
+  while (d < DIM) {
+    state = (1664525 * state + 1013904223) % 4294967296;
+    c = ((state / 134217728) % 32) - 16;
+    queries.push(parseTo<f64>(c));
+    normSq = normSq + c * c;
+    d = d + 1;
+  }
+  queryNorms.push(normSq);
+  q = q + 1;
+}
+
+const topIdx: i64[] = [];
+const topScore: f64[] = [];
+let r: i64 = 0;
+while (r < TOPK) {
+  topIdx.push(-1);
+  topScore.push(0.0);
+  r = r + 1;
+}
+
+let h: i64 = 0;
+let idx: i64 = 0;
+let p: i64 = 0;
+let pos: i64 = 0;
+let upper: i64 = 0;
+let count: i64 = 0;
+let dot: f64 = 0.0;
+let score: f64 = 0.0;
+
+q = 0;
+while (q < Q) {
+  r = 0;
+  while (r < TOPK) {
+    topIdx[r] = -1;
+    topScore[r] = 0.0;
+    r = r + 1;
+  }
+  count = 0;
+  idx = 0;
+  while (idx < N) {
+    dot = 0.0;
+    d = 0;
+    while (d < DIM) {
+      dot = dot + corpus[idx * DIM + d] * queries[q * DIM + d];
+      d = d + 1;
+    }
+    score = dot / Math.sqrt(parseTo<f64>(corpusNorms[idx] * queryNorms[q]));
+    pos = count;
+    p = 0;
+    while (p < count) {
+      if (score > topScore[p] || (score == topScore[p] && idx < topIdx[p])) {
+        pos = p;
+        p = count;
+      } else {
+        p = p + 1;
+      }
+    }
+    if (pos < TOPK) {
+      if (count < TOPK) {
+        upper = count;
+      } else {
+        upper = TOPK - 1;
+      }
+      p = upper;
+      while (p > pos) {
+        topIdx[p] = topIdx[p - 1];
+        topScore[p] = topScore[p - 1];
+        p = p - 1;
+      }
+      topIdx[pos] = idx;
+      topScore[pos] = score;
+      if (count < TOPK) {
+        count = count + 1;
+      }
+    }
+    idx = idx + 1;
+  }
+  r = 0;
+  while (r < TOPK) {
+    h = (h * 31 + topIdx[r]) % MOD;
+    r = r + 1;
+  }
+  q = q + 1;
+}
+
+console.log(`${h}`);
