@@ -1,0 +1,63 @@
+import console from "std/console";
+import JSON from "std/json";
+
+// json-stream-incremental (cp3 entry) -- build one 7,804,373-byte JSON array
+// text of 120,000 records, then feed it to the native incremental
+// JSON.parser<Rec>("$.*", handler) in 64-byte fragments. The parser delivers
+// each array element synchronously, the moment its closing brace completes,
+// even when a fragment boundary splits a string, an escape or a number; the
+// handler folds the delivered record's fields. This is the measured surface:
+// no fragment accumulation and no whole-text parse.
+//
+// Expected output: 647211,120000 (see the task README).
+
+const RECORDS: i64 = 120000;
+const FRAG: usize = 64;
+const MOD: i64 = 1000003;
+
+interface Rec {
+  id: i64;
+  score: i64;
+  name: string;
+  tags: string[];
+}
+
+const parts: string[] = [];
+let n: i64 = 0;
+while (n < RECORDS) {
+  parts.push(
+    '{"id":' + parseTo(n, string)
+    + ',"score":' + parseTo((n * 29) % 100000, string)
+    + ',"name":"item-' + parseTo(n, string)
+    + '","tags":["a","bb"]}'
+  );
+  n = n + 1;
+}
+const TEXT = "[" + parts.join(",") + "]";
+
+let h: i64 = 0;
+let count: i64 = 0;
+const parser = JSON.parser<Rec>("$.*", (row) => {
+  let tagSum: i64 = 0;
+  let ti: usize = 0;
+  while (ti < row.tags.length) {
+    tagSum = tagSum + parseTo<i64>(row.tags[ti].length);
+    ti = ti + 1;
+  }
+  h = (h * 31 + row.id + row.score + parseTo<i64>(row.name.length) + tagSum) % MOD;
+  count = count + 1;
+});
+
+let offset: usize = 0;
+const totalLen: usize = TEXT.length;
+while (offset < totalLen) {
+  let end: usize = offset + FRAG;
+  if (end > totalLen) {
+    end = totalLen;
+  }
+  parser.write(TEXT.slice(parseTo<f64>(offset), parseTo<f64>(end)));
+  offset = end;
+}
+parser.end();
+
+console.log(`${h},${count}`);
