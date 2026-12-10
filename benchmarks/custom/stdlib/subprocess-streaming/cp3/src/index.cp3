@@ -1,0 +1,108 @@
+import console from "std/console";
+import process from "std/process";
+
+// subprocess-streaming (cp3 entry) -- 96 concurrent-batch child processes.
+//
+// Same workload, tokens, batching, fold definitions and output line in every
+// language entry (see ../../README.md).
+//
+// Mechanism: process.spawn returns a live handle; its stdout ("data"),
+// stderr ("stderr") and "exit" listeners fold bytes as chunks arrive (the
+// runtime's reader threads pump both pipes and post the exit). A batch is
+// joined by polling the exited counter with await sleep(1) -- the join the
+// timer-density entry uses -- so the spawn loop never needs a Promise array.
+// The sleeper has no data listeners: the reader threads still drain its
+// pipes and nothing is folded; after await sleep(50) its kill() ends it and
+// the exit listener records the code (only nonzero-ness is folded).
+//
+// The handle is bound with `let`, not `const`: a const-bound spawn handle's
+// .on() hits a C++ const bug (probe-proven; see ../../README.md).
+//
+// Windows suite machine: token children are spelled through cmd /c; the
+// sleeper is the ping executable spawned directly, for the orphan reason
+// documented in ../../README.md.
+
+const BATCHES: i64 = 6;
+const BATCH: i64 = 16;
+const ONE: i64 = 1;
+const ZERO: i64 = 0;
+
+let stdoutBytes: i64 = 0;
+let stderrBytes: i64 = 0;
+let byteFold: i64 = 0;
+let exit3Count: i64 = 0;
+let batchExited: i64 = 0;
+
+function foldStdout(chunk: string): undefined {
+  stdoutBytes = stdoutBytes + parseTo<i64>(chunk.length);
+  let j: usize = 0;
+  while (j < chunk.length) {
+    const b: i64 = parseTo<i64>(chunk.charCodeAt(j));
+    if (b !== 13 && b !== 10) {  // CR/LF terminator is not a token byte
+      byteFold = byteFold + b;
+    }
+    j = j + 1;
+  }
+}
+
+function foldStderr(chunk: string): undefined {
+  stderrBytes = stderrBytes + parseTo<i64>(chunk.length);
+  let j: usize = 0;
+  while (j < chunk.length) {
+    const b: i64 = parseTo<i64>(chunk.charCodeAt(j));
+    if (b !== 13 && b !== 10) {  // CR/LF terminator is not a token byte
+      byteFold = byteFold + b;
+    }
+    j = j + 1;
+  }
+}
+
+let batch: i64 = 0;
+while (batch < BATCHES) {
+  batchExited = 0;
+  let i: i64 = 0;
+  while (i < BATCH) {
+    const g: i64 = batch * BATCH + i;
+    // Split argv (unquoted on the CreateProcess command line) is deliberate:
+    // the single-quoted compound form `cmd /c "echo tok0"` hangs this
+    // runtime's CreateProcessA path while the split form exits at once
+    // (probe-proven; see ../../README.md). The odd form still yields exactly
+    // `tok<g>\r\n` on stderr with exit 3.
+    let args: string[] = [];
+    if (g % 2 === 0) {
+      args = ["/c", "echo", `tok${g}`];
+    } else {
+      args = ["/c", "echo", `tok${g}>&2&exit`, "3"];
+    }
+    let child = process.spawn("cmd", args);
+    child.on("data", (chunk: string) => { foldStdout(chunk); });
+    child.on("stderr", (chunk: string) => { foldStderr(chunk); });
+    child.on("exit", (code: i32) => {
+      batchExited = batchExited + 1;
+      if (code === 3) {
+        exit3Count = exit3Count + 1;
+      }
+    });
+    i = i + 1;
+  }
+  while (batchExited < BATCH) {
+    await sleep(1);
+  }
+  batch = batch + 1;
+}
+
+let sleeper = process.spawn("ping", ["-n", "30", "127.0.0.1"]);
+let sleeperDone: i64 = 0;
+let sleeperCode: i32 = 0;
+sleeper.on("exit", (code: i32) => {
+  sleeperCode = code;
+  sleeperDone = 1;
+});
+await sleep(50);
+sleeper.kill();
+while (sleeperDone === 0) {
+  await sleep(1);
+}
+const killedNonzero: i64 = sleeperCode !== 0 ? ONE : ZERO;
+
+console.log(`stdout_bytes=${stdoutBytes} stderr_bytes=${stderrBytes} byte_fold=${byteFold} exit3_count=${exit3Count} killed_nonzero=${killedNonzero}`);
