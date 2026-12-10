@@ -1,6 +1,6 @@
 import console from "std/console";
 import crypto from "std/crypto";
-import { Buffer } from "std/buffer";
+import { Buffer } from "std/data";
 let u: string = crypto.randomUUID();
 let b: Buffer = crypto.randomBytes(16);
 let h1: string = crypto.sha256(b);

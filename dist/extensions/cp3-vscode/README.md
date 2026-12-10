@@ -58,7 +58,7 @@ diagnostics remain the server's job, and nothing leaves your machine.
 - the documented closed standard library surface (`std/math`, `std/console`,
   `std/process`, `std/fs`, `std/path`, `std/os`, `std/date`, `std/json`,
   `std/crypto`, `std/time`, `std/readline`, `std/hash`, `std/io`, `std/url`,
-  `std/text`, `std/buffer`, `std/collections`, `std/env`) - member completion
+  `std/text`, `std/data`, `std/collections`, `std/env`) - member completion
   after `x.` only offers names the compiler accepts;
 - the document's own imports, so `import m from "std/math"` completes
   `m.sin` correctly, and `Math.` completes it without any import at all

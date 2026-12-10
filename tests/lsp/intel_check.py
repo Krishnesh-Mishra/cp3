@@ -892,11 +892,11 @@ def check_completion(report, session, member_uri, object_uri,
                         None)
     has_buffer_import_edit = (
         buffer_entry is not None and
-        any("import { Buffer } from \"std/buffer/types\"" in e.get("newText", "")
+        any("import { Buffer } from \"std/data\"" in e.get("newText", "")
             for e in buffer_entry.get("additionalTextEdits", []))
     )
     report.check(
-        "completion: type position offers std/buffer/types with auto-import edits",
+        "completion: type position offers std/data with auto-import edits",
         items is not None and "Buffer" in found and has_buffer_import_edit,
         items,
     )

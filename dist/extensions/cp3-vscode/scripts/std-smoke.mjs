@@ -49,7 +49,7 @@ console.error(`std-smoke: asking ${cp3c}`);
 // Import spellings confirmed by the compiler's own diagnostics
 // (`import x from "std/<m>"` tells us the exact named exports/default style).
 const PROBES = [
-    ["buffer", 'import { Buffer } from "std/buffer";\nconst buf = Buffer.alloc(8);\nbuf.', "named"],
+    ["buffer", 'import { Buffer } from "std/data";\nconst buf = Buffer.alloc(8);\nbuf.', "named"],
     ["collections", 'import { Map } from "std/collections";\nconst m = new Map();\nm.', "named"],
     ["console", 'import console from "std/console";\nconsole.', "default"],
     ["crypto", 'import crypto from "std/crypto";\ncrypto.', "default"],

@@ -185,7 +185,7 @@
               "export function checksum(data: Buffer): number;",
               "export function sum_values(values: number[]): number;",
               "export function feature_enabled(): number;",
-              "import { Buffer } from \"std/buffer\";",
+              "import { Buffer } from \"std/data\";",
               "fill_bytes",
               "Rejected declarations"
             ],
