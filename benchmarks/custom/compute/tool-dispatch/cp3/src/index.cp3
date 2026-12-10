@@ -1,0 +1,93 @@
+import console from "std/console";
+import { Map } from "std/collections";
+
+// tool-dispatch (cp3 entry) -- 1,000 named tools in a string-keyed map,
+// 600,000 LCG-driven calls, hand-built serialization and byte fold.
+// Same workload and output as every other entry (see task README).
+//
+// Spelling: Map<string,fn> is rejected (CP3401 - fn values are excluded
+// from collections codegen), so a Tool class wrapper is stored in
+// Map<string,Tool> instead. Invocation is the class METHOD invoke(x)
+// reading this.kind/this.p/this.q, not a field-arrow closure capturing
+// the registration loop variable (see README capture note).
+
+class Tool {
+  kind: i64;
+  p: i64;
+  q: i64;
+
+  constructor(kind: i64, p: i64, q: i64) {
+    this.kind = kind;
+    this.p = p;
+    this.q = q;
+  }
+
+  function invoke(x: i64): i64 {
+    const MOD: i64 = 1000003;
+    let r: i64 = 0;
+    if (this.kind === 0) {
+      r = x + this.p;
+    } else if (this.kind === 1) {
+      r = x * this.p + this.q;
+    } else if (this.kind === 2) {
+      r = x + this.q * 31;
+    } else if (this.kind === 3) {
+      r = x * x + this.p;
+    } else if (this.kind === 4) {
+      r = x * 3 + this.q;
+    } else if (this.kind === 5) {
+      r = x - this.p + MOD;
+    } else if (this.kind === 6) {
+      r = x + this.q * this.q;
+    } else {
+      r = (x + this.p) * (this.q + 1);
+    }
+    return r % MOD;
+  }
+}
+
+const MOD: i64 = 1000003;
+const fallbackTool: Tool = new Tool(0, 0, 0);
+const tools = new Map<string, Tool>();
+let reg: i64 = 0;
+while (reg < 1000) {
+  tools.set("tool_" + reg.toString(), new Tool(reg % 8, reg % 97, reg % 53));
+  reg = reg + 1;
+}
+
+let state: i64 = 123456789;
+let success: i64 = 0;
+let fail: i64 = 0;
+let h: i64 = 0;
+let call: i64 = 0;
+while (call < 600000) {
+  state = (state * 1664525 + 1013904223) % 4294967296;
+  const idx: i64 = state % 1000;
+  state = (state * 1664525 + 1013904223) % 4294967296;
+  const arg: i64 = state % 100000;
+  state = (state * 1664525 + 1013904223) % 4294967296;
+  const valid: i64 = state % 100;
+  if (valid < 5) {
+    state = (state * 1664525 + 1013904223) % 4294967296;
+    const bad: i64 = 1000 + (state % 500);
+    const badName: string = "tool_" + bad.toString();
+    fail = fail + 1;
+    call = call + 1;
+    continue;
+  }
+  const name: string = "tool_" + idx.toString();
+  const tool: Tool = tools.get(name) ?? fallbackTool;
+  const r: i64 = tool.invoke(arg);
+  const s: string = '{"t":"' + name + '","r":' + r.toString() + '}';
+  let j: usize = 0;
+  while (j < s.length) {
+    h = (h * 31 + parseTo<i64>(s.charCodeAt(j))) % MOD;
+    j = j + 1;
+  }
+  success = success + 1;
+  call = call + 1;
+}
+
+console.log(success);
+console.log(fail);
+console.log(h);
