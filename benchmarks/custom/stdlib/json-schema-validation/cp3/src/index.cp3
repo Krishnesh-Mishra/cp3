@@ -1,0 +1,169 @@
+import console from "std/console";
+import JSON from "std/json";
+
+// json-schema-validation (cp3 entry) -- generate DOCS JSON texts, parse each
+// one untyped, and validate the resulting document against the
+// schema-as-data structure below. Prints six comma-joined counts:
+// valid,missing,type,enum,range,item. Same workload and output as the other
+// entries (see the task README).
+//
+// Expected output: 35232,937,923,994,966,948.
+//
+// NOTE (verdict B): this entry is written the natural way, mirroring the
+// other languages: `const doc = JSON.parse(text);` with no type argument,
+// then hand validator logic over doc's fields. cp3's JSON surface has no
+// untyped/dynamic parse result (see the task README for the exact
+// diagnostic), so this entry currently fails to compile with CP3208. That
+// failure is the honest result for this workload; it is not redesigned
+// around a typed interface.
+
+const DOCS: i64 = 40000;
+const NAMES: string[] = ["alpha", "beta", "gamma", "delta"];
+
+// Schema as data: field order is the check order within each failure class.
+const SCHEMA = {
+  fields: [
+    { name: "id", type: "integer", min: 0, max: 1000000 },
+    { name: "name", type: "string", allowed: NAMES },
+    { name: "score", type: "integer", min: 0, max: 100000 },
+    { name: "tags", type: "array", item: "string" },
+    { name: "profile", type: "object", fields: [
+      { name: "age", type: "integer", min: 0, max: 120 },
+      { name: "active", type: "boolean" },
+    ] },
+  ],
+};
+
+let countsValid: i64 = 0;
+let countsMissing: i64 = 0;
+let countsType: i64 = 0;
+let countsEnum: i64 = 0;
+let countsRange: i64 = 0;
+let countsItem: i64 = 0;
+
+let lcgState: i64 = 305419896;
+let i: i64 = 0;
+while (i < DOCS) {
+  // One LCG32 draw per doc; a second draw picks the defect class.
+  lcgState = (lcgState * 1664525 + 1013904223) % 4294967296;
+  let defect: i64 = -1;
+  if (lcgState % 100 < 12) {
+    lcgState = (lcgState * 1664525 + 1013904223) % 4294967296;
+    defect = lcgState % 5;
+  }
+
+  // Build the document as JSON text (same generation as every entry).
+  let idFrag: string = `${i}`;
+  let nameFrag: string = '"' + NAMES[parseTo<usize>(i % 4)] + '"';
+  let scoreFrag: string = `${(i * 29) % 100000}`;
+  let tagsFrag: string = '["t' + parseTo(i % 10, string) + '","x"]';
+  let ageFrag: string = `${18 + (i % 60)}`;
+
+  const missingChoice: i64 = defect == 0 ? i % 5 : -1;
+  if (defect == 1) {
+    const choice: i64 = i % 3; // 0 id, 1 score, 2 profile.age
+    if (choice == 0) {
+      idFrag = '"bad"';
+    } else if (choice == 1) {
+      scoreFrag = '"bad"';
+    } else {
+      ageFrag = '"bad"';
+    }
+  } else if (defect == 2) {
+    nameFrag = '"omega"';
+  } else if (defect == 3) {
+    if (i % 2 == 0) {
+      scoreFrag = "100001";
+    } else {
+      ageFrag = "121";
+    }
+  } else if (defect == 4) {
+    tagsFrag = "[7,\"x\"]";
+  }
+
+  let text: string = "{";
+  let first: bool = true;
+  if (missingChoice != 0) {
+    text = text + '"id":' + idFrag;
+    first = false;
+  }
+  if (missingChoice != 1) {
+    if (!first) text = text + ",";
+    text = text + '"name":' + nameFrag;
+    first = false;
+  }
+  if (missingChoice != 2) {
+    if (!first) text = text + ",";
+    text = text + '"score":' + scoreFrag;
+    first = false;
+  }
+  if (missingChoice != 3) {
+    if (!first) text = text + ",";
+    text = text + '"tags":' + tagsFrag;
+    first = false;
+  }
+  if (!first) text = text + ",";
+  if (missingChoice != 4) {
+    text = text + '"profile":{"age":' + ageFrag + ',"active":true}';
+  } else {
+    text = text + '"profile":{"active":true}';
+  }
+  text = text + "}";
+
+  // Untyped dynamic parse -- the natural mirror of the other entries.
+  const doc = JSON.parse(text);
+
+  // Hand validator over the schema above, in the shared global check order
+  // missing -> type -> enum -> range -> item-type, counting only the first
+  // failure per doc. Field order within each class follows SCHEMA.fields:
+  // id, name, score, tags, profile, profile.age, profile.active.
+  let cls: i64 = 0;
+  // 1: missing.
+  if (!("id" in doc)) cls = 1;
+  else if (!("name" in doc)) cls = 1;
+  else if (!("score" in doc)) cls = 1;
+  else if (!("tags" in doc)) cls = 1;
+  else if (!("profile" in doc)) cls = 1;
+  else if (!("age" in doc.profile)) cls = 1;
+  else if (!("active" in doc.profile)) cls = 1;
+  // 2: type.
+  if (cls == 0) {
+    if (!Number.isInteger(doc.id)) cls = 2;
+    else if (typeof doc.name != "string") cls = 2;
+    else if (!Number.isInteger(doc.score)) cls = 2;
+    else if (!Array.isArray(doc.tags)) cls = 2;
+    else if (typeof doc.profile != "object") cls = 2;
+    else if (!Number.isInteger(doc.profile.age)) cls = 2;
+    else if (typeof doc.profile.active != "boolean") cls = 2;
+  }
+  // 3: enum (name against the SCHEMA allowed names above).
+  if (cls == 0) {
+    if (doc.name != "alpha" && doc.name != "beta"
+        && doc.name != "gamma" && doc.name != "delta") cls = 3;
+  }
+  // 4: range.
+  if (cls == 0) {
+    if (doc.id < 0 || doc.id > 1000000) cls = 4;
+    else if (doc.score < 0 || doc.score > 100000) cls = 4;
+    else if (doc.profile.age < 0 || doc.profile.age > 120) cls = 4;
+  }
+  // 5: item-type.
+  if (cls == 0) {
+    let t: usize = 0;
+    while (t < doc.tags.length) {
+      if (typeof doc.tags[t] != "string") cls = 5;
+      t = t + 1;
+    }
+  }
+
+  if (cls == 0) countsValid = countsValid + 1;
+  else if (cls == 1) countsMissing = countsMissing + 1;
+  else if (cls == 2) countsType = countsType + 1;
+  else if (cls == 3) countsEnum = countsEnum + 1;
+  else if (cls == 4) countsRange = countsRange + 1;
+  else countsItem = countsItem + 1;
+
+  i = i + 1;
+}
+
+console.log(`${countsValid},${countsMissing},${countsType},${countsEnum},${countsRange},${countsItem}`);
