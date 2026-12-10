@@ -1,0 +1,51 @@
+import console from "std/console";
+import { Buffer } from "std/data";
+
+// zero-copy-buffer-slice (cp3 entry) -- 5,000,000 Buffer slices of length 128
+// over one 8 MiB buffer; fold first/middle/last byte of each view.
+//
+// Shipped-binary spelling only (build/windows-release/bin/cp3c.exe, the
+// binary the suite runs): Buffer.slice with parseTo<isize> offsets, then
+// slice.toString() + charCodeAt for the byte values. The pattern is ASCII
+// (32..126), so char code == byte value. On the shipped binary Buffer.slice
+// has value semantics (it copies, as in dsa-array/buffer-copy), so this row
+// measures the slice+toString path, not a true zero-copy view; subarray and
+// fill are absent there (CP3305). See ../README.md "cp3 binary lag".
+//
+// The pattern has period 95 (31*95 is a multiple of 95), so the 8 MiB buffer
+// is built by repeating one 95-byte period and trimming with one slice,
+// instead of appending 8 MiB one byte at a time.
+
+const BIG: usize = 8388608;
+const PERIOD_REPEATS: usize = 88302;
+const VIEWS: i64 = 5000000;
+const VIEW_LENGTH: i64 = 128;
+const MOD: i64 = 1000000007;
+const RANGE: i64 = 8388481;
+
+let period: string = "";
+let p: i64 = 0;
+while (p < 95) {
+  period = period + String.fromCharCode(parseTo<u16>(32 + ((p * 31) % 95)));
+  p = p + 1;
+}
+const buf = Buffer.from(period.repeat(PERIOD_REPEATS)).slice(0, parseTo<isize>(BIG));
+
+let state: i64 = 123456789;
+let total: i64 = 0;
+let v: i64 = 0;
+while (v < VIEWS) {
+  state = (state * 1664525 + 1013904223) % 4294967296;
+  const offset: i64 = state % RANGE;
+  const view = buf.slice(parseTo<isize>(offset), parseTo<isize>(offset + VIEW_LENGTH));
+  const text = view.toString();
+  const viewLength: i64 = parseTo<i64>(view.length);
+  const first: i64 = parseTo<i64>(text.charCodeAt(0));
+  const middle: i64 = parseTo<i64>(text.charCodeAt(parseTo<usize>(viewLength / 2)));
+  const last: i64 = parseTo<i64>(text.charCodeAt(parseTo<usize>(viewLength - 1)));
+  total = (total + first + middle + last) % MOD;
+  v = v + 1;
+}
+
+console.log(VIEWS);
+console.log(total);
