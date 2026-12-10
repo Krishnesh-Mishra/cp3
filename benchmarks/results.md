@@ -2661,23 +2661,24 @@ _Updated 2026-12-03T23:43:49 by `python benchmarks/runner/run_benchmark.py --rep
 
 <!-- test:json-schema-validation:start -->
 ### json-schema-validation
-_Updated 2026-12-10T09:20:10 by `python benchmarks/runner/run_benchmark.py --only sse-stream-parser,json-stream-incremental,http-client-concurrent,prompt-context-builder,tokenizer-bpe,json-schema-validation,tool-dispatch,context-deduplication,embedding-cosine-search,binary-serialization,async-task-density,async-task-churn,state-hibernate-resume,actor-mailbox,actor-ping-pong,actor-broadcast,recursive-task-spawn,dag-scheduler,worker-transfer,durable-checkpoint,subprocess-streaming,runtime-soak,promise-chain,async-frame-capture,refcount-churn,cyclic-object-graph,zero-copy-buffer-slice,bounded-async-queue,async-cancellation,timer-density --reps 1`._
+_Updated 2026-12-10T11:16:23 by `python benchmarks/runner/run_benchmark.py --only json-schema-validation --reps 1`._
 
 ```text
   * json-schema-validation  expected = 35232,937,923,994,966,948 | cross-language checksum | median/best/p95 ms; CV = variation %
-  lang    median ms  best ms  p95 ms  CV%  vs cp3  RSS MiB  bin KiB
-  -----------------------------------------------------------------
-  goose       434.1    434.1   434.1    -       -      4.8      103
-  rust        465.0    465.0   465.0    -       -      5.2      861
-  cpp         570.1    570.1   570.1    -       -      4.7      107
-  js          635.4    635.4   635.4    -       -     55.3        -
-  python      921.7    921.7   921.7    -       -     13.0        -
-  java       1138.1   1138.1  1138.1    -       -    151.4        7
-  go         3341.7   3341.7  3341.7    -       -     17.5     2168
-  cp3             -        -       -    -       -        -        -
-    ! cp3  not runnable yet: src/index.cp3:114:3: error: CP3208: syntax error: JSON.parse requires a type argument; use
-           JSON.parse<T>(x)
-    +  output verified: 7/7 match oracle '35232,937,923,994,966,948'
+  lang    median ms  best ms  p95 ms  CV%        vs cp3  RSS MiB  bin KiB
+  -----------------------------------------------------------------------
+  goose       297.4    297.4   297.4    -  1.54x faster      4.9      103
+  rust        308.0    308.0   308.0    -  1.49x faster      4.8      861
+  js          354.8    354.8   354.8    -  1.29x faster     62.7        -
+  cp3         459.0    459.0   459.0    -      baseline      7.3      892
+  go          501.9    501.9   501.9    -  1.09x slower     18.8     2168
+  cpp         810.2    810.2   810.2    -  1.77x slower      4.8      107
+  java       1288.1   1288.1  1288.1    -  2.81x slower    147.7        7
+  python     1916.6   1916.6  1916.6    -  4.18x slower     13.1        -
+    +  output verified: 8/8 match oracle '35232,937,923,994,966,948'
+
+gate: BIG WARN (fix this): json-schema-validation: cp3 459 ms is 1.49x rust (308 ms), tripwire 1.20x
+gate: BIG WARN (fix this): json-schema-validation: cp3 459 ms is 1.29x js (355 ms), tripwire 1.00x
 ```
 <!-- test:json-schema-validation:end -->
 
