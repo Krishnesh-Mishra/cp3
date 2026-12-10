@@ -1,0 +1,71 @@
+import console from "std/console";
+
+// prompt-context-builder (cp3 entry) -- simulated chat prompt context:
+// an 8192-character system string, a sliding window of at most 400 messages
+// (oldest evicted with array shift()), and every 25 steps a hand-written
+// serialization of the whole context built from a parts array plus join.
+// The escape rule is backslash -> "\\" first, then quote -> "\"; no JSON
+// library is used for serialization. Same workload and output as every
+// other entry (see the case README). cp3 strings are immutable, so every
+// concatenation and join copies -- that copying is part of what this
+// entry measures.
+
+const SYSTEM_LEN: i64 = 8192;
+const WINDOW: i64 = 400;
+const STEPS: i64 = 30000;
+const MOD: i64 = 1000000007;
+
+function escapeText(s: string): string {
+  return s.replaceAll("\\", "\\\\").replaceAll("\"", "\\\"");
+}
+
+const systemParts: string[] = [];
+let sIdx: i64 = 0;
+while (sIdx < SYSTEM_LEN) {
+  systemParts.push(String.fromCharCode(parseTo<u16>(32 + ((sIdx * 31) % 95))));
+  sIdx = sIdx + 1;
+}
+const system: string = systemParts.join("");
+
+const window: string[] = [];
+let total: i64 = 0;
+let s: i64 = 0;
+while (s < STEPS) {
+  const start: i64 = (s * 7919) % (SYSTEM_LEN - 512);
+  const toolLen: i64 = 128 + (s % 128);
+  const toolParts: string[] = [];
+  let j: i64 = 0;
+  while (j < toolLen) {
+    toolParts.push(String.fromCharCode(parseTo<u16>(32 + (((s * 131 + j * 17) % 95)))));
+    j = j + 1;
+  }
+  const message: string = system.slice(parseTo<f64>(start), parseTo<f64>(start + 512)) + "|" + toolParts.join("");
+  window.push(message);
+  if (parseTo<i64>(window.length) > WINDOW) {
+    window.shift();
+  }
+  if (s % 25 === 24) {
+    const parts: string[] = [];
+    parts.push("{\"system\":\"");
+    parts.push(escapeText(system));
+    parts.push("\",\"messages\":[");
+    let idx: usize = 0;
+    while (idx < window.length) {
+      if (idx > 0) {
+        parts.push(",");
+      }
+      parts.push("\"");
+      parts.push(escapeText(window[idx]));
+      parts.push("\"");
+      idx = idx + 1;
+    }
+    parts.push("]}");
+    const text: string = parts.join("");
+    const textLen: i64 = parseTo<i64>(text.length);
+    total = (total + textLen * 31 +
+      parseTo<i64>(text.charCodeAt(parseTo<usize>(0))) +
+      parseTo<i64>(text.charCodeAt(parseTo<usize>(textLen - 1)))) % MOD;
+  }
+  s = s + 1;
+}
+console.log(total);
