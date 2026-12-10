@@ -1,0 +1,64 @@
+import console from "std/console";
+
+// async-task-churn (cp3 entry) -- 600,000 sequential iterations, each
+// creating one fresh async task that is awaited immediately.
+//
+// Per iteration i (0..599999): payload is the 64-char string with
+// char j = String.fromCharCode(97 + ((i + 7*j) % 26)) for j=0..63, and
+// sumCodes is the sum of its char codes. One fresh async task captures
+// (i, payload, sumCodes), awaits an already-resolved promise three
+// times (plus one extra resolved await when i % 4096 === 0), and
+// returns i + sumCodes + payload.length. The main loop awaits that
+// single task at once (no retention array), folds
+// total = (total + contribution) % 1000000007, and drops the task.
+//
+// The output is identical to the JS, Python, Go and Java entries.
+//
+// Native-mode spellings: String.fromCharCode takes u16 and charCodeAt
+// takes usize, so the i64 codes/indices/length go through parseTo<T>
+// (no implicit numeric conversions in native mode, CP3411 otherwise).
+// The resolved dummy is an i64 variable holding 0, so
+// Promise.resolve(dummy) carries Promise<i64> instead of the
+// Promise<number> a bare 0 literal infers -- the same dummy-typing
+// pattern as promise-chain's `let p: Promise<i64> = Promise.resolve(0)`
+// resolved value. Invoking an async function allocates a fresh C++20
+// coroutine frame capturing (i, payload, sumCodes); awaiting the
+// already-resolved promise inside it is the frame churn this row
+// measures, at 60x the async-fanout phase-2 sequential-await count but
+// with a fresh task (and its captures) created per iteration.
+
+const ITER: i64 = 600000;
+const MOD: i64 = 1000000007;
+
+async function work(i: i64, payload: string, sumCodes: i64): Promise<i64> {
+  let dummy: i64 = 0;
+  await Promise.resolve(dummy);
+  await Promise.resolve(dummy);
+  await Promise.resolve(dummy);
+  if (i % 4096 === 0) {
+    await Promise.resolve(dummy);
+  }
+  return i + sumCodes + parseTo<i64>(payload.length);
+}
+
+let total: i64 = 0;
+let i: i64 = 0;
+while (i < ITER) {
+  let payload: string = "";
+  let j: i64 = 0;
+  while (j < 64) {
+    payload = payload + String.fromCharCode(parseTo<u16>(97 + ((i + 7 * j) % 26)));
+    j = j + 1;
+  }
+  let sumCodes: i64 = 0;
+  let k: i64 = 0;
+  while (k < 64) {
+    sumCodes = sumCodes + parseTo<i64>(payload.charCodeAt(parseTo<usize>(k)));
+    k = k + 1;
+  }
+  const contribution: i64 = await work(i, payload, sumCodes);
+  total = (total + contribution) % MOD;
+  i = i + 1;
+}
+
+console.log(total);
