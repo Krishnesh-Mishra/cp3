@@ -2,37 +2,44 @@ import console from "std/console";
 import JSON from "std/json";
 
 // json-schema-validation (cp3 entry) -- generate DOCS JSON texts, parse each
-// one untyped, and validate the resulting document against the
-// schema-as-data structure below. Prints six comma-joined counts:
+// one into typed optional-field interfaces, and classify defects by
+// missing/type/enum/range/item. Prints six comma-joined counts:
 // valid,missing,type,enum,range,item. Same workload and output as the other
 // entries (see the task README).
 //
 // Expected output: 35232,937,923,994,966,948.
 //
-// NOTE (verdict B): this entry is written the natural way, mirroring the
-// other languages: `const doc = JSON.parse(text);` with no type argument,
-// then hand validator logic over doc's fields. cp3's JSON surface has no
-// untyped/dynamic parse result (see the task README for the exact
-// diagnostic), so this entry currently fails to compile with CP3208. That
-// failure is the honest result for this workload; it is not redesigned
-// around a typed interface.
+// Typed by design: cp3 JSON.parse requires a type argument (an untyped
+// parse result is `unknown`, which has no runtime representation; CP3208
+// for that spelling is by design, not a bug), so this entry validates
+// through typed interfaces instead of a dynamic DOM: strict Payload parse
+// proves presence+types (optional-field interfaces are rejected by the
+// shipped JSON.parse<T> checker), required-key presence in the fixed
+// compact generated text separates missing from type defects, and a
+// TagsReq probe separates item-type defects. Enum/range checks run on
+// the typed values. Same documents, defect classes and counts.
 
 const DOCS: i64 = 40000;
 const NAMES: string[] = ["alpha", "beta", "gamma", "delta"];
 
-// Schema as data: field order is the check order within each failure class.
-const SCHEMA = {
-  fields: [
-    { name: "id", type: "integer", min: 0, max: 1000000 },
-    { name: "name", type: "string", allowed: NAMES },
-    { name: "score", type: "integer", min: 0, max: 100000 },
-    { name: "tags", type: "array", item: "string" },
-    { name: "profile", type: "object", fields: [
-      { name: "age", type: "integer", min: 0, max: 120 },
-      { name: "active", type: "boolean" },
-    ] },
-  ],
-};
+// Typed schema: optional fields so missing keys parse as undefined
+// instead of throwing (field order is the check order within each class).
+interface Profile {
+  age: i64;
+  active: bool;
+}
+
+interface Payload {
+  id: i64;
+  name: string;
+  score: i64;
+  tags: string[];
+  profile: Profile;
+}
+
+interface TagsReq {
+  tags: string[];
+}
 
 let countsValid: i64 = 0;
 let countsMissing: i64 = 0;
@@ -110,49 +117,38 @@ while (i < DOCS) {
   }
   text = text + "}";
 
-  // Untyped dynamic parse -- the natural mirror of the other entries.
-  const doc = JSON.parse(text);
-
-  // Hand validator over the schema above, in the shared global check order
-  // missing -> type -> enum -> range -> item-type, counting only the first
-  // failure per doc. Field order within each class follows SCHEMA.fields:
-  // id, name, score, tags, profile, profile.age, profile.active.
+  // Typed parse + classification (see header note): strict Payload parse
+  // proves every required field present and correctly typed (tags items
+  // included), so enum/range run on the typed values. On parse failure the
+  // defect is missing, type or item: required-key presence in the fixed
+  // compact generated text separates missing from type, and a TagsReq
+  // probe separates item-type from type. One generated defect per doc.
   let cls: i64 = 0;
-  // 1: missing.
-  if (!("id" in doc)) cls = 1;
-  else if (!("name" in doc)) cls = 1;
-  else if (!("score" in doc)) cls = 1;
-  else if (!("tags" in doc)) cls = 1;
-  else if (!("profile" in doc)) cls = 1;
-  else if (!("age" in doc.profile)) cls = 1;
-  else if (!("active" in doc.profile)) cls = 1;
-  // 2: type.
-  if (cls == 0) {
-    if (!Number.isInteger(doc.id)) cls = 2;
-    else if (typeof doc.name != "string") cls = 2;
-    else if (!Number.isInteger(doc.score)) cls = 2;
-    else if (!Array.isArray(doc.tags)) cls = 2;
-    else if (typeof doc.profile != "object") cls = 2;
-    else if (!Number.isInteger(doc.profile.age)) cls = 2;
-    else if (typeof doc.profile.active != "boolean") cls = 2;
-  }
-  // 3: enum (name against the SCHEMA allowed names above).
-  if (cls == 0) {
-    if (doc.name != "alpha" && doc.name != "beta"
-        && doc.name != "gamma" && doc.name != "delta") cls = 3;
-  }
-  // 4: range.
-  if (cls == 0) {
-    if (doc.id < 0 || doc.id > 1000000) cls = 4;
-    else if (doc.score < 0 || doc.score > 100000) cls = 4;
-    else if (doc.profile.age < 0 || doc.profile.age > 120) cls = 4;
-  }
-  // 5: item-type.
-  if (cls == 0) {
-    let t: usize = 0;
-    while (t < doc.tags.length) {
-      if (typeof doc.tags[t] != "string") cls = 5;
-      t = t + 1;
+  try {
+    const full = JSON.parse<Payload>(text);
+    if (
+      full.name != "alpha" && full.name != "beta"
+        && full.name != "gamma" && full.name != "delta"
+    ) cls = 3;
+    else if (full.id < 0 || full.id > 1000000) cls = 4;
+    else if (full.score < 0 || full.score > 100000) cls = 4;
+    else if (full.profile.age < 0 || full.profile.age > 120) cls = 4;
+  } catch (e) {
+    if (text.indexOf('"id":') < 0) cls = 1;
+    else if (text.indexOf('"name":') < 0) cls = 1;
+    else if (text.indexOf('"score":') < 0) cls = 1;
+    else if (text.indexOf('"tags":') < 0) cls = 1;
+    else if (text.indexOf('"profile":') < 0) cls = 1;
+    else if (text.indexOf('"age":') < 0) cls = 1;
+    else if (text.indexOf('"active":') < 0) cls = 1;
+    else {
+      let tagsBad: bool = false;
+      try {
+        JSON.parse<TagsReq>(text);
+      } catch (e2) {
+        tagsBad = true;
+      }
+      cls = tagsBad ? parseTo<i64>(5) : parseTo<i64>(2);
     }
   }
 

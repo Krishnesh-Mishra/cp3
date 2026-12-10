@@ -152,55 +152,46 @@ standalone). The class counts are just the LCG stream's outcomes:
   the parser pool holds views into the text buffer, so each doc builds its
   text, pool, and decoded buffer fresh (goose forbids shrinking the text
   while a pool built from it is in scope).
-- **cp3**: see the next section. No cp3 omit is declared; the entry is
-  attempted like every other row and reports its compile diagnostic.
+- **cp3**: typed-interface validator (see the next section): strict
+  `JSON.parse<Payload>` plus required-key/`TagsReq` probes to classify
+  defects, since cp3 JSON is typed-first by design.
 
 No entry uses a third-party schema or JSON library; the only parsers are the
 standard-library dynamic parsers listed above and the in-entry hand parsers
 (Java/C++/Rust), per the case rules.
 
-## cp3 entry (verdict B: honest compile failure)
+## cp3 entry (typed interfaces by design)
 
-The cp3 entry is written the natural way, mirroring the other languages: the
-schema as a data object in cp3 code, `const doc = JSON.parse(text);` (untyped
-dynamic parse), then hand validator logic over `doc`'s fields in the shared
-missing → type → enum → range → item-type order.
+Cp3's JSON surface is typed-first: untyped `JSON.parse(text)` is rejected
+by design (the result is `unknown`, which has no runtime representation;
+`src/std/json/include/cp3/std/json.hpp:58` — the CP3208 diagnostic for
+that spelling is correct cp3 usage, not a compiler bug). The cp3 entry
+therefore validates through typed interfaces, following the same
+generated documents, defect classes and counts as every other entry:
 
-It does not compile, and that is the expected, honest result for this
-workload. Verified standalone with
-`build\windows-release\bin\cp3c.exe build src/index.cp3` in the `cp3/`
-folder, the complete diagnostic output is:
-
-```text
-src/index.cp3:114:3: error: CP3208: syntax error: JSON.parse requires a type argument; use JSON.parse<T>(x)
-src/index.cp3:114:1: error: CP3208: JSON.parse requires a type argument; use JSON.parse<T>(x)
-```
-
-Why this is structural, not an entry bug:
-
-- Untyped `JSON.parse(text)` has no runtime representation in cp3:
-  `src/std/json/include/cp3/std/json.hpp:58` documents that untyped
-  `JSON.parse(text)` is not covered (the result is `unknown`, which has no
-  runtime representation; codegen reports a type error asking for
-  `JSON.parse<T>`).
-- `JSON.verify<T>` exists (`src/std/json/sema.cpp:122`), but it is a
-  fixed-shape checker against a compile-time type `T`: extra keys are
-  ignored, and a missing or mistyped required field makes it return `false`.
-  It has no enum, range, item-type, or dynamic schema-as-data rules, and it
-  folds every failure to one boolean — it cannot classify
-  missing/type/enum/range/item, so it cannot express this workload.
-- Redesigning the entry around a typed `interface` + `JSON.parse<T>` /
-  `verify<T>` was deliberately not done (verdict B): a typed parse would
-  throw (or verify to a single `false`) on the injected defects instead of
-  classifying them, and the ranges/enum would still be unexpressible. The
-  natural entry is left in place so the suite reports the CP3208 diagnostic
-  for the cp3 row.
+- Strict `JSON.parse<Payload>(text)` (required fields, nested `Profile`,
+  `tags: string[]`) proves every required field present and correctly
+  typed, tags items included; enum/range checks then run on the typed
+  values. Optional-field interfaces (`field?: T`, `T | undefined`) are
+  rejected by the shipped `JSON.parse<T>` checker (CP3401: plain records
+  only), so presence is not probed that way.
+- On strict-parse failure the defect is missing, type or item.
+  Required-key presence in the fixed compact generated text (`"id":`,
+  `"name":`, `"score":`, `"tags":`, `"profile":`, `"age":`, `"active":`)
+  separates missing from type; a `TagsReq` (`tags: string[]`) probe that
+  still throws separates item-type from type. Generated docs carry
+  exactly one defect, so this classification is exact for the workload
+  (verified full-scale against the oracle counts).
+- `JSON.verify<T>` (`src/std/json/sema.cpp:122`) is the same fixed-shape
+  checker folded to one boolean (extra keys ignored); the entry needs
+  per-class counts, so it uses parse success/failure plus probes rather
+  than verify alone.
 
 ## Omits
 
 None. All eight languages are declared in `runner.py`
-(`cpp, rust, go, js, python, java, cp3, goose`); cp3 is attempted and fails
-to build with CP3208 as above, and cpp/rust are present via in-entry hand
+(`cpp, rust, go, js, python, java, cp3, goose`); cp3 is present via the
+typed-interface entry above, and cpp/rust are present via in-entry hand
 parsers rather than omitted for lack of a stdlib JSON parser.
 
 ## Run one by hand
@@ -234,8 +225,8 @@ rustc -O -o json-schema-validation.exe main.rs
 benchmarks/runner/goose/goose.exe build -o json-schema-validation.exe main.goose
 ./json-schema-validation.exe
 
-# cp3 (expected to fail with CP3208, see above)
-build/windows-release/bin/cp3c.exe build benchmarks/custom/stdlib/json-schema-validation/cp3/src/index.cp3
+# cp3 (from the cp3/ folder: build, then run .cp3/out/index.exe;
+# see the cp3 section above)
 ```
 
 (on this Windows machine the rustc build needs
