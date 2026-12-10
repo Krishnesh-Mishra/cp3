@@ -1,0 +1,28 @@
+import console from "std/console";
+import { fetch, createServer } from "std/network";
+
+// Routing syntax audit: `:id?` optional param (present/absent), `*splat`
+// named wildcard capture, `:id(\d+)` regex-constrained segment.
+const app = createServer();
+app.get("/opt/:id?", (req, res) => {
+  res.text(`opt:${req.params.get("id") ?? "absent"}`);
+});
+app.get("/files/*splat", (req, res) => {
+  res.text(`files:${req.params.get("splat") ?? "none"}`);
+});
+app.get("/num/:id(\\d+)", (req, res) => {
+  res.text(`num:${req.params.get("id") ?? "none"}`);
+});
+app.listen(48680, () => {});
+
+let o1 = await fetch("http://127.0.0.1:48680/opt");
+console.log(`${o1.status} ${await o1.text()}`);
+let o2 = await fetch("http://127.0.0.1:48680/opt/7");
+console.log(`${o2.status} ${await o2.text()}`);
+let f = await fetch("http://127.0.0.1:48680/files/a/b.txt");
+console.log(`${f.status} ${await f.text()}`);
+let n1 = await fetch("http://127.0.0.1:48680/num/42");
+console.log(`${n1.status} ${await n1.text()}`);
+let n2 = await fetch("http://127.0.0.1:48680/num/ab");
+console.log(`${n2.status} ${await n2.text()}`);
+app.close();

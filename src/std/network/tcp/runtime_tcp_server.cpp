@@ -142,10 +142,18 @@ void TcpServer::listen(double port, const std::string& host,
     if (!impl_ || impl_->listening || impl_->closed) return;
     const int p = validatedPort(port);
     if (p < 0) throw Thrown::make("std/network: listen port must be an integer in 0..65535");
-    struct sockaddr_in addr{};
+    // Literal bind address: an empty host keeps the historical IPv4
+    // wildcard (0.0.0.0); an explicit host may be an IPv4 or an IPv6
+    // literal. Binding "::" (flags 0, the libuv/OS default) is dual-stack
+    // where the platform defaults IPV6_V6ONLY off (e.g. Linux); elsewhere
+    // it accepts IPv6 only. Hostnames are not resolved on listen.
+    struct sockaddr_storage addr{};
     const std::string bindHost = host.empty() ? "0.0.0.0" : host;
-    if (uv_ip4_addr(bindHost.c_str(), p, &addr) != 0) {
-        throw Thrown::make("std/network: listen host must be an IPv4 address: " + host);
+    if (uv_ip4_addr(bindHost.c_str(), p,
+                    reinterpret_cast<struct sockaddr_in*>(&addr)) != 0 &&
+        uv_ip6_addr(bindHost.c_str(), p,
+                    reinterpret_cast<struct sockaddr_in6*>(&addr)) != 0) {
+        throw Thrown::make("std/network: listen host must be an IPv4 or IPv6 address: " + host);
     }
     const int threadCount = validatedTcpThreads(impl_->options.threads);
     uv_loop_t* loop = static_cast<uv_loop_t*>(loopHandle());
@@ -231,6 +239,11 @@ void TcpServer::listen(double port, const std::string& host,
                 storage.ss_family == AF_INET) {
                 impl_->boundPort = static_cast<double>(
                     ntohs(reinterpret_cast<struct sockaddr_in*>(&storage)->sin_port));
+            } else if (uv_tcp_getsockname(&listener.tcp, reinterpret_cast<struct sockaddr*>(&storage),
+                                          &len) == 0 &&
+                       storage.ss_family == AF_INET6) {
+                impl_->boundPort = static_cast<double>(
+                    ntohs(reinterpret_cast<struct sockaddr_in6*>(&storage)->sin6_port));
             }
         }
     }

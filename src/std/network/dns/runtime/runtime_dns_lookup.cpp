@@ -19,8 +19,10 @@
 // =============================================================================
 #include "cp3/std/network/dns.hpp"
 
+#include <algorithm>
 #include <memory>
 #include <string>
+#include <vector>
 
 #include <uv.h>
 
@@ -80,6 +82,60 @@ void onDnsResolved(uv_getaddrinfo_t* req, int status,
     releaseNetwork();
 }
 
+struct DnsAllOp {
+    uv_getaddrinfo_t dns{};
+    Promise<::cp3::runtime::Array<std::string>> promise;
+    std::string host;
+};
+
+void onDnsResolvedAll(uv_getaddrinfo_t* req, int status,
+                      struct addrinfo* res) {
+    std::unique_ptr<DnsAllOp> op(static_cast<DnsAllOp*>(req->data));
+    if (status != 0 || res == nullptr) {
+        if (res != nullptr) uv_freeaddrinfo(res);
+        const std::string detail =
+            status != 0 ? std::string(uv_strerror(status)) : std::string();
+        op->promise.rejectWith(dnsError(
+            "dns.lookupAll: could not resolve '" + op->host + "'", detail));
+    } else {
+        // Every result, in resolver order, deduplicated by address text
+        // (getaddrinfo commonly repeats an address once per socktype).
+        // Unknown-family/unrenderable entries are skipped; an
+        // all-unusable list rejects rather than fulfilling empty.
+        std::vector<std::string> addresses;
+        for (struct addrinfo* cur = res; cur != nullptr; cur = cur->ai_next) {
+            char text[80]{};
+            int nameRc = -1;
+            if (cur->ai_addr != nullptr && cur->ai_family == AF_INET) {
+                const auto* addr =
+                    reinterpret_cast<const struct sockaddr_in*>(cur->ai_addr);
+                nameRc = uv_ip4_name(addr, text, sizeof(text));
+            } else if (cur->ai_addr != nullptr &&
+                       cur->ai_family == AF_INET6) {
+                const auto* addr =
+                    reinterpret_cast<const struct sockaddr_in6*>(cur->ai_addr);
+                nameRc = uv_ip6_name(addr, text, sizeof(text));
+            }
+            if (nameRc != 0 || text[0] == '\0') continue;
+            const std::string rendered(text);
+            if (std::find(addresses.begin(), addresses.end(), rendered) ==
+                addresses.end()) {
+                addresses.push_back(rendered);
+            }
+        }
+        uv_freeaddrinfo(res);
+        if (addresses.empty()) {
+            op->promise.rejectWith(dnsError(
+                "dns.lookupAll: could not resolve '" + op->host + "'", ""));
+        } else {
+            op->promise.fulfill(::cp3::runtime::makeArray<std::string>(
+                std::move(addresses)));
+        }
+    }
+    // Same retain balance as onDnsResolved above: release once settled.
+    releaseNetwork();
+}
+
 }  // namespace
 
 Promise<std::string> lookup(const std::string& host) {
@@ -102,6 +158,34 @@ Promise<std::string> lookup(const std::string& host) {
     if (rc != 0) {
         promise.rejectWith(dnsError(
             "dns.lookup could not start for '" + host + "'",
+            std::string(uv_strerror(rc))));
+        releaseNetwork();
+        delete op;
+        return promise;
+    }
+    return promise;
+}
+
+Promise<::cp3::runtime::Array<std::string>> lookupAll(const std::string& host) {
+    Promise<::cp3::runtime::Array<std::string>> promise;
+    uv_loop_t* loop = static_cast<uv_loop_t*>(loopHandle());
+    if (loop == nullptr) {
+        return Promise<::cp3::runtime::Array<std::string>>::reject(
+            dnsError("dns.lookupAll: could not create the libuv loop", ""));
+    }
+    retainNetwork();
+    auto* op = new DnsAllOp{};
+    op->host = host;
+    op->promise = promise;
+    op->dns.data = op;
+    struct addrinfo hints{};
+    hints.ai_family = AF_UNSPEC;
+    hints.ai_socktype = SOCK_STREAM;
+    const int rc = uv_getaddrinfo(loop, &op->dns, onDnsResolvedAll,
+                                  host.c_str(), nullptr, &hints);
+    if (rc != 0) {
+        promise.rejectWith(dnsError(
+            "dns.lookupAll could not start for '" + host + "'",
             std::string(uv_strerror(rc))));
         releaseNetwork();
         delete op;

@@ -1,0 +1,19 @@
+import console from "std/console";
+import { fetch, createServer } from "std/network";
+
+// listen(port, host, backlog, callback) on port 0: addressPort() reports
+// the bound ephemeral port, app.on("listening") fires, fetch reaches it.
+const app = createServer();
+app.get("/ping", (req, res) => {
+  res.text("pong");
+});
+let heard = "no";
+app.on("listening", () => {
+  heard = "yes";
+});
+app.listen(0, "127.0.0.1", 128, () => {});
+const port = app.addressPort();
+console.log(`port>0:${port > 0} heard:${heard}`);
+let r = await fetch(`http://127.0.0.1:${port}/ping`);
+console.log(`${r.status} ${await r.text()}`);
+app.close();

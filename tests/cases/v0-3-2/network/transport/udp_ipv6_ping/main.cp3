@@ -1,0 +1,17 @@
+import console from "std/console";
+import { createUdpSocket } from "std/network";
+
+// UDP IPv6 ping (deterministic, loopback only). A udp6 socket binds
+// ::1 on an ephemeral port and sends one datagram to itself; the
+// message handler prints the payload and the sender family.
+const sock = createUdpSocket("udp6");
+sock.on("message", (msg, from) => {
+  console.log(msg.toString());
+  console.log(from.family);
+  sock.close();
+});
+sock.on("listening", () => {
+  const port = sock.address().port;
+  sock.send("ping6", port, "::1");
+});
+sock.bind(0, "::1");

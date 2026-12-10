@@ -36,15 +36,19 @@
 //     would land in app.onError()/500. The error value is still available
 //     as BodyParseError for the next(err) wiring (see README WIRING).
 //
-// STORAGE MODEL (why no HttpRequest change is needed):
-//   HttpRequest owns one buffered body string (setBody/text/bodySize) and no
-//   parsed slot. A successful json/urlencoded parse therefore writes the
-//   CANONICAL JSON of the parsed value back with setBody(), and the
-//   req.body accessors below re-read it (parsedBody reparses the canonical
-//   text into a json::Value). text/raw leave the body byte-for-byte, so
-//   req.text()/req.json<T>() keep working downstream unchanged. See
-//   LIMITATIONS in README.md for the consequences (number reformatting,
-//   re-parse cost, double-parser guard).
+// STORAGE MODEL (streaming dispatch era):
+//   The server dispatches at headers time and streams the body into the
+//   request's shared FetchBodyState. Every parser here AWAITS body
+//   completion (req.bodyDone(), which does not claim the body), registers
+//   its byte limit as the accumulation gate (req.setBodyLimit), then parses
+//   the completed buffer: json/urlencoded write the CANONICAL JSON of the
+//   parsed value back with setBody() (parsedBody() below re-reads it into a
+//   json::Value for C++-side consumers; the cp3 `req.body` spelling is the
+//   body STREAM now — see codegen_methods.cpp), text/raw leave the bytes
+//   byte-for-byte, and multipart() stores its parsed FormData in the
+//   request's form slot (req.formData()/req.file() read it). See LIMITATIONS
+//   in README.md (number reformatting, re-parse cost, double-parser guard,
+//   whole-body-in-memory multipart).
 // =============================================================================
 #pragma once
 
@@ -55,7 +59,7 @@
 #include <vector>
 
 #include "cp3/std/network.hpp"
-#include "cp3/std/buffer.hpp"
+#include "cp3/std/data.hpp"
 
 namespace cp3::runtime::network::webserver::body_parse {
 
@@ -93,6 +97,18 @@ struct RawBodyOptions {
     std::string type;  // "" = application/octet-stream
 };
 
+/// `multipart({ limit?, type? })` (multer-style upload parsing): parses a
+/// completed `multipart/form-data` body (collect-then-parse — the whole
+/// body is held in memory, a streaming-to-disk parse is out of scope)
+/// into a network `FormData` cached on the request. File parts become
+/// std/data File values at the reads (`req.file(name)` stamps
+/// `lastModified` 0; `FormData.get` conversions stamp the read time,
+/// matching the fetch side).
+struct MultipartOptions {
+    double limitBytes = kDefaultLimitBytes;  // <= 0 = unlimited
+    std::string type;  // "" = multipart/form-data (any multipart/*)
+};
+
 // ---------------------------------------------------------------------------
 // limit + content-type helpers (pure; also used by the codegen snippets)
 // ---------------------------------------------------------------------------
@@ -110,6 +126,8 @@ std::string mediaTypeOf(const std::string& contentTypeHeader);
 bool isJsonContentType(const std::string& contentTypeHeader);
 /// True for exactly `application/x-www-form-urlencoded`.
 bool isUrlEncodedContentType(const std::string& contentTypeHeader);
+/// True for any `multipart/*` media type.
+bool isMultipartContentType(const std::string& contentTypeHeader);
 
 /// Case-insensitive request header lookup ("content-type" et al).
 std::string headerValue(const HttpRequest& req, const std::string& name);
@@ -144,7 +162,7 @@ FormPairs parseFormPairs(const std::string& text);
 /// The buffered body text, synchronously (HttpRequest::text() is an already
 /// resolved promise; this is its value).
 std::string rawBodyText(const HttpRequest& req);
-/// The same bytes as a std/buffer Buffer (webserver.raw() downstream shape).
+/// The same bytes as a std/data Buffer (webserver.raw() downstream shape).
 buffer::Buffer rawBodyBuffer(const HttpRequest& req);
 /// `req.body` as a value tree: the parsed JSON/form object, the raw string
 /// for text/raw bodies, {} for an empty body. A non-JSON non-empty body
@@ -154,6 +172,10 @@ buffer::Buffer rawBodyBuffer(const HttpRequest& req);
 /// string fields verbatim, numbers/booleans in JSON spelling, other values
 /// in compact JSON. A non-object body yields an empty Map.
 StringMap formBodyMap(const HttpRequest& req);
+/// The FormData slot the `multipart()` middleware filled (empty FormData
+/// when no parse ran; `HttpRequest::formData()` parses on demand instead).
+bool hasParsedFormData(const HttpRequest& req);
+FormData parsedFormData(const HttpRequest& req);
 
 // ---------------------------------------------------------------------------
 // Error value (the next(err) shape; the middleware answers 400/413 directly
@@ -185,6 +207,12 @@ MiddlewareFn makeUrlEncodedMiddleware(UrlEncodedBodyOptions options = {});
 MiddlewareFn makeTextMiddleware(TextBodyOptions options = {});
 /// `app.use(webserver.raw())`.
 MiddlewareFn makeRawMiddleware(RawBodyOptions options = {});
+/// `app.use(multipart())` / `app.use(multipart({ limit: "10mb" }))`: awaits
+/// the completed body, parses multipart text/file parts into a FormData
+/// cached on the request (read downstream via `await req.formData()` /
+/// `req.file(name)`), answers 413 over the limit and 400 on a malformed
+/// multipart body (absent boundary). A content-type mismatch skips it.
+MiddlewareFn makeMultipartMiddleware(MultipartOptions options = {});
 
 // Short aliases spelling the webserver.* factory names (codegen targets).
 inline MiddlewareFn jsonParser(JsonBodyOptions options = {}) {
@@ -199,17 +227,20 @@ inline MiddlewareFn textParser(TextBodyOptions options = {}) {
 inline MiddlewareFn rawParser(RawBodyOptions options = {}) {
     return makeRawMiddleware(std::move(options));
 }
+inline MiddlewareFn multipartParser(MultipartOptions options = {}) {
+    return makeMultipartMiddleware(std::move(options));
+}
 
 // ---------------------------------------------------------------------------
 // sema / codegen helpers (pure string tables; the splices live in README.md)
 // ---------------------------------------------------------------------------
 namespace sema_codegen {
 
-/// True for the four parser factory names (bare `json(urlencoded(...))`
+/// True for the five parser factory names (bare `json(urlencoded(...))`
 /// calls and the `webserver.json()` namespace spelling alike).
 inline bool isBodyParserName(const std::string& name) {
     return name == "json" || name == "urlencoded" || name == "text" ||
-           name == "raw";
+           name == "raw" || name == "multipart";
 }
 
 /// C++ call text for a parser factory: `makeJsonMiddleware(<options>)`

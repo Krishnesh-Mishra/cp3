@@ -175,7 +175,7 @@ Per-check timeout defaults to 120 s, hard overall bound 300 s, whole-suite targe
 | 500 isolation under real sockets | S9 | throwing handler -> 500 for that request only, server survives |
 | unregistered method | S10 | observed `404` (docs silent), server survives |
 
-### corpus run cases (tests/cases/stdlib, ports 48105-48114)
+### corpus run cases (tests/cases/v0-3-2/network/suite, ports 48105-48114)
 
 | case | port | covers |
 | --- | --- | --- |

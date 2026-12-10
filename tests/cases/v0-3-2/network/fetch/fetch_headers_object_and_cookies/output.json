@@ -1,0 +1,5 @@
+{
+  "mode": "run",
+  "stdout": "listening\n2\na=1\nb=2\n6\nbody\n",
+  "exitCode": 0
+}

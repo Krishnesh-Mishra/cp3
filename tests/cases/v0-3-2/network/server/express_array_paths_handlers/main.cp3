@@ -1,0 +1,27 @@
+import console from "std/console";
+import { fetch, createServer } from "std/network";
+
+// Array paths register per element; a handler array runs in order (the
+// first element stamps a header and advances with next()).
+const app = createServer();
+app.get(["/a1", "/a2"], (req, res) => {
+  res.text("arr");
+});
+app.get("/multi", [
+  (req, res, next) => {
+    res.header("x-step", "1");
+    next();
+  },
+  (req, res) => {
+    res.text("steps");
+  },
+]);
+app.listen(48660, () => {});
+
+let a1 = await fetch("http://127.0.0.1:48660/a1");
+console.log(`${a1.status} ${await a1.text()}`);
+let a2 = await fetch("http://127.0.0.1:48660/a2");
+console.log(`${a2.status} ${await a2.text()}`);
+let m = await fetch("http://127.0.0.1:48660/multi");
+console.log(`${m.status} ${await m.text()} ${m.headers.get("x-step")}`);
+app.close();

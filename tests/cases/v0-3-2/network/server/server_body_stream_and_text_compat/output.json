@@ -1,0 +1,5 @@
+{
+  "mode": "run",
+  "stdout": "listening\n200 text:abc-text\n200 stream:xyz-stream\n",
+  "exitCode": 0
+}

@@ -58,6 +58,7 @@ const char* const kHttpServer = "$network:HttpServer";
 const char* const kHttpNext = "$network:Next";
 const char* const kWebSocket = "$network:WebSocket";
 const char* const kWebSocketServer = "$network:WebSocketServer";
+const char* const kVerifyInfo = "$network:VerifyInfo";
 const char* const kTlsOptions = "$network:TlsOptions";
 // Ledger L (appended): Headers/Request/Response/FormData/AbortSignal markers.
 const char* const kHeaders = "$network:Headers";
@@ -65,6 +66,9 @@ const char* const kRequest = "$network:Request";
 const char* const kResponse = "$network:Response";
 const char* const kFormData = "$network:FormData";
 const char* const kAbortSignal = "$network:AbortSignal";
+// FETCH overhaul: AbortController + the unified body-stream handle.
+const char* const kAbortController = "$network:AbortController";
+const char* const kFetchBodyStream = "$network:FetchBodyStream";
 // webserver agents (pasted): router / routing / errors.
 const char* const kRouter = "$network:Router";
 const char* const kRoute = "$network:Route";
@@ -89,8 +93,23 @@ Type stringMap() {
     return map;
 }
 
-/// The nominal std/buffer `Buffer` (src/std/buffer/sema.cpp).
+/// The nominal std/data `Buffer` (src/std/data/sema.cpp).
 Type bufferType() { return byteBufferType(); }
+
+/// The nominal std/data `Blob`/`File` (the buffer family's classify helpers,
+/// scopes.h): `res.blob()` promises a Blob; FormData values may be Files.
+Type blobType() { return byteBlobType(); }
+Type fileType() { return byteFileType(); }
+
+/// The `[K, V]` entry tuple of an `entries()` array: the canonical
+/// `$mapEntry` label (std/collections sema), so codegen spells the element
+/// as the runtime `std::pair<K, V>`.
+Type mapEntryType(const Type& key, const Type& value) {
+    Type t(TypeKind::Object, "$mapEntry");
+    t.parts.push_back(key);
+    t.parts.push_back(value);
+    return t;
+}
 
 /// `(p0, p1, ...) => void` with permissive parameters, used for callback
 /// surfaces that do not yet have a declared parameter model (such as generic
@@ -136,22 +155,40 @@ Type httpErrorHandler() {
 // hands each accepted read its row type. SEAM comments mark the still-blocked
 // swap point (the fs ReadStream body).
 // -----------------------------------------------------------------------------
-std::vector<Field> fetchResponseFields(TypeSystem ts) {
+/// The unified fetch `Response` surface: `fetch` fulfils with this marker
+/// (the runtime class keeps the C++ name `FetchResponse`), and `new Response`
+/// constructs the same shape. `networkFieldsFor(kFetchResponse)` aliases this
+/// table for annotation compatibility.
+std::vector<Field> responseFields(TypeSystem ts) {
     return {
         Field{"ok", Type::boolean(), false},
         Field{"status", stdIntegerType(StdIntegerKind::Status, ts), false},
         Field{"statusText", Type::string(), false},
-        // Map<string, string>; the runtime fills it in parseHead
-        // (runtime_fetch.cpp) from the response header block.
-        Field{"headers", stringMap(), false},
+        // The Fetch `Headers` object (case-insensitive); the runtime fills it
+        // from the response header block in parseHead (runtime_fetch.cpp).
+        Field{"headers", networkValue(kHeaders), false},
+        Field{"url", Type::string(), false},
+        Field{"redirected", Type::boolean(), false},
+        Field{"type", Type::string(), false},
+        // The streaming body handle (`bodyStream()` at the runtime).
+        Field{"body", networkValue(kFetchBodyStream), false},
         Field{"text", Type::function({}, promiseOf(Type::string())), false},
         // SEAM(json): non-scalar T is routed through the json reification at
         // codegen (networkTypeArgsText / the record arm); the
         // `tryInferNetworkMemberCall` hook substitutes the explicit T here.
         Field{"json", Type::function({}, promiseOf(ambient())), false},
-        // The landed std/buffer `Buffer`.
+        // The landed std/data `Buffer`.
         Field{"arrayBuffer", Type::function({}, promiseOf(bufferType())), false},
+        Field{"blob", Type::function({}, promiseOf(blobType())), false},
+        Field{"bytes", Type::function({}, promiseOf(bufferType())), false},
+        Field{"formData", Type::function({}, promiseOf(networkValue(kFormData))), false},
+        Field{"clone", Type::function({}, networkValue(kResponse)), false},
     };
+}
+
+/// Legacy alias: the fetch-returned response carries the unified table.
+std::vector<Field> fetchResponseFields(TypeSystem ts) {
+    return responseFields(ts);
 }
 
 std::vector<Field> httpRequestFields() {
@@ -176,12 +213,22 @@ std::vector<Field> httpRequestFields() {
         // Settings family: trust-proxy protocol ("http" unless a trusted
         // X-Forwarded-Proto was applied by the config trustProxy glue).
         Field{"protocol", Type::string(), false},
-        // SEAM(readstream/fs): `body: ReadStream`; the runtime buffers the
-        // body before the chain runs, and the landed fs ReadStream is
-        // file-backed, so nothing stream-shaped exists yet.
-        Field{"body", ambient(), false},
+        // The streaming request body (dispatch at headers time; buffered
+        // readers await its completion — see HttpRequest in network.hpp).
+        Field{"body", networkValue(kFetchBodyStream), false},
         Field{"text", Type::function({}, promiseOf(Type::string())), false},
         Field{"json", Type::function({}, promiseOf(ambient())), false},
+        // Multipart/urlencoded readers (parsed on demand or by multipart()).
+        Field{"formData",
+              Type::function({}, promiseOf(networkValue(kFormData))), false},
+        // The cp3 surface is `File` (an empty-name File when the part is
+        // absent): the generator's optional<class> member access does not
+        // dereference yet (the same classify gap as the FormData value
+        // union print), so codegen unwraps the runtime optional and the
+        // sentinel distinguishes missing parts (`file.name === ""`).
+        Field{"file",
+              Type::function({Type::string()}, fileType()),
+              false},
     };
 }
 
@@ -206,9 +253,22 @@ std::vector<Field> httpResponseFields(TypeSystem ts) {
         Field{"json",
               withOptionalTail2(Type::function({Type::unknown(), status},
                                                Type::voidType())), false},
+        // `res.send(payload?)`: payload-typed (string -> html, Buffer ->
+        // bytes, object/array -> JSON, number -> pinned status+empty body).
         Field{"send",
-              withOptionalTail(Type::function({status}, Type::voidType())),
+              withOptionalTail(Type::function({Type::unknown()}, Type::voidType())),
               false},
+        // `res.sendStatus(code)`: status + reason-phrase body.
+        Field{"sendStatus",
+              Type::function({status}, Type::voidType()), false},
+        // `res.jsonp(payload, status?)`: like json, callback-wrapped when
+        // the query carries `callback`.
+        Field{"jsonp",
+              withOptionalTail(Type::function({Type::unknown(), status},
+                                               Type::voidType())),
+              false},
+        // `res.statusMessage`: writable reason phrase.
+        Field{"statusMessage", Type::string(), false},
         Field{"redirect",
               withOptionalTail(
                   Type::function({Type::string(), status}, Type::voidType())),
@@ -280,13 +340,23 @@ std::vector<Field> httpServerFields(TypeSystem ts) {
     // The documented four verbs plus the webserver-style extras the runtime grew
     // so this table stays truthful; codegen maps the cp3 `delete` onto the
     // runtime `del` member (`delete` is a C++ keyword).
+    const Type pathOrPaths =
+        Type::unionOf({Type::string(), Type::array(Type::string())});
     for (const char* verb : {"get", "post", "put", "delete", "patch", "head", "options",
                              "any"}) {
-        fields.push_back(Field{verb, Type::function({Type::string(), route}, Type::voidType()),
+        fields.push_back(Field{verb, Type::function({pathOrPaths, route}, Type::voidType()),
                                false});
     }
     fields.push_back(Field{"use", Type::function({httpMiddleware()}, Type::voidType()),
                            false});
+    // Express-completion: sub-app mounting (`app.use(sub)` / `app.use(prefix, sub)`).
+    fields.push_back(Field{"use",
+                           Type::function({networkValue(kHttpServer)},
+                                          Type::voidType()), false});
+    fields.push_back(Field{"use",
+                           Type::function({Type::string(),
+                                           networkValue(kHttpServer)},
+                                          Type::voidType()), false});
     // Router agent [S7]: app-mount spellings.
     fields.push_back(Field{"use",
                            Type::function({networkValue(kRouter)},
@@ -333,7 +403,44 @@ std::vector<Field> httpServerFields(TypeSystem ts) {
                   {stdIntegerType(StdIntegerKind::Port, ts), callbackOf(0)},
                   Type::voidType())),
               false});
-    fields.push_back(Field{"close", Type::function({}, Type::voidType()), false});
+    // Express-completion listen forms: (port, host, callback?) and
+    // (port, host, backlog, callback?). Typed by the member-call hook too.
+    fields.push_back(
+        Field{"listen",
+              withOptionalTail(Type::function(
+                  {stdIntegerType(StdIntegerKind::Port, ts), Type::string(),
+                   callbackOf(0)},
+                  Type::voidType())),
+              false});
+    fields.push_back(
+        Field{"listen",
+              withOptionalTail(Type::function(
+                  {stdIntegerType(StdIntegerKind::Port, ts), Type::string(),
+                   Type::number(), callbackOf(0)},
+                  Type::voidType())),
+              false});
+    // Discovery: bound port, listening/error events, mount path.
+    fields.push_back(Field{"addressPort",
+                           Type::function({}, stdIntegerType(StdIntegerKind::Port, ts)),
+                           false});
+    fields.push_back(Field{"on",
+                           Type::function({Type::string(), callbackOf(0)},
+                                          Type::voidType()), false});
+    fields.push_back(Field{"on",
+                           Type::function({Type::string(),
+                                           Type::function({Type::string()},
+                                                          Type::voidType())},
+                                          Type::voidType()), false});
+    fields.push_back(Field{"path", Type::function({}, Type::string()), false});
+    fields.push_back(Field{"mountpath", Type::string(), false});
+    // Graceful close: `close(callback?)` drains in-flight requests; a
+    // second close() while draining force-closes.
+    fields.push_back(Field{"close",
+                           withOptionalTail(Type::function({callbackOf(0)},
+                                                           Type::voidType())),
+                           false});
+    fields.push_back(Field{"closeIdleConnections",
+                           Type::function({}, Type::voidType()), false});
     return fields;
 }
 
@@ -341,9 +448,11 @@ std::vector<Field> httpServerFields(TypeSystem ts) {
 std::vector<Field> routerFields(TypeSystem ts) {
     std::vector<Field> fields;
     const Type route = httpRouteHandler();
+    const Type pathOrPaths =
+        Type::unionOf({Type::string(), Type::array(Type::string())});
     for (const char* verb : {"get", "post", "put", "delete", "patch", "head",
                              "options", "all"}) {
-        fields.push_back(Field{verb, Type::function({Type::string(), route}, Type::voidType()),
+        fields.push_back(Field{verb, Type::function({pathOrPaths, route}, Type::voidType()),
                                false});
     }
     const Type router = networkValue(kRouter);
@@ -427,13 +536,38 @@ std::vector<Field> webSocketFields() {
         Field{"on", Type::function({Type::string(), eventListener()}, Type::voidType()),
               false},
         // `send(data: string | Buffer)` (docs 04 §network): the landed
-        // std/buffer type joins the string arm, exactly like the crypto
+        // std/data type joins the string arm, exactly like the crypto
         // hash inputs (src/std/crypto/sema.cpp).
         Field{"send",
               Type::function({Type::unionOf({Type::string(), bufferType()})},
                              Type::voidType()),
               false},
         Field{"close", withOptionalTail2(callbackOf(2)), false},
+        // WebSocket completion: connection-state reads lower to the runtime
+        // accessor calls (readyState()/url()/protocol()/bufferedAmount()),
+        // the CONNECTING/OPEN/CLOSING/CLOSED constants are the runtime
+        // `static constexpr` values reached through the instance, and
+        // ping/pong take an optional string|Buffer payload.
+        Field{"readyState", Type::number(), false},
+        Field{"url", Type::string(), false},
+        Field{"protocol", Type::string(), false},
+        Field{"extensions", Type::string(), false},
+        Field{"bufferedAmount", Type::number(), false},
+        Field{"CONNECTING", Type::number(), false},
+        Field{"OPEN", Type::number(), false},
+        Field{"CLOSING", Type::number(), false},
+        Field{"CLOSED", Type::number(), false},
+        Field{"ping",
+              withOptionalTail(Type::function(
+                  {Type::unionOf({Type::string(), bufferType()})},
+                  Type::voidType())),
+              false},
+        Field{"pong",
+              withOptionalTail(Type::function(
+                  {Type::unionOf({Type::string(), bufferType()})},
+                  Type::voidType())),
+              false},
+        Field{"terminate", Type::function({}, Type::voidType()), false},
     };
 }
 
@@ -451,11 +585,30 @@ std::vector<Field> tlsOptionsFields() {
     };
 }
 
+/// `$network:VerifyInfo`: the argument a `verifyClient` callback receives
+/// (`info.origin` / `info.secure` / `info.req`, docs 13 §network).
+std::vector<Field> verifyInfoFields() {
+    return {
+        Field{"origin", Type::string(), false},
+        Field{"secure", Type::boolean(), false},
+        Field{"req", networkValue(kHttpRequest), false},
+    };
+}
+
 std::vector<Field> webSocketServerFields() {
     return {
         Field{"on", Type::function({Type::string(), eventListener()}, Type::voidType()),
               false},
         Field{"close", Type::function({}, Type::voidType()), false},
+        // WebSocket completion: `clients()` hands back the live connections
+        // as WebSocket values; `port()` is the bound port. (Indexing the
+        // array works because the array-element gate spells
+        // `$network:WebSocket` as the runtime `WebSocket` value type -
+        // see arrayElementInfo in detail/generator/family.h.)
+        Field{"clients",
+              Type::function({}, Type::array(networkValue(kWebSocket))),
+              false},
+        Field{"port", Type::function({}, Type::number()), false},
     };
 }
 
@@ -633,31 +786,92 @@ std::vector<Field> tlsServerFields(TypeSystem ts) {
     };
 }
 
+/// `$network:RangeSpec` fields (`req.range(size)` elements).
+std::vector<Field> rangeSpecFields() {
+    return {
+        Field{"start", Type::number(), false},
+        Field{"end", Type::number(), false},
+    };
+}
+
 // Ledger L (appended) field rows.
 std::vector<Field> headersFields() {
     const Type fn2 = Type::function({Type::string(), Type::string()}, Type::voidType());
+    const Type headerCb = Type::function(
+        {Type::string(), Type::string(), networkValue(kHeaders)}, Type::voidType());
     return {
         Field{"get", Type::function({Type::string()}, Type::string()), false},
         Field{"has", Type::function({Type::string()}, Type::boolean()), false},
         Field{"set", fn2, false},
         Field{"append", fn2, false},
         Field{"delete", Type::function({Type::string()}, Type::voidType()), false},
+        Field{"toMap", Type::function({}, stringMap()), false},
+        Field{"entries",
+              Type::function({}, Type::array(mapEntryType(Type::string(), Type::string()))),
+              false},
+        Field{"keys", Type::function({}, Type::array(Type::string())), false},
+        Field{"values", Type::function({}, Type::array(Type::string())), false},
+        Field{"getSetCookie", Type::function({}, Type::array(Type::string())), false},
+        Field{"forEach", Type::function({headerCb}, Type::voidType()), false},
     };
 }
 std::vector<Field> formDataFields() {
-    const Type fn2 = Type::function({Type::string(), Type::string()}, Type::voidType());
+    // A form value: text, raw bytes, a Blob, or a File (with name/metadata).
+    const Type value = Type::unionOf(
+        {Type::string(), bufferType(), blobType(), fileType()});
+    // `append`/`set` take the value union plus an optional filename tail
+    // (the filename arm applies to the Blob/File/Buffer overloads).
+    const Type appendSig = withOptionalTail(
+        Type::function({Type::string(), value, Type::string()}, Type::voidType()));
+    const Type getValue = Type::unionOf(
+        {Type::string(), blobType(), fileType(), Type::undefined()});
+    const Type entryCb = Type::function({Type::string(), value}, Type::voidType());
     return {
-        Field{"append", fn2, false},
-        Field{"get", Type::function({Type::string()}, Type::string()), false},
+        Field{"append", appendSig, false},
+        Field{"get", Type::function({Type::string()}, getValue), false},
+        Field{"getAll", Type::function({Type::string()}, Type::array(value)), false},
         Field{"has", Type::function({Type::string()}, Type::boolean()), false},
-        Field{"set", fn2, false},
+        Field{"set", appendSig, false},
         Field{"delete", Type::function({Type::string()}, Type::voidType()), false},
+        Field{"entries",
+              Type::function({}, Type::array(mapEntryType(Type::string(), value))),
+              false},
+        Field{"keys", Type::function({}, Type::array(Type::string())), false},
+        Field{"values", Type::function({}, Type::array(value)), false},
+        Field{"forEach", Type::function({entryCb}, Type::voidType()), false},
     };
 }
 std::vector<Field> abortSignalFields() {
     return {
         Field{"aborted", Type::boolean(), false},
+        Field{"reason", Type::string(), false},
+        // `signal.onabort = fn`: typed here so the assignment checks; the
+        // codegen hook (`setOnAbort`) lives in assignment.cpp (see report).
+        Field{"onabort", callbackOf(0), false},
+        Field{"throwIfAborted", Type::function({}, Type::voidType()), false},
+        Field{"addEventListener",
+              Type::function({Type::string(), callbackOf(0)}, Type::voidType()),
+              false},
         Field{"timeout", Type::function({Type::number()}, networkValue(kAbortSignal)), false},
+        Field{"any",
+              Type::function({Type::array(networkValue(kAbortSignal))},
+                             networkValue(kAbortSignal)),
+              false},
+    };
+}
+std::vector<Field> abortControllerFields() {
+    return {
+        Field{"signal", networkValue(kAbortSignal), false},
+        Field{"abort",
+              withOptionalTail(Type::function({Type::string()}, Type::voidType())),
+              false},
+    };
+}
+std::vector<Field> fetchBodyStreamFields() {
+    return {
+        Field{"on", Type::function({Type::string(), eventListener()}, Type::voidType()),
+              false},
+        Field{"cancel", Type::function({}, Type::voidType()), false},
     };
 }
 std::vector<Field> requestFields() {
@@ -666,21 +880,22 @@ std::vector<Field> requestFields() {
         Field{"method", Type::string(), false},
         Field{"headers", networkValue(kHeaders), false},
         Field{"signal", networkValue(kAbortSignal), false},
+        Field{"mode", Type::string(), false},
+        Field{"credentials", Type::string(), false},
+        Field{"cache", Type::string(), false},
+        Field{"redirect", Type::string(), false},
+        Field{"referrer", Type::string(), false},
+        Field{"integrity", Type::string(), false},
+        Field{"keepalive", Type::boolean(), false},
+        Field{"bodyUsed", Type::boolean(), false},
+        Field{"body", networkValue(kFetchBodyStream), false},
         Field{"text", Type::function({}, promiseOf(Type::string())), false},
         Field{"json", Type::function({}, promiseOf(ambient())), false},
         Field{"arrayBuffer", Type::function({}, promiseOf(bufferType())), false},
-    };
-}
-std::vector<Field> responseFields(TypeSystem ts) {
-    return {
-        Field{"ok", Type::boolean(), false},
-        Field{"status", stdIntegerType(StdIntegerKind::Status, ts), false},
-        Field{"statusText", Type::string(), false},
-        Field{"headers", networkValue(kHeaders), false},
-        Field{"url", Type::string(), false},
-        Field{"text", Type::function({}, promiseOf(Type::string())), false},
-        Field{"json", Type::function({}, promiseOf(ambient())), false},
-        Field{"arrayBuffer", Type::function({}, promiseOf(bufferType())), false},
+        Field{"blob", Type::function({}, promiseOf(blobType())), false},
+        Field{"bytes", Type::function({}, promiseOf(bufferType())), false},
+        Field{"formData", Type::function({}, promiseOf(networkValue(kFormData))), false},
+        Field{"clone", Type::function({}, networkValue(kRequest)), false},
     };
 }
 
@@ -694,6 +909,7 @@ std::vector<Field> networkFieldsFor(const std::string& name, TypeSystem ts) {
     if (name == kHttpServer) return httpServerFields(ts);
     if (name == kWebSocket) return webSocketFields();
     if (name == kWebSocketServer) return webSocketServerFields();
+    if (name == kVerifyInfo) return verifyInfoFields();
     if (name == kTcpSocket) return tcpSocketFields(ts);
     if (name == kTcpServer) return tcpServerFields(ts);
     if (name == kUdpSocket) return udpSocketFields(ts);
@@ -703,12 +919,15 @@ std::vector<Field> networkFieldsFor(const std::string& name, TypeSystem ts) {
     if (name == kHeaders) return headersFields();
     if (name == kFormData) return formDataFields();
     if (name == kAbortSignal) return abortSignalFields();
+    if (name == kAbortController) return abortControllerFields();
+    if (name == kFetchBodyStream) return fetchBodyStreamFields();
     if (name == kRequest) return requestFields();
     if (name == kResponse) return responseFields(ts);
     if (name == kRouter) return routerFields(ts);
     if (name == kRoute) return routeFields();
     if (name == kRouteChain) return routeChainFields();
     if (name == kwebserverApp) return routerFields(ts);
+    if (name == "$network:RangeSpec") return rangeSpecFields();
     if (name == kHttpError) return httpErrorFields(ts);
     if (name == kTlsOptions) return tlsOptionsFields();
     return {};
@@ -766,9 +985,14 @@ StdMemberDoc networkObjectMemberDoc(const std::string& objectTypeName,
             "**Example**\n\n```cp3\napp.use(async (req, res, next) => {\n  console.log(req.method, req.path);\n  await next();\n});\n```"};
         if (member == "onError") return {"onError(handler: (err: unknown, req: HttpRequest, res: HttpResponse) => void): void",
             "Registers the error handler invoked when a route/middleware handler throws or rejects and no response was sent yet. Without it the dispatcher answers 500.\n\n**Example**\n\n```cp3\napp.onError((err, req, res) => {\n  res.status(500).json({ error: \"failed\" });\n});\n```"};
-        if (member == "listen") return {"listen(port: " + port + ", callback?: () => void): void",
-            "Starts accepting HTTP requests on `port`. The optional callback runs once the listener is ready.\n\n**Example**\n\n```cp3\napp.listen(3000, () => console.log(\"ready\"));\n```"};
-        if (member == "close") return {"close(): void", "Stops accepting new connections and closes the server."};
+        if (member == "listen") return {"listen(port: " + port + ", host?: string, backlog?: number, callback?: () => void): void",
+            "Starts accepting HTTP requests on `port` (optionally bound to `host`; 0 picks an ephemeral port — read it back with `addressPort()`). The optional callback runs once the listener is ready. The `backlog` argument is accepted for Express parity (the vendored uWS listen API has no backlog knob).\n\n**Example**\n\n```cp3\napp.listen(3000, \"127.0.0.1\", () => console.log(\"ready\"));\n```"};
+        if (member == "addressPort") return {"addressPort(): " + port, "The port this server is actually bound to (meaningful after a successful `listen`, especially with port 0); 0 before listen or on failure."};
+        if (member == "on") return {"on(event: \"listening\" | \"error\", handler: (arg?: string) => void): void", "Registers a listen lifecycle handler: `listening` fires (no argument) once bound, `error` fires with the failure text when binding fails (without an error handler a failed bind still throws)."};
+        if (member == "path") return {"path(): string", "This app's mount path: \"/\" at the top level, the mount prefix for a mounted sub-app."};
+        if (member == "mountpath") return {"mountpath: string", "The mount prefix this app was mounted at (\"/\" at the top level); set by `app.use(prefix, subApp)`."};
+        if (member == "close") return {"close(callback?: () => void): void", "Graceful close: stops accepting new connections (the listen socket closes first), drains in-flight requests, then closes the rest. The optional callback runs once drained. A second `close()` while draining force-closes immediately."};
+        if (member == "closeIdleConnections") return {"closeIdleConnections(): void", "Closes tracked keep-alive sockets that have no in-flight request (best effort)."};
     }
     if (type == "HttpRequest") {
         if (member == "method") return {"method: string", "The request method, such as `GET` or `POST`."};
@@ -778,16 +1002,21 @@ StdMemberDoc networkObjectMemberDoc(const std::string& objectTypeName,
         if (member == "headers") return {"headers: Map<string, string>", "Request headers. Header names are looked up case-insensitively by the runtime."};
         if (member == "cookies") return {"cookies: Map<string, string>", "Cookies from the request's `Cookie` header (values are raw, not decoded)."};
         if (member == "ip") return {"ip: string", "The remote address that connected, as text."};
-        if (member == "body") return {"body: unknown", "The buffered request body. Prefer `text()` or `json<T>()` to decode it."};
-        if (member == "text") return {"text(): Promise<string>", "Returns the buffered request body as text."};
-        if (member == "json") return {"json<T>(): Promise<T>", "Parses the buffered request body as JSON and types the result as `T`. The annotation describes the expected shape; validate untrusted input before relying on it."};
+        if (member == "body") return {"body: FetchBodyStream", "The streaming request body: subscribe with `body.on(\"data\"|\"end\"|\"error\", ...)` as chunks arrive (dispatch happens at headers time). Exclusive with the buffered readers: after the stream engages, `text()`/`json<T>()` reject."};
+        if (member == "text") return {"text(): Promise<string>", "Resolves with the full request body as text once it completes. Claims the body (fetch rules): one buffered reader wins, and reading after `req.body` streamed rejects."};
+        if (member == "formData") return {"formData(): Promise<FormData>", "Parses a multipart or urlencoded body into a FormData (cached after the first parse, or pre-parsed by `multipart()`); rejects on any other content type."};
+        if (member == "file") return {"file(name: string): File", "The named multipart file part as a std/data File (lastModified 0), from the cached parse or a completed body. When the part is absent (or the body has not completed), an empty File: `name` is \"\" and `size` is 0."};
+        if (member == "json") return {"json<T>(): Promise<T>", "Parses the request body as JSON and types the result as `T` once the body completes. The annotation describes the expected shape; validate untrusted input before relying on it."};
     }
     if (type == "HttpResponse") {
         if (member == "status") return {"status(code: " + status + "): HttpResponse", "Sets the status for the response and returns the response so calls can be chained."};
         if (member == "header") return {"header(name: string, value: string): HttpResponse", "Sets a response header and returns the response so calls can be chained."};
         if (member == "text") return {"text(data: string, status?: " + status + "): void", "Sends a text response. This is a terminal write: once a response has been sent, later terminal writes are ignored."};
         if (member == "json") return {"json(data: unknown, status?: " + status + "): void", "Serializes a value as JSON and sends it as the response. A second argument may set the status."};
-        if (member == "send") return {"send(status?: " + status + "): void", "Sends the response data previously buffered with `write`, or an empty response."};
+        if (member == "send") return {"send(payload?: unknown): void", "Sends a payload: a string as `text/html`, a Buffer as `application/octet-stream`, an object/array (or other value) as JSON, and a number as the pinned cp3 status-with-empty-body form. With no argument, sends whatever was buffered with `write` (empty if nothing). Terminal."};
+        if (member == "sendStatus") return {"sendStatus(code: " + status + "): void", "Sends `code` with its reason phrase as a `text/plain` body. Terminal."};
+        if (member == "jsonp") return {"jsonp(data: unknown, status?: " + status + "): void", "Like `json`, but when the request query carries `callback`, answers `callback(<json>);` as `text/javascript`; without it, plain JSON. Terminal."};
+        if (member == "statusMessage") return {"statusMessage: string", "The reason phrase written on the status line instead of the default for the status code (\"\" restores the default). Writable before the response is sent."};
         if (member == "redirect") return {"redirect(url: string, status?: " + status + "): void", "Answers with a redirect (302 by default) and the `Location` header. Terminal."};
         if (member == "sendFile") return {"sendFile(path: string): void", "Serves the file's bytes with a content type from its extension, or 404 when missing. Terminal."};
         if (member == "cookie") return {"cookie(name: string, value: string, options?: object): HttpResponse", "Appends a `Set-Cookie` header; options may carry `maxAge` (seconds), `path`, `httpOnly` and `secure`. Returns the response for chaining."};
@@ -799,13 +1028,46 @@ StdMemberDoc networkObjectMemberDoc(const std::string& objectTypeName,
         if (member == "ok") return {"ok: boolean", "Whether the response status is in the successful 200–299 range."};
         if (member == "status") return {"status: " + status, "The HTTP status code returned by the server."};
         if (member == "statusText") return {"statusText: string", "The response's reason phrase, when provided."};
-        if (member == "headers") return {"headers: Map<string, string>", "The response headers."};
+        if (member == "headers") return {"headers: Headers", "The response headers (case-insensitive; `get`/`entries`/`getSetCookie` read them)."};
+        if (member == "url") return {"url: string", "The final URL after any redirects."};
+        if (member == "redirected") return {"redirected: boolean", "Whether any redirect was followed to reach this response."};
+        if (member == "type") return {"type: string", "The response type (for example `\"basic\"`, `\"cors\"` or `\"error\"`)."};
+        if (member == "body") return {"body: FetchBodyStream", "The streaming body handle: subscribe with `body.on(\"data\"|\"end\"|\"error\", ...)` or `cancel()` it."};
         if (member == "text") return {"text(): Promise<string>", "Reads the response body as text."};
         if (member == "json") return {"json<T>(): Promise<T>", "Parses the response body as JSON and types the result as `T`."};
         if (member == "arrayBuffer") return {"arrayBuffer(): Promise<Buffer>", "Reads the response body as raw bytes in a Buffer."};
+        if (member == "blob") return {"blob(): Promise<Blob>", "Reads the response body as a Blob (`size`/`type`/`text()`)."};
+        if (member == "bytes") return {"bytes(): Promise<Buffer>", "Reads the response body as raw bytes in a Buffer."};
+        if (member == "formData") return {"formData(): Promise<FormData>", "Parses a multipart/form-data body into a FormData value."};
+        if (member == "clone") return {"clone(): Response", "Returns an independent copy with its own unread body; the original stays readable."};
     }
     if (type == "WebSocket" && member == "send") return {"send(data: string | Buffer): void", "Sends UTF-8 text or raw Buffer bytes to the connected WebSocket peer."};
+    if (type == "WebSocket") {
+        if (member == "readyState") return {"readyState: number", "The connection state: `CONNECTING` (0), `OPEN` (1), `CLOSING` (2) or `CLOSED` (3)."};
+        if (member == "url") return {"url: string", "The URL this socket is connected (or connecting) to."};
+        if (member == "protocol") return {"protocol: string", "The negotiated subprotocol, or \"\" when none was negotiated."};
+        if (member == "extensions") return {"extensions: string", "The negotiated `Sec-WebSocket-Extensions` value (for example `\"permessage-deflate\"`), or \"\" when none was negotiated."};
+        if (member == "bufferedAmount") return {"bufferedAmount: number", "Bytes queued by `send`, `ping` or `pong` that have not been flushed yet (the back-pressure meter)."};
+        if (member == "CONNECTING") return {"CONNECTING: number", "Ready-state constant (0): the connection is being established."};
+        if (member == "OPEN") return {"OPEN: number", "Ready-state constant (1): the connection is open."};
+        if (member == "CLOSING") return {"CLOSING: number", "Ready-state constant (2): the connection is closing."};
+        if (member == "CLOSED") return {"CLOSED: number", "Ready-state constant (3): the connection is closed."};
+        if (member == "ping") return {"ping(data?: string | Buffer): void", "Sends a WebSocket ping control frame; the peer answers with a pong automatically."};
+        if (member == "pong") return {"pong(data?: string | Buffer): void", "Sends a WebSocket pong control frame."};
+        if (member == "terminate") return {"terminate(): void", "Closes the connection immediately, discarding queued data."};
+        if (member == "on") return {"on(event: string, listener: (...args) => void): void", "Registers the handler for `\"open\"`, `\"message\"`, `\"ping\"`, `\"pong\"`, `\"close\"` ((code, reason) => void), `\"error\"` or `\"unexpected-response\"` ((statusCode, statusText) => void, before error/close on a non-101 handshake)."};
+    }
     if (type == "WebSocketServer" && member == "close") return {"close(): void", "Closes the WebSocket listener and its connections."};
+    if (type == "WebSocketServer") {
+        if (member == "clients") return {"clients(): WebSocket[]", "The currently connected WebSocket clients."};
+        if (member == "port") return {"port(): number", "The port the server is listening on."};
+        if (member == "on") return {"on(event: string, listener: (...args) => void): void", "Registers the handler for `\"connection\"` ((ws, req?) => void), `\"listening\"` (() => void) or `\"error\"` ((message: string) => void)."};
+    }
+    if (type == "VerifyInfo") {
+        if (member == "origin") return {"origin: string", "The upgrade request's `Origin` header value, or \"\" when absent."};
+        if (member == "secure") return {"secure: boolean", "Whether the upgrade arrived over TLS (`wss://`)."};
+        if (member == "req") return {"req: HttpRequest", "The captured upgrade request."};
+    }
     // Ledger L (appended) docs.
     if (type == "Headers") {
         if (member == "get") return {"get(name: string): string", "Returns the header value, or \"\" when missing."};
@@ -813,17 +1075,41 @@ StdMemberDoc networkObjectMemberDoc(const std::string& objectTypeName,
         if (member == "set") return {"set(name: string, value: string): void", "Sets a header, replacing any existing value."};
         if (member == "append") return {"append(name: string, value: string): void", "Appends a header value."};
         if (member == "delete") return {"delete(name: string): void", "Removes a header."};
+        if (member == "toMap") return {"toMap(): Map<string, string>", "The headers as a `Map<string, string>`."};
+        if (member == "entries") return {"entries(): [string, string][]", "The header `[name, value]` pairs in order (duplicate names kept)."};
+        if (member == "keys") return {"keys(): string[]", "The header names in order."};
+        if (member == "values") return {"values(): string[]", "The header values in order."};
+        if (member == "getSetCookie") return {"getSetCookie(): string[]", "Every `Set-Cookie` value, uncombined (one entry per cookie)."};
+        if (member == "forEach") return {"forEach(callback: (value: string, name: string, headers: Headers) => void): void", "Calls `callback` for every header entry, value first."};
     }
     if (type == "FormData") {
-        if (member == "append") return {"append(name: string, value: string): void", "Appends a form field; usable as a fetch `body`."};
-        if (member == "get") return {"get(name: string): string", "Returns the field value, or \"\" when missing."};
+        if (member == "append") return {"append(name: string, value: string | Buffer | Blob | File, filename?: string): void", "Appends a form field; usable as a fetch `body`. The optional `filename` names a file part."};
+        if (member == "get") return {"get(name: string): string | Blob | File | undefined", "Returns the first field value (text, Blob or File), or `undefined` when missing."};
+        if (member == "getAll") return {"getAll(name: string): (string | Buffer | Blob | File)[]", "Every value stored under `name`, in order."};
         if (member == "has") return {"has(name: string): boolean", "Whether the field is present."};
-        if (member == "set") return {"set(name: string, value: string): void", "Sets a form field."};
+        if (member == "set") return {"set(name: string, value: string | Buffer | Blob | File, filename?: string): void", "Sets a form field, replacing existing values under `name`."};
         if (member == "delete") return {"delete(name: string): void", "Removes a form field."};
+        if (member == "entries") return {"entries(): [string, string | Buffer | Blob | File][]", "The `[name, value]` pairs in order."};
+        if (member == "keys") return {"keys(): string[]", "The field names in order."};
+        if (member == "values") return {"values(): (string | Buffer | Blob | File)[]", "The field values in order."};
+        if (member == "forEach") return {"forEach(callback: (name: string, value: string | Buffer | Blob | File) => void): void", "Calls `callback` for every entry, name first."};
     }
     if (type == "AbortSignal") {
         if (member == "aborted") return {"aborted: boolean", "Whether the signal has aborted."};
-        if (member == "timeout") return {"timeout(ms: number): AbortSignal", "Creates a signal that times out after `ms`; `fetch(url, { signal })` applies it as the request timeout."};
+        if (member == "reason") return {"reason: string", "The abort reason passed to `abort(reason)`, or \"\" when not aborted."};
+        if (member == "onabort") return {"onabort: () => void", "Assign a handler run once when the signal aborts (or use `addEventListener(\n\"abort\", fn)`)."};
+        if (member == "throwIfAborted") return {"throwIfAborted(): void", "Throws when the signal has aborted; a no-op otherwise."};
+        if (member == "addEventListener") return {"addEventListener(type: string, listener: () => void): void", "Registers `listener` for the `\"abort\"` event on this signal."};
+        if (member == "timeout") return {"timeout(ms: number): AbortSignal", "Creates a signal that aborts after `ms`; `fetch(url, { signal })` applies it as the request timeout/abort."};
+        if (member == "any") return {"any(signals: AbortSignal[]): AbortSignal", "Creates a signal that aborts when any source signal aborts (already-aborted sources abort it immediately)."};
+    }
+    if (type == "AbortController") {
+        if (member == "signal") return {"signal: AbortSignal", "The signal handed to `fetch(url, { signal })` and friends."};
+        if (member == "abort") return {"abort(reason?: string): void", "Aborts the signal: `signal.aborted` flips, listeners run, and in-flight fetches reject."};
+    }
+    if (type == "FetchBodyStream") {
+        if (member == "on") return {"on(event: string, listener: (...args: any[]) => void): void", "Subscribes to `\"data\"` (string chunk; a `Buffer`-annotated parameter gets bytes), `\"end\"`, or `\"error\"` (message string)."};
+        if (member == "cancel") return {"cancel(): void", "Stops delivery from this body stream."};
     }
     if (type == "TcpSocket") {
         if (member == "on") return {"on(event: string, listener: (...args) => void): void", "Registers the handler for one event: `data` (string or Buffer chunks), `end`, `close`, `connect`, `drain`, `error`."};
@@ -835,12 +1121,12 @@ StdMemberDoc networkObjectMemberDoc(const std::string& objectTypeName,
         if (member == "isClosed") return {"isClosed(): boolean", "Whether the socket is closed."};
         if (member == "isConnected") return {"isConnected(): boolean", "Whether the connection is up."};
         if (member == "bufferedBytes") return {"bufferedBytes(): number", "Queued-but-not-yet-written bytes right now (the back-pressure meter)."};
-        if (member == "remoteAddress" || member == "localAddress") return {member + "(): string", "The `ip:port` text form (\"\" when not connected yet)."};
+        if (member == "remoteAddress" || member == "localAddress") return {member + "(): string", "The `ip:port` text form (IPv6 bracketed as `[addr]:port`; \"\" when not connected yet)."};
         if (member == "remotePort" || member == "localPort") return {member + "(): Port", "The remote/local port (0 when not connected)."};
     }
     if (type == "TcpServer") {
         if (member == "on") return {"on(event: string, listener: (socket?: TcpSocket, err?: unknown) => void): void", "Registers the handler for `connection` (accepted sockets), `listening`, `close` or `error`."};
-        if (member == "listen") return {"listen(port: Port, callback?: () => void): void", "Binds the port (0.0.0.0; `listen(port, host, callback)` binds an IPv4 literal). A bind failure throws synchronously."};
+        if (member == "listen") return {"listen(port: Port, callback?: () => void): void", "Binds the port (0.0.0.0; `listen(port, host, callback)` binds an IPv4 or IPv6 literal). A bind failure throws synchronously."};
         if (member == "close") return {"close(): void", "Stops accepting new connections and closes live connections."};
         if (member == "listening") return {"listening(): boolean", "Whether the server is bound."};
         if (member == "addressPort") return {"addressPort(): Port", "The bound port (the ephemeral port when `listen(0)`), 0 when not listening."};
@@ -880,7 +1166,7 @@ StdMemberDoc networkObjectMemberDoc(const std::string& objectTypeName,
     }
     if (type == "TlsServer") {
         if (member == "on") return {"on(event: string, listener: (socket?: TlsSocket, err?: unknown) => void): void", "Registers the handler for `secureConnection` (accepted sockets), `error` or `close`."};
-        if (member == "listen") return {"listen(port: Port, host?: string, callback?: () => void): void", "Binds the port (0.0.0.0 for the two-argument form; the host form binds an IPv4 literal)."};
+        if (member == "listen") return {"listen(port: Port, host?: string, callback?: () => void): void", "Binds the port (0.0.0.0 for the two-argument form; the host form binds an IPv4 or IPv6 literal)."};
         if (member == "close") return {"close(callback?: () => void): void", "Stops accepting; the callback runs once the server is closed."};
         if (member == "addressPort") return {"addressPort(): Port", "The bound port (0 when not listening)."};
     }
@@ -889,9 +1175,19 @@ StdMemberDoc networkObjectMemberDoc(const std::string& objectTypeName,
         if (member == "method") return {"method: string", "The request method."};
         if (member == "headers") return {"headers: Headers", "The request headers."};
         if (member == "signal") return {"signal: AbortSignal", "The request abort signal."};
+        if (member == "mode" || member == "credentials" || member == "cache" ||
+            member == "redirect" || member == "referrer" || member == "integrity")
+            return {member + ": string", "The request's `" + member + "` option."};
+        if (member == "keepalive") return {"keepalive: boolean", "Whether the request may outlive its page (carried by fetch)."};
+        if (member == "bodyUsed") return {"bodyUsed: boolean", "Whether a body reader (`text`/`blob`/`bytes`/...) has already consumed this request's body."};
+        if (member == "body") return {"body: FetchBodyStream", "The streaming body handle for this request's body."};
         if (member == "text") return {"text(): Promise<string>", "Reads the request body as text."};
         if (member == "json") return {"json<T>(): Promise<T>", "Parses the request body as JSON typed as `T`."};
         if (member == "arrayBuffer") return {"arrayBuffer(): Promise<Buffer>", "Reads the request body as raw bytes."};
+        if (member == "blob") return {"blob(): Promise<Blob>", "Reads the request body as a Blob."};
+        if (member == "bytes") return {"bytes(): Promise<Buffer>", "Reads the request body as raw bytes."};
+        if (member == "formData") return {"formData(): Promise<FormData>", "Parses a multipart body into a FormData value."};
+        if (member == "clone") return {"clone(): Request", "Returns an independent copy with its own unread body."};
     }
     if (type == "Response") {
         if (member == "ok") return {"ok: boolean", "Whether the status is 200-299."};
@@ -899,9 +1195,16 @@ StdMemberDoc networkObjectMemberDoc(const std::string& objectTypeName,
         if (member == "statusText") return {"statusText: string", "The reason phrase."};
         if (member == "headers") return {"headers: Headers", "The response headers."};
         if (member == "url") return {"url: string", "The response URL."};
+        if (member == "redirected") return {"redirected: boolean", "Whether any redirect was followed to reach this response."};
+        if (member == "type") return {"type: string", "The response type (for example `\"basic\"`, `\"cors\"` or `\"error\"`)."};
+        if (member == "body") return {"body: FetchBodyStream", "The streaming body handle: subscribe with `body.on(...)` or `cancel()` it."};
         if (member == "text") return {"text(): Promise<string>", "Reads the response body as text."};
         if (member == "json") return {"json<T>(): Promise<T>", "Parses the response body as JSON typed as `T`."};
         if (member == "arrayBuffer") return {"arrayBuffer(): Promise<Buffer>", "Reads the response body as raw bytes."};
+        if (member == "blob") return {"blob(): Promise<Blob>", "Reads the response body as a Blob."};
+        if (member == "bytes") return {"bytes(): Promise<Buffer>", "Reads the response body as raw bytes."};
+        if (member == "formData") return {"formData(): Promise<FormData>", "Parses a multipart body into a FormData value."};
+        if (member == "clone") return {"clone(): Response", "Returns an independent copy with its own unread body."};
     }
     // webserver agents (pasted docs).
     if (type == "HttpRequest") {
@@ -974,7 +1277,7 @@ std::optional<Type> Analyzer::networkMember(const std::string& prop) {
         // has a shape; the trailing optional keeps the documented one-argument
         // call from reporting an arity mismatch.
         return withOptionalTail(Type::function(
-            {Type::string(), ambient()}, promiseOf(networkObjectType(kFetchResponse))));
+            {Type::string(), ambient()}, promiseOf(networkObjectType(kResponse))));
     }
     if (prop == "createServer") {
         // `createServer(options?)` (D79): one optional objects argument.
@@ -982,7 +1285,14 @@ std::optional<Type> Analyzer::networkMember(const std::string& prop) {
             Type::function({ambient()}, networkObjectType(kHttpServer)));
     }
     if (prop == "WebSocket") {
-        return Type::function({Type::string()}, networkObjectType(kWebSocket));
+        // `network.WebSocket(url, protocols?, options?)`: protocols is a
+        // single subprotocol name or a list of them (the `new WebSocket`
+        // form); the options argument stays ambient.
+        return withOptionalTail2(Type::function(
+            {Type::string(),
+             Type::unionOf({Type::string(), Type::array(Type::string())}),
+             ambient()},
+            networkObjectType(kWebSocket)));
     }
     if (prop == "WebSocketServer") {
         return Type::function({ambient()}, networkObjectType(kWebSocketServer));
@@ -994,6 +1304,11 @@ std::optional<Type> Analyzer::networkMember(const std::string& prop) {
         // `dns.lookup(hostname)`: resolves with the first address.
         return Type::function({Type::string()}, promiseOf(Type::string()));
     }
+    if (prop == "lookupAll") {
+        // `dns.lookupAll(hostname)`: resolves with every address.
+        return Type::function({Type::string()},
+                              promiseOf(Type::array(Type::string())));
+    }
     // Ledger L (appended): namespace-corner spellings.
     if (prop == "static" || prop == "cors" || prop == "bodyLimit") {
         return Type::function({ambient()}, httpMiddleware());
@@ -1003,7 +1318,8 @@ std::optional<Type> Analyzer::networkMember(const std::string& prop) {
     if (prop == "cookieParser") {
         return withOptionalTail(Type::function({ambient()}, httpMiddleware()));
     }
-    if (prop == "json" || prop == "urlencoded" || prop == "text" || prop == "raw") {
+    if (prop == "json" || prop == "urlencoded" || prop == "text" || prop == "raw" ||
+        prop == "multipart") {
         return Type::function({ambient()}, httpMiddleware());
     }
     if (prop == "Router") {
@@ -1058,6 +1374,7 @@ std::optional<Type> Analyzer::networkMember(const std::string& prop) {
     if (prop == "Response") return Type::function({ambient(), ambient()}, networkObjectType(kResponse));
     if (prop == "FormData") return Type::function({}, networkObjectType(kFormData));
     if (prop == "AbortSignal") return networkObjectType(kAbortSignal);
+    if (prop == "AbortController") return Type::function({}, networkObjectType(kAbortController));
     return std::nullopt;
 }
 
@@ -1071,7 +1388,7 @@ bool Analyzer::tryInferNetworkCall(CallExpr& call, const Identifier& id, Type& o
             report(diagcode::kArityMismatch, anchorSpan(call.span),
                    "fetch(url, options?) takes one or two arguments");
         }
-        out = promiseOf(networkObjectType(kFetchResponse));
+        out = promiseOf(networkObjectType(kResponse));
         return true;
     }
     if (id.name == "createServer") {
@@ -1087,6 +1404,16 @@ bool Analyzer::tryInferNetworkCall(CallExpr& call, const Identifier& id, Type& o
                    "dns.lookup(hostname) takes exactly one argument");
         }
         out = promiseOf(Type::string());
+        return true;
+    }
+    if (id.name == "lookupAll") {
+        // `dns.lookupAll(hostname)`: resolves with every address.
+        inferArgs(call);
+        if (call.arguments.size() != 1 || !call.arguments.front()) {
+            report(diagcode::kArityMismatch, anchorSpan(call.span),
+                   "dns.lookupAll(hostname) takes exactly one argument");
+        }
+        out = promiseOf(Type::array(Type::string()));
         return true;
     }
     // `tls({...})`: the server-TLS options factory. One object literal
@@ -1209,7 +1536,8 @@ bool Analyzer::tryInferNetworkCall(CallExpr& call, const Identifier& id, Type& o
         out = httpMiddleware();
         return true;
     }
-    if (id.name == "json" || id.name == "urlencoded" || id.name == "text" || id.name == "raw") {
+    if (id.name == "json" || id.name == "urlencoded" || id.name == "text" || id.name == "raw" ||
+        id.name == "multipart") {
         inferArgs(call);
         out = httpMiddleware();
         return true;
@@ -1241,6 +1569,11 @@ bool Analyzer::tryInferNetworkCall(CallExpr& call, const Identifier& id, Type& o
     if (id.name == "AbortSignal") {
         inferArgs(call);
         out = networkObjectType(kAbortSignal);
+        return true;
+    }
+    if (id.name == "AbortController") {
+        inferArgs(call);
+        out = networkObjectType(kAbortController);
         return true;
     }
     return false;
@@ -1554,9 +1887,9 @@ Type Analyzer::inferNetworkConstruct(const std::string& name, ExprList& args,
         for (auto& arg : args) { if (arg) inferExpr(*arg); }
         return networkObjectType(kwebserverApp);
     }
-    // Ledger L (appended): `new Headers()/Request()/Response()/FormData()/AbortSignal()`.
+    // Ledger L (appended): `new Headers()/Request()/Response()/FormData()/AbortSignal()/AbortController()`.
     if (name == "Headers" || name == "Request" || name == "Response" ||
-        name == "FormData" || name == "AbortSignal") {
+        name == "FormData" || name == "AbortSignal" || name == "AbortController") {
         for (auto& arg : args) { if (arg) inferExpr(*arg); }
         if (name == "Request" && args.empty()) {
             report(diagcode::kArityMismatch, anchorSpan(span), "new Request(url, init?) needs a URL");
@@ -1565,6 +1898,7 @@ Type Analyzer::inferNetworkConstruct(const std::string& name, ExprList& args,
         if (name == "Request") return networkObjectType(kRequest);
         if (name == "Response") return networkObjectType(kResponse);
         if (name == "FormData") return networkObjectType(kFormData);
+        if (name == "AbortController") return networkObjectType(kAbortController);
         return networkObjectType(kAbortSignal);
     }
     if (name == "TcpSocket") {
@@ -1597,17 +1931,40 @@ Type Analyzer::inferNetworkConstruct(const std::string& name, ExprList& args,
     for (auto& arg : args) {
         if (arg) inferExpr(*arg);
     }
-    // `new WebSocket(url)` and `new WebSocketServer({ port, path?, tls? })`
-    // (docs 04 §network): both take exactly one argument. A call without it
-    // is a program error here (the runtime has no URL / no port to bind), not
-    // a codegen skip.
-    if (args.size() != 1) {
+    // `new WebSocket(url, protocols?, options?)` and
+    // `new WebSocketServer({ port, path?, tls?, host?, protocols?, maxPayload?, perMessageDeflate?, verifyClient?, handleProtocols?, backlog?, clientTracking? })`
+    // (docs 04 §network). A call without the URL / options object is a program
+    // error here (the runtime has no URL / no port to bind), not a codegen
+    // skip. The third WebSocket argument (client options) stays ambient.
+    if (name == "WebSocket") {
+        if (args.empty() || args.size() > 3) {
+            report(diagcode::kArityMismatch, anchorSpan(span),
+                   "new WebSocket(url, protocols?) takes one or two arguments "
+                   "(three with options)");
+        } else if (args.size() == 2 && args[1]) {
+            // The protocols argument is a subprotocol name or a list of
+            // names; anything else typed is a mismatch here (a permissive /
+            // ambient value passes, like the tls() value checks above).
+            const Expr& value = *args[1];
+            const Type valueType = typeOfExpr(const_cast<Expr&>(value));
+            const Type base = valueType.literalBaseType();
+            const bool isStringArray =
+                base.kind == TypeKind::Array &&
+                (base.parts.empty() || isPermissive(base.parts.front()) ||
+                 base.parts.front().literalBaseType().kind == TypeKind::String);
+            if (!isStringArray && base.kind != TypeKind::String &&
+                !valueType.isUnion() && !isPermissive(valueType) &&
+                valueType.kind != TypeKind::Unknown &&
+                valueType.kind != TypeKind::Error) {
+                report(diagcode::kTypeMismatch, anchorSpan(value.span),
+                       "new WebSocket(url, protocols) protocols must be a "
+                       "string or string[]");
+            }
+        }
+    } else if (args.size() != 1) {
         report(diagcode::kArityMismatch, anchorSpan(span),
-               name == "WebSocket" ? "new WebSocket(url) takes one argument"
-                                   : "new WebSocketServer(options) takes one "
-                                     "argument");
-    } else if (name == "WebSocketServer" && args.front() &&
-               args.front()->kind == NodeKind::ObjectLiteral) {
+               "new WebSocketServer(options) takes one argument");
+    } else if (args.front() && args.front()->kind == NodeKind::ObjectLiteral) {
         const auto& lit = static_cast<const ObjectLiteral&>(*args.front());
         for (const auto& propPtr : lit.properties) {
             const ObjectProperty* prop = propPtr.get();
@@ -1615,6 +1972,106 @@ Type Analyzer::inferNetworkConstruct(const std::string& name, ExprList& args,
             const std::string key = keyName(prop->key.get());
             if (key == "port") continue;  // runtime-validated number
             if (key == "path") continue;  // path check happens at listen time
+            if ((key == "host" || key == "maxPayload" || key == "protocols" ||
+                 key == "backlog" || key == "clientTracking") &&
+                prop->value) {
+                // Loose shape checks, like the createServer() config keys:
+                // a clearly wrong literal kind is a mismatch here, a computed
+                // value is runtime-checked by the constructor.
+                const Expr& value = *prop->value;
+                const Type valueType = typeOfExpr(const_cast<Expr&>(value));
+                const Type base = valueType.literalBaseType();
+                const bool permissive = isPermissive(valueType) ||
+                                        valueType.kind == TypeKind::Unknown ||
+                                        valueType.kind == TypeKind::Error;
+                auto badShape = [&](const char* what) {
+                    report(diagcode::kTypeMismatch, anchorSpan(value.span),
+                           "new WebSocketServer() '" + key + "' must be " +
+                               what);
+                };
+                if (key == "host") {
+                    if (!permissive && base.kind != TypeKind::String &&
+                        base.kind != TypeKind::Union) {
+                        badShape("a string");
+                    }
+                } else if (key == "maxPayload") {
+                    if (!permissive && base.kind != TypeKind::Number &&
+                        base.kind != TypeKind::Native &&
+                        base.kind != TypeKind::Union &&
+                        value.kind != NodeKind::NumberLiteral) {
+                        badShape("a number of bytes");
+                    }
+                } else if (key == "backlog") {
+                    if (!permissive && base.kind != TypeKind::Number &&
+                        base.kind != TypeKind::Native &&
+                        base.kind != TypeKind::Union &&
+                        value.kind != NodeKind::NumberLiteral) {
+                        badShape("a number");
+                    }
+                } else if (key == "clientTracking") {
+                    if (!permissive && base.kind != TypeKind::Boolean &&
+                        base.kind != TypeKind::Union &&
+                        value.kind != NodeKind::BoolLiteral) {
+                        badShape("a boolean");
+                    }
+                } else {  // protocols
+                    const bool isStringArray =
+                        base.kind == TypeKind::Array &&
+                        (base.parts.empty() || isPermissive(base.parts.front()) ||
+                         base.parts.front().literalBaseType().kind ==
+                             TypeKind::String);
+                    if (!permissive && !isStringArray &&
+                        base.kind != TypeKind::Union) {
+                        badShape("a string[]");
+                    }
+                }
+                continue;
+            }
+            if (key == "perMessageDeflate" && prop->value) {
+                const Expr& value = *prop->value;
+                const Type valueType = typeOfExpr(const_cast<Expr&>(value));
+                const Type base = valueType.literalBaseType();
+                const bool permissive = isPermissive(valueType) ||
+                                        valueType.kind == TypeKind::Unknown ||
+                                        valueType.kind == TypeKind::Error;
+                if (value.kind == NodeKind::ObjectLiteral) {
+                    // Sub-options are validated by shape at codegen; a
+                    // literal stays permissive here (unknown sub-keys are
+                    // ignored there, like the other option bags).
+                } else if (value.kind == NodeKind::BoolLiteral ||
+                           base.kind == TypeKind::Boolean || base.kind == TypeKind::Union ||
+                           permissive) {
+                    // boolean form: OK.
+                } else {
+                    report(diagcode::kTypeMismatch, anchorSpan(value.span),
+                           "new WebSocketServer() 'perMessageDeflate' must be "
+                           "a boolean or an options object");
+                }
+                continue;
+            }
+            if ((key == "verifyClient" || key == "handleProtocols") && prop->value) {
+                const Expr& value = *prop->value;
+                // An arrow literal is accepted without re-typing it here:
+                // typeOfExpr on the arrow re-enters return-type inference
+                // for its body (length+index over an ambient parameter
+                // recursed to a stack overflow in cp3c check).
+                if (value.kind == NodeKind::ArrowFunction) {
+                    continue;
+                }
+                const Type valueType = typeOfExpr(const_cast<Expr&>(value));
+                const bool permissive = isPermissive(valueType) ||
+                                        valueType.kind == TypeKind::Unknown ||
+                                        valueType.kind == TypeKind::Error;
+                if (valueType.kind == TypeKind::Function || permissive) {
+                    // a callback: OK (its parameters stay ambient in sema;
+                    // codegen types them from the option's signature).
+                } else {
+                    report(diagcode::kTypeMismatch, anchorSpan(value.span),
+                           "new WebSocketServer() '" + key +
+                               "' must be a function");
+                }
+                continue;
+            }
             if (key == "tls" && prop->value) {
                 const Expr& value = *prop->value;
                 const Type valueType = typeOfExpr(const_cast<Expr&>(value));
@@ -1637,7 +2094,9 @@ Type Analyzer::inferNetworkConstruct(const std::string& name, ExprList& args,
             }
             report(diagcode::kTypeMismatch, anchorSpan(prop->span),
                    "unknown new WebSocketServer() option '" + key +
-                       "' (supported: port, path, tls)");
+                       "' (supported: port, path, tls, host, protocols, "
+                       "maxPayload, perMessageDeflate, verifyClient, "
+                       "handleProtocols, backlog, clientTracking)");
         }
     }
     return name == "WebSocket" ? networkObjectType(kWebSocket)
@@ -1681,6 +2140,21 @@ bool Analyzer::tryInferNetworkMemberCall(CallExpr& call, MemberExpr& m, Type& ou
             return true;
         }
     }
+    // `dns.lookupAll(hostname)`: resolves with every address.
+    if (m.property == "lookupAll" && m.object &&
+        m.object->kind == NodeKind::Identifier) {
+        const auto& id = static_cast<const Identifier&>(*m.object);
+        Binding binding;
+        if (id.name == "dns" && lookup(id.name, binding) && binding.isAmbient) {
+            inferArgs(call);
+            if (call.arguments.size() != 1 || !call.arguments.front()) {
+                report(diagcode::kArityMismatch, anchorSpan(call.span),
+                       "dns.lookupAll(hostname) takes exactly one argument");
+            }
+            out = promiseOf(Type::array(Type::string()));
+            return true;
+        }
+    }
     // Ledger L (appended): `AbortSignal.timeout(ms)`.
     if (m.property == "timeout" && m.object &&
         m.object->kind == NodeKind::Identifier) {
@@ -1696,9 +2170,51 @@ bool Analyzer::tryInferNetworkMemberCall(CallExpr& call, MemberExpr& m, Type& ou
             return true;
         }
     }
+    // FETCH overhaul: `AbortSignal.any(signals)`.
+    if (m.property == "any" && m.object &&
+        m.object->kind == NodeKind::Identifier) {
+        const auto& id = static_cast<const Identifier&>(*m.object);
+        Binding binding;
+        if (id.name == "AbortSignal" && lookup(id.name, binding) && binding.isAmbient) {
+            inferArgs(call);
+            if (call.arguments.size() != 1 || !call.arguments.front()) {
+                report(diagcode::kArityMismatch, anchorSpan(call.span),
+                       "AbortSignal.any(signals) takes exactly one argument");
+            }
+            out = networkObjectType(kAbortSignal);
+            return true;
+        }
+    }
+    // FETCH overhaul: `Response.json(data, init?)` / `Response.error()` /
+    // `Response.redirect(url, status?)` statics.
+    if ((m.property == "json" || m.property == "error" ||
+         m.property == "redirect") &&
+        m.object && m.object->kind == NodeKind::Identifier) {
+        const auto& id = static_cast<const Identifier&>(*m.object);
+        Binding binding;
+        if (id.name == "Response" && lookup(id.name, binding) && binding.isAmbient) {
+            inferArgs(call);
+            const std::size_t n = call.arguments.size();
+            const bool bad =
+                (m.property == "json" && (n < 1 || n > 2)) ||
+                (m.property == "error" && n != 0) ||
+                (m.property == "redirect" && (n < 1 || n > 2));
+            if (bad) {
+                report(diagcode::kArityMismatch, anchorSpan(call.span),
+                       m.property == "json"
+                           ? "Response.json(data, init?) takes one or two arguments"
+                           : m.property == "error"
+                                 ? "Response.error() takes no arguments"
+                                 : "Response.redirect(url, status?) takes one or two arguments");
+            }
+            out = networkObjectType(kResponse);
+            return true;
+        }
+    }
     // Body-parse agent: `webserver.json()` etc namespace spelling.
     if ((m.property == "json" || m.property == "urlencoded" ||
-         m.property == "text" || m.property == "raw") &&
+         m.property == "text" || m.property == "raw" ||
+         m.property == "multipart") &&
         m.object && m.object->kind == NodeKind::Identifier) {
         const auto& id = static_cast<const Identifier&>(*m.object);
         Binding binding;
@@ -1726,11 +2242,122 @@ bool Analyzer::tryInferNetworkMemberCall(CallExpr& call, MemberExpr& m, Type& ou
             inferArgs(call);
             FuncSig sig;
             sig.name = "use";
-            sig.params = {Type::string(), Type::unionOf({httpMiddleware(), networkValue(kRouter)})};
+            sig.params = {Type::string(), Type::unionOf({httpMiddleware(), networkValue(kRouter), networkValue(kHttpServer)})};
             sig.ret = Type::voidType();
             checkArgs(sig, call);
             out = Type::voidType();
             return true;
+        }
+        // Express-completion: `app.use(subApp)` one-argument mount form.
+        if (isServer && m.property == "use" && call.arguments.size() == 1 &&
+            call.arguments[0]) {
+            const Type argType = typeOfExpr(*call.arguments[0]);
+            if (argType.kind == TypeKind::Object &&
+                (argType.name == kHttpServer || argType.name == kRouter ||
+                 argType.name == kwebserverApp)) {
+                inferArgs(call);
+                out = Type::voidType();
+                return true;
+            }
+        }
+        // Express-completion: `app.listen` host/backlog forms.
+        if (isServer && m.property == "listen" &&
+            call.arguments.size() >= 1 && call.arguments.size() <= 4) {
+            inferArgs(call);
+            const Type port = stdIntegerType(StdIntegerKind::Port, options_.typeSystem);
+            FuncSig sig;
+            sig.name = "listen";
+            sig.ret = Type::voidType();
+            const std::size_t n = call.arguments.size();
+            sig.params = {port};
+            sig.optional = {false};
+            if (n >= 2) {
+                // (port, callback) or (port, host[, backlog[, callback]])
+                const Expr* second = call.arguments[1].get();
+                const bool secondIsFn = second &&
+                    (second->kind == NodeKind::ArrowFunction ||
+                     typeOfExpr(const_cast<Expr&>(*second)).kind == TypeKind::Function);
+                if (secondIsFn && n == 2) {
+                    sig.params.push_back(callbackOf(0));
+                    sig.optional.push_back(true);
+                } else {
+                    sig.params.push_back(Type::string());
+                    sig.optional.push_back(false);
+                    if (n >= 3) {
+                        sig.params.push_back(Type::number());
+                        sig.optional.push_back(false);
+                    }
+                    if (n >= 3) {
+                        sig.params.push_back(callbackOf(0));
+                        sig.optional.push_back(true);
+                    }
+                }
+            }
+            checkArgs(sig, call);
+            out = Type::voidType();
+            return true;
+        }
+        // Express-completion: `app.on("listening"|"error", cb)`.
+        if (isServer && m.property == "on" && call.arguments.size() == 2) {
+            std::string event;
+            const Expr* first = call.arguments[0].get();
+            if (first && first->kind == NodeKind::StringLiteral)
+                event = static_cast<const StringLiteral&>(*first).value;
+            const Expr* handler = call.arguments[1].get();
+            if (handler && handler->kind == NodeKind::ArrowFunction) {
+                contextualArrowTypes_[handler->nodeId] =
+                    event == "error"
+                        ? Type::function({Type::string()}, Type::voidType())
+                        : callbackOf(0);
+            }
+            inferArgs(call);
+            out = Type::voidType();
+            return true;
+        }
+        // Express-completion: array paths / handler arrays on verbs
+        // (HttpServer + Router + webserverApp receivers). The field rows
+        // already widen the path parameter; the handler-array form is
+        // typed permissively here (codegen emits the HandlerList call).
+        {
+            const bool isAppLike = isServer ||
+                (recv.kind == TypeKind::Object &&
+                 (recv.name == kRouter || recv.name == kwebserverApp));
+            const bool isVerbName = m.property == "get" || m.property == "post" ||
+                m.property == "put" || m.property == "delete" ||
+                m.property == "patch" || m.property == "head" ||
+                m.property == "options" || m.property == "any" ||
+                m.property == "all";
+            if (isAppLike && isVerbName && call.arguments.size() == 2 &&
+                call.arguments[0] && call.arguments[1]) {
+                const Expr* first = call.arguments[0].get();
+                const Expr* second = call.arguments[1].get();
+                const Type firstType = typeOfExpr(const_cast<Expr&>(*first));
+                const bool arrayPath = first->kind == NodeKind::ArrayLiteral ||
+                                       firstType.kind == TypeKind::Array;
+                const bool arrayHandler =
+                    second->kind == NodeKind::ArrayLiteral;
+                if (arrayPath || arrayHandler) {
+                    if (second->kind == NodeKind::ArrowFunction)
+                        contextualArrowTypes_[second->nodeId] = httpRouteHandler();
+                    inferArgs(call);
+                    FuncSig sig;
+                    sig.name = m.property;
+                    sig.params = {Type::unknown(), Type::unknown()};
+                    sig.ret = Type::voidType();
+                    checkArgs(sig, call);
+                    out = Type::voidType();
+                    return true;
+                }
+            }
+            // `app.get(name)` one-argument settings read on the webserver()
+            // factory app (HttpServer handled below).
+            if ((recv.kind == TypeKind::Object &&
+                 recv.name == kwebserverApp) &&
+                m.property == "get" && call.arguments.size() == 1) {
+                inferArgs(call);
+                out = ambient();
+                return true;
+            }
         }
         if (isVerb && isServer && call.arguments.size() == 3) {
             inferArgs(call);
@@ -1755,8 +2382,11 @@ bool Analyzer::tryInferNetworkMemberCall(CallExpr& call, MemberExpr& m, Type& ou
             return true;
         }
         if (isServer && m.property == "get" && call.arguments.size() == 1) {
+            // One-argument settings read (unified): ambient like the
+            // settings family's `app.get`; the routing keys still lower to
+            // the boolean getRoutingSetting read in codegen.
             inferArgs(call);
-            out = Type::boolean();
+            out = ambient();
             return true;
         }
     }

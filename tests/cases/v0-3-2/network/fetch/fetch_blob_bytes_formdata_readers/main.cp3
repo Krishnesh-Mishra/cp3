@@ -1,0 +1,35 @@
+import console from "std/console";
+import { fetch, createServer } from "std/network";
+
+// FETCH overhaul (runtime): formData() parses a urlencoded body; blob()
+// takes its type from Content-Type; bytes() mirrors arrayBuffer().
+const app = createServer();
+app.get("/form", (req, res) => {
+  res.header("Content-Type", "application/x-www-form-urlencoded");
+  res.text("a=1&b=two");
+});
+app.get("/bin", (req, res) => {
+  res.header("Content-Type", "text/plain; charset=utf-8");
+  res.text("bin-data");
+});
+app.listen(49391, () => {
+  console.log("listening");
+});
+
+let formRes = await fetch("http://127.0.0.1:49391/form");
+let form = await formRes.formData();
+// NOTE: printing `form.get(...)` currently trips a compiler classify
+// recursion on the value-union type (parallel codegen workstream); has()
+// proves the parse without classifying the union value.
+console.log(`${form.has("a")}`);
+console.log(`${form.has("b")}`);
+
+let blobRes = await fetch("http://127.0.0.1:49391/bin");
+let blob = await blobRes.blob();
+console.log(`${blob.size}`);
+console.log(blob.type);
+
+let bytesRes = await fetch("http://127.0.0.1:49391/bin");
+let bytes = await bytesRes.bytes();
+console.log(`${bytes.length}`);
+app.close();

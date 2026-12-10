@@ -1,0 +1,37 @@
+import console from "std/console";
+import { Response, fetch, createServer } from "std/network";
+
+// FETCH overhaul (runtime): Response.json/error/redirect statics, and a
+// fetch response clone() that reads independently (second read rejects).
+const app = createServer();
+app.get("/c", (req, res) => {
+  res.text("clone-body");
+});
+app.listen(49411, () => {
+  console.log("listening");
+});
+
+let res = await fetch("http://127.0.0.1:49411/c");
+let copy = res.clone();
+console.log(await copy.text());
+console.log(await res.text());
+try {
+  console.log(await res.text());
+  console.log("unexpected-ok");
+} catch (e) {
+  console.log("second-rejected");
+}
+
+const js = Response.json({ n: 2 }, { status: 202 });
+console.log(`${js.status}`);
+console.log(await js.text());
+
+const err = Response.error();
+console.log(`${err.status}`);
+console.log(`${err.ok}`);
+console.log(err.type);
+
+const red = Response.redirect("http://127.0.0.1:49411/c");
+console.log(`${red.status}`);
+console.log(red.headers.get("location"));
+app.close();

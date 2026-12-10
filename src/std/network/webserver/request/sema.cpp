@@ -35,6 +35,9 @@ namespace {
 // The sema marker of the receiver these helpers extend (std/network sema.cpp).
 constexpr const char* kHttpRequest = "$network:HttpRequest";
 
+constexpr const char* kHttpServer = "$network:HttpServer";
+constexpr const char* kRangeSpec = "$network:RangeSpec";
+
 Type stringArray() { return Type::array(Type::string()); }
 Type stringRestToString() {
     return Type::function({stringArray()}, Type::string());
@@ -95,6 +98,36 @@ const RequestRow kRequestRows[] = {
      "acceptsCharsets(...charsets: string[]): string",
      "The best offered charset for Accept-Charset, or \"\" when none is "
      "acceptable."},
+    {"get",
+     Type::function({Type::string()}, Type::string()), "get(name: string): string",
+     "The named request header's value, or \"\" when absent "
+     "(case-insensitive)."},
+    {"header",
+     Type::function({Type::string()}, Type::string()),
+     "header(name: string): string",
+     "Alias of `get(name)`: the named request header's value, or \"\" when "
+     "absent."},
+    {"host", Type::string(), "host: string",
+     "Alias of `hostname`: the Host header without the port."},
+    {"ips", stringArray(), "ips: string[]",
+     "The remote addresses of the request chain, client first (the "
+     "trust-proxy-resolved X-Forwarded-For chain ending at the socket "
+     "peer). Without trust proxy this is just `[req.ip]`."},
+    {"url", Type::string(), "url: string",
+     "baseUrl + path + the raw query string (the URL as this app sees it)."},
+    {"route", Type::string(), "route: string",
+     "The matched route pattern (e.g. \"/users/:id\"); \"\" before any "
+     "route matched."},
+    {"app", Type(TypeKind::Object, kHttpServer), "app: HttpServer",
+     "The server handling this request; `req.app.path()` is the mount "
+     "path of the sub-app whose route is running."},
+    {"range",
+     Type::function({Type::number()}, Type::array(Type(TypeKind::Object, kRangeSpec))),
+     "range(size: number): RangeSpec[]",
+     "Parses the Range header (`bytes=a-b,c-d`, suffix `-n` allowed) "
+     "against a resource of `size` bytes; ranges clamp to the size and a "
+     "missing/invalid header yields []. Each entry carries numeric "
+     "`start`/`end`."},
 };
 
 bool isRequestRow(const std::string& prop) {

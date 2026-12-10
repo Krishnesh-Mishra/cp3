@@ -1,0 +1,5 @@
+{
+  "mode": "run",
+  "stdout": "server:b\nclient:b\necho:hi\n",
+  "exitCode": 0
+}

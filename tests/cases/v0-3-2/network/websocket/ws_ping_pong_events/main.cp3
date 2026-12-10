@@ -1,0 +1,40 @@
+import console from "std/console";
+import { WebSocket, WebSocketServer } from "std/network";
+
+// Ping/pong in both directions. The client pings on open; the server only
+// observes the ping (the transport auto-pongs) and answers with its own
+// ping. The client observes that ping (and auto-pongs it back) and replies
+// with a text message; the server closes cleanly from its pong handler.
+const wss = new WebSocketServer({ port: 48143 });
+wss.on("connection", (ws) => {
+  ws.on("ping", (data: string) => {
+    console.log("server-ping:" + data);
+    ws.ping("s1");
+  });
+  ws.on("pong", (data: string) => {
+    console.log("server-pong:" + data);
+    ws.close(1000, "done");
+  });
+  ws.on("message", (message) => {
+    console.log("server-msg:" + message);
+  });
+});
+
+const ws = new WebSocket("ws://127.0.0.1:48143/");
+ws.on("open", () => {
+  console.log("client-open");
+  ws.ping("hi");
+});
+ws.on("pong", (data: string) => {
+  console.log("client-pong:" + data);
+});
+ws.on("ping", (data: string) => {
+  console.log("client-ping:" + data);
+  ws.send("done");
+});
+ws.on("close", (code, reason) => {
+  console.log(`client-close:${code}`);
+  wss.close();
+});
+
+await sleep(500);

@@ -17,7 +17,7 @@ namespace cp3::cli::detail {
 inline const NativePackage kNetworkwebserverRequestNativePackage{
     "std/network/webserver/request",
     {"src/std/network/webserver/request/include", "src/std/network/include",
-     "src/std/json/include", "src/std/buffer/include",
+     "src/std/json/include", "src/std/data/include",
      "src/std/collections/include", "vendor/third_party/unordered_dense/include", "vendor/third_party/moodycamel/include"},
     {},
     {},

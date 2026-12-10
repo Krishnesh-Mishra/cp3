@@ -35,37 +35,12 @@ namespace {
 ///     larger segment is NOT a wildcard (it compares literally).
 bool pathMatches(std::string_view pattern, std::string_view path,
                  std::vector<std::pair<std::string, std::string>>& params) {
-    if (pattern == "*" || pattern == "/*") return true;
-    constexpr auto end = std::string_view::npos;
-    if (pattern.find(':') == end && pattern.find('*') == end) {
-        return pattern == path;
-    }
-
-    // Offsets at size() still denote a final empty segment. Only npos
-    // denotes exhaustion, keeping repeated and trailing slashes significant.
-    std::size_t patternStart = 0;
-    std::size_t pathStart = 0;
-    while (patternStart != end) {
-        if (pathStart == end) return false;
-        const auto patternSlash = pattern.find('/', patternStart);
-        const auto segment = pattern.substr(patternStart, patternSlash - patternStart);
-        if (segment == "*" && patternSlash == end) {
-            params.emplace_back("*", path.substr(pathStart));
-            return true;
-        }
-        const auto pathSlash = path.find('/', pathStart);
-        const auto value = path.substr(pathStart, pathSlash - pathStart);
-        if (segment == "*") {
-            params.emplace_back("*", value);
-        } else if (segment.starts_with(':')) {
-            params.emplace_back(segment.substr(1), value);
-        } else if (segment != value) {
-            return false;
-        }
-        patternStart = patternSlash == end ? end : patternSlash + 1;
-        pathStart = pathSlash == end ? end : pathSlash + 1;
-    }
-    return pathStart == end;
+    // Shared matcher (cp3/std/network.hpp detail::matchRoutePattern): keeps
+    // trailing slashes significant (strict) and adds `:name?` optional
+    // params, `*name` wildcards and `:name(regex)` segments. The plain
+    // `*`/`/*` whole-pattern and trailing-`*` capture rules are unchanged.
+    return matchRoutePattern(std::string(pattern), std::string(path),
+                             /*strict=*/true, /*caseSensitive=*/true, params);
 }
 
 void runChain(const std::shared_ptr<PendingRequest>& pending);
@@ -161,6 +136,9 @@ void runChain(const std::shared_ptr<PendingRequest>& pending) {
         StringMap params = collections::makeMap<std::string, std::string>();
         for (auto& [name, value] : captures) params->set(name, value);
         ctx.request.setParams(std::move(params));
+        if (candidate.pattern != "*" && candidate.pattern != "/*") {
+            ctx.request.routePath = candidate.pattern;  // `req.route`
+        }
         // webserver `app.param(name, fn)` (routing/router agents): run the
         // callbacks for captured names, in capture order, before the route
         // handler. Each callback's next() advances; a pending promise defers
@@ -225,6 +203,15 @@ void runChain(const std::shared_ptr<PendingRequest>& pending) {
 }  // namespace
 
 void dispatch(const std::shared_ptr<PendingRequest>& pending) {
+    // Settings unification: every createServer() request runs inside a
+    // RequestScope over the server's settings shim (current app for
+    // res.render, fresh res.locals, trust-proxy resolution). The scope is
+    // stored on the RequestContext so it outlives async continuations.
+    RequestContext& ctx = pending->context;
+    if (!ctx.scope && ctx.server != nullptr) {
+        ctx.scope = std::make_shared<::cp3::runtime::webserver::RequestScope>(
+            settingsAppFor(*ctx.server), ctx.request, ctx.response);
+    }
     continueChain(pending);
 }
 

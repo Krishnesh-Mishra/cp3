@@ -1,0 +1,35 @@
+import console from "std/console";
+import { WebSocket, WebSocketServer } from "std/network";
+
+// perMessageDeflate: the server enables the extension (threshold 64) and
+// the client offers it via the third-argument options. The negotiated
+// extension reads back through `extensions`, and a 5000-char repetitive
+// payload echoes intact server->client (with the vendored UWS_NO_ZLIB
+// mock streams the negotiated frames pass bytes through unchanged).
+const wss = new WebSocketServer({
+  port: 48510,
+  perMessageDeflate: { enabled: true, threshold: 64 },
+});
+wss.on("connection", (ws) => {
+  ws.on("message", (message) => {
+    ws.send(message);
+  });
+});
+
+const ws = new WebSocket("ws://127.0.0.1:48510/", "", {
+  perMessageDeflate: { enabled: true },
+});
+ws.on("open", () => {
+  console.log(`ext=${ws.extensions.includes("permessage-deflate")}`);
+  ws.send("ab".repeat(2500));
+});
+ws.on("message", (message) => {
+  console.log(`len=${message.length}`);
+  console.log(`prefix=${message.slice(0, 4)}`);
+  ws.close();
+});
+ws.on("close", (code, reason) => {
+  wss.close();
+});
+
+await sleep(500);

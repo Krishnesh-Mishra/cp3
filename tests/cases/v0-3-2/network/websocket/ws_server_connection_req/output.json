@@ -1,0 +1,5 @@
+{
+  "mode": "run",
+  "stdout": "GET\n/chat\nlobby\n13\nws\nok\n",
+  "exitCode": 0
+}

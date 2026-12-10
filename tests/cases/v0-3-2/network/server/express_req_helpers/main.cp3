@@ -1,0 +1,26 @@
+import console from "std/console";
+import { Map } from "std/collections";
+import { fetch, createServer } from "std/network";
+
+// req helpers: get/header, host, ips (CIDR trust-proxy walk), url, route,
+// range. XFF chain: 203.0.113.9 (client) -> 10.1.2.3 (trusted) -> socket
+// 127.0.0.1 (trusted): req.ip is the first untrusted hop.
+const app = createServer();
+app.set("trust proxy", ["127.0.0.0/8", "10.0.0.0/8"]);
+app.get("/h", (req, res) => {
+  const ranges = req.range(10);
+  const r0 = ranges.length > 0 ? `${ranges[0].start}-${ranges[0].end}` : "none";
+  res.text(
+    `${req.get("x-test")}|${req.header("x-test")}|${req.ip}|${req.ips.length}:` +
+    `${req.ips[0]}|${req.ips[1]}|${req.ips[2]}|${req.host}|${req.url}|${req.route}|${r0}`
+  );
+});
+app.listen(48630, () => {});
+
+let headers = new Map<string, string>();
+headers.set("x-test", "yes");
+headers.set("x-forwarded-for", "203.0.113.9, 10.1.2.3");
+headers.set("range", "bytes=2-5");
+let r = await fetch("http://127.0.0.1:48630/h?q=1", { headers });
+console.log(await r.text());
+app.close();

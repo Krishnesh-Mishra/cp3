@@ -1,0 +1,5 @@
+{
+  "mode": "run",
+  "stdout": "false\nhello-body\nhello-body\ntrue\nrejected\n",
+  "exitCode": 0
+}

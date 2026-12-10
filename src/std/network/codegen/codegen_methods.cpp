@@ -37,11 +37,14 @@ constexpr const char* kHttpResponse = "$network:HttpResponse";
 constexpr const char* kHttpServer = "$network:HttpServer";
 constexpr const char* kWebSocket = "$network:WebSocket";
 constexpr const char* kWebSocketServer = "$network:WebSocketServer";
+constexpr const char* kVerifyInfo = "$network:VerifyInfo";  // WS advanced extras
 constexpr const char* kHeaders = "$network:Headers";  // Ledger L (appended)
 constexpr const char* kRequest = "$network:Request";
 constexpr const char* kResponse = "$network:Response";
 constexpr const char* kFormData = "$network:FormData";
 constexpr const char* kAbortSignal = "$network:AbortSignal";
+constexpr const char* kAbortController = "$network:AbortController";  // FETCH overhaul
+constexpr const char* kFetchBodyStream = "$network:FetchBodyStream";  // FETCH overhaul
 constexpr const char* kTcpSocket = "$network:TcpSocket";
 constexpr const char* kTcpServer = "$network:TcpServer";
 constexpr const char* kUdpSocket = "$network:UdpSocket";
@@ -81,13 +84,31 @@ Type stringMapType() {
 /// WebSocket server and a TCP/TLS server).
 std::vector<std::string> eventParams(const std::string& event,
                                      const std::string& receiver = std::string()) {
+    // FETCH overhaul: the unified body stream delivers string chunks (the
+    // Buffer overload is picked by an explicit `Buffer` annotation, handled
+    // in networkArg like the TCP/TLS sockets).
+    if (receiver == kFetchBodyStream) {
+        if (event == "data") return {std::string("const std::string&")};
+        if (event == "error") return {std::string("std::string")};
+        return {};  // "end"
+    }
     if (receiver == kUdpSocket && event == "message") {
         return {std::string("const ::cp3::runtime::buffer::Buffer&"),
                 std::string("::cp3::runtime::network::UdpRemoteInfo")};
     }
     if (event == "message") return {std::string("std::string")};
+    // Ping/pong payloads ride the same text/binary slot pair as "message"
+    // (`WebSocket::on` overloads): declaring the unannotated parameter
+    // `std::string` here is what picks the text overload instead of
+    // leaving the lambda generic (ambiguous) at the C++ call site.
+    if (event == "ping" || event == "pong") return {std::string("std::string")};
     if (event == "data") return {std::string("const std::string&")};
     if (event == "close") return {"double", "std::string"};
+    // WS advanced extras: a non-101 handshake answer reaches the pair slot
+    // before "error"/"close" (WebSocketClient); a WebSocketServer "error"
+    // listener takes the listen-failure message string, not a Thrown.
+    if (event == "unexpected-response") return {"double", "std::string"};
+    if (event == "error" && receiver == kWebSocketServer) return {std::string("std::string")};
     if (event == "error") return {std::string(kThrownType)};
     if (event == "connection") {
         if (receiver == kTlsServer) {
@@ -144,6 +165,16 @@ Type contextType(const std::string& cpp) {
         cpp == "::cp3::runtime::network::WebSocket") {
         return Type::named(TypeKind::Object, kWebSocket);
     }
+    // WS advanced extras: the verifyClient callback argument and the
+    // handleProtocols protocol list.
+    if (cpp == "::cp3::runtime::network::WebSocketVerifyInfo" ||
+        cpp == "const ::cp3::runtime::network::WebSocketVerifyInfo&" ||
+        cpp == "::cp3::runtime::network::WebSocketVerifyInfo&") {
+        return Type::named(TypeKind::Object, kVerifyInfo);
+    }
+    if (cpp == "::cp3::runtime::Array<std::string>") {
+        return Type::array(Type::string());
+    }
     if (cpp == kNextType) return Type::named(TypeKind::Object, kNextMarker);
     if (cpp == kThrownType) return Type::unknown();  // Ledger L: onError err param stays ambient in sema
     if (cpp == "std::string" || cpp == "const std::string&") return Type::string();  // Router [C7]
@@ -171,11 +202,25 @@ Type contextType(const std::string& cpp) {
         cpp == "::cp3::runtime::buffer::Buffer") {
         return Type::named(TypeKind::Class, "Buffer");
     }
+    // FETCH overhaul callback parameters (Headers.forEach, body streams).
+    if (cpp == "::cp3::runtime::network::Headers" ||
+        cpp == "const ::cp3::runtime::network::Headers&" ||
+        cpp == "::cp3::runtime::network::Headers&") {
+        return Type::named(TypeKind::Object, kHeaders);
+    }
+    if (cpp == "::cp3::runtime::network::FetchBodyStream" ||
+        cpp == "const ::cp3::runtime::network::FetchBodyStream&") {
+        return Type::named(TypeKind::Object, kFetchBodyStream);
+    }
+    if (cpp == "::cp3::runtime::network::AbortSignal" ||
+        cpp == "const ::cp3::runtime::network::AbortSignal&") {
+        return Type::named(TypeKind::Object, kAbortSignal);
+    }
     return Type::unknown();
 }
 
 /// The C++ spelling of the explicit type arguments on a network member call
-/// (`res.json<T>()`, docs 04 §network). `json<T>` is the only generic member;
+/// (`res.json<T>()`, docs 04 Â§network). `json<T>` is the only generic member;
 /// a primitive T spells directly, and a named/interface T is routed through
 /// the json record tables before this function runs (networkJsonRecord).
 /// Anything else (a compound type, a non-registered named type) is a type
@@ -196,7 +241,7 @@ bool networkTypeArgsText(const TypeList& typeArgs, std::string& out) {
 }
 
 /// `app.delete(...)` -> the runtime member `del`: `delete` is a C++ keyword,
-/// so the HttpServer handle cannot spell it (docs 04 §network lists `.delete`).
+/// so the HttpServer handle cannot spell it (docs 04 Â§network lists `.delete`).
 std::string networkMemberName(const Type& receiver, const std::string& property) {
     if (receiver.name == kHttpServer && property == "delete") return "del";
     // Router agent [C5].
@@ -207,6 +252,31 @@ std::string networkMemberName(const Type& receiver, const std::string& property)
     if ((receiver.name == kHeaders || receiver.name == kFormData) &&
         property == "delete") return "remove";
     return property;
+}
+
+/// The C++ spelling of the FormData value union (`string | Buffer | Blob |
+/// File`). The generic union classifier only spells primitive unions, so
+/// the variant is spelled out; bindings deduce it from the conversion
+/// expression (the union has no representable storage spelling of its own).
+std::string formDataValueCpp() {
+    return "std::variant<std::string, ::cp3::runtime::buffer::Buffer, "
+           "::cp3::runtime::buffer::Blob, ::cp3::runtime::buffer::File>";
+}
+
+/// One FormDataValue/Entry -> union conversion expression. The runtime value
+/// carries `isBlob`/`text`/`blob`/`filename` (a filename marks a File part):
+/// text stays a string, an unnamed blob stays a Blob, a named part becomes
+/// a File. The `Buffer` variant member is never produced (raw bytes ride
+/// the text member, matching the runtime's text storage).
+std::string formValueConvertText(const std::string& valExpr,
+                                 const std::string& varCpp) {
+    return "([&](const auto& cp3_v) -> " + varCpp +
+           " { if (!cp3_v.isBlob) return " + varCpp +
+           "(cp3_v.text); if (cp3_v.filename.empty()) return " + varCpp +
+           "(cp3_v.blob); return " + varCpp +
+           "(::cp3::runtime::buffer::File(cp3_v.blob.rawBytes(), "
+           "cp3_v.blob.type(), cp3_v.filename, -1.0)); }(" +
+           valExpr + "))";
 }
 
 bool isRegexRoutingVerb(const std::string& property) {
@@ -220,7 +290,7 @@ bool isRegexRoutingVerb(const std::string& property) {
 /// The documented field read behind an expression (`res.headers`,
 /// `req.params`, `req.query`, `req.headers`, `req.method`, `req.path`,
 /// `res.ok`, `res.status`, `res.statusText`), with the Map fields as
-/// `Map<string, string>` (docs 04 §network), or nullopt. The `get(k)` result
+/// `Map<string, string>` (docs 04 Â§network), or nullopt. The `get(k)` result
 /// of such a field is `string | undefined` (std/collections Map), so a
 /// `??`/`=== undefined` on it classifies as the optional shape even when the
 /// receiver is a handler parameter that sema only sees as ambient.
@@ -244,29 +314,92 @@ std::optional<Type> Generator::networkFieldType(const Expr& e) const {
     if (!m.object) return std::nullopt;
     const std::string& recv = effectiveType(*m.object).name;
     if (recv == kFetchResponse) {
-        if (m.property == "headers") return stringMapType();
-        if (m.property == "ok") return Type::boolean();
+        // FETCH overhaul: the unified Response table (Headers object, not a
+        // Map; the alias marker keeps the old annotation working).
+        if (m.property == "headers") return Type::named(TypeKind::Object, kHeaders);
+        if (m.property == "ok" || m.property == "redirected") return Type::boolean();
         if (m.property == "status") {
             return stdIntegerType(StdIntegerKind::Status, options_.typeSystem);
         }
-        if (m.property == "statusText") return Type::string();
+        if (m.property == "statusText" || m.property == "url" ||
+            m.property == "type") return Type::string();
+        if (m.property == "body") return Type::named(TypeKind::Object, kFetchBodyStream);
         return std::nullopt;
     }
     // Ledger L (appended) reads.
     if (recv == kRequest) {
-        if (m.property == "url" || m.property == "method") return Type::string();
+        if (m.property == "url" || m.property == "method" ||
+            m.property == "mode" || m.property == "credentials" ||
+            m.property == "cache" || m.property == "redirect" ||
+            m.property == "referrer" || m.property == "integrity") return Type::string();
+        if (m.property == "keepalive" || m.property == "bodyUsed") return Type::boolean();
         if (m.property == "headers") return Type::named(TypeKind::Object, kHeaders);
         if (m.property == "signal") return Type::named(TypeKind::Object, kAbortSignal);
+        if (m.property == "body") return Type::named(TypeKind::Object, kFetchBodyStream);
         return std::nullopt;
     }
     if (recv == kResponse) {
-        if (m.property == "ok") return Type::boolean();
+        if (m.property == "ok" || m.property == "redirected") return Type::boolean();
         if (m.property == "status") return stdIntegerType(StdIntegerKind::Status, options_.typeSystem);
-        if (m.property == "statusText" || m.property == "url") return Type::string();
+        if (m.property == "statusText" || m.property == "url" ||
+            m.property == "type") return Type::string();
         if (m.property == "headers") return Type::named(TypeKind::Object, kHeaders);
+        if (m.property == "body") return Type::named(TypeKind::Object, kFetchBodyStream);
         return std::nullopt;
     }
     if (recv == kAbortSignal && m.property == "aborted") return Type::boolean();
+    if (recv == kAbortSignal && m.property == "reason") return Type::string();
+    if (recv == kAbortController && m.property == "signal")
+        return Type::named(TypeKind::Object, kAbortSignal);
+    // WebSocket completion reads: the accessors are runtime methods behind
+    // property spellings, and the state constants are numbers either way.
+    if (recv == kWebSocket) {
+        if (m.property == "readyState" || m.property == "bufferedAmount" ||
+            m.property == "CONNECTING" || m.property == "OPEN" ||
+            m.property == "CLOSING" || m.property == "CLOSED") {
+            return Type::number();
+        }
+        if (m.property == "url" || m.property == "protocol" ||
+            m.property == "extensions") {
+            return Type::string();
+        }
+        return std::nullopt;
+    }
+    // WS advanced extras: verifyClient's info argument (public struct
+    // fields; `req` re-enters the HttpRequest table below via the parent
+    // fallback, so `info.req.headers.get(...)` types as a Map read).
+    if (recv == kVerifyInfo) {
+        if (m.property == "origin") return Type::string();
+        if (m.property == "secure") return Type::boolean();
+        if (m.property == "req") return Type::named(TypeKind::Object, kHttpRequest);
+        return std::nullopt;
+    }
+    if ((recv.empty() || recv == "unknown") && m.object->kind == NodeKind::MemberExpr) {
+        if (const std::optional<Type> parent = networkFieldType(*m.object)) {
+            if (parent->name == kHttpRequest) {
+                if (m.property == "params" || m.property == "query" ||
+                    m.property == "headers" || m.property == "cookies" ||
+                    m.property == "signedCookies") {
+                    return stringMapType();
+                }
+                if (m.property == "method" || m.property == "path" ||
+                    m.property == "ip" || m.property == "baseUrl" ||
+                    m.property == "originalUrl" || m.property == "protocol") {
+                    return Type::string();
+                }
+            }
+        }
+    }
+    // The static spelling (`WebSocket.OPEN`): the class identifier itself is
+    // ambient in sema, so the constant reads type as number here (the
+    // `AbortSignal.timeout` precedent is call-only; a read has no hook).
+    if (m.object->kind == NodeKind::Identifier &&
+        static_cast<const Identifier&>(*m.object).name == "WebSocket" &&
+        !hasValueBinding("WebSocket") &&
+        (m.property == "CONNECTING" || m.property == "OPEN" ||
+         m.property == "CLOSING" || m.property == "CLOSED")) {
+        return Type::number();
+    }
     if (recv == kHttpRequest) {
         if (m.property == "params" || m.property == "query" ||
             m.property == "headers" || m.property == "cookies" ||
@@ -285,6 +418,11 @@ std::optional<Type> Generator::networkFieldType(const Expr& e) const {
     // Response agent: res.headersSent read type.
     if (recv == kHttpResponse && m.property == "headersSent") {
         return Type::boolean();
+    }
+    // `req.range()` elements: numeric start/end fields.
+    if (recv == "$network:RangeSpec" &&
+        (m.property == "start" || m.property == "end")) {
+        return Type::number();
     }
     return std::nullopt;
 }
@@ -337,8 +475,14 @@ std::string Generator::networkArg(const Type& receiver, const std::string& prope
     if (property == "compressionFilter") {
         context = {kReqType, kResType};
     } else if (receiver.name == kHttpServer) {
-        if (property == "listen") {
+        if (property == "listen" || property == "close") {
             context = {};
+        } else if (property == "on") {
+            // `app.on("error", (msg) => ...)` carries the failure text;
+            // "listening" takes no parameters.
+            context = networkEventName(c) == "error"
+                          ? std::vector<std::string>{"std::string"}
+                          : std::vector<std::string>{};
         } else if (property == "onError") {
             // Ledger L (appended): `(err, req, res)`. Errors agent: a 4-arg
             // `(err, req, res, next)` handler is also accepted; the 4th
@@ -354,6 +498,11 @@ std::string Generator::networkArg(const Type& receiver, const std::string& prope
             context = {kReqType, kResType, kNextType, "const std::string&"};
         } else {
             context = {kReqType, kResType};
+            // Handler-array elements (and variadic tails) may declare the
+            // continuation: `(req, res, next) => ...` advances the list.
+            if (static_cast<const ArrowFunction&>(arg).params.size() >= 3 &&
+                isRegexRoutingVerb(property))
+                context.push_back(kNextType);
         }
     } else if (receiver.name == kRouter || receiver.name == kwebserverApp) {
         // Router agent [C6].
@@ -363,12 +512,17 @@ std::string Generator::networkArg(const Type& receiver, const std::string& prope
             context = {kReqType, kResType, kNextType};
         } else {
             context = {kReqType, kResType};
+            if (static_cast<const ArrowFunction&>(arg).params.size() >= 3 &&
+                isRegexRoutingVerb(property))
+                context.push_back(kNextType);
         }
     } else if (receiver.name == kRoute || receiver.name == kRouteChain) {
         // Router [C6]: router.route(path).get(handler): (req, res).
         // Routing agent: RouteChain verbs take handler lists, but the
         // single-handler form keeps the 2-arity context.
         context = {kReqType, kResType};
+        if (static_cast<const ArrowFunction&>(arg).params.size() >= 3)
+            context.push_back(kNextType);
     } else if (receiver.name == kWebSocket || receiver.name == kWebSocketServer) {
         // The event name is the first literal argument.
         std::string event = "open";
@@ -407,6 +561,31 @@ std::string Generator::networkArg(const Type& receiver, const std::string& prope
             if (!named.empty()) event = named;
         }
         context = eventParams(event, receiver.name);
+    } else if (receiver.name == kFetchBodyStream) {
+        // FETCH overhaul: `body.on("data"|"end"|"error", cb)`. A `Buffer`
+        // annotation on the data parameter picks the bytes overload.
+        std::string event = "data";
+        if (index > 0) {
+            const std::string named = networkEventName(c);
+            if (!named.empty()) event = named;
+        }
+        context = eventParams(event, receiver.name);
+        if (event == "data" &&
+            arrowParamWantsBuffer(static_cast<const ArrowFunction&>(arg), 0)) {
+            context = {"const ::cp3::runtime::buffer::Buffer&"};
+        }
+    } else if (receiver.name == kHeaders && property == "forEach") {
+        // FETCH overhaul: `forEach((value, name, headers) => ...)`.
+        context = {"const std::string&", "const std::string&",
+                   "::cp3::runtime::network::Headers"};
+    } else if (receiver.name == kFormData && property == "forEach") {
+        // FETCH overhaul: `forEach((name, value) => ...)`; the value
+        // parameter carries the converted union spelling (the wrapper in
+        // emitNetworkMemberCall converts each FormDataValue into it).
+        const std::string varCpp = formDataValueCpp();
+        context = {"std::string", varCpp.empty() ? "std::string" : varCpp};
+    } else if (receiver.name == kAbortSignal && property == "addEventListener") {
+        context = {};  // `() => void` abort listener
     }
     const auto& arrow = static_cast<const ArrowFunction&>(arg);
     // Type the lambda's parameter names for the body emission only: sema keeps
@@ -510,6 +689,254 @@ std::string Generator::emitNetworkMemberCall(const CallExpr& c, const MemberExpr
     needsNetwork_ = true;
     needsEventLoop_ = true;
     const Type receiver = effectiveType(*m.object);
+    // Handler-list elements: wrap arrow lambdas in the runtime's uniform
+    // RouteFn adapters (a sync lambda's deduced/Undefined return does not
+    // convert to Promise<void> on its own). 3-parameter arrows (with next)
+    // take the middleware adapter; 2-parameter arrows take the route one.
+    auto handlerWrap = [](const Expr& el, const std::string& text) -> std::string {
+        if (el.kind != NodeKind::ArrowFunction) return text;
+        const std::size_t arity =
+            static_cast<const ArrowFunction&>(el).params.size();
+        return arity >= 3
+                   ? "::cp3::runtime::network::detail::makeMiddleware(" + text +
+                         ")"
+                   : "::cp3::runtime::network::detail::makeRoute(" + text +
+                         ")";
+    };
+    // FETCH overhaul: statics on the bare class identifiers (the
+    // `AbortSignal.timeout` precedent â€” routed here by isNetworkObject's
+    // identifier arm in codegen.cpp). No value binding may shadow the name.
+    if (m.object->kind == NodeKind::Identifier) {
+        const std::string& cls =
+            static_cast<const Identifier&>(*m.object).name;
+        if (!hasValueBinding(cls)) {
+            if (cls == "AbortSignal" && m.property == "timeout") {
+                const std::string ms = c.arguments.empty() ||
+                                               !c.arguments.front()
+                                           ? "0.0"
+                                           : expr(*c.arguments.front());
+                return "::cp3::runtime::network::AbortSignal::timeout(" + ms +
+                       ")";
+            }
+            if (cls == "AbortSignal" && m.property == "any") {
+                std::string sig;
+                if (!c.arguments.empty() && c.arguments.front()) {
+                    const Expr& arg = *c.arguments.front();
+                    if (arg.kind == NodeKind::ArrayLiteral) {
+                        // The runtime takes one `Array<AbortSignal>`; spell
+                        // the literal through an owning vector so element
+                        // temporaries outlive the call.
+                        std::string elems;
+                        for (const auto& el :
+                             static_cast<const ArrayLiteral&>(arg).elements) {
+                            if (!el || el->kind == NodeKind::SpreadElement)
+                                continue;
+                            if (!elems.empty()) elems += ", ";
+                            elems += expr(*el);
+                        }
+                        sig = "::cp3::runtime::makeArray<::cp3::runtime::network::AbortSignal>("
+                              "std::vector<::cp3::runtime::network::AbortSignal>{" +
+                              elems + "})";
+                    } else {
+                        sig = expr(arg);
+                    }
+                }
+                return "::cp3::runtime::network::AbortSignal::any(" + sig + ")";
+            }
+            if (cls == "Response" && m.property == "error") {
+                return "::cp3::runtime::network::Response::error()";
+            }
+            if (cls == "Response" && m.property == "redirect") {
+                const std::string url = c.arguments.empty() ||
+                                                !c.arguments.front()
+                                            ? "std::string()"
+                                            : expr(*c.arguments.front());
+                const std::string code =
+                    c.arguments.size() >= 2 && c.arguments[1]
+                        ? expr(*c.arguments[1])
+                        : "302.0";
+                return "::cp3::runtime::network::Response::redirect(" + url +
+                       ", " + code + ")";
+            }
+            if (cls == "Response" && m.property == "json") {
+                if (c.arguments.empty() || !c.arguments.front()) {
+                    reportCodegenError(c, diagcode::kArityMismatch,
+                                       "Response.json(data, init?) needs a payload");
+                    return "0.0";
+                }
+                const std::string payload =
+                    networkJsonValueText(*c.arguments.front());
+                if (payload.empty()) {
+                    reportTypeError(*c.arguments.front(),
+                                    "type mismatch: Response.json(data) cannot "
+                                    "serialize this payload");
+                    return "0.0";
+                }
+                needsJson_ = true;
+                // `status`/`headers` ride the optional init object; a
+                // `statusText` key is accepted and skipped (the runtime
+                // `json(text, status, headers)` shape cannot carry it).
+                std::string code = "200.0";
+                std::string headers = "::cp3::runtime::network::Headers()";
+                if (c.arguments.size() >= 2 && c.arguments[1]) {
+                    const Expr& init = *c.arguments[1];
+                    if (init.kind == NodeKind::ObjectLiteral) {
+                        for (const auto& p :
+                             static_cast<const ObjectLiteral&>(init)
+                                 .properties) {
+                            if (!p || !p->value) continue;
+                            std::string key;
+                            if (p->key && p->key->kind == NodeKind::Identifier &&
+                                !p->computed)
+                                key = static_cast<Identifier&>(*p->key).name;
+                            else if (p->key &&
+                                     p->key->kind == NodeKind::StringLiteral &&
+                                     !p->computed)
+                                key = static_cast<StringLiteral&>(*p->key).value;
+                            else
+                                continue;
+                            if (key == "status") {
+                                code = expr(*p->value);
+                            } else if (key == "headers") {
+                                if (effectiveType(*p->value).name == kHeaders) {
+                                    headers = expr(*p->value);
+                                } else if (p->value->kind ==
+                                           NodeKind::ObjectLiteral) {
+                                    std::string pairs;
+                                    for (const auto& hp :
+                                         static_cast<const ObjectLiteral&>(
+                                             *p->value)
+                                             .properties) {
+                                        if (!hp || !hp->value) continue;
+                                        std::string hk;
+                                        if (hp->key &&
+                                            hp->key->kind ==
+                                                NodeKind::Identifier &&
+                                            !hp->computed)
+                                            hk = static_cast<Identifier&>(
+                                                     *hp->key)
+                                                     .name;
+                                        else if (hp->key &&
+                                                 hp->key->kind ==
+                                                     NodeKind::StringLiteral &&
+                                                 !hp->computed)
+                                            hk = static_cast<StringLiteral&>(
+                                                     *hp->key)
+                                                     .value;
+                                        else
+                                            continue;
+                                        if (!pairs.empty()) pairs += ", ";
+                                        pairs += "{\"\"" + hk +
+                                                 "\", " + expr(*hp->value) + "}";
+                                    }
+                                    headers =
+                                        "::cp3::runtime::network::Headers("
+                                        "std::vector<std::pair<std::string, "
+                                        "std::string>>{" +
+                                        pairs + "})";
+                                } else {
+                                    headers =
+                                        "::cp3::runtime::network::Headers(" +
+                                        expr(*p->value) + ")";
+                                }
+                            }
+                        }
+                    } else {
+                        std::string structName;
+                        std::vector<ObjectField> fields;
+                        const Type shape = effectiveType(init);
+                        if (shape.kind == TypeKind::Object &&
+                            objectShapeOf(shape, structName, fields)) {
+                            const std::string recv = "(" + expr(init) + ")";
+                            for (const ObjectField& f : fields) {
+                                if (f.name == "status") {
+                                    code = recv + "->" + mapIdent(f.name);
+                                } else if (f.name == "headers") {
+                                    headers = f.type.name == kHeaders
+                                                  ? recv + "->" +
+                                                        mapIdent(f.name)
+                                                  : "::cp3::runtime::network::Headers(" +
+                                                        recv + "->" +
+                                                        mapIdent(f.name) + ")";
+                                }
+                            }
+                        }
+                    }
+                }
+                return "::cp3::runtime::network::Response::json(::cp3::runtime::json::stringify(" +
+                       payload + "), " + code + ", " + headers + ")";
+            }
+        }
+    }
+    // FETCH overhaul: FormData readers convert the runtime FormDataValue
+    // (`isBlob`/`text`/`blob`/`filename`) into the cp3 value union.
+    if (receiver.name == kFormData) {
+        const std::string recv = "(" + expr(*m.object) + ")";
+        const std::string varCpp = formDataValueCpp();
+        if (!varCpp.empty()) {
+            if (m.property == "get" && !c.arguments.empty() &&
+                c.arguments.front()) {
+                const std::string name =
+                    networkArg(receiver, m.property, c, *c.arguments.front(), 0);
+                return "([&] { auto cp3_got = " + recv + ".getValue(" + name +
+                       "); if (!cp3_got) return std::optional<" + varCpp +
+                       ">{}; return std::optional<" + varCpp +
+                       ">(" + formValueConvertText("*cp3_got", varCpp) +
+                       "); }())";
+            }
+            if (m.property == "getAll" && !c.arguments.empty() &&
+                c.arguments.front()) {
+                const std::string name =
+                    networkArg(receiver, m.property, c, *c.arguments.front(), 0);
+                return "([&] { std::vector<" + varCpp +
+                       "> cp3_out; for (const auto& cp3_v : " + recv +
+                       ".getAll(" + name + ")) cp3_out.push_back(" +
+                       formValueConvertText("cp3_v", varCpp) +
+                       "); return ::cp3::runtime::makeArray<" + varCpp +
+                       ">(std::move(cp3_out)); }())";
+            }
+            if (m.property == "values") {
+                return "([&] { std::vector<" + varCpp +
+                       "> cp3_out; for (const auto& cp3_v : " + recv +
+                       ".values()) cp3_out.push_back(" +
+                       formValueConvertText("cp3_v", varCpp) +
+                       "); return ::cp3::runtime::makeArray<" + varCpp +
+                       ">(std::move(cp3_out)); }())";
+            }
+            if (m.property == "entries") {
+                return "([&] { std::vector<std::pair<std::string, " + varCpp +
+                       ">> cp3_out; for (const auto& cp3_e : " + recv +
+                       ".entries()) cp3_out.emplace_back(cp3_e.name, " +
+                       formValueConvertText("cp3_e", varCpp) +
+                       "); return ::cp3::runtime::makeArray<std::pair<std::string, " +
+                       varCpp + ">>(std::move(cp3_out)); }())";
+            }
+            if (m.property == "forEach" && !c.arguments.empty() &&
+                c.arguments.front()) {
+                const std::string cb = networkArg(
+                    receiver, m.property, c, *c.arguments.front(), 0);
+                return recv +
+                       ".forEach([cp3_cb = " + cb +
+                       "](const std::string& cp3_name, const ::cp3::runtime::network::FormDataValue& cp3_val) mutable { "
+                       "cp3_cb(cp3_name, " +
+                       formValueConvertText("cp3_val", varCpp) + "); })";
+            }
+        }
+        // `append`/`set`/`keys`/`has`/`delete` ride the generic verbatim
+        // path below (the runtime overloads match the union arguments).
+    }
+    // `req.file(name)`: the runtime answers std::optional<File>; the cp3
+    // surface is a plain File (empty sentinel when absent — see the sema
+    // note on optional<class> member access), so unwrap here.
+    if (receiver.name == kHttpRequest && m.property == "file" &&
+        !c.arguments.empty() && c.arguments.front()) {
+        const std::string recv = "(" + expr(*m.object) + ")";
+        const std::string name =
+            networkArg(receiver, m.property, c, *c.arguments.front(), 0);
+        needsNetwork_ = true;
+        return "([&] { auto cp3_o = " + recv + ".file(" + name +
+               "); return cp3_o ? *cp3_o : ::cp3::runtime::buffer::File(); }())";
+    }
     if (m.property == "json") {
         // `res.json<T>()` for a reified interface T: the usage-based json
         // record tables parse the buffered body into the generated struct.
@@ -522,6 +949,89 @@ std::string Generator::emitNetworkMemberCall(const CallExpr& c, const MemberExpr
             return payload;
         }
     }
+    // Express-completion payload helpers: `res.send(payload)` /
+    // `res.jsonp(payload, status?)`. The JSON value text is shared: literal
+    // payloads through the json value tree, typed record values through
+    // their registered shape fields (the res.json<T> writer arm).
+    if (receiver.name == kHttpResponse &&
+        (m.property == "send" || m.property == "jsonp")) {
+        const std::string recv = "(" + expr(*m.object) + ")";
+        auto payloadJsonValue = [&](const Expr& arg) -> std::string {
+            std::string value = networkJsonValueText(arg);
+            if (!value.empty()) return value;
+            const Type payloadType = effectiveType(arg);
+            const auto labelIt = jsonShapeByLabel_.find(payloadType.name);
+            if (labelIt == jsonShapeByLabel_.end()) return std::string();
+            const auto fieldsIt = jsonShapeFields_.find(labelIt->second);
+            if (fieldsIt == jsonShapeFields_.end()) return std::string();
+            const std::string record = expr(arg);
+            std::string members;
+            for (const std::string& field : fieldsIt->second) {
+                const std::string read =
+                    networkFieldRead(record, payloadType, field);
+                if (read.empty()) return std::string();
+                if (!members.empty()) members += ", ";
+                members += "{\"" + field + "\", ::cp3::runtime::json::value(" +
+                           read + ")}";
+            }
+            return "::cp3::runtime::json::objectValue({" + members + "})";
+        };
+        if (m.property == "send") {
+            if (c.arguments.empty() || !c.arguments.front()) {
+                return recv + ".send()";
+            }
+            const Expr& arg = *c.arguments.front();
+            const Type at = effectiveType(arg);
+            const bool numberPayload =
+                at.kind == TypeKind::Number ||
+                info(arg).shape == Shape::Number;
+            if (numberPayload) {
+                // Pinned cp3 semantics (tests/network B12): status + empty.
+                return recv + ".send(" + expr(arg) + ")";
+            }
+            if (at.kind == TypeKind::Boolean ||
+                info(arg).shape == Shape::Bool) {
+                return recv + ".json(" + expr(arg) + ")";
+            }
+            if (at.kind == TypeKind::String ||
+                info(arg).shape == Shape::String) {
+                return recv + ".sendText(" + expr(arg) + ")";
+            }
+            if (at.name == "Buffer" && at.kind == TypeKind::Class) {
+                needsBuffer_ = true;
+                return recv + ".sendBytes(" + expr(arg) + ")";
+            }
+            if (std::string value = payloadJsonValue(arg); !value.empty()) {
+                needsJson_ = true;
+                return recv +
+                       ".sendJsonText(::cp3::runtime::json::stringify(" +
+                       value + "))";
+            }
+            // Ambient/other scalars: the runtime json overloads pick.
+            return recv + ".json(" + expr(arg) + ")";
+        }
+        // jsonp
+        if (c.arguments.empty() || !c.arguments.front()) {
+            reportCodegenError(c, diagcode::kArityMismatch,
+                               "res.jsonp(payload, status?) needs a payload");
+            return "0.0";
+        }
+        const Expr& arg = *c.arguments.front();
+        const std::string value = payloadJsonValue(arg);
+        if (value.empty()) {
+            reportTypeError(arg,
+                            "type mismatch: res.jsonp(payload) cannot "
+                            "serialize this payload");
+            return "0.0";
+        }
+        needsJson_ = true;
+        std::string text =
+            recv + ".jsonpText(::cp3::runtime::json::stringify(" + value + ")";
+        if (c.arguments.size() >= 2 && c.arguments[1]) {
+            text += ", " + expr(*c.arguments[1]);
+        }
+        return text + ")";
+    }
     // Errors/middleware agents: `app.use((err, req, res, next) => ...)`
     // (4-arg arrow) is error middleware -> onError slot.
     if (receiver.name == kHttpServer && m.property == "use" &&
@@ -530,6 +1040,42 @@ std::string Generator::emitNetworkMemberCall(const CallExpr& c, const MemberExpr
         static_cast<const ArrowFunction&>(*c.arguments[0]).params.size() == 4) {
         return "(" + expr(*m.object) + ").useError(" +
                networkArg(receiver, "onError", c, *c.arguments[0], 0) + ")";
+    }
+    // Express-completion: `app.on("listening"|"error", cb)` â€” pin the
+    // std::function overload (the runtime has one handler type per event).
+    if (receiver.name == kHttpServer && m.property == "on" &&
+        c.arguments.size() >= 2 && c.arguments[0] && c.arguments[1]) {
+        const std::string event = networkEventName(c);
+        const std::string handler =
+            networkArg(receiver, m.property, c, *c.arguments[1], 1);
+        const std::string wrap =
+            event == "error"
+                ? "std::function<void(const std::string&)>(" + handler + ")"
+                : "std::function<void()>(" + handler + ")";
+        return "(" + expr(*m.object) + ").on(" + expr(*c.arguments[0]) +
+               ", " + wrap + ")";
+    }
+    // Express-completion: sub-app mounting `app.use(["/api",] subApp)` where
+    // subApp is an HttpServer (mount-time route copy in the runtime).
+    if (receiver.name == kHttpServer && m.property == "use") {
+        const Expr* subExpr = nullptr;
+        bool withPath = false;
+        if (c.arguments.size() >= 2 && c.arguments[1] &&
+            effectiveType(*c.arguments[1]).name == kHttpServer) {
+            subExpr = c.arguments[1].get();
+            withPath = true;
+        } else if (c.arguments.size() == 1 && c.arguments[0] &&
+                   effectiveType(*c.arguments[0]).name == kHttpServer) {
+            subExpr = c.arguments[0].get();
+        }
+        if (subExpr != nullptr) {
+            needsNetwork_ = true;
+            if (withPath) {
+                return "(" + expr(*m.object) + ").use(" +
+                       expr(*c.arguments[0]) + ", " + expr(*subExpr) + ")";
+            }
+            return "(" + expr(*m.object) + ").use(" + expr(*subExpr) + ")";
+        }
     }
     // Router agent [C9]: `app.use("/api", router)` / `app.use(router)`.
     if (receiver.name == kHttpServer && m.property == "use") {
@@ -639,7 +1185,7 @@ std::string Generator::emitNetworkMemberCall(const CallExpr& c, const MemberExpr
             needsNetwork_ = true;
             const std::string path = pathText(*c.arguments[0]);
             const std::string opts = optionsText(*c.arguments[1]);
-            const std::string handler = networkArg(receiver, m.property, c, *c.arguments[2], 2);
+            const std::string handler = handlerWrap(*c.arguments[2], networkArg(receiver, m.property, c, *c.arguments[2], 2));
             const std::string methodLit = methodName == "del" ? "\"DELETE\""
                 : methodName == "all" || methodName == "any" ? "\"*\""
                 : "\"" + [&] { std::string u = methodName; for (auto& ch : u) ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch))); return u; }() + "\"";
@@ -651,6 +1197,29 @@ std::string Generator::emitNetworkMemberCall(const CallExpr& c, const MemberExpr
                                       first->kind != NodeKind::ArrayLiteral &&
                                       effectiveType(*first).name != "RegExp";
             const bool hasHandlerList = c.arguments[1]->kind == NodeKind::ArrayLiteral;
+            // Express-completion: a typed string[] path value registers the
+            // verb once per element (array literals keep the PathSpec arm).
+            if (first->kind != NodeKind::ArrayLiteral &&
+                first->kind != NodeKind::RegExpLiteral &&
+                effectiveType(*first).kind == TypeKind::Array) {
+                std::string handlerText;
+                if (hasHandlerList) {
+                    std::vector<std::string> handlers;
+                    const auto& literal = static_cast<const ArrayLiteral&>(*c.arguments[1]);
+                    for (const auto& element : literal.elements) {
+                        if (!element) continue;
+                        handlers.push_back(handlerWrap(*element, networkArg(receiver, m.property, c, *element, 1)));
+                    }
+                    std::string list;
+                    for (std::size_t i = 0; i < handlers.size(); ++i) { if (i) list += ", "; list += handlers[i]; }
+                    handlerText = "::cp3::runtime::network::detail::HandlerList{" + list + "}";
+                } else {
+                    handlerText = networkArg(receiver, m.property, c, *c.arguments[1], 1);
+                }
+                return "[&] { for (const auto& cp3_path : *(" + expr(*first) +
+                       ")) (" + expr(*m.object) + ")." + methodName +
+                       "(cp3_path, " + handlerText + "); }()";
+            }
             if (isStringPath && !hasHandlerList) {
                 // Keep today's call shape exactly for string paths.
                 return "(" + expr(*m.object) + ")." + methodName + "(" +
@@ -663,7 +1232,7 @@ std::string Generator::emitNetworkMemberCall(const CallExpr& c, const MemberExpr
                 const auto& literal = static_cast<const ArrayLiteral&>(*c.arguments[1]);
                 for (const auto& element : literal.elements) {
                     if (!element) continue;
-                    handlers.push_back(networkArg(receiver, m.property, c, *element, 1));
+                    handlers.push_back(handlerWrap(*element, networkArg(receiver, m.property, c, *element, 1)));
                 }
                 std::string list;
                 for (std::size_t i = 0; i < handlers.size(); ++i) { if (i) list += ", "; list += handlers[i]; }
@@ -672,7 +1241,7 @@ std::string Generator::emitNetworkMemberCall(const CallExpr& c, const MemberExpr
             }
             needsNetwork_ = true;
             const std::string path = pathText(*first);
-            const std::string handler = networkArg(receiver, m.property, c, *c.arguments[1], 1);
+            const std::string handler = handlerWrap(*c.arguments[1], networkArg(receiver, m.property, c, *c.arguments[1], 1));
             const std::string methodLit = methodName == "del" ? "\"DELETE\""
                 : methodName == "all" || methodName == "any" ? "\"*\""
                 : "\"" + [&] { std::string u = methodName; for (auto& ch : u) ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch))); return u; }() + "\"";
@@ -726,11 +1295,11 @@ std::string Generator::emitNetworkMemberCall(const CallExpr& c, const MemberExpr
                             const auto& literal = static_cast<const ArrayLiteral&>(*arg);
                             for (const auto& element : literal.elements) {
                                 if (!element) continue;
-                                handlers.push_back(networkArg(receiver, m.property, c, *element, i));
+                                handlers.push_back(handlerWrap(*element, networkArg(receiver, m.property, c, *element, i)));
                             }
                             continue;
                         }
-                        handlers.push_back(networkArg(receiver, m.property, c, *arg, i));
+                        handlers.push_back(handlerWrap(*arg, networkArg(receiver, m.property, c, *arg, i)));
                     }
                     std::string list;
                     for (std::size_t i = 0; i < handlers.size(); ++i) { if (i) list += ", "; list += handlers[i]; }
@@ -738,13 +1307,38 @@ std::string Generator::emitNetworkMemberCall(const CallExpr& c, const MemberExpr
                            "(::cp3::runtime::network::detail::HandlerList{" + list + "})";
                 }
             }
+            // Express-completion: typed string[] path on Router/webserverApp
+            // verbs registers once per element.
+            if (isVerb && (isRouter || isApp) && c.arguments.size() == 2 &&
+                c.arguments[0] && c.arguments[1] &&
+                c.arguments[0]->kind != NodeKind::ArrayLiteral &&
+                effectiveType(*c.arguments[0]).kind == TypeKind::Array) {
+                std::string handlerText;
+                if (c.arguments[1]->kind == NodeKind::ArrayLiteral) {
+                    std::vector<std::string> handlers;
+                    const auto& literal = static_cast<const ArrayLiteral&>(*c.arguments[1]);
+                    for (const auto& element : literal.elements) {
+                        if (!element) continue;
+                        handlers.push_back(handlerWrap(*element, networkArg(receiver, m.property, c, *element, 1)));
+                    }
+                    std::string list;
+                    for (std::size_t i = 0; i < handlers.size(); ++i) { if (i) list += ", "; list += handlers[i]; }
+                    handlerText = "::cp3::runtime::network::detail::HandlerList{" + list + "}";
+                } else {
+                    handlerText = networkArg(receiver, m.property, c, *c.arguments[1], 1);
+                }
+                return "[&] { for (const auto& cp3_path : *(" +
+                       expr(*c.arguments[0]) + ")) (" + expr(*m.object) +
+                       ")." + networkMemberName(receiver, m.property) +
+                       "(cp3_path, " + handlerText + "); }()";
+            }
             if (isVerb && (isRouter || isApp) && c.arguments.size() == 2 &&
                 c.arguments[1] && c.arguments[1]->kind == NodeKind::ArrayLiteral) {
                 std::vector<std::string> handlers;
                 const auto& literal = static_cast<const ArrayLiteral&>(*c.arguments[1]);
                 for (const auto& element : literal.elements) {
                     if (!element) continue;
-                    handlers.push_back(networkArg(receiver, m.property, c, *element, 1));
+                    handlers.push_back(handlerWrap(*element, networkArg(receiver, m.property, c, *element, 1)));
                 }
                 std::string list;
                 for (std::size_t i = 0; i < handlers.size(); ++i) { if (i) list += ", "; list += handlers[i]; }
@@ -756,7 +1350,7 @@ std::string Generator::emitNetworkMemberCall(const CallExpr& c, const MemberExpr
                 std::vector<std::string> handlers;
                 for (std::size_t i = 1; i < c.arguments.size(); ++i) {
                     if (!c.arguments[i]) continue;
-                    handlers.push_back(networkArg(receiver, m.property, c, *c.arguments[i], i));
+                    handlers.push_back(handlerWrap(*c.arguments[i], networkArg(receiver, m.property, c, *c.arguments[i], i)));
                 }
                 std::string list;
                 for (std::size_t i = 0; i < handlers.size(); ++i) { if (i) list += ", "; list += handlers[i]; }
@@ -765,7 +1359,7 @@ std::string Generator::emitNetworkMemberCall(const CallExpr& c, const MemberExpr
             }
         }
     }
-    // Response agent (§5b, inlined emitwebserverResponseCall).
+    // Response agent (Â§5b, inlined emitwebserverResponseCall).
     if (receiver.name == kHttpResponse) {
         const std::string recv = "(" + expr(*m.object) + ")";
         if ((m.property == "set" || m.property == "links") && c.arguments.size() == 1 &&
@@ -949,7 +1543,7 @@ std::string Generator::networkJsonRecord(const MemberExpr& m, const CallExpr& c)
     const auto builderIt = jsonShapeBuilders_.find(name);
     if (builderIt == jsonShapeBuilders_.end()) return std::string();
     // The response's `json` is a writer (`res.json<T>(data, status?)`, docs
-    // 04 §network); the request's and the fetch response's `json` is a reader
+    // 04 Â§network); the request's and the fetch response's `json` is a reader
     // (`await res.json<T>()`). The receiver decides which one it is.
     if (effectiveType(*m.object).name == kHttpResponse) {
         return networkJsonWriter(m, c, name);
@@ -978,7 +1572,7 @@ std::string Generator::networkJsonRecord(const MemberExpr& m, const CallExpr& c)
 }
 
 /// `res.json<T>(data, status?)`: the response's typed JSON writer (docs 04
-/// §network). The payload is either a literal (the json dynamic value tree
+/// Â§network). The payload is either a literal (the json dynamic value tree
 /// serializes it) or a record value of the interface T (the record's fields
 /// become the members of the json object); the response's
 /// `json(const Value&)` overload sends it.
@@ -1044,7 +1638,7 @@ std::string Generator::networkJsonWriter(const MemberExpr& m, const CallExpr& c,
 
 /// `res.json(payload, status?)` for an array/object literal payload: the json
 /// dynamic value tree serializes it and the runtime's `json(const Value&)`
-/// overload answers it (docs 04 §network's `res.json({ ... })` example).
+/// overload answers it (docs 04 Â§network's `res.json({ ... })` example).
 /// "" for anything else, so the scalar overload path still runs.
 std::string Generator::networkResponseJson(const CallExpr& c, const MemberExpr& m) {
     if (effectiveType(*m.object).name != kHttpResponse) return std::string();
@@ -1089,7 +1683,7 @@ std::string Generator::networkFieldRead(const std::string& recv, const Type& typ
 }
 
 /// The json value tree text of a response payload literal (docs 04
-/// §network). The json family's jsonValueText carries the plain literal
+/// Â§network). The json family's jsonValueText carries the plain literal
 /// forms; a payload also accepts a computed key (`{ [k]: 1 }`, whose key is a
 /// runtime expression) and a spread element (`{ ...base, b: 2 }`, whose source
 /// fields become members). "" when the payload holds a form the tree cannot
@@ -1204,6 +1798,17 @@ std::string Generator::networkJsonValueText(const Expr& e) {
 
 std::string Generator::emitNetworkMemberRead(const MemberExpr& m) {
     if (m.object == nullptr) return std::string();
+    // The static spelling (`WebSocket.OPEN`): the runtime constants are
+    // `static constexpr` members of the WebSocket class, reached by name
+    // (the `AbortSignal.timeout` static-call precedent, read form).
+    if (m.object->kind == NodeKind::Identifier &&
+        static_cast<const Identifier&>(*m.object).name == "WebSocket" &&
+        !hasValueBinding("WebSocket") &&
+        (m.property == "CONNECTING" || m.property == "OPEN" ||
+         m.property == "CLOSING" || m.property == "CLOSED")) {
+        needsNetwork_ = true;
+        return "::cp3::runtime::network::WebSocket::" + m.property;
+    }
     const std::string& name = effectiveType(*m.object).name;
     // Cookie agent: req.signedCookies is computed, not a stored field.
     if (name == kHttpRequest && m.property == "signedCookies") {
@@ -1222,23 +1827,84 @@ std::string Generator::emitNetworkMemberRead(const MemberExpr& m) {
         needsNetwork_ = true;
         return "(" + expr(*m.object) + ").headersSent()";
     }
+    // `req.range()` elements are plain runtime structs: verbatim field read.
+    if (name == "$network:RangeSpec" &&
+        (m.property == "start" || m.property == "end")) {
+        needsNetwork_ = true;
+        needswebserverRequest_ = true;
+        return "(" + expr(*m.object) + ")." + m.property;
+    }
+    // FETCH overhaul property reads behind runtime accessor methods:
+    // `signal.aborted`/`signal.reason` are methods on the new AbortSignal,
+    // `controller.signal` is a method, and `res.body`/`req.body` reads the
+    // streaming handle through `bodyStream()` (the WebSocket readyState
+    // precedent in this same function).
+    if (name == kAbortSignal && m.property == "aborted") {
+        needsNetwork_ = true;
+        return "(" + expr(*m.object) + ").aborted()";
+    }
+    if (name == kAbortSignal && m.property == "reason") {
+        needsNetwork_ = true;
+        return "(" + expr(*m.object) + ").reason()";
+    }
+    if (name == kAbortController && m.property == "signal") {
+        needsNetwork_ = true;
+        return "(" + expr(*m.object) + ").signal()";
+    }
+    if ((name == kResponse || name == kFetchResponse || name == kRequest ||
+         name == kHttpRequest) &&
+        m.property == "body") {
+        needsNetwork_ = true;
+        return "(" + expr(*m.object) + ").bodyStream()";
+    }
+    // WebSocket completion reads: readyState/url/protocol/bufferedAmount are
+    // runtime accessor methods behind property spellings; the state
+    // constants are `static constexpr` values reached through the instance
+    // (`(ws).OPEN`), which C++ accepts like the class spelling.
+    if (name == kWebSocket &&
+        (m.property == "readyState" || m.property == "url" ||
+         m.property == "protocol" || m.property == "extensions" ||
+         m.property == "bufferedAmount")) {
+        needsNetwork_ = true;
+        return "(" + expr(*m.object) + ")." + m.property + "()";
+    }
+    // WS advanced extras: verifyClient info reads are public struct fields,
+    // emitted verbatim (`info.origin` / `info.secure` / `info.req`).
+    if (name == kVerifyInfo &&
+        (m.property == "origin" || m.property == "secure" || m.property == "req")) {
+        needsNetwork_ = true;
+        return "(" + expr(*m.object) + ")." + m.property;
+    }
+    if (name == kWebSocket &&
+        (m.property == "CONNECTING" || m.property == "OPEN" ||
+         m.property == "CLOSING" || m.property == "CLOSED")) {
+        needsNetwork_ = true;
+        return "(" + expr(*m.object) + ")." + m.property;
+    }
     bool known = false;
     if (name == kFetchResponse) {
         known = m.property == "ok" || m.property == "status" ||
-                m.property == "statusText" || m.property == "headers";
+                m.property == "statusText" || m.property == "headers" ||
+                m.property == "url" || m.property == "redirected" ||
+                m.property == "type";
     } else if (name == kHttpRequest) {
         known = m.property == "method" || m.property == "path" ||
                 m.property == "params" || m.property == "query" ||
                 m.property == "headers" || m.property == "cookies" ||
                 m.property == "ip";
     } else if (name == kRequest) {
-        // Ledger L (appended).
+        // Ledger L (appended) + FETCH overhaul fields.
         known = m.property == "url" || m.property == "method" ||
-                m.property == "headers" || m.property == "signal";
+                m.property == "headers" || m.property == "signal" ||
+                m.property == "mode" || m.property == "credentials" ||
+                m.property == "cache" || m.property == "redirect" ||
+                m.property == "referrer" || m.property == "integrity" ||
+                m.property == "keepalive" || m.property == "bodyUsed";
     } else if (name == kResponse) {
         known = m.property == "ok" || m.property == "status" ||
                 m.property == "statusText" || m.property == "headers" ||
-                m.property == "url";
+                m.property == "url" || m.property == "redirected" ||
+                m.property == "type";
     } else if (name == kAbortSignal) {
         known = m.property == "aborted";
     } else if (name == kUdpRemoteInfo) {
@@ -1268,14 +1934,10 @@ std::string Generator::emitNetworkMemberRead(const MemberExpr& m) {
         }
         return read;
     }
-    // Body-parse agent: `req.body` is the parsed body value tree
-    // (webserver::body_parse::parsedBody), replacing the old
-    // SEAM(readstream/fs) reportUnsupported arm.
-    if (name == kHttpRequest && m.property == "body") {
-        needsNetwork_ = true;
-        return "::cp3::runtime::network::webserver::body_parse::parsedBody(" +
-               expr(*m.object) + ")";
-    }
+    // `req.body` (HttpRequest) is the streaming body handle — handled by
+    // the bodyStream() arm above (dispatch at headers time). The parsed
+    // value tree stays available C++-side as
+    // webserver::body_parse::parsedBody(req) for the parsers' consumers.
     return std::string();
 }
 

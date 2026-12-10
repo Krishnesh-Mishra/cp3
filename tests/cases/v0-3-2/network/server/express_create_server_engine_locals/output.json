@@ -1,0 +1,5 @@
+{
+  "mode": "run",
+  "stdout": "ve-set:true\n200 text/html; charset=utf-8 <h1>Hello</h1><p>World</p><i>E</i>\n200 ve:html\n",
+  "exitCode": 0
+}

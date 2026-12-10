@@ -19,6 +19,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <set>
 #include <string>
 #include <thread>
 #include <utility>
@@ -29,6 +30,7 @@
 
 #include "cp3/async/eventloop.hpp"
 #include "cp3/async/promise.hpp"
+#include "cp3/std/network/webserver/settings.hpp"
 
 namespace cp3::runtime::network::detail {
 
@@ -104,6 +106,37 @@ struct ServerImpl {
     std::vector<std::pair<std::string, ParamFn>> paramHandlers;
     // Regex-routing agent: app settings ("case sensitive routing", etc).
     std::map<std::string, bool> routingSettings;
+    // Express unification: the per-server settings shim. Created lazily by
+    // `settingsAppFor` (seeded with trustProxy); every request's dispatcher
+    // constructs a RequestScope over it so res.render/res.locals/trust
+    // proxy work on bare createServer() apps too.
+    std::shared_ptr<::cp3::runtime::webserver::webserverApp> settingsApp;
+    // Express discovery: bound port after a successful listen (0 = none).
+    int boundPort = 0;
+    // `app.on("listening"|"error", cb)` handlers.
+    std::function<void()> listeningHandler;
+    std::function<void(const std::string&)> listenErrorHandler;
+
+    // --- graceful close ------------------------------------------------------
+    // Guarded by closeMutex (scaled servers decrement from child loops).
+    // `inflight` counts requests dispatched at headers time whose response
+    // has not finished (or aborted) yet. `listenSocket` is the held
+    // `us_listen_socket_t*` (single-loop servers) so a drain can close the
+    // listener WITHOUT closing live connections (`us_listen_socket_close`).
+    // `pendingBySocket`/`idleSockets` key tracked native response/socket
+    // pointers for `closeIdleConnections()` (best effort: uWS exposes no
+    // socket iteration, and an idle entry can outlive its socket — see
+    // runtime_server.cpp).
+    std::mutex closeMutex;
+    int inflight = 0;
+    bool drainingClose = false;     // close() began; listener stopped
+    bool closeScheduled = false;    // drain completion timer scheduled
+    bool closeCompleted = false;    // final release done (once)
+    std::vector<std::function<void()>> closeCallbacks;
+    void* listenSocket = nullptr;   // us_listen_socket_t* (single-loop)
+    bool listenSocketClosed = false;
+    std::map<void*, int> pendingBySocket;
+    std::set<void*> idleSockets;
 };
 
 enum class ResponseWrite { Data, Flush, Finish };
@@ -126,6 +159,13 @@ struct ResponseImpl {
     bool headRequest = false;
     std::vector<std::pair<std::string, std::string>> headers;
     std::unique_ptr<ResponseBodyFilter> bodyFilter;
+    std::string statusMessage;  // `res.statusMessage` ("" = default phrase)
+    HttpRequest* request = nullptr;  // bound request (jsonp callback read)
+    // Graceful-close accounting: invoked exactly once (aborted flag) when
+    // the response finishes or the connection aborts first, via
+    // notifyResponseFinished in runtime_server.cpp.
+    std::function<void(bool aborted)> onFinished;
+    bool finishNotified = false;
 };
 
 /// SocketContextOptions for one SSLApp from the server's TLS material. The
@@ -149,21 +189,37 @@ struct RequestContext {
     std::size_t index = 0;
     std::size_t pending = 0;  // async handlers whose promise has not settled
     bool done = false;        // answered, 404, 500 or aborted
+    // The settings RequestScope for this request (current app / trust
+    // proxy / fresh res.locals), constructed by dispatch() and kept alive
+    // in the PendingRequest across async continuations.
+    std::shared_ptr<::cp3::runtime::webserver::RequestScope> scope;
 };
 
-/// One request in flight. The uWS callbacks own it until the body is complete;
-/// pending handler continuations keep it alive after that, so an async handler
-/// can outlive the native callback that started it.
+/// One request in flight. Dispatch happens at headers time now (the body
+/// streams into the request's FetchBodyState); pending handler continuations
+/// keep this alive across async handlers, so a handler can outlive the native
+/// callback that started it.
 struct PendingRequest {
     std::shared_ptr<ServerImpl> server;
     RequestContext context;
-    std::string body;
+    void* socketKey = nullptr;  // native response/socket pointer (idle tracking)
     bool aborted = false;
 };
 
-/// Runs the route chain once the request body is complete
-/// (runtime_server_dispatch.cpp).
+/// Runs the route chain at headers time (runtime_server_dispatch.cpp); the
+/// body streams into the request state while the chain runs.
 void dispatch(const std::shared_ptr<PendingRequest>& pending);
+
+/// Graceful-close accounting (runtime_server.cpp): inflight increment at
+/// dispatch, decrement (once) at response finish/abort, idle-socket tracking
+/// for closeIdleConnections, and drain completion.
+void noteRequestStarted(const std::shared_ptr<ServerImpl>& server, void* socketKey);
+void noteRequestFinished(const std::shared_ptr<ServerImpl>& server, void* socketKey,
+                         bool aborted);
+
+/// The per-server settings shim (created lazily, seeded from trustProxy).
+/// Defined in runtime_server.cpp.
+::cp3::runtime::webserver::webserverApp& settingsAppFor(ServerImpl& impl);
 
 /// Registers the single wildcard route on one loop's App. `serveRequest` is
 /// loop-local: the connection and everything it dispatches stay on the thread

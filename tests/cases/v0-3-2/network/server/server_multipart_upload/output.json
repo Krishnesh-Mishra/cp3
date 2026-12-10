@@ -1,0 +1,5 @@
+{
+  "mode": "run",
+  "stdout": "listening\n200 title:true file=note.txt:10:text/plain blob=blobby.txt:9:text/plain missing=[]\n",
+  "exitCode": 0
+}

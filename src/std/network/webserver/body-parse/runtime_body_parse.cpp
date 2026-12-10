@@ -4,10 +4,12 @@
 //
 // OWNERSHIP: src/std/network/webserver/body-parse/** ONLY. Implements
 // body_parse.hpp on top of the public HttpRequest/HttpResponse surface:
-// the server buffers the body before dispatch, so a parser is a pure
-// transform of that buffer (req.text()/bodySize()/headers) plus a setBody()
-// write-back of the canonical result. No shared file is touched; the TU is
-// selected by the marker row in README.md (WIRING).
+// the server dispatches at headers time and streams the body, so each
+// parser awaits req.bodyDone() (registering its limit as the accumulation
+// gate) and then transforms the completed buffer (bodyTextSnapshot()) plus
+// a setBody() write-back of the canonical result (multipart stores a FormData
+// slot instead). No shared file is touched; the TU is selected by the marker
+// row in README.md (WIRING).
 //
 // Reuse: JSON parsing/serialising is std/json (json::Parser via parseText,
 // json::stringify); form decoding reuses std/url percentDecode
@@ -223,13 +225,19 @@ std::vector<std::string> splitKey(const std::string& key, std::size_t depth) {
 // Middleware plumbing
 // ---------------------------------------------------------------------------
 
-/// The buffered body, synchronously. HttpRequest::text() is an already
-/// resolved promise (the server buffers before dispatch), so its value is
-/// available without awaiting; a (defensively) unsettled promise reads "".
+/// The buffered body, synchronously and WITHOUT claiming it (the parsers
+/// await req.bodyDone() first, then read the completed snapshot; claiming
+/// via req.text() here would lock downstream readers out). An incomplete
+/// body reads "".
 std::string bufferedBody(const HttpRequest& req) {
-    auto promise = req.text();
-    if (!promise.fulfilled()) return std::string();
-    return promise.value();
+    if (!req.bodyComplete()) return std::string();
+    return req.bodyTextSnapshot();
+}
+
+/// Terminal status for a failed body state: the accumulation limit's
+/// 413-shaped error stays a 413; anything else (abort) is a 400.
+int bodyErrorStatus(const HttpRequest& req) {
+    return req.bodyError().find("too large") != std::string::npos ? 413 : 400;
 }
 
 /// Terminal parser failure: 400/413 with the client-safe message, no next().
@@ -330,6 +338,10 @@ bool isUrlEncodedContentType(const std::string& contentTypeHeader) {
            "application/x-www-form-urlencoded";
 }
 
+bool isMultipartContentType(const std::string& contentTypeHeader) {
+    return mediaTypeOf(contentTypeHeader).rfind("multipart/", 0) == 0;
+}
+
 std::string headerValue(const HttpRequest& req, const std::string& name) {
     if (!req.headers) return std::string();
     const std::string wanted = lowerAscii(name);
@@ -427,6 +439,14 @@ Value parsedBody(const HttpRequest& req) {
     }
 }
 
+bool hasParsedFormData(const HttpRequest& req) {
+    return req.hasCachedFormData();
+}
+
+FormData parsedFormData(const HttpRequest& req) {
+    return req.cachedFormData();
+}
+
 StringMap formBodyMap(const HttpRequest& req) {
     StringMap map = collections::makeMap<std::string, std::string>();
     const Value body = parsedBody(req);
@@ -470,19 +490,31 @@ MiddlewareFn makeJsonMiddleware(JsonBodyOptions options) {
             next();
             return Promise<void>::resolve();
         }
-        if (overLimit(req, options.limitBytes)) {
-            return failRequest(res, 413, "request entity too large");
-        }
-        const std::string body = bufferedBody(req);
-        try {
-            const Value parsed = parseJsonBody(body, options.strict);
-            req.setBody(json::stringify(parsed));
-        } catch (const json::ParseError& err) {
-            return failRequest(res, 400,
-                               std::string("invalid JSON: ") + err.what());
-        }
-        next();
-        return Promise<void>::resolve();
+        if (options.limitBytes > 0) req.setBodyLimit(options.limitBytes);
+        // Headers-time dispatch: await the completed body (the dispatcher
+        // waits on this promise), then parse + store the canonical JSON.
+        return req.bodyDone().then(
+            [&req, &res, next, options]() mutable -> Promise<void> {
+                if (overLimit(req, options.limitBytes)) {
+                    return failRequest(res, 413, "request entity too large");
+                }
+                const std::string body = bufferedBody(req);
+                try {
+                    const Value parsed = parseJsonBody(body, options.strict);
+                    req.setBody(json::stringify(parsed));
+                } catch (const json::ParseError& err) {
+                    return failRequest(res, 400,
+                                       std::string("invalid JSON: ") + err.what());
+                }
+                next();
+                return Promise<void>::resolve();
+            },
+            [&req, &res](Thrown) -> Promise<void> {
+                const std::string message = req.bodyError().empty()
+                                                ? "request entity too large"
+                                                : req.bodyError();
+                return failRequest(res, bodyErrorStatus(req), message);
+            });
     };
 }
 
@@ -494,18 +526,28 @@ MiddlewareFn makeUrlEncodedMiddleware(UrlEncodedBodyOptions options) {
             next();
             return Promise<void>::resolve();
         }
-        const std::string body = bufferedBody(req);
-        if (looksParsed(body)) {  // an earlier parser already ran
-            next();
-            return Promise<void>::resolve();
-        }
-        if (overLimit(req, options.limitBytes)) {
-            return failRequest(res, 413, "request entity too large");
-        }
-        const Value parsed = parseUrlEncodedBody(body, options.extended);
-        req.setBody(json::stringify(parsed));
-        next();
-        return Promise<void>::resolve();
+        if (options.limitBytes > 0) req.setBodyLimit(options.limitBytes);
+        return req.bodyDone().then(
+            [&req, &res, next, options]() mutable -> Promise<void> {
+                const std::string body = bufferedBody(req);
+                if (looksParsed(body)) {  // an earlier parser already ran
+                    next();
+                    return Promise<void>::resolve();
+                }
+                if (overLimit(req, options.limitBytes)) {
+                    return failRequest(res, 413, "request entity too large");
+                }
+                const Value parsed = parseUrlEncodedBody(body, options.extended);
+                req.setBody(json::stringify(parsed));
+                next();
+                return Promise<void>::resolve();
+            },
+            [&req, &res](Thrown) -> Promise<void> {
+                const std::string message = req.bodyError().empty()
+                                                ? "request entity too large"
+                                                : req.bodyError();
+                return failRequest(res, bodyErrorStatus(req), message);
+            });
     };
 }
 
@@ -517,12 +559,22 @@ MiddlewareFn makeTextMiddleware(TextBodyOptions options) {
             next();
             return Promise<void>::resolve();
         }
-        if (overLimit(req, options.limitBytes)) {
-            return failRequest(res, 413, "request entity too large");
-        }
-        // The body is already the string; nothing to rewrite.
-        next();
-        return Promise<void>::resolve();
+        if (options.limitBytes > 0) req.setBodyLimit(options.limitBytes);
+        return req.bodyDone().then(
+            [&req, &res, next, options]() mutable -> Promise<void> {
+                if (overLimit(req, options.limitBytes)) {
+                    return failRequest(res, 413, "request entity too large");
+                }
+                // The body is already the string; nothing to rewrite.
+                next();
+                return Promise<void>::resolve();
+            },
+            [&req, &res](Thrown) -> Promise<void> {
+                const std::string message = req.bodyError().empty()
+                                                ? "request entity too large"
+                                                : req.bodyError();
+                return failRequest(res, bodyErrorStatus(req), message);
+            });
     };
 }
 
@@ -534,12 +586,57 @@ MiddlewareFn makeRawMiddleware(RawBodyOptions options) {
             next();
             return Promise<void>::resolve();
         }
-        if (overLimit(req, options.limitBytes)) {
-            return failRequest(res, 413, "request entity too large");
+        if (options.limitBytes > 0) req.setBodyLimit(options.limitBytes);
+        return req.bodyDone().then(
+            [&req, &res, next, options]() mutable -> Promise<void> {
+                if (overLimit(req, options.limitBytes)) {
+                    return failRequest(res, 413, "request entity too large");
+                }
+                // Raw bytes stay buffered verbatim (rawBodyBuffer downstream).
+                next();
+                return Promise<void>::resolve();
+            },
+            [&req, &res](Thrown) -> Promise<void> {
+                const std::string message = req.bodyError().empty()
+                                                ? "request entity too large"
+                                                : req.bodyError();
+                return failRequest(res, bodyErrorStatus(req), message);
+            });
+    };
+}
+
+MiddlewareFn makeMultipartMiddleware(MultipartOptions options) {
+    return [options = std::move(options)](HttpRequest& req, HttpResponse& res,
+                                          Next& next) mutable -> Promise<void> {
+        const std::string contentType = headerValue(req, "content-type");
+        if (!typeMatches(contentType, options.type, isMultipartContentType)) {
+            next();
+            return Promise<void>::resolve();
         }
-        // Raw bytes stay buffered verbatim (rawBodyBuffer downstream).
-        next();
-        return Promise<void>::resolve();
+        if (options.limitBytes > 0) req.setBodyLimit(options.limitBytes);
+        return req.bodyDone().then(
+            [&req, &res, next, options, contentType]() mutable -> Promise<void> {
+                if (overLimit(req, options.limitBytes)) {
+                    return failRequest(res, 413, "request entity too large");
+                }
+                FormData form;
+                if (!::cp3::runtime::network::detail::parseRequestFormData(
+                        bufferedBody(req), contentType, form)) {
+                    return failRequest(res, 400, "invalid multipart body");
+                }
+                // Canonical slot: req.formData()/req.file() read this parse
+                // (the raw multipart bytes stay in the body buffer, so
+                // req.text() downstream still sees the wire form).
+                req.setCachedFormData(std::move(form));
+                next();
+                return Promise<void>::resolve();
+            },
+            [&req, &res](Thrown) -> Promise<void> {
+                const std::string message = req.bodyError().empty()
+                                                ? "request entity too large"
+                                                : req.bodyError();
+                return failRequest(res, bodyErrorStatus(req), message);
+            });
     };
 }
 
@@ -559,6 +656,7 @@ std::string middlewareCallText(const std::string& name,
     }
     if (name == "text") return ns + "makeTextMiddleware(" + options + ")";
     if (name == "raw") return ns + "makeRawMiddleware(" + options + ")";
+    if (name == "multipart") return ns + "makeMultipartMiddleware(" + options + ")";
     return std::string();
 }
 

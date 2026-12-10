@@ -1,0 +1,35 @@
+import console from "std/console";
+import fs from "std/fs";
+import { fetch, createServer } from "std/network";
+
+// Server completeness: dispatch happens at headers time and the request
+// body streams — req.body.on("data") counts upload bytes as they arrive
+// (fs ReadStream upload, duplex "half") while the handler stays pending.
+fs.writeFileSync("stream-upload.txt", "streamed-request-body-bytes");
+const app = createServer();
+app.post("/count", async (req, res) => {
+  let total = 0;
+  let ended = false;
+  req.body.on("data", (chunk) => {
+    total += chunk.length;
+  });
+  req.body.on("end", () => {
+    ended = true;
+  });
+  while (!ended) {
+    await sleep(5);
+  }
+  res.text(`total=${total}`);
+});
+app.listen(48721, () => {
+  console.log("listening");
+});
+
+const stream = fs.readFileStream("stream-upload.txt");
+let res = await fetch("http://127.0.0.1:48721/count", {
+  method: "POST",
+  body: stream,
+  duplex: "half",
+});
+console.log(`${res.status} ${await res.text()}`);
+app.close();

@@ -1,0 +1,5 @@
+{
+  "mode": "run",
+  "stdout": "201 text/plain; charset=utf-8 Created\n200 text/javascript; charset=utf-8 true cb({\"ok\":true});\n200 application/json; charset=utf-8 {\"ok\":true}\n200 [Custom Phrase] yo\n",
+  "exitCode": 0
+}

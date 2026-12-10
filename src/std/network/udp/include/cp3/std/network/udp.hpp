@@ -49,7 +49,7 @@
 #include <string>
 
 #include "cp3/core/error.hpp"
-#include "cp3/std/buffer.hpp"
+#include "cp3/std/data.hpp"
 
 namespace cp3::runtime::network {
 

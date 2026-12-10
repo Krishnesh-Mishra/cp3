@@ -1,0 +1,24 @@
+import console from "std/console";
+import { lookup, lookupAll } from "std/network";
+
+// dns.lookupAll("localhost"): every resolved address (AF_UNSPEC),
+// deduplicated by text in resolver order. The family mix for
+// "localhost" is machine-dependent (127.0.0.1 and/or ::1), so this
+// case prints one boolean per family plus length>0 instead of
+// pinning an address; lookup() is checked only by a prefix test.
+try {
+  const addrs = await lookupAll("localhost");
+  let hasV4 = false;
+  let hasV6 = false;
+  for (let i = 0; i < addrs.length; i++) {
+    if (addrs[i] === "127.0.0.1") hasV4 = true;
+    if (addrs[i] === "::1") hasV6 = true;
+  }
+  console.log(`v4=${hasV4}`);
+  console.log(`v6=${hasV6}`);
+  console.log(`len>0=${addrs.length > 0}`);
+  const one = await lookup("localhost");
+  console.log(`lookup-ok=${one.startsWith("127") || one.startsWith("::")}`);
+} catch (e) {
+  console.log("err");
+}

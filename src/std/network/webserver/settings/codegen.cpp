@@ -40,6 +40,10 @@ constexpr const char* kwebserverApp = "$webserver:webserverApp";
 constexpr const char* kwebserverLocals = "$webserver:Locals";
 constexpr const char* kHttpRequest = "$network:HttpRequest";
 constexpr const char* kHttpResponse = "$network:HttpResponse";
+// Unification receivers: `createServer()` and the `webserver()` factory app
+// (whose settings calls route to its owned HttpServer via `.server()`).
+constexpr const char* kHttpServer = "$network:HttpServer";
+constexpr const char* kNetworkwebserverApp = "$network:webserverApp";
 constexpr const char* kwebserverNs = "::cp3::runtime::webserver::";
 
 }  // namespace
@@ -176,10 +180,25 @@ std::string Generator::webserverSettingsArg(const CallExpr& call,
                                           std::size_t index) {
     const Expr& arg = *call.arguments[index];
     if (arg.kind != NodeKind::ArrowFunction) return expr(arg);
-    return emitArrow(
-        static_cast<const ArrowFunction&>(arg),
+    const auto& arrow = static_cast<const ArrowFunction&>(arg);
+    // Declare the handler parameters in an outer scope (the networkArg
+    // pattern): the options parameter carries the Locals marker so
+    // `options.getOr(key)` in the body resolves to the locals lowering
+    // even when sema left the parameter ambient.
+    pushScope();
+    const Type paramTypes[2] = {Type::string(),
+                                Type(TypeKind::Object, kwebserverLocals)};
+    for (std::size_t i = 0; i < arrow.params.size() && i < 2; ++i) {
+        const Parameter* p = arrow.params[i].get();
+        if (!p || !p->name || p->name->kind != NodeKind::Identifier) continue;
+        declare(static_cast<const Identifier&>(*p->name).name, paramTypes[i]);
+    }
+    std::string text = emitArrow(
+        arrow,
         {std::string("std::string"),
          std::string("const ::cp3::runtime::webserver::Locals&")});
+    popScope();
+    return text;
 }
 
 std::string Generator::webserverSettingsArgs(const CallExpr& call) {
@@ -196,6 +215,73 @@ std::string Generator::emitwebserverSettingsMemberCall(const CallExpr& c,
                                                       const MemberExpr& m) {
     if (!m.object) return std::string();
     const Type receiver = effectiveType(*m.object);
+
+    // Unification: createServer() apps and webserver() apps speak the same
+    // settings dialect (the webserver() app forwards to its HttpServer).
+    if (receiver.name == kHttpServer ||
+        receiver.name == kNetworkwebserverApp) {
+        const bool isServer = receiver.name == kHttpServer;
+        const std::string recv =
+            isServer ? "(" + expr(*m.object) + ")"
+                     : "(" + expr(*m.object) + ").server()";
+        if (m.property == "get" && c.arguments.size() == 1 &&
+            c.arguments[0]) {
+            needswebserverSettings_ = true;
+            // The routing keys keep their pinned boolean read; everything
+            // else is the settings table read.
+            if (isServer && c.arguments[0]->kind == NodeKind::StringLiteral) {
+                const std::string key =
+                    static_cast<StringLiteral&>(*c.arguments[0]).value;
+                if (key == "case sensitive routing" || key == "strict routing") {
+                    return recv + ".getRoutingSetting(" +
+                           expr(*c.arguments[0]) + ")";
+                }
+            }
+            return recv + ".getSetting(" + expr(*c.arguments[0]) + ")";
+        }
+        if (m.property == "set" && c.arguments.size() == 2 &&
+            c.arguments[0] && c.arguments[1]) {
+            needswebserverSettings_ = true;
+            // Preserve the cookie-secret spelling on bare servers.
+            if (isServer && c.arguments[0]->kind == NodeKind::StringLiteral &&
+                static_cast<StringLiteral&>(
+                    *c.arguments[0])
+                    .value == "secret") {
+                return "(::cp3::runtime::network::webserver::setCookieSecret(" +
+                       expr(*c.arguments[1]) + "), " + recv + ")";
+            }
+            if (c.arguments[1]->kind == NodeKind::ArrowFunction) {
+                reportTypeError(
+                    *c.arguments[1],
+                    "type mismatch: function-valued settings are not "
+                    "supported (the webserver \"trust proxy\" function form "
+                    "is unsupported; use a boolean, hop count, named range "
+                    "or CIDR list)");
+                return "0.0";
+            }
+            return recv + ".setSetting(" + expr(*c.arguments[0]) + ", " +
+                   webserverSettingValueText(*c.arguments[1]) + ")";
+        }
+        if (m.property == "enable" || m.property == "disable" ||
+            m.property == "enabled") {
+            needswebserverSettings_ = true;
+            return recv + "." + m.property + "(" + webserverSettingsArgs(c) +
+                   ")";
+        }
+        if (m.property == "engine" && c.arguments.size() == 2 &&
+            c.arguments[0] && c.arguments[1]) {
+            needswebserverSettings_ = true;
+            return recv + ".setEngine(" + webserverSettingsArg(c, 0) + ", " +
+                   webserverSettingsArg(c, 1) + ")";
+        }
+        if (m.property == "render" && !c.arguments.empty() &&
+            c.arguments[0]) {
+            needswebserverSettings_ = true;
+            return recv + ".renderToString(" + expr(*c.arguments[0]) +
+                   ", " + webserverRenderOptionsText(c) + ")";
+        }
+        return std::string();
+    }
 
     if (receiver.name == kwebserverApp) {
         needswebserverSettings_ = true;
@@ -269,7 +355,7 @@ std::string Generator::emitwebserverSettingsMemberCall(const CallExpr& c,
     if (receiver.name == kwebserverLocals) {
         needswebserverSettings_ = true;
         const std::string recv = expr(*m.object);
-        if (m.property == "get") {
+        if (m.property == "get" || m.property == "getOr") {
             return "(" + recv + ").getOr(" + webserverSettingsArgs(c) + ")";
         }
         if (m.property == "set") {
@@ -302,6 +388,17 @@ std::string Generator::emitwebserverSettingsMemberRead(const MemberExpr& m) {
             needswebserverSettings_ = true;
             return "(" + expr(*m.object) + ")." + m.property;
         }
+        return std::string();
+    }
+    if (receiver.name == kHttpServer ||
+        receiver.name == kNetworkwebserverApp) {
+        needswebserverSettings_ = true;
+        const std::string recv =
+            receiver.name == kHttpServer
+                ? "(" + expr(*m.object) + ")"
+                : "(" + expr(*m.object) + ").server()";
+        if (m.property == "locals") return recv + ".settingsLocals()";
+        if (m.property == "settings") return recv + ".settingsTable()";
         return std::string();
     }
     if (receiver.name == kHttpResponse && m.property == "locals") {
@@ -341,6 +438,20 @@ std::string Generator::emitwebserverLocalsIndexRead(const IndexExpr& ix) {
 std::string Generator::emitwebserverLocalsAssign(const AssignmentExpr& a,
                                                const MemberExpr& m) {
     if (!m.object || !a.value) return std::string();
+    // `res.statusMessage = "..."` (Express completion): the writable
+    // reason-phrase field on the response object.
+    if (effectiveType(*m.object).name == kHttpResponse &&
+        m.property == "statusMessage") {
+        needsNetwork_ = true;
+        if (a.op != AssignOp::Assign) {
+            reportCodegenError(
+                a, diagcode::kInvalidAssignmentTarget,
+                "invalid assignment target: `statusMessage` only supports "
+                "plain assignment");
+            return "0.0";
+        }
+        return "(" + expr(*m.object) + ").statusMessage = " + expr(*a.value);
+    }
     if (effectiveType(*m.object).name != kwebserverLocals) return std::string();
     if (a.op != AssignOp::Assign) {
         reportCodegenError(

@@ -61,7 +61,7 @@
 #include "cp3/async/promise.hpp"
 #include "cp3/core/error.hpp"
 #include "cp3/core/runtime.hpp"
-#include "cp3/std/buffer.hpp"
+#include "cp3/std/data.hpp"
 
 namespace cp3::runtime::network::tcp {
 
@@ -91,8 +91,8 @@ struct TcpServerOptions {
     double maxWriteBuffer = 65536.0;
 };
 
-/// `connectTcp(options)`.   host: IPv4 literal or hostname (DNS via libuv,
-///   IPv4 only - the same limit as fetch/WS in this build).
+/// `connectTcp(options)`.   host: IPv4/IPv6 literal (fast path) or hostname
+///   (DNS via libuv, AF_UNSPEC - the first result wins).
 ///   port:   integer 1..65535 (required in practice; 0 is rejected).
 ///   timeout: connect timeout in ms (default 10000). When it elapses before
 ///            the TCP connect completes, the socket emits an "error" event
@@ -190,7 +190,8 @@ public:
     /// Queued-but-not-yet-written bytes right now (the back-pressure meter).
     std::size_t bufferedBytes() const;
 
-    /// "ip:port" text forms ("" when not connected yet / unknown).
+    /// "ip:port" text forms — IPv6 is bracketed ("[addr]:port") so the port
+    /// separator stays unambiguous ("" when not connected yet / unknown).
     std::string remoteAddress() const;
     std::string localAddress() const;
     double remotePort() const;
@@ -223,8 +224,10 @@ public:
     void on(const std::string& event, std::function<void(Thrown)> handler) const;
 
     /// `server.listen(port, callback?)` binds 0.0.0.0; the host form binds
-    /// the given IPv4 literal. A bind failure (bad port, port in use, bad
-    /// host) throws a cp3 Error (Thrown) synchronously, like HttpServer.
+    /// the given IPv4 or IPv6 literal (binding "::" is dual-stack where the
+    /// platform defaults IPV6_V6ONLY off, e.g. Linux). A bind failure (bad
+    /// port, port in use, bad host) throws a cp3 Error (Thrown)
+    /// synchronously, like HttpServer.
     void listen(double port, std::function<void()> callback = {}) const;
     void listen(double port, const std::string& host, std::function<void()> callback = {}) const;
 

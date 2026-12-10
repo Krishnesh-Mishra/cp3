@@ -1,0 +1,30 @@
+import console from "std/console";
+import { WebSocket, WebSocketServer } from "std/network";
+
+// url echoes the constructor URL; the ready-state constants are readable
+// on the instance (CONNECTING/OPEN/CLOSING/CLOSED) and as statics
+// (WebSocket.OPEN). With no subprotocol requested, protocol stays "".
+const wss = new WebSocketServer({ port: 48223 });
+wss.on("connection", (ws) => {
+  ws.on("message", (message) => {
+    ws.send("echo:" + message);
+  });
+});
+
+const ws = new WebSocket("ws://127.0.0.1:48223/");
+console.log(ws.url);
+console.log(ws.CONNECTING, ws.OPEN, ws.CLOSING, ws.CLOSED);
+console.log(WebSocket.OPEN);
+ws.on("open", () => {
+  console.log("protocol:" + ws.protocol);
+  ws.send("hi");
+});
+ws.on("message", (message) => {
+  console.log(message);
+  ws.close();
+});
+ws.on("close", (code, reason) => {
+  wss.close();
+});
+
+await sleep(500);

@@ -1,0 +1,5 @@
+{
+  "mode": "run",
+  "stdout": "ext=true\nlen=5000\nprefix=abab\n",
+  "exitCode": 0
+}

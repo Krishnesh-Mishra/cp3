@@ -15,6 +15,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <deque>
 #include <cstring>
 #include <memory>
 #include <string>
@@ -45,9 +46,25 @@ struct WsClient {
     int port = 80;
     std::string target;
     std::string key;
+    std::string protocolsHeader;  // the Sec-WebSocket-Protocol offer ("" = none)
+    // Node `ws` client options (copied from the impl at start): handshake
+    // headers/origin, the inbound frame cap, the handshake deadline and the
+    // per-message-deflate offer. Frames are never compressed client-side
+    // (see PerMessageDeflateOptions in network.hpp).
+    WebSocketClientOptions options;
+    uv_timer_t handshakeTimer{};
+    bool handshakeTimerActive = false;
+    bool handshakeTimerClosing = false;
     std::string buffer;  // received bytes
     std::string outbox;  // bytes queued for the socket
     bool writeActive = false;
+    // bufferedAmount accounting: payload bytes handed to
+    // send/sendBinary/ping/pong but not yet written out. Each queued frame's
+    // payload size sits in `writePayloads` until its bytes move into a write
+    // (plain: attached to the WriteRequest and settled in onWriteDone;
+    // TLS: settled as soon as the pump accepts the bytes).
+    std::size_t pendingPayload = 0;
+    std::deque<std::size_t> writePayloads;
     std::uint8_t fragmentOpcode = 0;
     std::string fragment;
     // wss:// only: the TLS socket (SNI = host; verification against host on
@@ -100,10 +117,58 @@ void closeClientSocket(const std::shared_ptr<WsClient>& client) {
     uv_close(handle, [](uv_handle_t* closing) { detachClient(closing); });
 }
 
+void failClient(const std::shared_ptr<WsClient>& client, const std::string& message);
+
+/// Stops the handshake deadline timer (if armed) and closes its handle;
+/// the close callback releases the holder last, like the TCP handle.
+void stopHandshakeTimer(const std::shared_ptr<WsClient>& client) {
+    if (!client->handshakeTimerActive || client->handshakeTimerClosing) return;
+    client->handshakeTimerActive = false;
+    uv_handle_t* handle = reinterpret_cast<uv_handle_t*>(&client->handshakeTimer);
+    if (uv_is_closing(handle)) return;
+    client->handshakeTimerClosing = true;
+    uv_timer_stop(&client->handshakeTimer);
+    uv_close(handle, [](uv_handle_t* closing) { detachClient(closing); });
+}
+
+void onHandshakeTimer(uv_timer_t* timer) {
+    const std::shared_ptr<WsClient> client =
+        clientOf(reinterpret_cast<uv_handle_t*>(timer));
+    if (client == nullptr || client->finished || client->impl->opened) return;
+    // failClient -> finishClient -> stopHandshakeTimer closes this timer
+    // from inside its own callback (libuv allows uv_close there; the
+    // handle finishes closing after the callback returns).
+    client->handshakeTimerActive = false;
+    client->handshakeTimerClosing = true;
+    uv_close(reinterpret_cast<uv_handle_t*>(timer),
+             [](uv_handle_t* closing) { detachClient(closing); });
+    failClient(client, "std/network: WebSocket handshake timed out");
+}
+
+/// Arms the handshake deadline on the runtime loop (`handshakeTimeout > 0`
+/// only; covers DNS/connect/handshake until `open`).
+void startHandshakeTimer(const std::shared_ptr<WsClient>& client) {
+    const double timeoutMs = client->options.handshakeTimeout;
+    if (!(timeoutMs > 0.0)) return;
+    uv_loop_t* loop = static_cast<uv_loop_t*>(loopHandle());
+    if (loop == nullptr) return;
+    uv_timer_init(loop, &client->handshakeTimer);
+    attachClient(reinterpret_cast<uv_handle_t*>(&client->handshakeTimer), client);
+    const unsigned long long delay =
+        static_cast<unsigned long long>(timeoutMs);
+    if (uv_timer_start(&client->handshakeTimer, onHandshakeTimer, delay, 0) == 0) {
+        client->handshakeTimerActive = true;
+    } else {
+        uv_close(reinterpret_cast<uv_handle_t*>(&client->handshakeTimer),
+                 [](uv_handle_t* closing) { detachClient(closing); });
+    }
+}
+
 /// Retires the client once: releases the runtime loop and closes the socket.
 void finishClient(const std::shared_ptr<WsClient>& client) {
     if (client->finished) return;
     client->finished = true;
+    stopHandshakeTimer(client);
     releaseNetwork();
     // Release the TLS socket (no-op for ws://): settling drops the
     // client <-> socket <-> slot cycle. The TLS pump pins its impl across
@@ -136,12 +201,16 @@ struct WriteRequest {
     uv_write_t req{};
     std::string data;
     std::shared_ptr<WsClient> client;
+    std::size_t payloadBytes = 0;  // queued payload bytes this write carried
 };
 
 void onWriteDone(uv_write_t* req, int status) {
     auto* write = reinterpret_cast<WriteRequest*>(req);
     const std::shared_ptr<WsClient> client = std::move(write->client);
+    const std::size_t payloadBytes = write->payloadBytes;
     delete write;
+    client->pendingPayload =
+        payloadBytes >= client->pendingPayload ? 0 : client->pendingPayload - payloadBytes;
     if (client->finished) return;
     client->writeActive = false;
     if (status < 0) {
@@ -157,18 +226,31 @@ void onWriteDone(uv_write_t* req, int status) {
     flushWrites(client);
 }
 
+/// Sum of the queued payload sizes waiting for their bytes to move, taken
+/// out of the deque (the bytes themselves ride along in the same flush).
+std::size_t takeQueuedPayload(const std::shared_ptr<WsClient>& client) {
+    std::size_t sum = 0;
+    for (const std::size_t size : client->writePayloads) sum += size;
+    client->writePayloads.clear();
+    return sum;
+}
+
 void flushWrites(const std::shared_ptr<WsClient>& client) {
     if (client->finished || client->writeActive || client->outbox.empty()) return;
     if (client->tls) {
         // TLS frames go out through the TlsSocket pump synchronously into its
         // engine; no external write-completion tracking (close finishes via
-        // the peer's EOF like the plain path).
+        // the peer's EOF like the plain path), so the queued payload settles
+        // right after the handoff.
         static_cast<network::tls::TlsSocket*>(client->tls.get())->write(std::move(client->outbox));
         client->outbox.clear();
+        const std::size_t moved = takeQueuedPayload(client);
+        client->pendingPayload = moved >= client->pendingPayload ? 0 : client->pendingPayload - moved;
         return;
     }
     auto* write = new WriteRequest;
     write->client = client;
+    write->payloadBytes = takeQueuedPayload(client);
     write->data = std::move(client->outbox);
     client->outbox.clear();
     client->writeActive = true;
@@ -179,6 +261,16 @@ void flushWrites(const std::shared_ptr<WsClient>& client) {
         client->writeActive = false;
         failClient(client, "std/network: could not write to the WebSocket");
     }
+}
+
+/// Queues one counted outgoing frame (send/ping/pong): the payload size
+/// enters the bufferedAmount accounting before the frame bytes queue.
+void queueFrame(const std::shared_ptr<WsClient>& client, std::uint8_t opcode,
+                std::string_view payload) {
+    client->pendingPayload += payload.size();
+    client->writePayloads.push_back(payload.size());
+    client->outbox += wsMakeFrame(opcode, payload);
+    flushWrites(client);
 }
 
 /// Queues an outgoing close frame; the socket retires once it is flushed.
@@ -199,6 +291,54 @@ void queueClose(const std::shared_ptr<WsClient>& client, double code, const std:
 // =============================================================================
 // Handshake
 // =============================================================================
+bool wsHeaderLineSafe(const std::string& text) {
+    return text.find_first_of("\r\n") == std::string::npos;
+}
+
+std::string lowerWsHeaderName(std::string name) {
+    for (char& c : name) {
+        if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+    }
+    return name;
+}
+
+/// The option-driven handshake lines (each CRLF-terminated): the `Origin`
+/// line, the user `headers` (framing-owned names skipped case-insensitively:
+/// host/connection/upgrade and any `sec-websocket-*`, plus `origin` when the
+/// origin option also sends one; CR/LF-bearing lines dropped), and the
+/// per-message-deflate offer when enabled.
+std::string wsHandshakeExtraLines(const std::shared_ptr<WsClient>& client) {
+    std::string lines;
+    const WebSocketClientOptions& options = client->options;
+    if (!options.origin.empty() && wsHeaderLineSafe(options.origin)) {
+        lines += "Origin: " + options.origin + "\r\n";
+    }
+    for (const auto& [name, value] : options.headers) {
+        const std::string lower = lowerWsHeaderName(name);
+        if (lower.empty() || lower == "host" || lower == "connection" ||
+            lower == "upgrade" || lower.rfind("sec-websocket-", 0) == 0 ||
+            (!options.origin.empty() && lower == "origin")) {
+            continue;
+        }
+        if (name.find(':') != std::string::npos || !wsHeaderLineSafe(name) ||
+            !wsHeaderLineSafe(value)) {
+            continue;
+        }
+        lines += name + ": " + value + "\r\n";
+    }
+    if (options.hasPerMessageDeflate && options.perMessageDeflate.enabled) {
+        lines += "Sec-WebSocket-Extensions: permessage-deflate";
+        if (options.perMessageDeflate.clientNoContextTakeover) {
+            lines += "; client_no_context_takeover";
+        }
+        if (options.perMessageDeflate.serverNoContextTakeover) {
+            lines += "; server_no_context_takeover";
+        }
+        lines += "\r\n";
+    }
+    return lines;
+}
+
 void tryFinishHandshake(const std::shared_ptr<WsClient>& client) {
     const std::size_t end = client->buffer.find("\r\n\r\n");
     if (end == std::string::npos) {
@@ -211,8 +351,33 @@ void tryFinishHandshake(const std::shared_ptr<WsClient>& client) {
     client->buffer.erase(0, end + 4);
     if (head.rfind("HTTP/1.1 101", 0) != 0 && head.rfind("HTTP/1.1 101 ", 0) != 0) {
         const std::size_t space = head.find(' ');
-        const std::string code =
+        std::string code =
             space == std::string::npos ? std::string() : head.substr(space + 1, 3);
+        // "unexpected-response" (statusCode, statusText) fires before the
+        // error/close pair failClient emits.
+        double statusCode = 0.0;
+        std::string statusText;
+        if (space != std::string::npos && code.size() == 3) {
+            bool numeric = true;
+            for (const char digit : code) {
+                if (digit < '0' || digit > '9') { numeric = false; break; }
+                statusCode = statusCode * 10.0 + static_cast<double>(digit - '0');
+            }
+            if (!numeric) {
+                statusCode = 0.0;
+                code.clear();
+            }
+            if (numeric) {
+                const std::size_t textAt = space + 1 + code.size();
+                if (textAt < head.size() && head[textAt] == ' ') {
+                    const std::size_t eol = head.find("\r\n", textAt);
+                    statusText = head.substr(
+                        textAt + 1,
+                        (eol == std::string::npos ? head.size() : eol) - (textAt + 1));
+                }
+            }
+        }
+        client->impl->emitKeyed("unexpected-response", statusCode, statusText);
         failClient(client, "std/network: WebSocket upgrade refused (HTTP " + code + ")");
         return;
     }
@@ -221,6 +386,9 @@ void tryFinishHandshake(const std::shared_ptr<WsClient>& client) {
         failClient(client, "std/network: WebSocket handshake accept token mismatch");
         return;
     }
+    client->impl->protocol = wsHeaderValue(head, "sec-websocket-protocol");
+    client->impl->extensions = wsHeaderValue(head, "sec-websocket-extensions");
+    stopHandshakeTimer(client);
     client->impl->emitOpen();
 }
 
@@ -246,12 +414,16 @@ void handleFrame(const std::shared_ptr<WsClient>& client, bool fin, std::uint8_t
         queueClose(client, code, reason);
         return;
     }
-    if (opcode == 0x9u) {  // ping -> pong
+    if (opcode == 0x9u) {  // ping: notify first, then the automatic pong
+        client->impl->emitPing(payload, false);
         client->outbox += wsMakeFrame(0xAu, payload);
         flushWrites(client);
         return;
     }
-    if (opcode == 0xAu) return;  // pong
+    if (opcode == 0xAu) {  // pong: notify only (no automatic behavior)
+        client->impl->emitPong(payload, false);
+        return;
+    }
     if (opcode == 0x0u) {        // continuation
         if (client->fragmentOpcode == 0) return;
         client->fragment += payload;
@@ -302,7 +474,10 @@ void parseFrames(const std::shared_ptr<WsClient>& client) {
             std::memcpy(mask, buffer.data() + offset, 4);
             offset += 4;
         }
-        if (length > 16u * 1024u * 1024u) {
+        const std::uint64_t maxPayload = client->options.maxPayload > 0.0
+            ? static_cast<std::uint64_t>(client->options.maxPayload)
+            : 16u * 1024u * 1024u;
+        if (length > maxPayload) {
             failClient(client, "std/network: WebSocket frame too large");
             return;
         }
@@ -359,7 +534,12 @@ void onConnected(uv_connect_t* req, int status) {
     client->outbox += "GET " + client->target + " HTTP/1.1\r\nHost: " + client->host + ":" +
                       std::to_string(client->port) +
                       "\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: " +
-                      client->key + "\r\nSec-WebSocket-Version: 13\r\n\r\n";
+                      client->key + "\r\nSec-WebSocket-Version: 13\r\n";
+    if (!client->protocolsHeader.empty()) {
+        client->outbox += "Sec-WebSocket-Protocol: " + client->protocolsHeader + "\r\n";
+    }
+    client->outbox += wsHandshakeExtraLines(client);
+    client->outbox += "\r\n";
     flushWrites(client);
     uv_read_start(req->handle, onAlloc, onRead);
 }
@@ -408,10 +588,16 @@ void beginTlsWsClient(const std::shared_ptr<WsClient>& client) {
             if (client->finished) return;
             auto* sock = static_cast<network::tls::TlsSocket*>(client->tls.get());
             if (sock == nullptr) return;
-            sock->write("GET " + client->target + " HTTP/1.1\r\nHost: " + client->host + ":" +
-                        std::to_string(client->port) +
-                        "\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: " +
-                        client->key + "\r\nSec-WebSocket-Version: 13\r\n\r\n");
+            std::string request = "GET " + client->target + " HTTP/1.1\r\nHost: " + client->host +
+                                  ":" + std::to_string(client->port) +
+                                  "\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: " +
+                                  client->key + "\r\nSec-WebSocket-Version: 13\r\n";
+            if (!client->protocolsHeader.empty()) {
+                request += "Sec-WebSocket-Protocol: " + client->protocolsHeader + "\r\n";
+            }
+            request += wsHandshakeExtraLines(client);
+            request += "\r\n";
+            sock->write(request);
         });
         socket->on("data", [client](const std::string& chunk) {
             if (client->finished) return;
@@ -473,6 +659,10 @@ void wsClientStart(const std::shared_ptr<WsImpl>& impl, const std::string& host,
                    const std::string& target, bool isTls) {
     auto client = std::make_shared<WsClient>();
     client->impl = impl;
+    // The constructor already stored url/protocolsHeader/readyState=0 on the
+    // impl; the transport takes its own copy of the protocol offer.
+    client->protocolsHeader = impl->protocolsHeader;
+    client->options = impl->clientOptions;
     client->host = host;
     client->port = port;
     client->target = target;
@@ -482,6 +672,7 @@ void wsClientStart(const std::shared_ptr<WsImpl>& impl, const std::string& host,
     impl->client = client;
     retainNetwork();
     if (isTls) {
+        startHandshakeTimer(client);
         beginTlsWsClient(client);
         return;
     }
@@ -490,6 +681,7 @@ void wsClientStart(const std::shared_ptr<WsImpl>& impl, const std::string& host,
         failClient(client, "std/network: could not create the libuv loop");
         return;
     }
+    startHandshakeTimer(client);
     uv_tcp_init(loop, &client->tcp);
     attachClient(reinterpret_cast<uv_handle_t*>(&client->tcp), client);
     client->tcpReady = true;
@@ -516,19 +708,46 @@ void wsClientStart(const std::shared_ptr<WsImpl>& impl, const std::string& host,
 
 void wsClientSend(const std::shared_ptr<WsImpl>& impl, const std::string& data) {
     if (impl == nullptr || impl->client == nullptr || impl->client->finished) return;
-    impl->client->outbox += wsMakeFrame(0x1u, data);
-    flushWrites(impl->client);
+    queueFrame(impl->client, 0x1u, data);
 }
 
 void wsClientSendBinary(const std::shared_ptr<WsImpl>& impl, std::string_view data) {
     if (impl == nullptr || impl->client == nullptr || impl->client->finished) return;
-    impl->client->outbox += wsMakeFrame(0x2u, data);
-    flushWrites(impl->client);
+    queueFrame(impl->client, 0x2u, data);
+}
+
+void wsClientPing(const std::shared_ptr<WsImpl>& impl, std::string_view data) {
+    if (impl == nullptr || impl->client == nullptr || impl->client->finished) return;
+    queueFrame(impl->client, 0x9u, data);
+}
+
+void wsClientPong(const std::shared_ptr<WsImpl>& impl, std::string_view data) {
+    if (impl == nullptr || impl->client == nullptr || impl->client->finished) return;
+    queueFrame(impl->client, 0xAu, data);
 }
 
 void wsClientClose(const std::shared_ptr<WsImpl>& impl, double code, const std::string& reason) {
     if (impl == nullptr || impl->client == nullptr || impl->client->finished) return;
+    impl->readyState = 2;
+    if (!impl->opened) {
+        // Still CONNECTING: abort the transport without a close frame; the
+        // close event reports the abnormal 1006.
+        finishClient(impl->client);
+        impl->emitClose(1006.0, "");
+        return;
+    }
     queueClose(impl->client, code, reason);
+}
+
+void wsClientTerminate(const std::shared_ptr<WsImpl>& impl) {
+    if (impl == nullptr || impl->client == nullptr || impl->client->finished) return;
+    finishClient(impl->client);
+    impl->emitClose(1006.0, "");
+}
+
+std::size_t wsClientBufferedAmount(const std::shared_ptr<WsImpl>& impl) {
+    if (impl == nullptr || impl->client == nullptr) return 0;
+    return impl->client->pendingPayload;
 }
 
 }  // namespace cp3::runtime::network::detail

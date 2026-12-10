@@ -204,9 +204,13 @@ and is **not** part of this subtree.
 3. **SNI dispatch (multi-tenant `servername` callback) is out of scope v1**:
    one context per `TlsServer` (single cert/key). `SSL_CTX_set_tlsext_servername_callback`
    is the documented extension point if per-SNI certs are later needed.
-4. **Server `listen` host must be an IP literal** in v1 (same as client DNS is
-   async via `uv_getaddrinfo`, but the listen path does not resolve names);
-   `"error"` (`ERR_TLS_INVALID_OPTIONS`) is emitted otherwise.
+4. **Server `listen` host must be an IP literal** in v1 (IPv4 or IPv6;
+   same as client DNS is async via `uv_getaddrinfo` AF_UNSPEC, but the
+   listen path does not resolve names); `"error"`
+   (`ERR_TLS_INVALID_OPTIONS`) is emitted otherwise. On the client, an
+   IP-literal `host` (no explicit `servername`) skips SNI and is verified
+   against the certificate's iPAddress SANs; the empty-host listen default
+   stays the IPv4 wildcard.
 5. **Session resumption / tickets, client certs (`requestCert`), OCSP
    stapling, TLS 1.3 sentinels and `getTLSToken` are not exposed**; the
    `PeerCertificate` shape is the Node subset (DN/serial/fingerprint/dates)

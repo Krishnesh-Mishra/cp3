@@ -1,0 +1,37 @@
+import console from "std/console";
+import { fetch, createServer, FormData, multipart } from "std/network";
+import { Buffer, Blob, File } from "std/data";
+
+// Server completeness: multipart() middleware parses the completed body
+// into a FormData (text field + File part + named Blob part); the handler
+// reads it back via await req.formData() and req.file(name).
+// NOTE: printing `form.get(...)` (the string|Blob|File|undefined union)
+// trips a pre-existing compiler classify recursion (see the fetch-side
+// formdata readers fixture), so presence is proven with has() and the
+// file parts are printed through req.file() (an empty-name File marks a
+// missing part — optional<class> member access does not dereference yet).
+const app = createServer();
+app.use(multipart());
+app.post("/upload", async (req, res) => {
+  const form = await req.formData();
+  const f = req.file("doc");
+  const b = req.file("blobby");
+  const miss = req.file("nope");
+  res.text(
+    `title:${form.has("title")} file=${f.name}:${f.size}:${f.type} blob=${b.name}:${b.size}:${b.type} missing=[${miss.name}]`
+  );
+});
+app.listen(48711, () => {
+  console.log("listening");
+});
+
+const form = new FormData();
+form.append("title", "hello-title");
+form.append("doc", new File([Buffer.from("hello-file")], "note.txt", { type: "text/plain" }));
+form.append("blobby", new Blob(["blob-data"], { type: "text/plain" }), "blobby.txt");
+let res = await fetch("http://127.0.0.1:48711/upload", {
+  method: "POST",
+  body: form,
+});
+console.log(`${res.status} ${await res.text()}`);
+app.close();

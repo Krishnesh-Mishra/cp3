@@ -45,4 +45,12 @@ namespace cp3::runtime::network::dns {
 // path (runtime_fetch_io.cpp) and the previous runtime_dns.cpp.
 Promise<std::string> lookup(const std::string& host);
 
+// `dns.lookupAll(hostname)`: resolves with ALL addresses (text forms) of
+// the libuv getaddrinfo result — AF_UNSPEC + SOCK_STREAM hints, every
+// result in resolver order, deduplicated by address text (an address
+// appears once, at its first-result position; IPv4/IPv6 may both be
+// present). Rejects with an Error when the hostname cannot be resolved
+// or yields no usable address. `lookup` above is unchanged (first only).
+Promise<::cp3::runtime::Array<std::string>> lookupAll(const std::string& host);
+
 }  // namespace cp3::runtime::network::dns

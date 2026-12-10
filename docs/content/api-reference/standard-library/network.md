@@ -6,7 +6,7 @@ title: Network
 Import the required names from `"std/network"`:
 
 ```ts
-import { fetch, lookup, lookupAll, WebSocket, WebSocketServer, createServer, webserver, tls, Router, static, cors, bodyLimit, cookieParser, compression, json, urlencoded, text, raw, Headers, Request, Response, FormData, AbortSignal, AbortController, createTcpServer, connectTcp, TcpSocket, TcpServer, createUdpSocket, UdpSocket, createTlsServer, connectTls, TlsSocket, TlsServer } from "std/network";
+import { fetch, lookup, lookupAll, WebSocket, WebSocketServer, createServer, webserver, tls, Router, static, cors, bodyLimit, cookieParser, compression, json, urlencoded, text, raw, multipart, Headers, Request, Response, FormData, AbortSignal, AbortController, createTcpServer, connectTcp, TcpSocket, TcpServer, createUdpSocket, UdpSocket, createTlsServer, connectTls, TlsSocket, TlsServer } from "std/network";
 ```
 
 The same names are also importable from narrower subpaths: `std/network/fetch` (fetching pieces), `std/network/websocket`, `std/network/server`, `std/network/middleware`, and `std/network/transport` (DNS + raw sockets). `std/network/types` publishes class names for type positions only — no runtime surface. The full treatment is in the [network guide](/standard-library/13-network); this page is a lookup table.
@@ -161,7 +161,8 @@ Route handlers are functions `(req, res)` — synchronous, or returning `Promise
 | `on` | `on("listening", cb)` / `on("error", (message: string) => void)` | An announcement name and a function | `void` | Listen lifecycle announcements. Without an `"error"` listener, a failed bind throws. |
 | `path` | `path(): string` | — | `string` | This app's mount path: `"/"` at the top level, the prefix when mounted. |
 | `mountpath` | `mountpath: string` | — | `string` | The prefix this app was mounted at (set by `app.use(prefix, subApp)`). |
-| `close` | `close(): void` | — | `void` | Graceful shutdown: stops accepting new connections, allows in-flight requests to finish, and then closes the remaining connections. A second call while draining forces immediate closure. Multi-loop servers (`threads > 1`) stop all loops together instead of draining per connection. |
+| `close` | `close(callback?: () => void): void` | An optional callback | `void` | Graceful shutdown: closes the listen socket first (no new connections), allows in-flight requests to finish, then closes the remaining connections and runs the callback once (asynchronously, after drained responses reach their clients). With no callback it drains silently; a second call while draining forces immediate closure. Multi-loop servers (`threads > 1`) stop all loops together instead of draining per connection. |
+| `closeIdleConnections` | `closeIdleConnections(): void` | — | `void` | Closes tracked keep-alive sockets that have no in-flight request (best effort). |
 | `webserver()` (factory) | `webserver(options?): HttpServer` | Webserver-style options/settings | `HttpServer` | Builds the settings-driven app variant: `set(name, value)` chainable settings (`"secret"`, routing switches), `listen(port, callback?)`, `close()`, and the same verbs, `use`, `param`, `route` (chainable `Route`), plus router-style `handle(req, res, next)`, `handler()`, and `mountMiddleware(path)`. |
 
 ### The incoming request (`HttpRequest`)
@@ -183,9 +184,11 @@ Route handlers are functions `(req, res)` — synchronous, or returning `Promise
 | `route` | `string` | The matched route pattern itself (for example `/users/:id`). |
 | `app` | `HttpServer` | The app handling this request (`req.app.path()` is its mount path). |
 | `range(size)` | `(size: number) => RangeSpec[]` | Parses a `Range` header into `{ start, end }` pieces clamped to `size`; `[]` when absent or invalid. |
-| `body` | buffered body | The whole request body, already buffered before dispatch (prefer `text()`/`json<T>()` to read it). |
-| `text()` | `Promise<string>` | The buffered body as text. |
-| `json<T>()` | `Promise<T>` | The buffered body parsed as JSON, typed as `T` (validate untrusted input before relying on it). |
+| `body` | `FetchBodyStream` | The streaming request body (dispatch happens at headers time): subscribe with `body.on("data"\|"end"\|"error", ...)`. Exclusive with the buffered readers below. |
+| `text()` | `Promise<string>` | The body as text, resolving when the streamed body completes. Claims the body (one buffered reader wins; rejects after the stream engaged). |
+| `json<T>()` | `Promise<T>` | The body parsed as JSON, typed as `T`, resolving on completion (validate untrusted input before relying on it). |
+| `formData()` | `Promise<FormData>` | Parses a multipart or urlencoded body (cached after the first parse, or pre-parsed by `multipart()`); rejects on any other content type. |
+| `file(name)` | `(name: string) => File` | The named multipart file part as a std/data `File` (`lastModified` 0). An absent part (or an incomplete body) reads as an empty `File` (`name === ""`). |
 
 ### The outgoing response (`HttpResponse`)
 
@@ -231,13 +234,14 @@ Provided middleware (install with `app.use(...)`; each runs before route handler
 | --- | --- | --- | --- | --- |
 | `static` | `static(dir: string)` | A folder path | Middleware | Serves files from that folder, so `GET /logo.png` finds `logo.png` inside it. |
 | `cors` | `cors(options?)` | Optional settings (`origin?`, `methods?`, `headers?`, `credentials?`, `maxAge?`) | Middleware | Stamps cross-origin permissions on responses and answers `OPTIONS` preflight requests by itself. |
-| `bodyLimit` | `bodyLimit(n: number)` | Maximum body size in bytes | Middleware | Rejects requests whose body exceeds the limit with 413. |
+| `bodyLimit` | `bodyLimit(n: number)` | Maximum body size in bytes | Middleware | Rejects requests whose body exceeds the limit with 413, enforced during accumulation (the refusal lands mid-upload; buffered readers fail after it). |
 | `cookieParser` | `cookieParser(secret?)` | An optional signing secret | Middleware | Fills `req.cookies`; with a secret, also verifies signed cookies into `req.signedCookies`. |
 | `compression` | `compression(options?)` | Optional settings | Middleware | Negotiates `br`, `gzip` or `deflate` encoding for eligible responses (see Compressing responses below). |
 | `json` (body parser) | `json(options?: { limit?, strict?, type? })` | Optional settings: size limit, `strict` (default true), content-type override | Middleware | Reads a JSON request body and puts the parsed value where downstream code reads it. Only for `application/json` (and any `*+json`) content types. |
 | `urlencoded` | `urlencoded(options?: { limit?, extended?, type? })` | Optional settings: size limit, `extended` (default true), content-type override | Middleware | Reads a form-encoded (`name=value&…`) body and parses it for downstream code. |
 | `text` | `text(options?: { limit?, type? })` | Optional settings: size limit, content-type override (default `text/plain`) | Middleware | Leaves the body as raw text for downstream readers. |
 | `raw` | `raw(options?: { limit?, type? })` | Optional settings: size limit, content-type override (default `application/octet-stream`) | Middleware | Leaves the body as raw bytes for downstream readers. |
+| `multipart` | `multipart(options?: { limit?, type? })` | Optional settings: size limit (default `"100kb"`), content-type override (default any `multipart/*`) | Middleware | Awaits the completed multipart body and caches its parse as a `FormData` on the request (text fields + file parts), read via `req.formData()` / `req.file(name)`. Collect-then-parse: the whole body is in memory. Over-limit answers 413 during accumulation; a missing boundary answers 400. |
 
 ### Compressing responses
 

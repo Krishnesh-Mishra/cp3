@@ -65,9 +65,10 @@ void closeTcpHandle(const std::shared_ptr<TcpSocketImpl>& impl) {
     });
 }
 
-std::string addressText(const struct sockaddr* addr, int& portOut) {
+std::string addressText(const struct sockaddr* addr, int& portOut, bool& is6Out) {
     char text[80]{};
     portOut = 0;
+    is6Out = false;
     if (addr == nullptr) return {};
     if (addr->sa_family == AF_INET) {
         const auto* in = reinterpret_cast<const struct sockaddr_in*>(addr);
@@ -77,14 +78,18 @@ std::string addressText(const struct sockaddr* addr, int& portOut) {
     if (addr->sa_family == AF_INET6) {
         const auto* in6 = reinterpret_cast<const struct sockaddr_in6*>(addr);
         portOut = ntohs(in6->sin6_port);
+        is6Out = true;
         return uv_ip6_name(in6, text, sizeof(text)) == 0 ? std::string(text) : std::string();
     }
     return {};
 }
 
-std::string joinAddress(const std::string& ip, int port) {
+// IPv4 keeps "a.b.c.d:port"; IPv6 is bracketed ("[addr]:port") so the port
+// separator stays unambiguous.
+std::string joinAddress(const std::string& ip, int port, bool is6) {
     if (ip.empty()) return {};
-    return ip + ":" + std::to_string(port);
+    return is6 ? "[" + ip + "]:" + std::to_string(port)
+               : ip + ":" + std::to_string(port);
 }
 
 // =============================================================================
@@ -294,13 +299,15 @@ void refreshAddresses(TcpSocketImpl& impl) {
     int len = static_cast<int>(sizeof(storage));
     int remotePort = 0;
     int localPort = 0;
+    bool remoteIs6 = false;
+    bool localIs6 = false;
     if (uv_tcp_getpeername(&impl.tcp, reinterpret_cast<struct sockaddr*>(&storage), &len) == 0) {
-        impl.remote = joinAddress(addressText(reinterpret_cast<struct sockaddr*>(&storage), remotePort), remotePort);
+        impl.remote = joinAddress(addressText(reinterpret_cast<struct sockaddr*>(&storage), remotePort, remoteIs6), remotePort, remoteIs6);
         impl.remotePort = static_cast<double>(remotePort);
     }
     len = static_cast<int>(sizeof(storage));
     if (uv_tcp_getsockname(&impl.tcp, reinterpret_cast<struct sockaddr*>(&storage), &len) == 0) {
-        impl.local = joinAddress(addressText(reinterpret_cast<struct sockaddr*>(&storage), localPort), localPort);
+        impl.local = joinAddress(addressText(reinterpret_cast<struct sockaddr*>(&storage), localPort, localIs6), localPort, localIs6);
         impl.localPort = static_cast<double>(localPort);
     }
 }

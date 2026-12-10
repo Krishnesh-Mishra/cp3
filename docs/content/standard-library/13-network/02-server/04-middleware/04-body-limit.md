@@ -3,9 +3,9 @@ title: "Body limit"
 ---
 ## Definition
 
-Your server buffers every incoming body **whole, in memory, before your handler runs** (request section). That convenience has a shadow: a visitor can send a 2-gigabyte "body" and your process will dutifully hold it before anyone gets to say no.
+Your server dispatches handlers at headers time while the body streams in (request section), accumulating it in memory. That has a shadow: a visitor can send a 2-gigabyte "body" and your process will dutifully hold it unless someone says no mid-upload.
 
-The **body limit** is a size gate enforced before dispatch: "bodies over N bytes are refused with 413 (`payload too large`), and your handler never sees them." One number, one early refusal, a whole class of accidents prevented.
+The **body limit** is a size gate enforced **during accumulation**: "bodies over N bytes are refused with 413 the moment the running total crosses N, and your handler never completes a read." One number, one early refusal, a whole class of accidents prevented. The gate registers when the middleware runs at headers time; each arriving chunk is checked before it is appended.
 
 ## The two spellings
 
@@ -19,10 +19,10 @@ app.use(bodyLimit(1048576));
 
 Both build the same gate. Behavior, precisely:
 
-- The buffered body's byte size is compared against your limit.
-- **Over the limit:** the helper answers terminally — status **413**, body **`payload too large`** — and does **not** call `next()`. Your handler never runs for that request.
+- The running buffered size is compared against your limit as each chunk arrives.
+- **Over the limit:** the request is refused terminally — status **413** — and the handler never completes a body read (a handler awaiting `req.text()` sees the read fail after the refusal is already on the wire). A `req.body` stream subscriber sees an `"error"` event instead. The refusal happens *before parsing and before any handler body work*, and the accumulated buffer stops growing at the crossing chunk.
 - **At or under:** the request proceeds (`next()`), untouched.
-- The comparison uses the already-buffered size, so the refusal happens *before parsing and before your handler*, but *after* the buffering cost of that one body. (The limit protects steady-state memory and downstream work; it cannot un-receive bytes the network already delivered. That is inherent to the buffered model.)
+- The parsers' own `limit` options register the same accumulation gate (the tightest registered limit wins), so a parser refuses mid-upload too, with its `request entity too large` wording.
 
 ## The limit value: a plain byte count (read this before assuming strings)
 
@@ -53,17 +53,17 @@ Ordering consequences worth knowing:
 
 - **Measure your real payloads first.** Log/inspect typical and p95 sizes of your largest legitimate body (usually a JSON post or a form upload), then set the limit comfortably above (2–5× headroom), not at the average.
 - **Upload endpoints differ.** A file-upload route may legitimately need 50 MiB while the JSON API needs 100 KiB. The global gate is one number; use parser limits or a mounted limit for the exception: `app.use("/upload", bodyLimit(50 << 20))` before its handler... and keep the global ceiling honest for everything else.
-- **413 is a client fault, answer like one.** The built-in body (`payload too large`) is deliberately terse, and the gate answers *itself* terminally — it never reaches `onError`. If your API wants a structured refusal body (say, JSON), write the gate yourself as an early middleware: read the buffered text, compare its length, and answer your own 413 before calling `next()`. (The body-parsing section explains the same direct-answer behavior for parser refusals.)
+- **413 is a client fault, answer like one.** The built-in refusal body is deliberately terse (`request entity too large` from the accumulation gate — the same wording as the parsers'), and the gate answers *itself* terminally — it never reaches `onError`. If your API wants a structured refusal body (say, JSON), write the gate yourself as an early middleware: await the body, compare its length, and answer your own 413 before calling `next()`. (The body-parsing section explains the same direct-answer behavior for parser refusals.)
 
 ## What the gate cannot do
 
-Because buffering precedes dispatch, the gate judges *completed* bodies. It does not stream-refuse a slow-loris-style trickle mid-body (that is connection-layer territory: the transport section's timeouts), and it does not decompress or discount packed uploads (there is no request decompression in the buffered path). Treat `bodyLimit` as the steady-state memory guard it is, paired with request timeouts where connection abuse is in scope.
+The gate refuses as soon as the accumulated size crosses the limit — including mid-stream — but it does not stream-refuse a slow-loris-style trickle under the limit (that is connection-layer territory: the transport section's timeouts), and it does not decompress or discount packed uploads (there is no request decompression in the buffered path). Treat `bodyLimit` as the steady-state memory guard it is, paired with request timeouts where connection abuse is in scope.
 
 ## Common pitfalls
 
 1. **Writing `bodyLimit("1mb")`.** Numbers only here; bytes (`1 << 20`).
 2. **Setting the limit at the average payload.** First big-but-legitimate upload dies. Headroom, measured.
-3. **Forgetting the gate exists when debugging a parser 413.** Two gates, two wordings (`payload too large` vs the parser's). Check position order to see which fired.
+3. **Forgetting the gate exists when debugging a parser 413.** Two gates can refuse (the global `bodyLimit` and a parser's own `limit`); the tightest registered limit fires first. Check position order to see which fired.
 4. **Expecting the limit to stop a handler mid-work.** It runs before handlers, period.
 5. **Mounting the limit after the parser.** The parser's own limit (or worse, its parse work) happens first. Gate early.
 

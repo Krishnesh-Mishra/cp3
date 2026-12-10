@@ -120,7 +120,7 @@ inline std::vector<std::string> splitLabels(const std::string& host) {
     return labels;
 }
 
-// --- HTTP dates (RFC 7231 §7.1.1.1) -----------------------------------------
+// --- HTTP dates (RFC 7231 Â§7.1.1.1) -----------------------------------------
 
 inline std::int64_t daysFromCivil(int y, int m, int d) {
     const int yy = y - (m <= 2 ? 1 : 0);
@@ -529,6 +529,147 @@ inline bool xhr(const network::HttpRequest& req,
 }
 
 // -----------------------------------------------------------------------------
+// Express-completion helpers
+// -----------------------------------------------------------------------------
+
+/// `req.get(name)` / `req.header(name)`: the header value, "" when absent.
+inline std::string get(const network::HttpRequest& req, const std::string& name) {
+    return detail::header(req, name);
+}
+
+inline std::string header(const network::HttpRequest& req,
+                          const std::string& name) {
+    return detail::header(req, name);
+}
+
+/// `req.host`: alias of `hostname` (Host without the port).
+inline std::string host(const network::HttpRequest& req,
+                        const webserverRequestOptions& opts = {}) {
+    return hostname(req, opts);
+}
+
+/// `req.ips`: the trust-proxy-address chain (client first). The dispatcher
+/// stores the resolved chain on the request (`proxyAddresses`, filled by the
+/// settings family's applyTrustProxy); without a scope it is `{req.ip}`, or
+/// the X-Forwarded-For split when the caller passes trustProxy options.
+inline std::vector<std::string> ips(const network::HttpRequest& req,
+                                    const webserverRequestOptions& opts = {}) {
+    if (!req.proxyAddresses.empty()) return req.proxyAddresses;
+    if (opts.trustProxy) {
+        std::vector<std::string> chain;
+        const std::string forwarded = detail::header(req, "x-forwarded-for");
+        std::size_t pos = 0;
+        while (pos <= forwarded.size()) {
+            const std::size_t comma = forwarded.find(',', pos);
+            const std::string entry = detail::trim(forwarded.substr(
+                pos, comma == std::string::npos ? comma : comma - pos));
+            if (!entry.empty()) chain.push_back(entry);
+            if (comma == std::string::npos) break;
+            pos = comma + 1;
+        }
+        if (!req.ip.empty()) chain.push_back(req.ip);
+        return chain;
+    }
+    return req.ip.empty() ? std::vector<std::string>{}
+                          : std::vector<std::string>{req.ip};
+}
+
+/// `req.url`: baseUrl + path + query string (the raw query as received).
+inline std::string url(const network::HttpRequest& req,
+                       const webserverRequestOptions& opts = {}) {
+    const std::string base = !opts.baseUrl.empty() ? opts.baseUrl : req.baseUrl;
+    std::string out = base + req.path;
+    if (!req.queryString.empty()) out += "?" + req.queryString;
+    return out;
+}
+
+/// `req.route`: the matched route pattern ("" before any match).
+inline std::string route(const network::HttpRequest& req) {
+    return req.routePath;
+}
+
+/// `req.app`: the server handling this request (see HttpRequest::app).
+inline network::HttpServer app(const network::HttpRequest& req) {
+    return req.app();
+}
+
+/// One parsed byte range (`req.range(size)` elements).
+struct RangeSpec {
+    double start = 0.0;
+    double end = 0.0;
+};
+
+/// `req.range(size)`: parses the `Range: bytes=...` header against a
+/// resource of `size` bytes. Supports `a-b`, `a-` and suffix `-n` forms,
+/// multiple ranges, and clamps ends to `size - 1`. No/invalid header
+/// (or a non-bytes unit) yields an empty list.
+inline std::vector<RangeSpec> range(const network::HttpRequest& req,
+                                    double size) {
+    std::vector<RangeSpec> out;
+    const long long total = static_cast<long long>(size);
+    if (total <= 0) return out;
+    const std::string headerValue = detail::trim(detail::header(req, "range"));
+    const std::size_t eq = headerValue.find('=');
+    if (eq == std::string::npos) return out;
+    if (detail::lowerAscii(detail::trim(headerValue.substr(0, eq))) != "bytes")
+        return out;
+    auto parseNum = [](const std::string& s, long long& v) -> bool {
+        const std::string t = detail::trim(s);
+        if (t.empty()) return false;
+        long long value = 0;
+        for (char c : t) {
+            if (c < '0' || c > '9') return false;
+            value = value * 10 + (c - '0');
+            if (value > (1LL << 62)) return false;
+        }
+        v = value;
+        return true;
+    };
+    const std::string specs = headerValue.substr(eq + 1);
+    std::size_t pos = 0;
+    while (pos <= specs.size()) {
+        const std::size_t comma = specs.find(',', pos);
+        const std::string part = detail::trim(specs.substr(
+            pos, comma == std::string::npos ? comma : comma - pos));
+        if (!part.empty()) {
+            const std::size_t dash = part.find('-');
+            if (dash == std::string::npos) return {};
+            const std::string first = detail::trim(part.substr(0, dash));
+            const std::string second = detail::trim(part.substr(dash + 1));
+            RangeSpec spec;
+            bool valid = true;
+            if (first.empty()) {
+                // Suffix range: the last N bytes.
+                long long n = 0;
+                valid = parseNum(second, n) && n > 0;
+                if (valid) {
+                    spec.start = n >= total ? 0.0
+                                            : static_cast<double>(total - n);
+                    spec.end = static_cast<double>(total - 1);
+                }
+            } else {
+                long long start = 0;
+                valid = parseNum(first, start) && start < total;
+                if (valid) {
+                    long long end = total - 1;
+                    if (!second.empty())
+                        valid = parseNum(second, end) && end >= start;
+                    if (valid) {
+                        spec.start = static_cast<double>(start);
+                        spec.end = static_cast<double>(std::min(end, total - 1));
+                    }
+                }
+            }
+            if (!valid) return {};
+            out.push_back(spec);
+        }
+        if (comma == std::string::npos) break;
+        pos = comma + 1;
+    }
+    return out;
+}
+
+// -----------------------------------------------------------------------------
 // Methods
 // -----------------------------------------------------------------------------
 
@@ -606,31 +747,43 @@ public:
                    webserverRequestOptions options = {})
         : req_(&req), options_(std::move(options)) {}
 
-    std::string protocol() const { return protocol(*req_, options_); }
-    bool secure() const { return secure(*req_, options_); }
-    std::string hostname() const { return hostname(*req_, options_); }
+    std::string protocol() const { return ::cp3::runtime::webserver::request::protocol(*req_, options_); }
+    bool secure() const { return ::cp3::runtime::webserver::request::secure(*req_, options_); }
+    std::string hostname() const { return ::cp3::runtime::webserver::request::hostname(*req_, options_); }
     std::vector<std::string> subdomains() const {
-        return subdomains(*req_, options_);
+        return ::cp3::runtime::webserver::request::subdomains(*req_, options_);
     }
-    std::string baseUrl() const { return baseUrl(*req_, options_); }
-    std::string originalUrl() const { return originalUrl(*req_, options_); }
-    std::string path() const { return path(*req_, options_); }
-    bool fresh() const { return fresh(*req_, options_); }
-    bool stale() const { return stale(*req_, options_); }
-    bool xhr() const { return xhr(*req_, options_); }
+    std::string baseUrl() const { return ::cp3::runtime::webserver::request::baseUrl(*req_, options_); }
+    std::string originalUrl() const { return ::cp3::runtime::webserver::request::originalUrl(*req_, options_); }
+    std::string path() const { return ::cp3::runtime::webserver::request::path(*req_, options_); }
+    bool fresh() const { return ::cp3::runtime::webserver::request::fresh(*req_, options_); }
+    bool stale() const { return ::cp3::runtime::webserver::request::stale(*req_, options_); }
+    bool xhr() const { return ::cp3::runtime::webserver::request::xhr(*req_, options_); }
     std::string is(const std::vector<std::string>& types) const {
-        return is(*req_, types);
+        return ::cp3::runtime::webserver::request::is(*req_, types);
     }
     std::string accepts(const std::vector<std::string>& types) const {
-        return accepts(*req_, types);
+        return ::cp3::runtime::webserver::request::accepts(*req_, types);
     }
     std::string acceptsEncodings(
         const std::vector<std::string>& encodings) const {
-        return acceptsEncodings(*req_, encodings);
+        return ::cp3::runtime::webserver::request::acceptsEncodings(*req_, encodings);
     }
     std::string acceptsCharsets(
         const std::vector<std::string>& charsets) const {
-        return acceptsCharsets(*req_, charsets);
+        return ::cp3::runtime::webserver::request::acceptsCharsets(*req_, charsets);
+    }
+    std::string get(const std::string& name) const { return ::cp3::runtime::webserver::request::get(*req_, name); }
+    std::string header(const std::string& name) const {
+        return ::cp3::runtime::webserver::request::header(*req_, name);
+    }
+    std::string host() const { return ::cp3::runtime::webserver::request::host(*req_, options_); }
+    std::vector<std::string> ips() const { return ::cp3::runtime::webserver::request::ips(*req_, options_); }
+    std::string url() const { return ::cp3::runtime::webserver::request::url(*req_, options_); }
+    std::string route() const { return ::cp3::runtime::webserver::request::route(*req_); }
+    network::HttpServer app() const { return ::cp3::runtime::webserver::request::app(*req_); }
+    std::vector<RangeSpec> range(double size) const {
+        return ::cp3::runtime::webserver::request::range(*req_, size);
     }
 
     const network::HttpRequest& request() const { return *req_; }

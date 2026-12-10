@@ -1,0 +1,20 @@
+import console from "std/console";
+import { Request } from "std/network";
+
+// FETCH overhaul: Request clone() carries its own unread body; the first
+// reader claims the body and a second read rejects.
+const req = new Request("http://127.0.0.1:48403/echo", {
+  method: "POST",
+  body: "hello-body",
+});
+const copy = req.clone();
+console.log(`${copy.bodyUsed}`);
+console.log(await copy.text());
+console.log(await req.text());
+console.log(`${req.bodyUsed}`);
+try {
+  console.log(await req.text());
+  console.log("unexpected-ok");
+} catch (e) {
+  console.log("rejected");
+}

@@ -7,14 +7,16 @@
 // callbacks and `beginFetch`); never installed and never part of the
 // generated-code contract.
 //
-// One `FetchOp` per in-flight request. `parseHttpUrl`, `failOp`,
-// `buildRequest`, `consume` and `finishOnEof` are defined in runtime_fetch.cpp,
-// `beginFetch` in runtime_fetch_io.cpp; every other helper stays TU-local
-// (anonymous namespace), like the other network units.
+// One `FetchOp` per in-flight request (one redirect hop). `parseHttpUrl`,
+// `failOp`, `buildRequest`, `consume` and `finishOnEof` are defined in
+// runtime_fetch.cpp, `beginFetch` and the upload write queue in
+// runtime_fetch_io.cpp; every other helper stays TU-local (anonymous
+// namespace), like the other network units.
 // =============================================================================
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <string>
 #include <utility>
@@ -40,16 +42,31 @@ struct UrlParts {
 /// empty result string = success, else the rejection message.
 std::string parseHttpUrl(const std::string& url, UrlParts& out);
 
+/// The original fetch() call behind a hop chain: the user promise (fulfilled
+/// at the final hop's head), the shared signal/init, and the redirect count.
+struct FetchChain {
+    Promise<FetchResponse> outer;
+    AbortSignal signal;
+    FetchInit baseInit;
+    std::string initialUrl;
+    int redirects = 0;
+    bool outerSettled = false;
+    std::weak_ptr<struct FetchOp> currentOp;
+};
+
 // =============================================================================
-// One in-flight request
+// One in-flight request (one hop)
 // =============================================================================
-enum class BodyState { Head, SizeLine, Chunk, AfterChunk, Trailers, Length, Close };
+enum class ResponsePhase { Head, SizeLine, Chunk, AfterChunk, Trailers, Length, Close };
+
+enum class DecodeMode { Identity, Zlib, Brotli };
 
 struct FetchOp {
-    Promise<FetchResponse> promise;  // pending until settle below
+    Promise<FetchResponse> promise;  // legacy per-hop handle (unused; chain settles)
     UrlParts url;
     FetchInit init;
-    std::string authority;  // host:port, for Host: and diagnostics
+    std::string authority;    // host:port, for Host: and diagnostics
+    std::string requestUrl;   // full URL string of this hop (response url)
 
     uv_tcp_t tcp{};
     uv_connect_t connect{};
@@ -58,39 +75,74 @@ struct FetchOp {
     bool tcpReady = false;
     bool timerReady = false;
     bool done = false;
+    bool dnsPending = false;
     // https:// only: owns the `tls::TlsSocket` until the op settles (weak
     // captures in its slot lambdas keep the op ↔ socket cycle breakable).
     std::shared_ptr<void> tls;
 
+    // Chain + delivery state.
+    std::shared_ptr<FetchChain> chain;
+    std::shared_ptr<FetchBodyState> bodyState;  // user-facing (final) or scratch
+    bool delivered = false;                     // response handed to the user
+    bool redirecting = false;                   // head decided: follow a redirect
+    std::string redirectLocation;
+    bool headHandled = false;
+
     std::string raw;         // unread input, or the body for non-chunked responses
     std::size_t cursor = 0;  // parse cursor into `raw`
+    std::size_t fedRaw = 0;  // Length/Close body bytes already fed to the decoder
     std::uint16_t statusCode = 0;
     std::string statusText;
     std::vector<std::pair<std::string, std::string>> responseHeaders;  // name lower cased
     long long contentLength = -1;
-    BodyState bodyState = BodyState::Head;
+    ResponsePhase phase = ResponsePhase::Head;
     long long chunkLeft = 0;
-    std::string decoded;  // populated only for chunked responses
+
+    // Incremental decompression (set up at the head).
+    DecodeMode decodeMode = DecodeMode::Identity;
+    void* zlibState = nullptr;    // z_stream*, owned here
+    void* brotliState = nullptr;  // BrotliDecoderState*, owned here
+    bool zStarted = false;
+    bool zTriedRaw = false;
+
+    // Upload write queue (one-shot request, or chunked streaming upload).
+    std::string outbox;
+    bool writeActive = false;
+    bool streamUpload = false;
+    bool streamAttached = false;
+    bool streamEnded = false;
 };
 
 // =============================================================================
 // Shared entry points
 // =============================================================================
-/// Settles `op` as rejected and releases its handles (runtime_fetch.cpp).
+/// Settles `op` as rejected (outer promise pre-head, body state post-head)
+/// and releases its handles (runtime_fetch.cpp).
 void failOp(const std::shared_ptr<FetchOp>& op, const std::string& message);
 
-/// The request head (and body) built from `op.init` (runtime_fetch.cpp).
+/// The request head (and, unless streaming, the body) built from `op.init`;
+/// removes framing-owned names and adds the default Accept-Encoding.
 std::string buildRequest(const FetchOp& op);
 
-/// Feeds every received byte through the response state machine, settling the
-/// promise once the body is complete (runtime_fetch.cpp).
+/// Feeds every received byte through the response state machine, delivering
+/// the head at parse time and decoded segments as they arrive.
 void consume(const std::shared_ptr<FetchOp>& op);
 
-/// Handles the connection closing before the body is complete
-/// (runtime_fetch.cpp).
+/// Handles the connection closing before the body is complete.
 void finishOnEof(const std::shared_ptr<FetchOp>& op);
 
-/// Starts tcp + timeout + DNS/connect for one request (runtime_fetch_io.cpp).
-std::shared_ptr<FetchOp> beginFetch(const UrlParts& url, const FetchInit& init);
+/// Starts tcp + timeout + DNS/connect for one hop (runtime_fetch_io.cpp).
+std::shared_ptr<FetchOp> beginFetch(const UrlParts& url, const FetchInit& init,
+                                     const std::shared_ptr<FetchChain>& chain,
+                                     const std::string& requestUrl);
+
+/// Queues one upload chunk through the op's write queue (runtime_fetch_io.cpp).
+void queueUpload(const std::shared_ptr<FetchOp>& op, std::string bytes);
+
+/// Attaches the init's streaming body source, framing chunks as they arrive.
+void attachUploadStream(const std::shared_ptr<FetchOp>& op);
+
+/// The rejection message for an aborted signal (`AbortError: ...`).
+std::string abortMessage(const AbortSignal& signal);
 
 }  // namespace cp3::runtime::network::detail

@@ -1,0 +1,23 @@
+import console from "std/console";
+import { AbortController, fetch, createServer } from "std/network";
+
+// FETCH overhaul (runtime): a fetch carrying an already-aborted signal
+// rejects before any network traffic.
+const app = createServer();
+app.get("/x", (req, res) => {
+  res.text("x");
+});
+app.listen(49301, () => {
+  console.log("listening");
+});
+
+const controller = new AbortController();
+controller.abort();
+try {
+  let res = await fetch("http://127.0.0.1:49301/x", { signal: controller.signal });
+  console.log(`unexpected-${res.status}`);
+} catch (e) {
+  console.log("aborted");
+}
+console.log(`${controller.signal.aborted}`);
+app.close();

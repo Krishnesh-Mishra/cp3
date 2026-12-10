@@ -1,0 +1,5 @@
+{
+  "mode": "run",
+  "stdout": "ws://127.0.0.1:48223/\n0 1 2 3\n1\nprotocol:\necho:hi\n",
+  "exitCode": 0
+}

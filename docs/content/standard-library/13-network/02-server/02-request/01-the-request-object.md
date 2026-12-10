@@ -7,7 +7,7 @@ title: "The request object"
 
 - The **verb** and the **address** (two plain strings).
 - Three **Maps** (name → text dictionaries): the route's blanks, the question-mark notes, and the headers.
-- The **body** (body), buffered whole — next page.
+- The **body** (`body`), streaming in as chunks arrive — next page.
 - **Desk facts**: who knocked, how, and which route matched.
 
 This page walks the fields one by one. Every field is a plain read (`req.method`), no calling needed, except the body readers on the next page.
@@ -85,7 +85,7 @@ Timing matters for middleware authors:
 - **Before any handler runs** (filled on arrival): `method`, `path`, `query`, `headers`, `cookies`, `ip`, `protocol` (subject to trust-proxy resolution), `originalUrl`.
 - **At match time** (per route): `params` (fresh Map), `route`.
 - **By mounts** (during tray dispatch): `baseUrl`, stripped `path`.
-- **By body parsers** (middleware, page 2): the parsed form behind `req.body`.
+- **By body parsers** (middleware, page 2): the canonical parsed form the buffered readers (`req.text()` / `req.json<T>()`) then see; `req.body` itself is always the body stream.
 
 So a logging middleware registered first can safely print method/path/query/headers/ip, but `req.route` and `req.params` belong to *after* the match. Print them in a later middleware or in the handler itself.
 

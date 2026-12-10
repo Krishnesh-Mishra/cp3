@@ -1,0 +1,5 @@
+{
+  "mode": "run",
+  "stdout": "listening\nclone-body\nclone-body\nsecond-rejected\n202\n{\"n\":2}\n0\nfalse\nerror\n302\nhttp://127.0.0.1:49411/c\n",
+  "exitCode": 0
+}

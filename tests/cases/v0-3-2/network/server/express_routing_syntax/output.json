@@ -1,0 +1,5 @@
+{
+  "mode": "run",
+  "stdout": "200 opt:absent\n200 opt:7\n200 files:a/b.txt\n200 num:42\n404 not found\n",
+  "exitCode": 0
+}

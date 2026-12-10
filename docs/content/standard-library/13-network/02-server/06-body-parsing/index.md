@@ -3,13 +3,14 @@ title: "Body parsing"
 ---
 ## Definition
 
-Your handler receives the incoming body as raw buffered text (`await req.text()`). **Body parsing** is the step that turns that raw text into a ready-to-use value *before* your handler runs:
+Your handler receives the incoming body streaming in at headers time (the [request section](../02-request/02-reading-the-body.md) covers the stream and the buffered readers). **Body parsing** is the step that turns that raw text into a ready-to-use value *before* your handler reads it:
 
 - JSON text becomes a parsed JSON value.
 - Form text (`name=ada&city=paris`) becomes named fields.
+- Multipart uploads become a `FormData` (text fields + file parts).
 - Plain text stays text; binary stays bytes.
 
-The parsers are **middleware**: register them with `app.use(...)`, and afterward handlers read the result as `req.body`. Each parser minds only its own kind of body (its content type); bodies of other kinds pass through untouched, so parsers compose in one line.
+The parsers are **middleware**: register them with `app.use(...)`. Each parser awaits the completed body (without claiming it), registers its `limit` as the accumulation gate, parses, and stores the result for the handler's one buffered read (`await req.text()` / `await req.json<T>()` / `await req.formData()`). `req.body` itself is always the body *stream* — parsers do not change that spelling. Each parser minds only its own kind of body (its content type); bodies of other kinds pass through untouched, so parsers compose in one line.
 
 ```ts
 import { createServer, json, urlencoded } from "std/network";
@@ -18,19 +19,21 @@ const app = createServer();
 app.use(json());          // application/json (+ *+json)
 app.use(urlencoded());    // application/x-www-form-urlencoded
 
-app.post("/items", (req, res) => {
-  res.json({ ok: true }); // req.body now holds the parsed letter
+app.post("/items", async (req, res) => {
+  const body = await req.json<{ name: string }>(); // the parsed letter, canonical buffer
+  res.json({ ok: true });
 });
 ```
 
-## The four parsers
+## The five parsers
 
-| Parser | Letter kind it minds | `req.body` becomes | Details |
+| Parser | Letter kind it minds | Handler reads | Details |
 | --- | --- | --- | --- |
-| `json(options?)` | `application/json`, `*+json` | parsed JSON value | [JSON and text](./01-json-and-text-bodies.md) |
-| `urlencoded(options?)` | `application/x-www-form-urlencoded` | parsed form fields | [Form and raw](./02-form-and-raw-bodies.md) |
-| `text(options?)` | `text/plain` | the raw string (unchanged) | [JSON and text](./01-json-and-text-bodies.md) |
-| `raw(options?)` | `application/octet-stream` | the raw bytes (unchanged) | [Form and raw](./02-form-and-raw-bodies.md) |
+| `json(options?)` | `application/json`, `*+json` | canonical JSON via `req.text()` / `req.json<T>()` | [JSON and text](./01-json-and-text-bodies.md) |
+| `urlencoded(options?)` | `application/x-www-form-urlencoded` | canonical JSON via `req.text()` / `req.json<T>()` | [Form and raw](./02-form-and-raw-bodies.md) |
+| `text(options?)` | `text/plain` | the raw string (unchanged) via `req.text()` | [JSON and text](./01-json-and-text-bodies.md) |
+| `raw(options?)` | `application/octet-stream` | the raw bytes (unchanged) via `req.text()` | [Form and raw](./02-form-and-raw-bodies.md) |
+| `multipart(options?)` | `multipart/*` | cached `FormData` via `req.formData()` / `req.file(name)` | [Form and raw](./02-form-and-raw-bodies.md) |
 
 Shared options on every parser: `limit` (size ceiling, number of bytes or a size string — see the pages) and `type` (override the kind it minds, or `"*/*"` for any). `json` adds `strict`; `urlencoded` adds `extended`.
 
@@ -42,6 +45,6 @@ Shared options on every parser: `limit` (size ceiling, number of bytes or a size
 ## Contents of this sub-section
 
 1. [JSON and text bodies](./01-json-and-text-bodies.md) — `json()` (strict mode, limits, error shapes) and `text()`
-2. [Form and raw bodies](./02-form-and-raw-bodies.md) — `urlencoded()` (extended brackets vs flat), `raw()`, and the shared limit/type options
+2. [Form and raw bodies](./02-form-and-raw-bodies.md) — `urlencoded()` (extended brackets vs flat), `raw()`, `multipart()` uploads, and the shared limit/type options
 
-And remember the typed alternative door from the [request section](../02-request/02-reading-the-body.md): `await req.json<T>()` needs no parser at all. Parsers earn their keep when many handlers want the *same* pre-parsed shape, or when raw `req.body` dynamism is the point. Next: [JSON and text](./01-json-and-text-bodies.md).
+And remember the typed alternative door from the [request section](../02-request/02-reading-the-body.md): `await req.json<T>()` needs no parser at all. Parsers earn their keep when many handlers want the *same* pre-parsed shape, or when the parser's own 400/413 refusals are the point. Next: [JSON and text](./01-json-and-text-bodies.md).

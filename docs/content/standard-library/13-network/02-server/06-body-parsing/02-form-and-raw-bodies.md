@@ -3,10 +3,11 @@ title: "Form and raw bodies"
 ---
 ## Definition
 
-The other two parsers:
+The other parsers:
 
-- **`urlencoded()`** — for HTML-form bodies (`application/x-www-form-urlencoded`): `name=ada&city=paris`. It becomes named fields in `req.body`.
-- **`raw(options?)`** — for binary bodies (`application/octet-stream`). It leaves the bytes byte-for-byte and enforces its size limit; handlers read the body back with `req.text()` / `req.body`.
+- **`urlencoded()`** — for HTML-form bodies (`application/x-www-form-urlencoded`): `name=ada&city=paris`. It becomes named fields downstream readers see as canonical JSON.
+- **`raw(options?)`** — for binary bodies (`application/octet-stream`). It leaves the bytes byte-for-byte and enforces its size limit; handlers read the body back with `req.text()` or the `req.body` stream.
+- **`multipart(options?)`** — for file uploads (`multipart/form-data`). It parses text fields and file parts into a cached `FormData` (below).
 
 Both obey the family rules (kind gate, pre-parse limit, direct refusals) from the section index. The interesting teaching on this page is `urlencoded()`'s two grammars.
 
@@ -52,7 +53,7 @@ user[name]=ada&a=1&a=2
 - **Kind gate:** only `application/x-www-form-urlencoded` (parameters stripped, case ignored).
 - **`limit`:** same forms and 0-means-unlimited rule as `json()` (default `"100kb"`); over-limit → terminal 413 `request entity too large` before parsing.
 - **`type`:** exact media type override or `"*/*"`.
-- **Storage:** like JSON, the parsed fields are stored back as canonical JSON text; downstream `req.text()` returns that canonical spelling (not the wire form), and `req.body` reads the parsed value. `__proto__` appears as an ordinary field name (the value tree has no prototype chain to pollute) — and, by the same token, treat parsed form values as untrusted data everywhere downstream.
+- **Storage:** like JSON, the parsed fields are stored back as canonical JSON text; downstream `req.text()` / `req.json<T>()` read that canonical spelling (not the wire form). `__proto__` appears as an ordinary field name (the value tree has no prototype chain to pollute) — and, by the same token, treat parsed form values as untrusted data everywhere downstream.
 
 ## `raw(options?)` — binary bodies, untouched
 
@@ -62,10 +63,32 @@ app.use(raw({ limit: "10mb", type: "*/*" }));
 ```
 
 - **Kind gate:** `application/octet-stream` by default; `type` overrides (exact type or `"*/*"`).
-- **Effect:** bytes preserved exactly; its work is gate-keeping — kind check plus the **413 size refusal** (`request entity too large`) over `limit`. Handlers read the body with `await req.text()` (bytes as string — exact for text-shaped binary) or `req.body`.
+- **Effect:** bytes preserved exactly; its work is gate-keeping — kind check plus the **413 size refusal** (`request entity too large`) over `limit`. Handlers read the body with `await req.text()` (bytes as string — exact for text-shaped binary) or the `req.body` stream.
 - Typical pairing: a mounted `raw()` in front of an upload endpoint whose handler stores `await req.text()` bytes via the file system chapter, with the parser limit as the size fence (or the global `bodyLimit` — pick one gate deliberately; see the body-limit page).
 
-## Shared options, collected (all four parsers)
+## `multipart(options?)` — file uploads
+
+```ts
+import { createServer, multipart } from "std/network";
+
+const app = createServer();
+app.use(multipart());                          // minds multipart/form-data
+app.use(multipart({ limit: "10mb" }));         // tuned instance (pick one)
+
+app.post("/upload", async (req, res) => {
+  const form = await req.formData();           // the cached parse
+  const f = req.file("doc");                   // std/data File; name "" when absent
+  res.text(`${f.name}:${f.size}:${f.type}`);
+});
+```
+
+- **Kind gate:** any `multipart/*` body (the boundary parameter may be quoted or a bare token; preamble before the first boundary and epilogue after the closing boundary are ignored).
+- **Effect:** awaits the completed body, then parses collect-then-parse (the whole body is in memory — the `limit`, default `"100kb"`, is the fence; raise it for real uploads). Text parts become string entries; parts carrying a `filename` become file entries: `req.file(name)` answers a std/data `File` with `name` = filename, `type` = the part's `Content-Type` (`application/octet-stream` when the part omits it), `size` = byte count, and `lastModified` **0** (no upload timestamp exists on the wire). At most 1000 parts are collected.
+- **Storage:** the raw multipart bytes stay in the body buffer (`req.text()` still sees the wire form); the parsed `FormData` lives in the request's form slot, read by `await req.formData()` (cached — repeatable) and the synchronous `req.file(name)`. There is no separate `req.files()` API: `formData()` entries cover files (`get`/`getAll`/`entries`).
+- **Refusals:** over `limit` → terminal **413** `request entity too large` (enforced during accumulation); a multipart body with no usable boundary → terminal **400** `invalid multipart body`.
+- **On demand without middleware:** `await req.formData()` also parses a completed multipart (or urlencoded) body by itself — the middleware is the pre-parse habit, not a prerequisite. `req.file(name)` before completion, or for an absent field, answers the empty-File sentinel (`name === ""`).
+
+## Shared options, collected (all five parsers)
 
 | Option | Applies to | Default | Meaning |
 | --- | --- | --- | --- |

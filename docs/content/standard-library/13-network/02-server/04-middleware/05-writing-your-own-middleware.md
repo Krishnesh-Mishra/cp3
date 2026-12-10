@@ -82,7 +82,7 @@ app.use(async (req, res, next) => {
 
 ```ts
 app.use(async (req, res, next) => {
-  const body = await req.text();       // safe: body is buffered and ready
+  const body = await req.text();       // resolves when the streamed body completes (and claims it)
   if (body.length > 1000000) {
     res.status(413).text("payload too large");
     return;
@@ -91,7 +91,7 @@ app.use(async (req, res, next) => {
 });
 ```
 
-- Async helpers are awaited by the dispatcher before the walk decides anything (404 included). Awaiting `req.text()` / `req.json<T>()` inside a helper is safe and idiomatic.
+- Async helpers are awaited by the dispatcher before the walk decides anything (404 included). Awaiting `req.text()` / `req.json<T>()` inside a helper is safe and idiomatic — remembering the one-reader claim: a helper that buffers the body leaves downstream handlers to the stream or the canonical form, not a second buffered read.
 - A rejection inside an async helper takes the error path (next subsection) — same as a synchronous throw.
 - Storing `next` and calling it later (after an `await` of your own) is safe: the continuation outlives your turn. Calling it twice is harmless (the cursor already moved).
 

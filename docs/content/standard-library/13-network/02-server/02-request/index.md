@@ -32,7 +32,7 @@ The test suites use one consistent pattern: when a key might be absent, the fall
 ## Contents of this sub-section
 
 1. [The request object](./01-the-request-object.md) — method, path, params, query, headers, cookies, ip, protocol, route, baseUrl/originalUrl
-2. [Reading the body](./02-reading-the-body.md) — `req.text()`, `req.json<T>()`, `req.body`, and what "buffered before dispatch" means
+2. [Reading the body](./02-reading-the-body.md) — `req.body` streaming, `req.text()` / `req.json<T>()` / `req.formData()` buffered readers, and headers-time dispatch
 3. [Request helpers](./03-request-helpers.md) — `get`/`header`, `host`/`hostname`, `ips`, `url`, `range`, `is`/`accepts`, `secure`, `subdomains`, `fresh`, `xhr`
 
 Next: the [response section](../03-response/index.md) — response construction in full.

@@ -1,0 +1,5 @@
+{
+  "mode": "run",
+  "stdout": "caught\nopened\necho:go\n",
+  "exitCode": 0
+}

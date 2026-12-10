@@ -1,0 +1,51 @@
+import console from "std/console";
+import { WebSocket, WebSocketServer } from "std/network";
+
+// verifyClient: only the https://good.example origin is upgraded. The bad
+// client's handshake is refused (401) before open - it sees error/close
+// 1006 - then the good client opens and echoes. The info argument carries
+// origin/secure/req from the captured upgrade request.
+const wss = new WebSocketServer({
+  port: 48520,
+  verifyClient: (info) => {
+    console.log(`verify:${info.origin}:${info.secure}`);
+    return info.origin === "https://good.example";
+  },
+});
+wss.on("connection", (ws) => {
+  ws.on("message", (message) => {
+    ws.send("echo:" + message);
+  });
+});
+
+const bad = new WebSocket("ws://127.0.0.1:48520/", "", {
+  origin: "https://bad.example",
+});
+// Hoisted so the good client's handlers capture a variable that outlives
+// the bad close handler invocation (a handler-local would dangle).
+let good = bad;
+bad.on("open", () => {
+  console.log("bad-open");
+});
+bad.on("error", () => {
+  console.log("bad-error");
+});
+bad.on("close", (code, reason) => {
+  console.log(`bad-close:${code}`);
+  good = new WebSocket("ws://127.0.0.1:48520/", "", {
+    origin: "https://good.example",
+  });
+  good.on("open", () => {
+    console.log("good-open");
+    good.send("hi");
+  });
+  good.on("message", (message) => {
+    console.log(message);
+    good.close();
+  });
+  good.on("close", (code, reason) => {
+    wss.close();
+  });
+});
+
+await sleep(500);

@@ -1,0 +1,26 @@
+import console from "std/console";
+import { AbortController, AbortSignal } from "std/network";
+
+// FETCH overhaul: AbortController + AbortSignal listener/reason/any surface.
+const controller = new AbortController();
+console.log(`${controller.signal.aborted}`);
+let fired = false;
+controller.signal.addEventListener("abort", () => {
+  fired = true;
+});
+controller.abort("stop");
+console.log(`${controller.signal.aborted}`);
+console.log(`${fired}`);
+console.log(controller.signal.reason);
+try {
+  controller.signal.throwIfAborted();
+  console.log("unexpected-ok");
+} catch (e) {
+  console.log("threw");
+}
+const combined = AbortSignal.any([
+  AbortSignal.timeout(100000),
+  controller.signal,
+]);
+console.log(`${combined.aborted}`);
+console.log(combined.reason);

@@ -563,9 +563,12 @@ private:
 /// untrusted subnet name and behaves like `false` (documented divergence:
 /// arbitrary CIDR / hostname trust lists are not implemented).
 struct TrustProxyConfig {
-    enum class Mode { None, All, Hops, Loopback, LinkLocal, UniqueLocal };
+    enum class Mode { None, All, Hops, Loopback, LinkLocal, UniqueLocal, Subnets };
     Mode mode = Mode::None;
     int hops = 0;
+    // Subnets mode: each entry is a CIDR range ("10.0.0.0/8", "fd00::/8"),
+    // a bare address (host route), or a named range ("loopback", ...).
+    std::vector<std::string> subnets;
 };
 
 inline TrustProxyConfig parseTrustProxy(const SettingValue& value) {
@@ -588,6 +591,20 @@ inline TrustProxyConfig parseTrustProxy(const SettingValue& value) {
         case SettingValue::Kind::String: {
             const std::string name =
                 detail::toLowerAscii(detail::trimAscii(value.asString()));
+            if (name.find('/') != std::string::npos) {
+                // A CIDR string (or comma-separated CIDR list): subnet mode.
+                config.mode = TrustProxyConfig::Mode::Subnets;
+                std::size_t pos = 0;
+                while (pos <= name.size()) {
+                    const std::size_t comma = name.find(',', pos);
+                    const std::string entry = detail::trimAscii(name.substr(
+                        pos, comma == std::string::npos ? comma : comma - pos));
+                    if (!entry.empty()) config.subnets.push_back(entry);
+                    if (comma == std::string::npos) break;
+                    pos = comma + 1;
+                }
+                return config;
+            }
             if (name == "loopback") {
                 config.mode = TrustProxyConfig::Mode::Loopback;
             } else if (name == "linklocal") {
@@ -610,12 +627,23 @@ inline TrustProxyConfig parseTrustProxy(const SettingValue& value) {
             return config;
         }
         case SettingValue::Kind::StringList: {
-            // A list trusts when every listed hop is in a named range; the
-            // supported approximation is "trust all" when the list is
-            // non-empty (each entry is assumed to name a trusted hop).
-            if (!value.asList().empty()) {
-                config.mode = TrustProxyConfig::Mode::All;
+            // Entries are CIDRs, bare addresses, or named ranges; an address
+            // is trusted when it falls in ANY entry (subnet mode). A list of
+            // only named ranges keeps the historical "non-empty trusts"
+            // reading when every entry names a range.
+            const auto& list = value.asList();
+            if (list.empty()) return config;
+            bool anyCidr = false;
+            for (const std::string& entry : list) {
+                const std::string e =
+                    detail::toLowerAscii(detail::trimAscii(entry));
+                if (e.empty()) continue;
+                if (e.find('/') != std::string::npos) anyCidr = true;
+                config.subnets.push_back(e);
             }
+            if (config.subnets.empty()) return config;
+            config.mode = anyCidr ? TrustProxyConfig::Mode::Subnets
+                                  : TrustProxyConfig::Mode::All;
             return config;
         }
     }
@@ -705,6 +733,127 @@ inline bool isUniqueLocalAddress(const std::string& ip) {
 }
 
 namespace detail {
+/// Expands an IPv6 address to eight 16-bit groups ("::" aware; an embedded
+/// dotted-quad tail counts as two groups). False when malformed.
+inline bool parseIpv6Groups(const std::string& ip, unsigned groups[8]) {
+    for (int i = 0; i < 8; ++i) groups[i] = 0;
+    const std::size_t dbl = ip.find("::");
+    std::string head = dbl == std::string::npos ? ip : ip.substr(0, dbl);
+    std::string tail = dbl == std::string::npos ? std::string()
+                                                : ip.substr(dbl + 2);
+    auto parsePart = [](const std::string& part,
+                        std::vector<unsigned>& out) -> bool {
+        if (part.empty()) return true;
+        std::size_t pos = 0;
+        while (pos <= part.size()) {
+            const std::size_t colon = part.find(':', pos);
+            const std::string g = part.substr(
+                pos, colon == std::string::npos ? colon : colon - pos);
+            if (g.empty()) return false;
+            if (g.find('.') != std::string::npos) {
+                unsigned char o[4];
+                if (!parseIpv4(g, o)) return false;
+                out.push_back((static_cast<unsigned>(o[0]) << 8) | o[1]);
+                out.push_back((static_cast<unsigned>(o[2]) << 8) | o[3]);
+            } else {
+                if (g.size() > 4) return false;
+                unsigned v = 0;
+                for (char c : g) {
+                    v *= 16;
+                    if (c >= '0' && c <= '9') v += static_cast<unsigned>(c - '0');
+                    else if (c >= 'a' && c <= 'f') v += static_cast<unsigned>(c - 'a' + 10);
+                    else if (c >= 'A' && c <= 'F') v += static_cast<unsigned>(c - 'A' + 10);
+                    else return false;
+                }
+                out.push_back(v);
+            }
+            if (colon == std::string::npos) break;
+            pos = colon + 1;
+        }
+        return true;
+    };
+    std::vector<unsigned> headGroups, tailGroups;
+    if (!parsePart(head, headGroups) || !parsePart(tail, tailGroups)) return false;
+    if (dbl == std::string::npos) {
+        if (headGroups.size() != 8) return false;
+        for (int i = 0; i < 8; ++i) groups[i] = headGroups[static_cast<std::size_t>(i)];
+        return true;
+    }
+    if (headGroups.size() + tailGroups.size() > 8) return false;
+    std::size_t at = 0;
+    for (unsigned g : headGroups) groups[at++] = g;
+    at = 8 - tailGroups.size();
+    for (unsigned g : tailGroups) groups[at++] = g;
+    return true;
+}
+
+/// One subnet entry: "addr/bits", a bare address (host route), or a named
+/// range. IPv4 compares by prefix mask; IPv6 by expanded groups.
+inline bool inSubnet(const std::string& ip, const std::string& entry) {
+    const std::string e = trimAscii(entry);
+    if (e.empty()) return false;
+    const std::string lower = toLowerAscii(e);
+    if (lower == "loopback") return isLoopbackAddress(ip);
+    if (lower == "linklocal") return isLinkLocalAddress(ip);
+    if (lower == "uniquelocal") return isUniqueLocalAddress(ip);
+    const std::size_t slash = e.find('/');
+    const std::string network =
+        slash == std::string::npos ? e : e.substr(0, slash);
+    int bits = slash == std::string::npos ? -1 : 0;
+    if (slash != std::string::npos) {
+        const std::string digits = e.substr(slash + 1);
+        if (digits.empty() ||
+            digits.find_first_not_of("0123456789") != std::string::npos)
+            return false;
+        try { bits = std::stoi(digits); } catch (...) { return false; }
+    }
+    unsigned char ip4[4], net4[4];
+    if (parseIpv4(ip, ip4) && parseIpv4(network, net4)) {
+        const int prefix = bits < 0 ? 32 : bits;
+        if (prefix < 0 || prefix > 32) return false;
+        auto word = [](const unsigned char o[4]) {
+            return (static_cast<unsigned>(o[0]) << 24) |
+                   (static_cast<unsigned>(o[1]) << 16) |
+                   (static_cast<unsigned>(o[2]) << 8) | o[3];
+        };
+        const unsigned mask = prefix == 0 ? 0u : (0xFFFFFFFFu << (32 - prefix));
+        return (word(ip4) & mask) == (word(net4) & mask);
+    }
+    unsigned ip6[8], net6[8];
+    if (parseIpv6Groups(ip, ip6) && parseIpv6Groups(network, net6)) {
+        const int prefix = bits < 0 ? 128 : bits;
+        if (prefix < 0 || prefix > 128) return false;
+        for (int g = 0; g < 8; ++g) {
+            const int remain = prefix - g * 16;
+            if (remain <= 0) break;
+            const unsigned mask = remain >= 16 ? 0xFFFFu
+                                               : (0xFFFFu << (16 - remain));
+            if ((ip6[g] & mask) != (net6[g] & mask)) return false;
+        }
+        return true;
+    }
+    return false;
+}
+}  // namespace detail
+
+/// True when `ip` is trusted by any entry of a Subnets-mode config.
+inline bool isTrustedAddress(const std::string& ip,
+                             const TrustProxyConfig& config) {
+    if (config.mode == TrustProxyConfig::Mode::All) return true;
+    if (config.mode != TrustProxyConfig::Mode::Subnets) {
+        switch (config.mode) {
+            case TrustProxyConfig::Mode::Loopback: return isLoopbackAddress(ip);
+            case TrustProxyConfig::Mode::LinkLocal: return isLinkLocalAddress(ip);
+            case TrustProxyConfig::Mode::UniqueLocal: return isUniqueLocalAddress(ip);
+            default: return false;
+        }
+    }
+    for (const std::string& entry : config.subnets)
+        if (detail::inSubnet(ip, entry)) return true;
+    return false;
+}
+
+namespace detail {
 /// Splits a comma-separated forwarding header into trimmed entries,
 /// dropping empties (a proxy chain header with no usable value is absent).
 inline std::vector<std::string> splitForwarded(const std::string& header) {
@@ -776,9 +925,58 @@ inline std::string resolveClientIp(const std::string& remoteAddress,
         case Mode::UniqueLocal:
             return isUniqueLocalAddress(remoteAddress) ? chain.front()
                                                        : remoteAddress;
+        case Mode::Subnets: {
+            // Walk from the socket leftwards while hops are trusted; the
+            // client is the first untrusted address (or the leftmost entry
+            // when every hop is trusted).
+            std::vector<std::string> full = chain;
+            full.push_back(remoteAddress);
+            std::size_t start = full.size() - 1;
+            while (start > 0 && isTrustedAddress(full[start], config)) --start;
+            return full[start];
+        }
         case Mode::None: return remoteAddress;
     }
     return remoteAddress;
+}
+
+/// The resolved address chain for `req.ips` (client first, socket peer
+/// last): the suffix of `[XFF..., remote]` the trust config believes. With
+/// no trust it is just the socket peer.
+inline std::vector<std::string> resolveClientIpChain(
+    const std::string& remoteAddress, const std::string& forwardedFor,
+    const TrustProxyConfig& config) {
+    using Mode = TrustProxyConfig::Mode;
+    if (config.mode == Mode::None) return {remoteAddress};
+    std::vector<std::string> chain = detail::splitForwarded(forwardedFor);
+    chain.push_back(remoteAddress);
+    switch (config.mode) {
+        case Mode::All: return chain;
+        case Mode::Hops: {
+            const std::size_t back =
+                static_cast<std::size_t>(std::max(config.hops, 0));
+            if (back >= chain.size()) return chain;
+            return {chain.begin() + static_cast<std::ptrdiff_t>(chain.size() - 1 - back),
+                    chain.end()};
+        }
+        case Mode::Subnets: {
+            std::size_t start = chain.size() - 1;
+            while (start > 0 && isTrustedAddress(chain[start], config))
+                --start;
+            return {chain.begin() + static_cast<std::ptrdiff_t>(start), chain.end()};
+        }
+        case Mode::Loopback:
+            if (isLoopbackAddress(remoteAddress)) return chain;
+            break;
+        case Mode::LinkLocal:
+            if (isLinkLocalAddress(remoteAddress)) return chain;
+            break;
+        case Mode::UniqueLocal:
+            if (isUniqueLocalAddress(remoteAddress)) return chain;
+            break;
+        case Mode::None: break;
+    }
+    return {remoteAddress};
 }
 
 /// The request protocol: "https" only when a trusted `X-Forwarded-Proto`
@@ -815,8 +1013,9 @@ inline void applyTrustProxy(network::HttpRequest& req,
         detail::headerValue(req.headers, "x-forwarded-for");
     const std::string forwardedProto =
         detail::headerValue(req.headers, "x-forwarded-proto");
-    req.setRemoteAddress(
-        resolveClientIp(req.ip, forwardedFor, config));
+    const std::string socketPeer = req.ip;
+    req.proxyAddresses = resolveClientIpChain(socketPeer, forwardedFor, config);
+    req.setRemoteAddress(resolveClientIp(socketPeer, forwardedFor, config));
     // Keep the plain `protocol` field authoritative as well: readers that do
     // not go through the slot (`req.protocol` on a plain HttpServer) see the
     // resolved value.

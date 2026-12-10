@@ -1,0 +1,34 @@
+import console from "std/console";
+import { Map } from "std/collections";
+import { WebSocket, WebSocketServer } from "std/network";
+
+// Client options: the `x-token` handshake header (from a Map) reaches the
+// server's connection req.headers; the client's maxPayload cap (16) then
+// rejects the server's 100-char frame, failing the client (error, close
+// 1006) without delivering it.
+const wss = new WebSocketServer({ port: 48540 });
+wss.on("connection", (ws, req) => {
+  console.log(`token=${req.headers.get("x-token")}`);
+  ws.on("message", (message) => {
+    ws.send("x".repeat(100));
+  });
+});
+
+const hdrs = new Map<string, string>();
+hdrs.set("x-token", "secret123");
+const ws = new WebSocket("ws://127.0.0.1:48540/", "", {
+  headers: hdrs,
+  maxPayload: 16,
+});
+ws.on("open", () => {
+  ws.send("hi");
+});
+ws.on("message", (message) => {
+  console.log("unexpected:" + message);
+});
+ws.on("close", (code, reason) => {
+  console.log(`client-close:${code}`);
+  wss.close();
+});
+
+await sleep(500);

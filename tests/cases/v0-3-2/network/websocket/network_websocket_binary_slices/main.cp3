@@ -1,5 +1,5 @@
 import console from "std/console";
-import { Buffer } from "std/buffer";
+import { Buffer } from "std/data";
 import { WebSocket, WebSocketServer } from "std/network";
 
 const server = new WebSocketServer({ port: 48113 });

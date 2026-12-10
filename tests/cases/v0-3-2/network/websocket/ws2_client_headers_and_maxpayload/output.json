@@ -1,0 +1,5 @@
+{
+  "mode": "run",
+  "stdout": "token=secret123\nclient-close:1006\n",
+  "exitCode": 0
+}

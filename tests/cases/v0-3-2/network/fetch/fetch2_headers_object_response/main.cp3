@@ -1,0 +1,25 @@
+import console from "std/console";
+import { fetch, createServer } from "std/network";
+
+// FETCH overhaul: fetch fulfils with the unified Response; its `headers`
+// is a Headers object (get/has/entries/getSetCookie), not a Map.
+const app = createServer();
+app.get("/h", (req, res) => {
+  res.header("X-Test", "hello");
+  res.cookie("a", "1");
+  res.cookie("b", "2");
+  res.text("body");
+});
+app.listen(48401, () => {
+  console.log("listening");
+});
+
+let res = await fetch("http://127.0.0.1:48401/h");
+console.log(res.headers.get("x-test"));
+console.log(`${res.headers.has("X-TEST")}`);
+console.log(`${res.headers.getSetCookie().length}`);
+console.log(res.headers.getSetCookie()[0]);
+console.log(`${res.headers.entries().length > 0}`);
+console.log(`${res.status}`);
+console.log(await res.text());
+app.close();

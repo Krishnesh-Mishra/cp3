@@ -1,0 +1,41 @@
+import console from "std/console";
+import { fetch, createServer } from "std/network";
+import { Buffer } from "std/data";
+
+// res.send(payload) dispatch: string -> text/html, object/array -> JSON,
+// Buffer -> octet-stream, number -> pinned status + empty body, no-arg ->
+// buffered/empty (existing semantics).
+const app = createServer();
+app.get("/str", (req, res) => {
+  res.send("<b>hi</b>");
+});
+app.get("/obj", (req, res) => {
+  res.send({ ok: true, n: 2 });
+});
+app.get("/arr", (req, res) => {
+  res.send([1, "x"]);
+});
+app.get("/buf", (req, res) => {
+  res.send(Buffer.from("bin-1"));
+});
+app.get("/num", (req, res) => {
+  res.send(203);
+});
+app.get("/empty", (req, res) => {
+  res.send();
+});
+app.listen(48610, () => {});
+
+let s = await fetch("http://127.0.0.1:48610/str");
+console.log(`${s.status} ${s.headers.get("content-type")} ${await s.text()}`);
+let o = await fetch("http://127.0.0.1:48610/obj");
+console.log(`${o.status} ${o.headers.get("content-type")} ${await o.text()}`);
+let a = await fetch("http://127.0.0.1:48610/arr");
+console.log(`${a.status} ${a.headers.get("content-type")} ${await a.text()}`);
+let b = await fetch("http://127.0.0.1:48610/buf");
+console.log(`${b.status} ${b.headers.get("content-type")} ${await b.text()}`);
+let n = await fetch("http://127.0.0.1:48610/num");
+console.log(`${n.status} [${await n.text()}]`);
+let e = await fetch("http://127.0.0.1:48610/empty");
+console.log(`${e.status} [${await e.text()}]`);
+app.close();

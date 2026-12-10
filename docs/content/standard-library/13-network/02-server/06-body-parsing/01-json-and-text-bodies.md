@@ -3,12 +3,12 @@ title: "JSON and text bodies"
 ---
 ## Definition
 
-Two of the four parsers live here:
+Two of the five parsers live here:
 
-- **`json()`** — for JSON bodies. It parses the buffered text into a JSON value before your handler runs, so the handler reads `req.body` instead of raw text.
-- **`text()`** — for plain-text bodies. It confirms the body is text-shaped and leaves the bytes exactly as they are; handlers read them via `req.body` / `req.text()`.
+- **`json()`** — for JSON bodies. It awaits the completed body, parses it, and stores the canonical JSON text before your handler reads — the handler then uses one buffered read (`await req.json<T>()` or `await req.text()`).
+- **`text()`** — for plain-text bodies. It confirms the body is text-shaped and leaves the bytes exactly as they are; handlers read them via `req.text()` (or stream `req.body`).
 
-Both share the family rules from the section index: kind gate first, size limit before parsing, direct 400/413 refusals.
+Both share the family rules from the section index: kind gate first, size limit registered as the accumulation gate before parsing, direct 400/413 refusals.
 
 ## `json(options?)` — the JSON parser
 
@@ -19,8 +19,8 @@ const app = createServer();
 app.use(json());                                  // defaults: limit "100kb", strict
 app.use(json({ limit: "1mb", strict: false }));   // tuned instance (pick one per app in practice)
 
-app.post("/users", (req, res) => {
-  const body = req.body;   // the parsed JSON value
+app.post("/users", async (req, res) => {
+  const body = await req.json<{ name: string }>(); // the parsed JSON value (canonical buffer)
   res.json({ ok: true });
 });
 ```
@@ -52,7 +52,7 @@ app.use(text({ limit: "64kb", type: "*/*" })); // any kind, still byte-preservin
 ```
 
 - **Kind gate:** `text/plain` by default (your `type` overrides).
-- **Effect:** the body is left byte-for-byte; `req.body` reads as the raw string value and `req.text()` returns the original body. The parser's real work is its **limit enforcement** (413 `request entity too large` over `limit`, same as JSON) — a size gate for text endpoints that want the parser's refusal shape instead of `bodyLimit`'s.
+- **Effect:** the body is left byte-for-byte; `req.text()` returns the original body (and the `req.body` stream still replays the raw bytes). The parser's real work is its **limit enforcement** (413 `request entity too large` over `limit`, same as JSON) — a size gate for text endpoints that want the parser's refusal shape instead of `bodyLimit`'s.
 - Same `limit` forms and `0`-means-unlimited rule as `json()`.
 
 ## Errors answer directly (and why)
@@ -61,7 +61,7 @@ Framework folklore says parser errors flow to error middleware via `next(err)`. 
 
 ## Canonical storage and the double-parse guard
 
-After a successful parse, `req.body` re-parses from the canonical stored text on each read (one body slot, no separate parsed-value field). Two consequences: (1) there is no raw-wire-bytes recovery — never verify signatures or hashes over `req.text()` downstream of `json()`; (2) running `urlencoded()` after `json()` is guarded heuristically (a stored body starting with `{` or `[` is skipped rather than re-read as form text). Register each parser once, in kind order, and both corners stay theoretical.
+After a successful parse, the canonical stored text is what downstream buffered readers see (one body buffer, no separate parsed-value field; `multipart()` is the exception with its own FormData slot). Two consequences: (1) there is no raw-wire-bytes recovery — never verify signatures or hashes over `req.text()` downstream of `json()`; (2) running `urlencoded()` after `json()` is guarded heuristically (a stored body starting with `{` or `[` is skipped rather than re-read as form text). Register each parser once, in kind order, and both corners stay theoretical.
 
 ## Common pitfalls
 
@@ -70,7 +70,7 @@ After a successful parse, `req.body` re-parses from the canonical stored text on
 3. **Strict-mode surprise on scalar bodies.** `strict: false` for scalar-legit APIs.
 4. **Hashing/signing `req.text()` after parsing.** Canonical, not wire, bytes.
 5. **Installing two `json()` parsers.** The second re-parses canonical text harmlessly but pointlessly; one parser, tuned once.
-6. **Forgetting the kind gate.** A `text/plain` body sails past `json()` untouched — `req.body` then holds raw text, not an object. Check content types in debugging.
+6. **Forgetting the kind gate.** A `text/plain` body sails past `json()` untouched — `req.text()` then holds raw text, not JSON. Check content types in debugging.
 
 ## Next step
 

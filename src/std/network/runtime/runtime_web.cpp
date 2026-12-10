@@ -2,10 +2,10 @@
 // src/std/network/runtime/runtime_web.cpp - Ledger L web surface.
 //
 // OWNERSHIP: the std/network family (src/std/network/**). Implements the
-// appended cp3/std/network.hpp surface: Headers, FormData, AbortSignal (value
-// only; the fetch transport honours its timeout), Request/Response,
-// fetch(Request), withFormData, and the static/cors/bodyLimit middleware
-// factories. No new backend: static file bytes go through the existing
+// appended cp3/std/network.hpp surface: the static/cors/bodyLimit middleware
+// factories and createServerWithConfig. (Headers/FormData/AbortSignal/
+// Request/Response/fetch live in runtime_fetch.cpp since the FETCH overhaul.)
+// No new backend: static file bytes go through the existing
 // HttpResponse::sendFile, fetch through the existing fetch(url, init).
 // =============================================================================
 #include "cp3/std/network.hpp"
@@ -22,11 +22,6 @@
 
 namespace cp3::runtime::network {
 namespace {
-
-std::string lowerAscii(std::string text) {
-    for (char& c : text) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-    return text;
-}
 
 /// uWS consumes TLS material SYNCHRONOUSLY at context creation and only
 /// supports FILE paths (never inline PEM), so cert/key must exist and carry
@@ -48,76 +43,10 @@ void readTlsPemFile(const std::string& path, const char* field, const char* mark
 
 }  // namespace
 
-// --- Headers -----------------------------------------------------------------
-Headers::Headers(const StringMap& map) {
-    if (map) {
-        // `entries()` returns an owning `Array` (a `Ref`); keep it in a named
-        // local so the vector outlives the loop (no deref of a prvalue Ref).
-        const auto entries = map->entries();
-        for (const auto& [k, v] : *entries) entries_.emplace_back(k, v);
-    }
-}
-Headers::Headers(std::vector<std::pair<std::string, std::string>> pairs)
-    : entries_(std::move(pairs)) {}
-std::string Headers::get(const std::string& name) const {
-    const std::string want = lowerAscii(name);
-    for (const auto& [k, v] : entries_) if (lowerAscii(k) == want) return v;
-    return {};
-}
-bool Headers::has(const std::string& name) const {
-    const std::string want = lowerAscii(name);
-    for (const auto& [k, v] : entries_) { (void)v; if (lowerAscii(k) == want) return true; }
-    return false;
-}
-void Headers::set(const std::string& name, const std::string& value) {
-    const std::string want = lowerAscii(name);
-    bool found = false;
-    for (auto& [k, v] : entries_) if (lowerAscii(k) == want) { v = value; found = true; }
-    if (!found) entries_.emplace_back(name, value);
-}
-void Headers::append(const std::string& name, const std::string& value) {
-    entries_.emplace_back(name, value);
-}
-void Headers::remove(const std::string& name) {
-    const std::string want = lowerAscii(name);
-    entries_.erase(std::remove_if(entries_.begin(), entries_.end(),
-        [&](const auto& p) { return lowerAscii(p.first) == want; }), entries_.end());
-}
-
-// --- FormData ----------------------------------------------------------------
-void FormData::append(const std::string& name, const std::string& value) const { entries_.emplace_back(name, value); }
-void FormData::append(const std::string& name, const buffer::Buffer& value) const { entries_.emplace_back(name, value.bytes()); }
-std::string FormData::get(const std::string& name) const {
-    for (const auto& [k, v] : entries_) if (k == name) return v;
-    return {};
-}
-bool FormData::has(const std::string& name) const {
-    for (const auto& [k, v] : entries_) if (k == name) return true;
-    return false;
-}
-void FormData::set(const std::string& name, const std::string& value) const {
-    bool found = false;
-    for (auto& [k, v] : entries_) if (k == name) { v = value; found = true; }
-    if (!found) entries_.emplace_back(name, value);
-}
-void FormData::remove(const std::string& name) const {
-    entries_.erase(std::remove_if(entries_.begin(), entries_.end(),
-        [&](const auto& p) { return p.first == name; }), entries_.end());
-}
-
-// --- Request / Response --------------------------------------------------------
-Request::Request(std::string url_) : url(std::move(url_)) {}
-Request::Request(std::string url_, RequestInit init)
-    : url(std::move(url_)), method(init.method), body(std::move(init.body)),
-      hasBody(init.hasBody), form(init.form), signal(init.signal) {
-    if (init.headersObj) headers = *init.headersObj;
-    else if (init.headers) headers = Headers(init.headers);
-}
-Response::Response(std::string body_) : body(std::move(body_)) { ok = status >= 200 && status < 300; }
-Response::Response(std::string body_, double code, Headers h)
-    : status(static_cast<std::uint16_t>(code)), headers(std::move(h)), body(std::move(body_)) {
-    ok = status >= 200 && status < 300;
-}
+// --- Headers / FormData / Request / Response -----------------------------------
+// Moved to runtime_fetch.cpp with the FETCH overhaul (the value types now
+// share the fetch body-state/readers machinery); only the middleware
+// factories and createServerWithConfig remain here.
 
 // --- Middleware factories ------------------------------------------------------
 MiddlewareFn makeStaticMiddleware(std::string dir) {
@@ -160,12 +89,30 @@ MiddlewareFn makeCorsMiddleware(CorsOptions options) {
 
 MiddlewareFn makeBodyLimitMiddleware(double limit) {
     return [limit](HttpRequest& req, HttpResponse& res, Next& next) mutable -> Promise<void> {
-        if (limit >= 0 && static_cast<double>(req.bodySize()) > limit) {
-            res.status(413).text("payload too large");
+        if (limit < 0) {
+            next();
             return Promise<void>::resolve();
         }
-        next();
-        return Promise<void>::resolve();
+        // Headers-time dispatch: register the accumulation gate (the server
+        // refuses chunk-by-chunk in onData with a 413 + body-state error),
+        // then await completion for the final size check. The dispatcher
+        // waits on this promise, so the handler only runs under the limit.
+        req.setBodyLimit(limit);
+        return req.bodyDone().then(
+            [&req, &res, next, limit]() mutable -> Promise<void> {
+                if (static_cast<double>(req.bodySize()) > limit) {
+                    res.status(413).text("payload too large");
+                    return Promise<void>::resolve();
+                }
+                next();
+                return Promise<void>::resolve();
+            },
+            [&res](Thrown) -> Promise<void> {
+                // The accumulation gate already answered (or the client
+                // aborted); a finished response ignores the second write.
+                res.status(413).text("payload too large");
+                return Promise<void>::resolve();
+            });
     };
 }
 

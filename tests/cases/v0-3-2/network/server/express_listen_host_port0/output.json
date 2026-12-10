@@ -1,0 +1,5 @@
+{
+  "mode": "run",
+  "stdout": "port>0:true heard:yes\n200 pong\n",
+  "exitCode": 0
+}

@@ -1,0 +1,29 @@
+import console from "std/console";
+import { fetch, createServer, FormData } from "std/network";
+import { Buffer, File } from "std/data";
+
+// FETCH overhaul: FormData appends a File (with filename), a Buffer and a
+// text field; the server sees all three parts in the raw multipart body.
+const app = createServer();
+app.post("/up", async (req, res) => {
+  const raw = await req.text();
+  console.log(`${raw.includes("filename=\"hello.txt\"")}`);
+  console.log(`${raw.includes("file-content-123")}`);
+  console.log(`${raw.includes("bufpart")}`);
+  console.log(`${raw.includes("textpart")}`);
+  res.text("ok");
+});
+app.listen(48407, () => {
+  console.log("listening");
+});
+
+const form = new FormData();
+form.append("doc", new File(["file-content-123"], "hello.txt", { type: "text/plain" }));
+form.append("raw", Buffer.from("bufpart"));
+form.append("note", "textpart");
+let res = await fetch("http://127.0.0.1:48407/up", {
+  method: "POST",
+  body: form,
+});
+console.log(`${res.status}`);
+app.close();

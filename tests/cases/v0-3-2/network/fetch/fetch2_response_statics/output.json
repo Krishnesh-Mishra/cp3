@@ -1,0 +1,5 @@
+{
+  "mode": "run",
+  "stdout": "200\ntrue\n{\"ok\":true}\n201\n{\"n\":1}\n0\nfalse\nerror\n302\n301\n",
+  "exitCode": 0
+}

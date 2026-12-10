@@ -6,7 +6,8 @@
 //
 // connectTcp returns the TcpSocket immediately (Node net.createConnection
 // semantics); the TCP connect is asynchronous on the shared loop:
-// uv_getaddrinfo (hostnames) or uv_ip4_addr (IPv4 literals, the fast path),
+// uv_getaddrinfo (hostnames, AF_UNSPEC) or uv_ip4_addr/uv_ip6_addr
+// (IP literals, the fast path),
 // then uv_tcp_connect, with a libuv timer for the default connect timeout.
 // All failures - DNS, refused, timeout - arrive as an "error" event whose
 // argument is a cp3 Error object, followed by "close" (failSocket).
@@ -111,9 +112,21 @@ void tcpClientStart(const std::shared_ptr<TcpSocketImpl>& impl, const std::strin
         }
         return;
     }
-    // Hostname (IPv4 only, like fetch/WS): libuv resolution, never blocking.
+    // IPv6 literal fast path (same shape as the IPv4 one above).
+    struct sockaddr_in6 addr6{};
+    if (uv_ip6_addr(host.c_str(), port, &addr6) == 0) {
+        const int rc = uv_tcp_connect(&impl->connect, &impl->tcp,
+                                      reinterpret_cast<const struct sockaddr*>(&addr6),
+                                      onConnected);
+        if (rc != 0) {
+            failSocket(impl, "ECONNREFUSED", "could not start the connection");
+        }
+        return;
+    }
+    // Hostname: AF_UNSPEC resolution (first result wins — an IPv6-first
+    // resolver answer connects over IPv6), libuv async, never blocking.
     struct addrinfo hints{};
-    hints.ai_family = AF_INET;
+    hints.ai_family = AF_UNSPEC;
     hints.ai_socktype = SOCK_STREAM;
     impl->dns.data = new std::shared_ptr<TcpSocketImpl>(impl);
     const std::string portText = std::to_string(port);

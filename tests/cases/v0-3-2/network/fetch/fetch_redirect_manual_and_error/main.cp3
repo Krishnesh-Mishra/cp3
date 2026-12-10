@@ -1,0 +1,28 @@
+import console from "std/console";
+import { fetch, createServer } from "std/network";
+
+// FETCH overhaul (runtime): redirect "manual" delivers the 302 itself;
+// redirect "error" rejects the fetch.
+const app = createServer();
+app.get("/redir", (req, res) => {
+  res.redirect("/target");
+});
+app.get("/target", (req, res) => {
+  res.text("landed");
+});
+app.listen(49331, () => {
+  console.log("listening");
+});
+
+let manual = await fetch("http://127.0.0.1:49331/redir", { redirect: "manual" });
+console.log(`${manual.status}`);
+console.log(`${manual.redirected}`);
+console.log(`[${await manual.text()}]`);
+
+try {
+  let failed = await fetch("http://127.0.0.1:49331/redir", { redirect: "error" });
+  console.log(`unexpected-${failed.status}`);
+} catch (e) {
+  console.log("redirect-error");
+}
+app.close();

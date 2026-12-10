@@ -8,14 +8,19 @@
 // The libuv side of the HTTP client: the shared_ptr holder behind
 // `handle->data`, the connect / DNS / timeout / write callbacks and `beginFetch`
 // (tcp + optional timeout + IPv4/DNS connect for http://, or the shared OpenSSL
-// pump in ./cp3/std/network/tls.hpp for https://). The URL parsing, request head
-// and response readers live in runtime_fetch.cpp; both files share FetchOp
-// through runtime_fetch.hpp.
+// pump in ./cp3/std/network/tls.hpp for https://). Requests go out through a
+// small sequential write queue (the one-shot head+body, or the head followed
+// by framed streaming-upload chunks). An abort listener is registered on the
+// init's signal per hop: firing it fails the op (pre-head failures reject the
+// fetch promise; post-head failures error the body state). The URL parsing,
+// request head, redirect/decompression logic and response readers live in
+// runtime_fetch.cpp; both files share FetchOp through runtime_fetch.hpp.
 // =============================================================================
 #include "cp3/std/network.hpp"
 
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
 #include <memory>
 #include <string>
 #include <utility>
@@ -36,6 +41,105 @@ void attachOp(uv_handle_t* handle, const std::shared_ptr<FetchOp>& op) {
 std::shared_ptr<FetchOp> opOf(const uv_handle_t* handle) {
     auto* holder = static_cast<std::shared_ptr<FetchOp>*>(handle->data);
     return holder == nullptr ? nullptr : *holder;
+}
+
+std::shared_ptr<FetchOp> makeOp(const UrlParts& url, const FetchInit& init,
+                                const std::shared_ptr<FetchChain>& chain,
+                                const std::string& requestUrl) {
+    auto op = std::make_shared<FetchOp>();
+    op->url = url;
+    op->init = init;
+    op->authority = url.host + ":" + std::to_string(url.port);
+    op->requestUrl = requestUrl;
+    op->chain = chain;
+    op->bodyState = std::make_shared<FetchBodyState>();
+    op->streamUpload = init.bodyKind == FetchInit::BodyKind::Stream;
+    // Body-stream cancel aborts the transfer: fail the op (the body state
+    // errors through the usual post-head path).
+    op->bodyState->cancelTransport = [weak = std::weak_ptr<FetchOp>(op)]() {
+        if (auto locked = weak.lock()) {
+            failOp(locked, "AbortError: aborted");
+        }
+    };
+    return op;
+}
+
+/// Registers the abort listener and checks the pre-aborted case. False = the
+/// op already failed (caller returns it without starting the network).
+bool prepareOp(const std::shared_ptr<FetchOp>& op) {
+    retainNetwork();
+    const AbortSignal signal = op->init.signal;
+    if (signal.aborted()) {
+        failOp(op, abortMessage(signal));
+        return false;
+    }
+    signal.addEventListener(
+        "abort",
+        [weak = std::weak_ptr<FetchOp>(op),
+         implWeak = std::weak_ptr<AbortSignal::Impl>(signal.impl_)]() {
+            auto locked = weak.lock();
+            if (!locked) return;
+            std::string message = "AbortError: aborted";
+            if (auto impl = implWeak.lock()) {
+                if (!impl->reason.empty()) message = "AbortError: " + impl->reason;
+            }
+            failOp(locked, message);
+        });
+    return true;
+}
+
+// =============================================================================
+// Outgoing write queue
+// =============================================================================
+struct WriteRequest {
+    uv_write_t req{};
+    std::string data;
+    std::shared_ptr<FetchOp> op;
+};
+
+void flushWrites(const std::shared_ptr<FetchOp>& op);
+
+void onWriteDone(uv_write_t* req, int status) {
+    auto* write = reinterpret_cast<WriteRequest*>(req);
+    const std::shared_ptr<FetchOp> op = std::move(write->op);
+    delete write;
+    op->writeActive = false;
+    if (op->done) return;
+    if (status < 0) {
+        failOp(op, "std/network: could not send the request");
+        return;
+    }
+    flushWrites(op);
+}
+
+void flushWrites(const std::shared_ptr<FetchOp>& op) {
+    if (op->done || op->writeActive || op->outbox.empty()) return;
+    if (op->tls) {
+        auto* sock = static_cast<tls::TlsSocket*>(op->tls.get());
+        if (sock != nullptr) sock->write(std::move(op->outbox));
+        else op->outbox.clear();
+        return;
+    }
+    if (!op->tcpReady) return;  // queued before the handle exists (TLS-less path)
+    auto* write = new WriteRequest;
+    write->op = op;
+    write->data = std::move(op->outbox);
+    op->outbox.clear();
+    op->writeActive = true;
+    uv_buf_t buf = uv_buf_init(write->data.data(), static_cast<unsigned int>(write->data.size()));
+    if (uv_write(&write->req, reinterpret_cast<uv_stream_t*>(&op->tcp), &buf, 1, onWriteDone) != 0) {
+        delete write;
+        op->writeActive = false;
+        failOp(op, "std/network: could not send the request");
+    }
+}
+
+/// Writes the request head (plus the one-shot body unless streaming), then
+/// attaches the streaming upload source when there is one.
+void sendRequest(const std::shared_ptr<FetchOp>& op) {
+    op->outbox += buildRequest(*op);
+    flushWrites(op);
+    if (op->streamUpload) attachUploadStream(op);
 }
 
 // =============================================================================
@@ -65,21 +169,6 @@ void onRead(uv_stream_t* stream, ssize_t nread, const uv_buf_t* buf) {
     consume(op);
 }
 
-struct WriteRequest {
-    uv_write_t req{};
-    std::string data;
-    std::shared_ptr<FetchOp> op;
-};
-
-void onWriteDone(uv_write_t* req, int status) {
-    auto* write = reinterpret_cast<WriteRequest*>(req);
-    const std::shared_ptr<FetchOp> op = std::move(write->op);
-    delete write;
-    if (status < 0) {
-        failOp(op, "std/network: could not send the request");
-    }
-}
-
 void onTimeout(uv_timer_t* timer) {
     const std::shared_ptr<FetchOp> op = opOf(reinterpret_cast<uv_handle_t*>(timer));
     if (op != nullptr) {
@@ -89,6 +178,7 @@ void onTimeout(uv_timer_t* timer) {
 }
 
 void onConnected(uv_connect_t* req, int status);
+void onResolved(uv_getaddrinfo_t* req, int status, struct addrinfo* res);
 
 int connectTo(const std::shared_ptr<FetchOp>& op, const struct sockaddr* addr) {
     return uv_tcp_connect(&op->connect, &op->tcp, addr, onConnected);
@@ -101,22 +191,19 @@ void onConnected(uv_connect_t* req, int status) {
         failOp(op, "std/network: could not connect to " + op->authority);
         return;
     }
-    auto* write = new WriteRequest;
-    write->op = op;
-    write->data = buildRequest(*op);
-    uv_buf_t buf = uv_buf_init(write->data.data(), static_cast<unsigned int>(write->data.size()));
-    if (uv_write(&write->req, req->handle, &buf, 1, onWriteDone) != 0) {
-        delete write;
-        failOp(op, "std/network: could not send the request");
-        return;
-    }
     uv_read_start(req->handle, onAlloc, onRead);
+    sendRequest(op);
 }
 
 void onResolved(uv_getaddrinfo_t* req, int status, struct addrinfo* res) {
     std::unique_ptr<std::shared_ptr<FetchOp>> holder(
         static_cast<std::shared_ptr<FetchOp>*>(req->data));
     const std::shared_ptr<FetchOp> op = *holder;
+    op->dnsPending = false;
+    if (op->done) {
+        if (res != nullptr) uv_freeaddrinfo(res);
+        return;
+    }
     if (status != 0 || res == nullptr) {
         if (res != nullptr) uv_freeaddrinfo(res);
         failOp(op, "std/network: DNS lookup failed for " + op->url.host);
@@ -129,48 +216,39 @@ void onResolved(uv_getaddrinfo_t* req, int status, struct addrinfo* res) {
     }
 }
 
+void startTimer(const std::shared_ptr<FetchOp>& op, uv_loop_t* loop) {
+    if (op->init.timeoutMs <= 0) return;
+    uv_timer_init(loop, &op->timeout);
+    attachOp(reinterpret_cast<uv_handle_t*>(&op->timeout), op);
+    op->timerReady = true;
+    uv_timer_start(&op->timeout, onTimeout,
+                   static_cast<std::uint64_t>(op->init.timeoutMs), 0);
+}
+
 }  // namespace
 
-// =============================================================================
-// https:// - ride the shared TLS pump (one engine: TlsSocket / OpenSSL)
-// =============================================================================
-// The HTTPS fetch uses the same pump that drives `TlsSocket` for `connectTls`
-// and `createTlsServer`: TlsOptions (host/port, SNI = host) go to
-// tls::connectTls, the request head goes out when secureConnect fires, every
-// data chunk feeds the SAME consume() state machine the plain-text path uses,
-// and the "end" event settles the op exactly like EOF on a plain connection.
-// The fetch idle-timeout timer rides FetchOp exactly as in the http:// path
-// (AbortSignal.timeout), and the TLS pump enforces handshakeTimeoutMs on top
-// of it. The socket is kept alive through FetchOp::tls (weak captures in the
-// slot lambdas break the op ↔ slots cycle once the op settles). The stub
-// backend in non-OpenSSL builds throws Thrown (ERR_TLS_BACKEND_UNAVAILABLE)
-// which the catch turns into the same rejection the caller would get from the
-// http:// path's argument errors.
-// =============================================================================
-std::shared_ptr<FetchOp> beginTlsFetch(const UrlParts& url, const FetchInit& init) {
-    auto op = std::make_shared<FetchOp>();
-    op->url = url;
-    op->init = init;
-    op->authority = url.host + ":" + std::to_string(url.port);
-    retainNetwork();
+std::shared_ptr<FetchOp> beginTlsFetch(const UrlParts& url, const FetchInit& init,
+                                       const std::shared_ptr<FetchChain>& chain,
+                                       const std::string& requestUrl) {
+    auto op = makeOp(url, init, chain, requestUrl);
+    if (!prepareOp(op)) return op;
     uv_loop_t* loop = static_cast<uv_loop_t*>(loopHandle());
     if (loop == nullptr) {
         failOp(op, "std/network: could not create the libuv loop");
         return op;
     }
-    if (init.timeoutMs > 0) {
-        uv_timer_init(loop, &op->timeout);
-        attachOp(reinterpret_cast<uv_handle_t*>(&op->timeout), op);
-        op->timerReady = true;
-        uv_timer_start(&op->timeout, onTimeout,
-                       static_cast<std::uint64_t>(init.timeoutMs), 0);
-    }
+    startTimer(op, loop);
     tls::TlsOptions opts;
     opts.host = url.host;
     opts.port = static_cast<double>(url.port);
     if (init.timeoutMs > 0) {
         opts.handshakeTimeoutMs = static_cast<double>(init.timeoutMs);
     }
+    // Per-request TLS options.
+    opts.rejectUnauthorized = init.tls.rejectUnauthorized;
+    if (!init.tls.servername.empty()) opts.servername = init.tls.servername;
+    if (!init.tls.ca.empty()) opts.ca = init.tls.ca;
+    if (!init.tls.rejectUnauthorized) opts.checkServerIdentity = false;
     try {
         auto socket = std::make_shared<tls::TlsSocket>(tls::connectTls(opts));
         op->tls = socket;
@@ -180,9 +258,7 @@ std::shared_ptr<FetchOp> beginTlsFetch(const UrlParts& url, const FetchInit& ini
         // releaseOp(), which resets op->tls on settle.
         socket->on("secureConnect", [op]() {
             if (op->done) return;
-            auto* sock = static_cast<tls::TlsSocket*>(op->tls.get());
-            if (sock == nullptr) return;
-            sock->write(buildRequest(*op));
+            sendRequest(op);
         });
         socket->on("data", [op](const std::string& chunk) {
             if (op->done) return;
@@ -205,13 +281,12 @@ std::shared_ptr<FetchOp> beginTlsFetch(const UrlParts& url, const FetchInit& ini
 // =============================================================================
 // Entry point
 // =============================================================================
-std::shared_ptr<FetchOp> beginFetch(const UrlParts& url, const FetchInit& init) {
-    if (url.isTls) return beginTlsFetch(url, init);
-    auto op = std::make_shared<FetchOp>();
-    op->url = url;
-    op->init = init;
-    op->authority = url.host + ":" + std::to_string(url.port);
-    retainNetwork();
+std::shared_ptr<FetchOp> beginFetch(const UrlParts& url, const FetchInit& init,
+                                     const std::shared_ptr<FetchChain>& chain,
+                                     const std::string& requestUrl) {
+    if (url.isTls) return beginTlsFetch(url, init, chain, requestUrl);
+    auto op = makeOp(url, init, chain, requestUrl);
+    if (!prepareOp(op)) return op;
     uv_loop_t* loop = static_cast<uv_loop_t*>(loopHandle());
     if (loop == nullptr) {
         failOp(op, "std/network: could not create the libuv loop");
@@ -220,12 +295,7 @@ std::shared_ptr<FetchOp> beginFetch(const UrlParts& url, const FetchInit& init) 
     uv_tcp_init(loop, &op->tcp);
     attachOp(reinterpret_cast<uv_handle_t*>(&op->tcp), op);
     op->tcpReady = true;
-    if (init.timeoutMs > 0) {
-        uv_timer_init(loop, &op->timeout);
-        attachOp(reinterpret_cast<uv_handle_t*>(&op->timeout), op);
-        op->timerReady = true;
-        uv_timer_start(&op->timeout, onTimeout, static_cast<std::uint64_t>(init.timeoutMs), 0);
-    }
+    startTimer(op, loop);
     struct sockaddr_in addr{};
     if (uv_ip4_addr(url.host.c_str(), url.port, &addr) == 0) {
         const int rc = connectTo(op, reinterpret_cast<const struct sockaddr*>(&addr));
@@ -236,15 +306,47 @@ std::shared_ptr<FetchOp> beginFetch(const UrlParts& url, const FetchInit& init) 
     hints.ai_family = AF_INET;
     hints.ai_socktype = SOCK_STREAM;
     op->dns.data = new std::shared_ptr<FetchOp>(op);
+    op->dnsPending = true;
     const std::string port = std::to_string(url.port);
     const int rc =
         uv_getaddrinfo(loop, &op->dns, onResolved, url.host.c_str(), port.c_str(), &hints);
     if (rc != 0) {
         delete static_cast<std::shared_ptr<FetchOp>*>(op->dns.data);
         op->dns.data = nullptr;
+        op->dnsPending = false;
         failOp(op, "std/network: DNS lookup could not start");
     }
     return op;
+}
+
+// =============================================================================
+// Streaming upload (chunked request body)
+// =============================================================================
+void queueUpload(const std::shared_ptr<FetchOp>& op, std::string bytes) {
+    if (op->done) return;
+    op->outbox += std::move(bytes);
+    flushWrites(op);
+}
+
+void attachUploadStream(const std::shared_ptr<FetchOp>& op) {
+    if (op->streamAttached || !op->init.streamAttach) return;
+    op->streamAttached = true;
+    auto attach = op->init.streamAttach;
+    attach(
+        [op](const std::string& chunk) {
+            if (op->done || op->streamEnded) return;
+            char hex[24];
+            std::snprintf(hex, sizeof(hex), "%zx", chunk.size());
+            queueUpload(op, std::string(hex) + "\r\n" + chunk + "\r\n");
+        },
+        [op]() {
+            if (op->done || op->streamEnded) return;
+            op->streamEnded = true;
+            queueUpload(op, "0\r\n\r\n");
+        },
+        [op](const std::string& message) {
+            failOp(op, "std/network: streaming request body error: " + message);
+        });
 }
 
 }  // namespace cp3::runtime::network::detail

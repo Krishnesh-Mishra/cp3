@@ -81,7 +81,8 @@ where `from = { address, port, family }`, `socket.close()`.
 - **IP literals only**: `bind`/`send` addresses must be numeric IPv4/IPv6
   literals for the socket family (`uv_ip4_addr`/`uv_ip6_addr`); hostnames are
   rejected (no DNS on the UDP path). A udp4 socket cannot send to an IPv6
-  literal and vice versa.
+  literal and vice versa. (Verified by the v0-3-2 transport fixture:
+  `udp6` bind `::1` ephemeral + send to `::1`, `from.family == "IPv6"`.)
 - **64 KiB truncation**: datagrams larger than the per-thread read buffer
   truncate at the buffer boundary (no reassembly, no grow-on-demand).
 - **Fire-and-forget send**: no per-send callback/promise; async send failures

@@ -49,6 +49,11 @@ const char* propertyFn(const std::string& name) {
     if (name == "fresh") return "fresh";
     if (name == "stale") return "stale";
     if (name == "xhr") return "xhr";
+    if (name == "host") return "host";
+    if (name == "ips") return "ips";
+    if (name == "url") return "url";
+    if (name == "route") return "route";
+    if (name == "app") return "app";
     return nullptr;
 }
 
@@ -57,6 +62,9 @@ const char* methodFn(const std::string& name) {
     if (name == "accepts") return "accepts";
     if (name == "acceptsEncodings") return "acceptsEncodings";
     if (name == "acceptsCharsets") return "acceptsCharsets";
+    if (name == "get") return "get";
+    if (name == "header") return "header";
+    if (name == "range") return "range";
     return nullptr;
 }
 
@@ -72,6 +80,27 @@ std::string Generator::emitwebserverRequestCall(const CallExpr& c,
     const char* fn = methodFn(m.property);
     if (fn == nullptr) return std::string();
     needswebserverRequest_ = true;
+    // Scalar-argument methods first: `get(name)`/`header(name)` take one
+    // string, `range(size)` one number; the result of `range` is an
+    // Array<RangeSpec> (the runtime RangeSpec carrier).
+    if (m.property == "get" || m.property == "header") {
+        const std::string arg =
+            c.arguments.empty() || !c.arguments.front()
+                ? "std::string()"
+                : expr(*c.arguments.front());
+        return std::string(kNs) + fn + "(" + expr(*m.object) + ", " + arg + ")";
+    }
+    if (m.property == "range") {
+        const std::string arg =
+            c.arguments.empty() || !c.arguments.front()
+                ? "0.0"
+                : expr(*c.arguments.front());
+        return "([&] { std::vector<" + std::string(kNs) +
+               "RangeSpec> cp3_ranges = " + std::string(kNs) + "range(" +
+               expr(*m.object) + ", " + arg +
+               "); return ::cp3::runtime::makeArray<" + std::string(kNs) +
+               "RangeSpec>(std::move(cp3_ranges)); }())";
+    }
     const std::vector<std::string> args = emitPlainArgs(c);
     return std::string(kNs) + fn + "(" + expr(*m.object) +
            ", std::vector<std::string>{" + joinStrings(args, ", ") + "})";
@@ -86,6 +115,11 @@ std::string Generator::emitwebserverRequestMember(const MemberExpr& m) {
     const char* fn = propertyFn(m.property);
     if (fn == nullptr) return std::string();
     needswebserverRequest_ = true;
+    // The vector-returning properties cross into cp3 Array values.
+    if (m.property == "ips" || m.property == "subdomains") {
+        return "::cp3::runtime::makeArray<std::string>(" + std::string(kNs) +
+               fn + "(" + expr(*m.object) + "))";
+    }
     return std::string(kNs) + fn + "(" + expr(*m.object) + ")";
 }
 

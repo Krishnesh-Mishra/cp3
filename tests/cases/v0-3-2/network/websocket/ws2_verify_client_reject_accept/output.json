@@ -1,0 +1,5 @@
+{
+  "mode": "run",
+  "stdout": "verify:https://bad.example:false\nbad-error\nbad-close:1006\nverify:https://good.example:false\ngood-open\necho:hi\n",
+  "exitCode": 0
+}

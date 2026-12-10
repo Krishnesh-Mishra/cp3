@@ -6,6 +6,6 @@
     "code": "CP3403",
     "line": 5,
     "col": 1,
-    "contains": "new WebSocket(url) takes one argument"
+    "contains": "new WebSocket(url, protocols?) takes one or two arguments"
   }
 }

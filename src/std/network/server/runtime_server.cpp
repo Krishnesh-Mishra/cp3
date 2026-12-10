@@ -8,7 +8,9 @@
 // (`any("/*")`) and the routing itself lives here: routes and middleware run in
 // registration order (webserver semantics), a handler stops the chain by
 // answering, `next()` continues it, and a chain that ends without an answer
-// replies 404. Request bodies are fully buffered before the chain runs. A
+// replies 404. Dispatch happens at HEADERS time: the request body streams
+// into the request's shared FetchBodyState while the chain runs (buffered
+// readers await its completion; `req.body` is its stream handle). A
 // handler may return a promise (an `async` handler): the dispatcher keeps the
 // request alive and waits for it before it continues the chain or answers the
 // 404. One handler that throws (a `Thrown` or any native exception) turns into
@@ -18,12 +20,14 @@
 // =============================================================================
 #include "cp3/std/network.hpp"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <fstream>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -31,6 +35,7 @@
 #include "App.h"
 #include "HttpResponse.h"
 #include "Loop.h"
+#include "libusockets.h"  // us_listen_socket_close (listen-only graceful stop)
 
 #include "cp3/std/json.hpp"
 
@@ -298,7 +303,9 @@ void startHead(ResponseImpl& impl) {
     impl.headStarted = true;
     withNativeResponse(impl.native, impl.ssl, [&](auto* res) {
         res->writeStatus(std::to_string(static_cast<long long>(impl.status)) + " " +
-                         reasonPhrase(impl.status));
+                         (impl.statusMessage.empty()
+                              ? reasonPhrase(impl.status)
+                              : impl.statusMessage));
         for (const auto& [name, value] : impl.headers) {
             if (lowerAscii(name) == "content-length") continue;  // `end()` owns it
             res->writeHeader(name, value);
@@ -341,12 +348,25 @@ bool forbidsBody(double status) {
     return status < 200 || status == 204 || status == 205 || status == 304;
 }
 
+/// Fires the response's once-only finished hook (graceful-close in-flight
+/// accounting). `aborted` distinguishes a dropped connection (no terminal
+/// write) from a completed response.
+void notifyResponseFinished(ResponseImpl& impl, bool aborted) {
+    if (impl.finishNotified) return;
+    impl.finishNotified = true;
+    auto hook = impl.onFinished;
+    impl.onFinished = nullptr;
+    if (hook) hook(aborted);
+}
+
 /// Writes a whole response or the tail of an existing chunked response.
 void sendBuffered(HttpResponse& response, ResponseImpl& impl, std::string_view contentType,
                   std::string_view body = {}) {
+    if (!response.statusMessage.empty()) impl.statusMessage = response.statusMessage;
     if (impl.finished) return;
     if (impl.native == nullptr) {
         impl.finished = true;
+        notifyResponseFinished(impl, true);
         return;
     }
     if (!contentType.empty() && !hasHeader(impl, "content-type")) {
@@ -354,7 +374,10 @@ void sendBuffered(HttpResponse& response, ResponseImpl& impl, std::string_view c
     }
     const bool chunked = impl.headStarted;
     prepareBody(response, impl, body.size());
-    if (impl.finished) return;
+    if (impl.finished) {
+        notifyResponseFinished(impl, false);
+        return;
+    }
     if (impl.bodyFilter) body = impl.bodyFilter->encode(body, detail::ResponseWrite::Finish);
     impl.finished = true;
     startHead(impl);
@@ -375,6 +398,7 @@ void sendBuffered(HttpResponse& response, ResponseImpl& impl, std::string_view c
         res->end(body);
     });
     impl.bodyFilter.reset();
+    notifyResponseFinished(impl, false);
 }
 
 }  // namespace
@@ -386,8 +410,17 @@ void HttpResponse::bindNative(void* native, bool ssl, bool headRequest) {
         impl_->native = native;
         impl_->ssl = ssl;
         impl_->headRequest = headRequest;
-        if (native == nullptr) impl_->bodyFilter.reset();
+        if (native == nullptr) {
+            impl_->bodyFilter.reset();
+            // The connection dropped before a terminal write (onAborted):
+            // release the in-flight slot exactly once.
+            notifyResponseFinished(*impl_, true);
+        }
     }
+}
+
+void HttpResponse::setFinishedHook(std::function<void(bool)> hook) {
+    if (impl_) impl_->onFinished = std::move(hook);
 }
 
 bool HttpResponse::sent() const { return impl_ != nullptr && impl_->finished; }
@@ -442,7 +475,52 @@ void HttpResponse::send(double code) {
     sendBuffered(*this, *impl_, "");
 }
 
+void HttpResponse::sendText(const std::string& data, double code) {
+    if (!impl_ || impl_->finished) return;
+    if (code > 0) impl_->status = code;
+    sendBuffered(*this, *impl_, "text/html; charset=utf-8", data);
+}
+
+void HttpResponse::sendBytes(const buffer::Buffer& data, double code) {
+    if (!impl_ || impl_->finished) return;
+    if (code > 0) impl_->status = code;
+    sendBuffered(*this, *impl_, "application/octet-stream", data.view());
+}
+
+void HttpResponse::sendJsonText(const std::string& jsonText, double code) {
+    if (!impl_ || impl_->finished) return;
+    if (code > 0) impl_->status = code;
+    sendBuffered(*this, *impl_, "application/json; charset=utf-8", jsonText);
+}
+
+void HttpResponse::sendStatus(double code) {
+    if (!impl_ || impl_->finished) return;
+    impl_->status = code;
+    sendBuffered(*this, *impl_, "text/plain; charset=utf-8",
+                 reasonPhrase(code));
+}
+
+void HttpResponse::jsonpText(const std::string& jsonText, double code) {
+    if (!impl_ || impl_->finished) return;
+    if (code > 0) impl_->status = code;
+    std::string callback;
+    if (impl_->request != nullptr && impl_->request->query) {
+        if (auto hit = impl_->request->query->get("callback")) callback = *hit;
+    }
+    if (callback.empty()) {
+        sendBuffered(*this, *impl_, "application/json; charset=utf-8", jsonText);
+    } else {
+        sendBuffered(*this, *impl_, "text/javascript; charset=utf-8",
+                     callback + "(" + jsonText + ");");
+    }
+}
+
+void HttpResponse::bindRequest(HttpRequest* request) {
+    if (impl_) impl_->request = request;
+}
+
 void HttpResponse::writeChunk(std::string_view chunk) {
+    if (!statusMessage.empty() && impl_) impl_->statusMessage = statusMessage;
     if (!impl_ || impl_->finished || impl_->native == nullptr || chunk.empty()) return;
     if (!impl_->headStarted && (impl_->headRequest || forbidsBody(impl_->status))) return;
     prepareBody(*this, *impl_, std::nullopt);
@@ -508,6 +586,166 @@ void HttpResponse::sendFile(const std::string& path) {
 }
 
 // =============================================================================
+// Graceful close machinery (listen-only stop + in-flight drain).
+// =============================================================================
+namespace {
+
+using ServerImpl = detail::ServerImpl;
+
+void invokeCloseCallbacks(std::vector<std::function<void()>>& callbacks) {
+    for (auto& callback : callbacks) {
+        if (!callback) continue;
+        try {
+            callback();
+        } catch (...) {
+            // A throwing close callback must not take the loop down.
+        }
+    }
+    callbacks.clear();
+}
+
+/// Final release for a single-loop server: close every remaining socket,
+/// release the loop retain and fire the queued callbacks exactly once.
+void completeCloseNow(const std::shared_ptr<ServerImpl>& impl) {
+    if (!impl) return;
+    std::vector<std::function<void()>> callbacks;
+    {
+        std::lock_guard<std::mutex> lock(impl->closeMutex);
+        if (impl->closeCompleted) return;
+        impl->closeCompleted = true;
+        callbacks = impl->closeCallbacks;
+        impl->closeCallbacks.clear();
+        impl->idleSockets.clear();
+    }
+    impl->closed = true;
+    if (impl->ssl && impl->sslApp != nullptr) {
+        impl->sslApp->close();
+    } else if (impl->app != nullptr) {
+        impl->app->close();
+    }
+    bool wasListening = false;
+    {
+        std::lock_guard<std::mutex> lock(impl->closeMutex);
+        wasListening = impl->listening;
+        impl->listening = false;
+    }
+    if (wasListening) releaseNetwork();
+    invokeCloseCallbacks(callbacks);
+}
+
+/// Final release for a scaled server: the existing scaledClose (join the
+/// child loops) plus the callbacks. Scaled drains are a deviation: the
+/// per-loop listeners/workers stop together rather than draining per socket.
+void completeScaledClose(const std::shared_ptr<ServerImpl>& impl) {
+    if (!impl) return;
+    std::vector<std::function<void()>> callbacks;
+    {
+        std::lock_guard<std::mutex> lock(impl->closeMutex);
+        if (impl->closeCompleted) return;
+        impl->closeCompleted = true;
+        callbacks = impl->closeCallbacks;
+        impl->closeCallbacks.clear();
+        impl->idleSockets.clear();
+    }
+    detail::scaledClose(impl);
+    invokeCloseCallbacks(callbacks);
+}
+
+/// Schedules drain completion once (guarded by `closeScheduled`): a short
+/// timer on the single-loop server (the callback is asynchronous and lands
+/// after the client processed the response that drained the last request),
+/// a hop to the main loop for scaled servers.
+void scheduleCloseCompletion(const std::shared_ptr<ServerImpl>& impl) {
+    {
+        std::lock_guard<std::mutex> lock(impl->closeMutex);
+        if (impl->closeCompleted || impl->closeScheduled) return;
+        impl->closeScheduled = true;
+    }
+    if (impl->scaled) {
+        EventLoop* mainLoop = impl->mainLoop;
+        if (mainLoop != nullptr &&
+            impl->mainThread != std::this_thread::get_id()) {
+            mainLoop->postFromThread([impl] { completeScaledClose(impl); });
+        } else {
+            completeScaledClose(impl);
+        }
+        return;
+    }
+    ensureLoop();
+    currentLoop().addTimer(5, [impl] { completeCloseNow(impl); });
+}
+
+void maybeScheduleWhenDrained(const std::shared_ptr<ServerImpl>& impl) {
+    bool due = false;
+    {
+        std::lock_guard<std::mutex> lock(impl->closeMutex);
+        due = impl->drainingClose && impl->inflight == 0 &&
+              !impl->closeCompleted && !impl->closeScheduled;
+    }
+    if (due) scheduleCloseCompletion(impl);
+}
+
+/// Stops accepting NEW connections only (the held listen socket closes;
+/// live connections keep draining). No-op when no token was stored (scaled
+/// servers keep their per-loop listeners — see completeScaledClose).
+void stopListenerOnly(const std::shared_ptr<ServerImpl>& impl) {
+    if (!impl) return;
+    void* token = nullptr;
+    bool ssl = false;
+    {
+        std::lock_guard<std::mutex> lock(impl->closeMutex);
+        if (impl->listenSocketClosed || impl->listenSocket == nullptr) return;
+        impl->listenSocketClosed = true;
+        token = impl->listenSocket;
+        ssl = impl->ssl;
+    }
+    us_listen_socket_close(ssl ? 1 : 0,
+                           static_cast<us_listen_socket_t*>(token));
+}
+
+}  // namespace
+
+namespace detail {
+
+void noteRequestStarted(const std::shared_ptr<ServerImpl>& server, void* socketKey) {
+    if (!server) return;
+    std::lock_guard<std::mutex> lock(server->closeMutex);
+    ++server->inflight;
+    if (socketKey != nullptr) {
+        ++server->pendingBySocket[socketKey];
+        server->idleSockets.erase(socketKey);
+    }
+}
+
+void noteRequestFinished(const std::shared_ptr<ServerImpl>& server, void* socketKey,
+                         bool aborted) {
+    if (!server) return;
+    bool due = false;
+    {
+        std::lock_guard<std::mutex> lock(server->closeMutex);
+        if (server->inflight > 0) --server->inflight;
+        if (socketKey != nullptr) {
+            auto it = server->pendingBySocket.find(socketKey);
+            if (it != server->pendingBySocket.end()) {
+                if (--it->second <= 0) server->pendingBySocket.erase(it);
+            }
+            // A finished response on a live socket leaves it idle (tracked
+            // for closeIdleConnections); an aborted socket is gone.
+            if (!aborted &&
+                server->pendingBySocket.find(socketKey) ==
+                    server->pendingBySocket.end()) {
+                server->idleSockets.insert(socketKey);
+            }
+        }
+        due = server->drainingClose && server->inflight == 0 &&
+              !server->closeCompleted && !server->closeScheduled;
+    }
+    if (due) scheduleCloseCompletion(server);
+}
+
+}  // namespace detail
+
+// =============================================================================
 // The uWS glue: one wildcard route feeds every request into the dispatcher
 // (runtime_server_dispatch.cpp)
 // =============================================================================
@@ -517,13 +755,30 @@ using ServerImpl = detail::ServerImpl;
 using detail::PendingRequest;
 using detail::dispatch;
 
-void onRequestData(const std::shared_ptr<PendingRequest>& pending, std::string_view chunk,
-                   bool isLast) {
+/// One body chunk: appended to the shared body state (replaying to any
+/// stream subscriber), the accumulation limit enforced chunk-by-chunk
+/// (413 + a body-state error the readers/stream observe), completion on
+/// the last chunk. Dispatch already happened at headers time, so this runs
+/// concurrently with the handler chain; unread bodies simply keep draining
+/// into the state until the last chunk.
+void onRequestData(const std::shared_ptr<PendingRequest>& pending,
+                   const std::shared_ptr<detail::FetchBodyState>& state,
+                   std::string_view chunk, bool isLast) {
     if (pending->aborted) return;
-    pending->body.append(chunk.data(), chunk.size());
-    if (!isLast) return;
-    pending->context.request.setBody(std::move(pending->body));
-    dispatch(pending);
+    if (!state->complete && state->error.empty() && !chunk.empty()) {
+        const double limit = pending->context.request.bodyLimit();
+        if (limit >= 0 &&
+            static_cast<double>(state->buffer.size() + chunk.size()) > limit) {
+            state->finishError("request entity too large");
+            pending->context.done = true;
+            if (!pending->context.response.sent()) {
+                pending->context.response.status(413).text("request entity too large");
+            }
+        } else {
+            state->appendSegment(std::string(chunk));
+        }
+    }
+    if (isLast && state->error.empty()) state->finishComplete();
 }
 
 /// The request entry. Templated on the app flavor so the uWS response is the
@@ -538,6 +793,14 @@ void onRequest(const std::shared_ptr<ServerImpl>& server, NativeRes<Ssl>* res,
     // `req.path` excludes the query string (docs 04 §network): uWS hands the
     // path and the raw query text separately (`getUrl` / `getQuery`).
     pending->context.request.path = std::string(req->getUrl());
+    pending->context.request.queryString = std::string(req->getQuery());
+    pending->context.request.originalUrl =
+        pending->context.request.path +
+        (pending->context.request.queryString.empty()
+             ? std::string()
+             : "?" + pending->context.request.queryString);
+    pending->context.request.setAppImpl(server.get(),
+                                        std::shared_ptr<void>(pending->server));
     pending->context.request.setQuery(parseQuery(std::string(req->getQuery())));
     pending->context.request.setHeaders(requestHeaders(req));
     pending->context.request.setCookies(
@@ -555,18 +818,33 @@ void onRequest(const std::shared_ptr<ServerImpl>& server, NativeRes<Ssl>* res,
         }
         pending->context.request.setProtocol(scheme);
     }
+    // STREAMING BODY: install the shared body state, then dispatch NOW (at
+    // headers time). Chunks arrive via onData below while the chain runs;
+    // buffered readers await the state, stream subscribers replay from it.
+    auto bodyState = std::make_shared<detail::FetchBodyState>();
+    pending->context.request.setBodyState(bodyState);
+    pending->socketKey = static_cast<void*>(res);
     pending->context.response.bindNative(
         res, server && server->ssl, pending->context.request.method == "HEAD");
-    res->onAborted([pending] {
+    pending->context.response.bindRequest(&pending->context.request);
+    detail::noteRequestStarted(server, pending->socketKey);
+    pending->context.response.setFinishedHook(
+        [server, key = pending->socketKey](bool aborted) {
+            detail::noteRequestFinished(server, key, aborted);
+        });
+    res->onAborted([pending, bodyState] {
         // The native response is gone: drop the pointer so a handler that
-        // resumes later cannot write through it, and stop the chain.
+        // resumes later cannot write through it, stop the chain, and fail
+        // the body state so awaiting readers/stream subscribers wake.
         pending->aborted = true;
         pending->context.done = true;
         pending->context.response.bindNative(nullptr);
+        bodyState->finishError("request aborted");
     });
-    res->onData([pending](std::string_view chunk, bool isLast) {
-        onRequestData(pending, chunk, isLast);
+    res->onData([pending, bodyState](std::string_view chunk, bool isLast) {
+        onRequestData(pending, bodyState, chunk, isLast);
     });
+    dispatch(pending);
 }
 
 }  // namespace
@@ -591,6 +869,300 @@ template void installWildcardRoute<true>(const std::shared_ptr<ServerImpl>&,
 // =============================================================================
 // HttpServer
 // =============================================================================
+namespace detail {
+
+::cp3::runtime::webserver::webserverApp& settingsAppFor(ServerImpl& impl) {
+    if (!impl.settingsApp) {
+        impl.settingsApp =
+            std::make_shared<::cp3::runtime::webserver::webserverApp>();
+        impl.settingsApp->settings.set(
+            "trust proxy",
+            ::cp3::runtime::webserver::SettingValue(impl.trustProxy));
+    }
+    return *impl.settingsApp;
+}
+
+}  // namespace detail
+
+HttpServer HttpRequest::app() const {
+    if (appImpl_ == nullptr) return HttpServer();
+    auto* impl = static_cast<detail::ServerImpl*>(appImpl_);
+    HttpServer server;
+    server.impl_ = std::shared_ptr<detail::ServerImpl>(appKeepAlive_, impl);
+    server.mountpath = mountPath.empty() ? "/" : mountPath;
+    return server;
+}
+
+// =============================================================================
+// HttpRequest streaming-body plumbing + the multipart/urlencoded parser
+// (shared by req.formData()/req.file() here and the multipart() middleware
+// in webserver/body-parse, which calls detail::parseRequestFormData).
+// =============================================================================
+namespace {
+
+std::string trimParamText(const std::string& text) {
+    const std::size_t first = text.find_first_not_of(" \t\r\n");
+    if (first == std::string::npos) return {};
+    const std::size_t last = text.find_last_not_of(" \t\r\n");
+    return text.substr(first, last - first + 1);
+}
+
+/// The bare media type of a Content-Type value (parameters stripped,
+/// trimmed, lowercased).
+std::string requestMediaType(const std::string& contentType) {
+    return lowerAscii(trimParamText(contentType.substr(0, contentType.find(';'))));
+}
+
+std::string requestContentTypeOf(const HttpRequest& req) {
+    if (!req.headers) return {};
+    if (auto value = req.headers->get("content-type")) return *value;
+    return {};
+}
+
+/// One `key=value` parameter of a structured header value (Content-Type /
+/// Content-Disposition): quoted values are unescaped (`\"`/`\\` collapse to
+/// the literal char), token values run to the next ';'. A real parameter
+/// boundary (start, ';', space or tab) must precede the key, so searching
+/// for `name=` cannot land inside `filename=`. Nullopt = param absent.
+std::optional<std::string> headerParamValue(const std::string& text,
+                                            const std::string& key) {
+    const std::string needle = key + "=";
+    std::size_t pos = 0;
+    while ((pos = text.find(needle, pos)) != std::string::npos) {
+        const bool boundary = pos == 0 || text[pos - 1] == ';' ||
+                              text[pos - 1] == ' ' || text[pos - 1] == '\t';
+        const std::size_t valueAt = pos + needle.size();
+        if (boundary && valueAt <= text.size()) {
+            if (valueAt < text.size() && text[valueAt] == '"') {
+                std::string value;
+                for (std::size_t i = valueAt + 1; i < text.size(); ++i) {
+                    const char c = text[i];
+                    if (c == '\\' && i + 1 < text.size()) {
+                        value.push_back(text[++i]);
+                    } else if (c == '"') {
+                        return value;
+                    } else {
+                        value.push_back(c);
+                    }
+                }
+                return value;  // unterminated quote: take the rest
+            }
+            const std::size_t end = text.find(';', valueAt);
+            return trimParamText(
+                end == std::string::npos ? text.substr(valueAt)
+                                         : text.substr(valueAt, end - valueAt));
+        }
+        pos += needle.size();
+    }
+    return std::nullopt;
+}
+
+}  // namespace
+
+namespace detail {
+
+/// Collect-then-parse multipart/urlencoded decoding (the caller holds the
+/// whole body; a streaming-to-disk parse is out of scope — memory caveat).
+/// Preamble bytes before the first boundary and the epilogue after the
+/// closing boundary are ignored. Quoted and token boundaries are both
+/// accepted; part bodies end at the CRLF (or bare LF) before the next
+/// boundary, and that separator is not part of the body. A part with a
+/// `filename` parameter is a file entry (a std/data File at the cp3 reads:
+/// name = filename, type = part Content-Type or application/octet-stream);
+/// any other named part is a text entry. The collect is capped at 1000
+/// parts (deeper input truncates — the byte limit is the caller's gate).
+bool parseRequestFormData(const std::string& body, const std::string& contentType,
+                          FormData& out) {
+    const std::string mime = requestMediaType(contentType);
+    if (mime == "application/x-www-form-urlencoded") {
+        std::size_t pos = 0;
+        while (pos <= body.size()) {
+            const std::size_t amp = body.find('&', pos);
+            const std::string part =
+                amp == std::string::npos ? body.substr(pos)
+                                         : body.substr(pos, amp - pos);
+            if (!part.empty()) {
+                const std::size_t eq = part.find('=');
+                if (eq == std::string::npos) {
+                    out.append(percentDecode(part), std::string());
+                } else {
+                    out.append(percentDecode(part.substr(0, eq)),
+                               percentDecode(part.substr(eq + 1)));
+                }
+            }
+            if (amp == std::string::npos) break;
+            pos = amp + 1;
+        }
+        return true;
+    }
+    if (mime.rfind("multipart/", 0) != 0) return false;
+    const auto boundary = headerParamValue(contentType, "boundary");
+    if (!boundary || boundary->empty()) return false;
+    const std::string delim = "--" + *boundary;
+    // Finds the next delimiter at a line start (body start or after '\n');
+    // `from` is where the search begins.
+    auto findDelim = [&body, &delim](std::size_t from) -> std::size_t {
+        std::size_t at = from;
+        while ((at = body.find(delim, at)) != std::string::npos) {
+            if (at == 0 || body[at - 1] == '\n') return at;
+            at += delim.size();
+        }
+        return std::string::npos;
+    };
+    std::size_t pos = findDelim(0);
+    if (pos == std::string::npos) return true;  // boundary never appears: empty form
+    int parts = 0;
+    while (pos != std::string::npos && parts < 1000) {
+        std::size_t cursor = pos + delim.size();
+        if (body.compare(cursor, 2, "--") == 0) break;  // closing: epilogue ignored
+        // Optional transport padding, then the line break.
+        while (cursor < body.size() &&
+               (body[cursor] == ' ' || body[cursor] == '\t')) {
+            ++cursor;
+        }
+        if (body.compare(cursor, 2, "\r\n") == 0) cursor += 2;
+        else if (cursor < body.size() && body[cursor] == '\n') cursor += 1;
+        // Part headers end at the first blank line (CRLF or bare LF).
+        std::size_t headEnd = body.find("\r\n\r\n", cursor);
+        std::size_t termLen = 4;
+        if (headEnd == std::string::npos) {
+            headEnd = body.find("\n\n", cursor);
+            termLen = 2;
+        }
+        if (headEnd == std::string::npos) break;
+        const std::string headBlock = body.substr(cursor, headEnd - cursor);
+        const std::size_t bodyStart = headEnd + termLen;
+        // The part body ends just before the line break + next delimiter.
+        const std::size_t nextAt = findDelim(bodyStart);
+        std::size_t partEnd = nextAt == std::string::npos ? body.size() : nextAt;
+        if (partEnd > bodyStart && body[partEnd - 1] == '\n') {
+            --partEnd;
+            if (partEnd > bodyStart && body[partEnd - 1] == '\r') --partEnd;
+        }
+        const std::string partBody = body.substr(
+            bodyStart, partEnd > bodyStart ? partEnd - bodyStart : 0);
+        std::string disposition;
+        std::string partContentType;
+        bool hasPartContentType = false;
+        std::size_t linePos = 0;
+        while (linePos <= headBlock.size()) {
+            const std::size_t eol = headBlock.find('\n', linePos);
+            std::string line = eol == std::string::npos
+                                   ? headBlock.substr(linePos)
+                                   : headBlock.substr(linePos, eol - linePos);
+            if (!line.empty() && line.back() == '\r') line.pop_back();
+            const std::size_t colon = line.find(':');
+            if (colon != std::string::npos) {
+                const std::string key =
+                    lowerAscii(trimParamText(line.substr(0, colon)));
+                const std::string value = trimParamText(line.substr(colon + 1));
+                if (key == "content-disposition") disposition = value;
+                else if (key == "content-type") {
+                    partContentType = value;
+                    hasPartContentType = true;
+                }
+            }
+            if (eol == std::string::npos) break;
+            linePos = eol + 1;
+        }
+        const auto name = headerParamValue(disposition, "name");
+        const auto filename = headerParamValue(disposition, "filename");
+        if (name) {
+            ++parts;
+            if (filename) {
+                const std::string type = hasPartContentType
+                                             ? partContentType
+                                             : "application/octet-stream";
+                FormData::Entry entry;
+                entry.name = *name;
+                entry.isBlob = true;
+                entry.blob = buffer::Blob(partBody, type);
+                entry.filename = *filename;
+                entry.contentType = type;
+                out.appendEntry(std::move(entry));
+            } else {
+                out.append(*name, partBody);
+            }
+        }
+        pos = nextAt;
+    }
+    return true;
+}
+
+}  // namespace detail
+
+std::shared_ptr<detail::FetchBodyState> HttpRequest::bodyStateHandle() const {
+    if (!bodyState_) {
+        // A request nobody streamed into (hand-built, WS upgrade captures):
+        // an immediately-complete empty body, the pre-streaming behaviour.
+        bodyState_ = std::make_shared<detail::FetchBodyState>();
+        bodyState_->complete = true;
+        bodyState_->donePromise.fulfill();
+    }
+    return bodyState_;
+}
+
+void HttpRequest::setCachedFormData(FormData form) const {
+    formCache_ = std::make_shared<FormData>(std::move(form));
+}
+
+bool HttpRequest::hasCachedFormData() const { return formCache_ != nullptr; }
+
+FormData HttpRequest::cachedFormData() const {
+    return formCache_ ? *formCache_ : FormData();
+}
+
+Promise<FormData> HttpRequest::formData() const {
+    // A cached parse (the multipart() middleware, or a first formData()
+    // call) is returned as-is and stays re-readable.
+    if (formCache_) return Promise<FormData>::resolve(*formCache_);
+    const std::string contentType = requestContentTypeOf(*this);
+    const std::string mime = requestMediaType(contentType);
+    const bool supported =
+        mime == "application/x-www-form-urlencoded" ||
+        mime.rfind("multipart/", 0) == 0;
+    if (!supported) {
+        return Promise<FormData>::reject(Thrown::make(
+            "TypeError: formData(): unsupported content-type '" + contentType + "'"));
+    }
+    auto state = bodyStateHandle();
+    if (!detail::claimFetchBody(*state)) {
+        return Promise<FormData>::reject(
+            Thrown::make("TypeError: Body is unusable: body already used"));
+    }
+    return state->donePromise.then([this, state, contentType]() -> FormData {
+        FormData parsed;
+        if (!detail::parseRequestFormData(state->buffer, contentType, parsed)) {
+            throw Thrown::make("TypeError: formData(): unsupported content-type '" +
+                               contentType + "'");
+        }
+        formCache_ = std::make_shared<FormData>(parsed);
+        return parsed;
+    });
+}
+
+std::optional<buffer::File> HttpRequest::file(const std::string& name) const {
+    if (!formCache_ && bodyState_ && bodyState_->complete &&
+        bodyState_->error.empty()) {
+        // Synchronous on-demand parse of the completed body.
+        FormData parsed;
+        if (detail::parseRequestFormData(bodyState_->buffer,
+                                         requestContentTypeOf(*this), parsed)) {
+            formCache_ = std::make_shared<FormData>(std::move(parsed));
+        }
+    }
+    if (!formCache_) return std::nullopt;
+    for (const auto& entry : formCache_->entries()) {
+        if (entry.name == name && entry.isBlob) {
+            return buffer::File(entry.blob.rawBytes(),
+                                entry.contentType.empty() ? entry.blob.type()
+                                                          : entry.contentType,
+                                entry.filename, 0.0);  // lastModified 0 (documented)
+        }
+    }
+    return std::nullopt;
+}
+
 HttpServer::HttpServer() : impl_(std::make_shared<detail::ServerImpl>()) {
     ensureLoop();
     // The uWS App flavor (App vs SSLApp) is chosen at listen() time, once
@@ -625,12 +1197,94 @@ void HttpServer::addParamImpl(const std::string& name, detail::ParamFn handler) 
 void HttpServer::setRoutingSetting(const std::string& key, bool value) const {
     if (!impl_) return;
     impl_->routingSettings[key] = value;
+    if (impl_->settingsApp) {
+        impl_->settingsApp->settings.set(
+            key, ::cp3::runtime::webserver::SettingValue(value));
+    }
 }
 
 bool HttpServer::getRoutingSetting(const std::string& key) const {
     if (!impl_) return false;
     auto it = impl_->routingSettings.find(key);
-    return it != impl_->routingSettings.end() ? it->second : false;
+    if (it != impl_->routingSettings.end()) return it->second;
+    if (impl_->settingsApp) {
+        if (auto v = impl_->settingsApp->settings.get(key)) return v->truthy();
+    }
+    return false;
+}
+
+// --- settings unification -------------------------------------------------
+::cp3::runtime::webserver::Locals& HttpServer::settingsLocals() const {
+    if (!impl_) {
+        static ::cp3::runtime::webserver::Locals fallback;
+        return fallback;
+    }
+    return detail::settingsAppFor(*impl_).locals;
+}
+
+const ::cp3::runtime::webserver::Settings& HttpServer::settingsTable() const {
+    if (!impl_) {
+        static ::cp3::runtime::webserver::Settings fallback;
+        return fallback;
+    }
+    return detail::settingsAppFor(*impl_).settings;
+}
+
+HttpServer& HttpServer::setSetting(
+    const std::string& name,
+    ::cp3::runtime::webserver::SettingValue value) const {
+    if (impl_) {
+        auto& app = detail::settingsAppFor(*impl_);
+        app.settings.set(name, value);
+        if (name == "case sensitive routing" || name == "strict routing") {
+            impl_->routingSettings[name] = value.truthy();
+        }
+        if (name == "trust proxy") impl_->trustProxy = value.truthy();
+    }
+    return *const_cast<HttpServer*>(this);
+}
+
+::cp3::runtime::webserver::SettingValue HttpServer::getSetting(
+    const std::string& name) const {
+    if (!impl_) return ::cp3::runtime::webserver::SettingValue();
+    return detail::settingsAppFor(*impl_).getSetting(name);
+}
+
+HttpServer& HttpServer::enable(const std::string& name) const {
+    if (impl_) {
+        detail::settingsAppFor(*impl_).enable(name);
+        if (name == "case sensitive routing" || name == "strict routing")
+            impl_->routingSettings[name] = true;
+    }
+    return *const_cast<HttpServer*>(this);
+}
+
+HttpServer& HttpServer::disable(const std::string& name) const {
+    if (impl_) {
+        detail::settingsAppFor(*impl_).disable(name);
+        if (name == "case sensitive routing" || name == "strict routing")
+            impl_->routingSettings[name] = false;
+    }
+    return *const_cast<HttpServer*>(this);
+}
+
+bool HttpServer::enabled(const std::string& name) const {
+    if (!impl_) return false;
+    return detail::settingsAppFor(*impl_).enabled(name);
+}
+
+HttpServer& HttpServer::setEngine(
+    const std::string& ext,
+    ::cp3::runtime::webserver::ViewEngineFn handler) const {
+    if (impl_) detail::settingsAppFor(*impl_).setEngine(ext, std::move(handler));
+    return *const_cast<HttpServer*>(this);
+}
+
+std::string HttpServer::renderToString(
+    const std::string& view,
+    const ::cp3::runtime::webserver::Locals& options) const {
+    if (!impl_) return std::string();
+    return detail::settingsAppFor(*impl_).renderToString(view, options);
 }
 
 void HttpServer::setErrorHandlerImpl(detail::ErrorFn handler) const {
@@ -641,6 +1295,10 @@ void HttpServer::setErrorHandlerImpl(detail::ErrorFn handler) const {
 void HttpServer::setTrustProxy(bool on) const {
     if (!impl_) return;
     impl_->trustProxy = on;
+    if (impl_->settingsApp) {
+        impl_->settingsApp->settings.set(
+            "trust proxy", ::cp3::runtime::webserver::SettingValue(on));
+    }
 }
 
 void HttpServer::setTlsOptions(const tls::TlsOptions& options) const {
@@ -652,49 +1310,70 @@ void HttpServer::setTlsOptions(const tls::TlsOptions& options) const {
     impl_->sslPassphrase = options.keyPassphrase;
 }
 
-void HttpServer::listen(double port, std::function<void()> callback) const {
-    if (!impl_ || impl_->listening) return;
-    if (impl_->scaled) {
-        detail::scaledListen(impl_, port, callback);
+namespace {
+
+void listenImpl(const std::shared_ptr<detail::ServerImpl>& impl, double port,
+                const std::string& host, std::function<void()> callback) {
+    if (!impl || impl->listening) return;
+    if (impl->scaled) {
+        // Host/backlog forms on a scaled server: the child loops bind the
+        // resolved port on all interfaces (documented deviation).
+        detail::scaledListen(impl, port, callback);
+        impl->boundPort = impl->requestedPort;
+        if (impl->boundPort > 0 && impl->listeningHandler) impl->listeningHandler();
         return;
     }
-    if (impl_->ssl) {
-        if (impl_->sslApp == nullptr) {
+    if (impl->ssl) {
+        if (impl->sslApp == nullptr) {
             ensureLoop();
-            impl_->sslApp = new uWS::SSLApp(detail::sslAppOptions(*impl_));
-            if (impl_->sslApp->constructorFailed()) {
-                impl_->sslApp = nullptr;
+            impl->sslApp = new uWS::SSLApp(detail::sslAppOptions(*impl));
+            if (impl->sslApp->constructorFailed()) {
+                impl->sslApp = nullptr;
                 throw Thrown::make(
                     "std/network: could not create the TLS context (check tls.cert / tls.key)");
             }
         }
-    } else if (impl_->app == nullptr) {
+    } else if (impl->app == nullptr) {
         ensureLoop();
-        impl_->app = new uWS::App();  // leaked on purpose (process lifetime)
+        impl->app = new uWS::App();  // leaked on purpose (process lifetime)
     }
-    impl_->listening = true;
+    impl->listening = true;
     retainNetwork();
-    std::shared_ptr<detail::ServerImpl> impl = impl_;
-    uWS::TemplatedApp<true>* sslApp = impl_->sslApp;
-    uWS::TemplatedApp<false>* plainApp = impl_->app;
+    uWS::TemplatedApp<true>* sslApp = impl->sslApp;
+    uWS::TemplatedApp<false>* plainApp = impl->app;
     if (impl->ssl) detail::installWildcardRoute<true>(impl, sslApp);
     else detail::installWildcardRoute<false>(impl, plainApp);
     const int bound = static_cast<int>(port);
+    auto done = [impl, callback](us_listen_socket_t* socket) {
+        if (socket != nullptr) {
+            // Held for a listen-only stop during a graceful drain.
+            std::lock_guard<std::mutex> lock(impl->closeMutex);
+            impl->listenSocket = socket;
+            impl->listenSocketClosed = false;
+        }
+        if (socket == nullptr) {
+            impl->listening = false;
+            releaseNetwork();
+            const std::string message =
+                "std/network: could not listen (port already in use?)";
+            if (impl->listenErrorHandler) {
+                impl->listenErrorHandler(message);
+                return;
+            }
+            throw Thrown::make(message);
+        }
+        impl->boundPort = static_cast<int>(us_socket_local_port(
+            impl->ssl ? 1 : 0, reinterpret_cast<us_socket_t*>(socket)));
+        if (callback) callback();
+        if (impl->listeningHandler) impl->listeningHandler();
+    };
     try {
         if (impl->ssl) {
-            sslApp->listen(bound, [callback](us_listen_socket_t* socket) {
-                if (socket == nullptr) {
-                    throw Thrown::make("std/network: could not listen (port already in use?)");
-                }
-                if (callback) callback();
-            });
+            if (!host.empty()) sslApp->listen(host, bound, done);
+            else sslApp->listen(bound, done);
         } else {
-            plainApp->listen(bound, [callback](us_listen_socket_t* socket) {
-                if (socket == nullptr) {
-                    throw Thrown::make("std/network: could not listen (port already in use?)");
-                }
-                if (callback) callback();
-            });
+            if (!host.empty()) plainApp->listen(host, bound, done);
+            else plainApp->listen(bound, done);
         }
     } catch (...) {
         // Binding failed: undo the pending-work retain before rethrowing.
@@ -704,23 +1383,195 @@ void HttpServer::listen(double port, std::function<void()> callback) const {
     }
 }
 
-void HttpServer::close() const {
-    if (!impl_ || impl_->closed) return;
+}  // namespace
+
+void HttpServer::listen(double port, std::function<void()> callback) const {
+    listenImpl(impl_, port, "", std::move(callback));
+}
+
+void HttpServer::listen(double port, const std::string& host,
+                        std::function<void()> callback) const {
+    listenImpl(impl_, port, host, std::move(callback));
+}
+
+void HttpServer::listen(double port, const std::string& host, double /*backlog*/,
+                        std::function<void()> callback) const {
+    // The backlog is accepted for Express parity; the vendored uWS listen
+    // API exposes no backlog knob (see the header note).
+    listenImpl(impl_, port, host, std::move(callback));
+}
+
+double HttpServer::addressPort() const {
+    return impl_ ? static_cast<double>(impl_->boundPort) : 0.0;
+}
+
+void HttpServer::on(const std::string& event,
+                    std::function<void()> handler) const {
+    if (!impl_ || event != "listening") return;
+    impl_->listeningHandler = std::move(handler);
+}
+
+void HttpServer::on(const std::string& event,
+                    std::function<void(const std::string&)> handler) const {
+    if (!impl_ || event != "error") return;
+    impl_->listenErrorHandler = std::move(handler);
+}
+
+void HttpServer::use(const std::string& prefix, const HttpServer& sub) const {
+    if (!impl_ || !sub.impl_ || sub.impl_ == impl_) return;
+    sub.mountpath = prefix;
+    const std::string base = prefix == "/" ? std::string() : prefix;
+    const auto routes = sub.impl_->routes;  // mount-time snapshot (copy)
+    for (const auto& route : routes) {
+        detail::ServerImpl::Route copy = route;
+        if (copy.pattern == "*" || copy.pattern == "/*") {
+            // Wildcard/regex-wrapper routes match against the full path, so
+            // strip the prefix for the handler and restore it afterwards.
+            copy.pattern = base + "/*";
+            auto inner = route.handler;
+            const std::string strip = base;
+            copy.handler = [strip, inner](HttpRequest& req, HttpResponse& res,
+                                          Next& next) mutable -> Promise<void> {
+                const std::string savedPath = req.path;
+                const std::string savedBase = req.baseUrl;
+                const std::string savedMount = req.mountPath;
+                if (req.originalUrl.empty()) req.originalUrl = savedPath;
+                req.baseUrl = savedBase + strip;
+                req.mountPath = strip;
+                req.path = req.path.size() <= strip.size()
+                               ? std::string("/")
+                               : req.path.substr(strip.size());
+                Next restoreNext([&req, savedPath, savedBase, savedMount, next]() mutable {
+                    req.path = savedPath;
+                    req.baseUrl = savedBase;
+                    req.mountPath = savedMount;
+                    next();
+                });
+                try {
+                    auto result = inner(req, res, restoreNext);
+                    if (result.settled()) {
+                        req.path = savedPath;
+                        req.baseUrl = savedBase;
+                        req.mountPath = savedMount;
+                        return result;
+                    }
+                    return result.then(
+                        [&req, savedPath, savedBase, savedMount]() {
+                            req.path = savedPath;
+                            req.baseUrl = savedBase;
+                            req.mountPath = savedMount;
+                        },
+                        [&req, savedPath, savedBase, savedMount](Thrown e) -> Promise<void> {
+                            req.path = savedPath;
+                            req.baseUrl = savedBase;
+                            req.mountPath = savedMount;
+                            throw e;
+                        });
+                } catch (...) {
+                    req.path = savedPath;
+                    req.baseUrl = savedBase;
+                    req.mountPath = savedMount;
+                    throw;
+                }
+            };
+        } else {
+            copy.pattern = base + (copy.pattern == "/" ? std::string() : copy.pattern);
+            if (copy.pattern.empty()) copy.pattern = "/";
+            auto inner = route.handler;
+            const std::string mp = base;
+            copy.handler = [mp, inner](HttpRequest& req, HttpResponse& res,
+                                       Next& next) mutable -> Promise<void> {
+                const std::string savedMount = req.mountPath;
+                req.mountPath = mp;
+                try {
+                    auto result = inner(req, res, next);
+                    if (result.settled()) {
+                        req.mountPath = savedMount;
+                        return result;
+                    }
+                    return result.then(
+                        [&req, savedMount]() { req.mountPath = savedMount; },
+                        [&req, savedMount](Thrown e) -> Promise<void> {
+                            req.mountPath = savedMount;
+                            throw e;
+                        });
+                } catch (...) {
+                    req.mountPath = savedMount;
+                    throw;
+                }
+            };
+        }
+        impl_->routes.push_back(std::move(copy));
+    }
+}
+
+void HttpServer::close() const { close(std::function<void()>{}); }
+
+void HttpServer::close(std::function<void()> callback) const {
+    if (!impl_) return;
     if (impl_->scaled) {
-        detail::scaledClose(impl_);
+        // Scaled deviation: per-loop listeners stop together via the
+        // existing scaledClose (no per-socket drain); any queued callback
+        // fires after the joins (on this thread, or deferred by scaledClose
+        // when called from a child handler).
+        bool force = false;
+        {
+            std::lock_guard<std::mutex> lock(impl_->closeMutex);
+            if (impl_->closeCompleted) return;
+            force = impl_->drainingClose;
+            impl_->drainingClose = true;
+            impl_->closeScheduled = true;
+            if (callback) impl_->closeCallbacks.push_back(std::move(callback));
+        }
+        (void)force;
+        completeScaledClose(impl_);
         return;
     }
-    impl_->closed = true;
-    if (impl_->ssl && impl_->sslApp != nullptr) {
-        impl_->sslApp->close();  // closes the listen sockets and every connection
-    } else if (impl_->app != nullptr) {
-        impl_->app->close();
-    } else {
+    bool force = false;
+    {
+        std::lock_guard<std::mutex> lock(impl_->closeMutex);
+        if (impl_->closeCompleted || impl_->closed) return;
+        force = impl_->drainingClose;
+        impl_->drainingClose = true;
+        if (callback) impl_->closeCallbacks.push_back(std::move(callback));
+        if (force) impl_->closeScheduled = true;  // block the drain timer
+    }
+    if (force) {
+        // A second close() while draining force-closes every socket now
+        // (and fires the queued callbacks exactly once).
+        completeCloseNow(impl_);
         return;
     }
-    if (impl_->listening) {
-        impl_->listening = false;
-        releaseNetwork();
+    // First close: stop accepting (listen socket only — live connections
+    // keep draining), then complete once the in-flight count reaches zero.
+    stopListenerOnly(impl_);
+    maybeScheduleWhenDrained(impl_);
+}
+
+void HttpServer::closeIdleConnections() const {
+    if (!impl_) return;
+    // Best effort (documented deviation): uWS exposes no socket iteration,
+    // so this closes the sockets we tracked as idle (a response finished
+    // on them and no new request took them). An idle entry can in principle
+    // outlive its socket (the peer closed it meanwhile); entries are pruned
+    // on completion and on reuse, and `us_socket_is_closed` filters the
+    // already-closed ones still occupying their memory.
+    std::vector<void*> idle;
+    {
+        std::lock_guard<std::mutex> lock(impl_->closeMutex);
+        for (void* key : impl_->idleSockets) {
+            if (impl_->pendingBySocket.find(key) ==
+                impl_->pendingBySocket.end()) {
+                idle.push_back(key);
+            }
+        }
+        impl_->idleSockets.clear();
+    }
+    const int ssl = impl_->ssl ? 1 : 0;
+    for (void* key : idle) {
+        auto* socket = static_cast<us_socket_t*>(key);
+        if (us_socket_is_closed(ssl, socket)) continue;
+        us_socket_close(ssl, socket, 0, nullptr);
     }
 }
 

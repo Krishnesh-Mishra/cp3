@@ -160,11 +160,11 @@ Runtime surface (`cp3/std/network/dns.hpp`, `cp3::runtime::network::dns`):
 
 ## Limitations (deliberate)
 
-- **First address only.** `dns.lookup` returns the first `addrinfo` of
-  the resolution (AF_UNSPEC + SOCK_STREAM hints, like fetch). Callers
-  that need every address (e.g. `connectTcp` trying each family in
-  turn) must call the libuv `uv_getaddrinfo` themselves or a future
-  `dns.lookupAll` must be added; this family does not guess.
+- **First address only for `lookup`.** `dns.lookup` returns the first
+  `addrinfo` of the resolution (AF_UNSPEC + SOCK_STREAM hints, like
+  fetch). `dns.lookupAll(hostname): Promise<string[]>` (added later,
+  mirroring `lookup` in sema/codegen/runtime) returns every address:
+  resolver order, deduplicated by address text, IPv4 and IPv6 mixed.
 - **One function, one hostname.** No port, no options object, no
   callback form (`dns.lookup(host, cb)` is not offered); the promise is
   the only surface, matching the ROADMAP row.

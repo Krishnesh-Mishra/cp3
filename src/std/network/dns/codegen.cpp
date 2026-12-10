@@ -41,8 +41,8 @@ constexpr const char* kDnsNs = "::cp3::runtime::network::dns::";
 
 std::string Generator::emitDnsIdentifier(const CallExpr& c,
                                           const std::string& name) {
-    // Named import: `lookup(hostname)`.
-    if (name != "lookup") return std::string();
+    // Named import: `lookup(hostname)` / `lookupAll(hostname)`.
+    if (name != "lookup" && name != "lookupAll") return std::string();
     needsNetwork_ = true;
     needsDns_ = true;
     needsEventLoop_ = true;
@@ -50,17 +50,20 @@ std::string Generator::emitDnsIdentifier(const CallExpr& c,
         // Sema already reported the arity error (dns/sema.cpp); this is
         // the defensive path for a unit that reaches codegen without it.
         reportCodegenError(c, diagcode::kArityMismatch,
-                           "dns.lookup(hostname) takes exactly one argument");
+                           name == "lookupAll"
+                               ? "dns.lookupAll(hostname) takes exactly one argument"
+                               : "dns.lookup(hostname) takes exactly one argument");
         return "0.0";
     }
-    return std::string(kDnsNs) + "lookup(" + expr(*c.arguments.front()) + ")";
+    return std::string(kDnsNs) + name + "(" + expr(*c.arguments.front()) + ")";
 }
 
 std::string Generator::emitDnsCall(const CallExpr& c, const MemberExpr& m) {
-    // `dns.lookup(hostname)` / `network.lookup(hostname)`: only the ambient
-    // std/network default-import bindings; a user binding of the same name
-    // is left to its own lowering ("" = not ours).
-    if (m.property != "lookup" || !m.object ||
+    // `dns.lookup(hostname)` / `network.lookup(hostname)` (and the
+    // `lookupAll` spellings): only the ambient std/network default-import
+    // bindings; a user binding of the same name is left to its own
+    // lowering ("" = not ours).
+    if ((m.property != "lookup" && m.property != "lookupAll") || !m.object ||
         m.object->kind != NodeKind::Identifier) {
         return std::string();
     }
@@ -74,10 +77,12 @@ std::string Generator::emitDnsCall(const CallExpr& c, const MemberExpr& m) {
         // Sema already reported the arity error (dns/sema.cpp); this is
         // the defensive path for a unit that reaches codegen without it.
         reportCodegenError(c, diagcode::kArityMismatch,
-                           "dns.lookup(hostname) takes exactly one argument");
+                           m.property == "lookupAll"
+                               ? "dns.lookupAll(hostname) takes exactly one argument"
+                               : "dns.lookup(hostname) takes exactly one argument");
         return "0.0";
     }
-    return std::string(kDnsNs) + "lookup(" + expr(*c.arguments.front()) + ")";
+    return std::string(kDnsNs) + m.property + "(" + expr(*c.arguments.front()) + ")";
 }
 
 }  // namespace cp3

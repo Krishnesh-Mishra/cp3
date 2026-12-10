@@ -1,0 +1,28 @@
+import console from "std/console";
+import { WebSocket, WebSocketServer } from "std/network";
+
+// Subprotocol negotiation: the first client-offered protocol present in
+// the server allow-list wins ("super" here, not the server's first entry).
+// Both sides read it back through the `protocol` property.
+const wss = new WebSocketServer({ port: 48173, protocols: ["chat", "super"] });
+wss.on("connection", (ws) => {
+  console.log("server:" + ws.protocol);
+  ws.on("message", (message) => {
+    ws.send("echo:" + message);
+  });
+});
+
+const ws = new WebSocket("ws://127.0.0.1:48173/", ["super", "chat"]);
+ws.on("open", () => {
+  console.log("client:" + ws.protocol);
+  ws.send("hi");
+});
+ws.on("message", (message) => {
+  console.log(message);
+  ws.close();
+});
+ws.on("close", (code, reason) => {
+  wss.close();
+});
+
+await sleep(500);

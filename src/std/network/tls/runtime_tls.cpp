@@ -208,6 +208,16 @@ int loadEmbeddedCa(SSL_CTX* ctx) {
     return added;
 }
 
+/// True when `host` parses as an IPv4 or IPv6 literal (libuv's parsers).
+/// IP-literal peers carry no DNS name: SNI is skipped for them and the
+/// certificate is checked against its iPAddress SANs instead of dNSNames.
+bool tlsIsIpLiteral(const std::string& host) {
+    struct sockaddr_in addr4{};
+    if (uv_ip4_addr(host.c_str(), 0, &addr4) == 0) return true;
+    struct sockaddr_in6 addr6{};
+    return uv_ip6_addr(host.c_str(), 0, &addr6) == 0;
+}
+
 std::string asn1TimeToIso(const ASN1_TIME* t) {
     if (!t) return std::string();
     const unsigned char* p = ASN1_STRING_get0_data(t);
@@ -461,11 +471,25 @@ std::shared_ptr<ITlsEngine> createTlsEngine(const std::shared_ptr<ITlsContext>& 
     } else {
         SSL_set_connect_state(engine->ssl);
         const std::string sni = options.servername.empty() ? options.host : options.servername;
-        if (!sni.empty()) SSL_set_tlsext_host_name(engine->ssl, sni.c_str());  // SNI
+        // SNI is a DNS-name extension: skip it when the target is an IP
+        // literal with no explicit servername override (an explicit
+        // servername is always sent, whatever the dial address is).
+        const bool sniIsIpLiteral =
+            options.servername.empty() && tlsIsIpLiteral(sni);
+        if (!sni.empty() && !sniIsIpLiteral)
+            SSL_set_tlsext_host_name(engine->ssl, sni.c_str());  // SNI
         // Hostname verification follows the SNI/identity target (like
-        // curl/Node's servername), not the raw TCP host.
-        if (options.checkServerIdentity && !sni.empty())
-            SSL_set1_host(engine->ssl, sni.c_str());                           // hostname check
+        // curl/Node's servername), not the raw TCP host. IP literals are
+        // checked against iPAddress SANs (X509_VERIFY_PARAM_set1_ip_asc),
+        // DNS names against dNSNames (SSL_set1_host).
+        if (options.checkServerIdentity && !sni.empty()) {
+            if (sniIsIpLiteral) {
+                X509_VERIFY_PARAM_set1_ip_asc(SSL_get0_param(engine->ssl),
+                                              sni.c_str());
+            } else {
+                SSL_set1_host(engine->ssl, sni.c_str());  // hostname check
+            }
+        }
         SSL_set_verify(engine->ssl, SSL_VERIFY_PEER, nullptr);
     }
     SSL_set_max_send_fragment(engine->ssl, static_cast<int>(options.maxSendFragment));
@@ -1238,8 +1262,12 @@ TlsSocket connectTls(const TlsOptions& options) {
     // blocking getaddrinfo on the event loop.
     state->req.data = state;
     const std::string portText = std::to_string(static_cast<int>(options.port));
-    // Stream hint only: family-agnostic so IPv6-only hosts still resolve.
+    // AF_UNSPEC + stream hint: family-agnostic so IPv6-only hosts and
+    // IPv6 literals resolve too (first result wins, like connectTcp).
+    // Scoped to this TLS socket path; fetch/WS URL resolution keeps its
+    // own hints (separate queued item).
     struct addrinfo hints{};
+    hints.ai_family = AF_UNSPEC;
     hints.ai_socktype = SOCK_STREAM;
     uv_getaddrinfo(loop, &state->req,
                    [](uv_getaddrinfo_t* req, int status, struct addrinfo* res) {

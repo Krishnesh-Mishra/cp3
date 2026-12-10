@@ -39,13 +39,20 @@ constexpr const char* kwebserverApp = "$webserver:webserverApp";
 constexpr const char* kwebserverLocals = "$webserver:Locals";
 constexpr const char* kHttpRequest = "$network:HttpRequest";
 constexpr const char* kHttpResponse = "$network:HttpResponse";
+// Unification: the same settings surface answers for the two live app
+// receivers — `createServer()` ($network:HttpServer) and the `webserver()`
+// factory ($network:webserverApp, whose calls codegen routes to its server).
+constexpr const char* kHttpServer = "$network:HttpServer";
+constexpr const char* kNetworkwebserverApp = "$network:webserverApp";
 
 Type webserverValue(const char* name) { return Type(TypeKind::Object, name); }
 
 /// `(file, options) => string`: the view-engine function shape. The
-/// options parameter is ambient (a locals-shaped bag at runtime).
+/// options parameter carries the Locals marker so `options.getOr(key)`
+/// inside the handler resolves (and lowers) as a locals read.
 Type viewEngineHandler() {
-    return Type::function({Type::string(), ambient()}, Type::string());
+    return Type::function({Type::string(), webserverValue(kwebserverLocals)},
+                          Type::string());
 }
 
 std::vector<Field> webserverAppFields() {
@@ -98,8 +105,46 @@ std::vector<Field> webserverRequestFields() {
     };
 }
 
+/// The unification rows for the live app receivers. Deliberately excludes
+/// `get`: both receivers already carry a `get` verb in the network table
+/// (the one-argument settings read is typed by the network family's
+/// tryInferNetworkMemberCall arm), and `set`/`enable`/`disable`/`enabled`
+/// already live there too; answering them here would shadow the verbs.
+std::vector<Field> unifiedAppFields(const Type& app) {
+    return {
+        Field{"engine",
+              Type::function({Type::string(), viewEngineHandler()}, app),
+              false},
+        Field{"locals", webserverValue(kwebserverLocals), false},
+        Field{"settings", ambient(), false},
+        Field{"render",
+              withOptionalTail(
+                  Type::function({Type::string(), ambient()}, Type::string())),
+              false},
+    };
+}
+
 std::vector<Field> webserverFieldsFor(const std::string& name) {
     if (name == kwebserverApp) return webserverAppFields();
+    if (name == kHttpServer) return unifiedAppFields(webserverValue(kHttpServer));
+    if (name == kNetworkwebserverApp) {
+        // The routing app has no set/enable rows of its own; add them here
+        // (codegen routes them to the owned HttpServer's settings shim).
+        std::vector<Field> fields =
+            unifiedAppFields(webserverValue(kNetworkwebserverApp));
+        const Type app = webserverValue(kNetworkwebserverApp);
+        fields.push_back(Field{"enable",
+                               Type::function({Type::string()}, app), false});
+        fields.push_back(Field{"disable",
+                               Type::function({Type::string()}, app), false});
+        fields.push_back(Field{"enabled",
+                               Type::function({Type::string()}, Type::boolean()),
+                               false});
+        fields.push_back(Field{"set",
+                               Type::function({Type::string(), ambient()}, app),
+                               false});
+        return fields;
+    }
     if (name == kHttpResponse) return webserverResponseFields();
     if (name == kHttpRequest) return webserverRequestFields();
     return {};
@@ -171,6 +216,26 @@ StdMemberDoc webserverObjectMemberDoc(const std::string& objectTypeName,
         if (member == "render")
             return {"render(view: string, options?: object): string",
                     "Renders `view` and returns the HTML string (a synchronous spelling of webserver' callback `app.render`). Throws when the template cannot be found."};
+    }
+    if (type == "HttpServer") {
+        if (member == "engine")
+            return {"engine(ext: string, handler: (file: string, options: unknown) => string): HttpServer",
+                    "Registers the view engine for `ext` on a `createServer()` app (unified with `webserver()` apps). The handler receives the resolved template path and the merged locals and returns the HTML. Chainable."};
+        if (member == "locals")
+            return {"locals: object",
+                    "The application locals bag: `app.locals.title = \"Hello\"` stores a value visible to every render on this server."};
+        if (member == "settings")
+            return {"settings: unknown",
+                    "The settings table itself (the same entries `app.get` / `app.set` address by name)."};
+        if (member == "render")
+            return {"render(view: string, options?: object): string",
+                    "Renders `view` through this server's engines/locals and returns the HTML string."};
+        if (member == "get")
+            return {"get(name: string): unknown",
+                    "Reads the setting `name` (one argument; two arguments register a GET route instead), or `null` when unset."};
+        if (member == "set")
+            return {"set(name: string, value: string | number | boolean | null | string[]): HttpServer",
+                    "Stores `value` under `name`. Chainable. `\"trust proxy\"` (boolean, hop count, named range, CIDR string or CIDR list) drives `req.ip`/`req.ips`/`req.protocol`; `\"case sensitive routing\"`/`\"strict routing\"` drive route matching."};
     }
     if (type == "HttpResponse") {
         if (member == "render")

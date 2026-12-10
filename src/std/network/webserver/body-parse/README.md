@@ -58,7 +58,7 @@ Namespace `cp3::runtime::network::webserver::body_parse`:
   `isUrlEncodedContentType`, `headerValue(req, "content-type")`
   (case-insensitive).
 - `req.body` accessors: `rawBodyText(req)`, `rawBodyBuffer(req)`
-  (`std/buffer Buffer`), `parsedBody(req)` (`json::Value`: parsed object,
+  (`std/data Buffer`), `parsedBody(req)` (`json::Value`: parsed object,
   raw string for text/raw bodies, `{}` when empty), `formBodyMap(req)`
   (`Map<string, string>` flattening of an object body).
 - `BodyParseError{status, code, message}` + `toThrown()` / `is()` /

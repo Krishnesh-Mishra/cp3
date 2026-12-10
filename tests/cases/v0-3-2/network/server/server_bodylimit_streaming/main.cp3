@@ -1,0 +1,21 @@
+import console from "std/console";
+import { fetch, createServer, bodyLimit } from "std/network";
+
+// Server completeness: bodyLimit is enforced DURING accumulation (onData)
+// under headers-time dispatch — an over-limit upload is refused with 413
+// before the handler's buffered read completes.
+const app = createServer();
+app.use(bodyLimit(8));
+app.post("/up", async (req, res) => {
+  res.text(`len:${(await req.text()).length}`);
+});
+app.listen(48751, () => {
+  console.log("listening");
+});
+
+let res = await fetch("http://127.0.0.1:48751/up", {
+  method: "POST",
+  body: "0123456789ABCDEF",
+});
+console.log(`${res.status}`);
+app.close();

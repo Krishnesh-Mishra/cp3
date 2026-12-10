@@ -1,0 +1,39 @@
+import console from "std/console";
+import { fetch, createServer } from "std/network";
+
+// Server completeness: the buffered reader (await req.text(), which waits
+// for body completion) and the req.body stream are the two doors — each
+// route uses one, both echo the upload faithfully.
+const app = createServer();
+app.post("/text", async (req, res) => {
+  res.text(`text:${await req.text()}`);
+});
+app.post("/stream", async (req, res) => {
+  let joined = "";
+  let ended = false;
+  req.body.on("data", (chunk) => {
+    joined += chunk;
+  });
+  req.body.on("end", () => {
+    ended = true;
+  });
+  while (!ended) {
+    await sleep(5);
+  }
+  res.text(`stream:${joined}`);
+});
+app.listen(48731, () => {
+  console.log("listening");
+});
+
+let a = await fetch("http://127.0.0.1:48731/text", {
+  method: "POST",
+  body: "abc-text",
+});
+console.log(`${a.status} ${await a.text()}`);
+let b = await fetch("http://127.0.0.1:48731/stream", {
+  method: "POST",
+  body: "xyz-stream",
+});
+console.log(`${b.status} ${await b.text()}`);
+app.close();

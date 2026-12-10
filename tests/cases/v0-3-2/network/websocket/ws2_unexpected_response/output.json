@@ -1,0 +1,5 @@
+{
+  "mode": "run",
+  "stdout": "unexpected:401:Unauthorized\nerror\nclose:1006\n",
+  "exitCode": 0
+}
