@@ -16,6 +16,19 @@
 //   ws.write(chunk)         -> (ws).write(chunk)  (string or Buffer overload)
 //   ws.end()                -> (ws).end()
 //   chunk.toString()        -> ::cp3::runtime::buffer::toString(chunk)
+//   fs.createReadStream     -> ::cp3::runtime::fs::readFileStream (the alias;
+//                              createWriteStream likewise rides writeFileStream)
+//   fs.cp/rm/glob/readdir   -> the options argument is rebuilt as the
+//                              runtime's CpOptions/RmOptions aggregate (or
+//                              the glob cwd / readdir withFileTypes bool)
+//                              from a literal's fields, or read off a value
+//                              shape's fields; unknown keys are ignored
+//   fs.constants.F_OK       -> (::cp3::runtime::fs::constants()).F_OK
+//   handle.read/write/...   -> (handle).<method>(...) verbatim (promise
+//                              methods drive the event loop, like streams)
+//   dir.read()/close()      -> (dir).<method>(...) verbatim
+//   dirent.name/isFile/...  -> (entry).<field>   statfs.bsize -> (s).bsize
+//                              (u64; static_cast<double> in TS projects)
 //
 // Receivers are recognised by the `$fs:` marker names sema publishes
 // (src/std/fs/sema.cpp). The listener lambda is emitted with declared parameter
@@ -53,23 +66,49 @@ constexpr const char* kFileStats = "$fs:FileStats";
 constexpr const char* kReadStream = "$fs:ReadStream";
 constexpr const char* kWriteStream = "$fs:WriteStream";
 constexpr const char* kFsWatcher = "$fs:FsWatcher";
+constexpr const char* kFileHandle = "$fs:FileHandle";
+constexpr const char* kDir = "$fs:Dir";
+constexpr const char* kDirent = "$fs:Dirent";
+constexpr const char* kStatfs = "$fs:Statfs";
+constexpr const char* kConstants = "$fs:Constants";
 
 constexpr const char* kRuntimeNs = "::cp3::runtime::fs::";
 
 // The documented member surface (keep in step with src/std/fs/sema.cpp).
+// `constants` is deliberately absent: it is a property read
+// (`fs.constants.F_OK` -> `fs::constants().F_OK`), lowered in
+// emitFsMemberRead, never a call.
 const char* const kFsMembers[] = {
     "readFileSync", "writeFileSync", "appendFileSync", "existsSync",
     "mkdirSync",    "readdirSync",   "statSync",       "unlinkSync",
-    "readFile",     "writeFile",     "appendFile",     "mkdir",
-    "readdir",      "stat",          "unlink",         "readFileStream",
-    "writeFileStream", "watch",
+    "renameSync",   "truncateSync",  "utimesSync",     "chmodSync",
+    "linkSync",     "symlinkSync",   "readlinkSync",   "realpathSync",
+    "mkdtempSync",  "copyFileSync",  "cpSync",         "rmSync",
+    "rmdirSync",    "accessSync",    "lstatSync",      "statfsSync",
+    "globSync",     "fsyncSync",     "fdatasyncSync",  "openSync",
+    "opendirSync",  "readFile",      "writeFile",      "appendFile",
+    "mkdir",        "readdir",       "stat",           "unlink",
+    "rename",       "truncate",      "utimes",         "chmod",
+    "link",         "symlink",       "readlink",       "realpath",
+    "mkdtemp",      "copyFile",      "cp",             "rm",
+    "rmdir",        "access",        "lstat",          "statfs",
+    "glob",         "fsync",         "fdatasync",      "open",
+    "opendir",      "readFileStream", "writeFileStream", "createReadStream",
+    "createWriteStream", "watch",
 };
 
 /// The Promise-valued members: calling one schedules a continuation.
 bool isPromiseMember(const std::string& prop) {
     return prop == "readFile" || prop == "writeFile" || prop == "appendFile" ||
            prop == "mkdir" || prop == "readdir" || prop == "stat" ||
-           prop == "unlink";
+           prop == "unlink" || prop == "rename" || prop == "truncate" ||
+           prop == "utimes" || prop == "chmod" || prop == "link" ||
+           prop == "symlink" || prop == "readlink" || prop == "realpath" ||
+           prop == "mkdtemp" || prop == "copyFile" || prop == "cp" ||
+           prop == "rm" || prop == "rmdir" || prop == "access" ||
+           prop == "lstat" || prop == "statfs" || prop == "glob" ||
+           prop == "fsync" || prop == "fdatasync" || prop == "open" ||
+           prop == "opendir";
 }
 
 /// The stream entry points: the pump/close run through the event loop.
@@ -77,6 +116,7 @@ bool isPromiseMember(const std::string& prop) {
 /// must be driven even when the program has no `await`.
 bool isStreamMember(const std::string& prop) {
     return prop == "readFileStream" || prop == "writeFileStream" ||
+           prop == "createReadStream" || prop == "createWriteStream" ||
            prop == "watch";
 }
 
@@ -96,6 +136,23 @@ std::vector<std::string> streamMemberNames(const std::string& receiver) {
     if (receiver == kReadStream) return {"on"};
     if (receiver == kWriteStream) return {"write", "end", "on"};
     if (receiver == kFsWatcher) return {"close"};
+    if (receiver == kFileHandle) {
+        return {"read", "write", "readFile", "writeFile", "truncate", "sync",
+                "datasync", "stat", "close", "createReadStream",
+                "createWriteStream"};
+    }
+    if (receiver == kDir) return {"read", "close"};
+    if (receiver == kDirent) {
+        return {"name", "isFile", "isDirectory", "isSymbolicLink"};
+    }
+    if (receiver == kStatfs) {
+        return {"type", "bsize", "blocks", "bfree", "bavail", "files", "ffree"};
+    }
+    if (receiver == kConstants) {
+        return {"F_OK", "R_OK", "W_OK", "X_OK", "O_RDONLY", "O_WRONLY",
+                "O_RDWR", "O_CREAT", "O_EXCL", "O_TRUNC", "O_APPEND", "O_SYNC",
+                "COPYFILE_EXCL", "COPYFILE_FICLONE", "COPYFILE_FICLONE_FORCE"};
+    }
     return {};
 }
 
@@ -104,6 +161,11 @@ std::string streamReceiverName(const std::string& receiver) {
     if (receiver == kReadStream) return "ReadStream";
     if (receiver == kWriteStream) return "WriteStream";
     if (receiver == kFsWatcher) return "FsWatcher";
+    if (receiver == kFileHandle) return "FileHandle";
+    if (receiver == kDir) return "Dir";
+    if (receiver == kDirent) return "Dirent";
+    if (receiver == kStatfs) return "Statfs";
+    if (receiver == kConstants) return "FsConstants";
     return receiver;
 }
 
@@ -179,13 +241,40 @@ std::string listenerDiagnostic(const Type& listener, const Type& payload,
     return std::string();
 }
 
+/// The literal property name of an object-literal entry ("" when computed) -
+/// the options-object key reader the network/buffer families use.
+std::string fsObjectKey(const ObjectProperty& p) {
+    if (p.computed || !p.key) return std::string();
+    if (p.key->kind == NodeKind::Identifier) {
+        return static_cast<const Identifier&>(*p.key).name;
+    }
+    if (p.key->kind == NodeKind::StringLiteral) {
+        return static_cast<const StringLiteral&>(*p.key).value;
+    }
+    if (p.key->kind == NodeKind::NumberLiteral) {
+        return static_cast<const NumberLiteral&>(*p.key).raw;
+    }
+    return std::string();
+}
+
+/// The value expression of an object literal's `name` field (nullptr when
+/// the literal does not carry it).
+const Expr* fsLiteralField(const ObjectLiteral& lit, const char* name) {
+    for (const auto& prop : lit.properties) {
+        if (!prop || !prop->value) continue;
+        if (fsObjectKey(*prop) == name) return prop->value.get();
+    }
+    return nullptr;
+}
+
 }  // namespace
 
 bool Generator::isFsReceiver(const Expr* e) const {
     if (e == nullptr) return false;
     const std::string& name = effectiveType(*e).name;
     return name == kFileStats || name == kReadStream || name == kWriteStream ||
-           name == kFsWatcher;
+           name == kFsWatcher || name == kFileHandle || name == kDir ||
+           name == kDirent || name == kStatfs || name == kConstants;
 }
 
 // =============================================================================
@@ -219,6 +308,226 @@ std::string Generator::emitFsCall(const CallExpr& c, const MemberExpr& m) {
         return std::string(kRuntimeNs) + "watch(" + expr(*c.arguments[0]) +
                ", " + callback + ")";
     }
+    // The Node stream aliases ride the existing stream factories.
+    if (m.property == "createReadStream") {
+        return std::string(kRuntimeNs) + "readFileStream(" +
+               joinStrings(emitPlainArgs(c), ", ") + ")";
+    }
+    if (m.property == "createWriteStream") {
+        return std::string(kRuntimeNs) + "writeFileStream(" +
+               joinStrings(emitPlainArgs(c), ", ") + ")";
+    }
+    // Builds the runtime options aggregate (`CpOptions` / `RmOptions`) from
+    // an options argument: literal fields by name (unknown keys ignored -
+    // the fetchInit precedent), or - for a value held in a binding - the
+    // generated shape's fields read off the object (fetchInitFromFields).
+    // Omitting the argument and passing `undefined`/`null` both spell the
+    // default aggregate.
+    auto optionsText = [&, this](const Expr& arg, const char* structName,
+                                 const std::vector<std::string>& fields)
+        -> std::string {
+        const std::string nsStruct = std::string(kRuntimeNs) + structName;
+        if (arg.kind == NodeKind::UndefinedLiteral ||
+            arg.kind == NodeKind::NullLiteral) {
+            return nsStruct + "{}";
+        }
+        std::string assign;
+        const auto knownField = [&fields](const std::string& key) {
+            for (const std::string& f : fields) {
+                if (f == key) return true;
+            }
+            return false;
+        };
+        if (arg.kind == NodeKind::ObjectLiteral) {
+            const auto& lit = static_cast<const ObjectLiteral&>(arg);
+            for (const auto& p : lit.properties) {
+                if (!p || !p->value) continue;
+                const std::string key = fsObjectKey(*p);
+                if (!knownField(key)) continue;
+                assign += "o." + mapIdent(key) + " = " + expr(*p->value) + "; ";
+            }
+        } else {
+            const Type shape = effectiveType(arg);
+            std::string shapeName;
+            std::vector<ObjectField> shapeFields;
+            if (shape.kind == TypeKind::Object &&
+                objectShapeOf(shape, shapeName, shapeFields)) {
+                const std::string recv = "(" + expr(arg) + ")";
+                for (const ObjectField& field : shapeFields) {
+                    if (!knownField(field.name)) continue;
+                    if (field.cpp.find("bool") == std::string::npos) {
+                        reportTypeError(
+                            arg, "type mismatch: the fs options field '" +
+                                     field.name + "' must be boolean");
+                        return nsStruct + "{}";
+                    }
+                    assign += "o." + mapIdent(field.name) + " = " + recv +
+                              "->" + mapIdent(field.name) + "; ";
+                }
+            } else {
+                reportTypeError(
+                    arg, "type mismatch: the fs options must be an object "
+                         "literal");
+                return nsStruct + "{}";
+            }
+        }
+        return "[&] { " + nsStruct + " o; " + assign + "return o; }()";
+    };
+    if (m.property == "cpSync" || m.property == "cp" ||
+        m.property == "rmSync" || m.property == "rm") {
+        if (c.arguments.size() < 2 || !c.arguments[0] || !c.arguments[1]) {
+            reportCodegenError(
+                c, diagcode::kArityMismatch,
+                "arity mismatch: fs." + m.property +
+                    " takes a source/destination and optional options");
+            return "0.0";
+        }
+        const bool isCp = (m.property == "cpSync" || m.property == "cp");
+        std::string options =
+            std::string(kRuntimeNs) + (isCp ? "CpOptions{}" : "RmOptions{}");
+        if (c.arguments.size() >= 3 && c.arguments[2]) {
+            options = optionsText(
+                *c.arguments[2], isCp ? "CpOptions" : "RmOptions",
+                isCp ? std::vector<std::string>{"recursive", "force",
+                                                "dereference",
+                                                "verbatimSymlinks"}
+                     : std::vector<std::string>{"recursive", "force"});
+        }
+        return std::string(kRuntimeNs) + m.property + "(" +
+               expr(*c.arguments[0]) + ", " + expr(*c.arguments[1]) + ", " +
+               options + ")";
+    }
+    if (m.property == "readdirSync" || m.property == "readdir") {
+        // The runtime picks the arm by the second argument: no argument (or
+        // the encoding-string spelling) reads names; a boolean reads
+        // Dirents. An options literal's `withFileTypes` value is emitted
+        // verbatim; a variable options object's field is read off its shape.
+        if (c.arguments.empty() || !c.arguments[0]) {
+            reportCodegenError(
+                c, diagcode::kArityMismatch,
+                "arity mismatch: fs." + m.property + " takes a path");
+            return "0.0";
+        }
+        const std::string path = expr(*c.arguments[0]);
+        if (c.arguments.size() < 2 || !c.arguments[1] ||
+            c.arguments[1]->kind == NodeKind::UndefinedLiteral) {
+            return std::string(kRuntimeNs) + m.property + "(" + path + ")";
+        }
+        const Expr& second = *c.arguments[1];
+        std::string withTypes;
+        if (second.kind == NodeKind::StringLiteral ||
+            effectiveType(second).kind == TypeKind::String) {
+            withTypes = "false";  // the encoding spelling: names, as before
+        } else if (second.kind == NodeKind::ObjectLiteral) {
+            const auto& lit = static_cast<const ObjectLiteral&>(second);
+            withTypes = "false";
+            if (const Expr* value = fsLiteralField(lit, "withFileTypes")) {
+                withTypes = expr(*value);
+            }
+        } else {
+            const Type shape = effectiveType(second);
+            std::string shapeName;
+            std::vector<ObjectField> shapeFields;
+            if (shape.kind == TypeKind::Object &&
+                objectShapeOf(shape, shapeName, shapeFields)) {
+                withTypes = "false";
+                for (const ObjectField& field : shapeFields) {
+                    if (field.name == "withFileTypes") {
+                        withTypes = "(" + expr(second) + ")->" +
+                                    mapIdent(field.name);
+                    }
+                }
+            } else {
+                reportTypeError(
+                    second, "type mismatch: the fs.readdir options must be "
+                            "an object literal or an encoding string");
+                withTypes = "false";
+            }
+        }
+        return std::string(kRuntimeNs) + m.property + "(" + path + ", " +
+               withTypes + ")";
+    }
+    if (m.property == "globSync" || m.property == "glob") {
+        // Only `cwd` rides out of the runtime contract: a string pattern (or
+        // a string[] pattern list) plus the cwd string. The pattern
+        // expression is emitted verbatim and the C++ overload set picks the
+        // matching runtime arm.
+        if (c.arguments.empty() || !c.arguments[0]) {
+            reportCodegenError(
+                c, diagcode::kArityMismatch,
+                "arity mismatch: fs." + m.property + " takes a pattern");
+            return "0.0";
+        }
+        std::string cwd = "\"\"";
+        if (c.arguments.size() >= 2 && c.arguments[1] &&
+            c.arguments[1]->kind != NodeKind::UndefinedLiteral &&
+            c.arguments[1]->kind != NodeKind::NullLiteral) {
+            const Expr& opts = *c.arguments[1];
+            if (opts.kind == NodeKind::ObjectLiteral) {
+                const auto& lit = static_cast<const ObjectLiteral&>(opts);
+                if (const Expr* value = fsLiteralField(lit, "cwd")) {
+                    cwd = expr(*value);
+                }
+            } else {
+                const Type shape = effectiveType(opts);
+                std::string shapeName;
+                std::vector<ObjectField> shapeFields;
+                bool read = false;
+                if (shape.kind == TypeKind::Object &&
+                    objectShapeOf(shape, shapeName, shapeFields)) {
+                    for (const ObjectField& field : shapeFields) {
+                        if (field.name == "cwd") {
+                            cwd = "(" + expr(opts) + ")->" +
+                                  mapIdent(field.name);
+                            read = true;
+                        }
+                    }
+                }
+                if (!read) {
+                    reportTypeError(
+                        opts, "type mismatch: the fs.glob options must be "
+                              "an object literal");
+                }
+            }
+        }
+        std::string call = std::string(kRuntimeNs) + m.property + "(" +
+                           expr(*c.arguments[0]) + ", " + cwd + ")";
+        // The sync runtime glob returns `std::vector<std::string>` where
+        // every other string-list producer returns the cp3 `Array`; wrap it
+        // so the result is a plain `string[]` value (the async form already
+        // returns Promise<Array<string>> and takes no wrap).
+        if (m.property == "globSync") {
+            call = "::cp3::runtime::makeArray<std::string>(" + call + ")";
+        }
+        return call;
+    }
+    if (m.property == "openSync" || m.property == "open") {
+        // Fill the omitted trailing arguments with the Node defaults
+        // (flags "r", mode 0o666 = 438): the runtime's own mode default is
+        // 0, which the platform open rejects when creating a file on
+        // Windows (permission denied), so the default is spelled here.
+        if (c.arguments.empty() || !c.arguments[0]) {
+            reportCodegenError(
+                c, diagcode::kArityMismatch,
+                "arity mismatch: fs." + m.property + " takes a path");
+            return "0.0";
+        }
+        std::string args = expr(*c.arguments[0]);
+        args += ", " + (c.arguments.size() >= 2 && c.arguments[1]
+                            ? expr(*c.arguments[1])
+                            : std::string("\"r\""));
+        args += ", " + (c.arguments.size() >= 3 && c.arguments[2]
+                            ? expr(*c.arguments[2])
+                            : std::string("438.0"));
+        return std::string(kRuntimeNs) + m.property + "(" + args + ")";
+    }
+    // Everything else (rename/truncate/utimes/chmod/link/symlink/readlink/
+    // realpath/mkdtemp/copyFile/rmdir/access/lstat/statfs/fsync/fdatasync/
+    // open/opendir and their promise forms, plus the original surface) is a
+    // verbatim runtime call under the member's own name; the runtime
+    // overloads absorb the optional trailing arguments (truncate len,
+    // copyFile/access mode, open flags - string or numeric - and mode) and
+    // the Date-vs-number `utimes` times.
     return std::string(kRuntimeNs) + m.property + "(" +
            joinStrings(emitPlainArgs(c), ", ") + ")";
 }
@@ -233,11 +542,40 @@ std::string Generator::emitFsMemberCall(const CallExpr& c, const MemberExpr& m) 
     if (receiver == kFileStats) {
         // `isFile` / `isDirectory` are interface fields (docs 04); the call
         // form lowers to the same field read for surface tolerance.
-        if ((m.property == "isFile" || m.property == "isDirectory") &&
+        if ((m.property == "isFile" || m.property == "isDirectory" ||
+             m.property == "isSymbolicLink") &&
             c.arguments.empty()) {
             return "(" + expr(*m.object) + ")." + m.property;
         }
         return std::string();
+    }
+    if (receiver == kFileHandle) {
+        // The FileHandle surface is verbatim member calls on the runtime
+        // handle (its promise methods schedule continuations and its two
+        // stream factories start pumps, so both drive the event loop).
+        static const char* const kHandleMethods[] = {
+            "read", "write", "readFile", "writeFile", "truncate", "sync",
+            "datasync", "stat", "close", "createReadStream",
+            "createWriteStream"};
+        if (CP3_IN_TABLE(m.property, kHandleMethods)) {
+            needsEventLoop_ = true;
+            return "(" + expr(*m.object) + ")." + m.property + "(" +
+                   joinStrings(emitPlainArgs(c), ", ") + ")";
+        }
+    }
+    if (receiver == kDir) {
+        if (m.property == "read" || m.property == "close") {
+            needsEventLoop_ = true;
+            return "(" + expr(*m.object) + ")." + m.property + "(" +
+                   joinStrings(emitPlainArgs(c), ", ") + ")";
+        }
+    }
+    if (receiver == kDirent && c.arguments.empty() &&
+        (m.property == "isFile" || m.property == "isDirectory" ||
+         m.property == "isSymbolicLink")) {
+        // The Node call spelling of the Dirent fields, tolerated exactly
+        // like the FileStats one above.
+        return "(" + expr(*m.object) + ")." + m.property;
     }
     if ((receiver == kReadStream || receiver == kWriteStream) && m.property == "on") {
         return emitFsStreamOn(c, m);
@@ -267,20 +605,66 @@ std::string Generator::emitFsMemberCall(const CallExpr& c, const MemberExpr& m) 
 
 std::string Generator::emitFsMemberRead(const MemberExpr& m) {
     if (m.object == nullptr) return std::string();
-    if (effectiveType(*m.object).name != kFileStats) return std::string();
-    if (m.property != "size" && m.property != "isFile" &&
-        m.property != "isDirectory" && m.property != "modifiedAt") {
-        return std::string();
+    // `fs.constants` is a property read on the namespace, lowered to the
+    // runtime factory call; its fields then read off the returned struct
+    // through the kConstants arm below.
+    if (m.property == "constants" && isNamespaceObject(m.object.get(), "fs")) {
+        needsFs_ = true;
+        return std::string(kRuntimeNs) + "constants()";
     }
-    needsFs_ = true;
-    const std::string field = "(" + expr(*m.object) + ")." + m.property;
-    // `size` is the exact `u64` byte count; a TypeScript project sees it as
-    // `number`, exactly as the std integer table says.
-    if (m.property == "size" &&
-        options_.typeSystem == TypeSystem::TypeScript) {
-        return "static_cast<double>(" + field + ")";
+    const std::string& receiver = effectiveType(*m.object).name;
+    if (receiver == kFileStats) {
+        if (m.property != "size" && m.property != "isFile" &&
+            m.property != "isDirectory" && m.property != "isSymbolicLink" &&
+            m.property != "modifiedAt" && m.property != "accessedAt" &&
+            m.property != "createdAt") {
+            return std::string();
+        }
+        needsFs_ = true;
+        const std::string field = "(" + expr(*m.object) + ")." + m.property;
+        // `size` is the exact `u64` byte count; a TypeScript project sees it
+        // as `number`, exactly as the std integer table says.
+        if (m.property == "size" &&
+            options_.typeSystem == TypeSystem::TypeScript) {
+            return "static_cast<double>(" + field + ")";
+        }
+        return field;
     }
-    return field;
+    if (receiver == kDirent) {
+        if (m.property != "name" && m.property != "isFile" &&
+            m.property != "isDirectory" && m.property != "isSymbolicLink") {
+            return std::string();
+        }
+        needsFs_ = true;
+        return "(" + expr(*m.object) + ")." + m.property;
+    }
+    if (receiver == kStatfs) {
+        if (m.property != "type" && m.property != "bsize" &&
+            m.property != "blocks" && m.property != "bfree" &&
+            m.property != "bavail" && m.property != "files" &&
+            m.property != "ffree") {
+            return std::string();
+        }
+        needsFs_ = true;
+        const std::string field = "(" + expr(*m.object) + ")." + m.property;
+        // The count fields are exact `u64`s; a TypeScript project sees them
+        // as `number`, like `FileStats.size`.
+        if (m.property != "type" &&
+            options_.typeSystem == TypeSystem::TypeScript) {
+            return "static_cast<double>(" + field + ")";
+        }
+        return field;
+    }
+    if (receiver == kConstants) {
+        static const char* const kConstantFields[] = {
+            "F_OK", "R_OK", "W_OK", "X_OK", "O_RDONLY", "O_WRONLY", "O_RDWR",
+            "O_CREAT", "O_EXCL", "O_TRUNC", "O_APPEND", "O_SYNC",
+            "COPYFILE_EXCL", "COPYFILE_FICLONE", "COPYFILE_FICLONE_FORCE"};
+        if (!CP3_IN_TABLE(m.property, kConstantFields)) return std::string();
+        needsFs_ = true;
+        return "(" + expr(*m.object) + ")." + m.property;
+    }
+    return std::string();
 }
 
 // =============================================================================

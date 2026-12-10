@@ -1,0 +1,15 @@
+import console from "std/console";
+import fs from "std/fs";
+
+const dir = fs.mkdtempSync("__cp3_fs_sync3__");
+const tree = dir + "/tree";
+fs.mkdirSync(tree);
+fs.writeFileSync(tree + "/top.txt", "alpha");
+fs.mkdirSync(tree + "/inner");
+fs.writeFileSync(tree + "/inner/deep.txt", "beta");
+fs.cpSync(tree, dir + "/tree2", { recursive: true });
+console.log(fs.readFileSync(dir + "/tree2/inner/deep.txt"));
+fs.copyFileSync(tree + "/top.txt", dir + "/topcopy.txt");
+console.log(fs.readFileSync(dir + "/topcopy.txt"));
+fs.rmSync(dir, { recursive: true, force: true });
+console.log(fs.existsSync(dir) ? "bad" : "gone");

@@ -1,0 +1,22 @@
+import console from "std/console";
+import fs from "std/fs";
+
+const wp = "__cp3_fs_handle_ws__.txt";
+const wh = fs.openSync(wp, "w");
+const ws = wh.createWriteStream();
+ws.write("via-handle-stream");
+ws.end();
+await wh.close();
+console.log(fs.readFileSync(wp));
+fs.unlinkSync(wp);
+
+const rp = "__cp3_fs_handle_rs__.txt";
+fs.writeFileSync(rp, "streamed-data");
+const rh = fs.openSync(rp, "r");
+const rs = rh.createReadStream();
+let joined = "";
+rs.on("data", (chunk) => { joined = joined + chunk.toString(); });
+rs.on("end", () => {
+  console.log(joined);
+  console.log("end");
+});

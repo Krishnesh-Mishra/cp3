@@ -1,0 +1,5 @@
+{
+  "mode": "run",
+  "stdout": "via-handle-stream\nstreamed-data\nend\n",
+  "exitCode": 0
+}

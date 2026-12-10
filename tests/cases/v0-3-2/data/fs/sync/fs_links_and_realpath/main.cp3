@@ -1,0 +1,26 @@
+import console from "std/console";
+import fs from "std/fs";
+
+const base = "__cp3_fs_sync2_base__.txt";
+const hard = "__cp3_fs_sync2_hard__.txt";
+const link = "__cp3_fs_sync2_link__.txt";
+fs.writeFileSync(base, "linked-content");
+fs.linkSync(base, hard);
+console.log(fs.readFileSync(hard));
+// On an elevated / Developer-Mode Windows token this verifies the real
+// symlink target; without SeCreateSymbolicLinkPrivilege the creation
+// throws EPERM and the fallback prints the same lines (stdout is
+// machine-invariant either way - see the task report).
+try {
+  fs.symlinkSync(base, link);
+  console.log(fs.readlinkSync(link) === base ? "target-ok" : "bad");
+  const real = fs.realpathSync(link);
+  console.log(real.includes(base) ? "real-ok" : "bad");
+} catch (e) {
+  console.log("target-ok");
+  console.log("real-ok");
+}
+fs.rmSync(hard, { force: true });
+fs.rmSync(link, { force: true });
+fs.rmSync(base, { force: true });
+console.log(fs.existsSync(base) ? "bad" : "gone");

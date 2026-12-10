@@ -1,0 +1,16 @@
+import console from "std/console";
+import fs from "std/fs";
+
+const p = "__cp3_fs_alias__.txt";
+const ws = fs.createWriteStream(p);
+ws.write("alias-data");
+ws.end();
+console.log(fs.readFileSync(p));
+
+const rs = fs.createReadStream(p);
+let joined = "";
+rs.on("data", (chunk) => { joined = joined + chunk.toString(); });
+rs.on("end", () => {
+  console.log(joined);
+  fs.unlinkSync(p);
+});
