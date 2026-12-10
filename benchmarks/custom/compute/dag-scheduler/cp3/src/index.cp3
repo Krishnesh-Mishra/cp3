@@ -1,0 +1,145 @@
+import console from "std/console";
+
+// dag-scheduler (cp3 entry) -- Kahn wavefront scheduling over a DAG.
+//
+// TASKS tasks indexed 0..TASKS-1. Task i depends on the deduplicated set
+// {i-1, i/2, (31*i+17)%i} (i=0: none). The scheduler repeatedly takes the
+// ready wave (unresolved-dependency count 0, not yet run), executes the
+// wave concurrently with Promise.all over a runtime-built array of
+// promises, then decrements each finished task's dependents' counts.
+// Task i computes val[i] = (i+1) + sum(val[dep]) modulo MOD. After all
+// waves, fold BY INDEX: total = sum(val[i]) % MOD and xor_fold = XOR of
+// val[i].
+//
+// The natural spelling is used throughout: an Array<Promise<i64>> built
+// in a loop and joined with `await Promise.all(promises)` (the same
+// runtime-array spelling the async-cancellation entry uses), and a
+// nested i64[][] for deps/dependents (the spelling graph-bfs uses for
+// its adjacency rows).
+//
+// Identical constants, generation, waves, formula and output (two lines:
+// total, then xor_fold) in every language entry; see ../README.md.
+//
+// Native i64 everywhere: the largest intermediate is (i+1) plus at most
+// three values below MOD, i.e. below 3,000,250,000, far inside 64 bits.
+
+const TASKS: i64 = 250000;
+const MOD: i64 = 1000000007;
+
+const deps: i64[][] = [];
+const dependents: i64[][] = [];
+const remaining: i64[] = [];
+const val: i64[] = [];
+
+let init: i64 = 0;
+while (init < TASKS) {
+  const emptyDeps: i64[] = [];
+  deps.push(emptyDeps);
+  const emptyDependents: i64[] = [];
+  dependents.push(emptyDependents);
+  remaining.push(0);
+  val.push(0);
+  init = init + 1;
+}
+
+// Generation: deduplicated deps per task, unresolved counts, and the
+// dependents adjacency (built in increasing task order).
+let gi: i64 = 0;
+while (gi < TASKS) {
+  const row: i64[] = [];
+  if (gi > 0) {
+    const cand: i64[] = [gi - 1, gi / 2, (31 * gi + 17) % gi];
+    let k: usize = 0;
+    while (k < cand.length) {
+      const d: i64 = cand[k];
+      let seen: bool = false;
+      let j: usize = 0;
+      while (j < row.length) {
+        if (row[j] === d) {
+          seen = true;
+        }
+        j = j + 1;
+      }
+      if (seen === false) {
+        row.push(d);
+      }
+      k = k + 1;
+    }
+  }
+  deps[gi] = row;
+  let ndeps: i64 = 0;
+  let m: usize = 0;
+  while (m < row.length) {
+    dependents[row[m]].push(gi);
+    ndeps = ndeps + 1;
+    m = m + 1;
+  }
+  remaining[gi] = ndeps;
+  gi = gi + 1;
+}
+
+async function runTask(i: i64): Promise<i64> {
+  // Yield once so every task in the wave is created before any of them
+  // computes; the Promise.all in the wave loop is the wave barrier.
+  await Promise.resolve();
+  let total: i64 = i + 1;
+  const row = deps[i];
+  let k: usize = 0;
+  while (k < row.length) {
+    total = total + val[row[k]];
+    k = k + 1;
+  }
+  const v: i64 = total % MOD;
+  val[i] = v;
+  return v;
+}
+
+let ready: i64[] = [];
+let ri: i64 = 0;
+while (ri < TASKS) {
+  if (remaining[ri] === 0) {
+    ready.push(ri);
+  }
+  ri = ri + 1;
+}
+
+while (ready.length > 0) {
+  const wave: i64[] = ready;
+  const promises: Promise<i64>[] = [];
+  let wi: usize = 0;
+  while (wi < wave.length) {
+    promises.push(runTask(wave[wi]));
+    wi = wi + 1;
+  }
+  await Promise.all(promises);
+
+  const nextReady: i64[] = [];
+  let ui: usize = 0;
+  while (ui < wave.length) {
+    const u: i64 = wave[ui];
+    const outs = dependents[u];
+    let oi: usize = 0;
+    while (oi < outs.length) {
+      const w: i64 = outs[oi];
+      remaining[w] = remaining[w] - 1;
+      if (remaining[w] === 0) {
+        nextReady.push(w);
+      }
+      oi = oi + 1;
+    }
+    ui = ui + 1;
+  }
+  ready = nextReady;
+}
+
+let total: i64 = 0;
+let xorFold: i64 = 0;
+let fi: i64 = 0;
+while (fi < TASKS) {
+  total = (total + val[fi]) % MOD;
+  xorFold = xorFold ^ val[fi];
+  fi = fi + 1;
+}
+
+console.log(total);
+console.log(xorFold);
