@@ -1,0 +1,104 @@
+import console from "std/console";
+import JSON from "std/json";
+
+// sse-stream-parser (cp3 entry) -- build 300,000 SSE events in memory, feed
+// them to a streaming parser in LCG-sized chunks, parse each `data:` payload
+// with JSON.parse<Ev>, and fold id+score.
+//
+// Event N (0-indexed): "id: N\n" + "data: {payload}\n" + "\n" where
+// payload = {"id":N,"v":"t{N%1000}","score":(N*37)%100000} (compact, no spaces).
+// Chunk sizes: LCG32 seed 12345, a=1664525, c=1013904223, size=1+(next()%113).
+// Parser: buffer string + start offset; append chunk; repeatedly find "\n\n"
+// from start; parse the data: payload; h=(h*31+id+score)%1000003, count++.
+// Compaction: after a chunk, if start>65536: buffer=buffer[start:], start=0
+// (cp3 strings are immutable, so without this the appends copy the whole
+// processed prefix on every chunk).
+// At the end, flush any remaining non-empty event.
+//
+// The text is built as an array of event strings joined once, rather than
+// repeated += on a growing string (see json-parse-large).
+//
+// Expected output (two lines):
+// 300000
+// 150657
+
+const EVENTS: i64 = 300000;
+const MOD: i64 = 1000003;
+const COMPACT_AT: isize = 65536;
+
+interface Ev {
+  id: i64;
+  v: string;
+  score: i64;
+}
+
+const parts: string[] = [];
+let n: i64 = 0;
+while (n < EVENTS) {
+  const score: i64 = (n * 37) % 100000;
+  parts.push(
+    "id: " + n.toString() + "\n"
+    + 'data: {"id":' + n.toString()
+    + ',"v":"t' + (n % 1000).toString()
+    + '","score":' + score.toString() + "}\n\n",
+  );
+  n = n + 1;
+}
+const TEXT = parts.join("");
+const textLen: i64 = parseTo<i64>(TEXT.length);
+
+let h: i64 = 0;
+let count: i64 = 0;
+let buf = "";
+let start: isize = 0;
+let pos: i64 = 0;
+// LCG32 held in u64 with an explicit 2^32 mask after each step (the product
+// fits in u64), so the state sequence is exactly the uint32 one.
+let state: u64 = 12345;
+
+while (pos < textLen) {
+  state = (state * 1664525 + 1013904223) & 4294967295;
+  let size: i64 = 1 + parseTo<i64>(state % 113);
+  if (pos + size > textLen) {
+    size = textLen - pos;
+  }
+  buf = buf + TEXT.substring(parseTo<f64>(pos), parseTo<f64>(pos + size));
+  pos = pos + size;
+
+  while (true) {
+    // Search from `start` by searching the unprocessed tail: the two-arg
+    // indexOf(needle, fromIndex) form currently codegens a three-argument
+    // call to the two-argument runtime helper. The tail is the incomplete
+    // event only (start sits at the current event), so the slice is tiny.
+    const tail: string = buf.substring(parseTo<f64>(start), parseTo<f64>(buf.length));
+    const rel: isize = tail.indexOf("\n\n");
+    if (rel < 0) {
+      break;
+    }
+    const idx: isize = start + rel;
+    const event: string = buf.substring(parseTo<f64>(start), parseTo<f64>(idx));
+    const d: isize = event.indexOf("data: ");
+    const payload: string = event.substring(parseTo<f64>(d + 6), parseTo<f64>(event.length));
+    const ev = JSON.parse<Ev>(payload);
+    h = (h * 31 + ev.id + ev.score) % MOD;
+    count = count + 1;
+    start = idx + 2;
+  }
+
+  if (start > COMPACT_AT) {
+    buf = buf.substring(parseTo<f64>(start));
+    start = 0;
+  }
+}
+
+if (start < parseTo<isize>(buf.length)) {
+  const event: string = buf.substring(parseTo<f64>(start), parseTo<f64>(buf.length));
+  const d: isize = event.indexOf("data: ");
+  const payload: string = event.substring(parseTo<f64>(d + 6), parseTo<f64>(event.length));
+  const ev = JSON.parse<Ev>(payload);
+  h = (h * 31 + ev.id + ev.score) % MOD;
+  count = count + 1;
+}
+
+console.log(count);
+console.log(h);
