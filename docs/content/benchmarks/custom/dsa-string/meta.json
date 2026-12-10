@@ -1,0 +1,27 @@
+{
+  "title": "DSA: string",
+  "defaultOpen": false,
+  "pagesIndex": "index",
+  "pages": [
+    "index",
+    "01-base64-hex.md",
+    "02-char-iteration.md",
+    "03-kmp-search.md",
+    "04-parse-numbers.md",
+    "05-regex-scan.md",
+    "06-sexp.md",
+    "07-string-builder.md",
+    "08-string-churn.md",
+    "09-string-switch.md",
+    "10-strings-ops.md",
+    "11-strlist.md",
+    "12-substring-length.md",
+    "13-substring-search.md",
+    "14-template-format.md",
+    "15-tokenizer-bpe.md",
+    "16-trie.md",
+    "17-unicode-upper.md",
+    "18-utf8-text.md",
+    "19-word-frequency.md"
+  ]
+}

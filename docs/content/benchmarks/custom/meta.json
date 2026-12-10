@@ -1,0 +1,18 @@
+{
+  "title": "Custom Benchmarks",
+  "description": "Custom benchmark cases grouped by category",
+  "root": true,
+  "defaultOpen": false,
+  "pagesIndex": "index",
+  "pages": [
+    "index",
+    "compute",
+    "dsa-array",
+    "dsa-map",
+    "dsa-object",
+    "dsa-string",
+    "memory",
+    "network",
+    "stdlib"
+  ]
+}

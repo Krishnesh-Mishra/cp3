@@ -1,0 +1,19 @@
+{
+  "title": "DSA: array",
+  "defaultOpen": false,
+  "pagesIndex": "index",
+  "pages": [
+    "index",
+    "01-array-growth.md",
+    "02-array-parallel-sort.md",
+    "03-array-sort.md",
+    "04-blur.md",
+    "05-buffer-copy.md",
+    "06-file-big.md",
+    "07-small-array-churn.md",
+    "08-sort-big.md",
+    "09-sparse-array-growth.md",
+    "10-sum-array.md",
+    "11-typed-array-sum.md"
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "title": "DSA: object",
+  "defaultOpen": false,
+  "pagesIndex": "index",
+  "pages": [
+    "index",
+    "01-ast-interp.md",
+    "02-avl-tree.md",
+    "03-binary-trees.md",
+    "04-borrow-chain.md",
+    "05-bst-ops.md",
+    "06-interp.md",
+    "07-linked-list.md",
+    "08-object-churn.md",
+    "09-parent-tree.md",
+    "10-records.md",
+    "11-scene.md",
+    "12-tree-walk.md"
+  ]
+}

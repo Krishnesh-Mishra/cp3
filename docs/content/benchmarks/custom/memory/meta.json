@@ -1,0 +1,15 @@
+{
+  "title": "Memory",
+  "defaultOpen": false,
+  "pagesIndex": "index",
+  "pages": [
+    "index",
+    "01-async-frame-capture.md",
+    "02-async-task-density.md",
+    "03-context-deduplication.md",
+    "04-cyclic-object-graph.md",
+    "05-refcount-churn.md",
+    "06-runtime-soak.md",
+    "07-zero-copy-buffer-slice.md"
+  ]
+}

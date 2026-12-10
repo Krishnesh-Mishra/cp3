@@ -37,6 +37,7 @@ const L1: TabDef[] = [
     match: ['/introduction', '/quick-start', '/for-js-developers', '/language/', '/standard-library/', '/cli-and-compiler/', '/internal-engineering/'],
   },
   { title: 'API reference', url: '/api-reference/00-overview', match: ['/api-reference/'] },
+  { title: 'Benchmarks', url: '/benchmarks/00-overview', match: ['/benchmarks/'] },
   { title: 'Releases', url: '/releases/00-overview', match: ['/releases/'] },
 ];
 
@@ -52,6 +53,10 @@ const L2: Record<string, TabDef[]> = {
     { title: 'Language APIs', url: '/api-reference/language-apis/00-overview', match: ['/api-reference/language-apis/'] },
     { title: 'Standard Library', url: '/api-reference/standard-library/00-overview', match: ['/api-reference/standard-library/'] },
     { title: 'Error codes', url: '/api-reference/error-codes/00-overview', match: ['/api-reference/error-codes/'] },
+  ],
+  Benchmarks: [
+    { title: 'Custom Benchmarks', url: '/benchmarks/custom', match: ['/benchmarks/custom'] },
+    { title: 'Industry Standard Benchmarks', url: '/benchmarks/industry', match: ['/benchmarks/industry'] },
   ],
   Releases: [
     { title: 'Overview', url: '/releases/00-overview', match: ['/releases/00-overview'] },

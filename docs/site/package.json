@@ -4,8 +4,9 @@
   "private": true,
   "description": "CP3 documentation site (fumadocs / Next.js static export to GitHub Pages).",
   "scripts": {
-    "dev": "next dev",
-    "build": "next build"
+    "dev": "node scripts/dev.mjs",
+    "build": "node scripts/generate-benchmarks.mjs && next build",
+    "generate-benchmarks": "node scripts/generate-benchmarks.mjs"
   },
   "dependencies": {
     "@heroui/react": "^3.2.9",

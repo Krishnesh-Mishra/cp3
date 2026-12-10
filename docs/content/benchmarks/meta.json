@@ -1,0 +1,12 @@
+{
+  "title": "Benchmarks",
+  "description": "Benchmark cases and recorded results",
+  "root": true,
+  "defaultOpen": false,
+  "pagesIndex": "00-overview",
+  "pages": [
+    "00-overview",
+    "custom",
+    "industry"
+  ]
+}
