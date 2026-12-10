@@ -47,6 +47,32 @@ _Updated 2026-12-03T23:20:26 by `python benchmarks/runner/run_benchmark.py --rep
 ```
 <!-- test:health-server-multi:end -->
 
+<!-- test:http-client-concurrent:start -->
+### http-client-concurrent
+_Updated 2026-12-10T10:12:10 by `python benchmarks/runner/run_benchmark.py --only http-client-concurrent --reps 1`._
+
+```text
+  * http-client-concurrent  expected = 2500
+fold=96853750 | outbound concurrent HTTP client: 2500 GET /item requests in waves o..
+  lang    median ms  best ms  p95 ms  CV%        vs cp3  RSS MiB  bin KiB
+  -----------------------------------------------------------------------
+  js         1071.0   1071.0  1071.0    -  2.98x faster    115.6        -
+  go         1148.2   1148.2  1148.2    -  2.78x faster     56.3     6290
+  cpp        2156.9   2156.9  2156.9    -  1.48x faster      6.7       57
+  java       2338.5   2338.5  2338.5    -  1.37x faster    199.4        5
+  python     2755.2   2755.2  2755.2    -  1.16x faster     24.4        -
+  cp3        3195.1   3195.1  3195.1    -      baseline     20.9     8109
+  rust       4267.3   4267.3  4267.3    -  1.34x slower      6.3      858
+    +  output verified: 7/7 match oracle '2500\nfold=96853750'
+
+gate: BIG WARN (fix this): http-client-concurrent: cp3 3195 ms is 1.48x cpp (2157 ms), tripwire 1.20x
+gate: BIG WARN (fix this): http-client-concurrent: cp3 3195 ms is 2.78x go (1148 ms), tripwire 1.00x
+gate: BIG WARN (fix this): http-client-concurrent: cp3 3195 ms is 2.98x js (1071 ms), tripwire 1.00x
+gate: BIG WARN (fix this): http-client-concurrent: cp3 3195 ms is 1.16x python (2755 ms), tripwire 1.00x
+gate: BIG WARN (fix this): http-client-concurrent: cp3 3195 ms is 1.37x java (2339 ms), tripwire 1.00x
+```
+<!-- test:http-client-concurrent:end -->
+
 <!-- test:json-post-route:start -->
 ### json-post-route
 _Updated 2026-12-09T17:10:59 by `python benchmarks/runner/run_benchmark.py --only compute-single,hello-world,string-churn,dev-reload,array-parallel-sort,health-server,json-post-route --reps 1 --hello-reps 2 --seconds 2 --latency 20 --warmup 10`._
@@ -63,7 +89,7 @@ _Updated 2026-12-09T17:10:59 by `python benchmarks/runner/run_benchmark.py --onl
   python     1/1    443.8    0.62    0.66   3,911        -       0       -     24.5        -
   cp3        0/0        -       -       -  no run        -       0       -        -        -
   goose      0/0        -       -       -  no run        -       0       -        -        -
-    ! cp3  not runnable yet: C:/Users/Krishnesh/dev/cp3\src/std/buffer/include\cp3/std/buffer.hpp:1299:21: error: functions that
+    ! cp3  not runnable yet: C:/Users/Krishnesh/dev/cp3\src/std/data/include\cp3/std/data.hpp:1299:21: error: functions that
            differ only in their return type cannot be overloaded
     x goose  build failed: C:\Users\Krishnesh\dev\cp3\benchmarks\runner\.cache\20261209T170117-08bd68\cases\network\json-post-rout
              e\goose\main.goose:23: error: cannot find the module net, looked for
@@ -141,6 +167,101 @@ _Updated 2026-12-09T16:04:13 by `python benchmarks/runner/run_benchmark.py --onl
 ```
 <!-- test:static-files:end -->
 
+<!-- test:actor-broadcast:start -->
+### actor-broadcast
+_Updated 2026-12-10T09:33:31 by `python benchmarks/runner/run_benchmark.py --only sse-stream-parser,json-stream-incremental,http-client-concurrent,prompt-context-builder,tokenizer-bpe,json-schema-validation,tool-dispatch,context-deduplication,embedding-cosine-search,binary-serialization,async-task-density,async-task-churn,state-hibernate-resume,actor-mailbox,actor-ping-pong,actor-broadcast,recursive-task-spawn,dag-scheduler,worker-transfer,durable-checkpoint,subprocess-streaming,runtime-soak,promise-chain,async-frame-capture,refcount-churn,cyclic-object-graph,zero-copy-buffer-slice,bounded-async-queue,async-cancellation,timer-density --reps 1`._
+
+```text
+  * actor-broadcast  expected = 30000
+540893951 | cross-language checksum | median/best/p95 ms; CV = variation %
+  lang    median ms  best ms  p95 ms  CV%        vs cp3  RSS MiB  bin KiB
+  -----------------------------------------------------------------------
+  go          407.1    407.1   407.1    -  1.06x faster      7.5     1754
+  cp3         431.3    431.3   431.3    -      baseline     10.9      580
+  js          557.9    557.9   557.9    -  1.29x slower     43.7        -
+  goose       558.4    558.4   558.4    -  1.29x slower      4.4       58
+  java        575.7    575.7   575.7    -  1.33x slower     63.3        3
+  python     3124.0   3124.0  3124.0    -  7.24x slower     23.1        -
+    +  output verified: 6/6 match oracle '30000\n540893951'
+
+gate: BIG WARN (fix this): actor-broadcast: cp3 431 ms is 1.06x go (407 ms), tripwire 1.00x
+```
+<!-- test:actor-broadcast:end -->
+
+<!-- test:actor-mailbox:start -->
+### actor-mailbox
+_Updated 2026-12-10T09:32:37 by `python benchmarks/runner/run_benchmark.py --only sse-stream-parser,json-stream-incremental,http-client-concurrent,prompt-context-builder,tokenizer-bpe,json-schema-validation,tool-dispatch,context-deduplication,embedding-cosine-search,binary-serialization,async-task-density,async-task-churn,state-hibernate-resume,actor-mailbox,actor-ping-pong,actor-broadcast,recursive-task-spawn,dag-scheduler,worker-transfer,durable-checkpoint,subprocess-streaming,runtime-soak,promise-chain,async-frame-capture,refcount-churn,cyclic-object-graph,zero-copy-buffer-slice,bounded-async-queue,async-cancellation,timer-density --reps 1`._
+
+```text
+  * actor-mailbox  expected = 256000
+1280214994
+2744000 | cross-language checksum | median/best/p95 ms; CV = variation %
+  lang    median ms  best ms  p95 ms  CV%        vs cp3  RSS MiB  bin KiB
+  -----------------------------------------------------------------------
+  cpp         64.67    64.67   64.67    -  5.63x faster      7.8       21
+  goose       86.16    86.16   86.16    -  4.23x faster      6.3       57
+  rust        116.7    116.7   116.7    -  3.12x faster      3.6      840
+  java        149.9    149.9   149.9    -  2.43x faster     48.8        1
+  js          180.3    180.3   180.3    -  2.02x faster     60.7        -
+  go          210.1    210.1   210.1    -  1.73x faster      8.1     1755
+  cp3         364.0    364.0   364.0    -      baseline      9.9      563
+  python     1978.8   1978.8  1978.8    -  5.44x slower     33.5        -
+    +  output verified: 8/8 match oracle '256000\n1280214994\n2744000'
+
+gate: BIG WARN (fix this): actor-mailbox: cp3 364 ms is 5.63x cpp (65 ms), tripwire 1.20x
+gate: BIG WARN (fix this): actor-mailbox: cp3 364 ms is 3.12x rust (117 ms), tripwire 1.20x
+gate: BIG WARN (fix this): actor-mailbox: cp3 364 ms is 1.73x go (210 ms), tripwire 1.00x
+gate: BIG WARN (fix this): actor-mailbox: cp3 364 ms is 2.02x js (180 ms), tripwire 1.00x
+gate: BIG WARN (fix this): actor-mailbox: cp3 364 ms is 2.43x java (150 ms), tripwire 1.00x
+```
+<!-- test:actor-mailbox:end -->
+
+<!-- test:actor-ping-pong:start -->
+### actor-ping-pong
+_Updated 2026-12-10T09:33:12 by `python benchmarks/runner/run_benchmark.py --only sse-stream-parser,json-stream-incremental,http-client-concurrent,prompt-context-builder,tokenizer-bpe,json-schema-validation,tool-dispatch,context-deduplication,embedding-cosine-search,binary-serialization,async-task-density,async-task-churn,state-hibernate-resume,actor-mailbox,actor-ping-pong,actor-broadcast,recursive-task-spawn,dag-scheduler,worker-transfer,durable-checkpoint,subprocess-streaming,runtime-soak,promise-chain,async-frame-capture,refcount-churn,cyclic-object-graph,zero-copy-buffer-slice,bounded-async-queue,async-cancellation,timer-density --reps 1`._
+
+```text
+  * actor-ping-pong  expected = 250373033
+750000 | cross-language checksum | median/best/p95 ms; CV = variation %
+  lang    median ms  best ms  p95 ms  CV%         vs cp3  RSS MiB  bin KiB
+  ------------------------------------------------------------------------
+  js          260.7    260.7   260.7    -   3.31x faster     43.3        -
+  rust        667.3    667.3   667.3    -   1.29x faster      4.7      849
+  go          674.2    674.2   674.2    -   1.28x faster      5.9     1751
+  goose       696.1    696.1   696.1    -   1.24x faster      4.3       57
+  java        740.4    740.4   740.4    -   1.17x faster    104.3        2
+  cp3         863.5    863.5   863.5    -       baseline    103.2      566
+  cpp        8169.6   8169.6  8169.6    -   9.46x slower      5.1       22
+  python     9343.6   9343.6  9343.6    -  10.82x slower     22.5        -
+    +  output verified: 8/8 match oracle '250373033\n750000'
+
+gate: BIG WARN (fix this): actor-ping-pong: cp3 863 ms is 1.29x rust (667 ms), tripwire 1.20x
+gate: BIG WARN (fix this): actor-ping-pong: cp3 863 ms is 1.28x go (674 ms), tripwire 1.00x
+gate: BIG WARN (fix this): actor-ping-pong: cp3 863 ms is 3.31x js (261 ms), tripwire 1.00x
+gate: BIG WARN (fix this): actor-ping-pong: cp3 863 ms is 1.17x java (740 ms), tripwire 1.00x
+```
+<!-- test:actor-ping-pong:end -->
+
+<!-- test:async-cancellation:start -->
+### async-cancellation
+_Updated 2026-12-10T09:45:31 by `python benchmarks/runner/run_benchmark.py --only sse-stream-parser,json-stream-incremental,http-client-concurrent,prompt-context-builder,tokenizer-bpe,json-schema-validation,tool-dispatch,context-deduplication,embedding-cosine-search,binary-serialization,async-task-density,async-task-churn,state-hibernate-resume,actor-mailbox,actor-ping-pong,actor-broadcast,recursive-task-spawn,dag-scheduler,worker-transfer,durable-checkpoint,subprocess-streaming,runtime-soak,promise-chain,async-frame-capture,refcount-churn,cyclic-object-graph,zero-copy-buffer-slice,bounded-async-queue,async-cancellation,timer-density --reps 1`._
+
+```text
+  * async-cancellation  expected = fired_sum=625000000
+cancelled=25000
+finally=50000 | cross-language checksum | median/best/p9..
+  lang    median ms  best ms  p95 ms  CV%  vs cp3  RSS MiB  bin KiB
+  -----------------------------------------------------------------
+  js         1157.4   1157.4  1157.4    -       -    288.7        -
+  go         1222.8   1222.8  1222.8    -       -    464.8     1900
+  python     1298.0   1298.0  1298.0    -       -    112.5        -
+  java       1450.3   1450.3  1450.3    -       -    137.2        3
+  cp3             -        -       -    -       -        -        -
+    ! cp3  not runnable yet: src/index.cp3:55:1: error: CP3301: cannot find name 'AbortController'; did you mean 'controller'?
+    +  output verified: 4/4 match oracle 'fired_sum=625000000\ncancelled=25000\nfinally=50000'
+```
+<!-- test:async-cancellation:end -->
+
 <!-- test:async-fanout:start -->
 ### async-fanout
 _Updated 2026-12-03T23:44:15 by `python benchmarks/runner/run_benchmark.py --reps 10 --seconds 10`._
@@ -159,6 +280,23 @@ _Updated 2026-12-03T23:44:15 by `python benchmarks/runner/run_benchmark.py --rep
 gate: BIG WARN (fix this): async-fanout: cp3 16 ms is 1.04x go (15 ms), tripwire 1.00x
 ```
 <!-- test:async-fanout:end -->
+
+<!-- test:async-task-churn:start -->
+### async-task-churn
+_Updated 2026-12-10T09:31:15 by `python benchmarks/runner/run_benchmark.py --only sse-stream-parser,json-stream-incremental,http-client-concurrent,prompt-context-builder,tokenizer-bpe,json-schema-validation,tool-dispatch,context-deduplication,embedding-cosine-search,binary-serialization,async-task-density,async-task-churn,state-hibernate-resume,actor-mailbox,actor-ping-pong,actor-broadcast,recursive-task-spawn,dag-scheduler,worker-transfer,durable-checkpoint,subprocess-streaming,runtime-soak,promise-chain,async-frame-capture,refcount-churn,cyclic-object-graph,zero-copy-buffer-slice,bounded-async-queue,async-cancellation,timer-density --reps 1`._
+
+```text
+  * async-task-churn  expected = 242898696 | cross-language checksum | median/best/p95 ms; CV = variation %
+  lang    median ms   best ms    p95 ms  CV%          vs cp3  RSS MiB  bin KiB
+  ----------------------------------------------------------------------------
+  cp3         575.7     575.7     575.7    -        baseline    167.3      573
+  js          914.6     914.6     914.6    -    1.59x slower     47.9        -
+  go         1348.0    1348.0    1348.0    -    2.34x slower     14.5     1752
+  java      34717.3   34717.3   34717.3    -   60.30x slower    272.6        2
+  python   270465.6  270465.6  270465.6    -  469.79x slower     22.3        -
+    +  output verified: 5/5 match oracle '242898696'
+```
+<!-- test:async-task-churn:end -->
 
 <!-- test:backtracking:start -->
 ### backtracking
@@ -213,6 +351,31 @@ gate: BIG WARN (fix this): binary-search-heap: cp3 330 ms is 1.44x js (230 ms), 
 gate: BIG WARN (fix this): binary-search-heap: cp3 330 ms is 1.10x java (300 ms), tripwire 1.00x
 ```
 <!-- test:binary-search-heap:end -->
+
+<!-- test:bounded-async-queue:start -->
+### bounded-async-queue
+_Updated 2026-12-10T09:45:19 by `python benchmarks/runner/run_benchmark.py --only sse-stream-parser,json-stream-incremental,http-client-concurrent,prompt-context-builder,tokenizer-bpe,json-schema-validation,tool-dispatch,context-deduplication,embedding-cosine-search,binary-serialization,async-task-density,async-task-churn,state-hibernate-resume,actor-mailbox,actor-ping-pong,actor-broadcast,recursive-task-spawn,dag-scheduler,worker-transfer,durable-checkpoint,subprocess-streaming,runtime-soak,promise-chain,async-frame-capture,refcount-churn,cyclic-object-graph,zero-copy-buffer-slice,bounded-async-queue,async-cancellation,timer-density --reps 1`._
+
+```text
+  * bounded-async-queue  expected = 1000000
+499999500000 | cross-language checksum | median/best/p95 ms; CV = variation %
+  lang    median ms  best ms  p95 ms  CV%        vs cp3  RSS MiB  bin KiB
+  -----------------------------------------------------------------------
+  js          501.4    501.4   501.4    -  1.92x faster     45.0        -
+  java        694.8    694.8   694.8    -  1.39x faster     38.3        3
+  cpp         876.8    876.8   876.8    -  1.10x faster      5.2       25
+  cp3         962.7    962.7   962.7    -      baseline    167.4      588
+  rust       1021.6   1021.6  1021.6    -  1.06x slower      4.9      860
+  python     1041.6   1041.6  1041.6    -  1.08x slower     22.4        -
+  go         1051.0   1051.0  1051.0    -  1.09x slower      6.3     1774
+  goose      1548.5   1548.5  1548.5    -  1.61x slower      4.5       58
+    +  output verified: 8/8 match oracle '1000000\n499999500000'
+
+gate: WARN bounded-async-queue: cp3 963 ms is 1.10x cpp (877 ms), watch 1.05x
+gate: BIG WARN (fix this): bounded-async-queue: cp3 963 ms is 1.92x js (501 ms), tripwire 1.00x
+gate: BIG WARN (fix this): bounded-async-queue: cp3 963 ms is 1.39x java (695 ms), tripwire 1.00x
+```
+<!-- test:bounded-async-queue:end -->
 
 <!-- test:callback-emitter:start -->
 ### callback-emitter
@@ -324,6 +487,27 @@ gate: BIG WARN (fix this): compute-single-int: cp3 340 ms is 1.33x java (256 ms)
 ```
 <!-- test:compute-single-int:end -->
 
+<!-- test:dag-scheduler:start -->
+### dag-scheduler
+_Updated 2026-12-10T09:34:25 by `python benchmarks/runner/run_benchmark.py --only sse-stream-parser,json-stream-incremental,http-client-concurrent,prompt-context-builder,tokenizer-bpe,json-schema-validation,tool-dispatch,context-deduplication,embedding-cosine-search,binary-serialization,async-task-density,async-task-churn,state-hibernate-resume,actor-mailbox,actor-ping-pong,actor-broadcast,recursive-task-spawn,dag-scheduler,worker-transfer,durable-checkpoint,subprocess-streaming,runtime-soak,promise-chain,async-frame-capture,refcount-churn,cyclic-object-graph,zero-copy-buffer-slice,bounded-async-queue,async-cancellation,timer-density --reps 1`._
+
+```text
+  * dag-scheduler  expected = 884640088
+276470458 | cross-language checksum | median/best/p95 ms; CV = variation %
+  lang    median ms  best ms  p95 ms  CV%         vs cp3  RSS MiB  bin KiB
+  ------------------------------------------------------------------------
+  js          377.9    377.9   377.9    -   1.44x faster    278.0        -
+  go          517.0    517.0   517.0    -   1.06x faster     55.7     1761
+  cp3         545.5    545.5   545.5    -       baseline    123.6      592
+  java       1377.7   1377.7  1377.7    -   2.53x slower    245.0        3
+  python     7214.0   7214.0  7214.0    -  13.22x slower    110.1        -
+    +  output verified: 5/5 match oracle '884640088\n276470458'
+
+gate: BIG WARN (fix this): dag-scheduler: cp3 545 ms is 1.06x go (517 ms), tripwire 1.00x
+gate: BIG WARN (fix this): dag-scheduler: cp3 545 ms is 1.44x js (378 ms), tripwire 1.00x
+```
+<!-- test:dag-scheduler:end -->
+
 <!-- test:deep-recursion:start -->
 ### deep-recursion
 _Updated 2026-12-03T23:48:18 by `python benchmarks/runner/run_benchmark.py --reps 10 --seconds 10`._
@@ -398,6 +582,30 @@ gate: BIG WARN (fix this): dp-algorithms: cp3 142 ms is 1.63x js (87 ms), tripwi
 gate: BIG WARN (fix this): dp-algorithms: cp3 142 ms is 1.29x java (110 ms), tripwire 1.00x
 ```
 <!-- test:dp-algorithms:end -->
+
+<!-- test:embedding-cosine-search:start -->
+### embedding-cosine-search
+_Updated 2026-12-10T09:22:12 by `python benchmarks/runner/run_benchmark.py --only sse-stream-parser,json-stream-incremental,http-client-concurrent,prompt-context-builder,tokenizer-bpe,json-schema-validation,tool-dispatch,context-deduplication,embedding-cosine-search,binary-serialization,async-task-density,async-task-churn,state-hibernate-resume,actor-mailbox,actor-ping-pong,actor-broadcast,recursive-task-spawn,dag-scheduler,worker-transfer,durable-checkpoint,subprocess-streaming,runtime-soak,promise-chain,async-frame-capture,refcount-churn,cyclic-object-graph,zero-copy-buffer-slice,bounded-async-queue,async-cancellation,timer-density --reps 1`._
+
+```text
+  * embedding-cosine-search  expected = 479892159 | cross-language checksum | median/best/p95 ms; CV = variation %
+  lang    median ms  best ms  p95 ms  CV%        vs cp3  RSS MiB  bin KiB
+  -----------------------------------------------------------------------
+  cpp         94.39    94.39   94.39    -  3.89x faster     12.6       21
+  rust        148.5    148.5   148.5    -  2.47x faster     12.5      841
+  goose       298.9    298.9   298.9    -  1.23x faster     12.6       58
+  js          326.2    326.2   326.2    -  1.13x faster     55.9        -
+  cp3         367.3    367.3   367.3    -      baseline     23.3      536
+  go          379.5    379.5   379.5    -  1.03x slower     14.7     1751
+  java        487.6    487.6   487.6    -  1.33x slower     49.0        2
+  python     1402.1   1402.1  1402.1    -  3.82x slower     50.6        -
+    +  output verified: 8/8 match oracle '479892159'
+
+gate: BIG WARN (fix this): embedding-cosine-search: cp3 367 ms is 3.89x cpp (94 ms), tripwire 1.20x
+gate: BIG WARN (fix this): embedding-cosine-search: cp3 367 ms is 2.47x rust (148 ms), tripwire 1.20x
+gate: BIG WARN (fix this): embedding-cosine-search: cp3 367 ms is 1.13x js (326 ms), tripwire 1.00x
+```
+<!-- test:embedding-cosine-search:end -->
 
 <!-- test:exception-cost:start -->
 ### exception-cost
@@ -765,6 +973,45 @@ gate: BIG WARN (fix this): nbody: cp3 409 ms is 4.42x java (93 ms), tripwire 1.0
 ```
 <!-- test:nbody:end -->
 
+<!-- test:promise-chain:start -->
+### promise-chain
+_Updated 2026-12-10T09:42:44 by `python benchmarks/runner/run_benchmark.py --only sse-stream-parser,json-stream-incremental,http-client-concurrent,prompt-context-builder,tokenizer-bpe,json-schema-validation,tool-dispatch,context-deduplication,embedding-cosine-search,binary-serialization,async-task-density,async-task-churn,state-hibernate-resume,actor-mailbox,actor-ping-pong,actor-broadcast,recursive-task-spawn,dag-scheduler,worker-transfer,durable-checkpoint,subprocess-streaming,runtime-soak,promise-chain,async-frame-capture,refcount-churn,cyclic-object-graph,zero-copy-buffer-slice,bounded-async-queue,async-cancellation,timer-density --reps 1`._
+
+```text
+  * promise-chain  expected = final=2000000
+side=2000000 | cross-language checksum | median/best/p95 ms; CV = variation %
+  lang    median ms  best ms  p95 ms  CV%  vs cp3  RSS MiB  bin KiB
+  -----------------------------------------------------------------
+  java        363.7    363.7   363.7    -       -    102.2        2
+  js          848.5    848.5   848.5    -       -    432.7        -
+  rust        862.9    862.9   862.9    -       -    372.3      844
+  go          993.2    993.2   993.2    -       -    221.1     1762
+  cpp        1027.3   1027.3  1027.3    -       -    254.4       47
+  python     2858.6   2858.6  2858.6    -       -    501.7        -
+  cp3             -        -       -    -       -        -        -
+    ! cp3  not runnable yet: src/index.cp3:27:1: error: CP3401: type mismatch: cannot assign 'Promise<number>' to 'Promise<i64>'
+    +  output verified: 6/6 match oracle 'final=2000000\nside=2000000'
+```
+<!-- test:promise-chain:end -->
+
+<!-- test:recursive-task-spawn:start -->
+### recursive-task-spawn
+_Updated 2026-12-10T09:34:01 by `python benchmarks/runner/run_benchmark.py --only sse-stream-parser,json-stream-incremental,http-client-concurrent,prompt-context-builder,tokenizer-bpe,json-schema-validation,tool-dispatch,context-deduplication,embedding-cosine-search,binary-serialization,async-task-density,async-task-churn,state-hibernate-resume,actor-mailbox,actor-ping-pong,actor-broadcast,recursive-task-spawn,dag-scheduler,worker-transfer,durable-checkpoint,subprocess-streaming,runtime-soak,promise-chain,async-frame-capture,refcount-churn,cyclic-object-graph,zero-copy-buffer-slice,bounded-async-queue,async-cancellation,timer-density --reps 1`._
+
+```text
+  * recursive-task-spawn  expected = phaseA=599700820
+phaseB=0 | cross-language checksum | median/best/p95 ms; CV = variation %
+  lang    median ms  best ms  p95 ms  CV%        vs cp3  RSS MiB  bin KiB
+  -----------------------------------------------------------------------
+  cp3         289.3    289.3   289.3    -      baseline     62.4      574
+  js          388.7    388.7   388.7    -  1.34x slower    167.3        -
+  go          400.1    400.1   400.1    -  1.38x slower    254.5     1769
+  java        458.5    458.5   458.5    -  1.58x slower    297.5        3
+  python     1190.7   1190.7  1190.7    -  4.12x slower    150.6        -
+    +  output verified: 5/5 match oracle 'phaseA=599700820\nphaseB=0'
+```
+<!-- test:recursive-task-spawn:end -->
+
 <!-- test:regex-redux:start -->
 ### regex-redux
 _Updated 2026-12-09T15:35:11 by `python benchmarks/runner/run_benchmark.py --only reverse-complement,regex-redux,strings-ops,string-builder,parse-numbers,char-iteration,kmp-search,base64-hex,unicode-upper,template-format --reps 3`._
@@ -897,6 +1144,79 @@ gate: BIG WARN (fix this): spectral-norm: cp3 167 ms is 2.00x js (83 ms), tripwi
 gate: BIG WARN (fix this): spectral-norm: cp3 167 ms is 1.34x java (124 ms), tripwire 1.00x
 ```
 <!-- test:spectral-norm:end -->
+
+<!-- test:timer-density:start -->
+### timer-density
+_Updated 2026-12-10T09:45:51 by `python benchmarks/runner/run_benchmark.py --only sse-stream-parser,json-stream-incremental,http-client-concurrent,prompt-context-builder,tokenizer-bpe,json-schema-validation,tool-dispatch,context-deduplication,embedding-cosine-search,binary-serialization,async-task-density,async-task-churn,state-hibernate-resume,actor-mailbox,actor-ping-pong,actor-broadcast,recursive-task-spawn,dag-scheduler,worker-transfer,durable-checkpoint,subprocess-streaming,runtime-soak,promise-chain,async-frame-capture,refcount-churn,cyclic-object-graph,zero-copy-buffer-slice,bounded-async-queue,async-cancellation,timer-density --reps 1`._
+
+```text
+  * timer-density  expected = fired=133333 sum=13333266667 | cross-language checksum | median/best/p95 ms; CV = variation %
+  lang    median ms  best ms  p95 ms  CV%        vs cp3  RSS MiB  bin KiB
+  -----------------------------------------------------------------------
+  js          769.0    769.0   769.0    -  1.02x faster     99.2        -
+  cp3         786.1    786.1   786.1    -      baseline     27.6      560
+  go          887.9    887.9   887.9    -  1.13x slower     46.2     1770
+  java        935.4    935.4   935.4    -  1.19x slower     93.6        3
+  python     1780.9   1780.9  1780.9    -  2.27x slower     79.3        -
+    +  output verified: 5/5 match oracle 'fired=133333 sum=13333266667'
+
+gate: BIG WARN (fix this): timer-density: cp3 786 ms is 1.02x js (769 ms), tripwire 1.00x
+```
+<!-- test:timer-density:end -->
+
+<!-- test:tool-dispatch:start -->
+### tool-dispatch
+_Updated 2026-12-10T09:20:57 by `python benchmarks/runner/run_benchmark.py --only sse-stream-parser,json-stream-incremental,http-client-concurrent,prompt-context-builder,tokenizer-bpe,json-schema-validation,tool-dispatch,context-deduplication,embedding-cosine-search,binary-serialization,async-task-density,async-task-churn,state-hibernate-resume,actor-mailbox,actor-ping-pong,actor-broadcast,recursive-task-spawn,dag-scheduler,worker-transfer,durable-checkpoint,subprocess-streaming,runtime-soak,promise-chain,async-frame-capture,refcount-churn,cyclic-object-graph,zero-copy-buffer-slice,bounded-async-queue,async-cancellation,timer-density --reps 1`._
+
+```text
+  * tool-dispatch  expected = 569382
+30618
+891420 | cross-language checksum | median/best/p95 ms; CV = variation %
+  lang    median ms  best ms  p95 ms  CV%        vs cp3  RSS MiB  bin KiB
+  -----------------------------------------------------------------------
+  cpp         289.0    289.0   289.0    -  4.64x faster      4.6       30
+  goose       306.3    306.3   306.3    -  4.37x faster      3.8       58
+  rust        388.5    388.5   388.5    -  3.45x faster      4.3      847
+  go          605.1    605.1   605.1    -  2.21x faster     10.8     1754
+  js          766.1    766.1   766.1    -  1.75x faster     62.7        -
+  java        781.2    781.2   781.2    -  1.72x faster     75.4        3
+  cp3        1340.0   1340.0  1340.0    -      baseline      7.0      826
+  python     2768.0   2768.0  2768.0    -  2.07x slower     11.3        -
+    +  output verified: 8/8 match oracle '569382\n30618\n891420'
+
+gate: BIG WARN (fix this): tool-dispatch: cp3 1340 ms is 4.64x cpp (289 ms), tripwire 1.20x
+gate: BIG WARN (fix this): tool-dispatch: cp3 1340 ms is 3.45x rust (389 ms), tripwire 1.20x
+gate: BIG WARN (fix this): tool-dispatch: cp3 1340 ms is 2.21x go (605 ms), tripwire 1.00x
+gate: BIG WARN (fix this): tool-dispatch: cp3 1340 ms is 1.75x js (766 ms), tripwire 1.00x
+gate: BIG WARN (fix this): tool-dispatch: cp3 1340 ms is 1.72x java (781 ms), tripwire 1.00x
+```
+<!-- test:tool-dispatch:end -->
+
+<!-- test:worker-transfer:start -->
+### worker-transfer
+_Updated 2026-12-10T09:35:14 by `python benchmarks/runner/run_benchmark.py --only sse-stream-parser,json-stream-incremental,http-client-concurrent,prompt-context-builder,tokenizer-bpe,json-schema-validation,tool-dispatch,context-deduplication,embedding-cosine-search,binary-serialization,async-task-density,async-task-churn,state-hibernate-resume,actor-mailbox,actor-ping-pong,actor-broadcast,recursive-task-spawn,dag-scheduler,worker-transfer,durable-checkpoint,subprocess-streaming,runtime-soak,promise-chain,async-frame-capture,refcount-churn,cyclic-object-graph,zero-copy-buffer-slice,bounded-async-queue,async-cancellation,timer-density --reps 1`._
+
+```text
+  * worker-transfer  expected = 3200
+117037 | cross-language checksum | median/best/p95 ms; CV = variation %
+  lang    median ms  best ms  p95 ms  CV%        vs cp3  RSS MiB  bin KiB
+  -----------------------------------------------------------------------
+  cpp         375.8    375.8   375.8    -  4.12x faster      5.4       34
+  rust        461.8    461.8   461.8    -  3.35x faster      5.1      891
+  goose       745.2    745.2   745.2    -  2.08x faster     14.9       61
+  java        768.3    768.3   768.3    -  2.01x faster    177.0        3
+  go          806.9    806.9   806.9    -  1.92x faster     12.4     1766
+  cp3        1547.0   1547.0  1547.0    -      baseline      9.0      612
+  python     1802.6   1802.6  1802.6    -  1.17x slower     20.6        -
+  js         2294.9   2294.9  2294.9    -  1.48x slower    157.3        -
+    +  output verified: 8/8 match oracle '3200\n117037'
+
+gate: BIG WARN (fix this): worker-transfer: cp3 1547 ms is 4.12x cpp (376 ms), tripwire 1.20x
+gate: BIG WARN (fix this): worker-transfer: cp3 1547 ms is 3.35x rust (462 ms), tripwire 1.20x
+gate: BIG WARN (fix this): worker-transfer: cp3 1547 ms is 1.92x go (807 ms), tripwire 1.00x
+gate: BIG WARN (fix this): worker-transfer: cp3 1547 ms is 2.01x java (768 ms), tripwire 1.00x
+```
+<!-- test:worker-transfer:end -->
 
 <!-- test:array-growth:start -->
 ### array-growth
@@ -1878,6 +2198,33 @@ gate: BIG WARN (fix this): template-format: cp3 157 ms is 1.23x java (127 ms), t
 ```
 <!-- test:template-format:end -->
 
+<!-- test:tokenizer-bpe:start -->
+### tokenizer-bpe
+_Updated 2026-12-10T09:19:48 by `python benchmarks/runner/run_benchmark.py --only sse-stream-parser,json-stream-incremental,http-client-concurrent,prompt-context-builder,tokenizer-bpe,json-schema-validation,tool-dispatch,context-deduplication,embedding-cosine-search,binary-serialization,async-task-density,async-task-churn,state-hibernate-resume,actor-mailbox,actor-ping-pong,actor-broadcast,recursive-task-spawn,dag-scheduler,worker-transfer,durable-checkpoint,subprocess-streaming,runtime-soak,promise-chain,async-frame-capture,refcount-churn,cyclic-object-graph,zero-copy-buffer-slice,bounded-async-queue,async-cancellation,timer-density --reps 1`._
+
+```text
+  * tokenizer-bpe  expected = 233339
+6459
+66666
+1 | cross-language checksum | median/best/p95 ms; CV = variation %
+  lang    median ms  best ms  p95 ms  CV%         vs cp3  RSS MiB  bin KiB
+  ------------------------------------------------------------------------
+  cpp         112.5    112.5   112.5    -   3.85x faster      8.1       25
+  rust        202.6    202.6   202.6    -   2.14x faster     11.5      844
+  go          299.8    299.8   299.8    -   1.45x faster     27.9     1756
+  cp3         433.2    433.2   433.2    -       baseline     22.1      564
+  goose       434.1    434.1   434.1    -   1.00x slower     15.2       64
+  js          531.2    531.2   531.2    -   1.23x slower    160.6        -
+  java        728.1    728.1   728.1    -   1.68x slower     67.3        3
+  python     9161.2   9161.2  9161.2    -  21.15x slower     25.3        -
+    +  output verified: 8/8 match oracle '233339\n6459\n66666\n1'
+
+gate: BIG WARN (fix this): tokenizer-bpe: cp3 433 ms is 3.85x cpp (112 ms), tripwire 1.20x
+gate: BIG WARN (fix this): tokenizer-bpe: cp3 433 ms is 2.14x rust (203 ms), tripwire 1.20x
+gate: BIG WARN (fix this): tokenizer-bpe: cp3 433 ms is 1.45x go (300 ms), tripwire 1.00x
+```
+<!-- test:tokenizer-bpe:end -->
+
 <!-- test:trie:start -->
 ### trie
 _Updated 2026-12-09T14:15:39 by `python benchmarks/runner/run_benchmark.py --only trie --reps 3`._
@@ -1978,6 +2325,199 @@ gate: BIG WARN (fix this): word-frequency: cp3 102 ms is 1.95x go (53 ms), tripw
 ```
 <!-- test:word-frequency:end -->
 
+<!-- test:async-frame-capture:start -->
+### async-frame-capture
+_Updated 2026-12-10T09:43:07 by `python benchmarks/runner/run_benchmark.py --only sse-stream-parser,json-stream-incremental,http-client-concurrent,prompt-context-builder,tokenizer-bpe,json-schema-validation,tool-dispatch,context-deduplication,embedding-cosine-search,binary-serialization,async-task-density,async-task-churn,state-hibernate-resume,actor-mailbox,actor-ping-pong,actor-broadcast,recursive-task-spawn,dag-scheduler,worker-transfer,durable-checkpoint,subprocess-streaming,runtime-soak,promise-chain,async-frame-capture,refcount-churn,cyclic-object-graph,zero-copy-buffer-slice,bounded-async-queue,async-cancellation,timer-density --reps 1`._
+
+```text
+  * async-frame-capture  expected = 795404 | cross-language checksum | median/best/p95 ms; CV = variation %
+  lang    median ms  best ms  p95 ms  CV%        vs cp3  RSS MiB  bin KiB
+  -----------------------------------------------------------------------
+  cp3         380.4    380.4   380.4    -      baseline     80.2      594
+  js          532.4    532.4   532.4    -  1.40x slower    289.7        -
+  go          806.7    806.7   806.7    -  2.12x slower    693.0     1760
+  java       1430.8   1430.8  1430.8    -  3.76x slower    277.4        3
+  python     1553.6   1553.6  1553.6    -  4.08x slower    192.7        -
+    +  output verified: 5/5 match oracle '795404'
+```
+<!-- test:async-frame-capture:end -->
+
+<!-- test:async-task-density:start -->
+### async-task-density
+_Updated 2026-12-10T09:25:50 by `python benchmarks/runner/run_benchmark.py --only sse-stream-parser,json-stream-incremental,http-client-concurrent,prompt-context-builder,tokenizer-bpe,json-schema-validation,tool-dispatch,context-deduplication,embedding-cosine-search,binary-serialization,async-task-density,async-task-churn,state-hibernate-resume,actor-mailbox,actor-ping-pong,actor-broadcast,recursive-task-spawn,dag-scheduler,worker-transfer,durable-checkpoint,subprocess-streaming,runtime-soak,promise-chain,async-frame-capture,refcount-churn,cyclic-object-graph,zero-copy-buffer-slice,bounded-async-queue,async-cancellation,timer-density --reps 1`._
+
+```text
+  * async-task-density  expected = 80000
+462999973 | cross-language checksum | median/best/p95 ms; CV = variation %
+  lang    median ms  best ms   p95 ms  CV%         vs cp3  RSS MiB  bin KiB
+  -------------------------------------------------------------------------
+  cp3        2508.0   2508.0   2508.0    -       baseline     97.6      600
+  js         5702.1   5702.1   5702.1    -   2.27x slower    232.1        -
+  java      15262.7  15262.7  15262.7    -   6.09x slower    285.6        3
+  go        15306.4  15306.4  15306.4    -   6.10x slower    535.9     1760
+  python    72873.2  72873.2  72873.2    -  29.06x slower    126.5        -
+    +  output verified: 5/5 match oracle '80000\n462999973'
+```
+<!-- test:async-task-density:end -->
+
+<!-- test:context-deduplication:start -->
+### context-deduplication
+_Updated 2026-12-10T09:21:28 by `python benchmarks/runner/run_benchmark.py --only sse-stream-parser,json-stream-incremental,http-client-concurrent,prompt-context-builder,tokenizer-bpe,json-schema-validation,tool-dispatch,context-deduplication,embedding-cosine-search,binary-serialization,async-task-density,async-task-churn,state-hibernate-resume,actor-mailbox,actor-ping-pong,actor-broadcast,recursive-task-spawn,dag-scheduler,worker-transfer,durable-checkpoint,subprocess-streaming,runtime-soak,promise-chain,async-frame-capture,refcount-churn,cyclic-object-graph,zero-copy-buffer-slice,bounded-async-queue,async-cancellation,timer-density --reps 1`._
+
+```text
+  * context-deduplication  expected = 40
+696265 | cross-language checksum | median/best/p95 ms; CV = variation %
+  lang    median ms  best ms  p95 ms  CV%        vs cp3  RSS MiB  bin KiB
+  -----------------------------------------------------------------------
+  goose       236.4    236.4   236.4    -  2.15x faster      7.4       58
+  cpp         313.4    313.4   313.4    -  1.62x faster    259.2       24
+  go          417.5    417.5   417.5    -  1.22x faster      9.2     1752
+  js          433.3    433.3   433.3    -  1.17x faster     50.5        -
+  java        442.1    442.1   442.1    -  1.15x faster     41.0        2
+  rust        505.3    505.3   505.3    -  1.01x faster    257.9      840
+  cp3         508.2    508.2   508.2    -      baseline    289.9      548
+  python      556.0    556.0   556.0    -  1.09x slower     14.1        -
+    +  output verified: 8/8 match oracle '40\n696265'
+
+gate: BIG WARN (fix this): context-deduplication: cp3 508 ms is 1.62x cpp (313 ms), tripwire 1.20x
+gate: BIG WARN (fix this): context-deduplication: cp3 508 ms is 1.22x go (417 ms), tripwire 1.00x
+gate: BIG WARN (fix this): context-deduplication: cp3 508 ms is 1.17x js (433 ms), tripwire 1.00x
+gate: BIG WARN (fix this): context-deduplication: cp3 508 ms is 1.15x java (442 ms), tripwire 1.00x
+```
+<!-- test:context-deduplication:end -->
+
+<!-- test:cyclic-object-graph:start -->
+### cyclic-object-graph
+_Updated 2026-12-10T09:44:12 by `python benchmarks/runner/run_benchmark.py --only sse-stream-parser,json-stream-incremental,http-client-concurrent,prompt-context-builder,tokenizer-bpe,json-schema-validation,tool-dispatch,context-deduplication,embedding-cosine-search,binary-serialization,async-task-density,async-task-churn,state-hibernate-resume,actor-mailbox,actor-ping-pong,actor-broadcast,recursive-task-spawn,dag-scheduler,worker-transfer,durable-checkpoint,subprocess-streaming,runtime-soak,promise-chain,async-frame-capture,refcount-churn,cyclic-object-graph,zero-copy-buffer-slice,bounded-async-queue,async-cancellation,timer-density --reps 1`._
+
+```text
+  * cyclic-object-graph  expected = 7372
+1501750 | cross-language checksum | median/best/p95 ms; CV = variation %
+  lang    median ms  best ms   p95 ms  CV%         vs cp3  RSS MiB  bin KiB
+  -------------------------------------------------------------------------
+  goose       118.2    118.2    118.2    -   2.52x faster      4.8       57
+  java        190.6    190.6    190.6    -   1.56x faster     54.1        1
+  cp3         298.3    298.3    298.3    -       baseline      7.2      550
+  rust        300.2    300.2    300.2    -   1.01x slower      4.9      840
+  python      494.0    494.0    494.0    -   1.66x slower     27.9        -
+  go          519.5    519.5    519.5    -   1.74x slower     11.5     1751
+  cpp         566.0    566.0    566.0    -   1.90x slower      5.1       40
+  js        11691.8  11691.8  11691.8    -  39.19x slower     43.8        -
+    +  output verified: 8/8 match oracle '7372\n1501750'
+
+gate: BIG WARN (fix this): cyclic-object-graph: cp3 298 ms is 1.56x java (191 ms), tripwire 1.00x
+```
+<!-- test:cyclic-object-graph:end -->
+
+<!-- test:refcount-churn:start -->
+### refcount-churn
+_Updated 2026-12-10T09:43:34 by `python benchmarks/runner/run_benchmark.py --only sse-stream-parser,json-stream-incremental,http-client-concurrent,prompt-context-builder,tokenizer-bpe,json-schema-validation,tool-dispatch,context-deduplication,embedding-cosine-search,binary-serialization,async-task-density,async-task-churn,state-hibernate-resume,actor-mailbox,actor-ping-pong,actor-broadcast,recursive-task-spawn,dag-scheduler,worker-transfer,durable-checkpoint,subprocess-streaming,runtime-soak,promise-chain,async-frame-capture,refcount-churn,cyclic-object-graph,zero-copy-buffer-slice,bounded-async-queue,async-cancellation,timer-density --reps 1`._
+
+```text
+  * refcount-churn  expected = 772673190 | cross-language checksum | median/best/p95 ms; CV = variation %
+  lang    median ms  best ms   p95 ms  CV%         vs cp3  RSS MiB  bin KiB
+  -------------------------------------------------------------------------
+  java        118.5    118.5    118.5    -  15.66x faster     38.1        1
+  rust        176.4    176.4    176.4    -  10.53x faster      4.8      840
+  js          264.4    264.4    264.4    -   7.02x faster     42.9        -
+  go          286.7    286.7    286.7    -   6.48x faster      6.1     1751
+  cpp         767.4    767.4    767.4    -   2.42x faster      4.8       23
+  cp3        1856.3   1856.3   1856.3    -       baseline      7.2      527
+  python    11669.1  11669.1  11669.1    -   6.29x slower     11.2        -
+    +  output verified: 7/7 match oracle '772673190'
+
+gate: BIG WARN (fix this): refcount-churn: cp3 1856 ms is 2.42x cpp (767 ms), tripwire 1.20x
+gate: BIG WARN (fix this): refcount-churn: cp3 1856 ms is 10.53x rust (176 ms), tripwire 1.20x
+gate: BIG WARN (fix this): refcount-churn: cp3 1856 ms is 6.48x go (287 ms), tripwire 1.00x
+gate: BIG WARN (fix this): refcount-churn: cp3 1856 ms is 7.02x js (264 ms), tripwire 1.00x
+gate: BIG WARN (fix this): refcount-churn: cp3 1856 ms is 15.66x java (119 ms), tripwire 1.00x
+```
+<!-- test:refcount-churn:end -->
+
+<!-- test:runtime-soak:start -->
+### runtime-soak
+_Updated 2026-12-10T09:42:24 by `python benchmarks/runner/run_benchmark.py --only sse-stream-parser,json-stream-incremental,http-client-concurrent,prompt-context-builder,tokenizer-bpe,json-schema-validation,tool-dispatch,context-deduplication,embedding-cosine-search,binary-serialization,async-task-density,async-task-churn,state-hibernate-resume,actor-mailbox,actor-ping-pong,actor-broadcast,recursive-task-spawn,dag-scheduler,worker-transfer,durable-checkpoint,subprocess-streaming,runtime-soak,promise-chain,async-frame-capture,refcount-churn,cyclic-object-graph,zero-copy-buffer-slice,bounded-async-queue,async-cancellation,timer-density --reps 1`._
+
+```text
+  * runtime-soak  expected = 417395
+1 | cross-language checksum | median/best/p95 ms; CV = variation %
+  lang    median ms  best ms  p95 ms  CV%        vs cp3  RSS MiB  bin KiB
+  -----------------------------------------------------------------------
+  cpp         142.7    142.7   142.7    -  4.73x faster      5.2       30
+  goose       190.0    190.0   190.0    -  3.55x faster      4.6       58
+  js          291.0    291.0   291.0    -  2.32x faster     44.8        -
+  rust        294.7    294.7   294.7    -  2.29x faster      4.9      846
+  go          371.9    371.9   371.9    -  1.81x faster      7.1     1922
+  java        535.1    535.1   535.1    -  1.26x faster     43.3        3
+  cp3         674.5    674.5   674.5    -      baseline     10.9     1715
+  python     1968.8   1968.8  1968.8    -  2.92x slower     23.6        -
+    +  output verified: 8/8 match oracle '417395\n1'
+
+gate: BIG WARN (fix this): runtime-soak: cp3 674 ms is 4.73x cpp (143 ms), tripwire 1.20x
+gate: BIG WARN (fix this): runtime-soak: cp3 674 ms is 2.29x rust (295 ms), tripwire 1.20x
+gate: BIG WARN (fix this): runtime-soak: cp3 674 ms is 1.81x go (372 ms), tripwire 1.00x
+gate: BIG WARN (fix this): runtime-soak: cp3 674 ms is 2.32x js (291 ms), tripwire 1.00x
+gate: BIG WARN (fix this): runtime-soak: cp3 674 ms is 1.26x java (535 ms), tripwire 1.00x
+```
+<!-- test:runtime-soak:end -->
+
+<!-- test:zero-copy-buffer-slice:start -->
+### zero-copy-buffer-slice
+_Updated 2026-12-10T09:44:40 by `python benchmarks/runner/run_benchmark.py --only sse-stream-parser,json-stream-incremental,http-client-concurrent,prompt-context-builder,tokenizer-bpe,json-schema-validation,tool-dispatch,context-deduplication,embedding-cosine-search,binary-serialization,async-task-density,async-task-churn,state-hibernate-resume,actor-mailbox,actor-ping-pong,actor-broadcast,recursive-task-spawn,dag-scheduler,worker-transfer,durable-checkpoint,subprocess-streaming,runtime-soak,promise-chain,async-frame-capture,refcount-churn,cyclic-object-graph,zero-copy-buffer-slice,bounded-async-queue,async-cancellation,timer-density --reps 1`._
+
+```text
+  * zero-copy-buffer-slice  expected = 5000000
+184935811 | cross-language checksum | median/best/p95 ms; CV = variation %
+  lang    median ms  best ms  p95 ms  CV%        vs cp3  RSS MiB  bin KiB
+  -----------------------------------------------------------------------
+  cpp         181.9    181.9   181.9    -  7.21x faster     12.7       20
+  goose       197.2    197.2   197.2    -  6.66x faster     12.3       57
+  rust        215.0    215.0   215.0    -  6.10x faster     12.8      839
+  go          359.4    359.4   359.4    -  3.65x faster     15.1     1750
+  java        432.0    432.0   432.0    -  3.04x faster     54.2        1
+  js          960.2    960.2   960.2    -  1.37x faster     51.0        -
+  cp3        1312.6   1312.6  1312.6    -      baseline     22.9      538
+  python     5561.2   5561.2  5561.2    -  4.24x slower     18.9        -
+    +  output verified: 8/8 match oracle '5000000\n184935811'
+
+gate: BIG WARN (fix this): zero-copy-buffer-slice: cp3 1313 ms is 7.21x cpp (182 ms), tripwire 1.20x
+gate: BIG WARN (fix this): zero-copy-buffer-slice: cp3 1313 ms is 6.10x rust (215 ms), tripwire 1.20x
+gate: BIG WARN (fix this): zero-copy-buffer-slice: cp3 1313 ms is 3.65x go (359 ms), tripwire 1.00x
+gate: BIG WARN (fix this): zero-copy-buffer-slice: cp3 1313 ms is 1.37x js (960 ms), tripwire 1.00x
+gate: BIG WARN (fix this): zero-copy-buffer-slice: cp3 1313 ms is 3.04x java (432 ms), tripwire 1.00x
+```
+<!-- test:zero-copy-buffer-slice:end -->
+
+<!-- test:binary-serialization:start -->
+### binary-serialization
+_Updated 2026-12-10T09:22:49 by `python benchmarks/runner/run_benchmark.py --only sse-stream-parser,json-stream-incremental,http-client-concurrent,prompt-context-builder,tokenizer-bpe,json-schema-validation,tool-dispatch,context-deduplication,embedding-cosine-search,binary-serialization,async-task-density,async-task-churn,state-hibernate-resume,actor-mailbox,actor-ping-pong,actor-broadcast,recursive-task-spawn,dag-scheduler,worker-transfer,durable-checkpoint,subprocess-streaming,runtime-soak,promise-chain,async-frame-capture,refcount-churn,cyclic-object-graph,zero-copy-buffer-slice,bounded-async-queue,async-cancellation,timer-density --reps 1`._
+
+```text
+  * binary-serialization  expected = 2762230
+199959979
+555859615
+305707 | cross-language checksum | median/best/p95 ms; CV = va..
+  lang    median ms  best ms  p95 ms  CV%        vs cp3  RSS MiB  bin KiB
+  -----------------------------------------------------------------------
+  cpp         105.0    105.0   105.0    -  7.09x faster     20.8       27
+  rust        193.4    193.4   193.4    -  3.85x faster     22.3      846
+  go          271.6    271.6   271.6    -  2.74x faster     24.6     1768
+  goose       316.1    316.1   316.1    -  2.35x faster     11.3       60
+  js          534.7    534.7   534.7    -  1.39x faster    258.1        -
+  python      611.7    611.7   611.7    -  1.22x faster     45.5        -
+  java        730.2    730.2   730.2    -  1.02x faster     74.9        4
+  cp3         744.2    744.2   744.2    -      baseline     30.0      586
+    +  output verified: 8/8 match oracle '2762230\n199959979\n555859615\n305707'
+
+gate: BIG WARN (fix this): binary-serialization: cp3 744 ms is 7.09x cpp (105 ms), tripwire 1.20x
+gate: BIG WARN (fix this): binary-serialization: cp3 744 ms is 3.85x rust (193 ms), tripwire 1.20x
+gate: BIG WARN (fix this): binary-serialization: cp3 744 ms is 2.74x go (272 ms), tripwire 1.00x
+gate: BIG WARN (fix this): binary-serialization: cp3 744 ms is 1.39x js (535 ms), tripwire 1.00x
+gate: BIG WARN (fix this): binary-serialization: cp3 744 ms is 1.22x python (612 ms), tripwire 1.00x
+gate: BIG WARN (fix this): binary-serialization: cp3 744 ms is 1.02x java (730 ms), tripwire 1.00x
+```
+<!-- test:binary-serialization:end -->
+
 <!-- test:calc:start -->
 ### calc
 _Updated 2026-12-03T23:51:11 by `python benchmarks/runner/run_benchmark.py --reps 10 --seconds 10`._
@@ -2020,6 +2560,28 @@ _Updated 2026-12-03T23:45:55 by `python benchmarks/runner/run_benchmark.py --rep
     ✓  output verified: 6/6 match oracle '796897'
 ```
 <!-- test:date-format:end -->
+
+<!-- test:durable-checkpoint:start -->
+### durable-checkpoint
+_Updated 2026-12-10T09:40:09 by `python benchmarks/runner/run_benchmark.py --only sse-stream-parser,json-stream-incremental,http-client-concurrent,prompt-context-builder,tokenizer-bpe,json-schema-validation,tool-dispatch,context-deduplication,embedding-cosine-search,binary-serialization,async-task-density,async-task-churn,state-hibernate-resume,actor-mailbox,actor-ping-pong,actor-broadcast,recursive-task-spawn,dag-scheduler,worker-transfer,durable-checkpoint,subprocess-streaming,runtime-soak,promise-chain,async-frame-capture,refcount-churn,cyclic-object-graph,zero-copy-buffer-slice,bounded-async-queue,async-cancellation,timer-density --reps 1`._
+
+```text
+  * durable-checkpoint  expected = 20000
+993378 | kill-and-recover checkpoint: 10000 fsync commits, hard-kill, recover to 20000..
+  lang    median ms  best ms   p95 ms  CV%  vs cp3  RSS MiB  bin KiB
+  ------------------------------------------------------------------
+  goose      6720.6   6720.6   6720.6    -       -        -       59
+  rust       7949.0   7949.0   7949.0    -       -        -      849
+  cpp        8081.8   8081.8   8081.8    -       -        -       42
+  js         8744.1   8744.1   8744.1    -       -        -        -
+  python    10369.5  10369.5  10369.5    -       -        -        -
+  java      10507.9  10507.9  10507.9    -       -        -        5
+  go        17036.4  17036.4  17036.4    -       -        -     1915
+  cp3             -        -        -    -       -        -     1682
+    x cp3  run failed: write child never printed 'READY 10000': failed
+    +  output verified: 7/7 match oracle '20000\n993378'
+```
+<!-- test:durable-checkpoint:end -->
 
 <!-- test:env-injection:start -->
 ### env-injection
@@ -2096,6 +2658,53 @@ _Updated 2026-12-03T23:43:49 by `python benchmarks/runner/run_benchmark.py --rep
     ✓  output verified: 5/5 match oracle '664346'
 ```
 <!-- test:json-roundtrip:end -->
+
+<!-- test:json-schema-validation:start -->
+### json-schema-validation
+_Updated 2026-12-10T09:20:10 by `python benchmarks/runner/run_benchmark.py --only sse-stream-parser,json-stream-incremental,http-client-concurrent,prompt-context-builder,tokenizer-bpe,json-schema-validation,tool-dispatch,context-deduplication,embedding-cosine-search,binary-serialization,async-task-density,async-task-churn,state-hibernate-resume,actor-mailbox,actor-ping-pong,actor-broadcast,recursive-task-spawn,dag-scheduler,worker-transfer,durable-checkpoint,subprocess-streaming,runtime-soak,promise-chain,async-frame-capture,refcount-churn,cyclic-object-graph,zero-copy-buffer-slice,bounded-async-queue,async-cancellation,timer-density --reps 1`._
+
+```text
+  * json-schema-validation  expected = 35232,937,923,994,966,948 | cross-language checksum | median/best/p95 ms; CV = variation %
+  lang    median ms  best ms  p95 ms  CV%  vs cp3  RSS MiB  bin KiB
+  -----------------------------------------------------------------
+  goose       434.1    434.1   434.1    -       -      4.8      103
+  rust        465.0    465.0   465.0    -       -      5.2      861
+  cpp         570.1    570.1   570.1    -       -      4.7      107
+  js          635.4    635.4   635.4    -       -     55.3        -
+  python      921.7    921.7   921.7    -       -     13.0        -
+  java       1138.1   1138.1  1138.1    -       -    151.4        7
+  go         3341.7   3341.7  3341.7    -       -     17.5     2168
+  cp3             -        -       -    -       -        -        -
+    ! cp3  not runnable yet: src/index.cp3:114:3: error: CP3208: syntax error: JSON.parse requires a type argument; use
+           JSON.parse<T>(x)
+    +  output verified: 7/7 match oracle '35232,937,923,994,966,948'
+```
+<!-- test:json-schema-validation:end -->
+
+<!-- test:json-stream-incremental:start -->
+### json-stream-incremental
+_Updated 2026-12-10T09:17:45 by `python benchmarks/runner/run_benchmark.py --only sse-stream-parser,json-stream-incremental,http-client-concurrent,prompt-context-builder,tokenizer-bpe,json-schema-validation,tool-dispatch,context-deduplication,embedding-cosine-search,binary-serialization,async-task-density,async-task-churn,state-hibernate-resume,actor-mailbox,actor-ping-pong,actor-broadcast,recursive-task-spawn,dag-scheduler,worker-transfer,durable-checkpoint,subprocess-streaming,runtime-soak,promise-chain,async-frame-capture,refcount-churn,cyclic-object-graph,zero-copy-buffer-slice,bounded-async-queue,async-cancellation,timer-density --reps 1`._
+
+```text
+  * json-stream-incremental  expected = 647211,120000 | cross-language checksum | median/best/p95 ms; CV = variation %
+  lang    median ms  best ms  p95 ms  CV%        vs cp3  RSS MiB  bin KiB
+  -----------------------------------------------------------------------
+  goose       102.5    102.5   102.5    -  3.61x faster     11.8       59
+  cpp         119.2    119.2   119.2    -  3.10x faster     12.1       52
+  rust        142.2    142.2   142.2    -  2.60x faster     12.1      842
+  java        226.2    226.2   226.2    -  1.63x faster     70.1        3
+  js          302.5    302.5   302.5    -  1.22x faster    150.1        -
+  cp3         369.6    369.6   369.6    -      baseline     48.0      882
+  go          415.7    415.7   415.7    -  1.12x slower     26.1     2154
+  python     1078.8   1078.8  1078.8    -  2.92x slower     41.6        -
+    +  output verified: 8/8 match oracle '647211,120000'
+
+gate: BIG WARN (fix this): json-stream-incremental: cp3 370 ms is 3.10x cpp (119 ms), tripwire 1.20x
+gate: BIG WARN (fix this): json-stream-incremental: cp3 370 ms is 2.60x rust (142 ms), tripwire 1.20x
+gate: BIG WARN (fix this): json-stream-incremental: cp3 370 ms is 1.22x js (302 ms), tripwire 1.00x
+gate: BIG WARN (fix this): json-stream-incremental: cp3 370 ms is 1.63x java (226 ms), tripwire 1.00x
+```
+<!-- test:json-stream-incremental:end -->
 
 <!-- test:math-kernel:start -->
 ### math-kernel
@@ -2182,6 +2791,26 @@ gate: BIG WARN (fix this): path-join: cp3 142 ms is 1.90x go (75 ms), tripwire 1
 ```
 <!-- test:path-join:end -->
 
+<!-- test:prompt-context-builder:start -->
+### prompt-context-builder
+_Updated 2026-12-10T09:18:47 by `python benchmarks/runner/run_benchmark.py --only sse-stream-parser,json-stream-incremental,http-client-concurrent,prompt-context-builder,tokenizer-bpe,json-schema-validation,tool-dispatch,context-deduplication,embedding-cosine-search,binary-serialization,async-task-density,async-task-churn,state-hibernate-resume,actor-mailbox,actor-ping-pong,actor-broadcast,recursive-task-spawn,dag-scheduler,worker-transfer,durable-checkpoint,subprocess-streaming,runtime-soak,promise-chain,async-frame-capture,refcount-churn,cyclic-object-graph,zero-copy-buffer-slice,bounded-async-queue,async-cancellation,timer-density --reps 1`._
+
+```text
+  * prompt-context-builder  expected = 992524290 | cross-language checksum | median/best/p95 ms; CV = variation %
+  lang    median ms  best ms  p95 ms  CV%        vs cp3  RSS MiB  bin KiB
+  -----------------------------------------------------------------------
+  goose       428.5    428.5   428.5    -  1.99x faster      4.9       58
+  cp3         854.8    854.8   854.8    -      baseline     11.2      554
+  cpp        1018.8   1018.8  1018.8    -  1.19x slower      6.1       29
+  java       1168.2   1168.2  1168.2    -  1.37x slower    660.8        3
+  go         1198.7   1198.7  1198.7    -  1.40x slower     20.9     1770
+  js         1223.6   1223.6  1223.6    -  1.43x slower    122.9        -
+  python     1479.5   1479.5  1479.5    -  1.73x slower     14.0        -
+  rust       1907.5   1907.5  1907.5    -  2.23x slower      6.8      846
+    +  output verified: 8/8 match oracle '992524290'
+```
+<!-- test:prompt-context-builder:end -->
+
 <!-- test:respond:start -->
 ### respond
 _Updated 2026-12-03T23:52:44 by `python benchmarks/runner/run_benchmark.py --reps 10 --seconds 10`._
@@ -2224,6 +2853,82 @@ _Updated 2026-12-03T23:38:39 by `python benchmarks/runner/run_benchmark.py --rep
     ✓  output verified: 5/5 match oracle '218229'
 ```
 <!-- test:sha256-churn:end -->
+
+<!-- test:sse-stream-parser:start -->
+### sse-stream-parser
+_Updated 2026-12-10T09:17:23 by `python benchmarks/runner/run_benchmark.py --only sse-stream-parser,json-stream-incremental,http-client-concurrent,prompt-context-builder,tokenizer-bpe,json-schema-validation,tool-dispatch,context-deduplication,embedding-cosine-search,binary-serialization,async-task-density,async-task-churn,state-hibernate-resume,actor-mailbox,actor-ping-pong,actor-broadcast,recursive-task-spawn,dag-scheduler,worker-transfer,durable-checkpoint,subprocess-streaming,runtime-soak,promise-chain,async-frame-capture,refcount-churn,cyclic-object-graph,zero-copy-buffer-slice,bounded-async-queue,async-cancellation,timer-density --reps 1`._
+
+```text
+  * sse-stream-parser  expected = 300000
+150657 | cross-language checksum | median/best/p95 ms; CV = variation %
+  lang    median ms  best ms  p95 ms  CV%        vs cp3  RSS MiB  bin KiB
+  -----------------------------------------------------------------------
+  goose       193.2    193.2   193.2    -  4.67x faster     20.5       60
+  rust        209.2    209.2   209.2    -  4.31x faster     20.8      844
+  java        250.8    250.8   250.8    -  3.60x faster    109.3        2
+  cpp         258.5    258.5   258.5    -  3.49x faster     20.8       29
+  go          578.3    578.3   578.3    -  1.56x faster     49.3     2160
+  cp3         901.7    901.7   901.7    -      baseline     78.3      876
+  python     1040.7   1040.7  1040.7    -  1.15x slower     61.7        -
+  js         1139.4   1139.4  1139.4    -  1.26x slower    292.1        -
+    +  output verified: 8/8 match oracle '300000\n150657'
+
+gate: BIG WARN (fix this): sse-stream-parser: cp3 902 ms is 3.49x cpp (259 ms), tripwire 1.20x
+gate: BIG WARN (fix this): sse-stream-parser: cp3 902 ms is 4.31x rust (209 ms), tripwire 1.20x
+gate: BIG WARN (fix this): sse-stream-parser: cp3 902 ms is 1.56x go (578 ms), tripwire 1.00x
+gate: BIG WARN (fix this): sse-stream-parser: cp3 902 ms is 3.60x java (251 ms), tripwire 1.00x
+```
+<!-- test:sse-stream-parser:end -->
+
+<!-- test:state-hibernate-resume:start -->
+### state-hibernate-resume
+_Updated 2026-12-10T09:32:23 by `python benchmarks/runner/run_benchmark.py --only sse-stream-parser,json-stream-incremental,http-client-concurrent,prompt-context-builder,tokenizer-bpe,json-schema-validation,tool-dispatch,context-deduplication,embedding-cosine-search,binary-serialization,async-task-density,async-task-churn,state-hibernate-resume,actor-mailbox,actor-ping-pong,actor-broadcast,recursive-task-spawn,dag-scheduler,worker-transfer,durable-checkpoint,subprocess-streaming,runtime-soak,promise-chain,async-frame-capture,refcount-churn,cyclic-object-graph,zero-copy-buffer-slice,bounded-async-queue,async-cancellation,timer-density --reps 1`._
+
+```text
+  * state-hibernate-resume  expected = 91568022 | cross-language checksum | median/best/p95 ms; CV = variation %
+  lang    median ms  best ms  p95 ms  CV%        vs cp3  RSS MiB  bin KiB
+  -----------------------------------------------------------------------
+  goose       160.3    160.3   160.3    -  6.02x faster     34.7       60
+  cpp         352.4    352.4   352.4    -  2.74x faster     35.5       41
+  java        385.6    385.6   385.6    -  2.50x faster    154.4        4
+  rust        396.6    396.6   396.6    -  2.43x faster     34.7      849
+  js          420.6    420.6   420.6    -  2.30x faster    189.2        -
+  cp3         965.4    965.4   965.4    -      baseline    125.7     1740
+  go         1047.8   1047.8  1047.8    -  1.09x slower     67.6     2322
+  python     2156.1   2156.1  2156.1    -  2.23x slower     70.3        -
+    +  output verified: 8/8 match oracle '91568022'
+
+gate: BIG WARN (fix this): state-hibernate-resume: cp3 965 ms is 2.74x cpp (352 ms), tripwire 1.20x
+gate: BIG WARN (fix this): state-hibernate-resume: cp3 965 ms is 2.43x rust (397 ms), tripwire 1.20x
+gate: BIG WARN (fix this): state-hibernate-resume: cp3 965 ms is 2.30x js (421 ms), tripwire 1.00x
+gate: BIG WARN (fix this): state-hibernate-resume: cp3 965 ms is 2.50x java (386 ms), tripwire 1.00x
+```
+<!-- test:state-hibernate-resume:end -->
+
+<!-- test:subprocess-streaming:start -->
+### subprocess-streaming
+_Updated 2026-12-10T09:41:32 by `python benchmarks/runner/run_benchmark.py --only sse-stream-parser,json-stream-incremental,http-client-concurrent,prompt-context-builder,tokenizer-bpe,json-schema-validation,tool-dispatch,context-deduplication,embedding-cosine-search,binary-serialization,async-task-density,async-task-churn,state-hibernate-resume,actor-mailbox,actor-ping-pong,actor-broadcast,recursive-task-spawn,dag-scheduler,worker-transfer,durable-checkpoint,subprocess-streaming,runtime-soak,promise-chain,async-frame-capture,refcount-churn,cyclic-object-graph,zero-copy-buffer-slice,bounded-async-queue,async-cancellation,timer-density --reps 1`._
+
+```text
+  * subprocess-streaming  expected = stdout_bytes=331 stderr_bytes=331 byte_fold=41634 exit3_count=48 killed_nonzero=1 | cross-..
+  lang    median ms  best ms   p95 ms  CV%        vs cp3  RSS MiB  bin KiB
+  ------------------------------------------------------------------------
+  js         1680.1   1680.1   1680.1    -  2.35x faster     45.7        -
+  cpp        1864.2   1864.2   1864.2    -  2.11x faster      5.6       28
+  rust       2552.8   2552.8   2552.8    -  1.54x faster      6.2      861
+  java       2807.4   2807.4   2807.4    -  1.40x faster     47.8        4
+  python     2922.8   2922.8   2922.8    -  1.35x faster     14.3        -
+  cp3        3940.1   3940.1   3940.1    -      baseline     14.5     1603
+  go        18664.6  18664.6  18664.6    -  4.74x slower     14.1     2140
+    +  output verified: 7/7 match oracle 'stdout_bytes=331 stderr_bytes=331 byte_fold=41634 exit3_count=48 killed_nonzero=1'
+
+gate: BIG WARN (fix this): subprocess-streaming: cp3 3940 ms is 2.11x cpp (1864 ms), tripwire 1.20x
+gate: BIG WARN (fix this): subprocess-streaming: cp3 3940 ms is 1.54x rust (2553 ms), tripwire 1.20x
+gate: BIG WARN (fix this): subprocess-streaming: cp3 3940 ms is 2.35x js (1680 ms), tripwire 1.00x
+gate: BIG WARN (fix this): subprocess-streaming: cp3 3940 ms is 1.35x python (2923 ms), tripwire 1.00x
+gate: BIG WARN (fix this): subprocess-streaming: cp3 3940 ms is 1.40x java (2807 ms), tripwire 1.00x
+```
+<!-- test:subprocess-streaming:end -->
 <!-- latest-by-test:end -->
 
 ## Latest full run
