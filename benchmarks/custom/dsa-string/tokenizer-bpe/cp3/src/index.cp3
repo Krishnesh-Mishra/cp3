@@ -1,0 +1,203 @@
+import console from "std/console";
+
+const TEXT_BYTES: i64 = 300000;
+const MERGES: i64 = 64;
+const MOD: i64 = 1000003;
+
+function lcgNext(state: i64): i64 {
+  return (state * 1664525 + 1013904223) % 4294967296;
+}
+
+const words: string[] = [];
+words.push("time");
+words.push("year");
+words.push("work");
+words.push("home");
+words.push("over");
+words.push("under");
+words.push("river");
+words.push("stone");
+words.push("forest");
+words.push("mountain");
+words.push("garden");
+words.push("silver");
+words.push("golden");
+words.push("winter");
+words.push("summer");
+words.push("spring");
+words.push("autumn");
+words.push("morning");
+words.push("evening");
+words.push("window");
+words.push("village");
+words.push("planet");
+words.push("harbor");
+words.push("meadow");
+words.push("breeze");
+words.push("cloud");
+words.push("storm");
+words.push("thunder");
+words.push("lightning");
+words.push("rainbow");
+words.push("sunshine");
+words.push("moonlight");
+words.push("starlight");
+words.push("firefly");
+words.push("butterfly");
+words.push("dragonfly");
+words.push("ladybug");
+words.push("grasshopper");
+words.push("caterpillar");
+words.push("honeybee");
+words.push("dragon");
+words.push("phoenix");
+words.push("unicorn");
+words.push("griffin");
+words.push("wizard");
+words.push("knight");
+words.push("warrior");
+words.push("healer");
+words.push("archer");
+words.push("rogue");
+words.push("bard");
+words.push("monk");
+words.push("priest");
+words.push("temple");
+words.push("castle");
+words.push("tower");
+words.push("bridge");
+words.push("tunnel");
+words.push("canyon");
+words.push("valley");
+words.push("desert");
+words.push("oasis");
+words.push("island");
+words.push("lagoon");
+
+// Text: LCG32 seed 4242; append WORDS[next() % 64] + " " until the byte
+// length reaches TEXT_BYTES (the final word may overshoot). All text is
+// ASCII, so charCodeAt is the raw byte value.
+let state: i64 = 4242;
+const text: i64[] = [];
+while (parseTo<i64>(text.length) < TEXT_BYTES) {
+  state = lcgNext(state);
+  const word = words[state % 64];
+  const wlen: i64 = parseTo<i64>(word.length);
+  let j: i64 = 0;
+  while (j < wlen) {
+    text.push(parseTo<i64>(word.charCodeAt(parseTo<usize>(j))));
+    j = j + 1;
+  }
+  text.push(32);
+}
+
+// Fixed merge table: LCG32 seed 777 picks a word, then a position inside
+// it; the pair is the two bytes at that position. Rank r creates token
+// id 256 + r. (See README for why this differs from the naive
+// next() % (256 + r) draw.)
+state = 777;
+const pairA: i64[] = [];
+const pairB: i64[] = [];
+let r: i64 = 0;
+while (r < MERGES) {
+  state = lcgNext(state);
+  const word = words[state % 64];
+  const wlen: i64 = parseTo<i64>(word.length);
+  state = lcgNext(state);
+  const pos: i64 = state % (wlen - 1);
+  pairA.push(parseTo<i64>(word.charCodeAt(parseTo<usize>(pos))));
+  pairB.push(parseTo<i64>(word.charCodeAt(parseTo<usize>(pos + 1))));
+  r = r + 1;
+}
+
+// Encode: token ids start as the text bytes; one left-to-right pass per
+// rank merges every non-overlapping occurrence of the pair.
+let toks: i64[] = [];
+let copyIdx: i64 = 0;
+while (copyIdx < parseTo<i64>(text.length)) {
+  toks.push(text[copyIdx]);
+  copyIdx = copyIdx + 1;
+}
+
+let mergedTotal: i64 = 0;
+r = 0;
+while (r < MERGES) {
+  const a: i64 = pairA[r];
+  const b: i64 = pairB[r];
+  const newId: i64 = 256 + r;
+  const out: i64[] = [];
+  const n: i64 = parseTo<i64>(toks.length);
+  let i: i64 = 0;
+  while (i < n) {
+    if (i + 1 < n && toks[i] === a && toks[i + 1] === b) {
+      out.push(newId);
+      i = i + 2;
+      mergedTotal = mergedTotal + 1;
+    } else {
+      out.push(toks[i]);
+      i = i + 1;
+    }
+  }
+  toks = out;
+  r = r + 1;
+}
+
+// Fold the encoded ids.
+let h: i64 = 0;
+let f: i64 = 0;
+while (f < parseTo<i64>(toks.length)) {
+  h = (h * 31 + toks[f]) % MOD;
+  f = f + 1;
+}
+
+// Decode by iterative expansion over an explicit stack, then fold both
+// byte sequences and compare them (and the bytes themselves).
+const stack: i64[] = [];
+const cap: i64 = parseTo<i64>(toks.length) * 2 + 64;
+let c: i64 = 0;
+while (c < cap) {
+  stack.push(0);
+  c = c + 1;
+}
+
+const decoded: i64[] = [];
+let sp: i64 = 0;
+let t: i64 = 0;
+while (t < parseTo<i64>(toks.length)) {
+  stack[sp] = toks[t];
+  sp = sp + 1;
+  while (sp > 0) {
+    sp = sp - 1;
+    const x: i64 = stack[sp];
+    if (x < 256) {
+      decoded.push(x);
+    } else {
+      stack[sp] = pairB[x - 256];
+      sp = sp + 1;
+      stack[sp] = pairA[x - 256];
+      sp = sp + 1;
+    }
+  }
+  t = t + 1;
+}
+
+let decodedMatch: i64 = 1;
+let hText: i64 = 0;
+let hDecoded: i64 = 0;
+if (parseTo<i64>(decoded.length) !== parseTo<i64>(text.length)) {
+  decodedMatch = 0;
+} else {
+  let i: i64 = 0;
+  while (i < parseTo<i64>(text.length)) {
+    hText = (hText * 31 + text[i]) % MOD;
+    hDecoded = (hDecoded * 31 + decoded[i]) % MOD;
+    if (text[i] !== decoded[i]) decodedMatch = 0;
+    i = i + 1;
+  }
+  if (hText !== hDecoded) decodedMatch = 0;
+}
+
+console.log(parseTo<i64>(toks.length));
+console.log(h);
+console.log(mergedTotal);
+console.log(decodedMatch);
