@@ -1,0 +1,72 @@
+import console from "std/console";
+
+// context-deduplication (cp3 entry) -- 4,000 conversations all assigning
+// the one 64 KiB PROMPT string; every 100th is mutated to
+// PROMPT+"|suffix-"+id; rolling hash over every 50th conversation's full
+// prompt. Output: mutated count, then hash. See ../README.md.
+//
+// Build:  cp3c build src/index.cp3   (shipped build/windows-release/bin/cp3c.exe)
+// Run:    ./.cp3/out/index.exe
+//
+// cp3 strings are std::string values: the constructor field assignment
+// `this.prompt = prompt` copies the prompt buffer into each conversation,
+// which is the copying side of this row (the same semantics C++ and Rust
+// show). No in-entry memory API is used; stdout is the checksum only and
+// memory is observed by the runner's external RSS sampler.
+
+const PROMPT_LEN: i64 = 65536;
+const CONVS: usize = 4000;
+const MOD: i64 = 1000003;
+const REPEATS: usize = 690;
+
+class Conversation {
+  id: i64;
+  prompt: string;
+
+  constructor(id: i64, prompt: string) {
+    this.id = id;
+    this.prompt = prompt;
+  }
+}
+
+// The pattern repeats every 95 chars (31*95 is a multiple of 95), so the
+// 64 KiB prompt is one 95-char period repeated 690 times (65550 chars)
+// and sliced to exactly PROMPT_LEN. Setup only; the bytes are identical
+// to the direct per-char fill every other entry runs.
+let period: string = "";
+let p: i64 = 0;
+while (p < 95) {
+  period = period + String.fromCharCode(parseTo<u16>(32 + ((p * 31) % 95)));
+  p = p + 1;
+}
+const prompt: string = period.repeat(REPEATS).slice(0, parseTo<f64>(PROMPT_LEN));
+
+const convs: Conversation[] = [];
+let i: usize = 0;
+while (i < CONVS) {
+  convs.push(new Conversation(parseTo<i64>(i), prompt));
+  i = i + 1;
+}
+
+let mutated: i64 = 0;
+let m: usize = 0;
+while (m < CONVS) {
+  convs[m].prompt = prompt + "|suffix-" + parseTo<i64>(m).toString();
+  mutated = mutated + 1;
+  m = m + 100;
+}
+
+let h: i64 = 0;
+let idx: usize = 0;
+while (idx < CONVS) {
+  const s: string = convs[idx].prompt;
+  let j: usize = 0;
+  while (j < s.length) {
+    h = (h * 31 + parseTo<i64>(s.charCodeAt(j))) % MOD;
+    j = j + 1;
+  }
+  idx = idx + 50;
+}
+
+console.log(mutated);
+console.log(h);

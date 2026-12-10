@@ -1,0 +1,9 @@
+{
+  "name": "context-deduplication",
+  "version": "1.0.0",
+  "description": "cp3 context-deduplication benchmark entry",
+  "type": "application",
+  "main": "src/index.cp3",
+  "typeSystem": "native",
+  "scripts": { "start": "cp3c run src/index.cp3" }
+}
