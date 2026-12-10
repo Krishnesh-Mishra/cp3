@@ -1,0 +1,172 @@
+import console from "std/console";
+
+// bounded-async-queue (cp3 entry) -- a hand-written bounded queue with
+// backpressure. Four producers each put PER_PRODUCER items (value
+// p * PER_PRODUCER + i, so 0..999,999 exactly once) into a circular
+// buffer of CAP slots; a producer whose put finds the buffer full
+// suspends on a waiter promise until a consumer frees a slot. Two
+// consumers take items until the queue is closed and drained, folding
+// a local count and sum each. The last producer to finish closes the
+// queue; the last consumer to finish resolves the done promise the
+// main body awaits. No sleeps: when the queue is neither full nor
+// empty, puts and takes complete without suspending, so the measured
+// cost is queue throughput itself.
+//
+// Hand-rolled waiter lists of Promise.withResolvers<i64>() resolvers
+// (a dummy i64 payload; Promise.withResolvers<void>() is rejected,
+// CP3420) are the suspension mechanism -- the collections Queue<T>
+// (synchronous, unbounded) and RingBuffer (overwrite on full) cannot
+// express suspend-when-full.
+//
+// Same workload and same output as every other language entry (see
+// the task README).
+
+const CAP: i64 = 64;
+const PRODUCERS: i64 = 4;
+const PER_PRODUCER: i64 = 250000;
+const CONSUMERS: i64 = 2;
+
+class BoundedQueue {
+  buf: i64[];
+  head: i64;
+  count: i64;
+  closed: bool;
+  putWaiters: ((value: i64) => undefined)[];
+  getWaiters: ((value: i64) => undefined)[];
+
+  constructor() {
+    this.buf = [];
+    let i: i64 = 0;
+    while (i < CAP) {
+      this.buf.push(0);
+      i = i + 1;
+    }
+    this.head = 0;
+    this.count = 0;
+    this.closed = false;
+    this.putWaiters = [];
+    this.getWaiters = [];
+  }
+
+  function wakeOne(waiters: ((value: i64) => undefined)[]): undefined {
+    const wake = waiters[0];
+    let j: usize = 0;
+    while (j + 1 < waiters.length) {
+      waiters[j] = waiters[j + 1];
+      j = j + 1;
+    }
+    waiters.pop();
+    wake(0);
+    return undefined;
+  }
+
+  async function put(v: i64): Promise<i64> {
+    while (this.count == CAP) {
+      const { promise, resolve } = Promise.withResolvers<i64>();
+      this.putWaiters.push(resolve);
+      await promise;
+    }
+    const tail: i64 = (this.head + this.count) % CAP;
+    this.buf[tail] = v;
+    this.count = this.count + 1;
+    if (this.getWaiters.length > 0) {
+      this.wakeOne(this.getWaiters);
+    }
+    return 0;
+  }
+
+  async function take(): Promise<i64> {
+    while (this.count == 0) {
+      if (this.closed) return -1;
+      const { promise, resolve } = Promise.withResolvers<i64>();
+      this.getWaiters.push(resolve);
+      await promise;
+    }
+    const v: i64 = this.buf[this.head];
+    this.head = (this.head + 1) % CAP;
+    this.count = this.count - 1;
+    if (this.putWaiters.length > 0) {
+      this.wakeOne(this.putWaiters);
+    }
+    return v;
+  }
+
+  function close(): undefined {
+    this.closed = true;
+    while (this.getWaiters.length > 0) {
+      this.wakeOne(this.getWaiters);
+    }
+    return undefined;
+  }
+}
+
+const queue: BoundedQueue = new BoundedQueue();
+const done = Promise.withResolvers<i64>();
+
+let producersDone: i64 = 0;
+let consumersDone: i64 = 0;
+const counts: i64[] = [];
+const sums: i64[] = [];
+let ci: i64 = 0;
+while (ci < CONSUMERS) {
+  counts.push(0);
+  sums.push(0);
+  ci = ci + 1;
+}
+
+async function produce(p: i64): Promise<i64> {
+  let i: i64 = 0;
+  while (i < PER_PRODUCER) {
+    await queue.put(p * PER_PRODUCER + i);
+    i = i + 1;
+  }
+  producersDone = producersDone + 1;
+  if (producersDone == PRODUCERS) {
+    queue.close();
+  }
+  return 0;
+}
+
+async function consume(c: i64): Promise<i64> {
+  let count: i64 = 0;
+  let sum: i64 = 0;
+  while (true) {
+    const v: i64 = await queue.take();
+    if (v < 0) break;
+    count = count + 1;
+    sum = sum + v;
+  }
+  counts[c] = count;
+  sums[c] = sum;
+  consumersDone = consumersDone + 1;
+  if (consumersDone == CONSUMERS) {
+    done.resolve(0);
+  }
+  return 0;
+}
+
+let c: i64 = 0;
+while (c < CONSUMERS) {
+  consume(c);
+  c = c + 1;
+}
+
+let p: i64 = 0;
+while (p < PRODUCERS) {
+  produce(p);
+  p = p + 1;
+}
+
+await done.promise;
+
+let totalCount: i64 = 0;
+let totalSum: i64 = 0;
+let k: i64 = 0;
+while (k < CONSUMERS) {
+  totalCount = totalCount + counts[k];
+  totalSum = totalSum + sums[k];
+  k = k + 1;
+}
+
+console.log(totalCount);
+console.log(totalSum);
