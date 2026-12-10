@@ -1,0 +1,60 @@
+import console from "std/console";
+
+// actor-broadcast (cp3 entry) -- one shared immutable 1024-character
+// payload broadcast sequentially to SUBS async subscribers. Each
+// subscriber is an async closure capturing its own index s; it awaits
+// an already-resolved promise (the resolved-yield spelling used by the
+// async-fanout phase-2 entry, not a sleep(0) timer), hashes every code
+// of the payload, and folds (hash + s) into the shared module-level
+// total. Same workload and same output as every other entry (see the
+// task README).
+
+const SUBS: i64 = 2000;
+const BROADCASTS: i64 = 15;
+const PAYLOAD_LEN: i64 = 1024;
+const MOD: i64 = 1000000007;
+
+let total: i64 = 0;
+let invocations: i64 = 0;
+
+function makeSubscriber(s: i64): ((payload: string) => Promise<undefined>) {
+  return async (payload: string): Promise<undefined> => {
+    await Promise.resolve();
+    let h: i64 = 0;
+    let i: i64 = 0;
+    while (i < parseTo<i64>(payload.length)) {
+      h = (h * 31 + parseTo<i64>(payload.charCodeAt(parseTo<usize>(i)))) % MOD;
+      i = i + 1;
+    }
+    total = (total * 31 + h + s) % MOD;
+    invocations = invocations + 1;
+    return undefined;
+  };
+}
+
+let payload: string = "";
+let pi: i64 = 0;
+while (pi < PAYLOAD_LEN) {
+  payload = payload + String.fromCharCode(parseTo<u16>(32 + ((pi * 37) % 95)));
+  pi = pi + 1;
+}
+
+const subscribers: ((payload: string) => Promise<undefined>)[] = [];
+let s: i64 = 0;
+while (s < SUBS) {
+  subscribers.push(makeSubscriber(s));
+  s = s + 1;
+}
+
+let b: i64 = 0;
+while (b < BROADCASTS) {
+  let t: i64 = 0;
+  while (t < SUBS) {
+    await subscribers[t](payload);
+    t = t + 1;
+  }
+  b = b + 1;
+}
+
+console.log(invocations);
+console.log(total);
