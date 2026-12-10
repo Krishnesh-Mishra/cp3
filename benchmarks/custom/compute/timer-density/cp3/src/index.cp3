@@ -1,0 +1,50 @@
+import console from "std/console";
+
+// timer-density (cp3 entry) -- register 200,000 timers, cancel every third
+// one immediately, then drain until every surviving timer has fired and
+// print how many fired and the sum of their indices.
+//
+// Timer n (0-based) gets delay 300 + ((n * 7919) % 200) ms, i.e. 300-499 ms,
+// so the immediate clearTimeout in the same loop iteration always wins the
+// race against firing. Identical constants, cancel rule and output line in
+// every language entry; see ../README.md.
+//
+// Mechanism: setTimeout / clearTimeout / sleep are core builtins on cp3's
+// event loop (no import). Registration is one synchronous loop, so no
+// callback runs until the drain wait below yields to the loop; the wait
+// polls the fired counter with sleep(1) until it reaches pending.
+//
+// KNOWN COMPILER BUG (documented in ../README.md, with reproduction
+// evidence): a SYNC arrow callback captures the loop variable BY REFERENCE
+// in cp3 codegen, so by the time a sync timer callback runs the loop
+// variable no longer holds timer n (dangling capture: wrong/garbage sums).
+// ASYNC arrow callbacks capture by value and are exact. The callbacks below
+// are therefore async arrows -- idiomatic for timer callbacks -- and that
+// is the only adaptation; the program structure is otherwise the plain one
+// every other entry uses.
+
+const TIMER_COUNT: i64 = 200000;
+
+let fired: i64 = 0;
+let sum: i64 = 0;
+let pending: i64 = 0;
+
+for (let n: i64 = 0; n < TIMER_COUNT; n++) {
+  const delay: i64 = 300 + ((n * 7919) % 200);
+  const id = setTimeout(async () => {
+    fired = fired + 1;
+    sum = sum + n;
+  }, delay);
+  if (n % 3 === 0) {
+    clearTimeout(id);
+  } else {
+    pending = pending + 1;
+  }
+}
+
+// Drain: yield to the event loop until every surviving timer has fired.
+while (fired < pending) {
+  await sleep(1);
+}
+
+console.log(`fired=${fired} sum=${sum}`);
