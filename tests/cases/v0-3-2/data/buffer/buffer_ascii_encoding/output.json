@@ -1,11 +1,5 @@
 {
-  "mode": "check",
-  "stdout": "",
-  "exitCode": 1,
-  "error": {
-    "code": "CP3401",
-    "line": 3,
-    "col": 1,
-    "contains": "not supported"
-  }
+  "mode": "run",
+  "stdout": "hello\n",
+  "exitCode": 0
 }

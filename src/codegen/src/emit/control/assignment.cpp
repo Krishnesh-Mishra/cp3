@@ -561,6 +561,15 @@ std::string Generator::emitAssignment(const AssignmentExpr& a) {
         if (std::string w = emitwebserverLocalsAssign(a, member); !w.empty()) {
             return w;
         }
+        // `signal.onabort = fn` (std/network AbortSignal): the writable
+        // handler slot lowers to the runtime's setOnAbort registration.
+        if (a.op == AssignOp::Assign && a.value && member.object &&
+            member.property == "onabort" &&
+            effectiveType(*member.object).name == "$network:AbortSignal") {
+            needsNetwork_ = true;
+            return "(" + expr(*member.object) + ").setOnAbort(" +
+                   expr(*a.value) + ")";
+        }
         // A class/interface/structural-object field write (spec 15).
         if (std::string w = emitModelAssign(a, member); !w.empty()) {
             return w;

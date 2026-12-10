@@ -288,27 +288,6 @@ void cpSync(const std::string& src, const std::string& dest, const CpOptions& op
 /// `force` ignores a missing path; without `recursive` a directory is
 /// removed only when empty.
 void rmSync(const std::string& path, const RmOptions& options = RmOptions{});
-/// Compatibility overload for the codegen shape `rmSync(path, optionsObject,
-/// RmOptions{})` (options-object argument retained, aggregate appended):
-/// the object's recursive/force fields, when present, are read off it and
-/// merged over the aggregate. The plain two-argument form above remains the
-/// canonical surface.
-template <typename OptionsArg>
-void rmSync(const std::string& path, const OptionsArg& optionsArg,
-            const RmOptions& options) {
-    RmOptions merged = options;
-    if constexpr (requires { optionsArg->recursive; }) {
-        if (optionsArg->recursive) merged.recursive = true;
-    } else if constexpr (requires { optionsArg.recursive; }) {
-        if (optionsArg.recursive) merged.recursive = true;
-    }
-    if constexpr (requires { optionsArg->force; }) {
-        if (optionsArg->force) merged.force = true;
-    } else if constexpr (requires { optionsArg.force; }) {
-        if (optionsArg.force) merged.force = true;
-    }
-    rmSync(path, merged);
-}
 void rmdirSync(const std::string& path);
 /// `mode`: 0/F_OK existence, 4/R_OK, 2/W_OK, 1/X_OK. On Windows there is no
 /// execute bit: X_OK degrades to existence (documented deviation).
@@ -366,13 +345,6 @@ Promise<std::string> mkdtemp(const std::string& prefix);
 Promise<void> copyFile(const std::string& src, const std::string& dest, double mode = 0);
 Promise<void> cp(const std::string& src, const std::string& dest, const CpOptions& options = CpOptions{});
 Promise<void> rm(const std::string& path, const RmOptions& options = RmOptions{});
-/// See the `rmSync` compatibility overload above.
-template <typename OptionsArg>
-Promise<void> rm(const std::string& path, const OptionsArg& optionsArg,
-                 const RmOptions& options) {
-    rmSync(path, optionsArg, options);
-    co_return;
-}
 Promise<void> rmdir(const std::string& path);
 Promise<void> access(const std::string& path, double mode = 0);
 Promise<FileStats> lstat(const std::string& path);
@@ -554,10 +526,10 @@ private:
     std::shared_ptr<detail::FileHandleImpl> impl_;
 };
 
-FileHandle openSync(const std::string& path, const std::string& flags = "r", double mode = 0);
-FileHandle openSync(const std::string& path, double flags, double mode = 0);
-Promise<FileHandle> open(const std::string& path, const std::string& flags = "r", double mode = 0);
-Promise<FileHandle> open(const std::string& path, double flags, double mode = 0);
+FileHandle openSync(const std::string& path, const std::string& flags = "r", double mode = 0666);
+FileHandle openSync(const std::string& path, double flags, double mode = 0666);
+Promise<FileHandle> open(const std::string& path, const std::string& flags = "r", double mode = 0666);
+Promise<FileHandle> open(const std::string& path, double flags, double mode = 0666);
 
 // =============================================================================
 // FsConstants (`fs.constants`)

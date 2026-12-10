@@ -12,7 +12,9 @@
 //           appendFileSync(path, data): void
 //           existsSync(path): boolean
 //           mkdirSync(path, recursive?): void
-//           readdirSync(path, options?): string[] | Dirent[]
+//           readdirSync(path, options?): string[] (Dirent[] at a literal
+//           `withFileTypes: true` call site; union fallback otherwise -
+//           `tryInferFsMemberCall` below)
 //           statSync(path): FileStats
 //           unlinkSync(path): void
 //           renameSync / truncateSync / utimesSync / chmodSync / linkSync /
@@ -220,15 +222,23 @@ const MemberRow kFsRows[] = {
      "mkdirSync(path: string, recursive?: boolean): void",
      "Creates the directory at `path`; with `recursive`, the missing parent "
      "directories are created too."},
-    {"readdirSync", [] { return Type::function({Type::string()}, Type::array(Type::string())); },
-     "readdirSync(path: string, options?: { withFileTypes?: boolean } | string): string[] | Dirent[]",
+    {"readdirSync",
+     [] {
+         return withOptionalTail(Type::function(
+             {Type::string(), ambient()}, Type::array(Type::string())));
+     },
+     "readdirSync(path: string, options?: { withFileTypes?: boolean } | string): string[]",
      "Returns the names of the entries of the directory at `path`. With an "
-     "options object carrying `withFileTypes: true` it returns `Dirent` "
-     "values instead (name plus isFile/isDirectory/isSymbolicLink); a string "
-     "second argument is the encoding spelling and behaves like no options. "
-     "The declared result is the union of both arms - annotate a binding "
-     "only with the union, or leave it unannotated and use `.length` / "
-     "indexing, which work on either arm."},
+     "options object carrying the literal `withFileTypes: true` it returns "
+     "`Dirent` values instead (name plus isFile/isDirectory/isSymbolicLink); "
+     "a string second argument is the encoding spelling and behaves like no "
+     "options. The result type is refined at the call site "
+     "(`tryInferFsMemberCall`): a literal `withFileTypes: true` types as "
+     "`Dirent[]`, a literal `false` (or no options / an encoding string) as "
+     "`string[]`, and anything else (a variable options object, a "
+     "non-literal `withFileTypes`) falls back to the union `string[] | "
+     "Dirent[]`. A detached read of this member types as the plain "
+     "`string[]` signature."},
     {"statSync", [] { return Type::function({Type::string()}, fsStatsObject()); },
      "statSync(path: string): FileStats",
      "Returns the `FileStats` of the file at `path` (its size, its kind and "
@@ -328,11 +338,16 @@ const MemberRow kFsRows[] = {
      "mkdir(path: string, recursive?: boolean): Promise<void>",
      "Creates the directory at `path`; with `recursive`, the missing parent "
      "directories are created too."},
-    {"readdir", [] { return Type::function({Type::string()}, promiseNames()); },
-     "readdir(path: string, options?: { withFileTypes?: boolean } | string): Promise<string[] | Dirent[]>",
+    {"readdir",
+     [] {
+         return withOptionalTail(Type::function(
+             {Type::string(), ambient()}, promiseNames()));
+     },
+     "readdir(path: string, options?: { withFileTypes?: boolean } | string): Promise<string[]>",
      "Resolves with the names of the entries of the directory at `path` (or "
-     "with `Dirent` values when `withFileTypes: true` is passed - see "
-     "`readdirSync`)."},
+     "with `Dirent` values when the literal `withFileTypes: true` is passed "
+     "- see `readdirSync`; a variable options argument falls back to the "
+     "union `Promise<string[] | Dirent[]>`)."},
     {"stat", [] { return Type::function({Type::string()}, promiseStats()); },
      "stat(path: string): Promise<FileStats>",
      "Resolves with the `FileStats` of the file at `path`."},
@@ -564,6 +579,18 @@ bool fsConstantName(const std::string& prop) {
     return false;
 }
 
+/// The literal property name of an object-literal entry ("" when computed).
+std::string readdirOptionKey(const ObjectProperty& p) {
+    if (p.computed || !p.key) return std::string();
+    if (p.key->kind == NodeKind::Identifier) {
+        return static_cast<const Identifier&>(*p.key).name;
+    }
+    if (p.key->kind == NodeKind::StringLiteral) {
+        return static_cast<const StringLiteral&>(*p.key).value;
+    }
+    return std::string();
+}
+
 }  // namespace
 
 std::optional<Type> Analyzer::fsMember(const std::string& prop) {
@@ -581,28 +608,12 @@ std::optional<Type> Analyzer::fsMember(const std::string& prop) {
         member->parts[1] =
             stdIntegerType(StdIntegerKind::Length, options_.typeSystem);
     }
-    // `readdir` / `readdirSync`: one declared signature must serve both the
-    // plain call (names) and the `{ withFileTypes: true }` call (Dirents) -
-    // the result kind depends on an argument VALUE, which a single static
-    // signature cannot see. The honest single-signature spelling is the
-    // union of both arms (the second parameter stays ambient so an options
-    // object and an encoding string both pass, checked by codegen). Users
-    // leave the binding unannotated and use `.length` / indexing, which the
-    // union member distribution answers for either arm; annotating one arm
-    // (`string[] = fs.readdirSync(p)`) is a type mismatch, because the
-    // union is not assignable to either arm alone.
-    if (prop == "readdirSync") {
-        const Type namesOrDirents = Type::unionOf(
-            {Type::array(Type::string()), Type::array(fsDirentObject())});
-        return withOptionalTail(
-            Type::function({Type::string(), ambient()}, namesOrDirents));
-    }
-    if (prop == "readdir") {
-        const Type namesOrDirents = Type::unionOf(
-            {Type::array(Type::string()), Type::array(fsDirentObject())});
-        return withOptionalTail(Type::function(
-            {Type::string(), ambient()}, promiseOf(namesOrDirents)));
-    }
+    // `readdir` / `readdirSync`: the declared (detached-read) signature is
+    // the plain `string[]` row above. The result kind of a direct call
+    // depends on an argument VALUE (`withFileTypes`), which a single static
+    // signature cannot see, so `tryInferFsMemberCall` refines the call-site
+    // result (literal `true` -> `Dirent[]`, literal `false`/encoding ->
+    // `string[]`, anything else -> the union fallback).
     return member;
 }
 
@@ -696,6 +707,100 @@ std::optional<Type> Analyzer::fsReceiverMember(const Type& recv,
         return std::nullopt;
     }
     return std::nullopt;
+}
+
+// =============================================================================
+// `fs.readdir` / `fs.readdirSync` call-site result typing
+// =============================================================================
+// The result kind depends on the options argument VALUE, so the declared
+// row signature (plain `string[]`, used for detached reads) cannot type a
+// direct call on its own. This hook - dispatched from
+// `Analyzer::tryInferMemberCall` (call_check.cpp), like the env/network
+// hooks - refines the result per call site:
+//
+//   * no second argument, an encoding string (literal or variable), or an
+//     options literal whose `withFileTypes` is the literal `false` (or
+//     absent)  ->  `string[]` (names);
+//   * an options literal whose `withFileTypes` is the literal `true`
+//     ->  `Dirent[]`;
+//   * anything else (a variable options object, a non-literal
+//     `withFileTypes`)  ->  the union `string[] | Dirent[]` fallback.
+//
+// The namespace object is recognised the way the other std hooks recognise
+// theirs (network/dns in src/std/network/codegen/sema.cpp and
+// src/std/network/dns/sema.cpp): the `fs` identifier spelling plus a
+// binding lookup that must resolve to the ambient std binding, so a user
+// value named `fs` shadowing the module is never claimed. (The ambient
+// binding carries no module identity and codegen dispatches on the same
+// `fs` spelling, so this is the strongest detection available.)
+bool Analyzer::tryInferFsMemberCall(CallExpr& call, MemberExpr& m,
+                                     Type& out) {
+    if (m.property != "readdirSync" && m.property != "readdir") return false;
+    if (!m.object || m.object->kind != NodeKind::Identifier) return false;
+    const auto& id = static_cast<const Identifier&>(*m.object);
+    if (id.name != "fs") return false;
+    Binding binding;
+    if (!lookup(id.name, binding) || !binding.isAmbient) return false;
+    setType(id, binding.type);
+
+    // Arity and argument types first, so the diagnostics a direct call
+    // always produced (path must be a string, at most two arguments) are
+    // preserved; the ambient second parameter accepts both the encoding
+    // string and an options object (codegen reads the shape).
+    FuncSig sig;
+    sig.annotatedReturn = true;
+    sig.name = "fs." + m.property;
+    sig.params = {Type::string(), ambient()};
+    sig.optional = std::vector<bool>{false, true};
+    sig.ret = ambient();
+    checkArgs(sig, call);
+
+    const bool isAsync = m.property == "readdir";
+    const Type names = Type::array(Type::string());
+    const Type dirents = Type::array(fsDirentObject());
+    // 0 = names, 1 = dirents, 2 = union fallback.
+    int kind = 0;
+    Expr* second =
+        call.arguments.size() > 1 ? call.arguments[1].get() : nullptr;
+    if (second == nullptr ||
+        second->kind == NodeKind::UndefinedLiteral ||
+        second->kind == NodeKind::NullLiteral ||
+        second->kind == NodeKind::StringLiteral) {
+        kind = 0;
+    } else if (second->kind == NodeKind::ObjectLiteral) {
+        const auto& literal = static_cast<const ObjectLiteral&>(*second);
+        kind = 0;
+        for (const auto& p : literal.properties) {
+            if (!p || !p->value) continue;
+            const std::string key = readdirOptionKey(*p);
+            if (key == "withFileTypes") {
+                if (p->value->kind == NodeKind::BoolLiteral) {
+                    kind = static_cast<const BoolLiteral&>(*p->value)
+                               .value
+                               ? 1
+                               : 0;
+                } else {
+                    kind = 2;
+                }
+                break;
+            }
+            if (key.empty()) {
+                // A computed key could be `withFileTypes`: do not guess.
+                kind = 2;
+                break;
+            }
+        }
+    } else if (isStringish(typeOfExpr(*second))) {
+        kind = 0;  // an encoding variable
+    } else {
+        kind = 2;  // variable options / anything else: union fallback
+    }
+    Type result = kind == 1 ? dirents
+                : kind == 2 ? Type::unionOf({names, dirents})
+                            : names;
+    if (isAsync) result = promiseOf(result);
+    out = withType(call, result);
+    return true;
 }
 
 std::vector<std::string> fsMemberNames() { return memberNames(kFsRows); }

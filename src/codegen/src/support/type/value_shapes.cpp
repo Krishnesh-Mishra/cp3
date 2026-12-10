@@ -456,6 +456,12 @@ void classifyNullishScalarUnion(const Type& t, CppInfo& info) {
         }
         nonNullish.push_back(part);
     }
+    // No nullish member: this arm does not apply. Without this guard the
+    // recursive classify below rebuilds the identical union (unionOf of the
+    // same non-nullish parts) and recurses without bound - e.g.
+    // `string | Blob | File | undefined` (FormData.get) reclassifies
+    // `string | Blob | File`, which re-enters here with no nullish member.
+    if (!hasNull && !hasUndefined) return;
     if ((hasNull && hasUndefined) || nonNullish.size() < 2) return;
     const CppInfo ic = classify(Type::unionOf(std::move(nonNullish)));
     if (!ic.representable) return;

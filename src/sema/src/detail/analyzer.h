@@ -478,6 +478,10 @@ private:
     // std/fs `FileStats` fields; nullopt keeps ambient fallthrough.
     std::optional<Type> fsReceiverMember(const Type& recv,
                                          const std::string& prop);
+    // `fs.readdir` / `fs.readdirSync` call-site result typing
+    // (src/std/fs/sema.cpp): string[] vs Dirent[] from the options
+    // argument, with the union as the documented fallback.
+    bool tryInferFsMemberCall(CallExpr& call, MemberExpr& m, Type& out);
     // std/io fd readiness and poll helper.
     std::optional<Type> ioMember(const std::string& prop);
     bool tryInferStringBuiltin(CallExpr& call, const Identifier& id, Type& out);

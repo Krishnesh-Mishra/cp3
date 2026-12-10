@@ -147,7 +147,8 @@ Type Analyzer::inferCall(CallExpr& call) {
 
 // The member-call site inference chain (one hook per family, each owning its
 // own typing): JSON.parse (unknown), the Promise statics, `env.get<T>`
-// (src/std/env/sema.cpp), the std/network generic member calls
+// (src/std/env/sema.cpp), the std/fs readdir call-site typing
+// (src/std/fs/sema.cpp), the std/network generic member calls
 // (src/std/network/sema.cpp) and the JS-compat family / Buffer methods.
 // Returns true when one of them typed the call and `out` is set.
 bool Analyzer::tryInferMemberCall(CallExpr& call, MemberExpr& m, Type& out) {
@@ -167,6 +168,9 @@ bool Analyzer::tryInferMemberCall(CallExpr& call, MemberExpr& m, Type& out) {
     if (tryInferErrorStaticCall(call, m, out)) return true;
     if (tryInferMathCall(call, m, out)) return true;
     if (tryInferEnvCall(call, m, out)) return true;
+    // std/fs: `fs.readdir` / `fs.readdirSync` result follows the options
+    // argument (src/std/fs/sema.cpp).
+    if (tryInferFsMemberCall(call, m, out)) return true;
     // std/network generics: `res.json<T>()` / `req.json<T>()` (src/std/network/sema.cpp).
     if (tryInferNetworkMemberCall(call, m, out)) return true;
     // The regular-array callback folds (`map` / `reduce`;

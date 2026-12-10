@@ -305,6 +305,14 @@ std::optional<Type> Generator::networkFieldType(const Expr& e) const {
         if (!c.callee || c.callee->kind != NodeKind::MemberExpr) return std::nullopt;
         const auto& m = static_cast<const MemberExpr&>(*c.callee);
         if (m.property == "get" && m.object && networkFieldType(*m.object)) {
+            // `Headers.get` is a plain `string` in both sema
+            // (headersFields) and the runtime; only the Map-shaped fields
+            // (`params`/`query`/`cookies`) read `string | undefined`. Typing
+            // a Headers read as the optional made `??` emit `.has_value()`
+            // on a std::string (web_helpers fixture).
+            if (effectiveType(*m.object).name == kHeaders) {
+                return Type::string();
+            }
             return Type::unionOf({Type::string(), Type::undefined()});
         }
         return std::nullopt;

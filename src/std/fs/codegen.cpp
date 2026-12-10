@@ -373,8 +373,7 @@ std::string Generator::emitFsCall(const CallExpr& c, const MemberExpr& m) {
         }
         return "[&] { " + nsStruct + " o; " + assign + "return o; }()";
     };
-    if (m.property == "cpSync" || m.property == "cp" ||
-        m.property == "rmSync" || m.property == "rm") {
+    if (m.property == "cpSync" || m.property == "cp") {
         if (c.arguments.size() < 2 || !c.arguments[0] || !c.arguments[1]) {
             reportCodegenError(
                 c, diagcode::kArityMismatch,
@@ -382,20 +381,34 @@ std::string Generator::emitFsCall(const CallExpr& c, const MemberExpr& m) {
                     " takes a source/destination and optional options");
             return "0.0";
         }
-        const bool isCp = (m.property == "cpSync" || m.property == "cp");
-        std::string options =
-            std::string(kRuntimeNs) + (isCp ? "CpOptions{}" : "RmOptions{}");
+        std::string options = std::string(kRuntimeNs) + "CpOptions{}";
         if (c.arguments.size() >= 3 && c.arguments[2]) {
             options = optionsText(
-                *c.arguments[2], isCp ? "CpOptions" : "RmOptions",
-                isCp ? std::vector<std::string>{"recursive", "force",
-                                                "dereference",
-                                                "verbatimSymlinks"}
-                     : std::vector<std::string>{"recursive", "force"});
+                *c.arguments[2], "CpOptions",
+                std::vector<std::string>{"recursive", "force",
+                                         "dereference",
+                                         "verbatimSymlinks"});
         }
         return std::string(kRuntimeNs) + m.property + "(" +
                expr(*c.arguments[0]) + ", " + expr(*c.arguments[1]) + ", " +
                options + ")";
+    }
+    if (m.property == "rmSync" || m.property == "rm") {
+        if (c.arguments.empty() || !c.arguments[0]) {
+            reportCodegenError(
+                c, diagcode::kArityMismatch,
+                "arity mismatch: fs." + m.property +
+                    " takes a path and optional options");
+            return "0.0";
+        }
+        std::string options = std::string(kRuntimeNs) + "RmOptions{}";
+        if (c.arguments.size() >= 2 && c.arguments[1]) {
+            options = optionsText(
+                *c.arguments[1], "RmOptions",
+                std::vector<std::string>{"recursive", "force"});
+        }
+        return std::string(kRuntimeNs) + m.property + "(" +
+               expr(*c.arguments[0]) + ", " + options + ")";
     }
     if (m.property == "readdirSync" || m.property == "readdir") {
         // The runtime picks the arm by the second argument: no argument (or

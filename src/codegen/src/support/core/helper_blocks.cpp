@@ -53,6 +53,18 @@ inline std::string cp3_ts(const std::optional<std::string>& v) {
 inline std::string cp3_ts(const std::optional<bool>& v) {
     return v.has_value() ? cp3::runtime::toString(*v) : std::string("undefined");
 }
+// Forward declarations: the variant overloads are defined in the
+// primitive-union block emitted later in the TU. The optional templates
+// below call cp3_ts(*v) / cp3_truthy(*v); without these declarations the
+// lookup at their definition point finds no variant overload (two-phase
+// lookup, and std::variant has no ADL into this namespace), so printing
+// an `optional<variant<...>>` (e.g. `FormData.get`'s
+// `std::optional<std::variant<string, Buffer, Blob, File>>`) failed to
+// compile.
+template <class... Ts>
+inline std::string cp3_ts(const std::variant<Ts...>& v);
+template <class... Ts>
+inline bool cp3_truthy(const std::variant<Ts...>& v);
 // A native integer option (`r_'i64' | undefined`, D65) and the int64 fast
 // path: format the exact value through the ordinary overload.
 template <class T>
@@ -383,8 +395,29 @@ const char* unionHelperBlock() {
 // ----- primitive unions (cp3/core/union.hpp) ---------------------------------
 template <class... Ts>
 inline std::string cp3_ts(const std::variant<Ts...>& v) {
+    // Not every alternative has a ::cp3::runtime::toString overload: a
+    // Buffer/Blob/File alternative (e.g. in FormData.get's value union)
+    // formats through its byte content instead, and anything else falls
+    // back to the JS object spelling. Primitives keep the exact
+    // runtime formatter.
     return std::visit(
-        [](const auto& held) { return ::cp3::runtime::toString(held); }, v);
+        [](const auto& held) -> std::string {
+            if constexpr (requires { ::cp3::runtime::toString(held); }) {
+                return ::cp3::runtime::toString(held);
+            } else if constexpr (requires { held.cp3ToText(); }) {
+                return held.cp3ToText();
+            } else if constexpr (requires {
+                { held.bytes() } -> std::convertible_to<std::string>;
+            }) {
+                return held.bytes();
+            } else if constexpr (requires {
+                { held.rawBytes() } -> std::convertible_to<std::string>;
+            }) {
+                return held.rawBytes();
+            }
+            return std::string("[object Object]");
+        },
+        v);
 }
 template <class... Ts>
 inline bool cp3_truthy(const std::variant<Ts...>& v) {
