@@ -1,0 +1,993 @@
+{
+ "totals": {
+  "total": 133,
+  "withResults": 122,
+  "counted": 119,
+  "firstCount": 18,
+  "medianRank": 5,
+  "medianDeficit": 4.12,
+  "rankDist": [
+   18,
+   10,
+   6,
+   85
+  ],
+  "strongest": [
+   {
+    "name": "async-task-density",
+    "url": "/benchmarks/custom/memory/02-async-task-density/",
+    "category": "memory",
+    "margin": 2.27,
+    "deficit": null
+   },
+   {
+    "name": "sha256-churn",
+    "url": "/benchmarks/custom/stdlib/17-sha256-churn/",
+    "category": "stdlib",
+    "margin": 2.25,
+    "deficit": null
+   },
+   {
+    "name": "env-injection",
+    "url": "/benchmarks/custom/stdlib/05-env-injection/",
+    "category": "stdlib",
+    "margin": 2.2,
+    "deficit": null
+   }
+  ],
+  "weakest": [
+   {
+    "name": "dev-reload",
+    "url": "/benchmarks/custom/compute/17-dev-reload/",
+    "category": "compute",
+    "margin": null,
+    "deficit": 46.12
+   },
+   {
+    "name": "skip-list",
+    "url": "/benchmarks/custom/dsa-map/10-skip-list/",
+    "category": "dsa-map",
+    "margin": null,
+    "deficit": 32.24
+   },
+   {
+    "name": "nbody",
+    "url": "/benchmarks/custom/compute/33-nbody/",
+    "category": "compute",
+    "margin": null,
+    "deficit": 16.87
+   }
+  ],
+  "coverage": [
+   {
+    "lang": "cp3",
+    "count": 119
+   },
+   {
+    "lang": "java",
+    "count": 117
+   },
+   {
+    "lang": "js",
+    "count": 117
+   },
+   {
+    "lang": "python",
+    "count": 117
+   },
+   {
+    "lang": "go",
+    "count": 115
+   },
+   {
+    "lang": "cpp",
+    "count": 106
+   },
+   {
+    "lang": "rust",
+    "count": 101
+   },
+   {
+    "lang": "goose",
+    "count": 68
+   },
+   {
+    "lang": "dotnet",
+    "count": 2
+   },
+   {
+    "lang": "js-fastify",
+    "count": 2
+   }
+  ]
+ },
+ "categories": {
+  "compute": {
+   "total": 43,
+   "withResults": 43,
+   "counted": 41,
+   "firstCount": 3,
+   "medianRank": 6,
+   "medianDeficit": 4.45,
+   "rankDist": [
+    3,
+    4,
+    2,
+    32
+   ],
+   "strongest": [
+    {
+     "name": "async-task-churn",
+     "url": "/benchmarks/custom/compute/06-async-task-churn/",
+     "category": "compute",
+     "margin": 1.59,
+     "deficit": null
+    },
+    {
+     "name": "recursive-task-spawn",
+     "url": "/benchmarks/custom/compute/35-recursive-task-spawn/",
+     "category": "compute",
+     "margin": 1.34,
+     "deficit": null
+    },
+    {
+     "name": "compute-single",
+     "url": "/benchmarks/custom/compute/13-compute-single/",
+     "category": "compute",
+     "margin": 1.21,
+     "deficit": null
+    }
+   ],
+   "weakest": [
+    {
+     "name": "dev-reload",
+     "url": "/benchmarks/custom/compute/17-dev-reload/",
+     "category": "compute",
+     "margin": null,
+     "deficit": 46.12
+    },
+    {
+     "name": "nbody",
+     "url": "/benchmarks/custom/compute/33-nbody/",
+     "category": "compute",
+     "margin": null,
+     "deficit": 16.87
+    },
+    {
+     "name": "k-nucleotide",
+     "url": "/benchmarks/custom/compute/28-k-nucleotide/",
+     "category": "compute",
+     "margin": null,
+     "deficit": 13.56
+    }
+   ],
+   "coverage": [
+    {
+     "lang": "cp3",
+     "count": 41
+    },
+    {
+     "lang": "java",
+     "count": 41
+    },
+    {
+     "lang": "js",
+     "count": 41
+    },
+    {
+     "lang": "python",
+     "count": 41
+    },
+    {
+     "lang": "go",
+     "count": 40
+    },
+    {
+     "lang": "cpp",
+     "count": 35
+    },
+    {
+     "lang": "rust",
+     "count": 34
+    },
+    {
+     "lang": "goose",
+     "count": 25
+    }
+   ]
+  },
+  "dsa-array": {
+   "total": 11,
+   "withResults": 10,
+   "counted": 10,
+   "firstCount": 1,
+   "medianRank": 4,
+   "medianDeficit": 2.03,
+   "rankDist": [
+    1,
+    1,
+    1,
+    7
+   ],
+   "strongest": [
+    {
+     "name": "array-growth",
+     "url": "/benchmarks/custom/dsa-array/01-array-growth/",
+     "category": "dsa-array",
+     "margin": 1.53,
+     "deficit": null
+    }
+   ],
+   "weakest": [
+    {
+     "name": "array-parallel-sort",
+     "url": "/benchmarks/custom/dsa-array/02-array-parallel-sort/",
+     "category": "dsa-array",
+     "margin": null,
+     "deficit": 9.95
+    },
+    {
+     "name": "sort-big",
+     "url": "/benchmarks/custom/dsa-array/08-sort-big/",
+     "category": "dsa-array",
+     "margin": null,
+     "deficit": 4.33
+    },
+    {
+     "name": "small-array-churn",
+     "url": "/benchmarks/custom/dsa-array/07-small-array-churn/",
+     "category": "dsa-array",
+     "margin": null,
+     "deficit": 3.06
+    }
+   ],
+   "coverage": [
+    {
+     "lang": "cp3",
+     "count": 10
+    },
+    {
+     "lang": "cpp",
+     "count": 10
+    },
+    {
+     "lang": "go",
+     "count": 10
+    },
+    {
+     "lang": "java",
+     "count": 10
+    },
+    {
+     "lang": "js",
+     "count": 10
+    },
+    {
+     "lang": "python",
+     "count": 10
+    },
+    {
+     "lang": "rust",
+     "count": 10
+    },
+    {
+     "lang": "goose",
+     "count": 4
+    }
+   ]
+  },
+  "dsa-map": {
+   "total": 12,
+   "withResults": 8,
+   "counted": 8,
+   "firstCount": 0,
+   "medianRank": 6.5,
+   "medianDeficit": 5.21,
+   "rankDist": [
+    0,
+    0,
+    0,
+    8
+   ],
+   "strongest": [],
+   "weakest": [
+    {
+     "name": "skip-list",
+     "url": "/benchmarks/custom/dsa-map/10-skip-list/",
+     "category": "dsa-map",
+     "margin": null,
+     "deficit": 32.24
+    },
+    {
+     "name": "graph-adj-list",
+     "url": "/benchmarks/custom/dsa-map/01-graph-adj-list/",
+     "category": "dsa-map",
+     "margin": null,
+     "deficit": 14.42
+    },
+    {
+     "name": "union-find-objects",
+     "url": "/benchmarks/custom/dsa-map/12-union-find-objects/",
+     "category": "dsa-map",
+     "margin": null,
+     "deficit": 12.21
+    }
+   ],
+   "coverage": [
+    {
+     "lang": "cp3",
+     "count": 8
+    },
+    {
+     "lang": "cpp",
+     "count": 8
+    },
+    {
+     "lang": "go",
+     "count": 8
+    },
+    {
+     "lang": "java",
+     "count": 8
+    },
+    {
+     "lang": "js",
+     "count": 8
+    },
+    {
+     "lang": "python",
+     "count": 8
+    },
+    {
+     "lang": "rust",
+     "count": 8
+    },
+    {
+     "lang": "goose",
+     "count": 5
+    }
+   ]
+  },
+  "dsa-object": {
+   "total": 12,
+   "withResults": 11,
+   "counted": 11,
+   "firstCount": 1,
+   "medianRank": 7,
+   "medianDeficit": 5.65,
+   "rankDist": [
+    1,
+    1,
+    1,
+    8
+   ],
+   "strongest": [
+    {
+     "name": "object-churn",
+     "url": "/benchmarks/custom/dsa-object/08-object-churn/",
+     "category": "dsa-object",
+     "margin": 1.86,
+     "deficit": null
+    }
+   ],
+   "weakest": [
+    {
+     "name": "parent-tree",
+     "url": "/benchmarks/custom/dsa-object/09-parent-tree/",
+     "category": "dsa-object",
+     "margin": null,
+     "deficit": 9.54
+    },
+    {
+     "name": "binary-trees",
+     "url": "/benchmarks/custom/dsa-object/03-binary-trees/",
+     "category": "dsa-object",
+     "margin": null,
+     "deficit": 8.76
+    },
+    {
+     "name": "avl-tree",
+     "url": "/benchmarks/custom/dsa-object/02-avl-tree/",
+     "category": "dsa-object",
+     "margin": null,
+     "deficit": 8.52
+    }
+   ],
+   "coverage": [
+    {
+     "lang": "cp3",
+     "count": 11
+    },
+    {
+     "lang": "cpp",
+     "count": 11
+    },
+    {
+     "lang": "java",
+     "count": 11
+    },
+    {
+     "lang": "js",
+     "count": 11
+    },
+    {
+     "lang": "python",
+     "count": 11
+    },
+    {
+     "lang": "go",
+     "count": 10
+    },
+    {
+     "lang": "rust",
+     "count": 10
+    },
+    {
+     "lang": "goose",
+     "count": 7
+    }
+   ]
+  },
+  "dsa-string": {
+   "total": 19,
+   "withResults": 16,
+   "counted": 16,
+   "firstCount": 2,
+   "medianRank": 5.5,
+   "medianDeficit": 5.48,
+   "rankDist": [
+    2,
+    0,
+    0,
+    14
+   ],
+   "strongest": [
+    {
+     "name": "regex-scan",
+     "url": "/benchmarks/custom/dsa-string/05-regex-scan/",
+     "category": "dsa-string",
+     "margin": 1.72,
+     "deficit": null
+    },
+    {
+     "name": "string-churn",
+     "url": "/benchmarks/custom/dsa-string/08-string-churn/",
+     "category": "dsa-string",
+     "margin": 1.08,
+     "deficit": null
+    }
+   ],
+   "weakest": [
+    {
+     "name": "strings-ops",
+     "url": "/benchmarks/custom/dsa-string/10-strings-ops/",
+     "category": "dsa-string",
+     "margin": null,
+     "deficit": 10.05
+    },
+    {
+     "name": "base64-hex",
+     "url": "/benchmarks/custom/dsa-string/01-base64-hex/",
+     "category": "dsa-string",
+     "margin": null,
+     "deficit": 7.96
+    },
+    {
+     "name": "unicode-upper",
+     "url": "/benchmarks/custom/dsa-string/17-unicode-upper/",
+     "category": "dsa-string",
+     "margin": null,
+     "deficit": 7.94
+    }
+   ],
+   "coverage": [
+    {
+     "lang": "cp3",
+     "count": 16
+    },
+    {
+     "lang": "cpp",
+     "count": 16
+    },
+    {
+     "lang": "go",
+     "count": 16
+    },
+    {
+     "lang": "java",
+     "count": 16
+    },
+    {
+     "lang": "js",
+     "count": 16
+    },
+    {
+     "lang": "python",
+     "count": 16
+    },
+    {
+     "lang": "rust",
+     "count": 15
+    },
+    {
+     "lang": "goose",
+     "count": 10
+    }
+   ]
+  },
+  "memory": {
+   "total": 7,
+   "withResults": 7,
+   "counted": 7,
+   "firstCount": 2,
+   "medianRank": 6,
+   "medianDeficit": 4.73,
+   "rankDist": [
+    2,
+    0,
+    1,
+    4
+   ],
+   "strongest": [
+    {
+     "name": "async-task-density",
+     "url": "/benchmarks/custom/memory/02-async-task-density/",
+     "category": "memory",
+     "margin": 2.27,
+     "deficit": null
+    },
+    {
+     "name": "async-frame-capture",
+     "url": "/benchmarks/custom/memory/01-async-frame-capture/",
+     "category": "memory",
+     "margin": 1.4,
+     "deficit": null
+    }
+   ],
+   "weakest": [
+    {
+     "name": "refcount-churn",
+     "url": "/benchmarks/custom/memory/05-refcount-churn/",
+     "category": "memory",
+     "margin": null,
+     "deficit": 15.66
+    },
+    {
+     "name": "zero-copy-buffer-slice",
+     "url": "/benchmarks/custom/memory/07-zero-copy-buffer-slice/",
+     "category": "memory",
+     "margin": null,
+     "deficit": 7.21
+    },
+    {
+     "name": "runtime-soak",
+     "url": "/benchmarks/custom/memory/06-runtime-soak/",
+     "category": "memory",
+     "margin": null,
+     "deficit": 4.73
+    }
+   ],
+   "coverage": [
+    {
+     "lang": "cp3",
+     "count": 7
+    },
+    {
+     "lang": "go",
+     "count": 7
+    },
+    {
+     "lang": "java",
+     "count": 7
+    },
+    {
+     "lang": "js",
+     "count": 7
+    },
+    {
+     "lang": "python",
+     "count": 7
+    },
+    {
+     "lang": "cpp",
+     "count": 5
+    },
+    {
+     "lang": "rust",
+     "count": 5
+    },
+    {
+     "lang": "goose",
+     "count": 4
+    }
+   ]
+  },
+  "network": {
+   "total": 9,
+   "withResults": 7,
+   "counted": 7,
+   "firstCount": 4,
+   "medianRank": 1,
+   "medianDeficit": 2.35,
+   "rankDist": [
+    4,
+    0,
+    1,
+    2
+   ],
+   "strongest": [
+    {
+     "name": "static-files",
+     "url": "/benchmarks/custom/network/08-static-files/",
+     "category": "network",
+     "margin": 1.12,
+     "deficit": null
+    },
+    {
+     "name": "health-server-multi",
+     "url": "/benchmarks/custom/network/02-health-server-multi/",
+     "category": "network",
+     "margin": 1,
+     "deficit": null
+    }
+   ],
+   "weakest": [
+    {
+     "name": "http-client-concurrent",
+     "url": "/benchmarks/custom/network/03-http-client-concurrent/",
+     "category": "network",
+     "margin": null,
+     "deficit": 2.98
+    },
+    {
+     "name": "large-response",
+     "url": "/benchmarks/custom/network/06-large-response/",
+     "category": "network",
+     "margin": null,
+     "deficit": 2.35
+    },
+    {
+     "name": "health-server",
+     "url": "/benchmarks/custom/network/01-health-server/",
+     "category": "network",
+     "margin": null,
+     "deficit": 1.17
+    }
+   ],
+   "coverage": [
+    {
+     "lang": "cp3",
+     "count": 7
+    },
+    {
+     "lang": "cpp",
+     "count": 5
+    },
+    {
+     "lang": "go",
+     "count": 5
+    },
+    {
+     "lang": "java",
+     "count": 5
+    },
+    {
+     "lang": "js",
+     "count": 5
+    },
+    {
+     "lang": "python",
+     "count": 5
+    },
+    {
+     "lang": "rust",
+     "count": 5
+    },
+    {
+     "lang": "goose",
+     "count": 4
+    },
+    {
+     "lang": "dotnet",
+     "count": 2
+    },
+    {
+     "lang": "js-fastify",
+     "count": 2
+    }
+   ]
+  },
+  "stdlib": {
+   "total": 20,
+   "withResults": 20,
+   "counted": 19,
+   "firstCount": 5,
+   "medianRank": 4,
+   "medianDeficit": 1.94,
+   "rankDist": [
+    5,
+    4,
+    0,
+    10
+   ],
+   "strongest": [
+    {
+     "name": "sha256-churn",
+     "url": "/benchmarks/custom/stdlib/17-sha256-churn/",
+     "category": "stdlib",
+     "margin": 2.25,
+     "deficit": null
+    },
+    {
+     "name": "env-injection",
+     "url": "/benchmarks/custom/stdlib/05-env-injection/",
+     "category": "stdlib",
+     "margin": 2.2,
+     "deficit": null
+    },
+    {
+     "name": "json-parse-large",
+     "url": "/benchmarks/custom/stdlib/07-json-parse-large/",
+     "category": "stdlib",
+     "margin": 1.47,
+     "deficit": null
+    }
+   ],
+   "weakest": [
+    {
+     "name": "respond",
+     "url": "/benchmarks/custom/stdlib/16-respond/",
+     "category": "stdlib",
+     "margin": null,
+     "deficit": 7.23
+    },
+    {
+     "name": "binary-serialization",
+     "url": "/benchmarks/custom/stdlib/01-binary-serialization/",
+     "category": "stdlib",
+     "margin": null,
+     "deficit": 7.09
+    },
+    {
+     "name": "state-hibernate-resume",
+     "url": "/benchmarks/custom/stdlib/19-state-hibernate-resume/",
+     "category": "stdlib",
+     "margin": null,
+     "deficit": 6.02
+    }
+   ],
+   "coverage": [
+    {
+     "lang": "cp3",
+     "count": 19
+    },
+    {
+     "lang": "go",
+     "count": 19
+    },
+    {
+     "lang": "java",
+     "count": 19
+    },
+    {
+     "lang": "js",
+     "count": 19
+    },
+    {
+     "lang": "python",
+     "count": 19
+    },
+    {
+     "lang": "cpp",
+     "count": 16
+    },
+    {
+     "lang": "rust",
+     "count": 14
+    },
+    {
+     "lang": "goose",
+     "count": 9
+    }
+   ]
+  }
+ },
+ "groups": {
+  "dsa": {
+   "total": 54,
+   "withResults": 45,
+   "counted": 45,
+   "firstCount": 4,
+   "medianRank": 5,
+   "medianDeficit": 4.91,
+   "rankDist": [
+    4,
+    2,
+    2,
+    37
+   ],
+   "strongest": [
+    {
+     "name": "object-churn",
+     "url": "/benchmarks/custom/dsa-object/08-object-churn/",
+     "category": "dsa-object",
+     "margin": 1.86,
+     "deficit": null
+    },
+    {
+     "name": "regex-scan",
+     "url": "/benchmarks/custom/dsa-string/05-regex-scan/",
+     "category": "dsa-string",
+     "margin": 1.72,
+     "deficit": null
+    },
+    {
+     "name": "array-growth",
+     "url": "/benchmarks/custom/dsa-array/01-array-growth/",
+     "category": "dsa-array",
+     "margin": 1.53,
+     "deficit": null
+    }
+   ],
+   "weakest": [
+    {
+     "name": "skip-list",
+     "url": "/benchmarks/custom/dsa-map/10-skip-list/",
+     "category": "dsa-map",
+     "margin": null,
+     "deficit": 32.24
+    },
+    {
+     "name": "graph-adj-list",
+     "url": "/benchmarks/custom/dsa-map/01-graph-adj-list/",
+     "category": "dsa-map",
+     "margin": null,
+     "deficit": 14.42
+    },
+    {
+     "name": "union-find-objects",
+     "url": "/benchmarks/custom/dsa-map/12-union-find-objects/",
+     "category": "dsa-map",
+     "margin": null,
+     "deficit": 12.21
+    }
+   ],
+   "coverage": [
+    {
+     "lang": "cp3",
+     "count": 45
+    },
+    {
+     "lang": "cpp",
+     "count": 45
+    },
+    {
+     "lang": "java",
+     "count": 45
+    },
+    {
+     "lang": "js",
+     "count": 45
+    },
+    {
+     "lang": "python",
+     "count": 45
+    },
+    {
+     "lang": "go",
+     "count": 44
+    },
+    {
+     "lang": "rust",
+     "count": 43
+    },
+    {
+     "lang": "goose",
+     "count": 26
+    }
+   ]
+  },
+  "standardLibrary": {
+   "total": 29,
+   "withResults": 27,
+   "counted": 26,
+   "firstCount": 9,
+   "medianRank": 2.5,
+   "medianDeficit": 1.99,
+   "rankDist": [
+    9,
+    4,
+    1,
+    12
+   ],
+   "strongest": [
+    {
+     "name": "sha256-churn",
+     "url": "/benchmarks/custom/stdlib/17-sha256-churn/",
+     "category": "stdlib",
+     "margin": 2.25,
+     "deficit": null
+    },
+    {
+     "name": "env-injection",
+     "url": "/benchmarks/custom/stdlib/05-env-injection/",
+     "category": "stdlib",
+     "margin": 2.2,
+     "deficit": null
+    },
+    {
+     "name": "json-parse-large",
+     "url": "/benchmarks/custom/stdlib/07-json-parse-large/",
+     "category": "stdlib",
+     "margin": 1.47,
+     "deficit": null
+    }
+   ],
+   "weakest": [
+    {
+     "name": "respond",
+     "url": "/benchmarks/custom/stdlib/16-respond/",
+     "category": "stdlib",
+     "margin": null,
+     "deficit": 7.23
+    },
+    {
+     "name": "binary-serialization",
+     "url": "/benchmarks/custom/stdlib/01-binary-serialization/",
+     "category": "stdlib",
+     "margin": null,
+     "deficit": 7.09
+    },
+    {
+     "name": "state-hibernate-resume",
+     "url": "/benchmarks/custom/stdlib/19-state-hibernate-resume/",
+     "category": "stdlib",
+     "margin": null,
+     "deficit": 6.02
+    }
+   ],
+   "coverage": [
+    {
+     "lang": "cp3",
+     "count": 26
+    },
+    {
+     "lang": "go",
+     "count": 24
+    },
+    {
+     "lang": "java",
+     "count": 24
+    },
+    {
+     "lang": "js",
+     "count": 24
+    },
+    {
+     "lang": "python",
+     "count": 24
+    },
+    {
+     "lang": "cpp",
+     "count": 21
+    },
+    {
+     "lang": "rust",
+     "count": 19
+    },
+    {
+     "lang": "goose",
+     "count": 13
+    },
+    {
+     "lang": "dotnet",
+     "count": 2
+    },
+    {
+     "lang": "js-fastify",
+     "count": 2
+    }
+   ]
+  }
+ }
+}

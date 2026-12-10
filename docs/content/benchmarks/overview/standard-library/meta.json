@@ -1,0 +1,10 @@
+{
+  "title": "Standard Library",
+  "defaultOpen": false,
+  "pagesIndex": "index",
+  "pages": [
+    "index",
+    "networking",
+    "others"
+  ]
+}

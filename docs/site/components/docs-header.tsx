@@ -55,6 +55,7 @@ const L2: Record<string, TabDef[]> = {
     { title: 'Error codes', url: '/api-reference/error-codes/00-overview', match: ['/api-reference/error-codes/'] },
   ],
   Benchmarks: [
+    { title: 'Overview', url: '/benchmarks/overview', match: ['/benchmarks/overview'] },
     { title: 'Custom Benchmarks', url: '/benchmarks/custom', match: ['/benchmarks/custom'] },
     { title: 'Industry Standard Benchmarks', url: '/benchmarks/industry', match: ['/benchmarks/industry'] },
   ],

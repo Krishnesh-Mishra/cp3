@@ -95,6 +95,61 @@ function parseResults() {
   return sections;
 }
 
+function parseCaseRows(sec) {
+  if (!sec) return [];
+  const blocks = [...sec.matchAll(/```[\s\S]*?```/g)]
+    .map((m) => m[0].replace(/^```[^\n]*\n/, '').replace(/\n```$/, ''));
+  const rows = [];
+  for (const block of blocks) {
+    const lines = block.split('\n');
+    // rows follow the column header line (contains "vs cp3"); separators vary
+    // (ASCII dashes, box-drawing dashes, spaced dash segments)
+    const start = lines.findIndex((l) => l.includes('vs cp3'));
+    if (start < 0) continue;
+    for (const line of lines.slice(start + 1)) {
+      const trimmed = line.trim();
+      if (trimmed.startsWith('gate:')) break;
+      if (!trimmed) continue;
+      const m = line.match(/^\s*([a-z][a-z0-9-]*)\s+(.*)$/);
+      if (!m || m[1] === 'x') continue;
+      const vs = line.match(/(\d+(?:\.\d+)?)x\s+(faster|slower)/);
+      const isBase = /\bbaseline\b/.test(line);
+      if (!vs && !isBase && !line.includes('no run')) continue;
+      rows.push({ lang: m[1], kind: isBase ? 'baseline' : vs ? vs[2] : 'none', x: vs ? Number(vs[1]) : null });
+    }
+    if (rows.length) break;
+  }
+  return rows;
+}
+
+function median(nums) {
+  if (!nums.length) return null;
+  const s = [...nums].sort((a, b) => a - b);
+  const mid = Math.floor(s.length / 2);
+  return s.length % 2 ? s[mid] : Math.round(((s[mid - 1] + s[mid]) / 2) * 100) / 100;
+}
+
+function aggregate(list) {
+  const counted = list.filter((c) => c.rank != null);
+  const rankDist = [0, 0, 0, 0];
+  for (const c of counted) rankDist[Math.min(c.rank, 4) - 1]++;
+  const coverage = new Map();
+  for (const c of list) for (const l of c.langs) coverage.set(l, (coverage.get(l) || 0) + 1);
+  const brief = ({ name, url, category, margin, deficit }) => ({ name, url, category, margin, deficit });
+  return {
+    total: list.length,
+    withResults: list.filter((c) => c.hasSection).length,
+    counted: counted.length,
+    firstCount: counted.filter((c) => c.rank === 1).length,
+    medianRank: median(counted.map((c) => c.rank)),
+    medianDeficit: median(counted.filter((c) => c.deficit != null).map((c) => c.deficit)),
+    rankDist,
+    strongest: counted.filter((c) => c.margin != null).sort((a, b) => b.margin - a.margin).slice(0, 3).map(brief),
+    weakest: counted.filter((c) => c.deficit != null).sort((a, b) => b.deficit - a.deficit).slice(0, 3).map(brief),
+    coverage: [...coverage.entries()].map(([lang, count]) => ({ lang, count })).sort((a, b) => b.count - a.count || a.lang.localeCompare(b.lang)),
+  };
+}
+
 function resultsBody(name, sections) {
   const sec = sections.get(name);
   if (sec == null) return 'No recorded result for this case is present in `benchmarks/results.md`.';
@@ -114,7 +169,10 @@ export function generateBenchmarks() {
     ? fs.readdirSync(SRC, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name).sort()
     : [];
 
+  const allCases = [];
+  const byCat = {};
   for (const cat of cats) {
+    const catCases = [];
     const catDir = path.join(SRC, cat);
     const caseDirs = fs.readdirSync(catDir, { withFileTypes: true })
       .filter((e) => e.isDirectory()).map((e) => e.name).sort();
@@ -137,6 +195,19 @@ export function generateBenchmarks() {
         body = `This case has no README in the repository. The case directory (\`benchmarks/custom/${cat}/${caseName}/\`) contains: ${entries}.`;
       }
       if (sections.has(caseName)) withResults++; else noResults.push(caseName);
+      const rows = parseCaseRows(sections.get(caseName));
+      const cp3Idx = rows.findIndex((r) => r.lang === 'cp3');
+      const rank = cp3Idx >= 0 ? cp3Idx + 1 : null;
+      catCases.push({
+        name: caseName,
+        category: cat,
+        url: `/benchmarks/custom/${cat}/${fname.slice(0, -3)}/`,
+        hasSection: sections.has(caseName),
+        rank,
+        margin: rank === 1 && rows[1] && rows[1].kind === 'slower' ? rows[1].x : null,
+        deficit: rank != null && rank > 1 && rows[0] && rows[0].kind === 'faster' ? rows[0].x : null,
+        langs: rows.map((r) => r.lang),
+      });
       put(path.join('custom', cat, fname),
         frontmatter(caseName, desc || null) + body + '\n\n## Results\n\n' + resultsBody(caseName, sections) + '\n');
     });
@@ -149,6 +220,27 @@ export function generateBenchmarks() {
     put(path.join('custom', cat, 'meta.json'), JSON.stringify({
       title: catTitle, defaultOpen: false, pagesIndex: 'index', pages: ['index', ...caseFiles],
     }, null, 2) + '\n');
+    byCat[cat] = aggregate(catCases);
+    allCases.push(...catCases);
+  }
+
+  // aggregate data for the hand-written Overview pages (benchmark-data.json,
+  // imported by components/benchmark-overview.tsx)
+  const dsaCases = allCases.filter((c) => c.category.startsWith('dsa-'));
+  const benchData = {
+    totals: aggregate(allCases),
+    categories: byCat,
+    groups: {
+      dsa: aggregate(dsaCases),
+      standardLibrary: aggregate(allCases.filter((c) => c.category === 'network' || c.category === 'stdlib')),
+    },
+  };
+  const dataFile = path.join(siteDir, 'components', 'benchmark-data.json');
+  const dataContent = JSON.stringify(benchData, null, 1) + '\n';
+  if (!fs.existsSync(dataFile) || fs.readFileSync(dataFile, 'utf8') !== dataContent) {
+    const tmp = `${dataFile}.tmp-${process.pid}`;
+    fs.writeFileSync(tmp, dataContent, 'utf8');
+    fs.renameSync(tmp, dataFile);
   }
 
   const customReadme = findReadme(SRC);
@@ -177,7 +269,7 @@ export function generateBenchmarks() {
   put('meta.json', JSON.stringify({
     title: 'Benchmarks', description: 'Benchmark cases and recorded results',
     root: true, defaultOpen: false, pagesIndex: '00-overview',
-    pages: ['00-overview', 'custom', 'industry'],
+    pages: ['00-overview', 'overview', 'custom', 'industry'],
   }, null, 2) + '\n');
 
   put(path.join('industry', 'index.md'),
@@ -203,7 +295,8 @@ export function generateBenchmarks() {
     }
   }
   let removed = 0;
-  if (fs.existsSync(OUT)) {
+  const customOut = path.join(OUT, 'custom');
+  if (fs.existsSync(customOut)) {
     const walk = (dir) => {
       for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
         const p = path.join(dir, e.name);
@@ -211,7 +304,7 @@ export function generateBenchmarks() {
         else if (!files.has(p)) { fs.unlinkSync(p); removed++; }
       }
     };
-    walk(OUT);
+    walk(customOut);
   }
   return { cases: caseCount, withResults, noResults, written, removed };
 }

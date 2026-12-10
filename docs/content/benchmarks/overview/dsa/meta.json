@@ -1,0 +1,12 @@
+{
+  "title": "DSA",
+  "defaultOpen": false,
+  "pagesIndex": "index",
+  "pages": [
+    "index",
+    "array",
+    "map",
+    "object",
+    "string"
+  ]
+}
