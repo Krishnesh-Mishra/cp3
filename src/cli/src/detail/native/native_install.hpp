@@ -17,6 +17,7 @@ struct NativeOptions {
     std::string input;
     std::string name;
     std::string out;
+    std::string target;
     std::vector<std::filesystem::path> includes;
     std::vector<std::string> defines;
     std::vector<std::filesystem::path> libDirs;

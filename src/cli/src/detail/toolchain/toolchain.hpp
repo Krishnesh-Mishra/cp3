@@ -118,11 +118,20 @@ struct LinkStep {
 struct BuildOptimizations {
     std::string optLevel;   // empty: profile default (release O3, incremental O2)
     bool lto = false;
+    bool thinLto = false;     // opt-in mode only: -flto=thin instead of -flto
     bool nativeIsa = false;
+    std::string targetIsa;    // opt-in mode only: explicit -march=/-mcpu= value;
+                              // non-empty overrides nativeIsa (portable builds)
+    bool functionMultiversioning = false;  // opt-in: -ffunction-multiversioning
     bool unrollLoops = false;
     bool noMathErrno = false;
     bool noPlt = false;
+    bool hiddenVisibility = false;       // -fvisibility=hidden{,-inlines-hidden}
+    bool symbolicFunctions = false;      // link-only: -Wl,-Bsymbolic-functions (ELF)
+    bool icfSafe = false;                // opt-in link-only: lld --icf=safe
+    bool sanitize = false;               // Debug only: ASan+UBSan (release untouched)
     std::string pgoProfile;   // -fprofile-instr-use=<file>
+    std::string sampleProfile;  // opt-in mode only: -fprofile-sample-use=<file>
     std::string pgoGenerate;  // -fprofile-instr-generate=<template>
 };
 

@@ -15,10 +15,12 @@
 #include "cp3/cli.hpp"
 
 #include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <thread>
 #include <vector>
 
 #include "cp3/meta/version.hpp"
@@ -95,7 +97,8 @@ void printUsage(std::FILE* out) {
         "                        created once; edits there change nothing)\n"
         "      --show            Alias for --show-runtime\n"
         "      --report          (check) print cycle decisions (automatic\n"
-        "                        cycle handling) with reasons and manual-weak share\n"
+        "                        cycle handling) with reasons and manual-weak share,\n"
+        "                        plus a per-function optimization report\n"
         "      --toolchain <clang[@version]|path>  Use this Clang for one command\n"
         "      --strict-toolchain  Fail when a saved toolchain pin is missing\n"
         "      --project         (toolchain) save the choice in package.json\n"

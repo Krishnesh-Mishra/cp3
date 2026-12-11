@@ -25,6 +25,10 @@ std::vector<std::string> optimizationFlags(
     if (profile == BuildProfile::Debug) {
         flags.push_back("-O0");
         flags.push_back("-g");
+        if (optimizations.sanitize) {
+            flags.push_back("-fsanitize=address,undefined");
+            flags.push_back("-fno-omit-frame-pointer");
+        }
         return flags;
     }
     const std::string level =
@@ -32,14 +36,34 @@ std::vector<std::string> optimizationFlags(
             ? (profile == BuildProfile::Release ? "3" : "2")
             : optimizations.optLevel;
     flags.push_back("-O" + level);
-    if (optimizations.lto) flags.push_back("-flto");
-    if (optimizations.nativeIsa) {
+    if (optimizations.thinLto) {
+        flags.push_back("-flto=thin");
+    } else if (optimizations.lto) {
+        flags.push_back("-flto");
+    }
+    if (!optimizations.targetIsa.empty()) {
+        // Explicit portable ISA (opt-in): replaces -march=native so a shipped
+        // binary need not fault on older CPUs. Empty keeps the native default.
+#if defined(__x86_64__) || defined(_M_X64) || defined(__i386__) || \
+    defined(_M_IX86)
+        flags.push_back("-march=" + optimizations.targetIsa);
+#elif defined(__aarch64__) || defined(_M_ARM64)
+        flags.push_back("-mcpu=" + optimizations.targetIsa);
+#endif
+    } else if (optimizations.nativeIsa) {
 #if defined(__x86_64__) || defined(_M_X64) || defined(__i386__) || \
     defined(_M_IX86)
         flags.push_back("-march=native");
 #elif defined(__aarch64__) || defined(_M_ARM64)
         flags.push_back("-mcpu=native");
 #endif
+    }
+    if (optimizations.functionMultiversioning) {
+        flags.push_back("-ffunction-multiversioning");
+    }
+    if (optimizations.hiddenVisibility) {
+        flags.push_back("-fvisibility=hidden");
+        flags.push_back("-fvisibility-inlines-hidden");
     }
     if (optimizations.unrollLoops) flags.push_back("-funroll-loops");
     if (optimizations.noMathErrno) flags.push_back("-fno-math-errno");
@@ -51,6 +75,9 @@ std::vector<std::string> optimizationFlags(
     // code the LTO pipeline had to keep addressable.
     flags.push_back("-ffunction-sections");
     flags.push_back("-fdata-sections");
+    if (!optimizations.sampleProfile.empty()) {
+        flags.push_back("-fprofile-sample-use=" + optimizations.sampleProfile);
+    }
     if (!optimizations.pgoProfile.empty()) {
         flags.push_back("-fprofile-instr-use=" + optimizations.pgoProfile);
     }
@@ -249,6 +276,23 @@ std::vector<std::string> linkArgs(const Toolchain& tc, BuildProfile profile,
     // the compile side. ld.lld accepts --gc-sections for both COFF (Windows)
     // and ELF (Linux). Debug builds keep every section for the debugger.
     if (profile != BuildProfile::Debug) args.push_back("-Wl,--gc-sections");
+#if defined(__linux__)
+    // ELF-only, link-only: bind references to functions defined in this
+    // executable locally instead of resolving them through the PLT, so the
+    // linker may inline/assume no interposition. Symbols the executable does
+    // not define (native libraries, the C++ runtime) are unaffected, and an
+    // executable exports no dynamic symbols here (no -rdynamic), so native
+    // interop through defined symbols is preserved.
+    if (optimizations.symbolicFunctions) {
+        args.push_back("-Wl,-Bsymbolic-functions");
+    }
+    if (optimizations.icfSafe) {
+        // Address-safe identical-code folding needs lld; --icf=safe folds
+        // only bodies whose addresses are never compared/observed.
+        args.push_back("-fuse-ld=lld");
+        args.push_back("-Wl,--icf=safe");
+    }
+#endif
 #if defined(_WIN32)
     if (usesMingwTarget(tc)) {
         std::error_code ec;

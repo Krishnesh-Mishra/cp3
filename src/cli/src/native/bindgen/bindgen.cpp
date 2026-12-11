@@ -11,6 +11,8 @@
 #include <cctype>
 #include <cstddef>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <string>
 #include <utility>
 #include <vector>
@@ -59,6 +61,124 @@ std::string syntheticSource(const BindRequest& request) {
     return text;
 }
 
+// --- language selection -------------------------------------------------------
+// A binding is parsed as one translation unit, so the language is chosen for
+// the whole header set, never per file: explicit C++ extensions win, then a
+// `.c` input selects C, and an all-`.h` set is sniffed. The sniff is only a
+// preference - `Binder::run` retries in the other language when the first
+// parse fails - so a C identifier that is a C++ keyword (`new`, `class` as a
+// parameter name, ...) still binds, and a C++ header with no C++-only marker
+// that fails as C is retried as C++.
+
+std::string lowerExtension(const std::string& path) {
+    std::string ext = fs::path(path).extension().string();
+    std::transform(ext.begin(), ext.end(), ext.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return ext;
+}
+
+// Comments and string/character literals blanked out, so a marker mentioned
+// in prose does not decide the language.
+std::string stripCommentsAndStrings(const std::string& raw) {
+    std::string out;
+    out.reserve(raw.size());
+    for (std::size_t i = 0; i < raw.size();) {
+        const char c = raw[i];
+        const bool comment =
+            c == '/' && i + 1 < raw.size() && (raw[i + 1] == '/' || raw[i + 1] == '*');
+        if (comment && raw[i + 1] == '/') {
+            while (i < raw.size() && raw[i] != '\n') ++i;
+        } else if (comment) {
+            i += 2;
+            while (i + 1 < raw.size() && !(raw[i] == '*' && raw[i + 1] == '/')) ++i;
+            i = i + 1 < raw.size() ? i + 2 : raw.size();
+            out.push_back(' ');
+        } else if (c == '"' || c == '\'') {
+            const char quote = c;
+            ++i;
+            while (i < raw.size() && raw[i] != quote) {
+                if (raw[i] == '\\' && i + 1 < raw.size()) ++i;
+                ++i;
+            }
+            if (i < raw.size()) ++i;
+            out.push_back(' ');
+        } else {
+            out.push_back(c);
+            ++i;
+        }
+    }
+    return out;
+}
+
+bool headerLooksCpp(const std::string& path) {
+    std::ifstream in(path, std::ios::binary);
+    if (!in) return false;
+    const std::string raw{std::istreambuf_iterator<char>(in),
+                          std::istreambuf_iterator<char>()};
+    // Checked on the raw text: stripping would blank the string literal.
+    if (raw.find("extern \"C\"") != std::string::npos) return true;
+    const std::string text = stripCommentsAndStrings(raw);
+    if (text.find("::") != std::string::npos) return true;
+    // `#include <string>` / `<cstddef>` (no `.h`) is a C++ system header.
+    std::size_t at = 0;
+    while ((at = text.find("#include", at)) != std::string::npos) {
+        std::size_t pos = at + 8;
+        while (pos < text.size() && (text[pos] == ' ' || text[pos] == '\t')) ++pos;
+        if (pos < text.size() && text[pos] == '<') {
+            const std::size_t end = text.find('>', pos);
+            if (end == std::string::npos) return false;
+            if (text.substr(pos + 1, end - pos - 1).find('.') == std::string::npos) {
+                return true;
+            }
+            at = end + 1;
+        } else {
+            at = pos + 1;
+        }
+    }
+    static const char* const kCppTokens[] = {
+        "namespace", "template", "constexpr", "nullptr", "noexcept",
+        "virtual",   "override", "final",     "friend",  "operator",
+        "public",    "private",  "protected", "using",   "class",
+        "new",       "delete",   "this",      "throw",   "try",  "catch",
+    };
+    for (std::size_t i = 0; i < text.size();) {
+        const unsigned char c = static_cast<unsigned char>(text[i]);
+        if (!std::isalpha(c) && text[i] != '_') {
+            ++i;
+            continue;
+        }
+        std::size_t end = i;
+        while (end < text.size()) {
+            const unsigned char d = static_cast<unsigned char>(text[end]);
+            if (!std::isalnum(d) && text[end] != '_') break;
+            ++end;
+        }
+        const std::string token = text.substr(i, end - i);
+        for (const char* word : kCppTokens) {
+            if (token == word) return true;
+        }
+        i = end;
+    }
+    return false;
+}
+
+bool prefersC(const std::vector<std::string>& headers) {
+    bool anyC = false;
+    for (const std::string& header : headers) {
+        const std::string ext = lowerExtension(header);
+        if (ext == ".hpp" || ext == ".hh" || ext == ".hxx" || ext == ".h++" ||
+            ext == ".cpp" || ext == ".cc" || ext == ".cxx" || ext == ".c++") {
+            return false;
+        }
+        if (ext == ".c") anyC = true;
+    }
+    if (anyC) return true;
+    for (const std::string& header : headers) {
+        if (headerLooksCpp(header)) return false;
+    }
+    return !headers.empty();
+}
+
 bool hasErrorDiagnostic(const LibClang& lib, CXTranslationUnit tu,
                         std::string& error) {
     const unsigned count = lib.clang_getNumDiagnostics(tu);
@@ -92,18 +212,57 @@ Binder::Binder(const LibClang& lib, const BindRequest& request,
     : lib_(lib), request_(request), module_(module) {}
 
 bool Binder::run(std::string& error) {
+    // Parse in the preferred language first (`-x c` for a C-only header set,
+    // `-x c++` otherwise); on a parse failure retry in the other language so
+    // a wrong guess from the `.h` sniff never loses a binding the other
+    // language reads cleanly. Only the second failure is reported.
+    const bool preferC = prefersC(request_.headers);
+    const bool order[2] = {preferC, !preferC};
+    std::string lastError;
+    for (const bool cMode : order) {
+        resetCollected();
+        if (parseOnce(cMode, error)) return true;
+        lastError = error;
+        error.clear();
+    }
+    error = lastError;
+    return false;
+}
+
+void Binder::resetCollected() {
+    classes_.clear();
+    enums_.clear();
+    classIndex_.clear();
+    enumIndex_.clear();
+    functionCounts_.clear();
+    seenFunctions_.clear();
+    usedNames_.clear();
+    rejectedCursors_.clear();
+    skippedDeclarations_ = 0;
+    module_.functions.clear();
+    module_.classes.clear();
+    module_.enums.clear();
+    module_.rejected.clear();
+    module_.target.clear();
+}
+
+bool Binder::parseOnce(bool cMode, std::string& error) {
     CXIndex index = lib_.clang_createIndex(0, 0);
     if (index == nullptr) {
         error = "libclang could not create an index";
         return false;
     }
-    const std::string sourceName = request_.moduleId + "-native-install.cpp";
+    const std::string sourceName =
+        request_.moduleId + (cMode ? "-native-install.c" : "-native-install.cpp");
     std::string source = syntheticSource(request_);
     CXUnsavedFile unsaved{sourceName.c_str(), source.c_str(),
                           static_cast<unsigned long>(source.size())};
 
-    std::vector<std::string> args{"-x", "c++", "-std=c++20",
-                                  "-fparse-all-comments"};
+    std::vector<std::string> args =
+        cMode ? std::vector<std::string>{"-x", "c", "-std=gnu11",
+                                         "-fparse-all-comments"}
+              : std::vector<std::string>{"-x", "c++", "-std=c++20",
+                                         "-fparse-all-comments"};
     for (const std::string& arg : request_.clangArgs) {
         args.push_back(arg);
     }
@@ -126,7 +285,8 @@ bool Binder::run(std::string& error) {
         return false;
     }
     if (hasErrorDiagnostic(lib_, tu, error)) {
-        error = "C++ header parse failed:\n" + error;
+        error = (cMode ? "C header parse failed:\n" : "C++ header parse failed:\n") +
+                error;
         lib_.clang_disposeTranslationUnit(tu);
         lib_.clang_disposeIndex(index);
         return false;
@@ -156,6 +316,12 @@ bool Binder::run(std::string& error) {
             return CXChildVisit_Continue;
         },
         this);
+
+    if (skippedDeclarations_ > 0) {
+        reject("skipped " + std::to_string(skippedDeclarations_) +
+               " declaration(s) from system or transitive headers were "
+               "skipped (outside this binding's public include roots)");
+    }
 
     module_.classes.clear();
     for (ClassDecl& decl : classes_) {
@@ -193,23 +359,48 @@ void Binder::collectDeclarations(CXCursor cursor,
             &context);
         return;
     }
+    // Candidate declarations outside the bound headers (system headers and
+    // transitive headers beyond the public roots) are not bound and not
+    // rejected per declaration; `noteSkipped` counts them for the one
+    // aggregated summary entry `parseOnce` reports.
     if (kind == CXCursor_ClassDecl || kind == CXCursor_StructDecl ||
         kind == CXCursor_UnionDecl) {
+        if (!inBoundHeader(cursor)) {
+            noteSkipped();
+            return;
+        }
         collectClass(cursor, ns);
         return;
     }
     if (kind == CXCursor_EnumDecl) {
+        if (!inBoundHeader(cursor)) {
+            noteSkipped();
+            return;
+        }
         collectEnum(cursor, ns);
         return;
     }
     if (kind == CXCursor_ClassTemplate ||
         kind == CXCursor_ClassTemplatePartialSpecialization) {
-        rejectCursor(cursor, "class template '" + cursorSpelling(cursor) + "'",
-                     "templates are not supported");
+        if (!inBoundHeader(cursor)) {
+            noteSkipped();
+        } else {
+            rejectCursor(cursor, "class template '" + cursorSpelling(cursor) + "'",
+                         "templates are not supported");
+        }
     } else if (kind == CXCursor_FunctionTemplate) {
-        rejectCursor(cursor, "function template '" + cursorSpelling(cursor) + "'",
-                     "templates are not supported");
-    } else if (kind == CXCursor_FunctionDecl && inBoundHeader(cursor)) {
+        if (!inBoundHeader(cursor)) {
+            noteSkipped();
+        } else {
+            rejectCursor(cursor,
+                         "function template '" + cursorSpelling(cursor) + "'",
+                         "templates are not supported");
+        }
+    } else if (kind == CXCursor_FunctionDecl) {
+        if (!inBoundHeader(cursor)) {
+            noteSkipped();
+            return;
+        }
         const std::string usr = cursorUSR(cursor);
         if (seenFunctions_.insert(usr).second) {
             ++functionCounts_[qualifiedName(cursor)];
@@ -437,6 +628,10 @@ std::string Binder::uniqueName(const std::string& preferred,
         if (usedNames_.insert(candidate).second) return candidate;
     }
     return preferred;
+}
+
+void Binder::noteSkipped() {
+    ++skippedDeclarations_;
 }
 
 void Binder::reject(const std::string& text) {

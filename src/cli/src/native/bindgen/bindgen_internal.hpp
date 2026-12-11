@@ -54,6 +54,9 @@ public:
     bool run(std::string& error);
 
 private:
+    // One parse attempt in the chosen language (`-x c` or `-x c++`).
+    bool parseOnce(bool cMode, std::string& error);
+    void resetCollected();
     // Pass 1: names, class/enum declarations, bases.
     void collectDeclarations(CXCursor cursor, const std::vector<std::string>& ns);
     void collectClass(CXCursor cursor, const std::vector<std::string>& ns);
@@ -83,6 +86,7 @@ private:
     bool isStdString(CXType type) const;
 
     std::string uniqueName(const std::string& preferred, const std::string& kind);
+    void noteSkipped();
     void reject(const std::string& text);
     void rejectCursor(CXCursor cursor, const std::string& kind,
                       const std::string& reason);
@@ -98,6 +102,11 @@ private:
     std::unordered_set<std::string> seenFunctions_;
     std::unordered_set<std::string> usedNames_;
     std::unordered_set<std::string> rejectedCursors_;
+    // Candidate declarations pass 1 skipped because they live in a system
+    // header or a transitive header outside the public roots. Reported as
+    // one named summary entry at the end of `run`, never per declaration:
+    // system headers alone would otherwise flood the rejected list.
+    std::size_t skippedDeclarations_ = 0;
 };
 
 // Converts a mapped return/parameter type into the metadata type. Defined in

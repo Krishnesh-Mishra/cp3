@@ -304,7 +304,12 @@ std::vector<fs::path> compilerIncludeRoots() {
                             "src/std/object/include",
                             "src/std/collections/include",
                             "src/language/typed-arrays/include",
-                            "vendor/third_party/function2/include"}) {
+                            "vendor/third_party/function2/include",
+                            // eventloop.cpp's cross-thread post queue
+                            // (moodycamel::ConcurrentQueue, pimpl-hidden from
+                            // the public headers; the vendored tree ships
+                            // with the toolchain like function2 above).
+                            "vendor/third_party/moodycamel/include"}) {
         const fs::path candidate = resolveIncludeRoot(repo, rel);
         std::error_code ec;
         if (fs::is_directory(candidate, ec)) roots.push_back(candidate);

@@ -132,6 +132,10 @@ BuildOptimizations buildOptimizationsFor(const CliOptions& opt) {
         // ELF-only: Windows/COFF has no PLT. This only removes an indirect
         // jump; it cannot change program results.
         out.noPlt = true;
+        // ELF-only, link-only: bind this executable's own function references
+        // locally (no interposition). The executable exports no dynamic
+        // symbols (no -rdynamic), so native libraries are unaffected.
+        out.symbolicFunctions = true;
 #endif
     }
     out.pgoProfile = opt.pgoProfile;
@@ -191,6 +195,16 @@ std::string buildProfileKey(const CliOptions& opt,
     key += optimizations.nativeIsa ? "|native" : "|nonative";
     key += optimizations.unrollLoops ? "|unroll" : "|nounroll";
     key += optimizations.noMathErrno ? "|no-math-errno" : "|math-errno";
+    if (optimizations.thinLto) key += "|thinlto";
+    if (optimizations.hiddenVisibility) key += "|hidden-vis";
+    if (optimizations.symbolicFunctions) key += "|symbolic-fns";
+    if (optimizations.icfSafe) key += "|icf-safe";
+    if (!optimizations.targetIsa.empty()) key += "|isa:" + optimizations.targetIsa;
+    if (optimizations.functionMultiversioning) key += "|fmv";
+    if (optimizations.sanitize) key += "|sanitize";
+    if (!optimizations.sampleProfile.empty()) {
+        key += "|sample-pgo:" + optimizations.sampleProfile;
+    }
     if (!optimizations.pgoProfile.empty()) {
         key += "|pgo:" + pgoCacheKey(optimizations.pgoProfile);
     }

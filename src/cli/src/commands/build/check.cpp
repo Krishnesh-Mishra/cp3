@@ -28,6 +28,7 @@
 
 #include "detail/cache/cache.hpp"
 #include "detail/core/commands.hpp"
+#include "detail/lsp/lsp_intel_walk.hpp"
 #include "detail/pkg/package_json.hpp"
 #include "detail/toolchain/pipeline.hpp"
 #include "detail/core/util.hpp"
@@ -38,6 +39,195 @@
 namespace cp3::cli {
 
 namespace {
+
+// ---------------------------------------------------------------------------
+// Per-function optimization report (`cp3 check --report`), cli-side half.
+//
+// Codegen does not yet publish per-function survival facts (allocations that
+// remain heap allocations after escape analysis, retain/release pairs that
+// survive, bounds checks that survive), so this report counts source-level
+// candidates from the checked ASTs instead: allocation sites (`new`, array
+// and object literals), the subset inside a loop in the same function
+// (allocation-free-hot-path candidates), index accesses and calls. Nested
+// functions are attributed to themselves, never to their enclosing function.
+// The producer half (structured survival counts from codegen) is tracked
+// separately; when it lands, these columns become exact without a format
+// change.
+// ---------------------------------------------------------------------------
+struct FunctionReportRow {
+    std::string name;
+    int allocSites = 0;
+    int allocInLoop = 0;
+    int indexAccesses = 0;
+    int calls = 0;
+};
+
+bool reportIsFunctionLike(const Node& node) {
+    switch (node.kind) {
+        case NodeKind::FunctionDeclaration:
+        case NodeKind::MethodDeclaration:
+        case NodeKind::ConstructorDeclaration:
+        case NodeKind::AccessorDeclaration:
+        case NodeKind::ArrowFunction:
+            return true;
+        default:
+            return false;
+    }
+}
+
+bool reportIsLoop(const Node& node) {
+    switch (node.kind) {
+        case NodeKind::WhileStatement:
+        case NodeKind::DoWhileStatement:
+        case NodeKind::ForStatement:
+        case NodeKind::ForOfStatement:
+        case NodeKind::ForInStatement:
+            return true;
+        default:
+            return false;
+    }
+}
+
+const Node* reportFunctionBody(const Node& node) {
+    switch (node.kind) {
+        case NodeKind::FunctionDeclaration:
+            return static_cast<const FunctionDeclaration&>(node).body.get();
+        case NodeKind::MethodDeclaration:
+            return static_cast<const MethodDeclaration&>(node).body.get();
+        case NodeKind::ConstructorDeclaration:
+            return static_cast<const ConstructorDeclaration&>(node).body.get();
+        case NodeKind::AccessorDeclaration:
+            return static_cast<const AccessorDeclaration&>(node).body.get();
+        case NodeKind::ArrowFunction:
+            return static_cast<const ArrowFunction&>(node).body.get();
+        default:
+            return nullptr;
+    }
+}
+
+std::string reportKeyName(const ExprPtr& key, const char* fallback) {
+    if (key && key->kind == NodeKind::Identifier) {
+        return static_cast<const Identifier&>(*key).name;
+    }
+    return fallback;
+}
+
+std::string reportFunctionName(const Node& node, const SemaResult* sema) {
+    if (sema != nullptr) {
+        const auto it = sema->functions.find(node.nodeId);
+        if (it != sema->functions.end() && !it->second.name.empty()) {
+            return it->second.name;
+        }
+    }
+    switch (node.kind) {
+        case NodeKind::FunctionDeclaration:
+            return static_cast<const FunctionDeclaration&>(node).name;
+        case NodeKind::MethodDeclaration:
+            return reportKeyName(
+                static_cast<const MethodDeclaration&>(node).key, "<method>");
+        case NodeKind::AccessorDeclaration:
+            return reportKeyName(
+                static_cast<const AccessorDeclaration&>(node).key, "<accessor>");
+        case NodeKind::ConstructorDeclaration:
+            return "<init>";
+        case NodeKind::ArrowFunction:
+            return "<arrow>";
+        default:
+            return "<function>";
+    }
+}
+
+void reportCollectSubtreeIds(const Node* root,
+                             std::unordered_set<std::uint32_t>& out) {
+    if (root == nullptr) return;
+    visitSubtree(root, [&out](const Node& node) { out.insert(node.nodeId); });
+}
+
+// Counts one function (or the module pseudo-function when `self` is null and
+// `body` is the unit's Program root).
+FunctionReportRow reportCountFunction(const Node* self, const Node* body,
+                                      const std::string& name) {
+    FunctionReportRow row;
+    row.name = name;
+    if (body == nullptr) return row;
+    std::unordered_set<std::uint32_t> nestedIds;
+    std::vector<const Node*> nested;
+    visitSubtree(body, [&](const Node& node) {
+        if (&node != self && reportIsFunctionLike(node)) {
+            nested.push_back(&node);
+        }
+    });
+    for (const Node* fn : nested) reportCollectSubtreeIds(fn, nestedIds);
+    std::unordered_set<std::uint32_t> loopIds;
+    std::vector<const Node*> loops;
+    visitSubtree(body, [&](const Node& node) {
+        if (!nestedIds.count(node.nodeId) && reportIsLoop(node)) {
+            loops.push_back(&node);
+        }
+    });
+    for (const Node* loop : loops) reportCollectSubtreeIds(loop, loopIds);
+    visitSubtree(body, [&](const Node& node) {
+        if (nestedIds.count(node.nodeId)) return;
+        switch (node.kind) {
+            case NodeKind::NewExpr:
+                ++row.allocSites;
+                if (loopIds.count(node.nodeId)) ++row.allocInLoop;
+                break;
+            case NodeKind::ArrayLiteral:
+            case NodeKind::ObjectLiteral:
+                ++row.allocSites;
+                if (loopIds.count(node.nodeId)) ++row.allocInLoop;
+                break;
+            case NodeKind::IndexExpr:
+                ++row.indexAccesses;
+                break;
+            case NodeKind::CallExpr:
+                ++row.calls;
+                break;
+            default:
+                break;
+        }
+    });
+    return row;
+}
+
+void printFunctionReport(const std::vector<CheckedModuleUnit>& units,
+                         std::size_t generatedBytes) {
+    std::fprintf(stderr,
+                 "per-function optimization report (source-level candidates; "
+                 "refcount/bounds-check survival not yet produced by "
+                 "codegen; generated C++ %zu bytes):\n",
+                 generatedBytes);
+    int hotWithAlloc = 0;
+    for (const CheckedModuleUnit& checked : units) {
+        if (checked.unit == nullptr || !checked.unit->ast) continue;
+        const Node* program = checked.unit->ast.get();
+        std::vector<FunctionReportRow> rows;
+        rows.push_back(reportCountFunction(nullptr, program, "<module>"));
+        std::vector<const Node*> functions;
+        visitSubtree(program, [&](const Node& node) {
+            if (reportIsFunctionLike(node)) functions.push_back(&node);
+        });
+        for (const Node* fn : functions) {
+            rows.push_back(reportCountFunction(
+                fn, reportFunctionBody(*fn),
+                reportFunctionName(*fn, checked.sema)));
+        }
+        for (const FunctionReportRow& row : rows) {
+            std::fprintf(stderr,
+                         "  %s (%s): alloc-sites=%d (in-loop=%d) "
+                         "index-accesses=%d calls=%d\n",
+                         row.name.c_str(), checked.unit->moduleName.c_str(),
+                         row.allocSites, row.allocInLoop, row.indexAccesses,
+                         row.calls);
+            if (row.allocInLoop > 0) ++hotWithAlloc;
+        }
+    }
+    std::fprintf(stderr,
+                 "functions with in-loop allocation sites: %d (hoist/pool "
+                 "candidates)\n",
+                 hotWithAlloc);
+}
 
 }  // namespace
 
@@ -239,7 +429,7 @@ options.importedInterfaces = importedInterfacesFor(*graph, *entry);
         if (it == unitSemas.end()) continue;
         checkedUnits.push_back(CheckedModuleUnit{unit, &it->second});
     }
-    (void)generateProgramModule(
+    const GeneratedModule generated = generateProgramModule(
         {*graph, checkedUnits, moduleName, cgSink, false, options});
     const std::vector<Diagnostic> cgDiagnostics = cgSink.diagnostics();
     renderDiagnostics(cgDiagnostics, ro, stderr);
@@ -247,6 +437,10 @@ options.importedInterfaces = importedInterfacesFor(*graph, *entry);
         if (d.severity == Severity::Error || d.severity == Severity::Fatal) {
             return kExitCompileError;
         }
+    }
+    if (opt.reportCycle) {
+        printFunctionReport(checkedUnits,
+                            generated.header.size() + generated.source.size());
     }
     return kExitSuccess;
 }

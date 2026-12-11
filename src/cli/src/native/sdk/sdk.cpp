@@ -57,9 +57,12 @@ std::string normalizedName(const std::string& text) {
 }
 
 bool isHeader(const fs::path& path) {
+    // `.c` files are accepted as binding inputs too: a C-only SDK may hand
+    // the binder a `.c` translation unit directly (see bindgen's language
+    // selection). Directory scans only pick them up under an include root.
     const std::string ext = lower(path.extension().string());
     return ext == ".h" || ext == ".hpp" || ext == ".hh" || ext == ".hxx" ||
-           ext == ".h++";
+           ext == ".h++" || ext == ".c";
 }
 
 void addUnique(std::vector<std::string>& out, const std::string& value) {
@@ -358,24 +361,41 @@ std::string deriveAbi(const std::string& target) {
     return "c++";
 }
 
-std::vector<std::string> clangParseArgs() {
+std::vector<std::string> clangParseArgs(const std::string& target) {
     std::vector<std::string> args;
     const Toolchain& tc = detectToolchain();
-    std::string clang = tc.found() ? tc.program : std::string();
-    if (clang.empty() && !findExecutable("clang++", clang)) return args;
-    std::string triple;
-    int code = -1;
-    if (runCapture({clang, "-print-target-triple"}, triple, code) && code == 0) {
-        while (!triple.empty() &&
-               std::isspace(static_cast<unsigned char>(triple.back()))) {
-            triple.pop_back();
+    if (!target.empty()) {
+        // The requested triple wins over the local toolchain's: keep its
+        // syntax flags (`--no-default-config`, ...) but drop the bundled
+        // host `--target`/`--sysroot`/`--gcc-toolchain`, which describe the
+        // host, not the requested target.
+        if (tc.found()) {
+            for (const std::string& flag : tc.targetFlags) {
+                if (flag.rfind("--target=", 0) == 0 ||
+                    flag.rfind("--sysroot=", 0) == 0 ||
+                    flag.rfind("--gcc-toolchain=", 0) == 0) {
+                    continue;
+                }
+                args.push_back(flag);
+            }
         }
-    }
-    if (tc.found()) {
+        args.push_back("--target=" + target);
+    } else if (tc.found()) {
         args = tc.targetFlags;
     }
-    if (args.empty() && !triple.empty()) {
-        args.push_back("--target=" + triple);
+    std::string clang = tc.found() ? tc.program : std::string();
+    if (clang.empty() && !findExecutable("clang++", clang)) return args;
+    int code = -1;
+    if (target.empty() && args.empty()) {
+        std::string triple;
+        if (runCapture({clang, "-print-target-triple"}, triple, code) &&
+            code == 0) {
+            while (!triple.empty() &&
+                   std::isspace(static_cast<unsigned char>(triple.back()))) {
+                triple.pop_back();
+            }
+            if (!triple.empty()) args.push_back("--target=" + triple);
+        }
     }
 #if defined(_WIN32)
     const std::string emptyInput = "nul";
@@ -441,6 +461,22 @@ bool resolveSdk(const SdkRequest& request, SdkResolution& out,
         error = "native-install needs an SDK path or package name";
         return false;
     }
+    if (!request.target.empty()) {
+        bool valid = !request.target.empty() && request.target.front() != '-';
+        for (const char c : request.target) {
+            const unsigned char u = static_cast<unsigned char>(c);
+            if (!std::isalnum(u) && c != '-' && c != '_' && c != '.') {
+                valid = false;
+            }
+        }
+        if (!valid) {
+            error = "invalid --target triple '" + request.target +
+                    "': expected a triple such as x86_64-linux-gnu or "
+                    "aarch64-unknown-linux-gnu";
+            return false;
+        }
+        out.target = request.target;
+    }
     const fs::path input(request.input);
     std::error_code ec;
     if (fs::exists(input, ec)) {
@@ -470,7 +506,7 @@ bool resolveSdk(const SdkRequest& request, SdkResolution& out,
         addUnique(out.publicRoots, text);
     }
     out.defines = request.defines;
-    out.clangArgs = clangParseArgs();
+    out.clangArgs = clangParseArgs(request.target);
 
     SdkRequest libraries = request;
     if (!detectLibraries(libraries, out, error)) return false;

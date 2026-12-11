@@ -24,6 +24,9 @@ struct SdkRequest {
     std::vector<std::string> defines;
     std::vector<fs::path> extraLibDirs;
     std::vector<std::string> links;
+    // Explicit target triple (`--target`); empty selects the local
+    // toolchain's triple.
+    std::string target;
 };
 
 struct SdkResolution {
@@ -40,6 +43,7 @@ struct SdkResolution {
     std::vector<std::string> sharedLibraries;
     std::vector<std::string> runtimeDlls;
     std::string source;
+    std::string target;  // requested triple (`--target`), may be empty
     std::vector<std::string> searched;
 };
 
@@ -55,7 +59,11 @@ std::string deriveAbi(const std::string& target);
 // The Clang target triple and system include directories, as clang arguments.
 // These are parse-only: they never enter native.json. Empty when no Clang is
 // available, in which case libclang parses with its builtin include paths.
-std::vector<std::string> clangParseArgs();
+// A non-empty `target` (`--target <triple>`) replaces the local toolchain's
+// triple (and its bundled sysroot, which belongs to the host target); it is
+// returned even when no Clang driver is available to probe include paths, so
+// libclang itself parses for the requested triple.
+std::vector<std::string> clangParseArgs(const std::string& target = "");
 
 // Runs a program and captures stdout+stderr. Returns false when it cannot be
 // started; `code` receives the exit status (0 on success).

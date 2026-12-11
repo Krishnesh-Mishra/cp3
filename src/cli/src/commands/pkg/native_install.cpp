@@ -60,6 +60,13 @@ bool parseOptions(const std::vector<std::string>& args, NativeOptions& out,
         } else if (matches(token, "--out")) {
             if (!takeValue(args, i, value, error)) return false;
             out.out = value;
+        } else if (matches(token, "--target")) {
+            if (!takeValue(args, i, value, error)) return false;
+            if (value.empty()) {
+                error = "option '--target' requires a value";
+                return false;
+            }
+            out.target = value;
         } else if (token == "--force") {
             out.force = true;
         } else if (token == "--dry-run") {
@@ -107,6 +114,8 @@ void printNativeInstallUsage(std::FILE* out) {
         "  --link <name>          link library (repeatable)\n"
         "  --name <id>            binding id (default: package.json name)\n"
         "  --out <dir>            binding root (default: .cp3/native)\n"
+        "  --target <triple>      target triple for header parsing\n"
+        "                         (default: the local toolchain's triple)\n"
         "  --force                overwrite an existing binding\n"
         "  --dry-run              print the plan without writing files\n"
         "  --json                 stable machine-readable output\n"

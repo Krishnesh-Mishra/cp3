@@ -206,6 +206,7 @@ void reportInstall(const NativeOptions& options, const native::SdkResolution& sd
         std::printf("\"metadata\": %s, ",
                     jsonQuote(ctx.metadataPath.string()).c_str());
         std::printf("\"dryRun\": %s, ", options.dryRun ? "true" : "false");
+        std::printf("\"target\": %s, ", jsonQuote(module.target).c_str());
         std::printf("\"counts\": {\"functions\": %zu, \"classes\": %zu, "
                     "\"methods\": %zu, \"enums\": %zu, \"rejected\": %zu}, ",
                     module.functions.size(), module.classes.size(),
@@ -324,6 +325,7 @@ int runNativeInstall(const NativeOptions& options) {
     request.defines = options.defines;
     request.extraLibDirs = options.libDirs;
     request.links = options.links;
+    request.target = options.target;
 
     native::SdkResolution sdk;
     std::string sdkError;
