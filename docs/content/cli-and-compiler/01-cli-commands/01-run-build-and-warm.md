@@ -1,7 +1,7 @@
 ---
 title: Run, build, and warm
 ---
-These three commands share the full build pipeline and differ only in the final operation. `run` also launches the program. `build` terminates after producing the executable. `warm` builds all artifacts in advance so that subsequent commands complete without a cold build, and launches nothing.
+These three commands build the same program and differ only in the final operation. `run` also launches the program. `build` terminates after producing the executable. `warm` builds the program and its reusable artifacts in advance so that a subsequent command does not incur a cold build, and launches nothing.
 
 ## Examples
 
@@ -24,7 +24,7 @@ cp3c run --verbose src/index.cp3
 
 `cp3c build [file.cp3]` builds and links the program to an executable under `.cp3/out/` and then terminates. Nothing is executed. This command produces the executable for distribution or manual testing.
 
-`cp3c warm [file.cp3]` forces the incremental profile, builds all components (per-module files, the precompiled header, runtime units, and the executable), caches them under `.cp3/`, and exits. Run `warm` at the start of an editing session so that a subsequent `run` or `dev` rebuild does not incur a cold build.
+`cp3c warm [file.cp3]` forces the incremental profile, builds the program and all of its reusable artifacts, stores them under `.cp3/`, and exits without running anything. Run `warm` at the start of an editing session so that a subsequent `run` or `dev` rebuild does not incur a cold build.
 
 ## Default file resolution
 
@@ -45,9 +45,9 @@ If no file is found, the command prints a hint to pass a file path or run `cp3c 
 | `--release` | on for `build` | Optimized whole-program build. See [Build profiles and PGO](../11-build-profiles-and-pgo.md). |
 | `--incremental` | on for `run` (and forced by `warm`) | Cached incremental build. |
 | `--debug` | off | `-O0` plus debug information, for debuggers. |
-| `--verbose`, `-v` (after the command) | off | Print the chosen C++ compiler and the pipeline steps. |
+| `--verbose`, `-v` (after the command) | off | Print the selected C++ compiler and the build steps. |
 | `--show-runtime`, `--show` | off | Copy the runtime sources this build used into `.cp3/build/_runtime/`, read-only. See [Generated C++ inspection](../10-generated-cpp-inspection.md). |
-| `--max-memory <MB\|N%>` | 70% of system RAM | Cap memory used by the code-generation stage. A percentage such as `50%` is taken of total physical RAM. |
+| `--max-memory <MB\|N%>` | 70% of system RAM | Limit the memory used during the build. A percentage such as `50%` is taken of total physical RAM. |
 | `--toolchain <clang[@version]\|path>` | saved choice | Use this C++ compiler for this one command only. See [Native toolchains](../05-native-toolchains.md). |
 | `--strict-toolchain` | off | Fail if a saved exact compiler pin is missing, instead of falling back. |
 | Release-only flags (`--no-lto`, `--no-native`, `--no-unroll`, `--strict-fp`, `--opt-level`, `--pgo`, `--pgo-generate`, `--no-pgo`) | profile defaults | Described in full in [Build profiles and PGO](../11-build-profiles-and-pgo.md). |
@@ -76,4 +76,4 @@ Common pitfall: running `cp3c run` inside a package project and expecting output
 
 ## `--verbose` output
 
-With `--verbose`, each build reports the selected toolchain and the pipeline stages, including the exact native compile and link commands when a failure reaches that stage. Retain that output when reporting a compiler defect; it identifies the stage at which the build stopped.
+With `--verbose`, each build reports the selected toolchain and the build steps, including the exact native compile and link commands. Retain that output when reporting a compiler defect; it shows how far the build proceeded.

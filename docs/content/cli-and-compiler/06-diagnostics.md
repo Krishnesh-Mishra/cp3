@@ -41,7 +41,7 @@ Two codes from the two-type-modes release (v0.3.0), as examples of new checking 
 | `CP3809` | error | A condition is not boolean — applies to `if`/`while`/`do-while`/`for`/ternary tests in **both** modes (banned JavaScript-style truthiness). |
 | `CP3411` | error | An implicit numeric conversion in native mode (mixed widths or kinds). The message names both types and suggests the explicit conversion `parseTo<T>(x)`. |
 
-The per-code reference lives under [Error codes](../api-reference/error-codes/00-overview.md).
+The per-code reference lives under [Error codes](/api-reference/error-codes/00-overview).
 
 ## The generated help page
 
@@ -72,7 +72,7 @@ This serves the documentation embedded in the compiler on loopback, port `4173` 
 | `undefined symbol` / missing library | Link | A native dependency is missing or misconfigured. Check the toolchain. |
 | Stack trace or thrown value after launch | Execution | The built program failed at runtime. It is a program bug until proven otherwise. |
 
-Note the limit of `cp3c check`: it covers the front-end stages plus an internal rehearsal of code generation. A successful result proves nothing about C++ compilation, linking, or execution. It nevertheless provides a rapid initial verification and should be used routinely.
+Note the limit of `cp3c check`: it reports source-level errors, including some that would otherwise appear only during a build. A successful result proves nothing about C++ compilation, linking, or execution. It nevertheless provides a rapid initial verification and should be used routinely. How the complete build proceeds is described in [How a build flows](/internal-engineering/08-compilation-pipeline/).
 
 ## Defect reporting requirements
 
@@ -87,6 +87,4 @@ Include all of the following items; omission is the principal cause of delayed r
 
 A screenshot of a timing graph is not sufficient.
 
-## Machine and formatted renderings
-
-The machine line and the formatted block are two renderings of the same diagnostic: the first for tools (stable and searchable), the second for human readers (excerpts, carets, and colour on a terminal unless `NO_COLOR` is set). Notes always receive their own machine line; formatted rendering is added when output is a terminal or `--verbose` was supplied. Scripts that process diagnostics must match on the machine line code and span, never on formatted text, which may change between versions.
+Scripts that process diagnostics should match on the code and span in the machine line, never on the formatted text, which may change between versions.

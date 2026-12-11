@@ -1,0 +1,10 @@
+{
+  "title": "Build cache and reuse",
+  "defaultOpen": false,
+  "pagesIndex": "index",
+  "pages": [
+    "index",
+    "02-the-dot-cp3-folder",
+    "03-how-reuse-decides"
+  ]
+}

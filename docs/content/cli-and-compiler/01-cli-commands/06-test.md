@@ -36,7 +36,7 @@ Inside a `"type": "package"` project, each test file is still built as a runnabl
 
 ## Flags
 
-`test` honours the shared build flags for each file it builds — profiles (`--release`/`--incremental`/`--debug`), `--verbose`, `--toolchain`, `--max-memory`, `--show-runtime` — because each test file goes through the normal build pipeline (`run` semantics). It adds no flag of its own: there is no filter flag, no `--watch`, and no way to pass arguments to the test programs through `cp3c test`. To select a subset, name the files explicitly.
+`test` honours the shared build flags for each file it builds — profiles (`--release`/`--incremental`/`--debug`), `--verbose`, `--toolchain`, `--max-memory`, `--show-runtime` — because each test file is built and run like a program. It adds no flag of its own: there is no filter flag, no `--watch`, and no way to pass arguments to the test programs through `cp3c test`. To select a subset, name the files explicitly.
 
 ## Output and exit behaviour
 
@@ -76,6 +76,4 @@ console.log("add ok");
 - **Relying on exit `0` from the summary line alone.** Per-file output must be read; a test may print an error message and still exit `0`.
 - **Confusing this command with the compiler conformance suite.** `python tests/runner/run_tests.py` tests CP3 itself, with different files and flags. See [Tests and verification](../08-tests-and-verification.md).
 
-## One build per file
-
-Because each test file is built through the full pipeline independently, `cp3c test` exercises code generation and linking for every file. This provides stronger evidence than `check`, at higher cost. For type feedback during test development, use `cp3c check <file>`; reserve `cp3c test` for the complete build and execution pass.
+Each test file is built and run independently, so `cp3c test` provides stronger evidence than `check`, at higher cost. For type feedback during test development, use `cp3c check <file>`; reserve `cp3c test` for the complete build and execution pass.

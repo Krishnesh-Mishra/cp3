@@ -17,12 +17,12 @@ Run `warm` before a long session. It performs the one-time cold build in advance
 
 ## Watched files
 
-`dev` watches every file in the program's module graph — the entry file, every local import, injected prelude files — plus the project's `package.json`. Watching uses operating-system file events where available (directory-change notifications on Windows, inotify on Linux, kqueue on macOS), with a polling fallback.
+`dev` watches every file the program depends on — the entry file, every local import, and shared prelude files — plus the project's `package.json`.
 
 Details that matter in practice:
 
-- Saves are grouped: a burst of edits triggers one rebuild after a short quiet window (25 milliseconds), not one rebuild per keystroke.
-- A save whose content did not change (confirmed by a content hash) does not restart the program.
+- Saves are grouped: a burst of edits triggers one rebuild after a short quiet window, not one rebuild per keystroke.
+- A save that does not change the file contents does not restart the program.
 - On a compile error, diagnostics print and the previously running copy is left untouched.
 
 ## Flags
@@ -30,7 +30,7 @@ Details that matter in practice:
 | Flag | Default | Meaning |
 | --- | --- | --- |
 | `--once` | off (watch forever) | Build and run exactly once, then exit when the program exits. Useful in scripts and CI. |
-| `--release`, `--incremental`, `--debug` | incremental | The usual build profiles. `dev` runs the full pipeline each rebuild; the profile still decides speed versus optimisation. See [Build profiles and PGO](../11-build-profiles-and-pgo.md). |
+| `--release`, `--incremental`, `--debug` | incremental | The usual build profiles. The profile decides speed versus optimisation on each rebuild. See [Build profiles and PGO](../11-build-profiles-and-pgo.md). |
 | `--verbose` | off | Show the chosen toolchain and pipeline steps on every rebuild. |
 | `--show-runtime` / `--show` | off | Mirror runtime sources into `.cp3/build/_runtime/` (see [Generated C++ inspection](../10-generated-cpp-inspection.md)). |
 
@@ -49,6 +49,4 @@ With no file argument, `dev` resolves the entry like `run` and `build` (see [Run
 - **Running from the wrong directory.** `dev` resolves the entry from the current directory. Run it from the project root or pass the file explicitly.
 - **Using `dev` in CI.** Watch mode never exits. Use `dev --once` or `run` in scripts.
 
-## Executable replacement after process exit
-
-On Windows, a running executable file cannot always be overwritten. Internally, `dev` may defer replacement of the executable until the old child process exits, and then complete the replacement. No action is required. The behaviour is described so that it is not unexpected. The environment variable `CP3_DEV_WATCH_DEBUG` enables additional watcher diagnostics (see [Environment variables](../09-project-settings-and-cache/04-environment-variables.md)).
+On Windows, a running executable file cannot always be overwritten. `dev` therefore completes the replacement of the executable only after the previous run has exited. No action is required. Additional watcher diagnostics can be enabled with the environment variable `CP3_DEV_WATCH_DEBUG` (see [Environment variables](../09-project-settings-and-cache/04-environment-variables.md)).

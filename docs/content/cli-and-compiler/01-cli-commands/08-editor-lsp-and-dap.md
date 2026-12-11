@@ -29,9 +29,9 @@ cp3c: unknown option '--wat'
 usage: cp3c lsp [--stdio]
 ```
 
-Exit `2` in that case. There are no other flags — no `--port`, no `--verbose` — and the shared option parser is deliberately bypassed. For the same reason these commands **never run `package.json` scripts or hooks**: an editor-spawned server must not execute project code while opening a file.
+Exit `2` in that case. There are no other flags — no `--port`, no `--verbose`. These commands **never run `package.json` scripts or hooks**: an editor-spawned server must not execute project code while opening a file.
 
-`dap` sets the debug profile internally (it builds with debug information for the session) and likewise takes only `--stdio`.
+`dap` likewise takes only `--stdio`; it builds with debug information for the debugging session.
 
 Common pitfall: running `cp3c lsp` in a terminal and observing no output. No output is expected; the process waits for protocol messages on standard input. Press Ctrl+C to stop it. To obtain language features, install the extension (below) and run the server from the editor.
 
@@ -76,4 +76,4 @@ Conflicts are usage errors (exit `2`) with a specific message, for example `--ou
 
 ## Hook bypass
 
-`lsp`, `dap`, `native-install`, and `docs` own their argument lists and never trigger `pre`/`post` hooks (see [Scripts and hooks](./07-scripts-and-hooks.md)). The reason is trust: merely opening a file in an editor must not execute shell commands from that project. The same boundary is why these commands validate flags strictly instead of accepting the shared parser's full flag set.
+`lsp`, `dap`, `native-install`, and `docs` never trigger `pre`/`post` hooks (see [Scripts and hooks](./07-scripts-and-hooks.md)): merely opening a file in an editor must not execute shell commands from that project. These commands also accept only the flags listed above; flags valid for other commands are usage errors here.

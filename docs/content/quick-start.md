@@ -145,4 +145,4 @@ The parameter and return annotations are checked by CP3. Change one argument to 
 - [Bindings and declarations](./language/01-variables-and-bindings/01-bindings/index.md)
 - [Type-system selection](./language/07-native-types/01-project-type-system.md)
 - [CLI commands](./cli-and-compiler/01-cli-commands/index.md)
-- [Compilation pipeline](./cli-and-compiler/02-compilation-pipeline/index.md)
+- [Compilation pipeline](./internal-engineering/08-compilation-pipeline/index.md)

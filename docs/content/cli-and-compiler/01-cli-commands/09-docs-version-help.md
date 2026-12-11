@@ -38,9 +38,7 @@ Notes:
 
 ## `version`
 
-`version` as the first word, or `-v` / `--version` as the first word, prints one line — the program name followed by this build's version number — and nothing else.
-
-and exits `0`. No other arguments are read. Include this line (with the operating system) in every defect report; see [Diagnostics and generated help](../06-diagnostics.md).
+`version` as the first word, or `-v` / `--version` as the first word, prints one line — the program name followed by this build's version number — and nothing else, and exits `0`. No other arguments are read. Include this line (with the operating system) in every defect report; see [Diagnostics](../06-diagnostics.md).
 
 Common pitfall: `-v` **after** a command means `--verbose`, not version. `cp3c run -v app.cp3` builds verbosely; it does not print the version. Position determines the meaning.
 
@@ -50,6 +48,4 @@ Common pitfall: `-v` **after** a command means `--verbose`, not version. `cp3c r
 
 After any other command word, `--help` is **not** special: `cp3c build --help` is an unknown-option usage error (exit `2`). The only commands with their own help flags are `cp3c toolchain help` (also `toolchain --help`), `cp3c docs --help`, and `cp3c native-install --help`.
 
-## Help text source
-
-The usage text printed by `help` is a fixed string in the dispatcher (`src/cli/src/cli.cpp`). It is a reliable *summary*, but the parser (`src/cli/src/commands/run/arguments.cpp`) is authoritative when the two disagree. For example, the parser accepts value flags in both `--name value` and `--name=value` forms even where the summary shows only one. In case of disagreement, observed command behaviour prevails.
+The usage text is a summary. Most value flags accept both `--name value` and `--name=value` forms. If the summary and the observed behaviour of a command disagree, the observed behaviour prevails.

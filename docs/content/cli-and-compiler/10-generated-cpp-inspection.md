@@ -1,7 +1,7 @@
 ---
 title: Generated C++ inspection
 ---
-The compiler writes C++ source files for the program under `.cp3/build/`. Inspecting those files is the most direct method of determining what the compiler emitted for a given construct. This lesson describes both the inspection procedure and the limits of the conclusions that inspection supports.
+The compiler writes C++ source files for the program under `.cp3/build/`. Inspecting those files is the most direct method of determining what the compiler emitted for a given construct. This lesson describes the inspection procedure.
 
 **Generated C++ is evidence, not source.** It is regenerated on every build, it does not constitute the language contract, and editing it has no effect. Correct the `.cp3` code, or report the compiler defect with both sources attached.
 
@@ -13,13 +13,12 @@ cp3c build app.cp3 --show
 ls .cp3/build
 ```
 
-`--show-runtime` (alias `--show`, on `build`/`run`) additionally mirrors the runtime headers and translation units this build used into `.cp3/build/_runtime/`, laid out exactly like the repository. Three properties, all deliberate:
+`--show-runtime` (alias `--show`, on `build`/`run`) additionally copies the runtime headers and source files this build used into `.cp3/build/_runtime/`. Two properties matter when inspecting the copy:
 
-1. **Show-only.** The build never compiles from the mirror; the objects it links are stored in `.cp3/cache/_runtime/`. Editing or deleting mirror files cannot change the resulting binary; a `README.md` in the mirror states that fact.
-2. **Created once.** An existing mirror is never re-copied or rewritten by later builds. Delete it (or run `cp3c clean`) and pass `--show-runtime` again to regenerate it from current sources.
-3. **Complete or absent.** The copy is all-or-nothing; a failed copy leaves no partial mirror, and the next `--show-runtime` retries.
+1. **Show-only.** The mirror is for inspection only. Editing or deleting mirror files cannot change the resulting binary; a `README.md` in the mirror states that fact.
+2. **Created once.** An existing mirror is not rewritten by later builds. Delete it (or run `cp3c clean`) and pass `--show-runtime` again to regenerate it from the current build.
 
-For application builds, the generated sources may be split across per-module translation units plus the shared header (incremental builds). Begin with the module containing the function in question, then follow includes and helper calls. Searching one file and concluding that a helper does not exist is invalid; helpers often reside in the shared header or runtime units. For release builds the layout is whole-program; the same procedure applies with a different layout.
+The generated sources may be split across several files. Begin with the file containing the function in question, then follow includes and helper calls. Searching one file and concluding that a helper does not exist is invalid; helpers often reside in another generated file.
 
 Retain the exact output together with the compiler version (`cp3c version`), the build profile, and the toolchain (`cp3c toolchain current`) when reporting a code-generation issue. Generated code without its build context is incomplete evidence.
 
@@ -29,23 +28,19 @@ Names and spellings change between versions; follow expressions to their call ta
 
 | CP3 construct in the source | Corresponding form in the C++ |
 | --- | --- |
-| `new ClassName()` | Constructor/allocator call and the resulting handle — or a direct local object if escape analysis proved it local. |
-| Array literal / `push` | Vector creation, element type, any capacity-reserve hint before a loop, growth helper calls. |
-| Closure | Closure object, captured fields (including mutable capture cells), and the call form. |
-| Typed-array / DataView access | Offset calculation, helper call, range check, byte-order conversion. |
-| `await` | Promise continuation and the event-loop scheduling path. |
-| Standard-module call | The codegen intrinsic or runtime function used, and its error path. |
-| Generic instantiation | The concrete emitted form for those type arguments (see [Generics and the build](./04-generics.md)). |
+| `new ClassName()` | Constructor or allocator call and the resulting handle, or a direct local object. |
+| Array literal / `push` | Vector creation, element type, any capacity reserve before a loop, and growth helper calls. |
+| Closure | Closure object, captured fields, and the call form. |
+| Typed-array / DataView access | Offset calculation, helper call, range check, and byte-order conversion. |
+| `await` | Promise continuation and the event-loop scheduling call. |
+| Standard-module call | The runtime function used, and its error path. |
+| Generic instantiation | The concrete emitted form for those type arguments (see [Generics and the build](/internal-engineering/10-generics-and-the-build/)). |
 
 ## Verification of optimization
 
-A source-level optimization is effective only if the emitter applied it. Inspect the relevant code for the expected *change*: a removed allocation, one `reserve` before the loop instead of growth calls inside it, a direct local instead of a handle, or eliminated helper calls. If the original checked helper remains, the transformation did not reach that use; the proof failed and the safe path was retained, as designed (see [Compiler optimization and guarantees](./03-optimization-pipeline.md)).
+An optimisation is effective only if it appears in the generated code. Inspect the relevant code for the expected *change*: a removed allocation, one `reserve` before the loop instead of growth calls inside it, a direct local instead of a handle, or eliminated helper calls. If the original form remains, the optimisation did not reach that use. Which optimisations CP3 may apply, and under what conditions, is described in [Compiler optimization and guarantees](/internal-engineering/09-optimization-pipeline/).
 
-Proof-gated passes require a pair of examples for verification: a positive case (conforming shape → optimized form present) and a negative case (aliasing, mutation, unknown calls → safe fallback retained). A single example proves little; the pair establishes that the gate functions correctly.
-
-## Matching optimiser reports to generated source
-
-Request an optimization report from the native compiler **for the generated file**, and retain the report file name and line. A diagnostic pointing into `shared_ptr` internals, a runtime header, or a support function is not evidence that the loop in question was vectorized. For vectorization, require a report tied to the generated loop and inspect the reported vector width. For escape analysis, inspect the transformed storage. For array reservation, inspect the reserve call and confirm its placement before the loop. The procedure for requesting backend reports is toolchain-specific (Clang `-Rpass`-family remarks); the requirement, same file, same loop, and same build, is not.
+An optimisation report from the native compiler counts as evidence only when it refers to the same generated file, the same loop, and the same build. A report entry pointing into a runtime header or a support function is not evidence that the loop in question was optimised.
 
 ## When generated C++ fails to compile or link
 
@@ -64,11 +59,11 @@ Build output may be deleted and regenerated at any time; `cp3c clean` performs t
 
 ## Inspection procedure
 
-The inspection procedure is as follows: (1) state the claim ("this loop should reserve once"); (2) locate the generated loop; (3) verify the expected form (one reserve, before the loop); (4) if absent, determine which proof condition is missing (bound, alias, unknown call) and simplify the CP3 shape until the proof can succeed, or accept the safe path as the correct result. Screenshots of generated code support reports; the procedure above makes them conclusive.
+The inspection procedure is as follows: (1) state the claim ("this loop should reserve once"); (2) locate the generated loop; (3) verify the expected form (one reserve, before the loop); (4) if the expected form is absent, simplify the CP3 source shape and inspect again, or accept the unoptimised form as the result. Including the generated code together with the claim makes a defect report conclusive.
 
 ## Related pages
 
-- [How a build flows](./02-compilation-pipeline/index.md)
-- [Compiler optimization and guarantees](./03-optimization-pipeline.md)
-- [Diagnostics and generated help](./06-diagnostics.md)
+- [How a build flows](/internal-engineering/08-compilation-pipeline/)
+- [Compiler optimization and guarantees](/internal-engineering/09-optimization-pipeline/)
+- [Diagnostics](./06-diagnostics.md)
 - [Tests and verification](./08-tests-and-verification.md)

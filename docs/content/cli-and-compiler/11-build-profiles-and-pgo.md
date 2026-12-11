@@ -13,11 +13,11 @@ Record the profile with every timing measurement or defect report. Measurements 
 
 | Profile | Flag | What Clang is told | Cache |
 | --- | --- | --- | --- |
-| Incremental (default for `run`/`dev`/`warm`) | `--incremental` | `-O0`, no LTO, no native-ISA flag, no unrolling, no math-errno removal, no PGO. Per-module translation units, a shared header, and a precompiled header. | Reused across runs (see [How reuse decides](./09-project-settings-and-cache/03-how-reuse-decides.md)) |
+| Incremental (default for `run`/`dev`/`warm`) | `--incremental` | `-O0`, no LTO, no native-ISA flag, no unrolling, no math-errno removal, no PGO. | Reused across runs (see [How reuse decides](/internal-engineering/11-build-cache/03-how-reuse-decides/)) |
 | Debug | `--debug` | `-O0 -g` (optimisation off, debug symbols on). No section garbage-collection at link, so the debugger sees everything. | Reused incrementally |
 | Release (default for `build`) | `--release` | `-O3`, `-flto`, `-march=native` (or `-mcpu=native` on ARM), `-funroll-loops`, `-fno-math-errno`, `-ffunction-sections -fdata-sections`, `-fno-plt` on Linux; linker gets `--gc-sections`. | **Ignored**: `.cp3/build` and `.cp3/cache` are wiped, everything recompiles |
 
-All compiles use `-std=c++23`. The release profile is a clean rebuild, always: it never reuses cached objects and never carries a stale cache into the binary.
+The release profile is a clean rebuild, always: it never reuses cached objects.
 
 At most one profile flag may be given. `--release --debug` together is a usage error (exit `2`).
 
@@ -31,14 +31,14 @@ At most one profile flag may be given. `--release --debug` together is a usage e
 | `--strict-fp` | errno-dropping on | Keep `-fno-math-errno` off, preserving the traditional `errno`-setting behaviour of math functions. Exactness is preferred over speed. |
 | `--opt-level <0-3\|s\|z>` | `3` | Override the `-O` level. `s`/`z` favour size. **Release only in effect**: incremental builds ignore it (hard-wired `-O0`), and debug builds ignore it (`-O0 -g` fixed). |
 | `--no-pgo` | auto-profile on | Disable automatic use of `.cp3/pgo/default.profdata` (below). |
-| `--max-memory <MB\|N%>` | 70% of RAM | Cap code-generation memory. Accepts megabytes or a percentage of total physical memory. Shared by all profiles. |
+| `--max-memory <MB\|N%>` | 70% of RAM | Limit the memory used during the build. Accepts megabytes or a percentage of total physical memory. Shared by all profiles. |
 | `--pgo <file.profdata>` | auto-detect | Consume this Clang profile instead of the auto-detected one. |
 
 Common pitfall: supplying release flags on an incremental build and expecting an effect. `--no-lto` on the default `run` profile is parsed and ignored; those flags are effective only in release. To obtain their effect, `--release` must also be supplied.
 
 ## Incremental builds
 
-Incremental builds split the program into per-module units under a shared header, compile them independently (a precompiled header covers the always-included headers), and reuse objects whose keys still match. A link stamp omits relinking when no linked input has changed. The development loop therefore consists of `-O0` code generation with maximal reuse. Do not compare its timings with an optimized release binary from another language; workloads and contracts differ.
+Incremental builds reuse previously built output that is still current, and rebuild only what has changed. The development loop therefore consists of `-O0` code with maximal reuse. Do not compare its timings with an optimised release binary from another language; workloads and contracts differ. How reuse is decided is described in [Build cache and reuse](/internal-engineering/11-build-cache/).
 
 ## Debug builds
 
@@ -54,7 +54,7 @@ cp3c build --pgo-generate=/path/to/raw
 cp3c build --pgo /path/to/default.profdata
 ```
 
-1. **Instrument** — `--pgo-generate[=<dir>]` (release profile required). With a directory, raw profiles are written there as `default_%m_%p.profraw` files; without a directory, they are written to `.cp3/pgo/raw/`. Exercise the binary with representative input and merge the raw profiles into a `.profdata` file with the toolchain profiling tool (`llvm-profdata`).
+1. **Instrument** — `--pgo-generate[=<dir>]` (release profile required). Raw profiles are written to the given directory, or to `.cp3/pgo/raw/` when no directory is given. Exercise the binary with representative input and merge the raw profiles into a `.profdata` file with the toolchain profiling tool (`llvm-profdata`).
 2. **Consume** — rebuild with `--pgo <file.profdata>`, or place the merged profile at `.cp3/pgo/default.profdata` so that release builds use it automatically.
 
 The following rules apply:
@@ -63,10 +63,8 @@ The following rules apply:
 - `--pgo` and `--pgo-generate` are mutually exclusive.
 - `--pgo-generate=` with an empty directory is a usage error.
 - Release builds **automatically** use `.cp3/pgo/default.profdata` when it exists — unless `--no-pgo` is passed or an explicit `--pgo` wins. A `--pgo` path that does not exist fails immediately with `PGO profile not found` (exit `2`) before any compilation.
-- On Windows/MinGW targets the instrumented link requires the Clang profile runtime (`libclang_rt.profile.a`); when it is missing, the build reports the deficiency before compiling all inputs and identifies the supported alternative (consume an existing profile with `--pgo`).
-- PGO cannot make an unsafe transformation correct and does not replace semantic analysis. It tunes native decisions with observed data. Train on representative input; otherwise the binary is tuned for a workload that is never executed.
-
-Common pitfall: profiling a minimal input and concluding that PGO "does not work" for the actual workload. The profile is only as representative as the run that produced it.
+- On Windows/MinGW targets, an instrumented build requires the Clang profile runtime. When it is missing, the build reports the problem before compiling and identifies the alternative: consume an existing profile with `--pgo`.
+- Train on representative input; otherwise the binary is tuned for a workload that is never executed. Profiling a minimal input and concluding that PGO has no effect on the actual workload is a common error.
 
 ## Profile selection
 
@@ -81,13 +79,11 @@ Common pitfall: profiling a minimal input and concluding that PGO "does not work
 
 Both sides of any comparison must use the same profile, toolchain, machine, and workload, with verified output. Repeat measurements sufficiently to observe variation; report the median and spread, not only the best run; state whether timing includes startup, compilation, or steady state only. A single fast run is not a median, and a median is not proof. Measurement requirements are given in [Tests and verification](./08-tests-and-verification.md); verification that a transformation occurred is described in [Generated C++ inspection](./10-generated-cpp-inspection.md).
 
-## Flag placement in compile and link steps
-
-The same optimization settings are passed to **both** the compile and link steps, because with LTO the principal code generation occurs at link time; `-flto` at compile alone would not be honored at link. Linking also adds `--gc-sections` (outside debug), prefers `ld.lld` when present beside the compiler, links statically on Windows (with explicit `winpthread`), and on bundled Linux toolchains adds static libstdc++/libgcc. None of this is adjustable beyond the flags described above; it is recorded here so that `--verbose` output is interpretable.
+The exact compile and link commands for a build are printed by `--verbose`; retain that output with any timing measurement or defect report.
 
 ## Related pages
 
 - [Run, build, and warm](./01-cli-commands/01-run-build-and-warm.md)
 - [Native toolchains](./05-native-toolchains.md)
-- [Project settings and build cache](./09-project-settings-and-cache/index.md)
+- [Project settings](./09-project-settings-and-cache/index.md)
 - [Tests and verification](./08-tests-and-verification.md)

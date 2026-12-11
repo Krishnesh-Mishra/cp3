@@ -65,7 +65,7 @@ let count: number = 3;
 
 - Ordinary types and inference (the default vocabulary's home): [Types and inference](../01-variables-and-bindings/02-types/index.md).
 - The package boundary and native interop in depth: [Native interop](/cli-and-compiler/07-native-interop).
-- When the mode is decided: [Compilation pipeline](/cli-and-compiler/02-compilation-pipeline).
+- When the mode is decided: [Compilation pipeline](/internal-engineering/08-compilation-pipeline/).
 
 ## Recap
 

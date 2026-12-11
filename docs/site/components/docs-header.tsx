@@ -46,7 +46,7 @@ const L2: Record<string, TabDef[]> = {
     { title: 'Getting started', url: '/introduction', match: ['/introduction', '/quick-start', '/for-js-developers'] },
     { title: 'Language', url: '/language/00-overview', match: ['/language/'] },
     { title: 'Standard Library', url: '/standard-library/00-overview', match: ['/standard-library/'] },
-    { title: 'CLI & compiler', url: '/cli-and-compiler/00-overview', match: ['/cli-and-compiler/'] },
+    { title: 'CLI', url: '/cli-and-compiler/00-overview', match: ['/cli-and-compiler/'] },
     { title: 'Internal Engineering', url: '/internal-engineering/00-overview', match: ['/internal-engineering/'] },
   ],
   'API reference': [

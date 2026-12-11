@@ -69,6 +69,4 @@ Pass `--type-system typescript` (the default) for a default project. To obtain n
 - **Omitting `--yes` in a script.** Without it, a non-terminal run does not prompt, but answers are not controlled. Pass answers as flags in automation.
 - **Use of `cpp`/`rust` values.** These values produce a project that fails at load, as described above.
 
-## Prompt order and file format
-
-The question order (type → name → description → author → type system) and the written `package.json` structure follow the CLI contract (§5.1) used by the rest of the toolchain. Everything written by `init` is plain JSON and may be edited afterwards; the compiler reads the file contents, not the history of creation.
+Everything written by `init` is plain JSON and may be edited afterwards.

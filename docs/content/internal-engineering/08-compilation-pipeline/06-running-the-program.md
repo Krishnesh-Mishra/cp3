@@ -5,7 +5,7 @@ title: "Step 6: Running the program"
 
 ## Program launch
 
-`cp3c run` (and the bare-filename shorthand) builds through step 5 and then starts the executable as a child process. Extra words after the file, and everything after `--`, are passed as program arguments. The child standard output is not modified: short progress lines during the build ("checking source and imports…", "generating native code…", "preparing native build…") are written to standard error on a terminal and never enter program output. Scripts capturing standard output receive exactly the program output, byte for byte.
+`cp3c run` (and the bare-filename shorthand) builds through step 5 and then starts the executable as a child process. Extra words after the file, and everything after `--`, are passed as program arguments. The child standard output is not modified: short progress lines during the build ("checking source and imports…", "generating native code…", "preparing native build…") are written to standard error on a terminal and never enter program output. Scripts capturing standard output receive exactly the program output, byte for byte. The launch and the exit-code pass-through are implemented in `src/cli/src/commands/build/build.cpp` (`buildWithToolchain`) and, for package tools, in `src/cli/src/commands/run/exec.cpp`.
 
 ```sh
 cp3c run app.cp3 -- --port 8080
@@ -16,7 +16,7 @@ cp3c app.cp3 extra words here
 
 - The build failed (steps 1–5): `run` exits `1` (compile error) or `2` (usage error) and the program never starts.
 - The program ran: `run` returns **the program exit code**. A program exiting `7` causes the command to exit `7`. This pass-through is a common source of the incorrect interpretation "the compiler failed with code 7"; the program, not the compiler, selected 7.
-- `cp3c exec` behaves the same way for a package tool's binary (see [Packages and .cp3pak](../12-packages.md)). `cp3c test` collapses each file's result to pass/fail and reports its own `0`/`1` (see [Test your programs](../01-cli-commands/06-test.md)).
+- `cp3c exec` behaves the same way for a package tool's binary (see [Packages and .cp3pak](/cli-and-compiler/12-packages)). `cp3c test` collapses each file's result to pass/fail and reports its own `0`/`1` (see [Test your programs](/cli-and-compiler/01-cli-commands/06-test)).
 
 ## Development loop
 
@@ -28,7 +28,7 @@ cp3c app.cp3 extra words here
 - A failed rebuild leaves the last successful program running; diagnostics are printed and the session continues.
 - `--once` turns `dev` into a single build-and-run that exits with the program.
 
-Full treatment: [Dev mode](../01-cli-commands/03-dev.md).
+Full treatment: [Dev mode](/cli-and-compiler/01-cli-commands/03-dev).
 
 ## Step 6 failures
 

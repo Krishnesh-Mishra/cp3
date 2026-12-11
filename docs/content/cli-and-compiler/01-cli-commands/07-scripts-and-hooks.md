@@ -32,7 +32,7 @@ The following rules are defined by the implementation:
 - The first word must not start with `-` and must not be a `.cp3` path (that is the `run` shorthand).
 - `scripts` must be an object, and the named entry must be a non-empty string; anything else is a usage error (exit `2`) naming the problem.
 - A script invocation takes **no extra arguments**. `cp3c start extra` is a usage error; scripts receive the shell, not arguments. Run the underlying command directly to pass arguments.
-- The script runs through the platform shell (`sh` on POSIX, the Windows command interpreter via the C runtime), so redirects, pipes, and chains in the script behave as shell syntax defines.
+- The script runs through the platform shell, so redirects, pipes, and chains in the script behave as shell syntax defines.
 - The script exit code becomes the command exit code. A script that cannot start a shell reports `could not start a shell for script` and is treated as a compile-style failure (`1`).
 
 `cp3c init` writes three scripts, `start`, `verify`, and `build`, pointing at the entry file (see [Init](./05-init.md)). `build` here is a *script* name that shares a word with a built-in command; the next section explains why that is permitted.
@@ -68,13 +68,11 @@ Hooks are scripts with special names. For the built-in commands `run`, `build`, 
 
 Common pitfall: naming a hook `pre-run` or `pre_build`. The name is the literal concatenation of `pre` and the command word, with no separator.
 
-## The recursion guard
+## Scripts that call `cp3c`
 
-Hooks and scripts run through a shell, and a script may itself call `cp3c` (for example `start` calling `cp3c run`). Without protection, that inner call would trigger the same hooks again — infinite loops.
+A script may itself call `cp3c` (for example `start` calling `cp3c run`). Such a nested invocation runs the built-in command directly and does not trigger the same hooks again; no manual setting is required. The compiler marks the child shell environment so that nested invocations behave in this way (see [Environment variables](../09-project-settings-and-cache/04-environment-variables.md)).
 
-Protection: while a script or hook runs, the compiler sets the environment variable `CP3_SCRIPT_GUARD=1` for the child shell. Any nested `cp3c` invocation that observes it skips hook lookup and script dispatch and runs the built-in command. It does not require manual setting; it is described so that behaviour is predictable in scripts that call `cp3c`.
-
-Commands that never run hooks at all, even without the guard: `lsp`, `dap`, `native-install`, and `docs`. Editor-spawned servers must never execute project scripts, so these four bypass the hook layer by design.
+Commands that never run hooks at all: `lsp`, `dap`, `native-install`, and `docs`. Merely opening a file in an editor must not execute project scripts.
 
 ## Output and exit behaviour
 

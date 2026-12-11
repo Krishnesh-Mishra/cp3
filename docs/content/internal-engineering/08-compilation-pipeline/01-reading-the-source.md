@@ -1,7 +1,7 @@
 ---
 title: "Step 1: Reading the source"
 ---
-**Input:** one `.cp3` text file. **Output:** a structured tree for subsequent stages. **Inspected by:** `cp3c check` (which reports these errors) and `cp3c fmt` (which refuses to modify a file that fails at this stage).
+**Input:** one `.cp3` text file. **Output:** a structured tree for subsequent stages. **Inspected by:** [`cp3c check`](/cli-and-compiler/01-cli-commands/02-check) (which reports these errors) and [`cp3c fmt`](/cli-and-compiler/01-cli-commands/04-fmt-and-clean) (which refuses to modify a file that fails at this stage). The implementation resides in `src/lexer` and `src/parser`.
 
 ## Two passes: lexing and parsing
 

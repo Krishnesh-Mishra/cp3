@@ -1,14 +1,11 @@
 {
-  "title": "CLI & compiler",
+  "title": "CLI",
   "root": true,
   "defaultOpen": false,
   "pagesIndex": "00-overview",
   "pages": [
     "00-overview",
     "01-cli-commands",
-    "02-compilation-pipeline",
-    "03-optimization-pipeline",
-    "04-generics",
     "05-native-toolchains",
     "06-diagnostics",
     "07-native-interop",

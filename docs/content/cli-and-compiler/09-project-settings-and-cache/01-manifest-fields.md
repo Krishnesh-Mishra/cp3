@@ -28,7 +28,7 @@ title: Manifest fields
 | `name` | Package name. Flows into publish/install output and the `.cp3pak` file name. | Falls back to the project directory's name, then `"package"`. |
 | `version` | Package version string. Recorded in the lockfile and package metadata. | `"0.0.0"` when absent (`init` writes `"1.0.0"`). |
 | `description`, `author` | Human metadata from `init` prompts/flags. | Carried; not used by the build. `author` is omitted by `init` when empty. |
-| `license`, others | Any additional field. | Preserved (including by the toolchain-pin writer, which edits only the `"toolchain"` value and leaves every other byte unchanged). |
+| `license`, others | Any additional field. | Preserved and has no effect on the build. |
 
 ## Shape fields
 
@@ -66,6 +66,4 @@ Each package keeps its own mode when consumed as a dependency; values crossing a
 - **Expecting unknown fields to have an effect.** The toolchain reads only the fields listed above. All other fields serve as documentation.
 - **Writing a `toolchain` pin for a machine-specific path by hand.** Use of an explicit path with `--project` warns that a machine-specific path is stored in a shared file. Prefer `--global` for machine-specific paths.
 
-## Multiple readers of one manifest
-
-The same `package.json` is read by the script dispatcher, the type-mode loader, the packer, the installer, and the toolchain resolver, each tolerating absence differently. Absence of a manifest is valid for single-file commands (`cp3c run app.cp3` outside a project retains compiler defaults), while a present but invalid manifest (unreadable JSON, non-object top level, invalid `typeSystem`) is a hard error rather than a silent fallback. That asymmetry is deliberate: missing configuration denotes defaults; invalid configuration denotes an error requiring correction.
+Absence of a manifest is valid for single-file commands (`cp3c run app.cp3` outside a project retains compiler defaults). A present but invalid manifest — unreadable JSON, a non-object top level, or an invalid `typeSystem` — is a hard error rather than a silent fallback: correct the file and run the command again.

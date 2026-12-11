@@ -3,6 +3,8 @@ title: Compiler design
 ---
 CP3 is always built the same way: **your `.cp3` source is translated to C++23, and that C++ is handed to Clang.** There is no intermediate representation, no bytecode, no interpreter, and no second backend. This page walks the whole path: from the project folder on disk, through the frontend, code generation, and the native build, to the executable that lands in `.cp3/out`.
 
+This chapter is the summary map of that path. The stage-by-stage account, with the point at which each command stops and the form in which each failure appears, is given in [Compilation pipeline](./08-compilation-pipeline/index.md). The storage layout and reuse mechanics summarized under Stage 1 and Incremental builds are given in full in [Build cache and reuse](./11-build-cache/index.md).
+
 ## Overview
 
 ```text
@@ -58,7 +60,7 @@ Three output shapes exist:
 | Whole-program TU | Local-module graph, **Release**/**Debug** | One `.cpp`; a `cp3/compilation unit` becomes a `cp3_mod_<unit>` namespace; two-phase emission (all declarations, then all definitions) |
 | Plural per-module TUs | Local-module graph, **Incremental** | One shared header `cp3_program.hpp` plus one TU per unit, compiled and cached independently; unchanged units are reused |
 
-Programs with workers emit extra TUs for the worker entries. The generator's consumer is the toolchain driver: it writes `.cpp` files and invokes Clang. The package packer produces no C++ — a `.cp3pak` carries the package's `.cp3` sources (see [Packages and .cp3pak](../cli-and-compiler/12-packages.md)).
+Programs with workers emit extra TUs for the worker entries. The generator's consumer is the toolchain driver: it writes `.cpp` files and invokes Clang. The package packer produces no C++ — a `.cp3pak` carries the package's `.cp3` sources (see [Packages and .cp3pak](/cli-and-compiler/12-packages)).
 
 ## Stage 4 — native compilation: C++23 to machine code
 
@@ -66,7 +68,7 @@ Generated C++ and the runtime translation units selected for *this* program (via
 
 ```text
 clang++ --target=x86_64-w64-windows-gnu --sysroot=<mingw> \
-    -std=c++20 -c .cp3/build/src/index.cpp -o .cp3/cache/src/index.o \
+    -std=c++23 -c .cp3/build/src/index.cpp -o .cp3/cache/src/index.o \
     -I<runtime/include> -I<common/include> -I<std-family/include>... [opt flags]
 ```
 
@@ -95,7 +97,7 @@ Two reuse layers stack on top of each other:
 
 The PCH (Incremental only) precompiles the always-on headers; it is rebuilt only when its own stamp changes, and a PCH failure never fails the build — translation units are compiled without it.
 
-A rebuild with no changes invokes neither Clang nor the linker. An edit to one file recompiles that unit, plus any unit whose interface hash changed, and relinks the program.
+A rebuild with no changes invokes neither Clang nor the linker. An edit to one file recompiles that unit, plus any unit whose interface hash changed, and relinks the program. The exact keys, stamps, and invalidation triggers for each layer are given in [How reuse decides](./11-build-cache/03-how-reuse-decides.md).
 
 Related commands:
 
@@ -118,7 +120,7 @@ Related commands:
 | Content-keyed object reuse | Incremental builds reuse unchanged module and runtime objects. A shared-header or toolchain fingerprint change invalidates the dependent objects. |
 | Precompiled generated prologue | The incremental profile can reuse a precompiled header for standard and runtime headers. The portable path compiles the same prologue normally. |
 | Parallel translation-unit compilation | Independent C++ compile jobs run concurrently within a build. Linking waits for the required objects. |
-| Bundled Clang | Full distributions supply a pinned compiler and native dependencies for supported targets. See [Build profiles](../cli-and-compiler/11-build-profiles-and-pgo.md) for the profile and toolchain choices. |
+| Bundled Clang | Full distributions supply a pinned compiler and native dependencies for supported targets. See [Build profiles](/cli-and-compiler/11-build-profiles-and-pgo) for the profile and toolchain choices. |
 | Release link and profile optimizations | Release requests LTO, native ISA selection, and `-fno-plt` on Linux. Non-debug builds place functions and data in separate sections so the linker can discard unreachable sections. Instrumented PGO supports profile collection and use. Source-level module evaluation still follows import order. |
 | Native checked arithmetic | Add, subtract, and multiply use the compiler's overflow intrinsics on Clang and GCC, including signed and unsigned 64-bit multiplication. Division and remainder retain their explicit traps or defined edge-case results. |
 | Concrete generic instantiation | Codegen emits C++ function, class, and member templates for supported CP3 generics. The native backend instantiates them at the concrete call-site types without a generic value box. |
@@ -131,8 +133,9 @@ Open work includes more comprehensive module invalidation, ThinLTO comparisons, 
 
 ## Related pages
 
-- [Compilation pipeline](../cli-and-compiler/02-compilation-pipeline/index.md) — the user-facing stage summary and failure triage
-- [Native toolchains](../cli-and-compiler/05-native-toolchains.md) — toolchain resolution, pins, and the wizard
-- [Project settings and build cache](../cli-and-compiler/09-project-settings-and-cache/index.md) — manifest fields and cache behavior
-- [Generated C++ inspection](../cli-and-compiler/10-generated-cpp-inspection.md) — reading the output this page produces
+- [Compilation pipeline](./08-compilation-pipeline/index.md) — the stage-by-stage account and failure triage
+- [Build cache and reuse](./11-build-cache/index.md) — the `.cp3` layout and reuse keys behind the incremental summary above
+- [Native toolchains](/cli-and-compiler/05-native-toolchains) — toolchain resolution, pins, and the wizard
+- [Project settings and cache](/cli-and-compiler/09-project-settings-and-cache/) — manifest fields and user-facing settings
+- [Generated C++ inspection](/cli-and-compiler/10-generated-cpp-inspection) — reading the output this page produces
 - [No garbage collector](./02-no-garbage-collector.md) — what the generated C++ says about your objects

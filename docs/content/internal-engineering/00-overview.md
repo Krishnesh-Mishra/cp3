@@ -16,6 +16,10 @@ The user guides describe the behavior of CP3. This section describes the reasons
 | 5 | [Runtime libraries](./05-runtime-libraries.md) | Which native libraries CP3 stands on, and why each one is there |
 | 6 | [Optimization inventory](./06-optimization-inventory.md) | Which optimizations are already implemented, and where are their limits and measurements recorded? |
 | 7 | [Collection and text performance](./07-collection-and-text-performance.md) | How do arrays, collections, strings, and data codecs avoid allocations or extra passes? |
+| 8 | [Compilation pipeline](./08-compilation-pipeline/index.md) | In what order do reading, module loading, type-checking, C++ generation, native compilation, and execution run, and where does a failure stop the sequence? |
+| 9 | [Optimization pipeline](./09-optimization-pipeline.md) | At which stage is each proof applied, and what is the boundary between optimization during translation and optimization applied by Clang? |
+| 10 | [Generics and the build](./10-generics-and-the-build.md) | How is a generic declaration checked once and emitted as a C++ template, and where is the resulting instantiation inspected? |
+| 11 | [Build cache and reuse](./11-build-cache/index.md) | How is build output laid out under `.cp3`, and by what keys does reuse decide whether a fragment, an object, or a link can be repeated? |
 
 ## Chapter conventions
 
@@ -25,4 +29,4 @@ Every chapter follows three rules:
 2. **Optimizations are never promises.** If the compiler cannot prove a fact, the ordinary, checked path is kept. "The compiler may do X" means "the compiler does X for the proven cases, and nothing else changes."
 3. **Costs are named.** Allocation, atomic reference-count traffic, bounds checks, and container growth are separate costs. Fixing one does not fix another.
 
-For exact command behavior, see the [CLI and compiler](../cli-and-compiler/00-overview.md) section; for language semantics, see the [language](../language/00-overview.md) section; for the standard library, see the [standard library](../standard-library/00-overview.md) section.
+For exact command behavior, see the [CLI and compiler](/cli-and-compiler/00-overview) section; for language semantics, see the [language](/language/00-overview) section; for the standard library, see the [standard library](/standard-library/00-overview) section.

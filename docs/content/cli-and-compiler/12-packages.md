@@ -36,12 +36,12 @@ export default { add };
 
 A current-format pak is a gzip-compressed archive carrying exactly:
 
-- **`cp3pak.json`** — the container manifest, written first, with integer `formatVersion: 2` and `main` equal to the `main` declared in `package.json` (plus any platform cache claims older toolchains recorded);
+- **`cp3pak.json`** — the container manifest, with `formatVersion: 2` and `main` equal to the `main` declared in `package.json`;
 - **`package.json`** — verbatim as the author wrote it, `typeSystem` included;
-- the **entry's relative-import closure** — every `.cp3` module reachable from the entry through relative imports, stored as plain source at its authored relative path (`src/main.cp3` stays `src/main.cp3`);
+- the **entry and every `.cp3` module it imports through relative paths**, stored as plain source at its authored relative path (`src/main.cp3` stays `src/main.cp3`);
 - any **native binding members** the module graph resolved (metadata/assets from `import native`), and the `build.files` extras.
 
-Nothing else: no generated signatures stub, no compiled `.cpp`/`.hpp`, no per-platform binaries, no binary cache. A package is its source, its manifest, and a format marker — which is why the same pak installs on any platform: **the consumer compiles it**, with the consumer's own compiler, alongside the consumer's modules.
+Nothing else: no generated signature stub, no compiled C++ or headers, no per-platform binaries, and no binary cache. A package is its source, its manifest, and a format marker — which is why the same pak installs on any platform: **the consumer compiles it**, with the consumer's own compiler, alongside the consumer's modules.
 
 One mode per package: it compiles in the mode its own manifest records, regardless of the consumer's mode. Values crossing the boundary convert from the declared types on both sides (see [Native interop](./07-native-interop.md)).
 
@@ -95,7 +95,7 @@ cp3c unlink basickit
 cp3c link --list --json
 ```
 
-`link` differs from `install` in one significant respect: **no copy is made for directories**. A linked directory package is used in place, so edits are reflected in the next build immediately. This supports the development loop for a library maintained alongside its consumer. A linked `.cp3pak` (immutable input) is instead extracted into `.cp3/link/<name>/` as a refreshable cache. Neither operation accesses a registry, and `unlink` removes only the lock entry and the link cache, never the source directory or artifact file.
+`link` differs from `install` in one significant respect: **no copy is made for directories**. A linked directory package is used in place, so edits are reflected in the next build immediately. This supports the development loop for a library maintained alongside its consumer. A linked `.cp3pak` is instead extracted for use under `.cp3/link/<name>/`. Neither operation accesses a registry, and `unlink` removes only the lock entry and the linked copy, never the source directory or artifact file.
 
 Link flags: `--list` (print current links instead of linking; with no path argument), `--name <name>` (record under a different name), `--force` (replace an existing entry), `--json` (machine-readable). Note: `--dry-run` is accepted by the shared parser but **not honoured by `link`/`unlink`** — there is no preview mode; `--list` is the inspection tool.
 
@@ -111,7 +111,7 @@ A package may declare tools in its manifest:
 { "bin": { "my-tool": "src/tool.cp3" } }
 ```
 
-`cp3c exec <tool> [args...]` finds an *already installed or linked* package declaring that `bin` command, builds its `.cp3` file through the normal pipeline (a tool is a runnable program even though its package packs as a library), caches the executable in the package `.bin/` directory keyed by source hash plus package version, and runs it with the supplied arguments. Later invocations reuse the cached binary until the tool source changes. `exec` installs and fetches nothing; the package must already be a dependency. An unknown tool name exits `2` with a corrective message. `exec` propagates the tool exit code, as `run` does.
+`cp3c exec <tool> [args...]` finds an *already installed or linked* package declaring that `bin` command, builds its `.cp3` file like a runnable program (a tool is runnable even though its package packs as a library), and runs it with the supplied arguments. The built tool is reused on later invocations until the tool source or the package version changes. `exec` installs and fetches nothing; the package must already be a dependency. An unknown tool name exits `2` with a corrective message. `exec` propagates the tool exit code, as `run` does.
 
 ## Updating and upgrading
 
@@ -134,13 +134,13 @@ cp3c upgrade --yes
 cp3c recompile ./old.cp3pak
 ```
 
-`recompile` adds (or refreshes) this platform's cached binary inside a pak that carries transpiled C++ (`pak/*.cpp`) — the pre-format-2 layout, and the only layout it can operate on. Current source packages (formatVersion 2, the only new output) ship verified `.cp3` sources and no transpiled C++ and no binary cache; for those it fails with a clear message. The operation is idempotent: an already-current cache leaves the archive byte-identical. (The shared parser accepts `--force` here; the command does not read it.)
+`recompile` operates only on older paks that carry transpiled C++: it adds (or refreshes) this platform's cached binary inside such a pak. Current source packages ship `.cp3` sources and no binary cache; for those, `recompile` fails with a clear message and no change is needed, because the consumer compiles the sources. (The shared parser accepts `--force` here; the command does not read it.)
 
 Note: if packages are built only with the current compiler, `recompile` is normally not required. It exists so that older paks can gain a platform binary without their original project.
 
 ## Lockfile
 
-`.cp3/lock.json` (`lockfileVersion: 1`, entries sorted by name) records, per package: exact `version`, `resolved` origin (`file:<path>` or `github:<owner>/<repo>#<tag>/<asset>`), `integrity` SHA-256, and for links `source: "link"` with `kind` (`directory`/`artifact`) and `target`. Paths inside the project are stored project-relative. A missing lockfile is an empty lock; a malformed one is an error, never silently discarded. Plain `cp3c clean` keeps it; `clean --all` removes it with the packages it describes.
+`.cp3/lock.json` records, per package, the exact version, where the package was resolved from, and a SHA-256 integrity value; linked packages are recorded as links. Paths inside the project are stored project-relative. A missing lockfile is treated as empty; a malformed one is an error and is never silently discarded. Plain `cp3c clean` keeps it; `clean --all` removes it with the packages it describes.
 
 ## Related pages
 

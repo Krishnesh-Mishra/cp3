@@ -1,39 +1,27 @@
 ---
-title: CLI and compiler
+title: CLI
 ---
-This section presents the command-line interface and the compiler in sequence. It defines basic terminology, presents commands, and describes compilation, optimization, testing, and packaging.
+This section describes `cp3c`, the command-line tool supplied with CP3. It covers the commands used to create, check, run, build, test, and package CP3 programs, together with the project settings and environment variables that control those commands. The executable is named `cp3c` in compiler output; some installations name the same executable `cp3`. Both names accept the same commands. This section uses `cp3c`; substitute the installed name where necessary.
 
-Read the lessons in order for a sequential presentation. Individual lessons may be consulted as reference for a specific operation.
+Building a `.cp3` program with `cp3c` is a separate activity from building the CP3 compiler itself, which uses CMake. Commands in this section concern `.cp3` programs. Building and running a program also requires a C++ compiler (Clang); see [Native toolchains](./05-native-toolchains.md) for how CP3 locates and selects one.
 
-## Three definitions
+## Commands
 
-**A compiler** translates source code written in a `.cp3` file into machine language, which consists of numbered instructions for the processor. The translation proceeds in distinct stages.
+| Purpose | Commands |
+| --- | --- |
+| Create and run programs | `init`, `check`, `run`, `build`, `warm`, `dev`, `test` |
+| Maintain a project | `fmt`, `clean` |
+| Select the C++ compiler | `toolchain` |
+| Use packages | `install`, `publish`, `link`, `unlink`, `update`, `upgrade`, `exec`, `recompile` |
+| Use native libraries | `native-install` |
+| Editor integration | `editor-plugin`, `lsp`, `dap` |
+| Documentation and information | `docs`, `version`, `help` |
 
-**The CLI** (command-line interface) is the text-based interface to the compiler. A command is a short instruction, such as `cp3c run`, entered at a terminal. The interface consists of text input and text output.
+A bare `.cp3` path in place of a command is equivalent to `run`: `cp3c app.cp3` builds and runs `app.cp3`. A project may also define named scripts in `package.json`; entering the script name, for example `cp3c start`, runs the stored command. See [Scripts and hooks](./01-cli-commands/07-scripts-and-hooks.md).
 
-**A flag** is an additional word after the command that modifies one setting. In `cp3c run app.cp3`, `run` is the command and `app.cp3` is the file. In `cp3c run --release app.cp3`, `--release` is a flag that requests an optimized build. Every flag in this section is defined at its first use, with its default value taken from the compiler argument parser.
+Most commands terminate with exit code `0` on success, `1` on a compile error, or `2` on a usage error (an incorrect command line). `run` and `exec` instead return the exit code of the program they launched when the program starts successfully. See [CLI commands](./01-cli-commands/index.md) for invocation details, flags, and exit behaviour for each command.
 
-```sh
-cp3c run app.cp3
-```
-
-The executable name may be `cp3c` (the name printed in compiler help) or `cp3` (the name used by some installations). Both names refer to the same tool with the same commands. This section uses `cp3c`. Substitute `cp3` where that is the installed executable name.
-
-## Two distinct builds
-
-The two builds must be distinguished:
-
-1. **Building the CP3 compiler itself** uses CMake, the standard C++ build tool. It produces the `cp3c` executable.
-2. **Building a `.cp3` program** uses the `cp3c` commands described in this section. It produces the program executable.
-
-These builds have separate caches (storage for reusable results). Cleaning one cache has no effect on the other. Commands in this section concern the second build, building `.cp3` programs, unless a lesson states otherwise.
-
-```text
-CP3 compiler source  --CMake-->   cp3c executable
-.cp3 program         --cp3c-->   program executable
-```
-
-## Initial commands
+## First project
 
 ```sh
 cp3c init hello-app --yes
@@ -41,44 +29,43 @@ cd hello-app
 cp3c check src/index.cp3
 cp3c run src/index.cp3
 cp3c build
+cp3c test
 ```
 
-These commands, in order, create a project, check the source, run the program, and build a finished executable. Each command is treated in a separate lesson below, including its flags.
+`init` creates `package.json` and `src/index.cp3`. `check` verifies the source and its imports without producing an executable. `run` builds and runs the program. `build` produces the executable under `.cp3/out/`. `test` builds and runs the project test files. Each command is described in [CLI commands](./01-cli-commands/index.md).
+
+## Project settings and environment variables
+
+Project settings are recorded in the `package.json` file at the project root. The file defines the project type (`application` or `package`), the entry file, the type mode, scripts, and optional build and toolchain settings. [Manifest fields](./09-project-settings-and-cache/01-manifest-fields.md) lists every field and its default. Settings may also be supplied through environment variables, for example `CP3_TOOLCHAIN` to select the C++ compiler for one shell session; [Environment variables](./09-project-settings-and-cache/04-environment-variables.md) lists the variables `cp3c` reads.
+
+## Packages
+
+A project declared with `"type": "package"` is a library. Building it produces a `.cp3pak` file instead of an executable. Packages are installed, linked, updated, and published with the commands listed above; there is no package registry, and the `.cp3pak` file itself is the distribution unit. See [Packages and .cp3pak](./12-packages.md).
 
 ## Section contents
 
 | Lesson | Contents |
 | --- | --- |
-| [CLI commands](./01-cli-commands/index.md) | Every command, one lesson at a time: run, build, check, dev, fmt, clean, init, test, scripts, editor tools, and the shared flags. |
-| [How a build flows](./02-compilation-pipeline/index.md) | The compilation pipeline: reading the source, loading modules, type-checking, generating C++, compiling with Clang, linking, and running. |
-| [Compiler optimization and guarantees](./03-optimization-pipeline.md) | The optimizations CP3 may apply, the proof required for each, and the transformations that are never performed. |
-| [Generics and the build](./04-generics.md) | The consequences of generics for checking and building, and the location of the language specification. |
-| [Native toolchains](./05-native-toolchains.md) | The C++ compiler (Clang) used for the final build stage: discovery, selection, and pinning per project or per machine. |
-| [Diagnostics and generated help](./06-diagnostics.md) | Diagnostic format, the significance of the earliest diagnostic, and the generated help page. |
-| [Native packages and ABI boundaries](./07-native-interop.md) | Calling existing C/C++ libraries from CP3: bindings, ownership, and boundary rules. |
-| [Tests and verification](./08-tests-and-verification.md) | Testing CP3 programs with `cp3c test`, and testing the compiler with the repository test suites. |
-| [Project settings and build cache](./09-project-settings-and-cache/index.md) | The `package.json` settings file, the `.cp3/` folder, and cache reuse rules. |
-| [Generated C++ inspection](./10-generated-cpp-inspection.md) | Inspection of generated C++: appropriate uses, and the prohibition on editing generated files. |
-| [Build profiles and PGO](./11-build-profiles-and-pgo.md) | The three build profiles (incremental, debug, release), optimization flags, and profile-guided optimization. |
-| [Packages and .cp3pak](./12-packages.md) | Turning a library into a `.cp3pak`, installing, publishing, linking, and updating. |
+| [CLI commands](./01-cli-commands/index.md) | Everyday commands, one at a time: `run`, `build`, `check`, `dev`, `fmt`, `clean`, `init`, `test`, scripts, editor tools, `docs`, `version`, and `help`, including flags and exit codes. |
+| [Native toolchains](./05-native-toolchains.md) | Locating the C++ compiler (Clang): inspection, selection per command, per project, or per machine, and the relevant environment variables. |
+| [Diagnostics](./06-diagnostics.md) | Reading diagnostic codes and messages, the generated help page, and the information to include in a defect report. |
+| [Native interop](./07-native-interop.md) | Calling existing C and C++ libraries from CP3: generating bindings with `native-install`, the type mapping, and the ownership rules at the boundary. |
+| [Tests and verification](./08-tests-and-verification.md) | Testing CP3 programs with `cp3c test`, and verifying the compiler itself with the repository test suites. |
+| [Project settings](./09-project-settings-and-cache/index.md) | The `package.json` settings file and the environment variables read by `cp3c`. |
+| [Generated C++ inspection](./10-generated-cpp-inspection.md) | Inspecting the C++ files written under `.cp3/build/` with `--show` and `--show-runtime`. |
+| [Build profiles and PGO](./11-build-profiles-and-pgo.md) | The incremental, debug, and release profiles, the flags that select them, and profile-guided optimisation. |
+| [Packages and .cp3pak](./12-packages.md) | Authoring a package project and the `publish`, `install`, `link`, `update`, `upgrade`, `exec`, and `recompile` commands. |
 
-## Lesson structure
+## Further material
 
-Every lesson follows the same structure:
+The following sections cover the language itself and the internal operation of the compiler:
 
-1. **Definitions.** Each term is defined before use.
-2. **Commands.** Commands are presented in a single block for direct execution.
-3. **Operation.** The underlying mechanism is described step by step.
-4. **Additional detail.** Further sections describe implementation details and edge cases.
+- [Quick start](/quick-start) — creating and running a first program.
+- [Language guide](/language/00-overview) — CP3 syntax, types, modules, and semantics.
+- [Standard library](/standard-library/00-overview) — the `std/*` modules available to programs.
+- [How a build flows](/internal-engineering/08-compilation-pipeline/) — how compilation, type checking, and code generation proceed.
+- [Compiler optimization and guarantees](/internal-engineering/09-optimization-pipeline/) — the optimisations CP3 may apply and the conditions required for each.
+- [Generics and the build](/internal-engineering/10-generics-and-the-build/) — the consequences of generics for checking and building.
+- [Build cache and reuse](/internal-engineering/11-build-cache/) — how build output is stored under `.cp3/` and when cached output is reused.
 
-## Recommended sequence
-
-1. Verify that a C++ compiler is available for the final build stage: [Native toolchains](./05-native-toolchains.md).
-2. Create a project and run it: [CLI commands](./01-cli-commands/index.md).
-3. Review the settings file and the `.cp3/` folder: [Project settings and build cache](./09-project-settings-and-cache/index.md).
-4. For failures, consult [Diagnostics and generated help](./06-diagnostics.md) and [How a build flows](./02-compilation-pipeline/index.md).
-
-## Related pages
-
-- [Quick start](../quick-start.md)
-- [Compiler design](../internal-engineering/01-compiler-design.md)
+For a failure during checking or building, begin with [Diagnostics](./06-diagnostics.md), which explains how to read the first diagnostic and which additional information to collect.

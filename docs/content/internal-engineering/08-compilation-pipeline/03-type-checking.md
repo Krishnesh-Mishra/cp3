@@ -1,7 +1,7 @@
 ---
 title: "Step 3: Type-checking"
 ---
-**Input:** the module graph. **Output:** approval, or diagnostics with `CP3xxxx` codes. **Inspected by:** `cp3c check`, which stops here (plus an internal pass of step 4 without file output).
+**Input:** the module graph. **Output:** approval, or diagnostics with `CP3xxxx` codes. **Inspected by:** [`cp3c check`](/cli-and-compiler/01-cli-commands/02-check), which stops here (plus an internal pass of step 4 without file output). Semantic analysis runs as `analyzeProgramGraph` in `src/cli/src/toolchain/runtime/pipeline.cpp`, which assembles the entry `SemaResult` and the per-unit side tables consumed by step 4.
 
 ## Definition of type-checking
 
@@ -20,13 +20,13 @@ Each package compiles in the mode its own `package.json` declares:
 - `"typescript"` (default): `number`, `string`, `boolean`, and the familiar TypeScript-style object world.
 - `"native"`: fixed-width numeric types — `i32`, `u64`, `f64`, and friends — with **no implicit numeric conversions**. Mixing widths is an error naming both types; convert explicitly.
 
-The mode changes checking and the numeric vocabulary, never the destination: output is always C++. Values crossing a package boundary convert by a fixed table (see [Native interop](../07-native-interop.md)). Old spellings (`"cpp"`, `"rust"`) and the removed `strictNumericCasts` field are hard errors at load time; the error message states the replacement.
+The mode changes checking and the numeric vocabulary, never the destination: output is always C++. Values crossing a package boundary convert by a fixed table (see [Native interop](/cli-and-compiler/07-native-interop)). Old spellings (`"cpp"`, `"rust"`) and the removed `strictNumericCasts` field are hard errors at load time; the error message states the replacement.
 
-Note the boundary of responsibility: the flag `--type-system` on `cp3c init` writes this field, but with the older three-word vocabulary. The mismatch is documented in [Init](../01-cli-commands/05-init.md); the field rules are given in [Manifest fields](../09-project-settings-and-cache/01-manifest-fields.md).
+Note the boundary of responsibility: the flag `--type-system` on `cp3c init` writes this field, but with the older three-word vocabulary. The mismatch is documented in [Init](/cli-and-compiler/01-cli-commands/05-init); the field rules are given in [Manifest fields](/cli-and-compiler/09-project-settings-and-cache/01-manifest-fields).
 
 ## Failure modes
 
-Most `CP3xxxx` diagnostics originate at this stage: type mismatches, unknown names, arity errors (wrong argument count), constraint violations on generics, unsafe reference cycles, and uses of APIs that a module does not provide. Each diagnostic carries the code, the file, and the span, and often notes naming the conflicting declaration and suggestions for correction. Diagnostic reading is treated in [Diagnostics and generated help](../06-diagnostics.md).
+Most `CP3xxxx` diagnostics originate at this stage: type mismatches, unknown names, arity errors (wrong argument count), constraint violations on generics, unsafe reference cycles, and uses of APIs that a module does not provide. Each diagnostic carries the code, the file, and the span, and often notes naming the conflicting declaration and suggestions for correction. Diagnostic reading is treated in [Diagnostics and generated help](/cli-and-compiler/06-diagnostics). The build consequences of a generic constraint or inference failure are treated in [Generics and the build](../10-generics-and-the-build.md).
 
 ## Scope of `check`
 

@@ -1,7 +1,7 @@
 ---
 title: CLI commands
 ---
-This chapter describes compiler commands, one command at a time.
+This chapter describes `cp3c` commands, one command at a time.
 
 ## Command line structure
 
@@ -53,11 +53,11 @@ Every command terminates with a number called the **exit code**. Terminals and s
 
 Two commands also pass through a program exit code: `cp3c run` and `cp3c exec` return **the program exit code** when the program runs. Accordingly, `cp3c run app.cp3` exiting with `7` normally indicates that the program selected `7`, not that the compiler failed.
 
-## Shared option parser
+## Shared flags and ignored flags
 
-All built-in commands share one option parser. Consequently, `cp3c build --all` is *accepted* (parsed without error) even though `--all` has an effect only for `cp3c clean`. The flag is read, stored, and then ignored by `build`.
+Most built-in commands accept the same set of flags. Consequently, `cp3c build --all` is accepted without error even though `--all` has an effect only for `cp3c clean`; `build` ignores it. The same applies to other flags outside the command being run: for example, `cp3c check --release` is equivalent to `cp3c check`.
 
-Absence of an error does not establish that a flag had an effect. Each lesson below lists only the flags honoured by its command. Where a flag is parsed but ignored, the lesson states that fact.
+Absence of an error does not establish that a flag had an effect. Each lesson below lists only the flags honoured by its command. Where a flag is accepted but ignored, the lesson states that fact.
 
 A few parser rules apply everywhere:
 
@@ -67,7 +67,7 @@ A few parser rules apply everywhere:
 - `--project` and `--global` belong only to `cp3c toolchain`.
 - Most value flags accept both `--name value` and `--name=value`.
 
-Defaults come from the parser and the command implementations. Where this chapter states a default, it was read from that code, not from habit.
+Each lesson below states the default value of every flag it lists.
 
 ## Command reference
 
@@ -101,7 +101,7 @@ If a project defines a named script in `package.json`, entering its name runs th
 
 ## Related pages
 
-- [How a build flows](../02-compilation-pipeline/index.md)
+- [How a build flows](/internal-engineering/08-compilation-pipeline/)
 - [Build profiles and PGO](../11-build-profiles-and-pgo.md)
-- [Project settings and build cache](../09-project-settings-and-cache/index.md)
+- [Project settings](../09-project-settings-and-cache/index.md)
 - [Quick start](../../quick-start.md)

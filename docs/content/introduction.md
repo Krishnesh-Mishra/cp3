@@ -122,7 +122,7 @@ The following limitations apply:
 
 - **Compatibility.** CP3 is neither Node nor TypeScript. `std/*` modules are provided by CP3; npm packages cannot be imported into CP3.
 - **Automatic memory management.** Deterministic reference counting releases ordinary objects. A localized cycle collector reclaims cycles that the compiler proves safe to inspect. Cycles that cannot be resolved can produce `CP3401`. [Memory management](./internal-engineering/02-no-garbage-collector.md)
-- **Performance limits.** CP3 emits native code, but allocation, aliasing, and unmet proof conditions still incur costs. The [optimization pipeline](./cli-and-compiler/03-optimization-pipeline.md) documents what the compiler proves and what it does not prove.
+- **Performance limits.** CP3 emits native code, but allocation, aliasing, and unmet proof conditions still incur costs. The [optimization pipeline](./internal-engineering/09-optimization-pipeline.md) documents what the compiler proves and what it does not prove.
 - **Stack allocation.** Escape analysis handles proven-local cases ([proof rules](./internal-engineering/03-escape-analysis.md)); all other allocations retain the managed path.
 
 ## Related documentation
