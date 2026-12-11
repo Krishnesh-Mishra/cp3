@@ -65,6 +65,13 @@ bool isNativeHandleType(const Type& t) {
     return t.kind == TypeKind::Class && startsWith(t.name, kNativeHandleTypePrefix);
 }
 
+bool isNativeVariadicArgument(const Type& type) {
+    const Type value = type.literalBaseType();
+    return value.isNative() || value.isNumber() || value.isString() ||
+           value.kind == TypeKind::Boolean || value.kind == TypeKind::Null ||
+           isNativeHandleType(value) || isNativeEnumType(value);
+}
+
 std::string nativeTypeModule(const Type& t) {
     if (!isNativeRecordType(t) && !isNativeHandleType(t)) return {};
     const std::size_t begin = t.name.find(':') + 1;

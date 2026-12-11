@@ -1,0 +1,9 @@
+import native "extensions" as sdk;
+import console from "std/console";
+import { Buffer } from "std/data";
+
+const bytes = Buffer.from("......");
+const view = bytes.subarray(2, 5);
+console.log(sdk.fixture_ext_fill_memory(view));
+console.log(bytes.toString(), view.toString());
+console.log(sdk.fixture_ext_fill_memory(Buffer.alloc(0)));

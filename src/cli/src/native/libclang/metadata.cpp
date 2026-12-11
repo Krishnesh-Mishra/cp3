@@ -88,6 +88,7 @@ std::string paramKindName(NativeParamKind kind) {
         case NativeParamKind::RecordPointer: return "recordPointer";
         case NativeParamKind::ByteBuffer: return "byteBuffer";
         case NativeParamKind::NumberArray: return "numberArray";
+        case NativeParamKind::MutableInt32Array: return "mutableInt32Array";
         default: return "value";
     }
 }
@@ -116,6 +117,8 @@ std::string functionJson(const NativeFunction& fn, const std::string& indent) {
         out += "],\n";
     }
     if (fn.scalarOutput) out += inner + "\"scalarOutput\": true,\n";
+    if (fn.handleOutputZeroSuccess) out += inner + "\"handleOutputZeroSuccess\": true,\n";
+    if (fn.variadic) out += inner + "\"variadic\": true,\n";
     out += inner + "\"isStatic\": " + (fn.isStatic ? "true" : "false") + ",\n";
     out += inner + "\"params\": [";
     if (!fn.params.empty()) {

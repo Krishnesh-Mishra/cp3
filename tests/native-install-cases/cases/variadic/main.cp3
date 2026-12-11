@@ -1,0 +1,11 @@
+import native "extensions" as sdk;
+import console from "std/console";
+import { Buffer } from "std/data";
+
+const output = Buffer.alloc(24);
+const integer: i32 = 7;
+const narrow: i8 = -4;
+const fraction: f32 = 1.5;
+console.log(sdk.fixture_ext_format(output, "%d %s %.1f", integer, "Ada", fraction));
+console.log(output.subarray(0, 9).toString());
+console.log(sdk.fixture_ext_promoted(integer, narrow, fraction));

@@ -178,8 +178,11 @@ MappedType Binder::mapPointer(CXType type, bool parameter) const {
         return mapped;
     }
     const CXType canonical = lib_.clang_getCanonicalType(pointee);
+    const bool readOnly = lib_.clang_isConstQualifiedType(canonical) != 0;
     if (canonical.kind == CXType_Void) {
-        mapped.reason = "void* cannot be made safe without ownership metadata";
+        mapped.ok = true;
+        mapped.type = nativeHandleType(module_.id, readOnly ? "void const" : "void");
+        mapped.cppType = spelling;
         return mapped;
     }
     // A plain `const char*` is a string. `signed char` / `unsigned char`
@@ -187,7 +190,6 @@ MappedType Binder::mapPointer(CXType type, bool parameter) const {
     // followed by a length parameter.
     const bool plainChar =
         canonical.kind == CXType_Char_S || canonical.kind == CXType_Char_U;
-    const bool readOnly = lib_.clang_isConstQualifiedType(canonical) != 0;
     if (plainChar && readOnly) {
         mapped.ok = true;
         mapped.type = Type::string();
@@ -228,7 +230,9 @@ MappedType Binder::mapPointer(CXType type, bool parameter) const {
     }
     const bool byte = plainChar || canonical.kind == CXType_SChar ||
                       canonical.kind == CXType_UChar;
-    if (!readOnly && !byte) {
+    const bool writableInt32 = !readOnly && canonical.kind == CXType_Int &&
+                               lib_.clang_Type_getSizeOf(canonical) == 4;
+    if (!readOnly && !byte && !writableInt32) {
         mapped.reason = "writable pointer type '" + spelling +
                         "' needs an explicit supported output shape";
         return mapped;
@@ -245,7 +249,8 @@ MappedType Binder::mapPointer(CXType type, bool parameter) const {
     mapped.type = mappedElem ? elemType : Type::number();
     mapped.kind = byte ? (readOnly ? NativeParamKind::ByteBuffer
                                   : NativeParamKind::MutableByteBuffer)
-                       : NativeParamKind::NumberArray;
+                       : writableInt32 ? NativeParamKind::MutableInt32Array
+                                       : NativeParamKind::NumberArray;
     mapped.cppType = spelling;
     mapped.cppPointer = spelling;
     return mapped;
@@ -393,6 +398,7 @@ std::string cp3TypeText(const NativeModule& module, const Type& type) {
                     : isNativeHandleType(type) ? kNativeHandleTypePrefix : kNativeClassTypePrefix;
                 std::string cpp = nativeTypeCpp(type.name, prefix);
                 if (cpp.ends_with(" const")) cpp.resize(cpp.size() - 6);
+                if (isNativeHandleType(type) && cpp == "void") return "OpaquePointer";
                 for (const NativeBoundClass& cls : module.classes) {
                     if (cls.cppQualified == cpp) return cls.name;
                 }

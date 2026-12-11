@@ -1,0 +1,6 @@
+{
+  "binding": "extensions",
+  "mode": "run",
+  "exitCode": 0,
+  "stdout": "2\n0 10 11 0\n3\n10 11 12\n"
+}

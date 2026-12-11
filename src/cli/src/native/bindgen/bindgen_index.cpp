@@ -8,6 +8,7 @@
 // the source of truth the compiler loads. Declarations bindgen refused are
 // listed in the header comment so nothing disappears silently.
 // =============================================================================
+#include <algorithm>
 #include <string>
 
 #include "native/bindgen/bindgen_internal.hpp"
@@ -79,6 +80,19 @@ std::string renderIndexModule(const NativeModule& module) {
     // `Buffer` is a named std/data type; import it so the index checks cleanly.
     if (moduleUsesBuffer(module)) out += "import { Buffer } from \"std/data\";\n\n";
 
+    const auto opaque = [](const Type& type) {
+        if (!isNativeHandleType(type)) return false;
+        const auto cpp = nativeTypeCpp(type.name, kNativeHandleTypePrefix);
+        return cpp == "void" || cpp == "void const";
+    };
+    for (const auto& fn : module.functions) {
+        if (opaque(fn.returnType) || std::any_of(fn.params.begin(), fn.params.end(),
+                [&](const NativeParam& param) { return opaque(param.type); })) {
+            out += "export class OpaquePointer {}\n\n";
+            break;
+        }
+    }
+
     for (const NativeEnum& en : module.enums) {
         out += "export enum " + en.name + " {\n";
         for (const NativeEnumMember& member : en.members) {
@@ -117,7 +131,9 @@ std::string renderIndexModule(const NativeModule& module) {
             if (i != 0) out += ", ";
             out += fn.params[i].name + ": " +
                    cp3TypeText(module, fn.params[i].type);
+            if (fn.params[i].kind == NativeParamKind::MutableInt32Array) out += " | Int32Array";
         }
+        if (fn.variadic) out += fn.params.empty() ? "...args: unknown[]" : ", ...args: unknown[]";
         out += "): " + cp3TypeText(module, fn.returnType) + ";\n";
     }
     if (!module.functions.empty()) out += "\n";

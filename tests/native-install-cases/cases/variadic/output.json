@@ -1,0 +1,6 @@
+{
+  "binding": "extensions",
+  "mode": "run",
+  "exitCode": 0,
+  "stdout": "9\n7 Ada 1.5\n6\n"
+}

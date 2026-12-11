@@ -64,6 +64,7 @@ NativeParamKind paramKindFrom(const std::string& name) {
     if (name == "mutableByteBuffer") return NativeParamKind::MutableByteBuffer;
     if (name == "recordPointer") return NativeParamKind::RecordPointer;
     if (name == "numberArray") return NativeParamKind::NumberArray;
+    if (name == "mutableInt32Array") return NativeParamKind::MutableInt32Array;
     return NativeParamKind::Value;
 }
 
@@ -177,7 +178,8 @@ bool readNativeParam(const JsonValue& node, const std::string& id,
     // wrong number of C++ arguments.
     const bool pair = out.kind == NativeParamKind::ByteBuffer ||
                       out.kind == NativeParamKind::MutableByteBuffer ||
-                      out.kind == NativeParamKind::NumberArray;
+                      out.kind == NativeParamKind::NumberArray ||
+                      out.kind == NativeParamKind::MutableInt32Array;
     if (pair != (out.cppArgCount == 2)) {
         err.message = "parameter '" + out.name + "' records cppArgCount " +
                       std::to_string(out.cppArgCount) +
@@ -215,6 +217,13 @@ bool readNativeFunction(const JsonValue& node, const std::string& id,
     boolFlag(node, "returnsCStr", out.returnsCStr);
     boolFlag(node, "isStatic", out.isStatic);
     boolFlag(node, "scalarOutput", out.scalarOutput);
+    boolFlag(node, "handleOutputZeroSuccess", out.handleOutputZeroSuccess);
+    boolFlag(node, "variadic", out.variadic);
+    if (out.handleOutputZeroSuccess &&
+        (out.scalarOutput || out.returnsCStr || !isNativeHandleType(out.returnType))) {
+        err.message = "a native handle output has inconsistent return metadata";
+        return false;
+    }
     boolFlag(node, "functionTemplate", out.functionTemplate);
     std::string op;
     if (stringField(node, "macroOperator", op) &&

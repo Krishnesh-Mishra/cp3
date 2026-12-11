@@ -45,6 +45,8 @@ std::string nativeConversionHint(const NativeParam& param) {
             return " (the C++ parameter is a byte pointer plus a length)";
         case NativeParamKind::NumberArray:
             return " (the C++ parameter is a number pointer plus a length)";
+        case NativeParamKind::MutableInt32Array:
+            return " (the C parameter needs an i32[] or Int32Array and supplies the element count)";
         default:
             return "";
     }
@@ -164,6 +166,8 @@ void Analyzer::checkNativeArgument(const NativeFunction& fn,
                "native callbacks must declare exactly the number of arguments C supplies");
         return;
     }
+    if (param.kind == NativeParamKind::MutableInt32Array &&
+        site.type.kind == TypeKind::Class && site.type.name == "Int32Array") return;
     if (wouldAccept(site.type, param.type, false)) return;
     if (acceptsNativeHandle(param, site.type)) return;
     report(diagcode::kNativeArgumentType, site.span,
@@ -178,10 +182,10 @@ void Analyzer::checkNativeArgument(const NativeFunction& fn,
 void Analyzer::checkNativeCall(const CallExpr& call, const NativeFunction& fn, std::size_t skip) {
     const std::size_t given = call.arguments.size();
     const std::size_t expected = fn.params.size() - skip;
-    if (given != expected) {
+    if (given < expected || (!fn.variadic && given > expected)) {
         report(diagcode::kArityMismatch, call.span,
                "arity mismatch: native function '" + fn.name + "' expects " +
-                   std::to_string(expected) + " argument" +
+                   (fn.variadic ? "at least " : "") + std::to_string(expected) + " argument" +
                    (expected == 1 ? "" : "s") + ", got " +
                    std::to_string(given));
     }
@@ -189,12 +193,10 @@ void Analyzer::checkNativeCall(const CallExpr& call, const NativeFunction& fn, s
         Expr* arg = call.arguments[i].get();
         if (!arg) continue;
         if (arg->kind == NodeKind::SpreadElement) {
-            // The C++ arity of a native call is fixed; a spread argument
-            // cannot be checked against one parameter.
+            // A C ellipsis needs each argument's concrete ABI type.
             inferArg(arg);
             report(diagcode::kArityMismatch, arg->span,
-                   "a native call cannot take a spread argument: '" + fn.name +
-                       "' has a fixed parameter list");
+                   "a native call cannot take a spread argument: pass each argument explicitly");
             continue;
         }
         const bool arrow = i < expected && fn.params[i + skip].kind == NativeParamKind::Callback &&
@@ -202,7 +204,15 @@ void Analyzer::checkNativeCall(const CallExpr& call, const NativeFunction& fn, s
         if (arrow) contextualArrowTypes_[arg->nodeId] = fn.params[i + skip].type;
         const Type at = inferExpr(*arg);
         if (arrow) contextualArrowTypes_.erase(arg->nodeId);
-        if (i >= expected) continue;
+        if (i >= expected) {
+            if (fn.variadic && !at.isError() && !isNativeVariadicArgument(at)) {
+                report(diagcode::kNativeArgumentType, arg->span,
+                       "native variadic call '" + fn.name + "': argument " +
+                           std::to_string(i + 1) + " has unsupported type '" + pretty(at) +
+                           "'; expected a number, boolean, string, enum, null, or native handle");
+            }
+            continue;
+        }
         const NativeArgSite site{&fn.params[i + skip], at, i + 1, arg->span};
         checkNativeArgument(fn, site);
     }
@@ -212,10 +222,11 @@ void Analyzer::checkNativeCall(const CallExpr& call, const NativeFunction& fn, s
 bool Analyzer::tryInferNativeCall(CallExpr& call, MemberExpr& m, Type& out) {
     if (!m.object || m.object->kind != NodeKind::Identifier) return false;
     const auto& id = static_cast<const Identifier&>(*m.object);
-    const NativeModule* module = nativeModuleFor(id.name);
+    Binding receiver;
+    if (!lookup(id.name, receiver, false)) return false;
+    const NativeModule* module = receiver.isAmbient ? nativeModuleFor(id.name) : nullptr;
     if (module == nullptr) {
-        Binding receiver;
-        if (!lookup(id.name, receiver) || !isNativeHandleType(receiver.type)) return false;
+        if (!isNativeHandleType(receiver.type)) return false;
         for (const NativeBinding& binding : options_.nativeBindings) {
             const auto* method = findNativeMethod(binding.module, receiver.type, m.property);
             if (!method) continue;
@@ -231,6 +242,7 @@ bool Analyzer::tryInferNativeCall(CallExpr& call, MemberExpr& m, Type& out) {
         }
         return false;
     }
+    inferExpr(*m.object);
     const NativeFunction* fn = findNativeFunction(*module, m.property);
     if (fn == nullptr) {
         const auto* cls = findNativeClass(*module, m.property);

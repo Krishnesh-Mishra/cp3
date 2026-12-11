@@ -34,5 +34,11 @@ Failed runs are retained under `build/scratch/native-install-cases/`. Use `--kee
 | `globals-and-macro` | Live global writes seen by C, read of a const global, and evaluation of each macro argument once. |
 | `readonly-global` | Compile-time rejection of an assignment to a C const global. |
 | `cpp-template` | Integer, floating-point, and string calls through one imported function template. |
+| `variadic` | A C formatter receives strings and numbers, and a C argument reader sees the default C promotions for `i8` and `f32`. |
+| `opaque-void-pointer` | A raw C handle carried through `void *`, including null detection, reuse, and explicit close. |
+| `opaque-void-pointer-rejects-string` | Passing a string in place of an opaque pointer produces a compiler diagnostic. |
+| `writable-void-buffer` | An annotated `void *` byte buffer writes into a CP3 buffer view and accepts an empty buffer. |
+| `output-handle` | An annotated `Db **out` receives a handle on success and throws on a nonzero C status. |
+| `writable-integer-arrays` | A native writable `int *` updates both an `Int32Array` view and a regular `i32[]`. |
 
 These fixtures measure the covered behavior. They do not establish a percentage of compatibility across C libraries.

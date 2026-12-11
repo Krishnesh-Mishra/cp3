@@ -20,7 +20,8 @@ from run_tests import _decode, _find_compiler, _run_bounded
 
 
 LIBRARY = "cp3_native_install_fixture"
-HEADERS = {"guarded": "guarded.h", "bare": "bare.h", "templates": "templates.hpp"}
+HEADERS = {"guarded": "guarded.h", "bare": "bare.h", "extensions": "extensions.h",
+           "templates": "templates.hpp"}
 MANIFEST = {"name": "native-install-consumer", "version": "0.1.0", "main": "main.cp3",
             "typeSystem": "native"}
 

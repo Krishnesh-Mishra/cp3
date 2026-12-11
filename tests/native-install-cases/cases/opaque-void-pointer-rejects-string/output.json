@@ -1,0 +1,12 @@
+{
+  "binding": "extensions",
+  "mode": "check",
+  "exitCode": 1,
+  "error": {
+    "contains": [
+      "CP3610",
+      "argument 1 has type",
+      "parameter 'handle' expects"
+    ]
+  }
+}

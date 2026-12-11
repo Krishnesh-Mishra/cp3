@@ -28,6 +28,7 @@
 #include <exception>
 #include <functional>
 #include <initializer_list>
+#include <limits>
 #include <memory>
 #include <string>
 #include <type_traits>
@@ -386,6 +387,16 @@ bool isFiniteNumber(double value);
 // take the program down.
 inline std::string nativeString(const char* text) {
     return text == nullptr ? std::string() : std::string(text);
+}
+
+template <class Length>
+Length nativeLength(std::size_t length) {
+    if constexpr (std::numeric_limits<Length>::digits < std::numeric_limits<std::size_t>::digits) {
+        if (length > static_cast<std::size_t>((std::numeric_limits<Length>::max)())) {
+            throw RangeError("native array length does not fit its C parameter");
+        }
+    }
+    return static_cast<Length>(length);
 }
 
 // Bridges one documented synchronous callback per function-pointer signature

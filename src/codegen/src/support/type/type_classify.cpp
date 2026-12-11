@@ -306,8 +306,9 @@ CppInfo classify(const Type& raw) {
                     nativeTypeCpp(t.name, kNativeRecordTypePrefix) + ">", t};
             }
             if (isNativeHandleType(t)) {
-                return {Shape::ClassRef, true, "::" +
-                    nativeTypeCpp(t.name, kNativeHandleTypePrefix) + "*", t};
+                const std::string cpp = nativeTypeCpp(t.name, kNativeHandleTypePrefix);
+                const bool opaque = cpp == "void" || cpp == "void const";
+                return {Shape::ClassRef, true, (opaque ? "" : "::") + cpp + "*", t};
             }
             return classifyClassValue(t);
         case TypeKind::Enum: return classifyEnum(t);  // spec 04: enum class

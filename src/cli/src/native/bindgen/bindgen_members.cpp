@@ -16,6 +16,17 @@
 
 namespace cp3::cli::native {
 
+namespace {
+
+bool isLengthName(std::string_view name) {
+    return name == "size" || name == "length" || name == "capacity" ||
+           name == "count" || name == "len" || name.ends_with("_size") ||
+           name.ends_with("_length") || name.ends_with("_capacity") ||
+           name.ends_with("_count");
+}
+
+}  // namespace
+
 // -----------------------------------------------------------------------------
 // Pass 2: definitions
 // -----------------------------------------------------------------------------
@@ -63,14 +74,19 @@ void Binder::collectFunction(CXCursor cursor,
                      "overload sets are not supported in beta one");
         return;
     }
-    if (lib_.clang_Cursor_isVariadic(cursor)) {
+    const bool variadic = lib_.clang_Cursor_isVariadic(cursor) != 0;
+    const CXType signature = lib_.clang_getCursorType(cursor);
+    const auto convention = lib_.clang_getFunctionTypeCallingConv(signature);
+    if (variadic && (lib_.clang_getNumArgTypes(signature) < 1 ||
+                     (convention != CXCallingConv_C && convention != CXCallingConv_Default))) {
         rejectCursor(cursor, named,
-                     "variadic functions are not supported");
+                     "variadic functions need a fixed prefix and the C calling convention");
         return;
     }
     NativeFunction fn;
     fn.name = cp3SafeIdent(name);
     fn.cppName = qualifiedName(cursor);
+    fn.variadic = variadic;
     if (!collectSignature(cursor, fn)) return;
     if (usedNames_.count(fn.name) != 0) {
         std::string flattened;
@@ -326,7 +342,10 @@ bool Binder::collectSignature(CXCursor cursor, NativeFunction& out) {
     const std::string comment = cursorComment(cursor);
     const bool synchronous = comment.find("@cp3 synchronous_callback") != std::string::npos;
     const bool taggedUnion = comment.find("@cp3 tagged_union") != std::string::npos;
+    const bool byteBuffer = comment.find("@cp3 byte_buffer") != std::string::npos;
+    const bool handleOutput = comment.find("@cp3 handle_output_zero_success") != std::string::npos;
     bool hasCallback = false;
+    bool hasVoidBuffer = false;
     if (!ret.ok || ret.rawPointer) {
         rejectCursor(cursor, "function '" + qualifiedName(cursor) + "'",
                      ret.ok ? "returned pointers are not supported"
@@ -336,18 +355,34 @@ bool Binder::collectSignature(CXCursor cursor, NativeFunction& out) {
     out.returnType = mappedTypeOf(ret);
     out.returnsCStr = ret.returnsCStr;
 
-    const int count = lib_.clang_getNumArgTypes(lib_.clang_getCursorType(cursor));
+    const CXType signature = lib_.clang_getCursorType(cursor);
+    const int count = lib_.clang_getNumArgTypes(signature);
+    const auto argumentName = [&](int index) {
+        const CXCursor argument = lib_.clang_Cursor_getArgument(cursor, index);
+        return lib_.clang_Cursor_isNull(argument) ? std::string() : cursorSpelling(argument);
+    };
     for (int i = 0; i < count; ++i) {
-        CXType type = lib_.clang_getArgType(lib_.clang_getCursorType(cursor), i);
+        const CXType type = lib_.clang_getArgType(signature, i);
         NativeParam param;
-        const CXCursor argCursor = lib_.clang_Cursor_getArgument(cursor, i);
-        const std::string argName = lib_.clang_Cursor_isNull(argCursor)
-                                        ? std::string()
-                                        : cursorSpelling(argCursor);
+        const std::string argName = argumentName(i);
         param.name =
             argName.empty() ? "arg" + std::to_string(i) : cp3SafeIdent(argName);
         param.cppType = typeSpelling(type);
         const CXType canonical = lib_.clang_getCanonicalType(type);
+        const bool finalOutput = i + 1 == count && canonical.kind == CXType_Pointer &&
+                                 (argName == "out" || argName.starts_with("out_"));
+        if (handleOutput && finalOutput && ret.type.isNative() && ret.type.name == "i32" &&
+            lib_.clang_getCanonicalType(resultType).kind == CXType_Int) {
+            const CXType slot = lib_.clang_getCanonicalType(lib_.clang_getPointeeType(canonical));
+            if (slot.kind == CXType_Pointer && !lib_.clang_isConstQualifiedType(slot)) {
+                const MappedType handle = mapPointer(slot, false);
+                if (handle.ok && isNativeHandleType(handle.type)) {
+                    out.returnType = handle.type;
+                    out.handleOutputZeroSuccess = true;
+                    continue;
+                }
+            }
+        }
         if (ret.type.kind == TypeKind::Void && i + 1 == count &&
             (argName == "out" || argName.starts_with("out_")) &&
             canonical.kind == CXType_Pointer) {
@@ -366,6 +401,23 @@ bool Binder::collectSignature(CXCursor cursor, NativeFunction& out) {
             return false;
         }
         MappedType mapped = mapType(type, true);
+        const bool hasNamedLength = i + 1 < count && isLengthName(argumentName(i + 1));
+        if (byteBuffer && isNativeHandleType(mapped.type) &&
+            canonical.kind == CXType_Pointer && hasNamedLength) {
+            const CXType element = lib_.clang_getCanonicalType(lib_.clang_getPointeeType(canonical));
+            if (element.kind == CXType_Void) {
+                if (hasVoidBuffer) {
+                    rejectCursor(cursor, "function '" + qualifiedName(cursor) + "'",
+                                 "byte_buffer only supports one void pointer and length pair");
+                    return false;
+                }
+                mapped.rawPointer = true;
+                mapped.kind = lib_.clang_isConstQualifiedType(element)
+                                  ? NativeParamKind::ByteBuffer : NativeParamKind::MutableByteBuffer;
+                mapped.cppPointer = param.cppType;
+                hasVoidBuffer = true;
+            }
+        }
         if (!mapped.ok && synchronous && !hasCallback && canonical.kind == CXType_Pointer) {
             mapped = mapCallback(canonical);
             hasCallback = mapped.ok;
@@ -377,11 +429,11 @@ bool Binder::collectSignature(CXCursor cursor, NativeFunction& out) {
         }
         if (mapped.rawPointer) {
             if (i + 1 >= count ||
-                !isIntegral(lib_.clang_getArgType(
-                    lib_.clang_getCursorType(cursor), i + 1))) {
+                !isIntegral(lib_.clang_getArgType(signature, i + 1)) ||
+                (mapped.kind == NativeParamKind::MutableInt32Array && !hasNamedLength)) {
                 rejectCursor(cursor, "function '" + qualifiedName(cursor) + "'",
                              "parameter " + std::to_string(i) +
-                                 ": pointer parameter is not followed by a length");
+                                 ": pointer parameter is not followed by a supported length");
                 return false;
             }
             const bool bytes = mapped.kind == NativeParamKind::ByteBuffer ||
@@ -391,8 +443,8 @@ bool Binder::collectSignature(CXCursor cursor, NativeFunction& out) {
                                : Type::array(mapped.type);
             param.cppPointer = mapped.cppPointer;
             param.cppArgCount = 2;
-            if (bytes) {
-                param.cppLength = typeSpelling(lib_.clang_getArgType(lib_.clang_getCursorType(cursor), i + 1));
+            if (bytes || mapped.kind == NativeParamKind::MutableInt32Array) {
+                param.cppLength = typeSpelling(lib_.clang_getArgType(signature, i + 1));
             }
             out.params.push_back(std::move(param));
             ++i;
@@ -407,6 +459,16 @@ bool Binder::collectSignature(CXCursor cursor, NativeFunction& out) {
     if (taggedUnion && out.unionOutput.empty()) {
         rejectCursor(cursor, "function '" + qualifiedName(cursor) + "'",
                      "tagged union needs a final writable union pointer named out");
+        return false;
+    }
+    if (byteBuffer && !hasVoidBuffer) {
+        rejectCursor(cursor, "function '" + qualifiedName(cursor) + "'",
+                     "byte_buffer needs a void pointer followed by a named length or capacity");
+        return false;
+    }
+    if (handleOutput && !out.handleOutputZeroSuccess) {
+        rejectCursor(cursor, "function '" + qualifiedName(cursor) + "'",
+                     "handle_output_zero_success needs int status and a final writable handle pointer named out");
         return false;
     }
     return true;

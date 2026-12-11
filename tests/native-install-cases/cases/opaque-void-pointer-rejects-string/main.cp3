@@ -1,0 +1,4 @@
+import native "extensions" as sdk;
+
+const multiplier: i32 = 6;
+sdk.fixture_ext_opaque_run("ABCD", multiplier);

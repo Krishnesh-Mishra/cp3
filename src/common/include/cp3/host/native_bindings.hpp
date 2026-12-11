@@ -43,6 +43,7 @@ enum class NativeParamKind {
     RecordPointer,
     Callback,
     NumberArray,  // (const T*, size_t) -> cp3 number[]
+    MutableInt32Array,
 };
 
 struct NativeParam {
@@ -71,6 +72,8 @@ struct NativeFunction {
     Type returnType;
     bool returnsCStr = false;
     bool scalarOutput = false;
+    bool handleOutputZeroSuccess = false;
+    bool variadic = false;
     // The bounded generic surface is one type parameter, used by all inputs and the result.
     bool functionTemplate = false;
     char macroOperator = '\0';
@@ -151,6 +154,7 @@ Type nativeHandleType(const std::string& id, const std::string& cpp);
 bool isNativeRecordType(const Type& t);
 bool isNativeHandleType(const Type& t);
 bool acceptsNativeHandle(const NativeParam& param, const Type& actual);
+bool isNativeVariadicArgument(const Type& type);
 bool isNativeClassType(const Type& t);
 std::string nativeTypeModule(const Type& t);
 const NativeFunction* findNativeMethod(const NativeModule& module, const Type& receiver,
