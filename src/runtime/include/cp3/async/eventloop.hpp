@@ -366,14 +366,25 @@ private:
 
     TimerId nextTimerId_ = 1;
 
-    // A contiguous FIFO with a head index, for the same reason as the ready
-    // timers: promise continuations arrive in bursts, and the queue is empty
-    // again after every drain, so the vector stabilizes at its peak size and
-    // stops allocating.
+    // A growable circular buffer (ring) of Task slots, for the same reason as
+    // the ready timers: promise continuations arrive in bursts, and reusing
+    // consumed slots avoids allocation on every burst. `microtasks_.size()`
+    // is the capacity (0, or a power of two); the `microtaskLive_` tasks are
+    // slots `[microtaskHead_, microtaskHead_ + microtaskLive_)` modulo the
+    // capacity, in FIFO order. Every other slot holds an empty Task: its
+    // previous closure was moved out by the drain (and destroyed with the
+    // drain's local), so the slot is ready to be reused by `post`. Capacity
+    // only ever grows (doubling, see `post` in eventloop.cpp) and never
+    // shrinks, so retained storage is bounded by the peak number of
+    // *simultaneously pending* microtasks - not, as a vector-plus-head-index
+    // queue that only resets when a drain empties it, by the total number
+    // enqueued during one drain episode (a self-perpetuating chain has one
+    // live task but enqueued unboundedly many).
     std::vector<Task> microtasks_;
     std::size_t microtaskHead_ = 0;
+    std::size_t microtaskLive_ = 0;
 
-    bool microtasksEmpty() const noexcept { return microtaskHead_ >= microtasks_.size(); }
+    bool microtasksEmpty() const noexcept { return microtaskLive_ == 0; }
     // Cross-thread tasks that have been adopted by the loop thread.
     std::deque<Task> readyTasks_;
 

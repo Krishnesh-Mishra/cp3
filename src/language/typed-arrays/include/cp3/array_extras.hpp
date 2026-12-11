@@ -399,6 +399,39 @@ decltype(auto) arrayAtRef(const std::vector<E>* a, I index) {
     return arrayAt(a, index);
 }
 
+// Unchecked element access for codegen-proven index sites (loop snapshots in
+// emit/control/control.cpp): the caller has already proven, from the loop
+// condition, the counter start/step and the absence of any resize, that
+// `index` names a live element, so no bounds check - and no D99 negative
+// adjustment - runs here. The reference types mirror `arrayAt` exactly (the
+// Array<E> read is `const E&`, the non-owning vector read is `E&`). Calling
+// with an index that is negative, fractional or past the last element is
+// undefined behavior: these helpers exist only for generated code whose
+// proof discharged the checked predicate `arrayAt` would have tested.
+template <class E>
+decltype(auto) arrayAtUnchecked(const Array<E>& a, std::size_t index) {
+    return std::as_const((*a).data()[index]);
+}
+
+template <class E>
+decltype(auto) arrayAtUnchecked(const std::vector<E>* a, std::size_t index) {
+    return (*a).data()[index];
+}
+
+template <class E>
+decltype(auto) arrayWriteAtUnchecked(const Array<E>& a, std::size_t index,
+                                     const E& value) {
+    (*a).data()[index] = value;
+    return (*a).data()[index];
+}
+
+template <class E>
+decltype(auto) arrayWriteAtUnchecked(const std::vector<E>* a,
+                                     std::size_t index, const E& value) {
+    (*a).data()[index] = value;
+    return (*a).data()[index];
+}
+
 // A bounds-checked read with a default: the element at `index`, or `fallback`
 // when the array is shorter. A destructuring pattern default (`[a = 1] = xs`)
 // reads its element this way, so a missing element takes the default instead
@@ -455,6 +488,49 @@ void arrayWriteAt(const Array<E>& a, I index, const E& value) {
     }
     if (!integerIndexInRange(i, size)) arrayIndexPanic(index, size);
     (*a)[static_cast<std::size_t>(i)] = value;
+}
+
+// The value-returning form of `arrayWriteAt`: an assignment expression used
+// as a value (`y = arr[i] = v`) must yield the stored element, exactly like
+// C++ `arr[i] = v`. Same index adjustment, bounds check and panic as the
+// void form; the only difference is the returned reference.
+template <class E>
+decltype(auto) arrayWriteAtValue(const Array<E>& a, double index,
+                                 const E& value) {
+    double i = index;
+    if (std::trunc(i) == i && i < 0.0) i += static_cast<double>(a->size());
+    if (!indexInRange(i, a->size())) arrayIndexPanic(index, a->size());
+    return (*a)[static_cast<std::size_t>(i)] = value;
+}
+
+template <class E, class I, std::enable_if_t<std::is_integral_v<I>, int> = 0>
+decltype(auto) arrayWriteAtValue(const Array<E>& a, I index,
+                                 const E& value) {
+    const std::size_t size = a->size();
+    if constexpr (std::is_same_v<std::remove_cv_t<I>, bool>) {
+        if (static_cast<std::size_t>(index) < size) {
+            return (*a)[static_cast<std::size_t>(index)] = value;
+        }
+    } else if constexpr (std::is_signed_v<I>) {
+        if (index >= 0 && static_cast<std::make_unsigned_t<I>>(index) < size) {
+            return (*a)[static_cast<std::size_t>(index)] = value;
+        }
+    } else {
+        if (static_cast<std::make_unsigned_t<I>>(index) < size) {
+            return (*a)[static_cast<std::size_t>(index)] = value;
+        }
+    }
+    I i = index;
+    if constexpr (std::is_signed_v<I>) {
+        if (i < 0) {
+            using Unsigned = std::make_unsigned_t<I>;
+            const Unsigned mag = static_cast<Unsigned>(-(i + 1)) + 1;
+            if (mag > size) arrayIndexPanic(index, size);
+            i = static_cast<I>(size - mag);
+        }
+    }
+    if (!integerIndexInRange(i, size)) arrayIndexPanic(index, size);
+    return (*a)[static_cast<std::size_t>(i)] = value;
 }
 
 template <class E>

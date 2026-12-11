@@ -146,8 +146,15 @@ void rejectWith(Promise<D> derived, const Thrown& reason) {
 template <class D>
 void adopt(Promise<D> inner, Promise<D> derived) {
     const std::shared_ptr<PromiseState<D>> st = inner.sharedState();
-    addFulfilledContinuation<D>(st, [st, derived]() mutable { passThrough<D>(st, derived); });
-    addRejectedContinuation<D>(st, [st, derived]() mutable { derived.rejectWith(st->reason); });
+    // One Both continuation instead of a fulfilled/rejected pair: the task
+    // only ever runs after settlement, so it branches on the final status.
+    addSettledContinuation<D>(st, [st, derived]() mutable {
+        if (st->status == PromiseStatus::Fulfilled) {
+            passThrough<D>(st, derived);
+        } else {
+            derived.rejectWith(st->reason);
+        }
+    });
 }
 
 template <class D>
@@ -214,40 +221,67 @@ void invokeRejected(Promise<D> derived, const Thrown& reason, F& onRejected) {
     }
 }
 
+// Each step below is a single Both continuation for one then/catch/finally
+// registration: it runs only after the source settles, so it branches on the
+// source's final status instead of occupying one list slot (and one heap
+// closure) per settlement path. Kind::Both counts as a rejected observer in
+// ContinuationList::hasRejectedObserver, and addContinuation marks a rejected
+// source observed for it exactly as it did for the old rejected entry, so
+// unhandled-rejection tracking is unchanged. A settled source posts the one
+// task (no dead counterpart is constructed), and a pending source holds one
+// entry, keeping two registrations inside the list's inline slots.
+
 template <class T, class R, class D, class F>
-Task makeFulfilledStep(const std::shared_ptr<PromiseState<T>>& st,
-                       Promise<D> derived, F onFulfilled) {
+Task makeThenStep(const std::shared_ptr<PromiseState<T>>& st,
+                  Promise<D> derived, F onFulfilled) {
     return [st, derived, onFulfilled = std::move(onFulfilled)]() mutable {
-        try {
-            invokeFulfilled<T, R, D, F>(st, derived, onFulfilled);
-        } catch (...) {
-            rejectFromCurrentException<D>(derived);
+        if (st->status == PromiseStatus::Fulfilled) {
+            try {
+                invokeFulfilled<T, R, D, F>(st, derived, onFulfilled);
+            } catch (...) {
+                rejectFromCurrentException<D>(derived);
+            }
+        } else {
+            rejectWith<D>(derived, st->reason);
         }
     };
 }
 
-template <class T, class D, class F>
-Task makeRejectedStep(const std::shared_ptr<PromiseState<T>>& st,
-                      Promise<D> derived, F onRejected) {
+template <class T, class FR, class D, class F, class R>
+Task makeThenBothStep(const std::shared_ptr<PromiseState<T>>& st,
+                      Promise<D> derived, F onFulfilled, R onRejected) {
+    return [st, derived, onFulfilled = std::move(onFulfilled),
+            onRejected = std::move(onRejected)]() mutable {
+        if (st->status == PromiseStatus::Fulfilled) {
+            try {
+                invokeFulfilled<T, FR, D, F>(st, derived, onFulfilled);
+            } catch (...) {
+                rejectFromCurrentException<D>(derived);
+            }
+        } else {
+            try {
+                invokeRejected<D, R>(derived, st->reason, onRejected);
+            } catch (...) {
+                rejectFromCurrentException<D>(derived);
+            }
+        }
+    };
+}
+
+template <class T, class R>
+Task makeCatchStep(const std::shared_ptr<PromiseState<T>>& st,
+                   Promise<T> derived, R onRejected) {
     return [st, derived, onRejected = std::move(onRejected)]() mutable {
-        try {
-            invokeRejected<D, F>(derived, st->reason, onRejected);
-        } catch (...) {
-            rejectFromCurrentException<D>(derived);
+        if (st->status == PromiseStatus::Fulfilled) {
+            passThrough<T>(st, derived);
+        } else {
+            try {
+                invokeRejected<T, R>(derived, st->reason, onRejected);
+            } catch (...) {
+                rejectFromCurrentException<T>(derived);
+            }
         }
     };
-}
-
-template <class T, class D>
-Task makeRejectForwardStep(const std::shared_ptr<PromiseState<T>>& st,
-                           Promise<D> derived) {
-    return [st, derived]() mutable { rejectWith<D>(derived, st->reason); };
-}
-
-template <class D>
-Task makePassThroughStep(const std::shared_ptr<PromiseState<D>>& st,
-                         Promise<D> derived) {
-    return [st, derived]() mutable { passThrough<D>(st, derived); };
 }
 
 // --- then / catch ----------------------------------------------------------
@@ -259,9 +293,8 @@ auto thenImpl(const Promise<T>& self, F onFulfilled)
     using D = unwrap_t<R>;
     Promise<D> derived = Promise<D>::pending();
     const std::shared_ptr<PromiseState<T>> st = self.sharedState();
-    addFulfilledContinuation<T>(
-        st, makeFulfilledStep<T, R, D, F>(st, derived, std::move(onFulfilled)));
-    addRejectedContinuation<T>(st, makeRejectForwardStep<T, D>(st, derived));
+    addSettledContinuation<T>(
+        st, makeThenStep<T, R, D, F>(st, derived, std::move(onFulfilled)));
     return derived;
 }
 
@@ -272,10 +305,9 @@ auto thenImpl(const Promise<T>& self, F onFulfilled, R onRejected)
     using D = unwrap_t<FR>;
     Promise<D> derived = Promise<D>::pending();
     const std::shared_ptr<PromiseState<T>> st = self.sharedState();
-    addFulfilledContinuation<T>(
-        st, makeFulfilledStep<T, FR, D, F>(st, derived, std::move(onFulfilled)));
-    addRejectedContinuation<T>(
-        st, makeRejectedStep<T, D, R>(st, derived, std::move(onRejected)));
+    addSettledContinuation<T>(st, makeThenBothStep<T, FR, D, F, R>(
+                                      st, derived, std::move(onFulfilled),
+                                      std::move(onRejected)));
     return derived;
 }
 
@@ -283,8 +315,7 @@ template <class T, class R>
 Promise<T> catchImpl(const Promise<T>& self, R onRejected) {
     Promise<T> derived = Promise<T>::pending();
     const std::shared_ptr<PromiseState<T>> st = self.sharedState();
-    addFulfilledContinuation<T>(st, makePassThroughStep<T>(st, derived));
-    addRejectedContinuation<T>(st, makeRejectedStep<T, T, R>(st, derived, std::move(onRejected)));
+    addSettledContinuation<T>(st, makeCatchStep<T, R>(st, derived, std::move(onRejected)));
     return derived;
 }
 
@@ -297,9 +328,17 @@ void runFinallyFulfilled(const std::shared_ptr<PromiseState<T>>& st, Promise<T> 
     if constexpr (is_promise_v<RR>) {
         using CU = unwrap_t<RR>;
         const Promise<CU> cleanup = onFinally();
-        addFulfilledContinuation<CU>(cleanup.sharedState(), makePassThroughStep<T>(st, derived));
-        addRejectedContinuation<CU>(cleanup.sharedState(),
-                                    makeRejectForwardStep<CU, T>(cleanup.sharedState(), derived));
+        const std::shared_ptr<PromiseState<CU>> cst = cleanup.sharedState();
+        // One Both continuation on the cleanup promise: cleanup fulfilled ->
+        // the original value passes through; cleanup rejected -> its reason
+        // replaces the outcome.
+        addSettledContinuation<CU>(cst, [st, cst, derived]() mutable {
+            if (cst->status == PromiseStatus::Fulfilled) {
+                passThrough<T>(st, derived);
+            } else {
+                derived.rejectWith(cst->reason);
+            }
+        });
     } else {
         onFinally();
         passThrough<T>(st, derived);
@@ -313,10 +352,16 @@ void runFinallyRejected(const std::shared_ptr<PromiseState<T>>& st, Promise<T> d
     if constexpr (is_promise_v<RR>) {
         using CU = unwrap_t<RR>;
         const Promise<CU> cleanup = onFinally();
-        addFulfilledContinuation<CU>(cleanup.sharedState(),
-                                     makeRejectForwardStep<T, T>(st, derived));
-        addRejectedContinuation<CU>(cleanup.sharedState(),
-                                    makeRejectForwardStep<CU, T>(cleanup.sharedState(), derived));
+        const std::shared_ptr<PromiseState<CU>> cst = cleanup.sharedState();
+        // One Both continuation on the cleanup promise: cleanup fulfilled ->
+        // the original rejection stands; cleanup rejected -> its reason wins.
+        addSettledContinuation<CU>(cst, [st, cst, derived]() mutable {
+            if (cst->status == PromiseStatus::Fulfilled) {
+                derived.rejectWith(st->reason);
+            } else {
+                derived.rejectWith(cst->reason);
+            }
+        });
     } else {
         onFinally();
         derived.rejectWith(st->reason);
@@ -324,23 +369,15 @@ void runFinallyRejected(const std::shared_ptr<PromiseState<T>>& st, Promise<T> d
 }
 
 template <class T, class F>
-Task makeFinallyFulfilledStep(const std::shared_ptr<PromiseState<T>>& st,
-                              Promise<T> derived, F onFinally) {
+Task makeFinallyStep(const std::shared_ptr<PromiseState<T>>& st,
+                     Promise<T> derived, F onFinally) {
     return [st, derived, onFinally = std::move(onFinally)]() mutable {
         try {
-            runFinallyFulfilled<T, F>(st, derived, onFinally);
-        } catch (...) {
-            rejectFromCurrentException<T>(derived);
-        }
-    };
-}
-
-template <class T, class F>
-Task makeFinallyRejectedStep(const std::shared_ptr<PromiseState<T>>& st,
-                             Promise<T> derived, F onFinally) {
-    return [st, derived, onFinally = std::move(onFinally)]() mutable {
-        try {
-            runFinallyRejected<T, F>(st, derived, onFinally);
+            if (st->status == PromiseStatus::Fulfilled) {
+                runFinallyFulfilled<T, F>(st, derived, onFinally);
+            } else {
+                runFinallyRejected<T, F>(st, derived, onFinally);
+            }
         } catch (...) {
             rejectFromCurrentException<T>(derived);
         }
@@ -351,8 +388,7 @@ template <class T, class F>
 Promise<T> finallyImpl(const Promise<T>& self, F onFinally) {
     Promise<T> derived = Promise<T>::pending();
     const std::shared_ptr<PromiseState<T>> st = self.sharedState();
-    addFulfilledContinuation<T>(st, makeFinallyFulfilledStep<T, F>(st, derived, onFinally));
-    addRejectedContinuation<T>(st, makeFinallyRejectedStep<T, F>(st, derived, onFinally));
+    addSettledContinuation<T>(st, makeFinallyStep<T, F>(st, derived, std::move(onFinally)));
     return derived;
 }
 

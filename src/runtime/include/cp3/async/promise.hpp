@@ -124,10 +124,15 @@ enum class ContinuationKind : unsigned char {
 
 /// A FIFO of continuations with inline storage for the first few.
 ///
-/// A promise state almost always carries one or two continuations, so a
-/// `std::vector` would allocate a heap block for nearly every promise. Two
-/// inline slots cover that case with no allocation; the third and later
-/// continuations spill to a vector.
+/// A promise state usually carries one continuation (a single `await`, or one
+/// link of a `then`/`catch`/`finally` chain - each link registers on its own
+/// derived promise), so a `std::vector` would allocate a heap block for nearly
+/// every promise. Four inline slots cover that case plus fan-out on one pending
+/// promise (`await` + `then` + `catch` + `finally` observing the same promise)
+/// with no allocation; the fifth and later continuations spill to a vector.
+/// The trade-off is 40 bytes per slot in every `PromiseState` (pooled, so idle
+/// retention stays capped by the pool), in exchange for no heap block for the
+/// three-to-four-observer shapes.
 ///
 /// The two settlement paths share one list, each entry tagged with the kinds it
 /// runs for. A single registration can observe both paths (an `await`, or a
@@ -211,7 +216,7 @@ private:
         ContinuationKind kind = ContinuationKind::Fulfilled;
     };
 
-    static constexpr std::size_t kInline = 2;
+    static constexpr std::size_t kInline = 4;
     Continuation inline_[kInline];
     std::size_t size_ = 0;
     std::vector<Continuation> spill_;

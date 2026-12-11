@@ -250,7 +250,10 @@ public:
                     if constexpr (std::is_void_v<P>) {
                         request.fulfill();
                     } else {
-                        request.fulfill(value);
+                        // `value` is a drained local with no later read (the
+                        // request branch continues below), so move it into the
+                        // by-value `fulfill` parameter instead of copying it.
+                        request.fulfill(std::move(value));
                     }
                 } catch (...) {
                     reportHandlerThrow();

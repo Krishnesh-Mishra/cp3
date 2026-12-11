@@ -32,7 +32,30 @@ EventLoop::~EventLoop() = default;
 
 // --- scheduling -------------------------------------------------------------
 
-void EventLoop::post(Task task) { microtasks_.push_back(std::move(task)); }
+void EventLoop::post(Task task) {
+    if (microtaskLive_ == microtasks_.size()) {
+        // Ring full (live == capacity, including the first post at capacity
+        // 0): grow by doubling. Live tasks are re-linearized to the front of
+        // the new buffer in FIFO order; dead slots cost nothing to drop, they
+        // are empty Tasks. Capacity is a power of two so slot arithmetic in
+        // `post`/`drainMicrotasks` is a mask, and it never shrinks.
+        const std::size_t newCapacity =
+            microtasks_.empty() ? 64 : microtasks_.size() * 2;
+        std::vector<Task> grown(newCapacity);
+        if (microtaskLive_ != 0) {
+            const std::size_t mask = microtasks_.size() - 1;
+            for (std::size_t i = 0; i < microtaskLive_; ++i) {
+                grown[i] = std::move(microtasks_[(microtaskHead_ + i) & mask]);
+            }
+        }
+        microtasks_ = std::move(grown);
+        microtaskHead_ = 0;
+    }
+    const std::size_t tail =
+        (microtaskHead_ + microtaskLive_) & (microtasks_.size() - 1);
+    microtasks_[tail] = std::move(task);
+    ++microtaskLive_;
+}
 
 void EventLoop::postFromThread(Task task) {
     // Count before the element is linkable (see the header note): a
@@ -303,15 +326,24 @@ void EventLoop::takeIncoming(bool& any) {
 
 std::size_t EventLoop::drainMicrotasks() {
     std::size_t drained = 0;
-    while (!microtasksEmpty()) {
+    while (microtaskLive_ != 0) {
+        // Pop before invoking: the closure now lives in `task` (and is
+        // destroyed with it after the call), its ring slot is an empty Task
+        // ready for reuse, and no slot index or pointer is held across
+        // `task()`. A task may therefore `post` (reusing/wrapping slots or
+        // growing the ring) or even drain re-entrantly without disturbing
+        // this loop, which re-reads head/live/capacity on every iteration.
+        // FIFO order is unchanged: posts during the call go to the tail,
+        // behind every task that was already pending.
+        const std::size_t mask = microtasks_.size() - 1;
         Task task = std::move(microtasks_[microtaskHead_]);
-        ++microtaskHead_;
+        microtaskHead_ = (microtaskHead_ + 1) & mask;
+        --microtaskLive_;
         task();
         ++drained;
     }
-    // The whole queue was consumed: keep the buffer (its peak size is the next
-    // burst's capacity) but reset the head so the next push starts at 0.
-    microtasks_.clear();
+    // Keep the storage at its peak-live capacity for reuse (see the header
+    // note); resetting the head to 0 is only a normalization when empty.
     microtaskHead_ = 0;
     return drained;
 }
@@ -365,12 +397,12 @@ std::size_t EventLoop::pending() const noexcept {
         std::lock_guard<std::mutex> lock(mutex_);
         queued += external_;
     }
-    return (microtasks_.size() - microtaskHead_) + readyTasks_.size() +
+    return microtaskLive_ + readyTasks_.size() +
            (readyTimers_.size() - readyHead_) + timers_.size() + queued;
 }
 
 std::size_t EventLoop::microtaskCount() const noexcept {
-    return microtasks_.size() - microtaskHead_;
+    return microtaskLive_;
 }
 
 std::int64_t EventLoop::nowMs() noexcept {

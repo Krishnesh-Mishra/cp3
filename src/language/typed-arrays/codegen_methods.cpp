@@ -11,9 +11,12 @@
 // =============================================================================
 #include "detail/generator/generator.h"
 
+#include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <string>
+#include <unordered_map>
 
 #include "cp3/host/native_types.hpp"
 #include "detail/generator/family.h"
@@ -109,6 +112,93 @@ bool sortsByText(const Type& elem) {
 std::string typeLabel(const Type& t) {
     if (!t.name.empty()) return t.name;
     return typeKindName(t.kind);
+}
+
+// Loop-snapshot sites (emit/control/control.cpp): the affine offset of an
+// index expression from the proven counter binding, or nullopt when the
+// shape is not `counter`, `counter + const` or `counter - const` with
+// integral literals only. This mirrors the proof's shape test exactly; a
+// site that does not reproduce it keeps the checked accessors.
+std::optional<std::int64_t> snapshotConstInt(const Expr* e) {
+    if (!e) return std::nullopt;
+    double value = 0.0;
+    if (e->kind == NodeKind::NumberLiteral) {
+        value = static_cast<const NumberLiteral&>(*e).value;
+    } else if (e->kind == NodeKind::UnaryExpr) {
+        const auto& unary = static_cast<const UnaryExpr&>(*e);
+        if (unary.op != UnaryOp::Negate || !unary.operand ||
+            unary.operand->kind != NodeKind::NumberLiteral) {
+            return std::nullopt;
+        }
+        value = -static_cast<const NumberLiteral&>(*unary.operand).value;
+    } else {
+        return std::nullopt;
+    }
+    if (!std::isfinite(value) || std::trunc(value) != value ||
+        value < -1000000000.0 || value > 1000000000.0) {
+        return std::nullopt;
+    }
+    return static_cast<std::int64_t>(value);
+}
+
+std::optional<std::int64_t> snapshotAffineOffset(
+    const Expr* e, const SemaResult& sema, std::uint32_t counterBinding) {
+    if (!e) return std::nullopt;
+    if (e->kind == NodeKind::Identifier) {
+        const auto binding = sema.resolvedBindings.find(e->nodeId);
+        if (binding != sema.resolvedBindings.end() &&
+            binding->second == counterBinding) {
+            return std::int64_t{0};
+        }
+        return std::nullopt;
+    }
+    if (e->kind != NodeKind::BinaryExpr) return std::nullopt;
+    const auto& binary = static_cast<const BinaryExpr&>(*e);
+    if (binary.op == BinaryOp::Add) {
+        if (const auto left = snapshotAffineOffset(binary.left.get(), sema,
+                                                   counterBinding)) {
+            if (const auto right = snapshotConstInt(binary.right.get())) {
+                return *left + *right;
+            }
+        }
+        if (const auto right = snapshotAffineOffset(binary.right.get(), sema,
+                                                    counterBinding)) {
+            if (const auto left = snapshotConstInt(binary.left.get())) {
+                return *right + *left;
+            }
+        }
+        return std::nullopt;
+    }
+    if (binary.op == BinaryOp::Subtract) {
+        const auto left = snapshotAffineOffset(binary.left.get(), sema,
+                                               counterBinding);
+        const auto right = snapshotConstInt(binary.right.get());
+        if (left && right) return *left - *right;
+    }
+    return std::nullopt;
+}
+
+// The active loop snapshot for this exact receiver binding + index shape, or
+// nullptr: the receiver must be the plain identifier the snapshot was taken
+// on (same sema binding - a shadowed name never matches), the access must
+// not be optional, and the affine offset must lie inside the proven range.
+const GeneratorState::ArraySnapshot* snapshotForSite(
+    const SemaResult& sema,
+    const std::unordered_map<std::uint32_t, GeneratorState::ArraySnapshot>&
+        active,
+    const Expr& receiver, const Expr& index, bool optional) {
+    if (optional || receiver.kind != NodeKind::Identifier) return nullptr;
+    const auto binding = sema.resolvedBindings.find(receiver.nodeId);
+    if (binding == sema.resolvedBindings.end()) return nullptr;
+    const auto activeIt = active.find(binding->second);
+    if (activeIt == active.end()) return nullptr;
+    const auto offset = snapshotAffineOffset(&index, sema,
+                                             activeIt->second.counterBinding);
+    if (!offset || *offset < activeIt->second.minOffset ||
+        *offset > activeIt->second.maxOffset) {
+        return nullptr;
+    }
+    return &activeIt->second;
 }
 
 }  // namespace
@@ -577,6 +667,20 @@ std::string Generator::emitFamilyIndexRead(const IndexExpr& ix) {
         if (isStackValueArray(*ix.object)) {
             return "::cp3::runtime::arrayAt(" + expr(*ix.object) + ", " + idxText + ")";
         }
+        // A proven loop snapshot (control.cpp): the raw element pointer,
+        // gated on the entry flag when the counter start was not proven in
+        // the loop header, so a negative/fractional start keeps the checked
+        // (D99) read bit-for-bit. Non-matching shapes keep `arrayAt`.
+        if (const GeneratorState::ArraySnapshot* snap =
+                snapshotForSite(sema_, activeArraySnapshots_, *ix.object,
+                                *ix.index, ix.optional)) {
+            const std::string raw = snap->data +
+                "[static_cast<std::size_t>(" + idxText + ")]";
+            if (snap->gate.empty()) return "(" + raw + ")";
+            return "(" + snap->gate + " ? static_cast<const " + ec.cpp + "&>(" +
+                   raw + ") : ::cp3::runtime::arrayAt<" + ec.cpp + ">(" +
+                   expr(*ix.object) + ", " + idxText + "))";
+        }
         return "::cp3::runtime::arrayAt<" + ec.cpp + ">(" + expr(*ix.object) +
                ", " + idxText + ")";
     }
@@ -667,19 +771,26 @@ std::string Generator::familyIndexWriteText(const IndexExpr& ix,
             const auto active = activeFastTypedArrays_.find(binding->second);
             if (active != activeFastTypedArrays_.end() &&
                 fast->second.width != 0 && fast->second.index) {
-                const std::string stored = "::cp3::runtime::" +
-                    fast->second.tag + "::write(static_cast<double>(" + value + "))";
                 const std::string offset = "static_cast<std::size_t>(" +
                     expr(*fast->second.index) + ") * " +
                     std::to_string(fast->second.width);
-                return "([&]() { const auto cp3_fast_stored = " + stored +
-                       "; std::memcpy(" + active->second + " + (" + offset +
-                       "), &cp3_fast_stored, sizeof(cp3_fast_stored)); }())";
+                return "([&]() { const double cp3_rhs = static_cast<double>(" +
+                       value +
+                       "); const auto cp3_fast_stored = " +
+                       "::cp3::runtime::" + fast->second.tag +
+                       "::write(cp3_rhs); std::memcpy(" + active->second +
+                       " + (" + offset +
+                       "), &cp3_fast_stored, sizeof(cp3_fast_stored)); "
+                       "return cp3_rhs; }())";
             }
         }
-        return "::cp3::runtime::typedArrayWriteAt<::cp3::runtime::" +
+        // `typedArrayWriteAt` returns void; an assignment expression used
+        // as a value needs the RHS number back (JS semantics), evaluated
+        // exactly once.
+        return "([&]() { const double cp3_tv = static_cast<double>(" + value +
+               "); ::cp3::runtime::typedArrayWriteAt<::cp3::runtime::" +
                std::string(tag) + ">(" + expr(*ix.object) + ", " + idxText +
-               ", " + value + ")";
+               ", cp3_tv); return cp3_tv; }())";
     }
     if (ot.kind == TypeKind::Array) {
         CppInfo ec;
@@ -689,7 +800,32 @@ std::string Generator::familyIndexWriteText(const IndexExpr& ix,
             return "0.0";
         }
         needsTypedArray_ = true;
-        return "::cp3::runtime::arrayWriteAt<" + ec.cpp + ">(" +
+        // A proven loop snapshot (control.cpp): the raw element store. The
+        // proof rejected every non-matching write to this receiver, so a
+        // site that reaches the snapshot here is in range by construction;
+        // the gated form keeps the checked write (and its panic) when the
+        // while-loop entry flag says the counter start was not proven.
+        // `arrayWriteAt` returns void, so the gated form must still yield
+        // the assignment expression's value: both branches return
+        // `const E&` - the just-stored element through the raw pointer, or
+        // the checked `arrayAt` read after the checked write (the gate
+        // branch's unchecked read would be UB exactly where the gate is
+        // false).
+        if (const GeneratorState::ArraySnapshot* snap =
+                snapshotForSite(sema_, activeArraySnapshots_, *ix.object,
+                                *ix.index, ix.optional)) {
+            const std::string raw = snap->data +
+                "[static_cast<std::size_t>(" + idxText + ")]";
+            if (snap->gate.empty()) return "(" + raw + " = " + value + ")";
+            return "([&]() -> decltype(auto) { if (" + snap->gate +
+                   ") { return static_cast<const " + ec.cpp + "&>(" + raw +
+                   " = " + value +
+                   "); } return static_cast<const " + ec.cpp + "&>(" +
+                   "::cp3::runtime::arrayWriteAtValue<" + ec.cpp + ">(" +
+                   expr(*ix.object) + ", " + idxText + ", " + value +
+                   ")); }())";
+        }
+        return "::cp3::runtime::arrayWriteAtValue<" + ec.cpp + ">(" +
                expr(*ix.object) + ", " + idxText + ", " + value + ")";
     }
     return std::string();

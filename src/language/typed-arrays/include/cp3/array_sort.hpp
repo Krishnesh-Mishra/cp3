@@ -40,7 +40,9 @@ void arraySortRange(Iterator begin, Iterator end, Compare compare) {
 
 // For ordinary integral ordering, equal values have identical representations.
 // A bounded counting pass can regenerate them in order without changing
-// observable ties. Leave the input untouched if a value falls outside the band.
+// observable ties. One pass finds the actual min/max and the band is then
+// anchored at that min, so a narrow range far from front() still qualifies.
+// Leave the input untouched if the span exceeds the band.
 template <class E, class Compare>
 bool tryArrayCountingSort(const Array<E>& array) {
     constexpr bool ascending = std::is_same_v<Compare, ArraySortLess<E>>;
@@ -49,13 +51,18 @@ bool tryArrayCountingSort(const Array<E>& array) {
                   sizeof(E) <= sizeof(std::int32_t) && (ascending || descending)) {
         if (array->size() < 2048) return false;
         constexpr std::size_t bucketCount = 512;
-        const auto lowest = static_cast<std::int64_t>(array->front()) -
-                            static_cast<std::int64_t>(bucketCount / 2);
+        auto lowest = static_cast<std::int64_t>(array->front());
+        auto highest = lowest;
+        for (auto it = array->begin() + 1; it != array->end(); ++it) {
+            const auto value = static_cast<std::int64_t>(*it);
+            lowest = value < lowest ? value : lowest;
+            highest = value > highest ? value : highest;
+        }
+        if (static_cast<std::uint64_t>(highest - lowest) >= bucketCount) return false;
         std::array<std::size_t, bucketCount> counts{};
         for (const E value : *array) {
-            const auto bucket = static_cast<std::uint64_t>(
+            const auto bucket = static_cast<std::size_t>(
                 static_cast<std::int64_t>(value) - lowest);
-            if (bucket >= counts.size()) return false;
             ++counts[bucket];
         }
         auto dst = array->begin();

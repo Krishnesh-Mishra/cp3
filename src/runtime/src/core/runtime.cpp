@@ -38,50 +38,70 @@ namespace cp3::runtime {
 namespace {
 
 // ECMAScript Number::toString step 10: choose the decimal point / exponent
-// position for a value equal to `0.digits * 10^n`.
-std::string placeDecimalPoint(std::string_view digits, int n) {
+// position for a value equal to `0.digits * 10^n`, writing into `out` and
+// returning the number of chars written. `out` must have room for the widest
+// branch for the digits given (see the buffer bound in `numberToString`).
+// Branch conditions, segment order, and index math are exactly the former
+// string-building version; segment bytes are copied with memcpy/memset
+// instead of being appended to a temporary std::string.
+std::size_t placeDecimalPoint(char* out, std::string_view digits, int n) {
     const int k = static_cast<int>(digits.size());
-    std::string out;
     if (k <= n && n <= 21) {
         // Integer with trailing zeros: 18, 100, 1.2345678901234568e20.
-        out += digits;
-        out.append(static_cast<std::size_t>(n - k), '0');
-    } else if (0 < n && n <= 21) {
-        // Decimal point inside the digits: 1.5, 123.456.
-        out += digits.substr(0, static_cast<std::size_t>(n));
-        out += '.';
-        out += digits.substr(static_cast<std::size_t>(n));
-    } else if (-6 < n && n <= 0) {
-        // Leading "0." with padding zeros: 0.5, 0.001.
-        out += "0.";
-        out.append(static_cast<std::size_t>(-n), '0');
-        out += digits;
-    } else {
-        // Exponential form with an explicit sign: 1e+21, 1e-7.
-        out += digits.substr(0, 1);
-        if (k > 1) {
-            out += '.';
-            out += digits.substr(1);
-        }
-        out += 'e';
-        const int e = n - 1;
-        out += (e >= 0 ? '+' : '-');
-        out += std::to_string(e >= 0 ? e : -e);
+        std::memcpy(out, digits.data(), static_cast<std::size_t>(k));
+        std::memset(out + k, '0', static_cast<std::size_t>(n - k));
+        return static_cast<std::size_t>(n);
     }
-    return out;
+    if (0 < n && n <= 21) {
+        // Decimal point inside the digits: 1.5, 123.456.
+        std::memcpy(out, digits.data(), static_cast<std::size_t>(n));
+        out[n] = '.';
+        std::memcpy(out + n + 1, digits.data() + n, static_cast<std::size_t>(k - n));
+        return static_cast<std::size_t>(k) + 1;
+    }
+    if (-6 < n && n <= 0) {
+        // Leading "0." with padding zeros: 0.5, 0.001.
+        out[0] = '0';
+        out[1] = '.';
+        std::memset(out + 2, '0', static_cast<std::size_t>(-n));
+        std::memcpy(out + 2 - n, digits.data(), static_cast<std::size_t>(k));
+        return static_cast<std::size_t>(2 - n + k);
+    }
+    // Exponential form with an explicit sign: 1e+21, 1e-7.
+    std::size_t pos = 0;
+    out[pos++] = digits[0];
+    if (k > 1) {
+        out[pos++] = '.';
+        std::memcpy(out + pos, digits.data() + 1, static_cast<std::size_t>(k - 1));
+        pos += static_cast<std::size_t>(k - 1);
+    }
+    out[pos++] = 'e';
+    const int e = n - 1;
+    out[pos++] = (e >= 0 ? '+' : '-');
+    // `e` lies in [-324, 308] for double ([-45, 38] for float) in this branch,
+    // so the negation cannot overflow; the digits match `std::to_string` of
+    // the magnitude (no leading zeros), without its temporary std::string.
+    const unsigned int magnitude =
+        e >= 0 ? static_cast<unsigned int>(e) : static_cast<unsigned int>(-e);
+    char expDigits[12];
+    const auto expEnd =
+        std::to_chars(expDigits, expDigits + sizeof(expDigits), magnitude).ptr;
+    const std::size_t expLen = static_cast<std::size_t>(expEnd - expDigits);
+    std::memcpy(out + pos, expDigits, expLen);
+    return pos + expLen;
 }
 
 // The shortest round-tripping decimal of a finite, positive `value`, formatted
-// as ECMAScript would (no sign; the caller adds it). The float specialisation
-// keeps the shortest spelling of the `float` value: promoting `0.1f` to double
-// first would print its longer double expansion.
+// as ECMAScript would (no sign; written at `out`, length returned). The float
+// specialisation keeps the shortest spelling of the `float` value: promoting
+// `0.1f` to double first would print its longer double expansion.
 template <typename Float>
-std::string positiveNumberToString(Float value) {
+std::size_t positiveNumberToString(char* out, Float value) {
     const auto decimal = jkj::dragonbox::to_decimal(value, jkj::dragonbox::policy::sign::ignore);
     char digits[20];  // A 64-bit unsigned significand fits in 20 digits.
     const auto end = std::to_chars(digits, digits + sizeof(digits), decimal.significand).ptr;
     const std::string_view text(digits, static_cast<std::size_t>(end - digits));
-    return placeDecimalPoint(text, static_cast<int>(text.size()) + decimal.exponent);
+    return placeDecimalPoint(out, text, static_cast<int>(text.size()) + decimal.exponent);
 }
 
 // ECMAScript Number::toString(value, 10) - DECISIONS D9.
@@ -93,15 +113,25 @@ std::string numberToString(Float value) {
     if (value == 0.0) {
         return "0";  // +0 and -0 both print "0"
     }
-    std::string sign;
-    if (value < 0.0) {
-        sign = "-";
+    const bool negative = value < 0.0;
+    if (negative) {
         value = -value;
     }
     if (std::isinf(value)) {
-        return sign + "Infinity";
+        return negative ? "-Infinity" : "Infinity";
     }
-    return sign + positiveNumberToString(value);
+    // Single stack assembly, then a single std::string construction.
+    // 40 chars bounds every branch even under loose independent maxima:
+    // k <= 20 (digits[20] above), n <= 21 outside the exponent branch,
+    // -n <= 5 in the leading-zero branch, at most 10 digits for an int
+    // exponent, plus at most one sign char.
+    char buffer[40];
+    std::size_t len = 0;
+    if (negative) {
+        buffer[len++] = '-';
+    }
+    len += positiveNumberToString(buffer + len, value);
+    return std::string(buffer, len);
 }
 
 }  // namespace

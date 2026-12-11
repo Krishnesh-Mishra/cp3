@@ -42,6 +42,7 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 #include <cstdlib>
 #include <limits>
 #include <map>
@@ -71,6 +72,9 @@ public:
     EventValue() = default;  // cp3 `undefined`
     EventValue(std::nullptr_t) : kind_(Kind::Null) {}
     EventValue(double v) : kind_(Kind::Number), number_(v) {}
+    // A native signed 64-bit integer payload: kept exact, never rounded
+    // through `double` (values past 2^53 would lose precision there).
+    EventValue(std::int64_t v) : kind_(Kind::Int64), integer_(v) {}
     EventValue(bool v) : kind_(Kind::Bool), boolean_(v) {}
     EventValue(std::string v) : kind_(Kind::String), text_(std::move(v)) {}
     EventValue(const char* v) : kind_(Kind::String), text_(v ? v : "") {}
@@ -87,6 +91,7 @@ public:
         switch (kind_) {
             case Kind::Null: return "null";
             case Kind::Number: return cp3::runtime::toString(number_);
+            case Kind::Int64: return cp3::runtime::toString(integer_);
             case Kind::Bool: return cp3::runtime::toString(boolean_);
             case Kind::String: return text_;
             case Kind::Object: return "[object]";
@@ -101,6 +106,7 @@ public:
     double toNumber() const {
         switch (kind_) {
             case Kind::Number: return number_;
+            case Kind::Int64: return static_cast<double>(integer_);
             case Kind::Bool: return boolean_ ? 1.0 : 0.0;
             case Kind::Null: return 0.0;
             case Kind::String: return stringToNumber(text_);
@@ -108,11 +114,28 @@ public:
         }
     }
 
+    // The value as a native integer (the counterpart of `toNumber` for a
+    // listener parameter declared with a native integer type): an `Int64`
+    // payload is itself (exact), every other kind goes through `toNumber`
+    // and saturates to the int64 range instead of invoking the undefined
+    // out-of-range floating-to-integer conversion (NaN becomes 0).
+    std::int64_t toInt64() const {
+        if (kind_ == Kind::Int64) return integer_;
+        const double value = toNumber();
+        if (value != value) return 0;
+        if (value >= 9223372036854775808.0)
+            return std::numeric_limits<std::int64_t>::max();
+        if (value < -9223372036854775808.0)
+            return std::numeric_limits<std::int64_t>::min();
+        return static_cast<std::int64_t>(value);
+    }
+
     // JS truthiness of the carried value ("" and 0 and NaN are falsy).
     bool truthy() const {
         switch (kind_) {
             case Kind::Null: return false;
             case Kind::Number: return number_ != 0.0 && number_ == number_;
+            case Kind::Int64: return integer_ != 0;
             case Kind::Bool: return boolean_;
             case Kind::String: return !text_.empty();
             case Kind::Object: return static_cast<bool>(object_);
@@ -131,13 +154,15 @@ public:
         return std::static_pointer_cast<T>(object_);
     }
     double asNumber() const { return number_; }
+    std::int64_t asInt64() const { return integer_; }
     bool asBool() const { return boolean_; }
     const std::string& asString() const { return text_; }
 
 private:
-    enum class Kind { Undefined, Null, Number, Bool, String, Object };
+    enum class Kind { Undefined, Null, Number, Int64, Bool, String, Object };
     Kind kind_ = Kind::Undefined;
     double number_ = 0.0;
+    std::int64_t integer_ = 0;
     bool boolean_ = false;
     std::string text_;
     std::shared_ptr<void> object_;
@@ -406,7 +431,7 @@ private:
         // The dynamic tier: only events outside the declared set, and only
         // when the map allows dynamic names (the index signature). A declared
         // event stays on its own tier and never reaches wildcard listeners.
-        if (!allowAny_ || declared_.count(event) != 0 || !onAny_ || onAny_->empty()) return;
+        if (!onAny_ || onAny_->empty() || !allowAny_ || declared_.count(event) != 0) return;
         // `onAny` handlers see the event name first, then the emitted values.
         std::vector<EventValue> withName;
         withName.reserve(count + 1);

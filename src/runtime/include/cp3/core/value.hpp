@@ -223,7 +223,9 @@ public:
     ~LocalRef() { release(); }
 
     LocalRef& operator=(const LocalRef& other) noexcept {
-        if (this == &other) return *this;
+        // Same control block (self-assignment, an alias, or both null) is a
+        // net no-op: the increment-then-release below would cancel out.
+        if (control_ == other.control_) return *this;
         Control* next = other.control_;
         if (next) ++next->owners;
         release();
@@ -423,7 +425,15 @@ public:
     T& get() noexcept { return *ptr_; }
     const T& get() const noexcept { return *ptr_; }
 
-    void set(const T& value) { *ptr_ = value; }
+    void set(const T& value) {
+        // Codegen compound writes pass the stored object itself
+        // (`cell.set(cell.get() += v)`), and plain `x = x` self-assigns: a
+        // copy-assign from the identical object is the identity for every
+        // element type cp3 instantiates here, so skip it. The move overload
+        // is deliberately unguarded - self-move-assign is not identity.
+        if (&value == ptr_.get()) return;
+        *ptr_ = value;
+    }
     void set(T&& value) { *ptr_ = std::move(value); }
 
     T& operator*() noexcept { return *ptr_; }
@@ -501,12 +511,19 @@ struct Cloner<LocalRef<T>> {
 template <class E, class A>
 struct Cloner<std::vector<E, A>> {
     static std::vector<E, A> clone(const std::vector<E, A>& value) {
-        std::vector<E, A> out;
-        out.reserve(value.size());
-        for (const E& element : value) {
-            out.push_back(cp3::runtime::clone(element));
+        if constexpr (std::is_arithmetic_v<E> && !std::is_same_v<E, bool>) {
+            // Arithmetic elements clone by copying (the default Cloner<T> is
+            // identity), so one range construction replaces reserve+push.
+            // bool stays on the loop: std::vector<bool> has proxy iterators.
+            return std::vector<E, A>(value.begin(), value.end());
+        } else {
+            std::vector<E, A> out;
+            out.reserve(value.size());
+            for (const E& element : value) {
+                out.push_back(cp3::runtime::clone(element));
+            }
+            return out;
         }
-        return out;
     }
 };
 
@@ -514,12 +531,19 @@ template <class E>
 struct Cloner<Array<E>> {
     static Array<E> clone(const Array<E>& value) {
         if (!value) return nullptr;
-        auto out = makeArray<E>();
-        out->reserve(value->size());
-        for (const E& element : *value) {
-            out->push_back(cp3::runtime::clone(element));
+        if constexpr (std::is_arithmetic_v<E> && !std::is_same_v<E, bool>) {
+            // Arithmetic elements clone by copying (the default Cloner<T> is
+            // identity), so one range construction replaces reserve+push.
+            // bool stays on the loop below, matching kInlineArrayElements.
+            return makeArray<E>(value->begin(), value->end());
+        } else {
+            auto out = makeArray<E>();
+            out->reserve(value->size());
+            for (const E& element : *value) {
+                out->push_back(cp3::runtime::clone(element));
+            }
+            return out;
         }
-        return out;
     }
 };
 
