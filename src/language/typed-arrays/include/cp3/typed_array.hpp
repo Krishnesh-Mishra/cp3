@@ -482,7 +482,7 @@ bool typedBulkSearch(const TypedArray<Tag>& a, double value,
             } else {
                 mask = _mm256_movemask_epi8(_mm256_cmpeq_epi64(
                     _mm256_loadu_si256(reinterpret_cast<const __m256i*>(block)),
-                    _mm256_set1_epi64(static_cast<long long>(
+                    _mm256_set1_epi64x(static_cast<long long>(
                         typedBitsOf<std::int64_t>(needle)))));
             }
         }
@@ -615,7 +615,7 @@ void typedBulkFill(std::uint8_t* dst, typename Tag::Stored stored,
                     reinterpret_cast<double*>(dst + done * sizeof(Stored)), vec);
             }
         } else {
-            const __m256i vec = _mm256_set1_epi64(static_cast<long long>(
+            const __m256i vec = _mm256_set1_epi64x(static_cast<long long>(
                 typedBitsOf<std::int64_t>(stored)));
             for (; done + kBlockElems <= count; done += kBlockElems) {
                 _mm256_storeu_si256(
