@@ -91,6 +91,22 @@ const ObjectModel* ifacePayloadModel(const Type& t) {
     return (om != nullptr && om->isInterface) ? om : nullptr;
 }
 
+// True when every value of native integer `source` is representable in
+// native integer `target` (the range-subset test behind the parseTo
+// static_cast peephole): signed -> signed needs source bits <= target bits,
+// unsigned -> signed needs source bits < target bits (the sign bit), and a
+// signed source never fits an unsigned target.
+bool nativeIntegerSubset(const Type& source, const Type& target) {
+    if (!isNativeInteger(source) || !isNativeInteger(target)) return false;
+    const NativeTypeInfo* src = nativeById(source.name);
+    const NativeTypeInfo* tgt = nativeById(target.name);
+    if (src == nullptr || tgt == nullptr) return false;
+    if (tgt->isSigned) {
+        return src->isSigned ? src->bits <= tgt->bits : src->bits < tgt->bits;
+    }
+    return !src->isSigned && src->bits <= tgt->bits;
+}
+
 }  // namespace
 
 std::string Generator::emitParseBuiltin(const CallExpr& c,
@@ -224,7 +240,48 @@ std::string Generator::emitParseToBuiltin(const CallExpr& c) {
                    target.name + "\")";
         }
         if (isNativeInteger(source)) {
-            // Preserve the original integer until the checked conversion.
+            // Preserve the original integer until the conversion. A plain
+            // static_cast is exact (checked::narrow would never throw)
+            // when the source range is a subset of the target range, when
+            // every source integer is exact in an f32 target (its 24-bit
+            // mantissa), or when the argument is `expr % K` for a positive
+            // literal K that fits both the source and the target (the
+            // remainder magnitude is < K, and a negative remainder cannot
+            // reach an unsigned target). Everything else stays checked.
+            bool exact = nativeIntegerSubset(source, target);
+            const NativeTypeInfo* srcRow = nativeById(source.name);
+            const NativeTypeInfo* tgtRow = nativeById(target.name);
+            if (!exact && srcRow != nullptr && tgtRow != nullptr &&
+                tgtRow->cls == NativeClass::Float) {
+                const int magnitudeBits =
+                    srcRow->isSigned ? srcRow->bits - 1 : srcRow->bits;
+                exact = magnitudeBits <= 24;
+            }
+            if (!exact && tgtRow != nullptr &&
+                tgtRow->cls == NativeClass::Integer &&
+                arg.kind == NodeKind::BinaryExpr) {
+                const auto& bin = static_cast<const BinaryExpr&>(arg);
+                if (bin.op == BinaryOp::Modulo && bin.left && bin.right) {
+                    if (const auto k = integralLiteralValue(*bin.right);
+                        k && *k > 0 &&
+                        nativeCanRepresentLiteral(
+                            target, static_cast<double>(*k)) &&
+                        nativeCanRepresentLiteral(
+                            source, static_cast<double>(*k))) {
+                        const Type dividend =
+                            effectiveType(*bin.left).literalBaseType();
+                        const NativeTypeInfo* divRow =
+                            isNativeInteger(dividend)
+                                ? nativeById(dividend.name)
+                                : nullptr;
+                        exact = divRow != nullptr &&
+                                (tgtRow->isSigned || !divRow->isSigned);
+                    }
+                }
+            }
+            if (exact) {
+                return "static_cast<" + tc.cpp + ">(" + value + ")";
+            }
             return "::cp3::runtime::checked::narrow<" + tc.cpp + ">(" + value +
                    ", \"" + target.name + "\")";
         }
@@ -266,6 +323,29 @@ std::string Generator::emitParseToBuiltin(const CallExpr& c) {
                (nativeMode ? ", \"f64\")" : ", \"number\")");
     }
     if (isNativeInteger(source)) {
+        // An integer whose magnitude needs at most 53 bits is exact in an
+        // f64, so the checked narrowing can never throw (every <=32-bit
+        // source qualifies; 64-bit sources do not in general). The same
+        // holds for `expr % K` with a positive literal K that fits the
+        // source: the remainder magnitude is < K <= 2^53.
+        const NativeTypeInfo* srcRow = nativeById(source.name);
+        bool exact =
+            srcRow != nullptr &&
+            (srcRow->isSigned ? srcRow->bits - 1 : srcRow->bits) <= 53;
+        if (!exact && arg.kind == NodeKind::BinaryExpr) {
+            const auto& bin = static_cast<const BinaryExpr&>(arg);
+            if (bin.op == BinaryOp::Modulo && bin.right) {
+                if (const auto k = integralLiteralValue(*bin.right);
+                    k && *k > 0 &&
+                    nativeCanRepresentLiteral(source,
+                                              static_cast<double>(*k))) {
+                    exact = true;
+                }
+            }
+        }
+        if (exact) {
+            return "static_cast<double>(" + value + ")";
+        }
         return "::cp3::runtime::checked::narrow<double>(" + value + ", \"f64\")";
     }
     return "::cp3::runtime::toNumber(" + asDouble + ")";

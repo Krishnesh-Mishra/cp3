@@ -275,42 +275,83 @@ T neg(A a) {
 // ---------------------------------------------------------------------------
 // Checked integer -> integer narrowing (v0.3.0 §3.6). A `double` source goes
 // through `narrow(double)`; an integral source is range-checked exactly:
-//   * up to 64 bits on both sides the check is a `long double` compare (exact
-//     for every 64-bit integer);
+//   * if the target range contains the source range, the cast is plain;
+//   * otherwise, up to 64 bits on both sides the check compares in
+//     `__int128` (exact for every 64-bit integer, either sign);
 //   * a 128-bit side is checked through the exact decimal text parser, so a
 //     128-bit value never loses precision and never truncates.
+// An integral source into `double` takes a plain cast when |value| <= 2^53
+// (always for <=32-bit sources); larger values keep the round-trip check.
 // ---------------------------------------------------------------------------
 template <typename T, typename A,
           std::enable_if_t<std::is_integral_v<A> &&
                                !std::is_same_v<A, bool>, int> = 0>
 T narrow(A value, const char* target) {
+    // The fast paths below never read `target` in some instantiations.
+    (void)target;
     if constexpr (std::is_floating_point_v<T>) {
-        const T converted = static_cast<T>(value);
-        // Check the round trip only after ruling out an out-of-range cast
-        // back to A. This also works for u128 where long double can round.
-        if (!detail::fitsInteger<A>(static_cast<double>(converted)) ||
-            static_cast<A>(converted) != value) {
-            detail::outOfRange(::cp3::runtime::toString(value), target);
-        }
-        return converted;
-    } else if constexpr (sizeof(A) <= 8 && sizeof(T) <= 8) {
-        const long double v = static_cast<long double>(value);
-        if constexpr (std::is_signed_v<T>) {
-            const long double lo =
-                -std::ldexp(1.0L, static_cast<int>(sizeof(T) * 8 - 1));
-            const long double hi =
-                std::ldexp(1.0L, static_cast<int>(sizeof(T) * 8 - 1));
-            if (!(v >= lo && v < hi)) {
+        // The round-trip check, kept unchanged for every case the fast
+        // paths do not prove exact (f32 targets, 128-bit sources, and
+        // |value| > 2^53, some of which are still exact).
+        [[maybe_unused]] const auto checkedConvert = [&]() -> T {
+            const T converted = static_cast<T>(value);
+            // Check the round trip only after ruling out an out-of-range
+            // cast back to A. This also works for u128 where long double
+            // can round.
+            if (!detail::fitsInteger<A>(static_cast<double>(converted)) ||
+                static_cast<A>(converted) != value) {
                 detail::outOfRange(::cp3::runtime::toString(value), target);
             }
+            return converted;
+        };
+        if constexpr (std::is_same_v<T, double> && sizeof(A) <= 4) {
+            // Every <=32-bit integer is exactly representable in double.
+            return static_cast<T>(value);
+        } else if constexpr (std::is_same_v<T, double> && sizeof(A) == 8) {
+            // |value| <= 2^53 is exactly representable in double; test the
+            // bound with integer compares only.
+            const __int128 v = static_cast<__int128>(value);
+            const __int128 bound = static_cast<__int128>(1) << 53;
+            if (v >= -bound && v <= bound) return static_cast<T>(value);
+            return checkedConvert();
         } else {
-            const long double hi =
-                std::ldexp(1.0L, static_cast<int>(sizeof(T) * 8));
-            if (!(v >= 0.0L && v < hi)) {
-                detail::outOfRange(::cp3::runtime::toString(value), target);
-            }
+            return checkedConvert();
         }
-        return static_cast<T>(value);
+    } else if constexpr (sizeof(A) <= 8 && sizeof(T) <= 8) {
+        constexpr int aBits = static_cast<int>(sizeof(A) * 8);
+        constexpr int tBits = static_cast<int>(sizeof(T) * 8);
+        constexpr bool aSigned = std::is_signed_v<A>;
+        constexpr bool tSigned = std::is_signed_v<T>;
+        // The target range contains the whole source range: same
+        // signedness and wider-or-equal, or unsigned -> signed strictly
+        // wider (u32 -> i64, but not u64 -> i64). Signed -> unsigned never
+        // contains the negatives.
+        constexpr bool alwaysInRange =
+            (aSigned == tSigned && tBits >= aBits) ||
+            (!aSigned && tSigned && tBits > aBits);
+        if constexpr (alwaysInRange) {
+            return static_cast<T>(value);
+        } else {
+            // Exact check in signed __int128: every <=64-bit integer
+            // (signed or unsigned) fits exactly, so one compare handles
+            // all sign combinations. The bounds are the sizeof-based
+            // ranges of the old check: [-2^(n-1), 2^(n-1)) signed,
+            // [0, 2^n) unsigned.
+            const __int128 v = static_cast<__int128>(value);
+            if constexpr (tSigned) {
+                const __int128 limit =
+                    static_cast<__int128>(1) << (tBits - 1);
+                if (v < -limit || v >= limit) {
+                    detail::outOfRange(::cp3::runtime::toString(value), target);
+                }
+            } else {
+                const __int128 limit = static_cast<__int128>(1) << tBits;
+                if (v < 0 || v >= limit) {
+                    detail::outOfRange(::cp3::runtime::toString(value), target);
+                }
+            }
+            return static_cast<T>(value);
+        }
     } else {
         // Preserve all digits on the 128-bit path.
         return parseInt<T>(::cp3::runtime::toString(value), target);

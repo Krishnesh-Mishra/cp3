@@ -278,16 +278,39 @@ decltype(auto) arrayAt(const Array<E>& a, double index) {
 
 template <class E, class I, std::enable_if_t<std::is_integral_v<I>, int> = 0>
 decltype(auto) arrayAt(const Array<E>& a, I index) {
+    const std::size_t size = a->size();
+    // Fast path: a non-negative in-range index reads directly, with the
+    // length loaded once. The signed guard is load-bearing for narrow
+    // types: the unsigned cast alone rejects a negative only while the
+    // length is below the unsigned counterpart's maximum (-1 as a signed
+    // char wraps to 255, which a length above 255 would wrongly accept).
+    // Bool has no make_unsigned counterpart, so it compares through
+    // size_t, as in integerIndexInRange. Anything else falls through to
+    // the original slow path unchanged (D99 adjustment, then the panic
+    // naming the original index and length).
+    if constexpr (std::is_same_v<std::remove_cv_t<I>, bool>) {
+        if (static_cast<std::size_t>(index) < size) {
+            return std::as_const(*a)[static_cast<std::size_t>(index)];
+        }
+    } else if constexpr (std::is_signed_v<I>) {
+        if (index >= 0 && static_cast<std::make_unsigned_t<I>>(index) < size) {
+            return std::as_const(*a)[static_cast<std::size_t>(index)];
+        }
+    } else {
+        if (static_cast<std::make_unsigned_t<I>>(index) < size) {
+            return std::as_const(*a)[static_cast<std::size_t>(index)];
+        }
+    }
     I i = index;
     if constexpr (std::is_signed_v<I>) {
         if (i < 0) {
             using Unsigned = std::make_unsigned_t<I>;
             const Unsigned mag = static_cast<Unsigned>(-(i + 1)) + 1;
-            if (mag > a->size()) arrayIndexPanic(index, a->size());
-            i = static_cast<I>(a->size() - mag);
+            if (mag > size) arrayIndexPanic(index, size);
+            i = static_cast<I>(size - mag);
         }
     }
-    if (!integerIndexInRange(i, a->size())) arrayIndexPanic(index, a->size());
+    if (!integerIndexInRange(i, size)) arrayIndexPanic(index, size);
     return std::as_const(*a)[static_cast<std::size_t>(i)];
 }
 
@@ -304,16 +327,32 @@ decltype(auto) arrayAt(const std::vector<E>* a, double index) {
 
 template <class E, class I, std::enable_if_t<std::is_integral_v<I>, int> = 0>
 decltype(auto) arrayAt(const std::vector<E>* a, I index) {
+    const std::size_t size = a->size();
+    // Fast path as in the Array<E> form above: non-negative in-range
+    // indices read directly; everything else takes the slow path below.
+    if constexpr (std::is_same_v<std::remove_cv_t<I>, bool>) {
+        if (static_cast<std::size_t>(index) < size) {
+            return (*a)[static_cast<std::size_t>(index)];
+        }
+    } else if constexpr (std::is_signed_v<I>) {
+        if (index >= 0 && static_cast<std::make_unsigned_t<I>>(index) < size) {
+            return (*a)[static_cast<std::size_t>(index)];
+        }
+    } else {
+        if (static_cast<std::make_unsigned_t<I>>(index) < size) {
+            return (*a)[static_cast<std::size_t>(index)];
+        }
+    }
     I i = index;
     if constexpr (std::is_signed_v<I>) {
         if (i < 0) {
             using Unsigned = std::make_unsigned_t<I>;
             const Unsigned mag = static_cast<Unsigned>(-(i + 1)) + 1;
-            if (mag > a->size()) arrayIndexPanic(index, a->size());
-            i = static_cast<I>(a->size() - mag);
+            if (mag > size) arrayIndexPanic(index, size);
+            i = static_cast<I>(size - mag);
         }
     }
-    if (!integerIndexInRange(i, a->size())) arrayIndexPanic(index, a->size());
+    if (!integerIndexInRange(i, size)) arrayIndexPanic(index, size);
     return (*a)[static_cast<std::size_t>(i)];
 }
 
@@ -386,16 +425,35 @@ void arrayWriteAt(const Array<E>& a, double index, const E& value) {
 
 template <class E, class I, std::enable_if_t<std::is_integral_v<I>, int> = 0>
 void arrayWriteAt(const Array<E>& a, I index, const E& value) {
+    const std::size_t size = a->size();
+    // Fast path as in integral arrayAt above: non-negative in-range
+    // indices write directly; everything else takes the slow path below.
+    if constexpr (std::is_same_v<std::remove_cv_t<I>, bool>) {
+        if (static_cast<std::size_t>(index) < size) {
+            (*a)[static_cast<std::size_t>(index)] = value;
+            return;
+        }
+    } else if constexpr (std::is_signed_v<I>) {
+        if (index >= 0 && static_cast<std::make_unsigned_t<I>>(index) < size) {
+            (*a)[static_cast<std::size_t>(index)] = value;
+            return;
+        }
+    } else {
+        if (static_cast<std::make_unsigned_t<I>>(index) < size) {
+            (*a)[static_cast<std::size_t>(index)] = value;
+            return;
+        }
+    }
     I i = index;
     if constexpr (std::is_signed_v<I>) {
         if (i < 0) {
             using Unsigned = std::make_unsigned_t<I>;
             const Unsigned mag = static_cast<Unsigned>(-(i + 1)) + 1;
-            if (mag > a->size()) arrayIndexPanic(index, a->size());
-            i = static_cast<I>(a->size() - mag);
+            if (mag > size) arrayIndexPanic(index, size);
+            i = static_cast<I>(size - mag);
         }
     }
-    if (!integerIndexInRange(i, a->size())) arrayIndexPanic(index, a->size());
+    if (!integerIndexInRange(i, size)) arrayIndexPanic(index, size);
     (*a)[static_cast<std::size_t>(i)] = value;
 }
 

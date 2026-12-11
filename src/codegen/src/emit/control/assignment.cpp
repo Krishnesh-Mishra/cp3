@@ -16,8 +16,11 @@
 #include "detail/generator/generator.h"
 
 #include <algorithm>
+#include <cmath>
+#include <cstdint>
 #include <optional>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 #include "cp3/diag/diagnostic_codes.hpp"
@@ -132,6 +135,44 @@ const char* checkedCompoundName(AssignOp op) {
     }
 }
 
+// The compile-time integer value of a divisor operand, when one is proven:
+// an integral literal, or an identifier sema bound to a collected numeric
+// const (the same resolution Generator::modCall uses in int_mode.cpp).
+std::optional<std::int64_t> knownIntegralDivisor(
+    const Expr& e,
+    const std::unordered_map<std::uint32_t, std::uint32_t>& resolvedBindings,
+    const std::unordered_map<std::uint32_t, double>& numericConstBindings) {
+    if (const auto k = integralLiteralValue(e)) return k;
+    if (e.kind != NodeKind::Identifier) return std::nullopt;
+    const auto binding = resolvedBindings.find(e.nodeId);
+    if (binding == resolvedBindings.end()) return std::nullopt;
+    const auto value = numericConstBindings.find(binding->second);
+    if (value == numericConstBindings.end() || !std::isfinite(value->second) ||
+        std::floor(value->second) != value->second ||
+        value->second < -9007199254740991.0 ||
+        value->second > 9007199254740991.0) {
+        return std::nullopt;
+    }
+    return static_cast<std::int64_t>(value->second);
+}
+
+// True when `/=`/`%=` by `e` cannot trap: the proven divisor is non-zero,
+// representable in the (native integer) result type, and not -1 for a
+// signed result (the INT_MIN / -1 case checked::div/mod trap).
+bool knownSafeDivisor(
+    const Expr& e, const Type& resultType,
+    const std::unordered_map<std::uint32_t, std::uint32_t>& resolvedBindings,
+    const std::unordered_map<std::uint32_t, double>& numericConstBindings) {
+    const auto divisor =
+        knownIntegralDivisor(e, resolvedBindings, numericConstBindings);
+    if (!divisor || *divisor == 0) return false;
+    const NativeTypeInfo* row = nativeById(resultType.name);
+    return row != nullptr &&
+           nativeCanRepresentLiteral(resultType,
+                                     static_cast<double>(*divisor)) &&
+           !(row->isSigned && *divisor == -1);
+}
+
 // True for a Record<string, V> / Map<string, V> receiver (mirror of
 // emit/expr/expr.cpp; only the exact non-nullish Map qualifies).
 bool isStringKeyMapTarget(const Type& t) {
@@ -224,6 +265,13 @@ std::string AssignEmitter::cellValue(AssignOp op, const CppInfo& T,
     const std::string current = target + ".get()";
     if (T.shape == Shape::Native && isNativeInteger(T.type)) {
         if (const char* fn = checkedCompoundName(op); fn != nullptr) {
+            if ((op == AssignOp::Divide || op == AssignOp::Modulo) &&
+                knownSafeDivisor(rhs, T.type, g.sema_.resolvedBindings,
+                                 g.numericConstBindings_)) {
+                return "(" + target + ".set(" + current +
+                       (op == AssignOp::Divide ? " / " : " % ") + value +
+                       "), " + current + ")";
+            }
             return "(" + target + ".set(::cp3::runtime::checked::" + fn +
                    "<" + T.cpp + ">(" + current + ", " + value + ")), " +
                    current + ")";
@@ -341,8 +389,17 @@ std::string AssignEmitter::mapIndexWrite(const AssignmentExpr& a) {
     std::string next;
     if (vc.shape == Shape::Native && isNativeInteger(valueType)) {
         if (const char* fn = checkedCompoundName(a.op); fn != nullptr) {
-            next = "::cp3::runtime::checked::" + std::string(fn) + "<" +
-                   vc.cpp + ">(cp3_old, cp3_r)";
+            if ((a.op == AssignOp::Divide || a.op == AssignOp::Modulo) &&
+                knownSafeDivisor(*a.value, valueType,
+                                 g.sema_.resolvedBindings,
+                                 g.numericConstBindings_)) {
+                next = "(cp3_old " +
+                       std::string(a.op == AssignOp::Divide ? "/" : "%") +
+                       " cp3_r)";
+            } else {
+                next = "::cp3::runtime::checked::" + std::string(fn) + "<" +
+                       vc.cpp + ">(cp3_old, cp3_r)";
+            }
         } else if (const char* raw = nativeCompoundOp(a.op); raw != nullptr) {
             next = "(cp3_old " + std::string(raw) + " cp3_r)";
         } else {
@@ -503,6 +560,13 @@ std::string AssignEmitter::identifier(const AssignmentExpr& a,
     // Native integer arithmetic is checked (overflow/division by zero throw).
     if (T.shape == Shape::Native && isNativeInteger(T.type)) {
         if (const char* fn = checkedCompoundName(a.op); fn != nullptr) {
+            if ((a.op == AssignOp::Divide || a.op == AssignOp::Modulo) &&
+                knownSafeDivisor(*a.value, T.type, g.sema_.resolvedBindings,
+                                 g.numericConstBindings_)) {
+                return "(" + target +
+                       (a.op == AssignOp::Divide ? " /= " : " %= ") + value +
+                       ")";
+            }
             return "(" + target + " = ::cp3::runtime::checked::" + fn + "<" +
                    T.cpp + ">(" + target + ", " + value + "))";
         }

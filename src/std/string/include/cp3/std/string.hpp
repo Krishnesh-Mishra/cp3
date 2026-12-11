@@ -399,6 +399,33 @@ inline double charCodeAt(const std::string& s, double index) {
     return charCodeAtView(s, index);
 }
 
+// Integral-index forms, mirroring the `byteAt`/`byteAtView` pair below: a
+// native integer index has no trunc/NaN/Inf cases to handle, and a negative
+// or past-the-end index returns NaN exactly as the double forms above (no
+// D99 wrap-around here - `charCodeAt(-1)` is NaN, unlike `byteAt`/`str[i]`).
+// Bool is excluded (as in `byteAt`) so a `bool` argument keeps converting
+// to the double form as today. The signed guard is load-bearing for
+// narrow types: the unsigned cast alone would turn -1 as a signed char
+// into 255, which a string longer than 255 bytes would wrongly accept.
+template <class I>
+    requires (std::is_integral_v<I> && !std::is_same_v<I, bool>)
+inline double charCodeAtView(std::string_view s, I index) {
+    if constexpr (std::is_signed_v<I>) {
+        if (index < 0) return std::numeric_limits<double>::quiet_NaN();
+    }
+    if (static_cast<std::make_unsigned_t<I>>(index) >= s.size()) {
+        return std::numeric_limits<double>::quiet_NaN();
+    }
+    return static_cast<double>(
+        static_cast<unsigned char>(s[static_cast<std::size_t>(index)]));
+}
+
+template <class I>
+    requires (std::is_integral_v<I> && !std::is_same_v<I, bool>)
+inline double charCodeAt(const std::string& s, I index) {
+    return charCodeAtView(s, index);
+}
+
 // `String.fromCharCode(...codes)`: the inverse of `charCodeAt` on the byte
 // surface (docs 09). Each code is reduced modulo 256 and appended as one raw
 // UTF-8 byte, so `String.fromCharCode(s.charCodeAt(i))` returns the byte at

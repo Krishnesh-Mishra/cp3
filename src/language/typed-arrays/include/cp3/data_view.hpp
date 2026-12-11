@@ -171,8 +171,40 @@ inline double dvGetFloat64(const Ref<DataView>& dv, Integer offset,
     return d;
 }
 
+// Integral overloads for the dvSet* family (one follows each double form).
+// Each accepts any mix except (double, double) --- which keeps the
+// non-template form --- of a double or a non-bool integral offset
+// (no wider than std::uintmax_t, so the integral dvBytes cast cannot wrap)
+// and a double or a non-bool integral value of at most 4 bytes. Every
+// 32-bit integer is exactly representable in double, so for such a value
+// the static_cast below (C++20 modulo-2^n conversion) yields exactly the
+// bytes toUint*(double(value)) yields; 64-bit values stay on the double
+// path, preserving the >2^53 double rounding. bool promotes to double as
+// before. A double value still goes through toUint*/toInt* unchanged.
 inline void dvSetUint8(const Ref<DataView>& dv, double offset, double value) {
     dvStore(dvBytes(dv, offset, 1), 1, toUint8(value), false);
+}
+
+template <class Offset, class Value,
+          std::enable_if_t<(std::is_same_v<Offset, double> ||
+                             (std::is_integral_v<Offset> &&
+                              !std::is_same_v<Offset, bool> &&
+                              sizeof(Offset) <= sizeof(std::uintmax_t))) &&
+                            (std::is_same_v<Value, double> ||
+                             (std::is_integral_v<Value> &&
+                              !std::is_same_v<Value, bool> &&
+                              sizeof(Value) <= 4)) &&
+                            !(std::is_same_v<Offset, double> &&
+                              std::is_same_v<Value, double>),
+                           int> = 0>
+inline void dvSetUint8(const Ref<DataView>& dv, Offset offset, Value value) {
+    std::uint64_t stored;
+    if constexpr (std::is_integral_v<Value>) {
+        stored = static_cast<std::uint8_t>(value);
+    } else {
+        stored = toUint8(value);
+    }
+    dvStore(dvBytes(dv, offset, 1), 1, stored, false);
 }
 
 inline void dvSetInt8(const Ref<DataView>& dv, double offset, double value) {
@@ -180,9 +212,54 @@ inline void dvSetInt8(const Ref<DataView>& dv, double offset, double value) {
             false);
 }
 
+template <class Offset, class Value,
+          std::enable_if_t<(std::is_same_v<Offset, double> ||
+                             (std::is_integral_v<Offset> &&
+                              !std::is_same_v<Offset, bool> &&
+                              sizeof(Offset) <= sizeof(std::uintmax_t))) &&
+                            (std::is_same_v<Value, double> ||
+                             (std::is_integral_v<Value> &&
+                              !std::is_same_v<Value, bool> &&
+                              sizeof(Value) <= 4)) &&
+                            !(std::is_same_v<Offset, double> &&
+                              std::is_same_v<Value, double>),
+                           int> = 0>
+inline void dvSetInt8(const Ref<DataView>& dv, Offset offset, Value value) {
+    std::uint64_t stored;
+    if constexpr (std::is_integral_v<Value>) {
+        stored = static_cast<std::uint8_t>(static_cast<std::int8_t>(value));
+    } else {
+        stored = static_cast<std::uint8_t>(toInt8(value));
+    }
+    dvStore(dvBytes(dv, offset, 1), 1, stored, false);
+}
+
 inline void dvSetUint16(const Ref<DataView>& dv, double offset, double value,
                         bool littleEndian = false) {
     dvStore(dvBytes(dv, offset, 2), 2, toUint16(value), littleEndian);
+}
+
+template <class Offset, class Value,
+          std::enable_if_t<(std::is_same_v<Offset, double> ||
+                             (std::is_integral_v<Offset> &&
+                              !std::is_same_v<Offset, bool> &&
+                              sizeof(Offset) <= sizeof(std::uintmax_t))) &&
+                            (std::is_same_v<Value, double> ||
+                             (std::is_integral_v<Value> &&
+                              !std::is_same_v<Value, bool> &&
+                              sizeof(Value) <= 4)) &&
+                            !(std::is_same_v<Offset, double> &&
+                              std::is_same_v<Value, double>),
+                           int> = 0>
+inline void dvSetUint16(const Ref<DataView>& dv, Offset offset, Value value,
+                        bool littleEndian = false) {
+    std::uint64_t stored;
+    if constexpr (std::is_integral_v<Value>) {
+        stored = static_cast<std::uint16_t>(value);
+    } else {
+        stored = toUint16(value);
+    }
+    dvStore(dvBytes(dv, offset, 2), 2, stored, littleEndian);
 }
 
 inline void dvSetInt16(const Ref<DataView>& dv, double offset, double value,
@@ -191,9 +268,55 @@ inline void dvSetInt16(const Ref<DataView>& dv, double offset, double value,
             littleEndian);
 }
 
+template <class Offset, class Value,
+          std::enable_if_t<(std::is_same_v<Offset, double> ||
+                             (std::is_integral_v<Offset> &&
+                              !std::is_same_v<Offset, bool> &&
+                              sizeof(Offset) <= sizeof(std::uintmax_t))) &&
+                            (std::is_same_v<Value, double> ||
+                             (std::is_integral_v<Value> &&
+                              !std::is_same_v<Value, bool> &&
+                              sizeof(Value) <= 4)) &&
+                            !(std::is_same_v<Offset, double> &&
+                              std::is_same_v<Value, double>),
+                           int> = 0>
+inline void dvSetInt16(const Ref<DataView>& dv, Offset offset, Value value,
+                       bool littleEndian = false) {
+    std::uint64_t stored;
+    if constexpr (std::is_integral_v<Value>) {
+        stored = static_cast<std::uint16_t>(static_cast<std::int16_t>(value));
+    } else {
+        stored = static_cast<std::uint16_t>(toInt16(value));
+    }
+    dvStore(dvBytes(dv, offset, 2), 2, stored, littleEndian);
+}
+
 inline void dvSetUint32(const Ref<DataView>& dv, double offset, double value,
                         bool littleEndian = false) {
     dvStore(dvBytes(dv, offset, 4), 4, toUint32(value), littleEndian);
+}
+
+template <class Offset, class Value,
+          std::enable_if_t<(std::is_same_v<Offset, double> ||
+                             (std::is_integral_v<Offset> &&
+                              !std::is_same_v<Offset, bool> &&
+                              sizeof(Offset) <= sizeof(std::uintmax_t))) &&
+                            (std::is_same_v<Value, double> ||
+                             (std::is_integral_v<Value> &&
+                              !std::is_same_v<Value, bool> &&
+                              sizeof(Value) <= 4)) &&
+                            !(std::is_same_v<Offset, double> &&
+                              std::is_same_v<Value, double>),
+                           int> = 0>
+inline void dvSetUint32(const Ref<DataView>& dv, Offset offset, Value value,
+                        bool littleEndian = false) {
+    std::uint64_t stored;
+    if constexpr (std::is_integral_v<Value>) {
+        stored = static_cast<std::uint32_t>(value);
+    } else {
+        stored = toUint32(value);
+    }
+    dvStore(dvBytes(dv, offset, 4), 4, stored, littleEndian);
 }
 
 inline void dvSetInt32(const Ref<DataView>& dv, double offset, double value,
@@ -202,7 +325,50 @@ inline void dvSetInt32(const Ref<DataView>& dv, double offset, double value,
             littleEndian);
 }
 
+template <class Offset, class Value,
+          std::enable_if_t<(std::is_same_v<Offset, double> ||
+                             (std::is_integral_v<Offset> &&
+                              !std::is_same_v<Offset, bool> &&
+                              sizeof(Offset) <= sizeof(std::uintmax_t))) &&
+                            (std::is_same_v<Value, double> ||
+                             (std::is_integral_v<Value> &&
+                              !std::is_same_v<Value, bool> &&
+                              sizeof(Value) <= 4)) &&
+                            !(std::is_same_v<Offset, double> &&
+                              std::is_same_v<Value, double>),
+                           int> = 0>
+inline void dvSetInt32(const Ref<DataView>& dv, Offset offset, Value value,
+                       bool littleEndian = false) {
+    std::uint64_t stored;
+    if constexpr (std::is_integral_v<Value>) {
+        stored = static_cast<std::uint32_t>(static_cast<std::int32_t>(value));
+    } else {
+        stored = static_cast<std::uint32_t>(toInt32(value));
+    }
+    dvStore(dvBytes(dv, offset, 4), 4, stored, littleEndian);
+}
+
 inline void dvSetFloat32(const Ref<DataView>& dv, double offset, double value,
+                         bool littleEndian = false) {
+    const float f = static_cast<float>(value);
+    std::uint32_t bits = 0;
+    std::memcpy(&bits, &f, sizeof(bits));
+    dvStore(dvBytes(dv, offset, 4), 4, bits, littleEndian);
+}
+
+template <class Offset, class Value,
+          std::enable_if_t<(std::is_same_v<Offset, double> ||
+                             (std::is_integral_v<Offset> &&
+                              !std::is_same_v<Offset, bool> &&
+                              sizeof(Offset) <= sizeof(std::uintmax_t))) &&
+                            (std::is_same_v<Value, double> ||
+                             (std::is_integral_v<Value> &&
+                              !std::is_same_v<Value, bool> &&
+                              sizeof(Value) <= 4)) &&
+                            !(std::is_same_v<Offset, double> &&
+                              std::is_same_v<Value, double>),
+                           int> = 0>
+inline void dvSetFloat32(const Ref<DataView>& dv, Offset offset, Value value,
                          bool littleEndian = false) {
     const float f = static_cast<float>(value);
     std::uint32_t bits = 0;
@@ -214,6 +380,26 @@ inline void dvSetFloat64(const Ref<DataView>& dv, double offset, double value,
                          bool littleEndian = false) {
     std::uint64_t bits = 0;
     std::memcpy(&bits, &value, sizeof(bits));
+    dvStore(dvBytes(dv, offset, 8), 8, bits, littleEndian);
+}
+
+template <class Offset, class Value,
+          std::enable_if_t<(std::is_same_v<Offset, double> ||
+                             (std::is_integral_v<Offset> &&
+                              !std::is_same_v<Offset, bool> &&
+                              sizeof(Offset) <= sizeof(std::uintmax_t))) &&
+                            (std::is_same_v<Value, double> ||
+                             (std::is_integral_v<Value> &&
+                              !std::is_same_v<Value, bool> &&
+                              sizeof(Value) <= 4)) &&
+                            !(std::is_same_v<Offset, double> &&
+                              std::is_same_v<Value, double>),
+                           int> = 0>
+inline void dvSetFloat64(const Ref<DataView>& dv, Offset offset, Value value,
+                         bool littleEndian = false) {
+    const double d = static_cast<double>(value);
+    std::uint64_t bits = 0;
+    std::memcpy(&bits, &d, sizeof(bits));
     dvStore(dvBytes(dv, offset, 8), 8, bits, littleEndian);
 }
 

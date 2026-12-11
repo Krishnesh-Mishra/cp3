@@ -12,7 +12,9 @@
 #include "detail/generator/generator.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <vector>
@@ -869,6 +871,48 @@ std::string Generator::emitBinary(const BinaryExpr& b) {
         if (fn != nullptr && isNativeInteger(resultType)) {
             const CppInfo resultInfo = info(b);
             if (resultInfo.representable) {
+                // `x / K` / `x % K` with a compile-time K needs no checked
+                // call: the divisor is proven non-zero (and, for a signed
+                // result, not -1, the INT_MIN / -1 case checked::div/mod
+                // trap) and representable in the result type, so the plain
+                // operator computes the same quotient/remainder. K resolves
+                // exactly as in modCall (int_mode.cpp): an integral literal,
+                // or an identifier bound by sema to a collected numeric
+                // const. Anything else keeps the checked spelling.
+                if (b.op == BinaryOp::Divide || b.op == BinaryOp::Modulo) {
+                    std::optional<std::int64_t> divisor =
+                        integralLiteralValue(*b.right);
+                    const bool literalDivisor = divisor.has_value();
+                    if (!divisor &&
+                        b.right->kind == NodeKind::Identifier) {
+                        const auto binding =
+                            sema_.resolvedBindings.find(b.right->nodeId);
+                        if (binding != sema_.resolvedBindings.end()) {
+                            const auto value = numericConstBindings_.find(
+                                binding->second);
+                            if (value != numericConstBindings_.end() &&
+                                std::isfinite(value->second) &&
+                                std::floor(value->second) == value->second &&
+                                value->second >= -9007199254740991.0 &&
+                                value->second <= 9007199254740991.0) {
+                                divisor = static_cast<std::int64_t>(
+                                    value->second);
+                            }
+                        }
+                    }
+                    const NativeTypeInfo* row = nativeById(resultType.name);
+                    if (divisor && *divisor != 0 && row != nullptr &&
+                        nativeCanRepresentLiteral(
+                            resultType, static_cast<double>(*divisor)) &&
+                        !(row->isSigned && *divisor == -1)) {
+                        const char* op =
+                            b.op == BinaryOp::Divide ? "/" : "%";
+                        const std::string divisorText =
+                            literalDivisor ? std::to_string(*divisor) : rhs;
+                        return "(" + lhs + " " + op + " " + divisorText +
+                               ")";
+                    }
+                }
                 return "::cp3::runtime::checked::" + std::string(fn) + "<" +
                        resultInfo.cpp + ">(" + lhs + ", " + rhs + ")";
             }
