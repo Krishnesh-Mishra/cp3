@@ -8,6 +8,7 @@
 // produces has a lowering; an unknown kind is an internal error.
 // =============================================================================
 #include "detail/generator/generator.h"
+#include "detail/class/structural_walk.h"
 
 #include <cstddef>
 #include <optional>
@@ -59,6 +60,169 @@ std::optional<CppInfo> tupleDeclaredInfo(const Type& t) {
 // whatever its initializer holds.
 bool isAmbientDeclared(const Type& t) {
     return t.kind == TypeKind::Object && t.name == "$ambient";
+}
+
+// Whether a `catch (e)` binding is ever referenced in the handler body.
+// Drives `emitTry`'s skip of the `.asError()` materialization: when the
+// binding is provably unused the generated `catch` can omit the
+// `fromCurrentException().asError()` line entirely. The scan fails closed
+// -- it reports "referenced" on ANY doubt, so the emitted code keeps the
+// historical spelling whenever a reference cannot be ruled out:
+//   * every identifier read or write of the name counts, at any depth
+//     (nested arrows/functions included: the walk descends into frames,
+//     so a closure capturing the binding counts as a reference);
+//   * a nested declaration binding the same name (a shadow, a pattern
+//     binding, a nested `catch` param) counts -- reads of the shadow are
+//     indistinguishable from reads of the catch binding at this level;
+//   * any node kind the structural walk does not descend into (classes,
+//     `as`/`!` expressions, enums, ...) counts -- its subtree is unscanned;
+//   * frame parameters with destructuring patterns and nested `catch`
+//     clauses with pattern params count, because the walk does not visit
+//     the defaults those patterns can carry.
+class CatchBindingUseScan final : public detail::StructuralWalk {
+public:
+    bool referenced(const Node& body, const std::string& name) {
+        name_ = name;
+        referenced_ = false;
+        walk(body);
+        return referenced_;
+    }
+
+protected:
+    bool onNode(const Node& n) override {
+        if (referenced_) return true;
+        switch (n.kind) {
+            // Kinds the structural walk descends into.
+            case NodeKind::Identifier:
+            case NodeKind::FunctionDeclaration:
+            case NodeKind::ArrowFunction:
+            case NodeKind::TemplateLiteral:
+            case NodeKind::ArrayLiteral:
+            case NodeKind::ObjectLiteral:
+            case NodeKind::SpreadElement:
+            case NodeKind::WeakExpr:
+            case NodeKind::MemberExpr:
+            case NodeKind::IndexExpr:
+            case NodeKind::CallExpr:
+            case NodeKind::NewExpr:
+            case NodeKind::UnaryExpr:
+            case NodeKind::UpdateExpr:
+            case NodeKind::BinaryExpr:
+            case NodeKind::LogicalExpr:
+            case NodeKind::AwaitExpr:
+            case NodeKind::RangeExpr:
+            case NodeKind::ConditionalExpr:
+            case NodeKind::AssignmentExpr:
+            case NodeKind::expressionstatement:
+            case NodeKind::BlockStatement:
+            case NodeKind::VariableDeclaration:
+            case NodeKind::IfStatement:
+            case NodeKind::SwitchStatement:
+            case NodeKind::ReturnStatement:
+            case NodeKind::ThrowStatement:
+            case NodeKind::LabeledStatement:
+            case NodeKind::ExportDeclaration:
+            case NodeKind::WhileStatement:
+            case NodeKind::DoWhileStatement:
+            case NodeKind::ForStatement:
+            case NodeKind::ForOfStatement:
+            case NodeKind::ForInStatement:
+            case NodeKind::TryStatement:
+            // Binding-pattern nodes (reached via `visitPattern`).
+            case NodeKind::ArrayPattern:
+            case NodeKind::ObjectPattern:
+            case NodeKind::AssignmentPattern:
+            case NodeKind::RestElement:
+            // Leaves with no child nodes to scan.
+            case NodeKind::NumberLiteral:
+            case NodeKind::StringLiteral:
+            case NodeKind::BoolLiteral:
+            case NodeKind::NullLiteral:
+            case NodeKind::UndefinedLiteral:
+            case NodeKind::RegExpLiteral:
+            case NodeKind::ThisExpr:
+            case NodeKind::EmptyStatement:
+            case NodeKind::BreakStatement:
+            case NodeKind::ContinueStatement:
+                break;
+            default:
+                // Not descended into by the walk (or entirely unknown):
+                // its subtree could reference the binding unseen.
+                referenced_ = true;
+                return true;
+        }
+        if (n.kind == NodeKind::ArrowFunction ||
+            n.kind == NodeKind::FunctionDeclaration) {
+            const ParamList& params =
+                n.kind == NodeKind::ArrowFunction
+                    ? static_cast<const ArrowFunction&>(n).params
+                    : static_cast<const FunctionDeclaration&>(n).params;
+            for (const auto& p : params) {
+                if (!plainParamName(p.get())) {
+                    referenced_ = true;
+                    return true;
+                }
+            }
+        } else if (n.kind == NodeKind::TryStatement) {
+            const auto& ts = static_cast<const TryStatement&>(n);
+            if (ts.handler && ts.handler->param &&
+                ts.handler->param->kind != NodeKind::Identifier) {
+                referenced_ = true;
+                return true;
+            }
+        } else if (n.kind == NodeKind::ObjectLiteral) {
+            for (const auto& prop :
+                 static_cast<const ObjectLiteral&>(n).properties) {
+                // A shorthand/method property with no value node could
+                // read its key as the binding; the walk would not see it.
+                if (!prop || !prop->value) {
+                    referenced_ = true;
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    void readIdentifier(const Identifier& id) override {
+        if (id.name == name_) referenced_ = true;
+    }
+
+    void writeIdentifier(const Identifier& id) override {
+        if (id.name == name_) referenced_ = true;
+    }
+
+    void bindNames(const std::vector<std::string>& names, bool) override {
+        for (const std::string& name : names) {
+            if (name == name_) {
+                referenced_ = true;
+                return;
+            }
+        }
+    }
+
+private:
+    // A parameter name the walk fully accounts for: a plain identifier, or
+    // a rest element wrapping one. A destructuring pattern can carry
+    // default expressions the walk never visits, so it fails closed.
+    static bool plainParamName(const Parameter* p) {
+        if (p == nullptr || !p->name) return false;
+        if (p->name->kind == NodeKind::Identifier) return true;
+        if (p->name->kind == NodeKind::RestElement) {
+            const auto& rest = static_cast<const RestElement&>(*p->name);
+            return rest.argument &&
+                   rest.argument->kind == NodeKind::Identifier;
+        }
+        return false;
+    }
+
+    std::string name_;
+    bool referenced_ = false;
+};
+
+bool catchBindingReferenced(const Node& body, const std::string& name) {
+    CatchBindingUseScan scan;
+    return scan.referenced(body, name);
 }
 
 }  // namespace
@@ -695,16 +859,28 @@ void Generator::emitTry(const TryStatement& ts, std::string& out, int indent) {
         // normalized to one. `catch (e)` therefore binds `Ref<Error>` directly.
         bool bound = cc.param && cc.param->kind == NodeKind::Identifier;
         std::string boundName;
+        // Materialize the binding only when the handler body provably
+        // references it (`catchBindingReferenced` fails closed to this
+        // spelling on any doubt). An unreferenced binding needs no
+        // `fromCurrentException().asError()` call -- the synthesized Error
+        // would be discarded unread, native-exception normalization
+        // included -- and is not pushed to `thrownBindings_`: the only
+        // reader of that stack is `emitThrow`'s `throw e;` special case,
+        // which is itself a reference the scan would have caught.
+        bool materialized = false;
         if (bound) {
             boundName = static_cast<const Identifier&>(*cc.param).name;
-            line(out, indent + 1,
-                 "auto " + mapIdent(boundName) +
-                     " = ::cp3::runtime::Thrown::fromCurrentException()"
-                     ".asError();");
-            thrownBindings_.push_back(boundName);
+            if (cc.body && catchBindingReferenced(*cc.body, boundName)) {
+                line(out, indent + 1,
+                     "auto " + mapIdent(boundName) +
+                         " = ::cp3::runtime::Thrown::fromCurrentException()"
+                         ".asError();");
+                thrownBindings_.push_back(boundName);
+                materialized = true;
+            }
         }
         if (cc.body) emitBranch(*cc.body, out, indent + 1);
-        if (bound) thrownBindings_.pop_back();
+        if (materialized) thrownBindings_.pop_back();
         line(out, indent, "}");
     } else if (ts.tryBlock) {
         // `try { } finally { }` (no handler): the guard's destructor runs the

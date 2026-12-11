@@ -69,7 +69,9 @@
 #include <cstddef>
 #include <exception>
 #include <functional>
+#include <limits>
 #include <memory>
+#include <new>
 #include <string>
 #include <type_traits>
 #include <utility>
@@ -437,7 +439,9 @@ public:
     /// A pending promise with no producer. Prefer `resolve()`/`reject()` or a
     /// coroutine; a never-settled promise simply never resolves (the loop waits
     /// for pending *work*, never for promises - spec §14).
-    Promise() : state_(std::make_shared<state_type>()) {}
+    Promise()
+        : state_(std::allocate_shared<state_type>(
+              ::cp3::runtime::RefPoolAllocator<state_type>{})) {}
     explicit Promise(std::shared_ptr<state_type> state) : state_(std::move(state)) {}
 
     static Promise pending() { return Promise(); }
@@ -513,12 +517,227 @@ private:
     std::shared_ptr<state_type> state_;
 };
 
+namespace detail {
+
+/// Thread-local exact-size free list for coroutine-frame storage.
+///
+/// The frame type is compiler-generated, so its size varies between async
+/// functions that share a `PromiseCoroutine<T>` (parameters and spilled
+/// locals differ). The size requested from `operator new` is therefore the
+/// cache key: a freed block is only reused for a request of exactly the
+/// same size, never rounded into a size class that could alias a larger
+/// frame. A small header in front of the returned block records that size,
+/// so both the sized and unsized `operator delete` forms can return the
+/// block to the right bucket; the header size is rounded up to the default
+/// new alignment so the returned pointer keeps the alignment `::operator
+/// new` would have given it.
+///
+/// At most `kMaxCachedBlocks` blocks (across at most `kMaxBuckets` distinct
+/// sizes) are kept per thread and per `FrameOwner` instantiation; anything
+/// beyond that goes straight back to the global operator delete. A block
+/// is only ever pushed by the thread that frees a frame and only ever
+/// popped by that same thread, so no locking or atomics are needed and a
+/// frame that migrates (worker -> main) simply misses the cache on the
+/// freeing thread's list and may be malloc'd afresh on the next allocation
+/// elsewhere. Cached blocks are returned to the global allocator by the
+/// thread-local cache's destructor when the thread exits; frames still
+/// suspended at that point are never pooled, which is harmless.
+template <class FrameOwner>
+struct CoroutineFramePool {
+private:
+    struct Header {
+        std::size_t frameSize;
+        Header* next;  // valid only while the block is in the free list
+    };
+
+    static constexpr std::size_t kDefaultAlignment =
+        __STDCPP_DEFAULT_NEW_ALIGNMENT__;
+    static constexpr std::size_t kHeaderBytes =
+        ((sizeof(Header) + kDefaultAlignment - 1) / kDefaultAlignment) *
+        kDefaultAlignment;
+    static constexpr std::size_t kMaxBuckets = 16;
+    static constexpr std::size_t kMaxCachedBlocks = 64;
+    static_assert(kHeaderBytes >= sizeof(Header));
+
+    struct Bucket {
+        std::size_t frameSize = 0;
+        Header* head = nullptr;
+    };
+
+    struct Cache {
+        Bucket buckets[kMaxBuckets]{};
+        std::size_t bucketCount = 0;
+        std::size_t total = 0;
+
+        ~Cache() noexcept {
+            for (std::size_t i = 0; i < bucketCount; ++i) {
+                Header* header = buckets[i].head;
+                while (header != nullptr) {
+                    Header* next = header->next;
+                    ::operator delete(static_cast<void*>(header));
+                    header = next;
+                }
+            }
+        }
+    };
+
+    static Cache& cache() {
+        thread_local Cache value;
+        return value;
+    }
+
+    static Bucket* findBucket(Cache& pool, std::size_t size) noexcept {
+        for (std::size_t i = 0; i < pool.bucketCount; ++i) {
+            if (pool.buckets[i].frameSize == size) {
+                return &pool.buckets[i];
+            }
+        }
+        return nullptr;
+    }
+
+    static void* userPointer(Header* header) noexcept {
+        return static_cast<void*>(
+            reinterpret_cast<char*>(header) + kHeaderBytes);
+    }
+
+    static Header* headerFor(void* ptr) noexcept {
+        return reinterpret_cast<Header*>(static_cast<char*>(ptr) -
+                                         kHeaderBytes);
+    }
+
+    static void cacheBlock(Header* header) noexcept {
+        Cache& pool = cache();
+        if (pool.total >= kMaxCachedBlocks) {
+            ::operator delete(static_cast<void*>(header));
+            return;
+        }
+        Bucket* bucket = findBucket(pool, header->frameSize);
+        if (bucket == nullptr) {
+            if (pool.bucketCount >= kMaxBuckets) {
+                ::operator delete(static_cast<void*>(header));
+                return;
+            }
+            bucket = &pool.buckets[pool.bucketCount++];
+            bucket->frameSize = header->frameSize;
+        }
+        header->next = bucket->head;
+        bucket->head = header;
+        ++pool.total;
+    }
+
+public:
+    // `FrameOwner` is an identity tag only: it gives each
+    // `PromiseCoroutine<T>`/`<void>` instantiation its own thread-local
+    // cache (the function-local `thread_local` in `cache()` below is
+    // per-instantiation), so pools for distinct promise types never share
+    // blocks even when their frame sizes happen to coincide.
+    using frame_owner = FrameOwner;
+
+    static void* allocate(std::size_t size) {
+        if (size > std::numeric_limits<std::size_t>::max() - kHeaderBytes) {
+            throw std::bad_alloc();
+        }
+        Cache& pool = cache();
+        if (Bucket* bucket = findBucket(pool, size);
+            bucket != nullptr && bucket->head != nullptr) {
+            Header* header = bucket->head;
+            bucket->head = header->next;
+            header->next = nullptr;
+            --pool.total;
+            return userPointer(header);
+        }
+        void* base = ::operator new(size + kHeaderBytes);
+        Header* header = new (base) Header{size, nullptr};
+        return userPointer(header);
+    }
+
+    static void* allocate(std::size_t size, std::align_val_t alignment) {
+        // Over-aligned frames bypass the pool (no header): they are handed
+        // straight to/from the global aligned allocation functions, which
+        // the matching aligned `operator delete` overloads below mirror.
+        if (static_cast<std::size_t>(alignment) > kDefaultAlignment) {
+            return ::operator new(size, alignment);
+        }
+        return allocate(size);
+    }
+
+    static void deallocate(void* ptr) noexcept {
+        if (ptr != nullptr) {
+            cacheBlock(headerFor(ptr));
+        }
+    }
+
+    static void deallocate(void* ptr, std::size_t /*frameSize*/) noexcept {
+        // The header is authoritative (it is the size originally
+        // requested); the sized-delete argument, when the compiler
+        // supplies it, is the same value.
+        deallocate(ptr);
+    }
+
+    static void deallocate(void* ptr, std::align_val_t alignment) noexcept {
+        if (ptr == nullptr) {
+            return;
+        }
+        if (static_cast<std::size_t>(alignment) > kDefaultAlignment) {
+            ::operator delete(ptr, alignment);
+            return;
+        }
+        deallocate(ptr);
+    }
+
+    static void deallocate(void* ptr, std::size_t frameSize,
+                           std::align_val_t alignment) noexcept {
+        if (ptr == nullptr) {
+            return;
+        }
+        if (static_cast<std::size_t>(alignment) > kDefaultAlignment) {
+            // The size is only a deallocation hint; the unsized aligned
+            // form is used so this does not depend on sized deallocation
+            // being enabled in the TU.
+            (void)frameSize;
+            ::operator delete(ptr, alignment);
+            return;
+        }
+        deallocate(ptr);
+    }
+};
+
+}  // namespace detail
+
 // =============================================================================
 // Coroutine support (the `promise_type` of an `async function`)
 // =============================================================================
 template <class T>
 struct PromiseCoroutine {
-    std::shared_ptr<detail::PromiseState<T>> state = std::make_shared<detail::PromiseState<T>>();
+    std::shared_ptr<detail::PromiseState<T>> state =
+        std::allocate_shared<detail::PromiseState<T>>(
+            ::cp3::runtime::RefPoolAllocator<detail::PromiseState<T>>{});
+
+    // Coroutine-frame storage, pooled thread-locally (exact-size reuse;
+    // see `detail::CoroutineFramePool`). The compiler-generated frame is
+    // allocated through these overloads and freed through the matching
+    // `operator delete` overloads, whichever form it selects.
+    static void* operator new(std::size_t size) {
+        return detail::CoroutineFramePool<PromiseCoroutine<T>>::allocate(size);
+    }
+    static void* operator new(std::size_t size, std::align_val_t alignment) {
+        return detail::CoroutineFramePool<PromiseCoroutine<T>>::allocate(size,
+                                                                         alignment);
+    }
+    static void operator delete(void* ptr) noexcept {
+        detail::CoroutineFramePool<PromiseCoroutine<T>>::deallocate(ptr);
+    }
+    static void operator delete(void* ptr, std::size_t size) noexcept {
+        detail::CoroutineFramePool<PromiseCoroutine<T>>::deallocate(ptr, size);
+    }
+    static void operator delete(void* ptr, std::align_val_t alignment) noexcept {
+        detail::CoroutineFramePool<PromiseCoroutine<T>>::deallocate(ptr, alignment);
+    }
+    static void operator delete(void* ptr, std::size_t size,
+                                std::align_val_t alignment) noexcept {
+        detail::CoroutineFramePool<PromiseCoroutine<T>>::deallocate(ptr, size,
+                                                                    alignment);
+    }
 
     Promise<T> get_return_object() noexcept;
     std::suspend_never initial_suspend() noexcept { return {}; }  // eager, like JS
@@ -530,7 +749,34 @@ struct PromiseCoroutine {
 template <>
 struct PromiseCoroutine<void> {
     std::shared_ptr<detail::PromiseState<void>> state =
-        std::make_shared<detail::PromiseState<void>>();
+        std::allocate_shared<detail::PromiseState<void>>(
+            ::cp3::runtime::RefPoolAllocator<detail::PromiseState<void>>{});
+
+    // See `PromiseCoroutine<T>` above: pooled coroutine-frame storage.
+    static void* operator new(std::size_t size) {
+        return detail::CoroutineFramePool<PromiseCoroutine<void>>::allocate(
+            size);
+    }
+    static void* operator new(std::size_t size, std::align_val_t alignment) {
+        return detail::CoroutineFramePool<PromiseCoroutine<void>>::allocate(
+            size, alignment);
+    }
+    static void operator delete(void* ptr) noexcept {
+        detail::CoroutineFramePool<PromiseCoroutine<void>>::deallocate(ptr);
+    }
+    static void operator delete(void* ptr, std::size_t size) noexcept {
+        detail::CoroutineFramePool<PromiseCoroutine<void>>::deallocate(ptr,
+                                                                       size);
+    }
+    static void operator delete(void* ptr, std::align_val_t alignment) noexcept {
+        detail::CoroutineFramePool<PromiseCoroutine<void>>::deallocate(ptr,
+                                                                       alignment);
+    }
+    static void operator delete(void* ptr, std::size_t size,
+                                std::align_val_t alignment) noexcept {
+        detail::CoroutineFramePool<PromiseCoroutine<void>>::deallocate(
+            ptr, size, alignment);
+    }
 
     Promise<void> get_return_object() noexcept;
     std::suspend_never initial_suspend() noexcept { return {}; }

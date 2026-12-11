@@ -19,7 +19,8 @@
 //                              .asError();
 //                 ...
 //            }`
-//     (a `catch { }` with no binding omits the `asError` line);
+//     (a `catch { }` with no binding -- and a binding the handler body
+//     provably never references -- omits the `asError` line);
 //   * a `catch (...)` for native C++ exceptions from `cpp/` interop should
 //     box via `::cp3::runtime::Thrown::fromCurrentException()`.
 //
@@ -30,6 +31,7 @@
 
 #include <exception>
 #include <memory>
+#include <new>
 #include <string>
 #include <type_traits>
 #include <typeinfo>
@@ -64,6 +66,74 @@ public:
     Thrown() = default;
     explicit Thrown(std::nullptr_t) : kind_(Kind::Null) {}
 
+    // Storage is a manually managed union (see `Storage` below): exactly one
+    // member is alive at a time, selected by `kind_` -- the erased
+    // `shared_ptr<void>` box, or, for `Kind::Error`, the `Ref<Error>` itself.
+    // A thrown `Error` therefore pays no heap box and no separate void
+    // control block, and `sizeof(Thrown)` is unchanged (the two handles are
+    // the same size, so the union adds no bytes beside the erased box).
+    // These special members are the only places that start or end a union
+    // member's lifetime; every other member function touches only the member
+    // `kind_` selects, under a kind check that short-circuits first. The
+    // copy/move ctors start from `Storage`'s default state (an empty boxed
+    // member) and destroy it before placement when the source is an Error.
+    // `shared_ptr` copies/moves and the member destructors are noexcept, so
+    // destroy-then-placement below cannot leave a dead member behind.
+    Thrown(const Thrown& other) noexcept
+        : kind_(other.kind_), type_(other.type_), render_(other.render_),
+          copy_(other.copy_) {
+        if (kind_ == Kind::Error) {
+            std::destroy_at(&storage_.box_);
+            new (&storage_.error_)
+                Ref<::cp3::Error>(other.storage_.error_);
+        } else {
+            storage_.box_ = other.storage_.box_;
+        }
+    }
+    Thrown(Thrown&& other) noexcept
+        : kind_(other.kind_), type_(other.type_), render_(other.render_),
+          copy_(other.copy_) {
+        if (kind_ == Kind::Error) {
+            std::destroy_at(&storage_.box_);
+            new (&storage_.error_)
+                Ref<::cp3::Error>(std::move(other.storage_.error_));
+        } else {
+            storage_.box_ = std::move(other.storage_.box_);
+        }
+    }
+    Thrown& operator=(const Thrown& other) noexcept {
+        if (this == &other) return *this;
+        destroyStorage();
+        kind_ = other.kind_;
+        type_ = other.type_;
+        render_ = other.render_;
+        copy_ = other.copy_;
+        if (kind_ == Kind::Error) {
+            new (&storage_.error_)
+                Ref<::cp3::Error>(other.storage_.error_);
+        } else {
+            new (&storage_.box_) std::shared_ptr<void>(other.storage_.box_);
+        }
+        return *this;
+    }
+    Thrown& operator=(Thrown&& other) noexcept {
+        if (this == &other) return *this;
+        destroyStorage();
+        kind_ = other.kind_;
+        type_ = other.type_;
+        render_ = other.render_;
+        copy_ = other.copy_;
+        if (kind_ == Kind::Error) {
+            new (&storage_.error_)
+                Ref<::cp3::Error>(std::move(other.storage_.error_));
+        } else {
+            new (&storage_.box_)
+                std::shared_ptr<void>(std::move(other.storage_.box_));
+        }
+        return *this;
+    }
+    ~Thrown() { destroyStorage(); }
+
     // Box a copy of `value`. `T` must be cloneable by `cp3::runtime::clone`.
     template <class T>
     static Thrown make(T value) {
@@ -71,7 +141,8 @@ public:
         t.kind_ = Kind::Boxed;
         t.type_ = &typeid(T);
         T* raw = new T(std::move(value));
-        t.box_ = std::shared_ptr<void>(raw, [](void* p) { delete static_cast<T*>(p); });
+        t.storage_.box_ =
+            std::shared_ptr<void>(raw, [](void* p) { delete static_cast<T*>(p); });
         t.render_ = [](const void* p) -> std::string {
             return renderThrownValue(*static_cast<const T*>(p));
         };
@@ -87,7 +158,10 @@ public:
     static Thrown fromCurrentException();
 
     // Box an Error handle. Every cp3 `throw` uses this entry point, so the box
-    // always carries `Ref<::cp3::Error>` and a catch can bind it directly.
+    // always carries `Ref<::cp3::Error>` and a catch can bind it directly. The
+    // handle is stored directly (`Kind::Error`, no heap box/control block);
+    // `type()` still reports `typeid(Ref<::cp3::Error>)` and `get<Ref<Error>>()`
+    // still yields the stored handle, exactly as the boxed form did.
     static Thrown makeError(Ref<::cp3::Error> error);
 
     // Normalize whatever this box carries into an Error. A native exception or
@@ -96,7 +170,12 @@ public:
     Ref<::cp3::Error> asError() const;
 
     // True when this carries a boxed value (not the empty/undefined default).
-    bool hasValue() const noexcept { return kind_ == Kind::Boxed && static_cast<bool>(box_); }
+    // Each union member is read only when `kind_` selects it (the `&&`s
+    // short-circuit), so the inactive member is never touched.
+    bool hasValue() const noexcept {
+        return (kind_ == Kind::Boxed && static_cast<bool>(storage_.box_)) ||
+               (kind_ == Kind::Error && static_cast<bool>(storage_.error_));
+    }
 
     // True for the empty `Thrown` (cp3 `undefined`).
     bool isEmpty() const noexcept { return !hasValue() && kind_ != Kind::Null; }
@@ -120,7 +199,18 @@ public:
         if (*type_ != typeid(U)) {
             return nullptr;
         }
-        return static_cast<const U*>(box_.get());
+        if (kind_ == Kind::Error) {
+            // The handle lives directly in this object; there is no erased
+            // box to point into. Only `Ref<Error>` can match here (the
+            // `typeid` check above already passed), and every other `U`
+            // is a mismatch -- exactly as the boxed `typeid` dispatch did.
+            if constexpr (std::is_same_v<U, Ref<::cp3::Error>>) {
+                return &storage_.error_;
+            } else {
+                return nullptr;
+            }
+        }
+        return static_cast<const U*>(storage_.box_.get());
     }
 
     // Typed access that never returns null: on a mismatch it throws
@@ -139,13 +229,31 @@ public:
     Thrown deepCopy() const {
         if (!hasValue()) {
             Thrown t;
-            t.kind_ = kind_;
+            if (kind_ == Kind::Error) {
+                // Keep the storage member matching `kind_` (an empty Error
+                // handle), as `type()`/`get()` gate on `hasValue()` first.
+                t.storeError(Ref<::cp3::Error>{});
+            } else {
+                t.kind_ = kind_;
+            }
             return t;
         }
         Thrown t;
-        t.kind_ = Kind::Boxed;
         t.type_ = type_;
-        t.box_ = copy_ ? copy_(box_.get()) : box_;
+        if (kind_ == Kind::Error) {
+            // Documented sharing, preserved from the former erased-box
+            // `copy_` lambda in error.cpp: a thrown Error is a reference
+            // handle, so a copy copies the handle and shares the Error
+            // object -- never a clone -- keeping the dynamic subclass and
+            // the handle's identity (`.message`/`.name`/`.stack` reads and
+            // `get<Ref<Error>>()` observe the very same Error). The erased
+            // `render_`/`copy_` hooks stay null: Error-kind rendering and
+            // copying dispatch on `kind_` alone (see `toString()`).
+            t.storeError(storage_.error_);
+            return t;
+        }
+        t.kind_ = Kind::Boxed;
+        t.storage_.box_ = copy_ ? copy_(storage_.box_.get()) : storage_.box_;
         t.render_ = render_;
         t.copy_ = copy_;
         return t;
@@ -156,10 +264,40 @@ public:
     std::string toString() const;
 
 private:
-    enum class Kind { Undefined, Null, Boxed };
+    enum class Kind { Undefined, Null, Boxed, Error };
+
+    // Manually managed storage: `box_` is alive unless `kind_ == Kind::Error`,
+    // in which case `error_` is alive instead. `Storage`'s default ctor
+    // starts life as an empty `box_`; its destructor is intentionally empty
+    // because `Thrown`'s special members end the active member's lifetime
+    // (`destroyStorage`) before the enclosing object (or a reassignment)
+    // proceeds. Both members are `shared_ptr`s (16 bytes, 8-byte aligned),
+    // so the union is exactly the size of the erased box it replaces.
+    union Storage {
+        std::shared_ptr<void> box_;
+        Ref<::cp3::Error> error_;
+        Storage() : box_() {}
+        ~Storage() {}
+    };
+
+    void destroyStorage() noexcept {
+        if (kind_ == Kind::Error) {
+            std::destroy_at(&storage_.error_);
+        } else {
+            std::destroy_at(&storage_.box_);
+        }
+    }
+
+    // Replace whatever storage currently holds with an Error handle and
+    // select the Error kind. Used by `makeError` and `deepCopy`.
+    void storeError(Ref<::cp3::Error> error) noexcept {
+        destroyStorage();
+        new (&storage_.error_) Ref<::cp3::Error>(std::move(error));
+        kind_ = Kind::Error;
+    }
 
     Kind kind_ = Kind::Undefined;
-    std::shared_ptr<void> box_;
+    Storage storage_;
     const std::type_info* type_ = nullptr;
     std::string (*render_)(const void*) = nullptr;
     std::shared_ptr<void> (*copy_)(const void*) = nullptr;

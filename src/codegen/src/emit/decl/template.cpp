@@ -29,7 +29,24 @@ std::string Generator::emitTemplate(const TemplateLiteral& tl) {
     // language - each call's postfix-expression is sequenced before its
     // argument - so every part evaluates in source order.
     if (tl.expressions.size() >= 2) {
+        // With literal text present, reserve exactly its byte count on the
+        // result before appending: capacity is unobservable, and this stops
+        // the append chain reallocating geometrically as interpolations
+        // land, without guessing their lengths. The seed lambda only runs
+        // the reserve and hands the temporary back by reference (the &&
+        // parameter keeps it alive for the whole append chain, which is in
+        // the same full expression); the interpolations stay outside it,
+        // so their order, scope and co_await lowering are unchanged.
+        std::size_t totalLiteral = 0;
+        for (const auto& quasi : tl.quasis) {
+            if (quasi) totalLiteral += quasi->cooked.size();
+        }
         std::string out;
+        if (totalLiteral > 0) {
+            out = "[](std::string&& cp3_tpl) -> std::string& { cp3_tpl.reserve(" +
+                  std::to_string(totalLiteral) +
+                  "); return cp3_tpl; }(std::string())";
+        }
         for (std::size_t i = 0; i < tl.quasis.size(); ++i) {
             const std::string cooked =
                 tl.quasis[i] ? tl.quasis[i]->cooked : std::string();

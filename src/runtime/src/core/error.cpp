@@ -12,28 +12,23 @@ namespace cp3::runtime {
 Thrown Thrown::makeError(Ref<::cp3::Error> error) {
     if (!error) error = makeRef<::cp3::Error>();
     Thrown t;
-    t.kind_ = Kind::Boxed;
+    // Store the handle directly: no `new Ref<Error>` heap box and no separate
+    // `shared_ptr<void>` control block on the throw path. `type_` keeps the
+    // historical `typeid(Ref<Error>)` so `type()`/`get<T>()` dispatch is
+    // unchanged, and the erased `render_`/`copy_` hooks are not needed --
+    // `toString()`/`deepCopy()` dispatch on `Kind::Error` instead.
+    // Sharing is unchanged from the former boxed form (see the `copy_`
+    // lambda this replaces, and `deepCopy()` in error.hpp): copying a thrown
+    // Error copies the handle and shares the Error object, keeping the
+    // dynamic subclass and the handle's identity intact.
+    t.storeError(std::move(error));
     t.type_ = &typeid(Ref<::cp3::Error>);
-    t.box_ = std::shared_ptr<void>(
-        new Ref<::cp3::Error>(std::move(error)),
-        [](void* p) { delete static_cast<Ref<::cp3::Error>*>(p); });
-    t.render_ = [](const void* p) -> std::string {
-        return (*static_cast<const Ref<::cp3::Error>*>(p))->toString();
-    };
-    // A thrown Error is a reference handle: copying the box copies the handle,
-    // exactly like cp3's ordinary reference semantics. A worker boundary needs
-    // a genuine copy, but an Error is immutable enough for the v0.2 surface;
-    // sharing it keeps the dynamic subclass intact.
-    t.copy_ = [](const void* p) -> std::shared_ptr<void> {
-        const auto& value = *static_cast<const Ref<::cp3::Error>*>(p);
-        return std::shared_ptr<void>(
-            new Ref<::cp3::Error>(value),
-            [](void* q) { delete static_cast<Ref<::cp3::Error>*>(q); });
-    };
     return t;
 }
 
 Ref<::cp3::Error> Thrown::asError() const {
+    // `get<Ref<Error>>()` dispatches both kinds: the direct Error handle and
+    // a legacy erased box holding a `Ref<Error>`, unchanged.
     if (const auto* boxed = get<Ref<::cp3::Error>>()) {
         if (*boxed) return *boxed;
     }
@@ -71,8 +66,11 @@ std::string Thrown::toString() const {
     if (isNull()) {
         return "null";
     }
-    if (render_ != nullptr && box_) {
-        return render_(box_.get());
+    // Only the generic boxed kind carries an erased box to render; the
+    // `kind_` check short-circuits before `storage_.box_` is touched, so the
+    // Error member is never read through the inactive union arm.
+    if (kind_ == Kind::Boxed && render_ != nullptr && storage_.box_) {
+        return render_(storage_.box_.get());
     }
     return "<value>";
 }

@@ -16,7 +16,12 @@
 // conditional push), and one unit increment of that counter. A conditional
 // push uses the iteration count as an upper bound unless a native integer
 // remainder test proves a tighter bound. Break, continue, multiple push
-// sites and nested loops skip the hint.
+// sites and nested loops skip the hint. Calls may appear in the push
+// argument or an extra assignment: the reserve is computed once before the
+// loop and capacity is unobservable, so such a call can only over- or
+// under-reserve (the runtime caps the hint). Those positions must still
+// contain no direct write to the counter, bound, or array, and the push
+// argument no member call on the array.
 // =============================================================================
 #include "detail/generator/generator.h"
 
@@ -85,10 +90,15 @@ bool isIncrementStatement(const Stmt& s, const std::string& counter) {
     return es.expression && isUnitIncrement(*es.expression, counter);
 }
 
-// A value expression with no calls, allocations, member/index access or
-// nested assignment. These are the only extra statements allowed in a counted
+// A value expression with no calls, allocations or nested assignment (the
+// intrinsic parseTo conversion is the one call admitted below); member/index
+// accesses are reads. These are the only extra statements allowed in a counted
 // push body: they cannot change the counter, the bound, or the array binding.
-bool isSimpleValue(const Expr& e, bool allowStorageReads = true) {
+// `parseToIsBuiltin` is computed from the Generator (no user function or
+// value binding named `parseTo`) by the caller, mirroring the dispatch in
+// emit/call/call_args.cpp and the safety check in emit/control/assignment.cpp.
+bool isSimpleValue(const Expr& e, bool allowStorageReads = true,
+                   bool parseToIsBuiltin = true) {
     switch (e.kind) {
         case NodeKind::NumberLiteral:
         case NodeKind::StringLiteral:
@@ -101,35 +111,61 @@ bool isSimpleValue(const Expr& e, bool allowStorageReads = true) {
         case NodeKind::MemberExpr: {
             const auto& m = static_cast<const MemberExpr&>(e);
             return allowStorageReads && !m.optional && m.object &&
-                   isSimpleValue(*m.object, allowStorageReads);
+                   isSimpleValue(*m.object, allowStorageReads, parseToIsBuiltin);
         }
         case NodeKind::IndexExpr: {
             const auto& ix = static_cast<const IndexExpr&>(e);
             return allowStorageReads && ix.object && ix.index &&
-                   isSimpleValue(*ix.object, allowStorageReads) &&
-                   isSimpleValue(*ix.index, allowStorageReads);
+                   isSimpleValue(*ix.object, allowStorageReads, parseToIsBuiltin) &&
+                   isSimpleValue(*ix.index, allowStorageReads, parseToIsBuiltin);
         }
         case NodeKind::BinaryExpr: {
             const auto& b = static_cast<const BinaryExpr&>(e);
-            return b.left && b.right && isSimpleValue(*b.left, allowStorageReads) &&
-                   isSimpleValue(*b.right, allowStorageReads);
+            return b.left && b.right &&
+                   isSimpleValue(*b.left, allowStorageReads, parseToIsBuiltin) &&
+                   isSimpleValue(*b.right, allowStorageReads, parseToIsBuiltin);
         }
         case NodeKind::LogicalExpr: {
             const auto& l = static_cast<const LogicalExpr&>(e);
-            return l.left && l.right && isSimpleValue(*l.left, allowStorageReads) &&
-                   isSimpleValue(*l.right, allowStorageReads);
+            return l.left && l.right &&
+                   isSimpleValue(*l.left, allowStorageReads, parseToIsBuiltin) &&
+                   isSimpleValue(*l.right, allowStorageReads, parseToIsBuiltin);
         }
         case NodeKind::UnaryExpr: {
             const auto& u = static_cast<const UnaryExpr&>(e);
             return (allowStorageReads || u.op != UnaryOp::Delete) && u.operand &&
-                   isSimpleValue(*u.operand, allowStorageReads);
+                   isSimpleValue(*u.operand, allowStorageReads, parseToIsBuiltin);
         }
         case NodeKind::ConditionalExpr: {
             const auto& c = static_cast<const ConditionalExpr&>(e);
             return c.condition && c.whenTrue && c.whenFalse &&
-                   isSimpleValue(*c.condition, allowStorageReads) &&
-                   isSimpleValue(*c.whenTrue, allowStorageReads) &&
-                   isSimpleValue(*c.whenFalse, allowStorageReads);
+                   isSimpleValue(*c.condition, allowStorageReads, parseToIsBuiltin) &&
+                   isSimpleValue(*c.whenTrue, allowStorageReads, parseToIsBuiltin) &&
+                   isSimpleValue(*c.whenFalse, allowStorageReads, parseToIsBuiltin);
+        }
+        case NodeKind::CallExpr: {
+            // `parseTo<T>(value)` / `parseTo(value, T)`: the intrinsic checked
+            // scalar conversion, recognized exactly as the call dispatch
+            // recognizes it (identifier callee `parseTo`, not optional, no
+            // user binding shadowing it). It may throw, but a reserve hint is
+            // emitted before the loop and never evaluates this argument, so
+            // its evaluation (and any throw) is unchanged.
+            const auto& call = static_cast<const CallExpr&>(e);
+            const Identifier* callee =
+                call.callee ? asIdentifier(call.callee.get()) : nullptr;
+            if (!parseToIsBuiltin || !callee || callee->name != "parseTo" ||
+                call.optional) {
+                return false;
+            }
+            const bool typeArgForm = call.typeArgs.size() == 1 && call.typeArgs.front() &&
+                                     call.arguments.size() == 1;
+            const bool keywordForm =
+                call.typeArgs.empty() && call.arguments.size() == 2 &&
+                call.arguments[1] && call.arguments[1]->kind == NodeKind::Identifier;
+            if ((!typeArgForm && !keywordForm) || !call.arguments.front()) return false;
+            const Expr& value = *call.arguments.front();
+            return value.kind != NodeKind::SpreadElement &&
+                   isSimpleValue(value, allowStorageReads, parseToIsBuiltin);
         }
         default:
             return false;
@@ -140,13 +176,13 @@ bool isSimpleValue(const Expr& e, bool allowStorageReads = true) {
 // default or explicit constructor that only writes its own fields from simple
 // values. Such construction cannot mutate the induction variable, bound, or
 // array being reserved through a call or capture.
-bool isSafeNew(const Expr& e) {
+bool isSafeNew(const Expr& e, bool parseToIsBuiltin = true) {
     if (e.kind != NodeKind::NewExpr) return false;
     const auto& n = static_cast<const NewExpr&>(e);
     const Identifier* callee = asIdentifier(n.callee.get());
     if (!callee) return false;
     for (const ExprPtr& argument : n.arguments) {
-        if (!argument || !isSimpleValue(*argument)) return false;
+        if (!argument || !isSimpleValue(*argument, true, parseToIsBuiltin)) return false;
     }
     const ClassModel* model = ModelRegistry::get().classByName(callee->name);
     if (!model || !model->decl || !model->baseName.empty()) return false;
@@ -169,7 +205,7 @@ bool isSafeNew(const Expr& e) {
         const auto& assignment = static_cast<const AssignmentExpr&>(*expression.expression);
         if (assignment.op != AssignOp::Assign || !assignment.target ||
             assignment.target->kind != NodeKind::MemberExpr || !assignment.value ||
-            !isSimpleValue(*assignment.value)) return false;
+            !isSimpleValue(*assignment.value, true, parseToIsBuiltin)) return false;
         const auto& target = static_cast<const MemberExpr&>(*assignment.target);
         if (!target.object || target.object->kind != NodeKind::ThisExpr) return false;
         bool field = false;
@@ -184,32 +220,248 @@ bool isSafeNew(const Expr& e) {
     return true;
 }
 
-bool isSafePush(const Stmt& statement, const Identifier*& array) {
+// Root identifier of a member/index chain (`a.b[0].c` -> `a`), or nullptr
+// for `this`, a call result, or any other non-identifier root.
+const Identifier* targetRoot(const Expr* e) {
+    while (e) {
+        if (e->kind == NodeKind::Identifier) {
+            return static_cast<const Identifier*>(e);
+        }
+        if (e->kind == NodeKind::MemberExpr) {
+            e = static_cast<const MemberExpr&>(*e).object.get();
+            continue;
+        }
+        if (e->kind == NodeKind::IndexExpr) {
+            e = static_cast<const IndexExpr&>(*e).object.get();
+            continue;
+        }
+        return nullptr;
+    }
+    return nullptr;
+}
+
+bool isTrackedRoot(const Identifier* root, const std::string& counter,
+                   const std::string& array, const std::string& bound) {
+    return root && (root->name == counter || root->name == array ||
+                    (!bound.empty() && root->name == bound));
+}
+
+// A non-simple push argument (typically a call, `arr.push(f(i))`) may still
+// qualify when it contains no write to the counter, bound, or array and no
+// member call on the array: the reserve is computed once before the loop and
+// capacity is unobservable, so a call in the argument can only over- or
+// under-reserve. Everything unmodelled fails closed: `new` (constructors
+// outside isSafeNew above), arrow bodies (which may hold nested loops or
+// captures), `await`, spreads, destructuring assignment targets, and
+// member/index calls on receivers that are not a plain identifier-rooted
+// chain (`f().m()`, `this.m()`) are all rejected.
+bool pushValueHasNoTrackedWrite(const Expr& e, const std::string& counter,
+                                const std::string& array, const std::string& bound) {
+    switch (e.kind) {
+        case NodeKind::NumberLiteral:
+        case NodeKind::StringLiteral:
+        case NodeKind::BoolLiteral:
+        case NodeKind::NullLiteral:
+        case NodeKind::UndefinedLiteral:
+        case NodeKind::RegExpLiteral:
+        case NodeKind::Identifier:
+        case NodeKind::ThisExpr:
+            return true;
+        case NodeKind::MemberExpr: {
+            const auto& m = static_cast<const MemberExpr&>(e);
+            return m.object && pushValueHasNoTrackedWrite(*m.object, counter, array, bound);
+        }
+        case NodeKind::IndexExpr: {
+            const auto& ix = static_cast<const IndexExpr&>(e);
+            return ix.object && ix.index &&
+                   pushValueHasNoTrackedWrite(*ix.object, counter, array, bound) &&
+                   pushValueHasNoTrackedWrite(*ix.index, counter, array, bound);
+        }
+        case NodeKind::BinaryExpr: {
+            const auto& b = static_cast<const BinaryExpr&>(e);
+            return b.left && b.right &&
+                   pushValueHasNoTrackedWrite(*b.left, counter, array, bound) &&
+                   pushValueHasNoTrackedWrite(*b.right, counter, array, bound);
+        }
+        case NodeKind::LogicalExpr: {
+            const auto& l = static_cast<const LogicalExpr&>(e);
+            return l.left && l.right &&
+                   pushValueHasNoTrackedWrite(*l.left, counter, array, bound) &&
+                   pushValueHasNoTrackedWrite(*l.right, counter, array, bound);
+        }
+        case NodeKind::UnaryExpr: {
+            const auto& u = static_cast<const UnaryExpr&>(e);
+            if (!u.operand) return false;
+            if (u.op == UnaryOp::Delete &&
+                isTrackedRoot(targetRoot(u.operand.get()), counter, array, bound)) {
+                return false;
+            }
+            return pushValueHasNoTrackedWrite(*u.operand, counter, array, bound);
+        }
+        case NodeKind::UpdateExpr: {
+            const auto& u = static_cast<const UpdateExpr&>(e);
+            if (!u.operand ||
+                isTrackedRoot(targetRoot(u.operand.get()), counter, array, bound)) {
+                return false;
+            }
+            return pushValueHasNoTrackedWrite(*u.operand, counter, array, bound);
+        }
+        case NodeKind::AssignmentExpr: {
+            const auto& a = static_cast<const AssignmentExpr&>(e);
+            // Destructuring targets (`[i] = ...`, `({i} = ...)`) are spelled
+            // as array/object literals whose elements are the writes: a
+            // shorthand element (`i`) is a plain identifier with no nested
+            // assignment node, and targetRoot is nullptr for the literal, so
+            // neither check below would catch a tracked element. Reject
+            // pattern/literal targets outright (pattern nodes included).
+            if (!a.target || !a.value ||
+                a.target->kind == NodeKind::ArrayLiteral ||
+                a.target->kind == NodeKind::ObjectLiteral ||
+                a.target->kind == NodeKind::ArrayPattern ||
+                a.target->kind == NodeKind::ObjectPattern ||
+                a.target->kind == NodeKind::AssignmentPattern ||
+                a.target->kind == NodeKind::RestElement ||
+                isTrackedRoot(targetRoot(a.target.get()), counter, array, bound)) {
+                return false;
+            }
+            return pushValueHasNoTrackedWrite(*a.target, counter, array, bound) &&
+                   pushValueHasNoTrackedWrite(*a.value, counter, array, bound);
+        }
+        case NodeKind::ConditionalExpr: {
+            const auto& c = static_cast<const ConditionalExpr&>(e);
+            return c.condition && c.whenTrue && c.whenFalse &&
+                   pushValueHasNoTrackedWrite(*c.condition, counter, array, bound) &&
+                   pushValueHasNoTrackedWrite(*c.whenTrue, counter, array, bound) &&
+                   pushValueHasNoTrackedWrite(*c.whenFalse, counter, array, bound);
+        }
+        case NodeKind::CallExpr: {
+            const auto& call = static_cast<const CallExpr&>(e);
+            if (!call.callee) return false;
+            if (call.callee->kind == NodeKind::MemberExpr ||
+                call.callee->kind == NodeKind::IndexExpr) {
+                const Expr* receiver =
+                    call.callee->kind == NodeKind::MemberExpr
+                        ? static_cast<const MemberExpr&>(*call.callee).object.get()
+                        : static_cast<const IndexExpr&>(*call.callee).object.get();
+                const Identifier* receiverRoot =
+                    receiver ? targetRoot(receiver) : nullptr;
+                // Fail closed when the receiver is not a plain
+                // identifier-rooted chain (`f().m()`, `this.m()`, a literal):
+                // its root is unmodelled, so a tracked alias cannot be ruled
+                // out. Tracked-array receivers are rejected as before.
+                if (!receiverRoot || receiverRoot->name == array) return false;
+            }
+            if (!pushValueHasNoTrackedWrite(*call.callee, counter, array, bound)) {
+                return false;
+            }
+            for (const ExprPtr& argument : call.arguments) {
+                if (!argument || !pushValueHasNoTrackedWrite(*argument, counter, array, bound)) {
+                    return false;
+                }
+            }
+            return true;
+        }
+        case NodeKind::TemplateLiteral: {
+            const auto& t = static_cast<const TemplateLiteral&>(e);
+            for (const ExprPtr& expression : t.expressions) {
+                if (!expression ||
+                    !pushValueHasNoTrackedWrite(*expression, counter, array, bound)) {
+                    return false;
+                }
+            }
+            return true;
+        }
+        case NodeKind::ArrayLiteral: {
+            const auto& a = static_cast<const ArrayLiteral&>(e);
+            for (const ExprPtr& element : a.elements) {
+                if (element && !pushValueHasNoTrackedWrite(*element, counter, array, bound)) {
+                    return false;
+                }
+            }
+            return true;
+        }
+        case NodeKind::ObjectLiteral: {
+            const auto& o = static_cast<const ObjectLiteral&>(e);
+            for (const auto& property : o.properties) {
+                if (!property) return false;
+                if (property->computed &&
+                    (!property->key ||
+                     !pushValueHasNoTrackedWrite(*property->key, counter, array, bound))) {
+                    return false;
+                }
+                if (property->value &&
+                    !pushValueHasNoTrackedWrite(*property->value, counter, array, bound)) {
+                    return false;
+                }
+            }
+            return true;
+        }
+        case NodeKind::WeakExpr: {
+            const auto& w = static_cast<const WeakExpr&>(e);
+            return w.value && pushValueHasNoTrackedWrite(*w.value, counter, array, bound);
+        }
+        case NodeKind::AsExpr: {
+            const auto& a = static_cast<const AsExpr&>(e);
+            return a.expression &&
+                   pushValueHasNoTrackedWrite(*a.expression, counter, array, bound);
+        }
+        case NodeKind::NonNullExpr: {
+            const auto& n = static_cast<const NonNullExpr&>(e);
+            return n.expression &&
+                   pushValueHasNoTrackedWrite(*n.expression, counter, array, bound);
+        }
+        case NodeKind::RangeExpr: {
+            const auto& r = static_cast<const RangeExpr&>(e);
+            return r.start && r.end &&
+                   pushValueHasNoTrackedWrite(*r.start, counter, array, bound) &&
+                   pushValueHasNoTrackedWrite(*r.end, counter, array, bound);
+        }
+        default:
+            return false;
+    }
+}
+
+bool isSafePush(const Stmt& statement, const Identifier*& array,
+                const std::string& counter, const std::string& bound,
+                bool parseToIsBuiltin = true) {
     if (!isPushStatement(statement, array)) return false;
     const auto& call = static_cast<const CallExpr&>(
         *static_cast<const expressionstatement&>(statement).expression);
     const Expr& value = *call.arguments.front();
-    return isSimpleValue(value) || isSafeNew(value);
+    if (isSimpleValue(value, true, parseToIsBuiltin) ||
+        isSafeNew(value, parseToIsBuiltin)) {
+        return true;
+    }
+    return array && pushValueHasNoTrackedWrite(value, counter, array->name, bound);
 }
 
-bool isSinglePushBranch(const Stmt* statement, const Identifier*& array) {
+bool isSinglePushBranch(const Stmt* statement, const Identifier*& array,
+                        const std::string& counter, const std::string& bound,
+                        bool parseToIsBuiltin = true) {
     if (!statement) return false;
     if (statement->kind == NodeKind::expressionstatement) {
-        return isSafePush(*statement, array);
+        return isSafePush(*statement, array, counter, bound, parseToIsBuiltin);
     }
     if (statement->kind == NodeKind::IfStatement) {
         const auto& branch = static_cast<const IfStatement&>(*statement);
-        if (!branch.condition || !isSimpleValue(*branch.condition) ||
-            !isSinglePushBranch(branch.thenBranch.get(), array) || !array) return false;
+        if (!branch.condition ||
+            !isSimpleValue(*branch.condition, true, parseToIsBuiltin) ||
+            !isSinglePushBranch(branch.thenBranch.get(), array, counter, bound,
+                                parseToIsBuiltin) ||
+            !array) {
+            return false;
+        }
         if (!branch.elseBranch) return true;
         const Identifier* alternate = nullptr;
-        return isSinglePushBranch(branch.elseBranch.get(), alternate) &&
+        return isSinglePushBranch(branch.elseBranch.get(), alternate, counter, bound,
+                                  parseToIsBuiltin) &&
                alternate && alternate->name == array->name;
     }
     if (statement->kind != NodeKind::BlockStatement) return false;
     const auto& block = static_cast<const BlockStatement&>(*statement);
     return block.body.size() == 1 && block.body.front() &&
-           isSinglePushBranch(block.body.front().get(), array);
+           isSinglePushBranch(block.body.front().get(), array, counter, bound,
+                              parseToIsBuiltin);
 }
 
 std::optional<unsigned __int128> unsignedIntegerLiteral(const Expr* expression) {
@@ -242,10 +494,16 @@ const BinaryExpr* multipleTest(const IfStatement& branch, const std::string& cou
 }
 
 // An extra statement may update an unrelated accumulator (`total = total + i`)
-// but never the loop counter, the bound, or the array being pushed.
+// but never the loop counter, the bound, or the array being pushed. The
+// assigned value need not be simple: the reserve amount is computed once
+// before the loop and capacity is unobservable, so a call in an extra
+// statement can only over- or under-reserve. The value must still contain
+// no write to a tracked root (a nested `(i = 5)` would escape the direct
+// target check above), checked with the push-argument scanner.
 bool isAllowedExtraStatement(const Expr& e, const std::string& counter,
                              const std::string& array,
-                             const std::string& bound) {
+                             const std::string& bound,
+                             bool parseToIsBuiltin = true) {
     if (e.kind == NodeKind::AssignmentExpr) {
         const auto& a = static_cast<const AssignmentExpr&>(e);
         const Identifier* target = asIdentifier(a.target.get());
@@ -254,7 +512,8 @@ bool isAllowedExtraStatement(const Expr& e, const std::string& counter,
             (!bound.empty() && target->name == bound)) {
             return false;
         }
-        return a.value && isSimpleValue(*a.value);
+        return a.value != nullptr &&
+               pushValueHasNoTrackedWrite(*a.value, counter, array, bound);
     }
     if (e.kind == NodeKind::UpdateExpr) {
         const auto& u = static_cast<const UpdateExpr&>(e);
@@ -263,7 +522,7 @@ bool isAllowedExtraStatement(const Expr& e, const std::string& counter,
         return target->name != counter && target->name != array &&
                (bound.empty() || target->name != bound);
     }
-    return isSimpleValue(e);
+    return isSimpleValue(e, true, parseToIsBuiltin);
 }
 
 // The counted push body: exactly one top-level push of the array and one unit
@@ -272,7 +531,7 @@ bool isAllowedExtraStatement(const Expr& e, const std::string& counter,
 // example array-growth's running `total` update).
 bool matchBody(const WhileStatement& ws, const std::string& counter,
                const std::string& bound, const Identifier*& array,
-               const BinaryExpr*& sparseTest) {
+               const BinaryExpr*& sparseTest, bool parseToIsBuiltin) {
     if (!ws.body || ws.body->kind != NodeKind::BlockStatement) return false;
     const auto& block = static_cast<const BlockStatement&>(*ws.body);
     const Identifier* pushed = nullptr;
@@ -285,7 +544,8 @@ bool matchBody(const WhileStatement& ws, const std::string& counter,
         if (stmt->kind == NodeKind::EmptyStatement) continue;
         if (stmt->kind == NodeKind::IfStatement) {
             const Identifier* receiver = nullptr;
-            if (!isSinglePushBranch(stmt.get(), receiver) ||
+            if (!isSinglePushBranch(stmt.get(), receiver, counter, bound,
+                                    parseToIsBuiltin) ||
                 !receiver || (pushed && pushed->name != receiver->name)) {
                 return false;
             }
@@ -299,7 +559,7 @@ bool matchBody(const WhileStatement& ws, const std::string& counter,
             const auto& es = static_cast<const expressionstatement&>(*stmt);
             if (!es.expression) return false;
             const Identifier* receiver = nullptr;
-            if (isSafePush(*stmt, receiver)) {
+            if (isSafePush(*stmt, receiver, counter, bound, parseToIsBuiltin)) {
                 if ((pushed && pushed->name != receiver->name) || ++pushSites > 1) {
                     return false;
                 }
@@ -323,7 +583,8 @@ bool matchBody(const WhileStatement& ws, const std::string& counter,
                 const std::string& name =
                     static_cast<const Identifier&>(*item->id).name;
                 if (name == counter || name == bound ||
-                    (!isSimpleValue(*item->init) && !isSafeNew(*item->init))) {
+                    (!isSimpleValue(*item->init, true, parseToIsBuiltin) &&
+                     !isSafeNew(*item->init, parseToIsBuiltin))) {
                     return false;
                 }
                 declaredNames.push_back(name);
@@ -335,7 +596,9 @@ bool matchBody(const WhileStatement& ws, const std::string& counter,
     if (pushSites != 1 || !sawIncrement || !pushed) return false;
     if (pushed->name == counter || pushed->name == bound) return false;
     for (const Expr* extra : extras) {
-        if (!extra || !isAllowedExtraStatement(*extra, counter, pushed->name, bound)) {
+        if (!extra ||
+            !isAllowedExtraStatement(*extra, counter, pushed->name, bound,
+                                     parseToIsBuiltin)) {
             return false;
         }
     }
@@ -365,7 +628,8 @@ struct PushReserveEmitter {
     bool condition(const WhileStatement& ws, const std::string& counter,
                    std::string& count, std::string& bound);
     bool matchCollectionFill(const WhileStatement& ws, const BinaryExpr& condition,
-                             const Identifier& counter, CountedPush& found);
+                             const Identifier& counter, CountedPush& found,
+                             bool parseToIsBuiltin);
 };
 
 // The condition `counter < bound` (or `<=`) with an identifier or numeric
@@ -400,7 +664,8 @@ bool PushReserveEmitter::condition(const WhileStatement& ws,
 bool PushReserveEmitter::matchCollectionFill(const WhileStatement& ws,
                                              const BinaryExpr& condition,
                                              const Identifier& counter,
-                                             CountedPush& found) {
+                                             CountedPush& found,
+                                             bool parseToIsBuiltin) {
     const auto counterBinding = g.lookup(counter.name);
     if (!counterBinding || counterBinding->cell || !isNativeInteger(counterBinding->type) ||
         !ws.body || ws.body->kind != NodeKind::BlockStatement) return false;
@@ -453,7 +718,7 @@ bool PushReserveEmitter::matchCollectionFill(const WhileStatement& ws,
         type.parts.front() != counterBinding->type) return false;
     const bool map = type.name == "Map" && method.property == "set" &&
         insert->arguments.size() == 2 && insert->arguments[1] &&
-        isSimpleValue(*insert->arguments[1], false);
+        isSimpleValue(*insert->arguments[1], false, parseToIsBuiltin);
     const bool set = type.name == "Set" && method.property == "add" &&
         insert->arguments.size() == 1;
     if (!map && !set) return false;
@@ -477,10 +742,17 @@ bool PushReserveEmitter::run(const WhileStatement& ws, CountedPush& found) {
     std::string count;
     std::string bound;
     if (!condition(ws, counter->name, count, bound)) return false;
+    // The intrinsic `parseTo` (emit/call/call_args.cpp dispatch): admitted as
+    // a simple value only when no user function or value binding shadows it.
+    const bool parseToIsBuiltin =
+        !g.hasValueBinding("parseTo") &&
+        g.functions_.find("parseTo") == g.functions_.end() &&
+        g.importBindings_.find("parseTo") == g.importBindings_.end();
     const Identifier* array = nullptr;
     const BinaryExpr* sparseTest = nullptr;
-    if (!matchBody(ws, counter->name, bound, array, sparseTest) || !array) {
-        return matchCollectionFill(ws, b, *counter, found);
+    if (!matchBody(ws, counter->name, bound, array, sparseTest, parseToIsBuiltin) ||
+        !array) {
+        return matchCollectionFill(ws, b, *counter, found, parseToIsBuiltin);
     }
     if (array->name == counter->name) return false;
     const auto recv = g.lookup(array->name);
