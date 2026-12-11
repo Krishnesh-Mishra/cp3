@@ -306,6 +306,10 @@ bool needsJsonFile_ = false;   // JSON parseFile/stringifyToFile -> cp3/std/json
     // Function parameters proven to be used only through read-only field
     // getters. These can be lowered as non-owning C++ references.
     std::unordered_set<std::uint32_t> nonOwningParamDecls_;
+    // Subset of nonOwningParamDecls_ whose body may return the parameter
+    // itself: spelled `const Handle&` (not `T&`) so the identity return
+    // copy-constructs an owning handle (escape_analysis.cpp).
+    std::unordered_set<std::uint32_t> identityBorrowParamDecls_;
     // Declarators/parameters proven to have exactly one use, a transfer into
     // a call argument in their declaring frame, with no later, captured,
     // loop, alternate-path, or exceptional-path use (escape_analysis.cpp).

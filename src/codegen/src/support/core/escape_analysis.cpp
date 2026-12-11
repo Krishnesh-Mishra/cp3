@@ -36,6 +36,12 @@ struct IndexUse {
     std::uint32_t identifier = 0;
     std::uint32_t expression = 0;
     int frame = 0;
+    bool optional = false;
+};
+
+struct ReturnUse {
+    std::uint32_t identifier = 0;
+    int frame = 0;
 };
 
 struct MethodUse {
@@ -100,6 +106,7 @@ public:
     std::unordered_map<std::string, std::vector<std::pair<std::uint32_t, int>>> uses;
     std::unordered_map<std::string, std::vector<ObjectUse>> memberUses;
     std::unordered_map<std::string, std::vector<IndexUse>> indexUses;
+    std::unordered_map<std::string, std::vector<ReturnUse>> returnUses;
     std::unordered_map<std::string, std::vector<MethodUse>> methodUses;
     std::unordered_map<std::string, std::vector<CallArgUse>> callArgUses;
     std::unordered_map<std::string, std::vector<MemberWrite>> memberWrites;
@@ -151,7 +158,7 @@ protected:
             const auto& index = static_cast<const IndexExpr&>(node);
             if (index.object && index.object->kind == NodeKind::Identifier) {
                 const auto& id = static_cast<const Identifier&>(*index.object);
-                indexUses[key(id)].push_back({id.nodeId, index.nodeId, frame_});
+                indexUses[key(id)].push_back({id.nodeId, index.nodeId, frame_, index.optional});
             }
         } else if (node.kind == NodeKind::CallExpr) {
             const auto& call = static_cast<const CallExpr&>(node);
@@ -186,6 +193,12 @@ protected:
         } else if (node.kind == NodeKind::UpdateExpr) {
             const auto& update = static_cast<const UpdateExpr&>(node);
             markMemberWrite(update.operand.get());
+        } else if (node.kind == NodeKind::ReturnStatement) {
+            const auto& ret = static_cast<const ReturnStatement&>(node);
+            if (ret.argument && ret.argument->kind == NodeKind::Identifier) {
+                const auto& id = static_cast<const Identifier&>(*ret.argument);
+                returnUses[key(id)].push_back({id.nodeId, frame_});
+            }
         }
         return false;
     }
@@ -341,7 +354,8 @@ public:
         const std::unordered_set<std::uint32_t>& transparentFunctions,
         const std::unordered_set<std::uint32_t>& directCalleeUses,
         const std::unordered_map<std::uint32_t, const FunctionDeclaration*>&
-            functionsById)
+            functionsById,
+        bool allowLocalMemberWrites = false)
         : sema_(sema),
           function_(function),
           localBindings_(localBindings),
@@ -351,7 +365,8 @@ public:
           safeGetterCalls_(safeGetterCalls),
           transparentFunctions_(transparentFunctions),
           directCalleeUses_(directCalleeUses),
-          functionsById_(functionsById) {}
+          functionsById_(functionsById),
+          allowLocalMemberWrites_(allowLocalMemberWrites) {}
 
     bool safe = true;
 
@@ -372,13 +387,19 @@ protected:
                 break;
             case NodeKind::AssignmentExpr:
                 if (!localTarget(
-                        static_cast<const AssignmentExpr&>(node).target.get())) {
+                        static_cast<const AssignmentExpr&>(node).target.get()) &&
+                    !(allowLocalMemberWrites_ &&
+                      rootedAtUntrackedLocal(
+                          static_cast<const AssignmentExpr&>(node).target.get()))) {
                     safe = false;
                 }
                 break;
             case NodeKind::UpdateExpr:
                 if (!localTarget(
-                        static_cast<const UpdateExpr&>(node).operand.get())) {
+                        static_cast<const UpdateExpr&>(node).operand.get()) &&
+                    !(allowLocalMemberWrites_ &&
+                      rootedAtUntrackedLocal(
+                          static_cast<const UpdateExpr&>(node).operand.get()))) {
                     safe = false;
                 }
                 break;
@@ -438,6 +459,27 @@ private:
                trackedBindings_.count(binding->second) == 0;
     }
 
+    // Array-borrow bodies may write fields through a local handle obtained
+    // from an index read (`const bi = bodies[i]; bi.vx = ...`): the write
+    // mutates the element object exactly as the by-value handle copy would,
+    // and can neither replace the tracked array handle nor retain it. A
+    // target rooted at a tracked binding, a global, or `this` still fails.
+    bool rootedAtUntrackedLocal(const Node* target) const {
+        const Node* root = target;
+        while (root != nullptr &&
+               (root->kind == NodeKind::MemberExpr ||
+                root->kind == NodeKind::IndexExpr)) {
+            root = root->kind == NodeKind::MemberExpr
+                       ? static_cast<const MemberExpr&>(*root).object.get()
+                       : static_cast<const IndexExpr&>(*root).object.get();
+        }
+        if (root == nullptr || root->kind != NodeKind::Identifier) return false;
+        const auto binding = sema_.resolvedBindings.find(root->nodeId);
+        return binding != sema_.resolvedBindings.end() &&
+               localBindings_.count(binding->second) != 0 &&
+               trackedBindings_.count(binding->second) == 0;
+    }
+
     bool trackedAllowed(const Node& subtree) const {
         if (trackedBindings_.empty()) return true;
         TrackedIdentifierScan scan(sema_, trackedBindings_);
@@ -470,6 +512,7 @@ private:
     const std::unordered_set<std::uint32_t>& directCalleeUses_;
     const std::unordered_map<std::uint32_t, const FunctionDeclaration*>&
         functionsById_;
+    bool allowLocalMemberWrites_ = false;
 };
 
 // Shared handles are required when the translation unit can transfer values
@@ -836,6 +879,7 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
     interfaceValueArrayTypes_.clear();
     scalarArrayFields_.clear();
     nonOwningParamDecls_.clear();
+    identityBorrowParamDecls_.clear();
     lastUseMoveDecls_.clear();
     LocalRefSafetyScan localRefScan(sema_);
     for (const StmtPtr& statement : program.body) {
@@ -843,7 +887,12 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
     }
     const auto models = detail::ModelRegistry::get().allClasses();
     for (detail::ClassModel* model : models) {
-        if (model) model->localRef = false;
+        // Only models declared in this unit may be (re)decided here: in
+        // whole-program mode the registry persists across units, and a
+        // consuming unit must not flip a class's handle ABI after its
+        // declaring unit emitted it. Builtin models (decl == nullptr) are
+        // never owned and so never flipped.
+        if (model && classOwnedByThisUnit(*model)) model->localRef = false;
     }
     // Per-type LocalRef eligibility. The unit-wide gate above still covers
     // thread/export/interface exposure; weak exposure is decided per class:
@@ -869,14 +918,19 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
             }
         }
     }
+    // Builtin models are excluded: the Error hierarchy (TypeError..
+    // AggregateError derive from Error) is registered unconditionally, so
+    // counting it would poison the gate for every unit. A user class that
+    // extends Error (or any other base) is not builtin and still trips it.
     const bool hasInheritance = std::any_of(
         models.begin(), models.end(), [](const detail::ClassModel* model) {
-            return model && !model->baseName.empty();
+            return model && !model->builtin && !model->baseName.empty();
         });
     if (localRefScan.safe && !hasOpaqueWeakField &&
         options_.workers.empty() && !hasInheritance) {
         for (detail::ClassModel* model : models) {
             if (!model || model->local || !model->decl || model->decl->isExported ||
+                !classOwnedByThisUnit(*model) ||
                 !model->baseName.empty() || !model->typeParams.empty() ||
                 !model->decl->implementsTypes.empty() || model->cycleCollector ||
                 weakTargetedClasses.count(model->name) != 0) {
@@ -953,10 +1007,21 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
         const auto function = functionsById.find(binding->second);
         return function == functionsById.end() ? nullptr : function->second;
     };
+    // Parameters admitted with an identity return among their accounted
+    // uses live in identityBorrowParamDecls_ (Generator member, cleared
+    // above beside nonOwningParamDecls_). A stack candidate passed to one
+    // stays heap-owned: returning the borrowed object must hand the caller
+    // an owning handle to that same object, which a frame-local automatic
+    // does not have.
+    // Borrowed array parameters proved below. Decision-side only until the
+    // spelling sites learn `const Array<E>&` (see paramBorrows): nothing
+    // here enters nonOwningParamDecls_, so no caller is rewritten yet.
+    std::unordered_set<std::uint32_t> arrayBorrowDecisions;
     const auto nonOwningArgument = [&](const CallArgUse& use) {
         const auto* callee = use.call ? directCallee(*use.call) : nullptr;
         return callee && use.argument < callee->params.size() &&
                callee->params[use.argument] &&
+               !identityBorrowParamDecls_.contains(callee->params[use.argument]->nodeId) &&
                nonOwningParamDecls_.contains(callee->params[use.argument]->nodeId);
     };
     // Function-local bindings (parameters plus every declarator in the body)
@@ -1043,19 +1108,75 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
     // as `check(node.children[i])`. Exported functions and functions used as
     // values keep the owning ABI. Anything not fully accounted for keeps
     // Ref<T>. Computed as a least fixpoint over the summaries.
+    //
+    // Two accounted uses go beyond field/getter/call-arg reads:
+    //  * Identity returns: `return <tracked>` when the resolved return type
+    //    is exactly the parameter's handle type. The caller receives an
+    //    owning copy of the same handle either way; the safety scan still
+    //    bans every statement that could retain or otherwise reach the
+    //    argument before the return. Covers f1/f2/f3-style pass-throughs.
+    //    Such parameters are spelled `const Handle&` (the identityBorrow-
+    //    ParamDecls_ set: patterns.cpp/call_args.cpp) so the return copy-
+    //    constructs the owning handle; that spelling is admitted only when
+    //    the parameter itself has no direct member/method/call-arg use
+    //    (those assume the ordinary borrowed `T&` receiver) and its handle
+    //    spelling is Ref<T>/LocalRef<T> -- otherwise it stays owning.
+    //  * Array parameters (`Array<E>`): index-object reads, a `length`
+    //    receiver read, indexed element field/getter reads, identity
+    //    returns, and arguments at likewise-borrowed array positions are
+    //    accounted; direct writes, method calls, and every other read
+    //    reject. The decision is recorded in arrayBorrowDecisions only --
+    //    the `const Array<E>&` param/caller spellings do not exist yet, so
+    //    nothing is inserted into nonOwningParamDecls_ for arrays.
     const auto paramBorrows = [&](const FunctionDeclaration& function,
                                   const Parameter& parameter,
                                   std::size_t parameterIndex) -> bool {
         const auto symbol = sema_.symbols.find(parameter.nodeId);
-        if (symbol == sema_.symbols.end() ||
-            symbol->second.type.kind != TypeKind::Class) {
-            return false;
+        if (symbol == sema_.symbols.end()) return false;
+        const Type& paramType = symbol->second.type;
+        const bool isArrayParam = paramType.kind == TypeKind::Array;
+        if (!isArrayParam && paramType.kind != TypeKind::Class) return false;
+        const detail::ClassModel* model = nullptr;
+        const detail::ClassModel* elementModel = nullptr;
+        if (isArrayParam) {
+            if (paramType.parts.size() != 1) return false;
+            const auto ci = detail::classify(paramType);
+            if (!ci.representable || ci.shape != detail::Shape::Array) {
+                return false;
+            }
+            if (paramType.parts.front().kind == TypeKind::Class) {
+                elementModel = detail::ModelRegistry::get().classByName(
+                    paramType.parts.front().name);
+            }
+        } else {
+            model = detail::ModelRegistry::get().classByName(paramType.name);
+            // CycleRef uses its own parameter ABI. Keep ownership and the
+            // call-site spelling consistent for cyclic class graphs.
+            if (model == nullptr || model->cycleCollector) return false;
         }
-        const detail::ClassModel* model =
-            detail::ModelRegistry::get().classByName(symbol->second.type.name);
-        // CycleRef uses its own parameter ABI. Keep ownership and the
-        // call-site spelling consistent for cyclic class graphs.
-        if (model == nullptr || model->cycleCollector) return false;
+        // The resolved return type, annotation first, then sema's signature.
+        // An identity return is accounted only on an exact type match.
+        std::optional<Type> resolvedReturn;
+        if (function.returnType) {
+            resolvedReturn = typeOfNode(*function.returnType);
+        }
+        if (!resolvedReturn) {
+            if (const auto fn = sema_.functions.find(function.nodeId);
+                fn != sema_.functions.end()) {
+                resolvedReturn = fn->second.returnType;
+            }
+        }
+        const bool identityReturnType =
+            resolvedReturn.has_value() && *resolvedReturn == paramType;
+        bool identityReturnSeen = false;
+        // Set when the parameter binding itself (not an alias) has an
+        // accounted member/method/call-arg use. Identity params are spelled
+        // `const Handle&` (see below), under which the emitter's borrowed-
+        // receiver `.` and bare-`T&` argument passing do not apply to the
+        // parameter itself; aliases stay ordinary handle locals and are
+        // unaffected. Any such direct use therefore disqualifies the
+        // identity spelling and the parameter stays owning (fail closed).
+        bool paramDirectUseBeyondIdentity = false;
         std::unordered_set<std::uint32_t> tracked{parameter.nodeId};
         std::unordered_map<std::uint32_t, const AliasCandidate*> aliasOf;
         for (bool grew = true; grew;) {
@@ -1080,11 +1201,60 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
             const std::string key = std::to_string(binding);
             // A field/index write through the parameter mutates the caller's
             // object: the summary records the mutation and the parameter
-            // stays owning. An index read is not an accounted category.
+            // stays owning. For a class parameter an index read is not an
+            // accounted category; for an array parameter it is the primary
+            // one (accounted just below).
             if (scan.memberWrites.count(key) != 0 ||
                 scan.indexedMemberWrites.count(key) != 0 ||
-                scan.indexUses.count(key) != 0) {
+                (!isArrayParam && scan.indexUses.count(key) != 0)) {
                 return false;
+            }
+            if (isArrayParam) {
+                const auto indices = scan.indexUses.find(key);
+                if (indices != scan.indexUses.end()) {
+                    for (const IndexUse& use : indices->second) {
+                        if (use.frame != 1 || use.optional) return false;
+                        allowedIds.insert(use.identifier);
+                    }
+                }
+                // Direct element reads `bodies[i].field` / getter calls
+                // `bodies[i].get()`: the index-object read above already
+                // accounts the parameter read; the element access itself
+                // must be a data-field read or a verified getter on the
+                // element class, exactly as for a class receiver.
+                const auto indexed = scan.indexedMemberUses.find(key);
+                if (indexed != scan.indexedMemberUses.end()) {
+                    if (elementModel == nullptr || elementModel->cycleCollector) {
+                        return false;
+                    }
+                    for (const IndexedMemberUse& use : indexed->second) {
+                        if (use.member == nullptr || use.frame != 1 ||
+                            use.member->optional) {
+                            return false;
+                        }
+                        const auto called =
+                            scan.indexedCalls.find(use.member->nodeId);
+                        if (called != scan.indexedCalls.end()) {
+                            const CallExpr* call = called->second;
+                            if (call == nullptr || call->optional ||
+                                !call->arguments.empty() ||
+                                !call->typeArgs.empty() ||
+                                !safeGetter(*elementModel, use.member->property)) {
+                                return false;
+                            }
+                            allowedCalls.insert(call->nodeId);
+                        } else {
+                            const Type* memberType =
+                                sema_.typeOf(use.member->nodeId);
+                            if (dataField(*elementModel, use.member->property) ==
+                                    nullptr ||
+                                memberType == nullptr ||
+                                memberType->kind == TypeKind::Function) {
+                                return false;
+                            }
+                        }
+                    }
+                }
             }
             const auto members = scan.memberUses.find(key);
             const auto methods = scan.methodUses.find(key);
@@ -1093,6 +1263,18 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
                     if (use.member == nullptr || use.frame != 1 ||
                         use.member->optional) {
                         return false;
+                    }
+                    if (isArrayParam) {
+                        // The only modeled array member read is `length`.
+                        const Type* memberType =
+                            sema_.typeOf(use.member->nodeId);
+                        if (use.member->property != "length" ||
+                            memberType == nullptr ||
+                            memberType->kind == TypeKind::Function) {
+                            return false;
+                        }
+                        allowedIds.insert(use.identifier);
+                        continue;
                     }
                     bool getter = false;
                     if (methods != scan.methodUses.end()) {
@@ -1113,11 +1295,17 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
                         memberType != nullptr &&
                         memberType->kind != TypeKind::Function;
                     if (!getter && !fieldRead) return false;
+                    if (binding == parameter.nodeId) {
+                        paramDirectUseBeyondIdentity = true;
+                    }
                     allowedIds.insert(use.identifier);
                 }
             }
             if (methods != scan.methodUses.end()) {
                 for (const MethodUse& method : methods->second) {
+                    // No array method call (push/pop/indexOf/...) is modeled
+                    // for a borrowed parameter: fail closed.
+                    if (isArrayParam) return false;
                     // A method call can retain `this` or return an alias, so
                     // only a verified getter stays on the borrowed path.
                     if (method.member == nullptr || method.call == nullptr ||
@@ -1125,6 +1313,9 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
                         !method.call->arguments.empty() ||
                         !safeGetter(*model, method.member->property)) {
                         return false;
+                    }
+                    if (binding == parameter.nodeId) {
+                        paramDirectUseBeyondIdentity = true;
                     }
                     allowedCalls.insert(method.call->nodeId);
                     if (method.member->object != nullptr &&
@@ -1145,14 +1336,52 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
                     }
                     const bool selfPosition = callee->nodeId == function.nodeId &&
                                               call.argument == parameterIndex;
-                    if (!selfPosition &&
-                        !nonOwningParamDecls_.contains(
-                            callee->params[call.argument]->nodeId)) {
+                    const std::uint32_t calleeParam =
+                        callee->params[call.argument]->nodeId;
+                    // An identity-borrowed position spells `const Handle&`,
+                    // which an ordinary `T&`-spelled caller argument cannot
+                    // bind to; such callers stay owning (handle spelled) --
+                    // exactly the pre-batch behavior, and nothing admitted
+                    // through an identity position ever compiled.
+                    const bool borrowedPosition = isArrayParam
+                        ? arrayBorrowDecisions.contains(calleeParam)
+                        : nonOwningParamDecls_.contains(calleeParam) &&
+                              !identityBorrowParamDecls_.contains(calleeParam);
+                    if (!selfPosition && !borrowedPosition) {
                         return false;
+                    }
+                    if (binding == parameter.nodeId) {
+                        paramDirectUseBeyondIdentity = true;
                     }
                     allowedIds.insert(call.identifier);
                 }
             }
+            const auto returns = scan.returnUses.find(key);
+            if (returns != scan.returnUses.end()) {
+                for (const ReturnUse& ret : returns->second) {
+                    // A direct `return <tracked>` is accounted only when the
+                    // function's resolved return type is the parameter's
+                    // exact handle type; any other direct return of the
+                    // tracked value rejects here (and would also fail the
+                    // final read accounting below).
+                    if (ret.frame != 1 || !identityReturnType) return false;
+                    allowedIds.insert(ret.identifier);
+                    identityReturnSeen = true;
+                }
+            }
+        }
+        if (identityReturnSeen && !isArrayParam) {
+            // The const-Handle& spelling (patterns.cpp/call_args.cpp) exists
+            // only for Ref<T>/LocalRef<T> class handles, and only when the
+            // parameter itself has no direct member/method/call-arg use:
+            // those spellings assume the ordinary borrowed `T&` receiver.
+            // Anything else keeps the owning parameter (fail closed).
+            const auto ci = detail::classify(paramType);
+            const bool refSpelling =
+                ci.representable && ci.shape == detail::Shape::ClassRef &&
+                (ci.cpp.rfind("::cp3::runtime::Ref<", 0) == 0 ||
+                 ci.cpp.rfind("::cp3::runtime::LocalRef<", 0) == 0);
+            if (!refSpelling || paramDirectUseBeyondIdentity) return false;
         }
         if (allowedIds.empty()) return false;
         for (const std::uint32_t binding : tracked) {
@@ -1173,8 +1402,12 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
             sema_, function.nodeId,
             locals == localBindingsByFunction.end() ? noBindings : locals->second,
             tracked, allowedIds, allowedCalls, safeGetterCalls,
-            transparentFunctions, scan.directCalleeUses, functionsById);
+            transparentFunctions, scan.directCalleeUses, functionsById,
+            isArrayParam);
         safety.walk(*function.body);
+        if (safety.safe && identityReturnSeen && !isArrayParam) {
+            identityBorrowParamDecls_.insert(parameter.nodeId);
+        }
         return safety.safe;
     };
     for (bool changed = true; changed;) {
@@ -1198,6 +1431,7 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
                 if (!parameterPtr) continue;
                 const Parameter& parameter = *parameterPtr;
                 if (nonOwningParamDecls_.contains(parameter.nodeId) ||
+                    arrayBorrowDecisions.contains(parameter.nodeId) ||
                     !parameter.name ||
                     parameter.name->kind != NodeKind::Identifier ||
                     parameter.optional || parameter.defaultValue || parameter.isRef ||
@@ -1209,8 +1443,25 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
                     scan.uses.find(std::to_string(parameter.nodeId));
                 if (reads == scan.uses.end() || reads->second.empty()) continue;
                 if (paramBorrows(function, parameter, i)) {
-                    nonOwningParamDecls_.insert(parameter.nodeId);
-                    changed = true;
+                    const auto symbol = sema_.symbols.find(parameter.nodeId);
+                    const bool arrayParam =
+                        symbol != sema_.symbols.end() &&
+                        symbol->second.type.kind == TypeKind::Array;
+                    if (arrayParam) {
+                        // Decision side only: the const Array<E>& spellings
+                        // (patterns.cpp parameterCppType, call_args.cpp
+                        // argument wrapping) must land before this may enter
+                        // nonOwningParamDecls_ and rewrite any caller. When
+                        // they do, also insert into nonOwningParamDecls_
+                        // here (and in paramBorrows' borrowed-position check
+                        // the arrayBorrowDecisions set already matches).
+                        if (arrayBorrowDecisions.insert(parameter.nodeId).second) {
+                            changed = true;
+                        }
+                    } else {
+                        nonOwningParamDecls_.insert(parameter.nodeId);
+                        changed = true;
+                    }
                 }
             }
         }
@@ -1736,8 +1987,13 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
     // The value-array pass removes class handles entirely and stores the
     // pointee structs directly. Keep its C++ element type consistent with
     // index and push lowering by leaving those classes on the Ref ABI.
+    // Scoped to this unit's own models for the same multi-unit stability
+    // reason as the reset above: a consuming unit must not flip the ABI a
+    // declaring unit already emitted (such a class is exported, hence
+    // already on Ref, or was decided where it was declared).
     for (detail::ClassModel* model : models) {
-        if (model && valueArrayElementClasses.count(model->name) != 0) {
+        if (model && classOwnedByThisUnit(*model) &&
+            valueArrayElementClasses.count(model->name) != 0) {
             model->localRef = false;
         }
     }

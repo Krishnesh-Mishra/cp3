@@ -299,7 +299,11 @@ CallBuilder::ArgTexts CallBuilder::callArgTexts(
     }
     // A proven non-owning parameter takes a C++ reference rather than Ref<T>.
     // Dereferencing works for both an owning Ref<T> argument and a stack
-    // allocation already lowered to T*.
+    // allocation already lowered to T*. Identity-return parameters instead
+    // spell `const Handle&` (patterns.cpp), so their argument passes as the
+    // handle itself, unwrapped: an lvalue binds directly, and a temporary
+    // handle's lifetime extends to the end of the full expression, which
+    // covers the call (the callee proof bans storing the parameter).
     if (params != nullptr) {
         const std::size_t n = std::min(count, params->size());
         for (std::size_t i = 0; i < n; ++i) {
@@ -307,6 +311,7 @@ CallBuilder::ArgTexts CallBuilder::callArgTexts(
             if (parameter == nullptr ||
                 g.nonOwningParamDecls_.count(parameter->nodeId) == 0 ||
                 texts.drop[i] || texts.value[i].empty()) continue;
+            if (g.identityBorrowParamDecls_.count(parameter->nodeId) != 0) continue;
             const Expr* arg = c.arguments[i].get();
             if (arg == nullptr || arg->kind == NodeKind::SpreadElement) continue;
             if (arg->kind == NodeKind::Identifier) {

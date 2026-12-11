@@ -581,6 +581,15 @@ std::string Generator::parameterCppType(const Parameter& p,
             ci.cpp.rfind("::cp3::runtime::LocalRef<", 0) == 0
                 ? "::cp3::runtime::LocalRef<"
                 : "::cp3::runtime::Ref<";
+        // Identity-return borrowed params spell the handle itself as a const
+        // reference, so `return <param>` copy-constructs the owning handle
+        // result. The proof admits this spelling only for Ref<T>/LocalRef<T>
+        // handles with no direct member/method/call-arg use of the param.
+        if (nonOwningParamDecls_.count(p.nodeId) != 0 &&
+            identityBorrowParamDecls_.count(p.nodeId) != 0 &&
+            ci.shape == Shape::ClassRef && ci.cpp.rfind(refPrefix, 0) == 0) {
+            return "const " + ci.cpp + "&";
+        }
         if (nonOwningParamDecls_.count(p.nodeId) != 0 &&
             ci.shape == Shape::ClassRef && ci.cpp.rfind(refPrefix, 0) == 0) {
             const std::size_t begin = refPrefix.size();
