@@ -179,7 +179,7 @@ generated programs. The assembler copies the Clang/LLD shared dependencies
 and gives them relative search paths so the installation can move.
 
 Verify a staged installation with
-`python tests/packaging/verify_bundled_toolchain.py <stage>/cp3`. It checks
+`python tests/cases/packaging/verify_bundled_toolchain.py <stage>/cp3`. It checks
 toolchain selection, `run`, a release build, and `native-install` with a
 restricted `PATH` and isolated toolchain settings.
 

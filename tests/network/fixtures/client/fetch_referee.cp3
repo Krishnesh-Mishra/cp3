@@ -13,7 +13,7 @@
 // >= the fetch_tls suite phase (phase T) covers TLS trust behavior.
 // =============================================================================
 import console from "std/console";
-import { Buffer } from "std/buffer";
+import { Buffer } from "std/data";
 import { Map } from "std/collections";
 import { fetch } from "std/network";
 
@@ -71,7 +71,7 @@ try {
 let r10 = await fetch(`${BASE}/redirect`);
 console.log(`A10|${r10.status}|${await r10.text()}`);
 
-// Binary payload via the documented arrayBuffer(): a std/buffer Buffer whose
+// Binary payload via the documented arrayBuffer(): a std/data Buffer whose
 // bytes are the 0..63 octets the referee sent.
 let r11 = await fetch(`${BASE}/binary`);
 let bin: Buffer = await r11.arrayBuffer();

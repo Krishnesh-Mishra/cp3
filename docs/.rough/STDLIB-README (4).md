@@ -662,7 +662,7 @@ class Buffer {
 ```
 
 ```cp3
-import { Buffer } from "std/buffer";
+import { Buffer } from "std/data";
 
 let b = Buffer.from("hello");
 b.toString();

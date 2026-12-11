@@ -111,7 +111,7 @@ defined either (it is incompatible with linking `libxxhash.a` for `XXH64`).
 
    per-triple rows for `windows-x64`, `linux-x64`, `linux-arm64`; the compile
    dir merges with the existing `src/std/hash/include` +
-   `src/std/buffer/include` trees. Dedupe `-lxxhash` if a program imports both
+   `src/std/data/include` trees. Dedupe `-lxxhash` if a program imports both
    `std/hash` and the bucket-hash consumer.
 4. **Sema / codegen** — once vendored, add to `kHashRows` in
    `src/std/hash/sema.cpp`:

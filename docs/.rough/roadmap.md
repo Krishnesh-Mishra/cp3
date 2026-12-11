@@ -594,7 +594,7 @@ standard library is documented in the editor.
   Date (17), crypto (6), Map (10), Set (7), std/arrays (21), std/string (22),
   RegExp (5). A member with no description renders a **visible**
   `_No documentation available for `x`._` rather than a silent blank.
-  `std/network`, `std/buffer` and `std/typed-arrays` are left undocumented
+  `std/network`, `std/data` and `std/typed-arrays` are left undocumented
   deliberately: they have no member table to attach it to.
 - **What the user sees**: hovering `console.log` gives the signature and the
   description; hovering a documented function gives the description, the

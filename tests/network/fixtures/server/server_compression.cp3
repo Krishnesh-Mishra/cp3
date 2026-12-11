@@ -1,5 +1,5 @@
 import { compression, createServer } from "std/network";
-import { Buffer } from "std/buffer";
+import { Buffer } from "std/data";
 
 const app = createServer({ threads: 2 });
 function makePayload(): string { return "compression makes repeated text smaller.\n".repeat(100); }

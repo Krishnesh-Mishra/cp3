@@ -30,7 +30,7 @@ export default async function Page({ params }: { params: Promise<{ slug: string[
         id="nd-page"
         data-fd-full={page.data.full}
         className={
-          'flex flex-col gap-2 p-6 pb-16 min-w-0 [grid-area:main] md:pb-8' +
+          'flex flex-col gap-2 p-6 pb-16 min-w-0 [grid-area:main] overflow-hidden' +
           (page.data.full ? ' layout:[--fd-main-width:1200px]' : '')
         }
       >
@@ -38,7 +38,7 @@ export default async function Page({ params }: { params: Promise<{ slug: string[
         <ScrollShadow
           orientation="vertical"
           hideScrollBar
-          size={56}
+          size={36}
           className="max-h-[calc(100dvh-10rem)]"
         >
           <DocsTitle>{page.data.title}</DocsTitle>

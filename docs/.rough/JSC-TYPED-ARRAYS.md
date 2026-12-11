@@ -246,7 +246,7 @@ iterables) are a compile error naming deferred iterable support
 - Unaligned offsets must work (assemble bytes explicitly; no
   `reinterpret_cast` on arbitrary offsets).
 
-`SharedArrayBuffer` is covered in section 5. `std/buffer`'s `Buffer` is
+`SharedArrayBuffer` is covered in section 5. `std/data`'s `Buffer` is
 unchanged: it remains the text/encoding convenience type; ArrayBuffer/typed
 arrays are the raw byte substrate. Cross-linking `Buffer` to ArrayBuffer is
 deferred.

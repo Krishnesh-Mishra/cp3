@@ -32,7 +32,7 @@ export default function Layout({ children }: { children: ReactNode }) {
       className={`${inter.variable} ${jetbrainsMono.variable}`}
       suppressHydrationWarning
     >
-      <body className="flex flex-col min-h-screen">
+      <body className="flex flex-col min-h-screen ">
         <Provider>{children}</Provider>
       </body>
     </html>

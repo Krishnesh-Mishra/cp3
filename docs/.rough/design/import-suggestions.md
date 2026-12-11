@@ -32,7 +32,7 @@ Default (`import X from "std/...";`): `Math`, `JSON`, `console`, `path`,
 
 Named (`import { X } from "std/...";`): `fetch`, `createServer`,
 `WebSocket`, `WebSocketServer`, `lookup` (`std/network`); `Buffer`
-(`std/buffer`); `env` (`std/env`); `Map`, `Set`, `LRUCache`
+(`std/data`); `env` (`std/env`); `Map`, `Set`, `LRUCache`
 (`std/collections`); `URL`, `URLSearchParams` (`std/url`);
 `TextEncoder`, `TextDecoder` (`std/text`); `Logger` (`std/log`).
 

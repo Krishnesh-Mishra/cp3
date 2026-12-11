@@ -10,7 +10,7 @@
 // the python server also asserts what it received.
 // =============================================================================
 import console from "std/console";
-import { Buffer } from "std/buffer";
+import { Buffer } from "std/data";
 import { WebSocket } from "std/network";
 
 const ws = new WebSocket("ws://127.0.0.1:48205/chat");
