@@ -22,6 +22,10 @@ const DocRow kNumberMemberRows[] = {
      "the decimal point."},
     {"toString", "toString(radix?: number): string",
      "Returns the number in the given radix (default 10)."},
+    {"toLocaleString", "toLocaleString(locale?: string, options?: unknown): string",
+     "Returns the decimal spelling with thousands grouping in the integer "
+     "part. CP3 carries no locale data: the locale/options arguments are "
+     "accepted and ignored."},
 };
 
 const DocRow kNumberStaticRows[] = {

@@ -29,7 +29,7 @@ void settleFulfilled(const std::shared_ptr<PromiseState<T>>& state) {
         return;
     }
     state->status = PromiseStatus::Fulfilled;
-    state->unhandled.reset();
+    state->unhandled = false;
     // The rejected-only entries the promise can no longer run are dropped by
     // the drain, after the fulfilment entries have been posted.
     state->continuations.drainTo(currentLoop(), true);
@@ -43,7 +43,7 @@ void settleFulfilled(const std::shared_ptr<PromiseState<T>>& state, V&& value) {
     }
     state->status = PromiseStatus::Fulfilled;
     state->slot.value = std::forward<V>(value);
-    state->unhandled.reset();
+    state->unhandled = false;
     state->continuations.drainTo(currentLoop(), true);
 }
 
@@ -62,12 +62,12 @@ void settleRejected(const std::shared_ptr<PromiseState<T>>& state, Thrown reason
         state->continuations.clear();
         // No observer: unhandled unless one arrives before the loop drains (D43).
         if (!state->unhandled) {
-            state->unhandled = std::make_shared<bool>(true);
-            trackUnhandled(state->unhandled, state->reason);
+            state->unhandled = true;
+            trackUnhandledState(state);
         }
         return;
     }
-    state->unhandled.reset();
+    state->unhandled = false;
     state->continuations.drainTo(currentLoop(), false);
 }
 

@@ -12,8 +12,10 @@
 #include "detail/generator/generator.h"
 
 #include <cstddef>
+#include <functional>
 #include <optional>
 #include <string>
+#include <unordered_set>
 #include <vector>
 
 #include "detail/generator/cpp_writer.h"
@@ -265,9 +267,195 @@ void Generator::addFunction(const FunctionDeclaration& fd, std::string& decls,
     const std::string head = ret + " " + mapIdent(fd.name) + "(";
     // Default arguments belong on the forward declaration only; repeating
     // them on the definition is a C++ error.
-    const std::string signatureDecl = prefix + head + joinStrings(paramsDecl, ", ") + ")";
-    const std::string signatureDef = prefix + head + joinStrings(paramsDef, ", ") + ")";
-    line(decls, 1, signatureDecl + ";");
+    std::string signatureDecl = prefix + head + joinStrings(paramsDecl, ", ") + ")";
+    std::string signatureDef = prefix + head + joinStrings(paramsDef, ", ") + ")";
+    // Proved `noexcept` (ROADMAP: emit proved __restrict/const/noexcept):
+    // only a single-unit, non-generic, non-async function returning
+    // `double`/`bool` whose body is straight-line numeric/boolean code over
+    // its own parameters and locals. The walk admits no calls, allocations,
+    // index/member reads, loops or `throw`, and every name read must be a
+    // parameter or a local declared earlier in the body -- so no global,
+    // cell or foreign call can enter the proof, and every admitted
+    // expression lowers to a direct C++ arithmetic/comparison operator on
+    // `double`/`bool` values (no runtime helper, no allocation).
+    const bool noThrowProved = [&]() -> bool {
+        if (programMode_ || fd.isAsync || fd.body == nullptr ||
+            !fd.typeParams.empty() || (ret != "double" && ret != "bool")) {
+            return false;
+        }
+        std::function<bool(const Expr&, const std::unordered_set<std::string>&)>
+            exprOk;
+        std::function<bool(const Stmt&, std::unordered_set<std::string>&)>
+            stmtOk;
+        exprOk = [&](const Expr& e,
+                     const std::unordered_set<std::string>& locals) -> bool {
+            const Shape shape = classify(effectiveType(e)).shape;
+            if (shape != Shape::Number && shape != Shape::Bool) return false;
+            switch (e.kind) {
+                case NodeKind::NumberLiteral:
+                case NodeKind::BoolLiteral:
+                    return true;
+                case NodeKind::Identifier: {
+                    const auto& id = static_cast<const Identifier&>(e);
+                    return locals.count(id.name) != 0;
+                }
+                case NodeKind::BinaryExpr: {
+                    const auto& b = static_cast<const BinaryExpr&>(e);
+                    switch (b.op) {
+                        case BinaryOp::Add:
+                        case BinaryOp::Subtract:
+                        case BinaryOp::Multiply:
+                        case BinaryOp::Divide:
+                        case BinaryOp::LessThan:
+                        case BinaryOp::GreaterThan:
+                        case BinaryOp::LessThanEqual:
+                        case BinaryOp::GreaterThanEqual:
+                        case BinaryOp::Equal:
+                        case BinaryOp::NotEqual:
+                        case BinaryOp::StrictEqual:
+                        case BinaryOp::StrictNotEqual:
+                            break;
+                        default:
+                            return false;
+                    }
+                    return b.left && b.right && exprOk(*b.left, locals) &&
+                           exprOk(*b.right, locals);
+                }
+                case NodeKind::LogicalExpr: {
+                    const auto& l = static_cast<const LogicalExpr&>(e);
+                    if (l.op == LogicalOp::Nullish || !l.left || !l.right) {
+                        return false;
+                    }
+                    // Mixed `double`/`bool` operands take the mixed-value
+                    // lowering in emitLogical; only a same-shape pair lowers
+                    // to the direct truthiness test over plain values.
+                    if (classify(effectiveType(*l.left)).shape !=
+                        classify(effectiveType(*l.right)).shape) {
+                        return false;
+                    }
+                    return exprOk(*l.left, locals) && exprOk(*l.right, locals);
+                }
+                case NodeKind::UnaryExpr: {
+                    const auto& u = static_cast<const UnaryExpr&>(e);
+                    return (u.op == UnaryOp::Negate || u.op == UnaryOp::Plus ||
+                            u.op == UnaryOp::Not) &&
+                           u.operand && exprOk(*u.operand, locals);
+                }
+                case NodeKind::ConditionalExpr: {
+                    const auto& c = static_cast<const ConditionalExpr&>(e);
+                    return c.condition && c.whenTrue && c.whenFalse &&
+                           exprOk(*c.condition, locals) &&
+                           exprOk(*c.whenTrue, locals) &&
+                           exprOk(*c.whenFalse, locals);
+                }
+                case NodeKind::UpdateExpr: {
+                    const auto& u = static_cast<const UpdateExpr&>(e);
+                    return u.operand &&
+                           u.operand->kind == NodeKind::Identifier &&
+                           locals.count(static_cast<const Identifier&>(
+                                            *u.operand)
+                                            .name) != 0;
+                }
+                case NodeKind::AssignmentExpr: {
+                    const auto& a = static_cast<const AssignmentExpr&>(e);
+                    if (!a.target ||
+                        a.target->kind != NodeKind::Identifier || !a.value ||
+                        locals.count(static_cast<const Identifier&>(*a.target)
+                                         .name) == 0) {
+                        return false;
+                    }
+                    switch (a.op) {
+                        case AssignOp::Assign:
+                        case AssignOp::Add:
+                        case AssignOp::Subtract:
+                        case AssignOp::Multiply:
+                        case AssignOp::Divide:
+                            break;
+                        default:
+                            return false;
+                    }
+                    return exprOk(*a.value, locals);
+                }
+                default:
+                    return false;
+            }
+        };
+        stmtOk = [&](const Stmt& s,
+                     std::unordered_set<std::string>& locals) -> bool {
+            switch (s.kind) {
+                case NodeKind::BlockStatement: {
+                    const std::unordered_set<std::string> saved = locals;
+                    const auto& block = static_cast<const BlockStatement&>(s);
+                    for (const auto& inner : block.body) {
+                        if (!inner || !stmtOk(*inner, locals)) {
+                            locals = saved;
+                            return false;
+                        }
+                    }
+                    locals = saved;
+                    return true;
+                }
+                case NodeKind::EmptyStatement:
+                    return true;
+                case NodeKind::VariableDeclaration: {
+                    const auto& vd =
+                        static_cast<const VariableDeclaration&>(s);
+                    for (const auto& item : vd.declarations) {
+                        if (!item || !item->id ||
+                            item->id->kind != NodeKind::Identifier) {
+                            return false;
+                        }
+                        if (item->init) {
+                            if (!exprOk(*item->init, locals)) return false;
+                        } else if (const auto bt = bindingType(*item)) {
+                            const Shape shape = classify(*bt).shape;
+                            if (shape != Shape::Number &&
+                                shape != Shape::Bool) {
+                                return false;
+                            }
+                        } else {
+                            return false;
+                        }
+                        locals.insert(
+                            static_cast<const Identifier&>(*item->id).name);
+                    }
+                    return true;
+                }
+                case NodeKind::expressionstatement: {
+                    const auto& es =
+                        static_cast<const expressionstatement&>(s);
+                    return es.expression && exprOk(*es.expression, locals);
+                }
+                case NodeKind::ReturnStatement: {
+                    const auto& r = static_cast<const ReturnStatement&>(s);
+                    return r.argument && exprOk(*r.argument, locals);
+                }
+                case NodeKind::IfStatement: {
+                    const auto& branch = static_cast<const IfStatement&>(s);
+                    if (!branch.condition ||
+                        !exprOk(*branch.condition, locals) ||
+                        !branch.thenBranch) {
+                        return false;
+                    }
+                    const std::unordered_set<std::string> saved = locals;
+                    if (!stmtOk(*branch.thenBranch, locals)) return false;
+                    locals = saved;
+                    return !branch.elseBranch ||
+                           stmtOk(*branch.elseBranch, locals);
+                }
+                default:
+                    return false;
+            }
+        };
+        std::unordered_set<std::string> locals;
+        for (const auto& p : fd.params) {
+            if (!p) return false;
+            const Identifier* id = parameterIdentifier(*p);
+            if (!id) return false;
+            locals.insert(id->name);
+        }
+        return stmtOk(*fd.body, locals);
+    }();
 
     // int64 fast path (D64, int_mode.cpp): attempt the body once with every
     // `number` lowered to a guarded std::int64_t. A discarded attempt leaves
@@ -278,6 +466,14 @@ void Generator::addFunction(const FunctionDeclaration& fd, std::string& decls,
     std::string fastBody;
     bool fastKept = false;
     if (tryFast) fastBody = intBody(fd, fastKept);
+    // The proved spec rides on both ordinary spellings (the forward
+    // declaration and the definition are emitted from here, so they agree);
+    // a kept int64 fast body has its own signature and stays unspecified.
+    if (!fastKept && noThrowProved) {
+        signatureDecl += " noexcept";
+        signatureDef += " noexcept";
+    }
+    line(decls, 1, signatureDecl + ";");
 
     const std::string body = plainBody(fd, ret);
     if (fastKept) {

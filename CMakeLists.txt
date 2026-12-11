@@ -45,6 +45,13 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 set(CMAKE_LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib")
 set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib")
 
+# Sanitized debug builds of cp3c itself (opt-in, OFF by default): ASan+UBSan
+# in the Debug config only, so Release objects are byte-identical either way.
+# Non-MSVC only (MSVC ASan is a separate /fsanitize=address flag; leave it
+# untouched). Note: with CP3_SANITIZERS=ON the statically linked mimalloc in
+# src/CMakeLists.txt is not instrumented; ASan still catches instrumented code.
+option(CP3_SANITIZERS "Build cp3c with ASan+UBSan in the Debug config" OFF)
+
 # A shared warnings helper; never -Werror (parallel module authors shouldn't
 # be blocked by unrelated warnings). Defined here so every module's own
 # CMakeLists.txt can call it.
@@ -53,6 +60,22 @@ function(cp3_set_warnings target)
         target_compile_options(${target} PRIVATE /W4 /permissive-)
     else()
         target_compile_options(${target} PRIVATE -Wall -Wextra)
+        # Release visibility (GNU/Clang, ELF/Mach-O style flags): every module
+        # here is a STATIC library linked only into the cp3c executable, which
+        # exports no dynamic symbols, so hiding CP3-owned symbols cannot break
+        # native interop and lets the linker assume no interposition. COFF has
+        # no such visibility concept, so Windows (incl. MinGW) is excluded,
+        # exactly like the ELF-only -fno-plt in the user-program toolchain.
+        if(NOT WIN32)
+            target_compile_options(${target} PRIVATE
+                $<$<CONFIG:Release>:-fvisibility=hidden>
+                $<$<CONFIG:Release>:-fvisibility-inlines-hidden>)
+        endif()
+        if(CP3_SANITIZERS)
+            target_compile_options(${target} PRIVATE
+                $<$<CONFIG:Debug>:-fsanitize=address,undefined>
+                $<$<CONFIG:Debug>:-fno-omit-frame-pointer>)
+        endif()
     endif()
 endfunction()
 

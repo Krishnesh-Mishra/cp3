@@ -26,7 +26,7 @@
 // validates it at runtime with a catchable error instead of decoding wrongly.
 //
 // `TextEncoder` / `TextDecoder` are nominal `TypeKind::Class` types named
-// "TextEncoder" / "TextDecoder" (like the std/buffer `Buffer` and the
+// "TextEncoder" / "TextDecoder" (like the std/data `Buffer` and the
 // std/date `Date`). Their value bindings come from
 // `import { TextEncoder, TextDecoder } from "std/text"`; an annotation
 // resolves only while that ambient binding is in scope, so the names never

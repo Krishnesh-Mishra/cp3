@@ -49,7 +49,10 @@ Type Analyzer::inferExpr(Expr& e) {
             return inferTemplate(static_cast<TemplateLiteral&>(e));
         case NodeKind::RegExpLiteral:
             // Core regex literal (D48): the nominal RegExp class; the member
-            // surface lives in checks/regex_check.cpp.
+            // surface lives in checks/regex_check.cpp. The compile-time
+            // classification side table is published alongside the type;
+            // it is silent and changes no diagnostic.
+            publishRegexLiteral(static_cast<RegExpLiteral&>(e));
             return withType(e, regexLiteralType());
         case NodeKind::Identifier:
             return inferIdentifier(static_cast<Identifier&>(e));

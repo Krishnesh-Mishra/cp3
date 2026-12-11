@@ -23,6 +23,14 @@
 
 #include <uv.h>
 
+// Real per-message-deflate uses the vendored zlib directly (raw deflate,
+// RFC 7692). The guard only preserves the old pass-through behavior for
+// builds that still define UWS_NO_ZLIB for every TU (the cp3_runtime CMake
+// library; the per-program native row no longer does - see native.hpp).
+#if !defined(UWS_NO_ZLIB)
+#include <zlib.h>
+#endif
+
 #include "../runtime/runtime_loop.hpp"
 #include "runtime_ws.hpp"
 #include "cp3/std/network/tls.hpp"
@@ -49,9 +57,32 @@ struct WsClient {
     std::string protocolsHeader;  // the Sec-WebSocket-Protocol offer ("" = none)
     // Node `ws` client options (copied from the impl at start): handshake
     // headers/origin, the inbound frame cap, the handshake deadline and the
-    // per-message-deflate offer. Frames are never compressed client-side
-    // (see PerMessageDeflateOptions in network.hpp).
+    // per-message-deflate offer (see PerMessageDeflateOptions in
+    // network.hpp). Outgoing data frames at/above the threshold are
+    // deflated once the server accepts the extension; incoming RSV1 frames
+    // are inflated (see the pmd* state below).
     WebSocketClientOptions options;
+    // Negotiation result, parsed from the Sec-WebSocket-Extensions response
+    // in tryFinishHandshake; the reset policy follows RFC 7692: the
+    // inflater resets per message iff the server said
+    // server_no_context_takeover, our deflater resets iff the response
+    // carried client_no_context_takeover. Absence of a parameter means
+    // context takeover is allowed (persistent stream).
+    bool pmdNegotiated = false;  // we offered it and the server accepted it
+    bool pmdServerNoTakeover = false;
+    bool pmdClientNoTakeover = false;
+    int pmdServerMaxWindowBits = 15;  // response cap for the inflater (9..15)
+    int pmdClientMaxWindowBits = 15;  // response cap for our deflater (9..15)
+#if !defined(UWS_NO_ZLIB)
+    // Persistent raw-deflate streams (not per-message objects): plain
+    // copies must never happen after init - WsClient lives behind a
+    // shared_ptr and is only ever handled through it.
+    z_stream inflateStream{};
+    bool inflateReady = false;
+    z_stream deflateStream{};
+    bool deflateReady = false;
+#endif
+    bool fragmentCompressed = false;  // RSV1 seen on the current fragmented message
     uv_timer_t handshakeTimer{};
     bool handshakeTimerActive = false;
     bool handshakeTimerClosing = false;
@@ -169,6 +200,16 @@ void finishClient(const std::shared_ptr<WsClient>& client) {
     if (client->finished) return;
     client->finished = true;
     stopHandshakeTimer(client);
+#if !defined(UWS_NO_ZLIB)
+    if (client->inflateReady) {
+        inflateEnd(&client->inflateStream);
+        client->inflateReady = false;
+    }
+    if (client->deflateReady) {
+        deflateEnd(&client->deflateStream);
+        client->deflateReady = false;
+    }
+#endif
     releaseNetwork();
     // Release the TLS socket (no-op for ws://): settling drops the
     // client <-> socket <-> slot cycle. The TLS pump pins its impl across
@@ -263,13 +304,152 @@ void flushWrites(const std::shared_ptr<WsClient>& client) {
     }
 }
 
+/// Parses the accepted `Sec-WebSocket-Extensions` response into the pmd*
+/// negotiation state. Only an extension we actually offered counts as
+/// negotiated (never start compressing on a server's say-so alone);
+/// window-bit parameters clamp to zlib's usable 9..15 (8 raises to 9,
+/// mirroring uWS's negotiateCompression; 1/absent/unparsable means any).
+void negotiateWsPmd(const std::shared_ptr<WsClient>& client) {
+    const WebSocketClientOptions& options = client->options;
+    if (!options.hasPerMessageDeflate || !options.perMessageDeflate.enabled) return;
+    std::string extensions = client->impl->extensions;
+    for (char& c : extensions) {
+        if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+    }
+    if (extensions.find("permessage-deflate") == std::string::npos) return;
+    client->pmdNegotiated = true;
+    client->pmdServerNoTakeover =
+        extensions.find("server_no_context_takeover") != std::string::npos;
+    client->pmdClientNoTakeover =
+        extensions.find("client_no_context_takeover") != std::string::npos;
+    const auto windowBits = [&extensions](const char* name) {
+        const std::size_t at = extensions.find(name);
+        if (at == std::string::npos) return 15;
+        std::size_t pos = at + std::string_view(name).size();
+        int value = 0;
+        bool any = false;
+        while (pos < extensions.size() && extensions[pos] >= '0' && extensions[pos] <= '9') {
+            value = value * 10 + (extensions[pos] - '0');
+            ++pos;
+            any = true;
+        }
+        if (!any) return 15;
+        if (value == 8) return 9;
+        if (value < 9 || value > 15) return 15;
+        return value;
+    };
+    client->pmdServerMaxWindowBits = windowBits("server_max_window_bits=");
+    client->pmdClientMaxWindowBits = windowBits("client_max_window_bits=");
+}
+
+#if !defined(UWS_NO_ZLIB)
+/// Inflates one complete reassembled message payload in place: raw deflate
+/// with the RFC 7692 tail (00 00 FF FF) stripped on the wire, so the tail
+/// is re-appended first (the same shape uWS's InflationStream uses). The
+/// stream persists across messages unless the negotiated
+/// server_no_context_takeover demands a per-message reset. Returns false
+/// on any zlib error or when the result would exceed maxInflated (the
+/// client's maxPayload cap, applied as strictly as uWS applies its own).
+bool wsInflateMessage(WsClient& client, std::string& payload, std::size_t maxInflated) {
+    if (!client.inflateReady) {
+        if (inflateInit2(&client.inflateStream, -client.pmdServerMaxWindowBits) != Z_OK) {
+            return false;
+        }
+        client.inflateReady = true;
+    } else if (client.pmdServerNoTakeover) {
+        if (inflateReset(&client.inflateStream) != Z_OK) return false;
+    }
+    std::string compressed = payload;
+    const unsigned char tail[4] = {0x00, 0x00, 0xFF, 0xFF};
+    compressed.append(reinterpret_cast<const char*>(tail), sizeof(tail));
+    z_stream& zs = client.inflateStream;
+    zs.next_in = reinterpret_cast<Bytef*>(compressed.data());
+    zs.avail_in = static_cast<uInt>(compressed.size());
+    std::string out;
+    char chunk[16384];
+    int err = Z_OK;
+    do {
+        zs.next_out = reinterpret_cast<Bytef*>(chunk);
+        zs.avail_out = static_cast<uInt>(sizeof(chunk));
+        err = ::inflate(&zs, Z_SYNC_FLUSH);
+        out.append(chunk, sizeof(chunk) - zs.avail_out);
+        if (out.size() > maxInflated) return false;
+    } while (zs.avail_out == 0);
+    // Z_BUF_ERROR is the drained-at-a-chunk-boundary exit (uWS accepts it
+    // too); a complete message must have consumed every input byte.
+    if ((err != Z_OK && err != Z_BUF_ERROR) || zs.avail_in != 0) return false;
+    payload = std::move(out);
+    return true;
+}
+
+/// Deflates one whole message for the wire: raw deflate at Z_SYNC_FLUSH
+/// with the trailing empty stored block (00 00 FF FF) stripped, per
+/// RFC 7692 §7.2.1 - the exact inverse of wsInflateMessage. The stream
+/// persists across messages unless the response carried
+/// client_no_context_takeover, in which case it resets first. `level`
+/// comes from the client options (-1 = zlib default, clamped to -1..9);
+/// the window is the negotiated client_max_window_bits cap.
+bool wsDeflateMessage(WsClient& client, std::string_view payload, std::string& out) {
+    // avail_in is a uInt; absurd payloads fall back to a plain frame.
+    if (payload.size() >= (std::size_t{1} << 31)) return false;
+    if (!client.deflateReady) {
+        int level = client.options.perMessageDeflate.level;
+        if (level < -1) level = -1;
+        if (level > 9) level = 9;
+        if (deflateInit2(&client.deflateStream, level, Z_DEFLATED,
+                         -client.pmdClientMaxWindowBits, 8,
+                         Z_DEFAULT_STRATEGY) != Z_OK) {
+            return false;
+        }
+        client.deflateReady = true;
+    } else if (client.pmdClientNoTakeover) {
+        if (deflateReset(&client.deflateStream) != Z_OK) return false;
+    }
+    z_stream& zs = client.deflateStream;
+    // zlib's next_in is a non-const Bytef* for historical C reasons; deflate
+    // never writes through it.
+    zs.next_in = reinterpret_cast<Bytef*>(const_cast<char*>(payload.data()));
+    zs.avail_in = static_cast<uInt>(payload.size());
+    out.clear();
+    char chunk[16384];
+    int err = Z_OK;
+    do {
+        zs.next_out = reinterpret_cast<Bytef*>(chunk);
+        zs.avail_out = static_cast<uInt>(sizeof(chunk));
+        err = ::deflate(&zs, Z_SYNC_FLUSH);
+        if (err != Z_OK) return false;
+        out.append(chunk, sizeof(chunk) - zs.avail_out);
+    } while (zs.avail_out == 0);
+    if (out.size() < 4) return false;
+    out.resize(out.size() - 4);  // strip the empty stored block tail
+    return true;
+}
+#endif  // !defined(UWS_NO_ZLIB)
+
 /// Queues one counted outgoing frame (send/ping/pong): the payload size
 /// enters the bufferedAmount accounting before the frame bytes queue.
+/// With `tryCompress` (data frames only) the payload is deflated first
+/// when the extension was negotiated and it clears the option's threshold;
+/// any deflate failure falls back to a plain frame, which is always legal.
 void queueFrame(const std::shared_ptr<WsClient>& client, std::uint8_t opcode,
-                std::string_view payload) {
+                std::string_view payload, bool tryCompress = false) {
     client->pendingPayload += payload.size();
     client->writePayloads.push_back(payload.size());
-    client->outbox += wsMakeFrame(opcode, payload);
+    std::string wire(payload);
+    bool rsv1 = false;
+#if !defined(UWS_NO_ZLIB)
+    if (tryCompress && client->pmdNegotiated && !payload.empty() &&
+        payload.size() >= client->options.perMessageDeflate.threshold) {
+        std::string compressed;
+        if (wsDeflateMessage(*client, payload, compressed)) {
+            wire = std::move(compressed);
+            rsv1 = true;
+        }
+    }
+#else
+    (void)tryCompress;
+#endif
+    client->outbox += wsMakeFrame(opcode, wire, rsv1);
     flushWrites(client);
 }
 
@@ -388,6 +568,7 @@ void tryFinishHandshake(const std::shared_ptr<WsClient>& client) {
     }
     client->impl->protocol = wsHeaderValue(head, "sec-websocket-protocol");
     client->impl->extensions = wsHeaderValue(head, "sec-websocket-extensions");
+    negotiateWsPmd(client);
     stopHandshakeTimer(client);
     client->impl->emitOpen();
 }
@@ -401,8 +582,31 @@ void handleTextFrame(const std::shared_ptr<WsClient>& client, std::uint8_t opcod
     client->impl->emitMessage(payload, opcode == 0x2u);
 }
 
+/// Delivers one complete data message: an RSV1 message is inflated first
+/// (compression applies to the whole reassembled message, never per
+/// fragment). An inflate failure is a connection failure, like a frame
+/// the cap rejects. In UWS_NO_ZLIB builds the payload passes through
+/// untouched, matching the mock-era behavior of that configuration.
+void deliverMessage(const std::shared_ptr<WsClient>& client, std::uint8_t opcode,
+                    std::string message, bool compressed) {
+#if !defined(UWS_NO_ZLIB)
+    if (compressed) {
+        const std::size_t maxInflated = client->options.maxPayload > 0.0
+            ? static_cast<std::size_t>(client->options.maxPayload)
+            : 16u * 1024u * 1024u;
+        if (!wsInflateMessage(*client, message, maxInflated)) {
+            failClient(client, "std/network: WebSocket compressed message could not be inflated");
+            return;
+        }
+    }
+#else
+    (void)compressed;
+#endif
+    handleTextFrame(client, opcode, message);
+}
+
 void handleFrame(const std::shared_ptr<WsClient>& client, bool fin, std::uint8_t opcode,
-                 const std::string& payload) {
+                 const std::string& payload, bool rsv1) {
     if (opcode == 0x8u) {  // close
         double code = 1005.0;
         std::string reason;
@@ -428,20 +632,25 @@ void handleFrame(const std::shared_ptr<WsClient>& client, bool fin, std::uint8_t
         if (client->fragmentOpcode == 0) return;
         client->fragment += payload;
         if (fin) {
-            const std::string message = std::move(client->fragment);
+            std::string message = std::move(client->fragment);
             const std::uint8_t first = client->fragmentOpcode;
+            const bool compressed = client->fragmentCompressed;
             client->fragment.clear();
             client->fragmentOpcode = 0;
-            handleTextFrame(client, first, message);
+            client->fragmentCompressed = false;
+            deliverMessage(client, first, std::move(message), compressed);
         }
         return;
     }
     if (!fin) {
         client->fragmentOpcode = opcode;
         client->fragment = payload;
+        // RSV1 rides on the first fragment only (RFC 7692); continuations
+        // carry no flag of their own.
+        client->fragmentCompressed = rsv1;
         return;
     }
-    handleTextFrame(client, opcode, payload);
+    deliverMessage(client, opcode, payload, rsv1);
 }
 
 void parseFrames(const std::shared_ptr<WsClient>& client) {
@@ -451,6 +660,7 @@ void parseFrames(const std::shared_ptr<WsClient>& client) {
         const std::uint8_t first = static_cast<std::uint8_t>(buffer[0]);
         const std::uint8_t second = static_cast<std::uint8_t>(buffer[1]);
         const bool fin = (first & 0x80u) != 0;
+        const bool rsv1 = (first & 0x40u) != 0;
         const std::uint8_t opcode = first & 0x0Fu;
         const bool masked = (second & 0x80u) != 0;
         std::uint64_t length = second & 0x7Fu;
@@ -489,7 +699,7 @@ void parseFrames(const std::shared_ptr<WsClient>& client) {
                 payload[i] = static_cast<char>(static_cast<std::uint8_t>(payload[i]) ^ mask[i & 3]);
             }
         }
-        handleFrame(client, fin, opcode, payload);
+        handleFrame(client, fin, opcode, payload, rsv1);
     }
 }
 
@@ -708,12 +918,12 @@ void wsClientStart(const std::shared_ptr<WsImpl>& impl, const std::string& host,
 
 void wsClientSend(const std::shared_ptr<WsImpl>& impl, const std::string& data) {
     if (impl == nullptr || impl->client == nullptr || impl->client->finished) return;
-    queueFrame(impl->client, 0x1u, data);
+    queueFrame(impl->client, 0x1u, data, true);
 }
 
 void wsClientSendBinary(const std::shared_ptr<WsImpl>& impl, std::string_view data) {
     if (impl == nullptr || impl->client == nullptr || impl->client->finished) return;
-    queueFrame(impl->client, 0x2u, data);
+    queueFrame(impl->client, 0x2u, data, true);
 }
 
 void wsClientPing(const std::shared_ptr<WsImpl>& impl, std::string_view data) {

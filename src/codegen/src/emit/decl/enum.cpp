@@ -189,7 +189,13 @@ void Generator::collectEnum(const EnumDeclaration* e) {
                         "' must be initialized with a constant number or "
                         "string expression");
     }
+    const bool firstEnum = enumDecls_.empty();
     enumDecls_ += enumDeclText(info) + "\n";
+    // The per-enum `cp3_ts` overloads above live in this namespace and would
+    // hide the TU-wide formatting overloads (anonymous namespace) for every
+    // other `cp3_ts` call at module scope (name hiding stops at the inner
+    // namespace). Re-export the outer set once so both participate.
+    if (firstEnum) enumDecls_ += "using ::cp3_ts;\n";
     enums_.emplace(e->name, std::move(info));
 }
 

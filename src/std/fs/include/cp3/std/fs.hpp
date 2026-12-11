@@ -18,8 +18,10 @@
 //           writeFileStream(path)             -> WriteStream
 //
 // All `*Sync` functions throw a catchable `Thrown` carrying a plain message
-// (spec section 07; no Error hierarchy in M1). Every async function is a
-// coroutine wrapping the sync body, so a throw becomes a rejection.
+// (spec section 07; no Error hierarchy in M1). The async path operations run
+// the sync body on the libuv thread pool (`uv_queue_work`) and settle with
+// the same `Thrown`; the stat-family async forms stay coroutines wrapping
+// the sync body (see runtime.cpp). Either way a throw becomes a rejection.
 //
 // Backend: the C++ standard library plus libuv (the same row the `watch`
 // backend already links, src/std/fs/native.hpp) for stat/utime/chmod/statfs
@@ -30,7 +32,7 @@
 // FileStats extended fields, Dirent/readdir-withFileTypes, statfs, glob,
 // fsync/fdatasync path conveniences, Dir (opendir), a full FileHandle, and
 // fs.constants. Async forms are Promise-only (no callbacks); the sync form
-// throws `Thrown` and the async form is a coroutine wrapping it, exactly
+// throws `Thrown` and the async form settles with that same throw, exactly
 // like the pre-existing surface. Documented deviations live on each member.
 //
 // -----------------------------------------------------------------------------

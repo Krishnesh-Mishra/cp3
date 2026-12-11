@@ -102,7 +102,8 @@ static void classifyNullable(const Type& t, CppInfo& info) {
     if (!inner.representable) return;
     if (!isPrimitiveShape(inner.shape) && inner.shape != Shape::ClassRef &&
         inner.shape != Shape::Object && inner.shape != Shape::Enum &&
-        inner.shape != Shape::TypeParam && inner.shape != Shape::Collections) {
+        inner.shape != Shape::TypeParam && inner.shape != Shape::Collections &&
+        inner.shape != Shape::Array && inner.shape != Shape::TypedArray) {
         return;
     }
     info.shape = Shape::Optional;

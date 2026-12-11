@@ -33,6 +33,17 @@ namespace {
 
 bool readsHeldClass(const Type& storage, const Type* narrowed) {
     if (!narrowed || narrowed->kind != TypeKind::Class) return false;
+    // A cycle-collector class's nullable field is stored as a CycleRef
+    // handle (itself the null representation), not std::optional<Ref>: there
+    // is no `.value()` unwrap to apply, and emitting one fails to compile.
+    const Type inner = stripNullish(storage);
+    if (inner.kind == TypeKind::Class) {
+        if (const detail::ClassModel* cm =
+                detail::ModelRegistry::get().classByName(inner.name);
+            cm != nullptr && cm->cycleCollector) {
+            return false;
+        }
+    }
     const CppInfo slot = classify(storage);
     return (slot.shape == Shape::Optional || slot.shape == Shape::Maybe) &&
            stripNullish(storage) == *narrowed;
@@ -699,6 +710,24 @@ std::string Generator::emitModelCall(const CallExpr& c, const MemberExpr& m) {
             }
             return "((" + recv + ")" + instanceOp + mapIdent(mem->name) +
                    ")(" + joinStrings(emitPlainArgs(c), ", ") + ")";
+        }
+        // Closed-world devirtualization at this call site: a receiver spelled
+        // `new C(...)` has the exact dynamic type C (construction cannot
+        // produce a subclass instance), so when the method is virtual the
+        // qualified call names the same override the vtable would select for
+        // a C receiver, with the same `this`, arguments and evaluation order
+        // -- only the dispatch is elided. Any other receiver shape (a
+        // variable, `this`, a call result) can hold a subclass instance and
+        // keeps the ordinary virtual call.
+        if (mem->isVirtual && !nonOwningReceiver && m.object &&
+            m.object->kind == NodeKind::NewExpr) {
+            const auto& fresh = static_cast<const NewExpr&>(*m.object);
+            if (fresh.callee &&
+                fresh.callee->kind == NodeKind::Identifier &&
+                static_cast<const Identifier&>(*fresh.callee).name == cm->name) {
+                return "(" + recv + ")" + instanceOp + cm->cpp + "::" +
+                       mapIdent(mem->name) + "(" + modelCallArgs(c, *mem) + ")";
+            }
         }
         // The array owns mutable class values. Its checked read returns a
         // const reference, while CP3 methods have no C++ const qualifier.

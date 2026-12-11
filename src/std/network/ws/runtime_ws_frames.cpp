@@ -119,9 +119,9 @@ std::string wsAcceptToken(const std::string& key) {
     return base64Encode(digest, sizeof(digest));
 }
 
-std::string wsMakeFrame(std::uint8_t opcode, std::string_view payload) {
+std::string wsMakeFrame(std::uint8_t opcode, std::string_view payload, bool rsv1) {
     std::string frame;
-    frame.push_back(static_cast<char>(0x80u | opcode));
+    frame.push_back(static_cast<char>(0x80u | (rsv1 ? 0x40u : 0u) | opcode));
     const std::size_t size = payload.size();
     if (size < 126) {
         frame.push_back(static_cast<char>(0x80u | static_cast<std::uint8_t>(size)));

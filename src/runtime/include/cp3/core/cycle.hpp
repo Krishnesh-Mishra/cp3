@@ -58,7 +58,6 @@ struct CycleControl {
     bool valueDestroyed = false;  // the object is gone, the block remains
     CycleControl* next = nullptr; // the intrusive suspects link
     CycleControl** previousLink = nullptr;
-
     virtual ~CycleControl() = default;
 
     // The strong edges of the object, for the trial deletion. The generated

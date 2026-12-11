@@ -78,6 +78,19 @@ struct AliasCandidate {
     int frame = 0;
 };
 
+// Collects the node ids of every identifier read/written in a subtree. Used
+// to mark the reads that sit inside a loop statement, so a single textual use
+// inside a loop is never mistaken for a last use (it executes repeatedly).
+class IdentifierNodeCollector final : public detail::StructuralWalk {
+public:
+    std::unordered_set<std::uint32_t> identifiers;
+
+protected:
+    void readIdentifier(const Identifier& id) override {
+        identifiers.insert(id.nodeId);
+    }
+};
+
 class EscapeScan final : public detail::StructuralWalk {
 public:
     explicit EscapeScan(const SemaResult& sema) : sema_(sema) {}
@@ -96,9 +109,20 @@ public:
     std::unordered_map<std::uint32_t, const VariableDeclarator*> indexBindings;
     std::unordered_set<std::uint32_t> directCalleeUses;
     std::unordered_set<std::string> indexedMemberWrites;
+    std::unordered_set<std::uint32_t> loopReadIds;
 
 protected:
     bool onNode(const Node& node) override {
+        if (node.kind == NodeKind::WhileStatement ||
+            node.kind == NodeKind::DoWhileStatement ||
+            node.kind == NodeKind::ForStatement ||
+            node.kind == NodeKind::ForOfStatement ||
+            node.kind == NodeKind::ForInStatement) {
+            IdentifierNodeCollector collector;
+            collector.walk(node);
+            loopReadIds.insert(collector.identifiers.begin(),
+                               collector.identifiers.end());
+        }
         if (node.kind == NodeKind::VariableDeclaration) {
             const auto& declaration = static_cast<const VariableDeclaration&>(node);
             if (declaration.kind == VarKind::Const) {
@@ -242,16 +266,92 @@ private:
     int frame_ = 0;
 };
 
-// Borrowing a Ref-backed parameter is safe for the duration of a call only
-// when the function cannot invalidate its owner through side effects. The
-// initial summary accepts self-recursive, read-only traversals: they may call
-// themselves, but cannot write state, allocate/capture closures, or call an
-// unknown function that could replace the last owning handle.
-class BorrowBodyScan final : public detail::StructuralWalk {
+bool stackSafeConstructor(const detail::ClassModel& model);
+
+bool containsClassType(const Type& type, const std::string& name) {
+    if (type.kind == TypeKind::Class) return type.name == name;
+    return std::any_of(type.parts.begin(), type.parts.end(),
+                       [&](const Type& part) {
+                           return containsClassType(part, name);
+                       });
+}
+
+void collectClassTypeNames(const Type& type,
+                           std::unordered_set<std::string>& out) {
+    if (type.kind == TypeKind::Class) out.insert(type.name);
+    for (const Type& part : type.parts) collectClassTypeNames(part, out);
+}
+
+// Collects the identifier node ids in a subtree that resolve to one of the
+// tracked bindings (a borrowed parameter and its local aliases). Writes
+// count too: StructuralWalk default writeIdentifier forwards to readIdentifier.
+class TrackedIdentifierScan final : public detail::StructuralWalk {
 public:
-    BorrowBodyScan(const SemaResult& sema, std::uint32_t function,
-                   const std::unordered_set<std::uint32_t>& allowedCalls)
-        : sema_(sema), function_(function), allowedCalls_(allowedCalls) {}
+    TrackedIdentifierScan(const SemaResult& sema,
+                          const std::unordered_set<std::uint32_t>& tracked)
+        : sema_(sema), tracked_(tracked) {}
+
+    std::unordered_set<std::uint32_t> identifiers;
+
+protected:
+    void readIdentifier(const Identifier& id) override {
+        const auto binding = sema_.resolvedBindings.find(id.nodeId);
+        if (binding != sema_.resolvedBindings.end() &&
+            tracked_.count(binding->second) != 0) {
+            identifiers.insert(id.nodeId);
+        }
+    }
+
+private:
+    const SemaResult& sema_;
+    const std::unordered_set<std::uint32_t>& tracked_;
+};
+
+// The function-local binding ids declared in a body (parameters are added by
+// the caller): a plain assignment to one of these cannot drop a handle the
+// caller owns, unlike a write to a global, an outer frame, or a heap field.
+class LocalBindingScan final : public detail::StructuralWalk {
+public:
+    std::unordered_set<std::uint32_t> bindings;
+
+protected:
+    void boundDeclarator(const VariableDeclarator& declaration) override {
+        bindings.insert(declaration.nodeId);
+    }
+};
+
+// Body safety for a borrowed-parameter summary (and, with no tracked
+// bindings, for the transparent-callee summary): the body must not be able to
+// replace the last owning handle reachable from the caller, retain or mutate
+// a tracked argument, or capture it. Plain assignments to the function's own
+// locals, pure (stack-safe) constructions, verified getter calls, calls to
+// the function itself, and calls to transparent callees (whose bodies pass
+// this same scan) are admitted; every tracked identifier inside an admitted
+// call/construction must be one of the already-accounted reads (a field or
+// getter receiver, or an argument at a borrowed/self position).
+class FunctionBodySafetyScan final : public detail::StructuralWalk {
+public:
+    FunctionBodySafetyScan(
+        const SemaResult& sema, std::uint32_t function,
+        const std::unordered_set<std::uint32_t>& localBindings,
+        const std::unordered_set<std::uint32_t>& trackedBindings,
+        const std::unordered_set<std::uint32_t>& allowedIdentifiers,
+        const std::unordered_set<std::uint32_t>& allowedCalls,
+        const std::unordered_set<std::uint32_t>& safeGetterCalls,
+        const std::unordered_set<std::uint32_t>& transparentFunctions,
+        const std::unordered_set<std::uint32_t>& directCalleeUses,
+        const std::unordered_map<std::uint32_t, const FunctionDeclaration*>&
+            functionsById)
+        : sema_(sema),
+          function_(function),
+          localBindings_(localBindings),
+          trackedBindings_(trackedBindings),
+          allowedIdentifiers_(allowedIdentifiers),
+          allowedCalls_(allowedCalls),
+          safeGetterCalls_(safeGetterCalls),
+          transparentFunctions_(transparentFunctions),
+          directCalleeUses_(directCalleeUses),
+          functionsById_(functionsById) {}
 
     bool safe = true;
 
@@ -259,12 +359,10 @@ protected:
     bool onNode(const Node& node) override {
         if (!safe) return false;
         switch (node.kind) {
-            case NodeKind::AssignmentExpr:
-            case NodeKind::UpdateExpr:
-            case NodeKind::NewExpr:
-            case NodeKind::AwaitExpr:
             case NodeKind::ArrowFunction:
             case NodeKind::FunctionDeclaration:
+            case NodeKind::ClassDeclaration:
+            case NodeKind::AwaitExpr:
                 safe = false;
                 break;
             case NodeKind::UnaryExpr:
@@ -272,15 +370,55 @@ protected:
                     safe = false;
                 }
                 break;
-            case NodeKind::CallExpr: {
-                const auto& call = static_cast<const CallExpr&>(node);
-                if (allowedCalls_.contains(call.nodeId)) break;
-                safe = false;
-                if (call.callee && call.callee->kind == NodeKind::Identifier) {
-                    const auto binding = sema_.resolvedBindings.find(call.callee->nodeId);
-                    safe = binding != sema_.resolvedBindings.end() &&
-                           binding->second == function_;
+            case NodeKind::AssignmentExpr:
+                if (!localTarget(
+                        static_cast<const AssignmentExpr&>(node).target.get())) {
+                    safe = false;
                 }
+                break;
+            case NodeKind::UpdateExpr:
+                if (!localTarget(
+                        static_cast<const UpdateExpr&>(node).operand.get())) {
+                    safe = false;
+                }
+                break;
+            case NodeKind::NewExpr: {
+                const auto& construction = static_cast<const NewExpr&>(node);
+                if (!construction.callee ||
+                    construction.callee->kind != NodeKind::Identifier) {
+                    safe = false;
+                    break;
+                }
+                const auto& name =
+                    static_cast<const Identifier&>(*construction.callee).name;
+                const detail::ClassModel* model =
+                    detail::ModelRegistry::get().classByName(name);
+                if (model == nullptr || !stackSafeConstructor(*model)) {
+                    safe = false;
+                    break;
+                }
+                for (const ExprPtr& argument : construction.arguments) {
+                    if (argument && !trackedAllowed(*argument)) {
+                        safe = false;
+                        break;
+                    }
+                }
+                break;
+            }
+            case NodeKind::CallExpr: {
+                if (allowedCalls_.count(node.nodeId) != 0 ||
+                    safeGetterCalls_.count(node.nodeId) != 0) {
+                    break;
+                }
+                const auto& call = static_cast<const CallExpr&>(node);
+                const FunctionDeclaration* callee = directFunction(call);
+                if (callee == nullptr ||
+                    (callee->nodeId != function_ &&
+                     transparentFunctions_.count(callee->nodeId) == 0)) {
+                    safe = false;
+                    break;
+                }
+                if (!trackedAllowed(node)) safe = false;
                 break;
             }
             default:
@@ -290,23 +428,80 @@ protected:
     }
 
 private:
+    bool localTarget(const Node* target) const {
+        if (target == nullptr || target->kind != NodeKind::Identifier) {
+            return false;
+        }
+        const auto binding = sema_.resolvedBindings.find(target->nodeId);
+        return binding != sema_.resolvedBindings.end() &&
+               localBindings_.count(binding->second) != 0 &&
+               trackedBindings_.count(binding->second) == 0;
+    }
+
+    bool trackedAllowed(const Node& subtree) const {
+        if (trackedBindings_.empty()) return true;
+        TrackedIdentifierScan scan(sema_, trackedBindings_);
+        scan.walk(subtree);
+        return std::all_of(scan.identifiers.begin(), scan.identifiers.end(),
+                           [this](std::uint32_t id) {
+                               return allowedIdentifiers_.count(id) != 0;
+                           });
+    }
+
+    const FunctionDeclaration* directFunction(const CallExpr& call) const {
+        if (!call.callee || call.callee->kind != NodeKind::Identifier ||
+            directCalleeUses_.count(call.callee->nodeId) == 0) {
+            return nullptr;
+        }
+        const auto binding = sema_.resolvedBindings.find(call.callee->nodeId);
+        if (binding == sema_.resolvedBindings.end()) return nullptr;
+        const auto fn = functionsById_.find(binding->second);
+        return fn == functionsById_.end() ? nullptr : fn->second;
+    }
+
     const SemaResult& sema_;
     std::uint32_t function_;
+    const std::unordered_set<std::uint32_t>& localBindings_;
+    const std::unordered_set<std::uint32_t>& trackedBindings_;
+    const std::unordered_set<std::uint32_t>& allowedIdentifiers_;
     const std::unordered_set<std::uint32_t>& allowedCalls_;
+    const std::unordered_set<std::uint32_t>& safeGetterCalls_;
+    const std::unordered_set<std::uint32_t>& transparentFunctions_;
+    const std::unordered_set<std::uint32_t>& directCalleeUses_;
+    const std::unordered_map<std::uint32_t, const FunctionDeclaration*>&
+        functionsById_;
 };
 
 // Shared handles are required when the translation unit can transfer values
-// to another thread or through a weak/interface ABI. Keep this as a unit-wide
-// gate: one uncertain concurrency feature disables LocalRef lowering for the
-// unit, leaving ordinary atomic Ref<T> as the fallback.
+// to another thread or through an exported ABI. Those features stay a
+// unit-wide gate. Weak targets are recorded per class instead: a weak link
+// can only be spelled for the atomic Ref ABI, so only the targeted class
+// (and a class that itself declares a weak field) must stay on Ref<T> while
+// unrelated classes in the same unit keep the LocalRef lowering.
 class LocalRefSafetyScan final : public detail::StructuralWalk {
 public:
+    explicit LocalRefSafetyScan(const SemaResult& sema) : sema_(sema) {}
+
     bool safe = true;
+    std::unordered_set<std::string> weakTargetedClasses;
 
 protected:
     bool onNode(const Node& node) override {
-        if (node.kind == NodeKind::WeakExpr ||
-            node.kind == NodeKind::InterfaceDeclaration) {
+        if (node.kind == NodeKind::WeakExpr) {
+            const auto& weak = static_cast<const WeakExpr&>(node);
+            const Type* target =
+                weak.value != nullptr ? sema_.typeOf(weak.value->nodeId) : nullptr;
+            std::unordered_set<std::string> found;
+            if (target != nullptr) collectClassTypeNames(*target, found);
+            // A weak value with no nominal class target (an interface or
+            // structural shape, or an unknown type) cannot be attributed to
+            // one class: keep the unit-wide atomic gate for it.
+            if (found.empty()) {
+                safe = false;
+            } else {
+                weakTargetedClasses.insert(found.begin(), found.end());
+            }
+        } else if (node.kind == NodeKind::InterfaceDeclaration) {
             safe = false;
         } else if (node.kind == NodeKind::ImportDeclaration) {
             const auto& import = static_cast<const ImportDeclaration&>(node);
@@ -351,6 +546,9 @@ protected:
             safe = false;
         }
     }
+
+private:
+    const SemaResult& sema_;
 };
 
 bool scalarFieldType(const Type& type) {
@@ -503,16 +701,33 @@ bool trivialScalarField(const Type& type) {
            type.kind == TypeKind::Boolean || type.kind == TypeKind::Enum;
 }
 
-// An instantiated generic reader can borrow when its only work is a single
-// field read or verified getter. The original argument keeps the object alive
-// through that expression, including when the returned field is itself a Ref.
-const Expr* genericBorrowResult(const FunctionDeclaration& function) {
-    if (function.params.size() != 1 ||
-        function.body->kind != NodeKind::BlockStatement) return nullptr;
-    const auto& statements = static_cast<const BlockStatement&>(*function.body).body;
-    if (statements.size() != 1 || !statements.front() ||
-        statements.front()->kind != NodeKind::ReturnStatement) return nullptr;
-    return static_cast<const ReturnStatement&>(*statements.front()).argument.get();
+// A field type whose value can be copied into an inline (contained) element
+// struct without changing observable behavior, provided the element's own
+// identity is never observed (the containment proofs only admit scalar field
+// reads and scalar getter results): scalars and strings copy by value, and a
+// class/array handle field copies as a handle, preserving the identity of
+// the *field* value. Weak links and cycle-collector handles are excluded,
+// as are function values and unresolved type parameters.
+bool containmentFieldType(const Type& type) {
+    if (scalarFieldType(type)) return true;
+    switch (type.kind) {
+        case TypeKind::Class: {
+            const detail::ClassModel* model =
+                detail::ModelRegistry::get().classByName(type.name);
+            return model != nullptr && !model->cycleCollector;
+        }
+        case TypeKind::Array:
+        case TypeKind::Nullable:
+            return type.parts.size() == 1 && containmentFieldType(type.parts[0]);
+        case TypeKind::Union:
+            return !type.parts.empty() &&
+                   std::all_of(type.parts.begin(), type.parts.end(),
+                               [](const Type& part) {
+                                   return containmentFieldType(part);
+                               });
+        default:
+            return false;
+    }
 }
 
 bool indexBindingReadsFields(const EscapeScan& scan, const SemaResult& sema,
@@ -574,7 +789,9 @@ std::string proveInterfaceValueArray(const EscapeScan& scan, const SemaResult& s
             if (!std::all_of(concrete->members.begin(), concrete->members.end(),
                              [&](const detail::ClassMemberModel& member) {
                     if (!member.field || member.isStatic) return true;
-                    return ++fieldCount <= 4 && trivialScalarField(member.type);
+                    return ++fieldCount <= 4 && !member.isWeak &&
+                           (trivialScalarField(member.type) ||
+                            member.type.kind == TypeKind::String);
                 })) return {};
             alternatives.push_back(concrete);
         }
@@ -619,7 +836,8 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
     interfaceValueArrayTypes_.clear();
     scalarArrayFields_.clear();
     nonOwningParamDecls_.clear();
-    LocalRefSafetyScan localRefScan;
+    lastUseMoveDecls_.clear();
+    LocalRefSafetyScan localRefScan(sema_);
     for (const StmtPtr& statement : program.body) {
         if (statement) localRefScan.walk(*statement);
     }
@@ -627,48 +845,59 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
     for (detail::ClassModel* model : models) {
         if (model) model->localRef = false;
     }
-    // A method declared to return the enclosing class can hand back `this`,
-    // which for a shared_ptr-managed instance is a `shared_ptr<Self>`
-    // (aliased Ref). That is impossible on the LocalRef ABI, which does not
-    // expose the control block to generated code; promote to the Ref ABI so
-    // the method can return shared ownership of its receiver.
+    // Per-type LocalRef eligibility. The unit-wide gate above still covers
+    // thread/export/interface exposure; weak exposure is decided per class:
+    // a class targeted by a weak field or WeakExpr, a class that declares a
+    // weak field of its own, and a class with a method returning its own
+    // type stay on the atomic Ref ABI (a weak link only spells for Ref, and
+    // returning `this` needs a shared_ptr<Self>), while unrelated classes in
+    // the same unit may still use the non-atomic counter. A weak field with
+    // no nominal class target cannot be attributed and reinstates the gate.
+    std::unordered_set<std::string> weakTargetedClasses =
+        localRefScan.weakTargetedClasses;
+    bool hasOpaqueWeakField = false;
     for (detail::ClassModel* model : models) {
         if (model == nullptr) continue;
         for (const detail::ClassMemberModel& member : model->members) {
-            if (member.method == nullptr || member.method->returnType == nullptr) continue;
-            if (auto resolved = typeOfNode(*member.method->returnType)) {
-                for (const Type& part : resolved->parts.empty()
-                         ? std::vector<Type>{*resolved}
-                         : resolved->parts) {
-                    if (part.kind == TypeKind::Class && part.name == model->name) {
-                        model->localRef = false;
-                        break;
-                    }
-                }
+            if (!member.isWeak) continue;
+            std::unordered_set<std::string> found;
+            collectClassTypeNames(member.type, found);
+            if (found.empty()) {
+                hasOpaqueWeakField = true;
+            } else {
+                weakTargetedClasses.insert(found.begin(), found.end());
             }
-            if (!model->localRef) break;
         }
     }
-    const bool hasAnyWeakField = std::any_of(
-        models.begin(), models.end(), [](const detail::ClassModel* model) {
-            return model && std::any_of(
-                                model->members.begin(), model->members.end(),
-                                [](const detail::ClassMemberModel& member) {
-                                    return member.isWeak;
-                                });
-        });
     const bool hasInheritance = std::any_of(
         models.begin(), models.end(), [](const detail::ClassModel* model) {
             return model && !model->baseName.empty();
         });
-    if (localRefScan.safe && options_.workers.empty() && !hasAnyWeakField &&
-        !hasInheritance) {
+    if (localRefScan.safe && !hasOpaqueWeakField &&
+        options_.workers.empty() && !hasInheritance) {
         for (detail::ClassModel* model : models) {
             if (!model || model->local || !model->decl || model->decl->isExported ||
                 !model->baseName.empty() || !model->typeParams.empty() ||
-                !model->decl->implementsTypes.empty()) {
+                !model->decl->implementsTypes.empty() || model->cycleCollector ||
+                weakTargetedClasses.count(model->name) != 0) {
                 continue;
             }
+            bool abiSensitiveUse = false;
+            for (const detail::ClassMemberModel& member : model->members) {
+                if (member.isWeak) {
+                    abiSensitiveUse = true;
+                    break;
+                }
+                if (member.method != nullptr && member.method->returnType != nullptr) {
+                    if (auto resolved = typeOfNode(*member.method->returnType)) {
+                        if (containsClassType(*resolved, model->name)) {
+                            abiSensitiveUse = true;
+                            break;
+                        }
+                    }
+                }
+            }
+            if (abiSensitiveUse) continue;
             model->localRef = true;
         }
     }
@@ -730,130 +959,260 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
                callee->params[use.argument] &&
                nonOwningParamDecls_.contains(callee->params[use.argument]->nodeId);
     };
-    std::unordered_map<std::uint32_t, std::vector<std::uint32_t>> forwarders;
-
-    // Summarize borrowed class parameters. A parameter can use a C++ reference
-    // when its handle itself never escapes: every use is either a verified
-    // scalar getter receiver or a direct read of a data field, with no field
-    // writes, method dispatch, captures, or unknown calls. This covers
-    // recursive read-only traversals such as `check(node.children[i])`: the
-    // Ref held by the parent array keeps the child alive for the full call
-    // expression, while the callee avoids copying an atomic shared_ptr on
-    // entry. Anything not fully accounted for keeps the owning Ref<T> ABI.
+    // Function-local bindings (parameters plus every declarator in the body)
+    // for the body-safety scan: a plain assignment to one of these cannot
+    // drop a handle owned by the caller.
+    std::unordered_map<std::uint32_t, std::unordered_set<std::uint32_t>>
+        localBindingsByFunction;
     for (const StmtPtr& statement : program.body) {
         if (!statement || statement->kind != NodeKind::FunctionDeclaration) continue;
         const auto& function = static_cast<const FunctionDeclaration&>(*statement);
-        if (!function.body || function.isAsync || function.isExported ||
-            namedExports.contains(function.name)) continue;
-        const bool generic = !function.typeParams.empty();
-        const Expr* genericResult = generic ? genericBorrowResult(function) : nullptr;
-        if (generic && !genericResult) continue;
-        const auto functionUses = scan.uses.find(std::to_string(function.nodeId));
-        if (functionUses == scan.uses.end() ||
-            !std::all_of(functionUses->second.begin(), functionUses->second.end(),
-                         [&](const auto& use) {
-                             return scan.directCalleeUses.contains(use.first);
-                         })) continue;
+        auto& locals = localBindingsByFunction[function.nodeId];
         for (const ParameterPtr& parameter : function.params) {
-            if (!parameter || !parameter->name ||
-                parameter->name->kind != NodeKind::Identifier ||
-                parameter->optional || parameter->defaultValue || parameter->isRef ||
-                parameter->isRest || scan.writtenBindings.contains(parameter->nodeId)) continue;
-            const auto symbol = sema_.symbols.find(parameter->nodeId);
-            if (symbol == sema_.symbols.end() ||
-                symbol->second.type.kind != TypeKind::Class) continue;
-            const std::string binding = std::to_string(parameter->nodeId);
-            const auto reads = scan.uses.find(binding);
-            const auto members = scan.memberUses.find(binding);
-            const auto methods = scan.methodUses.find(binding);
-            const detail::ClassModel* model =
-                detail::ModelRegistry::get().classByName(symbol->second.type.name);
-            // CycleRef uses its own parameter ABI. Keep ownership and the
-            // call-site spelling consistent for cyclic class graphs.
-            if (!model || model->cycleCollector) continue;
-            if (reads == scan.uses.end()) continue;
-            if (members == scan.memberUses.end()) {
-                if (generic) continue;
-                // This wrapper has no work other than forwarding the same
-                // object. Once its callee borrows, the wrapper can too.
-                if (function.params.size() != 1 || reads->second.size() != 1 ||
-                    function.body->kind != NodeKind::BlockStatement) continue;
-                const auto& body = static_cast<const BlockStatement&>(*function.body).body;
-                if (body.size() != 1 || !body.front() ||
-                    body.front()->kind != NodeKind::ReturnStatement) continue;
-                const auto& result = static_cast<const ReturnStatement&>(*body.front());
-                if (!result.argument || result.argument->kind != NodeKind::CallExpr) continue;
-                const auto& call = static_cast<const CallExpr&>(*result.argument);
-                if (call.arguments.size() != 1 || !call.arguments.front() ||
-                    call.arguments.front()->nodeId != reads->second.front().first) continue;
-                const auto* callee = directCallee(call);
-                if (!callee || callee->params.size() != 1 || !callee->params.front()) continue;
-                const auto target = sema_.symbols.find(callee->params.front()->nodeId);
-                if (target != sema_.symbols.end() && target->second.type == symbol->second.type) {
-                    forwarders[target->first].push_back(parameter->nodeId);
-                }
-                continue;
-            }
-            std::unordered_set<std::uint32_t> allowed;
-            std::unordered_set<std::uint32_t> allowedCalls;
-            for (const ObjectUse& use : members->second) {
-                if (!use.member) continue;
-                bool getter = false;
-                if (methods != scan.methodUses.end()) {
-                    for (const MethodUse& method : methods->second) {
-                        if (method.member == use.member && method.call &&
-                            (!generic || (method.call == genericResult &&
-                                          !method.call->optional &&
-                                          method.call->arguments.empty())) &&
-                            safeGetter(*model, use.member->property)) {
-                            getter = true;
-                            allowedCalls.insert(method.call->nodeId);
-                            break;
-                        }
-                    }
-                }
-                const Type* memberType = sema_.typeOf(use.member->nodeId);
-                const bool fieldRead =
-                    (!generic || use.member == genericResult) &&
-                    !use.member->optional &&
-                    dataField(*model, use.member->property) != nullptr &&
-                    memberType != nullptr &&
-                    memberType->kind != TypeKind::Function;
-                if (getter || fieldRead) allowed.insert(use.identifier);
-            }
-            if (allowed.empty()) continue;
-            BorrowBodyScan borrowBody(sema_, function.nodeId, allowedCalls);
-            borrowBody.walk(*function.body);
-            if (!borrowBody.safe) continue;
-            bool safe = true;
-            // A direct write changes the object through the parameter. A
-            // method call can retain `this` or return an alias, so both stay
-            // on the owning path unless a future summary proves them safe.
-            if (scan.memberWrites.count(binding) != 0 ||
-                (methods != scan.methodUses.end() &&
-                 std::any_of(methods->second.begin(), methods->second.end(),
-                             [&](const MethodUse& method) {
-                                 return !method.member || !method.call ||
-                                        !safeGetter(*model,
-                                                    method.member->property);
-                             }))) {
-                safe = false;
-            }
-            for (const auto& read : reads->second) {
-                if (read.second != 1 || allowed.count(read.first) == 0) {
-                    safe = false;
-                    break;
-                }
-            }
-            if (safe) nonOwningParamDecls_.insert(parameter->nodeId);
+            if (parameter) locals.insert(parameter->nodeId);
+        }
+        if (function.body) {
+            LocalBindingScan localScan;
+            localScan.walk(*function.body);
+            locals.insert(localScan.bindings.begin(), localScan.bindings.end());
         }
     }
-    std::vector<std::uint32_t> borrowed(nonOwningParamDecls_.begin(), nonOwningParamDecls_.end());
-    for (std::size_t i = 0; i < borrowed.size(); ++i) {
-        const auto uses = forwarders.find(borrowed[i]);
-        if (uses == forwarders.end()) continue;
-        for (const std::uint32_t parameter : uses->second) {
-            if (nonOwningParamDecls_.insert(parameter).second) borrowed.push_back(parameter);
+    const std::unordered_set<std::uint32_t> noBindings;
+
+    // Every getter call in the unit whose receiver's class proves the method
+    // a pure field read/computation (safeGetter): admitted in any body.
+    std::unordered_set<std::uint32_t> safeGetterCalls;
+    for (const auto& entry : scan.methodUses) {
+        for (const MethodUse& use : entry.second) {
+            if (use.member == nullptr || use.call == nullptr || use.call->optional ||
+                !use.call->arguments.empty() || !use.call->typeArgs.empty() ||
+                use.member->optional || use.member->object == nullptr ||
+                use.member->object->kind != NodeKind::Identifier) {
+                continue;
+            }
+            const Type* receiverType = sema_.typeOf(use.member->object->nodeId);
+            const detail::ClassModel* receiverModel =
+                receiverType != nullptr && receiverType->kind == TypeKind::Class
+                    ? detail::ModelRegistry::get().classByName(receiverType->name)
+                    : nullptr;
+            if (receiverModel != nullptr &&
+                safeGetter(*receiverModel, use.member->property)) {
+                safeGetterCalls.insert(use.call->nodeId);
+            }
+        }
+    }
+
+    // Transparent callees: bodies that pass the safety scan with nothing
+    // tracked. They write only their own locals, construct only stack-safe
+    // objects, and call only getters, themselves, or other transparent
+    // callees, so they cannot retain an argument, mutate reachable state,
+    // or drop the caller's last handle. Computed as a least fixpoint (a
+    // self-recursive body is admitted through its own call).
+    std::unordered_set<std::uint32_t> transparentFunctions;
+    for (bool changed = true; changed;) {
+        changed = false;
+        for (const StmtPtr& statement : program.body) {
+            if (!statement || statement->kind != NodeKind::FunctionDeclaration) continue;
+            const auto& function = static_cast<const FunctionDeclaration&>(*statement);
+            if (!function.body || function.isAsync ||
+                transparentFunctions.count(function.nodeId) != 0) continue;
+            const auto locals = localBindingsByFunction.find(function.nodeId);
+            FunctionBodySafetyScan safety(
+                sema_, function.nodeId,
+                locals == localBindingsByFunction.end() ? noBindings : locals->second,
+                noBindings, noBindings, noBindings, safeGetterCalls,
+                transparentFunctions, scan.directCalleeUses, functionsById);
+            safety.walk(*function.body);
+            if (safety.safe) {
+                transparentFunctions.insert(function.nodeId);
+                changed = true;
+            }
+        }
+    }
+
+    // Summarize borrowed class parameters over general bodies. A parameter
+    // can use a C++ reference when its handle itself never escapes for the
+    // call's duration: every use of the parameter (or of a local alias,
+    // `const y = p` chains included) is a data-field read, a verified getter
+    // receiver, or an argument at a position the callee summary proves
+    // borrowed (or the same position in a self-recursive call); the body
+    // passes the safety scan, so the callee retains, returns, and does not
+    // mutate the argument, and no statement can replace the caller's last
+    // owning handle. This covers multi-statement / multi-parameter bodies
+    // and generic readers uniformly, and recursive read-only traversals such
+    // as `check(node.children[i])`. Exported functions and functions used as
+    // values keep the owning ABI. Anything not fully accounted for keeps
+    // Ref<T>. Computed as a least fixpoint over the summaries.
+    const auto paramBorrows = [&](const FunctionDeclaration& function,
+                                  const Parameter& parameter,
+                                  std::size_t parameterIndex) -> bool {
+        const auto symbol = sema_.symbols.find(parameter.nodeId);
+        if (symbol == sema_.symbols.end() ||
+            symbol->second.type.kind != TypeKind::Class) {
+            return false;
+        }
+        const detail::ClassModel* model =
+            detail::ModelRegistry::get().classByName(symbol->second.type.name);
+        // CycleRef uses its own parameter ABI. Keep ownership and the
+        // call-site spelling consistent for cyclic class graphs.
+        if (model == nullptr || model->cycleCollector) return false;
+        std::unordered_set<std::uint32_t> tracked{parameter.nodeId};
+        std::unordered_map<std::uint32_t, const AliasCandidate*> aliasOf;
+        for (bool grew = true; grew;) {
+            grew = false;
+            for (const AliasCandidate& alias : scan.aliases) {
+                if (alias.declaration == nullptr ||
+                    tracked.count(alias.sourceBinding) == 0 ||
+                    tracked.count(alias.binding) != 0 || alias.frame != 1 ||
+                    scan.writtenBindings.count(alias.binding) != 0 ||
+                    isExported(*alias.declaration, alias.frame)) {
+                    continue;
+                }
+                tracked.insert(alias.binding);
+                aliasOf[alias.binding] = &alias;
+                grew = true;
+            }
+        }
+        std::unordered_set<std::uint32_t> allowedIds;
+        std::unordered_set<std::uint32_t> allowedCalls;
+        for (const auto& entry : aliasOf) allowedIds.insert(entry.second->sourceUse);
+        for (const std::uint32_t binding : tracked) {
+            const std::string key = std::to_string(binding);
+            // A field/index write through the parameter mutates the caller's
+            // object: the summary records the mutation and the parameter
+            // stays owning. An index read is not an accounted category.
+            if (scan.memberWrites.count(key) != 0 ||
+                scan.indexedMemberWrites.count(key) != 0 ||
+                scan.indexUses.count(key) != 0) {
+                return false;
+            }
+            const auto members = scan.memberUses.find(key);
+            const auto methods = scan.methodUses.find(key);
+            if (members != scan.memberUses.end()) {
+                for (const ObjectUse& use : members->second) {
+                    if (use.member == nullptr || use.frame != 1 ||
+                        use.member->optional) {
+                        return false;
+                    }
+                    bool getter = false;
+                    if (methods != scan.methodUses.end()) {
+                        for (const MethodUse& method : methods->second) {
+                            if (method.member == use.member &&
+                                method.call != nullptr && !method.call->optional &&
+                                method.call->arguments.empty() &&
+                                safeGetter(*model, use.member->property)) {
+                                getter = true;
+                                allowedCalls.insert(method.call->nodeId);
+                                break;
+                            }
+                        }
+                    }
+                    const Type* memberType = sema_.typeOf(use.member->nodeId);
+                    const bool fieldRead =
+                        dataField(*model, use.member->property) != nullptr &&
+                        memberType != nullptr &&
+                        memberType->kind != TypeKind::Function;
+                    if (!getter && !fieldRead) return false;
+                    allowedIds.insert(use.identifier);
+                }
+            }
+            if (methods != scan.methodUses.end()) {
+                for (const MethodUse& method : methods->second) {
+                    // A method call can retain `this` or return an alias, so
+                    // only a verified getter stays on the borrowed path.
+                    if (method.member == nullptr || method.call == nullptr ||
+                        method.frame != 1 || method.call->optional ||
+                        !method.call->arguments.empty() ||
+                        !safeGetter(*model, method.member->property)) {
+                        return false;
+                    }
+                    allowedCalls.insert(method.call->nodeId);
+                    if (method.member->object != nullptr &&
+                        method.member->object->kind == NodeKind::Identifier) {
+                        allowedIds.insert(method.member->object->nodeId);
+                    }
+                }
+            }
+            const auto calls = scan.callArgUses.find(key);
+            if (calls != scan.callArgUses.end()) {
+                for (const CallArgUse& call : calls->second) {
+                    if (call.frame != 1 || call.call == nullptr) return false;
+                    const auto* callee = directCallee(*call.call);
+                    if (callee == nullptr ||
+                        call.argument >= callee->params.size() ||
+                        callee->params[call.argument] == nullptr) {
+                        return false;
+                    }
+                    const bool selfPosition = callee->nodeId == function.nodeId &&
+                                              call.argument == parameterIndex;
+                    if (!selfPosition &&
+                        !nonOwningParamDecls_.contains(
+                            callee->params[call.argument]->nodeId)) {
+                        return false;
+                    }
+                    allowedIds.insert(call.identifier);
+                }
+            }
+        }
+        if (allowedIds.empty()) return false;
+        for (const std::uint32_t binding : tracked) {
+            const auto reads = scan.uses.find(std::to_string(binding));
+            if (reads == scan.uses.end()) {
+                if (binding == parameter.nodeId) return false;
+                continue;
+            }
+            for (const auto& read : reads->second) {
+                if (read.second != 1 || allowedIds.count(read.first) == 0) {
+                    return false;
+                }
+            }
+        }
+        if (function.body == nullptr) return false;
+        const auto locals = localBindingsByFunction.find(function.nodeId);
+        FunctionBodySafetyScan safety(
+            sema_, function.nodeId,
+            locals == localBindingsByFunction.end() ? noBindings : locals->second,
+            tracked, allowedIds, allowedCalls, safeGetterCalls,
+            transparentFunctions, scan.directCalleeUses, functionsById);
+        safety.walk(*function.body);
+        return safety.safe;
+    };
+    for (bool changed = true; changed;) {
+        changed = false;
+        for (const StmtPtr& statement : program.body) {
+            if (!statement || statement->kind != NodeKind::FunctionDeclaration) continue;
+            const auto& function = static_cast<const FunctionDeclaration&>(*statement);
+            if (!function.body || function.isAsync || function.isExported ||
+                namedExports.contains(function.name)) continue;
+            const auto functionUses =
+                scan.uses.find(std::to_string(function.nodeId));
+            if (functionUses == scan.uses.end() ||
+                !std::all_of(functionUses->second.begin(), functionUses->second.end(),
+                             [&](const auto& use) {
+                                 return scan.directCalleeUses.contains(use.first);
+                             })) {
+                continue;
+            }
+            for (std::size_t i = 0; i < function.params.size(); ++i) {
+                const ParameterPtr& parameterPtr = function.params[i];
+                if (!parameterPtr) continue;
+                const Parameter& parameter = *parameterPtr;
+                if (nonOwningParamDecls_.contains(parameter.nodeId) ||
+                    !parameter.name ||
+                    parameter.name->kind != NodeKind::Identifier ||
+                    parameter.optional || parameter.defaultValue || parameter.isRef ||
+                    parameter.isRest ||
+                    scan.writtenBindings.count(parameter.nodeId) != 0) {
+                    continue;
+                }
+                const auto reads =
+                    scan.uses.find(std::to_string(parameter.nodeId));
+                if (reads == scan.uses.end() || reads->second.empty()) continue;
+                if (paramBorrows(function, parameter, i)) {
+                    nonOwningParamDecls_.insert(parameter.nodeId);
+                    changed = true;
+                }
+            }
         }
     }
 
@@ -1108,7 +1467,15 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
                                 !indexBindingReadsFields(scan, sema_, binding, *elementModel, use.frame) ||
                                 !std::all_of(elementModel->members.begin(), elementModel->members.end(),
                                              [](const detail::ClassMemberModel& member) {
-                                    return !member.field || member.isStatic || trivialScalarField(member.type);
+                                    // The index binding snapshots the element
+                                    // and reads only scalar fields
+                                    // (indexBindingReadsFields), so element
+                                    // identity stays unobservable; unread
+                                    // fields only need to copy soundly into
+                                    // the snapshot (containmentFieldType).
+                                    return !member.field || member.isStatic ||
+                                           (!member.isWeak &&
+                                            containmentFieldType(member.type));
                                 })) {
                                 valueSafe = false;
                                 break;
@@ -1294,6 +1661,76 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
             if (pointerBindings.insert(alias.binding).second) changed = true;
             stackAliasDecls_.insert(alias.declaration->nodeId);
             stackAllocDecls_.insert(alias.declaration->nodeId);
+        }
+    }
+    // Ownership/last-use and RC-pair proof. A class binding whose one and
+    // only use, anywhere in the unit, is a transfer into a call argument in
+    // its declaring frame -- never written, never aliased, never read in a
+    // nested frame (captured), in a loop, or on an alternate/exceptional
+    // path (any such read would be a second use) -- can be moved at that
+    // transfer: the retain a copy would emit and the release cancelling it
+    // at the binding's death both disappear, and the moved-from state is
+    // unobservable because the binding is never read again on any path,
+    // including when the callee throws. Recorded in lastUseMoveDecls_ for
+    // emit consumers; no emitter reads it yet.
+    const auto provenLastUseTransfer = [&](std::uint32_t binding, int frame) -> bool {
+        if (scan.writtenBindings.count(binding) != 0) return false;
+        const auto reads = scan.uses.find(std::to_string(binding));
+        if (reads == scan.uses.end() || reads->second.size() != 1) return false;
+        const auto& read = reads->second.front();
+        if (read.second != frame || scan.loopReadIds.count(read.first) != 0) {
+            return false;
+        }
+        for (const AliasCandidate& alias : scan.aliases) {
+            if (alias.sourceBinding == binding) return false;
+        }
+        const auto calls = scan.callArgUses.find(std::to_string(binding));
+        return calls != scan.callArgUses.end() &&
+               std::any_of(calls->second.begin(), calls->second.end(),
+                           [&](const CallArgUse& call) {
+                               return call.identifier == read.first &&
+                                      call.frame == frame;
+                           });
+    };
+    for (const auto& entry : scan.candidates) {
+        const AllocationCandidate& candidate = entry.second;
+        if (candidate.declaration == nullptr ||
+            isExported(*candidate.declaration, candidate.frame)) {
+            continue;
+        }
+        const Type* type = sema_.typeOf(candidate.declaration->nodeId);
+        if (type == nullptr || type->kind != TypeKind::Class) continue;
+        if (provenLastUseTransfer(candidate.declaration->nodeId, candidate.frame)) {
+            lastUseMoveDecls_.insert(candidate.declaration->nodeId);
+        }
+    }
+    for (const AliasCandidate& alias : scan.aliases) {
+        if (alias.declaration == nullptr ||
+            isExported(*alias.declaration, alias.frame)) {
+            continue;
+        }
+        const Type* type = sema_.typeOf(alias.declaration->nodeId);
+        if (type == nullptr || type->kind != TypeKind::Class) continue;
+        if (provenLastUseTransfer(alias.binding, alias.frame)) {
+            lastUseMoveDecls_.insert(alias.binding);
+        }
+    }
+    for (const StmtPtr& statement : program.body) {
+        if (!statement || statement->kind != NodeKind::FunctionDeclaration) continue;
+        const auto& function = static_cast<const FunctionDeclaration&>(*statement);
+        for (const ParameterPtr& parameter : function.params) {
+            if (!parameter || !parameter->name ||
+                parameter->name->kind != NodeKind::Identifier) {
+                continue;
+            }
+            const auto symbol = sema_.symbols.find(parameter->nodeId);
+            if (symbol == sema_.symbols.end() ||
+                symbol->second.type.kind != TypeKind::Class) {
+                continue;
+            }
+            if (provenLastUseTransfer(parameter->nodeId, 1)) {
+                lastUseMoveDecls_.insert(parameter->nodeId);
+            }
         }
     }
     // The value-array pass removes class handles entirely and stores the

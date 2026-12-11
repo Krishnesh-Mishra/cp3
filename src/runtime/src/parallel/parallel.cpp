@@ -131,8 +131,8 @@ std::int64_t parallelChunkBoundary(std::int64_t begin, std::uint64_t total,
     return static_cast<std::int64_t>(static_cast<std::uint64_t>(begin) + offset);
 }
 
-void parallelChunks(std::size_t chunkCount,
-                    const std::function<void(std::size_t)>& chunk) {
+void parallelChunksErased(std::size_t chunkCount,
+                          const std::function<void(std::size_t)>& chunk) {
     if (chunkCount == 0) {
         return;
     }
@@ -168,8 +168,8 @@ void parallelRunAll(const std::vector<std::function<void()>>& tasks) {
     if (tasks.empty()) {
         return;
     }
-    parallelChunks(tasks.size(),
-                   [&tasks](std::size_t c) { tasks[c](); });
+    parallelChunksErased(tasks.size(),
+                         [&tasks](std::size_t c) { tasks[c](); });
 }
 
 }  // namespace detail

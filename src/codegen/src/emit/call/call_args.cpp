@@ -990,6 +990,20 @@ std::string CallBuilder::emitMemberCall(const CallExpr& c,
             return "::cp3::runtime::toString(" + g.expr(*m.object) + ")";
         }
     }
+    // `Number`/`Native` `toLocaleString(locale?, options?)`: CP3 has no i18n
+    // locale data, so the runtime applies en-US thousands grouping to the
+    // receiver's exact spelling and any locale/options arguments are dropped
+    // here — accepted by typing, never forwarded (or evaluated). Boolean
+    // receivers are excluded: grouping is numeric-only. This hook sits after
+    // `emitBuiltinCall`, whose Number table (`toFixed`/`toString`/...) and
+    // Native arm (`wrapping*`/`toString`) do not claim `toLocaleString`, so
+    // both receiver shapes reach it.
+    if (m.property == "toLocaleString" && m.object) {
+        const CppInfo recv = g.info(*m.object);
+        if (recv.shape == Shape::Number || recv.shape == Shape::Native) {
+            return "::cp3::runtime::toLocaleString(" + g.expr(*m.object) + ")";
+        }
+    }
     // A member read whose value is a function (a class field holding a
     // callable): call it through the value-call lowering.
     const Type memberType = g.effectiveType(m);

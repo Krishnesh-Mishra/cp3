@@ -96,7 +96,7 @@ void Server::handleLaunch(const std::string& requestSeq, const Json& arguments) 
     }
     session_ = std::move(session);
     // The gdb pid goes to stderr (never the DAP stream); the hygiene part of
-    // tests/dap/dap_check.py checks that this process is gone at exit.
+    // tests/cases/dap/dap_check.py checks that this process is gone at exit.
     const std::string note = "cp3c dap: debugging " + outcome.exePath +
                              " with gdb pid " +
                              std::to_string(session_->gdbPid()) + "\n";

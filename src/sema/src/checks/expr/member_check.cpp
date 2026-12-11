@@ -339,6 +339,12 @@ Type Analyzer::memberOfProbe(const Type& ot, const std::string& prop,
             if (prop == "toString") {
                 return Type::function({}, Type::string());
             }
+            if (prop == "toLocaleString") {
+                // `toLocaleString(locale?, options?)`: both arguments are
+                // optional; `options` is untyped (`unknown`).
+                return withOptionalTail2(Type::function(
+                    {Type::string(), Type::unknown()}, Type::string()));
+            }
             if (prop == "wrappingAdd" || prop == "wrappingSub" ||
                 prop == "wrappingMul") {
                 // Explicitly wrapping arithmetic (FNV-style hashing and the
@@ -384,6 +390,7 @@ Type Analyzer::arrayMember(const Type& arr, const std::string& prop) {
         return Type::function({}, Type::unionOf({elem, Type::undefined()}));
     }
     if (prop == "join") return Type::function({Type::string()}, Type::string());
+    if (prop == "toString") return Type::function({}, Type::string());
     if (prop == "sort" || prop == "parallelSort" || prop == "toSorted") {
         Type cmp = Type::function({elem, elem}, Type::boolean());
         return withOptionalTail(Type::function({cmp}, Type::array(elem)));
@@ -516,6 +523,24 @@ Type Analyzer::stringMember(const std::string& prop) {
             {stdIntegerType(StdIntegerKind::Index, options_.typeSystem)},
             Type::number());
     }
+    if (prop == "concat") {
+        // `concat(...values: string[])`: CP3 restricts the arguments to
+        // `string` (the statically-typed reading; JS would stringify
+        // non-string arguments). Zero arguments are allowed (returns the
+        // receiver), hence the optional-tail variadic label.
+        Type f = Type::function({Type::string()}, Type::string());
+        f.name = kVariadicOptionalTailLabel;
+        return f;
+    }
+    if (prop == "isWellFormed") {
+        // Strict UTF-8 validity: ill-formed bytes can enter a cp3 string
+        // via `String.fromCharCode` or `Buffer` decoding.
+        return Type::function({}, Type::boolean());
+    }
+    if (prop == "toWellFormed") {
+        // Each ill-formed byte sequence is replaced with U+FFFD.
+        return Type::function({}, Type::string());
+    }
     if (prop == "startsWith" || prop == "endsWith" || prop == "includes") {
         return Type::function({Type::string()}, Type::boolean());
     }
@@ -534,6 +559,12 @@ Type Analyzer::stringMember(const std::string& prop) {
         prop == "trimStart" || prop == "trimEnd") {
         return Type::function({}, Type::string());
     }
+    if (prop == "toLocaleUpperCase" || prop == "toLocaleLowerCase") {
+        // `toLocaleUpperCase(locale?)`: the locale is a single `string` in
+        // CP3 (JS also accepts a `string[]` locale list).
+        return withOptionalTail(
+            Type::function({Type::string()}, Type::string()));
+    }
     if (prop == "indexOf" || prop == "lastIndexOf") {
         return withOptionalTail(Type::function(
             {Type::string(), Type::number()},
@@ -548,6 +579,12 @@ Type Analyzer::stringMember(const std::string& prop) {
             return withOptionalTail2(
                 Type::function({Type::number(), Type::number()}, Type::string()));
         }
+        return withOptionalTail(
+            Type::function({Type::number(), Type::number()}, Type::string()));
+    }
+    if (prop == "substr") {
+        // `substr(start, length?)`: same shape as `substring` above.
+        // Deprecated upstream in JS in favour of `slice`/`substring`.
         return withOptionalTail(
             Type::function({Type::number(), Type::number()}, Type::string()));
     }
@@ -581,6 +618,19 @@ Type Analyzer::stringMember(const std::string& prop) {
         return Type::function(
             {Type::named(TypeKind::Class, "RegExp")},
             Type::array(Type::array(Type::string())));
+    }
+    if (prop == "search") {
+        // `search(regexp: RegExp): number`: index of the first match.
+        return Type::function({Type::named(TypeKind::Class, "RegExp")},
+                              Type::number());
+    }
+    if (prop == "match") {
+        // `match(regexp: RegExp): string[] | null`: `null` (not
+        // `undefined`) when there is no match, hence unionOf with null
+        // rather than `nullable()` (which would also add `undefined`).
+        return Type::function(
+            {Type::named(TypeKind::Class, "RegExp")},
+            Type::unionOf({Type::array(Type::string()), Type::nullType()}));
     }
     return ambient();
 }
@@ -755,6 +805,17 @@ Type Analyzer::indexOfObject(const Type& ot, IndexExpr& ix) {
     if (sh && sh->hasIndex) return sh->indexType;
     if (sh && sh->open) return ambient();
     if (sh && sh->tuple) return tupleIndexAt(*sh, ix);
+    // A `$mapEntry` pair (the element of Map/Set `entries()`): numeric
+    // indexes pick the key/value component, like a tuple.
+    if (ot.name == "$mapEntry" && ot.parts.size() >= 2) {
+        if (ix.index && ix.index->kind == NodeKind::NumberLiteral) {
+            auto& n = static_cast<NumberLiteral&>(*ix.index);
+            const long idx = static_cast<long>(n.value);
+            if (idx == 0) return ot.parts[0];
+            if (idx == 1) return ot.parts[1];
+        }
+        return Type::unionOf({ot.parts[0], ot.parts[1]});
+    }
     report(diagcode::kIndexSignatureBanned, ix.span,
            "index access on a plain object is not supported; its keys are "
            "fixed at compile time (use Map<K, V>, or add an index "

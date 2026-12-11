@@ -212,6 +212,20 @@ std::string Generator::familyReceiverText(const Expr& obj, const Type& elem,
         if (ci.shape == Shape::Optional || ci.shape == Shape::Maybe) {
             return "(" + expr(obj) + ").value()";
         }
+        // A narrowed read (`else` branch of a null check) reports the
+        // non-null type above, but the storage is still the declared
+        // nullable optional: decide from the binding's declared type.
+        if (obj.kind == NodeKind::Identifier) {
+            const auto& idNode = static_cast<const Identifier&>(obj);
+            if (const auto binding = lookup(idNode.name);
+                binding && (binding->type.isNullable() ||
+                            binding->type.isUnion())) {
+                const CppInfo bi = classify(binding->type);
+                if (bi.shape == Shape::Optional || bi.shape == Shape::Maybe) {
+                    return "(" + expr(obj) + ").value()";
+                }
+            }
+        }
     }
     return expr(obj);
 }

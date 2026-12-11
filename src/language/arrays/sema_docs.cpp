@@ -37,6 +37,9 @@ const DocRow kArrayDocRows[] = {
     {"join", "join(separator?: string): string",
      "Joins the elements into one string, separated by `separator` (a comma "
      "by default). Backed by `fmt::join`."},
+    {"toString", "toString(): string",
+     "Returns the elements joined into one string with commas — exactly "
+     "`join(\",\")`."},
     {"sort", "sort(comparator?: (a: T, b: T) => boolean): T[]",
      "Sorts the array in place and returns it.\n\n"
      "Numbers sort numerically and strings sort lexicographically by default. "

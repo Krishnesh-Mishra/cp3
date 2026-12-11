@@ -93,6 +93,11 @@ namespace detail {
 struct FreezeEntry {
     const void* identity;
     unsigned flags;
+    // Pins the object so its address can never be recycled for a different
+    // object while the entry lives: a leaked registry keyed on raw addresses
+    // would otherwise attribute a dead object's flags to whatever allocation
+    // later reuses the address.
+    std::shared_ptr<void> owner;
 };
 
 // The single process-wide registry. A function-local static in an inline
@@ -109,12 +114,14 @@ inline FreezeEntry* findEntry(const void* identity) {
     return nullptr;
 }
 
-inline void mark(const void* identity, unsigned flags) {
+inline void mark(const void* identity, unsigned flags,
+                 const std::shared_ptr<void>& owner = nullptr) {
     if (identity == nullptr) return;
     if (FreezeEntry* entry = findEntry(identity)) {
         entry->flags |= flags;
+        if (!entry->owner) entry->owner = owner;
     } else {
-        freezeRegistry().push_back(FreezeEntry{identity, flags});
+        freezeRegistry().push_back(FreezeEntry{identity, flags, owner});
     }
 }
 
@@ -144,7 +151,7 @@ inline Ref<T> freeze(const Ref<T>& handle) {
     if (handle == nullptr) return handle;
     const void* identity = identityOf(handle);
     if (detail::flagsOf(identity) == 7u) return handle;  // already frozen
-    detail::mark(identity, 7u);
+    detail::mark(identity, 7u, std::shared_ptr<void>(handle));
     return handle;
 }
 
@@ -153,7 +160,7 @@ inline Ref<T> freeze(const Ref<T>& handle) {
 template <class T>
 inline Ref<T> seal(const Ref<T>& handle) {
     if (handle != nullptr) {
-        detail::mark(identityOf(handle), 1u | 2u);
+        detail::mark(identityOf(handle), 1u | 2u, std::shared_ptr<void>(handle));
     }
     return handle;
 }
@@ -163,7 +170,7 @@ inline Ref<T> seal(const Ref<T>& handle) {
 template <class T>
 inline Ref<T> preventExtensions(const Ref<T>& handle) {
     if (handle != nullptr) {
-        detail::mark(identityOf(handle), 1u);
+        detail::mark(identityOf(handle), 1u, std::shared_ptr<void>(handle));
     }
     return handle;
 }

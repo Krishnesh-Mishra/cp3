@@ -33,8 +33,6 @@
 
 #include "App.h"
 #include "Loop.h"
-#include "LoopData.h"
-#include "WebSocketContextData.h"
 
 #include "../runtime/runtime_loop.hpp"
 #include "runtime_ws.hpp"
@@ -69,10 +67,20 @@ struct WsUserData {
 
 void serverSend(WsImpl& impl, std::string_view data, uWS::OpCode op) {
     if (impl.native == nullptr) return;
+    // Real per-message-deflate: ask uWS to compress data frames at/above
+    // the server's threshold. uWS itself double-checks (it deflates only
+    // when compression was negotiated for this connection, the opcode is a
+    // data opcode, and the payload is non-empty - zlib must never deflate
+    // an empty string), so control frames (ping/pong land here too) and
+    // unnegotiated connections always go out plain, as RFC 6455 allows.
+    const bool dataFrame = op == uWS::OpCode::TEXT || op == uWS::OpCode::BINARY;
+    const int compress = dataFrame && !data.empty() && data.size() >= impl.pmdThreshold
+                             ? static_cast<int>(uWS::COMPRESS)
+                             : static_cast<int>(uWS::NO_ACTION);
     if (impl.ssl) {
-        static_cast<uWS::WebSocket<true, true, WsUserData>*>(impl.native)->send(data, op);
+        static_cast<uWS::WebSocket<true, true, WsUserData>*>(impl.native)->send(data, op, compress);
     } else {
-        static_cast<uWS::WebSocket<false, true, WsUserData>*>(impl.native)->send(data, op);
+        static_cast<uWS::WebSocket<false, true, WsUserData>*>(impl.native)->send(data, op, compress);
     }
 }
 
@@ -429,7 +437,6 @@ struct WssImpl {
     // after the bind is delivered to at registration time - see
     // WebSocketServer::on).
     PerMessageDeflateOptions perMessageDeflate;
-    uWS::CompressOptions compression = uWS::DISABLED;  // mapped in startWss
     std::function<bool(const WebSocketVerifyInfo&)> verifyClient;
     std::function<std::string(const std::vector<std::string>&, const HttpRequest&)>
         handleProtocols;
@@ -732,6 +739,7 @@ void onServerOpenImpl(const std::shared_ptr<WssImpl>& impl, bool ssl, void* nati
     if (const std::shared_ptr<detail::WsImpl> adopted = WebSocket::sharedImpl(handle)) {
         adopted->ssl = ssl;
         adopted->protocol = negotiated;
+        adopted->pmdThreshold = impl->perMessageDeflate.threshold;
     }
     if (WebSocket::sharedImpl(handle) == nullptr) return;
     // The stored handle is what the connection listener receives: a `[&]`
@@ -850,9 +858,10 @@ void startWss(const std::shared_ptr<WssImpl>& impl, const std::string& path, dou
     // compressor+decompressor by default, the dedicated pair when a
     // no-context-takeover flag or a concurrency limit asks for per-socket
     // streams. `serverMaxWindowBits` (9..15) picks the dedicated compressor
-    // size in dedicated mode only. `level`/`threshold` and the numeric
-    // `concurrencyLimit` have no uWS counterpart and are ignored beyond
-    // the shared/dedicated choice.
+    // size in dedicated mode only. `level` has no uWS counterpart and is
+    // ignored (uWS deflates at Z_DEFAULT_COMPRESSION); `threshold` is
+    // honored at the send site (serverSend); the numeric `concurrencyLimit`
+    // only flips shared -> dedicated.
     {
         uWS::CompressOptions compression = uWS::DISABLED;
         const PerMessageDeflateOptions& pmd = impl->perMessageDeflate;
@@ -880,7 +889,6 @@ void startWss(const std::shared_ptr<WssImpl>& impl, const std::string& path, dou
             }
         }
         behavior.compression = compression;
-        impl->compression = compression;
     }
     // Documented change from uWS's 16 KiB default: one inbound message may
     // grow to 16 MiB unless the server configured a smaller cap.
@@ -957,31 +965,12 @@ void startWss(const std::shared_ptr<WssImpl>& impl, const std::string& path, dou
         if (uWS::hasBrokenCompression(req->getHeader("user-agent"))) {
             extensions = "";
         }
-        // App.h force-disables behavior.compression under UWS_NO_ZLIB
-        // ("Quick fix to disable any compression if set"), so the mapped
-        // value never reaches the context data App::ws copies it into.
-        // Re-apply it here (and lazily initialize the loop's mock zlib
-        // streams the ws() registration skipped) so negotiation actually
-        // happens: the mock DeflationStream/InflationStream pass bytes
-        // through unchanged, so frames are flagged compressed but carry
-        // raw payloads - readable by this runtime's client (which ignores
-        // RSV1) and a documented deviation for real zlib clients.
-        if (impl->perMessageDeflate.enabled) {
-            if (auto* ctxData = static_cast<uWS::WebSocketContextData<Ssl, WsUserData>*>(
-                    us_socket_context_ext(Ssl ? 1 : 0, context))) {
-                ctxData->compression = impl->compression;
-            }
-            if (auto* loopData = static_cast<uWS::LoopData*>(
-                    us_loop_ext(us_socket_context_loop(Ssl ? 1 : 0, context)))) {
-                if (loopData->zlibContext == nullptr) {
-                    loopData->zlibContext = new uWS::ZlibContext;
-                    loopData->inflationStream = new uWS::InflationStream(
-                        uWS::CompressOptions::DEDICATED_DECOMPRESSOR);
-                    loopData->deflationStream = new uWS::DeflationStream(
-                        uWS::CompressOptions::DEDICATED_COMPRESSOR);
-                }
-            }
-        }
+        // No upgrade-time fixup any more: behavior.compression (mapped in
+        // startWss) is copied into the socket context by App::ws, which -
+        // with real zlib linked (no UWS_NO_ZLIB in the native row) - also
+        // initializes the loop's ZlibContext and shared streams on first
+        // use. uWS then negotiates in upgrade() below and deflates/inflates
+        // with real raw-deflate streams (RFC 7692 tail stripping included).
         res->template upgrade<WsUserData>(std::move(captured), req->getHeader("sec-websocket-key"),
                                           chosen, extensions, context);
     };

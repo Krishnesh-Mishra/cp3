@@ -5,8 +5,11 @@
 
 #include <unordered_map>
 
+#include <concurrentqueue.h>  // vendored moodycamel; runtime-private include path
+
 #include <algorithm>
 #include <chrono>
+#include <new>
 #include <utility>
 #include <vector>
 
@@ -18,7 +21,13 @@ struct EventLoop::TimerIndex {
     std::unordered_map<TimerId, std::size_t> positions;
 };
 
-EventLoop::EventLoop() = default;
+struct EventLoop::IncomingQueue {
+    // Zero pre-allocated blocks: storage grows on demand, so constructing
+    // the loop (or a thread that only ever posts) allocates no queue blocks.
+    moodycamel::ConcurrentQueue<Task> queue{0};
+};
+
+EventLoop::EventLoop() : incomingQueue_(std::make_unique<IncomingQueue>()) {}
 EventLoop::~EventLoop() = default;
 
 // --- scheduling -------------------------------------------------------------
@@ -26,14 +35,43 @@ EventLoop::~EventLoop() = default;
 void EventLoop::post(Task task) { microtasks_.push_back(std::move(task)); }
 
 void EventLoop::postFromThread(Task task) {
-    ExternalWake wake;
-    {
-        std::lock_guard<std::mutex> lock(mutex_);
-        incoming_.push_back(std::move(task));
-        wake = externalWake_;  // nudge libuv too, if a source is installed
+    // Count before the element is linkable (see the header note): a
+    // concurrent dequeue can therefore never drive the count below the
+    // number of owned tasks, and `hasIncoming()` never misses a task whose
+    // enqueue is still in flight.
+    incomingCount_.fetch_add(1);
+    bool linked = false;
+    try {
+        linked = incomingQueue_->queue.enqueue(std::move(task));
+    } catch (...) {
+        incomingCount_.fetch_sub(1);
+        throw;
     }
-    wakeCv_.notify_all();
-    if (wake) wake();
+    if (!linked) {
+        incomingCount_.fetch_sub(1);
+        // moodycamel reports allocation failure as `false`; the deque this
+        // replaced threw `std::bad_alloc` from push_back, so raise the same
+        // type rather than drop the task (collections' Queue does the same).
+        throw std::bad_alloc();
+    }
+    // Coalesce wakeups: only the post that flips wakePending_ false -> true
+    // wakes the loop; posts behind it know a wake is already on its way (or
+    // the loop will see them via `hasIncoming()` before it blocks - see
+    // takeIncoming). The notify fires under `mutex_`: the count was
+    // published before this lock is taken, so a waiter either observes
+    // `hasIncoming()` under the lock and does not block, or is already
+    // blocked (releasing mutex_ atomically) when the notify fires. With a
+    // lock-free predicate, notifying without the lock could be lost
+    // between the predicate check and the block.
+    if (!wakePending_.exchange(true)) {
+        ExternalWake wake;
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            wake = externalWake_;  // nudge libuv too, if a source is installed
+            wakeCv_.notify_all();
+        }
+        if (wake) wake();  // one uv_async_send per burst, not per post
+    }
 }
 
 EventLoop::TimerId EventLoop::addTimer(std::int64_t delayMs, Task task) {
@@ -247,26 +285,21 @@ void EventLoop::setExternalSource(ExternalPoll poll, ExternalWait waitTurn,
 
 // --- driving ----------------------------------------------------------------
 
-namespace {
-
-// Move every cross-thread task into the loop-thread queue.
-void takeIncomingLocked(std::mutex& mutex, std::deque<Task>& incoming,
-                        std::deque<Task>& ready, bool& any) {
-    std::deque<Task> local;
-    {
-        std::lock_guard<std::mutex> lock(mutex);
-        local.swap(incoming);
-    }
-    if (!local.empty()) {
+void EventLoop::takeIncoming(bool& any) {
+    // Drain until the queue reports empty. A producer may be mid-enqueue
+    // (counted, not yet linkable) when this observes empty; the reset below
+    // plus the `hasIncoming()` predicate guards handle it: that producer
+    // either flips wakePending_ itself and wakes us, or its count is
+    // visible to the predicate before we block, or its task is picked up
+    // by the next pumpReadyTasks pass. Per-producer FIFO order is kept.
+    Task task;
+    while (incomingQueue_->queue.try_dequeue(task)) {
+        incomingCount_.fetch_sub(1);
+        readyTasks_.push_back(std::move(task));
         any = true;
-        while (!local.empty()) {
-            ready.push_back(std::move(local.front()));
-            local.pop_front();
-        }
     }
+    wakePending_.store(false);
 }
-
-}  // namespace
 
 std::size_t EventLoop::drainMicrotasks() {
     std::size_t drained = 0;
@@ -291,7 +324,7 @@ bool EventLoop::runOnce() {
     }
 
     bool incoming = false;
-    takeIncomingLocked(mutex_, incoming_, readyTasks_, incoming);
+    takeIncoming(incoming);
     if (incoming) {
         didWork = true;
     }
@@ -327,10 +360,10 @@ bool EventLoop::runOnce() {
 }
 
 std::size_t EventLoop::pending() const noexcept {
-    std::size_t queued = 0;
+    std::size_t queued = incomingCount_.load();
     {
         std::lock_guard<std::mutex> lock(mutex_);
-        queued = incoming_.size() + external_;
+        queued += external_;
     }
     return (microtasks_.size() - microtaskHead_) + readyTasks_.size() +
            (readyTimers_.size() - readyHead_) + timers_.size() + queued;
@@ -346,13 +379,16 @@ std::int64_t EventLoop::nowMs() noexcept {
 }
 
 void EventLoop::stop() noexcept {
-    stopped_ = true;
+    // Publish + notify under `mutex_` (like postFromThread) so the wake
+    // cannot be lost between a waiter's predicate check and its block.
+    std::lock_guard<std::mutex> lock(mutex_);
+    stopped_.store(true);
     wakeCv_.notify_all();
 }
 
 bool EventLoop::pumpReadyTasks(CycleCollector* const& cycles) {
     bool incoming = false;
-    takeIncomingLocked(mutex_, incoming_, readyTasks_, incoming);
+    takeIncoming(incoming);
     if (readyTasks_.empty()) {
         return false;
     }
@@ -425,6 +461,16 @@ bool EventLoop::waitForNext(CycleCollector* const& cycles) {
     // callbacks a chance to run on each nonblocking poll above.
     if (cycles && cycles->hasPendingWork()) return true;
 
+    // Never block inside the external source with cross-thread work
+    // unadopted: a post that linked after the last drain may have coalesced
+    // its wake into an earlier send, so `uv_run` might not wake for it.
+    // (`hasIncoming()` is counted before enqueue, so this also covers a
+    // post still linking; the next turn's drain adopts it.) The cv waits
+    // below need no such guard - their predicates check it under the lock.
+    if (hasIncoming()) {
+        return true;
+    }
+
     if (waitTurn && hasExternalWork()) {
         // An in-flight fetch, a listening server or an open socket IS pending
         // work (spec §14): block inside the source for one turn, bounded by
@@ -437,7 +483,7 @@ bool EventLoop::waitForNext(CycleCollector* const& cycles) {
         // Wait for the deadline, or wake early on a cross-thread post.
         std::unique_lock<std::mutex> lock(mutex_);
         wakeCv_.wait_for(lock, std::chrono::milliseconds(timerWait),
-                         [this] { return !incoming_.empty() || stopped_; });
+                         [this] { return hasIncoming() || stopped_.load(); });
         return true;
     }
     if (hasExternalWork()) {
@@ -445,8 +491,9 @@ bool EventLoop::waitForNext(CycleCollector* const& cycles) {
         // result (or for `stop`). Without this the process would exit before
         // concurrent work completed.
         std::unique_lock<std::mutex> lock(mutex_);
-        wakeCv_.wait(lock,
-                     [this] { return !incoming_.empty() || stopped_ || external_ == 0; });
+        wakeCv_.wait(lock, [this] {
+            return hasIncoming() || stopped_.load() || external_ == 0;
+        });
         return true;
     }
     return false;  // nothing queued, no timers, no producers: done
@@ -468,7 +515,7 @@ void EventLoop::run() {
         if (pumpReadyTasks(cycles)) {
             continue;
         }
-        if (stopped_) {
+        if (stopped_.load()) {
             break;
         }
         if (pumpDueTimers(cycles)) {

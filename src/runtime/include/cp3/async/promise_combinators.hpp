@@ -71,10 +71,10 @@ namespace detail {
 
 /// One allocation per `Promise.all` call: the input states, the result slots,
 /// the countdown and the derived promise live together, so the per-element
-/// continuation captures only this state and its index (24 bytes, inline in the
-/// continuation) instead of the element's own state as well (40 bytes, which
-/// spilled to the heap). The finished vector moves into the derived promise
-/// instead of being copied.
+/// continuation captures only this state and its index (which fits inline in
+/// the continuation task's small buffer) instead of the element's own state
+/// as well. The finished vector moves into the derived promise instead of
+/// being copied.
 template <class T>
 struct AllState {
     // The input handles, moved in (not copied) so the combinator does not pay
@@ -135,14 +135,19 @@ inline Promise<void> allVoidImpl(const std::vector<Promise<void>>& promises) {
     auto remaining = std::make_shared<std::size_t>(count);
     for (std::size_t i = 0; i < count; ++i) {
         const std::shared_ptr<PromiseState<void>> st = promises[i].sharedState();
-        addFulfilledContinuation<void>(st, [remaining, derived]() mutable {
+        // One continuation observes both settlements (as in `allImpl`):
+        // rejection settles the derived promise with the first reason,
+        // fulfilment counts down. The rejected path does not decrement,
+        // exactly as the former separate pair behaved.
+        addSettledContinuation<void>(st, [st, remaining, derived]() mutable {
+            if (st->status == PromiseStatus::Rejected) {
+                if (!derived.settled()) {
+                    derived.rejectWith(st->reason);
+                }
+                return;
+            }
             if (--*remaining == 0) {
                 derived.fulfill();
-            }
-        });
-        addRejectedContinuation<void>(st, [st, derived]() mutable {
-            if (!derived.settled()) {
-                derived.rejectWith(st->reason);
             }
         });
     }
@@ -154,14 +159,15 @@ Promise<T> raceImpl(const std::vector<Promise<T>>& promises) {
     Promise<T> derived = Promise<T>::pending();
     for (const Promise<T>& p : promises) {
         const std::shared_ptr<PromiseState<T>> st = p.sharedState();
-        addFulfilledContinuation<T>(st, [st, derived]() mutable {
-            if (!derived.settled()) {
-                derived.fulfill(st->slot.value);
+        // One continuation observes both settlements; first settlement wins.
+        addSettledContinuation<T>(st, [st, derived]() mutable {
+            if (derived.settled()) {
+                return;
             }
-        });
-        addRejectedContinuation<T>(st, [st, derived]() mutable {
-            if (!derived.settled()) {
+            if (st->status == PromiseStatus::Rejected) {
                 derived.rejectWith(st->reason);
+            } else {
+                derived.fulfill(st->slot.value);
             }
         });
     }
@@ -172,14 +178,15 @@ inline Promise<void> raceVoidImpl(const std::vector<Promise<void>>& promises) {
     Promise<void> derived = Promise<void>::pending();
     for (const Promise<void>& p : promises) {
         const std::shared_ptr<PromiseState<void>> st = p.sharedState();
-        addFulfilledContinuation<void>(st, [derived]() mutable {
-            if (!derived.settled()) {
-                derived.fulfill();
+        // One continuation observes both settlements; first settlement wins.
+        addSettledContinuation<void>(st, [st, derived]() mutable {
+            if (derived.settled()) {
+                return;
             }
-        });
-        addRejectedContinuation<void>(st, [st, derived]() mutable {
-            if (!derived.settled()) {
+            if (st->status == PromiseStatus::Rejected) {
                 derived.rejectWith(st->reason);
+            } else {
+                derived.fulfill();
             }
         });
     }
@@ -199,14 +206,14 @@ Promise<Array<Settled<T>>> allSettledImpl(const std::vector<Promise<T>>& promise
     auto remaining = std::make_shared<std::size_t>(count);
     for (std::size_t i = 0; i < count; ++i) {
         const std::shared_ptr<PromiseState<T>> st = promises[i].sharedState();
-        addFulfilledContinuation<T>(st, [st, results, remaining, derived, i]() mutable {
-            (*results)[i] = Settled<T>::fulfilled(st->slot.value);
-            if (--*remaining == 0) {
-                derived.fulfill(makeArray<Settled<T>>(std::move(*results)));
+        // One continuation observes both settlements and records the outcome
+        // in input order, exactly as the former fulfil/reject pair did.
+        addSettledContinuation<T>(st, [st, results, remaining, derived, i]() mutable {
+            if (st->status == PromiseStatus::Rejected) {
+                (*results)[i] = Settled<T>::rejected(st->reason);
+            } else {
+                (*results)[i] = Settled<T>::fulfilled(st->slot.value);
             }
-        });
-        addRejectedContinuation<T>(st, [st, results, remaining, derived, i]() mutable {
-            (*results)[i] = Settled<T>::rejected(st->reason);
             if (--*remaining == 0) {
                 derived.fulfill(makeArray<Settled<T>>(std::move(*results)));
             }
@@ -228,14 +235,13 @@ inline Promise<Array<Settled<void>>> allSettledVoidImpl(
     auto remaining = std::make_shared<std::size_t>(count);
     for (std::size_t i = 0; i < count; ++i) {
         const std::shared_ptr<PromiseState<void>> st = promises[i].sharedState();
-        addFulfilledContinuation<void>(st, [results, remaining, derived, i]() mutable {
-            (*results)[i] = Settled<void>::fulfilled();
-            if (--*remaining == 0) {
-                derived.fulfill(makeArray<Settled<void>>(std::move(*results)));
+        // One continuation observes both settlements (see allSettledImpl).
+        addSettledContinuation<void>(st, [st, results, remaining, derived, i]() mutable {
+            if (st->status == PromiseStatus::Rejected) {
+                (*results)[i] = Settled<void>::rejected(st->reason);
+            } else {
+                (*results)[i] = Settled<void>::fulfilled();
             }
-        });
-        addRejectedContinuation<void>(st, [st, results, remaining, derived, i]() mutable {
-            (*results)[i] = Settled<void>::rejected(st->reason);
             if (--*remaining == 0) {
                 derived.fulfill(makeArray<Settled<void>>(std::move(*results)));
             }
@@ -305,31 +311,33 @@ Promise<T> anyImpl(std::vector<Promise<T>> promises) {
     auto all = std::make_shared<AnyState<T>>(derived, std::move(promises));
     for (std::size_t i = 0; i < count; ++i) {
         const std::shared_ptr<PromiseState<T>> element = all->elements[i].sharedState();
-        addRejectedContinuation<T>(element, [all, i]() {
-            all->reasons[i] = all->elements[i].sharedState()->reason;
-            if (--all->remaining == 0) {
-                std::vector<Ref<Error>> errors;
-                errors.reserve(all->reasons.size());
-                for (const Thrown& reason : all->reasons) {
-                    if (const Ref<Error>* boxed =
-                            reason.get<Ref<Error>>()) {
-                        errors.push_back(*boxed);
-                    } else {
-                        errors.push_back(
-                            std::make_shared<Error>(reason.toString()));
+        // One continuation observes both settlements: fulfilment resolves
+        // the derived promise, rejection counts down toward the aggregate.
+        addSettledContinuation<T>(element, [all, i]() {
+            if (all->elements[i].sharedState()->status == PromiseStatus::Rejected) {
+                all->reasons[i] = all->elements[i].sharedState()->reason;
+                if (--all->remaining == 0) {
+                    std::vector<Ref<Error>> errors;
+                    errors.reserve(all->reasons.size());
+                    for (const Thrown& reason : all->reasons) {
+                        if (const Ref<Error>* boxed =
+                                reason.get<Ref<Error>>()) {
+                            errors.push_back(*boxed);
+                        } else {
+                            errors.push_back(
+                                std::make_shared<Error>(reason.toString()));
+                        }
+                    }
+                    auto aggregate = std::make_shared<AggregateError>(
+                        makeArray<Ref<Error>>(std::move(errors)),
+                        std::string("All promises were rejected"));
+                    if (!all->derived.settled()) {
+                        all->derived.rejectWith(
+                            Thrown::makeError(std::move(aggregate)));
                     }
                 }
-                auto aggregate = std::make_shared<AggregateError>(
-                    std::make_shared<std::vector<Ref<Error>>>(
-                        std::move(errors)),
-                    std::string("All promises were rejected"));
-                if (!all->derived.settled()) {
-                    all->derived.rejectWith(
-                        Thrown::makeError(std::move(aggregate)));
-                }
+                return;
             }
-        });
-        addFulfilledContinuation<T>(element, [all, i]() {
             if (!all->derived.settled()) {
                 all->derived.fulfill(all->elements[i].sharedState()->slot.value);
             }
@@ -345,20 +353,21 @@ inline Promise<void> anyVoidImpl(const std::vector<Promise<void>>& promises) {
         derived.rejectWith(Thrown::makeError(std::make_shared<AggregateError>()));
         return derived;
     }
-    // The inputs and the countdown live as long as the continuations need
-    // them (mirrors allSettledVoidImpl).
-    auto inputs = std::make_shared<std::vector<Promise<void>>>(promises);
+    // The countdown lives as long as the continuations need it (mirrors
+    // allSettledVoidImpl); each continuation keeps its element state alive
+    // itself, so the input handles need no second owning copy here.
     auto remaining = std::make_shared<std::size_t>(count);
     for (std::size_t i = 0; i < count; ++i) {
         const std::shared_ptr<PromiseState<void>> element =
-            (*inputs)[i].sharedState();
-        addFulfilledContinuation<void>(element, [derived]() mutable {
-            if (!derived.settled()) derived.fulfill();
-        });
-        addRejectedContinuation<void>(element, [derived, remaining]() mutable {
-            if (--*remaining == 0 && !derived.settled()) {
-                derived.rejectWith(
-                    Thrown::makeError(std::make_shared<AggregateError>()));
+            promises[i].sharedState();
+        addSettledContinuation<void>(element, [element, derived, remaining]() mutable {
+            if (element->status == PromiseStatus::Rejected) {
+                if (--*remaining == 0 && !derived.settled()) {
+                    derived.rejectWith(
+                        Thrown::makeError(std::make_shared<AggregateError>()));
+                }
+            } else if (!derived.settled()) {
+                derived.fulfill();
             }
         });
     }

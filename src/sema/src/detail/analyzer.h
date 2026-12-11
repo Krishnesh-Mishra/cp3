@@ -685,6 +685,19 @@ private:
     // --- parallel.* capture safety (parallel_check.cpp) ----------------------
     // Parallel closure capture safety (CP3901/CP3902).
     void checkParallelCall(CallExpr& call);
+    // --- v0.4.0 proof side tables (parallel_check.cpp) -----------------------
+    // Silent post-pass proofs published into SemaResult (cp3/core/analysis.hpp):
+    // per-function purity/capture summaries (`functionEffects`), folded
+    // scalar module-level constants (`staticInitializers`), and
+    // proved-concrete method calls (`devirtualizedCalls`). None of them
+    // reports a diagnostic; all fail closed (no entry / `pure == false`)
+    // whenever the proof cannot be established by reading the AST.
+    void computeFunctionEffects(Program& program);
+    void computeStaticInitializers(Program& program);
+    void computeDevirtualizedCalls(Program& program);
+    // Per-literal regex classification (checks/regex_check.cpp), published
+    // from the RegExpLiteral inference case in expr_check.cpp.
+    void publishRegexLiteral(RegExpLiteral& re);
     // --- native interop (checks/native_check.cpp) -----------------------------
     // The alias -> binding map, built before the statements are checked.
     void collectNativeAliases(const Program& program);

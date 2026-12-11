@@ -128,6 +128,13 @@ void Analyzer::run(Program& program) {
     computeCycleCapable();
     checkInterfaceConformance();
     checkUnusedImports(program);
+    // v0.4.0 silent proof side tables. These read only the finished AST
+    // and the side tables above, and report no diagnostics, so observable
+    // behaviour (diagnostic codes, spans, ordering) is unchanged; codegen
+    // consumers decide whether to act on the proofs.
+    computeFunctionEffects(program);
+    computeStaticInitializers(program);
+    computeDevirtualizedCalls(program);
 }
 
 // =============================================================================

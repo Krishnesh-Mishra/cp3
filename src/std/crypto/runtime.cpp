@@ -18,6 +18,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -33,12 +34,21 @@ namespace {
 // error instead of a std::bad_alloc (which no cp3 `catch` can take).
 constexpr double kMaxRandomBytes = 2147483647.0;  // 2^31 - 1
 
-// sodium_init is idempotent and thread-safe after one success, so running it
-// on every entry point costs a load and keeps init-order out of the picture.
+// Lazy, once: libsodium initializes on the first crypto entry point (never
+// at program startup, so a program that imports std/crypto but calls
+// nothing crypto-backed - or a program that never imports it - pays
+// nothing). A hand-rolled once (not std::call_once) because a throwing
+// init must also fail the callers blocked behind it in this call, and the
+// next call must retry - exactly as the per-call form behaved.
 void ensureInit() {
+    static std::mutex initMutex;
+    static bool initialized = false;
+    std::lock_guard<std::mutex> lock(initMutex);
+    if (initialized) return;
     if (sodium_init() < 0) {
         throw Thrown::make(std::string("crypto: libsodium failed to initialize"));
     }
+    initialized = true;
 }
 
 // A catchable cp3 error value (docs/language-spec/07): the generated

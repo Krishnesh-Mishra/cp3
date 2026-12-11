@@ -107,6 +107,18 @@ std::vector<std::string> Generator::arrowParamText(
                       type->name == "$ambient"));
         if (named && type && !placeholder) {
             declare(id->name, type);
+        } else if (named) {
+            // An untyped/placeholder parameter must still shadow an outer
+            // module-scope binding of the same name: without a declaration
+            // here, `lookup` falls through to the global and the body emits
+            // `module::name` instead of the parameter (wrong value, or an
+            // invalid qualified name inside a class field initializer). A
+            // non-global binding the context already declared (the
+            // parallel.reduce accumulator) stays authoritative.
+            const auto existing = lookup(id->name);
+            if (!existing || existing->global) {
+                declare(id->name, type ? *type : Type::unknown());
+            }
         }
         std::string cpp;
         if (type) {

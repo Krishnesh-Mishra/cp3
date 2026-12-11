@@ -29,7 +29,7 @@
 //                 "TcpServer|createTcpServer(",
 //                 "TcpServer|createTcpServer(",
 //   No link change (libuv is already linked for std/network), no define
-//   change (these TUs never see the uWS headers, so -DUWS_NO_ZLIB is
+//   change (these TUs never see the uWS headers, so the row's defines are
 //   irrelevant to them), no CMake change (the native row's lists are
 //   explicit, so no glob edit is needed).
 //   Marker alternative: leave all four markers "" so the TUs always link

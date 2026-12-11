@@ -116,6 +116,107 @@ std::string arrayJoin(const std::array<E, N>& a, const std::string& sep) {
     return out;
 }
 
+// -----------------------------------------------------------------------------
+// `a.toString()`: JS `Array.prototype.toString` is `join(",")` recursed into
+// nested arrays, with null/undefined elements rendered empty (never the
+// words "null"/"undefined" that `arrayJoin`'s console spelling would use).
+// The element texts mirror `arrayElementText` above, plus the nullish forms
+// `arrayJoin` has no overload for (`std::optional` / `Maybe` / `Undefined` /
+// `nullptr_t`): an empty slot contributes nothing, so `[1, undefined, 3]`
+// reads "1,,3" and the empty array reads "". A class/object element renders
+// through its `cp3ToText()` (its own `toString()` when it defines one, the
+// JS "[object Object]" otherwise), exactly as `arrayElementText` does for a
+// handle; a by-value object shape renders through its own `cp3ToText()`.
+// -----------------------------------------------------------------------------
+
+template <class E>
+std::string arrayToString(const Array<E>& a);
+
+inline std::string arrayToStringElementText(double v) { return toString(v); }
+inline std::string arrayToStringElementText(const std::string& v) { return v; }
+inline std::string arrayToStringElementText(bool v) { return toString(v); }
+template <class T>
+    requires (std::is_integral_v<T> || std::is_same_v<T, float> ||
+              std::is_same_v<T, __int128> ||
+              std::is_same_v<T, unsigned __int128>)
+std::string arrayToStringElementText(T v) {
+    return toString(v);
+}
+// Nullish elements render empty (JS join/toString rule).
+inline std::string arrayToStringElementText(Undefined) { return std::string(); }
+inline std::string arrayToStringElementText(std::nullptr_t) { return std::string(); }
+// `T | null` / `T | undefined` / `T | null | undefined` elements.
+template <class T>
+std::string arrayToStringElementText(const std::optional<T>& v) {
+    return v ? arrayToStringElementText(*v) : std::string();
+}
+template <class T>
+std::string arrayToStringElementText(const Maybe<T>& v) {
+    return v.hasValue() ? arrayToStringElementText(v.value()) : std::string();
+}
+// A value-union element: render the alternative the union currently holds.
+template <class... Ts>
+std::string arrayToStringElementText(const std::variant<Ts...>& v) {
+    return std::visit([](const auto& x) { return arrayToStringElementText(x); },
+                       v);
+}
+// Nested arrays recurse with "," (no brackets, JS-style).
+template <class E>
+std::string arrayToStringElementText(const Array<E>& a) {
+    return arrayToString(a);
+}
+template <class E, std::size_t N>
+std::string arrayToStringElementText(const std::array<E, N>& a) {
+    return arrayToString(a);
+}
+// An object element (a `Ref<T>` handle): the pointee renders itself, the
+// same SFINAE shape `arrayElementText` uses.
+template <class T>
+inline auto arrayToStringElementText(const ::cp3::runtime::Ref<T>& v)
+    -> decltype(v->cp3ToText()) {
+    return v->cp3ToText();
+}
+// A by-value object shape renders through its own `cp3ToText()`. The SFINAE
+// keeps this fallback out of every overload above (none of those types has a
+// `cp3ToText()` member).
+template <class T>
+inline auto arrayToStringElementText(const T& v) -> decltype(v.cp3ToText()) {
+    return v.cp3ToText();
+}
+
+template <class E>
+std::string arrayToString(const Array<E>& a) {
+    std::string out;
+    for (std::size_t i = 0; i < a->size(); ++i) {
+        if (i != 0) out += ",";
+        out += arrayToStringElementText((*a)[i]);
+    }
+    return out;
+}
+
+// A parallel.run result is a fixed-extent std::array, not a Ref-based handle.
+template <class E, std::size_t N>
+std::string arrayToString(const std::array<E, N>& a) {
+    std::string out;
+    for (std::size_t i = 0; i < N; ++i) {
+        if (i != 0) out += ",";
+        out += arrayToStringElementText(a[i]);
+    }
+    return out;
+}
+
+// The non-owning stack-vector form (the `std::vector<E>*` receiver spelling
+// the push/pop accessors also accept).
+template <class E>
+std::string arrayToString(const std::vector<E>* a) {
+    std::string out;
+    for (std::size_t i = 0; i < a->size(); ++i) {
+        if (i != 0) out += ",";
+        out += arrayToStringElementText((*a)[i]);
+    }
+    return out;
+}
+
 // `a.toReversed()`: a reversed copy; the receiver is left untouched.
 template <class E>
 Array<E> arrayToReversed(const Array<E>& a) {
@@ -167,14 +268,27 @@ template <class I>
 // reference-counted handle.
 template <class E>
 decltype(auto) arrayAt(const Array<E>& a, double index) {
-    if (!indexInRange(index, a->size())) arrayIndexPanic(index, a->size());
-    return std::as_const(*a)[static_cast<std::size_t>(index)];
+    // D99: a negative bracket index counts back from the end (in range
+    // only); anything still out of range after adjustment panics as before.
+    double i = index;
+    if (std::trunc(i) == i && i < 0.0) i += static_cast<double>(a->size());
+    if (!indexInRange(i, a->size())) arrayIndexPanic(index, a->size());
+    return std::as_const(*a)[static_cast<std::size_t>(i)];
 }
 
 template <class E, class I, std::enable_if_t<std::is_integral_v<I>, int> = 0>
 decltype(auto) arrayAt(const Array<E>& a, I index) {
-    if (!integerIndexInRange(index, a->size())) arrayIndexPanic(index, a->size());
-    return std::as_const(*a)[static_cast<std::size_t>(index)];
+    I i = index;
+    if constexpr (std::is_signed_v<I>) {
+        if (i < 0) {
+            using Unsigned = std::make_unsigned_t<I>;
+            const Unsigned mag = static_cast<Unsigned>(-(i + 1)) + 1;
+            if (mag > a->size()) arrayIndexPanic(index, a->size());
+            i = static_cast<I>(a->size() - mag);
+        }
+    }
+    if (!integerIndexInRange(i, a->size())) arrayIndexPanic(index, a->size());
+    return std::as_const(*a)[static_cast<std::size_t>(i)];
 }
 
 // The non-owning form used only for a compiler-proven local vector. Keeping
@@ -182,14 +296,25 @@ decltype(auto) arrayAt(const Array<E>& a, I index) {
 // handle and control block for the vector object itself.
 template <class E>
 decltype(auto) arrayAt(const std::vector<E>* a, double index) {
-    if (!indexInRange(index, a->size())) arrayIndexPanic(index, a->size());
-    return (*a)[static_cast<std::size_t>(index)];
+    double i = index;
+    if (std::trunc(i) == i && i < 0.0) i += static_cast<double>(a->size());
+    if (!indexInRange(i, a->size())) arrayIndexPanic(index, a->size());
+    return (*a)[static_cast<std::size_t>(i)];
 }
 
 template <class E, class I, std::enable_if_t<std::is_integral_v<I>, int> = 0>
 decltype(auto) arrayAt(const std::vector<E>* a, I index) {
-    if (!integerIndexInRange(index, a->size())) arrayIndexPanic(index, a->size());
-    return (*a)[static_cast<std::size_t>(index)];
+    I i = index;
+    if constexpr (std::is_signed_v<I>) {
+        if (i < 0) {
+            using Unsigned = std::make_unsigned_t<I>;
+            const Unsigned mag = static_cast<Unsigned>(-(i + 1)) + 1;
+            if (mag > a->size()) arrayIndexPanic(index, a->size());
+            i = static_cast<I>(a->size() - mag);
+        }
+    }
+    if (!integerIndexInRange(i, a->size())) arrayIndexPanic(index, a->size());
+    return (*a)[static_cast<std::size_t>(i)];
 }
 
 // The element at `index`, or `fallback` when the array is shorter. A binding
@@ -253,14 +378,25 @@ E arrayAtOrDefault(const Array<E>& a, I index, E fallback) {
 
 template <class E>
 void arrayWriteAt(const Array<E>& a, double index, const E& value) {
-    if (!indexInRange(index, a->size())) arrayIndexPanic(index, a->size());
-    (*a)[static_cast<std::size_t>(index)] = value;
+    double i = index;
+    if (std::trunc(i) == i && i < 0.0) i += static_cast<double>(a->size());
+    if (!indexInRange(i, a->size())) arrayIndexPanic(index, a->size());
+    (*a)[static_cast<std::size_t>(i)] = value;
 }
 
 template <class E, class I, std::enable_if_t<std::is_integral_v<I>, int> = 0>
 void arrayWriteAt(const Array<E>& a, I index, const E& value) {
-    if (!integerIndexInRange(index, a->size())) arrayIndexPanic(index, a->size());
-    (*a)[static_cast<std::size_t>(index)] = value;
+    I i = index;
+    if constexpr (std::is_signed_v<I>) {
+        if (i < 0) {
+            using Unsigned = std::make_unsigned_t<I>;
+            const Unsigned mag = static_cast<Unsigned>(-(i + 1)) + 1;
+            if (mag > a->size()) arrayIndexPanic(index, a->size());
+            i = static_cast<I>(a->size() - mag);
+        }
+    }
+    if (!integerIndexInRange(i, a->size())) arrayIndexPanic(index, a->size());
+    (*a)[static_cast<std::size_t>(i)] = value;
 }
 
 template <class E>

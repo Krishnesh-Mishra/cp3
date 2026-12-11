@@ -245,6 +245,53 @@ Array<std::string> Regex::match(const std::string& subject) const {
     return makeArray<std::string>(std::move(out));
 }
 
+// `s.search(r)`: JS String.prototype.search clones the regexp, sets its
+// lastIndex to 0 and execs the clone - so the `g` flag does not matter,
+// the shared g/y state is neither read nor written, and a sticky regex
+// is anchored at 0 (PCRE2_ANCHORED was compiled in for `y`). The PCRE2
+// begin offset is a UTF-8 byte offset; convert it to the code-point unit
+// `strings::indexOf` reports, so `s.search(/x/)` and `s.indexOf("x")`
+// agree on multi-byte text.
+double Regex::search(const std::string& subject) const {
+    if (engine_ == nullptr) return -1.0;
+    const MatchResult found = attemptFrom(*engine_, subject, 0);
+    if (!found.matched) return -1.0;
+    std::size_t index = 0;
+    for (std::size_t i = 0; i < found.begin; ++i) {
+        if ((static_cast<unsigned char>(subject[i]) & 0xC0u) != 0x80u) {
+            ++index;
+        }
+    }
+    return static_cast<double>(index);
+}
+
+// `s.match(r)`: the String.prototype.match lowering (see the header for
+// the CP3 adaptation). No match is a null Array handle (cp3 `null`),
+// never the empty array `RegExp.prototype.match` returns.
+std::optional<Array<std::string>> Regex::matchString(const std::string& subject) const {
+    if (engine_ == nullptr) return std::nullopt;
+    if (!engine_->global) {
+        // One RegExpExec (a sticky regex still reads/updates lastIndex),
+        // reduced to the whole match only: no groups, no index.
+        const MatchResult found = attempt(*engine_, subject);
+        if (!found.matched) return std::nullopt;
+        return makeArray<std::string>(
+            std::vector<std::string>{found.values.front()});
+    }
+    // Global: a fresh left-to-right scan from 0 (the g/y state is left
+    // at 0, like String.prototype.match); an empty match advances one
+    // byte so the scan always progresses.
+    std::vector<std::string> out;
+    for (std::size_t pos = 0; pos <= subject.size();) {
+        const MatchResult found = attemptFrom(*engine_, subject, pos);
+        if (!found.matched) break;
+        out.push_back(found.values.front());
+        pos = found.end == pos ? pos + 1 : found.end;
+    }
+    if (out.empty()) return std::nullopt;
+    return makeArray<std::string>(std::move(out));
+}
+
 // `s.split(r)`: the spec's separator algorithm, run as a fresh left-to-right
 // scan (g/y state untouched). `piece` is the start of the substring not yet
 // emitted; an empty match at that exact byte advances one byte with nothing

@@ -11,6 +11,11 @@
 // cp3/std/data.hpp (namespace cp3::runtime::buffer):
 //   Buffer.from(input[, enc]) -> buffer::from(input[, enc]) (string forms keep
 //                                the fused-concat fast path)
+//   Buffer.from(arrayBuffer[, off[, len]])
+//                                -> buffer::fromArrayBuffer(...) (a copy)
+//   Buffer.from(typedArray)/Buffer.from(dataView)
+//                                -> buffer::fromTypedArray/fromDataView (a copy
+//                                of the viewed bytes; templated, per-tag free)
 //   Buffer.alloc[KUnsafe](size) -> buffer::alloc[KUnsafe](size)
 //   Buffer.concat(list[, n]) / byteLength / isBuffer / isEncoding / compare
 //                             -> buffer::<same name>(...)
@@ -221,6 +226,49 @@ std::string Generator::emitByteBufferStaticCall(const CallExpr& c,
                 call += ", " + (c.arguments[i] ? expr(*c.arguments[i]) : "0.0");
             }
             return call + ")";
+        }
+    }
+    // `Buffer.from(arrayBuffer[, off[, len]])` and the typed-array /
+    // DataView forms copy the foreign bytes: they lower onto the templated
+    // runtime helpers (duck-typed over the typed-array family's handles, so
+    // buffer.hpp never includes that family). The operand's own expression
+    // already carries the typed-array include; set the flag again so a bare
+    // parameter/temporary operand cannot lose it.
+    if (m.property == "from" && !c.arguments.empty() && c.arguments.front() &&
+        c.arguments.front()->kind != NodeKind::SpreadElement) {
+        const Type firstType = effectiveType(*c.arguments.front());
+        const bool isArrayBuffer =
+            firstType.kind == TypeKind::Class &&
+            (firstType.name == "ArrayBuffer" ||
+             firstType.name == "SharedArrayBuffer");
+        const bool isTyped =
+            firstType.kind == TypeKind::Class &&
+            familyTag(firstType.name) != nullptr;
+        const bool isView = firstType.kind == TypeKind::Class &&
+                            firstType.name == "DataView";
+        if (isArrayBuffer || isTyped || isView) {
+            needsTypedArray_ = true;
+            if (isTyped || isView) {
+                if (c.arguments.size() != 1) {
+                    reportCodegenError(
+                        c, diagcode::kArityMismatch,
+                        "arity mismatch: Buffer.from takes one argument for "
+                        "a typed-array/DataView input");
+                    return "0.0";
+                }
+                return "::cp3::runtime::buffer::" +
+                       std::string(isTyped ? "fromTypedArray("
+                                           : "fromDataView(") +
+                       expr(*c.arguments.front()) + ")";
+            }
+            if (c.arguments.size() > 3) {
+                reportCodegenError(c, diagcode::kArityMismatch,
+                                   "arity mismatch: Buffer.from takes one to "
+                                   "three arguments for an ArrayBuffer input");
+                return "0.0";
+            }
+            return "::cp3::runtime::buffer::fromArrayBuffer(" +
+                   joinStrings(emitPlainArgs(c), ", ") + ")";
         }
     }
     // Every other static is a verbatim runtime call: the `from` overloads

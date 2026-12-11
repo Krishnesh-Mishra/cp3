@@ -30,7 +30,21 @@
 //     runtime).
 //   * `slice`/`substring` follow JS argument normalization on byte indices
 //     (consistent with `.length` bytes): slice counts negatives from the end,
-//     substring clamps at 0 and swaps start/end when start > end.
+//     substring clamps at 0 and swaps start/end when start > end. `substr`
+//     (the JS legacy (start, length) form) uses the same byte unit as
+//     `slice`: a negative start counts back from the byte length (clamped
+//     at 0), an omitted/NaN length runs to the end, and a negative length
+//     yields "".
+//   * `isWellFormed` is strict UTF-8 validation (overlong forms, UTF-16
+//     surrogates, code points above U+10FFFF and truncated/invalid
+//     sequences are all rejected; arbitrary bytes can enter a string via
+//     `String.fromCharCode`, which is byte-oriented). `toWellFormed`
+//     replaces each ill-formed maximal subpart with one U+FFFD, the
+//     WHATWG UTF-8 decode-with-replacement rule (the same rule
+//     `std/text`'s decoder uses).
+//   * `indexOf`/`lastIndexOf` report *code-point* indices (not bytes and
+//     not JS UTF-16 units); `Regex::search` converts its byte offset to
+//     the same code-point unit so the two agree.
 //   * `codePointAt(i)` counts code points (like `charAt`), not JS's UTF-16
 //     code units, because CP3 strings are UTF-8; `fromCodePoint` encodes the
 //     scalar as UTF-8 and fatally rejects surrogates (no UTF-8 encoding).
@@ -333,10 +347,45 @@ inline std::string charAt(const std::string& s, double index) {
     return s.substr(at, next - at);
 }
 
+// `s.at(index)` (D99): the code point at a relative index — negative values
+// count back from the last code point, like array `at`. Fractional indices
+// truncate (JS ToIntegerOrInfinity) and NaN reads as 0. Out of range after
+// adjustment returns "" exactly like `charAt`. (`charAt` itself is
+// unchanged: JS `charAt(-1)` is "".)
+inline std::string atView(std::string_view s, double index) {
+    if (std::isnan(index)) index = 0.0;
+    double i = std::trunc(index);
+    if (i < 0.0) {
+        std::size_t count = 0;
+        for (std::size_t p = 0; p < s.size();) {
+            ++count;
+            ++p;
+            while (p < s.size() &&
+                   !detail::isCodePointStart(static_cast<unsigned char>(s[p]))) {
+                ++p;
+            }
+        }
+        i += static_cast<double>(count);
+    }
+    if (!(i >= 0.0) || i >= static_cast<double>(s.size())) return {};
+    const auto at = detail::codePointOffset(s, static_cast<std::size_t>(i));
+    if (at == s.size()) return {};
+    std::size_t next = at + 1;
+    while (next < s.size() &&
+           !detail::isCodePointStart(static_cast<unsigned char>(s[next]))) {
+        ++next;
+    }
+    return std::string(s.substr(at, next - at));
+}
+
+inline std::string at(const std::string& s, double index) {
+    return atView(s, index);
+}
+
 // `charCodeAt(i)`: the raw UTF-8 byte at byte position `i` (docs 09's
 // deliberate byte-oriented rule; the same value as `str[i]`). An out-of-range
 // or non-integer position returns NaN, matching JS's out-of-range result.
-inline double charCodeAt(const std::string& s, double index) {
+inline double charCodeAtView(std::string_view s, double index) {
     if (std::isnan(index) || std::isinf(index) ||
         std::trunc(index) != index || index < 0.0 ||
         index >= static_cast<double>(s.size())) {
@@ -344,6 +393,10 @@ inline double charCodeAt(const std::string& s, double index) {
     }
     return static_cast<double>(
         static_cast<unsigned char>(s[static_cast<std::size_t>(index)]));
+}
+
+inline double charCodeAt(const std::string& s, double index) {
+    return charCodeAtView(s, index);
 }
 
 // `String.fromCharCode(...codes)`: the inverse of `charCodeAt` on the byte
@@ -389,7 +442,7 @@ namespace detail {
 // Decode the UTF-8 scalar at byte offset `at` (input assumed well-formed).
 // A truncated or ill-formed sequence decodes to its leading byte, so this
 // never reads past the end.
-inline std::uint32_t decodeUtf8(const std::string& s, std::size_t at) {
+inline std::uint32_t decodeUtf8(std::string_view s, std::size_t at) {
     const unsigned char lead = static_cast<unsigned char>(s[at]);
     if (lead < 0x80u) return lead;
     if ((lead & 0xE0u) == 0xC0u && at + 1 < s.size()) {
@@ -414,6 +467,67 @@ inline std::uint32_t decodeUtf8(const std::string& s, std::size_t at) {
         }
     }
     return lead;
+}
+
+// The UTF-8 bytes of U+FFFD, emitted for each ill-formed maximal subpart
+// by `toWellFormed`.
+inline constexpr char kReplacementChar[] = "\xEF\xBF\xBD";
+
+// Strict UTF-8 sequence check at byte offset `at` (the WHATWG/Unicode
+// table the `std/text` decoder uses): the second-byte ranges exclude
+// overlong forms (C0/C1 leads, E0 with a low second byte, F0 with a low
+// second byte), encoded UTF-16 surrogates (ED with a second byte above
+// 9F) and code points above U+10FFFF (F4 above 8F); F5..FF and bare
+// continuation bytes never start a sequence. Returns the sequence
+// length when a well-formed sequence starts at `at`; otherwise returns
+// 0 and `consumed` holds the maximal subpart length (the lead byte plus
+// the well-formed continuations before the failure - the unit
+// `toWellFormed` replaces with one U+FFFD).
+inline std::size_t utf8Sequence(std::string_view s, std::size_t at,
+                                std::size_t& consumed) {
+    const unsigned char lead = static_cast<unsigned char>(s[at]);
+    if (lead < 0x80u) {
+        consumed = 1;
+        return 1;
+    }
+    std::size_t length = 0;
+    unsigned char lo = 0x80u;
+    unsigned char hi = 0xBFu;
+    if (lead >= 0xC2u && lead <= 0xDFu) {
+        length = 2;
+    } else if (lead == 0xE0u) {
+        length = 3;
+        lo = 0xA0u;
+    } else if (lead >= 0xE1u && lead <= 0xECu) {
+        length = 3;
+    } else if (lead == 0xEDu) {
+        length = 3;
+        hi = 0x9Fu;
+    } else if (lead == 0xEEu || lead == 0xEFu) {
+        length = 3;
+    } else if (lead == 0xF0u) {
+        length = 4;
+        lo = 0x90u;
+    } else if (lead >= 0xF1u && lead <= 0xF3u) {
+        length = 4;
+    } else if (lead == 0xF4u) {
+        length = 4;
+        hi = 0x8Fu;
+    } else {
+        consumed = 1;
+        return 0;
+    }
+    consumed = 1;
+    for (std::size_t k = 1; k < length; ++k) {
+        if (at + k >= s.size()) return 0;
+        const unsigned char byte = static_cast<unsigned char>(s[at + k]);
+        const unsigned char byteLo = k == 1 ? lo : 0x80u;
+        const unsigned char byteHi = k == 1 ? hi : 0xBFu;
+        if (byte < byteLo || byte > byteHi) return 0;
+        ++consumed;
+    }
+    consumed = length;
+    return length;
 }
 
 // Encode one Unicode scalar as UTF-8.
@@ -441,7 +555,7 @@ inline void appendUtf8(std::string& out, std::uint32_t cp) {
 // point position `i` (the unit `charAt` counts - NOT JS's UTF-16 code
 // units). An out-of-range, non-integer or non-finite position returns NaN,
 // the same result `charCodeAt` gives off the end.
-inline double codePointAt(const std::string& s, double index) {
+inline double codePointAtView(std::string_view s, double index) {
     if (!(index >= 0.0 && index < static_cast<double>(s.size())) ||
         std::trunc(index) != index) {
         return std::numeric_limits<double>::quiet_NaN();
@@ -449,6 +563,10 @@ inline double codePointAt(const std::string& s, double index) {
     const auto at = detail::codePointOffset(s, static_cast<std::size_t>(index));
     if (at == s.size()) return std::numeric_limits<double>::quiet_NaN();
     return static_cast<double>(detail::decodeUtf8(s, at));
+}
+
+inline double codePointAt(const std::string& s, double index) {
+    return codePointAtView(s, index);
 }
 
 // `String.fromCodePoint(...codes)`: each code is a Unicode scalar in
@@ -482,6 +600,48 @@ inline std::string fromCodePoint(std::initializer_list<double> codes) {
             rangeFail("String.fromCodePoint: lone surrogate has no UTF-8 encoding");
         }
         detail::appendUtf8(out, cp);
+    }
+    return out;
+}
+
+// --- well-formedness ----------------------------------------------------------
+
+// `s.isWellFormed()`: strict UTF-8 validity of the whole byte string
+// (overlong forms, encoded surrogates, code points above U+10FFFF and
+// truncated or invalid sequences are all ill-formed). CP3 strings are
+// normally well-formed UTF-8, but arbitrary bytes can enter via the
+// byte-oriented `String.fromCharCode` or `Buffer` decoding, so the
+// check is meaningful. Hand-written strict decoder (detail::utf8Sequence,
+// the WHATWG table): `simdutf.h` is not on this header's include path
+// (no native row links it for `std/string`), so there is no SIMD
+// fast path here.
+inline bool isWellFormed(const std::string& s) {
+    std::size_t at = 0;
+    std::size_t consumed = 0;
+    while (at < s.size()) {
+        if (detail::utf8Sequence(s, at, consumed) == 0) return false;
+        at += consumed;
+    }
+    return true;
+}
+
+// `s.toWellFormed()`: the string with each ill-formed maximal subpart
+// replaced by one U+FFFD (WHATWG UTF-8 decode-with-replacement; a broken
+// three-byte sequence whose first continuation is valid becomes ONE
+// U+FFFD, not three). Well-formed input is returned unchanged.
+inline std::string toWellFormed(const std::string& s) {
+    std::size_t at = 0;
+    std::size_t consumed = 0;
+    std::string out;
+    out.reserve(s.size());
+    while (at < s.size()) {
+        const std::size_t length = detail::utf8Sequence(s, at, consumed);
+        if (length == 0) {
+            out += detail::kReplacementChar;
+        } else {
+            out.append(s, at, length);
+        }
+        at += consumed;
     }
     return out;
 }
@@ -565,21 +725,62 @@ inline std::string raw(const ::cp3::runtime::Array<std::string>& parts,
 // Codegen casts to `double` only in a TypeScript project. (Unlike
 // `charCodeAt`, which returns NaN off the end and therefore stays `number`.)
 inline std::uint8_t byteAt(const std::string& s, double index) {
-    if (std::isnan(index) || std::isinf(index) || std::trunc(index) != index ||
-        index < 0.0 || index >= static_cast<double>(s.size())) {
+    if (std::isnan(index) || std::isinf(index) || std::trunc(index) != index) {
         indexFail();
     }
-    return static_cast<unsigned char>(s[static_cast<std::size_t>(index)]);
+    // D99: a negative bracket index counts back from the last byte.
+    double i = index;
+    if (i < 0.0) i += static_cast<double>(s.size());
+    if (i < 0.0 || i >= static_cast<double>(s.size())) indexFail();
+    return static_cast<unsigned char>(s[static_cast<std::size_t>(i)]);
 }
 
 template <class I>
     requires (std::is_integral_v<I> && !std::is_same_v<I, bool>)
 inline std::uint8_t byteAt(const std::string& s, I index) {
+    I i = index;
     if constexpr (std::is_signed_v<I>) {
-        if (index < 0) indexFail();
+        if (i < 0) {
+            using Unsigned = std::make_unsigned_t<I>;
+            const Unsigned mag = static_cast<Unsigned>(-(i + 1)) + 1;
+            if (mag > s.size()) indexFail();
+            i = static_cast<I>(s.size() - mag);
+        }
     }
-    if (static_cast<std::make_unsigned_t<I>>(index) >= s.size()) indexFail();
-    return static_cast<unsigned char>(s[static_cast<std::size_t>(index)]);
+    if (static_cast<std::make_unsigned_t<I>>(i) >= s.size()) indexFail();
+    return static_cast<unsigned char>(s[static_cast<std::size_t>(i)]);
+}
+
+// Borrowing forms of `byteAt` for a caller that has already materialized a
+// `string_view` range (e.g. `sliceView`): the byte read and the range-check
+// panic happen inside this call, while the borrowed source is still live.
+// The `str[i]` codegen consumer lives outside this module
+// (src/language/typed-arrays/codegen_methods.cpp) and keeps the owning form
+// until it adopts these.
+inline std::uint8_t byteAtView(std::string_view s, double index) {
+    if (std::isnan(index) || std::isinf(index) || std::trunc(index) != index) {
+        indexFail();
+    }
+    double i = index;
+    if (i < 0.0) i += static_cast<double>(s.size());
+    if (i < 0.0 || i >= static_cast<double>(s.size())) indexFail();
+    return static_cast<unsigned char>(s[static_cast<std::size_t>(i)]);
+}
+
+template <class I>
+    requires (std::is_integral_v<I> && !std::is_same_v<I, bool>)
+inline std::uint8_t byteAtView(std::string_view s, I index) {
+    I i = index;
+    if constexpr (std::is_signed_v<I>) {
+        if (i < 0) {
+            using Unsigned = std::make_unsigned_t<I>;
+            const Unsigned mag = static_cast<Unsigned>(-(i + 1)) + 1;
+            if (mag > s.size()) indexFail();
+            i = static_cast<I>(s.size() - mag);
+        }
+    }
+    if (static_cast<std::make_unsigned_t<I>>(i) >= s.size()) indexFail();
+    return static_cast<unsigned char>(s[static_cast<std::size_t>(i)]);
 }
 
 // --- predicates ---------------------------------------------------------------
@@ -689,7 +890,11 @@ inline std::string padEnd(const std::string& s, double target,
 
 // --- trimming + case mapping ---------------------------------------------------
 
-inline std::string trimStart(const std::string& s) {
+// Borrowing trim ranges: the views borrow `s` and are only ever consumed
+// (copied into a result string, or read) while `s` is live.
+// `trim` itself previously copied twice (`trimEnd` materialized a string,
+// then `trimStart` copied that); it now narrows one view and copies once.
+inline std::string_view trimStartView(std::string_view s) {
     std::size_t at = 0;
     while (at < s.size() && detail::isTrimSpace(static_cast<unsigned char>(s[at]))) {
         ++at;
@@ -697,7 +902,7 @@ inline std::string trimStart(const std::string& s) {
     return s.substr(at);
 }
 
-inline std::string trimEnd(const std::string& s) {
+inline std::string_view trimEndView(std::string_view s) {
     std::size_t end = s.size();
     while (end > 0 && detail::isTrimSpace(static_cast<unsigned char>(s[end - 1]))) {
         --end;
@@ -705,8 +910,20 @@ inline std::string trimEnd(const std::string& s) {
     return s.substr(0, end);
 }
 
+inline std::string_view trimView(std::string_view s) {
+    return trimStartView(trimEndView(s));
+}
+
+inline std::string trimStart(const std::string& s) {
+    return std::string(trimStartView(s));
+}
+
+inline std::string trimEnd(const std::string& s) {
+    return std::string(trimEndView(s));
+}
+
 inline std::string trim(const std::string& s) {
-    return trimStart(trimEnd(s));
+    return std::string(trimView(s));
 }
 
 // ASCII-only case mapping (see the header note). Word at a time and branchless
@@ -728,12 +945,21 @@ inline std::string toLowerCase(const std::string& s) {
 
 // First occurrence only (JS `replace` with a string pattern). An empty pattern
 // returns the receiver unchanged (JS would insert at every position).
+// The result is assembled from views of the receiver into one reserved
+// buffer instead of two `substr` temporaries plus a concatenation: the
+// views are consumed by the appends below, before `s` can go anywhere.
 inline std::string replace(const std::string& s, const std::string& from,
                            const std::string& to) {
     if (from.empty()) return s;
-    const std::size_t pos = s.find(from);
-    if (pos == std::string::npos) return s;
-    return s.substr(0, pos) + to + s.substr(pos + from.size());
+    const std::string_view hay(s);
+    const std::size_t pos = hay.find(std::string_view(from));
+    if (pos == std::string_view::npos) return s;
+    std::string out;
+    out.reserve(s.size() - from.size() + to.size());
+    out.append(hay.substr(0, pos));
+    out += to;
+    out.append(hay.substr(pos + from.size()));
+    return out;
 }
 
 inline std::string replaceAll(const std::string& s, const std::string& from,
@@ -815,6 +1041,29 @@ inline std::string_view substringView(
 inline std::string substring(const std::string& s, double start,
                              double end = std::numeric_limits<double>::quiet_NaN()) {
     return std::string(substringView(s, start, end));
+}
+
+// JS `substr(start, length)` (legacy; prefer `slice`/`substring`): the
+// (start, length) form. Indices are BYTE offsets, the same unit `slice`
+// uses (see the header note) - so on multi-byte text `substr` counts
+// bytes, exactly like `slice`. A negative start counts back from the
+// byte length, clamped at 0 (`max(len + start, 0)`); a start past the
+// end yields "". An omitted (or NaN, the omitted-argument sentinel)
+// length runs to the end; a negative length yields "".
+inline std::string substr(
+    const std::string& s, double start,
+    double length = std::numeric_limits<double>::quiet_NaN()) {
+    const double size = static_cast<double>(s.size());
+    const double begin = detail::normalizeIndex(start, size, 0.0);
+    double count = size - begin;
+    if (!std::isnan(length)) {
+        count = std::trunc(length);
+        if (count < 0.0) count = 0.0;
+        if (count > size - begin) count = size - begin;
+    }
+    if (!(count > 0.0)) return {};
+    return s.substr(static_cast<std::size_t>(begin),
+                    static_cast<std::size_t>(count));
 }
 
 }  // namespace cp3::runtime::strings

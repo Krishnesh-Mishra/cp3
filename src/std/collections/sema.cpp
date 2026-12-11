@@ -14,7 +14,9 @@
 // and the CP3305 candidate list at once (`reportMemberMiss`, wired from
 // member_check.cpp's `memberOfProbe` Class branch), so the two cannot drift
 // apart. `entries()` carries the canonical `$mapEntry` tuple label so codegen
-// recognizes the entries array whose element has no C++ spelling.
+// recognizes the entries array whose element has no C++ spelling; `Set`
+// entries reuse the same label with parts `{T, T}` (`[value, value]` pairs),
+// so the one `$mapEntry` -> `std::pair` spelling covers both families.
 // =============================================================================
 #include "detail/analyzer.h"
 
@@ -49,7 +51,9 @@ const char* const kMapMemberNames[] = {"set",     "get",     "has",     "delete"
 const char* const kSetMemberNames[] = {"add",   "has",   "delete",  "clear",
                                        "values", "forEach", "size",
                                        "union", "intersection", "difference",
-                                       "isSubsetOf"};
+                                       "isSubsetOf", "keys", "entries",
+                                       "isSupersetOf", "isDisjointFrom",
+                                       "symmetricDifference"};
 const char* const kLruMemberNames[] = {"set",     "get",    "has",    "delete",
                                        "clear",   "size",   "capacity", "keys"};
 
@@ -82,8 +86,9 @@ const DocRow kMapDocRows[] = {
 
 // The documented members of a `Set` (docs/standard-library/04, Map / Set).
 const DocRow kSetDocRows[] = {
-    {"add", "add(value: T): void",
-     "Adds `value` to the set. A value that is already in the set keeps its "
+    {"add", "add(value: T): Set<T>",
+     "Adds `value` to the set and returns the set, so calls chain "
+     "(`s.add(1).add(2)`). A value that is already in the set keeps its "
      "first position."},
     {"has", "has(value: T): boolean", "True when `value` is in the set."},
     {"delete", "delete(value: T): boolean",
@@ -92,6 +97,11 @@ const DocRow kSetDocRows[] = {
     {"clear", "clear(): void", "Removes every value from the set."},
     {"values", "values(): T[]",
      "Returns the values of the set, in insertion order."},
+    {"keys", "keys(): T[]",
+     "Returns the values of the set, in insertion order (an alias of "
+     "`values()`, as in JS)."},
+    {"entries", "entries(): [T, T][]",
+     "Returns the `[value, value]` pairs of the set, in insertion order."},
     {"union", "union(other: Set<T>): Set<T>",
      "Returns a fresh set with every value of both sets."},
     {"intersection", "intersection(other: Set<T>): Set<T>",
@@ -100,6 +110,14 @@ const DocRow kSetDocRows[] = {
      "Returns a fresh set with the values not present in `other`."},
     {"isSubsetOf", "isSubsetOf(other: Set<T>): boolean",
      "True when every value of this set is in `other`."},
+    {"isSupersetOf", "isSupersetOf(other: Set<T>): boolean",
+     "True when every value of `other` is in this set."},
+    {"isDisjointFrom", "isDisjointFrom(other: Set<T>): boolean",
+     "True when this set and `other` share no values."},
+    {"symmetricDifference", "symmetricDifference(other: Set<T>): Set<T>",
+     "Returns a fresh set with the values present in exactly one of the "
+     "sets: this set's values first, then `other`'s, each in insertion "
+     "order."},
     {"forEach", "forEach(callback: (value: T) => void): void",
      "Calls `callback` for every value, in insertion order."},
     {"size", "size: number", "The number of values in the set."},
@@ -498,15 +516,23 @@ Type Analyzer::collectionsMember(const Type& recv, const std::string& prop,
         reportMemberMiss("Map", prop, span, candidateNames(kMapMemberNames));
         return Type::unknown();
     }
-    if (prop == "add") return Type::function({first}, Type::voidType());
+    // JS: `add` returns the set itself (chaining).
+    if (prop == "add") return Type::function({first}, recv);
     if (prop == "has" || prop == "delete") {
         return Type::function({first}, Type::boolean());
     }
-    if (prop == "values") return Type::function({}, Type::array(first));
-    if (prop == "union" || prop == "intersection" || prop == "difference") {
+    if (prop == "values" || prop == "keys") {
+        return Type::function({}, Type::array(first));
+    }
+    if (prop == "entries") {
+        return Type::function({}, Type::array(mapEntryType(first, first)));
+    }
+    if (prop == "union" || prop == "intersection" || prop == "difference" ||
+        prop == "symmetricDifference") {
         return Type::function({recv}, recv);
     }
-    if (prop == "isSubsetOf") {
+    if (prop == "isSubsetOf" || prop == "isSupersetOf" ||
+        prop == "isDisjointFrom") {
         return Type::function({recv}, Type::boolean());
     }
     if (prop == "forEach") {

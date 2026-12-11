@@ -20,7 +20,7 @@
 //
 // The header (cp3/std/text.hpp) spells the `Uint8Array` value type from
 // cp3/typed_array.hpp, so the typed-arrays include tree rides along - the
-// same bundling std/fs uses for its std/buffer `Buffer` chunk
+// same bundling std/fs uses for its std/data `Buffer` chunk
 // (src/std/fs/native.hpp).
 // =============================================================================
 #pragma once

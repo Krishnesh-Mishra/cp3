@@ -21,14 +21,15 @@ using namespace detail;
 namespace {
 
 // The `string` method surface implemented this wave (cp3/std/string.hpp): `at`
-// is JS charAt; `matchAll` has its own case below (it needs the regexp
+// counts code points from the end for negative indexes (D99); `charAt` keeps
+// JS charAt semantics. `matchAll` has its own case below (it needs the regexp
 // include, like `split`).
 struct StringMethod {
     const char* js;  // the cp3 method name
     const char* fn;  // the runtime spelling
 };
 constexpr StringMethod kStringMethods[] = {
-    {"charAt", "charAt"},       {"at", "charAt"},
+    {"charAt", "charAt"},       {"at", "at"},
     {"charCodeAt", "charCodeAt"}, {"codePointAt", "codePointAt"},
     {"startsWith", "startsWith"}, {"endsWith", "endsWith"},
     {"includes", "includes"},   {"repeat", "repeat"},
@@ -38,7 +39,9 @@ constexpr StringMethod kStringMethods[] = {
     {"trimEnd", "trimEnd"},     {"indexOf", "indexOf"},
     {"lastIndexOf", "lastIndexOf"}, {"slice", "slice"},
     {"substring", "substring"}, {"replace", "replace"},
-    {"replaceAll", "replaceAll"},
+    {"replaceAll", "replaceAll"}, {"concat", "concat"},
+    {"substr", "substr"},         {"isWellFormed", "isWellFormed"},
+    {"toWellFormed", "toWellFormed"},
 };
 
 const char* stringRuntimeFn(const std::string& method) {
@@ -184,6 +187,36 @@ std::string Generator::emitStringMethodCall(const CallExpr& c, const MemberExpr&
                std::string("::cp3::runtime::strings::split(") +
                expr(*m.object) + ", " + expr(*c.arguments.front()) + "))";
     }
+    if (m.property == "toLocaleUpperCase" || m.property == "toLocaleLowerCase") {
+        // `s.toLocaleUpperCase(locale?)`: CP3 has no locale data, so the
+        // optional locale argument is accepted and IGNORED (not even
+        // evaluated) and the mapping is the ASCII-only one
+        // `toUpperCase`/`toLowerCase` already implement.
+        if (c.arguments.size() > 1) return std::string();
+        needsString_ = true;
+        return "::cp3::runtime::strings::" +
+               std::string(m.property == "toLocaleUpperCase" ? "toUpperCase"
+                                                              : "toLowerCase") +
+               "(" + expr(*m.object) + ")";
+    }
+    if (m.property == "search" || m.property == "match") {
+        // `s.search(regexp)` / `s.match(regexp)`: dispatched onto the
+        // Regex value like the RegExp branches of `replace`/`split`
+        // (`search` -> first-match code-point index or -1; `match` ->
+        // the string-side whole-matches-or-null shape). A non-RegExp
+        // argument is rejected by sema; bail here like `matchAll`.
+        if (c.arguments.size() != 1 || !c.arguments.front()) {
+            return std::string();
+        }
+        const Type regexp = effectiveType(*c.arguments.front());
+        if (regexp.kind != TypeKind::Class || regexp.name != "RegExp") {
+            return std::string();
+        }
+        needsRegex_ = true;
+        return "(" + expr(*c.arguments.front()) + ")." +
+               std::string(m.property == "search" ? "search" : "matchString") +
+               "(" + expr(*m.object) + ")";
+    }
     if (!fn) return std::string();
     needsString_ = true;
     std::vector<std::string> args;
@@ -191,19 +224,35 @@ std::string Generator::emitStringMethodCall(const CallExpr& c, const MemberExpr&
     std::string receiver;
     // An evaluated needle can change or invalidate the slice's backing string.
     // A literal has no such effects, and the search finishes in this expression.
-    if (!borrowSlice && !c.optional && !m.optional && c.arguments.size() == 1 &&
-        c.arguments.front() && c.arguments.front()->kind == NodeKind::StringLiteral &&
+    // The same proof covers a numeric literal index for the scalar reads
+    // `charCodeAt`/`codePointAt`: the index evaluates to a constant, so no
+    // user code runs between the borrowed view's creation and the read, and
+    // the result is a consumed `double`, never a stored view.
+    const bool literalStringNeedle =
+        c.arguments.size() == 1 && c.arguments.front() &&
+        c.arguments.front()->kind == NodeKind::StringLiteral &&
         (m.property == "startsWith" || m.property == "endsWith" ||
          m.property == "includes" || m.property == "indexOf" ||
-         m.property == "lastIndexOf")) {
+         m.property == "lastIndexOf");
+    const bool literalNumberIndex =
+        c.arguments.size() == 1 && c.arguments.front() &&
+        c.arguments.front()->kind == NodeKind::NumberLiteral &&
+        (m.property == "charCodeAt" || m.property == "codePointAt");
+    if (!borrowSlice && !c.optional && !m.optional &&
+        (literalStringNeedle || literalNumberIndex)) {
         receiver = emitBorrowedStringRange(*m.object);
     }
     const bool borrowedReceiver = !receiver.empty();
     if (!borrowedReceiver) receiver = expr(*m.object);
     args.push_back(std::move(receiver));
     if (borrowedReceiver) {
-        const auto& needle = static_cast<const StringLiteral&>(*c.arguments.front());
-        args.push_back(cppStringLiteral(needle.value));
+        if (literalStringNeedle) {
+            const auto& needle =
+                static_cast<const StringLiteral&>(*c.arguments.front());
+            args.push_back(cppStringLiteral(needle.value));
+        } else {
+            args.push_back(expr(*c.arguments.front()));
+        }
     } else {
         for (std::string& arg : emitPlainArgs(c)) args.push_back(std::move(arg));
     }

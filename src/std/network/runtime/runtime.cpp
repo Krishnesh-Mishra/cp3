@@ -6,8 +6,9 @@
 // see src/std/network/native.hpp.
 //
 // Backend notes: libuv v1.53.0 + uWebSockets v20.80.0 static (vendor/third_party/**,
-// D70). Every TU that sees the uWS headers is compiled with -DUWS_NO_ZLIB
-// (D68 wires it); TLS is off, so beta-one fetch is http:// only.
+// D70). Every TU that sees the uWS headers is compiled WITHOUT UWS_NO_ZLIB
+// (D68 wires it): the vendored -lcp3z archive backs uWS per-message-deflate
+// with real zlib streams uniformly across the row (see native.hpp).
 //
 // This TU owns the per-thread libuv loop (runtime_loop.hpp) and the scalar
 // JSON readers the response/request types share. The HTTP client behind

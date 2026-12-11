@@ -17,9 +17,13 @@ namespace detail {
 namespace {
 
 struct UnhandledEntry {
-    // Held strongly on purpose: the entry must keep the flag alive even if the
-    // promise state that produced it is destroyed before the loop drains (D43).
-    std::shared_ptr<bool> flag;
+    // Held strongly on purpose: the entry must keep the tracked flag alive
+    // even if the promise state that produced it is destroyed before the
+    // loop drains (D43). The flag is the bool inside the promise state, so
+    // the keep-alive is a type-erased handle to that state; the state is
+    // freed when the entry is cleared (observed) or drained (reported).
+    std::shared_ptr<void> stateKeepAlive;
+    bool* unhandledFlag = nullptr;  // points into `stateKeepAlive`
     Thrown reason;
 };
 
@@ -41,7 +45,7 @@ void reportUnhandledRejections() {
         std::lock_guard<std::mutex> lock(registryMutex());
         std::vector<UnhandledEntry>& entries = registry();
         for (UnhandledEntry& entry : entries) {
-            if (entry.flag && *entry.flag) {
+            if (entry.unhandledFlag && *entry.unhandledFlag) {
                 stillUnhandled.push_back(entry.reason);
             }
         }
@@ -54,20 +58,22 @@ void reportUnhandledRejections() {
 
 }  // namespace
 
-void trackUnhandled(const std::shared_ptr<bool>& flag, const Thrown& reason) {
+void trackUnhandled(const std::shared_ptr<void>& stateKeepAlive, bool* unhandledFlag,
+                    const Thrown& reason) {
     {
         std::lock_guard<std::mutex> lock(registryMutex());
-        registry().push_back(UnhandledEntry{flag, reason});
+        registry().push_back(
+            UnhandledEntry{stateKeepAlive, unhandledFlag, reason});
     }
     installUnhandledRejectionHook(currentLoop());
 }
 
-void clearUnhandled(const std::shared_ptr<bool>& flag) {
+void clearUnhandled(bool* unhandledFlag) {
     std::lock_guard<std::mutex> lock(registryMutex());
     std::vector<UnhandledEntry>& entries = registry();
     entries.erase(std::remove_if(entries.begin(), entries.end(),
                                  [&](const UnhandledEntry& entry) {
-                                     return entry.flag == flag;
+                                     return entry.unhandledFlag == unhandledFlag;
                                  }),
                   entries.end());
 }

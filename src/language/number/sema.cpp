@@ -25,6 +25,12 @@ Type Analyzer::numberMember(const std::string& prop) {
         return withOptionalTail(
             Type::function({Type::number()}, Type::string()));
     }
+    if (prop == "toLocaleString") {
+        // `toLocaleString(locale?, options?)`: grouping only (no locale
+        // data in CP3 — extra args accepted and ignored at runtime).
+        return withOptionalTail2(Type::function(
+            {Type::string(), Type::unknown()}, Type::string()));
+    }
     return ambient();
 }
 

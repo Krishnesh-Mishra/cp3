@@ -46,3 +46,11 @@ if(MINGW OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
     endif()
 endif()
 cp3_set_warnings(cp3c)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT MSVC)
+    # Release, link-only (mirrors the user-program link in toolchain.cpp):
+    # bind references to cp3c's own functions locally; no interposition.
+    target_link_options(cp3c PRIVATE $<$<CONFIG:Release>:-Wl,-Bsymbolic-functions>)
+endif()
+if(CP3_SANITIZERS AND NOT MSVC)
+    target_link_options(cp3c PRIVATE $<$<CONFIG:Debug>:-fsanitize=address,undefined>)
+endif()

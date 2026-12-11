@@ -14,6 +14,8 @@
 // `Buffer` is MUTABLE and Node-shaped (shared storage: `slice`/`subarray`
 // alias the receiver). The pinned surface is the Node parity set:
 //   Buffer.from(input: string | Buffer | number[] | Blob, encoding?)
+//   Buffer.from(arrayBuffer, byteOffset?, length?) / Buffer.from(typedArray
+//   | DataView) — copies of the viewed bytes (Node parity)
 //   Buffer.alloc(size) / Buffer.allocUnsafe(size)
 //   Buffer.concat(list: Buffer[], totalLength?) / Buffer.byteLength(...)
 //   Buffer.isBuffer(x) / Buffer.isEncoding(enc) / Buffer.compare(a, b)
@@ -348,12 +350,39 @@ bool Analyzer::tryInferBufferStaticCall(CallExpr& call, MemberExpr& m, Type& out
     }
     if (m.property == "from") {
         inferArgs(call);
-        if (!arity(1, 2)) {
+        if (!arity(1, 3)) {
             out = withType(call, Type::error());
             return true;
         }
         const Type first = call.arguments.front() ? typeOfExpr(*call.arguments.front())
                                                   : Type::unknown();
+        // `Buffer.from(arrayBuffer[, byteOffset[, length]])`: a copy of the
+        // (sub-)range; the numeric tail is checked as numbers (the runtime
+        // clamps like `slice`/`subarray`).
+        if (isBufferClass(first)) {
+            for (std::size_t i = 1; i < call.arguments.size(); ++i) {
+                if (call.arguments[i]) {
+                    checkAssign(typeOfExpr(*call.arguments[i]), num,
+                                call.arguments[i]->span, false);
+                }
+            }
+            out = withType(call, buf);
+            return true;
+        }
+        // `Buffer.from(typedArray)` / `Buffer.from(dataView)`: the viewed
+        // bytes, with no offset/length tail (Node's shape).
+        if (isTypedArrayClass(first) || isDataViewClass(first)) {
+            if (!arity(1, 1)) {
+                out = withType(call, Type::error());
+                return true;
+            }
+            out = withType(call, buf);
+            return true;
+        }
+        if (!arity(1, 2)) {
+            out = withType(call, Type::error());
+            return true;
+        }
         bool ok = isStringish(first) || isByteBufferClass(first) ||
                   isByteBlobClass(first) || isByteFileClass(first) ||
                   first.isUnknown() || first.isError() || isAmbientType(first);
@@ -365,7 +394,8 @@ bool Analyzer::tryInferBufferStaticCall(CallExpr& call, MemberExpr& m, Type& out
         if (!ok) {
             report(diagcode::kTypeMismatch, call.span,
                    "type mismatch: Buffer.from expects a string, a Buffer, a "
-                   "number[] or a Blob; got '" + pretty(first) + "'");
+                   "number[], a Blob, an ArrayBuffer, a typed array or a "
+                   "DataView; got '" + pretty(first) + "'");
             out = withType(call, Type::error());
             return true;
         }

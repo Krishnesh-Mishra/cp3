@@ -8,8 +8,19 @@
 // with its in-tree uSockets (server + WebSocket side), pinned static builds -
 // DECISIONS D70 + vendor/third_party/MANIFEST.md. TLS is linked from the vendored
 // OpenSSL archives (vendor/third_party/openssl) and is lit when the generated program
-// names the TLS surface (CP3_TLS_OPENSSL); per-message deflate is off by
-// design, so `UWS_NO_ZLIB` is on every TU that sees the uWS headers.
+// names the TLS surface (CP3_TLS_OPENSSL). WebSocket per-message-deflate is
+// REAL zlib: `UWS_NO_ZLIB` is deliberately NOT defined anywhere in this row,
+// and uWS's DeflationStream/InflationStream link the vendored zlib archive
+// (`-lcp3z`, already linked on every platform row below for fetch gzip
+// decoding and HTTP response compression, so no new archive or link flag is
+// needed; the static linker only pulls the cp3z objects actually referenced).
+// The define must stay off row-wide rather than per-TU: every TU that sees
+// the uWS headers (runtime.cpp, runtime_server*.cpp, runtime_ws.cpp) shares
+// the LoopData/WebSocketData layouts, whose definitions change with the
+// define, so a split would be an ODR mismatch. (D70's beta-one "without
+// compression" staging predates the vendored zlib archive landing for fetch;
+// the shipped libuWebSockets.a built NO_ZLIB is never linked by this row -
+// uWS is header-only for cp3 programs.)
 // =============================================================================
 #pragma once
 
@@ -17,13 +28,17 @@
 
 namespace cp3::cli::detail {
 
-//   compile: -DUWS_NO_ZLIB -DCP3_TLS_OPENSSL -I vendor/third_party/uWebSockets/include
+//   compile: -DCP3_TLS_OPENSSL -I vendor/third_party/uWebSockets/include
 //            -I vendor/third_party/libuv/include (uSockets headers include <uv.h>)
 //            -I vendor/third_party/openssl/include (the OpenSSL TLS backend for
 //            createTlsServer/connectTls, selected via CP3_TLS_OPENSSL).
+//            No UWS_NO_ZLIB: uWS per-message-deflate uses real zlib (see the
+//            header note); <zlib.h> comes from vendor/third_party/zlib/include.
 //   link (Windows): -L vendor/third_party/uWebSockets/lib -luSockets
 //                   -L vendor/third_party/libuv/lib -luv -L vendor/third_party/openssl/lib -lssl -lcrypto
-//                   plus libuv's Windows system libraries; linux uses arch-specific paths.
+//                   -L vendor/third_party/zlib/lib/windows-x64 -lcp3z (fetch gzip +
+//                   uWS per-message-deflate), plus libuv's Windows system
+//                   libraries; linux uses arch-specific paths.
 inline const NativePackage kNetworkNativePackage{
     "std/network",
     // The family ABI tree (D72) first; src/std/json/include serves
@@ -51,9 +66,14 @@ inline const NativePackage kNetworkNativePackage{
      "vendor/third_party/libsodium/include", "vendor/third_party/xxhash/include",
      "vendor/third_party/openssl/include",
      // FETCH overhaul: incremental response decompression (gzip/deflate via
-     // zlib, br via the brotli decoder) in runtime_fetch.cpp.
+     // zlib, br via the brotli decoder) in runtime_fetch.cpp. The same
+     // vendored zlib archive (-lcp3z on every platform row below) backs uWS
+     // per-message-deflate now that UWS_NO_ZLIB is gone (see the header
+     // note): zlib symbols are the archive's standard ones, already linked
+     // into every std/network program for fetch, so there is no second zlib
+     // copy to collide with.
      "vendor/third_party/zlib/include", "vendor/third_party/brotli/include"},
-    {"-DUWS_NO_ZLIB", "-DCP3_TLS_OPENSSL", "-DCP3_UWS_SSL"},
+    {"-DCP3_TLS_OPENSSL", "-DCP3_UWS_SSL"},
     {"src/std/network/runtime/runtime.cpp",
      "src/std/network/runtime/runtime_fetch.cpp",
      "src/std/network/runtime/runtime_fetch_io.cpp",

@@ -141,6 +141,17 @@ Type httpMiddleware() {
 
 Type eventListener() { return callbackOf(2); }
 
+// `(req, res, next, value: string) => void`: the app.param callback type.
+// `next` keeps the callable marker shape (as in httpMiddleware) so calls to
+// it type-check; an Object-typed marker would read as not callable.
+Type httpParamHandler() {
+    Type next = Type::function({}, promiseOf(Type::voidType()));
+    next.name = kHttpNext;
+    return Type::function({networkValue(kHttpRequest), networkValue(kHttpResponse),
+                           next, Type::string()},
+                          Type::voidType());
+}
+
 // Ledger L (appended): `app.onError((err, req, res) => ...)` handler type.
 // `err` is ambient (the runtime passes a Thrown); req/res are typed so member
 // calls inside the body resolve.
@@ -387,12 +398,7 @@ std::vector<Field> httpServerFields(TypeSystem ts) {
     fields.push_back(Field{"all", Type::function({Type::string(), route}, Type::voidType()), false});
     fields.push_back(Field{"route", Type::function({Type::string()}, networkValue(kRouteChain)), false});
     fields.push_back(Field{"param",
-                           Type::function({Type::string(),
-                                           Type::function({networkValue(kHttpRequest),
-                                                           networkValue(kHttpResponse),
-                                                           Type(TypeKind::Object, kHttpNext),
-                                                           Type::string()},
-                                                          Type::voidType())},
+                           Type::function({Type::string(), httpParamHandler()},
                                           Type::voidType()), false});
     // Ledger L (appended): `app.onError((err, req, res) => ...)`.
     fields.push_back(Field{"onError", Type::function({httpErrorHandler()}, Type::voidType()),
@@ -468,12 +474,7 @@ std::vector<Field> routerFields(TypeSystem ts) {
                            Type::function({router}, Type::voidType()), false});
     fields.push_back(Field{"param",
                            Type::function(
-                               {Type::string(),
-                                Type::function({networkValue(kHttpRequest),
-                                                networkValue(kHttpResponse),
-                                                Type(TypeKind::Object, kHttpNext),
-                                                Type::string()},
-                                               Type::voidType())},
+                               {Type::string(), httpParamHandler()},
                                Type::voidType()), false});
     fields.push_back(Field{"route",
                            Type::function({Type::string()}, networkValue(kRoute)),

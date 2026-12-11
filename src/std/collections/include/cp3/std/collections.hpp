@@ -19,11 +19,14 @@
 //   `m.set(k, v)` / `m.get(k)` / `m.has(k)` / `m.delete(k)`
 //                          -> the MapData member calls (delete -> `remove`)
 //   `s.add(v)` / `s.has(v)` / `s.delete(v)`
-//                          -> the SetData member calls (delete -> `remove`)
+//                          -> the SetData member calls (delete -> `remove`);
+//                             `add` returns the set handle itself (JS
+//                             chaining, `s.add(1).add(2)`)
 //   `m.size` / `s.size`    -> `->size()`, a plain element count
-//   `m.keys()` / `m.values()` / `m.entries()` / `s.values()`
-//                          -> `Array` results (a Map entry is a
-//                             `std::pair<K, V>`)
+//   `m.keys()` / `m.values()` / `m.entries()` / `s.keys()` / `s.values()` /
+//   `s.entries()`          -> `Array` results (a Map entry is a
+//                             `std::pair<K, V>`, a Set entry a
+//                             `std::pair<T, T>`)
 //   `m.forEach(cb)` / `s.forEach(cb)`
 //                          -> `->forEach(lambda)` with the callback's
 //                             parameters in (value, key) / (value) order
@@ -121,12 +124,43 @@ bool sameKey(const K& a, const K& b) {
 // cross-predicted into one bucket layout:
 //   string = 0x100000001, floating = 0x200000002, integer = 0x300000003,
 //   bool = 0x400000004, other/fallback = 0x500000005.
+//
+// Heterogeneous lookup: only the `std::string` key family is transparent.
+// `KeyHash<std::string>`/`KeyEqual<std::string>` inherit `is_transparent`
+// and accept a `string_view` probe, so unordered_dense can hash/compare the
+// probe in place instead of materializing a `std::string` probe key first.
+// The probe hash is the same seeded string hash the owning key uses
+// (`bucketHashString` of the identical bytes), and equality is byte
+// equality against the stored key, so a view probe finds exactly the entry
+// its owning-string form would. Every other key type stays opaque: no
+// heterogeneous overload is enabled for it.
+struct TransparentStringKey {
+    using is_transparent = void;
+};
+struct OpaqueKey {};
 template <class K>
-struct KeyHash {
+using KeyTransparency =
+    std::conditional_t<std::is_same_v<K, std::string>, TransparentStringKey,
+                       OpaqueKey>;
+
+template <class K>
+struct KeyHash : KeyTransparency<K> {
     // wyhash output is avalanching (every bit is mixed), so tell the dense
     // table not to re-mix it; the per-process seed above is what keeps
     // this HashDoS-safe.
     using is_avalanching = void;
+
+    // The `string_view` probe overload, viable only for string keys (see
+    // `TransparentStringKey` above). The owning `operator()(const K&)` for
+    // `K == std::string` hashes through the same `bucketHashString`, so
+    // probe and key hash identically.
+    template <class Q>
+        requires (std::is_same_v<K, std::string> &&
+                  std::is_same_v<std::decay_t<Q>, std::string_view>)
+    std::size_t operator()(const Q& key) const {
+        return static_cast<std::size_t>(detail::bucketHashString(key));
+    }
+
     std::size_t operator()(const K& key) const {
         if constexpr (std::is_floating_point_v<K>) {
             std::uint64_t bits = 0;
@@ -184,8 +218,22 @@ struct KeyHash {
 };
 
 template <class K>
-struct KeyEqual {
+struct KeyEqual : KeyTransparency<K> {
     bool operator()(const K& a, const K& b) const { return sameKey(a, b); }
+
+    // The heterogeneous counterpart of the hash probe above: byte equality
+    // between a stored `std::string` key and a `string_view` probe, in
+    // either argument order (the dense table probes stored-key-last, other
+    // callers may not).
+    template <class A, class B>
+        requires (std::is_same_v<K, std::string> &&
+                  ((std::is_same_v<std::decay_t<A>, std::string> &&
+                    std::is_same_v<std::decay_t<B>, std::string_view>) ||
+                   (std::is_same_v<std::decay_t<A>, std::string_view> &&
+                    std::is_same_v<std::decay_t<B>, std::string>)))
+    bool operator()(const A& a, const B& b) const {
+        return std::string_view(a) == std::string_view(b);
+    }
 };
 
 // The backing store of `Map<K, V>`: an insertion-ordered key vector (the
@@ -244,12 +292,29 @@ public:
     }
 
     std::optional<V> get(const K& key) const {
-        const auto it = values_.find(key);
-        if (it == values_.end()) return std::nullopt;
-        return it->second.value;
+        const ValueEntry* entry = findEntry(key);
+        return entry ? std::optional<V>(entry->value) : std::nullopt;
     }
 
-    bool has(const K& key) const { return values_.find(key) != values_.end(); }
+    // Heterogeneous `string_view` probe (string keys only): finds the same
+    // entry `get(const K&)` would, hashing and comparing the probe in
+    // place instead of materializing an owning `std::string` probe first.
+    // Constrained to a view probe so a `std::string` argument still selects
+    // the owning-key overload above, never this one.
+    template <class Q>
+        requires (std::is_same_v<K, std::string> &&
+                  std::is_same_v<std::decay_t<Q>, std::string_view>)
+    std::optional<V> get(const Q& probe) const {
+        const ValueEntry* entry = findEntryView(probe);
+        return entry ? std::optional<V>(entry->value) : std::nullopt;
+    }
+
+    bool has(const K& key) const { return findEntry(key) != nullptr; }
+
+    template <class Q>
+        requires (std::is_same_v<K, std::string> &&
+                  std::is_same_v<std::decay_t<Q>, std::string_view>)
+    bool has(const Q& probe) const { return findEntryView(probe) != nullptr; }
 
     template <class Predicate>
     bool allKeys(Predicate predicate) const {
@@ -264,10 +329,39 @@ public:
     // followed by a `set`. The dense table stores values inline, so the
     // pointer is valid until the table grows on a later insert of another
     // key (it is NOT node-stable like the old `std::unordered_map` index).
+    // The const overload is the zero-copy read path: hot loops that only
+    // read the value (or mutate through a handle stored in it, as
+    // `groupBy` does) never copy a string/object out of the map. The
+    // mutable overloads drop the constness of the same probe result; the
+    // map itself is non-const there, so the entry is genuinely mutable.
+    const V* findRef(const K& key) const {
+        const ValueEntry* entry = findEntry(key);
+        return entry ? &entry->value : nullptr;
+    }
+
     V* findRef(const K& key) {
-        const auto it = values_.find(key);
-        if (it == values_.end()) return nullptr;
-        return &it->second.value;
+        return const_cast<V*>(
+            static_cast<const MapData*>(this)->findRef(key));
+    }
+
+    // The heterogeneous `string_view` forms of the probes above (string
+    // keys only, same constraint as `get`/`has`): the fused-update and
+    // borrowed-slice callers probe with a view into a live source string
+    // and never materialize an owning probe key.
+    template <class Q>
+        requires (std::is_same_v<K, std::string> &&
+                  std::is_same_v<std::decay_t<Q>, std::string_view>)
+    const V* findRef(const Q& probe) const {
+        const ValueEntry* entry = findEntryView(probe);
+        return entry ? &entry->value : nullptr;
+    }
+
+    template <class Q>
+        requires (std::is_same_v<K, std::string> &&
+                  std::is_same_v<std::decay_t<Q>, std::string_view>)
+    V* findRef(const Q& probe) {
+        return const_cast<V*>(
+            static_cast<const MapData*>(this)->findRef(probe));
     }
 
     // The stored value for `key`, inserting `fallback` first when the key is
@@ -354,6 +448,50 @@ public:
     }
 
 private:
+    // Reads on a tiny map scan the dense entry vector instead of hashing:
+    // entries live in one contiguous `values_` array and keys are unique
+    // by construction (every insert goes through the hash index), so a
+    // linear scan finds the same entry a probe would, in iteration-free
+    // dense order. Past the limit the seeded hash probe wins. Only reads
+    // take this path - writes still maintain the hash index exactly as
+    // before, which is what keeps the uniqueness invariant the scan
+    // relies on.
+    static constexpr std::size_t kSmallMapLinearLimit = 16;
+
+    const ValueEntry* findEntry(const K& key) const {
+        if (values_.size() <= kSmallMapLinearLimit) {
+            const auto& dense = values_.values();
+            for (std::size_t i = 0; i < dense.size(); ++i) {
+                if (sameKey(dense[i].first, key)) return &dense[i].second;
+            }
+            return nullptr;
+        }
+        const auto it = values_.find(key);
+        return it == values_.end() ? nullptr : &it->second;
+    }
+
+    // String-key view probe over the same two paths. The `if constexpr`
+    // keeps this body valid (and simply absent) for non-string keys, whose
+    // `findEntryView` is never instantiated.
+    const ValueEntry* findEntryView(std::string_view probe) const {
+        if constexpr (!std::is_same_v<K, std::string>) {
+            (void)probe;
+            return nullptr;
+        } else {
+            if (values_.size() <= kSmallMapLinearLimit) {
+                const auto& dense = values_.values();
+                for (std::size_t i = 0; i < dense.size(); ++i) {
+                    if (std::string_view(dense[i].first) == probe) {
+                        return &dense[i].second;
+                    }
+                }
+                return nullptr;
+            }
+            const auto it = values_.find(probe);
+            return it == values_.end() ? nullptr : &it->second;
+        }
+    }
+
     void compactOrderIfNeeded() {
         // Rebuild only after tombstones outnumber live entries, so the linear
         // compaction cost is amortized over the deletions that triggered it.
@@ -408,17 +546,26 @@ template <class T>
 using Set = Ref<SetData<T>>;
 
 template <class T>
-class SetData {
+class SetData : public std::enable_shared_from_this<SetData<T>> {
 public:
     void reserveForCountedFill(__int128 count) noexcept {
         entries_.reserveForCountedFill(count);
     }
 
-    void add(const T& value) {
+    // JS: `add` returns the set itself, so calls chain (`s.add(1).add(2)`).
+    Set<T> add(const T& value) {
         entries_.getOrInsert(value, Present{});
+        return selfHandle();
     }
 
     bool has(const T& value) const { return entries_.has(value); }
+
+    // Heterogeneous `string_view` probe (string elements only): the same
+    // entry `has(const T&)` would find, without an owning probe string.
+    template <class Q>
+        requires (std::is_same_v<T, std::string> &&
+                  std::is_same_v<std::decay_t<Q>, std::string_view>)
+    bool has(const Q& probe) const { return entries_.has(probe); }
 
     // The cp3 surface calls this `delete`; `remove` avoids the keyword clash.
     bool remove(const T& value) { return entries_.remove(value); }
@@ -428,6 +575,20 @@ public:
     std::uint64_t size() const { return entries_.size(); }
 
     Array<T> values() const { return entries_.keys(); }
+
+    // JS: `Set.prototype.keys` is the same function as `values`.
+    Array<T> keys() const { return values(); }
+
+    // JS: `entries()` yields `[value, value]` pairs, in insertion order.
+    // The runtime spelling is `Array<std::pair<T, T>>`, the same pair
+    // spelling (and sema `$mapEntry` label) `Map::entries()` uses at this
+    // ABI boundary.
+    Array<std::pair<T, T>> entries() const {
+        std::vector<std::pair<T, T>> entries;
+        entries.reserve(static_cast<std::size_t>(size()));
+        forEach([&](const T& item) { entries.emplace_back(item, item); });
+        return makeArray<std::pair<T, T>>(std::move(entries));
+    }
 
     // Set algebra (ES2025): each returns a fresh set; `isSubsetOf` reports
     // whether every element appears in the other set. Order follows JS:
@@ -456,6 +617,25 @@ public:
     bool isSubsetOf(const Set<T>& other) const {
         return entries_.allKeys([&](const T& item) { return other->has(item); });
     }
+    bool isSupersetOf(const Set<T>& other) const {
+        bool ok = true;
+        other->forEach([&](const T& item) {
+            if (!has(item)) ok = false;
+        });
+        return ok;
+    }
+    bool isDisjointFrom(const Set<T>& other) const {
+        return entries_.allKeys([&](const T& item) { return !other->has(item); });
+    }
+    // JS order: this-only elements first (in this order), then other-only
+    // elements (in other's order).
+    Set<T> symmetricDifferenceSet(const Set<T>& other) const {
+        Set<T> out = differenceSet(other);
+        other->forEach([&](const T& item) {
+            if (!has(item)) out->add(item);
+        });
+        return out;
+    }
     // The constructor-from-iterable form: add every element (deduplicated).
     void addAll(const Array<T>& elements) {
         for (const auto& item : *elements) add(item);
@@ -468,6 +648,18 @@ public:
     }
 
 private:
+    // The owning handle to *this, for `add`'s JS return-the-set chaining.
+    // Every generated-code set is shared-owned (`makeSet`/`makeRef`), so
+    // this is `shared_from_this()`. A stack-allocated SetData (the runtime
+    // tests in src/runtime/tests) has no owner: hand back a non-owning
+    // alias instead of throwing `bad_weak_ptr`, so a discarded result is
+    // harmless and a chained one still reaches this object, which the
+    // caller necessarily keeps alive across the call.
+    Set<T> selfHandle() {
+        if (const Set<T> self = this->weak_from_this().lock()) return self;
+        return Set<T>(this, [](SetData<T>*) {});
+    }
+
     struct Present {};
     MapData<T, Present, true> entries_{64};
 };
@@ -665,8 +857,16 @@ Map<K, Array<T>> groupBy(const Array<T>& list, F fn) {
         } else {
             key = fn();
         }
+        // Zero-copy read: on a hit the stored group array is pushed in
+        // place through the `findRef` slot (no `get` copy of the handle,
+        // no second probe to `set` the same handle back). Nothing inserts
+        // into `out` between the probe and the push, so the slot pointer
+        // stays valid; the push itself only grows the group's own array.
+        if (auto* existing = out->findRef(key)) {
+            (*existing)->push_back(item);
+            continue;
+        }
         Array<T> group = makeArray<T>(std::vector<T>{});
-        if (auto existing = out->get(key)) group = *existing;
         group->push_back(item);
         out->set(key, group);
     }

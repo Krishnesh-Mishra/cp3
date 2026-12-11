@@ -544,7 +544,8 @@ void classifyNullishUnion(const Type& t, CppInfo& info) {
         inner.shape == Shape::TypeParam;
     const bool object =
         inner.shape == Shape::Object || inner.shape == Shape::ClassRef ||
-        inner.shape == Shape::Collections;
+        inner.shape == Shape::Collections || inner.shape == Shape::Array ||
+        inner.shape == Shape::TypedArray;
     if (!primitive && !object) return;
     const NullishKind kind = nullishKindOf(t);
     if (kind == NullishKind::Mixed) {

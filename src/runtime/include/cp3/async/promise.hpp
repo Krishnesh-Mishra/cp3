@@ -248,9 +248,13 @@ struct PromiseState {
     Thrown reason;                     // valid iff Rejected
     ContinuationList continuations;    // both settlement paths, tagged
 
-    // Set while this (rejected, unobserved) promise is tracked as an unhandled
-    // rejection; cleared as soon as a rejection handler observes it.
-    std::shared_ptr<bool> unhandled;
+    // True while this (rejected, unobserved) promise is tracked as an
+    // unhandled rejection; cleared as soon as a rejection handler observes
+    // it. The flag lives in the state itself (no second allocation per
+    // tracked rejection): the registry in promise.cpp keeps the whole
+    // state alive until the loop drains, so the flag outlives dropped
+    // promise handles exactly as the former separate `shared_ptr<bool>` did.
+    bool unhandled = false;
 };
 
 /// True when `T` is a `Promise<...>` specialization.
@@ -357,18 +361,29 @@ void addSettledContinuation(const std::shared_ptr<PromiseState<T>>& state, Task 
 }
 
 // --- unhandled-rejection tracking (defined in promise.cpp) ----------------
-void trackUnhandled(const std::shared_ptr<bool>& flag, const Thrown& reason);
-void clearUnhandled(const std::shared_ptr<bool>& flag);
+// The registry entry keeps `stateKeepAlive` (a type-erased handle to the
+// promise state) so `unhandledFlag` - a pointer to the bool inside that
+// state - stays valid even if every promise handle is dropped before the
+// loop drains. `clearUnhandled` matches entries by that same pointer.
+void trackUnhandled(const std::shared_ptr<void>& stateKeepAlive, bool* unhandledFlag,
+                    const Thrown& reason);
+void clearUnhandled(bool* unhandledFlag);
 void installUnhandledRejectionHook(EventLoop& loop);
+
+/// Track `state` as an unhandled rejection (DECISIONS D43). Called once, at
+/// rejection time, when no rejection observer is registered.
+template <class T>
+void trackUnhandledState(const std::shared_ptr<PromiseState<T>>& state) {
+    trackUnhandled(std::shared_ptr<void>(state), &state->unhandled, state->reason);
+}
 
 /// Record that `state` has been observed by a rejection handler / `await`, so
 /// it must not be reported as an unhandled rejection (DECISIONS D43).
 template <class T>
 void markObserved(const std::shared_ptr<PromiseState<T>>& state) {
     if (state->unhandled) {
-        *state->unhandled = false;
-        clearUnhandled(state->unhandled);
-        state->unhandled.reset();
+        state->unhandled = false;
+        clearUnhandled(&state->unhandled);
     }
 }
 

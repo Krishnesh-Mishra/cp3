@@ -65,6 +65,30 @@ std::string trimAscii(const std::string& text) {
     return text.substr(first, last - first + 1);
 }
 
+/// Zero-copy trim: a view of `text` without the surrounding space/tab.
+std::string_view trimView(std::string_view text) {
+    const std::size_t first = text.find_first_not_of(" \t");
+    if (first == std::string_view::npos) return {};
+    const std::size_t last = text.find_last_not_of(" \t");
+    return text.substr(first, last - first + 1);
+}
+
+/// Case-insensitive substring test (`needleLower` is already lower case):
+/// scans the view, allocates nothing.
+bool containsLower(std::string_view haystack, std::string_view needleLower) {
+    if (needleLower.empty()) return true;
+    if (haystack.size() < needleLower.size()) return false;
+    const auto lower = [](char c) {
+        return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
+    };
+    for (std::size_t i = 0; i + needleLower.size() <= haystack.size(); ++i) {
+        std::size_t j = 0;
+        while (j < needleLower.size() && lower(haystack[i + j]) == needleLower[j]) ++j;
+        if (j == needleLower.size()) return true;
+    }
+    return false;
+}
+
 std::string upperAscii(const std::string& text) {
     std::string out = text;
     for (char& c : out) {
@@ -106,7 +130,7 @@ bool parseContentLength(const std::string& text, long long& length) {
     return true;
 }
 
-bool parseChunkSize(const std::string& text, long long& size) {
+bool parseChunkSize(std::string_view text, long long& size) {
     if (text.empty() || text.size() > 15) return false;
     long long value = 0;
     for (char c : text) {
@@ -158,35 +182,6 @@ void destroyDecoder(FetchOp& op) {
     op.zStarted = false;
 }
 
-void releaseOp(const std::shared_ptr<FetchOp>& op) {
-    if (op->dnsPending) {
-        uv_cancel(reinterpret_cast<uv_req_t*>(&op->dns));
-        op->dnsPending = false;
-    }
-    // Break the upload cycle: op -> streamAttach -> source -> handlers -> op.
-    op->init.streamAttach = nullptr;
-    op->outbox.clear();
-    releaseNetwork();
-    // Break the op -> socket -> slot -> op cycle introduced by the TLS
-    // fetch's strong captures. The socket is NOT destroyed inline: settle
-    // usually happens inside a libuv callback (the socket's own read pump),
-    // and ~TlsSocket -> destroy() frees the impl that the pump is still
-    // using. Defer the drop to the next drain point; the libuv handles are
-    // closed inside it, after the current callback stack unwinds.
-    if (op->tls) {
-        std::shared_ptr<void> tls = std::move(op->tls);
-        op->tls.reset();
-        currentLoop().post([tls = std::move(tls)]() {});
-    }
-    if (op->timerReady) {
-        uv_timer_stop(&op->timeout);
-        closeOpHandle(reinterpret_cast<uv_handle_t*>(&op->timeout));
-    }
-    if (op->tcpReady) {
-        closeOpHandle(reinterpret_cast<uv_handle_t*>(&op->tcp));
-    }
-}
-
 /// Rejects the chain's outer promise (pre-delivery failure).
 void chainReject(FetchChain& chain, const std::string& message) {
     if (chain.outerSettled) return;
@@ -220,8 +215,21 @@ void initDecoder(FetchOp& op) {
     }
 }
 
+/// The per-op inflate/decode scratch, grown once and reused across every
+/// segment of this connection (also across pooled hops). The buffer is only
+/// borrowed synchronously: produced bytes are copied into the body state
+/// before the next inflate step, and `out.data()` is re-fetched every round,
+/// so a reentrant body callback cannot invalidate the borrow.
+std::vector<unsigned char>& decodeScratch(FetchOp& op) {
+    if (op.decodeScratch.size() < 16384) op.decodeScratch.resize(16384);
+    return op.decodeScratch;
+}
+
 /// Feeds one decoded segment into the body state. False = op failed here.
-bool emitDecoded(const std::shared_ptr<FetchOp>& op, const std::string& segment) {
+/// `segment` is a view into the receive buffer: it is consumed synchronously
+/// (identity appends copy it into the body buffer; the decoders read it
+/// directly) and never retained past this call.
+bool emitDecoded(const std::shared_ptr<FetchOp>& op, std::string_view segment) {
     if (segment.empty() || op->done) return true;
     if (op->redirecting) return true;  // draining a redirect hop: discard
     if (op->decodeMode == DecodeMode::Identity) {
@@ -232,7 +240,7 @@ bool emitDecoded(const std::shared_ptr<FetchOp>& op, const std::string& segment)
         auto* zs = static_cast<z_stream*>(op->zlibState);
         zs->next_in = reinterpret_cast<const Bytef*>(segment.data());
         zs->avail_in = static_cast<uInt>(segment.size());
-        std::vector<unsigned char> out(16384);
+        std::vector<unsigned char>& out = decodeScratch(*op);
         for (;;) {
             zs->next_out = out.data();
             zs->avail_out = static_cast<uInt>(out.size());
@@ -268,7 +276,7 @@ bool emitDecoded(const std::shared_ptr<FetchOp>& op, const std::string& segment)
     auto* state = static_cast<BrotliDecoderState*>(op->brotliState);
     const unsigned char* nextIn = reinterpret_cast<const unsigned char*>(segment.data());
     std::size_t availIn = segment.size();
-    std::vector<unsigned char> out(16384);
+    std::vector<unsigned char>& out = decodeScratch(*op);
     for (;;) {
         unsigned char* nextOut = out.data();
         std::size_t availOut = out.size();
@@ -292,7 +300,7 @@ void finishDecoder(const std::shared_ptr<FetchOp>& op) {
     if (op->redirecting) return;
     if (op->decodeMode == DecodeMode::Zlib && op->zlibState != nullptr) {
         auto* zs = static_cast<z_stream*>(op->zlibState);
-        std::vector<unsigned char> out(16384);
+        std::vector<unsigned char>& out = decodeScratch(*op);
         for (int guard = 0; guard < 64; ++guard) {
             zs->next_in = nullptr;
             zs->avail_in = 0;
@@ -308,7 +316,7 @@ void finishDecoder(const std::shared_ptr<FetchOp>& op) {
         }
     } else if (op->decodeMode == DecodeMode::Brotli && op->brotliState != nullptr) {
         auto* state = static_cast<BrotliDecoderState*>(op->brotliState);
-        std::vector<unsigned char> out(16384);
+        std::vector<unsigned char>& out = decodeScratch(*op);
         for (int guard = 0; guard < 64; ++guard) {
             std::size_t availIn = 0;
             const unsigned char* nextIn = nullptr;
@@ -577,30 +585,45 @@ void succeedOp(const std::shared_ptr<FetchOp>& op) {
 /// Parses the status line and headers (headEnd = offset of the "\r\n\r\n" that
 /// closes the head). False means "malformed".
 bool parseHead(FetchOp& op, std::size_t headEnd) {
-    const std::string& text = op.raw;
+    // Zero-copy scan: every field is first located as a view into the
+    // receive buffer; the only owning copies are the header name/value
+    // strings stored for the Headers object (one allocation each, built
+    // straight from the view - no intermediate line/key/value substrings).
+    const std::string_view text(op.raw.data(), op.raw.size());
     const std::size_t firstEnd = text.find("\r\n");
-    if (firstEnd == std::string::npos || firstEnd < 12) return false;
-    if (!parseStatusCode(text.substr(9, 3), op.statusCode)) return false;
-    op.statusText = firstEnd > 13 ? text.substr(13, firstEnd - 13) : std::string();
+    if (firstEnd == std::string_view::npos || firstEnd < 12) return false;
+    if (!parseStatusCode(std::string(text.substr(9, 3)), op.statusCode)) return false;
+    op.statusText =
+        firstEnd > 13 ? std::string(text.substr(13, firstEnd - 13)) : std::string();
     op.contentLength = -1;
     op.responseHeaders.clear();
     bool chunked = false;
     for (std::size_t pos = firstEnd + 2; pos < headEnd;) {
         const std::size_t end = text.find("\r\n", pos);
-        if (end == std::string::npos || end > headEnd) return false;
-        const std::string line = text.substr(pos, end - pos);
+        if (end == std::string_view::npos || end > headEnd) return false;
+        const std::string_view line = text.substr(pos, end - pos);
         pos = end + 2;
         const std::size_t colon = line.find(':');
-        if (colon == std::string::npos) continue;
-        const std::string key = lowerAscii(line.substr(0, colon));
-        const std::string value = trimAscii(line.substr(colon + 1));
+        if (colon == std::string_view::npos) continue;
+        const std::string_view keyView = line.substr(0, colon);
+        const std::string_view valueView = trimView(line.substr(colon + 1));
+        std::string key;
+        key.reserve(keyView.size());
+        for (const char c : keyView) {
+            key.push_back(c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c);
+        }
+        const std::string value(valueView);
+        // Read the framing names BEFORE moving `key` into the headers list:
+        // comparing a moved-from string is always false.
+        const bool isContentLength = key == "content-length";
+        const bool isTransferEncoding =
+            key == "transfer-encoding" && containsLower(valueView, "chunked");
         // Every header is kept (duplicates included) for the Headers object;
         // the framing names are also read out below.
-        op.responseHeaders.emplace_back(key, value);
-        if (key == "content-length") {
+        op.responseHeaders.emplace_back(std::move(key), value);
+        if (isContentLength) {
             if (!parseContentLength(value, op.contentLength)) return false;
-        } else if (key == "transfer-encoding" &&
-                   lowerAscii(value).find("chunked") != std::string::npos) {
+        } else if (isTransferEncoding) {
             chunked = true;
         }
     }
@@ -671,6 +694,35 @@ bool noBodyResponse(const FetchOp& op) {
 
 }  // namespace
 
+void releaseOp(const std::shared_ptr<FetchOp>& op) {
+    if (op->dnsPending) {
+        uv_cancel(reinterpret_cast<uv_req_t*>(&op->dns));
+        op->dnsPending = false;
+    }
+    // Break the upload cycle: op -> streamAttach -> source -> handlers -> op.
+    op->init.streamAttach = nullptr;
+    op->outbox.clear();
+    releaseNetwork();
+    // Break the op -> socket -> slot -> op cycle introduced by the TLS
+    // fetch's strong captures. The socket is NOT destroyed inline: settle
+    // usually happens inside a libuv callback (the socket's own read pump),
+    // and ~TlsSocket -> destroy() frees the impl that the pump is still
+    // using. Defer the drop to the next drain point; the libuv handles are
+    // closed inside it, after the current callback stack unwinds.
+    if (op->tls) {
+        std::shared_ptr<void> tls = std::move(op->tls);
+        op->tls.reset();
+        currentLoop().post([tls = std::move(tls)]() {});
+    }
+    if (op->timerReady) {
+        uv_timer_stop(&op->timeout);
+        closeOpHandle(reinterpret_cast<uv_handle_t*>(&op->timeout));
+    }
+    if (op->tcpReady) {
+        closeOpHandle(reinterpret_cast<uv_handle_t*>(&op->tcp));
+    }
+}
+
 std::string abortMessage(const AbortSignal& signal) {
     const std::string r = signal.reason();
     return "AbortError: " + (r.empty() ? std::string("aborted") : r);
@@ -693,8 +745,12 @@ bool claimFetchBody(FetchBodyState& state) {
 }
 
 void FetchBodyState::appendSegment(const std::string& segment) {
+    appendSegment(std::string_view(segment));
+}
+
+void FetchBodyState::appendSegment(std::string_view segment) {
     if (cancelled || complete || !error.empty() || segment.empty()) return;
-    buffer += segment;
+    buffer.append(segment.data(), segment.size());
     const auto sinks = cloneSinks;
     for (const auto& sink : sinks) {
         if (sink && sink.get() != this) sink->appendSegment(segment);
@@ -703,11 +759,11 @@ void FetchBodyState::appendSegment(const std::string& segment) {
         delivered = buffer.size();
         if (onChunk) {
             auto cb = onChunk;
-            cb(segment);
+            cb(std::string(segment));
         }
         if (onChunkBuffer) {
             auto cb = onChunkBuffer;
-            cb(buffer::from(segment));
+            cb(buffer::from(std::string(segment)));
         }
     }
 }

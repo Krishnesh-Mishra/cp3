@@ -109,9 +109,8 @@ bool pureArrow(const SemaResult& sema,
                const std::unordered_map<std::uint32_t, double>& constants,
                const ArrowFunction& arrow,
                std::size_t arity) {
-    if (arrow.isAsync || !arrow.expressionBody || !arrow.body ||
-        arrow.body->kind == NodeKind::BlockStatement ||
-        arrow.params.size() != arity) return false;
+    if (arrow.isAsync || !arrow.body || arrow.params.size() != arity)
+        return false;
     std::unordered_set<std::uint32_t> parameters;
     for (const auto& param : arrow.params) {
         if (!param || param->isRest || param->optional || param->defaultValue ||
@@ -119,8 +118,27 @@ bool pureArrow(const SemaResult& sema,
             return false;
         parameters.insert(param->nodeId);
     }
-    return pureNumericExpr(sema, constants,
-                           static_cast<const Expr&>(*arrow.body), parameters);
+    // The result expression: the body itself for an expression arrow, or the
+    // single `return <expr>;` of a block arrow. Either form lowers to the
+    // same templated lambda at the fused call site, and the fused runtime's
+    // deferred-throw machinery preserves eager exception order for both, so
+    // admitting the one-statement block costs no observable behavior.
+    const Expr* result = nullptr;
+    if (arrow.expressionBody) {
+        if (arrow.body->kind == NodeKind::BlockStatement) return false;
+        result = static_cast<const Expr*>(arrow.body.get());
+    } else {
+        if (arrow.body->kind != NodeKind::BlockStatement) return false;
+        const auto& block = static_cast<const BlockStatement&>(*arrow.body);
+        if (block.body.size() != 1 || !block.body.front() ||
+            block.body.front()->kind != NodeKind::ReturnStatement)
+            return false;
+        const auto& ret =
+            static_cast<const ReturnStatement&>(*block.body.front());
+        if (!ret.argument) return false;
+        result = ret.argument.get();
+    }
+    return pureNumericExpr(sema, constants, *result, parameters);
 }
 
 bool pureMapFilterReduce(const SemaResult& sema,
@@ -434,7 +452,7 @@ std::string detail::ArrayEmitter::methodCall(Generator& g, const CallExpr& c,
         "push", "pop", "unshift", "shift", "unique", "shuffle",
         "indexOf", "lastIndexOf", "includes", "binarySearch", "slice", "flat",
         "at", "toReversed", "splice", "concat", "reverse", "keys",
-        "values", "entries", "toSpliced", "with", "copyWithin"};
+        "values", "entries", "toSpliced", "with", "copyWithin", "toString"};
     const std::string& prop = m.property;
     if (prop == "reduce") {
         const CallExpr* filter = nullptr;
@@ -638,6 +656,22 @@ std::string detail::ArrayEmitter::methodCall(Generator& g, const CallExpr& c,
         return "::cp3::runtime::arrayToReversed<" + ec.cpp + ">(" + recvText +
                ")";
     }
+    if (prop == "toString") {
+        if (!c.arguments.empty()) {
+            g.reportCodegenError(c, diagcode::kArityMismatch,
+                                 "arity mismatch: expected 0, got " +
+                                     std::to_string(c.arguments.size()) +
+                                     " arguments");
+            return "0.0";
+        }
+        // JS `Array.prototype.toString` is `join(",")` with nested arrays
+        // recursed and null/undefined elements rendered empty: the runtime
+        // helper owns that element text (`arrayToString` in
+        // cp3/array_extras.hpp), so `join` and console printing keep their
+        // own spellings untouched.
+        return "::cp3::runtime::arrayToString<" + ec.cpp + ">(" + recvText +
+               ")";
+    }
     // `flat(depth?)`: one level by default (JS); a literal depth peels that
     // many levels by nesting `arrayFlat` calls. An array whose elements are
     // not arrays has nothing to flatten, and JS returns a copy of the
@@ -817,9 +851,18 @@ void detail::ArrayEmitter::forOfImpl(Generator& g, const ForOfStatement& f,
                 std::optional<Type> bt = g.bindingType(*d);
                 if (!bt) bt = bound;
                 const CppInfo ci = classify(*bt);
+                // An element type only the array-element gate can spell
+                // (e.g. `$network:WebSocket` in `wss.clients()`) has no
+                // `classify` spelling: fall back to the gate's spelling
+                // when the bound value is the element itself.
+                const std::string fallbackCpp =
+                    bc.representable
+                        ? bc.cpp
+                        : (awaitValues && isPromiseType(elem) ? "auto"
+                                                              : ec.cpp);
                 line(out, indent + 1,
-                     cv + (ci.representable ? ci.cpp : bc.cpp) + " " + name +
-                         " = " + valueText + ";");
+                     cv + (ci.representable ? ci.cpp : fallbackCpp) + " " +
+                         name + " = " + valueText + ";");
                 g.declare(static_cast<const Identifier&>(*d->id).name, bt);
             } else {
                 std::optional<Type> bt = g.resolvedBindingType(*d);

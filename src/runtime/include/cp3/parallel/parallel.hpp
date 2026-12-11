@@ -146,25 +146,47 @@ bool parallelIntegerSumFits(T a, T b) noexcept {
 // of the call. If an exception escapes a chunk, oneTBB captures it, cancels
 // the rest of the region, and rethrows it on the calling thread; this
 // function then terminates the process with it, which is what the previous
-// pool's uncaught-on-a-worker exception flow led to.
-void parallelChunks(std::size_t chunkCount, const std::function<void(std::size_t)>& chunk);
+// pool's uncaught-on-a-worker exception flow led to. The erased entry point
+// is the bridge into the TBB translation unit (this header stays TBB-free);
+// the templated front end below keeps single-chunk calls on the calling
+// thread with no `std::function` construction at all.
+void parallelChunksErased(std::size_t chunkCount,
+                          const std::function<void(std::size_t)>& chunk);
+
+template <class F>
+void parallelChunks(std::size_t chunkCount, F&& chunk) {
+    if (chunkCount <= 1) {
+        for (std::size_t c = 0; c < chunkCount; ++c) {
+            chunk(c);
+        }
+        return;
+    }
+    parallelChunksErased(
+        chunkCount, std::function<void(std::size_t)>(std::forward<F>(chunk)));
+}
 
 // Run every task to completion before returning (the parallel.run path).
 void parallelRunAll(const std::vector<std::function<void()>>& tasks);
 
 // Build and run one task per callable, storing each result in `results`.
+// The dispatch is a compile-time fold over the callables (the arity of
+// `parallel.run` is small, so the per-task index comparisons are noise):
+// no per-task `std::function` and no task vector is built.
 template <class R, class Tuple, std::size_t... I>
 void parallelInvokeAll(std::array<R, sizeof...(I)>& results, Tuple& tuple,
                        std::index_sequence<I...>) {
-    std::vector<std::function<void()>> tasks{
-        [&results, &tuple]() {
-            if constexpr (std::is_void_v<R>) {
-                std::get<I>(tuple)();
-            } else {
-                results[I] = std::get<I>(tuple)();
+    parallelChunks(sizeof...(I), [&](std::size_t c) {
+        ([&] {
+            if (c == I) {
+                if constexpr (std::is_void_v<R>) {
+                    std::get<I>(tuple)();
+                } else {
+                    results[I] = std::get<I>(tuple)();
+                }
             }
-        }...};
-    parallelRunAll(tasks);
+        }(),
+         ...);
+    });
 }
 
 }  // namespace detail
@@ -236,13 +258,20 @@ namespace detail {
 // Per-chunk evidence for the prefix guard. `slots` holds each chunk's folded
 // accumulator; the other vectors hold the local extrema/magnitudes the runtime
 // needs to prove the sequential prefix order exact. Only the fields for `Kind`
-// are allocated.
+// are allocated. Each entry sits on its own cache line: chunk threads write
+// disjoint entries concurrently, and adjacent unpadded slots would ping-pong
+// the line between cores (false sharing) for the whole region.
+template <class T>
+struct alignas(64) PaddedSlot {
+    T value{};
+};
+
 template <class Acc>
 struct ParallelChunkProofs {
-    std::vector<Acc> slots;
-    std::vector<Acc> low;
-    std::vector<Acc> high;
-    std::vector<std::int64_t> magnitude;
+    std::vector<PaddedSlot<Acc>> slots;
+    std::vector<PaddedSlot<Acc>> low;
+    std::vector<PaddedSlot<Acc>> high;
+    std::vector<PaddedSlot<std::int64_t>> magnitude;
     std::atomic<bool> exact{true};
 };
 
@@ -278,12 +307,12 @@ void parallelChunkedPass(std::int64_t begin, std::int64_t end, const Acc& init,
                 if (magnitude > maxAbs) maxAbs = magnitude;
             }
         }
-        proofs.slots[c] = std::move(acc);
+        proofs.slots[c].value = std::move(acc);
         if constexpr (Kind == ParallelCombineKind::Add) {
-            proofs.low[c] = low;
-            proofs.high[c] = high;
+            proofs.low[c].value = low;
+            proofs.high[c].value = high;
         } else if constexpr (Kind == ParallelCombineKind::Multiply) {
-            proofs.magnitude[c] = maxAbs;
+            proofs.magnitude[c].value = maxAbs;
         }
     });
 }
@@ -294,11 +323,11 @@ template <ParallelCombineKind Kind, class Acc>
 bool parallelPrefixFits(const Acc& acc, std::size_t chunk,
                         const ParallelChunkProofs<Acc>& proofs) {
     if constexpr (Kind == ParallelCombineKind::Add) {
-        return parallelAddPrefixFits(acc, proofs.low[chunk],
-                                     proofs.high[chunk]);
+        return parallelAddPrefixFits(acc, proofs.low[chunk].value,
+                                     proofs.high[chunk].value);
     } else if constexpr (Kind == ParallelCombineKind::Multiply) {
         return parallelMultiplyPrefixFits(parallelExactAbsInt(acc),
-                                          proofs.magnitude[chunk]);
+                                          proofs.magnitude[chunk].value);
     } else {
         return true;
     }
@@ -347,9 +376,9 @@ Acc parallelReduceIntegerAdd(std::int64_t begin, std::int64_t end, Acc init,
     const std::size_t chunks = detail::parallelChunkCount(total);
     if (chunks <= 1) return sequential();
 
-    std::vector<Acc> slots(chunks, Acc{});
-    std::vector<Acc> low(chunks, Acc{});
-    std::vector<Acc> high(chunks, Acc{});
+    std::vector<detail::PaddedSlot<Acc>> slots(chunks);
+    std::vector<detail::PaddedSlot<Acc>> low(chunks);
+    std::vector<detail::PaddedSlot<Acc>> high(chunks);
     std::atomic<bool> exact{true};
     detail::parallelChunks(chunks, [&](std::size_t c) {
         const std::int64_t lo =
@@ -369,18 +398,18 @@ Acc parallelReduceIntegerAdd(std::int64_t begin, std::int64_t end, Acc init,
             exact.store(false, std::memory_order_relaxed);
             return;
         }
-        slots[c] = acc;
-        low[c] = chunkLow;
-        high[c] = chunkHigh;
+        slots[c].value = acc;
+        low[c].value = chunkLow;
+        high[c].value = chunkHigh;
     });
     if (!exact.load(std::memory_order_relaxed)) return sequential();
     Acc acc = init;
     for (std::size_t c = 0; c < chunks; ++c) {
-        if (!detail::parallelIntegerSumFits(acc, low[c]) ||
-            !detail::parallelIntegerSumFits(acc, high[c])) {
+        if (!detail::parallelIntegerSumFits(acc, low[c].value) ||
+            !detail::parallelIntegerSumFits(acc, high[c].value)) {
             return sequential();
         }
-        acc = checked::add<Acc>(acc, slots[c]);
+        acc = checked::add<Acc>(acc, slots[c].value);
     }
     return acc;
 }
@@ -420,13 +449,14 @@ Acc parallelReduce(std::int64_t begin, std::int64_t end, Acc init, F body,
                                           std::move(body));
         }
         detail::ParallelChunkProofs<Acc> proofs;
-        proofs.slots.assign(chunks, init);
+        proofs.slots.assign(chunks, detail::PaddedSlot<Acc>{init});
         if constexpr (Kind == ParallelCombineKind::Add) {
-            proofs.low.assign(chunks, init);
-            proofs.high.assign(chunks, init);
+            proofs.low.assign(chunks, detail::PaddedSlot<Acc>{init});
+            proofs.high.assign(chunks, detail::PaddedSlot<Acc>{init});
         } else if constexpr (Kind == ParallelCombineKind::Multiply) {
-            proofs.magnitude.assign(chunks,
-                                    detail::parallelExactAbsInt(init));
+            proofs.magnitude.assign(
+                chunks, detail::PaddedSlot<std::int64_t>{
+                            detail::parallelExactAbsInt(init)});
         }
         detail::parallelChunkedPass<Kind>(begin, end, init, body, proofs);
         if (!proofs.exact.load(std::memory_order_relaxed)) {
@@ -439,7 +469,7 @@ Acc parallelReduce(std::int64_t begin, std::int64_t end, Acc init, F body,
                 return parallelReduce<Acc, F>(begin, end, std::move(init),
                                               std::move(body));
             }
-            acc = combine(std::move(acc), std::move(proofs.slots[c]));
+            acc = combine(std::move(acc), std::move(proofs.slots[c].value));
             if (!detail::parallelExactAccumulator(acc)) {
                 return parallelReduce<Acc, F>(begin, end, std::move(init),
                                               std::move(body));

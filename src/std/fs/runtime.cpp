@@ -4,12 +4,13 @@
 // OWNERSHIP: the std/fs family (src/std/fs/**). One TU, compiled and linked only
 // when a program imports "std/fs" (src/std/fs/native.hpp, D68).
 //
-// Backend: the C++ standard library only (`std::filesystem` + `std::fstream`),
-// so the family carries no vendored dependency and no extra link flags. Every
-// failure surfaces as `Thrown::make(<plain message>)`: the sync functions throw
-// it, the async functions are coroutines whose `unhandled_exception` turns the
-// same throw into a rejection, and the streams report it through "error" (or
-// throw from the pump when no listener is attached).
+// Backend: the C++ standard library (`std::filesystem` + `std::fstream`) for
+// the synchronous work, plus libuv's thread pool for the async forms. Every
+// failure surfaces as `Thrown::make(<plain message>)`: the sync functions
+// throw it, the offloaded async functions run the same sync body on the
+// libuv pool and settle their promise with the same `Thrown` (see `runFsWork`
+// below), and the streams report it through "error" (or throw from the pump
+// when no listener is attached).
 //
 // The read pump (ReadStreamImpl) is genuinely chunked: one binary read per
 // event-loop microtask, started at the first `on(...)` registration. The write
@@ -28,6 +29,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <exception>
 #include <filesystem>
 #include <fstream>
 #include <limits>
@@ -36,6 +38,7 @@
 #include <set>
 #include <string>
 #include <system_error>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -681,46 +684,166 @@ void unlinkSync(const std::string& path) {
 }
 
 // =============================================================================
-// Async surface: the sync bodies in coroutines, so a throw rejects
+// Async surface: the sync bodies run on the libuv thread pool
 // =============================================================================
+namespace {
+
+// Async fs offload: `work` is the unchanged sync body, queued with
+// `uv_queue_work` so the blocking `std::fstream`/`std::filesystem` call runs
+// on a libuv pool thread instead of the loop thread. Settlement happens in
+// the after-work callback, which libuv runs on the loop thread that owns the
+// uv loop, so promise continuations keep their usual microtask order; the
+// loop is retained for the duration (`retainExternal`/`releaseExternal`,
+// released only after settling) so `run()` cannot drain before completion.
+// A throw from the body boxes into the rejection exactly as the previous
+// coroutine `unhandled_exception` did (`Thrown` verbatim, `std::exception`
+// by `what()`, anything else via `fromCurrentException`). Sequential awaits
+// keep their order because each awaited op settles before its continuation
+// starts the next one; concurrent ops on one path may complete in pool
+// order, as with any genuinely async fs API.
+//
+// Deliberately NOT offloaded here:
+//   * stat/lstat/utimes/chmod/statfs - their sync bodies already issue a
+//     single synchronously-completing `uv_fs_*` call on the loop thread;
+//     running that on a pool thread would call `uv_fs_*` with the loop owned
+//     by another thread, which the vendored libuv headers do not promise.
+//   * FileHandle methods and the streams - they share one `FILE*`/
+//     `std::ifstream` offset whose eager serialisation is observable
+//     (positioned reads restore the shared offset); the read pump already
+//     yields the loop between chunks.
+template <class T>
+struct FsWorkValue {
+    T value{};
+};
+template <>
+struct FsWorkValue<void> {};
+
+template <class T>
+struct FsWorkJob {
+    uv_work_t req{};
+    Promise<T> promise;
+    std::function<T()> work;
+    FsWorkValue<T> result;
+    Thrown error;
+    bool failed = false;
+};
+
+template <class T>
+void fsWorkMain(uv_work_t* req) {
+    auto* job = static_cast<FsWorkJob<T>*>(req->data);
+    try {
+        if constexpr (std::is_void_v<T>) {
+            job->work();
+        } else {
+            job->result.value = job->work();
+        }
+    } catch (const Thrown& thrown) {
+        job->failed = true;
+        job->error = thrown;
+    } catch (const std::exception& ex) {
+        job->failed = true;
+        job->error = Thrown::make(std::string(ex.what()));
+    } catch (...) {
+        job->failed = true;
+        job->error = Thrown::fromCurrentException();
+    }
+}
+
+template <class T>
+void fsWorkDone(uv_work_t* req, int status) {
+    auto* job = static_cast<FsWorkJob<T>*>(req->data);
+    if (job->failed) {
+        job->promise.rejectWith(job->error);
+    } else if (status != 0) {
+        job->promise.rejectWith(Thrown::make(std::string(uv_strerror(status))));
+    } else if constexpr (std::is_void_v<T>) {
+        job->promise.fulfill();
+    } else {
+        job->promise.fulfill(std::move(job->result.value));
+    }
+    currentLoop().releaseExternal();
+    delete job;
+}
+
+template <class T, class Work>
+Promise<T> runFsWork(Work&& work) {
+    std::function<T()> fn(std::forward<Work>(work));
+    auto runInline = [&fn]() -> Promise<T> {
+        Promise<T> promise = Promise<T>::pending();
+        try {
+            if constexpr (std::is_void_v<T>) {
+                fn();
+                promise.fulfill();
+            } else {
+                promise.fulfill(fn());
+            }
+        } catch (const Thrown& thrown) {
+            promise.rejectWith(thrown);
+        } catch (const std::exception& ex) {
+            promise.rejectWith(Thrown::make(std::string(ex.what())));
+        } catch (...) {
+            promise.rejectWith(Thrown::fromCurrentException());
+        }
+        return promise;
+    };
+    uv_loop_t* loop = uvLoop();
+    if (loop == nullptr) return runInline();
+    auto* job = new FsWorkJob<T>();
+    job->work = fn;
+    job->promise = Promise<T>::pending();
+    job->req.data = job;
+    EventLoop& loopRef = currentLoop();
+    loopRef.retainExternal();
+    const int rc = uv_queue_work(loop, &job->req, &fsWorkMain<T>, &fsWorkDone<T>);
+    if (rc != 0) {
+        loopRef.releaseExternal();
+        delete job;
+        return runInline();
+    }
+    return job->promise;
+}
+
+}  // namespace
+
 Promise<std::string> readFile(const std::string& path, std::string encoding) {
-    co_return readFileSync(path, std::move(encoding));
+    return runFsWork<std::string>(
+        [path, encoding]() { return readFileSync(path, encoding); });
 }
 
 Promise<void> writeFile(const std::string& path, const std::string& data) {
-    writeFileSync(path, data);
-    co_return;
+    return runFsWork<void>([path, data]() { writeFileSync(path, data); });
 }
 
 Promise<void> appendFile(const std::string& path, const std::string& data) {
-    appendFileSync(path, data);
-    co_return;
+    return runFsWork<void>([path, data]() { appendFileSync(path, data); });
 }
 
 Promise<void> mkdir(const std::string& path, bool recursive) {
-    mkdirSync(path, recursive);
-    co_return;
+    return runFsWork<void>([path, recursive]() { mkdirSync(path, recursive); });
 }
 
 Promise<Array<std::string>> readdir(const std::string& path) {
-    co_return readdirSync(path);
+    return runFsWork<Array<std::string>>(
+        [path]() { return readdirSync(path); });
 }
 
 Promise<FileStats> stat(const std::string& path) { co_return statSync(path); }
 
 Promise<void> unlink(const std::string& path) {
-    unlinkSync(path);
-    co_return;
+    return runFsWork<void>([path]() { unlinkSync(path); });
 }
 
 Promise<void> writeFile(const std::string& path, const Chunk& data) {
-    writeFileSync(path, data);
-    co_return;
+    // Snapshot the bytes at call time (the previous eager form read them
+    // synchronously); a Buffer aliases mutable storage, so the pool thread
+    // must not observe later mutations through the alias.
+    const std::string bytes = data.bytes();
+    return runFsWork<void>([path, bytes]() { writeFileSync(path, bytes); });
 }
 
 Promise<void> appendFile(const std::string& path, const Chunk& data) {
-    appendFileSync(path, data);
-    co_return;
+    const std::string bytes = data.bytes();
+    return runFsWork<void>([path, bytes]() { appendFileSync(path, bytes); });
 }
 
 // =============================================================================
@@ -1403,7 +1526,9 @@ Dir opendirSync(const std::string& path) {
     return Dir(std::move(impl));
 }
 
-Promise<Dir> opendir(const std::string& path) { co_return opendirSync(path); }
+Promise<Dir> opendir(const std::string& path) {
+    return runFsWork<Dir>([path]() { return opendirSync(path); });
+}
 
 // =============================================================================
 // FS completion: FileHandle
@@ -1758,24 +1883,25 @@ FileHandle openSync(const std::string& path, double flags, double mode) {
 }
 
 Promise<FileHandle> open(const std::string& path, const std::string& flags, double mode) {
-    co_return openSync(path, flags, mode);
+    return runFsWork<FileHandle>(
+        [path, flags, mode]() { return openSync(path, flags, mode); });
 }
 
 Promise<FileHandle> open(const std::string& path, double flags, double mode) {
-    co_return openSync(path, flags, mode);
+    return runFsWork<FileHandle>(
+        [path, flags, mode]() { return openSync(path, flags, mode); });
 }
 
 // =============================================================================
 // FS completion: async path-op wrappers (a throw becomes a rejection)
 // =============================================================================
 Promise<void> rename(const std::string& oldPath, const std::string& newPath) {
-    renameSync(oldPath, newPath);
-    co_return;
+    return runFsWork<void>(
+        [oldPath, newPath]() { renameSync(oldPath, newPath); });
 }
 
 Promise<void> truncate(const std::string& path, double len) {
-    truncateSync(path, len);
-    co_return;
+    return runFsWork<void>([path, len]() { truncateSync(path, len); });
 }
 
 Promise<void> utimes(const std::string& path, const ::cp3::runtime::date::Date& atime,
@@ -1807,68 +1933,70 @@ Promise<void> chmod(const std::string& path, double mode) {
 }
 
 Promise<void> link(const std::string& existingPath, const std::string& newPath) {
-    linkSync(existingPath, newPath);
-    co_return;
+    return runFsWork<void>(
+        [existingPath, newPath]() { linkSync(existingPath, newPath); });
 }
 
 Promise<void> symlink(const std::string& target, const std::string& path) {
-    symlinkSync(target, path);
-    co_return;
+    return runFsWork<void>([target, path]() { symlinkSync(target, path); });
 }
 
-Promise<std::string> readlink(const std::string& path) { co_return readlinkSync(path); }
-Promise<std::string> realpath(const std::string& path) { co_return realpathSync(path); }
-Promise<std::string> mkdtemp(const std::string& prefix) { co_return mkdtempSync(prefix); }
+Promise<std::string> readlink(const std::string& path) {
+    return runFsWork<std::string>([path]() { return readlinkSync(path); });
+}
+Promise<std::string> realpath(const std::string& path) {
+    return runFsWork<std::string>([path]() { return realpathSync(path); });
+}
+Promise<std::string> mkdtemp(const std::string& prefix) {
+    return runFsWork<std::string>([prefix]() { return mkdtempSync(prefix); });
+}
 
 Promise<void> copyFile(const std::string& src, const std::string& dest, double mode) {
-    copyFileSync(src, dest, mode);
-    co_return;
+    return runFsWork<void>([src, dest, mode]() { copyFileSync(src, dest, mode); });
 }
 
 Promise<void> cp(const std::string& src, const std::string& dest, const CpOptions& options) {
-    cpSync(src, dest, options);
-    co_return;
+    return runFsWork<void>([src, dest, options]() { cpSync(src, dest, options); });
 }
 
 Promise<void> rm(const std::string& path, const RmOptions& options) {
-    rmSync(path, options);
-    co_return;
+    return runFsWork<void>([path, options]() { rmSync(path, options); });
 }
 
 Promise<void> rmdir(const std::string& path) {
-    rmdirSync(path);
-    co_return;
+    return runFsWork<void>([path]() { rmdirSync(path); });
 }
 
 Promise<void> access(const std::string& path, double mode) {
-    accessSync(path, mode);
-    co_return;
+    return runFsWork<void>([path, mode]() { accessSync(path, mode); });
 }
 
 Promise<FileStats> lstat(const std::string& path) { co_return lstatSync(path); }
 
 Promise<Array<Dirent>> readdir(const std::string& path, bool withFileTypes) {
-    co_return readdirSync(path, withFileTypes);
+    return runFsWork<Array<Dirent>>(
+        [path, withFileTypes]() { return readdirSync(path, withFileTypes); });
 }
 
 Promise<Statfs> statfs(const std::string& path) { co_return statfsSync(path); }
 
 Promise<void> fsync(const std::string& path) {
-    fsyncSync(path);
-    co_return;
+    return runFsWork<void>([path]() { fsyncSync(path); });
 }
 
 Promise<void> fdatasync(const std::string& path) {
-    fdatasyncSync(path);
-    co_return;
+    return runFsWork<void>([path]() { fdatasyncSync(path); });
 }
 
 Promise<Array<std::string>> glob(const std::string& pattern, const std::string& cwd) {
-    co_return makeArray<std::string>(globSync(pattern, cwd));
+    return runFsWork<Array<std::string>>(
+        [pattern, cwd]() { return makeArray<std::string>(globSync(pattern, cwd)); });
 }
 
 Promise<Array<std::string>> glob(const Array<std::string>& patterns, const std::string& cwd) {
-    co_return makeArray<std::string>(globSync(patterns, cwd));
+    return runFsWork<Array<std::string>>([patterns, cwd]() {
+        return makeArray<std::string>(globSync(patterns, cwd));
+    });
 }
 
 }  // namespace cp3::runtime::fs

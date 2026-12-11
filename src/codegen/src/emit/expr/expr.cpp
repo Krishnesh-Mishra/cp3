@@ -330,8 +330,25 @@ std::string Generator::emitExtendedExpr(const Expr& e) {
             if (!nonNull.expression) return "0.0";
             const std::string value = expr(*nonNull.expression);
             const CppInfo ci = nonNull.expression ? info(*nonNull.expression) : CppInfo{};
-            const bool isOptional =
-                ci.shape == Shape::Optional || ci.shape == Shape::Maybe;
+            bool isOptional =
+                ci.shape == Shape::Optional || ci.shape == Shape::Maybe ||
+                ci.cpp.rfind("std::optional<", 0) == 0;
+            // The narrowed expression type may already be the non-null
+            // inner type (a guard narrowed it), while the variable's storage
+            // is still `std::optional<...>`: decide from the declared
+            // binding type in that case, or the unwrap is skipped and the
+            // member access lands on the optional itself.
+            if (!isOptional && nonNull.expression &&
+                nonNull.expression->kind == NodeKind::Identifier) {
+                const auto& idNode =
+                    static_cast<const Identifier&>(*nonNull.expression);
+                if (const auto binding = lookup(idNode.name)) {
+                    const CppInfo bi = classify(binding->type);
+                    isOptional = bi.shape == Shape::Optional ||
+                                 bi.shape == Shape::Maybe ||
+                                 bi.cpp.rfind("std::optional<", 0) == 0;
+                }
+            }
             const std::string unwrap =
                 isOptional ? "cp3_v.value()" : "cp3_v";
             return "[&]{ auto cp3_v = " + value +

@@ -177,6 +177,10 @@ Type Analyzer::typedArrayMember(const Type& recv, const std::string& prop) {
         return withOptionalTail2(Type::function({idx, idx, idx}, recv));
     }
     if (prop == "reverse") return Type::function({}, recv);
+    if (prop == "at") {
+        // `ta.at(index)`: relative read (D99) — negative counts from the end.
+        return Type::function({idx}, Type::nullable(Type::number()));
+    }
     if (prop == "indexOf") {
         return withOptionalTail(Type::function({Type::number(), idx}, idx));
     }

@@ -33,6 +33,10 @@
 //   * Offsets are UTF-8 BYTE offsets, not UTF-16 code units (cp3 strings are
 //     byte strings, D63). ASCII behavior is identical to JS; non-ASCII `.` /
 //     offset behavior is a documented deviation, unpinned by the corpus.
+//   * String-side `.search(s)` / `.matchString(s)` (below) are the
+//     `String.prototype.search` / `String.prototype.match` lowerings: the
+//     first knows no `g`/`lastIndex`; the second returns CP3 `null`
+//     (a null `Array` handle) on no match, with no groups/`index`.
 //   * Flags: `i` -> caseless, `m` -> multiline, `s` -> dotall, `u`/`v` -> UTF
 //     (v treated as u), `g` -> stateful iteration, `y` -> anchored at
 //     lastIndex, `d` -> accepted and ignored (no indices are exposed here).
@@ -91,6 +95,29 @@ public:
     // undefined). A subject with no match yields [subject]; an empty match
     // advances one byte; the g/y state is neither read nor written.
     Array<std::string> split(const std::string& subject) const;
+
+    // `s.search(r)`: the code-point index of the first match, or -1.
+    // The unit matches `strings::indexOf` (code points, not UTF-8 bytes
+    // and not JS UTF-16 units); the PCRE2 byte offset is converted here.
+    // Like JS, the `g` flag is ignored and no `lastIndex` state is read
+    // or written: the scan always starts at 0 (a sticky `y` regex stays
+    // anchored at 0, as compiled). The result is a plain `double` (the
+    // sema return type is `number`, the `charCodeAt` precedent).
+    double search(const std::string& subject) const;
+
+    // `s.match(r)`: the String.prototype.match shape, CP3-adapted -
+    // a global regex yields every whole match, a non-global one yields
+    // `[wholeMatch]`, and no match yields `null`, spelled `std::nullopt`
+    // (the `string[] | null` union's storage is `std::optional<Array<...>>`,
+    // so a null Array handle inside an engaged optional would not compare
+    // equal to `null`).
+    // DIVERGENCE from JS (documented): a non-global result carries no
+    // capture groups and no `index`/`groups` properties - CP3 arrays
+    // have nowhere to put them. (The reversed `RegExp.prototype.match`
+    // above keeps its own [full, group1, ...] shape.) A sticky `y`
+    // non-global regex honors `lastIndex` like one RegExpExec; a global
+    // scan always runs fresh from 0 and leaves `lastIndex` at 0.
+    std::optional<Array<std::string>> matchString(const std::string& subject) const;
 
     // `.source` / `.flags`: the literal text as written and its canonical
     // flag order. Both are `""` on a default-constructed value.

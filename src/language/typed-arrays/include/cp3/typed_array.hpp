@@ -28,6 +28,16 @@
 
 #include "cp3/array_buffer.hpp"
 
+// Bulk search/fill below uses AVX2 or NEON intrinsics only when the target
+// macros prove the ISA is enabled for this translation unit (the same
+// compile-time guard pattern the vendored SIMD paths rely on); every other
+// target keeps the portable scalar loops further down, bit for bit.
+#if defined(__AVX2__)
+#include <immintrin.h>
+#elif defined(__ARM_NEON)
+#include <arm_neon.h>
+#endif
+
 namespace cp3::runtime {
 
 // -----------------------------------------------------------------------------
@@ -274,6 +284,14 @@ TypedArray<Tag> makeTypedArrayFromArray(const Array<double>& values) {
 template <class Tag, class SrcTag>
 TypedArray<Tag> makeTypedArrayFrom(const TypedArray<SrcTag>& src) {
     TypedArray<Tag> out = makeTypedArray<Tag>(static_cast<double>(src->length));
+    if constexpr (std::is_same_v<Tag, SrcTag>) {
+        // Same-class copy: the stored bytes move unchanged.
+        if (src->length != 0) {
+            std::memcpy(out->bytesAt(0), src->bytesAt(0),
+                        src->length * sizeof(typename Tag::Stored));
+        }
+        return out;
+    }
     for (std::size_t i = 0; i < src->length; ++i) {
         out->store(i, Tag::write(SrcTag::read(src->load(i))));
     }
@@ -315,15 +333,38 @@ inline bool indexInRange(double index, std::size_t length) {
 
 template <class Tag>
 std::optional<double> typedArrayAt(const TypedArray<Tag>& a, double index) {
-    if (!indexInRange(index, a->length)) return std::nullopt;
-    return Tag::read(a->load(static_cast<std::size_t>(index)));
+    // `ta.at(index)` (D99): relative like plain arrays — negative counts
+    // back from the end (NaN reads as 0, JS ToIntegerOrInfinity), anything
+    // still out of range is `undefined` (nullopt), never a panic.
+    if (std::isnan(index)) index = 0.0;
+    double i = std::trunc(index);
+    if (i < 0.0) i += static_cast<double>(a->length);
+    if (!(i >= 0.0) || i >= static_cast<double>(a->length)) return std::nullopt;
+    return Tag::read(a->load(static_cast<std::size_t>(i)));
+}
+
+// The bracket read (`ta[i]`, the optional-shaped path): integer indexes
+// only (a fractional or NaN index is missing, as JS property access), but a
+// negative integer counts back from the end (D99) — unlike JS brackets,
+// consistently with plain-array brackets in CP3.
+template <class Tag>
+std::optional<double> typedArrayAtBracket(const TypedArray<Tag>& a, double index) {
+    if (std::isnan(index) || std::trunc(index) != index) return std::nullopt;
+    double i = index;
+    if (i < 0.0) i += static_cast<double>(a->length);
+    if (!(i >= 0.0) || i >= static_cast<double>(a->length)) return std::nullopt;
+    return Tag::read(a->load(static_cast<std::size_t>(i)));
 }
 
 // The refined read: a statically in-range literal index; anything else panics.
 template <class Tag>
 double typedArrayAtChecked(const TypedArray<Tag>& a, double index) {
-    if (!indexInRange(index, a->length)) typedArrayPanic("Index out of range");
-    return Tag::read(a->load(static_cast<std::size_t>(index)));
+    double i = index;
+    if (!std::isnan(i) && std::trunc(i) == i && i < 0.0) {
+        i += static_cast<double>(a->length);
+    }
+    if (!indexInRange(i, a->length)) typedArrayPanic("Index out of range");
+    return Tag::read(a->load(static_cast<std::size_t>(i)));
 }
 
 // A write outside the view is ignored (JS), like a fractional or negative one.
@@ -341,6 +382,317 @@ void typedArrayWriteAt(const TypedArray<Tag>& a, double index, double value) {
 // The relative-index helpers (relativeIndex/startIndex/endIndex) live in
 // cp3/array_buffer.hpp, included above: the buffer `.slice` needs them too.
 
+namespace detail {
+
+// The bit pattern of a stored element as the unsigned (or signed) lane of
+// the same width: equality of patterns is equality of integer values.
+template <class U, class S>
+U typedBitsOf(const S& value) {
+    U bits{};
+    std::memcpy(&bits, &value, sizeof(U));
+    return bits;
+}
+
+// The needle for a bulk search, when one exists: the stored form of `value`
+// only counts when reading it back gives `value` exactly, so every element
+// the scalar loop would call equal is exactly the stored needle (and vice
+// versa). Anything else - a fractional, out-of-range or NaN needle, a
+// float the value does not round-trip through - keeps the scalar loop.
+template <class Tag>
+bool typedSearchNeedle(double value, bool sameValueZero,
+                       typename Tag::Stored& needle) {
+    using Stored = typename Tag::Stored;
+    if (sameValueZero && std::isnan(value)) return false;
+    if constexpr (std::is_same_v<Stored, std::int64_t> ||
+                  std::is_same_v<Stored, std::uint64_t>) {
+        // Above 2^53 several stored 64-bit values round to one double, so
+        // a bit-exact search could pass the first scalar match. Below 2^53
+        // the double spacing is 1 and the read-back map is injective.
+        if (!(std::fabs(value) < 9007199254740992.0)) return false;
+    }
+    needle = Tag::write(value);
+    return Tag::read(needle) == value;
+}
+
+template <class Tag>
+bool typedSearchHit(const TypedArray<Tag>& a, std::size_t index, double value,
+                    bool sameValueZero) {
+    const double read = Tag::read(a->load(index));
+    return sameValueZero
+               ? (read == value || (std::isnan(read) && std::isnan(value)))
+               : read == value;
+}
+
+// Bulk equality scan from `start`. Returns true when the scan was handled
+// here (`found` is the first matching index, or `a->length` when there is
+// none) and false when the caller must keep the scalar loop. A SIMD hit is
+// always confirmed by the scalar predicate over that block, so the result
+// is the scalar loop's result either way; single-byte views go through
+// `memchr`, whose libc implementation dispatches to AVX2/NEON itself.
+template <class Tag>
+bool typedBulkSearch(const TypedArray<Tag>& a, double value,
+                     bool sameValueZero, std::size_t start,
+                     std::size_t& found) {
+    using Stored = typename Tag::Stored;
+    if (start >= a->length) return false;
+    Stored needle{};
+    if (!typedSearchNeedle<Tag>(value, sameValueZero, needle)) return false;
+    const std::size_t remaining = a->length - start;
+    const std::uint8_t* base = a->bytesAt(start);
+    found = a->length;
+    if constexpr (sizeof(Stored) == 1) {
+        const void* hit = std::memchr(
+            base, typedBitsOf<std::uint8_t>(needle), remaining);
+        if (hit != nullptr) {
+            found = start +
+                    static_cast<std::size_t>(static_cast<const std::uint8_t*>(
+                                                 hit) -
+                                             base);
+        }
+        return true;
+    }
+#if defined(__AVX2__)
+  if constexpr (sizeof(Stored) > 1) {
+    constexpr std::size_t kBlockElems = 32 / sizeof(Stored);
+    if (remaining < kBlockElems) return false;
+    std::size_t off = 0;
+    for (; off + kBlockElems <= remaining; off += kBlockElems) {
+        const std::uint8_t* block = base + off * sizeof(Stored);
+        int mask = 0;
+        if constexpr (sizeof(Stored) == 2) {
+            const __m256i chunk = _mm256_loadu_si256(
+                reinterpret_cast<const __m256i*>(block));
+            mask = _mm256_movemask_epi8(_mm256_cmpeq_epi16(
+                chunk, _mm256_set1_epi16(typedBitsOf<std::int16_t>(needle))));
+        } else if constexpr (sizeof(Stored) == 4) {
+            if constexpr (std::is_same_v<Stored, float>) {
+                mask = _mm256_movemask_ps(_mm256_cmpeq_ps(
+                    _mm256_loadu_ps(reinterpret_cast<const float*>(block)),
+                    _mm256_set1_ps(needle)));
+            } else {
+                mask = _mm256_movemask_epi8(_mm256_cmpeq_epi32(
+                    _mm256_loadu_si256(reinterpret_cast<const __m256i*>(block)),
+                    _mm256_set1_epi32(typedBitsOf<std::int32_t>(needle))));
+            }
+        } else {
+            if constexpr (std::is_same_v<Stored, double>) {
+                mask = _mm256_movemask_pd(_mm256_cmpeq_pd(
+                    _mm256_loadu_pd(reinterpret_cast<const double*>(block)),
+                    _mm256_set1_pd(needle)));
+            } else {
+                mask = _mm256_movemask_epi8(_mm256_cmpeq_epi64(
+                    _mm256_loadu_si256(reinterpret_cast<const __m256i*>(block)),
+                    _mm256_set1_epi64(static_cast<long long>(
+                        typedBitsOf<std::int64_t>(needle)))));
+            }
+        }
+        if (mask == 0) continue;
+        for (std::size_t k = 0; k < kBlockElems; ++k) {
+            if (typedSearchHit<Tag>(a, start + off + k, value,
+                                    sameValueZero)) {
+                found = start + off + k;
+                return true;
+            }
+        }
+    }
+    for (; off < remaining; ++off) {
+        if (typedSearchHit<Tag>(a, start + off, value, sameValueZero)) {
+            found = start + off;
+            return true;
+        }
+    }
+    return true;
+  }
+    return false;
+#elif defined(__ARM_NEON)
+  if constexpr (sizeof(Stored) > 1) {
+    constexpr std::size_t kBlockElems = 16 / sizeof(Stored);
+    if (remaining < kBlockElems) return false;
+    std::size_t off = 0;
+    for (; off + kBlockElems <= remaining; off += kBlockElems) {
+        const std::uint8_t* block = base + off * sizeof(Stored);
+        std::uint8_t maskBytes[16] = {};
+        if constexpr (sizeof(Stored) == 2) {
+            vst1q_u8(maskBytes,
+                     vreinterpretq_u8_u16(vceqq_u16(
+                         vld1q_u16(reinterpret_cast<const std::uint16_t*>(block)),
+                         vdupq_n_u16(typedBitsOf<std::uint16_t>(needle)))));
+        } else if constexpr (sizeof(Stored) == 4) {
+            if constexpr (std::is_same_v<Stored, float>) {
+                vst1q_u8(maskBytes,
+                         vreinterpretq_u8_f32(vceqq_f32(
+                             vld1q_f32(reinterpret_cast<const float*>(block)),
+                             vdupq_n_f32(needle))));
+            } else {
+                vst1q_u8(maskBytes,
+                         vreinterpretq_u8_u32(vceqq_u32(
+                             vld1q_u32(reinterpret_cast<const std::uint32_t*>(block)),
+                             vdupq_n_u32(typedBitsOf<std::uint32_t>(needle)))));
+            }
+        } else {
+            if constexpr (std::is_same_v<Stored, double>) {
+                vst1q_u8(maskBytes,
+                         vreinterpretq_u8_f64(vceqq_f64(
+                             vld1q_f64(reinterpret_cast<const double*>(block)),
+                             vdupq_n_f64(needle))));
+            } else {
+                vst1q_u8(maskBytes,
+                         vreinterpretq_u8_u64(vceqq_u64(
+                             vld1q_u64(reinterpret_cast<const std::uint64_t*>(block)),
+                             vdupq_n_u64(typedBitsOf<std::uint64_t>(needle)))));
+            }
+        }
+        bool any = false;
+        for (std::uint8_t byte : maskBytes) any = any || byte != 0;
+        if (!any) continue;
+        for (std::size_t k = 0; k < kBlockElems; ++k) {
+            if (typedSearchHit<Tag>(a, start + off + k, value,
+                                    sameValueZero)) {
+                found = start + off + k;
+                return true;
+            }
+        }
+    }
+    for (; off < remaining; ++off) {
+        if (typedSearchHit<Tag>(a, start + off, value, sameValueZero)) {
+            found = start + off;
+            return true;
+        }
+    }
+    return true;
+  }
+    return false;
+#else
+    (void)found;
+    return false;
+#endif
+}
+
+// Write `count` copies of `stored` starting at `dst` (the `fill` bulk path:
+// `memset` for single-byte elements, a vector-width broadcast store where
+// the ISA macros allow it, and a repeating-word store elsewhere). The
+// bytes written are exactly the scalar loop's, element for element.
+template <class Tag>
+void typedBulkFill(std::uint8_t* dst, typename Tag::Stored stored,
+                   std::size_t count) {
+    using Stored = typename Tag::Stored;
+    if (count == 0) return;
+    if constexpr (sizeof(Stored) == 1) {
+        std::memset(dst, typedBitsOf<std::uint8_t>(stored), count);
+        return;
+    }
+    std::size_t done = 0;
+#if defined(__AVX2__)
+  if constexpr (sizeof(Stored) > 1) {
+    constexpr std::size_t kBlockElems = 32 / sizeof(Stored);
+    if constexpr (sizeof(Stored) == 2) {
+        const __m256i vec = _mm256_set1_epi16(
+            typedBitsOf<std::int16_t>(stored));
+        for (; done + kBlockElems <= count; done += kBlockElems) {
+            _mm256_storeu_si256(
+                reinterpret_cast<__m256i*>(dst + done * sizeof(Stored)), vec);
+        }
+    } else if constexpr (sizeof(Stored) == 4) {
+        if constexpr (std::is_same_v<Stored, float>) {
+            const __m256 vec = _mm256_set1_ps(stored);
+            for (; done + kBlockElems <= count; done += kBlockElems) {
+                _mm256_storeu_ps(
+                    reinterpret_cast<float*>(dst + done * sizeof(Stored)), vec);
+            }
+        } else {
+            const __m256i vec = _mm256_set1_epi32(
+                typedBitsOf<std::int32_t>(stored));
+            for (; done + kBlockElems <= count; done += kBlockElems) {
+                _mm256_storeu_si256(
+                    reinterpret_cast<__m256i*>(dst + done * sizeof(Stored)), vec);
+            }
+        }
+    } else {
+        if constexpr (std::is_same_v<Stored, double>) {
+            const __m256d vec = _mm256_set1_pd(stored);
+            for (; done + kBlockElems <= count; done += kBlockElems) {
+                _mm256_storeu_pd(
+                    reinterpret_cast<double*>(dst + done * sizeof(Stored)), vec);
+            }
+        } else {
+            const __m256i vec = _mm256_set1_epi64(static_cast<long long>(
+                typedBitsOf<std::int64_t>(stored)));
+            for (; done + kBlockElems <= count; done += kBlockElems) {
+                _mm256_storeu_si256(
+                    reinterpret_cast<__m256i*>(dst + done * sizeof(Stored)), vec);
+            }
+        }
+    }
+  }
+#elif defined(__ARM_NEON)
+  if constexpr (sizeof(Stored) > 1) {
+    constexpr std::size_t kBlockElems = 16 / sizeof(Stored);
+    if constexpr (sizeof(Stored) == 2) {
+        const uint16x8_t vec =
+            vdupq_n_u16(typedBitsOf<std::uint16_t>(stored));
+        for (; done + kBlockElems <= count; done += kBlockElems) {
+            vst1q_u16(
+                reinterpret_cast<std::uint16_t*>(dst + done * sizeof(Stored)),
+                vec);
+        }
+    } else if constexpr (sizeof(Stored) == 4) {
+        if constexpr (std::is_same_v<Stored, float>) {
+            const float32x4_t vec = vdupq_n_f32(stored);
+            for (; done + kBlockElems <= count; done += kBlockElems) {
+                vst1q_f32(
+                    reinterpret_cast<float*>(dst + done * sizeof(Stored)), vec);
+            }
+        } else {
+            const uint32x4_t vec =
+                vdupq_n_u32(typedBitsOf<std::uint32_t>(stored));
+            for (; done + kBlockElems <= count; done += kBlockElems) {
+                vst1q_u32(
+                    reinterpret_cast<std::uint32_t*>(dst + done * sizeof(Stored)),
+                    vec);
+            }
+        }
+    } else {
+        if constexpr (std::is_same_v<Stored, double>) {
+            const float64x2_t vec = vdupq_n_f64(stored);
+            for (; done + kBlockElems <= count; done += kBlockElems) {
+                vst1q_f64(
+                    reinterpret_cast<double*>(dst + done * sizeof(Stored)), vec);
+            }
+        } else {
+            const uint64x2_t vec =
+                vdupq_n_u64(typedBitsOf<std::uint64_t>(stored));
+            for (; done + kBlockElems <= count; done += kBlockElems) {
+                vst1q_u64(
+                    reinterpret_cast<std::uint64_t*>(dst + done * sizeof(Stored)),
+                    vec);
+            }
+        }
+    }
+  }
+#else
+    // Repeating-word store: one 8-byte pattern holding the stored element
+    // in every lane, then a scalar tail.
+    std::uint8_t storedBytes[sizeof(Stored)];
+    std::memcpy(storedBytes, &stored, sizeof(Stored));
+    std::uint8_t pattern[8];
+    for (std::size_t i = 0; i < sizeof(pattern); ++i) {
+        pattern[i] = storedBytes[i % sizeof(Stored)];
+    }
+    const std::size_t totalBytes = count * sizeof(Stored);
+    std::size_t doneBytes = 0;
+    for (; doneBytes + sizeof(pattern) <= totalBytes;
+         doneBytes += sizeof(pattern)) {
+        std::memcpy(dst + doneBytes, pattern, sizeof(pattern));
+    }
+    done = doneBytes / sizeof(Stored);
+#endif
+    for (; done < count; ++done) {
+        std::memcpy(dst + done * sizeof(Stored), &stored, sizeof(Stored));
+    }
+}
+
+}  // namespace detail
+
 template <class Tag>
 TypedArray<Tag> typedArrayFill(const TypedArray<Tag>& a, double value,
                                double start = 0.0,
@@ -348,7 +700,7 @@ TypedArray<Tag> typedArrayFill(const TypedArray<Tag>& a, double value,
     const typename Tag::Stored stored = Tag::write(value);
     const std::size_t from = startIndex(start, a->length);
     const std::size_t to = endIndex(end, a->length);
-    for (std::size_t i = from; i < to; ++i) a->store(i, stored);
+    if (to > from) detail::typedBulkFill<Tag>(a->bytesAt(from), stored, to - from);
     return a;
 }
 
@@ -371,7 +723,10 @@ TypedArray<Tag> typedArraySlice(const TypedArray<Tag>& a, double begin = 0.0,
     const std::size_t to = endIndex(end, a->length);
     const std::size_t count = to > from ? to - from : 0;
     TypedArray<Tag> out = makeTypedArray<Tag>(static_cast<double>(count));
-    for (std::size_t i = 0; i < count; ++i) out->store(i, a->load(from + i));
+    if (count != 0) {
+        std::memcpy(out->bytesAt(0), a->bytesAt(from),
+                    count * sizeof(typename Tag::Stored));
+    }
     return out;
 }
 
@@ -408,7 +763,12 @@ TypedArray<Tag> typedArrayReverse(const TypedArray<Tag>& a) {
 template <class Tag>
 std::int64_t typedArrayIndexOf(const TypedArray<Tag>& a, double value,
                                double from = 0.0) {
-    for (std::size_t i = startIndex(from, a->length); i < a->length; ++i) {
+    const std::size_t start = startIndex(from, a->length);
+    std::size_t found = a->length;
+    if (detail::typedBulkSearch<Tag>(a, value, false, start, found)) {
+        return found < a->length ? static_cast<std::int64_t>(found) : -1;
+    }
+    for (std::size_t i = start; i < a->length; ++i) {
         if (Tag::read(a->load(i)) == value) {
             return static_cast<std::int64_t>(i);
         }
@@ -419,7 +779,12 @@ std::int64_t typedArrayIndexOf(const TypedArray<Tag>& a, double value,
 template <class Tag>
 bool typedArrayIncludes(const TypedArray<Tag>& a, double value,
                         double from = 0.0) {
-    for (std::size_t i = startIndex(from, a->length); i < a->length; ++i) {
+    const std::size_t start = startIndex(from, a->length);
+    std::size_t found = a->length;
+    if (detail::typedBulkSearch<Tag>(a, value, true, start, found)) {
+        return found < a->length;
+    }
+    for (std::size_t i = start; i < a->length; ++i) {
         const double v = Tag::read(a->load(i));
         if (v == value || (std::isnan(v) && std::isnan(value))) return true;
     }
@@ -465,6 +830,25 @@ template <class Tag, class SrcTag>
 void typedArraySetFrom(const TypedArray<Tag>& a,
                        const TypedArray<SrcTag>& src, double offset = 0.0) {
     const std::size_t at = setStart(a, src->length, offset);
+    if constexpr (std::is_same_v<Tag, SrcTag>) {
+        // Same-class copy moves the stored bytes, except for one overlap
+        // the element loop below smears: a destination ahead of the source
+        // inside the same buffer overwrites elements not yet read. Keep
+        // that exact order there; everywhere else `memmove` is identical.
+        const std::size_t lenBytes = src->length * sizeof(typename Tag::Stored);
+        const bool aheadOverlap =
+            a->buffer.get() == src->buffer.get() &&
+            a->byteOffset + at * sizeof(typename Tag::Stored) >
+                src->byteOffset &&
+            a->byteOffset + at * sizeof(typename Tag::Stored) <
+                src->byteOffset + lenBytes;
+        if (!aheadOverlap) {
+            if (lenBytes != 0) {
+                std::memmove(a->bytesAt(at), src->bytesAt(0), lenBytes);
+            }
+            return;
+        }
+    }
     for (std::size_t i = 0; i < src->length; ++i) {
         a->store(at + i, Tag::write(SrcTag::read(src->load(i))));
     }

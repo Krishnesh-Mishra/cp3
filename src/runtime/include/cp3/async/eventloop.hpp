@@ -26,6 +26,7 @@
 // =============================================================================
 #pragma once
 
+#include <atomic>
 #include <chrono>
 #include <condition_variable>
 #include <cstddef>
@@ -211,9 +212,11 @@ public:
     // (Calling this from another thread is a data race; use `postFromThread`.)
     void post(Task task);
 
-    // Queue a task from *any* thread. Thread-safe; wakes the loop if it is
-    // blocked waiting for a timer. This is how a `worker` thread hands its
-    // result back to the loop that is awaiting it.
+    // Queue a task from *any* thread. Thread-safe and lock-free on the
+    // enqueue path; wakes the loop if it is blocked waiting for a timer,
+    // with redundant wakes coalesced while a wake is already pending. This
+    // is how a `worker` thread hands its result back to the loop that is
+    // awaiting it.
     void postFromThread(Task task);
 
     // Run `task` once, when at least `delayMs` milliseconds have elapsed.
@@ -240,7 +243,7 @@ public:
 
     // Stop `run()` after the current turn.
     void stop() noexcept;
-    bool stopped() const noexcept { return stopped_; }
+    bool stopped() const noexcept { return stopped_.load(); }
 
     // Install a callback invoked by `run()` exactly once, when the loop has
     // drained and is about to return because no work is left. Used by the
@@ -374,10 +377,34 @@ private:
     // Cross-thread tasks that have been adopted by the loop thread.
     std::deque<Task> readyTasks_;
 
-    mutable std::mutex mutex_;                // guards incoming_, external_, wakeCv_
-    mutable std::condition_variable wakeCv_;  // signalled by postFromThread
-    std::deque<Task> incoming_;               // cross-thread tasks
-    std::size_t external_ = 0;                // in-flight external producers
+    // --- cross-thread post path ---------------------------------------------
+    //
+    // `incomingQueue_` is a lock-free MPSC queue (the vendored moodycamel
+    // `ConcurrentQueue<Task>`; used with a single consumer - the loop
+    // thread - producers keep per-producer FIFO order). It is hidden behind
+    // a pointer declared here and defined in eventloop.cpp, like
+    // `TimerIndex` above, so generated code never needs moodycamel's
+    // include path. `postFromThread` enqueues without taking `mutex_`:
+    // `incomingCount_` is incremented before the enqueue and decremented
+    // per dequeue below, so the count is exact at quiescence and never
+    // undercounts a task in flight (the pattern collections' Queue uses).
+    // `wakePending_` coalesces wakeups: only the post that flips it from
+    // false to true notifies `wakeCv_` and calls the external wake (libuv
+    // `uv_async_send`); the loop thread clears it after draining the
+    // queue, before it next waits (see eventloop.cpp for the lost-wakeup
+    // argument).
+    struct IncomingQueue;
+    std::unique_ptr<IncomingQueue> incomingQueue_;
+    std::atomic<std::size_t> incomingCount_{0};
+    std::atomic<bool> wakePending_{false};
+
+    bool hasIncoming() const noexcept { return incomingCount_.load() != 0; }
+    // Move every cross-thread task into `readyTasks_` (loop thread only).
+    void takeIncoming(bool& any);
+
+    mutable std::mutex mutex_;                // guards external_, the external source, wakeCv_ waits
+    mutable std::condition_variable wakeCv_;  // signalled by postFromThread / stop / retain-release
+    std::size_t external_ = 0;                // in-flight external producers (under mutex_)
 
     // The installed external event source (see setExternalSource). Read under
     // `mutex_` so `postFromThread` may use `externalWake_` from any thread.
@@ -385,7 +412,7 @@ private:
     ExternalWait externalWait_;
     ExternalWake externalWake_;
 
-    bool stopped_ = false;
+    std::atomic<bool> stopped_{false};  // set by stop() from any thread
     bool inRun_ = false;
     std::function<void()> drainHook_;
 };

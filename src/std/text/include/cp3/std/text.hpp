@@ -33,7 +33,7 @@
 //     trimmed, lowercased) and `"utf-8"` / `"utf8"` are accepted; any other
 //     label is a catchable cp3 error from the constructor, never a silent
 //     fallback to UTF-8. A string-literal label outside the set is rejected
-//     at compile time by sema (CP3401, the std/buffer D47 pattern); a label
+//     at compile time by sema (CP3401, the std/data D47 pattern); a label
 //     known only at runtime is validated here instead.
 //   * A cp3 string is already a UTF-8 byte string, so `encode` copies the
 //     bytes verbatim into a fresh `Uint8Array`: no transcoding, no
@@ -54,7 +54,7 @@
 // The `Uint8Array` is the JS-compat family type
 // `::cp3::runtime::TypedArray<::cp3::runtime::Uint8Tag>` (cp3/typed_array.hpp,
 // src/language/typed-arrays/sema.cpp). The native row bundles that include tree
-// alongside this one, exactly as std/fs bundles std/buffer for its `Buffer`
+// alongside this one, exactly as std/fs bundles std/data for its `Buffer`
 // chunk (src/std/fs/native.hpp).
 // =============================================================================
 #pragma once

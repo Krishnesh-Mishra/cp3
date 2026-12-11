@@ -10,6 +10,10 @@
 // -----------------------------------------------------------------------------
 //   Buffer.from(input)             -> ::cp3::runtime::buffer::from(input)
 //   Buffer.from(input, encoding)   -> ::cp3::runtime::buffer::from(input, enc)
+//   Buffer.from(arrayBuffer[, off[, len]])
+//                                    -> buffer::fromArrayBuffer(...) (copy)
+//   Buffer.from(typedArray/dataView) -> buffer::fromTypedArray/fromDataView
+//                                       (copy of the viewed bytes, templated)
 //   Buffer.alloc(size)             -> ::cp3::runtime::buffer::alloc(size)
 //   buf.toString()                 -> ::cp3::runtime::buffer::toString(buf)
 //   buf.toString(encoding)         -> ::cp3::runtime::buffer::toString(buf, enc)
@@ -51,6 +55,8 @@
 #pragma once
 
 #include <algorithm>
+#include <array>
+#include <bit>
 #include <chrono>
 #include <cmath>
 #include <cstddef>
@@ -98,7 +104,77 @@ inline int hexValue(char c) {
     return -1;
 }
 
-inline std::string hexEncode(const std::string& bytes) {
+// --- bulk hex codec ---------------------------------------------------------
+// simdutf (the vendored SIMD library this header already links for Base64)
+// has no hex API, and hand-written ISA intrinsics would need a runtime
+// CPU-dispatch scheme this header does not have. The bulk path below is
+// the portable word-at-a-time equivalent: encode expands each byte through
+// a generated two-character pair table into a pre-sized buffer, and decode
+// validates eight digits per word with the exact per-lane SWAR range mask
+// used by `strings::detail::asciiRangeMask` (cp3/std/string.hpp, copied
+// here because this header does not include the string header), then
+// converts through a generated value table. Below the threshold the
+// original scalar loops run unchanged, so small inputs keep their exact
+// cost profile and the bulk path can never change a small-input result.
+inline constexpr std::size_t kHexBulkMin = 16;
+
+inline constexpr std::array<std::array<char, 2>, 256> makeHexPairs() {
+    std::array<std::array<char, 2>, 256> table{};
+    constexpr char kDigits[] = "0123456789abcdef";
+    for (unsigned b = 0; b < 256; ++b) {
+        table[b] = {kDigits[b >> 4], kDigits[b & 0x0f]};
+    }
+    return table;
+}
+
+inline constexpr std::array<std::int8_t, 256> makeHexValues() {
+    std::array<std::int8_t, 256> table{};
+    for (auto& value : table) value = -1;
+    for (unsigned b = 0; b < 256; ++b) {
+        if (b >= '0' && b <= '9') table[b] = static_cast<std::int8_t>(b - '0');
+        else if (b >= 'a' && b <= 'f') table[b] = static_cast<std::int8_t>(b - 'a' + 10);
+        else if (b >= 'A' && b <= 'F') table[b] = static_cast<std::int8_t>(b - 'A' + 10);
+    }
+    return table;
+}
+
+inline constexpr std::array<std::array<char, 2>, 256> kHexPairs = makeHexPairs();
+inline constexpr std::array<std::int8_t, 256> kHexValues = makeHexValues();
+
+// 0x80 in every lane of `bytes` (each lane <= 0x7f) whose value is >= n, for
+// n in [1, 127]; 0 in every other lane. Copied verbatim from
+// `strings::detail` - the biased add cannot carry out of a lane because
+// 0x7f + 0x7f < 0x100, so every lane's test is exact.
+inline std::uint64_t hexByteAtLeast(std::uint64_t bytes, std::uint64_t n) {
+    return (bytes + 0x0101010101010101ull * (0x80u - n)) & 0x8080808080808080ull;
+}
+
+// 0x80 in every ASCII byte of `word` in [lo, hi], 0 elsewhere.
+inline std::uint64_t hexAsciiRangeMask(std::uint64_t word, unsigned char lo,
+                                       unsigned char hi) {
+    const std::uint64_t ascii = ~word & 0x8080808080808080ull;
+    const std::uint64_t bytes = word & 0x7f7f7f7f7f7f7f7f;
+    return ascii & hexByteAtLeast(bytes, lo) &
+           ~hexByteAtLeast(bytes, static_cast<unsigned char>(hi + 1));
+}
+
+inline bool allHexWord(std::uint64_t word) {
+    return (hexAsciiRangeMask(word, '0', '9') |
+            hexAsciiRangeMask(word, 'a', 'f') |
+            hexAsciiRangeMask(word, 'A', 'F')) == 0x8080808080808080ull;
+}
+
+inline std::string hexEncode(std::string_view bytes) {
+    if (bytes.size() >= kHexBulkMin) {
+        std::string out;
+        out.resize(bytes.size() * 2);
+        char* dst = out.data();
+        for (std::size_t i = 0; i < bytes.size(); ++i) {
+            std::memcpy(dst + i * 2,
+                        kHexPairs[static_cast<unsigned char>(bytes[i])].data(), 2);
+        }
+        return out;
+    }
     static const char kDigits[] = "0123456789abcdef";
     std::string out;
     out.reserve(bytes.size() * 2);
@@ -110,9 +186,43 @@ inline std::string hexEncode(const std::string& bytes) {
     return out;
 }
 
-inline std::string hexDecode(const std::string& text) {
+// The bulk decode, or `nullopt` when any digit is invalid. On a decline
+// the caller reruns the original scalar loop from the start, which fails
+// at the first invalid pair with the original message - so the bulk path
+// accepting is the only way it can change anything, and it accepts only
+// input the SWAR mask proved entirely hex (eight digits per word, the
+// sub-word tail through the same generated table the scalar values are
+// checked against).
+inline std::optional<std::string> hexDecodeBulk(std::string_view text) {
+    std::string out;
+    out.resize(text.size() / 2);
+    char* dst = out.data();
+    std::size_t i = 0;
+    for (; i + 8 <= text.size(); i += 8) {
+        std::uint64_t word;
+        std::memcpy(&word, text.data() + i, sizeof(word));
+        if (!allHexWord(word)) return std::nullopt;
+        for (std::size_t k = 0; k < 8; k += 2) {
+            const int hi = kHexValues[static_cast<unsigned char>(text[i + k])];
+            const int lo = kHexValues[static_cast<unsigned char>(text[i + k + 1])];
+            dst[(i + k) / 2] = static_cast<char>((hi << 4) | lo);
+        }
+    }
+    for (; i < text.size(); i += 2) {
+        const int hi = kHexValues[static_cast<unsigned char>(text[i])];
+        const int lo = kHexValues[static_cast<unsigned char>(text[i + 1])];
+        if (hi < 0 || lo < 0) return std::nullopt;
+        dst[i / 2] = static_cast<char>((hi << 4) | lo);
+    }
+    return out;
+}
+
+inline std::string hexDecode(std::string_view text) {
     if (text.size() % 2 != 0) {
         fail("Buffer.from: hex input must have an even number of digits");
+    }
+    if (text.size() >= kHexBulkMin) {
+        if (auto bulk = hexDecodeBulk(text)) return std::move(*bulk);
     }
     std::string out;
     out.reserve(text.size() / 2);
@@ -120,7 +230,7 @@ inline std::string hexDecode(const std::string& text) {
         const int hi = hexValue(text[i]);
         const int lo = hexValue(text[i + 1]);
         if (hi < 0 || lo < 0) {
-            fail("Buffer.from: invalid hex digit in \"" + text + "\"");
+            fail("Buffer.from: invalid hex digit in \"" + std::string(text) + "\"");
         }
         out.push_back(static_cast<char>((hi << 4) | lo));
     }
@@ -409,6 +519,34 @@ inline std::string encodeStringToBytes(const std::string& input,
         return out;
     }
     if (isUtf16Encoding(encoding)) {
+#if defined(CP3_BUFFER_SIMDUTF)
+        // simdutf fast path for bulk valid UTF-8: `convert_utf8_to_utf16le`
+        // validates while converting and returns 0 on any invalid input,
+        // which falls through to the lenient scalar path below (U+FFFD per
+        // bad byte) unchanged. Guarded to little-endian hosts (every
+        // supported target) and to inputs without a leading UTF-8 BOM,
+        // whose U+FEFF unit the scalar path always emits. The scratch
+        // vector keeps the `char16_t` output aligned; each UTF-16 unit
+        // consumes at least one input byte, so `input.size()` units bound
+        // the output. Byte-identical to the scalar units for valid input
+        // because both are the standard UTF-8 -> UTF-16LE mapping.
+        if (input.size() >= 64 &&
+            std::endian::native == std::endian::little &&
+            !(input.size() >= 3 &&
+              static_cast<unsigned char>(input[0]) == 0xEFu &&
+              static_cast<unsigned char>(input[1]) == 0xBBu &&
+              static_cast<unsigned char>(input[2]) == 0xBFu)) {
+            std::vector<char16_t> scratch(input.size());
+            const std::size_t units = simdutf::convert_utf8_to_utf16le(
+                input.data(), input.size(), scratch.data());
+            if (units != 0) {
+                std::string out;
+                out.resize(units * 2);
+                std::memcpy(out.data(), scratch.data(), units * 2);
+                return out;
+            }
+        }
+#endif
         std::string out;
         out.reserve(input.size() * 2);
         auto unit = [&out](std::uint16_t u) {
@@ -433,7 +571,7 @@ inline std::string encodeStringToBytes(const std::string& input,
 inline std::string decodeBytesToString(std::string_view bytes,
                                        const std::string& encoding) {
     if (encoding == "utf8" || encoding == "utf-8") return std::string(bytes);
-    if (encoding == "hex") return hexEncode(std::string(bytes));
+    if (encoding == "hex") return hexEncode(bytes);
     if (encoding == "base64") return base64Encode(std::string(bytes));
     if (encoding == "base64url" || encoding == "base64Url")
         return base64UrlEncode(std::string(bytes));
@@ -450,6 +588,33 @@ inline std::string decodeBytesToString(std::string_view bytes,
         return out;
     }
     if (isUtf16Encoding(encoding)) {
+#if defined(CP3_BUFFER_SIMDUTF)
+        // simdutf fast path for bulk well-formed UTF-16LE:
+        // `convert_utf16le_to_utf8` is not BOM-aware (a leading U+FEFF
+        // converts like any other unit, exactly as the scalar path emits
+        // it) and returns 0 on any lone surrogate, which falls through to
+        // the lenient scalar path below (U+FFFD per lone surrogate)
+        // unchanged. Even byte length only - the odd trailing byte the
+        // scalar path replaces with U+FFFD must never reach the converter
+        // - and the input pointer must be `char16_t`-aligned, which a
+        // `Buffer` view at an odd offset is not. Little-endian hosts only,
+        // as on the encode side.
+        if (bytes.size() >= 64 && bytes.size() % 2 == 0 &&
+            std::endian::native == std::endian::little &&
+            reinterpret_cast<std::uintptr_t>(bytes.data()) % alignof(char16_t) == 0) {
+            std::string out;
+            bool converted = false;
+            out.resize_and_overwrite(bytes.size() / 2 * 3,
+                [&](char* dst, std::size_t) {
+                    const std::size_t n = simdutf::convert_utf16le_to_utf8(
+                        reinterpret_cast<const char16_t*>(bytes.data()),
+                        bytes.size() / 2, dst);
+                    converted = n != 0;
+                    return n;
+                });
+            if (converted) return out;
+        }
+#endif
         std::string out;
         std::size_t i = 0;
         auto unitAt = [&bytes](std::size_t pos) {
@@ -874,7 +1039,7 @@ public:
     const Buffer& swap64() const { return swapGroups(8, "Buffer.swap64"); }
 
     // ---- rendering ----------------------------------------------------------
-    std::string toHex() const { return detail::hexEncode(bytes()); }
+    std::string toHex() const { return detail::hexEncode(view()); }
     std::string toBase64() const { return detail::base64Encode(bytes()); }
     // Node `toBase64({ alphabet, omitPadding })` lowered by codegen.
     std::string toBase64With(bool urlAlphabet, bool omitPadding) const {
@@ -1401,6 +1566,82 @@ inline Buffer from(const Array<double>& input) {
 
 /// `Buffer.from(blob)`: a copy of the blob's bytes (File converts to Blob).
 inline Buffer from(const Blob& input) { return Buffer(input.rawBytes()); }
+
+namespace detail {
+
+/// A fresh Buffer owning a copy of `count` bytes at `data` (the shared tail
+/// of the ArrayBuffer / typed-array / DataView `from` forms below).
+inline Buffer fromCopiedBytes(const std::uint8_t* data, std::size_t count) {
+    if (count == 0 || data == nullptr) return Buffer();
+    BufferString out(count, '\0');
+    std::memcpy(out.data(), data, count);
+    return Buffer(std::move(out));
+}
+
+}  // namespace detail
+
+/// `Buffer.from(arrayBuffer[, byteOffset[, length]])`: a COPY of the whole
+/// buffer, or of the sub-range starting at `byteOffset` (truncated, NaN
+/// reads as 0, negatives count from the end, out-of-range clamps — the
+/// house `slice`/`subarray` conventions above) with at most `length` bytes
+/// (a negative or overflowing length clamps to the remaining range; an
+/// omitted length runs to the end). The templates are duck-typed over the
+/// JS-compat family's `Ref<ArrayBuffer>` / `Ref<SharedArrayBuffer>` handles
+/// (cp3/array_buffer.hpp), so this header never includes that family;
+/// codegen instantiates them at the call site.
+template <class ArrayBufferT>
+Buffer fromArrayBuffer(const Ref<ArrayBufferT>& input) {
+    if (!input) return Buffer();
+    return detail::fromCopiedBytes(input->data(), input->byteLength());
+}
+
+template <class ArrayBufferT>
+Buffer fromArrayBuffer(const Ref<ArrayBufferT>& input, double byteOffset) {
+    if (!input) return Buffer();
+    const std::size_t total = input->byteLength();
+    const std::size_t from =
+        detail::sliceBegin(byteOffset, static_cast<double>(total));
+    return detail::fromCopiedBytes(input->data() + from, total - from);
+}
+
+template <class ArrayBufferT>
+Buffer fromArrayBuffer(const Ref<ArrayBufferT>& input, double byteOffset,
+                       double length) {
+    if (!input) return Buffer();
+    const std::size_t total = input->byteLength();
+    const std::size_t from =
+        detail::sliceBegin(byteOffset, static_cast<double>(total));
+    const std::size_t remaining = total - from;
+    double count = std::isnan(length) ? 0.0 : std::trunc(length);
+    if (count < 0.0) count = 0.0;
+    if (count > static_cast<double>(remaining)) {
+        count = static_cast<double>(remaining);
+    }
+    return detail::fromCopiedBytes(input->data() + from,
+                                   static_cast<std::size_t>(count));
+}
+
+/// `Buffer.from(typedArray)`: a COPY of the view's stored bytes — element
+/// size × element count starting at the view's `byteOffset` in its backing
+/// buffer (one template for every tag; later writes through the view or
+/// its buffer do not reach the Buffer). Duck-typed over
+/// `Ref<TypedArrayData<Tag>>` (cp3/typed_array.hpp), instantiated by
+/// codegen at the call site.
+template <class View>
+Buffer fromTypedArray(const View& input) {
+    if (!input || !input->buffer) return Buffer();
+    return detail::fromCopiedBytes(input->buffer->data() + input->byteOffset,
+                                   input->byteLength());
+}
+
+/// `Buffer.from(dataView)`: a COPY of the viewed byte range
+/// (`byteOffset` .. `byteOffset + byteLength`). Duck-typed over
+/// `Ref<DataView>` (cp3/data_view.hpp), instantiated by codegen.
+template <class View>
+Buffer fromDataView(const View& input) {
+    if (!input) return Buffer();
+    return detail::fromCopiedBytes(input->rawData, input->byteLength);
+}
 
 /// `Buffer.from(input, encoding)`: decode/encode under the Node encoding set
 /// (`utf8`, `base64`, `base64url`, `hex`, `ascii`, `latin1`/`binary`,

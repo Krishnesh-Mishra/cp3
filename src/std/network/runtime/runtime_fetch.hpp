@@ -76,6 +76,9 @@ struct FetchOp {
     bool timerReady = false;
     bool done = false;
     bool dnsPending = false;
+    // Reused inflate/brotli output scratch for this connection's decodes
+    // (grown once, refilled per segment; releaseOp-era hops allocate fresh).
+    std::vector<unsigned char> decodeScratch;
     // https:// only: owns the `tls::TlsSocket` until the op settles (weak
     // captures in its slot lambdas keep the op ↔ socket cycle breakable).
     std::shared_ptr<void> tls;
@@ -123,6 +126,10 @@ void failOp(const std::shared_ptr<FetchOp>& op, const std::string& message);
 /// The request head (and, unless streaming, the body) built from `op.init`;
 /// removes framing-owned names and adds the default Accept-Encoding.
 std::string buildRequest(const FetchOp& op);
+
+/// Releases the op's handles and its loop retain (exactly once), like the
+/// fail/succeed paths always have (runtime_fetch.cpp).
+void releaseOp(const std::shared_ptr<FetchOp>& op);
 
 /// Feeds every received byte through the response state machine, delivering
 /// the head at parse time and decoded segments as they arrive.

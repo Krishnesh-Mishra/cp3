@@ -26,7 +26,7 @@ AggregateError::AggregateError()
 
 AggregateError::AggregateError(runtime::Array<std::shared_ptr<Error>> errors,
                                std::string message, std::shared_ptr<Error> cause)
-    : Error(std::move(message), std::move(cause)),
+    : Error(std::move(message), std::move(cause), SkipStack{}),
       errors(errors ? std::move(errors) : runtime::makeArray<std::shared_ptr<Error>>()) {
     name = "AggregateError";
     refreshStack();
@@ -112,6 +112,17 @@ std::string toString(const std::string& value) { return value; }
 std::string toString(bool value) { return value ? "true" : "false"; }
 std::string toString(std::nullptr_t) { return "null"; }
 std::string toString(Undefined) { return "undefined"; }
+
+// `toLocaleString` (see runtime.hpp): the D9 `toString` spelling with en-US
+// grouping inserted into its integer part. NaN/Infinity/-0 keep their
+// `toString` spellings ("NaN", "Infinity", "0") and exponent forms are
+// unchanged — `addThousandsGrouping` is a no-op for all of them.
+std::string toLocaleString(double value) {
+    return addThousandsGrouping(toString(value));
+}
+std::string toLocaleString(float value) {
+    return addThousandsGrouping(toString(value));
+}
 
 double parseInt(const std::string& text) {
     const char* p = text.c_str();

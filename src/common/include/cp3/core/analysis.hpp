@@ -87,6 +87,106 @@ struct FunctionInfo {
     std::uint32_t declNodeId = 0;
 };
 
+// Per-parameter effect bits for `FunctionEffects::paramEffects` (v0.4.0):
+// what a call through that parameter position may do with the argument.
+// Computed interprocedurally by sema (a may-analysis fixpoint over the
+// unit's call graph); absence of the bit means "proved not to" only when
+// the owning function's summary was computed - see the tables below.
+struct ParamEffect {
+    static constexpr std::uint32_t kMayEscape = 1u;   // retained/stored/returned/passed onward
+    static constexpr std::uint32_t kMayMutate = 2u;   // contents written through the parameter
+    static constexpr std::uint32_t kMayReturn = 4u;   // the parameter value itself is returned
+};
+
+// The proved effects of one function-like declaration (v0.4.0 purity /
+// capture summaries). Sema computes these silently - they never change a
+// diagnostic - and publishes them keyed by the declaration's nodeId, the
+// same key `functions` uses. A function with no entry was not analysed
+// (methods, for example, are excluded: `this` makes their effects depend
+// on the receiver, which this per-unit summary does not model).
+//
+// `pure` means: given equal argument values, repeated calls have no
+// observable effect outside the call and return equal results. Purity is
+// proved fail-closed: no writes to non-local bindings, no reads of
+// mutable state (non-const globals, `ref` parameters, `this`), no calls
+// except to callees themselves proved pure (or the small whitelisted
+// builtin set documented in sema), no `new`, no `await`, no `throw`, no
+// weak handles, and no closure creation. Writes *through* a parameter
+// (for example `a[i] = v` for a parameter array) do not by themselves
+// defeat purity - they are reported in `paramEffects` instead, because a
+// parallel kernel writing its own output array is the motivating case.
+// Purity asserts nothing about termination: a diverging pure function
+// proves no side effects, it does not prove a result exists. Consumers
+// that cache results (memoization) must additionally require
+// `!mayMutate/!mayEscape` on every parameter position and scalar
+// arguments (`scalarParams`), because a cached return value must not
+// alias caller-owned mutable state.
+struct FunctionEffects {
+    bool pure = false;
+    bool mayAllocate = false;
+    bool mayTrap = false;       // div/mod by an unproved divisor, index/member reads, `!`
+    bool mayThrow = false;      // an explicit `throw` statement is present
+    bool readsMutableState = false;  // reads a non-const global / `ref` param / `this`
+    bool isAsync = false;
+    bool hasRefParam = false;
+    bool scalarParams = false;  // every parameter type is a scalar value type
+    // Parallel to the function's `FunctionInfo::paramTypes` when that entry
+    // exists; empty when sema could not line the two up (fail-closed).
+    std::vector<std::uint32_t> paramEffects;
+    // NodeIds of unit-local callees this function calls directly (the call
+    // graph edge set behind the summaries above).
+    std::vector<std::uint32_t> callees;
+};
+
+// A module-level `const` binding whose initializer sema folded to a scalar
+// constant at compile time (v0.4.0 static-initialization classification).
+// Scalars have no observable identity, so precomputing their storage
+// cannot change program behaviour; the classification is per-unit and
+// follows source order, so a chain may only reference an earlier binding.
+struct StaticInitializerInfo {
+    enum class Kind { Number, String, Boolean, Null, Undefined };
+    Kind kind = Kind::Number;
+    double numberValue = 0.0;
+    std::string stringValue;
+    bool boolValue = false;
+};
+
+// The compile-time classification of one regex literal (v0.4.0).
+// `LiteralOnly` patterns match their `literalText` exactly preceded/followed
+// by anything (no anchors implied), `Simple` patterns passed a conservative
+// structural scan (balanced groups/classes, valid quantifier targets, no
+// backreferences, lookaround or named groups), `Complex` patterns are
+// valid-looking but were not structurally proved, and `Invalid` patterns
+// failed the structural scan. Classification is silent: sema reports no
+// new diagnostic for these forms, so runtime behaviour for `Complex` and
+// `Invalid` literals is exactly what it was before.
+struct RegexLiteralInfo {
+    enum class Form { LiteralOnly, Simple, Complex, Invalid };
+    Form form = Form::Complex;
+    std::string pattern;
+    std::string flags;
+    // Decoded literal text when `form == Form::LiteralOnly`.
+    std::string literalText;
+    bool global = false;
+    bool ignoreCase = false;
+    bool multiline = false;
+    bool dotAll = false;
+    bool unicode = false;
+    bool sticky = false;
+};
+
+// One proved devirtualizable method call (v0.4.0 closed-world support):
+// the receiver is a fresh `new C(...)`, so its dynamic type is exactly the
+// class the override scan resolved the member against - no subclass
+// instance can be hiding behind the receiver expression.
+struct DevirtualizedCallInfo {
+    std::string className;
+    std::string methodName;
+    std::uint32_t methodDeclNodeId = 0;  // the MethodDeclaration that runs
+    std::uint32_t ownerDeclNodeId = 0;   // the class declaring that method
+    bool genericReceiver = false;
+};
+
 // Everything sema learned about one Program, keyed by nodeId (D6).
 struct SemaResult {
     struct PackageBoundary {
@@ -194,6 +294,26 @@ struct SemaResult {
     // there is no runtime metadata - only this compile-time table).
     std::unordered_map<std::uint32_t, ConstEnumInfo> constEnums;
 
+    // v0.4.0 proof side tables (all silent: publishing them never changes
+    // a diagnostic, a span, or emitted code by itself; consumers in
+    // codegen decide whether to act).
+    //   * functionEffects - per-declaration purity/capture summaries;
+    //   * staticInitializers - folded scalar module-level `const` values,
+    //     keyed by the declarator's nodeId;
+    //   * regexLiterals - per-literal compile-time classification, keyed
+    //     by the RegExpLiteral's nodeId;
+    //   * devirtualizedCalls - proved-concrete method calls, keyed by the
+    //     CallExpr's nodeId.
+    std::unordered_map<std::uint32_t, FunctionEffects> functionEffects;
+    std::unordered_map<std::uint32_t, StaticInitializerInfo> staticInitializers;
+    std::unordered_map<std::uint32_t, RegexLiteralInfo> regexLiterals;
+    std::unordered_map<std::uint32_t, DevirtualizedCallInfo> devirtualizedCalls;
+
+    const FunctionEffects* effectsOf(std::uint32_t nodeId) const {
+        const auto it = functionEffects.find(nodeId);
+        return it == functionEffects.end() ? nullptr : &it->second;
+    }
+
     // The inferred type of `nodeId`, or nullptr when there is none.
     const Type* typeOf(std::uint32_t nodeId) const {
         const auto it = nodeTypes.find(nodeId);
@@ -227,6 +347,10 @@ struct SemaResult {
         cycleGroups.clear();
         cycleRegions.clear();
         cycleGroupCounts.clear();
+        functionEffects.clear();
+        staticInitializers.clear();
+        regexLiterals.clear();
+        devirtualizedCalls.clear();
         ok = false;
         networkScaleMode = false;
     }

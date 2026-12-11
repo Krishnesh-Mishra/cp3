@@ -67,6 +67,42 @@ std::optional<bool> directSortOrder(const ArrowFunction& arrow) {
     return std::nullopt;
 }
 
+// Does a comparator-less `sort`/`toSorted` over `elem` elements order by the
+// elements' text instead of their `<`? Scalar-comparable shapes (number,
+// string, bool, a native integer, an enum - and a value union / nullish
+// wrapper over those) keep the existing `ArraySortLess` default. Class,
+// object, nested-array and typed-view elements have no meaningful `<` (a
+// handle would compare by address), so JS's default applies as adapted:
+// stringify each element with the cp3_ts console formatting and compare the
+// texts. Tuples keep their lexicographic `std::tuple` `<`, as do the
+// `$`-marker records whose C++ form is not a cp3 object value. A nullish
+// wrapper unwraps to its single non-nullish member; several members keep
+// the existing ordering.
+bool sortsByText(const Type& elem) {
+    const CppInfo ci = classify(elem);
+    switch (ci.shape) {
+        case Shape::Array:
+        case Shape::ClassRef:
+        case Shape::TypedArray:
+            return true;
+        case Shape::Object:
+            return !isTupleType(elem) && elem.name != "$settled" &&
+                   elem.name != "$withResolvers" && elem.name != "$mapEntry";
+        case Shape::Optional:
+        case Shape::Maybe: {
+            const Type* inner = nullptr;
+            for (const Type& part : elem.parts) {
+                if (part.isNullish()) continue;
+                if (inner != nullptr) return false;
+                inner = &part;
+            }
+            return inner != nullptr && sortsByText(*inner);
+        }
+        default:
+            return false;
+    }
+}
+
 // The cp3 type label of an index receiver, for the not-indexable diagnostic:
 // the class/enum name when the type has one, the kind's stable name
 // otherwise ("number", "array", "object", ...).
@@ -149,12 +185,16 @@ std::string Generator::arraySortCallText(const CallExpr& c, const MemberExpr& m,
     }
     needsArraySort_ = true;
     const Expr* comparator = c.arguments.empty() ? nullptr : c.arguments.front().get();
+    // An explicit `undefined` comparator is the no-comparator form (JS).
+    const bool noComparator =
+        comparator == nullptr ||
+        comparator->kind == NodeKind::UndefinedLiteral;
     const auto* arrow = comparator && comparator->kind == NodeKind::ArrowFunction
                             ? static_cast<const ArrowFunction*>(comparator)
                             : nullptr;
     const auto ascending = arrow ? directSortOrder(*arrow) : std::nullopt;
     const bool parallel = m.property == "parallelSort" &&
-                          (!comparator || ascending.has_value());
+                          (noComparator || ascending.has_value());
     needsArrayParallelSort_ |= parallel;
     const char* name = parallel ? "arrayParallelSort" :
                        m.property == "toSorted" ? "arrayToSorted" : "arraySort";
@@ -162,9 +202,22 @@ std::string Generator::arraySortCallText(const CallExpr& c, const MemberExpr& m,
                       ">(" + familyReceiverText(*m.object, elem, c);
     if (ascending.has_value() && isNativeInteger(elem)) {
         if (!*ascending) out += ", std::greater<" + ec.cpp + ">{}";
-    } else if (comparator) {
+    } else if (!noComparator) {
         out += ", ";
         out += arrow ? emitArrow(*arrow, {ec.cpp, ec.cpp}) : expr(*comparator);
+    } else if (sortsByText(elem)) {
+        // JS's comparator-less default stringifies the elements. The
+        // predicate is spelled at the call site so `cp3_ts` resolves through
+        // the generated unit's own formatting overloads (the per-class
+        // overload for a class with `toString`, the Ref/object helper for
+        // one without - "[object Object]" - and the array/typed-view
+        // helpers), the same lookup `console.log(element)` uses. Ties keep
+        // input order (the sort is stable). `arrayParallelSort` forwards
+        // non-scalar element types to `arraySort` on the calling thread, so
+        // the predicate never runs on a worker for these shapes.
+        needsTypedArray_ = true;
+        out += ", [](const " + ec.cpp + "& cp3_a, const " + ec.cpp +
+               "& cp3_b) { return cp3_ts(cp3_a) < cp3_ts(cp3_b); }";
     }
     return out + ")";
 }
@@ -236,6 +289,7 @@ std::string Generator::typedMethodCallText(const CallExpr& c,
     else if (prop == "slice") fn = "typedArraySlice";
     else if (prop == "copyWithin") fn = "typedArrayCopyWithin";
     else if (prop == "reverse") fn = "typedArrayReverse";
+    else if (prop == "at") fn = "typedArrayAt";
     else if (prop == "indexOf") fn = "typedArrayIndexOf";
     else if (prop == "includes") fn = "typedArrayIncludes";
     else if (prop == "join") fn = "typedArrayJoin";
@@ -363,10 +417,19 @@ std::string Generator::emitFamilyMember(const MemberExpr& m) {
     }
     const Type recvRaw = effectiveType(*m.object);
     const Type recv = stripNullish(recvRaw);
+    bool nullableStorage = recvRaw.isUnion() || recvRaw.isNullable();
+    if (!nullableStorage && m.object->kind == NodeKind::Identifier) {
+        const auto& idNode = static_cast<const Identifier&>(*m.object);
+        if (const auto binding = lookup(idNode.name);
+            binding && (binding->type.isNullable() || binding->type.isUnion())) {
+            const CppInfo bi = classify(binding->type);
+            nullableStorage =
+                bi.shape == Shape::Optional || bi.shape == Shape::Maybe;
+        }
+    }
     const std::string recvText =
-        (recvRaw.isUnion() || recvRaw.isNullable())
-            ? "(" + expr(*m.object) + ").value()"
-            : expr(*m.object);
+        nullableStorage ? "(" + expr(*m.object) + ").value()"
+                        : expr(*m.object);
     if (m.property == "length") {
         if (isParallelRunType(recv)) {
             // A `$parallelRun` result is a fixed-extent `std::array` (the
@@ -497,7 +560,7 @@ std::string Generator::emitFamilyIndexRead(const IndexExpr& ix) {
         const std::string t = "::cp3::runtime::" + std::string(tag);
         const std::string recv = expr(*ix.object);
         if (info(ix).shape == Shape::Optional) {
-            return "::cp3::runtime::typedArrayAt<" + t + ">(" + recv + ", " +
+            return "::cp3::runtime::typedArrayAtBracket<" + t + ">(" + recv + ", " +
                    idxText + ")";
         }
         return "::cp3::runtime::typedArrayAtChecked<" + t + ">(" + recv + ", " +

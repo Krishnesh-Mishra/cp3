@@ -50,10 +50,24 @@ const DocRow kStringDocRows[] = {
      "`index` (the unit `charAt` counts, not JS's UTF-16 code units; "
      "`number` in a typescript project). An out-of-range position returns "
      "`NaN`."},
+    {"isWellFormed", "isWellFormed(): boolean",
+     "True when the string is well-formed UTF-8. Ill-formed bytes can enter "
+     "via `String.fromCharCode` or `Buffer` decoding."},
+    {"toWellFormed", "toWellFormed(): string",
+     "Returns the string with each ill-formed UTF-8 byte sequence replaced "
+     "by U+FFFD."},
     {"matchAll", "matchAll(regexp: RegExp): string[][]",
      "Returns every match of a global (`g`) regexp as an array of "
      "match arrays (`[full, group1, ...]`, the `exec` shape). The regexp "
      "must carry the `g` flag; the scan stops after the first empty match."},
+    {"search", "search(regexp: RegExp): number",
+     "Returns the index of the first match of `regexp`, or `-1` when there "
+     "is none."},
+    {"match", "match(regexp: RegExp): string[] | null",
+     "Returns the matches of `regexp` — every whole match for a global "
+     "regexp, or a one-element array with the whole match for a non-global "
+     "one (capture groups are not included; use `exec` for those) — or "
+     "`null` when there is no match."},
     {"fromCodePoint", "fromCodePoint(...codes: number[]): string",
      "Constructs a string by UTF-8 encoding each Unicode scalar code. "
      "A code outside 0..0x10FFFF, or a surrogate, is a RangeError."},
@@ -61,6 +75,9 @@ const DocRow kStringDocRows[] = {
      "Returns `chunk` unchanged (no escape processing), or joins the "
      "`parts` chunks with the interpolated substitutions between them. "
      "This is the call form of `String.raw`; CP3 has no tagged templates."},
+    {"concat", "concat(...values: string[]): string",
+     "Returns the string with each of `values` appended. CP3 restricts the "
+     "arguments to `string`; JS would stringify non-string arguments."},
     {"startsWith", "startsWith(search: string): boolean",
      "True when the string starts with `search`. Backed by "
      "`std::string::starts_with`."},
@@ -81,6 +98,12 @@ const DocRow kStringDocRows[] = {
      "Returns the string in upper case."},
     {"toLowerCase", "toLowerCase(): string",
      "Returns the string in lower case."},
+    {"toLocaleUpperCase", "toLocaleUpperCase(locale?: string): string",
+     "Returns the string in upper case for `locale`. CP3 accepts a single "
+     "`string` locale, not JS's `string[]` locale list."},
+    {"toLocaleLowerCase", "toLocaleLowerCase(locale?: string): string",
+     "Returns the string in lower case for `locale`. CP3 accepts a single "
+     "`string` locale, not JS's `string[]` locale list."},
     {"trim", "trim(): string",
      "Returns the string without the leading and trailing whitespace."},
     {"trimStart", "trimStart(): string",
@@ -101,6 +124,9 @@ const DocRow kStringDocRows[] = {
     {"substring", "substring(start?: number, end?: number): string",
      "Returns the part of the string between `start` and `end`. Backed by "
      "`std::string::substr`."},
+    {"substr", "substr(start: number, length?: number): string",
+     "Returns the part of the string starting at `start`, up to `length` "
+     "characters long. Deprecated in JS in favour of `slice`/`substring`."},
     {"replace", "replace(search: string | RegExp, replacement: string): string",
      "Returns the string with the first match (or all, when `search` is a global RegExp) replaced. A plain string matches literally; a RegExp performs a regex search."},
     {"replaceAll", "replaceAll(search: string | RegExp, replacement: string): string",

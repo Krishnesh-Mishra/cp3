@@ -8,9 +8,10 @@
 // Lowers the family registered by sema (src/std/collections/sema.cpp) onto
 // cp3/std/collections.hpp: `new Map<K, V>()` / `new Set<T>()`, the member
 // calls (`set`/`get`/`has`/`delete`/`clear`/`keys`/`values`/`entries`/
-// `forEach`), the `size` property read and the `entries().length` special
-// case (the entry tuple has no C++ spelling, but its array does report a
-// size). `classifyCollections` (type_map.h) owns the type model; this unit
+// `forEach`), the `size` property read and the `Map`/`Set`
+// `entries().length` special case (the entry tuple has no C++ spelling, but
+// its array does report a size). `classifyCollections` (type_map.h) owns
+// the type model; this unit
 // owns the emission only.
 //
 // A member outside the sema table never reaches this unit: sema reports CP3305
@@ -153,7 +154,8 @@ using namespace detail;
 namespace {
 
 // The canonical label of a `Map` entry tuple, mirrored from
-// src/std/collections/sema.cpp.
+// src/std/collections/sema.cpp. `Set` entries reuse the same label with
+// parts `{T, T}`, so the `.length` special case below recognizes both.
 constexpr const char* kMapEntryLabel = "$mapEntry";
 
 bool isMapType(const Type& t) {
@@ -688,6 +690,33 @@ std::string Generator::emitCollectionsMemberCall(const CallExpr& c,
         }
         return out;
     };
+    // A `slice`/`substring` probe argument on a string-keyed Map/Set:
+    // emit the borrowed `sliceView`/`substringView` range text instead of
+    // the owning call, and let the heterogeneous `string_view` probe
+    // overloads in collections.hpp hash/compare it in place. The lifetime
+    // proof mirrors strings::codegen: the slice arguments are evaluated
+    // before the view is formed, the view is consumed by the probe inside
+    // this one call (a `get` copies the value out there), and no user code
+    // runs in between. The map receiver is restricted to a plain
+    // identifier - an identifier already names a live lvalue, so reading
+    // it cannot invalidate the borrowed source string - and optional
+    // chaining is excluded because it would make the evaluation
+    // conditional. Anything else keeps the ordinary owning form.
+    const auto borrowedProbe = [&]() -> std::string {
+        if (c.optional || m.optional) return std::string();
+        if (!isMap && !isSetType(recv)) return std::string();
+        if (!m.object || m.object->kind != NodeKind::Identifier) {
+            return std::string();
+        }
+        if (c.arguments.size() != 1 || !c.arguments.front()) {
+            return std::string();
+        }
+        if (recv.parts.empty() ||
+            classify(recv.parts.front()).cpp != "std::string") {
+            return std::string();
+        }
+        return emitBorrowedStringRange(*c.arguments.front());
+    };
     if (isPairCall) {
         // `MultiMap` (add/get/has/delete/clear) and `ConcurrentMap`
         // (set/get/has/delete): the `delete` -> `remove` keyword rename
@@ -767,8 +796,16 @@ std::string Generator::emitCollectionsMemberCall(const CallExpr& c,
     }
     if (isMap || isLru) {
         if (prop == "set") return obj + "->set(" + args() + ")";
-        if (prop == "get") return obj + "->get(" + args() + ")";
-        if (prop == "has") return obj + "->has(" + args() + ")";
+        if (prop == "get" || prop == "has") {
+            // `LRUCache` keeps the owning probe: its `get` also updates
+            // recency, which the view `findRef` path deliberately does not.
+            if (isMap) {
+                if (const std::string probe = borrowedProbe(); !probe.empty()) {
+                    return obj + "->" + prop + "(" + probe + ")";
+                }
+            }
+            return obj + (prop == "get" ? "->get(" : "->has(") + args() + ")";
+        }
         if (prop == "delete") return obj + "->remove(" + args() + ")";
         if (prop == "clear") return obj + "->clear()";
         if (prop == "keys") return obj + "->keys()";
@@ -789,14 +826,26 @@ std::string Generator::emitCollectionsMemberCall(const CallExpr& c,
         return std::string();
     }
     if (prop == "add") return obj + "->add(" + args() + ")";
-    if (prop == "has") return obj + "->has(" + args() + ")";
+    if (prop == "has") {
+        if (const std::string probe = borrowedProbe(); !probe.empty()) {
+            return obj + "->has(" + probe + ")";
+        }
+        return obj + "->has(" + args() + ")";
+    }
     if (prop == "delete") return obj + "->remove(" + args() + ")";
     if (prop == "clear") return obj + "->clear()";
     if (prop == "values") return obj + "->values()";
+    if (prop == "keys") return obj + "->keys()";
+    if (prop == "entries") return obj + "->entries()";
     if (prop == "union") return obj + "->unionSet(" + args() + ")";
     if (prop == "intersection") return obj + "->intersectionSet(" + args() + ")";
     if (prop == "difference") return obj + "->differenceSet(" + args() + ")";
+    if (prop == "symmetricDifference") {
+        return obj + "->symmetricDifferenceSet(" + args() + ")";
+    }
     if (prop == "isSubsetOf") return obj + "->isSubsetOf(" + args() + ")";
+    if (prop == "isSupersetOf") return obj + "->isSupersetOf(" + args() + ")";
+    if (prop == "isDisjointFrom") return obj + "->isDisjointFrom(" + args() + ")";
     if (prop == "forEach") {
         const CppInfo t =
             recv.parts.empty() ? CppInfo{} : classify(recv.parts.front());
@@ -845,7 +894,8 @@ std::string Generator::emitCollectionsMember(const MemberExpr& m) {
         }
         return std::string();
     }
-    // `.length` of `m.entries()` (`[K, V][]`): the tuple element has no C++
+    // `.length` of `m.entries()` / `s.entries()` (`[K, V][]` / `[T, T][]`,
+    // both the `$mapEntry` label): the tuple element has no C++
     // spelling, but the runtime entries array still reports its size.
     if (recv.kind == TypeKind::Array && !recv.parts.empty() &&
         recv.parts.front().kind == TypeKind::Object &&

@@ -60,9 +60,75 @@ std::string quote(const std::string& value) {
 // a program that only prints. With the default sync_with_stdio(true), std::cout
 // lands in the same stdout buffer anyway, so these calls have identical
 // ordering semantics.
+#if defined(_WIN32)
+// The console handle behind `stream` (stdout/stderr only), or null when the
+// stream is redirected. Resolved once on first use: GetStdHandle is a table
+// lookup, and the target of a process's standard handles does not move.
+HANDLE consoleHandleFor(std::FILE* stream) {
+    static const HANDLE kStdout = [] {
+        const HANDLE handle = GetStdHandle(STD_OUTPUT_HANDLE);
+        DWORD mode = 0;
+        return handle != nullptr && handle != INVALID_HANDLE_VALUE &&
+                       GetConsoleMode(handle, &mode) != 0
+                   ? handle
+                   : nullptr;
+    }();
+    static const HANDLE kStderr = [] {
+        const HANDLE handle = GetStdHandle(STD_ERROR_HANDLE);
+        DWORD mode = 0;
+        return handle != nullptr && handle != INVALID_HANDLE_VALUE &&
+                       GetConsoleMode(handle, &mode) != 0
+                   ? handle
+                   : nullptr;
+    }();
+    if (stream == stdout) return kStdout;
+    if (stream == stderr) return kStderr;
+    return nullptr;
+}
+#endif
+
 void writeLine(std::FILE* stream, const std::string& text) {
-    std::fwrite(text.data(), 1, text.size(), stream);
-    std::fputc('\n', stream);
+#if defined(_WIN32)
+    if (HANDLE console = consoleHandleFor(stream)) {
+        // One WriteFile for the whole line: the per-call cost dominates on a
+        // Windows console. Flush stdio first so bytes buffered through it by
+        // other callers keep their order (an empty buffer makes this a
+        // no-op, not a syscall). The CRT's text mode expands every '\n' to
+        // "\r\n" when writing to a console; reproduce that expansion -
+        // embedded newlines included - so the bytes match the old path.
+        std::fflush(stream);
+        std::string line;
+        line.reserve(text.size() + 2);
+        for (char c : text) {
+            if (c == '\n') {
+                line += "\r\n";
+            } else {
+                line.push_back(c);
+            }
+        }
+        line += "\r\n";
+        const char* next = line.data();
+        std::size_t left = line.size();
+        while (left > 0) {
+            const DWORD chunk = static_cast<DWORD>(
+                left > (1u << 30) ? (1u << 30) : left);
+            DWORD written = 0;
+            if (!WriteFile(console, next, chunk, &written, nullptr) ||
+                written == 0) {
+                break;
+            }
+            next += written;
+            left -= written;
+        }
+        return;
+    }
+#endif
+    // One buffered write per flush: the newline rides in the same fwrite
+    // instead of a second fputc call, through the same stdio buffer (and
+    // the same CRT text-mode translation) as before.
+    std::string line = text;
+    line.push_back('\n');
+    std::fwrite(line.data(), 1, line.size(), stream);
     std::fflush(stream);
 }
 

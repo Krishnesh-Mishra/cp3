@@ -87,6 +87,19 @@ public:
     }
 
 protected:
+    // Builtin subclasses set `name` and refresh the stack exactly once at the
+    // end of their own construction; this tag keeps the base constructor from
+    // building (and discarding) a stack under the base `name` first (v0.4 lazy
+    // stack work: one build per error instead of two). The public `stack`
+    // field is still filled eagerly before any user code can read it, so
+    // `.stack` bytes are unchanged; capturing on first *read* would need the
+    // field itself to become lazy, which generated field reads (`e->stack`)
+    // cannot observe through an accessor.
+    struct SkipStack {};
+    Error(SkipStack) {}
+    Error(std::string messageIn, std::shared_ptr<Error> causeIn, SkipStack)
+        : message(std::move(messageIn)), cause(std::move(causeIn)) {}
+
     void refreshStack() {
         stack = toString();
     }
@@ -96,10 +109,10 @@ protected:
 // AggregateError, the contained error list.
 class TypeError : public Error {
 public:
-    TypeError() { name = "TypeError"; refreshStack(); }
+    TypeError() : Error(SkipStack{}) { name = "TypeError"; refreshStack(); }
     explicit TypeError(std::string message,
                        std::shared_ptr<Error> cause = nullptr)
-        : Error(std::move(message), std::move(cause)) {
+        : Error(std::move(message), std::move(cause), SkipStack{}) {
         name = "TypeError";
         refreshStack();
     }
@@ -107,10 +120,10 @@ public:
 
 class RangeError : public Error {
 public:
-    RangeError() { name = "RangeError"; refreshStack(); }
+    RangeError() : Error(SkipStack{}) { name = "RangeError"; refreshStack(); }
     explicit RangeError(std::string message,
                         std::shared_ptr<Error> cause = nullptr)
-        : Error(std::move(message), std::move(cause)) {
+        : Error(std::move(message), std::move(cause), SkipStack{}) {
         name = "RangeError";
         refreshStack();
     }
@@ -118,10 +131,10 @@ public:
 
 class SyntaxError : public Error {
 public:
-    SyntaxError() { name = "SyntaxError"; refreshStack(); }
+    SyntaxError() : Error(SkipStack{}) { name = "SyntaxError"; refreshStack(); }
     explicit SyntaxError(std::string message,
                          std::shared_ptr<Error> cause = nullptr)
-        : Error(std::move(message), std::move(cause)) {
+        : Error(std::move(message), std::move(cause), SkipStack{}) {
         name = "SyntaxError";
         refreshStack();
     }
@@ -129,10 +142,10 @@ public:
 
 class ReferenceError : public Error {
 public:
-    ReferenceError() { name = "ReferenceError"; refreshStack(); }
+    ReferenceError() : Error(SkipStack{}) { name = "ReferenceError"; refreshStack(); }
     explicit ReferenceError(std::string message,
                             std::shared_ptr<Error> cause = nullptr)
-        : Error(std::move(message), std::move(cause)) {
+        : Error(std::move(message), std::move(cause), SkipStack{}) {
         name = "ReferenceError";
         refreshStack();
     }
@@ -140,10 +153,10 @@ public:
 
 class EvalError : public Error {
 public:
-    EvalError() { name = "EvalError"; refreshStack(); }
+    EvalError() : Error(SkipStack{}) { name = "EvalError"; refreshStack(); }
     explicit EvalError(std::string message,
                        std::shared_ptr<Error> cause = nullptr)
-        : Error(std::move(message), std::move(cause)) {
+        : Error(std::move(message), std::move(cause), SkipStack{}) {
         name = "EvalError";
         refreshStack();
     }
@@ -151,10 +164,10 @@ public:
 
 class URIError : public Error {
 public:
-    URIError() { name = "URIError"; refreshStack(); }
+    URIError() : Error(SkipStack{}) { name = "URIError"; refreshStack(); }
     explicit URIError(std::string message,
                       std::shared_ptr<Error> cause = nullptr)
-        : Error(std::move(message), std::move(cause)) {
+        : Error(std::move(message), std::move(cause), SkipStack{}) {
         name = "URIError";
         refreshStack();
     }
@@ -237,6 +250,65 @@ inline std::string toString(unsigned __int128 value) {
         value /= 10;
     }
     return std::string(buffer + pos, sizeof(buffer) - static_cast<std::size_t>(pos));
+}
+
+// --- locale grouping (Number/Native `toLocaleString`) ------------------------
+//
+// CP3 has no i18n locale data, so `toLocaleString` is en-US-style thousands
+// grouping only: a comma every three digits in the integer part (1234567 ->
+// "1,234,567"). The spelling being grouped is the exact `toString` output
+// above (D9 for `number`/`f32`, exact decimal for native integers), so the
+// fractional part is preserved untouched and exponent forms are unchanged
+// (their integer part is a single digit, so grouping would be a no-op
+// anyway). `NaN`/`Infinity`/`-Infinity` carry no digit run and pass through
+// unchanged, as does `0` (including `-0`, which spells "0"). The JS
+// `locale`/`options` arguments are accepted by sema typing and dropped by
+// codegen: this surface takes the receiver only. There is deliberately no
+// `bool` overload — grouping is numeric-only (the codegen hook accepts
+// `Number`/`Native` receivers only).
+inline std::string addThousandsGrouping(const std::string& plain) {
+    if (plain.find_first_of("eE") != std::string::npos) return plain;
+    std::size_t start = 0;
+    if (!plain.empty() && (plain[0] == '-' || plain[0] == '+')) start = 1;
+    const std::size_t dot = plain.find('.', start);
+    const std::size_t intEnd = dot == std::string::npos ? plain.size() : dot;
+    if (intEnd <= start) return plain;
+    for (std::size_t i = start; i < intEnd; ++i) {
+        if (plain[i] < '0' || plain[i] > '9') return plain;  // NaN/Infinity
+    }
+    const std::size_t digits = intEnd - start;
+    if (digits <= 3) return plain;
+    std::string out;
+    out.reserve(plain.size() + digits / 3);
+    out.append(plain, 0, start);
+    for (std::size_t i = start; i < intEnd; ++i) {
+        if (i > start && (digits - (i - start)) % 3 == 0) out.push_back(',');
+        out.push_back(plain[i]);
+    }
+    out.append(plain, intEnd, std::string::npos);
+    return out;
+}
+
+std::string toLocaleString(double value);
+std::string toLocaleString(float value);  // f32: shortest spelling, grouped
+
+// Native integers group their exact decimal spelling (never through
+// `double`, so u64/i64 above 2^53 keep every digit). The template mirrors
+// `toString(T)` above, minus `bool`.
+template <typename T,
+          std::enable_if_t<std::is_integral<T>::value &&
+                               !std::is_same<T, bool>::value,
+                           int> = 0>
+std::string toLocaleString(T value) {
+    return addThousandsGrouping(toString(value));
+}
+
+inline std::string toLocaleString(__int128 value) {
+    return addThousandsGrouping(toString(value));
+}
+
+inline std::string toLocaleString(unsigned __int128 value) {
+    return addThousandsGrouping(toString(value));
 }
 
 // --- native scalar string form -------------------------------------------------

@@ -306,6 +306,12 @@ bool needsJsonFile_ = false;   // JSON parseFile/stringifyToFile -> cp3/std/json
     // Function parameters proven to be used only through read-only field
     // getters. These can be lowered as non-owning C++ references.
     std::unordered_set<std::uint32_t> nonOwningParamDecls_;
+    // Declarators/parameters proven to have exactly one use, a transfer into
+    // a call argument in their declaring frame, with no later, captured,
+    // loop, alternate-path, or exceptional-path use (escape_analysis.cpp).
+    // Moving the handle at that transfer cancels the retain/release pair a
+    // copy would emit; recorded for emit consumers.
+    std::unordered_set<std::uint32_t> lastUseMoveDecls_;
     struct FastDataViewRead {
         std::uint32_t loopNode = 0;
         std::string receiver;

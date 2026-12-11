@@ -66,6 +66,10 @@ struct WsImpl {
     WebSocketClientOptions clientOptions;
     bool ssl = false;  // server-side native is uWS::WebSocket<true, true, WsUserData>*
     void* native = nullptr;  // server side: uWS::WebSocket<false|true, true, WsUserData>*
+    /// Server side only: the accepting WebSocketServer's
+    /// `perMessageDeflate.threshold` (set in onServerOpenImpl; 0 = compress
+    /// every non-empty data frame uWS negotiated compression for).
+    std::size_t pmdThreshold = 0;
     std::shared_ptr<WsClient> client;
     std::map<std::string, WsSlots> slots;
 
@@ -93,8 +97,9 @@ std::string base64Encode(const std::uint8_t* data, std::size_t size);
 /// base64(sha1(key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11")), the expected
 /// `Sec-WebSocket-Accept` value.
 std::string wsAcceptToken(const std::string& key);
-/// One masked client frame (RFC 6455 §5.3).
-std::string wsMakeFrame(std::uint8_t opcode, std::string_view payload);
+/// One masked client frame (RFC 6455 §5.3); `rsv1` sets the RSV1 bit for an
+/// already-deflated data payload (per-message-deflate, RFC 7692).
+std::string wsMakeFrame(std::uint8_t opcode, std::string_view payload, bool rsv1 = false);
 /// Case-insensitive `name:` header lookup over a raw HTTP head block.
 std::string wsHeaderValue(const std::string& head, const std::string& name);
 

@@ -260,6 +260,11 @@ namespace detail {
 struct FetchBodyState {
     FetchBodyState();
     void appendSegment(const std::string& segment);
+    // Zero-copy sibling: copies the view's bytes into the buffer (and clone
+    // sinks) in the same call, so callers parsing a receive buffer can hand
+    // over a view instead of materialising an owning string first. The view
+    // must outlive the call only (it is not retained).
+    void appendSegment(std::string_view segment);
     void finishComplete();
     void finishError(const std::string& message);
 
@@ -1605,19 +1610,21 @@ void setModuleInitHook(void (*hook)());
 /// `DEDICATED_COMPRESSOR | DEDICATED_DECOMPRESSOR`. `serverMaxWindowBits`
 /// (9..15, dedicated mode only) picks the dedicated compressor size
 /// (`DEDICATED_COMPRESSOR_3KB` .. `_256KB`); 0/out-of-range keeps the 256KB
-/// default. `level` and `threshold` have no uWS counterpart (the vendored
-/// DeflationStream always deflates at `Z_DEFAULT_COMPRESSION` with no size
-/// threshold, and this build compiles with `UWS_NO_ZLIB`, so the mock zlib
-/// streams negotiate the extension but pass bytes through unchanged) and
-/// the numeric `concurrencyLimit` only flips shared -> dedicated; the rest
-/// is accepted and ignored. (App.h also force-disables
-/// `behavior.compression` under `UWS_NO_ZLIB`; the server re-applies the
-/// mapped value to the socket context at upgrade time so negotiation
-/// still happens with the mock streams.) Client side: `enabled` adds the
-/// `permessage-deflate` offer (with the no-context-takeover parameters the
-/// flags name); client frames are sent uncompressed even when negotiated
-/// (RFC 6455 allows a sender to leave a frame uncompressed), so
-/// `level`/`threshold`/window bits are offer-side data only.
+/// default. Compression is REAL zlib on the wire (raw deflate, RFC 7692):
+/// this row does not define `UWS_NO_ZLIB`, uWS's DeflationStream/
+/// InflationStream link the vendored `-lcp3z` archive (the same one fetch
+/// gzip decoding uses), and the hand-rolled client inflates/deflates with
+/// zlib directly. `threshold` is honored at both send sites (data payloads
+/// smaller than it go out uncompressed, which RFC 6455 permits even when
+/// negotiated); `level` has no uWS counterpart server-side (uWS always
+/// deflates at `Z_DEFAULT_COMPRESSION`) but is honored by the client's
+/// deflater, and the numeric `concurrencyLimit` only flips shared ->
+/// dedicated; the rest is accepted and ignored. Client side: `enabled`
+/// adds the `permessage-deflate` offer (with the no-context-takeover
+/// parameters the flags name); outgoing data frames at/above `threshold`
+/// are compressed once the server accepts the extension, and incoming
+/// RSV1 frames are inflated (the inflate stream resets per message iff
+/// the response carries `server_no_context_takeover`).
 struct PerMessageDeflateOptions {
     bool enabled = false;
     int level = -1;
