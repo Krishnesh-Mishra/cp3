@@ -98,7 +98,7 @@ The rules, completely:
 
 ## Step 5: the everyday methods
 
-The checked method surface is nine verbs. They all operate on the view's existing slots:
+The checked method surface is ten verbs. They all operate on the view's existing slots:
 
 | Method | Plain-words meaning |
 | --- | --- |
@@ -106,6 +106,7 @@ The checked method surface is nine verbs. They all operate on the view's existin
 | `slice(begin?, end?)` | A **copy** into fresh storage — independent from now on |
 | `copyWithin(target, start?, end?)` | Shuffle slots within the same view; returns the view |
 | `reverse()` | Flip the slot order in place |
+| `at(index)` | Slot at a relative index — negative counts from the end; missing → `undefined` |
 | `indexOf(value, fromIndex?)` | First matching slot index, or `-1` |
 | `includes(value, fromIndex?)` | `true` if the value occurs |
 | `join(separator?)` | Render slots as one text, separated as asked |

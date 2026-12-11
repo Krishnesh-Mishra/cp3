@@ -78,7 +78,7 @@ Use `text[i]` only when you truly mean "raw byte number", for example when follo
 
 ## `charAt(index)` and `at(index)` — one whole character, safely
 
-`charAt` counts **code points** and returns the whole character as a one-character string. `at` is the same operation under a second name. Past the end (or before the start), `charAt` returns the **empty string** `""` — no error, ever:
+`charAt` counts **code points** and returns the whole character as a one-character string. `at` reads the same way, except that a **negative** index counts back from the last character (D99), exactly like array `at`. Past the end (or before the start), both return the **empty string** `""` — no error, ever:
 
 ```ts
 import console from "std/console";
@@ -87,15 +87,15 @@ const word = "Hello";
 console.log(word.charAt(0)); // H
 console.log(word.charAt(4)); // o
 console.log(word.charAt(5)); // (empty string) — past the end
-console.log(word.at(1)); // e — at() behaves exactly like charAt()
-console.log(word.at(-1)); // (empty string) — negative is NOT "from the end" here
+console.log(word.at(1)); // e — at() reads like charAt() for positive indexes
+console.log(word.at(-1)); // o — negative counts from the end (D99)
 const mixed = "hé😀";
 console.log(mixed.charAt(1)); // é — one whole character, two bytes inside
 console.log(mixed.charAt(2)); // 😀 — the emoji, intact
 ```
 
 > **Two common pitfalls:**
-> 1. `word.at(-1)` does **not** mean "the last character" (unlike array `at(-1)`). String `at` is just `charAt` again, and negative indexes return `""`. To get the last character, count code points yourself or iterate.
+> 1. `word.at(-1)` **is** "the last character" (D99), exactly like array `at(-1)`. But `charAt(-1)` still returns `""` (plain JavaScript `charAt` semantics) — the from-the-end rule belongs to `at`, not to `charAt`.
 > 2. `charAt` indexes are code points but the "past the end" check still feels byte-flavoured internally; the safe rule is: `charAt(i)` returns a whole character for `0 ≤ i < (number of characters)`, else `""`.
 
 ## `charCodeAt(index)` — the byte number, or `NaN`
@@ -197,7 +197,8 @@ This is *not* grapheme-aware: a letter followed by a combining accent mark is tw
 | --- | --- | --- | --- |
 | `text.length` | bytes | the byte count | — |
 | `text[i]` | bytes | the byte number (0–255) | **hard RangeError, program exits** |
-| `charAt(i)` / `at(i)` | code points | the whole character | `""` (empty string) |
+| `charAt(i)` | code points | the whole character | `""` (empty string) |
+| `at(i)` | code points (negative from end) | the whole character | `""` (empty string) |
 | `charCodeAt(i)` | bytes | the byte number | `NaN` |
 | `codePointAt(i)` | code points | the Unicode number | `NaN` |
 
@@ -205,7 +206,7 @@ This is *not* grapheme-aware: a letter followed by a combining accent mark is tw
 
 1. `length` = bytes. `text[i]` and `charCodeAt` = bytes. `charAt`, `at`, `codePointAt`, and `for...of` = whole characters (code points).
 2. `text[i]` out of range stops the program (uncatchable). `charAt` out of range returns `""`. `charCodeAt`/`codePointAt` return `NaN`.
-3. String `at(-1)` is **not** "last character" — it returns `""`.
+3. String `at(-1)` **is** "last character" (D99); `charAt(-1)` returns `""`.
 4. `String.fromCharCode` rebuilds bytes; `String.fromCodePoint` rebuilds characters, and rejects invalid Unicode numbers with a hard RangeError.
 
 Next lesson: [Searching](./02-searching.md) — asking whether text contains a pattern, and where it sits.

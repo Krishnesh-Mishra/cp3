@@ -168,9 +168,10 @@ JavaScript syntax — write `if (x > 0)` instead of `if (x)`.
 
 - An array index must be an integer type (native mode). A `number`/float index
   in native mode is a compile error. Typescript mode is unchanged.
-- A negative index, or an index `>= length`, throws a runtime `Error` naming the
-  index and the length:
-  `index -1 out of range for length 3`.
+- A negative index counts back from the end (D99) for array/string/typed-array
+  bracket reads and writes. An index still out of range after that adjustment
+  throws a runtime `Error` naming the index and the length:
+  `index -4 out of range for length 3`.
 - A literal index that is out of range on a statically known length (array or
   typed-array literal) is a compile error.
 - `.length` is `usize` in native mode — for arrays, strings and typed arrays;
@@ -319,7 +320,7 @@ by the kind rows below.
   `uuidVersion` → ByteValue (u8).
 - `std/hash`: `crc32`/`crc32c`/`fnv1a32` → Checksum32; `fnv1a64`/`xxhash64` →
   Checksum64.
-- `std/buffer`: `.length` → Length; indexed access → SignedIndex; `byteAt`-style
+- `std/data`: `.length` → Length; indexed access → SignedIndex; `byteAt`-style
   reads → ByteValue; write returns → Length.
 - `std/collections`: `.size()` and all length/count returns → Length/Count;
   indexed access → Index; `indexOf`-style → SignedIndex.
