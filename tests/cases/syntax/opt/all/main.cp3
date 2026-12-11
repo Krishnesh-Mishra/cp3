@@ -1,0 +1,88 @@
+import console from "std/console";
+const x = 1 + 2;
+console.log(`${x}`);
+const s = "ab" + "cd";
+console.log(s);
+const b = 2 * 3 + 1;
+console.log(`${b}`);
+const t = 3 > 2;
+console.log(`${t}`);
+const a = 2;
+const b_2 = a * a;
+const c = b_2 + a + 1;
+console.log(`${c}`);
+const n = -(3 + 4);
+console.log(`${n}`);
+const b_3 = (1 + 1) === 2;
+console.log(`${b_3}`);
+const k = 3;
+let v = 4;
+console.log(`${k + v}`);
+let a_2 = 1;
+let b_4 = 0;
+b_4 = a_2 = 5;
+console.log(`${a_2},${b_4}`);
+const x_2 = (1 + 2) * 3;
+console.log(`${x_2}`);
+const o = { x: 1, y: 2 };
+const { x: x_3, y } = o;
+console.log(`${x_3 + y}`);
+const [a_3, b_5] = [1, 2];
+console.log(`${a_3 + b_5}`);
+const a_4 = [1, 2, 3];
+const b_6 = [...a_4, 4, 5];
+console.log(b_6.join(","));
+const o_2 = { x: 1 };
+const p = { ...o_2, y: 2 };
+console.log(`${p.x},${p.y}`);
+const n_2 = 7;
+console.log(n_2 > 5 ? "big" : "small");
+const t_2 = 0 === 0 ? "eq" : "ne";
+console.log(t_2);
+const v_2: number | undefined = undefined;
+console.log(`${v_2 ?? 42}`);
+const o_3 = { x: 1 };
+console.log(`${o_3?.x}`);
+function g(): number {
+  console.log("g");
+  return 1;
+}
+function h(): number {
+  console.log("h");
+  return 2;
+}
+console.log(`${g() + h()}`);
+let n_3 = 0;
+function bump(): number {
+  n_3 = n_3 + 1;
+  return n_3;
+}
+console.log(`${bump()},${bump()}`);
+console.log("first");
+console.log("second");
+let v_3 = 1;
+console.log(`${v_3}`);
+v_3 = v_3 + 10;
+console.log(`${v_3}`);
+let x_4 = 1;
+{
+  let x = 2;
+  console.log(`${x}`);
+}
+console.log(`${x_4}`);
+let x_5 = 10;
+{
+  x_5 = 20;
+}
+console.log(`${x_5}`);
+const a_5 = 1;
+const b_7 = 2;
+console.log(`${a_5}+${b_7}=${a_5 + b_7}`);
+const o_4 = { x: 7 };
+console.log(`x=${o_4.x}`);
+console.log(`${typeof 5}`);
+console.log(`${typeof "s"}`);
+console.log(`${typeof undefined}`);
+console.log(`${typeof true}`);
+const o_5 = { x: 1 };
+console.log(`${typeof o_5}`);

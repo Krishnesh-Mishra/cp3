@@ -1,3 +1,0 @@
-import console from "std/console";
-const flag = true;
-if (flag) { console.log("compiled-in"); } else { console.log("compiled-out"); }

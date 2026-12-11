@@ -1,3 +1,0 @@
-import console from "std/console";
-const o = { b: 2, a: 1, c: 3 };
-console.log(Object.keys(o).join(","));

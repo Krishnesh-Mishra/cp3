@@ -1,0 +1,107 @@
+import console from "std/console";
+import os from "std/os";
+import process from "std/process";
+import url from "std/url";
+{
+console.log(`${Boolean(0)}`);
+console.log(`${Boolean(1)}`);
+console.log(`${Boolean("")}`);
+console.log(`${Boolean("x")}`);
+console.log(`${Boolean(NaN)}`);
+console.log(`${Boolean(null)}`);
+console.log(`${Boolean(undefined)}`);
+}
+{
+console.log(`${isNaN(NaN)}`);
+console.log(`${isNaN(42)}`);
+console.log(`${isNaN("abc")}`);
+console.log(`${isFinite(0)}`);
+console.log(`${isFinite(42)}`);
+console.log(`${isFinite(NaN)}`);
+console.log(`${isFinite(Infinity)}`);
+console.log(`${isFinite(-Infinity)}`);
+}
+{
+console.log(`${Number("42")}`);
+console.log(`${Number("  3.5  ")}`);
+console.log(`${Number("")}`);
+console.log(`${Number("abc")}`);
+console.log(`${Number(true)}`);
+console.log(`${Number(false)}`);
+console.log(`${Number(null)}`);
+console.log(`${Number(undefined)}`);
+}
+{
+console.log(`${(255).toString(16)}`);
+console.log(`${(10).toString(2)}`);
+console.log(`${Number.isSafeInteger(9007199254740991)}`);
+console.log(`${Number.isSafeInteger(9007199254740992)}`);
+console.log(`${Number.isSafeInteger(1.5)}`);
+console.log(`${Number.parseInt("42abc")}`);
+console.log(`${Number.parseFloat("3.5abc")}`);
+}
+{
+console.log(process.argv.length >= 1 ? "ok" : "bad");
+}
+{
+const before = process.cwd();
+process.chdir(".");
+console.log(process.cwd() === before ? "ok" : "bad");
+}
+{
+console.log(process.cwd().length > 0 ? "ok" : "bad");
+}
+{
+console.log(process.env.get("__CP3_UNSET_ENV__") === undefined ? "unset" : "set");
+}
+{
+const [seconds, nanoseconds] = process.hrtime();
+console.log(seconds >= 0 && nanoseconds >= 0 && nanoseconds < 1000000000 ? "ok" : "bad");
+}
+{
+console.log(
+  process.platform === "win32" || process.platform === "linux" ||
+  process.platform === "darwin"
+    ? "platform-ok"
+    : process.platform);
+console.log(`${process.arch}`);
+console.log(`${process.version}`);
+console.log(`${process.exitCode}`);
+}
+{
+const usage = process.memoryUsage();
+console.log(usage.rss >= 0 ? "ok" : "bad");
+console.log(usage.heapTotal === 0 ? "ok" : "bad");
+console.log(usage.heapUsed === 0 ? "ok" : "bad");
+console.log(usage.external === 0 ? "ok" : "bad");
+console.log(usage.arrayBuffers === 0 ? "ok" : "bad");
+}
+{
+console.log(process.pid > 0 ? "ok" : "bad");
+console.log(process.ppid >= 0 ? "ok" : "bad");
+}
+{
+process.stdout.write("hello");
+process.stdout.write(" world");
+console.log("");
+process.stderr.write("err-line");
+process.stderr.write(" no-newline");
+}
+{
+console.log(process.uptime() >= 0 ? "ok" : "bad");
+}
+{
+console.log(url.encodeURIComponent("hello world"));
+console.log(url.encodeURIComponent("a=b&c"));
+console.log(url.decodeURIComponent("hello%20world"));
+console.log(url.encodeURI("https://example.com/a b"));
+console.log(url.decodeURI("https://example.com/a%20b"));
+}
+{
+let windows = os.platform() === "windows";
+let cmd = windows ? "cmd" : "sh";
+let head = windows ? ["/c"] : ["-c"];
+let tail = windows ? ["echo", "spread-ok"] : ["echo spread-ok"];
+let result = await process.exec(cmd, [...head, ...tail]);
+console.log(result.stdout.trim());
+}

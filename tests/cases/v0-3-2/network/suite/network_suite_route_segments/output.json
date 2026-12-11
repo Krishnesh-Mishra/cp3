@@ -1,5 +1,0 @@
-{
-  "mode": "run",
-  "stdout": "200 5|a//b/\n200 |\n404 not found\n200 3|second\n200 literal-star\n404 not found\n404 not found\n200 exact-slash\n200 name\n",
-  "exitCode": 0
-}

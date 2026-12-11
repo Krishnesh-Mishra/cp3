@@ -1,3 +1,0 @@
-import console from "std/console";
-let active = true;
-console.log(`${active}`);

@@ -1,0 +1,1 @@
+{"mode":"run","stdout":"try\nfinally\ncatch\nfinally\nbody\ncleanup\nafter\nt\nfinally-count=1\ntry-finally\nfinally\n1\nfinally\n2\nfinally\nouter\ni=0\nfin\nfin\n1\n","exitCode":0}

@@ -1,0 +1,325 @@
+import console from "std/console";
+import { Buffer } from "std/data";
+{
+console.log(`${Buffer.alloc(4).length}`);
+}
+{
+console.log(Buffer.alloc(4).toString("hex"));
+}
+{
+console.log(Buffer.from("hello", "ascii").toString());
+}
+{
+console.log(Buffer.from("hello").toString("base64"));
+}
+{
+console.log(Buffer.from("aGVsbG8=", "base64").toString());
+}
+{
+console.log(Buffer.from("68656c6c6f", "hex").toString());
+}
+{
+console.log(Buffer.from("hello").toString());
+}
+{
+console.log(Buffer.from("hello").toString("hex"));
+}
+{
+console.log(`${Buffer.from("hello").length}`);
+}
+{
+console.log(Buffer.from("hello").slice(1, 3).toString());
+}
+{
+const b = Buffer.from("hi");
+console.log(b instanceof Buffer);
+}
+{
+const b = Buffer.from("6869", "hex");
+console.log(b instanceof Buffer);
+}
+{
+const b = Buffer.from("hi");
+if (b instanceof Buffer) {
+    console.log("buf");
+} else {
+    console.log("other");
+}
+}
+{
+const b = Buffer.from("hi");
+if (b instanceof Buffer) {
+    console.log("buf");
+} else {
+    console.log("other");
+}
+}
+{
+const b = Buffer.from("test");
+console.log(b instanceof Buffer);
+}
+{
+const text = "raw";
+const b = Buffer.from(text);
+console.log(b instanceof Buffer);
+}
+{
+const b = Buffer.from("hello");
+if (b instanceof Buffer) {
+    console.log(b.length);
+}
+}
+{
+const b = Buffer.from("6b6579", "hex");
+if (b instanceof Buffer && b.length === 3) {
+    console.log(b.toString());
+}
+}
+{
+const b = Buffer.from("hi");
+if (b instanceof Buffer) {
+    console.log(b.toString());
+}
+}
+{
+const b = Buffer.from("d");
+console.log(typeof b === "object");
+}
+{
+const b = Buffer.from("ok");
+if (b instanceof Buffer) {
+    console.log(b.length);
+}
+}
+{
+
+const a = Buffer.from("ab");
+const b = Buffer.from("cd");
+console.log(Buffer.concat([a, b]).toString());
+console.log(Buffer.concat([a, b], 3).toString());
+console.log(Buffer.concat([]).length);
+
+console.log(Buffer.byteLength("hello"));
+console.log(Buffer.byteLength("héllo"));
+console.log(Buffer.byteLength("abc", "utf16le"));
+console.log(Buffer.byteLength(a));
+
+console.log(Buffer.isBuffer(a));
+console.log(Buffer.isBuffer("x"));
+console.log(Buffer.isBuffer(42));
+console.log(Buffer.isEncoding("utf16le"));
+console.log(Buffer.isEncoding("ascii"));
+console.log(Buffer.isEncoding("bogus"));
+}
+{
+
+// latin1/binary: byte = code & 0xFF both ways.
+console.log(Buffer.from("Aé", "latin1").toString("hex"));
+console.log(Buffer.from([233]).toString("latin1") === "é");
+console.log(Buffer.from("A", "binary").toString("hex"));
+
+// ascii: encode keeps the low byte; decode masks & 0x7f (Node).
+console.log(Buffer.from("Aé", "ascii").toString("hex"));
+console.log(Buffer.from([200, 65]).toString("ascii"));
+
+// utf16le/ucs2: UTF-16LE with surrogate pairs; lone surrogate -> U+FFFD.
+console.log(Buffer.from("hé", "utf16le").toString("hex"));
+console.log(Buffer.from("hé", "utf16le").toString("utf16le"));
+console.log(Buffer.from("𝄞", "utf16le").toString("hex"));
+console.log(Buffer.from("A", "ucs2").toString("hex"));
+console.log(Buffer.from([0, 216]).toString("utf16le") === "�");
+console.log(Buffer.from("�", "utf16le").toString("hex"));
+}
+{
+
+console.log(Buffer.from("abc").equals(Buffer.from("abc")));
+console.log(Buffer.from("abc").equals(Buffer.from("abd")));
+console.log(Buffer.compare(Buffer.from("abc"), Buffer.from("abd")));
+console.log(Buffer.compare(Buffer.from("abd"), Buffer.from("abc")));
+console.log(Buffer.compare(Buffer.from("abc"), Buffer.from("abc")));
+console.log(Buffer.from("ab").compare(Buffer.from("abc")));
+console.log(Buffer.from("b").compare(Buffer.from("a")));
+}
+{
+
+const b = Buffer.alloc(5);
+b.fill(65);
+console.log(b.toString());
+b.fill("xy", 1, 3);
+console.log(b.toString());
+
+const written = b.write("zz", 0);
+console.log(written);
+console.log(b.toString());
+
+const target = Buffer.alloc(4);
+const copied = b.copy(target, 0, 1, 4);
+console.log(copied);
+console.log(target.toString("hex"));
+
+const s16 = Buffer.from([0, 1, 2, 3]);
+s16.swap16();
+console.log(s16.toString("hex"));
+
+const s32 = Buffer.from([0, 1, 2, 3, 4, 5, 6, 7]);
+s32.swap32();
+console.log(s32.toString("hex"));
+
+const s64 = Buffer.from([0, 1, 2, 3, 4, 5, 6, 7]);
+s64.swap64();
+console.log(s64.toString("hex"));
+}
+{
+
+const fromArray = Buffer.from([72, 105]);
+console.log(fromArray.toString());
+
+// `Buffer.from(buffer)` COPIES: later mutations of the source do not leak.
+const src = Buffer.from("hello");
+const copy = Buffer.from(src);
+src[0] = 72;
+console.log(copy.toString());
+console.log(src.toString());
+
+// Plain assignment ALIASES the same mutable storage (Node semantics).
+const alias = src;
+alias[1] = 65;
+console.log(src.toString());
+}
+{
+
+const b = Buffer.from("hello world hello");
+console.log(b.includes("world"));
+console.log(b.includes(111));
+console.log(b.includes(Buffer.from("hello"), 1));
+console.log(b.includes("z"));
+console.log(b.indexOf("hello"));
+console.log(b.indexOf("hello", 1));
+console.log(b.lastIndexOf("hello"));
+console.log(b.lastIndexOf(108));
+console.log(b.indexOf("z"));
+console.log(b.indexOf("o", -1));
+}
+{
+
+const b = Buffer.from("ABC");
+console.log(b[0]);
+console.log(b[2]);
+b[1] = 120;
+console.log(b.toString());
+console.log(b[1]);
+
+let i = 0;
+console.log(b[i]);
+b[i] = 66;
+console.log(b.toString());
+console.log(b[5]);
+}
+{
+
+const b = Buffer.alloc(48);
+console.log(b.writeUInt8(255, 0));
+console.log(b.writeInt8(-1, 1));
+console.log(b.writeUInt16LE(4660, 2));
+console.log(b.writeUInt16BE(4660, 4));
+console.log(b.writeInt32LE(-2, 6));
+console.log(b.writeFloatLE(1.5, 10));
+console.log(b.writeDoubleBE(2.5, 14));
+console.log(b.writeUIntLE(11259375, 22, 3));
+console.log(b.writeIntBE(-2, 25, 2));
+console.log(b.writeBigInt64LE(-2, 27));
+console.log(b.writeBigUInt64BE(1234567890123, 35));
+console.log(b.toString("hex"));
+
+console.log(b.readUInt8(0));
+console.log(b.readInt8(1));
+console.log(b.readUInt16LE(2));
+console.log(b.readUInt16BE(4));
+console.log(b.readInt32LE(6));
+console.log(b.readUInt32LE(6));
+console.log(b.readFloatLE(10));
+console.log(b.readDoubleBE(14));
+console.log(b.readUIntLE(22, 3));
+console.log(b.readIntBE(25, 2));
+console.log(b.readBigInt64LE(27));
+console.log(b.readBigUInt64BE(35));
+}
+{
+
+const b = Buffer.from("hello");
+const sub = b.subarray(1, 3);
+console.log(sub.toString());
+sub[0] = 65;
+console.log(b.toString());
+console.log(sub.toString());
+b[4] = 79;
+console.log(b.toString());
+
+// `slice` aliases the same storage too (the Node semantics).
+const head = b.slice(0, 2);
+head[0] = 74;
+console.log(b.toString());
+}
+{
+
+const b = Buffer.from("hello");
+console.log(b.toHex());
+console.log(b.toBase64());
+console.log(b.toBase64({ alphabet: "base64url", omitPadding: true }));
+console.log(b.toBase64({ alphabet: "base64url" }));
+console.log(b.toBase64({ omitPadding: true }));
+
+const j = b.toJSON();
+console.log(j.type);
+console.log(j.data.length);
+console.log(j.data[0]);
+console.log(j.data[4]);
+}
+{
+
+const b = Buffer.from("AB");
+console.log(b.length);
+console.log(b.values()[0]);
+console.log(b.values()[1]);
+console.log(b.values().length);
+console.log(b.keys()[0]);
+console.log(b.keys()[1]);
+console.log(b.entries().length);
+console.log(b.entries()[0][0]);
+console.log(b.entries()[0][1]);
+console.log(b.entries()[1][1]);
+
+for (const v of b.values()) {
+  console.log(v);
+}
+}
+{
+const data = "00faffc1".repeat(300);
+const plain = Buffer.from(data, "hex");
+const encoded = plain.toString("base64");
+const url = plain.toString("base64url");
+console.log(Buffer.from(encoded, "base64").toString("hex") === data);
+console.log(Buffer.from(url, "base64url").toString("hex") === data);
+console.log(Buffer.from(encoded.slice(0, 256) + "\r\n\t " + encoded.slice(256), "base64").toString("hex") === data);
+console.log(Buffer.from(encoded + "=", "base64").toString("hex") === data);
+const text = "base64 and base64url".repeat(30);
+console.log(atob(btoa(text)) === text);
+try {
+  Buffer.from(encoded.slice(0, 256) + "\f" + encoded.slice(256), "base64");
+  console.log("unexpected");
+} catch (error) {
+  console.log("invalid whitespace");
+}
+try {
+  Buffer.from(encoded + "===", "base64");
+  console.log("unexpected");
+} catch (error) {
+  console.log("invalid padding");
+}
+try {
+  Buffer.from("/".repeat(256), "base64url");
+  console.log("unexpected");
+} catch (error) {
+  console.log("wrong alphabet");
+}
+}

@@ -1,0 +1,104 @@
+import console from "std/console";
+import JSON from "std/json";
+interface Row { id: number; name: string; }
+interface Row_2 { id: number; name: string; }
+function show(row: Row_2): undefined { console.log(`show:${row.id}:${row.name}`); return undefined; }
+{
+const parser = JSON.parser<Row>("$.data.*", (row) => { console.log(`${row.id}:${row.name}`); });
+parser.write("{\n  \"meta\": {\"total\": 99},\n  \"data\": [\n    {\"id\": 1, \"name\": \"Ada\"},\n");
+parser.write("    {\"id\": 2, \"name\": \"Bo\"}\n  ]\n}\n");
+parser.end();
+}
+{
+const parser = JSON.parser<number>((n) => { console.log(`${n}`); });
+parser.write("1\n22\n333");
+console.log("wrote");
+parser.end();
+console.log("done");
+}
+{
+const parser = JSON.parser<Row>((row) => { console.log(`${row.id}:${row.name}`); });
+parser.write('{"id":1,"name":"Ada"}\n{"id":2,"na');
+parser.write('me":"Bo"}\n{"id":3,"na');
+parser.write('me":"Cy","extra":true}\n');
+parser.end();
+}
+{
+const parser = JSON.parser<Row>((row) => { console.log(`${row.id}:${row.name}`); });
+parser.write('{"id":1,"na');
+try {
+  parser.end();
+  console.log("no-throw");
+} catch (e) {
+  console.log("caught");
+}
+}
+{
+try {
+  const parser = JSON.parser<Row>((row) => { console.log(`${row.id}`); });
+  parser.write('{"id":1,"name":"Ada"}\n');
+  parser.write('{"id":"one","name":"Bo"}\n');
+  console.log("no-throw");
+} catch (e) {
+  console.log("caught");
+}
+}
+{
+const parser = JSON.parser<number>("$.*.id", (id) => { console.log(`${id}`); });
+parser.write('[{"id":1,"name":"Ada"},{"id":2,"name":"Bo"},');
+parser.write('{"id":3,"name":"Cy"}]');
+parser.end();
+}
+{
+let count = 0;
+const parser = JSON.parser<Row_2>(() => { count = count + 1; });
+parser.write('{"id":1,"name":"Ada"}\n{"id":2,"name":"Bo"}\n');
+parser.end();
+console.log(`count:${count}`);
+const parser2 = JSON.parser<Row_2>(show);
+parser2.write('{"id":3,"name":"Cy"}\n');
+parser2.end();
+}
+{
+console.log(JSON.stringify([1, 2, 3]));
+}
+{
+console.log(JSON.stringify(["a", "b"]));
+}
+{
+console.log(JSON.stringify(true));
+}
+{
+let a: number[] = [];
+console.log(JSON.stringify(a));
+}
+{
+console.log(JSON.stringify(""));
+}
+{
+console.log(JSON.stringify("a\"b"));
+}
+{
+console.log(JSON.stringify("a\tb"));
+}
+{
+console.log(JSON.stringify(2.5));
+}
+{
+console.log(JSON.stringify({ a: 1 }, 2));
+}
+{
+console.log(JSON.stringify([[1], [2]]));
+}
+{
+console.log(JSON.stringify(null));
+}
+{
+console.log(JSON.stringify(5));
+}
+{
+console.log(JSON.stringify({ a: 1 }));
+}
+{
+console.log(JSON.stringify("hi"));
+}

@@ -1,0 +1,32 @@
+import console from "std/console";
+class Util {
+  function identity<T>(x: T): T {
+    return x;
+  }
+}
+class Box<T> {
+  value: T;
+  function pair<U>(other: U): U {
+    return other;
+  }
+}
+function maxBy<T>(a: T, b: T, pick: (x: T) => number): T {
+  if (pick(a) >= pick(b)) {
+    return a;
+  }
+  return b;
+}
+class Box_2<T> { value: T; }
+const u = new Util();
+console.log(u.identity(5));
+console.log(u.identity("hi"));
+const b = new Box<number>();
+b.value = 7;
+console.log(b.pair("x"));
+console.log(b.value);
+const m = maxBy<string>("fig", "tree", (s: string): number => s.length);
+console.log(`${m}`);
+let b_2 = new Box_2<number>();
+b_2.value = 40;
+b_2.value = b_2.value + 2;
+console.log(`${b_2.value}`);

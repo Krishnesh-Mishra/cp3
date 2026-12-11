@@ -1,0 +1,34 @@
+import console from "std/console";
+{
+const s = "hello world";
+const n: number = s.length;
+const idx: number = s.indexOf("w");
+const arr = [1, 2, 3];
+const alen: number = arr.length;
+const found: number = arr.findIndex((x) => x === 2);
+const pushed: number = arr.push(4);
+console.log(`${n} ${idx} ${alen} ${found} ${pushed}`);
+const total: number = parallel.reduce(1..5, 0, (sum, i) => sum + i);
+console.log(`${total}`);
+}
+{
+function describe(v: number | string | undefined): number {
+    if (typeof v === "string") {
+        return v.length;
+    }
+    if (v === undefined) {
+        return -1;
+    }
+    if (typeof v === "number") {
+        return v + 1;
+    }
+    return 0;
+}
+console.log(describe("abc"));
+console.log(describe(41));
+console.log(describe(undefined));
+}
+{
+let a: number = 2, b = 3;
+const c = a + b;
+}

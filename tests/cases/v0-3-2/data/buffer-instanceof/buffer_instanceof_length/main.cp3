@@ -1,6 +1,0 @@
-import console from "std/console";
-import { Buffer } from "std/data";
-const b = Buffer.from("hello");
-if (b instanceof Buffer) {
-    console.log(b.length);
-}

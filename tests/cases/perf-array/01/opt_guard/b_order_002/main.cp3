@@ -1,3 +1,0 @@
-import console from "std/console";
-const a: number[] = [5, 1, 4, 2, 3];
-console.log(a.filter((x) => x > 2).join(","));

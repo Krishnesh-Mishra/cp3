@@ -1,0 +1,398 @@
+import console from "std/console";
+import { Map, Set } from "std/collections";
+// Oracle: two objects with the same literal shape enumerate the same
+// key order and values.
+{
+const o = { x: 1, y: 2 };
+const p = { x: 3, y: 4 };
+console.log(Object.keys(o).join(","));
+console.log(Object.keys(p).join(","));
+}
+// Oracle: object keys of a literal shape keep declaration order.
+{
+const o = { alpha: 1, beta: 2, gamma: 3 };
+console.log(Object.keys(o).join(","));
+console.log(Object.values(o).join(","));
+}
+// Oracle: values of a literal-shaped object print in key order.
+{
+console.log(Object.values({ a: 1, b: 2 }).join(","));
+}
+// Oracle: entries of a three-field literal shape number 3.
+{
+console.log(`${Object.entries({ a: 1, b: 2, c: 3 }).length}`);
+}
+// Oracle: the first entry key of a literal shape is the first declared
+// key.
+{
+console.log(Object.entries({ a: 1 })[0][0]);
+}
+// Oracle: fromEntries over a literal pair array yields a map with both
+// keys.
+{
+let r: Record<string, number> = Object.fromEntries([["x", 10], ["y", 20]]);
+console.log(`${r.get("x")}`);
+console.log(`${r.get("y")}`);
+console.log(`${r.size}`);
+}
+// Oracle: entries of a literal shape round-trip through fromEntries; the
+// map keeps both keys.
+{
+let o = { a: 1, b: 2 };
+let r: Record<string, number> = Object.fromEntries(Object.entries(o));
+console.log(`${r.get("a")}`);
+console.log(`${r.get("b")}`);
+console.log(`${r.size}`);
+}
+// Oracle: a literal-known field can be read, updated, and read again.
+{
+const o: { x: number } = { x: 1 };
+o.x = o.x + 5;
+console.log(`${o.x}`);
+}
+// Oracle: struct-style field math on an object-as-struct:
+// 3 * 3 + 4 * 4 = 25.
+function dist(p: { x: number, y: number }): number {
+  return p.x * p.x + p.y * p.y;
+}
+{
+console.log(`${dist({ x: 3, y: 4 })}`);
+}
+// Oracle: map keys enumerate in insertion order.
+{
+const m = new Map<string, number>();
+m.set("a", 1);
+m.set("b", 2);
+m.set("c", 3);
+console.log(m.keys().join(","));
+}
+// Oracle: map values enumerate in insertion order.
+{
+const m = new Map<string, number>();
+m.set("a", 1);
+m.set("b", 2);
+m.set("c", 3);
+console.log(m.values().join(","));
+}
+// Oracle: entries length is 3 after three inserts; it is 2 after one
+// delete.
+{
+const m = new Map<string, number>();
+m.set("a", 1);
+m.set("b", 2);
+m.set("c", 3);
+console.log(`${m.entries().length}`);
+m.delete("b");
+console.log(`${m.entries().length}`);
+}
+// Oracle: size grows by exactly one per fresh insert.
+{
+const m = new Map<string, number>();
+m.set("a", 1);
+console.log(`${m.size}`);
+m.set("b", 2);
+console.log(`${m.size}`);
+m.set("c", 3);
+console.log(`${m.size}`);
+}
+// Oracle: forEach visits every value; 1 + 2 + 3 = 6.
+{
+const m = new Map<string, number>();
+m.set("a", 1);
+m.set("b", 2);
+m.set("c", 3);
+let sum = 0;
+m.forEach((v, k) => { sum = sum + v; });
+console.log(`${sum}`);
+}
+// Oracle: forEach visits exactly size entries; the count is 3.
+{
+const m = new Map<string, number>();
+m.set("a", 1);
+m.set("b", 2);
+m.set("c", 3);
+let count = 0;
+m.forEach((v, k) => { count = count + 1; });
+console.log(`${count}`);
+}
+// Oracle: forEach can rebuild the key list in insertion order: a,b,c.
+{
+const m = new Map<string, number>();
+m.set("a", 1);
+m.set("b", 2);
+m.set("c", 3);
+let acc = "";
+m.forEach((v, k) => { acc = acc === "" ? k : acc + "," + k; });
+console.log(acc);
+}
+// Oracle: literal-only keys sum: 2 + 3 + 5 + 7 = 17.
+{
+const m = new Map<string, number>();
+m.set("a", 2);
+m.set("b", 3);
+m.set("c", 5);
+m.set("d", 7);
+let total = 0;
+const keys = ["a", "b", "c", "d"];
+for (const k of keys) {
+  total = total + (m.get(k) ?? 0);
+}
+console.log(`${total}`);
+}
+// Oracle: four literal-key lookups on a fixed map: 1,2,3,4.
+{
+const m = new Map<string, number>();
+m.set("one", 1);
+m.set("two", 2);
+m.set("three", 3);
+m.set("four", 4);
+console.log(`${m.get("one")},${m.get("two")},${m.get("three")},${m.get("four")}`);
+}
+// Oracle: a flat 12-key map sums to 78; deleting every second key leaves
+// a,c,e,g,i,k in insertion order; size is 6.
+{
+const m = new Map<string, number>();
+const names = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l"];
+for (let i = 0; i < names.length; i++) { m.set(names[i], i + 1); }
+let sum = 0;
+m.forEach((v, k) => { sum = sum + v; });
+console.log(`${sum}`);
+for (const d of ["b", "d", "f", "h", "j", "l"]) { m.delete(d); }
+console.log(m.keys().join(","));
+console.log(`${m.size}`);
+}
+// Oracle: growing a tiny map one key at a time; after deleting c and e
+// the survivors keep insertion order a,b,d,f,g,h.
+{
+const m = new Map<string, number>();
+const names = ["a", "b", "c", "d", "e", "f", "g", "h"];
+for (let i = 0; i < names.length; i++) { m.set(names[i], i + 1); }
+console.log(`${m.size}`);
+console.log(m.keys().join(","));
+m.delete("c");
+m.delete("e");
+console.log(m.keys().join(","));
+console.log(`${m.size}`);
+}
+// Oracle: constructing a map from literal entry pairs: get a is 1,
+// get c is 3, size is 3.
+{
+const m = new Map<string, number>([["a", 1], ["b", 2], ["c", 3]]);
+console.log(`${m.get("a")}`);
+console.log(`${m.get("c")}`);
+console.log(`${m.size}`);
+}
+// Oracle: a map built from another map's entries() keeps both pairs.
+{
+const m = new Map<string, number>([["x", 1], ["y", 2]]);
+const m2 = new Map<string, number>(m.entries());
+console.log(`${m2.get("x")}`);
+console.log(`${m2.get("y")}`);
+console.log(`${m2.size}`);
+}
+{
+const m = new Map<string, number>();
+m.set("a", 1);
+console.log(`${m.get("missing") ?? 100}`);
+}
+{
+const m = new Map<string, number>();
+m.set("a", 1);
+console.log(m.has("a") ? "yes" : "no");
+console.log(m.has("zz") ? "yes" : "no");
+}
+{
+const m = new Map<string, number>();
+m.set("a", 1);
+m.set("b", 2);
+m.set("c", 3);
+m.set("b", 20);
+console.log(`${m.get("b")}`);
+console.log(`${m.size}`);
+}
+{
+const m = new Map<string, number>();
+m.set("a", 1);
+m.set("b", 2);
+m.set("c", 3);
+m.set("a", 10);
+m.set("c", 30);
+console.log(m.keys().join(","));
+console.log(m.values().join(","));
+}
+{
+const m = new Map<string, number>();
+m.set("a", 1);
+m.set("b", 2);
+console.log(m.delete("a") ? "yes" : "no");
+console.log(m.delete("zz") ? "yes" : "no");
+}
+{
+const m = new Map<string, number>();
+m.set("a", 1);
+console.log(m.has("a") ? "yes" : "no");
+m.delete("a");
+console.log(m.has("a") ? "yes" : "no");
+}
+{
+const m = new Map<string, number>();
+m.set("a", 1);
+m.set("b", 2);
+m.set("c", 3);
+m.delete("b");
+console.log(m.keys().join(","));
+console.log(m.values().join(","));
+}
+{
+const m = new Map<string, number>();
+m.set("a", 1);
+m.set("b", 2);
+m.set("c", 3);
+m.delete("a");
+m.set("a", 4);
+console.log(m.keys().join(","));
+console.log(m.values().join(","));
+}
+{
+const m = new Map<string, number>();
+m.set("x", 1);
+m.set("y", 2);
+m.set("z", 3);
+m.delete("y");
+m.set("y", 5);
+console.log(m.keys().join(","));
+console.log(m.values().join(","));
+}
+{
+const m = new Map<string, number>();
+m.set("a", 1);
+m.set("b", 2);
+m.set("c", 3);
+console.log(m.delete("zz") ? "yes" : "no");
+console.log(m.keys().join(","));
+}
+{
+const m = new Map<string, number>();
+m.set("solo", 7);
+console.log(m.delete("solo") ? "yes" : "no");
+console.log(`${m.size}`);
+m.set("solo", 9);
+console.log(m.keys().join(","));
+}
+{
+const m = new Map<string, number>();
+m.set("a", 1);
+m.set("b", 2);
+m.clear();
+console.log(`${m.size}`);
+console.log(`${m.keys().length}`);
+}
+{
+const m = new Map<string, number>();
+m.set("a", 1);
+m.set("b", 2);
+m.set("c", 3);
+m.set("a", 10);
+console.log(m.keys().join(","));
+console.log(m.values().join(","));
+}
+{
+const s = new Set<number>([1, 1, 2, 3, 3]);
+console.log(`${s.size}`);
+console.log(s.values().join(","));
+}
+{
+const s = new Set<string>();
+s.add("red");
+s.add("green");
+s.add("red");
+console.log(s.has("red") ? "yes" : "no");
+console.log(s.has("blue") ? "yes" : "no");
+console.log(`${s.size}`);
+}
+{
+const a = new Set<number>([2, 4, 6]);
+const b = new Set<number>([4, 5]);
+console.log(a.union(b).values().join(","));
+}
+{
+const a = new Set<number>([2, 4, 6]);
+const b = new Set<number>([4, 6, 8]);
+console.log(a.intersection(b).values().join(","));
+}
+{
+const a = new Set<number>([2, 4, 6]);
+const b = new Set<number>([4]);
+console.log(a.difference(b).values().join(","));
+}
+{
+const a = new Set<number>([1, 2]);
+const b = new Set<number>([1, 2, 3, 4]);
+console.log(`${a.isSubsetOf(b)}`);
+}
+{
+const a = new Set<number>([1, 2, 3, 4]);
+const b = new Set<number>([1, 2]);
+console.log(`${a.isSubsetOf(b)}`);
+}
+{
+const a = new Set<string>(["a", "b"]);
+const b = new Set<string>(["b", "c"]);
+console.log(a.union(b).values().join(","));
+console.log(a.difference(b).values().join(","));
+}
+{
+const s = new Set<number>([3, 1, 2]);
+console.log([...s].join(","));
+}
+{
+const m = new Map<string, number>([["x", 1]]);
+console.log(`${[...m].length}`);
+}
+{
+const words = ["apple", "avocado", "banana", "berry"];
+let g: Record<string, string[]> = Object.groupBy(words, (w) => w.charAt(0));
+console.log(g.get("a").join(","));
+console.log(g.get("b").join(","));
+console.log(`${g.size}`);
+}
+{
+const words = ["ant", "ape", "armadillo", "bee", "bat"];
+let g: Record<string, string[]> = Object.groupBy(words, (w) => w.charAt(0));
+console.log(g.get("a").join(","));
+console.log(g.get("b").join(","));
+console.log(`${g.size}`);
+}
+{
+const m = new Map<string, number>();
+m.set("a", 1);
+m.set("b", 2);
+m.set("c", 3);
+m.set("d", 4);
+m.delete("b");
+m.delete("c");
+m.set("b", 5);
+console.log(m.keys().join(","));
+console.log(m.values().join(","));
+}
+{
+const counts = new Map<string, number>();
+for (const w of ["a", "b", "a", "c", "b", "a"]) {
+  counts.set(w, (counts.get(w) ?? 0) + 1);
+}
+console.log(`${counts.get("a")}`);
+console.log(`${counts.get("b")}`);
+console.log(`${counts.get("c")}`);
+}
+{
+const m = new Map<string, number>();
+m.set("a", 1);
+m.set("b", 2);
+m.set("c", 3);
+m.set("d", 4);
+console.log(`${m.entries().length}`);
+m.delete("b");
+m.delete("c");
+console.log(`${m.entries().length}`);
+console.log(m.keys().join(","));
+}

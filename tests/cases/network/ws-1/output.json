@@ -1,0 +1,5 @@
+{
+  "mode": "run",
+  "stdout": "ext=true\nlen=5000\nprefix=abab\necho:hello\nunexpected:401:Unauthorized\nerror\nclose:1006\nverify:https://bad.example:false\nbad-error\nbad-close:1006\nverify:https://good.example:false\ngood-open\necho:hi\n808100fe\n000180ff7f\nws://127.0.0.1:48223/\n0 1 2 3\n1\nprotocol:\necho:hi\n0\n1 1\nws://127.0.0.1:48133/\necho:hello\n2\n1000 3\nserver-got:die\nclient-close:1006\n1\n2\nhello-all\nhello-all\nclient-open\nserver-ping:hi\nclient-pong:hi\nclient-ping:s1\nserver-msg:done\nserver-pong:s1\nclient-close:1000\nlistening\nfirst-port=48550\nerror-nonempty=true\nstd/network: could not listen (port already in use?)\ncaught\nopened\necho:go\n48203\nclient-close:1006\nGET\n/chat\nlobby\n13\nws\nok\nserver:super\nclient:super\necho:hi\ntoken=secret123\nclient-close:1006\ntrue\nok\nserver:b\nclient:b\necho:hi\n",
+  "exitCode": 0
+}

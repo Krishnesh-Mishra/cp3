@@ -1,3 +1,0 @@
-import console from "std/console";
-let s = "a,b,c";
-console.log(s.split(",").join("|"));

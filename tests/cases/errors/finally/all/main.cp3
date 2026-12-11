@@ -1,0 +1,41 @@
+import console from "std/console";
+function f(): string { let msg = ""; try { msg = "try"; } catch (e) { msg = "catch"; } finally { msg = msg + "-finally"; } return msg; }
+function f_2(): number { try { return 1; } catch (e) { return 0; } finally { console.log("finally"); } }
+function f_3(): number { try { throw new Error("x"); } catch (e) { return 2; } finally { console.log("finally"); } }
+function f_4(): number { try { throw new Error("x"); } catch (e) { throw new Error("y"); } finally { console.log("finally"); } }
+function f_5(): number { try { return 1; } catch (e) { return 2; } finally { return 3; } }
+{
+try { console.log("try"); } catch (e) { console.log("catch"); } finally { console.log("finally"); }
+}
+{
+try { throw new Error("x"); } catch (e) { console.log("catch"); } finally { console.log("finally"); }
+}
+{
+try { console.log("body"); } catch (e) { console.log("catch"); } finally { console.log("cleanup"); }
+console.log("after");
+}
+{
+let n = 0;
+try { console.log("t"); } catch (e) { } finally { n = n + 1; }
+console.log(`finally-count=${n}`);
+}
+{
+console.log(f());
+}
+{
+console.log(`${f_2()}`);
+}
+{
+console.log(`${f_3()}`);
+}
+{
+try { f_4(); } catch (e) { console.log("outer"); }
+}
+{
+for (let i = 0; i < 3; i++) {
+  try { if (i === 1) { break; } console.log(`i=${i}`); } finally { console.log("fin"); }
+}
+}
+{
+console.log(`${f_5()}`);
+}

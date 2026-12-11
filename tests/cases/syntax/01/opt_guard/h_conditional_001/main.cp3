@@ -1,3 +1,0 @@
-import console from "std/console";
-const n = 7;
-console.log(n > 5 ? "big" : "small");

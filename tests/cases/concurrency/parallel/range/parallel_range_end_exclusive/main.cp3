@@ -1,3 +1,0 @@
-import console from "std/console";
-let total = parallel.reduce(0..5, 0, (s, i) => s + i);
-console.log(`${total}`);

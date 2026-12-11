@@ -1,0 +1,45 @@
+import console from "std/console";
+const x = { a: "hello" } as const;
+const keys: keyof typeof x = "a";
+interface IFace {
+    a: string;
+    b: number;
+}
+type T = IFace["a"];
+type All = IFace[keyof IFace];
+const t: T = "hello";
+const one: All = "hello";
+const two: All = 42;
+interface IFace_2 {
+    a: string;
+    b: number;
+}
+type K = keyof IFace_2;
+const ka: K = "a";
+const kb: K = "b";
+const a = { a: "123" };
+type A = typeof a;
+let b: A = { a: "123" };
+const a_2 = "x";
+type S = typeof a_2;
+let s: S = "x";
+const x_2: number = 42;
+console.log(typeof x_2);
+class Box {
+    value: number;
+    constructor(value: number) { this.value = value; }
+}
+type Fn = (a: number, b: string) => boolean;
+type Params = Parameters<Fn>;
+type Ret = ReturnType<Fn>;
+type CtorParams = ConstructorParameters<typeof Box>;
+type Instance = InstanceType<typeof Box>;
+type PromiseNumber = Promise<number>;
+type AwaitedNumber = Awaited<PromiseNumber>;
+type AwaitedPlain = Awaited<number>;
+const params: Params = [1, "one"];
+const ret: Ret = true;
+const ctorParams: CtorParams = [42];
+const box: Instance = new Box(7);
+const resolved: AwaitedNumber = 42;
+const plain: AwaitedPlain = 7;

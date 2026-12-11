@@ -1,3 +1,0 @@
-import console from "std/console";
-const packed = 12 * 100 + 34;
-console.log(`${packed}`);

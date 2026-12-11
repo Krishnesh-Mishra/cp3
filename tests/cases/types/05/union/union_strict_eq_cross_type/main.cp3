@@ -1,3 +1,0 @@
-import console from "std/console";
-let v: number | string = 5;
-console.log(`${v === "5"}`);

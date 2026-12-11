@@ -1,3 +1,0 @@
-import console from "std/console";
-enum E { A = 5, B = 10 }
-console.log(E.A === E.B);

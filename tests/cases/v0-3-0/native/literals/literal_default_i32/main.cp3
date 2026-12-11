@@ -1,8 +1,0 @@
-import console from "std/console";
-// v0.3.0 native mode: an integer literal defaults to i32.
-const small = 8080;
-const negative = -5;
-const hex = 0xff;
-const binary = 0b1010_1010;
-console.log(`${small} ${negative} ${hex} ${binary}`);
-console.log(small.toString());

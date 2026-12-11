@@ -1,0 +1,34 @@
+import console from "std/console";
+{
+class Sink {
+    resolve: (value: number) => undefined;
+    constructor() {
+        this.resolve = (v: number): undefined => undefined;
+    }
+}
+const { promise, resolve } = Promise.withResolvers<number>();
+const sink = new Sink();
+sink.resolve = resolve;
+resolve(41);
+const v = await promise;
+console.log(v);
+}
+{
+class Cell {
+    value: number;
+    constructor(v: number) {
+        this.value = v;
+    }
+}
+const kept: Cell[] = [];
+kept.push(new Cell(1));
+kept.push(new Cell(2));
+console.log(kept.length, kept[0].value, kept[1].value);
+}
+{
+class Holder {
+    items: number[] = [];
+}
+const h = new Holder();
+console.log(h.items.length);
+}

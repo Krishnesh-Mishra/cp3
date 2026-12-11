@@ -1,5 +1,0 @@
-import console from "std/console";
-// header
-// another
-let a = 2;
-console.log(a);

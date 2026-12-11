@@ -1,3 +1,0 @@
-import console from "std/console";
-import { env } from "std/env";
-console.log(env.has("__CP3_UNSET__") ? "yes" : "no");

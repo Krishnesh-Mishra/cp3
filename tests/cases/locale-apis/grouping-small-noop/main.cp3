@@ -1,0 +1,12 @@
+import console from "std/console";
+
+// Integer parts of three digits or fewer gain no comma; the 1000
+// boundary is the first grouped value.
+const a: number = 42;
+const b: number = 999;
+const c: number = 1000;
+const d: number = 0.5;
+console.log(a.toLocaleString());
+console.log(b.toLocaleString());
+console.log(c.toLocaleString());
+console.log(d.toLocaleString());

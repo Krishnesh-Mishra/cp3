@@ -1,0 +1,174 @@
+import console from "std/console";
+import { Map, Set, LRUCache } from "std/collections";
+class Point {
+  x: number;
+  y: number;
+  constructor(x: number, y: number) { this.x = x; this.y = y; }
+}
+let sum_2 = 0;
+let sum_3 = 0;
+let keys_2 = "";
+{
+
+// A `Map` whose value is a class instance: the value is a handle, so the
+// map holds it by reference (docs 04 Map).
+let m = new Map<string, Point>();
+m.set("a", new Point(1, 2));
+console.log(`${m.size}`);
+console.log(`${m.has("a")}`);
+console.log(`${m.has("b")}`);
+let seen = 0;
+m.forEach((v) => { seen = seen + 1; });
+console.log(`${seen}`);
+}
+{
+let m = new Map<string, number>();
+m.set("a", 1); m.set("b", 2);
+m.clear();
+console.log(`${m.size}`);
+}
+{
+let m = new Map<string, number>();
+console.log(m.delete("z") === true ? "yes" : "no");
+}
+{
+let m = new Map<string, number>();
+m.set("a", 1);
+console.log(m.delete("a") === true ? "yes" : "no");
+}
+{
+let m = new Map<string, number>();
+m.set("a", 1); m.set("b", 2);
+console.log(`${m.entries().length}`);
+}
+{
+
+// An inline `forEach` callback that declares fewer parameters than the
+// collection passes: JS hands it the leading arguments only.
+let m = new Map<string, number>();
+m.set("a", 1); m.set("b", 2);
+
+let sum = 0;
+m.forEach((v) => { sum = sum + v; });
+console.log(`${sum}`);
+}
+{
+
+// A `forEach` callback that is a function-valued binding (a `let`-bound
+// arrow), not an inline arrow.
+let m = new Map<string, number>();
+m.set("a", 1); m.set("b", 2);
+
+let addValue = (v: number, k: string) => { console.log(`${k}=${v}`); };
+m.forEach(addValue);
+}
+{
+
+// A `forEach` callback that declares fewer parameters than the collection
+// passes: JS hands it the leading arguments only.
+let m = new Map<string, number>();
+m.set("a", 1); m.set("b", 2);
+
+const addValue = (v: number) => {
+  sum_2 = sum_2 + v;
+};
+m.forEach(addValue);
+console.log(`${sum_2}`);
+}
+{
+
+// A `forEach` callback that is a named function (not an inline arrow): the
+// runtime calls it with the value first and the key second (docs 04 Map).
+let m = new Map<string, number>();
+m.set("a", 1); m.set("b", 2); m.set("c", 3);
+
+const addValue = (v: number, k: string) => {
+  sum_3 = sum_3 + v;
+  keys_2 = keys_2 + k;
+};
+m.forEach(addValue);
+console.log(`${sum_3}`);
+console.log(`${keys_2}`);
+}
+{
+let m = new Map<string, number>();
+m.set("a", 1); m.set("b", 2); m.set("c", 3);
+let sum = 0;
+m.forEach((v, k) => { sum = sum + v; });
+console.log(`${sum}`);
+}
+{
+
+// `new Map(entries)` from a literal array-of-pairs: the temporaries are
+// bound the same way as `Object.fromEntries` (the entries array outlives
+// the loop, so this is deterministic, not heap-address dependent).
+const entries: [string, number][] = [["a", 1], ["b", 2]];
+const m = new Map<string, number>(entries);
+console.log(`${m.get("a")}`);
+console.log(`${m.get("b")}`);
+console.log(m.get("missing") !== undefined ? "has" : "missing");
+
+const literal = new Map<string, number>([["x", 10], ["y", 20]]);
+console.log(`${literal.get("x")}`);
+console.log(`${literal.get("y")}`);
+console.log(literal.size);
+}
+{
+let m = new Map<string, number>();
+console.log(m.get("z") === undefined ? "none" : "some");
+}
+{
+const words = ["apple", "avocado", "banana", "berry"];
+const byFirst = Map.groupBy(words, (w) => w.charAt(0));
+console.log(byFirst.get("a").length);
+console.log(byFirst.get("b").join(","));
+console.log(`${byFirst.size}`);
+}
+{
+let m = new Map<string, number>();
+console.log(m.has("a") ? "yes" : "no");
+}
+{
+let m = new Map<string, number>();
+m.set("a", 1);
+console.log(m.has("a") ? "yes" : "no");
+}
+{
+let m = new Map<string, number>();
+m.set("b", 2); m.set("a", 1);
+console.log(m.keys().join(","));
+}
+{
+let m = new Map<string, number>();
+m.set("b", 2); m.set("a", 1);
+console.log(m.keys().sort().join(","));
+}
+{
+const c = new LRUCache<string, number>(2);
+c.set("a", 1);
+c.set("b", 2);
+console.log(`${c.size}`);
+console.log(c.get("a"));
+c.set("c", 3);
+console.log(c.has("b"));
+console.log(c.get("a"));
+console.log(`${c.size}`);
+c.delete("a");
+console.log(c.has("a"));
+console.log(`${c.capacity}`);
+}
+{
+let m = new Map<number, string>();
+m.set(1, "one");
+console.log(m.get(1));
+}
+{
+let m = new Map<string, number>();
+m.set("a", 1);
+console.log(`${m.get("a")}`);
+}
+{
+let m = new Map<string, number>();
+m.set("a", 1); m.set("b", 2);
+console.log(`${m.size}`);
+}

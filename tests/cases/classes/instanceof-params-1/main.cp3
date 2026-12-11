@@ -1,0 +1,44 @@
+import console from "std/console";
+class Animal {
+  speak(): string {
+    return "...";
+  }
+}
+class Dog extends Animal {
+  speak(): string {
+    return "woof";
+  }
+}
+class Cat extends Animal {
+  speak(): string {
+    return "meow";
+  }
+}
+class Point {
+  constructor(public x: number, private readonly y: number) {}
+  sum(): number {
+    return this.x + this.y;
+  }
+}
+class Counter {
+  #value: number = 1;
+  increment(): undefined {
+    this.#value = this.#value + 1;
+  }
+  current(): number {
+    return this.#value;
+  }
+}
+const dog: Animal = new Dog();
+const cat: Animal = new Cat();
+const animal: Animal = new Animal();
+console.log((dog instanceof Dog).toString());
+console.log((dog instanceof Animal).toString());
+console.log((cat instanceof Dog).toString());
+console.log((animal instanceof Animal).toString());
+console.log((animal instanceof Dog).toString());
+const p = new Point(2, 3);
+console.log(p.sum().toFixed(0));
+const counter = new Counter();
+counter.increment();
+console.log(counter.current().toFixed(0));

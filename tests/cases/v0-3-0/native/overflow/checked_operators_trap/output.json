@@ -1,5 +1,0 @@
-{
-  "mode": "run",
-  "stdout": "add:throw\nsub:throw\nsub-u8:throw\nadd-i128:throw\nsub-i128:throw\n-8 -4\nmul:throw\nneg:throw\ninc:throw\ndec:throw\ndiv-zero:throw\nmin-div-neg1:throw\n",
-  "exitCode": 0
-}

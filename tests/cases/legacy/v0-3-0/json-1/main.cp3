@@ -1,0 +1,75 @@
+import console from "std/console";
+import JSON from "std/json";
+interface Values {
+  max: u128;
+  scaled: i32[];
+  min: i8;
+}
+interface Rec {
+  ratio: f64;
+  small: f32;
+  huge: f64;
+}
+interface Rec_2 {
+  id: i64;
+}
+interface Rec_3 {
+  id: i64;
+  big: u64;
+  small: i32;
+}
+interface Rec_4 {
+  id: i64;
+}
+interface Inner {
+  count: i64;
+}
+interface Outer {
+  inner: Inner;
+  values: i64[];
+}
+{
+const values = JSON.parse<Values>('{"max":340282366920938463463374607431768211455,"scaled":[1.25e2,120e-1],"min":-128}');
+console.log(`${values.max} ${values.scaled[0]} ${values.scaled[1]} ${values.min}`);
+try {
+  const invalid = JSON.parse<Values>('{"max":0,"scaled":[12e-1],"min":0}');
+  console.log(invalid.scaled[0].toString());
+} catch (e) {
+  console.log(e.name);
+}
+}
+{
+const r = JSON.parse<Rec>('{"ratio":1.5,"small":-0.25,"huge":1e300}');
+console.log(r.ratio.toString());
+console.log(r.small.toString());
+console.log(r.huge > 1e299);
+}
+{
+try {
+  const r = JSON.parse<Rec_2>('{"id":1.5}');
+  console.log(`no-throw:${r.id}`);
+} catch (e) {
+  console.log(e.name);
+}
+}
+{
+const r = JSON.parse<Rec_3>('{"id":9007199254740993,"big":18446744073709551615,"small":-42}');
+console.log(r.id.toString());
+console.log(r.big.toString());
+console.log(r.small.toString());
+}
+{
+try {
+  const r = JSON.parse<Rec_4>('{"id":9223372036854775808}');
+  console.log(`no-throw:${r.id}`);
+} catch (e) {
+  console.log(e.name);
+}
+}
+{
+const o = JSON.parse<Outer>('{"inner":{"count":9007199254740993},"values":[1,-2,9223372036854775807]}');
+console.log(o.inner.count.toString());
+console.log(o.values[0].toString());
+console.log(o.values[1].toString());
+console.log(o.values[2].toString());
+}

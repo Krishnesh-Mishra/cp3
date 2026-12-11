@@ -1,3 +1,0 @@
-import console from "std/console";
-const ok: boolean = true;
-if (!ok) { console.log("no"); } else { console.log("yes"); }

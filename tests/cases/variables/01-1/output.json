@@ -1,0 +1,5 @@
+{
+  "mode": "run",
+  "stdout": "5\n3\n3\n3\n2\n2\n42\nfalse true false true\nyes\n42\n2\n1\n2\n3\n42\n6 1,2,3\n10\ntrue\n1\n2\n3\n0\n1\n2\n3\n42\n42\n10\n15\nhi!\n2\n1\n7\n100\n42\n1 100\nundefined\ntrue\ntrue false\n",
+  "exitCode": 0
+}

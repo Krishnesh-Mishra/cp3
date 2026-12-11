@@ -1,0 +1,1 @@
+{"mode":"run","stdout":"A\nBC\n\nutf-8\n�\n�(\n�\n��\n���\n5\n72,101,108,108,111\n72\nutf-8\n10\n104,195,169,108,108,111,32,226,156,147\nhéllo ✓\n\ncaught\ncaught\nutf-8\n\n\n1\n65\n�A\n�\né\n�\n�\n�\n😀\n���\n104,101,108,108,111\nutf-8\nutf-8\nutf-8\nok\n99,97,102,195,169,32,226,156,147\n9\nok\nok\nhello world\nutf-8\ncaught\naGVsbG8=\nhello\ncp3 !!\ncaught\n\n","exitCode":0}

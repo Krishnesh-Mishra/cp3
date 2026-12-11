@@ -1,0 +1,160 @@
+import console from "std/console";
+class Calc { add(a: number, b: number): number { return a + b; } }
+class P { x: number = 42; }
+class P_2 { name: string; constructor(n: string) { this.name = n; } greet(): string { return "hi " + this.name; } }
+function add(a: number, b: number): number { return a + b; }
+function inc(n: number): number { return n + 1; }
+{
+console.log("hello");
+}
+{
+for (let i = 1; i <= 5; i++) {
+  console.log(`${i}`);
+}
+}
+{
+const name: string = "Ada";
+const n: number = 42;
+console.log(`${name}-${n}`);
+}
+{
+console.log(`${2 + 3}`);
+console.log(`${10 - 4}`);
+console.log(`${6 * 7}`);
+}
+{
+const a: string = "foo";
+const b: string = "bar";
+console.log(a + b);
+console.log([a, b].join(","));
+}
+{
+const s: string = "abcdef";
+console.log(s.slice(1, 4));
+console.log(s.substring(4, 1));
+console.log(s.charAt(0));
+console.log(s.charAt(5));
+}
+{
+const s: string = "hello world hello";
+console.log(`${s.indexOf("world")}`);
+console.log(`${s.indexOf("o")}`);
+console.log(`${s.lastIndexOf("o")}`);
+console.log(`${s.includes("world")}`);
+console.log(`${s.includes("nope")}`);
+}
+{
+const parts = "one,two,three".split(",");
+console.log(`${parts.length}`);
+console.log(parts.join("-"));
+}
+{
+const a = [1, 2];
+a.push(3);
+a.push(4);
+console.log(`${a.length}`);
+console.log(a.join(","));
+}
+{
+console.log([1, 2, 3].map((x) => x * 2).join(","));
+}
+{
+console.log([1, 2, 3, 4, 5].filter((x) => x % 2 === 0).join(","));
+}
+{
+console.log(`${[1, 2, 3, 4].reduce((sum, x) => sum + x, 0)}`);
+}
+{
+const a = [10, 20, 30, 40];
+console.log(a.slice(1, 3).join(","));
+console.log(`${a.at(0)}`);
+console.log(`${a.at(-1)}`);
+}
+{
+let sum = 0;
+for (const x of [1, 2, 3, 4]) {
+  sum = sum + x;
+}
+console.log(`${sum}`);
+}
+{
+const a = [7, 8, 9];
+let total = 0;
+for (let i = 0; i < a.length; i++) {
+  total = total + a[i];
+}
+console.log(`${total}`);
+}
+{
+let x = 1;
+{
+  let x = 2;
+  {
+    let x = 3;
+    console.log(`${x}`);
+  }
+  console.log(`${x}`);
+}
+console.log(`${x}`);
+}
+{
+console.log(true);
+console.log(false);
+console.log(`${1 < 2}`);
+console.log(`${2 < 1}`);
+}
+{
+let c = new Calc();
+console.log(`${c.add(2, 3)}`);
+}
+{
+let p = new P();
+console.log(`${p.x}`);
+}
+{
+let p = new P_2("Ada");
+console.log(p.greet());
+}
+{
+console.log(`${add(2, 3)}`);
+}
+{
+const double = (n: number): number => n * 2;
+console.log(`${double(4)}`);
+}
+{
+const n: number = 7;
+if (n > 5) {
+  console.log("big");
+} else {
+  console.log("small");
+}
+}
+{
+let i = 3;
+let s = 0;
+while (i > 0) {
+  s = s + i;
+  i = i - 1;
+}
+console.log(`${s}`);
+}
+{
+for (let i = 0; i < 5; i++) {
+  if (i === 2) { continue; }
+  if (i === 4) { break; }
+  console.log(`${i}`);
+}
+}
+{
+let x: number = 1;
+let y: number = x + 1;
+}
+{
+let x: number = 1;
+let y: number = x + 1;
+}
+{
+const double = (n: number): number => n * 2;
+const a: number = inc(double(3));
+}

@@ -1,0 +1,9 @@
+import console from "std/console";
+import { Set } from "std/collections";
+const a = new Set<number>([1, 2, 3]);
+const b = new Set<number>([3, 4, 5]);
+console.log(a.symmetricDifference(b).values().join(","));
+console.log(b.symmetricDifference(a).values().join(","));
+console.log(`${a.symmetricDifference(b).size}`);
+console.log(a.values().join(","));
+console.log(b.values().join(","));

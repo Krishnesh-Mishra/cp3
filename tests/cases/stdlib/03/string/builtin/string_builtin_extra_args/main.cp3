@@ -1,3 +1,0 @@
-import console from "std/console";
-// `String` converts its first argument; the extra ones are ignored (JS).
-console.log(`${String(42, 1)}`);

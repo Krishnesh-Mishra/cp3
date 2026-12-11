@@ -1,3 +1,0 @@
-import console from "std/console";
-let a = 2;
-console.log(`sum=${a + 3}`);

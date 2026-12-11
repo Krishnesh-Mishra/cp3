@@ -1,0 +1,323 @@
+import console from "std/console";
+import { Map } from "std/collections";
+{
+const words: string[] = ["alpha", "bravo"];
+{
+  const word = words[0];
+  const alias = words;
+  alias.push("charlie");
+  console.log(word);
+}
+console.log(words.length);
+}
+{
+const words: string[] = ["alpha", "bravo"];
+const other: string[] = ["x"];
+{
+  const word = words[0];
+  other.push(word);
+  console.log(other.join(","));
+}
+}
+const words: string[] = ["alpha", "bravo"];
+function make(): () => string {
+  const w = words[0];
+  return (): string => w;
+}
+{
+const f = make();
+console.log(f());
+// The binding is captured by the returned arrow, so it must keep the copying
+// spelling: a capture can outlive the frame the reference points into. The
+// oracle is the element value the copy holds.
+}
+{
+const words: string[] = ["alpha", "bravo"];
+{
+  const w: string = words[0];
+  console.log(w);
+}
+// A declared type keeps the ordinary lowering (a wider annotation is a
+// different C++ type than the element, and the annotation carries the
+// not-implemented report for a type M1 cannot spell). The oracle is the
+// element value.
+}
+{
+const words: string[] = ["alpha", "bravo"];
+{
+  const word = words[0];
+  words.push("charlie");
+  console.log(word);
+}
+console.log(words.length);
+}
+{
+const words: string[] = ["alpha", "bravo"];
+{
+  const word = words[0];
+  words[0] = "zulu";
+  console.log(word);
+}
+console.log(words[0]);
+}
+{
+let words: string[] = ["alpha", "bravo"];
+{
+  const word = words[0];
+  for (words of [["zulu"], ["yankee"]]) {
+    console.log(word);
+  }
+  console.log(words[0]);
+}
+// A for-of over an existing binding re-points it without an assignment
+// expression, so the proof must treat it as a mutation of the array: the
+// reference spelling is rejected and the binding keeps the snapshot value
+// "alpha" (the JS oracle for `const word = words[0]`). The last line pins
+// cp3's current for-of rebinding behaviour, which is outside this change.
+}
+const words_2: string[] = ["alpha"];
+function bump(): string {
+  words_2[0] = "zulu";
+  return "x";
+}
+function run(v: string = bump()): undefined {
+  console.log(v);
+}
+{
+  const word = words_2[0];
+  run();
+  console.log(word);
+}
+const words_3: string[] = ["alpha", "bravo"];
+function first(): string {
+  const w = words_3[0];
+  return w;
+}
+{
+console.log(first());
+// A candidate in a function frame: the array is a module-level global that
+// outlives the frame, and the binding is read only in its own frame, so the
+// reference spelling is allowed. The oracle is the element value.
+}
+const words_4: string[] = ["alpha", "bravo"];
+function rewrite(): undefined { words_4[0] = "zulu"; }
+{
+{
+  const word = words_4[0];
+  rewrite();
+  console.log(word);
+}
+console.log(words_4[0]);
+}
+const words_5: string[] = ["alpha", "bravo"];
+function grow(): undefined { words_5.push("charlie"); }
+{
+{
+  const word = words_5[0];
+  grow();
+  console.log(word);
+}
+console.log(words_5.join(","));
+}
+const words_6: string[] = ["alpha", "bravo"];
+function shrink(): undefined { words_6.shift(); }
+{
+{
+  const word = words_6[0];
+  shrink();
+  console.log(word);
+}
+console.log(words_6.length);
+}
+{
+const words: string[] = ["alpha", "bravo"];
+{
+  const word = words[0];
+  words.shift();
+  console.log(word);
+}
+console.log(words.length);
+}
+function bump_2(ref s: string): undefined { s = "changed"; }
+{
+const words: string[] = ["alpha", "bravo"];
+{
+  let w = words[0];
+  bump_2(w);
+  console.log(w);
+}
+// A `let` binding is a mutable value in the ordinary lowering, and a `ref`
+// parameter is a `std::string&`, so a `let` candidate must keep the copying
+// spelling: a `const std::string&` cannot bind to it. The oracle is the
+// ordinary cp3 result: the callee writes through the reference, so the
+// binding reads "changed".
+}
+{
+const words: string[] = ["alpha", "bravo", "charlie"];
+let i = 0;
+let out = "";
+while (i < 3) {
+  const word = words[i];
+  out = out + word;
+  i = i + 1;
+}
+console.log(out);
+}
+{
+const words: string[] = ["alpha", "bravo"];
+const counts = new Map<string, number>();
+counts.set("alpha", 7);
+counts.set("bravo", 9);
+{
+  const word = words[0];
+  const current = counts.get(word) ?? 0;
+  counts.set(word, current + 1);
+  console.log(current);
+  console.log(counts.get(word));
+}
+}
+{
+const words: string[] = ["alpha", "bravo"];
+{
+  const w = words[1];
+  console.log(w);
+}
+// A candidate in a module-level block: the array is a namespace-scope global
+// and the binding is read only in the module frame. The oracle is the element
+// value.
+}
+{
+const words: string[] = ["zero", "one", "two", "three"];
+let state = 1;
+let pick = 0;
+while (pick < 8) {
+  state = (state * 48271) % 2147483647;
+  const word = words[state % 4];
+  console.log(word);
+  pick = pick + 1;
+}
+}
+{
+const words: string[] = ["alpha", "bravo"];
+{
+  const word = words[0];
+  console.log(word);
+}
+words.push("charlie");
+console.log(words.length);
+}
+{
+const words: string[] = ["alpha", "bravo"];
+words.push("charlie");
+{
+  const word = words[0];
+  console.log(word);
+}
+console.log(words.length);
+}
+{
+const matrix: string[][] = [["alpha"]];
+{
+  const row = matrix[0];
+  const word = row[0];
+  matrix[0][0] = "zulu";
+  console.log(word);
+  console.log(row[0]);
+}
+}
+{
+const nums: number[] = [10, 20, 30];
+{
+  const a = nums[0];
+  const b = nums[2];
+  console.log(a + b);
+}
+}
+function show(words: string[]): undefined {
+  const word = words[0];
+  words[0] = "zulu";
+  console.log(word);
+}
+{
+const base: string[] = ["alpha"];
+show(base);
+console.log(base[0]);
+}
+function touch(a: string[]): undefined { a.push("delta"); }
+{
+const words: string[] = ["alpha", "bravo"];
+{
+  const word = words[0];
+  touch(words);
+  console.log(word);
+}
+console.log(words.length);
+}
+const words_7: string[] = ["alpha", "bravo"];
+function get(): string[] { return words_7; }
+{
+{
+  const word = words_7[0];
+  const alias = get();
+  alias.push("charlie");
+  console.log(word);
+}
+console.log(words_7.length);
+}
+{
+const base: string[] = ["alpha"];
+const words = base;
+{
+  const word = words[0];
+  base[0] = "zulu";
+  console.log(word);
+  console.log(words[0]);
+}
+}
+{
+const words: string[] = ["red", "green", "blue"];
+{
+  const first = words[0];
+  const last = words[2];
+  console.log(first + "-" + last + "-" + `${words.length}`);
+}
+}
+{
+const words: string[] = ["alpha", "bravo"];
+{
+  const word = words[0];
+  console.log(word.toUpperCase());
+  console.log(word.slice(1));
+}
+}
+{
+const words: string[] = ["alpha", "bravo", "charlie"];
+{
+  const first = words[0];
+  const second = words[1];
+  console.log(first);
+  console.log(second);
+}
+}
+function makeValues(): number[] {
+    return [3, 1, 2];
+}
+{
+const values = makeValues();
+const alias = values;
+alias[1] = 8;
+console.log(values.join(","));
+for (let i = 4; i <= 24; i++) {
+    alias.push(i);
+}
+console.log(values.length);
+console.log(values[1]);
+console.log(values.pop());
+console.log(alias.length);
+const bits: boolean[] = [true, false, true];
+console.log(bits[0]);
+bits[0] = false;
+console.log(bits[0]);
+bits.push(true);
+console.log(bits.join(","));
+}

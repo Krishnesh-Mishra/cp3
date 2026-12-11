@@ -1,3 +1,0 @@
-import console from "std/console";
-let a = ["x", "y", "z"];
-console.log(a[1]);

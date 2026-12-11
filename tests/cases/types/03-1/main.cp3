@@ -1,0 +1,130 @@
+import console from "std/console";
+enum Big { Top = 9007199254740991, Same = 9007199254740991, Bottom = 0 }
+enum E { A = -1, B = 0, C = 1 }
+enum E_2 { Red, Green, Blue }
+function greet(name?: string): string { return name ?? "anon"; }
+function greet_2(name?: string): string { return name ?? "anon"; }
+function f(a?: number): undefined { console.log(a); }
+{
+let v: number | null = null;
+console.log(`${v === null}`);
+}
+{
+console.log(null == undefined);
+}
+{
+let v: number | null = null;
+console.log(`${v}`);
+}
+{
+console.log(null === undefined);
+}
+{
+let a: null = null;
+console.log(a);
+}
+{
+let x: number | null | undefined = null;
+console.log(x === undefined);
+}
+{
+let x: number | null = null;
+console.log(x === undefined);
+console.log(x);
+}
+{
+let v: number | null = null;
+let w = v ?? 0;
+console.log(`${w}`);
+}
+{
+let v: number | null = 7;
+let w = v ?? 0;
+console.log(`${w}`);
+}
+{
+let x = 10;
+console.log(`${x / 4}`);
+}
+{
+let n = 5;
+console.log(n.toString());
+}
+{
+console.log(`${12 & 10} ${12 | 10}`);
+}
+{
+console.log(`${10 ^ 3} ${256 >> 2}`);
+}
+{
+console.log(`${5 && 7}`);
+}
+{
+console.log(`${0 && 8}`);
+console.log(`${3 && 9 && 11}`);
+}
+{
+console.log(`${Big.Top === Big.Same}`);
+console.log(`${Big.Top === Big.Bottom}`);
+}
+{
+console.log(`${E.A === E.B} ${E.A === E.A} ${E.B === E.C}`);
+}
+{
+console.log(`${E_2.Red} ${E_2.Green} ${E_2.Blue}`);
+}
+{
+console.log(`${Number.isFinite(1)} ${Number.isFinite(Infinity)} ${Number.isFinite(NaN)}`);
+}
+{
+console.log(`${Number.isInteger(3)} ${Number.isInteger(3.5)} ${Number.isInteger(NaN)}`);
+}
+{
+console.log(`${Number.isNaN(NaN)} ${Number.isNaN(1)}`);
+}
+{
+console.log(`${Number.MAX_SAFE_INTEGER === 9007199254740991}`);
+}
+{
+console.log(`${Number.MAX_SAFE_INTEGER + 1 === Number.MAX_SAFE_INTEGER}`);
+console.log(`${Number.MAX_SAFE_INTEGER > 9007199254740990}`);
+}
+{
+console.log(`${Number.isInteger(Number.MAX_SAFE_INTEGER)}`);
+}
+{
+console.log(`${3 + 4}`);
+}
+{
+console.log(`${9 - 4} ${6 * 7}`);
+}
+{
+let o: { x: number } | null = null;
+let r = o?.x ?? -1;
+console.log(`${r}`);
+}
+{
+let o: { x: number } | null = { x: 5 };
+let r = o?.x ?? -1;
+console.log(`${r}`);
+}
+{
+console.log(greet());
+}
+{
+console.log(greet_2("Bob"));
+}
+{
+f();
+}
+{
+let x = -7;
+console.log(`${x}`);
+}
+{
+let p = { pos: { x: 1, y: 2 } };
+console.log(`${p.pos.x + p.pos.y}`);
+}
+{
+let v: number | null = null;
+}

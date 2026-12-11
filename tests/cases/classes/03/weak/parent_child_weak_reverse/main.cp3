@@ -1,2 +1,0 @@
-class Child { parent: Parent | undefined; }
-class Parent { child: Child | null; }

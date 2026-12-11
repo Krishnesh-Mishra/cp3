@@ -1,3 +1,0 @@
-import console from "std/console";
-import os from "std/os";
-console.log(os.cpus() > 0 ? "ok" : "bad");

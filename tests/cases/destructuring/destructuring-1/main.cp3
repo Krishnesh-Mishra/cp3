@@ -1,0 +1,90 @@
+import console from "std/console";
+let o = { x: 1, y: 2 };
+let { ["x"]: a } = o;
+console.log(`${a}`);
+function local(): undefined {
+  let { ["y"]: b } = o;
+  console.log(`${b}`);
+}
+local();
+interface Person {
+  name: string;
+  age?: number;
+}
+function show(person: Person): undefined {
+  let { age, ...rest } = person;
+  console.log(`${rest.name}`);
+}
+function showParam({ age, ...rest }: Person): undefined {
+  console.log(`${rest.name}`);
+}
+let person: Person = { name: "Ada", age: 36 };
+show(person);
+showParam(person);
+let shaped: { name: string, age?: number } = { name: "Bob", age: 20 };
+let { age: age_2, ...rest } = shaped;
+console.log(`${rest.name}`);
+let t: [number, string, boolean] = [1, "a", true];
+let [first, ...rest_2] = t;
+console.log(`${first} ${rest_2.length} ${rest_2[0]} ${rest_2[1]}`);
+function local_2(): undefined {
+  let u: [number, number, number] = [1, 2, 3];
+  let [a, ...tail] = u;
+  console.log(`${a} ${tail.length} ${tail[1]}`);
+  let v: [number] = [7];
+  let [only, ...none] = v;
+  console.log(`${only} ${none.length}`);
+}
+local_2();
+const [a_2, b] = [10, 20];
+console.log(`${a_2 + b}`);
+const [first_2, ...rest_3] = [1, 2, 3, 4];
+console.log(`${first_2} ${rest_3.length}`);
+const [x = 7] = [];
+console.log(`${x}`);
+const [b_2 = 7] = [5];
+console.log(`${b_2}`);
+const obj = { x: 9, y: 8 };
+const { x: n, y } = obj;
+console.log(`${n + y}`);
+const o_2 = { a: 1, b: 2, c: 3 };
+const { a: a_3, ...rest_4 } = o_2;
+console.log(`${a_3} ${rest_4.b} ${rest_4.c}`);
+let [p, q] = [11, 22];
+[p, q] = [q, p];
+console.log(`${p} ${q}`);
+interface Person_2 { name: string; age: number; }
+function show_2({ name, age }: Person_2): undefined {
+  console.log(`${name} ${age}`);
+}
+const person_2: Person_2 = { name: "Ada", age: 36 };
+show_2(person_2);
+interface Person_3 { name: string; age?: number; }
+const person_3: Person_3 = { name: "Ada" };
+const { name: n_2, age: a_4 = 18 } = person_3;
+console.log(`${n_2} ${a_4}`);
+function pair(): [number, string] {
+  return [1, "a"];
+}
+const [n_3, s] = pair();
+console.log(`${n_3} ${s}`);
+let [a_5, b_3] = [1, 2];
+[a_5, b_3] = [3, 4];
+console.log(`${a_5 + b_3}`);
+type PersonLit = { name: string, age: number };
+let person_4: PersonLit = { name: "Ada", age: 36 };
+let { name: name_2, age: age_3 } = person_4;
+person_4 = { name: "Grace", age: 45 };
+({ name: name_2, age: age_3 } = person_4);
+console.log(`${name_2} ${age_3}`);
+function pair_2(): [number, { x: number }] {
+  return [2, { x: 5 }];
+}
+let [n_4, o_3] = pair_2();
+console.log(`${n_4 + o_3.x}`);
+let [a_6, b_4];
+let { x: x_2, y: y_2 } = { x: 1, y: 2 };
+console.log(`${a_6}`);
+console.log(`${b_4}`);
+console.log(`${x_2}`);
+console.log(`${y_2}`);

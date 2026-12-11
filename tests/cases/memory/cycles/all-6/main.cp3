@@ -1,0 +1,175 @@
+import console from "std/console";
+class Z { next: W | undefined; }
+class W { next: S | undefined; }
+class S { next: Z | undefined; }
+class Z_2 { next: W_2 | undefined; }
+class W_2 { next: T | undefined; }
+class T { next: Z_2 | undefined; }
+class Z_3 { next: W_3 | undefined; }
+class W_3 { next: U | undefined; }
+class U { next: Z_3 | undefined; }
+class Z_4 { next: W_4 | undefined; }
+class W_4 { next: V | undefined; }
+class V { next: Z_4 | undefined; }
+class A { tag = 1; next: B | undefined; }
+class B { tag = 2; next: A | undefined; }
+class G { tag = 3; next: H | undefined; }
+class H { tag = 4; next: G | undefined; }
+class N0 { next: N1 | undefined; }
+class N1 { next: N2 | undefined; }
+class N2 { next: N3 | undefined; }
+class N3 { next: N0 | undefined; }
+class N0_7 { next: N1_7 | undefined; }
+class N1_7 { next: N2_7 | undefined; }
+class N2_7 { next: N3_7 | undefined; }
+class N3_7 { next: N4 | undefined; }
+class N4 { next: N0_7 | undefined; }
+class N0_8 { next: N1_8 | undefined; }
+class N1_8 { next: N2_8 | undefined; }
+class N2_8 { next: N3_8 | undefined; }
+class N3_8 { next: N4_8 | undefined; }
+class N4_8 { next: N5 | undefined; }
+class N5 { next: N0_8 | undefined; }
+class N0_9 { next: N1_9 | undefined; }
+class N1_9 { next: N2_9 | undefined; }
+class N2_9 { next: N3_9 | undefined; }
+class N3_9 { next: N4_9 | undefined; }
+class N4_9 { next: N5_9 | undefined; }
+class N5_9 { next: N6 | undefined; }
+class N6 { next: N0_9 | undefined; }
+class N0_10 { next: N1_10 | undefined; }
+class N1_10 { next: N2_10 | undefined; }
+class N2_10 { next: N3_10 | undefined; }
+class N3_10 { next: N4_10 | undefined; }
+class N4_10 { next: N5_10 | undefined; }
+class N5_10 { next: N6_10 | undefined; }
+class N6_10 { next: N7 | undefined; }
+class N7 { next: N0_10 | undefined; }
+class N0_11 { next: N1_11 | undefined; }
+class N1_11 { next: N2_11 | undefined; }
+class N2_11 { next: N3_11 | undefined; }
+class N3_11 { next: N4_11 | undefined; }
+class N4_11 { next: N5_11 | undefined; }
+class N5_11 { next: N6_11 | undefined; }
+class N6_11 { next: N7_11 | undefined; }
+class N7_11 { next: N8 | undefined; }
+class N8 { next: N0_11 | undefined; }
+let xa = new Z();
+let xb = new W();
+let xc = new S();
+xa.next = xb;
+xb.next = xc;
+xc.next = xa;
+console.log("ok");
+let xa_2 = new Z_2();
+let xb_2 = new W_2();
+let xc_2 = new T();
+xa_2.next = xb_2;
+xb_2.next = xc_2;
+xc_2.next = xa_2;
+console.log("ok");
+let xa_3 = new Z_3();
+let xb_3 = new W_3();
+let xc_3 = new U();
+xa_3.next = xb_3;
+xb_3.next = xc_3;
+xc_3.next = xa_3;
+console.log("ok");
+let xa_4 = new Z_4();
+let xb_4 = new W_4();
+let xc_4 = new V();
+xa_4.next = xb_4;
+xb_4.next = xc_4;
+xc_4.next = xa_4;
+console.log("ok");
+let a = new A();
+let b = new B();
+a.next = b; b.next = a;
+let g = new G();
+let h = new H();
+g.next = h; h.next = g;
+console.log(a.next.tag + g.next.tag);
+let n0 = new N0();
+let n1 = new N1();
+let n2 = new N2();
+let n3 = new N3();
+n0.next = n1;
+n1.next = n2;
+n2.next = n3;
+n3.next = n0;
+console.log("ok");
+let n0_7 = new N0_7();
+let n1_7 = new N1_7();
+let n2_7 = new N2_7();
+let n3_7 = new N3_7();
+let n4 = new N4();
+n0_7.next = n1_7;
+n1_7.next = n2_7;
+n2_7.next = n3_7;
+n3_7.next = n4;
+n4.next = n0_7;
+console.log("ok");
+let n0_8 = new N0_8();
+let n1_8 = new N1_8();
+let n2_8 = new N2_8();
+let n3_8 = new N3_8();
+let n4_8 = new N4_8();
+let n5 = new N5();
+n0_8.next = n1_8;
+n1_8.next = n2_8;
+n2_8.next = n3_8;
+n3_8.next = n4_8;
+n4_8.next = n5;
+n5.next = n0_8;
+console.log("ok");
+let n0_9 = new N0_9();
+let n1_9 = new N1_9();
+let n2_9 = new N2_9();
+let n3_9 = new N3_9();
+let n4_9 = new N4_9();
+let n5_9 = new N5_9();
+let n6 = new N6();
+n0_9.next = n1_9;
+n1_9.next = n2_9;
+n2_9.next = n3_9;
+n3_9.next = n4_9;
+n4_9.next = n5_9;
+n5_9.next = n6;
+n6.next = n0_9;
+console.log("ok");
+let n0_10 = new N0_10();
+let n1_10 = new N1_10();
+let n2_10 = new N2_10();
+let n3_10 = new N3_10();
+let n4_10 = new N4_10();
+let n5_10 = new N5_10();
+let n6_10 = new N6_10();
+let n7 = new N7();
+n0_10.next = n1_10;
+n1_10.next = n2_10;
+n2_10.next = n3_10;
+n3_10.next = n4_10;
+n4_10.next = n5_10;
+n5_10.next = n6_10;
+n6_10.next = n7;
+n7.next = n0_10;
+console.log("ok");
+let n0_11 = new N0_11();
+let n1_11 = new N1_11();
+let n2_11 = new N2_11();
+let n3_11 = new N3_11();
+let n4_11 = new N4_11();
+let n5_11 = new N5_11();
+let n6_11 = new N6_11();
+let n7_11 = new N7_11();
+let n8 = new N8();
+n0_11.next = n1_11;
+n1_11.next = n2_11;
+n2_11.next = n3_11;
+n3_11.next = n4_11;
+n4_11.next = n5_11;
+n5_11.next = n6_11;
+n6_11.next = n7_11;
+n7_11.next = n8;
+n8.next = n0_11;
+console.log("ok");

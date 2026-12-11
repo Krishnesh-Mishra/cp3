@@ -1,5 +1,0 @@
-{
-  "mode": "run",
-  "stdout": "a.txt:f\nb.log:f\nsub:d\n2\n__cp3_fs_extras_dir__/a.txt\n__cp3_fs_extras_dir__/sub/c.txt\ngone\n",
-  "exitCode": 0
-}

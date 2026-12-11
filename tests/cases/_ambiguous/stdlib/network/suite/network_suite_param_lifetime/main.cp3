@@ -1,0 +1,37 @@
+import console from "std/console";
+import process from "std/process";
+import { createServer, fetch } from "std/network";
+
+const app = createServer();
+app.param("id", (req, res, next, value) => {
+  if (value === "reject") {
+    throw new Error("rejected");
+  }
+  next();
+});
+app.post("/items/:id", (req, res) => {
+  res.text(req.params.get("id") ?? "missing");
+});
+app.listen(48287, () => {});
+
+const body = "x".repeat(262144);
+const accepted = "http://127.0.0.1:48287/items/accepted";
+const options = { method: "POST", body };
+for (let i = 0; i < 8; i++) {
+  const reply = await fetch(accepted, options);
+  await reply.text();
+}
+const before = process.memoryUsage().rss;
+let matched = 0;
+for (let i = 0; i < 128; i++) {
+  const reply = await fetch(accepted, options);
+  if (reply.status === 200 && (await reply.text()) === "accepted") {
+    matched++;
+  }
+}
+// Every retained request would keep a 256 KiB body alive.
+const growth = process.memoryUsage().rss - before;
+console.log(matched, growth < 16777216);
+const rejected = await fetch("http://127.0.0.1:48287/items/reject", options);
+console.log(rejected.status, await rejected.text());
+app.close();

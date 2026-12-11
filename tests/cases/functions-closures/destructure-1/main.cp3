@@ -1,0 +1,32 @@
+import console from "std/console";
+function show(): string {
+  let [a, b = 2] = [1];
+  return `${a} ${b}`;
+}
+function add({ a, b } = { a: 1, b: 2 }): number { return a + b; }
+function greet({ name, age }: { name: string, age: number }): string {
+  return name + age.toString();
+}
+function show_2(): string {
+  let person = { name: "Ada", age: 36 };
+  let { name: n, age: a } = person;
+  return `${n} ${a}`;
+}
+function show_3(): string {
+  let person: { name: string, age?: number } = { name: "Ada" };
+  let { name: n, age: a = 18 } = person;
+  return `${n} ${a}`;
+}
+console.log(show());
+let person: { name: string, age?: number } = { name: "Ada" };
+let { name: n, age: a = 18 } = person;
+console.log(`${a}`);
+console.log(`${add()}`);
+console.log(`${add({ a: 10, b: 20 })}`);
+for (let [a, b] = [1, 2]; a < b; a = a + 1) { console.log(`${a}`); }
+console.log(greet({ name: "Ada", age: 36 }));
+console.log(show_2());
+console.log(show_3());
+let person_2 = { name: "Ada", age: 36 };
+let { name: n_2, age: a_2 } = person_2;
+console.log(n_2 + a_2.toString());

@@ -1,0 +1,1 @@
+{"mode":"run","stdout":"1:Ada\n2:Bo\n1\n22\nwrote\n333\ndone\n1:Ada\n2:Bo\n3:Cy\ncaught\n1\ncaught\n1\n2\n3\ncount:2\nshow:3:Cy\n[1,2,3]\n[\"a\",\"b\"]\ntrue\n[]\n\"\"\n\"a\\\"b\"\n\"a\\tb\"\n2.5\n{\n  \"a\": 1\n}\n[[1],[2]]\nnull\n5\n{\"a\":1}\n\"hi\"\n","exitCode":0}

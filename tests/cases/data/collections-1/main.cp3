@@ -1,0 +1,231 @@
+import console from "std/console";
+import { BitSet, LRUCache, Map, MultiMap, PriorityQueue, Queue, RingBuffer, Set, Stack } from "std/collections";
+{
+
+// get marks a key most recently used, so the next insert evicts the
+// other (least recently used) key.
+const c = new LRUCache<string, number>(2);
+c.set("a", 1);
+c.set("b", 2);
+console.log(`${c.get("a")}`);
+c.set("c", 3);
+console.log(c.has("b"));
+console.log(c.has("a"));
+console.log(c.has("c"));
+console.log(c.keys().join(","));
+console.log(`${c.size}`);
+console.log(`${c.capacity}`);
+}
+{
+
+const map = new Map<number, string>();
+console.log(map.size, map.has(0), map.get(0) === undefined, map.delete(0));
+map.clear();
+let i = 0;
+while (i < 80) {
+  map.set(i, "first");
+  i = i + 1;
+}
+map.set(1, "updated");
+map.delete(0);
+map.set(0, "last");
+console.log(map.size, map.get(1), map.keys().slice(0, 3).join(","), map.keys().slice(79).join(","));
+map.clear();
+map.set(8, "reused");
+console.log(map.size, map.keys().join(","), map.get(8));
+}
+{
+
+// MultiMap stores a list of values per key: add appends, get returns
+// every value for the key in add order (empty array when absent).
+const m = new MultiMap<string, number>();
+m.add("a", 1);
+m.add("a", 2);
+m.add("b", 3);
+console.log(`${m.size}`);
+console.log(m.get("a").join(","));
+console.log(m.get("b").join(","));
+console.log(`${m.get("missing").length}`);
+console.log(m.has("a"));
+console.log(m.has("missing"));
+console.log(m.delete("a"));
+console.log(m.has("a"));
+console.log(`${m.size}`);
+m.clear();
+console.log(`${m.size}`);
+}
+{
+
+// A comparator `(a, b) => a > b` makes a max-heap: the largest pops first.
+const pq = new PriorityQueue<number>((a, b) => a > b);
+pq.push(5);
+pq.push(1);
+pq.push(3);
+console.log(`${pq.peek()}`);
+console.log(`${pq.pop()}`);
+console.log(`${pq.pop()}`);
+console.log(`${pq.pop()}`);
+}
+{
+
+// Default PriorityQueue is a min-heap: the smallest element pops first.
+const pq = new PriorityQueue<number>();
+pq.push(5);
+pq.push(1);
+pq.push(3);
+console.log(`${pq.peek()}`);
+console.log(`${pq.pop()}`);
+console.log(`${pq.pop()}`);
+console.log(`${pq.pop()}`);
+}
+{
+
+// Queue is FIFO: enqueue appends to the back, dequeue removes from the
+// front, peek reads the front without removing it.
+const q = new Queue<number>();
+console.log(q.isEmpty());
+q.enqueue(10);
+q.enqueue(20);
+q.enqueue(30);
+console.log(`${q.size}`);
+console.log(`${q.peek()}`);
+console.log(`${q.peek()}`);
+console.log(`${q.dequeue()}`);
+console.log(`${q.dequeue()}`);
+console.log(`${q.size}`);
+console.log(`${q.peek()}`);
+q.clear();
+console.log(q.isEmpty());
+console.log(`${q.size}`);
+console.log(q.dequeue() === undefined ? "empty" : "not-empty");
+console.log(q.peek() === undefined ? "empty" : "not-empty");
+q.enqueue(40);
+console.log(`${q.peek()}`);
+console.log(`${q.dequeue()}`);
+console.log(q.isEmpty());
+}
+{
+
+// RingBuffer has a fixed capacity: pushing past capacity overwrites
+// the oldest element and the ring never grows.
+const r = new RingBuffer<number>(3);
+console.log(`${r.capacity}`);
+console.log(`${r.size}`);
+console.log(r.isFull);
+r.push(1);
+r.push(2);
+r.push(3);
+console.log(r.isFull);
+console.log(`${r.size}`);
+console.log(`${r.peek()}`);
+r.push(4);
+console.log(`${r.size}`);
+console.log(`${r.pop()}`);
+console.log(`${r.pop()}`);
+console.log(`${r.pop()}`);
+console.log(r.pop() === undefined ? "empty" : "not-empty");
+console.log(r.isFull);
+}
+{
+const a = new BitSet();
+a.set(0);
+a.set(2);
+a.set(5);
+console.log(a.get(0));
+console.log(a.get(1));
+console.log(a.get(5));
+console.log(`${a.count()}`);
+a.clear(2);
+console.log(a.get(2));
+console.log(`${a.count()}`);
+const b = new BitSet();
+b.set(2);
+b.set(5);
+b.set(7);
+const both = a.and(b);
+console.log(both.get(5));
+console.log(both.get(0));
+console.log(`${both.count()}`);
+const either = a.or(b);
+console.log(`${either.count()}`);
+const exactlyOne = a.xor(b);
+console.log(`${exactlyOne.count()}`);
+console.log(exactlyOne.get(5));
+console.log(exactlyOne.get(0));
+console.log(`${a.count()}`);
+console.log(`${b.count()}`);
+}
+{
+const m = new Map<string, number>();
+m.set("a", 1);
+console.log(`${m.size}`);
+const s = new Set<number>();
+s.add(1);
+console.log(`${s.size}`);
+const l = new LRUCache<string, number>(1);
+l.set("a", 1);
+console.log(`${l.capacity}`);
+const q = new Queue<number>();
+q.enqueue(1);
+console.log(`${q.size}`);
+const st = new Stack<number>();
+st.push(1);
+console.log(`${st.size}`);
+const pq = new PriorityQueue<number>();
+pq.push(1);
+console.log(`${pq.peek()}`);
+const rb = new RingBuffer<number>(1);
+rb.push(1);
+console.log(`${rb.size}`);
+const bs = new BitSet();
+bs.set(0);
+console.log(`${bs.count()}`);
+const mm = new MultiMap<string, number>();
+mm.add("a", 1);
+console.log(`${mm.size}`);
+}
+{
+const m = new Map<string, number>();
+m.set("a", 1);
+m.set("b", 2);
+m.set("a", 10);
+console.log(`${m.size}`);
+m.delete("b");
+console.log(`${m.size}`);
+m.set("c", 3);
+console.log(`${m.size}`);
+const s = new Set<number>();
+s.add(1);
+s.add(2);
+s.add(2);
+s.add(3);
+console.log(`${s.size}`);
+s.delete(3);
+console.log(`${s.size}`);
+const lru = new LRUCache<string, number>(2);
+console.log(`${lru.capacity}`);
+console.log(`${lru.size}`);
+lru.set("a", 1);
+lru.set("b", 2);
+lru.set("c", 3);
+console.log(`${lru.size}`);
+console.log(`${lru.capacity}`);
+}
+{
+const s = new Stack<number>();
+console.log(s.isEmpty());
+s.push(10);
+s.push(20);
+s.push(30);
+console.log(`${s.size}`);
+console.log(`${s.peek()}`);
+console.log(`${s.pop()}`);
+console.log(`${s.pop()}`);
+console.log(`${s.size}`);
+console.log(`${s.peek()}`);
+s.clear();
+console.log(s.isEmpty());
+console.log(`${s.size}`);
+console.log(s.pop() === undefined ? "empty" : "not-empty");
+console.log(s.peek() === undefined ? "empty" : "not-empty");
+}

@@ -1,0 +1,128 @@
+import console from "std/console";
+import { Map } from "std/collections";
+{
+  const m = new Map<string, number>();
+  const alias = m;
+  const v = m.get("a") ?? 5;
+  m.set("a", v + alias.size);
+  console.log(`${m.get("a")}`);
+  console.log(alias.keys().join(","));
+  console.log(`${m.size}`);
+}
+{
+  const m = new Map<string, number>();
+  m.set("a", 1);
+  m.set("b", 2);
+  m.set("c", 3);
+  console.log(m.delete("b") ? "yes" : "no");
+  console.log(m.keys().join(","));
+  m.set("b", 4);
+  console.log(m.keys().join(","));
+  console.log(m.values().join(","));
+  console.log(m.delete("zz") ? "yes" : "no");
+  console.log(m.keys().join(","));
+}
+let side = 0;
+const shared = new Map<string, number>();
+function touch(): number {
+  side = side + 1;
+  shared.set("s", 1);
+  return 5;
+}
+{
+{
+  const m = shared;
+  const v = m.get("x") ?? touch();
+  m.set("x", v + m.size);
+  console.log(`${side}`);
+  console.log(m.keys().join(","));
+  console.log(`${m.get("x")}`);
+  console.log(`${m.size}`);
+}
+}
+{
+  const m = new Map<string, number>();
+  m.set("a", 1);
+  m.set("b", 2);
+  const v = m.get("c") ?? 3;
+  m.set("c", v + 1);
+  console.log(m.keys().join(","));
+  console.log(m.values().join(","));
+  console.log(`${m.size}`);
+}
+{
+  const m = new Map<string, number>();
+  m.set("a", 1);
+  m.set("b", 2);
+  m.set("c", 3);
+  const v = m.get("a") ?? 0;
+  m.set("a", v + 10);
+  console.log(m.keys().join(","));
+  console.log(m.values().join(","));
+  console.log(`${m.size}`);
+}
+{
+  const prefix = "k";
+  const i = 2;
+  const m = new Map<string, number>();
+  m.set("k2", 5);
+  const v = m.get(`${prefix}${i}`) ?? 0;
+  m.set(`${prefix}${i}`, v + 1);
+  console.log(`${m.get("k2")}`);
+  console.log(`${m.size}`);
+}
+{
+  const m = new Map<number, string>();
+  m.set(2, "two");
+  m.set(1, "one");
+  m.set(2, "TWO");
+  console.log(m.keys().join(","));
+  console.log(m.values().join(","));
+  console.log(`${m.size}`);
+  console.log(m.get(1) ?? "missing");
+  console.log(m.get(9) ?? "missing");
+  m.delete(1);
+  console.log(m.keys().join(","));
+  console.log(m.values().join(","));
+}
+{
+  const m = new Map<string, number>();
+  m.set("a", 1);
+  m.set("b", 2);
+  m.set("c", 3);
+  console.log(m.keys().join(","));
+  console.log(m.values().join(","));
+  console.log(`${m.entries().length}`);
+  console.log(`${m.size}`);
+  let sum = 0;
+  m.forEach((v, k) => { sum = sum + v; });
+  console.log(`${sum}`);
+  console.log(m.has("b") ? "yes" : "no");
+  console.log(m.delete("b") ? "yes" : "no");
+  console.log(m.has("b") ? "yes" : "no");
+  console.log(m.keys().join(","));
+  m.clear();
+  console.log(`${m.size}`);
+  console.log(`${m.entries().length}`);
+}
+{
+  const m = new Map<number, number>();
+  m.set(NaN, 5);
+  const v = m.get(NaN) ?? 0;
+  m.set(NaN, v + 1);
+  console.log(`${m.get(NaN)}`);
+  console.log(`${m.size}`);
+  console.log(`${m.keys().length}`);
+}
+{
+  const m = new Map<number, string>();
+  m.set(NaN, "a");
+  console.log(`${m.size}`);
+  m.set(NaN, "b");
+  console.log(`${m.size}`);
+  console.log(`${m.get(NaN)}`);
+  console.log(m.values().join(","));
+  console.log(m.delete(NaN) ? "yes" : "no");
+  console.log(`${m.size}`);
+  console.log(m.has(NaN) ? "yes" : "no");
+}

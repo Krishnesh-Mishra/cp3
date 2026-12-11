@@ -1,0 +1,1 @@
+{"mode":"run","stdout":"boom\nError\nError: boom\ncaught\nouter\ncatch\nfinally\ntry\nfinally\nfinally\n1\nMyError\nMyError: bad thing\ndeep\nb\nError: boom\nError\nMyError: bad thing\nMyError\nError: boom\nError: traced\n    at helper\n","exitCode":0}

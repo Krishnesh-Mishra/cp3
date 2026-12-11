@@ -1,0 +1,105 @@
+import console from "std/console";
+abstract class Shape {
+  abstract area(): number;
+  name(): string { return "shape"; }
+}
+class Square extends Shape { area(): number { return 16; } }
+abstract class Base {
+  abstract weight(): number;
+  label(): string { return "box"; }
+}
+class Crate extends Base { weight(): number { return 7; } }
+class Box {
+  private amount: number = 21;
+  get value(): number { return this.amount; }
+}
+class Meter {
+  private level: number = 0;
+  get reading(): number { return this.level; }
+  set reading(v: number) { this.level = v; }
+}
+class Rect {
+  w: number = 3;
+  h: number = 4;
+  get area(): number { return this.w * this.h; }
+}
+class Acc {
+  v: number = 0;
+  bump(): number { this.v += 1; return this.v; }
+}
+class Hot {
+  a: number = 0;
+  b: number = 0;
+  c: number = 0;
+  tick(): undefined { this.a += 1; this.b += 2; this.c += 3; }
+}
+function applyTwice(k: number): number {
+  const add = (n: number): number => n + k;
+  return add(add(1));
+}
+class Particle {
+  x: number;
+  y: number;
+  z: number;
+  m: number;
+  constructor(x: number, y: number, z: number, m: number) { this.x = x; this.y = y; this.z = z; this.m = m; }
+}
+class Point {
+  constructor(public x: number, private readonly y: number) {}
+  sum(): number { return this.x + this.y; }
+}
+class Builder {
+  seed: number;
+  constructor(seed: number) { this.seed = seed; }
+  result(): number { return this.seed * this.seed; }
+}
+class Animal { speak(): string { return "..."; } }
+class Dog extends Animal { speak(): string { return "woof"; } }
+class Animal_2 { speak(): string { return "..."; } }
+class Dog_2 extends Animal_2 { speak(): string { return "woof"; } }
+class Cat extends Animal_2 { speak(): string { return "meow"; } }
+class Base_2 { pick(): number { return 1; } }
+class Sub extends Base_2 { pick(): number { return 41; } }
+class Animal_3 {
+  name(): string { return "animal"; }
+  greet(): string { return `hi-${this.name()}`; }
+}
+class Dog_3 extends Animal_3 { name(): string { return "dog"; } }
+const s = new Square();
+console.log(`${s.area()} ${s.name()}`);
+const b: Base = new Crate();
+console.log(`${b.weight()} ${b.label()}`);
+console.log(`${new Box().value} ${new Box().value + 1}`);
+const m = new Meter();
+m.reading = 9;
+console.log(`${m.reading}`);
+m.reading = m.reading + 1;
+console.log(`${m.reading}`);
+const r = new Rect();
+console.log(`${r.area} ${r.area + 10}`);
+const a = new Acc();
+let r_2: number = 0;
+for (let i = 0; i < 5; i++) { r_2 = a.bump(); }
+console.log(`${r_2}`);
+const h = new Hot();
+for (let i_2 = 0; i_2 < 3; i_2++) { h.tick(); }
+console.log(`${h.a} ${h.b} ${h.c}`);
+const inc = (n: number): number => n + 1;
+console.log(`${inc(41)}`);
+console.log(`${applyTwice(10)}`);
+const double = (n: number): number => n * 2;
+const triple = (n: number): number => n * 3;
+console.log(`${double(5) + triple(5)}`);
+const p = new Particle(1, 2, 3, 4);
+console.log(`${p.x + p.y + p.z + p.m}`);
+const p_2 = new Point(2, 3);
+console.log(`${p_2.sum()}`);
+console.log(`${new Builder(9).result()}`);
+const a_2: Animal = new Dog();
+console.log(a_2.speak());
+const animals: Animal_2[] = [new Dog_2(), new Cat(), new Dog_2()];
+for (const a_3 of animals) { console.log(a_3.speak()); }
+const b_2: Base_2 = new Sub();
+console.log(`${b_2.pick() + 1}`);
+const d: Animal_3 = new Dog_3();
+console.log(d.greet());

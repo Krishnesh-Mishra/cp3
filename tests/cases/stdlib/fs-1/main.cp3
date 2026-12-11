@@ -1,0 +1,57 @@
+import console from "std/console";
+import fs from "std/fs";
+{
+fs.writeFileSync("__cp3_fs_append__.txt", "a");
+fs.appendFileSync("__cp3_fs_append__.txt", "b");
+console.log(fs.readFileSync("__cp3_fs_append__.txt"));
+fs.unlinkSync("__cp3_fs_append__.txt");
+}
+{
+await fs.writeFile("__cp3_fs_async__.txt", "async-hello");
+let s = await fs.readFile("__cp3_fs_async__.txt");
+console.log(s);
+await fs.unlink("__cp3_fs_async__.txt");
+}
+{
+fs.writeFileSync("__cp3_fs_exists__.txt", "x");
+console.log(fs.existsSync("__cp3_fs_exists__.txt") ? "yes" : "no");
+fs.unlinkSync("__cp3_fs_exists__.txt");
+}
+{
+console.log(fs.existsSync("__cp3_missing_file__.txt") ? "yes" : "no");
+}
+{
+const file = "__cp3_fs_bulk_boundaries__.txt";
+fs.writeFileSync(file, "");
+console.log(fs.readFileSync(file) === "");
+const exactChunk = "a".repeat(65536);
+fs.writeFileSync(file, exactChunk);
+console.log(fs.readFileSync(file) === exactChunk);
+const acrossChunks = "x".repeat(65535) + "é" + "z".repeat(65536) + "tail";
+fs.writeFileSync(file, acrossChunks);
+console.log(fs.readFileSync(file) === acrossChunks);
+fs.unlinkSync(file);
+}
+{
+try {
+  fs.readFileSync("__cp3_no_such__.txt");
+  console.log("no");
+} catch (e) {
+  console.log("bad");
+}
+}
+{
+console.log(fs.statSync(".").isDirectory ? "yes" : "no");
+}
+{
+let files: string[] = fs.readdirSync(".");
+}
+{
+fs.mkdirSync("__cp3_dir__", true);
+}
+{
+fs.writeFileSync("__cp3_fs_roundtrip__.txt", "hello");
+let s = fs.readFileSync("__cp3_fs_roundtrip__.txt");
+console.log(s);
+fs.unlinkSync("__cp3_fs_roundtrip__.txt");
+}

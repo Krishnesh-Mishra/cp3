@@ -1,3 +1,0 @@
-import console from "std/console";
-let name = "John";
-console.log(name);

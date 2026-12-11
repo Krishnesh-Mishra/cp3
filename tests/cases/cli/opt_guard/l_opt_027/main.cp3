@@ -1,3 +1,0 @@
-function inc(n: number): number { return n + 1; }
-const double = (n: number): number => n * 2;
-const a: number = inc(double(3));

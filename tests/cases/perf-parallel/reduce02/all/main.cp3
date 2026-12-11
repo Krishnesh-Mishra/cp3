@@ -1,0 +1,124 @@
+import console from "std/console";
+import os from "std/os";
+{
+let results = [0, 0, 0, 0, 0, 0, 0, 0];
+parallel.for(0..8, (r) => {
+  const inner = parallel.reduce(0..101, 0, (acc, i) => acc + i);
+  results[r] = inner + r;
+});
+console.log(results.join(","));
+}
+function factor(i: number): number {
+  return i - i + 3;
+}
+{
+const total = parallel.reduce(0..600, 1, (acc, i) => acc * factor(i));
+console.log(`${total}`);
+}
+function value(i: number): number {
+  if (i % 2 === 0) {
+    return 9007199254740991;
+  }
+  return -9007199254740990;
+}
+{
+const total = parallel.reduce(0..10000, 0, (acc, i) => acc + value(i));
+console.log(`${total}`);
+}
+function collatzSteps(start: number): number {
+  let n = start;
+  let steps = 0;
+  while (n !== 1) {
+    if (n % 2 === 0) {
+      n = n / 2;
+    } else {
+      n = 3 * n + 1;
+    }
+    steps = steps + 1;
+  }
+  return steps;
+}
+{
+const total = parallel.reduce(1..100, 0, (acc, i) => acc + collatzSteps(i));
+console.log(`${total}`);
+}
+function value_2(i: number): number {
+  if (i === 0) return 9007199254740991;
+  if (i === 2) return 2;
+  if (i === 3) return -2;
+  return 0;
+}
+{
+const total = os.cpus() * 8;
+const par = parallel.reduce(0..total, 0, (acc, i) => acc + value_2(i));
+let seq = 0;
+for (let i = 0; i < total; i++) {
+  seq = seq + value_2(i);
+}
+console.log(par === seq ? "match" : "differ");
+}
+function value_3(i: number): number {
+  if (i === 0) return 9007199254740991;
+  if (i === 2) return 5;
+  if (i === 3) return 3;
+  return 1;
+}
+{
+const total = os.cpus() * 8;
+const par = parallel.reduce(0..total, 1, (acc, i) => acc * value_3(i));
+let seq = 1;
+for (let i = 0; i < total; i++) {
+  seq = seq * value_3(i);
+}
+console.log(par === seq ? "match" : "differ");
+}
+{
+const full = parallel.reduce(1..6, 1, (acc, i) => acc * (i + 1));
+const empty = parallel.reduce(0..0, 1, (acc, i) => acc * (i + 1));
+const single = parallel.reduce(12..13, 1, (acc, i) => acc * (i + 1));
+const one = parallel.reduce(0..1, 1, (acc, i) => acc * (i + 1));
+console.log(`${full} ${empty} ${single} ${one}`);
+}
+function part(i: number): number {
+  let x = i;
+  if (x % 3 === 0) {
+    if (i > 0) {
+      x = x + 1;
+    }
+    return x / 3;
+  }
+  return 0;
+}
+{
+const total = parallel.reduce(0..300000, 0, (acc, i) => acc + part(i));
+console.log(`${total}`);
+}
+function zero(i: number): number {
+  return i - i;
+}
+function part_2(i: number): number {
+  let x = i + zero(i);
+  let total = 0;
+  if (x % 7 === 0) {
+    while (x < i + 10) {
+      total = total + x / 7;
+      x = x + 1;
+    }
+  }
+  return total;
+}
+{
+const total = parallel.reduce(0..300000, 0, (acc, i) => acc + part_2(i));
+console.log(`${total}`);
+}
+function step(i: number): number {
+  return i * i + 1;
+}
+{
+const empty = parallel.reduce(3..3, 0, (acc, i) => acc + step(i));
+const one = parallel.reduce(3..4, 0, (acc, i) => acc + step(i));
+const below = parallel.reduce(0..5, 0, (acc, i) => acc + step(i));
+const at = parallel.reduce(0..8, 0, (acc, i) => acc + step(i));
+const above = parallel.reduce(0..257, 0, (acc, i) => acc + step(i));
+console.log(`${empty} ${one} ${below} ${at} ${above}`);
+}

@@ -1,0 +1,5 @@
+{
+  "mode": "run",
+  "stdout": "1\n2\nAda\nAda\nBob\n1 2 a true\n1 2 3\n7 0\n30\n1 3\n7\n5\n17\n1 2 3\n22 11\nAda 36\nAda 18\n1 a\n7\nGrace 45\n7\nundefined\nundefined\n1\n2\n",
+  "exitCode": 0
+}

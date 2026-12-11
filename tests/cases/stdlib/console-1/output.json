@@ -1,0 +1,1 @@
+{"mode":"run","stdout":"ok\nafter\nok\n{ a: 1, b: 2 }\nTrace: checkpoint 7\nhits: 1\nhits: 2\ndefault: 1\nsection\n  inside\noutside\n(index) (value)\n0 10\n1 20\nx 1\ny 's'\na 1\nb\n[1, 2, 3]\n[1, 2, 3]\ntrue\n\n2.5\n0.30000000000000004\nInfinity\n2\n1e+21\na 1 true\n-Infinity\n0\nnull\n42\n{ a: 1 }\na\nundefined\n\n{ a: 1 }\na b\n","exitCode":0}

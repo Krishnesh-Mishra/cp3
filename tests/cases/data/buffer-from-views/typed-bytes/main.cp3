@@ -1,0 +1,25 @@
+import console from "std/console";
+import { Buffer } from "std/data";
+
+const u8 = new Uint8Array([104, 105, 33]);
+const b1 = Buffer.from(u8);
+console.log(b1.toString());
+console.log(b1.toString("hex"));
+
+const i16 = new Int16Array([4660, 255]);
+const b2 = Buffer.from(i16);
+console.log(b2.length);
+console.log(b2.toString("hex"));
+
+const ab = new ArrayBuffer(6);
+const all = new Uint8Array(ab);
+all[0] = 65;
+all[1] = 66;
+all[2] = 67;
+all[3] = 68;
+all[4] = 69;
+all[5] = 70;
+const view = new Uint8Array(ab, 2, 3);
+console.log(Buffer.from(view).toString());
+console.log(Buffer.from(view.buffer, view.byteOffset, view.byteLength).toString());
+console.log(Buffer.from(u8.subarray(1)).toString());

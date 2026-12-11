@@ -1,3 +1,0 @@
-import console from "std/console";
-const msg = "done";
-console.log(msg);

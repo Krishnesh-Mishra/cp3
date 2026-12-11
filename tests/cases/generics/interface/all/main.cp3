@@ -1,0 +1,29 @@
+import console from "std/console";
+interface Box<T> { value: T; }
+class NumBox { value: number = 1; }
+interface Box_2<T> { value: T; get(): T; }
+class NumBox_2 {
+  value: number = 1;
+  function get(): number { return this.value; }
+}
+class StrBox {
+  value: string = "s";
+  function get(): string { return this.value; }
+}
+class Box_3<T> {
+  value: T;
+  name: string = "box";
+  function toString(): string { return "Box(" + this.name + ")"; }
+}
+let b: Box<number> = new NumBox();
+console.log(b.value);
+let a: Box_2<number> = new NumBox_2();
+let b_2: Box_2<string> = new StrBox();
+console.log(a.value);
+console.log(a.get());
+console.log(b_2.value);
+console.log(b_2.get());
+let b_3 = new Box_3<number>();
+b_3.value = 5;
+console.log(b_3);
+console.log(`${b_3}`);

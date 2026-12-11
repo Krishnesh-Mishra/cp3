@@ -1,5 +1,0 @@
-{
-  "mode": "run",
-  "stdout": "200 inner:/api:/api\n200 top\n",
-  "exitCode": 0
-}

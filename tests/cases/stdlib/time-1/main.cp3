@@ -1,0 +1,148 @@
+import console from "std/console";
+import Date from "std/date";
+import time from "std/time";
+{
+console.timeEnd("missing");
+}
+{
+console.timeEnd("never");console.timeEnd();console.log("done");
+}
+{
+console.timeEnd("alpha-x");
+console.timeEnd("beta-y");
+console.log("done");
+}
+{
+let threw = false;
+try {
+  console.timeEnd("nope");
+} catch (e) {
+  threw = true;
+}
+console.log(threw ? "threw" : "continued");
+}
+{
+let sw = time.stopwatch();
+console.log(sw.elapsed() === 0 ? "ok" : "bad");
+sw.start();
+console.log(sw.elapsed() >= 0 ? "ok" : "bad");
+sw.stop();
+const stopped = sw.elapsed();
+console.log(stopped >= 0 ? "ok" : "bad");
+console.log(sw.elapsed() === stopped ? "ok" : "bad");
+sw.start();
+sw.stop();
+console.log(sw.elapsed() >= 0 ? "ok" : "bad");
+}
+{
+let sw = time.stopwatch();
+sw.start();
+sw.stop();
+sw.stop();
+const first = sw.elapsed();
+sw.stop();
+console.log(first >= 0 && sw.elapsed() === first ? "ok" : "bad");
+}
+{
+let sw = time.stopwatch();
+sw.start();
+let a = sw.elapsed();
+let b = sw.elapsed();
+const c = sw.elapsed();
+console.log(a >= 0 && b >= a && c >= b ? "ok" : "bad");
+sw.stop();
+const frozen = sw.elapsed();
+console.log(frozen >= c && sw.elapsed() === frozen ? "ok" : "bad");
+}
+{
+let sw = time.stopwatch();
+sw.start();
+const live = sw.elapsed();
+sw.stop();
+const first = sw.elapsed();
+const second = sw.elapsed();
+console.log(
+  live >= 0 && first === second && first >= live ? "ok" : "bad",
+);
+}
+{
+let a = time.stopwatch();
+let b = time.stopwatch();
+a.start();
+b.start();
+a.stop();
+const aStopped = a.elapsed();
+a.start();
+a.stop();
+console.log(a.elapsed() >= 0 ? "ok" : "bad");
+console.log(b.elapsed() >= 0 ? "ok" : "bad");
+b.stop();
+console.log(b.elapsed() >= 0 ? "ok" : "bad");
+a.reset();
+console.log(a.elapsed() === 0 ? "ok" : "bad");
+console.log(b.elapsed() >= 0 ? "ok" : "bad");
+}
+{
+let sw = time.stopwatch();
+sw.start();
+sw.stop();
+sw.reset();
+console.log(sw.elapsed() === 0 ? "ok" : "bad");
+sw.start();
+console.log(sw.elapsed() >= 0 ? "ok" : "bad");
+sw.reset();
+console.log(sw.elapsed() === 0 ? "ok" : "bad");
+}
+{
+let sw = time.stopwatch();
+sw.start();
+sw.reset();
+console.log(sw.elapsed() === 0 ? "ok" : "bad");
+console.log(sw.elapsed() === 0 ? "ok" : "bad");
+sw.start();
+sw.stop();
+const stopped = sw.elapsed();
+console.log(stopped >= 0 && sw.elapsed() === stopped ? "ok" : "bad");
+}
+{
+let sw = time.stopwatch();
+sw.start();
+sw.stop();
+sw.reset();
+console.log(sw.elapsed() === 0 ? "ok" : "bad");
+}
+{
+let sw = time.stopwatch();
+sw.start();
+sw.stop();
+sw.start();
+sw.stop();
+const first = sw.elapsed();
+const second = sw.elapsed();
+console.log(first >= 0 && first === second ? "ok" : "bad");
+}
+{
+let sw = time.stopwatch();
+sw.stop();
+console.log(sw.elapsed() === 0 ? "ok" : "bad");
+console.log(sw.elapsed() === 0 ? "ok" : "bad");
+}
+{
+let sw = time.stopwatch();
+console.log(sw.elapsed() === 0 ? "ok" : "bad");
+}
+{
+console.log(`${Date.fromISOString("1970-01-01T00:00:00Z").getTime()}`);
+console.log(`${Date.fromISOString("1969-12-31T23:59:59Z").getTime()}`);
+console.log(`${Date.fromISOString("2020-01-02T12:00:00.123Z").getTime()}`);
+console.log(`${Date.fromISOString("2020-01-02T12:00:00Z").getTime()}`);
+console.log(`${Date.fromISOString("2038-01-19T03:14:07Z").getTime()}`);
+console.log(`${Date.fromISOString("1900-01-01T00:00:00Z").getTime()}`);
+console.log(`${Date.parse("2020-01-02T12:00:00Z")}`);
+console.log(`${Date.parse("2021-01-01T00:00:00Z") - Date.parse("2020-01-02T12:00:00Z")}`);
+}
+{
+console.time();
+console.time("load");
+console.log("ok");
+}

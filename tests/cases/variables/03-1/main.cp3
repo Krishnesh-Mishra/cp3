@@ -1,0 +1,52 @@
+import console from "std/console";
+function inc(x: number): undefined {
+  x = x + 1;
+}
+function f(): number { let x = 2; return x; }
+{
+let a = true;
+let b = a;
+b = false;
+console.log(`${a}`);
+}
+{
+let a = 5;
+inc(a);
+console.log(`${a}`);
+}
+{
+let a = 1;
+let b = a;
+b = 2;
+console.log(`${a}${b}`);
+}
+{
+let a = "x";
+let b = a;
+b = "y";
+console.log(a + b);
+}
+{
+console.log(x);
+var x = 5;
+}
+{
+var y = 20;
+y = 30;
+console.log(`${y}`);
+}
+{
+let a = "foo";
+let b = "bar";
+console.log(a + b);
+}
+{
+let s = "a";
+s = s + "b";
+console.log(s);
+}
+{
+let x = 1;
+console.log(f());
+console.log(x);
+}

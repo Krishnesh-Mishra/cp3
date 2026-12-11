@@ -1,3 +1,0 @@
-import console from "std/console";
-const NAMES: string[] = ["a", "b"];
-console.log(NAMES.join(","));

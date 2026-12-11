@@ -1,3 +1,0 @@
-import console from "std/console";
-let x = 1_000_000;
-console.log(`${x}`);

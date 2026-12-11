@@ -1,9 +1,0 @@
-import console from "std/console";
-function make(): { inc: () => undefined, get: () => number } {
-  let v = 0;
-  return { inc: () => { v = v + 1; }, get: () => v };
-}
-let o = make();
-o.inc();
-o.inc();
-console.log(`${o.get()}`);

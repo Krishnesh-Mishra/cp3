@@ -1,0 +1,7 @@
+import console from "std/console";
+import { Set } from "std/collections";
+const s = new Set<number>([3, 1, 2, 1]);
+console.log(s.keys().join(","));
+console.log(s.values().join(","));
+console.log(`${s.keys().length}`);
+console.log(`${s.size}`);

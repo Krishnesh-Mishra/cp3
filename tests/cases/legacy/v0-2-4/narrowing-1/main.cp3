@@ -1,0 +1,171 @@
+import console from "std/console";
+type Box = { a: number | undefined };
+function takeString(s: string): string { return s.toUpperCase(); }
+function pick(): "hello" | "world" { return "hello"; }
+type Box_2 = { a: number };
+class Node {
+    value: number;
+    next: Node | null;
+    constructor(value: number, next: Node | null) {
+        this.value = value;
+        this.next = next;
+    }
+}
+type Inner = { a: number | undefined };
+class Frame {
+    id: number;
+    next: Frame | undefined;
+    constructor(id: number, next: Frame | undefined) {
+        this.id = id;
+        this.next = next;
+    }
+}
+function parseFrame(f: Frame | undefined): Frame | undefined {
+    return f;
+}
+function walk(): undefined {
+    const frame = parseFrame(new Frame(1, new Frame(2, undefined)));
+    if (frame === undefined) return;
+    const frame2 = frame.next;
+    if (frame2 === undefined) return;
+    console.log(frame2.id);
+}
+class Frame_2 {
+    id: number;
+    next: Frame_2 | undefined;
+    constructor(id: number, next: Frame_2 | undefined) {
+        this.id = id;
+        this.next = next;
+    }
+}
+function parseFrame_2(f: Frame_2 | undefined): Frame_2 | undefined {
+    return f;
+}
+function walk_2(): undefined {
+    const frame = parseFrame_2(new Frame_2(7, undefined));
+    if (frame === undefined) return;
+    console.log(frame.id);
+}
+type Box_3 = { a: number };
+class Counter {
+    n: number | undefined;
+    get(): number {
+        if (this.n === undefined) { return 0; }
+        return this.n + 1;
+    }
+}
+function pick_2(n: number): Box_3 | undefined {
+    if (n == 0) return undefined;
+    return { a: n };
+}
+function show(v: number | string): string {
+    if (typeof v === "string") {
+        return v.toUpperCase();
+    }
+    return String(v + 1);
+}
+function sum(v: number | string): number {
+    if (typeof v === "number") {
+        return v + 1;
+    }
+    return v.length;
+}
+{
+const next = (n: number): number => {
+    let v: number | undefined = undefined;
+    if (v === undefined) {
+        v = n;
+    }
+    return v + 1;
+};
+console.log(next(41));
+}
+{
+let v: number | undefined = undefined;
+if (v === undefined) {
+    v = 4;
+} else {
+    v = v;
+}
+console.log(v + 1);
+}
+{
+console.log(takeString(pick()));
+}
+{
+const m = new Map<string, number>();
+m.set("a", 40);
+const v = m.get("a");
+if (v === undefined) { console.log("none"); } else { console.log(v + 1); }
+const w = m.get("b");
+if (w === undefined) { console.log("missing"); } else { console.log(w + 1); }
+}
+{
+const box: Box = { a: 4 };
+if (box.a === undefined) { console.log("none"); } else { console.log(box.a + 1); }
+const loose: Box = { a: undefined };
+if (loose.a === undefined) { console.log("missed"); } else { console.log(loose.a + 1); }
+}
+{
+const head = new Node(1, new Node(2, null));
+const valueOf = (n: Node | null): number => {
+    if (n === null) {
+        return 0;
+    }
+    return n.value;
+};
+console.log(valueOf(head.next));
+console.log(valueOf(null));
+}
+{
+const b: Box_2 | undefined = { a: 7 };
+if (b) {
+    console.log(b.a + 1);
+}
+console.log(b ? b.a : -1);
+}
+{
+let v: number | undefined = undefined;
+if (v === undefined) {
+    v = 4;
+} else {
+    v = 5;
+}
+console.log(v + 1);
+}
+{
+const items: (string | undefined)[] = ["a", "bb", "ccc"];
+let total = 0;
+for (const it of items) {
+    if (it === undefined) {
+        break;
+    }
+    total = total + it.length;
+}
+console.log(total);
+}
+{
+const outer: { inner: Inner } = { inner: { a: 4 } };
+if (outer.inner.a === undefined) { console.log("no"); } else { console.log(outer.inner.a + 1); }
+}
+{
+walk();
+}
+{
+walk_2();
+}
+{
+const c = new Counter();
+console.log(c.get());
+}
+{
+const b = pick_2(4);
+if (b) { console.log(b.a + 1); } else { console.log("missing"); }
+console.log(b ? b.a : -1);
+}
+{
+console.log(show(3));
+console.log(show("hi"));
+console.log(sum(41));
+console.log(sum("hello"));
+}

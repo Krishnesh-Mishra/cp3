@@ -1,0 +1,33 @@
+import console from "std/console";
+abstract class Shape {
+  abstract area(): number;
+  describe(): undefined { console.log("A shape"); }
+}
+class Circle extends Shape { area(): number { return 3; } }
+abstract class Shape_2 {
+  abstract area(): number;
+  name(): string { return "shape"; }
+}
+class Circle_2 extends Shape_2 { area(): number { return 3; } }
+class Box {
+  private amount: number = 3;
+  get value() { return this.amount; }
+}
+class P { name: string; constructor(n: string) { this.name = n; } }
+class Person { name: string = "Ada"; }
+class C { x: number = 42; }
+class Counter {
+  count = 5;
+}
+let c = new Circle();
+c.describe();
+let c_2 = new Circle_2();
+console.log(`${c_2.area()} ${c_2.name()}`);
+console.log(`${new Box().value}`);
+let p = new P("Ada");
+console.log(p.name);
+let p_2 = new Person();
+console.log(p_2.name);
+let c_3 = new C();
+console.log(`${c_3.x}`);
+console.log(`${new Counter().count}`);

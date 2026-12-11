@@ -1,3 +1,0 @@
-import console from "std/console";
-const a = Array<number>(3);
-console.log(`${a.length}`);

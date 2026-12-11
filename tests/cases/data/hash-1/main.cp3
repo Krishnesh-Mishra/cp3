@@ -1,0 +1,81 @@
+import console from "std/console";
+import { Buffer } from "std/data";
+import hash from "std/hash";
+{
+
+// Empty and non-empty Buffer inputs hash the exact bytes, identically to
+// the string form. Empty input: crc32/crc32c = 0, fnv1a32 = offset basis.
+console.log(hash.crc32(Buffer.from("")));
+console.log(hash.crc32c(Buffer.from("")));
+console.log(hash.fnv1a32(Buffer.from("")));
+console.log(hash.crc32(Buffer.from("abc")));
+console.log(hash.crc32(Buffer.from("123456789")));
+console.log(hash.crc32c(Buffer.from("123456789")));
+console.log(hash.fnv1a32(Buffer.from("abc")));
+console.log(hash.fnv1a64(Buffer.from("")) === hash.fnv1a64("") ? "fnv1a64emptybuffer" : "bad");
+console.log(hash.fnv1a64(Buffer.from("abc")) === hash.fnv1a64("abc") ? "fnv1a64buffer" : "bad");
+}
+{
+
+// Checksums, not security: these are fast non-crypto checksums for cache
+// keys / corruption checks, never for authentication or integrity against
+// an adversary (use std/crypto for that).
+
+// Standard check values: crc32("123456789") = 0xCBF43926,
+// crc32c("123456789") = 0xE3069283.
+console.log(hash.crc32("123456789") === 3421780262 ? "crc32" : "bad");
+console.log(hash.crc32c("123456789") === 3808858755 ? "crc32c" : "bad");
+console.log(hash.crc32("") === 0 ? "crc32empty" : "bad");
+console.log(hash.crc32c("") === 0 ? "crc32cempty" : "bad");
+
+// FNV-1a 32-bit offset basis: fnv1a32("") = 2166136261.
+console.log(hash.fnv1a32("") === 2166136261 ? "fnv1a32empty" : "bad");
+
+// Buffer input hashes the exact bytes, same as the string form.
+console.log(hash.crc32(Buffer.from("123456789")) === 3421780262 ? "crc32buffer" : "bad");
+console.log(hash.crc32c(Buffer.from("123456789")) === 3808858755 ? "crc32cbuffer" : "bad");
+console.log(hash.fnv1a32(Buffer.from("abc")) === hash.fnv1a32("abc") ? "fnv1a32buffer" : "bad");
+
+// fnv1a64 is deterministic; its exact 64-bit value is covered by the Rust
+// integer_widths case (a TypeScript number cannot hold it exactly).
+console.log(hash.fnv1a64("abc") === hash.fnv1a64("abc") ? "fnv1a64stable" : "bad");
+console.log(hash.fnv1a64("abc") !== hash.fnv1a64("abd") ? "fnv1a64differs" : "bad");
+}
+{
+
+// Pinned FNV-1a 32-bit vectors (offset basis 2166136261, prime 16777619).
+// All values are below 2^53, so the default (number) project prints them
+// exactly. fnv1a64 is only checked for stability/change here; its exact
+// 64-bit values are pinned by the Rust integer_widths case via toString().
+console.log(hash.fnv1a32(""));
+console.log(hash.fnv1a32("a"));
+console.log(hash.fnv1a32("abc"));
+console.log(hash.fnv1a32("123456789"));
+console.log(hash.fnv1a32("hello"));
+console.log(hash.fnv1a64("abc") === hash.fnv1a64("abc") ? "fnv1a64stable" : "bad");
+console.log(hash.fnv1a64("abc") !== hash.fnv1a64("abd") ? "fnv1a64differs" : "bad");
+console.log(hash.fnv1a64("") !== hash.fnv1a64("a") ? "fnv1a64empty" : "bad");
+}
+{
+console.log(hash.crc32(""));
+console.log(hash.crc32("123456789"));
+}
+{
+console.log(hash.crc32("hello"));
+}
+{
+console.log(hash.crc32c(""));
+console.log(hash.crc32c("123456789"));
+}
+{
+
+// Pinned XXH64 (seed 0) vectors: XXH64("") = 0xEF46DB3751D8E999,
+// XXH64("Hello World!") = 0x45AB6734B21E6968. A TypeScript number cannot
+// hold these exactly, so check stability and difference here; the exact
+// 64-bit values are pinned by the Rust integer_widths-style toString()
+// checks alongside.
+console.log(hash.xxhash64("") === hash.xxhash64("") ? "xxh64empty" : "bad");
+console.log(hash.xxhash64("") !== hash.xxhash64("a") ? "xxh64differs" : "bad");
+console.log(hash.xxhash64("hello") === hash.xxhash64("hello") ? "xxh64stable" : "bad");
+console.log(hash.xxhash64("hello") !== hash.xxhash64("hellp") ? "xxh64hello" : "bad");
+}

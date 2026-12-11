@@ -1,0 +1,488 @@
+import console from "std/console";
+class N {
+    value: number;
+    next: N | undefined;
+    constructor(v: number) {
+        this.value = v;
+    }
+}
+class N_2 {
+    value: number;
+    next: N_2 | undefined;
+    constructor(v: number) {
+        this.value = v;
+    }
+}
+class N_3 {
+    value: number;
+    next: N_3 | undefined;
+    constructor(v: number) {
+        this.value = v;
+    }
+}
+class N_4 {
+    value: number;
+    next: N_4 | undefined;
+    constructor(v: number) {
+        this.value = v;
+    }
+}
+class N_5 {
+    value: number;
+    next: N_5 | undefined;
+    constructor(v: number) {
+        this.value = v;
+    }
+}
+class N_6 {
+    value: number;
+    next: N_6 | undefined;
+    constructor(v: number) {
+        this.value = v;
+    }
+}
+class N_7 {
+    value: number;
+    next: N_7 | undefined;
+    constructor(v: number) {
+        this.value = v;
+    }
+}
+class N_8 {
+    value: number;
+    next: N_8 | undefined;
+    constructor(v: number) {
+        this.value = v;
+    }
+}
+class N_9 {
+    value: number;
+    next: N_9 | undefined;
+    constructor(v: number) {
+        this.value = v;
+    }
+}
+class N_10 {
+    value: number;
+    next: N_10 | undefined;
+    constructor(v: number) {
+        this.value = v;
+    }
+}
+class N_11 {
+    value: number;
+    next: N_11 | undefined;
+    constructor(v: number) {
+        this.value = v;
+    }
+}
+class Node {
+    value: number;
+    next: Node | undefined;
+    constructor(v: number) { this.value = v; }
+}
+class P { value: number = 1; next: P | undefined; }
+class A { peer: A | undefined; }
+class Q { value: number = 1; next: Q | undefined; }
+class R { value: number = 1; next: R | undefined; }
+class S { value: number = 1; next: S | undefined; }
+class T { value: number = 1; next: T | undefined; }
+class U { value: number = 1; next: U | undefined; }
+class V { value: number = 1; next: V | undefined; }
+class W { value: number = 1; next: W | undefined; }
+class X { value: number = 1; next: X | undefined; }
+class Y { value: number = 1; next: Y | undefined; }
+class Z { value: number = 1; next: Z | undefined; }
+class R_25 { next: Q_25 | undefined; }
+class Q_25 { next: P_25 | undefined; }
+class P_25 { next: R_25 | undefined; }
+class S_26 { next: Q_26 | undefined; }
+class Q_26 { next: P_26 | undefined; }
+class P_26 { next: S_26 | undefined; }
+class S_27 { next: R_27 | undefined; }
+class R_27 { next: P_27 | undefined; }
+class P_27 { next: S_27 | undefined; }
+class S_28 { next: R_28 | undefined; }
+class R_28 { next: Q_28 | undefined; }
+class Q_28 { next: S_28 | undefined; }
+class T_29 { next: Q_29 | undefined; }
+class Q_29 { next: P_29 | undefined; }
+class P_29 { next: T_29 | undefined; }
+class T_30 { next: R_30 | undefined; }
+class R_30 { next: P_30 | undefined; }
+class P_30 { next: T_30 | undefined; }
+class T_31 { next: R_31 | undefined; }
+class R_31 { next: Q_31 | undefined; }
+class Q_31 { next: T_31 | undefined; }
+class T_32 { next: S_32 | undefined; }
+class S_32 { next: P_32 | undefined; }
+class P_32 { next: T_32 | undefined; }
+class T_33 { next: S_33 | undefined; }
+class S_33 { next: Q_33 | undefined; }
+class Q_33 { next: T_33 | undefined; }
+class T_34 { next: S_34 | undefined; }
+class S_34 { next: R_34 | undefined; }
+class R_34 { next: T_34 | undefined; }
+class U_35 { next: Q_35 | undefined; }
+class Q_35 { next: P_35 | undefined; }
+class P_35 { next: U_35 | undefined; }
+class U_36 { next: R_36 | undefined; }
+class R_36 { next: P_36 | undefined; }
+class P_36 { next: U_36 | undefined; }
+class U_37 { next: R_37 | undefined; }
+class R_37 { next: Q_37 | undefined; }
+class Q_37 { next: U_37 | undefined; }
+class U_38 { next: S_38 | undefined; }
+class S_38 { next: P_38 | undefined; }
+class P_38 { next: U_38 | undefined; }
+class U_39 { next: S_39 | undefined; }
+class S_39 { next: Q_39 | undefined; }
+class Q_39 { next: U_39 | undefined; }
+class U_40 { next: S_40 | undefined; }
+class S_40 { next: R_40 | undefined; }
+class R_40 { next: U_40 | undefined; }
+class U_41 { next: T_41 | undefined; }
+class T_41 { next: P_41 | undefined; }
+class P_41 { next: U_41 | undefined; }
+let n0 = new N(0);
+let n1 = new N(1);
+let n2 = new N(2);
+let n3 = new N(3);
+let n4 = new N(4);
+let n5 = new N(5);
+let n6 = new N(6);
+let n7 = new N(7);
+let n8 = new N(8);
+let n9 = new N(9);
+n0.next = n1;
+n1.next = n2;
+n2.next = n3;
+n3.next = n4;
+n4.next = n5;
+n5.next = n6;
+n6.next = n7;
+n7.next = n8;
+n8.next = n9;
+n9.next = n0;
+console.log("ok");
+let n0_2 = new N_2(0);
+let n1_2 = new N_2(1);
+let n2_2 = new N_2(2);
+let n3_2 = new N_2(3);
+let n4_2 = new N_2(4);
+let n5_2 = new N_2(5);
+let n6_2 = new N_2(6);
+let n7_2 = new N_2(7);
+let n8_2 = new N_2(8);
+let n9_2 = new N_2(9);
+let n10 = new N_2(10);
+n0_2.next = n1_2;
+n1_2.next = n2_2;
+n2_2.next = n3_2;
+n3_2.next = n4_2;
+n4_2.next = n5_2;
+n5_2.next = n6_2;
+n6_2.next = n7_2;
+n7_2.next = n8_2;
+n8_2.next = n9_2;
+n9_2.next = n10;
+n10.next = n0_2;
+console.log("ok");
+let n0_3 = new N_3(0);
+let n1_3 = new N_3(1);
+let n2_3 = new N_3(2);
+let n3_3 = new N_3(3);
+let n4_3 = new N_3(4);
+let n5_3 = new N_3(5);
+let n6_3 = new N_3(6);
+let n7_3 = new N_3(7);
+let n8_3 = new N_3(8);
+let n9_3 = new N_3(9);
+let n10_3 = new N_3(10);
+let n11 = new N_3(11);
+n0_3.next = n1_3;
+n1_3.next = n2_3;
+n2_3.next = n3_3;
+n3_3.next = n4_3;
+n4_3.next = n5_3;
+n5_3.next = n6_3;
+n6_3.next = n7_3;
+n7_3.next = n8_3;
+n8_3.next = n9_3;
+n9_3.next = n10_3;
+n10_3.next = n11;
+n11.next = n0_3;
+console.log("ok");
+let n0_4 = new N_4(0);
+let n1_4 = new N_4(1);
+n0_4.next = n1_4;
+n1_4.next = n0_4;
+console.log("ok");
+let n0_5 = new N_5(0);
+let n1_5 = new N_5(1);
+let n2_5 = new N_5(2);
+n0_5.next = n1_5;
+n1_5.next = n2_5;
+n2_5.next = n0_5;
+console.log("ok");
+let n0_6 = new N_6(0);
+let n1_6 = new N_6(1);
+let n2_6 = new N_6(2);
+let n3_6 = new N_6(3);
+n0_6.next = n1_6;
+n1_6.next = n2_6;
+n2_6.next = n3_6;
+n3_6.next = n0_6;
+console.log("ok");
+let n0_7 = new N_7(0);
+let n1_7 = new N_7(1);
+let n2_7 = new N_7(2);
+let n3_7 = new N_7(3);
+let n4_7 = new N_7(4);
+n0_7.next = n1_7;
+n1_7.next = n2_7;
+n2_7.next = n3_7;
+n3_7.next = n4_7;
+n4_7.next = n0_7;
+console.log("ok");
+let n0_8 = new N_8(0);
+let n1_8 = new N_8(1);
+let n2_8 = new N_8(2);
+let n3_8 = new N_8(3);
+let n4_8 = new N_8(4);
+let n5_8 = new N_8(5);
+n0_8.next = n1_8;
+n1_8.next = n2_8;
+n2_8.next = n3_8;
+n3_8.next = n4_8;
+n4_8.next = n5_8;
+n5_8.next = n0_8;
+console.log("ok");
+let n0_9 = new N_9(0);
+let n1_9 = new N_9(1);
+let n2_9 = new N_9(2);
+let n3_9 = new N_9(3);
+let n4_9 = new N_9(4);
+let n5_9 = new N_9(5);
+let n6_9 = new N_9(6);
+n0_9.next = n1_9;
+n1_9.next = n2_9;
+n2_9.next = n3_9;
+n3_9.next = n4_9;
+n4_9.next = n5_9;
+n5_9.next = n6_9;
+n6_9.next = n0_9;
+console.log("ok");
+let n0_10 = new N_10(0);
+let n1_10 = new N_10(1);
+let n2_10 = new N_10(2);
+let n3_10 = new N_10(3);
+let n4_10 = new N_10(4);
+let n5_10 = new N_10(5);
+let n6_10 = new N_10(6);
+let n7_10 = new N_10(7);
+n0_10.next = n1_10;
+n1_10.next = n2_10;
+n2_10.next = n3_10;
+n3_10.next = n4_10;
+n4_10.next = n5_10;
+n5_10.next = n6_10;
+n6_10.next = n7_10;
+n7_10.next = n0_10;
+console.log("ok");
+let n0_11 = new N_11(0);
+let n1_11 = new N_11(1);
+let n2_11 = new N_11(2);
+let n3_11 = new N_11(3);
+let n4_11 = new N_11(4);
+let n5_11 = new N_11(5);
+let n6_11 = new N_11(6);
+let n7_11 = new N_11(7);
+let n8_11 = new N_11(8);
+n0_11.next = n1_11;
+n1_11.next = n2_11;
+n2_11.next = n3_11;
+n3_11.next = n4_11;
+n4_11.next = n5_11;
+n5_11.next = n6_11;
+n6_11.next = n7_11;
+n7_11.next = n8_11;
+n8_11.next = n0_11;
+console.log("ok");
+let root = new Node(42);
+let one = new Node(43);
+let two = new Node(44);
+root.next = one; one.next = two; two.next = root;
+let a = two.next;
+if (a !== undefined) {
+    let b = a.next;
+    if (b !== undefined) {
+        console.log(b.value);
+    }
+}
+let xa = new P();
+xa.next = xa;
+console.log("ok");
+let a_14 = new A();
+let b = new A();
+let c = new A();
+a_14.peer = b; b.peer = c; c.peer = a_14;
+let p1 = a_14.peer;
+if (p1 !== undefined) {
+    let p2 = p1.peer;
+    if (p2 !== undefined) {
+        let p3 = p2.peer;
+        if (p3 !== undefined) {
+            console.log(p3 === a_14);
+        }
+    }
+}
+let xa_15 = new Q();
+xa_15.next = xa_15;
+console.log("ok");
+let xa_16 = new R();
+xa_16.next = xa_16;
+console.log("ok");
+let xa_17 = new S();
+xa_17.next = xa_17;
+console.log("ok");
+let xa_18 = new T();
+xa_18.next = xa_18;
+console.log("ok");
+let xa_19 = new U();
+xa_19.next = xa_19;
+console.log("ok");
+let xa_20 = new V();
+xa_20.next = xa_20;
+console.log("ok");
+let xa_21 = new W();
+xa_21.next = xa_21;
+console.log("ok");
+let xa_22 = new X();
+xa_22.next = xa_22;
+console.log("ok");
+let xa_23 = new Y();
+xa_23.next = xa_23;
+console.log("ok");
+let xa_24 = new Z();
+xa_24.next = xa_24;
+console.log("ok");
+let xa_25 = new R_25();
+let xb = new Q_25();
+let xc = new P_25();
+xa_25.next = xb;
+xb.next = xc;
+xc.next = xa_25;
+console.log("ok");
+let xa_26 = new S_26();
+let xb_26 = new Q_26();
+let xc_26 = new P_26();
+xa_26.next = xb_26;
+xb_26.next = xc_26;
+xc_26.next = xa_26;
+console.log("ok");
+let xa_27 = new S_27();
+let xb_27 = new R_27();
+let xc_27 = new P_27();
+xa_27.next = xb_27;
+xb_27.next = xc_27;
+xc_27.next = xa_27;
+console.log("ok");
+let xa_28 = new S_28();
+let xb_28 = new R_28();
+let xc_28 = new Q_28();
+xa_28.next = xb_28;
+xb_28.next = xc_28;
+xc_28.next = xa_28;
+console.log("ok");
+let xa_29 = new T_29();
+let xb_29 = new Q_29();
+let xc_29 = new P_29();
+xa_29.next = xb_29;
+xb_29.next = xc_29;
+xc_29.next = xa_29;
+console.log("ok");
+let xa_30 = new T_30();
+let xb_30 = new R_30();
+let xc_30 = new P_30();
+xa_30.next = xb_30;
+xb_30.next = xc_30;
+xc_30.next = xa_30;
+console.log("ok");
+let xa_31 = new T_31();
+let xb_31 = new R_31();
+let xc_31 = new Q_31();
+xa_31.next = xb_31;
+xb_31.next = xc_31;
+xc_31.next = xa_31;
+console.log("ok");
+let xa_32 = new T_32();
+let xb_32 = new S_32();
+let xc_32 = new P_32();
+xa_32.next = xb_32;
+xb_32.next = xc_32;
+xc_32.next = xa_32;
+console.log("ok");
+let xa_33 = new T_33();
+let xb_33 = new S_33();
+let xc_33 = new Q_33();
+xa_33.next = xb_33;
+xb_33.next = xc_33;
+xc_33.next = xa_33;
+console.log("ok");
+let xa_34 = new T_34();
+let xb_34 = new S_34();
+let xc_34 = new R_34();
+xa_34.next = xb_34;
+xb_34.next = xc_34;
+xc_34.next = xa_34;
+console.log("ok");
+let xa_35 = new U_35();
+let xb_35 = new Q_35();
+let xc_35 = new P_35();
+xa_35.next = xb_35;
+xb_35.next = xc_35;
+xc_35.next = xa_35;
+console.log("ok");
+let xa_36 = new U_36();
+let xb_36 = new R_36();
+let xc_36 = new P_36();
+xa_36.next = xb_36;
+xb_36.next = xc_36;
+xc_36.next = xa_36;
+console.log("ok");
+let xa_37 = new U_37();
+let xb_37 = new R_37();
+let xc_37 = new Q_37();
+xa_37.next = xb_37;
+xb_37.next = xc_37;
+xc_37.next = xa_37;
+console.log("ok");
+let xa_38 = new U_38();
+let xb_38 = new S_38();
+let xc_38 = new P_38();
+xa_38.next = xb_38;
+xb_38.next = xc_38;
+xc_38.next = xa_38;
+console.log("ok");
+let xa_39 = new U_39();
+let xb_39 = new S_39();
+let xc_39 = new Q_39();
+xa_39.next = xb_39;
+xb_39.next = xc_39;
+xc_39.next = xa_39;
+console.log("ok");
+let xa_40 = new U_40();
+let xb_40 = new S_40();
+let xc_40 = new R_40();
+xa_40.next = xb_40;
+xb_40.next = xc_40;
+xc_40.next = xa_40;
+console.log("ok");
+let xa_41 = new U_41();
+let xb_41 = new T_41();
+let xc_41 = new P_41();
+xa_41.next = xb_41;
+xb_41.next = xc_41;
+xc_41.next = xa_41;
+console.log("ok");

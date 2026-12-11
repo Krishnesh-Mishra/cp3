@@ -1,3 +1,0 @@
-import console from "std/console";
-const a: number[] = [];
-console.log(`${a.reduce((acc, x) => acc + x, 42)}`);

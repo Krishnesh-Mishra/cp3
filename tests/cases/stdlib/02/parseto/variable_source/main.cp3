@@ -1,3 +1,0 @@
-import console from "std/console";
-const text: string = "123";
-console.log(parseTo(text, number));

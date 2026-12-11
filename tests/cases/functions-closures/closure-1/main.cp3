@@ -1,0 +1,163 @@
+import console from "std/console";
+function makePair(): (() => number)[] {
+  let shared = 0;
+  const a = (): number => { shared = shared + 2; return shared; };
+  const b = (): number => { shared = shared + 1; return shared; };
+  const list: (() => number)[] = [a, b, a];
+  return list;
+}
+function makeNested(): () => number {
+  let total = 0;
+  return (): number => {
+    const inner = (): number => { total = total + 3; return total; };
+    total = total + 1;
+    return inner() + inner();
+  };
+}
+function makeAliased(): (() => number)[] {
+  const data: number[] = [1, 2, 3];
+  const alias = data;
+  let calls = 0;
+  const get = (): number => {
+    calls = calls + 1;
+    return calls * 1000 + alias[0] + data[2];
+  };
+  const bump = (): number => {
+    calls = calls + 1;
+    data[0] = data[0] + 10;
+    alias[2] = alias[2] + 100;
+    return calls * 1000 + data[0] + alias[2];
+  };
+  return [get, bump];
+}
+function makeBound(bound: number): (() => number)[] {
+  let hits = 0;
+  const tick = (): number => { hits = hits + 1; return bound * 10 + hits; };
+  const read = (): number => hits;
+  return [tick, read];
+}
+function makeCounter(): (() => number)[] {
+  let n = 0;
+  const bump = (): number => { n = n + 1; return n; };
+  const read = (): number => n;
+  return [bump, read];
+}
+function addTo(n: number): (m: number) => number { return (m) => m + n; }
+function make(): () => number {
+  let box = { v: 1 };
+  return () => box.v;
+}
+function make_2(): () => number {
+  const c = 5;
+  return () => c;
+}
+function makeCounter_2(): () => number {
+  let count = 0;
+  return () => { count = count + 1; return count; };
+}
+function make_3(): () => number {
+  let box = { v: 0 };
+  return () => { box.v = box.v + 1; return box.v; };
+}
+function run(): number {
+  let v = 1;
+  let bump = () => { v = v + 10; };
+  bump();
+  return v;
+}
+function make_4(): (x: number) => number {
+  let base = 100;
+  return (x) => base + x;
+}
+function callTwice(f: () => number): number { return f() + f(); }
+function make_5(): () => number {
+  let n = 0;
+  return () => { n = n + 1; return n; };
+}
+interface Handler { onEvent: (s: string) => string; }
+function adder(n: number): (x: number) => number { return (x: number): number => x + n; }
+function make_6(): () => number {
+  let count = 0;
+  return () => { count = count + 1; return count; };
+}
+interface Handler_2 { onEvent: (str: string) => undefined; }
+function make_7(): { inc: () => undefined, get: () => number } {
+  let v = 0;
+  return { inc: () => { v = v + 1; }, get: () => v };
+}
+function make_8(): () => number {
+  var n = 0;
+  return () => { n = n + 1; return n; };
+}
+const xs = makePair();
+let total = 0;
+let i = 0;
+while (i < 3) {
+  total = total + xs[i]();
+  i = i + 1;
+}
+console.log(`${total} ${xs[1]()} ${xs[0]()}`);
+const f = makeNested();
+console.log(`${f()} ${f()}`);
+const b = makeAliased();
+b[1]();
+console.log(`${b[0]()} ${b[1]()}`);
+const fs: ((() => number)[])[] = [makeBound(0), makeBound(1), makeBound(2), makeBound(3)];
+let total_2 = 0;
+let i_2 = 0;
+while (i_2 < fs.length) {
+  total_2 = total_2 + fs[i_2][0]();
+  i_2 = i_2 + 1;
+}
+console.log(`${total_2} ${fs[2][1]()} ${fs[3][1]()}`);
+const c = makeCounter();
+let sum = 0;
+let i_3 = 0;
+while (i_3 < 5) {
+  sum = sum + c[0]();
+  i_3 = i_3 + 1;
+}
+console.log(`${sum} ${c[1]()} ${c[0]()}`);
+let add5 = addTo(5);
+console.log(`${add5(3)}`);
+let f_2 = make();
+console.log(`${f_2()}`);
+let f_3 = make_2();
+console.log(`${f_3()}`);
+let a = makeCounter_2();
+let b_2 = makeCounter_2();
+a();
+a();
+console.log(`${a()} ${b_2()}`);
+let f_4 = make_3();
+f_4();
+console.log(`${f_4()}`);
+console.log(`${run()}`);
+let add100 = make_4();
+console.log(`${add100(1)} ${add100(2)}`);
+let c_2 = make_5();
+console.log(`${callTwice(c_2)}`);
+let h: Handler = { onEvent: (s) => "a" + s };
+h.onEvent = (s) => "b" + s;
+console.log(h.onEvent("x"));
+let add5_2 = adder(5);
+console.log(add5_2(2));
+let c_3 = make_6();
+console.log(`${c_3()} ${c_3()} ${c_3()}`);
+let log = "";
+let b_3: Handler_2 = { onEvent: (str) => { log = log + str; } };
+b_3.onEvent("a");
+b_3.onEvent("b");
+console.log(log);
+let o = make_7();
+o.inc();
+o.inc();
+console.log(`${o.get()}`);
+let f_5 = make_8();
+f_5();
+f_5();
+console.log(`${f_5()}`);
+let fns: (() => number)[] = [];
+for (let i_4 = 0; i_4 < 3; i_4++) {
+  fns.push(() => i_4);
+}

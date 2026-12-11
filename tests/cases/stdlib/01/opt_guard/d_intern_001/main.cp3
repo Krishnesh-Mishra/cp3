@@ -1,3 +1,0 @@
-import console from "std/console";
-const s: string = "ab" + "c";
-console.log(s === "abc" ? "same" : "diff");

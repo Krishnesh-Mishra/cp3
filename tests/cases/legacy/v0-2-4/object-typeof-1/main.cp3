@@ -1,0 +1,82 @@
+import console from "std/console";
+import { Map } from "std/collections";
+class Box { n: number; constructor(n: number) { this.n = n; } }
+class Holder {
+    items: Map<string, number>;
+    constructor() {
+        this.items = new Map<string, number>();
+        this.items.set("k", 11);
+    }
+}
+function pick(): { a: number } | undefined { return { a: 9 }; }
+{
+const x: { v: number[] } | undefined = { v: [1, 2, 3] };
+if (typeof x === "object") {
+    console.log(x.v.length);
+}
+}
+{
+let y: { a: number } | undefined = { a: 3 };
+y = y;
+if (typeof y === "object") {
+    console.log(y.a);
+}
+}
+{
+const x: Box | undefined = new Box(5);
+if (typeof x === "object") {
+    console.log(x.n);
+}
+}
+{
+const y: { a: number } | undefined = { a: 6 };
+const r = typeof y === "object" ? y.a : -1;
+console.log(r);
+}
+{
+const h: Holder | undefined = new Holder();
+if (typeof h === "object") {
+    console.log(h.items.get("k"));
+}
+}
+{
+const y: { a: number } | undefined = { a: 50 };
+if (typeof y === "object") {
+    console.log(y.a);
+}
+}
+{
+const y: { a: number } | undefined = { a: 21 };
+if (typeof y === "object") {
+    const v = y.a;
+    console.log(v);
+}
+}
+{
+const y: { a: number } | undefined = { a: 4 };
+if (typeof y === "object") {
+    if (typeof y.a === "number") {
+        console.log(y.a + 1);
+    }
+}
+}
+{
+const y = pick();
+if (typeof y === "object") {
+    console.log(y.a);
+}
+}
+{
+const y: { a: number } | undefined = undefined;
+if (typeof y === "object") {
+    console.log("bad");
+} else {
+    console.log("ok");
+}
+}
+{
+const y: { a: number } | undefined = { a: 7 };
+if (typeof y === "object") {
+    console.log(y.a);
+}
+}

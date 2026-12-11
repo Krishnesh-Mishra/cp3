@@ -1,0 +1,10 @@
+import console from "std/console";
+class Item {
+  name: string;
+  constructor(name: string) { this.name = name; }
+  toString(): string { return this.name; }
+}
+const items = [new Item("cid"), new Item("ada"), new Item("bob")];
+items.sort();
+console.log(items.map((x) => x.name).join(","));
+console.log(items.toString());

@@ -1,0 +1,66 @@
+import console from "std/console";
+class Box {
+  private v: number = 0;
+  get value(): number { return this.v; }
+  set value(x: number) { this.v = x; }
+}
+class C { x: number = 1; }
+class Box_2<T> { value: T; }
+function make(): number {
+  let b = new Box_2<number>();
+  b.value = 7;
+  return b.value;
+}
+class Calc { add(a: number, b: number): number { return a + b; } }
+class C_2 { a(): number { return 2; } b(): number { return this.a() + 1; } }
+class C_3 {
+  f(a: number): string { return "num"; }
+  f(a: string): string { return "str"; }
+}
+class Sum {
+  total(...nums: number[]): number {
+    let t = 0;
+    for (let i = 0; i < nums.length; i = i + 1) { t = t + nums[i]; }
+    return t;
+  }
+}
+class Counter {
+  answer() { return 42; }
+}
+class Factory { make(): { x: number } { return { x: 9 }; } }
+class Point {
+  x: number;
+  y: number;
+  constructor(x: number, y: number) { this.x = x; this.y = y; }
+}
+class P { name: string = "a"; }
+class C_4 { private secret: number = 7; reveal(): number { return this.secret; } }
+let b = new Box();
+b.value = 7;
+console.log(`${b.value}`);
+let a = new C();
+let b_2 = a;
+b_2.x = 5;
+console.log(`${a.x}`);
+console.log(`${make()}`);
+let c = new Calc();
+console.log(`${c.add(2, 3)}`);
+let c_2 = new C_2();
+console.log(`${c_2.b()}`);
+let c_3 = new C_3();
+console.log(c_3.f(1));
+console.log(c_3.f("a"));
+let s = new Sum();
+console.log(`${s.total(1, 2, 3)}`);
+console.log(`${s.total()}`);
+console.log(`${new Counter().answer()}`);
+console.log(`${new Factory().make().x}`);
+const args = [1, 2];
+const p = new Point(...args);
+console.log(`${p.x},${p.y}`);
+const o = { ["x"]: 1, a: 2 };
+console.log(`${o.x},${o.a}`);
+let x: P = { name: "b" };
+console.log(x.name);
+let c_4 = new C_4();
+console.log(`${c_4.reveal()}`);

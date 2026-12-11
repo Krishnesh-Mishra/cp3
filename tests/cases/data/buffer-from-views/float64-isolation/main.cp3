@@ -1,0 +1,18 @@
+import console from "std/console";
+import { Buffer } from "std/data";
+
+const f = new Float64Array([1.5]);
+const b = Buffer.from(f);
+console.log(b.length);
+console.log(b.toString("hex"));
+console.log(b.readDoubleLE(0));
+
+f[0] = 2.5;
+console.log(b.readDoubleLE(0));
+console.log(Buffer.from(f).readDoubleLE(0));
+
+const u8 = new Uint8Array([72, 105]);
+const b2 = Buffer.from(u8);
+u8[0] = 74;
+console.log(b2.toString());
+console.log(u8.join(","));

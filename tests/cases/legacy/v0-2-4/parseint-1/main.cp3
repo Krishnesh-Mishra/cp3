@@ -1,0 +1,42 @@
+import console from "std/console";
+{
+console.log(parseFloat("2.5"));
+}
+{
+console.log(parseFloat("4") === 4);
+}
+{
+const n = parseInt("123");
+console.log(n + 1);
+}
+{
+const n = parseInt("41");
+console.log((n / 10).toFixed(0));
+}
+{
+console.log(parseInt("8") / 2);
+}
+{
+if (parseInt("5") > 3) {
+    console.log("big");
+}
+}
+{
+if (parseInt("3") === 3) {
+    console.log("eq");
+}
+}
+{
+if (parseInt("9") >= 9) {
+    console.log("yes");
+}
+}
+{
+console.log(parseInt("42"));
+}
+{
+console.log(parseInt("2") + parseInt("1"));
+}
+{
+console.log(parseInt("0x10"));
+}

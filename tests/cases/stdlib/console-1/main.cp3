@@ -1,0 +1,113 @@
+import console from "std/console";
+{
+console.assert(false, "msg");
+console.log("ok");
+}
+{
+console.assert();
+console.log("after");
+}
+{
+console.assert(true, "msg");
+console.log("ok");
+}
+{
+console.error("e", 1);
+}
+{
+console.error("e");
+}
+{
+console.dir({ a: 1, b: 2 });
+console.trace("checkpoint", 7);
+console.count("hits");
+console.count("hits");
+console.count();
+console.group("section");
+console.log("inside");
+console.groupEnd();
+console.log("outside");
+console.table([10, 20]);
+console.table({ x: 1, y: "s" });
+}
+{
+console.info("a", 1);
+}
+{
+console.info("b");
+}
+{
+console.log([1, 2, 3]);
+}
+{
+console.log([1, 2, 3]);
+}
+{
+console.log(true);
+}
+{
+console.log("");
+}
+{
+console.log(2.5);
+}
+{
+console.log(0.1 + 0.2);
+}
+{
+console.log(1 / 0);
+}
+{
+console.log(2.0);
+}
+{
+console.log(1e21);
+}
+{
+console.log("a", 1, true);
+}
+{
+console.log(-1 / 0);
+}
+{
+console.log(-0);
+}
+{
+console.log(null);
+}
+{
+console.log(42);
+}
+{
+console.log({ a: 1 });
+}
+{
+console.log("a");
+}
+{
+console.log(undefined);
+}
+{
+console.log();
+}
+{
+const key = "a";
+console.log({ [key]: 1 });
+}
+{
+const parts = ["a", "b"];
+console.log(...parts);
+}
+{
+console.warn("w", 1);
+}
+{
+console.warn("w");
+}
+{
+console.hide();
+console.show();
+}
+{
+let k = await console.readKey();
+}

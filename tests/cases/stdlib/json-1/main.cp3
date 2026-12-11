@@ -1,0 +1,191 @@
+import console from "std/console";
+import fs from "std/fs";
+import JSON from "std/json";
+interface User { id: number; name: string; }
+interface User_2 { id: number; name: string; }
+interface User_3 { id: number; name: string; }
+interface Row { id: number; name: string; }
+interface Row_2 { id: number; name: string; }
+const streamParser = JSON.parser<Row_2>("$.*", (row) => { console.log(`${row.id}`); });
+const streamRs = fs.readFileStream("__cp3_json_stream_from_file__.json");
+{
+const path = "__cp3_json_fileapi_async_inline__.json";
+fs.writeFileSync(path, "{\"x\": 9}");
+const o = await JSON.parseFile<{ x: number }>(path);
+console.log(`${o.x}`);
+fs.unlinkSync(path);
+}
+{
+const path = "__cp3_json_fileapi_async_iface__.json";
+fs.writeFileSync(path, "{\"id\":3,\"name\":\"bob\"}");
+const u = await JSON.parseFile<User>(path);
+console.log(`${u.id} ${u.name}`);
+fs.unlinkSync(path);
+}
+{
+try {
+  const o = await JSON.parseFile<{ x: number }>("__cp3_json_fileapi_missing_async__.json");
+  console.log("no-throw");
+} catch (e) {
+  console.log("bad");
+}
+}
+{
+const path = "__cp3_json_fileapi_sync_inline__.json";
+fs.writeFileSync(path, "{\"x\": 42, \"y\": \"ok\"}");
+const o = JSON.parseFileSync<{ x: number, y: string }>(path);
+console.log(`${o.x} ${o.y}`);
+fs.unlinkSync(path);
+}
+{
+const path = "__cp3_json_fileapi_sync_iface__.json";
+fs.writeFileSync(path, "{\"id\":7,\"name\":\"ada\"}");
+const u = JSON.parseFileSync<User>(path);
+console.log(`${u.id} ${u.name}`);
+fs.unlinkSync(path);
+}
+{
+try {
+  const o = JSON.parseFileSync<{ x: number }>("__cp3_json_fileapi_missing__.json");
+  console.log("no-throw");
+} catch (e) {
+  console.log("bad");
+}
+}
+{
+const path = "__cp3_json_fileapi_sync_mishap__.json";
+fs.writeFileSync(path, "{\"x\": 5}");
+try {
+  const o = JSON.parseFileSync<{ x: number, y: string }>(path);
+  console.log("no-throw");
+} catch (e) {
+  console.log("bad");
+}
+fs.unlinkSync(path);
+}
+{
+const path = "__cp3_json_fileapi_async_wroundtrip__.json";
+const value = { id: 1, name: "lovelace", tags: ["a"] };
+await JSON.stringifyToFile(path, value);
+console.log(`${JSON.verify<{ id: number, name: string, tags: string[] }>(fs.readFileSync(path))}`);
+console.log(fs.readFileSync(path));
+const back = await JSON.parseFile<{ id: number, name: string, tags: string[] }>(path);
+console.log(`${back.id} ${back.name} ${back.tags.length}`);
+fs.unlinkSync(path);
+}
+{
+const path = "__cp3_json_fileapi_overwrite__.json";
+fs.writeFileSync(path, "PREVIOUS CONTENT");
+JSON.stringifyToFileSync(path, { b: 2 });
+console.log(fs.readFileSync(path));
+fs.unlinkSync(path);
+}
+{
+const path = "__cp3_json_fileapi_wroundtrip__.json";
+const value = { id: 7, name: "ada", tags: ["x", "y"] };
+JSON.stringifyToFileSync(path, value);
+console.log(`${JSON.verify<{ id: number, name: string, tags: string[] }>(fs.readFileSync(path))}`);
+console.log(fs.readFileSync(path));
+const back = JSON.parseFileSync<{ id: number, name: string, tags: string[] }>(path);
+console.log(`${back.id} ${back.name} ${back.tags.length}`);
+fs.unlinkSync(path);
+}
+{
+console.log(`${JSON.verify<{ x: number }>("{\"x\": 5}")}`);
+console.log(`${JSON.verify<{ x: number }>("{\"y\": 5}")}`);
+console.log(`${JSON.verify<{ x: number }>("{\"x\": 5, \"y\": 1}")}`);
+console.log(`${JSON.verify<{ x: number }>("{\"x\": 5, \"x\": 6}")}`);
+console.log(`${JSON.verify<{ x: number }>("{\"x\": \"s\"}")}`);
+console.log(`${JSON.verify<{ x: number, y?: string }>("{\"x\": 1}")}`);
+console.log(`${JSON.verify<{ x: number, y: string }>("{\"x\": 1}")}`);
+console.log(`${JSON.verify<{ x: number, y: string | undefined }>("{\"x\": 1}")}`);
+console.log(`${JSON.verify<{ x: number, a: { b: number } }>("{\"x\": 1, \"a\": {\"b\": 7}}")}`);
+console.log(`${JSON.verify<{ x: number, a: { b: number } }>("{\"x\": 1, \"a\": {}}")}`);
+console.log(`${JSON.verify<{ x: number, a: { b: number } }>("{\"x\": 1, \"a\": {\"b\": 7, \"b\": 8}}")}`);
+console.log(`${JSON.verify<{ x: number }>("not json")}`);
+console.log(`${JSON.verify<{ x: number }>("{\"x\": 5")}`);
+console.log(`${JSON.verify<number>("5")}`);
+console.log(`${JSON.verify<number>("\"5\"")}`);
+console.log(`${JSON.verify<string[]>("[1, 2]")}`);
+console.log(`${JSON.verify<string[]>("[\"a\", \"b\"]")}`);
+console.log(`${JSON.verify<boolean>("true")}`);
+console.log(`${JSON.verify<User_2>("{\"id\":7,\"name\":\"ada\"}")}`);
+console.log(`${JSON.verify<User_2>("{\"id\":7}")}`);
+console.log(`${JSON.verify<User_2>("{\"id\":7,\"id\":8,\"name\":\"ada\"}")}`);
+}
+{
+console.log(`${JSON.parse<number>("3.5")}`);
+}
+{
+try {
+  let v = JSON.parse<number>("not json");
+  console.log("no-throw");
+} catch (e) {
+  console.log("caught");
+}
+}
+{
+try {
+  let u = JSON.parse<User_2>('{"id":1}');
+  console.log("no-throw");
+} catch (e) {
+  console.log("bad-shape");
+}
+}
+{
+console.log(`${JSON.parse<boolean>("true")}`);
+}
+{
+console.log(JSON.parse<string>(JSON.stringify("hi")));
+}
+{
+try {
+  let u = JSON.parse<User_3>('{"id":"nope","name":"x"}');
+  console.log("no-throw");
+} catch (e) {
+  console.log("bad-shape");
+}
+}
+{
+let a = JSON.parse<number[]>("[1, 2, 3]");
+console.log(`${a.length}`);
+}
+{
+let v = JSON.parse<number>("5");
+console.log(`${v}`);
+}
+{
+let u = JSON.parse<User_3>('{"id":1,"name":"John"}');
+console.log(`${u.id}`);
+}
+{
+let n = JSON.parse<number>(JSON.stringify(42));
+console.log(`${n}`);
+}
+{
+const parser = JSON.parser<Row>("$.*", (row) => { console.log(`${row.id}:${row.name}`); });
+parser.write('[{"id":1,"name":"Ada"},{"id":2,"na');
+parser.write('me":"Bo"},{"id":3,"name":"Cy"}]');
+parser.end();
+}
+{
+try {
+  const parser = JSON.parser<Row>((row) => { console.log(`${row.id}:${row.name}`); });
+  parser.write('{"id":1,"id":2,"name":"Ada"}\n');
+  console.log("no-throw");
+} catch (e) {
+  console.log("caught");
+}
+}
+{
+const parser = JSON.parser<Row_2>((row) => { console.log(`${row.id}:${row.name}`); });
+parser.write("{\"id\":1,\"name\":\"A\\u00");
+parser.write("42\\\"C\"}\n");
+parser.end();
+}
+{
+fs.writeFileSync("__cp3_json_stream_from_file__.json", '[{"id":1,"name":"Ada"},{"id":2,"name":"Bo"},{"id":3,"name":"Cy"}]');
+streamRs.on("data", (chunk) => { streamParser.write(chunk); });
+streamRs.on("end", () => { streamParser.end(); fs.unlinkSync("__cp3_json_stream_from_file__.json"); });
+}
+await sleep(500);

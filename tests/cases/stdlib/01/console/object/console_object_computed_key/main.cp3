@@ -1,3 +1,0 @@
-import console from "std/console";
-const key = "a";
-console.log({ [key]: 1 });

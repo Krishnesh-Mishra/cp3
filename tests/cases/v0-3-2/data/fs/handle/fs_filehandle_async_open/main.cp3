@@ -1,9 +1,0 @@
-import console from "std/console";
-import fs from "std/fs";
-
-const p = "__cp3_fs_handle_async__.txt";
-const h = await fs.open(p, "w");
-await h.writeFile("async-handle");
-await h.close();
-console.log(fs.readFileSync(p));
-fs.unlinkSync(p);

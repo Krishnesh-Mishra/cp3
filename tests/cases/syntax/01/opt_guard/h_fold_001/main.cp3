@@ -1,5 +1,0 @@
-import console from "std/console";
-const a = 2;
-const b = a * a;
-const c = b + a + 1;
-console.log(`${c}`);

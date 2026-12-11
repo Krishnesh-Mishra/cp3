@@ -1,3 +1,0 @@
-import console from "std/console";
-enum Name { A = "a", B = "b" }
-console.log(typeof Name.A);

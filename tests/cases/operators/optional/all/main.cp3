@@ -1,0 +1,13 @@
+import console from "std/console";
+{
+let o: { a: number } | null = null;
+console.log(o?.a === undefined);
+}
+{
+let o: { a: number } | null = null;
+console.log(o?.a ?? 5);
+}
+{
+let o: { a: number } | null = { a: 1 };
+console.log(o?.a);
+}

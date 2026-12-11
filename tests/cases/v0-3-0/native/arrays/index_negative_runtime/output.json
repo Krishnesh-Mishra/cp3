@@ -1,5 +1,0 @@
-{
-  "mode": "run",
-  "stdout": "caught:index -1 out of range for length 3\n",
-  "exitCode": 0
-}

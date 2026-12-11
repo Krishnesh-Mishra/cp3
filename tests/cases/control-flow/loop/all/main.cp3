@@ -1,0 +1,59 @@
+import console from "std/console";
+let i = 0;
+let s = 0;
+while (i < 5) {
+  s = s + i;
+  i++;
+}
+console.log(s);
+while (false) {
+  console.log("no");
+}
+console.log("done");
+let i_2 = 0;
+let sum = 0;
+while (i_2 < 5) { i_2 = i_2 + 1; if (i_2 === 3) { continue; } sum = sum + i_2; }
+console.log(sum);
+let i_3 = 0;
+while (i_3 < 3) { let j = 0; while (j < 3) { if (j === 1) { break; } console.log(`${i_3}${j}`); j = j + 1; } i_3 = i_3 + 1; }
+for (let i = 0; i < 2; i++) { for (let j = 0; j < 3; j++) { if (j === 1) { continue; } console.log(`${i}${j}`); } }
+let i_4 = 0;
+let s_2 = 0;
+do {
+  s_2 = s_2 + i_4;
+  i_4 = i_4 + 1;
+} while (i_4 < 3);
+console.log(s_2);
+let i_5 = 0;
+do {
+  console.log(i_5);
+  i_5++;
+} while (i_5 < 0);
+let i_6 = 0;
+do { i_6 = i_6 + 1; if (i_6 === 2) { break; } } while (i_6 < 5);
+console.log(i_6);
+let i_7 = 0;
+let s_3 = 0;
+do { i_7 = i_7 + 1; if (i_7 % 2 === 0) { continue; } s_3 = s_3 + i_7; } while (i_7 < 5);
+console.log(s_3);
+outer:
+for (let i = 0; i < 3; i++) {
+  for (let j = 0; j < 3; j++) {
+    if (i === 1 && j === 1) { break outer; }
+    console.log(`${i}-${j}`);
+  }
+}
+outer_2:
+for (let i = 0; i < 3; i++) {
+  for (let j = 0; j < 3; j++) {
+    if (j === 1) { continue outer_2; }
+    console.log(`${i}-${j}`);
+  }
+}
+let i_8 = 0;
+outer_3:
+while (i_8 < 3) {
+  i_8++;
+  if (i_8 === 2) { continue outer_3; }
+  console.log(i_8);
+}

@@ -1,0 +1,208 @@
+import console from "std/console";
+function likely(n: number): number {
+  if (n >= 0) { return n * 2; }
+  return -1;
+}
+let total = 0;
+for (let i = 0; i < 4; i++) { total = total + likely(i); }
+console.log(`${total}`);
+let debug = false;
+if (debug) { console.log("debug-line"); } else { console.log("live"); }
+function classify(n: number | null): string {
+  if (n === null) { return "null"; }
+  if (n < 0) { return "negative"; }
+  return "non-negative";
+}
+console.log(classify(null));
+console.log(classify(-5));
+console.log(classify(5));
+const flag = true;
+if (flag) { console.log("compiled-in"); } else { console.log("compiled-out"); }
+function find(n: number): number {
+  for (let i = 0; i < 5; i++) {
+    if (i === n) { return i * 3; }
+  }
+  return -1;
+}
+console.log(`${find(2)}`);
+console.log(`${find(9)}`);
+function grade(n: number): string {
+  if (n < 0) { return "negative"; }
+  return "ok";
+}
+console.log(grade(-1));
+console.log(grade(5));
+let n = 7;
+const m = n > 10 ? "big" : n > 5 ? "mid" : "small";
+console.log(m);
+let n_2 = 9;
+const r = n_2 > 100 ? "huge" : n_2 > 50 ? "large" : n_2 > 10 ? "medium" : n_2 > 0 ? "tiny" : "nonpositive";
+console.log(r);
+let a = 3;
+let b = 8;
+const max = a > b ? a : b;
+const min = a < b ? a : b;
+console.log(`${max},${min}`);
+let a_2 = true;
+let b_2 = true;
+if (a_2) {
+  if (b_2) { console.log("both"); } else { console.log("only-a"); }
+} else { console.log("neither"); }
+function pick(n: number): string {
+  if (n > 0) {
+    if (n > 100) { return "large"; }
+    return "small";
+  }
+  return "none";
+}
+console.log(pick(50));
+console.log(pick(500));
+console.log(pick(-3));
+let n_3 = 7;
+if (n_3 < 3) { console.log("low"); } else if (n_3 < 10) { console.log("mid"); } else { console.log("high"); }
+let n_4 = 25;
+if (n_4 < 0) { console.log("neg"); } else if (n_4 === 0) { console.log("zero"); } else if (n_4 < 10) { console.log("small"); } else if (n_4 < 100) { console.log("big"); } else { console.log("huge"); }
+function double(n: number): number {
+  if (n < 0) { throw new Error("neg"); }
+  return n * 2;
+}
+try { console.log(`${double(21)}`); } catch (e) { console.log("caught"); }
+function handle(n: number): string {
+  if (n === -1) { return "error"; }
+  return "ok";
+}
+let ok = 0;
+for (let i = 0; i < 5; i++) { if (handle(i) === "ok") { ok = ok + 1; } }
+console.log(`${ok}`);
+function classify_2(n: number): string {
+  if (n < 0) { return "cold"; }
+  return "hot";
+}
+let hot = 0;
+let cold = 0;
+for (const x of [3, 4, 5, -1, 6, 7]) {
+  if (classify_2(x) === "hot") { hot = hot + 1; } else { cold = cold + 1; }
+}
+console.log(`${hot},${cold}`);
+let flag_2 = true;
+if (flag_2) { console.log("on"); } else { console.log("off"); }
+console.log(`${flag_2}`);
+let a_3 = 7;
+let b_3 = 3;
+const bigger = a_3 > b_3;
+console.log(`${bigger}`);
+console.log(`${a_3 < b_3}`);
+let n_5 = 12;
+if (n_5 > 0 && n_5 < 100 && n_5 % 2 === 0) { console.log("small-even"); } else { console.log("other"); }
+let admin = true;
+let level = 3;
+if (admin && level >= 3 || level >= 9) { console.log("granted"); } else { console.log("denied"); }
+let a_4: number | null = null;
+let b_4: number | undefined;
+const v = a_4 ?? b_4 ?? 42;
+console.log(`${v}`);
+let s = "b";
+if (s === "a" || s === "b" || s === "c") { console.log("in-abc"); } else { console.log("elsewhere"); }
+function mark(s: string): boolean { console.log(s); return true; }
+let a_5 = false;
+if (a_5 && mark("and-right")) { console.log("and-branch"); } else { console.log("and-else"); }
+let b_5 = true;
+if (b_5 || mark("or-right")) { console.log("or-branch"); } else { console.log("or-else"); }
+function mark_2(s: string): string { console.log(s); return "x"; }
+let cond = true;
+const out = cond ? mark_2("then") : mark_2("else");
+console.log(out);
+let sum = 0;
+for (let i = 1; i <= 10; i++) {
+  if (i === 5) { break; }
+  sum = sum + i;
+}
+console.log(`${sum}`);
+let sum_2 = 0;
+for (let i = 1; i <= 6; i++) {
+  if (i % 2 === 0) { continue; }
+  sum_2 = sum_2 + i;
+}
+console.log(`${sum_2}`);
+let s_2 = 0;
+for (let i = 5; i >= 1; i--) { s_2 = s_2 + i; }
+console.log(`${s_2}`);
+const LIMIT = 105;
+let sum_3 = 0;
+for (let i = 0; i < LIMIT * 2; i++) {
+  sum_3 = sum_3 + LIMIT % 10;
+}
+console.log(`${sum_3}`);
+let i = 0;
+let s_3 = 0;
+while (true) {
+  if (i >= 4) { break; }
+  s_3 = s_3 + i;
+  i = i + 1;
+}
+console.log(`${s_3}`);
+let i_2 = 0;
+let s_4 = 0;
+while (i_2 < 4) { s_4 = s_4 + i_2 * 2; i_2 = i_2 + 1; }
+console.log(`${s_4}`);
+let i_3 = 0;
+let s_5 = 0;
+do {
+  i_3 = i_3 + 1;
+  if (i_3 % 2 === 0) { continue; }
+  s_5 = s_5 + i_3;
+} while (i_3 < 5);
+console.log(`${s_5}`);
+let i_4 = 100;
+do { console.log("once"); i_4 = i_4 + 1; } while (i_4 < 10);
+console.log(`${i_4}`);
+outer:
+for (let i = 0; i < 4; i++) {
+  for (let j = 0; j < 4; j++) {
+    if (j === i + 2) { break outer; }
+    console.log(`${i},${j}`);
+  }
+}
+let found: number = -1;
+search:
+for (let i = 0; i < 5; i++) {
+  for (let j = 0; j < 5; j++) {
+    if (i * j === 6) { found = i * 10 + j; break search; }
+  }
+}
+console.log(`${found}`);
+let n_6 = 1;
+switch (n_6) {
+  case 1: console.log("one");
+  case 2: console.log("two"); break;
+  default: console.log("other");
+}
+let n_7 = 2;
+switch (n_7) {
+  case 1: console.log("one"); break;
+  case 2: console.log("two"); break;
+  default: console.log("other");
+}
+let n_8 = 99;
+switch (n_8) {
+  case 1: console.log("one"); break;
+  case 2: console.log("two"); break;
+  default: console.log("other");
+}
+let n_9 = 2;
+switch (n_9) {
+  case 1:
+  case 2: console.log("small"); break;
+  default: console.log("big");
+}
+let cmd = "open";
+switch (cmd) {
+  case "open": console.log("opening"); break;
+  case "close": console.log("closing"); break;
+  default: console.log("unknown");
+}
+let cmd_2 = "reset";
+switch (cmd_2) {
+  case "open": console.log("opening"); break;
+  default: console.log("fallback");
+}

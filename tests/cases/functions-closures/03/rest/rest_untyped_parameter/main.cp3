@@ -1,3 +1,0 @@
-import console from "std/console";
-function countAll(...items): number { return items.length; }
-console.log(`${countAll(1, 2, 3)}`);

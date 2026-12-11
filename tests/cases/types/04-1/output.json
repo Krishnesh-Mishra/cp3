@@ -1,0 +1,5 @@
+{
+  "mode": "run",
+  "stdout": "1\n7\n7\n7\nf\nt\n1\n3\n4\nundefined\n1\n2\na\nb\n5\nboolean\nobject\nnumber\nnumber\nstring\nundefined\nnumber\nstring\ntrue\nundefined\n1000000\n1-2\n",
+  "exitCode": 0
+}

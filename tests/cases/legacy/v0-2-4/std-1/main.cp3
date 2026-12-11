@@ -1,0 +1,32 @@
+import console from "std/console";
+import { Map as M } from "std/collections";
+import { WebSocket as WS } from "std/network/types";
+import { TextEncoder as TE } from "std/text";
+import JSON from "std/json";
+import { URL, URLSearchParams } from "std/url/types";
+import { Buffer } from "std/data";
+import { TextEncoder } from "std/text/types";
+import { Date } from "std/date/types";
+import { WebSocket, WebSocketServer, Router } from "std/network/types";
+function tag(ws: WS): string { return "ws"; }
+function size(m: M<string, number>): number { return m.size; }
+function enc(e: TE): string { return "enc"; }
+function host(u: URL): string { return u.hostname; }
+function params(p: URLSearchParams): number { return 0; }
+function size_2(b: Buffer): number { return b.length; }
+function tag_2(e: TextEncoder): string { return "enc"; }
+function year(d: Date): number { return 2026; }
+function ws(s: WebSocket): boolean { return true; }
+function wss(s: WebSocketServer): boolean { return true; }
+function rtr(r: Router): boolean { return true; }
+{
+console.log("ok");
+}
+{
+const src = String.fromCharCode(239, 187, 191) + "{\"a\": 1}";
+const v = JSON.parse<{ a: number }>(src);
+console.log(v.a);
+}
+{
+console.log("facades-ok");
+}

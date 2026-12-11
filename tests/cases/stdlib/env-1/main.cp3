@@ -1,0 +1,32 @@
+import console from "std/console";
+import { env } from "std/env";
+{
+console.log(`${env.get<number>("__CP3_UNSET__", { default: 3000 })}`);
+}
+{
+try {
+  console.log(`${env.get("__CP3_UNSET__", {})}`);
+  console.log("no");
+} catch (e) {
+  console.log("threw");
+}
+}
+{
+try {
+  env.get<number>("__CP3_UNSET__");
+  console.log("no");
+} catch (e) {
+  console.log("bad");
+}
+}
+{
+console.log(env.has("__CP3_UNSET__") ? "yes" : "no");
+}
+{
+try {
+  env.load("__cp3_missing.env");
+  console.log("no");
+} catch (e) {
+  console.log("bad");
+}
+}

@@ -1,3 +1,0 @@
-import console from "std/console";
-// `String()` with no argument converts `undefined` (JS semantics).
-console.log(`${String()}`);

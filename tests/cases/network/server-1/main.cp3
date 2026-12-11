@@ -1,0 +1,367 @@
+import console from "std/console";
+import { Map } from "std/collections";
+import { fetch, createServer, bodyLimit, FormData, multipart } from "std/network";
+import { Buffer, Blob, File } from "std/data";
+import fs from "std/fs";
+{
+const app = createServer();
+app.get("/ping", (req, res) => {
+  res.text("pong");
+});
+let heard = "no";
+app.on("listening", () => {
+  heard = "yes";
+});
+app.listen(0, "127.0.0.1", 128, () => {});
+const port = app.addressPort();
+console.log(`port>0:${port > 0} heard:${heard}`);
+let r = await fetch(`http://127.0.0.1:${port}/ping`);
+console.log(`${r.status} ${await r.text()}`);
+app.close();
+}
+{
+const app = createServer();
+app.set("trust proxy", ["127.0.0.0/8", "10.0.0.0/8"]);
+app.get("/h", (req, res) => {
+  const ranges = req.range(10);
+  const r0 = ranges.length > 0 ? `${ranges[0].start}-${ranges[0].end}` : "none";
+  res.text(
+    `${req.get("x-test")}|${req.header("x-test")}|${req.ip}|${req.ips.length}:` +
+    `${req.ips[0]}|${req.ips[1]}|${req.ips[2]}|${req.host}|${req.url}|${req.route}|${r0}`
+  );
+});
+app.listen(48630, () => {});
+let headers = new Map<string, string>();
+headers.set("x-test", "yes");
+headers.set("x-forwarded-for", "203.0.113.9, 10.1.2.3");
+headers.set("range", "bytes=2-5");
+let r = await fetch("http://127.0.0.1:48630/h?q=1", { headers });
+console.log(await r.text());
+app.close();
+}
+{
+const sub = createServer();
+sub.get("/inner", (req, res) => {
+  const a = req.app;
+  res.text(`inner:${a.path()}:${sub.path()}`);
+});
+const app = createServer();
+app.use("/api", sub);
+app.get("/top", (req, res) => {
+  res.text("top");
+});
+app.listen(48670, () => {});
+let r = await fetch("http://127.0.0.1:48670/api/inner");
+console.log(`${r.status} ${await r.text()}`);
+let t = await fetch("http://127.0.0.1:48670/top");
+console.log(`${t.status} ${await t.text()}`);
+app.close();
+}
+{
+const app = createServer();
+app.get("/opt/:id?", (req, res) => {
+  res.text(`opt:${req.params.get("id") ?? "absent"}`);
+});
+app.get("/files/*splat", (req, res) => {
+  res.text(`files:${req.params.get("splat") ?? "none"}`);
+});
+app.get("/num/:id(\\d+)", (req, res) => {
+  res.text(`num:${req.params.get("id") ?? "none"}`);
+});
+app.listen(48680, () => {});
+let o1 = await fetch("http://127.0.0.1:48680/opt");
+console.log(`${o1.status} ${await o1.text()}`);
+let o2 = await fetch("http://127.0.0.1:48680/opt/7");
+console.log(`${o2.status} ${await o2.text()}`);
+let f = await fetch("http://127.0.0.1:48680/files/a/b.txt");
+console.log(`${f.status} ${await f.text()}`);
+let n1 = await fetch("http://127.0.0.1:48680/num/42");
+console.log(`${n1.status} ${await n1.text()}`);
+let n2 = await fetch("http://127.0.0.1:48680/num/ab");
+console.log(`${n2.status} ${await n2.text()}`);
+app.close();
+}
+{
+const app = createServer();
+app.get(["/a1", "/a2"], (req, res) => {
+  res.text("arr");
+});
+app.get("/multi", [
+  (req, res, next) => {
+    res.header("x-step", "1");
+    next();
+  },
+  (req, res) => {
+    res.text("steps");
+  },
+]);
+app.listen(48660, () => {});
+let a1 = await fetch("http://127.0.0.1:48660/a1");
+console.log(`${a1.status} ${await a1.text()}`);
+let a2 = await fetch("http://127.0.0.1:48660/a2");
+console.log(`${a2.status} ${await a2.text()}`);
+let m = await fetch("http://127.0.0.1:48660/multi");
+console.log(`${m.status} ${await m.text()} ${m.headers.get("x-step")}`);
+app.close();
+}
+{
+const app = createServer();
+app.get("/ss", (req, res) => {
+  res.sendStatus(201);
+});
+app.get("/jp", (req, res) => {
+  res.jsonp({ ok: true });
+});
+app.get("/sm", (req, res) => {
+  res.status(200);
+  res.statusMessage = "Custom Phrase";
+  res.text("yo");
+});
+app.listen(48640, () => {});
+let s = await fetch("http://127.0.0.1:48640/ss");
+console.log(`${s.status} ${s.headers.get("content-type")} ${await s.text()}`);
+let j = await fetch("http://127.0.0.1:48640/jp?callback=cb");
+let jbody = await j.text();
+console.log(`${j.status} ${j.headers.get("content-type")} ${jbody.startsWith("cb(")} ${jbody}`);
+let j2 = await fetch("http://127.0.0.1:48640/jp");
+console.log(`${j2.status} ${j2.headers.get("content-type")} ${await j2.text()}`);
+let m = await fetch("http://127.0.0.1:48640/sm");
+console.log(`${m.status} [${m.statusText}] ${await m.text()}`);
+app.close();
+}
+{
+const app = createServer();
+app.get("/str", (req, res) => {
+  res.send("<b>hi</b>");
+});
+app.get("/obj", (req, res) => {
+  res.send({ ok: true, n: 2 });
+});
+app.get("/arr", (req, res) => {
+  res.send([1, "x"]);
+});
+app.get("/buf", (req, res) => {
+  res.send(Buffer.from("bin-1"));
+});
+app.get("/num", (req, res) => {
+  res.send(203);
+});
+app.get("/empty", (req, res) => {
+  res.send();
+});
+app.listen(48610, () => {});
+let s = await fetch("http://127.0.0.1:48610/str");
+console.log(`${s.status} ${s.headers.get("content-type")} ${await s.text()}`);
+let o = await fetch("http://127.0.0.1:48610/obj");
+console.log(`${o.status} ${o.headers.get("content-type")} ${await o.text()}`);
+let a = await fetch("http://127.0.0.1:48610/arr");
+console.log(`${a.status} ${a.headers.get("content-type")} ${await a.text()}`);
+let b = await fetch("http://127.0.0.1:48610/buf");
+console.log(`${b.status} ${b.headers.get("content-type")} ${await b.text()}`);
+let n = await fetch("http://127.0.0.1:48610/num");
+console.log(`${n.status} [${await n.text()}]`);
+let e = await fetch("http://127.0.0.1:48610/empty");
+console.log(`${e.status} [${await e.text()}]`);
+app.close();
+}
+{
+const app = createServer();
+app.engine("html", (file, options) => {
+  const t: string = options.getOr("title");
+  const n: string = options.getOr("name");
+  const x: string = options.getOr("extra");
+  return `<h1>${t}</h1><p>${n}</p><i>${x}</i>`;
+});
+app.set("view engine", "html");
+app.set("views", ".");
+app.locals.title = "Hello";
+const veSet = app.enabled("view engine");
+app.get("/page", (req, res) => {
+  res.locals.set("extra", "E");
+  res.render("page", { name: "World" });
+});
+app.get("/ve", (req, res) => {
+  const ve: string = app.get("view engine");
+  res.text(`ve:${ve}`);
+});
+app.listen(48620, () => {});
+console.log(`ve-set:${veSet}`);
+let r = await fetch("http://127.0.0.1:48620/page");
+console.log(`${r.status} ${r.headers.get("content-type")} ${await r.text()}`);
+let v = await fetch("http://127.0.0.1:48620/ve");
+console.log(`${v.status} ${await v.text()}`);
+app.close();
+}
+{
+const app = createServer();
+app.use(bodyLimit(8));
+app.post("/up", async (req, res) => {
+  res.text(`len:${(await req.text()).length}`);
+});
+app.listen(48751, () => {
+  console.log("listening");
+});
+let res = await fetch("http://127.0.0.1:48751/up", {
+  method: "POST",
+  body: "0123456789ABCDEF",
+});
+console.log(`${res.status}`);
+app.close();
+}
+{
+const app = createServer();
+app.post("/text", async (req, res) => {
+  res.text(`text:${await req.text()}`);
+});
+app.post("/stream", async (req, res) => {
+  let joined = "";
+  let ended = false;
+  req.body.on("data", (chunk) => {
+    joined += chunk;
+  });
+  req.body.on("end", () => {
+    ended = true;
+  });
+  while (!ended) {
+    await sleep(5);
+  }
+  res.text(`stream:${joined}`);
+});
+app.listen(48731, () => {
+  console.log("listening");
+});
+let a = await fetch("http://127.0.0.1:48731/text", {
+  method: "POST",
+  body: "abc-text",
+});
+console.log(`${a.status} ${await a.text()}`);
+let b = await fetch("http://127.0.0.1:48731/stream", {
+  method: "POST",
+  body: "xyz-stream",
+});
+console.log(`${b.status} ${await b.text()}`);
+app.close();
+}
+{
+const app = createServer();
+app.use(multipart());
+app.post("/upload", async (req, res) => {
+  const form = await req.formData();
+  const f = req.file("doc");
+  const b = req.file("blobby");
+  const miss = req.file("nope");
+  res.text(
+    `title:${form.has("title")} file=${f.name}:${f.size}:${f.type} blob=${b.name}:${b.size}:${b.type} missing=[${miss.name}]`
+  );
+});
+app.listen(48711, () => {
+  console.log("listening");
+});
+const form = new FormData();
+form.append("title", "hello-title");
+form.append("doc", new File([Buffer.from("hello-file")], "note.txt", { type: "text/plain" }));
+form.append("blobby", new Blob(["blob-data"], { type: "text/plain" }), "blobby.txt");
+let res = await fetch("http://127.0.0.1:48711/upload", {
+  method: "POST",
+  body: form,
+});
+console.log(`${res.status} ${await res.text()}`);
+app.close();
+}
+{
+fs.writeFileSync("page.html", "<h1>hi</h1>");
+const app = createServer();
+app.get("/old", (req, res) => { res.redirect("/new"); });
+app.get("/new", (req, res) => { res.text("new"); });
+app.get("/page", (req, res) => { res.sendFile("page.html"); });
+app.get("/missing", (req, res) => { res.sendFile("nope.html"); });
+app.get("/c", (req, res) => {
+  res.cookie("sid", "42", { maxAge: 60, httpOnly: true });
+  res.text(req.cookies.get("sid") ?? "no-cookie");
+});
+app.get("/ip", (req, res) => { res.text(req.ip); });
+app.listen(48214, () => {});
+const r1 = await fetch("http://127.0.0.1:48214/old");
+console.log(`${r1.status} ${await r1.text()}`);
+const r2 = await fetch("http://127.0.0.1:48214/page");
+console.log(`${r2.status} ${await r2.text()}`);
+const r3 = await fetch("http://127.0.0.1:48214/missing");
+console.log(`${r3.status} ${await r3.text()}`);
+const r4 = await fetch("http://127.0.0.1:48214/c");
+console.log(`${await r4.text()} ${r4.headers.get("set-cookie") ?? "?"}`);
+const r5 = await fetch("http://127.0.0.1:48214/ip");
+console.log(`${await r5.text()}`);
+app.close();
+}
+{
+fs.mkdirSync("public", true);
+fs.writeFileSync("public/hello.txt", "static-body");
+fs.mkdirSync("views", true);
+fs.writeFileSync("views/hello.html", "<h1>view:hello</h1>");
+const app = createServer({
+  tls: false,
+  cors: {
+    origin: "*",
+    methods: "GET,POST,OPTIONS",
+    headers: "content-type",
+    credentials: true,
+    maxAge: 600,
+  },
+  static: "public",
+  bodyLimit: 64,
+  trustProxy: true,
+  views: "views",
+  onError: (err, req, res) => {
+    res.status(500).json({ error: "internal" });
+  },
+});
+app.get("/hello", (req, res) => { res.text("hello"); });
+app.post("/submit", async (req, res) => { res.text(await req.text()); });
+app.get("/protocol", (req, res) => { res.text(req.protocol); });
+app.get("/boom", (req, res) => { throw new Error("handler failed"); });
+app.get("/view", (req, res) => { res.render("hello"); });
+app.listen(48310, () => { console.log("listening"); });
+let cors = await fetch("http://127.0.0.1:48310/hello");
+console.log(`cors ${cors.status} ${cors.headers.get("access-control-allow-origin") ?? "?"} ${await cors.text()}`);
+let pre = await fetch("http://127.0.0.1:48310/hello", { method: "OPTIONS" });
+console.log(`preflight ${pre.status} ${pre.headers.get("access-control-allow-origin") ?? "?"}`);
+let file = await fetch("http://127.0.0.1:48310/hello.txt");
+console.log(`static ${file.status} ${await file.text()}`);
+let miss = await fetch("http://127.0.0.1:48310/missing.txt");
+console.log(`miss ${miss.status} ${await miss.text()}`);
+let small = await fetch("http://127.0.0.1:48310/submit", { method: "POST", body: "ok" });
+console.log(`small ${small.status} ${await small.text()}`);
+let big = await fetch("http://127.0.0.1:48310/submit", {
+  method: "POST",
+  body: "0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890",
+});
+console.log(`big ${big.status} ${await big.text()}`);
+let fwd = new Map<string, string>();
+fwd.set("x-forwarded-proto", "https");
+let proto = await fetch("http://127.0.0.1:48310/protocol", { headers: fwd });
+console.log(`proto ${await proto.text()}`);
+let plain = await fetch("http://127.0.0.1:48310/protocol");
+console.log(`plain ${await plain.text()}`);
+let boom = await fetch("http://127.0.0.1:48310/boom");
+console.log(`boom ${boom.status} ${await boom.text()}`);
+let view = await fetch("http://127.0.0.1:48310/view");
+console.log(`view ${view.status} ${await view.text()}`);
+app.close();
+}
+{
+const app = createServer();
+app.get("/slow", async (req, res) => {
+  await sleep(400);
+  res.text("slow-done");
+});
+app.listen(48741, () => {
+  console.log("listening");
+});
+const pending = fetch("http://127.0.0.1:48741/slow");
+await sleep(150);
+app.close(() => {
+  console.log("close-callback");
+});
+const res = await pending;
+console.log(`response:${res.status}:${await res.text()}`);
+}

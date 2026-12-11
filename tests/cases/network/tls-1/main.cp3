@@ -1,0 +1,31 @@
+import console from "std/console";
+import { tls, fetch, createServer } from "std/network";
+{
+const creds = tls({ cert: "cert.pem", key: "key.pem", minProtocol: "TLSv1.2" });
+console.log("ok-tls-factory");
+}
+{
+try {
+  const app = createServer({
+    tls: { cert: "no-such-cert.pem", key: "no-such-key.pem" },
+  });
+  console.log("unexpected-listening");
+} catch (e) {
+  console.log("Error:tls-invalid-options");
+}
+}
+{
+try {
+  const app = createServer({ tls: true });
+  console.log("unexpected-plaintext-server");
+} catch (e) {
+  console.log("Error:tls-invalid-options");
+}
+}
+{
+fetch("https://127.0.0.1:48245/", { timeout: 100 }).then((res) => {
+  console.log("unexpected-ok");
+}).catch((e) => {
+  console.log("Error:tls-handshake");
+});
+}

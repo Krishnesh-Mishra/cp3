@@ -1,0 +1,26 @@
+import console from "std/console";
+let m = "a1b2c3".match(/\d/g);
+if (m === null) {
+    console.log("null");
+} else {
+    console.log(m.join(","));
+}
+let n = "abc123def".match(/\d+/);
+if (n === null) {
+    console.log("null");
+} else {
+    console.log(n.join(","));
+}
+let g = "abc123".match(/(\d+)/);
+if (g === null) {
+    console.log("null");
+} else {
+    console.log(g.join("|"));
+    console.log(g.length);
+}
+let none1 = "abc".match(/x/);
+console.log(none1 === null);
+let none2 = "abc".match(/x/g);
+console.log(none2 === null);
+let some1 = "abc".match(/b/);
+console.log(some1 === null);

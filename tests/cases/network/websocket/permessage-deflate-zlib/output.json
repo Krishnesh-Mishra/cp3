@@ -1,0 +1,5 @@
+{
+  "mode": "run",
+  "stdout": "ext=true\nserver=5000:ababab\nlen1=5000 match1=true\nserver=3600:xyzxyz\nlen2=3600 match2=true\n",
+  "exitCode": 0
+}

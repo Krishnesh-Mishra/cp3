@@ -1,0 +1,37 @@
+import console from "std/console";
+import os from "std/os";
+{
+console.log(os.cpus() > 0 ? "ok" : "bad");
+}
+{
+console.log(os.freeMemory() >= 0 ? "ok" : "bad");
+}
+{
+console.log(os.freemem() >= 0 ? "ok" : "bad");
+}
+{
+console.log(os.homedir().length > 0 ? "ok" : "bad");
+}
+{
+console.log(os.hostname().length > 0 ? "ok" : "bad");
+}
+{
+const [a, b, c] = os.loadavg();
+console.log(a >= 0 && b >= 0 && c >= 0 ? "ok" : "bad");
+}
+{
+const interfaces = os.networkInterfaces();
+console.log(interfaces.length >= 0 && interfaces.length < 1000 ? "ok" : "bad");
+}
+{
+console.log(["windows", "macos", "linux"].includes(os.platform()) ? "ok" : "bad");
+}
+{
+console.log(os.tmpdir().length > 0 ? "ok" : "bad");
+}
+{
+console.log(os.totalMemory() > 0 ? "ok" : "bad");
+}
+{
+console.log(os.totalmem() > 0 ? "ok" : "bad");
+}

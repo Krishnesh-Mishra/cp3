@@ -1,3 +1,0 @@
-import console from "std/console";
-const a: number[] = [1, 2, 3, 4];
-console.log(a.filter((x) => x > 1).map((x) => x * 10).join(","));

@@ -1,0 +1,28 @@
+import console from "std/console";
+class Bag { items: number[]; constructor(...nums: number[]) { this.items = nums; } function total(): number { let t = 0; for (const n of this.items) { t = t + n; } return t; } }
+function f(): undefined {
+  let empty: number[] = [];
+  let [a = 7] = empty;
+  let [b = 7] = [5];
+  console.log(`${a} ${b}`);
+}
+function greet(name: string = "World"): string { return "Hi " + name; }
+function f_2(a: number = 1, b: number = 2): number { return a * 10 + b; }
+function greet_2(name: string = "World"): string { return "Hi " + name; }
+function f_3(a: number = 7): number { return a; }
+let b = new Bag(1, 2, 3);
+console.log(`${b.total()}`);
+let fns: (() => number)[] = [];
+for (let i = 0; i < 3; i++) {
+  fns.push(() => i);
+}
+let [a, b_2] = [1, 2];
+console.log(`${a + b_2}`);
+f();
+let [first, ...rest] = [1, 2, 3, 4];
+console.log(`${first} ${rest.length}`);
+console.log(greet());
+console.log(f_2());
+console.log(f_2(3));
+console.log(greet_2("Ada"));
+console.log(f_3(undefined));

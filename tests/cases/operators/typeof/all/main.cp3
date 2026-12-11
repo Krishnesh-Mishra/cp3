@@ -1,0 +1,72 @@
+import console from "std/console";
+import { Map } from "std/collections";
+class Box { v: number = 1; }
+enum Color { Red, Green }
+enum Name { A = "a", B = "b" }
+class Animal {
+  speak(): string { return "..."; }
+}
+class Dog extends Animal {
+  speak(): string { return "woof"; }
+}
+{
+const a = [1, 2, 3];
+console.log(typeof a);
+}
+{
+console.log(typeof true);
+}
+{
+const b = new Box();
+console.log(typeof b);
+}
+{
+console.log(typeof Color.Red);
+}
+{
+const f = (x: number): number => x + 1;
+console.log(typeof f);
+}
+{
+const m = new Map<string, number>();
+console.log(typeof m);
+}
+{
+console.log(typeof 1);
+}
+{
+const o = { a: 1 };
+console.log(typeof o);
+}
+{
+console.log(typeof "s");
+}
+{
+console.log(typeof Name.A);
+}
+{
+let x: number | string = 1;
+console.log(typeof x);
+}
+{
+let x: number | string = "s";
+console.log(typeof x);
+}
+{
+console.log(typeof 1);
+console.log(typeof "s");
+console.log(typeof true);
+}
+{
+console.log(typeof undefined);
+console.log(typeof NaN);
+const a = [1, 2];
+console.log(typeof a);
+}
+{
+const d: Animal = new Dog();
+const a: Animal = new Animal();
+console.log((d instanceof Dog).toString());
+console.log((d instanceof Animal).toString());
+console.log((a instanceof Dog).toString());
+}

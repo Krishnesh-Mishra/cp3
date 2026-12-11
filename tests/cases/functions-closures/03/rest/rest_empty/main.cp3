@@ -1,3 +1,0 @@
-import console from "std/console";
-function count(...nums: number[]): number { return nums.length; }
-console.log(`${count()}`);

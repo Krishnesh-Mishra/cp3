@@ -1,3 +1,0 @@
-import console from "std/console";
-let a = ["a", "b", "c"];
-console.log(a.reduce((s, x) => s + x, ""));

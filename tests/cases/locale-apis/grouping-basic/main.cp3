@@ -1,0 +1,8 @@
+import console from "std/console";
+
+// En-US thousands grouping of the integer part. The optional locale
+// argument is accepted by typing and ignored (CP3 has no i18n data),
+// so "de-DE" still groups the en-US way.
+const x: number = 1234567;
+console.log(x.toLocaleString());
+console.log(x.toLocaleString("de-DE"));

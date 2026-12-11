@@ -1,0 +1,17 @@
+import console from "std/console";
+
+// A function-typed interface field assigned an arrow, then called.
+interface Fn { run: (n: number) => number; }
+let f: Fn = { run: (n) => n * 3 };
+console.log(`${f.run(2)}`);
+
+// The arrow captures a local from the enclosing scope.
+let step = 10;
+let f2: Fn = { run: (n) => n + step };
+console.log(`${f2.run(5)}`);
+
+// A string-valued handler field, reassigned and called.
+interface Handler { onEvent: (s: string) => string; }
+let h: Handler = { onEvent: (s) => "a" + s };
+h.onEvent = (s) => "b" + s;
+console.log(h.onEvent("x"));

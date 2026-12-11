@@ -1,3 +1,0 @@
-import console from "std/console";
-function h(o: { v: number }): { v: number } { return o; }
-console.log(`${h({ v: 8 }).v}`);

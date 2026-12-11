@@ -1,0 +1,339 @@
+import console from "std/console";
+import { AbortController, AbortSignal, Response, compression, fetch, createServer, FormData } from "std/network";
+import { Blob, Buffer, File } from "std/data";
+import { Map } from "std/collections";
+import { URLSearchParams } from "std/url";
+{
+const app = createServer();
+app.get("/redir", (req, res) => {
+  res.redirect("/target");
+});
+app.get("/target", (req, res) => {
+  res.text("landed");
+});
+app.listen(49331, () => {
+  console.log("listening");
+});
+let manual = await fetch("http://127.0.0.1:49331/redir", { redirect: "manual" });
+console.log(`${manual.status}`);
+console.log(`${manual.redirected}`);
+console.log(`[${await manual.text()}]`);
+try {
+  let failed = await fetch("http://127.0.0.1:49331/redir", { redirect: "error" });
+  console.log(`unexpected-${failed.status}`);
+} catch (e) {
+  console.log("redirect-error");
+}
+app.close();
+}
+{
+const app = createServer();
+app.get("/x", (req, res) => {
+  res.text("x");
+});
+app.listen(49301, () => {
+  console.log("listening");
+});
+const controller = new AbortController();
+controller.abort();
+try {
+  let res = await fetch("http://127.0.0.1:49301/x", { signal: controller.signal });
+  console.log(`unexpected-${res.status}`);
+} catch (e) {
+  console.log("aborted");
+}
+console.log(`${controller.signal.aborted}`);
+app.close();
+}
+{
+const app = createServer();
+app.get("/c", (req, res) => {
+  res.text("clone-body");
+});
+app.listen(49411, () => {
+  console.log("listening");
+});
+let res = await fetch("http://127.0.0.1:49411/c");
+let copy = res.clone();
+console.log(await copy.text());
+console.log(await res.text());
+try {
+  console.log(await res.text());
+  console.log("unexpected-ok");
+} catch (e) {
+  console.log("second-rejected");
+}
+const js = Response.json({ n: 2 }, { status: 202 });
+console.log(`${js.status}`);
+console.log(await js.text());
+const err = Response.error();
+console.log(`${err.status}`);
+console.log(`${err.ok}`);
+console.log(err.type);
+const red = Response.redirect("http://127.0.0.1:49411/c");
+console.log(`${red.status}`);
+console.log(red.headers.get("location"));
+app.close();
+}
+{
+const r = Response.json({ ok: true });
+console.log(`${r.status}`);
+console.log(`${r.ok}`);
+console.log(await r.text());
+const created = Response.json({ n: 1 }, { status: 201 });
+console.log(`${created.status}`);
+console.log(await created.text());
+const e = Response.error();
+console.log(`${e.status}`);
+console.log(`${e.ok}`);
+console.log(e.type);
+const red = Response.redirect("http://127.0.0.1:48402/target");
+console.log(`${red.status}`);
+const red301 = Response.redirect("http://127.0.0.1:48402/target", 301);
+console.log(`${red301.status}`);
+}
+{
+const app = createServer();
+app.get("/stream", async (req, res) => {
+  res.write("one");
+  res.flush();
+  await sleep(200);
+  res.write("two");
+  res.flush();
+  await sleep(200);
+  res.write("three");
+  res.end();
+});
+app.listen(49371, () => {
+  console.log("listening");
+});
+let res = await fetch("http://127.0.0.1:49371/stream");
+console.log(`status ${res.status}`);
+res.body.on("data", (chunk) => {
+  console.log(`chunk ${chunk}`);
+});
+res.body.on("end", () => {
+  console.log("end");
+});
+await sleep(900);
+console.log("done");
+app.close();
+}
+{
+const app = createServer();
+app.post("/again", (req, res) => {
+  res.redirect("/echo", 307);
+});
+app.post("/echo", async (req, res) => {
+  const body = await req.text();
+  res.text(`${req.method}:${body}`);
+});
+app.listen(49341, () => {
+  console.log("listening");
+});
+let res = await fetch("http://127.0.0.1:49341/again", { method: "POST", body: "keep-me" });
+console.log(`${res.status}`);
+console.log(`${res.redirected}`);
+console.log(await res.text());
+app.close();
+}
+{
+const app = createServer();
+app.get("/blob", (req, res) => {
+  res.header("Content-Type", "text/plain");
+  res.text("blob-text");
+});
+app.post("/echo", async (req, res) => {
+  console.log(await req.text());
+  res.text("ok");
+});
+app.listen(48406, () => {
+  console.log("listening");
+});
+let res = await fetch("http://127.0.0.1:48406/blob");
+let blob = await res.blob();
+console.log(`${blob.size}`);
+console.log(blob.type);
+console.log(await blob.text());
+console.log(`${res.ok}`);
+let echoed = await fetch("http://127.0.0.1:48406/echo", {
+  method: "POST",
+  body: new Blob(["blob-req"], { type: "text/plain" }),
+});
+console.log(`${echoed.status}`);
+app.close();
+}
+{
+const app = createServer();
+app.post("/submit", (req, res) => {
+  res.redirect("/echo");
+});
+app.get("/echo", async (req, res) => {
+  const body = await req.text();
+  res.text(`${req.method}:${body.length}`);
+});
+app.listen(49321, () => {
+  console.log("listening");
+});
+let res = await fetch("http://127.0.0.1:49321/submit", { method: "POST", body: "hello" });
+console.log(`${res.status}`);
+console.log(`${res.redirected}`);
+console.log(res.url);
+console.log(await res.text());
+app.close();
+}
+{
+const app = createServer();
+app.post("/echo", async (req, res) => {
+  const body = await req.text();
+  console.log(body);
+  console.log(req.headers.get("content-type") ?? "none");
+  res.text("ok");
+});
+app.listen(48405, () => {
+  console.log("listening");
+});
+let r1 = await fetch("http://127.0.0.1:48405/echo", {
+  method: "POST",
+  body: Buffer.from("buf-body"),
+});
+console.log(`${r1.status}`);
+const params = new URLSearchParams();
+params.append("a", "1");
+params.append("b", "2");
+let r2 = await fetch("http://127.0.0.1:48405/echo", {
+  method: "POST",
+  body: params,
+});
+console.log(`${r2.status}`);
+app.close();
+}
+{
+const app = createServer();
+app.get("/form", (req, res) => {
+  res.header("Content-Type", "application/x-www-form-urlencoded");
+  res.text("a=1&b=two");
+});
+app.get("/bin", (req, res) => {
+  res.header("Content-Type", "text/plain; charset=utf-8");
+  res.text("bin-data");
+});
+app.listen(49391, () => {
+  console.log("listening");
+});
+let formRes = await fetch("http://127.0.0.1:49391/form");
+let form = await formRes.formData();
+console.log(`${form.has("a")}`);
+console.log(`${form.has("b")}`);
+let blobRes = await fetch("http://127.0.0.1:49391/bin");
+let blob = await blobRes.blob();
+console.log(`${blob.size}`);
+console.log(blob.type);
+let bytesRes = await fetch("http://127.0.0.1:49391/bin");
+let bytes = await bytesRes.bytes();
+console.log(`${bytes.length}`);
+app.close();
+}
+{
+const payload = "brotli-payload ".repeat(40);
+const app = createServer();
+app.use(compression({ threshold: 0 }));
+app.get("/text", (req, res) => {
+  res.text(payload);
+});
+app.listen(49361, () => {
+  console.log("listening");
+});
+const headers = new Map<string, string>();
+headers.set("accept-encoding", "br");
+let res = await fetch("http://127.0.0.1:49361/text", { headers });
+console.log(res.headers.get("content-encoding"));
+const text = await res.text();
+console.log(`${text === payload}`);
+app.close();
+}
+{
+const app = createServer();
+app.post("/up", async (req, res) => {
+  const raw = await req.text();
+  console.log(`${raw.includes("filename=\"hello.txt\"")}`);
+  console.log(`${raw.includes("file-content-123")}`);
+  console.log(`${raw.includes("bufpart")}`);
+  console.log(`${raw.includes("textpart")}`);
+  res.text("ok");
+});
+app.listen(48407, () => {
+  console.log("listening");
+});
+const form = new FormData();
+form.append("doc", new File(["file-content-123"], "hello.txt", { type: "text/plain" }));
+form.append("raw", Buffer.from("bufpart"));
+form.append("note", "textpart");
+let res = await fetch("http://127.0.0.1:48407/up", {
+  method: "POST",
+  body: form,
+});
+console.log(`${res.status}`);
+app.close();
+}
+{
+const payload = "gzip-payload ".repeat(40);
+const app = createServer();
+app.use(compression({ threshold: 0 }));
+app.get("/text", (req, res) => {
+  res.text(payload);
+});
+app.listen(49551, () => {
+  console.log("listening");
+});
+const headers = new Map<string, string>();
+headers.set("accept-encoding", "gzip");
+let res = await fetch("http://127.0.0.1:49551/text", { headers });
+console.log(res.headers.get("content-encoding"));
+const text = await res.text();
+console.log(`${text === payload}`);
+app.close();
+}
+{
+const controller = new AbortController();
+console.log(`${controller.signal.aborted}`);
+let fired = false;
+controller.signal.addEventListener("abort", () => {
+  fired = true;
+});
+controller.abort("stop");
+console.log(`${controller.signal.aborted}`);
+console.log(`${fired}`);
+console.log(controller.signal.reason);
+try {
+  controller.signal.throwIfAborted();
+  console.log("unexpected-ok");
+} catch (e) {
+  console.log("threw");
+}
+const combined = AbortSignal.any([
+  AbortSignal.timeout(100000),
+  controller.signal,
+]);
+console.log(`${combined.aborted}`);
+console.log(combined.reason);
+}
+{
+const app = createServer();
+app.get("/h", (req, res) => {
+  res.cookie("a", "1");
+  res.cookie("b", "2");
+  res.text("body");
+});
+app.listen(49401, () => {
+  console.log("listening");
+});
+let res = await fetch("http://127.0.0.1:49401/h");
+const cookies = res.headers.getSetCookie();
+console.log(`${cookies.length}`);
+console.log(cookies[0]);
+console.log(cookies[1]);
+console.log(`${res.headers.entries().length}`);
+console.log(await res.text());
+app.close();
+}

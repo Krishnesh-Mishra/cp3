@@ -1,3 +1,0 @@
-import console from "std/console";
-const s = "cp3";
-console.log(`${s.length}`);

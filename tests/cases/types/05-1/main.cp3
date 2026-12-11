@@ -1,0 +1,36 @@
+import console from "std/console";
+{
+let v: number | string = 5;
+v = "x";
+console.log(v);
+}
+{
+let v: number | string = 5;
+console.log(`${v === "5"}`);
+}
+{
+let v: number | string = 5;
+console.log(`${v === 5}`);
+}
+{
+let v: number | string = 5;
+if (typeof v === "number") {
+  console.log("num");
+} else {
+  console.log("str");
+}
+}
+{
+let v: number | string = "s";
+if (typeof v === "number") {
+  console.log("num");
+} else {
+  console.log("str");
+}
+}
+{
+let v: number | string | boolean = true;
+}
+{
+let v: number | string = 5;
+}

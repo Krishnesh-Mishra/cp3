@@ -1,0 +1,45 @@
+import console from "std/console";
+enum E { A = 5, B }
+enum E_2 { A = 5, B = 10 }
+enum E_3 { A = 5, B = 5 }
+enum Color { Red, Green, Blue }
+enum Color_2 { Red, Green, Blue }
+enum Color_3 { Red, Green, Blue }
+enum E_4 { A = -1, B = 0 }
+enum Color_4 { Red, Green, Blue }
+enum Color_5 { Red, Green, Blue }
+enum Color_6 { Red, Green, Blue }
+{
+console.log(E.A === E.B);
+}
+{
+console.log(E_2.A === E_2.B);
+}
+{
+console.log(E_3.A === E_3.B);
+}
+{
+console.log(Color.Red === Color.Blue);
+}
+{
+console.log(Color_2.Red !== Color_2.Blue);
+}
+{
+console.log(Color_3.Green === Color_3.Green);
+}
+{
+console.log(E_4.A === E_4.B);
+}
+{
+let c: Color_4 = Color_4.Red;
+c = Color_4.Blue;
+console.log(c === Color_4.Blue);
+}
+{
+let c: Color_5 = Color_5.Green;
+console.log(c === Color_5.Green);
+}
+{
+let c: Color_6 = Color_6.Red;
+console.log(c === Color_6.Blue);
+}

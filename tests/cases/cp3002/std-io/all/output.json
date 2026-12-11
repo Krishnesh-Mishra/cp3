@@ -1,0 +1,1 @@
+{"mode":"run","stdout":"rejected:std/io: invalid fd\n0,1,2,-1\ndone\nfailed:std/io: pollUntilDone failed\nunknown:std/io: pollUntilDone returned an unknown state\n7\n","exitCode":0}

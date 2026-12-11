@@ -1,0 +1,25 @@
+import console from "std/console";
+class Box<T> { value: T; }
+function firstValue<T>(boxes: Box<T>[]): T { return boxes[0].value; }
+function first<T>(a: T[]): T { return a[0]; }
+function last<T>(a: T[]): T { return a[a.length - 1]; }
+function countAll<T>(...items: T[]): number { return items.length; }
+function wrap<T>(x: T): T[] { return [x]; }
+function identity<T>(x: T): T { return x; }
+function applyTwice<T>(x: T): T { return identity<T>(x); }
+function pair<A, B>(a: A, b: B): [A, B] { return [a, b]; }
+class Pair<K, V> { key: K; value: V; }
+let b = new Box<number>(); b.value = 9;
+console.log(`${firstValue<number>([b])}`);
+let n: number = first<number>([1, 2, 3]);
+console.log(`${n}`);
+console.log(`${last<number>([1, 2, 9])}`);
+console.log(`${countAll<number>(1, 2, 3)}`);
+let a = wrap<number>(5);
+console.log(`${a[0]}`);
+console.log(`${applyTwice<number>(5)}`);
+let p = pair<string, number>("a", 1);
+console.log(`${p[1]}`);
+let p_2 = new Pair<string, number>();
+p_2.key = "a"; p_2.value = 2;
+console.log(`${p_2.key}${p_2.value}`);

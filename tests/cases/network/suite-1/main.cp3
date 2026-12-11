@@ -1,0 +1,390 @@
+import console from "std/console";
+import { Map } from "std/collections";
+import { Buffer } from "std/data";
+import { fetch, createServer } from "std/network";
+interface User { id: number; name: string; }
+async function request(path: string): Promise<undefined> {
+  const reply = await fetch("http://127.0.0.1:48286" + path);
+  console.log(reply.status, await reply.text());
+  return undefined;
+}
+{
+const app = createServer();
+app.get("/users/:id", (req, res) => {
+  res.text("user-route");
+});
+app.listen(48105, () => {
+  console.log("listening");
+});
+let hit = await fetch("http://127.0.0.1:48105/users/7");
+console.log(`${hit.status}`);
+console.log(await hit.text());
+let miss = await fetch("http://127.0.0.1:48105/users/7/extra");
+console.log(`${miss.status}`);
+console.log(await miss.text());
+app.close();
+}
+{
+const app = createServer();
+app.get("/echo", (req, res) => {
+  res.text(req.path);
+});
+app.listen(48106, () => {
+  console.log("listening");
+});
+let one = await fetch("http://127.0.0.1:48106/echo?a=1&b=2");
+console.log(`${one.status}`);
+console.log(await one.text());
+let none = await fetch("http://127.0.0.1:48106/echo");
+console.log(`${none.status}`);
+console.log(await none.text());
+app.close();
+}
+{
+const app = createServer({});
+app.get("/ping", (req, res) => { res.text("pong"); });
+app.listen(48311, () => { console.log("listening"); });
+let res = await fetch("http://127.0.0.1:48311/ping");
+console.log(`${res.status}`);
+console.log(await res.text());
+app.close();
+}
+{
+const app = createServer();
+app.get("/boom", (req, res) => {
+  throw new Error("handler failed");
+});
+app.get("/ok", (req, res) => {
+  res.text("still ok");
+});
+app.listen(48104, () => {});
+let boom = await fetch("http://127.0.0.1:48104/boom");
+console.log(`${boom.status}`);
+console.log(await boom.text());
+let ok = await fetch("http://127.0.0.1:48104/ok");
+console.log(`${ok.status}`);
+console.log(await ok.text());
+app.close();
+}
+{
+const app = createServer();
+app.get(...["/spread-args", (req, res) => {
+  res.text("ok");
+}]);
+app.listen(48132, () => {
+  console.log("listening");
+});
+let res = await fetch("http://127.0.0.1:48132/spread-args");
+console.log(`${res.status}`);
+console.log(await res.text());
+app.close();
+}
+{
+const app = createServer();
+app.get("/json-num", (req, res) => {
+  res.json(7);
+});
+app.get("/json-str", (req, res) => {
+  res.json("hi");
+});
+app.get("/json-bool", (req, res) => {
+  res.json(true);
+});
+app.listen(48109, () => {
+  console.log("listening");
+});
+let num = await fetch("http://127.0.0.1:48109/json-num");
+console.log(`${num.status}`);
+console.log(await num.text());
+let str = await fetch("http://127.0.0.1:48109/json-str");
+console.log(`${str.status}`);
+console.log(await str.text());
+let bool = await fetch("http://127.0.0.1:48109/json-bool");
+console.log(`${bool.status}`);
+console.log(await bool.text());
+app.close();
+}
+{
+const app = createServer();
+app.get("/inline", async (req, res) => {
+  res.text("inline");
+});
+app.listen(48231, () => {
+  console.log("listening");
+});
+const res = await fetch("http://127.0.0.1:48231/inline");
+console.log(`${res.status}`);
+console.log(await res.text());
+app.close();
+}
+{
+const app = createServer();
+app.get("/user", (req, res) => {
+  let user: User = { id: 7, name: "ada" };
+  res.json<User>(user);
+});
+app.listen(48130, () => {
+  console.log("listening");
+});
+let res = await fetch("http://127.0.0.1:48130/user");
+console.log(await res.text());
+app.close();
+}
+{
+const app = createServer();
+app.get("/user", (req, res) => {
+  res.json({ id: 7, name: "alice" });
+});
+app.get("/created", (req, res) => {
+  res.json({ id: 9, name: "bob" }, 201);
+});
+app.listen(48114, () => {
+  console.log("listening");
+});
+let res = await fetch("http://127.0.0.1:48114/user");
+let user = await res.json<User>();
+console.log(`${res.status}`);
+console.log(`${user.id}`);
+console.log(`${user.name}`);
+let created = await fetch("http://127.0.0.1:48114/created");
+let other = await created.json<User>();
+console.log(`${created.status}`);
+console.log(`${other.name}`);
+app.close();
+}
+{
+const app = createServer();
+app.get("/created", (req, res) => {
+  res.status(201).text("created");
+});
+app.get("/chained", (req, res) => {
+  res.status(202).header("x-chain", "yes").text("chained");
+});
+app.get("/teapot", (req, res) => {
+  res.status(418).text("teapot");
+});
+app.listen(48107, () => {
+  console.log("listening");
+});
+let created = await fetch("http://127.0.0.1:48107/created");
+console.log(`${created.status}`);
+console.log(`${created.ok}`);
+console.log(await created.text());
+let chained = await fetch("http://127.0.0.1:48107/chained");
+console.log(`${chained.status}`);
+console.log(`${chained.headers.get("x-chain")}`);
+console.log(await chained.text());
+let teapot = await fetch("http://127.0.0.1:48107/teapot");
+console.log(`${teapot.status}`);
+console.log(`${teapot.ok}`);
+console.log(await teapot.text());
+app.close();
+}
+{
+const app = createServer();
+app.post("/echo", async (req, res) => {
+  res.text(await req.text());
+});
+app.listen(48112, () => {
+  console.log("listening");
+});
+let echoed = await fetch("http://127.0.0.1:48112/echo", {
+  method: "POST",
+  body: "payload",
+});
+console.log(`${echoed.status}`);
+console.log(await echoed.text());
+app.close();
+}
+{
+const app = createServer();
+app.get("/users/:id", (req, res) => {
+  let id = req.params.get("id");
+  let q = req.query.get("q");
+  let h = req.headers.get("x-probe");
+  res.text(`${id}|${q}|${h}`);
+});
+app.listen(48113, () => {
+  console.log("listening");
+});
+let headers = new Map<string, string>();
+headers.set("x-probe", "on");
+let hit = await fetch("http://127.0.0.1:48113/users/7?q=yes", { headers });
+console.log(`${hit.status}`);
+console.log(await hit.text());
+app.close();
+}
+{
+const app = createServer();
+app.post("/items", (req, res) => {
+  res.status(201).text("created-post");
+});
+app.put("/items/:id", (req, res) => {
+  res.text("updated-put");
+});
+app.listen(48110, () => {
+  console.log("listening");
+});
+let posted = await fetch("http://127.0.0.1:48110/items", { method: "POST", body: "x" });
+console.log(`${posted.status}`);
+console.log(await posted.text());
+let put = await fetch("http://127.0.0.1:48110/items/7", { method: "PUT", body: "y" });
+console.log(`${put.status}`);
+console.log(await put.text());
+let wrongMethod = await fetch("http://127.0.0.1:48110/items");
+console.log(`${wrongMethod.status}`);
+console.log(await wrongMethod.text());
+app.close();
+}
+{
+const app = createServer();
+app.use((req, res, next) => {
+  let token = req.headers.get("authorization");
+  if (!token) {
+    res.status(401).text("Unauthorized");
+    return;
+  }
+  next();
+});
+app.get("/secure", (req, res) => {
+  res.text("secret");
+});
+app.listen(48111, () => {
+  console.log("listening");
+});
+let denied = await fetch("http://127.0.0.1:48111/secure");
+console.log(`${denied.status}`);
+console.log(await denied.text());
+let headers = new Map<string, string>();
+headers.set("authorization", "Bearer t");
+let allowed = await fetch("http://127.0.0.1:48111/secure", { headers });
+console.log(`${allowed.status}`);
+console.log(await allowed.text());
+app.close();
+}
+{
+const app = createServer();
+app.use(async (req, res, next) => {
+  await Promise.resolve(0);
+  next();
+});
+app.get("/ok", (req, res) => {
+  res.text("ok");
+});
+app.listen(48232, () => {
+  console.log("listening");
+});
+const res = await fetch("http://127.0.0.1:48232/ok");
+console.log(`${res.status}`);
+console.log(await res.text());
+app.close();
+}
+{
+const app = createServer();
+app.get("/stream", (req, res) => {
+  res.write("chunk1");
+  res.write(Buffer.from("ignoredchunk2tail").slice(7, 13));
+  res.write(Buffer.from(""));
+  res.write("chunk3");
+  res.end();
+});
+app.listen(48108, () => {
+  console.log("listening");
+});
+let stream = await fetch("http://127.0.0.1:48108/stream");
+console.log(`${stream.status}`);
+console.log(await stream.text());
+let after = await fetch("http://127.0.0.1:48108/stream");
+console.log(await after.text());
+app.close();
+}
+{
+const app = createServer();
+app.post("/echo", async (req, res) => {
+  const body = await req.text();
+  res.text("echo:" + body);
+});
+app.listen(48230, () => {
+  console.log("listening");
+});
+const res = await fetch("http://127.0.0.1:48230/echo", {
+  method: "POST",
+  body: "payload",
+});
+console.log(`${res.status}`);
+console.log(await res.text());
+app.close();
+}
+{
+const app = createServer();
+app.get("/items/:id/*", (req, res) => {
+  res.text((req.params.get("id") ?? "missing") + "|" +
+           (req.params.get("*") ?? "missing"));
+});
+app.get("/echo/*/:id/*/end", (req, res) => {
+  res.text((req.params.get("id") ?? "missing") + "|" +
+           (req.params.get("*") ?? "missing"));
+});
+app.get("/literal/a*b", (req, res) => {
+  res.text("literal-star");
+});
+app.get("/exact/", (req, res) => {
+  res.text("exact-slash");
+});
+app.get("/ordered/:name", (req, res) => {
+  res.text(req.params.get("name") ?? "missing");
+});
+app.get("/ordered/name", (req, res) => {
+  res.text("literal");
+});
+app.listen(48286, () => {});
+await request("/items/5/a//b/");
+await request("/items//");
+await request("/items/5");
+await request("/echo/first/3/second/end");
+await request("/literal/a*b");
+await request("/literal/ab");
+await request("/exact");
+await request("/exact/");
+await request("/ordered/name");
+app.close();
+}
+{
+const app = createServer();
+app.get("/boom", async (req, res) => {
+  await Promise.resolve(0);
+  throw new Error("async boom");
+});
+app.get("/ok", (req, res) => {
+  res.text("still ok");
+});
+app.listen(48233, () => {
+  console.log("listening");
+});
+const boom = await fetch("http://127.0.0.1:48233/boom");
+console.log(`${boom.status}`);
+console.log(await boom.text());
+const ok = await fetch("http://127.0.0.1:48233/ok");
+console.log(`${ok.status}`);
+console.log(await ok.text());
+app.close();
+}
+{
+const app = createServer();
+app.get("/computed", (req, res) => {
+  let key = "answer";
+  res.json({ [key]: 42 });
+});
+app.get("/spread", (req, res) => {
+  let base = { a: 1 };
+  res.json({ ...base, b: "two" });
+});
+app.listen(48131, () => {
+  console.log("listening");
+});
+let computed = await fetch("http://127.0.0.1:48131/computed");
+console.log(await computed.text());
+let spread = await fetch("http://127.0.0.1:48131/spread");
+console.log(await spread.text());
+app.close();
+}

@@ -1,6 +1,0 @@
-import console from "std/console";
-let e = new EventEmitter();
-let fired = 0;
-e.on("go", () => { fired = fired + 1; });
-e.emit("go"); e.emit("go");
-console.log(`${fired}`);

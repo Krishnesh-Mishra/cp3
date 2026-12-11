@@ -1,5 +1,0 @@
-{
-  "mode": "run",
-  "stdout": "200 text/html; charset=utf-8 <b>hi</b>\n200 application/json; charset=utf-8 {\"ok\":true,\"n\":2}\n200 application/json; charset=utf-8 [1,\"x\"]\n200 application/octet-stream bin-1\n203 []\n200 []\n",
-  "exitCode": 0
-}

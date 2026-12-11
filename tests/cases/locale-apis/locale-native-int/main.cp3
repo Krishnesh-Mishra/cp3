@@ -1,0 +1,14 @@
+import console from "std/console";
+
+// Native mode (package.json): exact integer widths group their exact
+// decimal spelling, never a double round-trip — i64 max keeps all 19
+// digits. (`f64` is the native spelling of `number`, so it groups the
+// same D9 spelling through the Number arm.)
+const max: i64 = 9223372036854775807;
+console.log(max.toLocaleString());
+const neg: i32 = -1234567;
+console.log(neg.toLocaleString());
+const wide: u64 = 1234567890123;
+console.log(wide.toLocaleString());
+const f: f64 = 1234567.5;
+console.log(f.toLocaleString());

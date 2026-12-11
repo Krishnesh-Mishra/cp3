@@ -1,3 +1,0 @@
-import console from "std/console";
-let n = 7;
-if (n < 3) { console.log("low"); } else if (n < 10) { console.log("mid"); } else { console.log("high"); }

@@ -1,0 +1,7 @@
+import console from "std/console";
+console.log("foo".concat("bar", "baz"));
+console.log("".concat("x", "", "y"));
+console.log("ab".concat("cd"));
+console.log("x".concat(...["y", "z"]));
+let s = "hello";
+console.log(s.concat(" ", "world", "!"));

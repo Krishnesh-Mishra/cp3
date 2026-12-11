@@ -1,0 +1,481 @@
+import console from "std/console";
+class U { next: T | undefined; }
+class T { next: Q | undefined; }
+class Q { next: U | undefined; }
+class U_2 { next: T_2 | undefined; }
+class T_2 { next: R | undefined; }
+class R { next: U_2 | undefined; }
+class U_3 { next: T_3 | undefined; }
+class T_3 { next: S | undefined; }
+class S { next: U_3 | undefined; }
+class V { next: Q_4 | undefined; }
+class Q_4 { next: P | undefined; }
+class P { next: V | undefined; }
+class V_5 { next: R_5 | undefined; }
+class R_5 { next: P_5 | undefined; }
+class P_5 { next: V_5 | undefined; }
+class V_6 { next: R_6 | undefined; }
+class R_6 { next: Q_6 | undefined; }
+class Q_6 { next: V_6 | undefined; }
+class V_7 { next: S_7 | undefined; }
+class S_7 { next: P_7 | undefined; }
+class P_7 { next: V_7 | undefined; }
+class V_8 { next: S_8 | undefined; }
+class S_8 { next: Q_8 | undefined; }
+class Q_8 { next: V_8 | undefined; }
+class V_9 { next: S_9 | undefined; }
+class S_9 { next: R_9 | undefined; }
+class R_9 { next: V_9 | undefined; }
+class V_10 { next: T_10 | undefined; }
+class T_10 { next: P_10 | undefined; }
+class P_10 { next: V_10 | undefined; }
+class V_11 { next: T_11 | undefined; }
+class T_11 { next: Q_11 | undefined; }
+class Q_11 { next: V_11 | undefined; }
+class V_12 { next: T_12 | undefined; }
+class T_12 { next: R_12 | undefined; }
+class R_12 { next: V_12 | undefined; }
+class V_13 { next: T_13 | undefined; }
+class T_13 { next: S_13 | undefined; }
+class S_13 { next: V_13 | undefined; }
+class V_14 { next: U_14 | undefined; }
+class U_14 { next: P_14 | undefined; }
+class P_14 { next: V_14 | undefined; }
+class V_15 { next: U_15 | undefined; }
+class U_15 { next: Q_15 | undefined; }
+class Q_15 { next: V_15 | undefined; }
+class V_16 { next: U_16 | undefined; }
+class U_16 { next: R_16 | undefined; }
+class R_16 { next: V_16 | undefined; }
+class V_17 { next: U_17 | undefined; }
+class U_17 { next: S_17 | undefined; }
+class S_17 { next: V_17 | undefined; }
+class V_18 { next: U_18 | undefined; }
+class U_18 { next: T_18 | undefined; }
+class T_18 { next: V_18 | undefined; }
+class W { next: Q_19 | undefined; }
+class Q_19 { next: P_19 | undefined; }
+class P_19 { next: W | undefined; }
+class W_20 { next: R_20 | undefined; }
+class R_20 { next: P_20 | undefined; }
+class P_20 { next: W_20 | undefined; }
+class W_21 { next: R_21 | undefined; }
+class R_21 { next: Q_21 | undefined; }
+class Q_21 { next: W_21 | undefined; }
+class W_22 { next: S_22 | undefined; }
+class S_22 { next: P_22 | undefined; }
+class P_22 { next: W_22 | undefined; }
+class W_23 { next: S_23 | undefined; }
+class S_23 { next: Q_23 | undefined; }
+class Q_23 { next: W_23 | undefined; }
+class W_24 { next: S_24 | undefined; }
+class S_24 { next: R_24 | undefined; }
+class R_24 { next: W_24 | undefined; }
+class W_25 { next: T_25 | undefined; }
+class T_25 { next: P_25 | undefined; }
+class P_25 { next: W_25 | undefined; }
+class W_26 { next: T_26 | undefined; }
+class T_26 { next: Q_26 | undefined; }
+class Q_26 { next: W_26 | undefined; }
+class W_27 { next: T_27 | undefined; }
+class T_27 { next: R_27 | undefined; }
+class R_27 { next: W_27 | undefined; }
+class W_28 { next: T_28 | undefined; }
+class T_28 { next: S_28 | undefined; }
+class S_28 { next: W_28 | undefined; }
+class W_29 { next: U_29 | undefined; }
+class U_29 { next: P_29 | undefined; }
+class P_29 { next: W_29 | undefined; }
+class W_30 { next: U_30 | undefined; }
+class U_30 { next: Q_30 | undefined; }
+class Q_30 { next: W_30 | undefined; }
+class W_31 { next: U_31 | undefined; }
+class U_31 { next: R_31 | undefined; }
+class R_31 { next: W_31 | undefined; }
+class W_32 { next: U_32 | undefined; }
+class U_32 { next: S_32 | undefined; }
+class S_32 { next: W_32 | undefined; }
+class W_33 { next: U_33 | undefined; }
+class U_33 { next: T_33 | undefined; }
+class T_33 { next: W_33 | undefined; }
+class W_34 { next: V_34 | undefined; }
+class V_34 { next: P_34 | undefined; }
+class P_34 { next: W_34 | undefined; }
+class W_35 { next: V_35 | undefined; }
+class V_35 { next: Q_35 | undefined; }
+class Q_35 { next: W_35 | undefined; }
+class W_36 { next: V_36 | undefined; }
+class V_36 { next: R_36 | undefined; }
+class R_36 { next: W_36 | undefined; }
+class W_37 { next: V_37 | undefined; }
+class V_37 { next: S_37 | undefined; }
+class S_37 { next: W_37 | undefined; }
+class W_38 { next: V_38 | undefined; }
+class V_38 { next: T_38 | undefined; }
+class T_38 { next: W_38 | undefined; }
+class W_39 { next: V_39 | undefined; }
+class V_39 { next: U_39 | undefined; }
+class U_39 { next: W_39 | undefined; }
+class X { next: Q_40 | undefined; }
+class Q_40 { next: P_40 | undefined; }
+class P_40 { next: X | undefined; }
+class X_41 { next: R_41 | undefined; }
+class R_41 { next: P_41 | undefined; }
+class P_41 { next: X_41 | undefined; }
+class X_42 { next: R_42 | undefined; }
+class R_42 { next: Q_42 | undefined; }
+class Q_42 { next: X_42 | undefined; }
+class X_43 { next: S_43 | undefined; }
+class S_43 { next: P_43 | undefined; }
+class P_43 { next: X_43 | undefined; }
+class X_44 { next: S_44 | undefined; }
+class S_44 { next: Q_44 | undefined; }
+class Q_44 { next: X_44 | undefined; }
+class X_45 { next: S_45 | undefined; }
+class S_45 { next: R_45 | undefined; }
+class R_45 { next: X_45 | undefined; }
+class X_46 { next: T_46 | undefined; }
+class T_46 { next: P_46 | undefined; }
+class P_46 { next: X_46 | undefined; }
+class X_47 { next: T_47 | undefined; }
+class T_47 { next: Q_47 | undefined; }
+class Q_47 { next: X_47 | undefined; }
+class X_48 { next: T_48 | undefined; }
+class T_48 { next: R_48 | undefined; }
+class R_48 { next: X_48 | undefined; }
+let xa = new U();
+let xb = new T();
+let xc = new Q();
+xa.next = xb;
+xb.next = xc;
+xc.next = xa;
+console.log("ok");
+let xa_2 = new U_2();
+let xb_2 = new T_2();
+let xc_2 = new R();
+xa_2.next = xb_2;
+xb_2.next = xc_2;
+xc_2.next = xa_2;
+console.log("ok");
+let xa_3 = new U_3();
+let xb_3 = new T_3();
+let xc_3 = new S();
+xa_3.next = xb_3;
+xb_3.next = xc_3;
+xc_3.next = xa_3;
+console.log("ok");
+let xa_4 = new V();
+let xb_4 = new Q_4();
+let xc_4 = new P();
+xa_4.next = xb_4;
+xb_4.next = xc_4;
+xc_4.next = xa_4;
+console.log("ok");
+let xa_5 = new V_5();
+let xb_5 = new R_5();
+let xc_5 = new P_5();
+xa_5.next = xb_5;
+xb_5.next = xc_5;
+xc_5.next = xa_5;
+console.log("ok");
+let xa_6 = new V_6();
+let xb_6 = new R_6();
+let xc_6 = new Q_6();
+xa_6.next = xb_6;
+xb_6.next = xc_6;
+xc_6.next = xa_6;
+console.log("ok");
+let xa_7 = new V_7();
+let xb_7 = new S_7();
+let xc_7 = new P_7();
+xa_7.next = xb_7;
+xb_7.next = xc_7;
+xc_7.next = xa_7;
+console.log("ok");
+let xa_8 = new V_8();
+let xb_8 = new S_8();
+let xc_8 = new Q_8();
+xa_8.next = xb_8;
+xb_8.next = xc_8;
+xc_8.next = xa_8;
+console.log("ok");
+let xa_9 = new V_9();
+let xb_9 = new S_9();
+let xc_9 = new R_9();
+xa_9.next = xb_9;
+xb_9.next = xc_9;
+xc_9.next = xa_9;
+console.log("ok");
+let xa_10 = new V_10();
+let xb_10 = new T_10();
+let xc_10 = new P_10();
+xa_10.next = xb_10;
+xb_10.next = xc_10;
+xc_10.next = xa_10;
+console.log("ok");
+let xa_11 = new V_11();
+let xb_11 = new T_11();
+let xc_11 = new Q_11();
+xa_11.next = xb_11;
+xb_11.next = xc_11;
+xc_11.next = xa_11;
+console.log("ok");
+let xa_12 = new V_12();
+let xb_12 = new T_12();
+let xc_12 = new R_12();
+xa_12.next = xb_12;
+xb_12.next = xc_12;
+xc_12.next = xa_12;
+console.log("ok");
+let xa_13 = new V_13();
+let xb_13 = new T_13();
+let xc_13 = new S_13();
+xa_13.next = xb_13;
+xb_13.next = xc_13;
+xc_13.next = xa_13;
+console.log("ok");
+let xa_14 = new V_14();
+let xb_14 = new U_14();
+let xc_14 = new P_14();
+xa_14.next = xb_14;
+xb_14.next = xc_14;
+xc_14.next = xa_14;
+console.log("ok");
+let xa_15 = new V_15();
+let xb_15 = new U_15();
+let xc_15 = new Q_15();
+xa_15.next = xb_15;
+xb_15.next = xc_15;
+xc_15.next = xa_15;
+console.log("ok");
+let xa_16 = new V_16();
+let xb_16 = new U_16();
+let xc_16 = new R_16();
+xa_16.next = xb_16;
+xb_16.next = xc_16;
+xc_16.next = xa_16;
+console.log("ok");
+let xa_17 = new V_17();
+let xb_17 = new U_17();
+let xc_17 = new S_17();
+xa_17.next = xb_17;
+xb_17.next = xc_17;
+xc_17.next = xa_17;
+console.log("ok");
+let xa_18 = new V_18();
+let xb_18 = new U_18();
+let xc_18 = new T_18();
+xa_18.next = xb_18;
+xb_18.next = xc_18;
+xc_18.next = xa_18;
+console.log("ok");
+let xa_19 = new W();
+let xb_19 = new Q_19();
+let xc_19 = new P_19();
+xa_19.next = xb_19;
+xb_19.next = xc_19;
+xc_19.next = xa_19;
+console.log("ok");
+let xa_20 = new W_20();
+let xb_20 = new R_20();
+let xc_20 = new P_20();
+xa_20.next = xb_20;
+xb_20.next = xc_20;
+xc_20.next = xa_20;
+console.log("ok");
+let xa_21 = new W_21();
+let xb_21 = new R_21();
+let xc_21 = new Q_21();
+xa_21.next = xb_21;
+xb_21.next = xc_21;
+xc_21.next = xa_21;
+console.log("ok");
+let xa_22 = new W_22();
+let xb_22 = new S_22();
+let xc_22 = new P_22();
+xa_22.next = xb_22;
+xb_22.next = xc_22;
+xc_22.next = xa_22;
+console.log("ok");
+let xa_23 = new W_23();
+let xb_23 = new S_23();
+let xc_23 = new Q_23();
+xa_23.next = xb_23;
+xb_23.next = xc_23;
+xc_23.next = xa_23;
+console.log("ok");
+let xa_24 = new W_24();
+let xb_24 = new S_24();
+let xc_24 = new R_24();
+xa_24.next = xb_24;
+xb_24.next = xc_24;
+xc_24.next = xa_24;
+console.log("ok");
+let xa_25 = new W_25();
+let xb_25 = new T_25();
+let xc_25 = new P_25();
+xa_25.next = xb_25;
+xb_25.next = xc_25;
+xc_25.next = xa_25;
+console.log("ok");
+let xa_26 = new W_26();
+let xb_26 = new T_26();
+let xc_26 = new Q_26();
+xa_26.next = xb_26;
+xb_26.next = xc_26;
+xc_26.next = xa_26;
+console.log("ok");
+let xa_27 = new W_27();
+let xb_27 = new T_27();
+let xc_27 = new R_27();
+xa_27.next = xb_27;
+xb_27.next = xc_27;
+xc_27.next = xa_27;
+console.log("ok");
+let xa_28 = new W_28();
+let xb_28 = new T_28();
+let xc_28 = new S_28();
+xa_28.next = xb_28;
+xb_28.next = xc_28;
+xc_28.next = xa_28;
+console.log("ok");
+let xa_29 = new W_29();
+let xb_29 = new U_29();
+let xc_29 = new P_29();
+xa_29.next = xb_29;
+xb_29.next = xc_29;
+xc_29.next = xa_29;
+console.log("ok");
+let xa_30 = new W_30();
+let xb_30 = new U_30();
+let xc_30 = new Q_30();
+xa_30.next = xb_30;
+xb_30.next = xc_30;
+xc_30.next = xa_30;
+console.log("ok");
+let xa_31 = new W_31();
+let xb_31 = new U_31();
+let xc_31 = new R_31();
+xa_31.next = xb_31;
+xb_31.next = xc_31;
+xc_31.next = xa_31;
+console.log("ok");
+let xa_32 = new W_32();
+let xb_32 = new U_32();
+let xc_32 = new S_32();
+xa_32.next = xb_32;
+xb_32.next = xc_32;
+xc_32.next = xa_32;
+console.log("ok");
+let xa_33 = new W_33();
+let xb_33 = new U_33();
+let xc_33 = new T_33();
+xa_33.next = xb_33;
+xb_33.next = xc_33;
+xc_33.next = xa_33;
+console.log("ok");
+let xa_34 = new W_34();
+let xb_34 = new V_34();
+let xc_34 = new P_34();
+xa_34.next = xb_34;
+xb_34.next = xc_34;
+xc_34.next = xa_34;
+console.log("ok");
+let xa_35 = new W_35();
+let xb_35 = new V_35();
+let xc_35 = new Q_35();
+xa_35.next = xb_35;
+xb_35.next = xc_35;
+xc_35.next = xa_35;
+console.log("ok");
+let xa_36 = new W_36();
+let xb_36 = new V_36();
+let xc_36 = new R_36();
+xa_36.next = xb_36;
+xb_36.next = xc_36;
+xc_36.next = xa_36;
+console.log("ok");
+let xa_37 = new W_37();
+let xb_37 = new V_37();
+let xc_37 = new S_37();
+xa_37.next = xb_37;
+xb_37.next = xc_37;
+xc_37.next = xa_37;
+console.log("ok");
+let xa_38 = new W_38();
+let xb_38 = new V_38();
+let xc_38 = new T_38();
+xa_38.next = xb_38;
+xb_38.next = xc_38;
+xc_38.next = xa_38;
+console.log("ok");
+let xa_39 = new W_39();
+let xb_39 = new V_39();
+let xc_39 = new U_39();
+xa_39.next = xb_39;
+xb_39.next = xc_39;
+xc_39.next = xa_39;
+console.log("ok");
+let xa_40 = new X();
+let xb_40 = new Q_40();
+let xc_40 = new P_40();
+xa_40.next = xb_40;
+xb_40.next = xc_40;
+xc_40.next = xa_40;
+console.log("ok");
+let xa_41 = new X_41();
+let xb_41 = new R_41();
+let xc_41 = new P_41();
+xa_41.next = xb_41;
+xb_41.next = xc_41;
+xc_41.next = xa_41;
+console.log("ok");
+let xa_42 = new X_42();
+let xb_42 = new R_42();
+let xc_42 = new Q_42();
+xa_42.next = xb_42;
+xb_42.next = xc_42;
+xc_42.next = xa_42;
+console.log("ok");
+let xa_43 = new X_43();
+let xb_43 = new S_43();
+let xc_43 = new P_43();
+xa_43.next = xb_43;
+xb_43.next = xc_43;
+xc_43.next = xa_43;
+console.log("ok");
+let xa_44 = new X_44();
+let xb_44 = new S_44();
+let xc_44 = new Q_44();
+xa_44.next = xb_44;
+xb_44.next = xc_44;
+xc_44.next = xa_44;
+console.log("ok");
+let xa_45 = new X_45();
+let xb_45 = new S_45();
+let xc_45 = new R_45();
+xa_45.next = xb_45;
+xb_45.next = xc_45;
+xc_45.next = xa_45;
+console.log("ok");
+let xa_46 = new X_46();
+let xb_46 = new T_46();
+let xc_46 = new P_46();
+xa_46.next = xb_46;
+xb_46.next = xc_46;
+xc_46.next = xa_46;
+console.log("ok");
+let xa_47 = new X_47();
+let xb_47 = new T_47();
+let xc_47 = new Q_47();
+xa_47.next = xb_47;
+xb_47.next = xc_47;
+xc_47.next = xa_47;
+console.log("ok");
+let xa_48 = new X_48();
+let xb_48 = new T_48();
+let xc_48 = new R_48();
+xa_48.next = xb_48;
+xb_48.next = xc_48;
+xc_48.next = xa_48;
+console.log("ok");

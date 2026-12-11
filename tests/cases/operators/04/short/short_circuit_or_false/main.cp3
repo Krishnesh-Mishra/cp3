@@ -1,3 +1,0 @@
-import console from "std/console";
-function side(): boolean { console.log("called"); return true; }
-console.log(false || side());

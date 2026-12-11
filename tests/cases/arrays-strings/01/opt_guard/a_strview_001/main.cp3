@@ -1,3 +1,0 @@
-import console from "std/console";
-const s = "hello";
-console.log(s.substring(1, 4));

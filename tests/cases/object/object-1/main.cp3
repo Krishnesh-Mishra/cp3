@@ -1,0 +1,70 @@
+import console from "std/console";
+{
+const target: { a: number, b: number } = { a: 1, b: 2 };
+const result = Object.assign(target, null, { a: 9 }, undefined);
+console.log(`${result.a}`);
+console.log(`${result.b}`);
+console.log(`${target.a}`);
+}
+{
+const o: { x: number } = { x: 1 };
+console.log(`${Object.isFrozen(Object.freeze(o))}`);
+console.log(`${Object.isSealed(Object.freeze(o))}`);
+console.log(`${Object.isExtensible(Object.freeze(o))}`);
+console.log(`${Object.is(Object.freeze(o), o)}`);
+const outer: { inner: { y: number } } = { inner: { y: 2 } };
+console.log(`${Object.isFrozen(Object.freeze(outer).inner)}`);
+console.log(`${Object.isFrozen(Object.freeze(outer).inner.y)}`);
+console.log(`${Object.isFrozen(42)}`);
+console.log(`${Object.isSealed("hi")}`);
+console.log(`${Object.isExtensible("hi")}`);
+}
+{
+let o = { a: 1, b: 2 };
+let r: Record<string, number> = Object.fromEntries(Object.entries(o));
+console.log(`${r.get("a")}`);
+console.log(`${r.get("b")}`);
+console.log(r.size);
+let r2 = Object.fromEntries([["x", 10], ["y", 20]]);
+console.log(`${r2.get("x")}`);
+console.log(`${r2.get("y")}`);
+console.log(`${r2.size}`);
+}
+{
+const words = ["apple", "avocado", "banana", "berry"];
+let g: Record<string, string[]> = Object.groupBy(words, (w) => w.charAt(0));
+console.log(g.get("a").length);
+console.log(g.get("b").join(","));
+console.log(`${g.size}`);
+}
+{
+const o: { x: number } = { x: 1 };
+const p: { x: number } = { x: 1 };
+const arr = [1, 2];
+console.log(`${Object.is(o, o)}`);
+console.log(`${Object.is(o, p)}`);
+console.log(`${Object.is(arr, arr)}`);
+console.log(`${Object.is(null, null)}`);
+console.log(`${Object.is(o, null)}`);
+console.log(`${Object.is(null, undefined)}`);
+console.log(`${Object.is(undefined, undefined)}`);
+}
+{
+const o: { x: number } = { x: 1 };
+console.log(`${Object.getPrototypeOf(o)}`);
+console.log(`${Object.getPrototypeOf(o) === null}`);
+const same = Object.setPrototypeOf(o, null);
+console.log(`${same.x}`);
+console.log(`${Object.is(same, o)}`);
+}
+{
+const o: { x: number } = { x: 1 };
+console.log(`${Object.isSealed(Object.seal(o))}`);
+console.log(`${Object.isFrozen(Object.seal(o))}`);
+console.log(`${Object.isExtensible(Object.seal(o))}`);
+console.log(`${Object.is(Object.seal(o), o)}`);
+console.log(`${Object.isExtensible(Object.preventExtensions(o))}`);
+console.log(`${Object.isSealed(Object.preventExtensions(o))}`);
+console.log(`${Object.isFrozen(Object.preventExtensions(o))}`);
+console.log(`${Object.is(Object.preventExtensions(o), o)}`);
+}

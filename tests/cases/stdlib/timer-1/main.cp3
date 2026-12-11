@@ -1,0 +1,10 @@
+import console from "std/console";
+{
+let id = setTimeout(() => console.log("nope"), 0);
+clearTimeout(id);
+console.log("done");
+}
+{
+await sleep(0);
+console.log("done");
+}

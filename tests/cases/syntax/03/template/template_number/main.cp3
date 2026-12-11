@@ -1,3 +1,0 @@
-import console from "std/console";
-let a = 5;
-console.log(`n=${a}`);

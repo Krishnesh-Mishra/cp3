@@ -1,3 +1,0 @@
-import console from "std/console";
-let b = true;
-console.log(typeof b);

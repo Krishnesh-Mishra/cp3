@@ -1,0 +1,5 @@
+{
+  "mode": "run",
+  "stdout": "listening\n200\nuser-route\n404\nnot found\nlistening\n200\n/echo\n200\n/echo\nlistening\n200\npong\n500\ninternal server error\n200\nstill ok\nlistening\n200\nok\nlistening\n200\n7\n200\n\"hi\"\n200\ntrue\nlistening\n200\ninline\nlistening\n{\"id\":7,\"name\":\"ada\"}\nlistening\n200\n7\nalice\n201\nbob\nlistening\n201\ntrue\ncreated\n202\nyes\nchained\n418\nfalse\nteapot\nlistening\n200\npayload\nlistening\n200\n7|yes|on\nlistening\n201\ncreated-post\n200\nupdated-put\n404\nnot found\nlistening\n401\nUnauthorized\n200\nsecret\nlistening\n200\nok\nlistening\n200\nchunk1chunk2chunk3\nchunk1chunk2chunk3\nlistening\n200\necho:payload\n200 5|a//b/\n200 |\n404 not found\n200 3|second\n200 literal-star\n404 not found\n404 not found\n200 exact-slash\n200 name\nlistening\n500\ninternal server error\n200\nstill ok\nlistening\n{\"answer\":42}\n{\"a\":1,\"b\":\"two\"}\n",
+  "exitCode": 0
+}

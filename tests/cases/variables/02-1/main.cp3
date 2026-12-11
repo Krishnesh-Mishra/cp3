@@ -1,0 +1,125 @@
+import { Map } from "std/collections";
+import console from "std/console";
+function setVal(o: { n: number }): undefined {
+  o.n = 9;
+}
+let g = 5;
+function f(): number { return g; }
+{
+let x = 1;
+{
+  let x = 2;
+  console.log(`${x}`);
+}
+console.log(`${x}`);
+}
+{
+let flag = true;
+console.log(`${flag}`);
+}
+{
+let age = 18;
+console.log(`${age}`);
+}
+{
+let name = "Ada";
+console.log(name);
+}
+{
+let x;
+console.log(x);
+}
+{
+let x = 10;
+x = 20;
+console.log(`${x}`);
+}
+{
+let x = 1;
+{ let x = 2; x = 3; }
+console.log(x);
+}
+{
+console.log(0b1010_1010);
+}
+{
+console.log(1e3);
+}
+{
+console.log(1.5e-3);
+}
+{
+console.log(0o17);
+}
+{
+let m = new Map<string, number>();
+m.set("a", 1);
+let removed = m.delete("a");
+console.log(`${removed}`);
+}
+{
+let m = new Map<string, number>();
+m.set("a", 1);
+m.set("b", 2);
+console.log(`${m.keys().length}`);
+}
+{
+let a = { inner: { n: 1 } };
+let b = a.inner;
+b.n = 2;
+console.log(`${a.inner.n}`);
+}
+{
+let x = 1;
+{
+  let x = 2;
+  {
+    let x = 3;
+    console.log(`${x}`);
+  }
+  console.log(`${x}`);
+}
+console.log(`${x}`);
+}
+{
+let a = { n: 1 };
+setVal(a);
+console.log(`${a.n}`);
+}
+{
+let p = { x: 1, y: 2 };
+console.log(`${p.x + p.y}`);
+}
+{
+let o = { a: 1, b: 2 };
+console.log(`${Object.entries(o).length}`);
+}
+{
+let o = { a: 1, b: 2 };
+console.log(Object.keys(o).join(","));
+}
+{
+let a = { info: 1 };
+let b = a;
+b.info = 2;
+console.log(`${a.info}`);
+}
+{
+let o = { a: 1, b: 2 };
+console.log(Object.values(o).join(","));
+}
+{
+let a: number | undefined;
+console.log(`${a}`);
+}
+{
+console.log(f());
+}
+{
+let a = [1];
+let b = a;
+let c = a;
+b.push(2);
+c.push(3);
+console.log(`${a.length}`);
+}

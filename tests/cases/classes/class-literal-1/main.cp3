@@ -1,0 +1,30 @@
+import console from "std/console";
+class Inner { value: number = 9; }
+class Inner_2 { value: number = 7; }
+class Outer {
+  make(): number {
+    let i = new Inner_2();
+    return i.value;
+  }
+}
+class P { x: number = 3; }
+function make_2(): number {
+  let p = new P();
+  return p.x;
+}
+class Point {
+  x: number;
+  y: number;
+}
+class P_2 { n: number = 1; }
+function getN(p: P_2): number { return p.n; }
+let make = (): number => {
+  let i = new Inner();
+  return i.value;
+};
+console.log(`${make()}`);
+console.log(`${new Outer().make()}`);
+console.log(`${make_2()}`);
+const p: Point = { x: 1, y: 2 };
+console.log(`${p.x},${p.y}`);
+console.log(`${getN(new P_2())}`);

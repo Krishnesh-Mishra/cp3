@@ -1,3 +1,0 @@
-import console from "std/console";
-const f = (x: number): number => x + 1;
-console.log(typeof f);

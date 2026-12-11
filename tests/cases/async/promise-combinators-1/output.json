@@ -1,0 +1,1 @@
+{"mode":"run","stdout":"2\nsettled\n1\n42\nAggregateError\nAggregateError\nAll promises were rejected\ncaller\ncallee\n","exitCode":0}

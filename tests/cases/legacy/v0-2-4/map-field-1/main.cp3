@@ -1,0 +1,117 @@
+import console from "std/console";
+import { Map } from "std/collections";
+class Holder {
+    items: Map<string, string> = new Map<string, string>();
+}
+class Holder_2 {
+    items: Map<string, number> = new Map<string, number>();
+}
+class Holder_3 {
+    items: Map<string, number> = new Map<string, number>();
+}
+class Holder_4 {
+    items: Map<string, number> = new Map<string, number>();
+}
+class Holder_5 {
+    items: Map<string, number> = new Map<string, number>();
+}
+class Holder_6 {
+    items: Map<string, number> = new Map<string, number>();
+}
+class Holder_7 {
+    items: Map<string, number> = new Map<string, number>();
+}
+class Holder_8 {
+    items: Map<string, number> = new Map<string, number>();
+}
+class Holder_9 {
+    items: Map<string, number> = new Map<string, number>();
+}
+class Holder_10 {
+    items: Map<string, number> = new Map<string, number>();
+}
+class Holder_11 {
+    items: Map<string, number> = new Map<string, number>();
+}
+{
+const h = new Holder();
+h.items.set("k", "v");
+for (const [k, v] of h.items.entries()) {
+    console.log(`${k}:${v}`);
+}
+}
+{
+const h = new Holder_2();
+for (const k of ["a", "b", "a"]) {
+    h.items.set(k, (h.items.get(k) ?? 0) + 1);
+}
+console.log(h.items.get("a"));
+}
+{
+const h = new Holder_3();
+h.items.set("a", 1);
+h.items.set("b", 2);
+for (const [k, v] of h.items.entries()) {
+    console.log(`${k}:${v}`);
+}
+}
+{
+const h = new Holder_4();
+h.items.set("a", 1);
+h.items.set("b", 2);
+for (const [k, v] of h.items.entries()) {
+    console.log(`${k}=${v}`);
+}
+}
+{
+const h = new Holder_5();
+h.items.set("a", 1);
+h.items.set("b", 2);
+h.items.set("c", 3);
+for (const [k, v] of h.items.entries()) {
+    console.log(`${k}${v}`);
+}
+}
+{
+const h = new Holder_6();
+h.items.set("z", 9);
+h.items.set("y", 8);
+console.log(h.items.size);
+const z = h.items.get("z");
+if (z !== undefined) {
+    console.log(z);
+}
+}
+{
+const h = new Holder_7();
+h.items.set("a", 1);
+for (const k of h.items.keys()) {
+    console.log(k);
+}
+}
+{
+const h = new Holder_8();
+h.items.set("a", 3);
+h.items.set("b", 4);
+const pairs = [...h.items.entries()];
+console.log(pairs.length);
+}
+{
+const h = new Holder_9();
+h.items.set("a", 7);
+console.log(h.items.get("a"));
+}
+{
+const h = new Holder_10();
+h.items.set("a", 1);
+h.items.set("b", 2);
+console.log(h.items.size);
+}
+{
+const h = new Holder_11();
+h.items.set("a", 10);
+h.items.set("b", 20);
+for (const v of h.items.values()) {
+    console.log(v);
+}
+}

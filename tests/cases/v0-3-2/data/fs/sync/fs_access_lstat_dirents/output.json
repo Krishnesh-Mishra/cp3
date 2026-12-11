@@ -1,5 +1,0 @@
-{
-  "mode": "run",
-  "stdout": "access-ok\nmissing\nlink\n2\nfile.txt\nf\nlink.txt\nl\ngone\n",
-  "exitCode": 0
-}

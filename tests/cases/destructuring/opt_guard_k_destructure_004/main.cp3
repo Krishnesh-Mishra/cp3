@@ -1,3 +1,0 @@
-import console from "std/console";
-const [b = 7] = [5];
-console.log(`${b}`);

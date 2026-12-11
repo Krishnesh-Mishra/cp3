@@ -1,3 +1,0 @@
-import console from "std/console";
-const parts = ["a", "b"];
-console.log(...parts);

@@ -1,0 +1,28 @@
+import console from "std/console";
+// An enum is a value type too: the accumulator is copied per element.
+enum Color {
+  Red,
+  Green
+}
+let total = parallel.reduce(1..10, 0, (sum, i) => sum + i);
+console.log(`${total}`);
+let total_2 = parallel.reduce(1..101, 0, (sum, i) => sum + i);
+console.log(`${total_2}`);
+let v = parallel.reduce(0..5, 0, (acc, i) => acc - i);
+console.log(`${v}`);
+let p = parallel.reduce(1..5, 1, (acc, i) => acc * i);
+console.log(`${p}`);
+let m = parallel.reduce(0..5, 0, (best, i) => i > best ? i : best);
+console.log(`${m}`);
+let best = parallel.reduce(3..8, 0, (acc, i) => i > acc ? i : acc);
+console.log(`${best}`);
+let total_3 = parallel.reduce(1..3, 0, (s, i) => s + i);
+console.log(`${total_3}`);
+let total_4 = parallel.reduce(0..5, 0, (s, i) => s + i);
+console.log(`${total_4}`);
+// The accumulator of a reduce is an ordinary cp3 value type: a record is
+// copied per element, exactly like a number.
+let total_5 = parallel.reduce(0..5, { sum: 0 }, (acc, i) => acc);
+console.log(`${total_5.sum}`);
+let c = parallel.reduce(0..3, Color.Red, (acc, i) => Color.Green);
+console.log(`${c}`);

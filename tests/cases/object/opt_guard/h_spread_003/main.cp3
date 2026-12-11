@@ -1,5 +1,0 @@
-import console from "std/console";
-const inner = { n: 1 };
-const o = { a: inner };
-const c = { ...o };
-console.log(`${c.a === inner}`);

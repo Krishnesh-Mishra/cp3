@@ -1,0 +1,34 @@
+import console from "std/console";
+function innerSum(): number {
+  let inner = parallel.run(() => 10, () => 20);
+  return inner[0] + inner[1];
+}
+// parallel-run-1 sections
+let r = parallel.run(() => 1 + 1, () => 2 + 2, () => 3 + 3);
+console.log(`${r[0] + r[1] + r[2]}`);
+let r_2 = parallel.run(() => 5);
+console.log(`${r_2[0]}`);
+let base = 10;
+let r_3 = parallel.run(() => base + 1, () => base + 2);
+console.log(`${r_3[0]},${r_3[1]}`);
+let r_4 = parallel.run(() => "a", () => "b", () => "c");
+console.log(`${r_4[0]}${r_4[2]}`);
+let r_5 = parallel.run(() => true, () => false);
+console.log(`${r_5[0]},${r_5[1]},${r_5.length}`);
+let r_6 = parallel.run(() => 1, () => 2, () => 3);
+console.log(`${r_6.length}`);
+// parallel-run-2 sections
+let r_7 = parallel.run(
+  () => 1,
+  () => 2,
+  () => 3,
+  () => 4,
+  () => 5,
+  () => 6,
+  () => 7,
+  () => 8
+);
+let sum = r_7[0] + r_7[1] + r_7[2] + r_7[3] + r_7[4] + r_7[5] + r_7[6] + r_7[7];
+console.log(`${sum}`);
+let outer = parallel.run(() => innerSum(), () => 3);
+console.log(`${outer[0] + outer[1]}`);

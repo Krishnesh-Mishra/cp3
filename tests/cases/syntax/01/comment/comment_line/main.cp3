@@ -1,3 +1,0 @@
-import console from "std/console";
-// a single-line comment
-console.log("ok");

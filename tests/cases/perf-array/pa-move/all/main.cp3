@@ -1,0 +1,30 @@
+import console from "std/console";
+{
+const a: number[] = [1, 2, 3, 4];
+const last = a[a.length - 1];
+console.log(`${last}`);
+console.log(a.join(","));
+}
+function sumAll(data: number[]): number {
+  let s = 0;
+  for (const x of data) { s = s + x; }
+  return s;
+}
+{
+const a: number[] = [1, 2, 3, 4];
+console.log(`${sumAll(a)}`);
+console.log(`${a.length}`);
+}
+{
+const a: number[] = [1, 2, 3, 4, 5];
+let sum = 0;
+for (const x of a) { sum = sum + x; }
+console.log(`${sum}`);
+console.log(`${a[0]}`);
+}
+{
+const a: number[] = [1, 2, 3, 4];
+const last = a.at(-1);
+console.log(`${last}`);
+console.log(a.join(","));
+}

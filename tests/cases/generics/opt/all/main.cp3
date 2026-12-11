@@ -1,0 +1,122 @@
+import console from "std/console";
+function id<T>(x: T): T { return x; }
+function id_2<T>(x: T): T { return x; }
+function id_3<T>(x: T): T { return x; }
+function id_4<T>(x: T): T { return x; }
+function id_5<T>(x: T): T { return x; }
+function id_6<T>(x: T): T { return x; }
+class Box<T> {
+  value: T;
+  constructor(v: T) { this.value = v; }
+  function get(): T { return this.value; }
+}
+class Box_2<T> {
+  value: T;
+  constructor(v: T) { this.value = v; }
+  function get(): T { return this.value; }
+}
+class Box_3<T> {
+  value: T;
+  constructor(v: T) { this.value = v; }
+  function get(): T { return this.value; }
+}
+class Box_4<T> { value: T; }
+class Box_5<T> {
+  value: T;
+  function set(v: T): undefined { this.value = v; }
+  function get(): T { return this.value; }
+}
+function first<T>(xs: T[]): T { return xs[0]; }
+function last<T>(xs: T[]): T { return xs[xs.length - 1]; }
+function wrap<T>(x: T): T[] { return [x]; }
+function doubleAll<T>(xs: T[], f: (x: T) => T): T[] { return xs.map(f); }
+function maxBy<T>(a: T, b: T, pick: (x: T) => number): T {
+  if (pick(a) >= pick(b)) {
+    return a;
+  }
+  return b;
+}
+function swapEnds<T>(xs: T[]): T[] {
+  const t = xs[0];
+  xs[0] = xs[xs.length - 1];
+  xs[xs.length - 1] = t;
+  return xs;
+}
+class Box_6<T> { value: T; }
+class Outer<T> { inner: Box_6<T>; }
+class Pair<K, V> { key: K; value: V; }
+interface Box_7<T> { value: T; }
+class NumBox { value: number = 1; }
+interface Box_8<T> { value: T; get(): T; }
+class NumBox_2 { value: number = 1; function get(): number { return this.value; } }
+class StrBox { value: string = "s"; function get(): string { return this.value; } }
+abstract class Shape {
+  abstract area(): number;
+  name(): string { return "shape"; }
+}
+class Circle extends Shape { area(): number { return 3; } }
+function id_7<T>(x: T): T { return x; }
+class Box_9<T> { value: T; }
+function first_2<T>(xs: T[]): T { return xs[0]; }
+function id_8<T>(x: T): T { return x; }
+interface Box_10<T> { value: T; }
+class StrBox_2 { value: string = "ok"; }
+function apply<T>(f: (x: T) => T, x: T): T { return f(x); }
+console.log(`${id<number>(42)}`);
+console.log(`${id_2<string>("hi")}`);
+console.log(`${id_3<boolean>(true)}`);
+console.log(`${id_4(5)}`);
+console.log(`${id_5(2) + id_5(3)}`);
+console.log(`${id_6(id_6(9))}`);
+const b = new Box<number>(42);
+console.log(`${b.get()}`);
+const b_2 = new Box_2<string>("hi");
+console.log(`${b_2.get()}`);
+const a = new Box_3<number>(42);
+const b_3 = new Box_3<string>("hi");
+console.log(`${a.get()} ${b_3.get()}`);
+let b_4 = new Box_4<number>();
+b_4.value = 42;
+console.log(`${b_4.value}`);
+let b_5 = new Box_5<string>();
+b_5.set("hi");
+console.log(b_5.get());
+let n: number = first<number>([10, 20, 30]);
+console.log(`${n}`);
+console.log(`${last<number>([5, 6, 7])}`);
+let a_2 = wrap<number>(5);
+console.log(`${a_2[0]}`);
+const r = doubleAll<number>([1, 2, 3], (n: number): number => n * 2);
+console.log(r.join(","));
+const m = maxBy<number>(3, 7, (n: number): number => n);
+console.log(`${m}`);
+const r_2 = swapEnds<number>([1, 2, 3]);
+console.log(`${r_2[0]} ${r_2[r_2.length - 1]}`);
+let o = new Outer<number>();
+let inner = new Box_6<number>();
+inner.value = 5;
+o.inner = inner;
+console.log(`${o.inner.value}`);
+let p = new Pair<string, number>();
+p.key = "a";
+p.value = 2;
+console.log(`${p.key}${p.value}`);
+let b_6: Box_7<number> = new NumBox();
+console.log(b_6.value);
+let a_3: Box_8<number> = new NumBox_2();
+let b_7: Box_8<string> = new StrBox();
+console.log(a_3.value);
+console.log(b_7.get());
+let c = new Circle();
+console.log(`${c.area()} ${c.name()}`);
+console.log(`${id_7<number>(1)} ${id_7<string>("a")} ${id_7<boolean>(true)}`);
+let b_8 = new Box_9<boolean>();
+b_8.value = true;
+console.log(`${b_8.value}`);
+console.log(`${first_2<string>(["a", "b"])}`);
+const n_2 = id_8(6 * 7);
+console.log(`${n_2}`);
+let b_9: Box_10<string> = new StrBox_2();
+console.log(`${b_9.value}`);
+const r_3 = apply<number>((n: number): number => n + 1, 41);
+console.log(`${r_3}`);

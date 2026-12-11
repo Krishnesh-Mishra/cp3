@@ -1,3 +1,0 @@
-import console from "std/console";
-console.assert(true, "msg");
-console.log("ok");

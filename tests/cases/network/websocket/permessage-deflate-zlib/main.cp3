@@ -1,0 +1,35 @@
+import console from "std/console";
+import { WebSocket, WebSocketServer } from "std/network";
+// Real-zlib per-message-deflate round trips (cp3<->cp3 through the actual
+// deflate/inflate streams, not the former mock pass-through): both payloads
+// clear the default 1024-byte threshold, so each direction compresses, and
+// the second round trip exercises the negotiated per-message reset policy.
+const wss = new WebSocketServer({ port: 48631, perMessageDeflate: true });
+wss.on("connection", (ws) => {
+  ws.on("message", (message) => {
+    console.log(`server=${message.length}:${message.slice(0, 3)}${message.slice(message.length - 3)}`);
+    ws.send(message);
+  });
+});
+const ws = new WebSocket("ws://127.0.0.1:48631/", "", {
+  perMessageDeflate: true,
+});
+let round = 0;
+ws.on("open", () => {
+  console.log(`ext=${ws.extensions.includes("permessage-deflate")}`);
+  ws.send("ab".repeat(2500));
+});
+ws.on("message", (message) => {
+  round = round + 1;
+  if (round === 1) {
+    console.log(`len1=${message.length} match1=${message === "ab".repeat(2500)}`);
+    ws.send("xyz".repeat(1200));
+    return;
+  }
+  console.log(`len2=${message.length} match2=${message === "xyz".repeat(1200)}`);
+  ws.close();
+});
+ws.on("close", () => {
+  wss.close();
+});
+await sleep(500);

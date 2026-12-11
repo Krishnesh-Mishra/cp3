@@ -1,5 +1,0 @@
-{
-  "mode": "run",
-  "stdout": "listening\nfirst-port=48550\nerror-nonempty=true\nstd/network: could not listen (port already in use?)\n",
-  "exitCode": 0
-}

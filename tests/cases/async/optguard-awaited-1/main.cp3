@@ -1,0 +1,27 @@
+import console from "std/console";
+class Counter {
+  async next(): Promise<number> { return 1; }
+}
+class Adder {
+  async add(a: number, b: number): Promise<number> { return a + b; }
+}
+const f = async (): Promise<number> => 1;
+console.log(`${await f()}`);
+const inc = async (n: number): Promise<number> => n + 1;
+console.log(`${await inc(41)}`);
+const v = await Promise.resolve(42);
+console.log(`${v}`);
+const v_2 = await Promise.resolve(5);
+console.log(`${v_2 + 1}`);
+console.log(`${v_2 * 2}`);
+const c = new Counter();
+console.log(`${await c.next()}`);
+const adder = new Adder();
+console.log(`${await adder.add(2, 3)}`);
+const p = new Promise<number>((resolve) => { resolve(42); });
+const v_3 = await p;
+console.log(`${v_3}`);
+const p_2 = new Promise<number>((resolve, reject) => { reject(new Error("x")); });
+try { await p_2; console.log("no"); } catch (e) { console.log("caught"); }
+Promise.resolve(1).then(() => { console.log("a"); }).then(() => { console.log("b"); });
+Promise.resolve(2).then(() => { console.log("c"); }).then(() => { console.log("d"); });

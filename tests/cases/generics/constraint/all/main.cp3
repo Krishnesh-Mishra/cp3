@@ -1,0 +1,27 @@
+import console from "std/console";
+interface Shape { function area(): number; }
+function areaOf<T extends Shape>(s: T): number { return s.area(); }
+class Sq { function area(): number { return 4; } }
+interface HasId { id: number; }
+function idOf<T extends HasId>(x: T): number { return x.id; }
+class User { id: number = 7; }
+interface Named { name: string; }
+class P { name: string = "Ada"; }
+function describe<T extends Named>(x: T): string { return x.name; }
+interface Point2 { x: number; }
+function getX<T extends Point2>(p: T): number { return p.x; }
+interface Shape_2 { function area(): number; }
+class Circle { function area(): number { return 3; } }
+function totalArea<T extends Shape_2>(items: T[]): number {
+  let s = 0;
+  for (let it of items) { s = s + it.area(); }
+  return s;
+}
+interface Point2_2 { x: number; }
+function getX_2<T extends Point2_2>(p: T): number { return p.x; }
+console.log(`${areaOf(new Sq())}`);
+console.log(`${idOf(new User())}`);
+console.log(describe(new P()));
+console.log(`${getX({ x: 5 })}`);
+console.log(`${totalArea<Circle>([new Circle(), new Circle()])}`);
+console.log(`${getX_2({ ["x"]: 5 })}`);

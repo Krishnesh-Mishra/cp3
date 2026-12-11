@@ -1,0 +1,57 @@
+import console from "std/console";
+class A { protected v: number = 1; getV(): number { return this.v; } }
+class B extends A { double(): number { return this.v * 2; } }
+class C { protected helper(): number { return 1; } use(): number { return this.helper(); } }
+class Person { public age: number = 30; }
+class Counter {
+  static count: number = 0;
+  static increment(): undefined { Counter.count = Counter.count + 1; }
+}
+class C_2 { static label: string = "hi"; }
+class Calc2 { static square(n: number): number { return n * n; } }
+class C_3 { static total: number = 0; bump(): undefined { C_3.total = C_3.total + 1; } }
+class A_2 { m(): number { return 1; } }
+class B_2 extends A_2 { m(): number { return super.m() + 1; } }
+class A_3 {
+  x: number;
+  constructor(x: number) { this.x = x; }
+}
+class B_3 extends A_3 {
+  y: number;
+  constructor(x: number, y: number) { super(x); this.y = y; }
+}
+class A_4 {
+  x: number;
+  constructor(x: number) { this.x = x; }
+}
+class B_4 extends A_4 {}
+class C_4 { x: number = 5; getX(): number { return this.x; } }
+class C_5 { x: number = 9; getX(): number { return this.x; } }
+class P { name: string = "Ada"; toString(): string { return "P(" + this.name + ")"; } }
+let b = new B();
+console.log(`${b.double()}`);
+let c = new C();
+console.log(`${c.use()}`);
+let p = new Person();
+console.log(`${p.age}`);
+Counter.increment();
+Counter.increment();
+console.log(`${Counter.count}`);
+console.log(C_2.label);
+console.log(`${Calc2.square(4)}`);
+let a = new C_3();
+let b_2 = new C_3();
+a.bump();
+b_2.bump();
+console.log(`${C_3.total}`);
+console.log(`${new B_2().m()}`);
+const b_3 = new B_3(7, 8);
+console.log(`${b_3.x} ${b_3.y}`);
+console.log(`${new B_4(7).x}`);
+let c_2 = new C_4();
+let f = c_2.getX;
+console.log(`${f()}`);
+let c_3 = new C_5();
+console.log(`${c_3.getX()}`);
+let p_2 = new P();
+console.log(p_2);

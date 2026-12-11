@@ -1,0 +1,31 @@
+import console from "std/console";
+async function a(): Promise<number> { return 1; }
+async function b(): Promise<number> { return 2; }
+async function a_2(): Promise<number> { return 1; }
+async function b_2(): Promise<number> { return 2; }
+async function a_3(): Promise<number> { return 1; }
+async function b_3(): Promise<number> { return 2; }
+async function f(n: number, t: number): Promise<number> { await sleep(t); return n; }
+async function good(): Promise<number> { return 1; }
+async function bad(): Promise<number> { throw new Error("err"); }
+async function f_2(): Promise<number> { return 1; }
+let r = await Promise.all([a(), b()]);
+console.log(`${r[0] + r[1]}`);
+let r_2 = await Promise.all([a_2(), b_2()]);
+console.log(`${r_2.length}`);
+let r_3 = await Promise.all([1, 2, 3]);
+console.log(`${r_3.length}`);
+console.log(`${r_3[0] + r_3[2]}`);
+let p1 = Promise.resolve([1, 2]);
+let p2 = Promise.resolve([3, 4]);
+let r_4 = await Promise.all([p1, p2]);
+console.log(`${r_4.length}`);
+console.log(`${r_4[0][0] + r_4[1][1]}`);
+let ps = [a_3(), b_3()];
+let r_5 = await Promise.all(ps);
+console.log(`${r_5.length}`);
+console.log(`${r_5[0] + r_5[1]}`);
+let r_6 = await Promise.all([f(1, 30), f(2, 5), f(3, 15)]);
+console.log(r_6.join(","));
+try { await Promise.all([good(), bad()]); console.log("no"); } catch (e) { console.log("rejected"); }
+f_2().finally(() => { console.log("finally"); });

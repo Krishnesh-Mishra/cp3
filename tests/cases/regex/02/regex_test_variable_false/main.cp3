@@ -1,3 +1,0 @@
-import console from "std/console";
-let re = /ab/;
-console.log(re.test("xyz") ? "yes" : "no");

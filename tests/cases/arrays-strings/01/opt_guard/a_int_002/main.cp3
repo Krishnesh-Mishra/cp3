@@ -1,3 +1,0 @@
-import console from "std/console";
-const big: number = 1000000 * 3;
-console.log(`${big}`);

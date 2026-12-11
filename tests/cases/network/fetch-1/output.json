@@ -1,0 +1,5 @@
+{
+  "mode": "run",
+  "stdout": "listening\nstatus 200\nchunk chunk1\nstream-error\ndone\nx\ntrue\nundefined\nfalse\nresolved\n",
+  "exitCode": 0
+}

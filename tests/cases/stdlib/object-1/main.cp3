@@ -1,0 +1,28 @@
+import console from "std/console";
+{
+const target: { a: number, b: number } = { a: 1, b: 2 };
+const result = Object.assign(target, { a: 9 });
+console.log(`${result.a}`);
+console.log(`${result.b}`);
+console.log(`${target.a}`);
+}
+{
+const obj: { x: number } = { x: 1 };
+const frozen = Object.freeze(obj);
+console.log(`${frozen.x}`);
+}
+{
+const a: number = NaN;
+const b: number = NaN;
+const c: number = 0;
+const d: number = -0;
+const e: number = 5;
+const f: number = 5;
+const g: string = "5";
+const h: string = "5";
+
+console.log(`${Object.is(a, b)}`);
+console.log(`${Object.is(c, d)}`);
+console.log(`${Object.is(e, f)}`);
+console.log(`${Object.is(g, h)}`);
+}

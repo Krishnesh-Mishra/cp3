@@ -1,9 +1,0 @@
-import console from "std/console";
-
-const text = "aé世界😀".repeat(128);
-console.log(text.charAt(6.75));
-console.log(text.charAt(602));
-console.log(text.codePointAt(604));
-console.log(text.codePointAt(639));
-console.log(text.charAt(640) === "");
-console.log(isNaN(text.codePointAt(640)));

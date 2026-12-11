@@ -1,3 +1,0 @@
-import console from "std/console";
-let { x, y } = { x: 3, y: 4 };
-console.log(`${x + y}`);

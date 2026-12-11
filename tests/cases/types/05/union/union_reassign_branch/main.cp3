@@ -1,4 +1,0 @@
-import console from "std/console";
-let v: number | string = 5;
-v = "x";
-console.log(v);

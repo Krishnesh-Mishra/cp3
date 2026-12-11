@@ -1,0 +1,33 @@
+import console from "std/console";
+async function f(n: number, t: number): Promise<number> { await sleep(t); return n; }
+async function bad(): Promise<number> { throw new Error("e"); }
+async function slow(): Promise<number> { await sleep(100); return 1; }
+async function cleanup(): Promise<undefined> {
+    await Promise.resolve("yield");
+    console.log("cleanup");
+    throw new Error("cleanup failed");
+}
+function detach(): () => undefined {
+    const { promise, resolve, reject } = Promise.withResolvers<number>();
+    promise.then((value) => { console.log(value); });
+    return () => {
+        resolve(17);
+        resolve(99);
+        reject(new Error("late rejection"));
+    };
+}
+let r = await Promise.race([f(1, 5), f(2, 50)]);
+console.log(`${r}`);
+try { await Promise.race([bad(), slow()]); } catch (e) { console.log("raced"); }
+const failure = Promise.resolve("input").then((): string => {
+    console.log("handler");
+    throw new Error("handler failed");
+});
+try {
+    await failure.finally(() => cleanup());
+} catch (error) {
+    console.log(error.message);
+}
+const settle = detach();
+settle();
+console.log("synchronous");

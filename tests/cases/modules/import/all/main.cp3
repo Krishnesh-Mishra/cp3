@@ -1,0 +1,54 @@
+import console from "std/console";
+import Math from "std/math";
+import path from "std/path";
+import { Set, Map } from "std/collections";
+import { fetch } from "std/network";
+import { Map as M } from "std/collections";
+{
+console.log(`${Math.sqrt(25)}`);
+}
+{
+console.log(`${Math.floor(Math.PI * 100)}`);
+}
+{
+console.log("hi");
+}
+{
+console.log(path.basename("dir/file.txt"));
+}
+{
+console.log(path.extname("a.txt"));
+}
+{
+let s = new Set<number>();
+s.add(1);
+s.add(2);
+console.log(`${s.has(1)}`);
+}
+{
+let m = new Map<string, number>();
+m.set("a", 1);
+console.log(`${m.get("a")}`);
+}
+{
+let m = new Map<string, number>();
+console.log(`${m.get("x")}`);
+}
+{
+let e = new EventEmitter();
+console.log("ok");
+}
+{
+let m = new M<string, number>();
+m.set("a", 1);
+console.log(`${m.get("a")}`);
+}
+{
+const t: [number, { x: number }] = [2, { x: 5 }];
+function total(): number { return t[0] + t[1].x; }
+console.log(`${total()}`);
+}
+{
+let { x, y } = { x: 3, y: 4 };
+console.log(`${x + y}`);
+}

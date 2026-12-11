@@ -1,0 +1,295 @@
+import console from "std/console";
+import { Buffer } from "std/data";
+import hash from "std/hash";
+import JSON from "std/json";
+import { Map } from "std/collections";
+import Math from "std/math";
+import { TextEncoder } from "std/text";
+import { TextDecoder } from "std/text";
+import { URL } from "std/url";
+import { URLSearchParams } from "std/url";
+interface User { id: number; name: string; }
+interface User_2 { id: number; name: string; }
+interface User_3 { id: number; name: string; }
+{
+console.log([1, 2, 3].map((x) => x * 2).join(","));
+}
+{
+console.log([1, 2, 3, 4, 5, 6].filter((x) => x % 2 === 0).join(","));
+}
+{
+console.log(`${[1, 2, 3, 4].reduce((sum, x) => sum + x, 0)}`);
+}
+{
+let a: number[][] = [[1, 2], [3, 4], [5]];
+console.log(a.flat().join(","));
+}
+{
+const values = [1, 2, 3];
+console.log(values.flatMap((value) => [value, value * 10]).join(","));
+}
+{
+let a = [2, 2, 1, 1, 2];
+a.unique();
+console.log(a.join(","));
+}
+{
+let a = [10, 9, 2, 1];
+a.sort();
+console.log(a.join(","));
+}
+{
+console.log(Buffer.from("hello").toString());
+}
+{
+console.log(Buffer.from("68656c6c6f", "hex").toString());
+}
+{
+const b = Buffer.from(Buffer.from("hello").toString("base64"), "base64");
+console.log(b.toString());
+}
+{
+console.log(hash.crc32("123456789") === 3421780262 ? "crc32" : "bad");
+}
+{
+console.log(hash.fnv1a64("abc") === hash.fnv1a64("abc") ? "fnv1a64stable" : "bad");
+}
+{
+console.log(hash.xxhash64("hello") !== hash.xxhash64("hellp") ? "xxh64ok" : "bad");
+}
+{
+const s: string = "ab" + "c";
+console.log(s === "abc" ? "same" : "diff");
+}
+{
+const v = JSON.parse<number>("5");
+console.log(`${v}`);
+}
+{
+const s = JSON.parse<string>("\"hi\"");
+console.log(s);
+}
+{
+const a = JSON.parse<number[]>("[1, 2, 3]");
+console.log(`${a.length}`);
+}
+{
+const o = JSON.parse<{ x: number }>("{\"x\": 5}");
+console.log(`${o.x}`);
+}
+{
+const o = JSON.parse<{ a: { b: number } }>("{\"a\":{\"b\":7}}");
+console.log(`${o.a.b}`);
+}
+{
+console.log(JSON.stringify({ x: 5 }));
+}
+{
+console.log(JSON.stringify([1, 2, 3]));
+}
+{
+const n = JSON.parse<number>(JSON.stringify(42));
+console.log(`${n}`);
+}
+{
+const s = JSON.parse<string>(JSON.stringify("abc"));
+console.log(s);
+}
+{
+let m = new Map<string, number>();
+m.set("b", 2);
+m.set("a", 1);
+console.log(m.keys().join(","));
+}
+{
+let m = new Map<string, number>();
+m.set("b", 2);
+m.set("a", 1);
+console.log(m.keys().sort().join(","));
+}
+{
+let m = new Map<string, number>();
+m.set("b", 2);
+m.set("a", 1);
+const out: number[] = [];
+m.forEach((v) => { out.push(v); });
+console.log(out.join(","));
+}
+{
+let m = new Map<string, number>();
+m.set("a", 1);
+m.set("b", 2);
+m.set("c", 3);
+let sum = 0;
+m.forEach((v) => { sum = sum + v; });
+console.log(`${sum}`);
+}
+{
+let m = new Map<string, number>();
+console.log(m.get("z") === undefined ? "none" : "some");
+}
+{
+console.log(`${Math.min(3, 1, 2)}`);
+console.log(`${Math.max(3, 1, 2)}`);
+console.log(`${Math.abs(-9)}`);
+}
+{
+console.log(Object.keys({ a: 1, b: 2 }).join(","));
+}
+{
+console.log(Object.values({ a: 1, b: 2 }).join(","));
+}
+{
+console.log(`${Object.entries({ a: 1, b: 2 }).length}`);
+}
+{
+console.log(`${/abc/.test("xabcy")}`);
+}
+{
+console.log(`${/abc/.test("xyz")}`);
+}
+{
+console.log(`${/\d+/.test("a1b")}`);
+}
+{
+console.log("a,b,c".split(",").join("|"));
+}
+{
+console.log("hello".slice(1, 4));
+}
+{
+console.log("hello".substring(1, 4));
+}
+{
+console.log(`${"hello".indexOf("l")}`);
+}
+{
+console.log("hello".includes("ell") ? "yes" : "no");
+}
+{
+console.log(`${"ABC".charCodeAt(0)}`);
+}
+{
+console.log(String.fromCharCode(72, 105));
+}
+{
+let s = "b";
+switch (s) {
+  case "a":
+    console.log("A");
+    break;
+  case "b":
+    console.log("B");
+    break;
+  default:
+    console.log("?");
+    break;
+}
+}
+{
+let s = "z";
+switch (s) {
+  case "a":
+    console.log("A");
+    break;
+  case "b":
+    console.log("B");
+    break;
+  default:
+    console.log("?");
+    break;
+}
+}
+{
+const encoder = new TextEncoder();
+const bytes = encoder.encode("Hello");
+console.log(`${bytes.length}`);
+}
+{
+const encoder = new TextEncoder();
+const bytes = encoder.encode("A");
+console.log(`${bytes[0]}`);
+}
+{
+const encoder = new TextEncoder();
+console.log(encoder.encoding);
+}
+{
+const enc = new TextEncoder();
+const dec = new TextDecoder();
+console.log(dec.decode(enc.encode("abc")));
+}
+{
+const u = new URL("https://example.org:8081/docs/page.html?id=7&lang=en#sec");
+console.log(u.protocol);
+console.log(u.host);
+console.log(u.hostname);
+console.log(u.port);
+console.log(u.pathname);
+console.log(u.search);
+console.log(u.hash);
+}
+{
+const u = new URL("http://example.org:80/docs");
+console.log(u.href);
+console.log(u.port === "" ? "no-port" : "port");
+}
+{
+const u = new URL("https://example.com/one/two/../../three");
+console.log(u.pathname);
+}
+{
+const u = new URL("https://admin:secret@example.com/panel");
+console.log(u.username);
+console.log(u.password);
+console.log(u.host);
+}
+{
+const sp = new URLSearchParams("k=1&j=2&k=3");
+console.log(`${sp.get("k")}`);
+console.log(sp.getAll("k").join(","));
+console.log(sp.has("j") ? "yes" : "no");
+}
+{
+const sp = new URLSearchParams();
+sp.append("greeting", "hello cp3");
+sp.append("tag", "a&b");
+console.log(sp.toString());
+}
+{
+const sp = new URLSearchParams("a=1&b=2&c=3");
+sp.set("b", "9");
+console.log(sp.toString());
+}
+{
+const q = new URLSearchParams("q=hello+world&letter=%41");
+console.log(`${q.get("q")}`);
+console.log(`${q.get("letter")}`);
+}
+{
+try {
+  let u = JSON.parse<User>('{"id":1}');
+  console.log("no-throw");
+} catch (e) {
+  console.log("bad-shape");
+}
+}
+{
+try {
+  let u = JSON.parse<User_2>('{"id":"nope","name":"x"}');
+  console.log("no-throw");
+} catch (e) {
+  console.log("bad-shape");
+}
+}
+{
+const u = JSON.parse<User_3>('{"id":7,"name":"ada"}');
+console.log(u.name);
+}
+{
+const b = Buffer.from("hello world");
+const head = b.slice(0, 5);
+const tail = b.slice(6);
+console.log(head.toString());
+console.log(tail.toString());
+}

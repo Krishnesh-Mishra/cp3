@@ -1,0 +1,17 @@
+import console from "std/console";
+{
+const a: number[] = [1, 2, 3, 4];
+console.log(`${a.at(-1)}`);
+}
+{
+const a: number[] = [1, 2, 3, 4];
+console.log(`${a.at(-2)}`);
+}
+{
+const a: number[] = [1, 2, 3, 4];
+console.log(`${a.at(0)}`);
+}
+{
+const a: number[] = [1, 2, 3, 4];
+console.log(`${a.at(10) === undefined}`);
+}

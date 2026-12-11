@@ -1,0 +1,205 @@
+import console from "std/console";
+{
+console.log(Object.keys(Object.assign({ a: 1 }, { b: 2 })).join(","));
+}
+{
+const t: { a: number, b: number } = { a: 1, b: 2 };
+Object.assign(t, { b: 9 });
+console.log(`${t.b}`);
+console.log(Object.keys(t).join(","));
+}
+{
+const t: { a: number, b: number, c: number } = { a: 1, b: 2, c: 3 };
+const result = Object.assign(t, { b: 9 }, { c: 8 });
+console.log(`${result.a},${result.b},${result.c}`);
+console.log(Object.keys(result).join(","));
+}
+{
+const r = Object.assign({ b: 2, a: 1 }, { c: 3, b: 9 });
+console.log(Object.keys(r).join(","));
+console.log(`${r.a},${r.b},${r.c}`);
+}
+{
+const r = Object.assign({ a: 1 }, { b: 2, a: 9 }, { a: 7, c: 3 });
+console.log(`${r.a},${r.b},${r.c}`);
+console.log(Object.keys(r).join(","));
+}
+{
+const r = Object.assign({ a: 1 }, { b: 2 }, { c: 3 });
+console.log(Object.keys(r).join(","));
+}
+{
+const o = { ["x"]: 4, y: 5 };
+console.log(`${o.x + o.y}`);
+}
+{
+console.log(`${{} === {}}`);
+console.log(`${{} !== {}}`);
+}
+{
+console.log(`${typeof {}}`);
+}
+{
+const o = { b: 2, a: 1 };
+const es = Object.entries(o);
+console.log(`${es.length}`);
+console.log(`${es[0][0]}=${es[0][1]}`);
+console.log(`${es[1][0]}=${es[1][1]}`);
+}
+{
+const o = { b: 2, a: 1, d: 4, c: 3 };
+console.log(Object.keys(o).join(","));
+}
+{
+const o = { b: 2, a: 1, d: 4, c: 3 };
+console.log(Object.values(o).join(","));
+}
+{
+const o = { x: 1 };
+const f = Object.freeze(o);
+console.log(`${f === o}`);
+console.log(`${o.x}`);
+}
+{
+const o = { x: 1 };
+Object.freeze(o);
+console.log(`${Object.isFrozen(o)},${Object.isSealed(o)},${Object.isExtensible(o)}`);
+}
+{
+const o = { x: 1, y: 2 };
+console.log(`${o.x + o.y}`);
+}
+{
+const a = { x: 10, y: 20 };
+const b = { x: 1, y: 2 };
+console.log(`${a.x + b.x},${a.y + b.y}`);
+}
+{
+const o = { flag: true, count: 3, label: "hi" };
+console.log(`${o.flag},${o.count},${o.label}`);
+}
+{
+const a = { x: 1, y: 2 };
+const b = { x: 1, y: 2 };
+console.log(`${a === b}`);
+}
+{
+const o = { x: 1 };
+console.log(`${o === o}`);
+console.log(`${o !== o}`);
+}
+{
+const o = { x: 1, y: 2 };
+const alias = o;
+console.log(`${alias === o}`);
+}
+{
+const o = { x: 1, y: 2 };
+const c = { ...o };
+console.log(`${c === o}`);
+}
+{
+const o = { b: 2, a: 1, c: 3 };
+console.log(Object.keys(o).join(","));
+}
+{
+const o = { d: 1, e: 2, a: 3, b: 4, c: 5, f: 6 };
+console.log(Object.keys(o).join(","));
+}
+{
+const o = { a: { b: { c: 7 } } };
+console.log(`${o.a.b.c}`);
+}
+{
+const o = { a: { b: 1 } };
+const alias = o.a;
+alias.b = 9;
+console.log(`${o.a.b}`);
+}
+{
+const pts = [{ x: 1 }, { x: 2 }, { x: 3 }];
+let s = 0;
+for (const p of pts) {
+  s = s + p.x;
+}
+console.log(`${s}`);
+}
+{
+const pts = [{ x: 2, y: 10 }, { x: 3, y: 20 }];
+console.log(`${pts[0].x * pts[0].y + pts[1].x * pts[1].y}`);
+}
+{
+const m = { one: { n: 1 }, two: { n: 2 } };
+console.log(Object.keys(m).join(","));
+console.log(`${m.one.n + m.two.n}`);
+}
+{
+const o = { alpha: 1, beta: 2, gamma: 3, delta: 4, epsilon: 5, zeta: 6, eta: 7, theta: 8 };
+console.log(`${o.gamma},${o.alpha},${o.eta}`);
+}
+{
+const o = { k1: 1, k2: 2, k3: 3, k4: 4, k5: 5, k6: 6, k7: 7, k8: 8, k9: 9, k10: 10 };
+console.log(`${o.k2 + o.k4 + o.k6 + o.k8 + o.k10}`);
+}
+{
+const o = { m: 5, z: 9, a: 3, q: 7 };
+console.log(`${o.a},${o.z},${o.m},${o.q},${o.a}`);
+}
+{
+const o = { inner: { n: 1 } };
+const first = o.inner;
+const second = o.inner;
+console.log(`${first === second}`);
+console.log(`${o.inner === o.inner}`);
+}
+{
+const o = { x: 1 };
+const s = Object.seal(o);
+console.log(`${s === o},${Object.isSealed(s)}`);
+}
+{
+const x = 3;
+const y = 4;
+const o = { x, y };
+console.log(`${o.x + o.y}`);
+}
+{
+const o = { x: 1, y: 2 };
+const o2 = { ...o, y: 9 };
+console.log(`${o2.y}`);
+console.log(Object.keys(o2).join(","));
+}
+{
+const o = { a: 1 };
+const c = { ...o };
+c.a = 7;
+console.log(`${o.a},${c.a}`);
+}
+{
+const inner = { n: 1 };
+const o = { a: inner };
+const c = { ...o };
+console.log(`${c.a === inner}`);
+}
+{
+const o = { a: 1, b: 2, c: 3 };
+const o2 = { ...o, b: 9 };
+console.log(Object.keys(o2).join(","));
+console.log(`${o2.b}`);
+}
+{
+const p: { x: number, y: number, w: number, h: number } = { x: 1, y: 2, w: 3, h: 4 };
+console.log(`${p.x + p.w + p.y + p.h}`);
+}
+{
+const pts = [{ x: 1, y: 1 }, { x: 2, y: 2 }, { x: 3, y: 3 }];
+let s = 0;
+for (const p of pts) {
+  s = s + p.x + p.y;
+}
+console.log(`${s}`);
+}
+{
+const o = { b: 2, a: 1, c: 3 };
+console.log(Object.values(o).join(","));
+}

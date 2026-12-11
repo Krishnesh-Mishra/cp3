@@ -1,0 +1,61 @@
+import console from "std/console";
+// A for-loop counter is not an R1 candidate (the update is in the header), so
+// the ordinary double loop runs. Oracle: i reaches 5, sum = 10.
+{
+let sum = 0;
+for (let i = 0; i < 5; i = i + 1) {
+  sum = sum + i;
+}
+console.log(sum);
+}
+// A void call is a side effect. The int64 fast body must not run it and then
+// bail into the double body, which would execute it a second time.
+// Oracle: one "hello", then 3 / 2 = 1.5.
+function f(a: number): number {
+  console.log("hello");
+  return a / 2;
+}
+{
+console.log(f(3));
+}
+// A call with a `ref` argument mutates the local through shared storage, and
+// the int64 fast body cannot bind an int64 local to a double reference.
+// Oracle: x becomes 5, 5 / 4 = 1.25.
+function bump(ref x: number): undefined {
+  x = 5;
+}
+function f_2(): number {
+  let x = 8;
+  if (x % 4 === 0) {
+    bump(x);
+    return x / 4;
+  }
+  return x;
+}
+{
+console.log(f_2());
+}
+// A module global stays a double. The fast body must not assign int64 text to
+// it, and it must not run the store before a bail and again in the fallback.
+// Oracle: 3 / 2 = 1.5, then the global holds 5.
+let g = 0;
+function f_3(a: number): number {
+  g = 5;
+  return a / 2;
+}
+{
+console.log(f_3(3));
+console.log(g);
+}
+// A non-number module global is shared state too. The fast body must not run
+// the store and then bail into the double body, which would append twice.
+// Oracle: 3 / 2 = 1.5, then the global is "x".
+let g_2 = "";
+function f_4(a: number): number {
+  g_2 = g_2 + "x";
+  return a / 2;
+}
+{
+console.log(f_4(3));
+console.log(g_2);
+}

@@ -1,0 +1,38 @@
+import console from "std/console";
+async function run(): Promise<number> {
+  let base = 10;
+  let add = async (n: number): Promise<number> => base + n;
+  base = 20;
+  let value = await add(1);
+  return value;
+}
+async function run_2(): Promise<undefined> {
+  let p = Promise.resolve(2);
+  await p.then(async (v) => {
+    await sleep(0);
+    console.log(`then ${v}`);
+  });
+}
+{
+let label = ({ name, age }: { name: string, age: number }): string =>
+  name + ":" + age.toString();
+console.log(label({ name: "Ada", age: 36 }));
+}
+{
+console.log(`${await run()}`);
+}
+{
+let sum = async ([a, b]: number[]): Promise<number> => {
+  await sleep(0);
+  return a + b;
+};
+console.log(`${await sum([3, 4])}`);
+}
+{
+let double = async (n: number): Promise<number> => n * 2;
+console.log(`${await double(21)}`);
+}
+{
+await run_2();
+console.log("done");
+}

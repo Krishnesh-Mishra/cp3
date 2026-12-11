@@ -1,3 +1,0 @@
-import console from "std/console";
-import path from "std/path";
-console.log(`${path.extname("archive.tar.gz")}`);

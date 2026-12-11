@@ -1,0 +1,115 @@
+import console from "std/console";
+function handler(): undefined {
+  console.log("fired");
+}
+function handler_2(name: string): undefined {
+  console.log(`hello ${name}`);
+}
+let edited = false;
+let fired = 0;
+let fired_2 = 0;
+let fired_3 = 0;
+let fired_4 = 0;
+let fired_5 = 0;
+let fired_6 = 0;
+let fired_7 = 0;
+function later(): undefined { console.log("second"); }
+function replacement(): undefined { console.log("replacement"); }
+{
+const bus = new EventEmitter();
+bus.on("go", () => {
+    console.log("first");
+    if (!edited) {
+        edited = true;
+        bus.off("go", later);
+        bus.on("go", replacement);
+    }
+});
+bus.on("go", later);
+bus.emit("go");
+bus.emit("go");
+}
+{
+let e = new EventEmitter();
+e.emit("nothing");
+console.log("quiet");
+}
+{
+let e = new EventEmitter();
+e.on("go", (a: string, b: number, c: boolean) => {
+  console.log(`${a} ${b} ${c}`);
+});
+e.emit("go", "x", 1, true);
+}
+{
+let e = new EventEmitter();
+e.on("go", () => { fired = fired + 1; });
+e.emit("go"); e.emit("go");
+console.log(`${fired}`);
+}
+{
+let e = new EventEmitter();
+e.on("go", (a: string, b: number) => { console.log(`${a} ${b}`); });
+e.emit("go", "x", 1);
+}
+{
+let e = new EventEmitter();
+let h = (name: string) => { fired_2 = fired_2 + 1; console.log(name); };
+e.on("go", h);
+e.emit("go", "x");
+e.off("go", h);
+e.emit("go", "y");
+console.log(`${fired_2}`);
+}
+{
+let e = new EventEmitter();
+e.on("go", handler);
+e.emit("go");
+e.off("go", handler);
+e.emit("go");
+console.log("end");
+}
+{
+let e = new EventEmitter();
+e.on("greet", handler_2);
+e.emit("greet", "world");
+}
+{
+let e = new EventEmitter();
+let h = () => { fired_3 = fired_3 + 1; };
+e.on("go", h);
+e.emit("go");
+e.off("go", h);
+e.emit("go");
+console.log(`${fired_3}`);
+}
+{
+let e = new EventEmitter();
+e.on("go", () => { fired_4 = fired_4 + 1; });
+e.emit("go");
+console.log(`${fired_4}`);
+}
+{
+let e = new EventEmitter();
+e.once("go", () => { fired_5 = fired_5 + 1; });
+e.emit("go"); e.emit("go");
+console.log(`${fired_5}`);
+}
+{
+let e = new EventEmitter();
+e.on("go", () => { fired_6 = fired_6 + 1; });
+e.on("go", () => { fired_6 = fired_6 + 1; });
+e.emit("go");
+console.log(`${fired_6}`);
+}
+{
+let e = new EventEmitter();
+e.on("greet", (name: string) => { console.log(`hello ${name}`); });
+e.emit("greet", "world");
+}
+{
+let e = new EventEmitter();
+e.on("go", () => { fired_7 = fired_7 + 1; return fired_7; });
+e.emit("go");
+console.log(`${fired_7}`);
+}

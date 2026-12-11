@@ -1,0 +1,19 @@
+import console from "std/console";
+type Point = { x: number; y: number };
+class Builder {
+    n: number = 0;
+    add(x: number): Builder { this.n = this.n + x; return this; }
+}
+{
+const p: Point = { x: 1, y: 2 };
+const o: object = p;
+if (o) {
+    console.log("present");
+}
+console.log(p.x + p.y);
+}
+{
+const b = new Builder();
+b.add(3).add(4);
+console.log(b.n);
+}

@@ -1,0 +1,60 @@
+import console from "std/console";
+type B = true | false;
+type B_2 = true | false;
+type B_3 = false | true;
+type B_4 = true | false;
+type U = 1 | 2;
+function f(x: B_3): boolean { return x; }
+type U_2 = 1 | 2;
+type U_3 = 1 | 2;
+type U_4 = 1 | 2;
+type U_5 = 1 | 2 | 3;
+type T = "a" | "b";
+type T_2 = "a" | "b";
+function f_2(x: U_4): number { return x; }
+function f_3(x: T_2): string { return x; }
+{
+const b: B = false;
+console.log(b);
+}
+{
+const b: B_2 = true;
+console.log(b);
+}
+{
+console.log(f(true));
+}
+{
+let b: B_4 = true;
+b = false;
+console.log(b);
+}
+{
+const u: U = 2;
+if (u === 2) {
+    console.log("two");
+}
+}
+{
+let u: U_2 = 1;
+u = 2;
+console.log(u);
+}
+{
+const u: U_3 = 2;
+console.log(u);
+}
+{
+console.log(f_2(2));
+}
+{
+const u: U_5 = 2;
+console.log(u);
+}
+{
+const t: T = "a";
+console.log(t);
+}
+{
+console.log(f_3("a"));
+}

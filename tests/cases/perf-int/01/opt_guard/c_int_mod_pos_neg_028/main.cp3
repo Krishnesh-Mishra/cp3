@@ -1,5 +1,0 @@
-import console from "std/console";
-
-// Oracle: positive dividend with negative divisor keeps the dividend's sign:
-// 7 % -3 = 1.
-console.log(7 % -3);

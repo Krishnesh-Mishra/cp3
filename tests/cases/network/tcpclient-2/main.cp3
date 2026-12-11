@@ -1,0 +1,39 @@
+import console from "std/console";
+import process from "std/process";
+import { connectTcp } from "std/network";
+{
+const client = connectTcp("127.0.0.1", 1);
+client.on("error", () => {
+    process.exit(0);
+});
+client.on("connect", () => {
+    client.write("ping");
+});
+}
+{
+const client = connectTcp("127.0.0.1", 1);
+client.on("error", () => {
+    process.exit(0);
+});
+client.on("data", (chunk) => {
+    console.log(chunk);
+});
+}
+{
+const client = connectTcp("127.0.0.1", 1);
+client.on("error", () => {
+    process.exit(0);
+});
+client.on("connect", () => {
+    client.close();
+});
+}
+{
+const client = connectTcp("127.0.0.1", 1);
+client.on("error", () => {
+    process.exit(0);
+});
+client.on("connect", () => {
+    console.log("connected");
+});
+}

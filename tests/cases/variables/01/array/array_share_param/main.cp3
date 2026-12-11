@@ -1,7 +1,0 @@
-import console from "std/console";
-function addItem(a: number[]): undefined {
-  a.push(3);
-}
-let arr = [1, 2];
-addItem(arr);
-console.log(`${arr.length}`);

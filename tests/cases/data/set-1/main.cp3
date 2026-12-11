@@ -1,0 +1,93 @@
+import console from "std/console";
+import { Map, Set } from "std/collections";
+class Point {
+  x: number;
+  constructor(x: number) { this.x = x; }
+}
+let sum_2 = 0;
+{
+let s = new Set<number>();
+s.add(1);
+console.log(s.has(1) ? "yes" : "no");
+}
+{
+const a = new Set<number>([1, 2, 3]);
+const b = new Set<number>([3, 4]);
+console.log(a.union(b).values().join(","));
+console.log(a.intersection(b).values().join(","));
+console.log(a.difference(b).values().join(","));
+console.log(`${new Set<number>([1, 2]).isSubsetOf(a)}`);
+console.log(`${a.isSubsetOf(b)}`);
+const m = new Map<string, number>([["x", 1], ["y", 2]]);
+console.log(`${m.get("y")}`);
+console.log(`${m.size}`);
+const m2 = new Map<string, number>(m.entries());
+console.log(`${m2.get("x")}`);
+const s = new Set<string>(["a", "a", "b"]);
+console.log(`${s.size}`);
+console.log(s.values().join(","));
+}
+{
+
+// A `Set` whose element is a class instance: the element is a handle, so the
+// set compares it by identity (docs 04 Set).
+let p = new Point(1);
+let s = new Set<Point>();
+s.add(p);
+s.add(new Point(2));
+console.log(`${s.size}`);
+console.log(`${s.has(p)}`);
+console.log(`${s.has(new Point(1))}`);
+}
+{
+let s = new Set<number>();
+s.add(1);
+s.clear();
+console.log(`${s.size}`);
+}
+{
+let s = new Set<number>();
+s.add(1);
+console.log(s.delete(1) === true ? "yes" : "no");
+}
+{
+
+// A `forEach` callback that is a named function (not an inline arrow): the
+// runtime calls it with the value (docs 04 Set).
+let s = new Set<number>();
+s.add(1); s.add(2); s.add(3);
+
+const addValue = (v: number) => {
+  sum_2 = sum_2 + v;
+};
+s.forEach(addValue);
+console.log(`${sum_2}`);
+}
+{
+let s = new Set<number>();
+s.add(1); s.add(2); s.add(3);
+let sum = 0;
+s.forEach((v) => { sum = sum + v; });
+console.log(`${sum}`);
+}
+{
+let s = new Set<number>();
+console.log(s.has(1) ? "yes" : "no");
+}
+{
+let s = new Set<number>();
+s.add(1); s.add(2); s.add(3);
+console.log(`${s.size}`);
+}
+{
+const s = new Set<number>([3, 1, 2]);
+console.log([...s].join(","));
+const m = new Map<string, number>([["x", 1]]);
+console.log([...m].length);
+console.log([...m].length === 1 ? "map-ok" : "map-bad");
+}
+{
+let s = new Set<number>();
+s.add(3); s.add(1); s.add(2);
+console.log(s.values().sort().join(","));
+}

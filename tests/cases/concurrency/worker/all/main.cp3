@@ -1,0 +1,34 @@
+import console from "std/console";
+const w = new Worker((thread: Thread<number, number>) => {
+  thread.on("message", (data) => {
+    thread.postMessage(data * 2);
+  });
+});
+console.log(`${await w.request(14)}`);
+w.terminate();
+const w_2 = new Worker((thread: Thread<number, number>) => {
+  let seen = 0;
+  thread.on("message", (data) => {
+    seen = seen + 1;
+    thread.postMessage(seen);
+  });
+});
+console.log(`${await w_2.request(0)}`);
+console.log(`${await w_2.request(0)}`);
+w_2.terminate();
+function triple(n: number): number {
+  return n * 3;
+}
+const w_3 = new Worker((thread: Thread<number, number>) => {
+  thread.on("message", (data) => {
+    thread.postMessage(triple(data));
+  });
+});
+console.log(`${await w_3.request(4)}`);
+w_3.terminate();
+const w_4 = new Worker((thread: Thread<number, number>) => {
+  thread.on("message", (data) => {
+    thread.postMessage(data);
+  });
+});
+w_4.terminate();

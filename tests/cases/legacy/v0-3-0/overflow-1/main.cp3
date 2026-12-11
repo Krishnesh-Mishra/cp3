@@ -1,0 +1,109 @@
+import console from "std/console";
+function caught(label: string, body: () => undefined): undefined {
+  try {
+    body();
+    console.log(`${label}:no`);
+  } catch (e) {
+    console.log(`${label}:throw`);
+  }
+  return undefined;
+}
+{
+let a: u8 = 200;
+let b: u8 = 100;
+try {
+  const c: u8 = a + b;
+  console.log(`no-throw:${c}`);
+} catch (e) {
+  console.log(`overflow:${e.message}`);
+}
+const wrapped: u8 = a.wrappingAdd(b);
+console.log(wrapped.toString());
+}
+{
+let a: u8 = 250;
+console.log(a.wrappingAdd(10).toString());
+let max: u64 = 18446744073709551615;
+console.log(max.wrappingAdd(2).toString());
+let small: u8 = 0;
+console.log(small.wrappingAdd(1).toString());
+}
+{
+let max: u64 = 18446744073709551615;
+console.log(max.wrappingMul(max).toString());
+let six: u64 = 6;
+console.log(six.wrappingMul(7).toString());
+let hash: u64 = 1469598103934665603;
+hash = (hash ^ 97).wrappingMul(1099511628211);
+hash = (hash ^ 98).wrappingMul(1099511628211);
+hash = (hash ^ 99).wrappingMul(1099511628211);
+console.log(hash.toString());
+}
+{
+let min: i32 = -2147483648;
+console.log(min.wrappingSub(1).toString());
+let zero: u8 = 0;
+console.log(zero.wrappingSub(1).toString());
+let five: i32 = 5;
+console.log(five.wrappingSub(10).toString());
+}
+{
+caught("add", () => {
+  let x: i32 = 2147483647;
+  x = x + 1;
+  console.log(`${x}`);
+});
+caught("sub", () => {
+  let x: i32 = -2147483648;
+  x = x - 1;
+  console.log(`${x}`);
+});
+caught("sub-u8", () => {
+  const x: u8 = 0;
+  const y: u8 = 1;
+  console.log(x - y);
+});
+caught("add-i128", () => {
+  const x = parseTo<i128>("170141183460469231731687303715884105727");
+  console.log(x + 1);
+});
+caught("sub-i128", () => {
+  const x = parseTo<i128>("-170141183460469231731687303715884105728");
+  console.log(x - 1);
+});
+const signedLeft: i64 = -6;
+const signedRight: i64 = -2;
+console.log(signedLeft + signedRight, signedLeft - signedRight);
+caught("mul", () => {
+  let x: i32 = 100000;
+  x = x * 100000;
+  console.log(`${x}`);
+});
+caught("neg", () => {
+  let x: i32 = -2147483648;
+  const y: i32 = -x;
+  console.log(`${y}`);
+});
+caught("inc", () => {
+  let x: i32 = 2147483647;
+  x++;
+  console.log(`${x}`);
+});
+caught("dec", () => {
+  let x: i32 = -2147483648;
+  x--;
+  console.log(`${x}`);
+});
+caught("div-zero", () => {
+  let x: i32 = 1;
+  const y: i32 = 0;
+  const z: i32 = x / y;
+  console.log(`${z}`);
+});
+caught("min-div-neg1", () => {
+  let x: i32 = -2147483648;
+  const y: i32 = -1;
+  const z: i32 = x / y;
+  console.log(`${z}`);
+});
+}

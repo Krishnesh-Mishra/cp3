@@ -1,0 +1,5 @@
+{
+  "mode": "run",
+  "stdout": "2\na,a\nb,b\na=a\nb=b\n",
+  "exitCode": 0
+}

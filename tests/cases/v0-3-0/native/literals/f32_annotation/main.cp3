@@ -1,6 +1,0 @@
-import console from "std/console";
-// v0.3.0: f32 is reached only through an annotation.
-const f: f32 = 1.5;
-console.log(f.toString());
-const g: f32 = 0.25;
-console.log(g.toString());

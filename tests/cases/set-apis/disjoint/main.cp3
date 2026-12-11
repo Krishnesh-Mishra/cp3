@@ -1,0 +1,9 @@
+import console from "std/console";
+import { Set } from "std/collections";
+const a = new Set<number>([1, 2]);
+const b = new Set<number>([3, 4]);
+const c = new Set<number>([2, 3]);
+console.log(`${a.isDisjointFrom(b)}`);
+console.log(`${a.isDisjointFrom(c)}`);
+console.log(`${b.isDisjointFrom(c)}`);
+console.log(`${new Set<number>().isDisjointFrom(a)}`);

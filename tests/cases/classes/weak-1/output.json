@@ -1,0 +1,1 @@
+{"mode": "run", "stdout": "2\narray-store-ok\nmutual-cycle-ok\ncycle\ntrue\n1\n2\n3\n2\ncycle-ok\n", "exitCode": 0}

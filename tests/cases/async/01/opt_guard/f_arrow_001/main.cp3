@@ -1,3 +1,0 @@
-import console from "std/console";
-const f = async (): Promise<number> => 1;
-console.log(`${await f()}`);

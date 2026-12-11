@@ -1,3 +1,0 @@
-class Node { next: Node | null; }
-class Team { lead: Person | undefined; }
-class Person { team: Team | null; }

@@ -1,0 +1,43 @@
+import console from "std/console";
+async function g(): Promise<number> { return 1; }
+// A local `sleep` binding shadows the builtin. The `await sleep(7)` must call
+// the local number-returning function and use the ordinary non-promise await
+// (which does not suspend), not the direct sleep timer lowering.
+// Oracle: local-7 then done, both before f() returns.
+async function f(): Promise<undefined> {
+  const sleep = (ms: number): number => {
+    console.log(`local-${ms}`);
+    return ms;
+  };
+  await sleep(7);
+  console.log("done");
+}
+// The direct `await sleep(0)` lowering must arm the same timer and post the
+// resume as a microtask, exactly like awaiting the temporary Promise<undefined>.
+// Oracle: the callee runs synchronously to the await, the caller regains
+// control, the sleep timer fires before the later timer, and the resume runs
+// before the next timer.
+async function f_2(): Promise<undefined> {
+  console.log("before");
+  await sleep(0);
+  console.log("after");
+}
+setTimeout(() => console.log("timer"), 0);
+await sleep(0);
+console.log("await");
+setTimeout(() => console.log("timer"), 0);
+g().then((v: number) => console.log("microtask"));
+await g();
+console.log("resolved-await");
+await sleep(0);
+console.log("sleep-await");
+await f();
+function sleep_2(ms: number): number {
+  console.log(`user-${ms}`);
+  return ms;
+}
+await sleep_2(7);
+console.log("done");
+f_2();
+console.log("caller");
+setTimeout(() => console.log("timer"), 0);

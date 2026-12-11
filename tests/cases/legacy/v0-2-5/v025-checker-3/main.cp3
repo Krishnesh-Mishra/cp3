@@ -1,0 +1,26 @@
+import console from "std/console";
+import JSON from "std/json";
+{
+class Holder {
+    items: number[];
+    constructor() {
+        this.items = [];
+    }
+}
+const h = new Holder();
+console.log(h.items.length);
+}
+{
+function fill(): number {
+    const dist: number[] = [];
+    let di: number = 0;
+    while (di < 3) { dist.push(-1); di = di + 1; }
+    dist[0] = 10;
+    dist[1] = 20;
+    return dist[0] + dist[1];
+}
+console.log(fill());
+}
+{
+console.log(JSON.stringify({ a: 1 }));
+}

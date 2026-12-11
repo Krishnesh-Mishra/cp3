@@ -1,0 +1,28 @@
+import console from "std/console";
+async function f(): Promise<number> { return 1; }
+let p = Promise.resolve([1, 2, 3]);
+let v = await p;
+console.log(`${v.length}`);
+console.log(`${v[2]}`);
+let p_2 = Promise.resolve(1);
+console.log(`${await p_2}`);
+let p_3 = Promise.reject("boom");
+try {
+  await p_3;
+  console.log("no");
+} catch (e) {
+  console.log("rejected");
+}
+const resolvers = Promise.withResolvers<number>();
+resolvers.resolve(7);
+const value = await resolvers.promise;
+console.log(`${value}`);
+const resolvers_2 = Promise.withResolvers<number>();
+resolvers_2.reject(new Error("nope"));
+try {
+  await resolvers_2.promise;
+  console.log("unreachable");
+} catch (e) {
+  console.log(e.message);
+}
+f().then((v) => v + 1).then((v) => { console.log(`${v}`); });

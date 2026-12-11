@@ -1,3 +1,0 @@
-import console from "std/console";
-let greet = (name: string = "World"): string => "Hi " + name;
-console.log(greet());

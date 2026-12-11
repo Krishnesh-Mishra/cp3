@@ -1,0 +1,5 @@
+{
+  "mode": "run",
+  "stdout": "listening\n302\nfalse\n[]\nredirect-error\nlistening\naborted\ntrue\nlistening\nclone-body\nclone-body\nsecond-rejected\n202\n{\"n\":2}\n0\nfalse\nerror\n302\nhttp://127.0.0.1:49411/c\n200\ntrue\n{\"ok\":true}\n201\n{\"n\":1}\n0\nfalse\nerror\n302\n301\nlistening\nstatus 200\nchunk one\nchunk two\nchunk three\nend\ndone\nlistening\n200\ntrue\nPOST:keep-me\nlistening\n9\ntext/plain\nblob-text\ntrue\nblob-req\n200\nlistening\n200\ntrue\nhttp://127.0.0.1:49321/echo\nGET:0\nlistening\nbuf-body\nnone\n200\na=1&b=2\napplication/x-www-form-urlencoded\n200\nlistening\ntrue\ntrue\n8\ntext/plain\n8\nlistening\nbr\ntrue\nlistening\ntrue\ntrue\ntrue\ntrue\n200\nlistening\ngzip\ntrue\nfalse\ntrue\ntrue\nstop\nthrew\ntrue\nstop\nlistening\n2\na=1\nb=2\n6\nbody\n",
+  "exitCode": 0
+}

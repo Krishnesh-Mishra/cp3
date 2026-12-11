@@ -1,0 +1,50 @@
+import console from "std/console";
+interface Person { name: string; age?: number; }
+interface Person_2 { name: string; age: number; }
+function greet({ name }: Person_2): undefined {
+  console.log(name);
+}
+let [a, b] = [1, 2];
+console.log(a + b);
+let [first, ...rest] = [1, 2, 3, 4];
+console.log(first);
+console.log(rest.length);
+let person = { name: "Ada", age: 36 };
+let { name, age } = person;
+console.log(name);
+console.log(age);
+let person_2: Person = { name: "Ada" };
+let { name: n, age: a_2 = 18 } = person_2;
+console.log(n);
+console.log(a_2);
+let person_3 = { name: "Ada", age: 36 };
+let { name: n_2, age: a_3 = 18 } = person_3;
+console.log(n_2);
+console.log(a_3);
+greet({ name: "Bob", age: 20 });
+function pick() {
+  let o = { a: 1, b: 2 };
+  let { a, ...rest } = o;
+  console.log(a);
+  console.log(rest.b);
+}
+function sum(...nums: number[]): number {
+  let t = 0;
+  for (const n of nums) { t = t + n; }
+  return t;
+}
+function sum_2(...nums: number[]): number {
+  let t = 0;
+  for (const n of nums) { t = t + n; }
+  return t;
+}
+pick();
+console.log(sum(1, 2, 3, 4));
+let a_4 = [1, 2, 3];
+let b_2 = [...a_4, 4, 5];
+console.log(b_2.join(","));
+let o1 = { a: 1 };
+let o2 = { ...o1, b: 2 };
+console.log(o2.a + o2.b);
+let args = [1, 2, 3];
+console.log(sum_2(...args));

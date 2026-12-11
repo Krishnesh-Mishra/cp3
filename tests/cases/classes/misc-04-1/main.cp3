@@ -1,0 +1,86 @@
+import console from "std/console";
+class Parent {
+  child: Child;
+  constructor(child: Child) { this.child = child; }
+}
+class Child {
+  parent: Parent | null;
+  value: number;
+  constructor(value: number) { this.value = value; this.parent = null; }
+}
+interface Calc {
+  op: (x: number) => number;
+  describe(): string;
+}
+class Doubler implements Calc {
+  op: (x: number) => number = (x) => x * 2;
+  describe(): string { return "doubler"; }
+}
+class Echo {
+  echo(x) { return x; }
+  ignore(x) { }
+}
+class Box {
+  v: number = 0;
+  constructor(x) { this.v = 1; }
+}
+type Name = string;
+type Count = number;
+enum Color { Red, Green }
+class Thing {
+  name: Name;
+  color: Color;
+  count: Count = 0;
+  constructor(name: Name, color: Color) {
+    this.name = name;
+    this.color = color;
+  }
+  getName(): Name { return this.name; }
+  getColor(): Color { return this.color; }
+  paint(c: Color): undefined { this.color = c; }
+  add(n: Count): Count {
+    this.count = this.count + n;
+    return this.count;
+  }
+  get label(): Name { return this.name; }
+  set label(v: Name) { this.name = v; }
+}
+class Node {
+  value: number = 0;
+}
+type NodeAlias = Node;
+class Holder {
+  next: NodeAlias | undefined;
+}
+const c = new Child(6);
+const p = new Parent(c);
+c.parent = p;
+if (c.parent !== null) { console.log(`${c.parent.child.value}`); }
+let c_2: Calc = new Doubler();
+console.log(`${c_2.op(4)}`);
+let f = c_2.op;
+console.log(`${f(5)}`);
+let d = c_2.describe;
+console.log(d());
+let plain = new Doubler();
+console.log(`${plain.op(3)}`);
+let e = new Echo();
+console.log(e.echo("hi"));
+console.log(e.echo(7));
+e.ignore(true);
+let b = new Box(9);
+console.log(`${b.v}`);
+let t = new Thing("hi", Color.Red);
+console.log(t.getName());
+console.log(`${t.color}`);
+t.paint(Color.Green);
+console.log(`${t.getColor()}`);
+console.log(`${t.add(2)}`);
+t.label = "yo";
+console.log(t.label);
+let h = new Holder();
+let n = new Node();
+h.next = n;
+let x = h.next;
+console.log(h.next.value);
+if (x === undefined) { console.log("none"); } else { console.log("some"); }

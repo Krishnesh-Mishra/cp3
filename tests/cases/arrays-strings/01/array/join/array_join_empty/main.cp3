@@ -1,3 +1,0 @@
-import console from "std/console";
-let a: number[] = [];
-console.log(a.join(","));

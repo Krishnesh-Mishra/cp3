@@ -1,0 +1,178 @@
+import console from "std/console";
+function addItem(a: number[]): undefined {
+  a.push(3);
+}
+function addTen(ref x: number): undefined { x = x + 10; }
+function appendBang(ref s: string): undefined { s = s + "!"; }
+let x_snap = 1;
+{
+let a = [{ n: 1 }];
+let b = a[0];
+b.n = 5;
+console.log(`${a[0].n}`);
+}
+{
+let arr = [1, 2];
+addItem(arr);
+console.log(`${arr.length}`);
+}
+{
+let a = [1, 2];
+let b = a;
+b.push(3);
+console.log(`${a.length}`);
+}
+{
+const a = [1, 2];
+a.push(3);
+console.log(`${a.length}`);
+}
+{
+const o = { n: 1 };
+o.n = 2;
+console.log(`${o.n}`);
+}
+{
+let count = 0;
+const inc = (): number => {
+  count += 1;
+  return count;
+};
+inc();
+console.log(`${inc()}`);
+}
+{
+const frozen = 41;
+const read = (): number => frozen + 1;
+console.log(`${read()}`);
+}
+{
+console.log(`${Boolean(0)} ${Boolean(1)} ${Boolean("")} ${Boolean("x")}`);
+}
+{
+let label = "none";
+if (1 < 2) {
+  label = "yes";
+}
+console.log(`${label}`);
+}
+{
+const base: number = 40;
+let total: number = base + 2;
+console.log(`${total}`);
+}
+{
+const x = 1;
+{
+  const x = 2;
+  console.log(`${x}`);
+}
+console.log(`${x}`);
+}
+{
+const o = { n: 1 };
+o.n = 2;
+console.log(`${o.n}`);
+}
+{
+const a = [1, 2];
+a.push(3);
+console.log(`${a.length}`);
+}
+{
+const s: string = `${6 * 7}`;
+console.log(`${s}`);
+}
+{
+let acc = 0;
+const s = [1, 2, 3].map((n: number): number => {
+  acc += n;
+  return n;
+}).join(",");
+console.log(`${acc} ${s}`);
+}
+{
+const a = 2 * 3 + 4;
+console.log(`${a}`);
+}
+{
+const ok: boolean = 3 > 2;
+console.log(`${ok}`);
+}
+{
+for (const x of [1, 2, 3]) {
+  console.log(`${x}`);
+}
+}
+{
+for (let i = 0; i < 4; i++) {
+  console.log(`${i}`);
+}
+}
+{
+let x: number = 1;
+x = x + 41;
+console.log(`${x}`);
+}
+{
+let x: number;
+x = 42;
+console.log(`${x}`);
+}
+{
+let y: number;
+if (1 < 2) {
+  y = 10;
+} else {
+  y = 20;
+}
+console.log(`${y}`);
+}
+{
+let a = 5;
+addTen(a);
+console.log(`${a}`);
+}
+{
+let s = "hi";
+appendBang(s);
+console.log(`${s}`);
+}
+{
+let x: number = 1;
+{
+  let x: number = 2;
+  console.log(`${x}`);
+}
+console.log(`${x}`);
+}
+{
+let v = 100;
+if (1 < 2) {
+  let v = 7;
+  console.log(`${v}`);
+}
+console.log(`${v}`);
+}
+{
+const width = 6;
+const height = 7;
+console.log(`${width * height}`);
+}
+{
+const snap = x_snap;
+const live = (): number => x_snap;
+x_snap = 100;
+console.log(`${snap} ${live()}`);
+}
+{
+let u;
+console.log(u);
+}
+{
+const n: number = 42;
+console.log(`${Number.isInteger(n)}`);
+}
+{
+console.log(`${Number.isInteger(6 / 2)} ${Number.isInteger(7 / 2)}`);
+}

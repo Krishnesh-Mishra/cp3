@@ -1,0 +1,18 @@
+import console from "std/console";
+function identity<T>(x: T): T { return x; }
+function identity_2<T>(x: T): T { return x; }
+function identity_3<T>(x: T): T { return x; }
+function identity_4<T>(x: T): T { return x; }
+function identity_5<T>(x: T): T { return x; }
+console.log(`${identity<number>(5)}`);
+console.log(identity_2<string>("hi"));
+console.log(`${identity_3<boolean>(true)}`);
+console.log(identity_4("hi"));
+console.log(`${identity_5<number>(1)} ${identity_5<string>("s")}`);
+const user: [number, string, boolean] = [1, "Krishnesh", true];
+console.log(user[0]);
+console.log(user[1]);
+console.log(user[2]);
+user[0] = 2;
+user[1] = "Hello";
+console.log(user[0], user[1]);

@@ -1,3 +1,0 @@
-import console from "std/console";
-let s = "a";
-switch (s) { case "a": console.log("A"); case "b": console.log("B"); break; case "c": console.log("C"); }

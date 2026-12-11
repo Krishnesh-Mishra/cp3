@@ -1,0 +1,28 @@
+import console from "std/console";
+function add(a: number, b: number): number { return a + b; }
+function add_4(a: number, b: number): number { return a + b; }
+function twice(f: (a: number, b: number) => number): number { return f(2, 3) * 2; }
+function f_2(): number { return 42; }
+function f_3(): number { return 1; }
+function f_4(): number { return 1; }
+class Adder { function sum(...nums: number[]): number { let t = 0; for (const n of nums) { t = t + n; } return t; } }
+console.log(`${add(2, 3)}`);
+let add_2 = (a: number, b: number): number => a + b;
+console.log(`${add_2(1, 2)}`);
+let add_3 = (a: number, b: number): number => { return a + b; };
+console.log(`${add_3(3, 4)}`);
+let greet = (name: string = "World"): string => "Hi " + name;
+console.log(greet());
+let f = ([a, b]: number[]): number => a + b;
+console.log(`${f([1, 2])}`);
+let double = (n: number): number => n * 2;
+console.log(`${double(4)}`);
+let log = (s: string): undefined => { console.log(s); };
+log("hey");
+console.log(`${twice(add_4)}`);
+console.log(f_2());
+console.log(`${f_3()}`);
+let a = new Adder();
+console.log(`${a.sum(1, 2, 3)}`);
+console.log(`${a.sum()}`);
+console.log(`${f_4()}`);

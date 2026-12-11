@@ -1,0 +1,73 @@
+import console from "std/console";
+enum Color { Red, Green, Blue }
+enum Color_2 { Red = 1, Crimson = 1, Blue = 2 }
+enum Color_3 { Red = 1, Crimson = 1, Blue = 2 }
+enum Color_4 { Red, Green, Blue }
+enum Color_5 { Red, Green, Blue }
+{
+let c = Color.Blue;
+switch (c) {
+  case Color.Red:
+    console.log("r");
+    break;
+  case Color.Green:
+    console.log("g");
+    break;
+  default:
+    console.log("?");
+    break;
+}
+}
+{
+let c = Color_2.Crimson;
+switch (c) {
+  case Color_2.Blue:
+    console.log("b");
+  case Color_2.Red:
+    console.log("r");
+  case Color_2.Crimson:
+    console.log("c");
+    break;
+  default:
+    console.log("?");
+    break;
+}
+}
+{
+let c = Color_3.Blue;
+switch (c) {
+  case Color_3.Red:
+    console.log("r");
+    break;
+  case Color_3.Crimson:
+    console.log("c");
+    break;
+  default:
+    console.log("?");
+    break;
+}
+}
+{
+let c = Color_4.Red;
+switch (c) {
+  case Color_4.Red:
+    console.log("r");
+  case Color_4.Green:
+    console.log("g");
+    break;
+}
+}
+{
+let c = Color_5.Green;
+switch (c) {
+  case Color_5.Red:
+    console.log("r");
+    break;
+  case Color_5.Green:
+    console.log("g");
+    break;
+  default:
+    console.log("?");
+    break;
+}
+}

@@ -1,8 +1,0 @@
-import console from "std/console";
-function f(): undefined {
-  let empty: number[] = [];
-  let [a = 7] = empty;
-  let [b = 7] = [5];
-  console.log(`${a} ${b}`);
-}
-f();

@@ -1,0 +1,129 @@
+import console from "std/console";
+function requestArena(): number[] { return [1, 2, 3]; }
+function alloc(): number[] { return [10, 20]; }
+class Counter { n: number; constructor() { this.n = 0; } }
+class Pair { a: number; b: number; constructor() { this.a = 3; this.b = 4; } }
+class Slot { value: number; constructor() { this.value = 0; } }
+class CacheLine { tag: number; constructor() { this.tag = 9; } }
+function innerSum(): number {
+  let inner = parallel.run(() => 10, () => 20);
+  return inner[0] + inner[1];
+}
+// opt_guard-1 sections
+console.log(requestArena().join(","));
+let out = [0, 0, 0, 0];
+parallel.for(0..4, (i) => {
+  const arena = [i, i * 10];
+  out[i] = arena[0] + arena[1];
+});
+console.log(out.join(","));
+let arena = alloc();
+console.log(`${arena[0]},${arena[1]}`);
+const a: string[] = ["a1"];
+const b: string[] = ["b1"];
+console.log(a.join(","));
+console.log(b.join(","));
+let total = parallel.reduce(1..10, 0, (sum, i) => sum + i);
+console.log(`${total}`);
+let out_2 = [0, 0, 0, 0];
+parallel.for(0..4, (i) => { out_2[i] = i * i; });
+out_2.forEach((x) => console.log(`${x}`));
+let total_2 = parallel.reduce(1..5, 0, (sum, i) => sum + i);
+console.log(`${total_2}`);
+let out_3 = [0, 0, 0, 0, 0];
+parallel.for(0..5, (i) => { out_3[i] = i * i; });
+let sum = 0;
+for (const x of out_3) { sum = sum + x; }
+console.log(`${sum}`);
+// opt_guard-2 sections
+let first = [0, 0, 0, 0];
+let second = [0, 0, 0, 0];
+parallel.for(0..4, (i) => { first[i] = i * i; });
+parallel.for(0..4, (i) => { second[i] = first[i] * 10; });
+console.log(first.join(","));
+console.log(second.join(","));
+let c = new Counter();
+c.n = 7;
+console.log(`${c.n}`);
+let p = new Pair();
+console.log(`${p.a},${p.b}`);
+let s1 = new Slot();
+let s2 = new Slot();
+s1.value = 1;
+s2.value = 2;
+console.log(`${s1.value},${s2.value}`);
+let line = new CacheLine();
+console.log(`${line.tag}`);
+let r = parallel.run(
+  () => { let t = 3; return t + 1; },
+  () => { let t = 7; return t + 1; }
+);
+console.log(`${r[0]},${r[1]}`);
+let out_4 = [0, 0, 0, 0];
+parallel.for(0..4, (i) => { out_4[i] = i * i; });
+console.log(out_4.join(","));
+// opt_guard-3 sections
+let x = 1;
+let out_5 = [0, 0];
+parallel.for(0..2, (i) => {
+  let x = i + 10;
+  out_5[i] = x;
+});
+console.log(out_5.join(","));
+console.log(`${x}`);
+let out_6 = [0, 0, 0];
+parallel.for(0..3, (i) => { const cell = i * 3; out_6[i] = cell; });
+console.log(out_6.join(","));
+let r_2 = parallel.run(() => "alpha", () => "beta");
+console.log(r_2.join(","));
+let r_3 = parallel.run(() => 1, () => 2, () => 3, () => 4);
+let sum_2 = r_3[0] + r_3[1] + r_3[2] + r_3[3];
+console.log(`${sum_2}`);
+let r_4 = parallel.run(() => "done");
+console.log(`${r_4[0]}`);
+let r_5 = parallel.run(() => 0, () => 10, () => 20, () => 30);
+console.log(r_5.join(","));
+let r_6 = parallel.run(() => "one", () => "two", () => "three");
+console.log(r_6.join(","));
+let r_7 = parallel.run(() => "done");
+console.log(`${r_7[0]}`);
+let r_8 = parallel.run(() => "done");
+console.log(`${r_8[0]}`);
+console.log("shutdown complete");
+// opt_guard-4 sections
+let base = [10, 20, 30];
+let out_7 = [0, 0, 0];
+parallel.for(0..out_7.length, (i) => { out_7[i] = base[i] + 1; });
+console.log(out_7.join(","));
+let base_2 = [1, 2, 3];
+let out_8 = [0, 0, 0];
+parallel.for(0..3, (i) => { out_8[i] = base_2[i] > 1 ? 10 : 0; });
+console.log(out_8.join(","));
+let base_3 = [1, 2, 3];
+let out_9 = [0, 0, 0];
+parallel.for(0..3, (i) => { out_9[i] = base_3.length; });
+console.log(out_9.join(","));
+let r_9 = parallel.run(() => "task-a", () => "task-b");
+console.log(r_9.join(","));
+console.log("shutdown complete");
+let out_10 = [0, 0, 0, 0];
+parallel.for(0..4, (i) => { out_10[i] = i; });
+console.log(out_10.join(","));
+console.log("drained");
+let out_11 = [0, 0, 0, 0, 0, 0, 0, 0, 0];
+parallel.for(0..9, (i) => { out_11[i] = i % 3; });
+console.log(out_11.join(","));
+let total_3 = parallel.reduce(1..11, 0, (sum, i) => sum + i);
+console.log(`${total_3}`);
+let p_2 = parallel.reduce(1..5, 1, (acc, i) => acc * i);
+console.log(`${p_2}`);
+let m = parallel.reduce(0..5, 0, (best, i) => i > best ? i : best);
+console.log(`${m}`);
+// opt_guard-5 sections
+let r_10 = parallel.run(() => 1, () => 2, () => 3);
+console.log(`${r_10.length}`);
+let out_12 = [0, 0, 0, 0, 0, 0];
+parallel.for(0..6, (i) => { out_12[i] = i % 2 == 0 ? 1 : 0; });
+console.log(out_12.join(","));
+let outer = parallel.run(() => innerSum(), () => 3);
+console.log(`${outer[0] + outer[1]}`);

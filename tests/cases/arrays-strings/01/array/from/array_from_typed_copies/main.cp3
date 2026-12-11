@@ -1,3 +1,0 @@
-import console from "std/console";
-let copy = Array.from(new Int8Array([1, 2, 3]));
-console.log(copy.join(","));

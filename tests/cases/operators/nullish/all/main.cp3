@@ -1,0 +1,47 @@
+import console from "std/console";
+{
+console.log(null ?? undefined ?? 5);
+}
+{
+let a: number | null = null;
+let b: number | undefined;
+console.log(a ?? b ?? 7);
+}
+{
+let x: number | null = null;
+console.log(x ?? 9);
+}
+{
+let x: number | undefined;
+console.log(x ?? 9);
+}
+{
+console.log(undefined ?? 5);
+}
+{
+let z = 0;
+console.log(z ?? 5);
+console.log(z || 5);
+}
+{
+let x: number | null = 0;
+console.log(x ?? 9);
+}
+{
+console.log(0 ?? 5);
+}
+{
+const x: number | undefined = undefined;
+console.log(`${x ?? 42}`);
+console.log(`${x ?? 0}`);
+}
+{
+const x: number | undefined = 7;
+console.log(`${x ?? 42}`);
+console.log(`${x ?? 0}`);
+}
+{
+const x: number | null = null;
+console.log(`${x ?? 5}`);
+console.log(`${0 ?? 9}`);
+}

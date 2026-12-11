@@ -1,2 +1,0 @@
-type ID = number;
-let x: ID = 5;

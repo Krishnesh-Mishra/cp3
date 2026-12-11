@@ -1,8 +1,0 @@
-import console from "std/console";
-let count = 0;
-const inc = (): number => {
-  count += 1;
-  return count;
-};
-inc();
-console.log(`${inc()}`);

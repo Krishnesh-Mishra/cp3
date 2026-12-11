@@ -1,8 +1,0 @@
-import console from "std/console";
-import JSON from "std/json";
-
-const values: number[] = [
-    0, -0, 0.000001, 0.0000001, 100000000000000000000, 1e21,
-    1.0000000000000002, 5e-324, 2.2250738585072014e-308, 1.7976931348623157e308,
-];
-console.log(JSON.stringify(values));

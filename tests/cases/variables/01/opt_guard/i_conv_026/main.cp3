@@ -1,3 +1,0 @@
-import console from "std/console";
-const s: string = `${6 * 7}`;
-console.log(`${s}`);

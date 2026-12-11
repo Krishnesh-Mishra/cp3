@@ -1,0 +1,23 @@
+import console from "std/console";
+
+// An interface with an optional field, omitted from the literal:
+// the pattern default fills the empty optional.
+interface Person { name: string; age?: number; }
+let person: Person = { name: "Ada" };
+let { name: n, age: a = 18 } = person;
+console.log(`${n} ${a}`);
+
+// An inline annotated object type with an optional field, omitted.
+let shaped: { name: string, age?: number } = { name: "Bob" };
+let { age: b = 0 } = shaped;
+console.log(`${b}`);
+
+// A class with an optional field never assigned: it reads undefined.
+class Item {
+  name: string;
+  note?: string;
+  constructor(name: string) { this.name = name; }
+}
+const it = new Item("x");
+if (it.note !== undefined) { console.log(it.note); } else { console.log("none"); }
+console.log(it.name);

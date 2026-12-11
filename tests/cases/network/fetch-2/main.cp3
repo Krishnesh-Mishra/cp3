@@ -1,0 +1,112 @@
+import console from "std/console";
+import { fetch, createServer, Request } from "std/network";
+{
+const app = createServer();
+app.get("/healthz", (req, res) => {
+  res.text("ok");
+});
+app.listen(48101, () => {
+  console.log("listening");
+});
+let res = await fetch("http://127.0.0.1:48101/healthz");
+console.log(`${res.status}`);
+console.log(await res.text());
+app.close();
+}
+{
+const app = createServer();
+app.get("/", (req, res) => {
+  res.text("home");
+});
+app.listen(48102, () => {});
+let res = await fetch("http://127.0.0.1:48102/missing");
+console.log(`${res.status} ${res.ok}`);
+console.log(await res.text());
+app.close();
+}
+{
+const req = new Request("http://127.0.0.1:48403/echo", {
+  method: "POST",
+  body: "hello-body",
+});
+const copy = req.clone();
+console.log(`${copy.bodyUsed}`);
+console.log(await copy.text());
+console.log(await req.text());
+console.log(`${req.bodyUsed}`);
+try {
+  console.log(await req.text());
+  console.log("unexpected-ok");
+} catch (e) {
+  console.log("rejected");
+}
+}
+{
+const app = createServer();
+app.post("/echo", (req, res) => {
+  res.text("pong");
+});
+app.listen(48962, () => {
+  console.log("listening");
+});
+let init = { method: "POST", body: "ping" };
+let res = await fetch("http://127.0.0.1:48962/echo", init);
+console.log(`${res.status}`);
+console.log(await res.text());
+app.close();
+}
+{
+const app = createServer();
+app.get("/ping", (req, res) => {
+  res.text("pong");
+});
+app.listen(48963, () => {
+  console.log("listening");
+});
+let res = await fetch("http://127.0.0.1:48963/ping", undefined);
+console.log(`${res.status}`);
+console.log(await res.text());
+app.close();
+}
+{
+const app = createServer();
+app.get("/h", (req, res) => {
+  res.header("X-Test", "hello");
+  res.cookie("a", "1");
+  res.cookie("b", "2");
+  res.text("body");
+});
+app.listen(48401, () => {
+  console.log("listening");
+});
+let res = await fetch("http://127.0.0.1:48401/h");
+console.log(res.headers.get("x-test"));
+console.log(`${res.headers.has("X-TEST")}`);
+console.log(`${res.headers.getSetCookie().length}`);
+console.log(res.headers.getSetCookie()[0]);
+console.log(`${res.headers.entries().length > 0}`);
+console.log(`${res.status}`);
+console.log(await res.text());
+app.close();
+}
+{
+const left = "ab".repeat(40000);
+const right = "cde".repeat(20000);
+const expected = left + right;
+const server = createServer();
+server.get("/fixed", (req, res) => {
+    res.text(expected);
+});
+server.get("/chunked", (req, res) => {
+    res.write(left);
+    res.write(right);
+    res.end();
+});
+server.listen(48273);
+const base = "http://127.0.0.1:48273/";
+const fixed = await fetch(base + "fixed");
+console.log("fixed=" + ((await fixed.text()) === expected).toString());
+const chunked = await fetch(base + "chunked");
+console.log("chunked=" + ((await chunked.text()) === expected).toString());
+server.close();
+}

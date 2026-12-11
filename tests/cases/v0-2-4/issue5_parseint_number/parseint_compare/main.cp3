@@ -1,4 +1,0 @@
-import console from "std/console";
-if (parseInt("5") > 3) {
-    console.log("big");
-}

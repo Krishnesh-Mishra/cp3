@@ -1,0 +1,33 @@
+import console from "std/console";
+{
+console.log(2 + 3 * 4);
+}
+{
+console.log(10 % 3 * 2);
+}
+{
+console.log(!0 === true);
+}
+{
+console.log((2 + 3) * 4);
+}
+{
+console.log(10 % (3 * 2));
+}
+{
+console.log(2 + 3 * 4 ** 2);
+}
+{
+console.log(-2 * 3);
+}
+{
+console.log(`${true && false || true}`);
+}
+{
+console.log(`${false || false && true}`);
+}
+{
+console.log(`${1 || 2 && 3}`);
+console.log(`${0 || 2 && 3}`);
+console.log(`${0 || false && true}`);
+}

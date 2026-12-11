@@ -1,3 +1,0 @@
-import console from "std/console";
-const TABLE: number[] = [2, 4, 8, 16];
-console.log(`${TABLE[0] + TABLE[3]}`);

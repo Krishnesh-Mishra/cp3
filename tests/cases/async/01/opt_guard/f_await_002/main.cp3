@@ -1,3 +1,0 @@
-import console from "std/console";
-const v = await Promise.resolve(42);
-console.log(`${v}`);

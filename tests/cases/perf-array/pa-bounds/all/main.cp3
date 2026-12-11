@@ -1,0 +1,20 @@
+import console from "std/console";
+{
+const a: number[] = [2, 4, 6, 8];
+let sum = 0;
+for (let i = 0; i < a.length; i++) { sum = sum + a[i]; }
+console.log(`${sum}`);
+}
+{
+const a: number[] = [2, 4, 6, 8];
+console.log(`${a[a.length - 1]}`);
+}
+{
+const a: number[] = [1, 2, 3, 4];
+let sum = 0;
+for (let i = 0; i < a.length; i++) {
+  if (i == 2) { break; }
+  sum = sum + a[i];
+}
+console.log(`${sum}`);
+}

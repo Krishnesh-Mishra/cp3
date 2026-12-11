@@ -1,0 +1,106 @@
+import console from "std/console";
+class Rect {
+  w: number;
+  h: number;
+  d: number;
+  constructor(d: number, h: number, w: number) { this.w = w; this.h = h; this.d = d; }
+}
+class Entry {
+  tag: string;
+  n: number;
+  flag: boolean;
+  constructor(tag: string, n: number, flag: boolean) { this.tag = tag; this.n = n; this.flag = flag; }
+}
+class Bag {
+  a: number;
+  b: number;
+  c: number;
+  d: number;
+  e: number;
+  f: number;
+  constructor() { this.a = 1; this.b = 2; this.c = 3; this.d = 4; this.e = 5; this.f = 6; }
+  sum(): number { return this.a + this.b + this.c + this.d + this.e + this.f; }
+}
+class Point {
+  x: number;
+  y: number;
+  constructor(x: number, y: number) { this.x = x; this.y = y; }
+}
+class Size {
+  w: number;
+  h: number;
+}
+class Vec {
+  a: number;
+  b: number;
+  c: number;
+  constructor(a: number, b: number, c: number) { this.a = a; this.b = b; this.c = c; }
+  sum(): number { return this.a + this.b + this.c; }
+}
+class Item {
+  v: number;
+  constructor(v: number) { this.v = v; }
+}
+class Tally {
+  count: number = 10;
+  step: number = 5;
+  total(): number { return this.count + this.step; }
+}
+class Point_2 { x: number; constructor(x: number) { this.x = x; } }
+class Box { v: number; constructor() { this.v = 1; } }
+class Animal { name(): string { return "animal"; } }
+class Dog extends Animal { bark(): string { return "woof"; } }
+class Animal_2 { name(): string { return "animal"; } }
+class Dog_2 extends Animal_2 { bark(): string { return "woof"; } }
+class Cat extends Animal_2 { meow(): number { return 1; } }
+function label(a: Animal_2): string {
+  if (a instanceof Dog_2) { return "dog"; }
+  if (a instanceof Cat) { return "cat"; }
+  return "other";
+}
+class Dog_3 { tag: number = 1; }
+const r = new Rect(3, 2, 1);
+console.log(`${r.w} ${r.h} ${r.d}`);
+const e = new Entry("k", 21, true);
+console.log(`${e.n * 2} ${e.tag} ${e.flag}`);
+console.log(`${new Bag().sum()}`);
+const p = new Point(1, 2);
+const q = new Point(3, 4);
+p.x = 10;
+console.log(`${p.x} ${q.x}`);
+const a: Size = { w: 3, h: 4 };
+const b: Size = { w: 5, h: 6 };
+console.log(`${a.w + b.w} ${a.h + b.h}`);
+const v = new Vec(1, 2, 3);
+console.log(`${v.sum()}`);
+const items: Item[] = [new Item(1), new Item(2), new Item(3), new Item(4)];
+let total: number = 0;
+for (const it of items) { total += it.v; }
+console.log(`${total}`);
+const t = new Tally();
+console.log(`${t.total()}`);
+const a_2 = new Point_2(1);
+const b_2 = a_2;
+const d = new Point_2(1);
+console.log(`${a_2 === b_2}`);
+console.log(`${a_2 === d}`);
+console.log(`${b_2 === a_2}`);
+const a_3 = new Box();
+const b_3 = a_3;
+a_3.v = 99;
+console.log(`${b_3.v}`);
+const lit = { v: 1 };
+console.log(`${lit === lit}`);
+const other = { v: 1 };
+console.log(`${lit === other}`);
+const items_2: Animal[] = [new Dog(), new Animal(), new Dog()];
+let d_2: number = 0;
+for (const it_2 of items_2) { if (it_2 instanceof Dog) { d_2 += 1; } }
+console.log(`${d_2}`);
+console.log(label(new Dog_2()));
+console.log(label(new Cat()));
+console.log(label(new Animal_2()));
+let value: Dog_3 | null = new Dog_3();
+console.log(`${value instanceof Dog_3}`);
+value = null;
+console.log(`${value instanceof Dog_3}`);

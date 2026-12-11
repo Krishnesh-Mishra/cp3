@@ -1,0 +1,48 @@
+import console from "std/console";
+import { Buffer, Blob } from "std/data";
+{
+
+const blob = new Blob(["streamed"]);
+const stream = blob.stream();
+stream.on("end", () => {
+  console.log("end");
+});
+stream.on("data", (chunk) => {
+  console.log(chunk.toString());
+});
+
+// A cancelled stream delivers nothing.
+const other = blob.stream();
+other.cancel();
+other.on("data", (chunk) => {
+  console.log("never");
+});
+console.log("after-cancel");
+}
+{
+
+const blob = new Blob(["hello", Buffer.from(" "), "world"], { type: "Text/Plain" });
+console.log(blob.size);
+console.log(blob.type);
+console.log(await blob.text());
+console.log((await blob.arrayBuffer()).toString());
+console.log((await blob.bytes()).toString());
+
+const tail = blob.slice(6, 11);
+console.log(tail.size);
+console.log(await tail.text());
+
+const last5 = blob.slice(-5);
+console.log(await last5.text());
+console.log(last5.type);
+
+const typed = blob.slice(0, 5, "Text/HTML");
+console.log(typed.type);
+console.log(await typed.text());
+
+// A variable parts array iterates like the literal form.
+const parts: string[] = ["a", "b", "c"];
+const joined = new Blob(parts);
+console.log(joined.size);
+console.log(await joined.text());
+}

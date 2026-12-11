@@ -1,0 +1,105 @@
+import console from "std/console";
+{
+console.log(1 == true);
+console.log(1 === true);
+}
+{
+console.log(1 == 2);
+}
+{
+console.log(1 == 1);
+}
+{
+console.log(1 != 2);
+}
+{
+console.log(1 < 2);
+}
+{
+console.log(2 <= 2);
+}
+{
+console.log(3 >= 4);
+}
+{
+console.log(2 > 3);
+}
+{
+console.log(1 === 1);
+}
+{
+console.log(1 !== 2);
+}
+{
+console.log(null == undefined);
+console.log(null === undefined);
+}
+{
+console.log("Z" < "a");
+}
+{
+console.log("10" < "9");
+}
+{
+console.log("a" < "b");
+}
+{
+console.log('a' === "a");
+}
+{
+let x: number | string = 1;
+console.log(x == "1");
+console.log(x === "1");
+}
+{
+let a: number | string = 1;
+let b: number | boolean = true;
+console.log(a == b);
+console.log(a === b);
+}
+{
+let u: number | string = "1";
+let o = { x: 1 };
+console.log(u == o);
+console.log(u === o);
+}
+{
+let x: number | string = "1";
+console.log(x === "1");
+console.log(x == 1);
+}
+{
+console.log(`${3 < 5}`);
+console.log(`${5 <= 5}`);
+console.log(`${6 < 5}`);
+}
+{
+console.log(`${7 > 2}`);
+console.log(`${7 >= 7}`);
+console.log(`${2 > 7}`);
+}
+{
+const a: number = 3;
+const b: number = 5;
+const c: number = 7;
+console.log(`${a < b && b < c}`);
+console.log(`${c > b && b > a}`);
+console.log(`${a < b && b > c}`);
+}
+{
+let x: number = 42;
+console.log(`${x >= 42}`);
+console.log(`${x <= 41}`);
+console.log(`${x === 42}`);
+}
+{
+console.log(null == undefined);
+console.log(null === undefined);
+console.log(`${null === null}`);
+}
+{
+const x: number | undefined = undefined;
+const y: number | undefined = 7;
+console.log(`${x === undefined}`);
+console.log(`${y === undefined}`);
+}

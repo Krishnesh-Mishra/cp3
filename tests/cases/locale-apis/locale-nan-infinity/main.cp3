@@ -1,0 +1,15 @@
+import console from "std/console";
+
+// Non-finite values, -0, and exponent forms keep their plain
+// toString spellings: grouping has no integer digit run to insert
+// commas into (and 1e+21 already spells with an exponent).
+const nan: number = NaN;
+const inf: number = Infinity;
+const ninf: number = -Infinity;
+const nz: number = -0;
+const big: number = 1e21;
+console.log(nan.toLocaleString());
+console.log(inf.toLocaleString());
+console.log(ninf.toLocaleString());
+console.log(nz.toLocaleString());
+console.log(big.toLocaleString());

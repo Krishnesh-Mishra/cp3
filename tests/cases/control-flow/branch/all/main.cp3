@@ -1,0 +1,63 @@
+import console from "std/console";
+if (true) {
+  console.log("yes");
+}
+if (false) {
+  console.log("y");
+} else {
+  console.log("n");
+}
+let x = 2;
+if (x === 1) {
+  console.log("one");
+} else if (x === 2) {
+  console.log("two");
+} else {
+  console.log("other");
+}
+let x_2 = 9;
+let r = "none";
+if (x_2 === 1) { r = "one"; } else if (x_2 === 2) { r = "two"; } else if (x_2 === 9) { r = "nine"; }
+console.log(r);
+let x_3 = 5;
+if (x_3 === 1) { console.log("one"); } else if (x_3 === 5) { console.log("five"); }
+let a = true;
+let b = false;
+if (a) if (b) console.log("ab"); else console.log("a-not-b");
+let x_4 = 2;
+console.log(x_4 === 1 ? "a" : x_4 === 2 ? "b" : "c");
+if ("") {
+  console.log("t");
+} else {
+  console.log("f");
+}
+let a_2: number[] = [];
+if (a_2) {
+  console.log("t");
+} else {
+  console.log("f");
+}
+let n: number | null = null;
+if (n) {
+  console.log("t");
+} else {
+  console.log("f");
+}
+let o = { a: 1 };
+if (o) {
+  console.log("t");
+} else {
+  console.log("f");
+}
+if ("x") {
+  console.log("t");
+} else {
+  console.log("f");
+}
+if ("0") { console.log("truthy"); } else { console.log("falsy"); }
+let n_2: number | undefined;
+if (n_2) {
+  console.log("t");
+} else {
+  console.log("f");
+}

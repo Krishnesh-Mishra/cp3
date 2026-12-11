@@ -1,2 +1,0 @@
-import console from "std/console";
-let a = new Array<number>(5);

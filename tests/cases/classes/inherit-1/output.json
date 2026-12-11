@@ -1,0 +1,1 @@
+{"mode": "run", "stdout": "3\n4\nWoof\nconcrete(impl-speak)\nclass:woof\ninterface:woof\na-c:c\na-b:b\nb-c:c\nb-b:b\ndog-greet(base-greet)\ndog-report(dog-greet(base-greet)|base-greet)\ntrue\nfalse\n", "exitCode": 0}

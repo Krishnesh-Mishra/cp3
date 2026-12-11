@@ -1,3 +1,0 @@
-import console from "std/console";
-import Math from "std/math";
-console.log(Math.PI > 3 && Math.PI < 4 ? "ok" : "bad");

@@ -1,0 +1,38 @@
+import console from "std/console";
+{
+const a: number[] = [4, 8, 15, 16, 23, 42];
+console.log(`${a.indexOf(15)}`);
+}
+{
+const a: number[] = [4, 8, 15, 16, 23, 42];
+console.log(`${a.indexOf(7)}`);
+}
+{
+const a: number[] = [10, 20, 30];
+console.log(`${a.includes(20)}`);
+}
+{
+const a: number[] = [10, 20, 30];
+console.log(`${a.includes(42)}`);
+}
+{
+const a: number[] = [1, 2, 3, 4, 5, 6, 7];
+const total = a.reduce((acc, x) => acc + x, 0);
+console.log(`${total}`);
+}
+{
+const a: number[] = [3, 4, 5, 6];
+let sum = 0;
+for (let i = 0; i < a.length; i++) { sum = sum + a[i]; }
+console.log(`${sum}`);
+}
+{
+const a: number[] = [0, 0, 0, 0, 0];
+for (let i = 0; i < a.length; i++) { a[i] = 5; }
+console.log(a.join(","));
+}
+{
+const a: number[] = [10, 20, 30, 40];
+const copy = a.slice(0, 2);
+console.log(copy.join(","));
+}

@@ -1,3 +1,0 @@
-import console from "std/console";
-import { Buffer } from "std/data";
-console.log(Buffer.from("68656c6c6f", "hex").toString());

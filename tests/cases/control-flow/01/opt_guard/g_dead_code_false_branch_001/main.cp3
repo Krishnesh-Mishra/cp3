@@ -1,3 +1,0 @@
-import console from "std/console";
-let debug = false;
-if (debug) { console.log("debug-line"); } else { console.log("live"); }

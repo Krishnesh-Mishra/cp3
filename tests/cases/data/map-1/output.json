@@ -1,0 +1,1 @@
+{"mode":"run","stdout":"1\ntrue\nfalse\n1\n0\nno\nyes\n2\n3\na=1\nb=2\n3\n6\nabc\n6\n1\n2\nmissing\n10\n20\n2\nnone\n2\nbanana,berry\n2\nno\nyes\nb,a\na,b\n2\n1\nfalse\n1\n2\nfalse\n2\none\n1\n2\n","exitCode":0}

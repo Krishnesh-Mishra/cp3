@@ -1,0 +1,317 @@
+import console from "std/console";
+class BST {
+  value: number;
+  left: BST | null;
+  right: BST | null;
+  constructor(value: number, left: BST | null, right: BST | null) {
+    this.value = value;
+    this.left = left;
+    this.right = right;
+  }
+}
+class A { b: B | undefined; }
+class B { a: A | undefined; }
+class A_27 {
+  b: B_27 | undefined;
+  constructor(b: B_27 | undefined) {
+    this.b = b;
+  }
+}
+class B_27 {
+  a: A_27 | null;
+  value: number;
+  constructor(value: number, a: A_27 | null) {
+    this.value = value;
+    this.a = a;
+  }
+}
+class Node {
+  next: Node | null;
+  constructor(next: Node | null) {
+    this.next = next;
+  }
+}
+class Node_29 {
+  next: Node_29 | null;
+  constructor(next: Node_29 | null) { this.next = next; }
+}
+class A_30 { b: B_30 | undefined; constructor(b: B_30 | undefined) { this.b = b; } }
+class B_30 { a: A_30 | null; constructor(a: A_30 | null) { this.a = a; } }
+class Node_31 {
+  next: Node_31 | null;
+  constructor(next: Node_31 | null) { this.next = next; }
+}
+class Node_32 {
+  next: Node_32 | null;
+  constructor(next: Node_32 | null) { this.next = next; }
+}
+class Counter {
+  n: number;
+  constructor() { this.n = 0; }
+}
+class Node_2 { next: Node_2 | null; }
+class Team { lead: Person | undefined; }
+class Person { team: Team | null; }
+const a = [1, 2];
+const b = a;
+b.push(3);
+console.log(`${a.length} ${b.length}`);
+let o = { v: 1 };
+let p = o;
+p.v = 2;
+console.log(`${o.v}`);
+const a_3 = ["x", "y"];
+const b_3 = a_3;
+b_3.push("z");
+console.log(a_3.join(","));
+function share(xs: number[]): number[] { return xs; }
+const a_4 = [1];
+const b_4 = share(a_4);
+b_4.push(2);
+console.log(`${a_4.length}`);
+let s = "aa";
+s += "bb";
+console.log(s);
+let a_6 = [{ v: 1 }];
+let b_6 = a_6[0];
+b_6.v = 2;
+console.log(`${a_6[0].v}`);
+let a_7 = [1, 2];
+let b_7 = a_7;
+b_7.push(3);
+console.log(`${a_7.length}`);
+const n: number = 7;
+const tag: number = n * 8 + 1;
+console.log(`${tag}`);
+const packed = 12 * 100 + 34;
+console.log(`${packed}`);
+const a_10: number = 17 % 5;
+console.log(`${a_10}`);
+const a_11: number = 3;
+const b_11: number = 4;
+console.log(`${a_11 * a_11 + b_11 * b_11}`);
+function len(xs: number[]): number { return xs.length; }
+const a_12 = [5, 6, 7];
+console.log(`${len(a_12)} ${a_12.length}`);
+function total(o: { v: number }): number { return o.v + o.v; }
+const p_13 = { v: 4 };
+console.log(`${total(p_13)} ${p_13.v}`);
+function n_14(s: string): number { return s.length; }
+const t = "hello";
+console.log(`${n_14(t)} ${t.length}`);
+function head(xs: number[]): number { return xs[0]; }
+const a_15 = [9, 8];
+console.log(`${head(a_15)} ${a_15[1]}`);
+function wrap(xs: number[]): number { return xs.length + xs[0]; }
+const a_16 = [3, 4];
+console.log(`${wrap(a_16)} ${a_16.length}`);
+function make(): (x: number) => number {
+  const base = 10;
+  return (x) => x + base;
+}
+let f = make();
+console.log(`${f(5)}`);
+function make_18(): () => number {
+  let count = 0;
+  return () => { count = count + 1; return count; };
+}
+let inc = make_18();
+inc(); inc();
+console.log(`${inc()}`);
+function make_19(): { inc: () => undefined; get: () => number } {
+  let count = 0;
+  let inc = () => { count = count + 1; };
+  let get = () => count;
+  return { inc, get };
+}
+let o_19 = make_19();
+o_19.inc(); o_19.inc();
+console.log(`${o_19.get()}`);
+let a_20: number[] = [1, 2];
+const b_20 = a_20;
+b_20.push(3);
+console.log(`${a_20.length}`);
+const o_21 = { v: 1 };
+const p_21 = o_21;
+p_21.v = 9;
+console.log(`${o_21.v}`);
+let s_22 = "abc";
+let t_22 = s_22;
+s_22 += "d";
+console.log(`${t_22} ${s_22}`);
+const a_23 = [1, 2, 3];
+const b_23 = a_23.slice(0, 2);
+b_23.push(9);
+console.log(`${a_23.join(",")} ${b_23.join(",")}`);
+const a_24 = ["x"];
+const b_24 = a_24;
+b_24[0] = "y";
+console.log(a_24.join(","));
+function search(node: BST | null, target: number): BST | null {
+  if (node === null) {
+    return null;
+  }
+  if (target === node.value) {
+    return node;
+  }
+  if (target < node.value) {
+    return search(node.left, target);
+  }
+  return search(node.right, target);
+}
+const root = new BST(
+  10,
+  new BST(5, null, new BST(7, null, null)),
+  new BST(15, null, null),
+);
+const found = search(root, 7);
+if (found !== null) {
+  console.log(`${found.value}`);
+}
+const missing = search(root, 99);
+console.log(missing === null);
+let x = new A();
+let y = new B();
+x.b = y;
+y.a = x;
+console.log("cycle-ok");
+function length(head: Node | null): number {
+  let n = 0;
+  let cur: Node | null = head;
+  while (cur !== null) {
+    n += 1;
+    cur = cur.next;
+  }
+  return n;
+}
+const b_27 = new B_27(7, null);
+const a_27 = new A_27(b_27);
+b_27.a = a_27;
+const pair = b_27.a;
+if (pair !== null && pair.b !== undefined) {
+  console.log(`${pair.b.value}`);
+}
+console.log("mutual-weak-ok");
+console.log(length(new Node(new Node(new Node(null)))));
+console.log("self-ref-ok");
+const n_29 = new Node_29(new Node_29(null));
+console.log(n_29.next === null);
+const b_30 = new B_30(null);
+const a_30 = new A_30(b_30);
+b_30.a = a_30;
+console.log("weak-ok");
+const n_31 = new Node_31(null);
+console.log(n_31.next === null);
+const a_32 = new Node_32(null);
+const b_32 = new Node_32(a_32);
+console.log(b_32.next === a_32);
+function churn(): number {
+  let acc = 0;
+  for (let i = 0; i < 100; i++) { const tmp: number[] = [i]; acc += tmp[0]; }
+  return acc;
+}
+console.log(`${churn()}`);
+function strings(): number {
+  let total = 0;
+  for (let i = 0; i < 10; i++) { const s = `item${i}`; total += s.length; }
+  return total;
+}
+console.log(`${strings()}`);
+function objects(): number {
+  let sum = 0;
+  for (let i = 0; i < 5; i++) { const o = { v: i }; sum += o.v; }
+  return sum;
+}
+console.log(`${objects()}`);
+function drops(): number {
+  let n = 0;
+  for (let i = 0; i < 3; i++) { const t: string[] = []; t.push("a"); n += t.length; }
+  return n;
+}
+console.log(`${drops()}`);
+function early(): number {
+  const keep: number[] = [];
+  for (let i = 0; i < 6; i++) {
+    const scratch: number[] = [i * i];
+    if (i % 2 === 0) { keep.push(scratch[0]); }
+  }
+  return keep.length;
+}
+console.log(`${early()}`);
+let sum = 0;
+for (let i = 0; i < 1000; i++) { sum += i; }
+console.log(`${sum}`);
+let evens = 0;
+for (let i = 0; i < 100; i++) { if (i % 2 === 0) { evens += 1; } }
+console.log(`${evens}`);
+const parts: string[] = [];
+for (let i = 0; i < 4; i++) { parts.push("ab"); }
+console.log(parts.join(""));
+let a_41 = 1;
+let b_41 = 2;
+let t_41 = a_41;
+a_41 = b_41;
+b_41 = t_41;
+console.log(`${a_41} ${b_41}`);
+const a_42 = [1, 2, 3, 4, 5];
+let total_42 = 0;
+for (const x of a_42) { total_42 += x * 2; }
+console.log(`${total_42}`);
+const N: number = 4;
+let total_43 = 0;
+for (let i = 0; i < N; i++) { total_43 += i; }
+console.log(`${total_43}`);
+const PAIRS: number = 3;
+const xs: number[] = [1, 2, 3];
+console.log(`${xs.length * PAIRS}`);
+const NAMES: string[] = ["a", "b"];
+console.log(NAMES.join(","));
+const TABLE: number[] = [2, 4, 8, 16];
+console.log(`${TABLE[0] + TABLE[3]}`);
+function take(xs: number[]): number { return xs.length; }
+const a_47 = [1, 2, 3];
+console.log(`${take(a_47)}`);
+function first(s: string): string { return s.charAt(0); }
+console.log(first("hello"));
+function id(o: { v: number }): number { return o.v; }
+const o_49 = { v: 42 };
+console.log(`${id(o_49)}`);
+function build(): number[] { return [1, 2, 3]; }
+const b_50 = build();
+console.log(b_50.join(","));
+function bump(o: { v: number }): undefined { o.v = o.v + 1; }
+let o_51 = { v: 1 };
+bump(o_51);
+console.log(`${o_51.v}`);
+let a_52 = { v: 1 };
+let b_52 = a_52;
+b_52.v = 2;
+console.log(`${a_52.v}`);
+let a_53 = { n: 1 };
+let b_53 = a_53;
+let d = a_53;
+b_53.n = 2;
+console.log(`${d.n}`);
+let o_54 = { v: 1 };
+o_54.v = 2;
+o_54.v = 3;
+console.log(`${o_54.v}`);
+function reuse(): number {
+  const box = { n: 0 };
+  box.n = box.n + 1;
+  box.n = box.n + 1;
+  return box.n;
+}
+console.log(`${reuse()}`);
+let p_56 = { x: 0, y: 0 };
+p_56.x = 5;
+p_56.y = 6;
+console.log(`${p_56.x + p_56.y}`);
+const c = new Counter();
+c.n = c.n + 1;
+c.n = c.n + 1;
+console.log(`${c.n}`);
+const arr: number[] = [];
+for (let i = 0; i < 3; i++) { arr.push(i); }
+arr.push(9);
+console.log(arr.join(","));

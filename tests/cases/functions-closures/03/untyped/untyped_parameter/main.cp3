@@ -1,3 +1,0 @@
-import console from "std/console";
-function asNumber(x): number { return x; }
-console.log(`${asNumber(5)}`);

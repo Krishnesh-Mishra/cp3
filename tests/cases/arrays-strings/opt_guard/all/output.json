@@ -1,0 +1,5 @@
+{
+  "mode": "run",
+  "stdout": "10\n0,2,4,6,8\n2\n10\n7,8,9\n11,12,13\n30,40,50\n12\n30\nabc\n3 3\n9\nabc abcd\n1 9\ny\n14\nabc\n18\ntrue\n3\n7\n6\n9\n11\n3,1,2\n10\n3,6,9\n5,6,7\n2,4,6\n10\nxyz\n2\namy\nbo\n21\n1\n3000000\n6\n909\ntrue\ntrue\ndone\n1,2,3\n99\n12\nlast!\n3\n5\n42\n4,5,6\nabcdef\n5 0,1,2,3,4\n4\n3\n0,10,20,30\nabc\nabababab\n5\nreport\ncommit\nhead-middletail\n7,8,9\nhi cp3\n7\n81\n1,2,3\n1\n-1\n7,7,7,7\n4950\n10\nabcd\nxy\ntrue\nhi\nabcd\nell\nabc\n3\nw\nd\nfoobar\nfalse\n",
+  "exitCode": 0
+}

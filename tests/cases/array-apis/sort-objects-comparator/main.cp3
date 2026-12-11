@@ -1,0 +1,15 @@
+import console from "std/console";
+class Item {
+  name: string;
+  rank: number;
+  constructor(name: string, rank: number) {
+    this.name = name;
+    this.rank = rank;
+  }
+  toString(): string { return this.name; }
+}
+const items = [new Item("ada", 3), new Item("bob", 1), new Item("cid", 2)];
+items.sort((a, b) => a.rank < b.rank);
+console.log(items.map((x) => x.name).join(","));
+const desc = items.toSorted((a, b) => a.name > b.name);
+console.log(desc.map((x) => x.name).join(","));

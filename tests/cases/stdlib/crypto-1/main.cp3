@@ -1,0 +1,117 @@
+import console from "std/console";
+import crypto from "std/crypto";
+{
+try {
+    crypto.AES256Decrypt("somekey", "");
+    console.log("no");
+} catch (e) {
+    console.log("short");
+}
+try {
+    crypto.AES256Decrypt("somekey", "not base64!!");
+    console.log("no");
+} catch (e) {
+    console.log("bad");
+}
+}
+{
+let encrypted = crypto.AES256("somekey", "");
+console.log(`${crypto.AES256Decrypt("somekey", encrypted).length}`);
+}
+{
+let text = "line1\nline2\ttabbed 0123456789";
+console.log(crypto.AES256Decrypt("somekey", crypto.AES256("somekey", text)));
+}
+{
+let a = crypto.AES256("somekey", "secret");
+let b = crypto.AES256("somekey", "secret");
+console.log(`${a !== b}`);
+}
+{
+console.log(crypto.AES256Decrypt("somekey", crypto.AES256("somekey", "secret")));
+}
+{
+let encrypted = crypto.AES256("somekey", "secret");
+let tampered = encrypted.slice(0, 10) +
+    (encrypted.charAt(10) === "A" ? "B" : "A") + encrypted.slice(11);
+try {
+    crypto.AES256Decrypt("somekey", tampered);
+    console.log("no");
+} catch (e) {
+    console.log("bad");
+}
+}
+{
+try {
+  crypto.AES256Decrypt("wrongkey", crypto.AES256("somekey", "secret"));
+  console.log("no");
+} catch (e) {
+  console.log("bad");
+}
+}
+{
+try {
+    crypto.randomBytes(16.5);
+    console.log("no");
+} catch (e) {
+    console.log("bad");
+}
+}
+{
+console.log(`${crypto.randomBytes(16).length}`);
+}
+{
+try {
+    crypto.randomBytes(-1);
+    console.log("no");
+} catch (e) {
+    console.log("bad");
+}
+}
+{
+let a = crypto.randomBytes(8);
+let b = crypto.randomBytes(8);
+console.log(`${a !== b}`);
+}
+{
+console.log(`${crypto.randomBytes(0).length}`);
+}
+{
+console.log(`${crypto.randomUUID().length}`);
+}
+{
+let u = crypto.randomUUID();
+console.log(`${u.length}`);
+console.log(`${u.indexOf("-")}`);
+console.log(`${u.lastIndexOf("-")}`);
+console.log(u.charAt(14));
+console.log(`${["8", "9", "a", "b"].includes(u.charAt(19))}`);
+console.log(`${u.replaceAll("-", "").length}`);
+}
+{
+let a = crypto.randomUUID();
+let b = crypto.randomUUID();
+console.log(`${a !== b}`);
+}
+{
+console.log(crypto.sha256(crypto.randomBytes(0)));
+console.log(`${crypto.sha256(crypto.randomBytes(32)).length}`);
+}
+{
+console.log(crypto.sha256(""));
+}
+{
+console.log(crypto.sha256("hello"));
+}
+{
+console.log(`${crypto.sha256("abc").length}`);
+}
+{
+console.log(crypto.sha256("héllo"));
+}
+{
+console.log(crypto.sha512(""));
+}
+{
+console.log(crypto.sha512("hello"));
+}

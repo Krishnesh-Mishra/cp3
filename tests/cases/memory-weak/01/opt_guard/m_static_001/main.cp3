@@ -1,3 +1,0 @@
-import console from "std/console";
-const GREETING: string = "hello";
-console.log(GREETING);

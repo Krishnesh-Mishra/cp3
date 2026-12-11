@@ -1,2 +1,0 @@
-let a: number[] = [1, 2, 3];
-let x: number = a[0];

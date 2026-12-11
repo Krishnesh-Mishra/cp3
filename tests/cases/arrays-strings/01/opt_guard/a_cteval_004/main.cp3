@@ -1,3 +1,0 @@
-import console from "std/console";
-const flag: boolean = 3 < 5;
-console.log(flag);

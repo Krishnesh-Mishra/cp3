@@ -1,0 +1,21 @@
+import console from "std/console";
+import { Map } from "std/collections";
+{
+  const cp3_map0 = 5;
+  const cp3_key0 = "x";
+  const cp3_value0 = 3;
+  const m = new Map<string, number>();
+  const v = m.get(cp3_key0) ?? cp3_map0;
+  m.set(cp3_key0, v + cp3_value0);
+  console.log(`${m.get("x")}`);
+  console.log(`${cp3_map0}`);
+  console.log(`${cp3_value0}`);
+}
+{
+  const cp3_slot0 = 7;
+  const m = new Map<string, number>();
+  const v = m.get("x") ?? 1;
+  m.set("x", v + 1);
+  console.log(`${cp3_slot0}`);
+  console.log(`${m.get("x")}`);
+}

@@ -1,3 +1,0 @@
-import console from "std/console";
-const inc = async (n: number): Promise<number> => n + 1;
-console.log(`${await inc(41)}`);

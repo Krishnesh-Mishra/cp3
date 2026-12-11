@@ -1,3 +1,0 @@
-import console from "std/console";
-let m = parallel.reduce(0..5, 0, (best, i) => i > best ? i : best);
-console.log(`${m}`);

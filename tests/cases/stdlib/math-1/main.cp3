@@ -1,0 +1,197 @@
+import console from "std/console";
+import Math from "std/math";
+{
+console.log(`${Math.abs(-3)}`);
+}
+{
+console.log(`${Math.abs(-3.5)}`);
+}
+{
+console.log(`${Math.abs(-0)}`);
+}
+{
+console.log(`${Math.cbrt(27)}`);
+}
+{
+console.log(`${Math.cbrt(-27)}`);
+}
+{
+console.log(`${Math.ceil(2.1)}`);
+}
+{
+console.log(`${Math.ceil(-2.1)}`);
+}
+{
+console.log(`${Math.clamp(150, 0, 100)}`);
+}
+{
+console.log(`${Math.clamp(-5, 0, 100)}`);
+}
+{
+console.log(Math.LN2.toFixed(4));
+console.log(Math.LN10.toFixed(4));
+console.log(Math.LOG2E.toFixed(4));
+console.log(Math.LOG10E.toFixed(4));
+console.log(Math.SQRT1_2.toFixed(4));
+console.log(Math.SQRT2.toFixed(4));
+}
+{
+console.log(`${Math.cos(0)}`);
+}
+{
+console.log(Math.E > 2.7 && Math.E < 2.8 ? "ok" : "bad");
+}
+{
+console.log(Math.exp(0).toFixed(0));
+console.log(Math.log1p(0).toFixed(0));
+console.log(Math.exp(1).toFixed(4));
+}
+{
+console.log(`${Math.floor(2.7)}`);
+}
+{
+console.log(`${Math.floor(-2.1)}`);
+}
+{
+console.log(`${Math.gcd(12, 18)}`);
+}
+{
+console.log(`${Math.gcd(0, 5)}`);
+}
+{
+console.log(Math.sinh(0).toFixed(0));
+console.log(Math.cosh(0).toFixed(0));
+console.log(Math.tanh(0).toFixed(0));
+console.log(Math.asinh(0).toFixed(0));
+console.log(Math.acosh(1).toFixed(0));
+console.log(Math.atanh(0).toFixed(0));
+}
+{
+console.log(Math.hypot(3, 4).toFixed(0));
+console.log(Math.hypot(3, 4, 12).toFixed(0));
+}
+{
+console.log(Math.asin(1).toFixed(4));
+console.log(Math.acos(1).toFixed(4));
+console.log(Math.atan(1).toFixed(4));
+console.log(Math.atan2(1, 1).toFixed(4));
+}
+{
+console.log(`${Math.lcm(4, 6)}`);
+}
+{
+console.log(`${Math.lcm(0, 5)}`);
+}
+{
+console.log(`${Math.lerp(0, 10, 0.5)}`);
+}
+{
+console.log(`${Math.lerp(0, 8, 0.25)}`);
+}
+{
+console.log(`${Math.log(1)}`);
+}
+{
+console.log(`${Math.log10(1000)}`);
+}
+{
+console.log(`${Math.log2(8)}`);
+}
+{
+console.log(`${Math.max(1, 2)}`);
+}
+{
+console.log(`${Math.max(1, Math.sqrt(-1))}`);
+}
+{
+console.log(`${Math.max(3, 1, 2)}`);
+}
+{
+console.log(`${Math.min(1, 2)}`);
+}
+{
+console.log(`${Math.min(Math.sqrt(-1), 1)}`);
+}
+{
+console.log(`${Math.min(7)}`);
+}
+{
+console.log(`${Math.min(3, 1, 2)}`);
+}
+{
+console.log(Math.PI > 3 && Math.PI < 4 ? "ok" : "bad");
+}
+{
+console.log(`${Math.pow(2, 8)}`);
+}
+{
+console.log(`${Math.pow(2, -1)}`);
+}
+{
+console.log(`${Math.pow(5, 0)}`);
+}
+{
+let valid = true;
+let lowerHalf = false;
+let upperHalf = false;
+for (let i = 0; i < 4096; i = i + 1) {
+  const r = Math.random();
+  valid = valid && r >= 0 && r < 1;
+  lowerHalf = lowerHalf || r < 0.5;
+  upperHalf = upperHalf || r >= 0.5;
+}
+console.log(valid && lowerHalf && upperHalf ? "ok" : "bad");
+}
+{
+console.log(`${Math.round(2.6)}`);
+}
+{
+console.log(`${Math.round(2.5)}`);
+}
+{
+console.log(`${Math.round(0.5)}`);
+}
+{
+console.log(`${Math.round(-1.5)}`);
+}
+{
+console.log(`${Math.round(-2.5)}`);
+}
+{
+console.log(`${Math.round(-0.5)}`);
+}
+{
+console.log(`${Math.round(-2.5)}`);
+}
+{
+console.log(Math.sign(-2).toFixed(0));
+console.log(Math.sign(0).toFixed(0));
+console.log(Math.sign(3).toFixed(0));
+}
+{
+console.log(`${Math.sin(0)}`);
+}
+{
+console.log(`${Math.max(...[1, 2, 3])}`);
+}
+{
+console.log(`${Math.sqrt(25)}`);
+}
+{
+console.log(`${Math.sqrt(-1)}`);
+}
+{
+console.log(`${Math.sqrt(2)}`);
+}
+{
+console.log(`${Math.tan(0)}`);
+}
+{
+console.log(`${Math.trunc(-2.7)}`);
+}
+{
+console.log(`${Math.trunc(-0.5)}`);
+}
+{
+console.log(`${Math.trunc(2.7)}`);
+}

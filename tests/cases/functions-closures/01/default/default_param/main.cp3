@@ -1,3 +1,0 @@
-import console from "std/console";
-function greet(name: string = "World"): string { return "Hi " + name; }
-console.log(greet());

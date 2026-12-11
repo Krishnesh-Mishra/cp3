@@ -1,5 +1,0 @@
-{
-  "mode": "run",
-  "stdout": "listening\n200\ntrue\nhttp://127.0.0.1:49321/echo\nGET:0\n",
-  "exitCode": 0
-}

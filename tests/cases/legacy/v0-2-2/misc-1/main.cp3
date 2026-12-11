@@ -1,0 +1,44 @@
+import console from "std/console";
+function f(): number { try { return 1; } catch (e) { return 2; } finally { return 3; } }
+function g(): number { return 7; }
+function f_2(items: (string | undefined)[]): number {
+  let n = 0;
+  for (const it of items) {
+    if (it === undefined) break;
+    n = n + it.length;
+  }
+  return n;
+}
+class Empty<T> { }
+enum Color { Red = 0, Green = 1 }
+class C { n: number; constructor() { this.n = 42; } }
+async function f_3(): Promise<C> {
+  const parts = Promise.withResolvers<C>();
+  parts.resolve(new C());
+  return parts.promise;
+}
+{
+console.log(f());
+}
+{
+for (const i in [10, 20, 30]) {
+  console.log(typeof i);
+}
+}
+{
+console.log(g());
+}
+{
+const strings: (string | undefined)[] = ["ab", "cde"];
+console.log(f_2(strings));
+}
+{
+const e = new Empty();
+console.log(1);
+}
+{
+console.log(Color.Green);
+}
+{
+f_3().then((c: C) => { console.log(c.n); });
+}

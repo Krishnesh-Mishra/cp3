@@ -1,0 +1,92 @@
+import console from "std/console";
+let x = 1;
+switch (x) {
+  case 1:
+    console.log("one");
+    break;
+  case 2:
+    console.log("two");
+    break;
+}
+const x_2: number = 1;
+switch (x_2) {
+  case "a":
+    console.log("string");
+    break;
+  case 1:
+    console.log("number");
+    break;
+  default:
+    console.log("none");
+}
+const u: number | string = "a";
+switch (u) {
+  case 1:
+    console.log("number");
+    break;
+  case "a":
+    console.log("string");
+    break;
+  default:
+    console.log("none");
+}
+let x_3 = 2;
+switch (x_3) {
+  case 1:
+    console.log("one");
+    break;
+  case 2:
+    console.log("two");
+    break;
+}
+let x_4 = 9;
+switch (x_4) {
+  case 1:
+    console.log("one");
+    break;
+  default:
+    console.log("other");
+    break;
+}
+let x_5 = 5;
+switch (x_5) {
+  default:
+    console.log("def");
+    break;
+  case 1:
+    console.log("one");
+    break;
+}
+let x_6 = 9;
+switch (x_6) { case 1: console.log("one"); default: console.log("def"); case 2: console.log("two"); }
+let x_7 = 7;
+switch (x_7) { case 1: console.log("one"); break; }
+console.log("after");
+let x_8 = 1;
+switch (x_8) {
+  case 1:
+    console.log("one");
+  case 2:
+    console.log("two");
+    break;
+}
+let x_9 = 1;
+switch (x_9) {
+  case 1: console.log("a");
+  case 2: console.log("b");
+  case 3: console.log("c"); break;
+}
+let s = "b";
+switch (s) {
+  case "a":
+    console.log("A");
+    break;
+  case "b":
+    console.log("B");
+    break;
+  default:
+    console.log("?");
+    break;
+}
+let s_2 = "a";
+switch (s_2) { case "a": console.log("A"); case "b": console.log("B"); break; case "c": console.log("C"); }

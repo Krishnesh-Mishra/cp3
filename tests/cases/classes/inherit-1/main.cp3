@@ -1,0 +1,60 @@
+import console from "std/console";
+class A { x: number = 1; }
+class B extends A { y: number = 2; }
+class Animal { legs(): number { return 4; } }
+class Dog extends Animal { }
+class Animal_2 { speak(): string { return "..."; } }
+class Dog_2 extends Animal_2 { speak(): string { return "Woof"; } }
+abstract class Base {
+  abstract speak(): string;
+  concrete(): string { return `concrete(${this.speak()})`; }
+}
+class Impl extends Base {
+  speak(): string { return "impl-speak"; }
+}
+interface Speaker { speak(): string; }
+class Dog_3 implements Speaker { speak(): string { return "woof"; } }
+class A_2 { greet(): string { return "a"; } }
+class B_2 extends A_2 { greet(): string { return "b"; } }
+class C extends B_2 { greet(): string { return "c"; } }
+class Animal_3 {
+  greet(): string { return "base-greet"; }
+  report(): string { return `base(${this.greet()})`; }
+}
+class Dog_4 extends Animal_3 {
+  greet(): string { return `dog-greet(${super.greet()})`; }
+  report(): string { return `dog-report(${this.greet()}|${super.greet()})`; }
+}
+class Dog_5 {
+  name: string = "dog";
+  label(): string {
+    return this.name;
+  }
+}
+let b = new B();
+console.log(`${b.x + b.y}`);
+let d = new Dog();
+console.log(`${d.legs()}`);
+let d_2 = new Dog_2();
+console.log(d_2.speak());
+const b_2: Base = new Impl();
+console.log(b_2.concrete());
+const plain = new Dog_3();
+console.log(`class:${plain.speak()}`);
+let s: Speaker = new Dog_3();
+console.log(`interface:${s.speak()}`);
+const x: A_2 = new C();
+console.log(`a-c:${x.greet()}`);
+const y: A_2 = new B_2();
+console.log(`a-b:${y.greet()}`);
+const z: B_2 = new C();
+console.log(`b-c:${z.greet()}`);
+const w: B_2 = new B_2();
+console.log(`b-b:${w.greet()}`);
+const a: Animal_3 = new Dog_4();
+console.log(a.greet());
+console.log(a.report());
+let value: Dog_5 | null = new Dog_5();
+console.log((value instanceof Dog_5).toString());
+value = null;
+console.log((value instanceof Dog_5).toString());

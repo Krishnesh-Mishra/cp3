@@ -1,0 +1,84 @@
+import console from "std/console";
+import { Map } from "std/collections";
+const counts = new Map<string, number>();
+function run(): undefined {
+  let v = counts.get("k") ?? 0;
+  counts.set("k", v + 1);
+  const bump = (): undefined => { v = v + 1; };
+  bump();
+  console.log(`${v}`);
+  console.log(`${counts.get("k")}`);
+}
+{
+run();
+}
+let calls = 0;
+function makeDefault(): number {
+  calls = calls + 1;
+  return 77;
+}
+{
+{
+  const m = new Map<string, number>();
+  m.set("k", 99);
+  const v = m.get("k") ?? makeDefault();
+  m.set("k", v + 1);
+  console.log(`${calls}`);
+  console.log(`${m.get("k")}`);
+  console.log(`${m.size}`);
+}
+}
+const counts_2 = new Map<string, number>();
+function bump_3(n: number): number {
+  const v = counts_2.get("k") ?? 0;
+  counts_2.set("k", v + n);
+  return v;
+}
+{
+console.log(`${bump_3(3)}`);
+console.log(`${bump_3(4)}`);
+console.log(`${counts_2.get("k")}`);
+}
+{
+  const m = new Map<string, number>();
+  m.set("a", 1);
+  m.set("b", 10);
+  const v = m.get("a") ?? 0;
+  m.set("b", v + 5);
+  console.log(`${m.get("a")}`);
+  console.log(`${m.get("b")}`);
+  console.log(`${m.size}`);
+}
+{
+  const a = new Map<string, number>();
+  const b = new Map<string, number>();
+  a.set("k", 3);
+  b.set("k", 40);
+  const v = a.get("k") ?? 0;
+  b.set("k", v + 2);
+  console.log(`${a.get("k")}`);
+  console.log(`${b.get("k")}`);
+}
+let calls_2 = 0;
+function bump_2(v: number): number {
+  calls_2 = calls_2 + 1;
+  return v + 1;
+}
+{
+{
+  const m = new Map<string, number>();
+  m.set("x", 10);
+  const v = m.get("x") ?? 0;
+  m.set("x", bump_2(v));
+  console.log(`${calls_2}`);
+  console.log(`${m.get("x")}`);
+}
+}
+{
+  const m = new Map<string, number>();
+  m.set("x", 1);
+  const v = m.get("x") ?? 7;
+  m.set("x", 99);
+  console.log(`${v}`);
+  console.log(`${m.get("x")}`);
+}

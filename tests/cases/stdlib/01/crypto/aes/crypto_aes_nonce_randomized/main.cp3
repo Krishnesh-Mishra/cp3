@@ -1,5 +1,0 @@
-import console from "std/console";
-import crypto from "std/crypto";
-let a = crypto.AES256("somekey", "secret");
-let b = crypto.AES256("somekey", "secret");
-console.log(`${a !== b}`);

@@ -1,0 +1,1 @@
+{"mode":"run","stdout":"5\n6\n-5\n42\n1\n-1\n-1\n1\nNaN\n3.5\n1\n-Infinity\nInfinity\nNaN\n1024\n4\n-8\n0.5\n512\n1\n0.30000000000000004\nfalse\nfalse\ntrue\nNaN\nNaN\n0\ntrue\n-5\n5\n8\n42\n4\n5\n50\n2\n5\n70\n24690\n12321\n1\n-1\n1\n-1\n2\n-2\n0\n0\nfalse\nfalse\nfalse\nab\nfoobar\n-5\n-5\n3\n-4\n4\n","exitCode":0}

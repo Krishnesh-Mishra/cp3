@@ -1,0 +1,208 @@
+import console from "std/console";
+{
+// R1 with break: the increment must not run on the break path.
+// Oracle: sum = 0 + 1 + 2 + 3 = 6, c = 3.
+let c = 0;
+let sum = 0;
+while (c < 10) {
+  sum = sum + c;
+  if (c === 3) {
+    break;
+  }
+  c = c + 1;
+}
+console.log(c);
+console.log(sum);
+}
+// R1 must reject a body with continue before the increment. The body runs six
+// times: c = 0, 1, 2 (continue), 2 (retry), 3, 4.
+// Oracle: c = 5, times = 6. A fused for would run the body five times.
+{
+let c = 0;
+let skip = 0;
+let times = 0;
+while (c < 5) {
+  times = times + 1;
+  if (c === 2 && skip === 0) {
+    skip = 1;
+    continue;
+  }
+  c = c + 1;
+}
+console.log(c);
+console.log(times);
+}
+// R1: the counter is read after the loop. Oracle: the loop adds 0..4 = 10 and
+// the counter holds the first value past the bound, 5.
+{
+let c = 0;
+let sum = 0;
+while (c < 5) {
+  sum = sum + c;
+  c = c + 1;
+}
+console.log(c);
+console.log(sum);
+}
+// R1 inclusive bound: c = 0..4 runs, then 5 fails `c <= 4`.
+// Oracle: c = 5, n = 5.
+{
+let c = 0;
+let n = 0;
+while (c <= 4) {
+  n = n + 1;
+  c = c + 1;
+}
+console.log(c);
+console.log(n);
+}
+// R1 at the exactness boundary: the final value is 2^53, still an exact
+// double. Oracle: c = 9007199254740992, n = 2.
+{
+let c = 9007199254740990;
+let n = 0;
+while (c < 9007199254740992) {
+  n = n + 1;
+  c = c + 1;
+}
+console.log(c);
+console.log(n);
+}
+// R1 with a negative start. Oracle: n = -2 + -1 + 0 + 1 + 2 = 0, c = 3.
+{
+let c = -2;
+let n = 0;
+while (c < 3) {
+  n = n + c;
+  c = c + 1;
+}
+console.log(c);
+console.log(n);
+}
+// The R1 counter cannot preserve the sign of a negative-zero start, and the
+// loop never runs, so the sign is observable afterwards.
+// Oracle: the loop does not run and 1 / -0 is -Infinity.
+{
+let x = -0;
+while (x < 0) {
+  console.log(x);
+  x = x + 1;
+}
+console.log(1 / x);
+}
+// A continue in the nested loop belongs to j and must not reject or confuse
+// the outer counter rewrite. Inner body adds 10 for j = 1 and j = 3.
+// Oracle: acc = 3 outer iterations * 20 = 60, c = 3.
+{
+let c = 0;
+let acc = 0;
+while (c < 3) {
+  let j = 0;
+  while (j < 3) {
+    j = j + 1;
+    if (j === 2) {
+      continue;
+    }
+    acc = acc + 10;
+  }
+  c = c + 1;
+}
+console.log(c);
+console.log(acc);
+}
+// A continue in a nested for belongs to the for. The outer counter must still
+// produce the unfused result.
+// Oracle: each outer iteration adds 2, so total = 8 and c = 4.
+{
+let c = 0;
+let total = 0;
+while (c < 4) {
+  for (let i = 0; i < 3; i = i + 1) {
+    if (i === 1) {
+      continue;
+    }
+    total = total + 1;
+  }
+  c = c + 1;
+}
+console.log(c);
+console.log(total);
+}
+// The loop bound N is a module const shadowed by a block local. The rewrite
+// must use the block value, or reject.
+// Oracle: c = 10, s = 0 + 1 + ... + 9 = 45.
+{
+const N = 3;
+let c = 0;
+let s = 0;
+{
+  let N = 10;
+  while (c < N) {
+    s = s + c;
+    c = c + 1;
+  }
+}
+console.log(c);
+console.log(s);
+}
+// The step K is a module const shadowed by a block local. The rewrite must
+// use the block value, or reject.
+// Oracle: c = 0, 3, 6, 9 then 12; s counts the four iterations.
+{
+const K = 1;
+let c = 0;
+let s = 0;
+{
+  let K = 3;
+  while (c < 10) {
+    s = s + 1;
+    c = c + K;
+  }
+}
+console.log(c);
+console.log(s);
+}
+// R1 with start greater than the bound: the loop never runs.
+// Oracle: c stays 10.
+{
+let c = 10;
+while (c < 5) {
+  c = c + 1;
+}
+console.log(c);
+}
+// R1 with step 3: c takes 0, 3, 6, 9 and exits at 12.
+// Oracle: c = 12, n = 4.
+{
+let c = 0;
+let n = 0;
+while (c < 10) {
+  n = n + 1;
+  c = c + 3;
+}
+console.log(c);
+console.log(n);
+}
+// A try/catch/finally in the counter body. The rewrite must keep the finally
+// effects and the final counter value.
+// Oracle: c = 0 adds 10 + 100; c = 1 throws, adds 1 + 100; c = 2 adds 10 +
+// 100. n = 321, c = 3.
+{
+let c = 0;
+let n = 0;
+while (c < 3) {
+  try {
+    if (c === 1) {
+      throw new Error("7");
+    }
+    n = n + 10;
+  } catch (e) {
+    n = n + 1;
+  } finally {
+    n = n + 100;
+  }
+  c = c + 1;
+}
+console.log(c);
+console.log(n);
+}

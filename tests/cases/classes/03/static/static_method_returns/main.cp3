@@ -1,3 +1,0 @@
-import console from "std/console";
-class Calc2 { static square(n: number): number { return n * n; } }
-console.log(`${Calc2.square(4)}`);

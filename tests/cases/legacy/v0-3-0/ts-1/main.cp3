@@ -1,0 +1,36 @@
+import console from "std/console";
+import JSON from "std/json";
+interface Rec {
+  id: number;
+  score: number;
+}
+{
+const values: number[] = [
+    0, -0, 0.000001, 0.0000001, 100000000000000000000, 1e21,
+    1.0000000000000002, 5e-324, 2.2250738585072014e-308, 1.7976931348623157e308,
+];
+console.log(JSON.stringify(values));
+}
+{
+const r = JSON.parse<Rec>('{"id":48271,"score":93.5}');
+console.log(`${r.id} ${r.score}`);
+}
+{
+try {
+  const text = "9007199254740993";
+  console.log(parseTo<number>(text));
+} catch (e) {
+  console.log(e.name);
+}
+try {
+  const text = "not a number";
+  console.log(parseTo<number>(text));
+} catch (e) {
+  console.log(e.name);
+}
+}
+{
+const n: number = parseTo<number>("1.5");
+console.log(`${n}`);
+console.log(parseTo(2, number));
+}

@@ -1,0 +1,261 @@
+import console from "std/console";
+enum Color { Red, Green, Blue }
+class Base {}
+class Derived extends Base {}
+class Node {
+  value!: number;
+  constructor(value: number) {
+    this.value = value;
+  }
+}
+class Node_2 {
+  value: number;
+  next: Node_2 | null;
+  constructor(value: number, next: Node_2 | null) {
+    this.value = value;
+    this.next = next;
+  }
+}
+class Node_3 {
+  value: number;
+  prev: Node_3 | null;
+  next: Node_3 | null;
+  constructor(value: number, prev: Node_3 | null, next: Node_3 | null) {
+    this.value = value;
+    this.prev = prev;
+    this.next = next;
+  }
+}
+class Node_4 {
+  value: number;
+  next: Node_4 | null;
+  constructor(value: number, next: Node_4 | null) {
+    this.value = value;
+    this.next = next;
+  }
+}
+class Node_5 {
+  value: number;
+  next: Node_5 | null;
+  constructor(value: number, next: Node_5 | null) {
+    this.value = value;
+    this.next = next;
+  }
+}
+class Tree {
+  value: number;
+  parent: Tree | null;
+  firstChild: Tree | null;
+  constructor(value: number, parent: Tree | null) {
+    this.value = value;
+    this.parent = parent;
+    this.firstChild = null;
+  }
+}
+class Node_6 {
+  value: number;
+  next: Node_6 | null;
+  constructor(value: number, next: Node_6 | null) {
+    this.value = value;
+    this.next = next;
+  }
+}
+class BST {
+  value: number;
+  left: BST | null;
+  right: BST | null;
+  constructor(value: number, left: BST | null, right: BST | null) {
+    this.value = value;
+    this.left = left;
+    this.right = right;
+  }
+}
+function search(node: BST | null, target: number): BST | null {
+  if (node === null) {
+    return null;
+  }
+  if (target === node.value) {
+    return node;
+  }
+  if (target < node.value) {
+    return search(node.left, target);
+  }
+  return search(node.right, target);
+}
+interface SomeType { id: number; value: number[]; }
+interface SomeType_2 { id: number; value: number[]; }
+enum Status { Active = "active", Inactive = "inactive" }
+type ID = number;
+{
+console.log(`${Color.Green}`);
+}
+{
+console.log(`${null == undefined}`);
+}
+{
+console.log(typeof 5);
+}
+{
+let a: number[] = [1, 2, 3];
+console.log(`${a.length}`);
+}
+{
+let pts = [{ x: 1 }, { x: 2 }];
+console.log(`${pts[0].x + pts[1].x}`);
+}
+{
+const b: Base = new Base();
+const d = b as Derived;
+console.log(d instanceof Derived || d !== null);
+const n = new Node(7);
+console.log(`${n.value}`);
+}
+{
+const a = new Node_2(42, null);
+const n: Node_2 | null = a;
+console.log(`${n!.value}`);
+try {
+  const m: Node_2 | null = null;
+  console.log(`${m!.value}`);
+  console.log("unreachable");
+} catch (e) {
+  console.log("caught");
+}
+}
+{
+const a = new Node_3(1, null, null);
+const b = new Node_3(2, a, null);
+const c = new Node_3(3, b, null);
+a.next = b;
+b.next = c;
+let cur: Node_3 | null = a;
+while (cur !== null && cur.next !== null) {
+  console.log(`${cur.next.value}`);
+  cur = cur.next;
+}
+while (cur !== null && cur.prev !== null) {
+  console.log(`${cur.prev.value}`);
+  cur = cur.prev;
+}
+console.log("doubly-ok");
+}
+{
+const a = new Node_4(1, new Node_4(2, null));
+let n = a;
+if (n.next !== null) {
+  console.log(`${n.next.value}`);
+} else {
+  console.log("null");
+}
+console.log(`${n.value}`);
+}
+{
+const a = new Node_5(1, new Node_5(2, null));
+let n: Node_5 | null = a;
+if (n === null || n.next === null) {
+  console.log("missing");
+} else {
+  console.log(`${n.next.value}`);
+}
+const m = n ?? new Node_5(9, null);
+console.log(`${m.value}`);
+console.log(`${n?.next?.value}`);
+}
+{
+const root = new Tree(10, null);
+const left = new Tree(5, root);
+const leaf = new Tree(3, left);
+root.firstChild = left;
+left.firstChild = leaf;
+let cur: Tree | null = leaf;
+while (cur !== null && cur.parent !== null) {
+  console.log(`${cur.parent.value}`);
+  cur = cur.parent;
+}
+console.log("tree-ok");
+}
+{
+
+console.log(`${Number.MAX_SAFE_INTEGER === 9007199254740991}`);
+console.log(`${Number.MIN_SAFE_INTEGER === -9007199254740991}`);
+console.log(`${Number.EPSILON > 0}`);
+console.log(`${Number.POSITIVE_INFINITY === Infinity}`);
+console.log(`${Number.NEGATIVE_INFINITY === -Infinity}`);
+console.log(`${Number.isNaN(Number.NaN)}`);
+}
+{
+
+console.log(`${Number.isInteger(3)} ${Number.isInteger(3.5)} ${Number.isInteger(NaN)}`);
+console.log(`${Number.isFinite(1)} ${Number.isFinite(Infinity)} ${Number.isFinite(NaN)}`);
+console.log(`${Number.isNaN(NaN)} ${Number.isNaN(1)}`);
+}
+{
+
+console.log((1234.5).toExponential(2));
+console.log((0.00123).toExponential(1));
+}
+{
+
+const value = 1.2345;
+console.log(value.toFixed(2));
+console.log((2).toFixed(1));
+console.log((-1.5).toFixed(0));
+}
+{
+
+console.log((1234.5).toPrecision(3));
+console.log((12.34).toPrecision(3));
+console.log((0.001234).toPrecision(2));
+console.log((0.0000001234).toPrecision(2));
+}
+{
+let c = Color.Green;
+if (c === Color.Green) { console.log("green"); }
+}
+{
+let x = 0b101;
+console.log(`${x}`);
+}
+{
+const a = new Node_6(1, new Node_6(2, null));
+let cur: Node_6 | null = a;
+while (cur !== null && cur.next !== null) {
+  console.log(`${cur.next.value}`);
+  cur = cur.next;
+}
+console.log(`${cur!.value}`);
+}
+{
+const root = new BST(
+  10,
+  new BST(5, null, new BST(7, null, null)),
+  new BST(15, null, null),
+);
+const found = search(root, 7);
+if (found !== null) {
+  console.log(`${found.value}`);
+}
+const missing = search(root, 99);
+console.log(missing === null);
+}
+{
+let abc: SomeType = { id: 123, value: [1, 2, 3] };
+console.log(`${abc.value.length}`);
+}
+{
+let a: number[] = [1, 2, 3];
+let x: number = a[0];
+}
+{
+let a: (number | string)[] = [1, "two", 3];
+}
+{
+let extra = { id: 1, value: [1], another: true };
+let abc: SomeType_2 = extra;
+}
+{
+let s: Status = Status.Active;
+}
+{
+let x: ID = 5;
+}

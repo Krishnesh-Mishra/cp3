@@ -1,3 +1,0 @@
-import console from "std/console";
-enum E { A = -1, B = 0, C = 1 }
-console.log(`${E.A === E.B} ${E.A === E.A} ${E.B === E.C}`);

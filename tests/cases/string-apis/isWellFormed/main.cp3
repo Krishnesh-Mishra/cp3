@@ -1,0 +1,13 @@
+import console from "std/console";
+console.log("hello".isWellFormed());
+console.log("héllo".isWellFormed());
+console.log("😀".isWellFormed());
+console.log("".isWellFormed());
+console.log(String.fromCharCode(0xFF).isWellFormed());
+console.log(String.fromCharCode(0xC0, 0xAF).isWellFormed());
+console.log(String.fromCharCode(0xED, 0xA0, 0x80).isWellFormed());
+console.log(String.fromCharCode(0xF4, 0x90, 0x80, 0x80).isWellFormed());
+console.log(String.fromCharCode(0xE2, 0x82).isWellFormed());
+console.log(String.fromCharCode(0x80).isWellFormed());
+console.log(String.fromCharCode(0xE2, 0x82, 0xAC).isWellFormed());
+console.log(String.fromCharCode(0xF4, 0x8F, 0xBF, 0xBF).isWellFormed());

@@ -1,0 +1,134 @@
+import console from "std/console";
+// R2 state used as an array index must stay in range; x is in [0, 2^24), so
+// x % 8 is in [0, 8). Oracle: x = 3666707, acc = 600.
+{
+const weights = [10, 20, 30, 40, 50, 60, 70, 80];
+let x = 3;
+let n = 0;
+let acc = 0;
+while (n < 20) {
+  x = (x * 1103515) % 16777216;
+  acc = acc + weights[x % 8];
+  n = n + 1;
+}
+console.log(x);
+console.log(acc);
+}
+// R2 must reject A * K > 2^53 and run in the double domain.
+// Oracle: (double)3 * (2^53 - 1) rounds to 27021597764222972, and
+// fmod(that, 2^53 - 1) = 9007199254740990. An unchecked int64 product would
+// give 0.
+{
+let x = 3;
+x = (x * 9007199254740991) % 9007199254740991;
+console.log(x);
+}
+// R2: a small LCG, ten steps. Oracle computed independently:
+// x0 = 7, x := (x * 1103515) % 16777216, 10 times -> 11471375.
+{
+let x = 7;
+let n = 0;
+while (n < 10) {
+  x = (x * 1103515) % 16777216;
+  n = n + 1;
+}
+console.log(x);
+}
+// The R2 recurrence is never executed, so x keeps its negative-zero start.
+// The int64 rewrite cannot represent -0.
+// Oracle: 1 / -0 is -Infinity.
+{
+let x = -0;
+if (false) {
+  x = (x * 3) % 7;
+}
+console.log(1 / x);
+}
+// A nested R2 write whose value is observed by the formatter. The value is a
+// large integer, so the `number` spelling and an int64 spelling could
+// format differently.
+// Oracle: 1000000000000 * 3 = 3000000000000, minus 2 * 1099511627776 =
+// 800976744448.
+{
+let x = 1000000000000;
+console.log(x = (x * 3) % 1099511627776);
+console.log(800976744448);
+}
+// The R2 write is nested inside another expression, so its value is observed
+// by that expression. The int64 rewrite must hand back the same value in the
+// same type the original assignment had (a `number`, not an int64), or the
+// formatter and the numeric operators would see a different value.
+// Oracle: 3 * 5 = 15, 15 % 7 = 1, so x = 1 and y = 1.
+{
+let x = 3;
+const y = (x = (x * 5) % 7);
+console.log(x);
+console.log(y);
+}
+// The multiplier A is a module const shadowed by a block local. The rewrite
+// must use the block value, or reject.
+// Oracle: 1 * 3 % 10 = 3.
+{
+const A = 1;
+let x = 1;
+{
+  let A = 3;
+  x = (x * A) % 10;
+}
+console.log(x);
+}
+// R2 with a zero seed: x stays +0 (never -0).
+// Oracle: x = 0, and the comparison prints zero.
+{
+let x = 0;
+let n = 0;
+while (n < 5) {
+  x = (x * 7) % 11;
+  n = n + 1;
+}
+console.log(x);
+if (x === 0) {
+  console.log("zero");
+}
+}
+// R2 at several seeds and two moduli, twelve steps each.
+// Oracle: a = 15823057, b = 15289993, c = 1781420120 (computed independently).
+{
+let a = 1;
+let b = 12345;
+let c = 999;
+let n = 0;
+while (n < 12) {
+  a = (a * 1103515) % 16777216;
+  b = (b * 1103515) % 16777216;
+  c = (c * 48271) % 2147483647;
+  n = n + 1;
+}
+console.log(a);
+console.log(b);
+console.log(c);
+}
+// A block local shadows the recurrence name. The module binding is not
+// rewritten through the shadow.
+// Oracle: inner 3 * 2 % 5 = 1; outer x is untouched, 5.
+{
+let x = 5;
+{
+  let x = 3;
+  x = (x * 2) % 5;
+  console.log(x);
+}
+console.log(x);
+}
+// The modulus K is a module const shadowed by a block local. The rewrite must
+// use the block value, or reject.
+// Oracle: 3 * 2 % 4 = 2.
+{
+const K = 10;
+let x = 3;
+{
+  let K = 4;
+  x = (x * 2) % K;
+}
+console.log(x);
+}

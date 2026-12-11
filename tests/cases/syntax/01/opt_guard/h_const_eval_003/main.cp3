@@ -1,3 +1,0 @@
-import console from "std/console";
-const b = 2 * 3 + 1;
-console.log(`${b}`);

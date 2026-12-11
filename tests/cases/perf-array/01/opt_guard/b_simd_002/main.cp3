@@ -1,3 +1,0 @@
-import console from "std/console";
-const a: number[] = [4, 8, 15, 16, 23, 42];
-console.log(`${a.indexOf(7)}`);

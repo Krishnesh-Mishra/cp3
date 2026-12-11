@@ -1,3 +1,0 @@
-import console from "std/console";
-const r = 0..5;
-console.log(r);

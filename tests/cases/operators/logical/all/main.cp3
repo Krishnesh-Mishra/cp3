@@ -1,0 +1,55 @@
+import console from "std/console";
+function side(): boolean { console.log("called"); return true; }
+function side_2(): boolean { console.log("called"); return true; }
+function side_3(): boolean { console.log("called"); return true; }
+function side_4(): boolean { console.log("called"); return true; }
+{
+console.log(5 && 6);
+}
+{
+console.log(`[${"" && "y"}]`);
+}
+{
+console.log(5 || 6);
+}
+{
+console.log(0 || "x");
+}
+{
+console.log(false && side());
+}
+{
+console.log(true && side_2());
+}
+{
+console.log(false || side_3());
+}
+{
+console.log(true || side_4());
+}
+{
+console.log(!true);
+}
+{
+console.log(!0);
+}
+{
+console.log(!null);
+}
+{
+console.log(!!"");
+}
+{
+let x: number = 0;
+let y: number | null = x || null;
+console.log(y === null);
+}
+{
+console.log(`${!true}`);
+console.log(`${!false}`);
+console.log(`${!(1 < 2)}`);
+}
+{
+const ok: boolean = true;
+if (!ok) { console.log("no"); } else { console.log("yes"); }
+}

@@ -1,0 +1,36 @@
+import console from "std/console";
+{
+const values: number[] = [];
+for (let i = 0; i < 10000; i++) {
+    values.push(1);
+    values.push(-0.0);
+    values.push(0.0);
+}
+const sorted = values.parallelSort((left, right) => left < right);
+console.log(1.0 / sorted[0]);
+console.log(1.0 / sorted[1]);
+console.log(1.0 / sorted[19998]);
+console.log(values[29999]);
+const words = ["zz", "x", "aa", "y"];
+console.log(words.parallelSort((left, right) => left.length < right.length).join(","));
+const small = ["c", "a", "b"];
+console.log(small.parallelSort().join(","));
+}
+{
+const values = [1, 2];
+console.log(values.push(...values));
+console.log(values.unshift(0, ...values));
+console.log(values.join(","));
+}
+{
+let values = [3];
+const original = values;
+function replace(): number {
+  values = [8];
+  return 4;
+}
+console.log(values.push(replace(), 5));
+console.log(original.join(","), values.join(","));
+console.log(original.unshift(1, 2));
+console.log(original.join(","));
+}

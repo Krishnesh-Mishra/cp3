@@ -1,0 +1,29 @@
+import console from "std/console";
+import path from "std/path";
+{
+console.log(`${path.basename("dir/file.txt")}`);
+}
+{
+console.log(`${path.basename("dir/file.txt", ".txt")}`);
+}
+{
+console.log(`${path.extname("archive.tar.gz")}`);
+}
+{
+console.log(`${path.extname("file.txt")}`);
+}
+{
+console.log(path.isAbsolute("foo") ? "yes" : "no");
+}
+{
+console.log(path.isAbsolute("/foo") ? "yes" : "no");
+}
+{
+let p = path.join("a", "b");
+}
+{
+let p = path.normalize("a/b");
+}
+{
+let p = path.resolve(".");
+}

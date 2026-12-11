@@ -1,0 +1,51 @@
+import console from "std/console";
+interface Msg { id: number; }
+interface Events { hello: (m: Msg) => undefined; bye: () => undefined; }
+interface Msg_2 { id: number; }
+interface Events_2 { hello: (m: Msg_2) => undefined; }
+interface Events_3 { hello: () => undefined; }
+interface Msg_3 { id: number; }
+interface Events_4 { hello: (m: Msg_3) => undefined; }
+interface Msg_4 { id: number; text: string; }
+interface Events_5 { hello: (m: Msg_4) => undefined; }
+interface Events_6 {
+    [name: string]: (n: number) => undefined;
+}
+{
+const bus = new EventEmitter<Events>();
+console.log(bus.isValidEventName("hello"));
+console.log(bus.isValidEventName("bye"));
+console.log(bus.isValidEventName("nope"));
+}
+{
+const bus = new EventEmitter<Events_2>();
+bus.on("hello", m => { console.log(m.id); });
+bus.emit("hello", { id: 7 });
+}
+{
+const bus = new EventEmitter<Events_3>();
+const f = () => { console.log("fired"); };
+bus.on("hello", f);
+bus.off("hello", f);
+bus.emit("hello");
+}
+{
+const bus = new EventEmitter<Events_4>();
+const f = (m: Msg_3) => { console.log(m.id); };
+bus.once("hello", f);
+bus.emit("hello", { id: 4 });
+bus.emit("hello", { id: 5 });
+}
+{
+const bus = new EventEmitter<Events_5>();
+bus.on("hello", m => { console.log(m.id); console.log(m.text); });
+bus.emit("hello", { id: 1, text: "hi" });
+}
+{
+const bus = new EventEmitter<Events_6>();
+const seen: string[] = [];
+bus.onAny((name, n) => { seen.push(`${name}:${n}`); });
+bus.emit("a", 1);
+bus.emit("b", 2);
+console.log(seen.join(","));
+}

@@ -1,5 +1,0 @@
-import console from "std/console";
-let n = 0 / 0;
-console.log(n === n);
-console.log(n == n);
-console.log(n != n);

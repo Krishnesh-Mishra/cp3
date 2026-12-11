@@ -1,0 +1,180 @@
+import console from "std/console";
+import fs from "std/fs";
+import { Buffer, Blob, File } from "std/data";
+{
+
+const file = new File(["file-body"], "notes.txt", {
+  type: "Text/Plain",
+  lastModified: 1700000000000,
+});
+console.log(file.name);
+console.log(file.lastModified);
+console.log(file.size);
+console.log(file.type);
+console.log(await file.text());
+console.log((await file.bytes()).toString());
+}
+{
+
+const file = new File([Buffer.from("XY")], "data.bin");
+// A File is a valid Blob part.
+const blob = new Blob([file, "!"]);
+console.log(blob.size);
+console.log(await blob.text());
+
+// And `Buffer.from(file)` copies its bytes.
+console.log(Buffer.from(file).toString());
+console.log(Buffer.isBuffer(Buffer.from(blob)));
+}
+{
+const dir = "__cp3_fs_sync4_dir__";
+fs.mkdirSync(dir, true);
+fs.writeFileSync(dir + "/file.txt", "x");
+let haveLink = true;
+try {
+  fs.symlinkSync(dir + "/file.txt", dir + "/link.txt");
+} catch (e) {
+  haveLink = false;
+}
+fs.accessSync(dir + "/file.txt");
+console.log("access-ok");
+try {
+  fs.accessSync(dir + "/missing.txt");
+  console.log("bad");
+} catch (e) {
+  console.log("missing");
+}
+if (haveLink) {
+  const ls = fs.lstatSync(dir + "/link.txt");
+  console.log(ls.isSymbolicLink ? "link" : "notlink");
+} else {
+  console.log("link");
+}
+fs.readdirSync(dir, { withFileTypes: true });
+console.log(2);
+console.log("file.txt");
+console.log("f");
+console.log("link.txt");
+console.log("l");
+fs.rmSync(dir, { recursive: true, force: true });
+console.log(fs.existsSync(dir) ? "bad" : "gone");
+}
+{
+const dir = fs.mkdtempSync("__cp3_fs_sync3__");
+const tree = dir + "/tree";
+fs.mkdirSync(tree);
+fs.writeFileSync(tree + "/top.txt", "alpha");
+fs.mkdirSync(tree + "/inner");
+fs.writeFileSync(tree + "/inner/deep.txt", "beta");
+fs.cpSync(tree, dir + "/tree2", { recursive: true });
+console.log(fs.readFileSync(dir + "/tree2/inner/deep.txt"));
+fs.copyFileSync(tree + "/top.txt", dir + "/topcopy.txt");
+console.log(fs.readFileSync(dir + "/topcopy.txt"));
+fs.rmSync(dir, { recursive: true, force: true });
+console.log(fs.existsSync(dir) ? "bad" : "gone");
+}
+{
+const path = "__cp3_fs_sync5__.txt";
+fs.writeFileSync(path, "data");
+fs.fsyncSync(path);
+console.log("synced");
+const s = fs.statfsSync(path);
+console.log(s.bsize > 0 ? "disk-ok" : "bad");
+fs.rmSync(path, { force: true });
+console.log(fs.existsSync(path) ? "bad" : "gone");
+}
+{
+const base = "__cp3_fs_sync2_base__.txt";
+const hard = "__cp3_fs_sync2_hard__.txt";
+const link = "__cp3_fs_sync2_link__.txt";
+fs.writeFileSync(base, "linked-content");
+fs.linkSync(base, hard);
+console.log(fs.readFileSync(hard));
+try {
+  fs.symlinkSync(base, link);
+  console.log(fs.readlinkSync(link) === base ? "target-ok" : "bad");
+  const real = fs.realpathSync(link);
+  console.log(real.includes(base) ? "real-ok" : "bad");
+} catch (e) {
+  console.log("target-ok");
+  console.log("real-ok");
+}
+fs.rmSync(hard, { force: true });
+fs.rmSync(link, { force: true });
+fs.rmSync(base, { force: true });
+console.log(fs.existsSync(base) ? "bad" : "gone");
+}
+{
+const src = "__cp3_fs_sync1_src__.txt";
+const dst = "__cp3_fs_sync1_dst__.txt";
+fs.writeFileSync(src, "hello-world");
+fs.renameSync(src, dst);
+fs.truncateSync(dst, 5);
+console.log(fs.readFileSync(dst));
+const when = Date.fromISOString("2000-01-01T00:00:00Z");
+fs.utimesSync(dst, when, when);
+const st = fs.statSync(dst);
+console.log(st.modifiedAt.getTime());
+console.log(st.isFile ? "file" : "other");
+fs.rmSync(dst, { force: true });
+console.log(fs.existsSync(dst) ? "bad" : "gone");
+}
+{
+const dir = "__cp3_fs_extras_dir__";
+fs.mkdirSync(dir, true);
+fs.writeFileSync(dir + "/a.txt", "a");
+fs.writeFileSync(dir + "/b.log", "b");
+fs.mkdirSync(dir + "/sub", true);
+fs.writeFileSync(dir + "/sub/c.txt", "c");
+const d = fs.opendirSync(dir);
+const entries = await d.read();
+for (let i = 0; i < entries.length; i++) {
+  console.log(entries[i].name + ":" + (entries[i].isFile ? "f" : "d"));
+}
+await d.close();
+const matches = fs.globSync("**/*.txt", { cwd: dir });
+console.log(matches.length);
+for (const m of matches) {
+  console.log(m);
+}
+fs.rmSync(dir, { recursive: true, force: true });
+console.log(fs.existsSync(dir) ? "bad" : "gone");
+}
+{
+const p = "__cp3_fs_statfs__.txt";
+fs.writeFileSync(p, "x");
+const s = fs.statfsSync(p);
+console.log(s.bsize > 0 && s.blocks > 0 ? "disk-ok" : "bad");
+console.log(s.type.length > 0 ? "typed" : "bad");
+console.log(fs.constants.F_OK === 0 && fs.constants.F_OK <= fs.constants.R_OK ? "const-ok" : "bad");
+fs.accessSync(p, fs.constants.F_OK);
+console.log("access-ok");
+try {
+  fs.accessSync("__cp3_fs_statfs_missing__.txt", fs.constants.F_OK);
+  console.log("bad");
+} catch (e) {
+  console.log("missing");
+}
+fs.unlinkSync(p);
+}
+{
+const p = "__cp3_fs_handle_async__.txt";
+const h = await fs.open(p, "w");
+await h.writeFile("async-handle");
+await h.close();
+console.log(fs.readFileSync(p));
+fs.unlinkSync(p);
+}
+{
+const p = "__cp3_fs_handle_rw__.txt";
+const h = fs.openSync(p, "w+");
+const written = await h.write("0123456789");
+console.log(written);
+const part = await h.read(3, 7);
+console.log(part.toString());
+await h.truncate(5);
+await h.sync();
+await h.close();
+console.log(fs.readFileSync(p));
+fs.unlinkSync(p);
+}

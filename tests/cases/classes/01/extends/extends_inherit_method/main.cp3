@@ -1,5 +1,0 @@
-import console from "std/console";
-class Animal { legs(): number { return 4; } }
-class Dog extends Animal { }
-let d = new Dog();
-console.log(`${d.legs()}`);

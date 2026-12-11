@@ -1,0 +1,77 @@
+import console from "std/console";
+{
+console.log(5 & 3);
+}
+{
+console.log(5 | 3);
+}
+{
+console.log(5 ^ 3);
+}
+{
+console.log(~5);
+}
+{
+console.log(~0);
+}
+{
+console.log(1 | 2 | 4);
+}
+{
+console.log(1 << 40);
+}
+{
+console.log(2 ^ 2);
+}
+{
+console.log(-8 >> 1);
+}
+{
+console.log(1 << 4);
+}
+{
+console.log(1 << 31);
+}
+{
+console.log(256 >> 2);
+}
+{
+console.log(-1 >>> 0);
+}
+{
+console.log(256 >>> 2);
+}
+{
+console.log(-1 >>> 28);
+}
+{
+console.log(`${5 & 3}`);
+console.log(`${5 | 3}`);
+console.log(`${5 ^ 3}`);
+}
+{
+console.log(`${~5}`);
+console.log(`${~0}`);
+console.log(`${~(-1)}`);
+}
+{
+console.log(`${1 << 4}`);
+console.log(`${256 >> 4}`);
+console.log(`${64 >> 2}`);
+}
+{
+console.log(`${-1 >>> 30}`);
+console.log(`${16 >>> 2}`);
+console.log(`${-8 >> 1}`);
+}
+{
+let x: number = 12;
+x &= 10;
+console.log(`${x}`);
+let y: number = 12;
+y |= 10;
+console.log(`${y}`);
+let z: number = 12;
+z ^= 10;
+console.log(`${z}`);
+}

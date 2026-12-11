@@ -1,0 +1,19 @@
+import console from "std/console";
+async function p(): Promise<number> { return 1; }
+async function p_2(): Promise<number> { return 1; }
+let count = (...nums: number[]) => nums.length;
+let first = (...nums: number[]) => {
+  if (nums.length > 0) { return nums[0]; }
+  return -1;
+};
+console.log(count(1, 2, 3));
+console.log(first(7, 8));
+console.log(count());
+let ps = [p(), p()];
+let all = await Promise.all([...ps, p()]);
+console.log("combined");
+let value = await Promise.resolve(...[42]);
+console.log(value);
+let handled = await p_2().then(...[(v: number) => v + 1]);
+console.log(handled);
+setTimeout(() => { console.log("tick"); }, ...[10]);

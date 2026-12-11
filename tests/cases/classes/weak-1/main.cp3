@@ -1,0 +1,84 @@
+import console from "std/console";
+class Node {
+  value: number;
+  next: Node | null;
+  constructor(value: number, next: Node | null) {
+    this.value = value;
+    this.next = next;
+  }
+}
+class A { b: B | undefined; }
+class B { a: A | undefined; }
+class A_2 {
+  b: B_2 | undefined;
+}
+class B_2 {
+  a: A_2 | undefined;
+}
+class A_3 { b: B_3 | null; constructor() { this.b = null; } }
+class B_3 { a: A_3 | null; constructor() { this.a = null; } }
+class Node_2 {
+  value: number;
+  next: Node_2 | null;
+  constructor(value: number, next: Node_2 | null) {
+    this.value = value;
+    this.next = next;
+  }
+}
+class Parent {
+  child: Child;
+  constructor(child: Child) {
+    this.child = child;
+  }
+}
+class Child {
+  parent: Parent | null;
+  value: number;
+  constructor(value: number, parent: Parent | null) {
+    this.value = value;
+    this.parent = parent;
+  }
+}
+class Parent_2 { child: Child_2 | undefined; }
+class Child_2 { parent: Parent_2 | undefined; }
+class Child_3 { parent: Parent_3 | undefined; }
+class Parent_3 { child: Child_3 | null; }
+class A_4 { b: B_4 | undefined; }
+class B_4 { a: A_4 | null; }
+const head = new Node(1, new Node(2, null));
+let items: Node[] = [];
+items.push(head);
+let cur: Node | null = items[0];
+while (cur !== null && cur.next !== null) {
+  console.log(`${cur.next.value}`);
+  cur = cur.next;
+}
+console.log("array-store-ok");
+const x = new A();
+const y = new B();
+x.b = y;
+y.a = x;
+console.log("mutual-cycle-ok");
+const x_2 = new A_2();
+console.log("cycle");
+const a = new A_3();
+const b = new B_3();
+a.b = b;
+b.a = a;
+console.log(`${a.b !== null && b.a !== null}`);
+const head_2 = new Node_2(1, new Node_2(2, new Node_2(3, null)));
+let cur_2: Node_2 | null = head_2;
+while (cur_2 !== null && cur_2.next !== null) {
+  console.log(`${cur_2.value}`);
+  cur_2 = cur_2.next;
+}
+if (cur_2 !== null) {
+  console.log(`${cur_2.value}`);
+}
+const b_2 = new Child(2, null);
+const p = new Parent(b_2);
+b_2.parent = p;
+if (b_2.parent !== null) {
+  console.log(`${b_2.parent.child.value}`);
+}
+console.log("cycle-ok");

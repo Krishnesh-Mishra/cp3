@@ -1,3 +1,0 @@
-import console from "std/console";
-let s = "abc";
-for (const ch of s) { console.log(ch); }

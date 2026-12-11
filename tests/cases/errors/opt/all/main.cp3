@@ -1,0 +1,98 @@
+import console from "std/console";
+function f(): number { try { return 1; } catch (e) { return 0; } finally { console.log("finally"); } }
+class MyError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "MyError";
+  }
+}
+function inner(): undefined {
+  throw new Error("deep");
+}
+function outer(): undefined {
+  try {
+    inner();
+  } catch (e) {
+    console.log(`${e.message}`);
+  }
+}
+class MyError_2 extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "MyError";
+  }
+}
+function helper(): Error {
+  const e = new Error("traced");
+  Error.captureStackTrace(e, helper);
+  return e;
+}
+{
+try {
+  throw new Error("boom");
+} catch (e) {
+  console.log(`${e.message}`);
+}
+}
+{
+try {
+  throw new Error("boom");
+} catch (e) {
+  console.log(`${e.name}`);
+}
+}
+{
+try {
+  throw new Error("boom");
+} catch (e) {
+  console.log(e);
+}
+}
+{
+try { throw new Error("x"); } catch { console.log("caught"); }
+}
+{
+try {
+  try { throw new Error("x"); } catch (e) { throw e; }
+} catch (e) {
+  console.log("outer");
+}
+}
+{
+try { throw new Error("x"); } catch (e) { console.log("catch"); } finally { console.log("finally"); }
+}
+{
+try { console.log("try"); } catch (e) { console.log("catch"); } finally { console.log("finally"); }
+}
+{
+console.log(`${f()}`);
+}
+{
+try {
+  throw new MyError("bad thing");
+} catch (e) {
+  console.log(`${e.name}`);
+  console.log(e);
+}
+}
+{
+outer();
+}
+{
+try {
+  try { throw new Error("a"); } catch (e) { throw new Error("b"); }
+} catch (e) {
+  console.log(`${e.message}`);
+}
+}
+{
+const plain = new Error("boom");
+console.log(plain.toString());
+console.log(plain.name);
+const custom = new MyError_2("bad thing");
+console.log(custom.toString());
+console.log(custom.name);
+Error.captureStackTrace(plain);
+console.log(plain.stack);
+console.log(helper().stack);
+}

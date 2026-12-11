@@ -1,0 +1,400 @@
+import console from "std/console";
+function mk(): { v: number } { return { v: 7 }; }
+function sum_2(o: { x: number; y: number }): number { return o.x + o.y; }
+function pick(o: { v: number }): number { const n = o.v; return n; }
+function compute(): number {
+  const data = [2, 4, 6];
+  return data.reduce((acc, x) => acc + x, 0);
+}
+function take(xs: number[]): number { return xs.length; }
+function len(s: string): number { return s.length; }
+function read(o: { v: number }): number { return o.v; }
+function build(): number[] { return [4, 5, 6]; }
+function fill(n: number): number[] {
+  const out: number[] = [];
+  for (let i = 0; i < n; i++) { out.push(i * 10); }
+  return out;
+}
+function build_2(): string {
+  let s = "";
+  const parts: string[] = ["re", "port"];
+  for (const p of parts) { s += p; }
+  return s;
+}
+function make(): number[] { return [7, 8, 9]; }
+function greet(name: string): string { return "hi " + name; }
+function point(): { x: number; y: number } { return { x: 3, y: 4 }; }
+function square(n: number): number { const r = n * n; return r; }
+function range(): number[] {
+  const out: number[] = [];
+  for (let i = 1; i <= 3; i++) { out.push(i); }
+  return out;
+}
+function mk_2(): string { const s = "x" + "y"; return s; }
+class Tag { label: string; constructor(label: string) { this.label = label; } }
+{
+const a = [1, 2, 3, 4];
+let sum = 0;
+for (let i = 0; i < a.length; i++) { sum += a[i]; }
+console.log(`${sum}`);
+}
+{
+const a: number[] = [];
+for (let i = 0; i < 5; i++) { a.push(i * 2); }
+console.log(a.join(","));
+}
+{
+const a = [10, 20, 30, 40];
+let found = -1;
+for (let i = 0; i < a.length; i++) { if (a[i] === 30) { found = i; } }
+console.log(`${found}`);
+}
+{
+const grid: number[][] = [[1, 2], [3, 4]];
+let total = 0;
+for (let i = 0; i < grid.length; i++) { for (let j = 0; j < grid[i].length; j++) { total += grid[i][j]; } }
+console.log(`${total}`);
+}
+{
+const a = [0, 0, 0];
+for (let i = 0; i < a.length; i++) { a[i] = i + 7; }
+console.log(a.join(","));
+}
+{
+const a = [1, 2, 3];
+console.log(a.map((x) => x + 10).join(","));
+}
+{
+const a = [1, 2, 3, 4, 5];
+console.log(a.filter((x) => x > 2).map((x) => x * 10).join(","));
+}
+{
+const a = [2, 4, 6];
+console.log(`${a.reduce((acc, x) => acc + x, 0)}`);
+}
+{
+const a = [1, 2, 3, 4];
+const total = a.map((x) => x * x).reduce((acc, x) => acc + x, 0);
+console.log(`${total}`);
+}
+{
+const a = ["a", "b", "c"];
+let out = "";
+for (const s of a) { out += s; }
+console.log(out);
+}
+{
+const a = [1, 2];
+const b = a;
+b.push(3);
+console.log(`${a.length} ${b.length}`);
+}
+{
+const o = { v: 1 };
+const p = o;
+p.v = 9;
+console.log(`${o.v}`);
+}
+{
+let s = "abc";
+const t = s;
+s += "d";
+console.log(`${t} ${s}`);
+}
+{
+const a = [1, 2, 3];
+const b = a.slice(0, 2);
+b[0] = 9;
+console.log(`${a[0]} ${b[0]}`);
+}
+{
+const a = ["x"];
+const b = a;
+b[0] = "y";
+console.log(a.join(","));
+}
+{
+const k: number = 2 + 3 * 4;
+console.log(`${k}`);
+}
+{
+const s: string = "a" + "b" + "c";
+console.log(s);
+}
+{
+const n: number = (10 - 4) * 3;
+console.log(`${n}`);
+}
+{
+const flag: boolean = 3 < 5;
+console.log(flag);
+}
+{
+const o = { v: 3 };
+console.log(`${o.v}`);
+}
+{
+const o = mk();
+console.log(`${o.v}`);
+}
+{
+const t = { x: 2, y: 4 };
+console.log(`${sum_2(t)}`);
+}
+{
+const o = { a: 1 };
+o.a = 9;
+console.log(`${o.a}`);
+}
+{
+console.log(`${pick({ v: 11 })}`);
+}
+{
+const a = [3, 1, 2];
+console.log(a.join(","));
+}
+{
+const a = [1, 2, 3, 4];
+const total = a.reduce((acc, x) => acc + x, 0);
+console.log(`${total}`);
+}
+{
+const a = [1, 2, 3];
+console.log(a.map((x) => x * 3).join(","));
+}
+{
+const a: number[] = [];
+a.push(5);
+a.push(6);
+a.push(7);
+console.log(a.join(","));
+}
+{
+const a = [1, 2, 3, 4, 5, 6];
+console.log(a.filter((x) => x % 2 === 0).join(","));
+}
+{
+const a = [1, 2, 3, 4];
+let sum = 0;
+for (const x of a) { sum += x; }
+console.log(`${sum}`);
+}
+{
+const a = ["x", "y", "z"];
+let s = "";
+for (const part of a) { s += part; }
+console.log(s);
+}
+{
+const a = [10, 20, 30];
+let count = 0;
+for (const x of a) { if (x >= 20) { count += 1; } }
+console.log(`${count}`);
+}
+{
+const names = ["amy", "bo"];
+for (const n of names) { console.log(n); }
+}
+{
+const grid: number[][] = [[1, 2], [3, 4], [5, 6]];
+let total = 0;
+for (const row of grid) { for (const v of row) { total += v; } }
+console.log(`${total}`);
+}
+{
+const r: number = 7 % 3;
+console.log(`${r}`);
+}
+{
+const big: number = 1000000 * 3;
+console.log(`${big}`);
+}
+{
+let i = 0;
+i++;
+i += 5;
+console.log(`${i}`);
+}
+{
+const a: number = 1000 - 7 * 13;
+console.log(`${a}`);
+}
+{
+console.log(10 > 2);
+console.log((5 + 5) === 10);
+}
+{
+const msg = "done";
+console.log(msg);
+}
+{
+const a = [1, 2, 3];
+const s = a.join(",");
+console.log(s);
+}
+{
+const o = { v: 99 };
+console.log(`${o.v}`);
+}
+{
+console.log(`${compute()}`);
+}
+{
+const s = "last";
+const up = s + "!";
+console.log(up);
+}
+{
+const a = [1, 2, 3];
+console.log(`${take(a)}`);
+}
+{
+console.log(`${len("hello")}`);
+}
+{
+const o = { v: 42 };
+console.log(`${read(o)}`);
+}
+{
+const b = build();
+console.log(b.join(","));
+}
+{
+const s = "abc";
+const t = "def";
+console.log(s + t);
+}
+{
+const a: number[] = [];
+for (let i = 0; i < 5; i++) { a.push(i); }
+console.log(`${a.length} ${a.join(",")}`);
+}
+{
+const a: number[] = [1, 2, 3];
+a.push(4);
+console.log(`${a.length}`);
+}
+{
+const a = [{ v: 1 }, { v: 2 }];
+console.log(`${a[0].v + a[1].v}`);
+}
+{
+console.log(fill(4).join(","));
+}
+{
+const xs: string[] = [];
+xs.push("a");
+xs.push("b");
+const ys: string[] = [];
+ys.push("c");
+console.log(xs.join("") + ys.join(""));
+}
+{
+let s = "";
+for (let i = 0; i < 4; i++) { s += "ab"; }
+console.log(s);
+}
+{
+const s = "a" + "b" + "c" + "d" + "e";
+console.log(`${s.length}`);
+}
+{
+console.log(build_2());
+}
+{
+const parts: string[] = [];
+parts.push("co");
+parts.push("mm");
+parts.push("it");
+console.log(parts.join(""));
+}
+{
+const head = "head-";
+const tail = "tail";
+const body = "middle";
+console.log(head + body + tail);
+}
+{
+console.log(make().join(","));
+}
+{
+console.log(greet("cp3"));
+}
+{
+const p = point();
+console.log(`${p.x + p.y}`);
+}
+{
+console.log(`${square(9)}`);
+}
+{
+console.log(range().join(","));
+}
+{
+const a = [10, 20, 30];
+console.log(`${a.indexOf(20)}`);
+}
+{
+const a = [10, 20, 30];
+console.log(`${a.indexOf(99)}`);
+}
+{
+const a: number[] = [0, 0, 0, 0];
+a.fill(7);
+console.log(a.join(","));
+}
+{
+let total = 0;
+for (let i = 0; i < 100; i++) { total += i; }
+console.log(`${total}`);
+}
+{
+const a = [1, 2, 3, 4];
+let total = 0;
+for (const x of a) { total += x; }
+console.log(`${total}`);
+}
+{
+const s = "abc" + "d";
+console.log(s);
+}
+{
+console.log(mk_2());
+}
+{
+const k = "id";
+const t = "id";
+console.log(`${k === t}`);
+}
+{
+const t = new Tag("hi");
+console.log(t.label);
+}
+{
+const a = "ab";
+const b = "cd";
+console.log(`${a}${b}`);
+}
+{
+const s = "hello";
+console.log(s.substring(1, 4));
+}
+{
+const s = "abcdef";
+console.log(s.substring(0, 3));
+}
+{
+const s = "cp3";
+console.log(`${s.length}`);
+}
+{
+const s = "world";
+console.log(s.charAt(0));
+console.log(s.charAt(4));
+}
+{
+const a = "foo";
+const b = "bar";
+console.log(a + b);
+console.log(a === b);
+}

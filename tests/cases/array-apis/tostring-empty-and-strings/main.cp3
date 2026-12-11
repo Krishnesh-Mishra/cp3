@@ -1,0 +1,10 @@
+import console from "std/console";
+const empty: number[] = [];
+console.log(empty.toString() === "");
+console.log(`[${empty.toString()}]`);
+console.log(["a", "b", "c"].toString());
+console.log(["", "x"].toString());
+const withNull: Array<number | null> = [1, null, 3];
+console.log(withNull.toString());
+const withUndef: Array<number | undefined> = [1, undefined, 3];
+console.log(withUndef.toString());

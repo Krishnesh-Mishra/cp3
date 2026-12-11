@@ -1,0 +1,106 @@
+import console from "std/console";
+class Counter {
+  n: number = 0;
+  add(k: number): undefined { this.n += k; }
+}
+class Item {
+  name: string;
+  note?: string;
+  constructor(name: string) { this.name = name; }
+}
+class Item_2 {
+  name: string;
+  note?: string;
+  constructor(name: string) { this.name = name; }
+}
+class Point {
+  x: number;
+  y: number;
+  constructor(x: number, y: number) { this.x = x; this.y = y; }
+}
+class Base { greet(): string { return "base"; } }
+class Derived extends Base { override greet(): string { return "derived"; } }
+class Entry {
+  constructor(public key: number, private secret: number, readonly tag: string) {}
+  total(): number { return this.key + this.secret; }
+}
+class Pair {
+  constructor(public left: number, public right: number) {}
+}
+class Name {
+  readonly title: string = "fixed";
+}
+class Sq { side: number; constructor(side: number) { this.side = side; } }
+function makeBox(): { x: number, s: Sq } {
+  return { x: 1, s: new Sq(4) };
+}
+function split() {
+  let o = { a: 1, b: 2 };
+  let { a, ...rest } = o;
+  console.log(a);
+  console.log(rest.b);
+}
+class Node {
+  v: number;
+  constructor(v: number) { this.v = v; }
+  clone(): Node { return new Node(this.v); }
+}
+class Counted {
+  static total: number = 0;
+  constructor() { Counted.total += 1; }
+}
+class Stats {
+  static total: number = 1;
+  static {
+    Stats.total = Stats.total + 41;
+  }
+}
+class Config {
+  static limit: number = 100;
+  static rebump(): undefined { Config.limit = Config.limit * 2; }
+  static getLimit(): number { return Config.limit; }
+}
+class Node_2 {
+  label: string;
+  prev: Node_2 | null;
+  constructor(label: string) { this.label = label; this.prev = null; }
+}
+const c = new Counter();
+c.add(3);
+c.add(4);
+console.log(`${c.n}`);
+const a = new Item("a");
+a.note = "hi";
+console.log(`${a.name} ${a.note}`);
+const it = new Item_2("x");
+if (it.note !== undefined) { console.log(it.note); } else { console.log("none"); }
+console.log(it.name);
+const n: (Point | null) = new Point(3, 4);
+if (n !== null) { console.log(`${n.x} ${n.y}`); }
+const m: (Point | null) = null;
+if (m !== null) { console.log("set"); } else { console.log("null"); }
+const d = new Derived();
+console.log(d.greet());
+const e = new Entry(2, 3, "t");
+console.log(`${e.total()} ${e.key} ${e.tag}`);
+const p = new Pair(8, 9);
+console.log(`${p.left} ${p.right}`);
+console.log(new Name().title);
+const a_2 = makeBox();
+const b = { ...a_2 };
+console.log(`${b.x} ${b.s.side}`);
+split();
+const n_2 = new Node(9);
+const m_2 = n_2.clone();
+console.log(`${m_2.v} ${n_2.v}`);
+const all: Counted[] = [new Counted(), new Counted(), new Counted()];
+console.log(`${Counted.total} ${all.length}`);
+console.log(`${Stats.total}`);
+console.log(`${Config.getLimit()}`);
+Config.rebump();
+console.log(`${Config.getLimit()}`);
+const a_3 = new Node_2("a");
+const b_2 = new Node_2("b");
+a_3.prev = b_2;
+b_2.prev = a_3;
+if (a_3.prev !== null) { console.log(`${a_3.prev.label}`); }

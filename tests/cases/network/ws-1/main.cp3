@@ -1,0 +1,460 @@
+import console from "std/console";
+import { Buffer } from "std/data";
+import { Map } from "std/collections";
+import { createServer, WebSocket, WebSocketServer } from "std/network";
+{
+const wss = new WebSocketServer({
+  port: 48510,
+  perMessageDeflate: { enabled: true, threshold: 64 },
+});
+wss.on("connection", (ws) => {
+  ws.on("message", (message) => {
+    ws.send(message);
+  });
+});
+const ws = new WebSocket("ws://127.0.0.1:48510/", "", {
+  perMessageDeflate: { enabled: true },
+});
+ws.on("open", () => {
+  console.log(`ext=${ws.extensions.includes("permessage-deflate")}`);
+  ws.send("ab".repeat(2500));
+});
+ws.on("message", (message) => {
+  console.log(`len=${message.length}`);
+  console.log(`prefix=${message.slice(0, 4)}`);
+  ws.close();
+});
+ws.on("close", (code, reason) => {
+  wss.close();
+});
+await sleep(500);
+}
+{
+const wss = new WebSocketServer({ port: 48103 });
+wss.on("connection", (ws) => {
+  ws.on("message", (message) => {
+    ws.send("echo:" + message);
+  });
+});
+const ws = new WebSocket("ws://127.0.0.1:48103/");
+ws.on("open", () => {
+  ws.send("hello");
+});
+ws.on("message", (message) => {
+  console.log(message);
+  ws.close();
+  wss.close();
+});
+await sleep(500);
+}
+{
+const app = createServer();
+app.get("/", (req, res) => {
+  res.status(401).text("nope");
+});
+app.listen(48560);
+const ws = new WebSocket("ws://127.0.0.1:48560/");
+ws.on("unexpected-response", (code, text) => {
+  console.log(`unexpected:${code}:${text}`);
+});
+ws.on("open", () => {
+  console.log("unexpected-open");
+});
+ws.on("error", () => {
+  console.log("error");
+});
+ws.on("close", (code, reason) => {
+  console.log(`close:${code}`);
+  app.close();
+});
+await sleep(500);
+}
+{
+const wss = new WebSocketServer({
+  port: 48520,
+  verifyClient: (info) => {
+    console.log(`verify:${info.origin}:${info.secure}`);
+    return info.origin === "https://good.example";
+  },
+});
+wss.on("connection", (ws) => {
+  ws.on("message", (message) => {
+    ws.send("echo:" + message);
+  });
+});
+const bad = new WebSocket("ws://127.0.0.1:48520/", "", {
+  origin: "https://bad.example",
+});
+let good = bad;
+bad.on("open", () => {
+  console.log("bad-open");
+});
+bad.on("error", () => {
+  console.log("bad-error");
+});
+bad.on("close", (code, reason) => {
+  console.log(`bad-close:${code}`);
+  good = new WebSocket("ws://127.0.0.1:48520/", "", {
+    origin: "https://good.example",
+  });
+  good.on("open", () => {
+    console.log("good-open");
+    good.send("hi");
+  });
+  good.on("message", (message) => {
+    console.log(message);
+    good.close();
+  });
+  good.on("close", (code, reason) => {
+    wss.close();
+  });
+});
+await sleep(500);
+}
+{
+const server = new WebSocketServer({ port: 48113 });
+server.on("connection", (peer) => {
+    peer.on("message", (message: Buffer) => {
+        console.log(message.toString("hex"));
+        peer.send(Buffer.from("ff000180ff7fee", "hex").slice(1, 6));
+    });
+});
+const client = new WebSocket("ws://127.0.0.1:48113/");
+client.on("open", () => {
+    client.send(Buffer.from("ff808100feee", "hex").slice(1, 5));
+});
+client.on("message", (message: Buffer) => {
+    console.log(message.toString("hex"));
+    client.close();
+    server.close();
+});
+await sleep(500);
+}
+{
+const wss = new WebSocketServer({ port: 48223 });
+wss.on("connection", (ws) => {
+  ws.on("message", (message) => {
+    ws.send("echo:" + message);
+  });
+});
+const ws = new WebSocket("ws://127.0.0.1:48223/");
+console.log(ws.url);
+console.log(ws.CONNECTING, ws.OPEN, ws.CLOSING, ws.CLOSED);
+console.log(WebSocket.OPEN);
+ws.on("open", () => {
+  console.log("protocol:" + ws.protocol);
+  ws.send("hi");
+});
+ws.on("message", (message) => {
+  console.log(message);
+  ws.close();
+});
+ws.on("close", (code, reason) => {
+  wss.close();
+});
+await sleep(500);
+}
+{
+const wss = new WebSocketServer({ port: 48133 });
+wss.on("connection", (ws) => {
+  ws.on("message", (message) => {
+    ws.send("echo:" + message);
+  });
+});
+const ws = new WebSocket("ws://127.0.0.1:48133/");
+console.log(ws.readyState);
+ws.on("open", () => {
+  console.log(ws.readyState, ws.OPEN);
+  console.log(ws.url);
+  ws.send("hello");
+});
+ws.on("message", (message) => {
+  console.log(message);
+  ws.close(1000, "bye");
+  console.log(ws.readyState);
+});
+ws.on("close", (code, reason) => {
+  console.log(code, ws.readyState);
+  wss.close();
+});
+await sleep(500);
+}
+{
+const wss = new WebSocketServer({ port: 48153 });
+wss.on("connection", (ws) => {
+  ws.on("message", (message) => {
+    console.log("server-got:" + message);
+    ws.terminate();
+  });
+});
+const ws = new WebSocket("ws://127.0.0.1:48153/");
+ws.on("open", () => {
+  ws.send("die");
+});
+ws.on("close", (code, reason) => {
+  console.log(`client-close:${code}`);
+  wss.close();
+});
+await sleep(500);
+}
+{
+const wss = new WebSocketServer({ port: 48193 });
+let connections = 0;
+wss.on("connection", (ws) => {
+  connections = connections + 1;
+  console.log(wss.clients().length);
+  if (connections === 2) {
+    const all = wss.clients();
+    for (let i = 0; i < all.length; i++) {
+      all[i].send("hello-all");
+    }
+  }
+});
+let received = 0;
+const ws1 = new WebSocket("ws://127.0.0.1:48193/");
+let ws2 = ws1;
+ws1.on("open", () => {
+  ws2 = new WebSocket("ws://127.0.0.1:48193/");
+  ws2.on("message", (message) => {
+    console.log(message);
+    received = received + 1;
+    if (received === 2) {
+      ws1.close();
+      ws2.close();
+      wss.close();
+    }
+  });
+});
+ws1.on("message", (message) => {
+  console.log(message);
+  received = received + 1;
+  if (received === 2) {
+    ws1.close();
+    ws2.close();
+    wss.close();
+  }
+});
+await sleep(500);
+}
+{
+const wss = new WebSocketServer({ port: 48143 });
+wss.on("connection", (ws) => {
+  ws.on("ping", (data: string) => {
+    console.log("server-ping:" + data);
+    ws.ping("s1");
+  });
+  ws.on("pong", (data: string) => {
+    console.log("server-pong:" + data);
+    ws.close(1000, "done");
+  });
+  ws.on("message", (message) => {
+    console.log("server-msg:" + message);
+  });
+});
+const ws = new WebSocket("ws://127.0.0.1:48143/");
+ws.on("open", () => {
+  console.log("client-open");
+  ws.ping("hi");
+});
+ws.on("pong", (data: string) => {
+  console.log("client-pong:" + data);
+});
+ws.on("ping", (data: string) => {
+  console.log("client-ping:" + data);
+  ws.send("done");
+});
+ws.on("close", (code, reason) => {
+  console.log(`client-close:${code}`);
+  wss.close();
+});
+await sleep(500);
+}
+{
+const wss = new WebSocketServer({ port: 48550 });
+wss.on("listening", () => {
+  console.log("listening");
+});
+console.log(`first-port=${wss.port()}`);
+const wss2 = new WebSocketServer({ port: 48550, host: "192.0.2.123" });
+wss2.on("error", (message) => {
+  console.log(`error-nonempty=${message.length > 0}`);
+  console.log(message);
+});
+wss.close();
+wss2.close();
+await sleep(500);
+}
+{
+const wss = new WebSocketServer({ port: 48163 });
+wss.on("connection", (ws) => {
+  ws.on("message", (message) => {
+    ws.send("echo:" + message);
+  });
+});
+const ws = new WebSocket("ws://127.0.0.1:48163/");
+try {
+  ws.send("early");
+  console.log("unexpected-sent");
+} catch (e) {
+  console.log("caught");
+}
+ws.on("open", () => {
+  console.log("opened");
+  ws.send("go");
+});
+ws.on("message", (message) => {
+  console.log(message);
+  ws.close();
+});
+ws.on("close", (code, reason) => {
+  wss.close();
+});
+await sleep(500);
+}
+{
+const wss = new WebSocketServer({ port: 48203, maxPayload: 16 });
+console.log(wss.port());
+wss.on("connection", (ws) => {
+  ws.on("message", (message) => {
+    console.log("unexpected:" + message);
+  });
+});
+const ws = new WebSocket("ws://127.0.0.1:48203/");
+ws.on("open", () => {
+  ws.send("x".repeat(64));
+});
+ws.on("close", (code, reason) => {
+  console.log(`client-close:${code}`);
+  wss.close();
+});
+await sleep(500);
+}
+{
+const wss = new WebSocketServer({ port: 48183 });
+wss.on("connection", (ws, req) => {
+  console.log(req.method);
+  console.log(req.path);
+  console.log(req.query.get("room"));
+  console.log(req.headers.get("sec-websocket-version"));
+  console.log(req.protocol);
+  ws.on("message", (message) => {
+    ws.send("ok");
+  });
+});
+const ws = new WebSocket("ws://127.0.0.1:48183/chat?room=lobby&n=3");
+ws.on("open", () => {
+  ws.send("hi");
+});
+ws.on("message", (message) => {
+  console.log(message);
+  ws.close();
+});
+ws.on("close", (code, reason) => {
+  wss.close();
+});
+await sleep(500);
+}
+{
+const wss = new WebSocketServer({ port: 48173, protocols: ["chat", "super"] });
+wss.on("connection", (ws) => {
+  console.log("server:" + ws.protocol);
+  ws.on("message", (message) => {
+    ws.send("echo:" + message);
+  });
+});
+const ws = new WebSocket("ws://127.0.0.1:48173/", ["super", "chat"]);
+ws.on("open", () => {
+  console.log("client:" + ws.protocol);
+  ws.send("hi");
+});
+ws.on("message", (message) => {
+  console.log(message);
+  ws.close();
+});
+ws.on("close", (code, reason) => {
+  wss.close();
+});
+await sleep(500);
+}
+{
+const wss = new WebSocketServer({ port: 48540 });
+wss.on("connection", (ws, req) => {
+  console.log(`token=${req.headers.get("x-token")}`);
+  ws.on("message", (message) => {
+    ws.send("x".repeat(100));
+  });
+});
+const hdrs = new Map<string, string>();
+hdrs.set("x-token", "secret123");
+const ws = new WebSocket("ws://127.0.0.1:48540/", "", {
+  headers: hdrs,
+  maxPayload: 16,
+});
+ws.on("open", () => {
+  ws.send("hi");
+});
+ws.on("message", (message) => {
+  console.log("unexpected:" + message);
+});
+ws.on("close", (code, reason) => {
+  console.log(`client-close:${code}`);
+  wss.close();
+});
+await sleep(500);
+}
+{
+const wss = new WebSocketServer({ port: 48213 });
+wss.on("connection", (ws) => {
+  ws.on("message", (message) => {
+    ws.send("ok");
+  });
+});
+const ws = new WebSocket("ws://127.0.0.1:48213/");
+ws.on("open", () => {
+  ws.send("x".repeat(200000));
+  console.log(ws.bufferedAmount > 0);
+});
+ws.on("message", (message) => {
+  console.log(message);
+  ws.close();
+});
+ws.on("close", (code, reason) => {
+  wss.close();
+});
+await sleep(500);
+}
+{
+const wss = new WebSocketServer({
+  port: 48530,
+  handleProtocols: (protocols, req) => {
+    let chosen = "";
+    let i = 0;
+    for (const proto of protocols) {
+      if (i === 1) {
+        chosen = proto;
+      }
+      i = i + 1;
+    }
+    return chosen;
+  },
+});
+wss.on("connection", (ws) => {
+  console.log("server:" + ws.protocol);
+  ws.on("message", (message) => {
+    ws.send("echo:" + message);
+  });
+});
+const ws = new WebSocket("ws://127.0.0.1:48530/", ["a", "b"]);
+ws.on("open", () => {
+  console.log("client:" + ws.protocol);
+  ws.send("hi");
+});
+ws.on("message", (message) => {
+  console.log(message);
+  ws.close();
+});
+ws.on("close", (code, reason) => {
+  wss.close();
+});
+await sleep(500);
+}

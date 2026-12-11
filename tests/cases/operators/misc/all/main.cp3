@@ -1,0 +1,20 @@
+import console from "std/console";
+class Point { x: number = 1; }
+class Node { v: number = 7; }
+{
+let p = new Point();
+console.log(p);
+}
+{
+let o = { x: 1, s: "t" };
+console.log(o);
+}
+{
+const r = 0..5;
+console.log(r);
+}
+{
+const a = new Node();
+const link = { weak: a };
+console.log(link.weak.v);
+}

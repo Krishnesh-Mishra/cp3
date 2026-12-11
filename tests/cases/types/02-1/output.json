@@ -1,0 +1,5 @@
+{
+  "mode": "run",
+  "stdout": "false\n5\nhi\n11\ntrue\n18\nJohn\n3.14\n31\n",
+  "exitCode": 0
+}

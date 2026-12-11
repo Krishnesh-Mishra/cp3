@@ -1,0 +1,40 @@
+import console from "std/console";
+enum Color { Red, Green, Blue }
+function id(c: Color): Color { return c; }
+enum Color_2 { Red, Green, Blue }
+enum Status { Active = "active", Inactive = "inactive" }
+enum Status_2 { Active = "active", Inactive = "inactive" }
+enum Status_3 { Active = "active", Inactive = "inactive" }
+enum Status_4 { Active = "active", Inactive = "inactive" }
+enum Status_5 { Active = "active", Inactive = "inactive" }
+{
+console.log(id(Color.Blue) === Color.Blue);
+}
+{
+console.log(Color_2.Green);
+}
+{
+let arr: Status[] = [Status.Active];
+console.log(arr.includes(Status.Active));
+}
+{
+console.log(Status_2.Active === Status_2.Inactive);
+}
+{
+console.log(Status_3.Active === Status_3.Active);
+}
+{
+let s = Status_4.Inactive;
+switch (s) {
+  case Status_4.Active:
+    console.log("a");
+    break;
+  case Status_4.Inactive:
+    console.log("i");
+    break;
+}
+}
+{
+let s: Status_5 = Status_5.Inactive;
+console.log(s === Status_5.Inactive);
+}

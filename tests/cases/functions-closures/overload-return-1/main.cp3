@@ -1,0 +1,29 @@
+import console from "std/console";
+function f(a: number): string { return "one"; }
+function f(a: number, b: number): string { return "two"; }
+function f_2(a: number): string { return "num"; }
+function f_2(a: string): string { return "str"; }
+interface Fn { run: (n: number) => number; }
+function addTen(ref x: number): undefined { x = x + 10; }
+function appendBang(ref s: string): undefined { s = s + "!"; }
+function make(): number[] { return [1, 2]; }
+function make_2(): { x: number } { return { x: 7 }; }
+function asNumber(x): number { return x; }
+console.log(f(1));
+console.log(f(1, 2));
+console.log(f_2(1));
+console.log(f_2("x"));
+let f_3: Fn = { run: (n) => n * 3 };
+console.log(`${f_3.run(2)}`);
+let obj = { double: (n: number): number => n * 2 };
+console.log(`${obj.double(5)}`);
+let a = 5;
+addTen(a);
+console.log(`${a}`);
+let t = "hi";
+appendBang(t);
+console.log(t);
+let a_2 = make();
+console.log(`${a_2.length}`);
+console.log(`${make_2().x}`);
+console.log(`${asNumber(5)}`);

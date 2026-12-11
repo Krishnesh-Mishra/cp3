@@ -1,0 +1,5 @@
+{
+  "mode": "run",
+  "stdout": "listening\n200\nok\nlistening\nok\nok\nok\nok\nlistening\n1\n2\nok\necho:hello\n",
+  "exitCode": 0
+}

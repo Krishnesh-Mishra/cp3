@@ -1,3 +1,0 @@
-import console from "std/console";
-const a: number = 1000 - 7 * 13;
-console.log(`${a}`);

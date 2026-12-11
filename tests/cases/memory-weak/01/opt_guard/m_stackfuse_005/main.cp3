@@ -1,3 +1,0 @@
-import console from "std/console";
-const add = (a: number, b: number): number => a + b;
-console.log(`${add(add(add(1, 2), 3), 4)}`);

@@ -1,0 +1,237 @@
+import console from "std/console";
+{
+console.log("hello".charAt(1));
+}
+{
+console.log("hello".charAt(0));
+}
+{
+console.log("abc".charAt(2));
+}
+{
+console.log("héllo".charAt(1));
+}
+{
+console.log("😀".charAt(0));
+}
+{
+const text = "aé世界😀".repeat(128);
+console.log(text.charAt(6.75));
+console.log(text.charAt(602));
+console.log(text.codePointAt(604));
+console.log(text.codePointAt(639));
+console.log(text.charAt(640) === "");
+console.log(isNaN(text.codePointAt(640)));
+}
+{
+console.log(`${"ABC".charCodeAt(0)} ${"ABC".charCodeAt(2)}`);
+console.log(`${"ABC".charCodeAt(9)}`);
+}
+{
+// `String.fromCharCode` is the byte-oriented inverse of `charCodeAt` (CP3
+// strings are UTF-8 bytes; docs 09). Codes are reduced modulo 256.
+console.log(String.fromCharCode(72, 105));
+console.log(String.fromCharCode());
+console.log(String.fromCharCode("A".charCodeAt(0)));
+console.log(String.fromCharCode(0x41, 0x42));
+console.log(String.fromCharCode(321));
+}
+{
+let b = "héllo"[1];
+console.log(b);
+}
+{
+console.log("hello".indexOf("l"));
+}
+{
+console.log("apple" < "banana");
+}
+{
+console.log("a" < "b" && "b" <= "b");
+}
+{
+console.log("abc" === "abc");
+}
+{
+console.log("abc" !== "abd");
+}
+{
+console.log("foo" + "bar");
+}
+{
+let a = "foo";
+let b = "bar";
+console.log(a + b);
+}
+{
+console.log("a" + "b" + "c");
+}
+{
+console.log("a\\b");
+}
+{
+console.log("say \"hi\"");
+}
+{
+console.log("a\nb");
+}
+{
+console.log('it\'s');
+}
+{
+console.log("a\tb");
+}
+{
+console.log("\u0041\u0042");
+}
+{
+console.log("\u00e9");
+}
+{
+console.log("hello".length);
+}
+{
+console.log("".length);
+}
+{
+console.log("é".length);
+}
+{
+console.log("5".padStart(3, "0"));
+}
+{
+console.log("hello".padStart(3, "0"));
+}
+{
+console.log("5".padEnd(3, "0"));
+}
+{
+console.log("hello".padEnd(3, "0"));
+}
+{
+console.log("ab".repeat(3));
+}
+{
+console.log("ab".repeat(0));
+}
+{
+console.log("hello".replace("l", "L"));
+}
+{
+console.log("abc".replace("z", "X"));
+}
+{
+console.log("a-b-a".replaceAll("a", "X"));
+}
+{
+console.log("hello".includes("ell"));
+}
+{
+console.log("hello".includes("xyz"));
+}
+{
+console.log("".includes(""));
+}
+{
+console.log("hello".startsWith("he"));
+}
+{
+console.log("hello".startsWith("lo"));
+}
+{
+console.log("abc".startsWith(""));
+}
+{
+console.log("hello".endsWith("lo"));
+}
+{
+console.log("hello".endsWith("he"));
+}
+{
+console.log("abc".endsWith(""));
+}
+{
+console.log("hello".slice(1, 3));
+}
+{
+console.log("hello".substring(1, 3));
+}
+{
+console.log("hello".substring(3, 1));
+}
+{
+let s = "a,b,c";
+console.log(s.split(",").join("|"));
+}
+{
+console.log("abc".split(",").join("|"));
+}
+{
+console.log(`${"a,b,c".split(",").length}`);
+}
+{
+console.log('single quoted');
+}
+{
+let n = "Bob";
+console.log(`hi ${n}`);
+}
+{
+console.log(`l1
+l2`);
+}
+{
+console.log(`a${`b${1}`}`);
+}
+{
+console.log(`cost $5`);
+}
+{
+console.log(`${1}-${2}`);
+}
+{
+console.log(`x\${1}`);
+}
+{
+console.log(`a\`b`);
+}
+{
+console.log(``);
+}
+{
+console.log(`${""}`);
+}
+{
+console.log(`b=${true}`);
+}
+{
+let a = 2;
+console.log(`sum=${a + 3}`);
+}
+{
+console.log(`n=${42}`);
+}
+{
+console.log(`v=${null}`);
+}
+{
+console.log(`u=${undefined}`);
+}
+{
+console.log("[" + "  hi  ".trim() + "]");
+}
+{
+console.log("   ".trim());
+}
+{
+console.log("[" + "  hi  ".trimStart() + "]");
+}
+{
+console.log("[" + "  hi  ".trimEnd() + "]");
+}
+{
+console.log("Hello".toUpperCase());
+}
+{
+console.log("Hello".toLowerCase());
+}

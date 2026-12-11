@@ -1,3 +1,0 @@
-import console from "std/console";
-function square(n: number): number { const r = n * n; return r; }
-console.log(`${square(9)}`);

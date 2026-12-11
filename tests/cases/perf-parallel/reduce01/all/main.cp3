@@ -1,0 +1,82 @@
+import console from "std/console";
+{
+const doubled = parallel.reduce(1..101, 0, (acc, i) => acc + i * 2);
+const affine = parallel.reduce(0..10, 0, (acc, i) => acc + (i * 3 + 1));
+const pair = parallel.reduce(0..10, 0, (acc, i) => acc + (i + 1) * (i + 2));
+console.log(`${doubled} ${affine} ${pair}`);
+}
+{
+const empty = parallel.reduce(0..0, 0, (acc, i) => acc + i);
+const one = parallel.reduce(0..1, 0, (acc, i) => acc + i);
+const single = parallel.reduce(5..6, 0, (acc, i) => acc + i);
+const hundred = parallel.reduce(1..101, 0, (acc, i) => acc + i);
+const negative = parallel.reduce(-7..13, 0, (acc, i) => acc + i);
+console.log(`${empty} ${one} ${single} ${hundred} ${negative}`);
+}
+{
+const sumEmpty = parallel.reduce(9..9, 0, (acc, i) => acc + i);
+const sumOne = parallel.reduce(9..10, 0, (acc, i) => acc + i);
+const productEmpty = parallel.reduce(9..9, 1, (acc, i) => acc * (i + 1));
+const productOne = parallel.reduce(9..10, 1, (acc, i) => acc * (i + 1));
+const maxOne = parallel.reduce(9..10, 0, (best, i) => i > best ? i : best);
+const maxEmpty = parallel.reduce(9..9, 0, (best, i) => i > best ? i : best);
+console.log(`${sumEmpty} ${sumOne} ${productEmpty} ${productOne} ${maxOne} ${maxEmpty}`);
+}
+function part(i: number): number {
+  return 1 / (i + 1);
+}
+{
+const total = parallel.reduce(0..100000, 0, (acc, i) => acc + part(i));
+console.log(`${total}`);
+}
+{
+const total = parallel.reduce(0..100000, 0, (acc, i) => acc + 1 / (i + 1));
+console.log(`${total}`);
+}
+let bias = 1000;
+function biased(i: number): number {
+  return i + bias;
+}
+{
+const total = parallel.reduce(0..10, 0, (acc, i) => acc + biased(i));
+console.log(`${total}`);
+}
+{
+const small = parallel.reduce(0..5, 0, (best, i) => i > best ? i : best);
+const floor = parallel.reduce(0..5, 10, (best, i) => i > best ? i : best);
+const negative = parallel.reduce(-3..1, 0, (best, i) => i > best ? i : best);
+const large = parallel.reduce(0..1000, 0, (best, i) => i > best ? i : best);
+console.log(`${small} ${floor} ${negative} ${large}`);
+}
+{
+const window = parallel.reduce(5..10, 100, (best, i) => i < best ? i : best);
+const early = parallel.reduce(1..6, 100, (best, i) => i < best ? i : best);
+const empty = parallel.reduce(0..0, 100, (best, i) => i < best ? i : best);
+console.log(`${window} ${early} ${empty}`);
+}
+let calls = 0;
+function tick(): number {
+  calls = calls + 1;
+  return calls;
+}
+{
+const total = parallel.reduce(0..1000000, 0, (acc, i) => acc + tick());
+console.log(`${total} ${calls}`);
+}
+{
+const sum = parallel.reduce(-7..13, 0, (acc, i) => acc + i);
+const product = parallel.reduce(-4..-1, 1, (acc, i) => acc * i);
+const empty = parallel.reduce(-3..-3, 0, (acc, i) => acc + i);
+const single = parallel.reduce(-1..0, 0, (acc, i) => acc + i);
+console.log(`${sum} ${product} ${empty} ${single}`);
+}
+function base(i: number): number {
+  return i * 2;
+}
+function outer(i: number): number {
+  return base(i) + 1;
+}
+{
+const total = parallel.reduce(1..101, 0, (acc, i) => acc + outer(i));
+console.log(`${total}`);
+}

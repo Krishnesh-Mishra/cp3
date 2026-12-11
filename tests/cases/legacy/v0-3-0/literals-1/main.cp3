@@ -1,0 +1,119 @@
+import console from "std/console";
+{
+const lo: i128 = -170141183460469231731687303715884105728;
+const hi: u128 = 340282366920938463463374607431768211455;
+console.log(lo, hi);
+console.log(`${lo} ${hi}`);
+}
+{
+const f = 1.5;
+console.log(f.toString());
+console.log(f === 1.5);
+}
+{
+const f: f32 = 1.5;
+console.log(f.toString());
+const g: f32 = 0.25;
+console.log(g.toString());
+}
+{
+const small = 8080;
+const negative = -5;
+const hex = 0xff;
+const binary = 0b1010_1010;
+console.log(`${small} ${negative} ${hex} ${binary}`);
+console.log(small.toString());
+}
+{
+let small: u8 = 200;
+let sum: u8 = small + 10;
+console.log(sum.toString());
+let wide: u64 = 40;
+let big: u64 = wide * 1000000000;
+console.log(big.toString());
+}
+{
+const i128max = 170141183460469231731687303715884105727;
+console.log(i128max === 170141183460469231731687303715884105727);
+const i128min = -170141183460469231731687303715884105728;
+console.log(i128min === -170141183460469231731687303715884105728);
+}
+{
+const big = 9223372036854775807;
+console.log(big.toString());
+console.log(big === 9223372036854775807);
+}
+{
+const u128max = 340282366920938463463374607431768211455;
+console.log(u128max === 340282366920938463463374607431768211455);
+const u128big = 170141183460469231731687303715884105728;
+console.log(u128big === 170141183460469231731687303715884105728);
+}
+{
+const huge = 18446744073709551615;
+console.log(huge.toString());
+console.log(huge === 18446744073709551615);
+}
+{
+let x: i32 = 3;
+if (x > 2) {
+  console.log("gt");
+}
+let n: i32 = 3;
+while (n > 0) {
+  n = n - 1;
+}
+console.log(`n=${n}`);
+let m: i32 = 0;
+do {
+  m = m + 1;
+} while (m < 2);
+console.log(`m=${m}`);
+let total: i32 = 0;
+for (let i: i32 = 0; i < 3; i++) {
+  total = total + i;
+}
+console.log(`total=${total}`);
+const label: string = x > 0 ? "pos" : "neg";
+console.log(label);
+}
+{
+let i8a: i8 = 10;
+let i8b: i8 = 5;
+console.log(`${i8a + i8b} ${i8a - i8b} ${i8a * i8b} ${i8a / i8b} ${i8a % i8b}`);
+let u8a: u8 = 100;
+let u8b: u8 = 2;
+console.log(`${u8a + u8b} ${u8a - u8b} ${u8a * u8b}`);
+let i32a: i32 = 100000;
+let i32b: i32 = 7;
+console.log(`${i32a + i32b} ${i32a - i32b} ${i32a * i32b} ${i32a / i32b} ${i32a % i32b}`);
+let u32a: u32 = 4000000000;
+let u32b: u32 = 1;
+console.log(`${u32a + u32b} ${u32a - u32b} ${u32a * u32b} ${u32a / u32b} ${u32a % u32b}`);
+let i64a: i64 = 9007199254740993;
+let i64b: i64 = 2;
+console.log(`${i64a + i64b} ${i64a - i64b} ${i64a * i64b} ${i64a / i64b} ${i64a % i64b}`);
+let u64a: u64 = 1000000000000;
+let u64b: u64 = 3;
+console.log(`${u64a + u64b} ${u64a - u64b} ${u64a * u64b} ${u64a / u64b} ${u64a % u64b}`);
+let usa: usize = 1000;
+let usb: usize = 3;
+console.log(`${usa + usb} ${usa - usb} ${usa * usb} ${usa / usb} ${usa % usb}`);
+let isa: isize = -1000;
+let isb: isize = 3;
+console.log(`${isa + isb} ${isa - isb} ${isa * isb} ${isa / isb} ${isa % isb}`);
+let ba: u32 = 0xF0F0;
+let bb: u32 = 0x0FF0;
+console.log(`${ba & bb} ${ba | bb} ${ba ^ bb} ${ba << 4} ${ba >> 4} ${~ba}`);
+let c1: i32 = 5;
+const post = c1++;
+const pre = ++c1;
+c1--;
+console.log(`${post} ${pre} ${c1}`);
+let f32a: f32 = 1.5;
+let f32b: f32 = 0.5;
+console.log(`${f32a + f32b} ${f32a - f32b} ${f32a * f32b} ${f32a / f32b}`);
+let f64a: f64 = 1.5;
+let f64b: f64 = 0.5;
+console.log(`${f64a + f64b} ${f64a - f64b} ${f64a * f64b} ${f64a / f64b}`);
+}

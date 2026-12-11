@@ -1,3 +1,0 @@
-import console from "std/console";
-const winner = await Promise.any([Promise.resolve(1), Promise.resolve(2)]);
-console.log(`${winner}`);

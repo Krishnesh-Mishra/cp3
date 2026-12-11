@@ -1,0 +1,58 @@
+import console from "std/console";
+enum Color { Red, Green, Blue }
+enum Color_2 { Red, Green, Blue }
+enum Color_3 { Red, Green, Blue }
+enum E { A = 5, B }
+enum Color_4 { Red, Green, Blue }
+enum Color_5 {
+  Red = 1,
+  Green = 1 + 1,
+  Blue = 2 * 3,
+  Violet = 10 - 4
+}
+enum Color_6 {
+  Red = 1,
+  Crimson = Red,
+  Deep = Red + 10
+}
+enum Color_7 { Red, Green, Blue }
+enum Color_8 { Red, Green, Blue }
+{
+let arr: Color[] = [Color.Red, Color.Blue];
+console.log(arr.includes(Color.Green));
+}
+{
+let arr: Color_2[] = [Color_2.Red, Color_2.Blue];
+console.log(arr.includes(Color_2.Blue));
+}
+{
+let arr: Color_3[] = [Color_3.Red, Color_3.Blue];
+console.log(arr.length);
+}
+{
+console.log(E.B);
+}
+{
+console.log(Color_4.Red === 0);
+console.log(Color_4.Red == 0);
+console.log(Color_4.Red === 1);
+}
+{
+console.log(Color_5.Red);
+console.log(Color_5.Green);
+console.log(Color_5.Blue);
+console.log(Color_5.Violet);
+}
+{
+console.log(Color_6.Red);
+console.log(Color_6.Crimson);
+console.log(Color_6.Deep);
+}
+{
+let a = [10, 20, 30];
+console.log(a[Color_7.Green]);
+}
+{
+let o = { c: Color_8.Red };
+console.log(o.c === Color_8.Red);
+}

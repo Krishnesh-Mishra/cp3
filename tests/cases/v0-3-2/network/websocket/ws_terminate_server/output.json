@@ -1,5 +1,0 @@
-{
-  "mode": "run",
-  "stdout": "server-got:die\nclient-close:1006\n",
-  "exitCode": 0
-}

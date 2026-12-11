@@ -1,5 +1,0 @@
-{
-  "mode": "run",
-  "stdout": "v4=true\nv6=true\nlen>0=true\nlookup-ok=true\n",
-  "exitCode": 0
-}

@@ -1,3 +1,0 @@
-import console from "std/console";
-const DOUBLED: number = 21 * 2;
-console.log(`${DOUBLED}`);

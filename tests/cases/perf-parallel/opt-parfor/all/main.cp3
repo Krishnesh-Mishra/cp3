@@ -1,0 +1,31 @@
+import console from "std/console";
+{
+let numbers = [1, 2, 3, 4, 5];
+parallel.for(0..numbers.length, (i) => {
+  numbers[i] = numbers[i] * 2;
+});
+console.log(numbers.join(","));
+}
+{
+let a: number[] = [];
+parallel.for(0..0, (i) => { a[i] = i; });
+console.log(`${a.length}`);
+}
+{
+let n = 4;
+let a = [0, 0, 0, 0];
+parallel.for(0..n, (i) => { a[i] = i; });
+console.log(a.join(","));
+}
+{
+let base = [10, 20, 30];
+let out = [0, 0, 0];
+parallel.for(0..out.length, (i) => { out[i] = base[i] + 1; });
+console.log(out.join(","));
+}
+{
+let src = [1, 2, 3, 4];
+let out = [0, 0, 0, 0];
+parallel.for(0..4, (i) => { out[i] = src[i] + src[i]; });
+console.log(out.join(","));
+}

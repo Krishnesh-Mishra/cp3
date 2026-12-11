@@ -1,5 +1,0 @@
-import console from "std/console";
-let y: number = 9;
-console.log(`${--y}`);
-console.log(`${y--}`);
-console.log(`${y}`);

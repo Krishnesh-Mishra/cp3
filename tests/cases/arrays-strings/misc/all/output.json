@@ -1,0 +1,5 @@
+{
+  "mode": "run",
+  "stdout": "undefined\n1\n2\n3\na\nb\nc\n-1\nlo\n",
+  "exitCode": 0
+}

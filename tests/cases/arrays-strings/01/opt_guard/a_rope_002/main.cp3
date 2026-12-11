@@ -1,3 +1,0 @@
-import console from "std/console";
-const s = "a" + "b" + "c" + "d" + "e";
-console.log(`${s.length}`);

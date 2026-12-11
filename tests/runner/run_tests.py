@@ -552,8 +552,11 @@ def discover_cases(cases_dir: Path, filter_substr: Optional[str],
     for expect_path, stem, cp3_path in discovered:
         rel = expect_path.relative_to(cases_dir)
         rel_str = str(rel).replace("\\", "/")
-        if filter_substr and filter_substr not in rel_str:
-            continue
+        if filter_substr:
+            # Comma-separated list: a case matches when ANY substring hits.
+            needles = [s.strip() for s in filter_substr.split(",") if s.strip()]
+            if needles and not any(n in rel_str for n in needles):
+                continue
 
         category = str(rel.parent).replace("\\", "/")
         if category == ".":
@@ -842,6 +845,44 @@ def project_root_of(case: Case) -> Path:
         probe = parent
 
 
+_ANSI_RE = re.compile(r"\x1b\[[0-9;]*m")
+
+
+def _classify_bench_gate_line(line: str) -> Optional[str]:
+    """Classify one streamed benchmark line for the local gate summary.
+
+    benchlib prints gate rows indented, prefixed with a glyph and (on a TTY)
+    ANSI colour, so a column-0 ``startswith("WARN")`` check misses every
+    printed gate line. Strip ANSI codes and leading whitespace/glyph, then
+    match the tier word at the start. Returns ``"blocker"``, ``"big"``,
+    ``"warn"``, ``"noise"`` or None.
+
+    Noise-scale notes (a reference median under benchlib's noise floor, ratio
+    deliberately not gated) get their own bucket: they are timing noise, not
+    CP3 regressions, and must never read as warnings in this summary. The
+    tiering itself (medians over repetitions, thresholds) lives in
+    ``benchmarks/runner``; this classifier only keeps the local summary
+    faithful to what the suite printed.
+    """
+    text = _ANSI_RE.sub("", line).lstrip()
+    # Candidates: the line itself, and the line after benchlib's one-glyph
+    # prefix token ("▲ BIG WARN ...", ASCII mode "x BLOCKER ...").
+    candidates = [text]
+    parts = text.split(None, 1)
+    if len(parts) == 2:
+        candidates.append(parts[1])
+    for cand in candidates:
+        if cand.startswith("BLOCKER"):
+            return "blocker"
+        if cand.startswith("BIG WARN"):
+            return "big"
+        if cand.startswith("WARN"):
+            return "warn"
+    if "is noise-scale, ratio not gated" in text:
+        return "noise"
+    return None
+
+
 def run_benchmarks(extra_args: str) -> int:
     """Run benchmarks/runner/run_benchmark.py, stream its output, re-print gate lines.
 
@@ -859,7 +900,9 @@ def run_benchmarks(extra_args: str) -> int:
     print("== benchmarks ==")
     print(f"  command: {' '.join(argv)}")
     print()
-    warnings: list[str] = []
+    gate_buckets: dict[str, list[str]] = {
+        "blocker": [], "big": [], "warn": [], "noise": [],
+    }
     if not script.is_file():
         print(f"  error: {script} not found", file=sys.stderr)
         return 1
@@ -876,17 +919,22 @@ def run_benchmarks(extra_args: str) -> int:
     assert process.stdout is not None
     for line in process.stdout:
         print(line, end="")
-        if line.startswith(("WARN ", "BIG WARN ")):
-            warnings.append(line.rstrip("\n"))
+        tier = _classify_bench_gate_line(line)
+        if tier is not None:
+            gate_buckets[tier].append(_ANSI_RE.sub("", line).strip())
     exit_code = process.wait()
     print()
-    if warnings:
-        big = sum(1 for w in warnings if w.startswith("BIG WARN "))
-        plain = len(warnings) - big
-        print(f"  bench gate: {big} BIG WARN(s), {plain} WARN(s) "
+    blockers = len(gate_buckets["blocker"])
+    big = len(gate_buckets["big"])
+    plain = len(gate_buckets["warn"])
+    noise = len(gate_buckets["noise"])
+    if blockers or big or plain or noise:
+        print(f"  bench gate: {blockers} BLOCKER(s), {big} BIG WARN(s), "
+              f"{plain} WARN(s), {noise} noise-scale note(s) not gated "
               f"(performance gate, see benchmarks/README.md)")
-        for warning in warnings:
-            print(f"    {warning}")
+        for tier in ("blocker", "big", "warn"):
+            for warning in gate_buckets[tier]:
+                print(f"    {warning}")
     else:
         print("  bench gate: no warnings")
     if exit_code != 0:
@@ -895,7 +943,7 @@ def run_benchmarks(extra_args: str) -> int:
 
 
 def run_package_tests(extra_args: str) -> int:
-    """Run tests/v0.2.5/package-test/runner.py, stream its output.
+    """Run tests/cases/legacy/v0.2.5/package-test/runner.py, stream its output.
 
     The packaging corpus drives a *scenario* per case (build a package, pack
     it, install it, consume it from another project), which the language
@@ -903,7 +951,7 @@ def run_package_tests(extra_args: str) -> int:
     own suite and runs after the corpus pass; --no-package-tests skips it.
     Returns the suite's exit code (0 for a clean run, 1 for a failure).
     """
-    script = REPO_ROOT / "tests" / "v0.2.5" / "package-test" / "runner.py"
+    script = REPO_ROOT / "tests" / "cases" / "legacy" / "v0.2.5" / "package-test" / "runner.py"
     argv = [sys.executable, str(script)] + shlex.split(extra_args)
     print()
     print("== packaging ==")
@@ -942,7 +990,8 @@ def main(argv: Optional[list[str]] = None) -> int:
         help="root directory containing case folders (default: tests/cases)",
     )
     parser.add_argument("--filter", dest="filter_substr", default=None,
-                        help="only run cases whose relative path contains SUBSTR")
+                        help="only run cases whose relative path contains SUBSTR "
+                             "(comma-separated list matches any of the substrings)")
     parser.add_argument("--json", action="store_true", help="emit machine-readable JSON")
     parser.add_argument("--verbose", "-v", action="store_true",
                         help="print every case, not just failures")
@@ -983,11 +1032,11 @@ def main(argv: Optional[list[str]] = None) -> int:
                         help="extra arguments forwarded to benchmarks/runner/run_benchmark.py "
                              "when the bench pass runs (e.g. --only hello-world)")
     parser.add_argument("--no-package-tests", dest="no_package_tests", action="store_true",
-                        help="skip the packaging suite pass (tests/v0.2.5/package-test); "
+                        help="skip the packaging suite pass (tests/cases/legacy/v0.2.5/package-test); "
                              "it runs by default after the corpus pass")
     parser.add_argument("--package-test-args", dest="package_test_args", default="",
                         metavar="ARGS",
-                        help="extra arguments forwarded to tests/v0.2.5/package-test/runner.py "
+                        help="extra arguments forwarded to tests/cases/legacy/v0.2.5/package-test/runner.py "
                              "when the packaging pass runs (e.g. --filter pak)")
     args = parser.parse_args(argv)
 

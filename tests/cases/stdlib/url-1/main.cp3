@@ -1,0 +1,113 @@
+import console from "std/console";
+import { URL, URLSearchParams } from "std/url";
+{
+const a = new URL("c", "https://example.com/a/b");
+console.log(a.href);
+const b = new URL("/x", "https://example.com/a/b");
+console.log(b.href);
+const c = new URL("//cdn.example.com/lib.js", "https://example.com/a/b");
+console.log(c.href);
+const d = new URL("?page=2", "https://example.com/a/b?old=1");
+console.log(d.href);
+}
+{
+const u = new URL("https://Example.COM:8080/path/file.html?q=1&x=hello%20world#top");
+console.log(u.protocol);
+console.log(u.host);
+console.log(u.hostname);
+console.log(u.port);
+console.log(u.pathname);
+console.log(u.search);
+console.log(u.hash);
+console.log(u.origin);
+console.log(u.href);
+}
+{
+const u = new URL("http://example.com:80/");
+console.log(u.href);
+console.log(u.port === "" ? "no-port" : "port");
+console.log(u.origin);
+const v = new URL("https://example.com:443/x");
+console.log(v.href);
+console.log(v.port === "" ? "no-port" : "port");
+}
+{
+const u = new URL("https://example.com/a/b/../c/./d");
+console.log(u.pathname);
+console.log(u.href);
+}
+{
+const m = new URL("mailto:User@Example.com");
+console.log(m.protocol);
+console.log(m.pathname);
+console.log(m.hostname === "" ? "no-host" : "host");
+console.log(m.port === "" ? "no-port" : "port");
+console.log(m.origin === "" ? "no-origin" : "origin");
+console.log(m.href);
+}
+{
+const u = new URL("https://example.com/search?q=cp3&page=2");
+console.log(`${u.searchParams.get("q")}`);
+console.log(`${u.searchParams.get("page")}`);
+console.log(u.searchParams.toString());
+u.searchParams.append("extra", "1");
+console.log(u.searchParams.toString());
+// Snapshot semantics: mutating searchParams does not rewrite search/href;
+// build a new URL from the serialized params to get the new query.
+console.log(u.search);
+console.log(u.href);
+const rebuilt = new URL("https://example.com/search?" + u.searchParams.toString());
+console.log(rebuilt.href);
+console.log(`${rebuilt.searchParams.get("extra")}`);
+}
+{
+const u = new URL("https://example.com/search?q=hello+world&page=2&tag=a%26b#frag");
+console.log(`${u.searchParams.get("q")}`);
+console.log(`${u.searchParams.get("page")}`);
+console.log(`${u.searchParams.get("tag")}`);
+console.log(u.searchParams.toString());
+const again = new URLSearchParams(u.searchParams.toString());
+console.log(again.toString());
+console.log(`${again.get("q")}`);
+console.log(`${again.get("tag")}`);
+console.log(again.getAll("page").join(","));
+const rebuilt = new URL("https://example.com/search?" + again.toString() + "#frag");
+console.log(rebuilt.href);
+console.log(rebuilt.href === u.href ? "roundtrip" : "bad");
+}
+{
+const u = new URL("http://user:pass@example.com/secret");
+console.log(u.username);
+console.log(u.password);
+console.log(u.host);
+console.log(u.hostname);
+console.log(u.href);
+const v = new URL("http://[::1]:8080/a");
+console.log(v.hostname);
+console.log(v.host);
+console.log(v.port);
+console.log(v.href);
+}
+{
+const sp = new URLSearchParams("a=1&b=2&a=3");
+console.log(`${sp.get("a")}`);
+console.log(sp.get("missing") === undefined ? "missing" : "bad");
+console.log(sp.getAll("a").join(","));
+console.log(sp.has("b") ? "yes" : "no");
+sp.append("c", "4");
+console.log(sp.toString());
+sp.set("a", "9");
+console.log(sp.toString());
+console.log(sp.delete("b") ? "deleted" : "none");
+console.log(sp.toString());
+console.log(`${sp.entries().length}`);
+}
+{
+const sp = new URLSearchParams();
+sp.append("greeting", "hello world");
+sp.append("tok", "a&b=c");
+console.log(sp.toString());
+const q = new URLSearchParams("hello+world=1&x=%41");
+console.log(`${q.get("hello world")}`);
+console.log(`${q.get("x")}`);
+}

@@ -1,0 +1,8 @@
+import console from "std/console";
+
+// Grouping applies to the integer part only; the sign and the D9
+// fractional spelling pass through untouched.
+const a: number = 1234.5;
+const b: number = -1234.5;
+console.log(a.toLocaleString());
+console.log(b.toLocaleString());

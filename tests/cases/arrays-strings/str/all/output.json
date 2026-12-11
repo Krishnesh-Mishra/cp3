@@ -1,0 +1,5 @@
+{
+  "mode": "run",
+  "stdout": "e\nh\nc\né\n😀\né\n世\n128512\n128512\ntrue\ntrue\n65 67\nNaN\nHi\n\nA\nAB\nA\n195\n2\ntrue\ntrue\ntrue\ntrue\nfoobar\nfoobar\nabc\na\\b\nsay \"hi\"\na\nb\nit's\na\tb\nAB\né\n5\n0\n2\n005\nhello\n500\nhello\nababab\n\nheLlo\nabc\nX-b-X\ntrue\nfalse\ntrue\ntrue\nfalse\ntrue\ntrue\nfalse\ntrue\nel\nel\nel\na|b|c\nabc\n3\nsingle quoted\nhi Bob\nl1\nl2\nab1\ncost $5\n1-2\nx${1}\na`b\n\n\nb=true\nsum=5\nn=42\nv=null\nu=undefined\n[hi]\n\n[hi  ]\n[  hi]\nHELLO\nhello\n",
+  "exitCode": 0
+}

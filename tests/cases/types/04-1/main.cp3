@@ -1,0 +1,125 @@
+import console from "std/console";
+function pair(): [number, { x: number }] { return [2, { x: 5 }]; }
+function pair_2(): [number, { x: number }] { return [2, { x: 5 }]; }
+type Num = number;
+type NumList = Num[];
+type MaybeNum = Num | undefined;
+type Pair<T> = [T, T];
+type Later = number;
+{
+let t: [string, number] = ["a", 1];
+console.log(`${t[1]}`);
+}
+{
+let [n, o] = pair();
+console.log(`${n + o.x}`);
+}
+{
+let t: [number, { x: number }] = [2, { x: 5 }];
+console.log(`${t[0] + t[1].x}`);
+}
+{
+let t = pair_2();
+console.log(`${t[0] + t[1].x}`);
+}
+{
+if ("") { console.log("t"); } else { console.log("f"); }
+}
+{
+if ("x") { console.log("t"); } else { console.log("f"); }
+}
+{
+
+
+let a: Num = 1;
+let b: NumList = [1, 2, 3];
+let c: MaybeNum = 4;
+let d: MaybeNum = undefined;
+
+console.log(a);
+console.log(b[2]);
+console.log(c);
+console.log(d);
+}
+{
+
+
+let p: Pair<number> = [1, 2];
+let q: Pair<string> = ["a", "b"];
+
+console.log(p[0]);
+console.log(p[1]);
+console.log(q[0]);
+console.log(q[1]);
+}
+{
+
+let early: Later = 5;
+
+
+console.log(early);
+}
+{
+let b = true;
+console.log(typeof b);
+}
+{
+console.log(typeof null);
+}
+{
+let x: number | null = 5;
+console.log(typeof x);
+}
+{
+let x = 5;
+console.log(typeof x);
+}
+{
+let s = "x";
+console.log(typeof s);
+}
+{
+console.log(typeof undefined);
+}
+{
+let v: number | string = 5;
+console.log(typeof v);
+}
+{
+let v: number | string = "s";
+console.log(typeof v);
+}
+{
+let v: number | undefined;
+console.log(`${v === undefined}`);
+}
+{
+let a: undefined = undefined;
+console.log(typeof a);
+}
+{
+let x = 1_000_000;
+console.log(`${x}`);
+}
+{
+let a = 1;
+let b = 2;
+console.log(`${a}-${b}`);
+}
+{
+let v: number | undefined = undefined;
+}
+{
+let s = "abc";
+let n: number = s[0];
+}
+{
+let s = "abc";
+let t: string = s.charAt(0);
+}
+{
+let t: [string, number] = ["a", 1];
+let [s, n] = t;
+let s2: string = s;
+let n2: number = n;
+}

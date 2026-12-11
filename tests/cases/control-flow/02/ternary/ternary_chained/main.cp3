@@ -1,3 +1,0 @@
-import console from "std/console";
-let x = 2;
-console.log(x === 1 ? "a" : x === 2 ? "b" : "c");

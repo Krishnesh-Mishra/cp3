@@ -1,0 +1,10 @@
+import console from "std/console";
+import { Set } from "std/collections";
+const a = new Set<number>([1, 2, 3]);
+const b = new Set<number>([2, 3]);
+const c = new Set<number>([3, 4]);
+console.log(`${a.isSupersetOf(b)}`);
+console.log(`${b.isSupersetOf(a)}`);
+console.log(`${a.isSupersetOf(a)}`);
+console.log(`${a.isSupersetOf(c)}`);
+console.log(`${a.isSupersetOf(new Set<number>())}`);

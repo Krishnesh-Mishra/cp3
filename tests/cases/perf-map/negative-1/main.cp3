@@ -1,0 +1,19 @@
+import console from "std/console";
+import { Map } from "std/collections";
+{
+  const m = new Map<number, number>();
+  m.set(-0, 1);
+  const v = m.get(0) ?? 0;
+  m.set(0, v + 10);
+  console.log(`${m.size}`);
+  console.log(`${m.get(-0)}`);
+}
+{
+  const m = new Map<number, string>();
+  m.set(-0, "neg");
+  m.set(0, "pos");
+  console.log(`${m.size}`);
+  console.log(`${m.get(-0)}`);
+  console.log(`${m.get(0)}`);
+  console.log(`${m.keys().length}`);
+}

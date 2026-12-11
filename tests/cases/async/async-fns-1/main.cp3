@@ -1,0 +1,23 @@
+import console from "std/console";
+async function g(): Promise<number> { return 7; }
+async function pair(): Promise<[number, { x: number }]> { return [2, { x: 5 }]; }
+async function inner(): Promise<number> { return 10; }
+async function outer(): Promise<number> { let x = await inner(); return x + 1; }
+async function f_3(): Promise<undefined> { return; }
+async function f_4(): Promise<number> { return 5; }
+// An async arrow with an expression body yields its value.
+let f = async (): Promise<number> => 1;
+console.log(`${await f()}`);
+// An async arrow is a coroutine: calling it starts async work and yields a
+// Promise (DECISIONS D40).
+let f_2 = async (): Promise<number> => {
+  let v = await g();
+  return v + 1;
+};
+console.log(`${await f_2()}`);
+let t = await pair();
+console.log(`${t[0] + t[1].x}`);
+console.log(`${await outer()}`);
+await f_3();
+console.log("done");
+f_4().then((v) => { console.log(`inlined=${v}`); });

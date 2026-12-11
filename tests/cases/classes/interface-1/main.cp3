@@ -1,0 +1,29 @@
+import console from "std/console";
+interface Shape { area(): number; }
+class Sq { area(): number { return 4; } }
+class Ci { area(): number { return 3; } }
+interface Point { x: number; y: number; }
+class P { x: number = 1; y: number = 2; }
+interface Greeter { greet(name: string): string; }
+class Formal { greet(name: string): string { return "Hello " + name; } }
+function run(g: Greeter): string { return g.greet("Ada"); }
+interface Point_2 { x: number; y: number; }
+interface Shape_2 { area(): number; }
+class Circle { area(): number { return 3; } }
+function printArea(s: Shape_2): undefined { console.log(`${s.area()}`); }
+interface Shape_3 { area(): number; }
+interface Sized { size(): number; }
+class Both { area(): number { return 1; } size(): number { return 2; } }
+interface Shape_4 { area(): number; }
+class Circle_2 implements Shape_4 { area(): number { return 3; } }
+let shapes: Shape[] = [new Sq(), new Ci()];
+console.log(`${shapes[0].area() + shapes[1].area()}`);
+let q: Point = new P();
+console.log(`${q.x + q.y}`);
+console.log(run(new Formal()));
+let p: Point_2 = { x: 1, y: 2 };
+console.log(`${p.x}`);
+printArea(new Circle());
+let s: Shape_3 = new Both();
+let z: Sized = new Both();
+console.log(`${s.area()} ${z.size()}`);

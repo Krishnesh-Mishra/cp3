@@ -1,0 +1,94 @@
+import console from "std/console";
+{
+const text = "not a number";
+try {
+  const v: i64 = parseTo<i64>(text);
+  console.log(`no-throw:${v}`);
+} catch (e) {
+  console.log(e.name);
+}
+}
+{
+const text = "42";
+let out: i64 = 0;
+try {
+  out = parseTo<i64>(text);
+} catch (e) {
+  out = -1;
+}
+console.log(out.toString());
+}
+{
+try {
+  const s = "1.5";
+  const v: i64 = parseTo<i64>(s);
+  console.log(`no-throw:${v}`);
+} catch (e) {
+  console.log(e.name);
+}
+}
+{
+const n: i64 = 9007199254740993;
+console.log(parseTo(n, string));
+console.log(parseTo(n, string) === "9007199254740993");
+const f: f64 = 1.5;
+console.log(parseTo(f, string));
+}
+{
+const text = "9223372036854775808";
+try {
+  const v: i64 = parseTo<i64>(text);
+  console.log(`no-throw:${v}`);
+} catch (e) {
+  console.log(e.name);
+}
+const big = "300";
+try {
+  const v: u8 = parseTo<u8>(big);
+  console.log(`no-throw:${v}`);
+} catch (e) {
+  console.log(e.name);
+}
+}
+{
+const text = "42";
+const v: i64 = parseTo<i64>(text);
+console.log(v.toString());
+}
+{
+const a: f64 = parseTo<f64>("1.5");
+console.log(a.toString());
+const b: f64 = parseTo<f64>("1e3");
+console.log(b.toString());
+const c: f32 = parseTo<f32>("1.5");
+console.log(c.toString());
+const d: f64 = parseTo<f64>("-0.25");
+console.log(d.toString());
+}
+{
+const v: i128 = parseTo<i128>("170141183460469231731687303715884105727");
+console.log(v === 170141183460469231731687303715884105727);
+const n: i128 = parseTo<i128>("-170141183460469231731687303715884105728");
+console.log(n === -170141183460469231731687303715884105728);
+}
+{
+const v: i64 = parseTo<i64>("9007199254740993");
+console.log(v.toString());
+console.log(v === 9007199254740993);
+const n: i64 = 42;
+console.log(parseTo<i64>(n).toString());
+console.log(parseTo(n, i64).toString());
+}
+{
+const v: u128 = parseTo<u128>("340282366920938463463374607431768211455");
+console.log(v === 340282366920938463463374607431768211455);
+const w: u128 = parseTo<u128>("170141183460469231731687303715884105728");
+console.log(w === 170141183460469231731687303715884105728);
+}
+{
+const v: u64 = parseTo<u64>("18446744073709551615");
+console.log(v.toString());
+console.log(v === 18446744073709551615);
+const small: u8 = parseTo<u8>("255");
+console.log(small.toString());
+}

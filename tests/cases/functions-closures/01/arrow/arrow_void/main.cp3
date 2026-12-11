@@ -1,3 +1,0 @@
-import console from "std/console";
-let log = (s: string): undefined => { console.log(s); };
-log("hey");

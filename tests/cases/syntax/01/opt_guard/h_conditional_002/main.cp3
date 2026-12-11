@@ -1,3 +1,0 @@
-import console from "std/console";
-const t = 0 === 0 ? "eq" : "ne";
-console.log(t);

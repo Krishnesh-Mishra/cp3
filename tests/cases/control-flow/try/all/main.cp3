@@ -1,0 +1,33 @@
+import console from "std/console";
+try {
+  throw new Error("boom");
+} catch (e) {
+  console.log("caught");
+}
+try {
+  console.log("try");
+} finally {
+  console.log("finally");
+}
+try {
+  throw new Error("x");
+} catch (e) {
+  console.log("catch");
+} finally {
+  console.log("finally");
+}
+function f(): string {
+  try {
+    return "a";
+  } finally {
+    console.log("cleanup");
+  }
+}
+console.log(f());
+function find(): number {
+  for (let i = 0; i < 3; i++) { for (let j = 0; j < 3; j++) { if (i === 1 && j === 2) { return i * 10 + j; } } }
+  return -1;
+}
+console.log(find());
+function find_2(n: number): number { let i = 0; while (i < 10) { if (i === n) { return i * 2; } i = i + 1; } return -1; }
+console.log(find_2(4));

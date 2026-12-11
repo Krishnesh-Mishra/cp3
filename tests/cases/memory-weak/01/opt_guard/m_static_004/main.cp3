@@ -1,3 +1,0 @@
-import console from "std/console";
-const FLAG: boolean = true;
-console.log(FLAG);

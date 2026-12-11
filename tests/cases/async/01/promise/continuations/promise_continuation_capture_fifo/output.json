@@ -1,5 +1,0 @@
-{
-  "mode": "run",
-  "stdout": "synchronous\nalphabetagammadelta:settled:after\nsecond\nfinally\nregistered while draining\n",
-  "exitCode": 0
-}

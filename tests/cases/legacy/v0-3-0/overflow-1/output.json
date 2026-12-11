@@ -1,0 +1,1 @@
+{"mode":"run","stdout":"overflow:integer overflow in '+'\n44\n4\n1\n1\n1\n42\n16242233503745875709\n2147483647\n255\n-5\nadd:throw\nsub:throw\nsub-u8:throw\nadd-i128:throw\nsub-i128:throw\n-8 -4\nmul:throw\nneg:throw\ninc:throw\ndec:throw\ndiv-zero:throw\nmin-div-neg1:throw\n","exitCode":0}

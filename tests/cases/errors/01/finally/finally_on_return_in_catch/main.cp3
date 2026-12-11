@@ -1,3 +1,0 @@
-import console from "std/console";
-function f(): number { try { throw new Error("x"); } catch (e) { return 2; } finally { console.log("finally"); } }
-console.log(`${f()}`);

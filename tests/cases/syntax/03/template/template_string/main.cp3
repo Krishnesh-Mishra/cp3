@@ -1,3 +1,0 @@
-import console from "std/console";
-let s = "hi";
-console.log(`[${s}]`);

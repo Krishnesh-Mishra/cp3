@@ -1,3 +1,0 @@
-import console from "std/console";
-import Math from "std/math";
-console.log(Math.E > 2.7 && Math.E < 2.8 ? "ok" : "bad");

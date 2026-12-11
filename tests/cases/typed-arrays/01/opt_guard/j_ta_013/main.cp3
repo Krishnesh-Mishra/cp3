@@ -1,3 +1,0 @@
-import console from "std/console";
-const a: number[] = [10, 20, 30];
-console.log(`${a.at(-2)}`);

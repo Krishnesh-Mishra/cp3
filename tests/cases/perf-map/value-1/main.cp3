@@ -1,0 +1,64 @@
+import console from "std/console";
+import { Map } from "std/collections";
+{
+  const b = { n: 3 };
+  const m = new Map<string, number>();
+  const v = m.get("x") ?? 1;
+  m.set("x", v + b.n);
+  console.log(`${m.get("x")}`);
+  console.log(`${m.size}`);
+}
+let side = 0;
+const shared = new Map<string, number>();
+function removeAndTouch(): number {
+  side = side + 1;
+  shared.delete("x");
+  shared.set("s", 1);
+  return 2;
+}
+{
+{
+  const m = shared;
+  m.set("x", 10);
+  const v = m.get("x") ?? 0;
+  m.set("x", v + removeAndTouch());
+  console.log(`${side}`);
+  console.log(m.keys().join(","));
+  console.log(`${m.get("x")}`);
+  console.log(`${m.size}`);
+}
+}
+{
+  const m = new Map<string, number>();
+  m.set("n", 4);
+  const v = m.get("n") ?? 1;
+  m.set("n", v + v * 2);
+  console.log(`${m.get("n")}`);
+}
+{
+  const m = new Map<string, number>();
+  m.set("a", 1);
+  m.set("x", 10);
+  const v = m.get("x") ?? 0;
+  m.set("x", v + m.size);
+  console.log(`${m.get("x")}`);
+  console.log(`${m.size}`);
+  console.log(m.keys().join(","));
+}
+{
+  const m = new Map<string, number>();
+  const v = m.get("x") ?? 5;
+  m.set("x", v + m.size);
+  console.log(`${m.get("x")}`);
+  console.log(`${m.size}`);
+}
+{
+  const m = new Map<string, number>();
+  m.set("x", 4);
+  if (m.has("y") === false) {
+    const v = m.get("y") ?? 6;
+    m.set("y", v + m.size);
+  }
+  console.log(`${m.get("y")}`);
+  console.log(`${m.size}`);
+}

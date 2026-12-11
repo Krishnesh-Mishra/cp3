@@ -1,0 +1,120 @@
+import console from "std/console";
+enum Color { Red, Green, Blue }
+enum Level { Low = 10, Mid, High }
+enum Color_2 { Red, Green, Blue }
+enum Color_3 { Red, Green, Blue }
+enum Color_4 { Red, Green, Blue }
+enum Color_5 { Red, Green, Blue }
+enum Color_6 { Red, Green, Blue }
+enum Color_7 { Red, Green, Blue }
+enum Color_8 { Red, Green, Blue }
+enum Color_9 { Red, Green, Blue }
+enum Color_10 { Red, Green, Blue }
+enum Color_11 { Red, Green, Blue }
+enum Color_12 { Red, Green, Blue }
+function label(c: Color_12): string {
+  switch (c) {
+    case Color_12.Red:
+      return "red";
+    case Color_12.Green:
+      return "green";
+    default:
+      return "blue";
+  }
+}
+enum Color_13 { Red, Green, Blue }
+enum Color_14 { Red, Green, Blue }
+enum Size { Small, Large }
+{
+console.log(`${Color.Red}`);
+console.log(`${Color.Green}`);
+console.log(`${Color.Blue}`);
+}
+{
+console.log(`${Level.Low}`);
+console.log(`${Level.Mid}`);
+console.log(`${Level.High}`);
+}
+{
+const c = Color_2.Red;
+switch (c) {
+  case Color_2.Red:
+    console.log("red");
+    break;
+  case Color_2.Green:
+    console.log("green");
+    break;
+  default:
+    console.log("other");
+}
+}
+{
+const c = Color_3.Blue;
+switch (c) {
+  case Color_3.Red:
+    console.log("red");
+    break;
+  case Color_3.Green:
+    console.log("green");
+    break;
+  default:
+    console.log("other");
+}
+}
+{
+const arr: Color_4[] = [Color_4.Red, Color_4.Green, Color_4.Blue];
+console.log(`${arr.length}`);
+console.log(`${arr.at(1)}`);
+}
+{
+for (const c of [Color_5.Red, Color_5.Green, Color_5.Blue]) {
+  console.log(`${c}`);
+}
+}
+{
+console.log(`${Color_6.Green + 1}`);
+console.log(`${Color_6.Blue * 2}`);
+}
+{
+console.log(`${Color_7.Red < Color_7.Green}`);
+console.log(`${Color_7.Blue > Color_7.Green}`);
+}
+{
+console.log(`${Color_8.Green === Color_8.Green}`);
+console.log(`${Color_8.Green !== Color_8.Blue}`);
+}
+{
+const n: number = Color_9.Blue;
+console.log(`${n}`);
+}
+{
+for (const c of [Color_10.Red, Color_10.Blue, Color_10.Green]) {
+  switch (c) {
+    case Color_10.Red:
+      console.log("r");
+      break;
+    case Color_10.Green:
+      console.log("g");
+      break;
+    default:
+      console.log("b");
+  }
+}
+}
+{
+console.log(`${Color_11.Red === 0}`);
+console.log(`${Color_11.Blue === 2}`);
+}
+{
+console.log(`${label(Color_12.Green)}`);
+console.log(`${label(Color_12.Blue)}`);
+}
+{
+const total = Color_13.Red + Color_13.Green + Color_13.Blue;
+console.log(`${total}`);
+}
+{
+console.log(`${Color_14.Green}`);
+console.log(`${Size.Large}`);
+console.log(`${Color_14.Blue + Size.Large}`);
+}

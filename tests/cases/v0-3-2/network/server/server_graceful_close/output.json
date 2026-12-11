@@ -1,5 +1,0 @@
-{
-  "mode": "run",
-  "stdout": "listening\nresponse:200:slow-done\nclose-callback\n",
-  "exitCode": 0
-}

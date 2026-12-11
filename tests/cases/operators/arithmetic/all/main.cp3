@@ -1,0 +1,142 @@
+import console from "std/console";
+import Math from "std/math";
+{
+console.log(2 + 3);
+}
+{
+console.log(10 - 4);
+}
+{
+console.log(2 - 3 - 4);
+}
+{
+console.log(6 * 7);
+}
+{
+console.log(7 % 3);
+}
+{
+console.log(-7 % 3);
+}
+{
+console.log(-7 % -3);
+}
+{
+console.log(7 % -3);
+}
+{
+console.log(5 % 0);
+}
+{
+console.log(7 / 2);
+}
+{
+console.log(10 / 2 / 5);
+}
+{
+console.log(1 / -0);
+}
+{
+console.log(1 / 0);
+}
+{
+console.log(0 / 0);
+}
+{
+console.log(2 ** 10);
+}
+{
+console.log((-2) ** 2);
+}
+{
+console.log((-2) ** 3);
+}
+{
+console.log(2 ** -1);
+}
+{
+console.log(2 ** 3 ** 2);
+}
+{
+console.log(0 ** 0);
+}
+{
+console.log(0.1 + 0.2);
+}
+{
+let n = 0 / 0;
+console.log(n === n);
+console.log(n == n);
+console.log(n != n);
+}
+{
+console.log(Math.sqrt(-1));
+}
+{
+console.log(0 / 0);
+}
+{
+console.log(-0);
+}
+{
+console.log(-0 === 0);
+}
+{
+let x = 5;
+console.log(-x);
+}
+{
+let n = 5;
+console.log(+n);
+}
+{
+let x: number = 7;
+console.log(`${x + 1}`);
+console.log(`${x * 6}`);
+}
+{
+console.log(`${8 / 2}`);
+console.log(`${10 / 2}`);
+console.log(`${100 / 2}`);
+}
+{
+console.log(`${20 / 10}`);
+console.log(`${50 / 10}`);
+console.log(`${700 / 10}`);
+}
+{
+console.log(`${12345 * 2}`);
+console.log(`${111 * 111}`);
+}
+{
+console.log(`${7 % 3}`);
+console.log(`${-7 % 3}`);
+console.log(`${7 % -3}`);
+console.log(`${-7 % -3}`);
+}
+{
+console.log(`${10 % 4}`);
+console.log(`${-10 % 4}`);
+console.log(`${6 % 3}`);
+console.log(`${0 % 5}`);
+}
+{
+console.log(`${NaN === NaN}`);
+console.log(`${NaN < 1}`);
+console.log(`${NaN == NaN}`);
+}
+{
+console.log("a" + "b");
+const s: string = "foo";
+console.log(s + "bar");
+}
+{
+console.log(`${-5}`);
+console.log(`${-(3 + 2)}`);
+console.log(`${-(-3)}`);
+}
+{
+let x: number = 4;
+console.log(`${-x}`);
+console.log(`${+x}`);
+}

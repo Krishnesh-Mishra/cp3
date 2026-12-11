@@ -1,0 +1,188 @@
+import console from "std/console";
+function a(): number { console.log("a"); return 1; }
+function b(): number { console.log("b"); return 2; }
+function c(): number { console.log("c"); return 3; }
+function add3(x: number, y: number, z: number): number { return x + y + z; }
+let order = "";
+function mark(s: string): number { order = order + s; return 1; }
+function combine(x: number, y: number): number { return x + y; }
+function decl(n: number): number { return n * 2; }
+function twice(n: number): number { return n + n; }
+function addTo(n: number): (m: number) => number { return (m) => m + n; }
+function scale(factor: number): (x: number) => number { return (x) => x * factor; }
+function apply(g: (n: number) => number, v: number): number { return g(v); }
+function greet(name: string = "friend"): string { return "Hi " + name; }
+function scale_2(n: number, factor: number = 3): number { return n * factor; }
+function combine_2(a: number = 1, b: number = 2): number { return a + b; }
+function apply_2(g: () => number): number { return g(); }
+function doubleApplied(): number { return apply_2(() => 21) * 2; }
+function pure(n: number): number { return n * 3 + 1; }
+function cube(n: number): number { return n * n * n; }
+function make(): () => number {
+  let box = { v: 0 };
+  const bump = () => { box.v = box.v + 2; return box.v; };
+  return bump;
+}
+function fact(n: number): number {
+  if (n <= 1) { return 1; }
+  return n * fact(n - 1);
+}
+function fib(n: number): number {
+  if (n < 2) { return n; }
+  return fib(n - 1) + fib(n - 2);
+}
+function count(...xs: number[]): number { return xs.length; }
+function sum_2(...xs: number[]): number {
+  let t = 0;
+  for (const x of xs) { t = t + x; }
+  return t;
+}
+function sqsum(...xs: number[]): number {
+  let t = 0;
+  for (const x of xs) { t = t + x * x; }
+  return t;
+}
+function makeAdder(step: number): (n: number) => number { return (n) => n + step; }
+let total_2 = 0;
+function makeCounter(): () => number {
+  return () => { total_2 = total_2 + 1; return total_2; };
+}
+function sum_3(...nums: number[]): number {
+  let t = 0;
+  for (const n of nums) { t = t + n; }
+  return t;
+}
+function add3_3(a: number, b: number, c: number): number { return a + b + c; }
+class Counter {
+  n: number = 10;
+  read(): number { return this.n; }
+}
+console.log(`${add3(a(), b(), c())}`);
+const r = combine(mark("x"), mark("y"));
+console.log(`${order}:${r}`);
+const arrow = (n: number): number => n * 2;
+console.log(`${arrow(8)},${decl(8)}`);
+const same = (n: number): number => n + n;
+console.log(`${twice(6)}`);
+console.log(`${same(6)}`);
+console.log(`${twice(6) === same(6)}`);
+let x = 10;
+const inc = () => { x = x + 1; };
+inc();
+inc();
+inc();
+console.log(`${x}`);
+let shared = 100;
+const addTen = () => { shared = shared + 10; };
+const subTwenty = () => { shared = shared - 20; };
+addTen();
+subTwenty();
+addTen();
+console.log(`${shared}`);
+const add5 = addTo(5);
+console.log(`${add5(3)}`);
+console.log(`${add5(10)}`);
+const double = scale(2);
+const triple = scale(3);
+console.log(`${double(5)}`);
+console.log(`${triple(5)}`);
+let count_2 = 0;
+const show = (): number => count_2;
+count_2 = 5;
+console.log(`${show()}`);
+const base = 10;
+const f = (): number => base;
+console.log(`${f()}`);
+const bump = (n: number): number => n + 1;
+let total = 0;
+for (let i = 0; i < 4; i++) { total = total + bump(i); }
+console.log(`${total}`);
+let factor = 3;
+console.log(`${apply((n) => n * factor, 6)}`);
+console.log(`${apply((n) => n + factor, 6)}`);
+const fns: (() => number)[] = [];
+for (const x of [10, 20, 30]) {
+  const y = x + 1;
+  fns.push(() => y);
+}
+fns.forEach((f) => { console.log(`${f()}`); });
+const thunks: (() => number)[] = [];
+for (const n of [7, 8, 9]) {
+  const m = n * 2;
+  thunks.push(() => m);
+}
+const results: number[] = [];
+thunks.forEach((t) => { results.push(t()); });
+console.log(results.join(","));
+console.log(greet());
+console.log(greet("cp3"));
+console.log(`${scale_2(5)}`);
+console.log(`${scale_2(5, 2)}`);
+console.log(`${combine_2()}`);
+console.log(`${combine_2(10)}`);
+console.log(`${combine_2(10, 20)}`);
+const a_2 = [1, 2, 3, 4, 5, 6];
+const evens = a_2.filter((x) => x % 2 === 0);
+console.log(evens.join(","));
+const a_3 = [1, 2, 3, 4, 5, 6];
+console.log(a_3.filter((x) => x % 2 === 0).map((x) => x * 10).join(","));
+const a_4 = [1, 2, 3, 4];
+const b_2 = a_4.map((x) => x * x);
+console.log(b_2.join(","));
+const a_5 = [1, 2, 3, 4, 5];
+const sum = a_5.reduce((s, x) => s + x, 0);
+console.log(`${sum}`);
+console.log(`${doubleApplied()}`);
+const square = (n: number): number => n * n;
+let last = 0;
+for (let i = 1; i <= 5; i++) { last = square(i); }
+console.log(`${last}`);
+console.log(`${pure(4)}`);
+console.log(`${pure(4)}`);
+const a_6 = cube(3);
+const b_3 = cube(3);
+console.log(`${a_6},${b_3}`);
+const box = { v: 0 };
+const fill = () => { box.v = box.v + 1; };
+fill();
+fill();
+fill();
+console.log(`${box.v}`);
+const f_2 = make();
+console.log(`${f_2()}`);
+console.log(`${f_2()}`);
+const make_2 = (base: number) => (n: number): number => base * n + base;
+const add = make_2(2);
+console.log(`${add(5)}`);
+console.log(`${add(9)}`);
+const add_2 = (a: number) => (b: number) => (c: number): number => a + b + c;
+const add1 = add_2(1);
+const add1_2 = add1(2);
+console.log(`${add1_2(3)}`);
+console.log(`${fact(5)}`);
+console.log(`${fib(10)}`);
+console.log(`${fib(15)}`);
+console.log(`${count(1, 2, 3)}`);
+console.log(`${count()}`);
+console.log(`${sum_2(1, 2, 3, 4)}`);
+console.log(`${sqsum(2, 3)}`);
+console.log(`${sqsum()}`);
+const add3_2 = makeAdder(3);
+console.log(`${add3_2(1)}`);
+console.log(`${add3_2(2)}`);
+console.log(`${add3_2(3)}`);
+const mul = (a: number) => (b: number): number => a * b;
+const by7 = mul(7);
+const by3 = mul(3);
+console.log(`${by7(6)}`);
+console.log(`${by3(4)}`);
+const next = makeCounter();
+console.log(`${next()}`);
+console.log(`${next()}`);
+const args = [1, 2, 3];
+console.log(`${sum_3(...args)}`);
+console.log(`${add3_3(...[4, 5, 6])}`);
+const c_2 = new Counter();
+const f_3 = c_2.read;
+console.log(`${f_3()}`);
+console.log(`${f_3()}`);

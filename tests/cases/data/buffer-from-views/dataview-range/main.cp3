@@ -1,0 +1,23 @@
+import console from "std/console";
+import { Buffer } from "std/data";
+
+const ab = new ArrayBuffer(6);
+const u8 = new Uint8Array(ab);
+u8[0] = 65;
+u8[1] = 66;
+u8[2] = 67;
+u8[3] = 68;
+u8[4] = 69;
+u8[5] = 70;
+
+const dv = new DataView(ab, 2, 3);
+const b = Buffer.from(dv);
+console.log(b.toString());
+console.log(b.length);
+
+const dv2 = new DataView(ab, 1);
+console.log(Buffer.from(dv2).toString());
+console.log(Buffer.from(dv2).toString("hex"));
+
+u8[2] = 122;
+console.log(b.toString());

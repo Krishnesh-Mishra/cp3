@@ -1,2 +1,0 @@
-console.log(`${f()}`);
-function f(): number { return 1; }

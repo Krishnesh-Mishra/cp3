@@ -1,0 +1,24 @@
+import console from "std/console";
+function count(...nums: number[]): number { return nums.length; }
+function f(a: number, ...rest: number[]): string {
+  return `${a}:${rest.length}:${rest[0]}`;
+}
+function f_2(a: number, ...rest: number[]): number { return a + rest.length; }
+function f_3(...[a, b]: number[]) {
+  console.log(a);
+  console.log(b);
+}
+function sum(...nums: number[]): number {
+  let t = 0;
+  for (let n of nums) { t = t + n; }
+  return t;
+}
+function collect(...items: (number | undefined)[]): number { return items.length; }
+function countAll(...items): number { return items.length; }
+console.log(`${count()}`);
+console.log(f(1, 2, 3));
+console.log(f_2(1, 2, 3));
+f_3(...[1, 2]);
+console.log(`${sum(1, 2, 3, 4)}`);
+console.log(`${collect(1, undefined, 3)}`);
+console.log(`${countAll(1, 2, 3)}`);

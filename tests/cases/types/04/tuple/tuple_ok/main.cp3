@@ -1,3 +1,0 @@
-import console from "std/console";
-let t: [string, number] = ["a", 1];
-console.log(`${t[1]}`);

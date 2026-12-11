@@ -1,3 +1,0 @@
-import console from "std/console";
-let a: number[][] = [[1, 2], [3, 4]];
-console.log(a[1][0]);

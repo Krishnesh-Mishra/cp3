@@ -1,3 +1,0 @@
-import console from "std/console";
-const o = { x: 7 };
-console.log(`x=${o.x}`);

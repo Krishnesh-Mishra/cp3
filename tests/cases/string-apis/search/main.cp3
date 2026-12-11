@@ -1,0 +1,9 @@
+import console from "std/console";
+console.log("hello".search(/l+/));
+console.log("hello".search(/z/));
+console.log("hello".search(/^h/));
+console.log("abcabc".search(/bc/));
+console.log("héllo".search(/l/));
+console.log("héllo".search(/é/));
+console.log("a1b2".search(/\d/g));
+console.log("xyz".search(/x/g));
