@@ -111,6 +111,24 @@ bool isStringKeyMap(const Type& t) {
            key.kind == TypeKind::TypeParam;
 }
 
+// The integer-domain spelling of a top-int64 register read: the read of a
+// proven entry-body binding spells `static_cast<double>(cp3_i64v_N)`, which
+// the native `%`/`/` shortcut (and the proven plain add/sub) in emitBinary
+// cannot use - there is no `%` on a double, and a double `/` is not integer
+// division. Returns `text` unchanged unless it is exactly that cast of a
+// proven register, in which case the bare alias (the same value, in the
+// integer domain) is the operand.
+std::string integerDomainText(
+    const std::string& text,
+    const std::unordered_map<std::string, TopInt64Binding>& topInt64Bindings) {
+    for (const auto& entry : topInt64Bindings) {
+        if (text == "static_cast<double>(" + entry.second.alias + ")") {
+            return entry.second.alias;
+        }
+    }
+    return text;
+}
+
 }  // namespace
 
 // A whole array in a formatter or truthiness test pulls the arr family block
@@ -909,9 +927,27 @@ std::string Generator::emitBinary(const BinaryExpr& b) {
                             b.op == BinaryOp::Divide ? "/" : "%";
                         const std::string divisorText =
                             literalDivisor ? std::to_string(*divisor) : rhs;
-                        return "(" + lhs + " " + op + " " + divisorText +
+                        // A top-int64 register read spells as a double cast
+                        // (`static_cast<double>(cp3_i64v_N)`); the plain
+                        // operator needs the integer-domain alias (`%` does
+                        // not exist on double, `/` would not truncate).
+                        return "(" +
+                               integerDomainText(lhs, topInt64Bindings_) +
+                               " " + op + " " +
+                               integerDomainText(divisorText,
+                                                 topInt64Bindings_) +
                                ")";
                     }
+                }
+                // Counted-loop condition proof (support/int/loop_proof):
+                // the head test proves this `x + 1` / `x - 1` cannot
+                // overflow, so the plain operator computes the same value.
+                if ((b.op == BinaryOp::Add || b.op == BinaryOp::Subtract) &&
+                    loopProvenNoOverflow_.count(b.nodeId) != 0) {
+                    return "(" +
+                           integerDomainText(lhs, topInt64Bindings_) +
+                           (b.op == BinaryOp::Add ? " + " : " - ") +
+                           integerDomainText(rhs, topInt64Bindings_) + ")";
                 }
                 return "::cp3::runtime::checked::" + std::string(fn) + "<" +
                        resultInfo.cpp + ">(" + lhs + ", " + rhs + ")";
@@ -1146,7 +1182,12 @@ std::optional<std::string> Generator::nativeBinaryText(
              integralLiteralValue(*b.right).has_value()) ||
             (R.shape == Shape::Native &&
              integralLiteralValue(*b.left).has_value());
-        if (nativePair || literalPair) return "(" + lhs + " % " + rhs + ")";
+        if (nativePair || literalPair) {
+            // Same top-int64 double-cast hazard as the emitBinary shortcut:
+            // the plain `%` needs the integer-domain alias operand.
+            return "(" + integerDomainText(lhs, topInt64Bindings_) + " % " +
+                   integerDomainText(rhs, topInt64Bindings_) + ")";
+        }
         return std::nullopt;  // mixed native/number `%`: sema reports CP3406
     }
     const char* op = nullptr;
@@ -1293,8 +1334,15 @@ std::string Generator::emitUpdate(const UpdateExpr& u) {
     const CppInfo T = info(*u.operand);
     if (T.shape == Shape::Native && isNativeInteger(T.type)) {
         const char* fn = u.op == UpdateOp::Increment ? "add" : "sub";
-        const std::string next = "::cp3::runtime::checked::" + std::string(fn) +
-                                 "<" + T.cpp + ">(" + target + ", 1)";
+        // Counted-loop condition proof (support/int/loop_proof): a proven
+        // `x++`/`x--` step cannot overflow, so the plain +/- 1 computes the
+        // same next value the checked helper would return.
+        const std::string next =
+            loopProvenNoOverflow_.count(u.nodeId) != 0
+                ? "(" + target +
+                      (u.op == UpdateOp::Increment ? " + 1)" : " - 1)")
+                : "::cp3::runtime::checked::" + std::string(fn) + "<" +
+                      T.cpp + ">(" + target + ", 1)";
         if (u.prefix) return "(" + target + " = " + next + ")";
         return "([&]{ auto cp3_o = " + target + "; " + target + " = " + next +
                "; return cp3_o; }())";

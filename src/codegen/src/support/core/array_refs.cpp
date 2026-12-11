@@ -19,14 +19,28 @@
 //   * the array outlives the reference: it is a namespace-scope global, or it
 //     is declared in the same frame as the candidate (an array in an outer
 //     frame could die while the candidate's frame lives on);
-//   * the result binding is a `const` declared once, with no declared type,
-//     never written (including writes rooted at it, such as `word.length = 0`)
-//     and read only in the frame that declares it (a read in a deeper frame is
-//     a capture, and a capture can outlive the array).
+//   * the result binding is a `const` declared once, never written
+//     (including writes rooted at it, such as `word.length = 0`) and read only
+//     in the frame that declares it (a read in a deeper frame is a capture,
+//     and a capture can outlive the array). A declared type on the binding is
+//     admitted only when it is exactly the element type. Separately gated in
+//     `analyzeArrayRefs` below; also mirrored in the emission guard in
+//     emit/decl/decl.cpp, which re-checks the C++ spelling.
 //
-// Element types are restricted to scalar-like shapes (number, string, boolean,
-// enum): those lower to value types whose copy/alias behaviour is fully
-// modelled here. Arrays, objects and class handles are rejected.
+// Element types are the scalar-like shapes (number, string, boolean, enum)
+// plus two handle shapes: a counted class handle (`Ref<T>` / `LocalRef<T>` /
+// `CycleRef<T>`, Shape::ClassRef) and a nested array (`Array<E>`,
+// Shape::Array). Handles are admitted only under the same proof above: the
+// hazard is slot aliasing (a later `arr[i] = other` would change what the
+// reference reads where a snapshot copy would not), and the
+// never-mutated/never-escaped proof is what rules that write out. Under it,
+// every read of the binding observes the slot value the copying binding
+// captured, and a use that stores the handle elsewhere copies it out of the
+// slot at that point, exactly as the copying binding would. Object shapes,
+// unions/optionals and raw-pointer native handles stay on the copying form.
+// A unit that declares a class still bails out whole-unit (see `scanStmt`),
+// so a class-handle element qualifies in practice only when its class is
+// declared in another unit (and its model is already registered).
 //
 // The emitted read uses `arrayAtRef` (same bounds check and panic as
 // `arrayAt`), documented in cp3/array_extras.hpp.
@@ -77,6 +91,21 @@ bool freshArrayInit(const Expr* e) {
 bool isScalarElement(Shape shape) {
     return shape == Shape::Number || shape == Shape::String ||
            shape == Shape::Bool || shape == Shape::Enum;
+}
+
+// The handle element shapes admitted beside the scalars: a nested array
+// (`::cp3::runtime::Array<E>`) and a counted class handle. The spelling
+// prefix is checked because Shape::ClassRef also covers native raw-pointer
+// handles (`T*`), whose pointee lifetime the slot does not own; only the
+// counted-handle spellings `classify` emits for user and native-record
+// classes qualify (`Ref`, `LocalRef`, and the cycle-collector `CycleRef`,
+// whose const accessors are shallow like the other two).
+bool isHandleElement(const CppInfo& ec) {
+    if (ec.shape == Shape::Array) return true;
+    if (ec.shape != Shape::ClassRef) return false;
+    return ec.cpp.rfind("::cp3::runtime::Ref<", 0) == 0 ||
+           ec.cpp.rfind("::cp3::runtime::LocalRef<", 0) == 0 ||
+           ec.cpp.rfind("::cp3::runtime::CycleRef<", 0) == 0;
 }
 
 // The frames a name is read in. The walk records the shallowest and the
@@ -811,11 +840,12 @@ std::optional<Candidate> findCandidate(const BlockStatement& block,
         d->init->kind != NodeKind::IndexExpr) {
         return std::nullopt;
     }
-    // A declared type is left to the ordinary lowering: it carries the
-    // type-error report for a type with no C++ spelling, and a wider
-    // annotation (`string | undefined`) is a different C++ type than the
-    // element. The reference spelling is only used for an inferred binding.
-    if (d->type) return std::nullopt;
+    // A declared type is admitted only when it is exactly the element type:
+    // a wider annotation (`string | undefined`) is a different C++ type than
+    // the element, so the reference spelling would not match the copying
+    // one, and an exact-equal annotation spells identically to the inferred
+    // binding. The equality check needs the generator's type tables, so it
+    // lives in `analyzeArrayRefs` (and is mirrored by the emission guard).
     const auto& ix = static_cast<const IndexExpr&>(*d->init);
     if (!ix.object || ix.object->kind != NodeKind::Identifier || !ix.index) {
         return std::nullopt;
@@ -869,13 +899,18 @@ bool candidateFactsSafe(const Candidate& c, const Facts& facts) {
     return true;
 }
 
+// The element shape gate: scalars, plus handles under the counted-handle
+// spelling check in `isHandleElement`. Handles get no weaker facts proof --
+// `candidateFactsSafe` (fresh literal, never mutated, never escaped, never
+// written) and the frame checks in `findCandidate` apply unchanged, which is
+// what makes binding the slot instead of a snapshot copy sound for them.
 bool candidateTypeSafe(const Type& arrType) {
     if (arrType.kind != TypeKind::Array) return false;
     CppInfo ec;
     if (!arrayElementInfo(arrayElemOf(arrType), ec) || !ec.representable) {
         return false;
     }
-    return isScalarElement(ec.shape);
+    return isScalarElement(ec.shape) || isHandleElement(ec);
 }
 
 }  // namespace
@@ -903,6 +938,23 @@ void Generator::analyzeArrayRefs(const Program& program) {
         return type;
     };
 
+    // A declared type on the candidate binding must be exactly the element
+    // type (sema type equality, not merely an assignable wider type such as
+    // `string | undefined`): only then does the declared annotation spell
+    // identically in C++ to the element the reference binds. The annotation's
+    // own type (`typeOfNode`, sema-published first) is the source; the
+    // resolved binding type is only the fallback when the annotation node
+    // has no published/mapped type. An unannotated binding is unaffected.
+    auto declaredTypeExact = [this](const Candidate& c, const Type& elem) {
+        if (!c.d->type) return true;
+        std::optional<Type> announced = typeOfNode(*c.d->type);
+        if (!announced) announced = resolvedBindingType(*c.d);
+        if (!announced || announced->isUnknown() || announced->isError()) {
+            return false;
+        }
+        return *announced == elem;
+    };
+
     // Every block the walk saw, with the frame it sits in.
     for (std::size_t b = 0; b < facts.blocks.size(); ++b) {
         const BlockStatement* block = facts.blocks[b];
@@ -910,7 +962,9 @@ void Generator::analyzeArrayRefs(const Program& program) {
             const auto cand = findCandidate(*block, i, facts, facts.blockFrames[b]);
             if (!cand) continue;
             if (!candidateFactsSafe(*cand, facts)) continue;
-            if (candidateTypeSafe(arrayType(*cand))) {
+            const Type arrType = arrayType(*cand);
+            if (candidateTypeSafe(arrType) &&
+                declaredTypeExact(*cand, arrayElemOf(arrType))) {
                 arrayRefDecls_.insert(cand->d->nodeId);
             }
         }

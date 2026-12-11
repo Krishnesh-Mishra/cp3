@@ -13,6 +13,7 @@
 #include <cstddef>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "cp3/diag/diagnostic_codes.hpp"
@@ -225,6 +226,79 @@ bool catchBindingReferenced(const Node& body, const std::string& name) {
     return scan.referenced(body, name);
 }
 
+bool isMoveNameChar(char c) {
+    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+           (c >= '0' && c <= '9') || c == '_';
+}
+
+// Wraps each `(name, replacement)` binding occurrence in already-emitted
+// call text with its replacement (`std::move(name)`), for the proven
+// last-use transfers of escape_analysis.cpp. This is a pure text rewrite
+// over the emitted statement: the caller has already established, by node
+// id, that the named binding's sole read in the unit is this direct call
+// argument, so its emitted name occurs exactly once, as a value operand of
+// the argument list. Every name is revalidated here and skipped on any
+// doubt (fail closed to the copying spelling):
+//   * the name must occur exactly once as a whole identifier token -- a
+//     second occurrence (a duplicated argument text, a callee or member
+//     name collision, a string literal) means the emitted shape is not
+//     the plain single-evaluation argument list the proof was read for;
+//   * the token must sit in a value position: preceded (past blanks) by
+//     `(`, `,`, `{`, `=`, `?`, `:` (but not `::`, a qualified name), or `[`,
+//     and not followed by `(`, `.`, or `[` (callee/member/index shapes
+//     must never be rewritten). Address-of (`&name`), dereference-bare
+//     (`*name`), truthiness (`!name`), and string-literal occurrences all
+//     fail the preceding-character gate.
+std::string applyLastUseMoves(
+    std::string text,
+    const std::vector<std::pair<std::string, std::string>>& moves) {
+    for (const auto& move : moves) {
+        const std::string& name = move.first;
+        if (name.empty()) continue;
+        std::size_t found = std::string::npos;
+        std::size_t count = 0;
+        for (std::size_t at = text.find(name); at != std::string::npos;
+             at = text.find(name, at + name.size())) {
+            const bool leftOk =
+                at == 0 || !isMoveNameChar(text[at - 1]);
+            const std::size_t end = at + name.size();
+            const bool rightOk =
+                end >= text.size() || !isMoveNameChar(text[end]);
+            if (!leftOk || !rightOk) continue;
+            ++count;
+            found = at;
+        }
+        if (count != 1) continue;
+        std::size_t before = found;
+        while (before > 0 && (text[before - 1] == ' ' ||
+                              text[before - 1] == '\t')) {
+            --before;
+        }
+        if (before > 0) {
+            const char prev = text[before - 1];
+            if (prev == ':' && before > 1 && text[before - 2] == ':') {
+                continue;
+            }
+            if (prev != '(' && prev != ',' && prev != '{' && prev != '=' &&
+                prev != '?' && prev != ':' && prev != '[') {
+                continue;
+            }
+        }
+        std::size_t after = found + name.size();
+        while (after < text.size() &&
+               (text[after] == ' ' || text[after] == '\t')) {
+            ++after;
+        }
+        if (after < text.size() && (text[after] == '(' ||
+                                    text[after] == '.' ||
+                                    text[after] == '[')) {
+            continue;
+        }
+        text.replace(found, name.size(), move.second);
+    }
+    return text;
+}
+
 }  // namespace
 
 void Generator::stmt(const Stmt& s, std::string& out, int indent) {
@@ -381,8 +455,102 @@ void Generator::stmt(const Stmt& s, std::string& out, int indent) {
             // A statement's expression may defer its bound check (intAssignText).
             const bool wasStmt = intOn() && intMode_->stmtExpr;
             if (intOn()) intMode_->stmtExpr = true;
-            const std::string text = expr(*es.expression);
+            std::string text = expr(*es.expression);
             if (intOn()) intMode_->stmtExpr = wasStmt;
+            // Last-use transfer (escape_analysis.cpp): when this statement
+            // is a call to a same-unit function (or a function-valued
+            // local) and a direct argument identifier resolves -- by node
+            // id, via sema's binding table -- to a binding proven to have
+            // this call argument as its sole read in the unit, emit the
+            // argument as `std::move(name)` so the retain/release pair a
+            // copy would pay disappears. The rewrite is fail closed at
+            // every step: spreads, optional calls, member callees,
+            // callee/global/cell/stack-pointer/borrowed spellings, and
+            // every non-counted-handle type keep the copying text, and
+            // `applyLastUseMoves` revalidates the emitted shape. Call
+            // arguments in other statement shapes (return, declarator
+            // initializer, assignment, condition, nested calls) are
+            // deliberately not wired here.
+            if (!intOn() && es.expression->kind == NodeKind::CallExpr) {
+                const auto& call =
+                    static_cast<const CallExpr&>(*es.expression);
+                bool calleeOk = false;
+                if (call.callee != nullptr &&
+                    call.callee->kind == NodeKind::Identifier &&
+                    !call.optional) {
+                    const std::string& callee =
+                        static_cast<const Identifier&>(*call.callee).name;
+                    if (functions_.count(callee) != 0) {
+                        calleeOk = true;
+                    } else if (const auto calleeBinding = lookup(callee);
+                               calleeBinding &&
+                               calleeBinding->type.kind ==
+                                   TypeKind::Function) {
+                        calleeOk = true;
+                    }
+                }
+                std::vector<std::pair<std::string, std::string>> moves;
+                if (calleeOk) {
+                    bool bail = false;
+                    for (const auto& argPtr : call.arguments) {
+                        const Expr* arg = argPtr.get();
+                        if (arg == nullptr) {
+                            bail = true;
+                            break;
+                        }
+                        if (arg->kind == NodeKind::SpreadElement) {
+                            bail = true;
+                            break;
+                        }
+                        if (arg->kind != NodeKind::Identifier) continue;
+                        const auto& id =
+                            static_cast<const Identifier&>(*arg);
+                        const auto resolved =
+                            sema_.resolvedBindings.find(id.nodeId);
+                        if (resolved == sema_.resolvedBindings.end() ||
+                            lastUseMoveDecls_.count(resolved->second) == 0) {
+                            continue;
+                        }
+                        const auto bindingId = resolved->second;
+                        if (stackAllocDecls_.count(bindingId) != 0 ||
+                            stackAliasDecls_.count(bindingId) != 0 ||
+                            nonOwningParamDecls_.count(bindingId) != 0) {
+                            continue;
+                        }
+                        const auto binding = lookup(id.name);
+                        if (!binding || binding->cell || binding->global ||
+                            binding->type.kind != TypeKind::Class) {
+                            continue;
+                        }
+                        const CppInfo ci = classify(binding->type);
+                        if (!ci.representable ||
+                            ci.shape != Shape::ClassRef ||
+                            !((ci.cpp.rfind("::cp3::runtime::Ref<", 0) == 0) ||
+                              (ci.cpp.rfind("::cp3::runtime::LocalRef<", 0) ==
+                               0) ||
+                              (ci.cpp.rfind("::cp3::runtime::CycleRef<", 0) ==
+                               0))) {
+                            continue;
+                        }
+                        const Type* narrowed = sema_.typeOf(id.nodeId);
+                        if (narrowed == nullptr ||
+                            narrowed->kind != TypeKind::Class) {
+                            continue;
+                        }
+                        const std::string mapped = mapIdent(id.name);
+                        bool duplicate = false;
+                        for (const auto& move : moves) {
+                            if (move.first == mapped) duplicate = true;
+                        }
+                        if (!duplicate) {
+                            moves.emplace_back(
+                                mapped, "std::move(" + mapped + ")");
+                        }
+                    }
+                    if (bail) moves.clear();
+                }
+                if (!moves.empty()) text = applyLastUseMoves(text, moves);
+            }
             line(out, indent, text + ";");
             return;
         }
@@ -625,7 +793,7 @@ std::string Generator::declaratorText(const VariableDeclarator& d, VarKind kind)
             tupleCi = tupleDeclaredInfo(*dt);
         }
     }
-    const std::string cv =
+    std::string cv =
         (kind == VarKind::Const && !isGenericArrowInit(d) && !tupleCi) ? "const " : "";
     if (d.type) {
         if (auto dt = typeOfNode(*d.type)) {
@@ -650,6 +818,21 @@ std::string Generator::declaratorText(const VariableDeclarator& d, VarKind kind)
         }
     }
     const CppInfo ci = tupleCi ? *tupleCi : bindingCpp(d);
+    // A proven last-use binding (escape_analysis.cpp) is moved at its sole
+    // call-argument transfer; `std::move` on a `const` handle would copy
+    // instead, so the declaration drops the C++ `const` for exactly those
+    // bindings. The proof admits only bindings never written and never
+    // read after that transfer, so no generated code can observe the
+    // wider spelling; every other return path below (cell, tuple, channel,
+    // int64, array-ref) is disjoint from the proof's counted-handle scope
+    // or ignores `cv`, and fails closed to the copying move-free call.
+    if (lastUseMoveDecls_.count(d.nodeId) != 0 &&
+        ci.shape == Shape::ClassRef &&
+        ((ci.cpp.rfind("::cp3::runtime::Ref<", 0) == 0) ||
+         (ci.cpp.rfind("::cp3::runtime::LocalRef<", 0) == 0) ||
+         (ci.cpp.rfind("::cp3::runtime::CycleRef<", 0) == 0))) {
+        cv.clear();
+    }
     // A worker handle (D80) is a movable, owning runtime value: `const auto`
     // would make its members unusable (`postMessage` is non-const), so the
     // binding form drops the cp3 `const` and lets C++ deduce the handle type.

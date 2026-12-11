@@ -18,17 +18,151 @@
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
+#include <vector>
 
 #include "cp3/codegen.hpp"
 #include "cp3/diag/diagnostic_codes.hpp"
 #include "detail/class/virtual_set.h"
 #include "detail/generator/cpp_writer.h"
 #include "detail/generator/helper_blocks.h"
+#include "detail/class/structural_walk.h"
 #include "detail/generator/mangle.h"
+#include "support/int/loop_proof.h"
 
 namespace cp3 {
 
 using namespace detail;
+
+namespace {
+
+// One source span (file + offsets), for the frame-containment test below.
+struct FrameSpan {
+    const SourceFile* file = nullptr;
+    std::uint32_t begin = 0;
+    std::uint32_t end = 0;
+};
+
+// The demotion scan behind `decideModuleScope`: records every function /
+// arrow frame span in the unit and every use (read or write - the walk
+// forwards writes to `readIdentifier`) that sema resolves to a top-level
+// binding. A use counts as a frame reference when its span lies inside a
+// frame span - span containment, not walk depth, so parameter defaults are
+// frame references too (the structural walk visits defaults in the
+// enclosing frame, but a default evaluates at call time against module
+// scope). Fail-closed (`bad`): a class or export anywhere (the walk does
+// not descend class bodies, so method uses would be invisible), a frame or
+// tracked use with no valid span, or an unresolved identifier spelled like
+// a top-level binding.
+class ModuleFrameScan final : public StructuralWalk {
+public:
+    ModuleFrameScan(const SemaResult& sema,
+                    const std::unordered_set<std::uint32_t>& topIds,
+                    const std::unordered_set<std::string>& topNames)
+        : sema_(sema), topIds_(topIds), topNames_(topNames) {}
+
+    bool bad() const { return bad_; }
+    const std::vector<FrameSpan>& frames() const { return frames_; }
+    const std::vector<FrameSpan>& uses() const { return uses_; }
+
+protected:
+    bool onNode(const Node& n) override {
+        switch (n.kind) {
+            case NodeKind::FunctionDeclaration:
+            case NodeKind::ArrowFunction: {
+                if (!n.span.valid() || !n.span.file) {
+                    bad_ = true;
+                    break;
+                }
+                frames_.push_back(FrameSpan{n.span.file, n.span.begin.offset,
+                                            n.span.end.offset});
+                break;
+            }
+            case NodeKind::ClassDeclaration:
+            case NodeKind::ExportDeclaration:
+                bad_ = true;
+                break;
+            default:
+                break;
+        }
+        return false;
+    }
+
+    void readIdentifier(const Identifier& id) override {
+        const auto binding = sema_.resolvedBindings.find(id.nodeId);
+        if (binding == sema_.resolvedBindings.end()) {
+            if (topNames_.count(id.name) != 0) bad_ = true;
+            return;
+        }
+        if (topIds_.count(binding->second) == 0) return;
+        if (!id.span.valid() || !id.span.file) {
+            bad_ = true;
+            return;
+        }
+        uses_.push_back(FrameSpan{id.span.file, id.span.begin.offset,
+                                  id.span.end.offset});
+    }
+
+private:
+    const SemaResult& sema_;
+    const std::unordered_set<std::uint32_t>& topIds_;
+    const std::unordered_set<std::string>& topNames_;
+    std::vector<FrameSpan> frames_;
+    std::vector<FrameSpan> uses_;
+    bool bad_ = false;
+};
+
+// True when no function/arrow frame in the unit references any top-level
+// binding, so the bindings may demote to `main` locals even though declared
+// functions exist (the functions then name only their own locals - emission
+// of a namespace-scope function body cannot see `main` locals, and the scan
+// proves no body tries). Fail-closed on exports, classes, destructuring
+// top-level declarators (their element bindings are not modelled here), and
+// every ambiguity `ModuleFrameScan` flags. Unit-wide only: the emission
+// switch (`moduleNeedsGlobals_`, emit/decl/module_var.cpp) chooses the
+// global vs entry-local spelling per binding from the one flag, so a
+// per-binding demotion is not supported by the current lowering.
+bool moduleBindingsUnreferencedByFrames(const Program& program,
+                                        const SemaResult& sema) {
+    std::unordered_set<std::uint32_t> topIds;
+    std::unordered_set<std::string> topNames;
+    for (const auto& stmtPtr : program.body) {
+        if (!stmtPtr) continue;
+        if (stmtPtr->kind == NodeKind::ExportDeclaration ||
+            stmtPtr->kind == NodeKind::ClassDeclaration) {
+            return false;
+        }
+        if (stmtPtr->kind != NodeKind::VariableDeclaration) continue;
+        const auto& vd = static_cast<const VariableDeclaration&>(*stmtPtr);
+        for (const auto& d : vd.declarations) {
+            if (!d || !d->id || d->id->kind != NodeKind::Identifier) {
+                return false;
+            }
+            const auto& id = static_cast<const Identifier&>(*d->id);
+            // Both declaration-level ids: sema keys `resolvedBindings` by
+            // the declarator or its identifier depending on the binding
+            // kind; collecting both can only over-approximate references.
+            topIds.insert(d->nodeId);
+            topIds.insert(id.nodeId);
+            topNames.insert(id.name);
+        }
+    }
+    ModuleFrameScan scan(sema, topIds, topNames);
+    for (const auto& stmtPtr : program.body) {
+        if (stmtPtr) scan.walk(*stmtPtr);
+    }
+    if (scan.bad()) return false;
+    for (const FrameSpan& use : scan.uses()) {
+        for (const FrameSpan& frame : scan.frames()) {
+            if (use.file == frame.file && use.begin >= frame.begin &&
+                use.end <= frame.end) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+}  // namespace
 
 // --- Generator - construction, diagnostics and top-level orchestration -------
 
@@ -116,19 +250,32 @@ GeneratedModule Generator::run(const Program& program) {
 // prepend the resolved enum/object/JSON declarations and select the family
 // includes from the emitted spellings.
 // Whether the module bindings must stay at namespace scope, and the entry-body
-// int64 proof when they need not.
+// int64 proof when they need not. Declared functions used to force globals
+// sight-unseen; they now demote when the whole-unit scan proves no frame in
+// the unit names a top-level binding (moduleBindingsUnreferencedByFrames).
+// Program/scale/worker mode, exports and classes still force globals, as
+// does a reference preceding its declaration (namespace scope hoists, a
+// `main` local does not).
 void Generator::decideModuleScope(const Program& program) {
-    moduleNeedsGlobals_ = programMode_ || scaleMode_ ||
-                          !functions_.empty() || !workerSites_.empty() ||
-                          !options_.workers.empty();
-    if (!moduleNeedsGlobals_) {
+    const bool forcedGlobals = programMode_ || scaleMode_ ||
+                               !workerSites_.empty() || !options_.workers.empty();
+    bool hasExportOrClass = false;
+    if (!forcedGlobals) {
         for (const auto& stmtPtr : program.body) {
             if (stmtPtr && (stmtPtr->kind == NodeKind::ExportDeclaration ||
                             stmtPtr->kind == NodeKind::ClassDeclaration)) {
-                moduleNeedsGlobals_ = true;
+                hasExportOrClass = true;
                 break;
             }
         }
+    }
+    if (forcedGlobals || hasExportOrClass) {
+        moduleNeedsGlobals_ = true;
+    } else if (functions_.empty()) {
+        moduleNeedsGlobals_ = false;
+    } else {
+        moduleNeedsGlobals_ =
+            !moduleBindingsUnreferencedByFrames(program, sema_);
     }
     if (!moduleNeedsGlobals_) {
         moduleNeedsGlobals_ = moduleUsesBeforeDecl(program);
@@ -171,12 +318,21 @@ void Generator::runUnit(const Program& program, std::string& decls,
     collectWorkerSites(program);
 
     // Module bindings become `main` locals only when this entry function is
-    // their sole possible reader: any declared function, class, export or
-    // worker can name them from outside `main`, as can a reference that
-    // precedes the declaration (namespace scope hoists, a local does not).
+    // their sole possible reader: a declared function, class, export or
+    // worker that names them (decideModuleScope proves per unit whether any
+    // frame does), or a reference that precedes the declaration (namespace
+    // scope hoists, a local does not).
     // The entry-body int64 proof (support/top_int64.cpp) requires this
     // lowering, so it runs only after the condition is settled.
     decideModuleScope(program);
+
+    // Counted-loop condition proofs (support/int/loop_proof): collect the
+    // unit's ref/parameter declaration ids once, then raise the gate the
+    // emitWhile/emitFor scans check. Until this runs the scan stays silent
+    // and every checked add/sub is kept (fail-closed).
+    refParamBindings_ = detail::collectRefParamBindings(program);
+    paramBindings_ = detail::collectParamBindings(program);
+    refParamBindingsPopulated_ = true;
 
     // The closure-capture analysis (spec 10): classify every function frame's
     // locals before the emit walk, so a shared mutable binding lowers to a

@@ -201,9 +201,13 @@ std::string Generator::emitTimerBuiltin(const CallExpr& c, const std::string& na
             continue;  // the extra arguments the callback cannot take
         }
         if (arg->kind == NodeKind::ArrowFunction) {
-            // Timer callbacks take no cp3-level arguments.
-            args.push_back(
-                emitArrow(static_cast<const ArrowFunction&>(*arg), {}));
+            // Timer callbacks take no cp3-level arguments. A timer or
+            // microtask may run after this scope has exited (the loop is
+            // driven later, and an interval re-fires until cleared), so
+            // capture by value: copying a Cell handle still shares its
+            // binding. (Same reason as the Promise handlers below.)
+            args.push_back(emitArrow(static_cast<const ArrowFunction&>(*arg),
+                                     {}, /*byValue=*/true));
             continue;
         }
         args.push_back(expr(*arg));
@@ -417,9 +421,13 @@ std::string Generator::emitPromiseNew(const NewExpr& n) {
     }
     const std::optional<Type> savedExpected = expected_;
     expected_.reset();
-    // The executor lambda is created inside the IIFE and called synchronously;
-    // whatever it captures it gets from its own parameter list (the two
-    // resolvers) and the enclosing scope.
+    // The executor lambda is created inside the IIFE and called synchronously
+    // in the very next expression, so it cannot outlive this frame: keep the
+    // default reference capture (byValue=false). What can escape is only a
+    // resolver the executor body stores, and those own the promise state by
+    // value above ([cp3_pending]); closures created inside the executor body
+    // are lowered at their own sites. An async executor already captures by
+    // value (emitArrow's isAsync path).
     out += emitArrow(arrow, contextParams);
     out += "(";
     if (withResolve) out += "cp3_resolve";

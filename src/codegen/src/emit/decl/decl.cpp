@@ -41,6 +41,23 @@ std::optional<std::string> tupleSpelling(const Type& t) {
     return cpp;
 }
 
+// The element shapes `arrayRefDeclText` may bind by reference: the scalars,
+// a nested array (`Array<E>`), and a counted class handle. The spelling
+// prefix is checked because Shape::ClassRef also covers native raw-pointer
+// handles (`T*`); only the counted spellings qualify. Mirrors the proof-side
+// gate in support/core/array_refs.cpp.
+bool admissibleArrayRefElement(const CppInfo& ec) {
+    if (ec.shape == Shape::Number || ec.shape == Shape::String ||
+        ec.shape == Shape::Bool || ec.shape == Shape::Enum ||
+        ec.shape == Shape::Array) {
+        return true;
+    }
+    if (ec.shape != Shape::ClassRef) return false;
+    return ec.cpp.rfind("::cp3::runtime::Ref<", 0) == 0 ||
+           ec.cpp.rfind("::cp3::runtime::LocalRef<", 0) == 0 ||
+           ec.cpp.rfind("::cp3::runtime::CycleRef<", 0) == 0;
+}
+
 }  // namespace
 
 // Records every function declared in this unit (including `export function`)
@@ -85,9 +102,6 @@ std::string Generator::arrayRefDeclText(const VariableDeclarator& d,
                                         const std::string& name) {
     if (arrayRefDecls_.count(d.nodeId) == 0) return std::string();
     if (!d.init || d.init->kind != NodeKind::IndexExpr) return std::string();
-    // A declared type belongs to the ordinary lowering (it carries the
-    // type-error report for a type with no C++ spelling).
-    if (d.type) return std::string();
     const auto& ix = static_cast<const IndexExpr&>(*d.init);
     if (!ix.object || !ix.index) return std::string();
     const Type arr = effectiveType(*ix.object);
@@ -96,9 +110,23 @@ std::string Generator::arrayRefDeclText(const VariableDeclarator& d,
         !arrayElementInfo(arrayElemOf(arr), ec) || !ec.representable) {
         return std::string();
     }
-    if (ec.shape != Shape::Number && ec.shape != Shape::String &&
-        ec.shape != Shape::Bool && ec.shape != Shape::Enum) {
+    if (!admissibleArrayRefElement(ec)) {
         return std::string();
+    }
+    // A declared type is admitted only when it is exactly the element type
+    // (sema type equality): an exact annotation spells identically to the
+    // inferred binding, so the reference spelling matches the copying one
+    // and no declared-type error report is bypassed (the element already
+    // has the representable spelling checked above). A wider annotation
+    // (`string | undefined`) is a different type -- and spells differently
+    // in C++, which the `bindingCpp` check below also rejects.
+    if (d.type) {
+        std::optional<Type> announced = typeOfNode(*d.type);
+        if (!announced) announced = resolvedBindingType(d);
+        if (!announced || announced->isUnknown() || announced->isError() ||
+            *announced != arrayElemOf(arr)) {
+            return std::string();
+        }
     }
     // The binding's own type must be the element type: a binding the
     // ordinary lowering spells differently (an optional, a cell) keeps the

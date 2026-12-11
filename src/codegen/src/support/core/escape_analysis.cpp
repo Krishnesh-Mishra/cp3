@@ -320,6 +320,106 @@ private:
     const std::unordered_set<std::uint32_t>& tracked_;
 };
 
+// Collects the MemberExpr node ids on assignment/update target root chains
+// (the object chain only, never index subexpressions) and flags any target
+// rooted at one binding (`paramBinding`) that is not a depth-1 member target
+// (`param.field`). A member use whose node id is in `chainMembers` is a
+// write through that member, not a read of it: the class-borrow proof uses
+// the distinction because the `const Handle&` spelling it selects for
+// depth-1 writes has no `.`-receiver reads (see paramBorrows). Index
+// subexpressions of a target still count as reads and are not collected.
+class WriteTargetScan final : public detail::StructuralWalk {
+public:
+    WriteTargetScan(const SemaResult& sema, std::uint32_t paramBinding)
+        : sema_(sema), paramBinding_(paramBinding) {}
+
+    std::unordered_set<std::uint32_t> chainMembers;
+    bool paramBadDepth = false;
+
+protected:
+    bool onNode(const Node& node) override {
+        const Node* target = nullptr;
+        if (node.kind == NodeKind::AssignmentExpr) {
+            target = static_cast<const AssignmentExpr&>(node).target.get();
+        } else if (node.kind == NodeKind::UpdateExpr) {
+            target = static_cast<const UpdateExpr&>(node).operand.get();
+        }
+        if (target != nullptr) scanTarget(target);
+        return false;
+    }
+
+private:
+    void scanTarget(const Node* target) {
+        const bool depthOneMember =
+            target->kind == NodeKind::MemberExpr &&
+            static_cast<const MemberExpr&>(*target).object &&
+            static_cast<const MemberExpr&>(*target).object->kind ==
+                NodeKind::Identifier;
+        const Node* root = target;
+        while (root != nullptr &&
+               (root->kind == NodeKind::MemberExpr ||
+                root->kind == NodeKind::IndexExpr)) {
+            if (root->kind == NodeKind::MemberExpr) {
+                chainMembers.insert(root->nodeId);
+            }
+            root = root->kind == NodeKind::MemberExpr
+                       ? static_cast<const MemberExpr&>(*root).object.get()
+                       : static_cast<const IndexExpr&>(*root).object.get();
+        }
+        if (root == nullptr || root->kind != NodeKind::Identifier ||
+            depthOneMember) {
+            return;
+        }
+        const auto binding = sema_.resolvedBindings.find(root->nodeId);
+        if (binding != sema_.resolvedBindings.end() &&
+            binding->second == paramBinding_) {
+            paramBadDepth = true;
+        }
+    }
+
+    const SemaResult& sema_;
+    std::uint32_t paramBinding_;
+};
+
+// Detects any AsExpr/NonNullExpr in a subtree. StructuralWalk::visit calls
+// onNode before its kind switch (structural_walk.cpp), and the switch has
+// no As/NonNull case, so the walk reports the wrapper node itself but never
+// descends into its operand: uses inside `as`/`!` are invisible to every
+// use map and to FunctionBodySafetyScan. The outermost wrapper on any such
+// chain is always visited, so presence detection via onNode is complete
+// for the fail-closed rejection the borrow proofs apply.
+class AsNonNullScan final : public detail::StructuralWalk {
+public:
+    bool found = false;
+
+protected:
+    bool onNode(const Node& node) override {
+        if (node.kind == NodeKind::AsExpr ||
+            node.kind == NodeKind::NonNullExpr) {
+            found = true;
+        }
+        return false;
+    }
+};
+
+// Collects every CallExpr the walk reaches. Used by the stack-source
+// demotion post-pass, which must inspect call arguments directly: an
+// as/!-wrapped argument never enters EscapeScan::callArgUses (only bare
+// Identifier arguments are recorded there), so iterating those uses alone
+// would miss wrapped sources entirely.
+class CallSiteScan final : public detail::StructuralWalk {
+public:
+    std::vector<const CallExpr*> calls;
+
+protected:
+    bool onNode(const Node& node) override {
+        if (node.kind == NodeKind::CallExpr) {
+            calls.push_back(static_cast<const CallExpr*>(&node));
+        }
+        return false;
+    }
+};
+
 // The function-local binding ids declared in a body (parameters are added by
 // the caller): a plain assignment to one of these cannot drop a handle the
 // caller owns, unlike a write to a global, an outer frame, or a heap field.
@@ -355,7 +455,10 @@ public:
         const std::unordered_set<std::uint32_t>& directCalleeUses,
         const std::unordered_map<std::uint32_t, const FunctionDeclaration*>&
             functionsById,
-        bool allowLocalMemberWrites = false)
+        const std::unordered_set<std::uint32_t>& pureMathCalls,
+        bool allowLocalMemberWrites = false,
+        bool allowTrackedMemberWrites = false,
+        bool allowAnyDirectCall = false)
         : sema_(sema),
           function_(function),
           localBindings_(localBindings),
@@ -366,7 +469,10 @@ public:
           transparentFunctions_(transparentFunctions),
           directCalleeUses_(directCalleeUses),
           functionsById_(functionsById),
-          allowLocalMemberWrites_(allowLocalMemberWrites) {}
+          pureMathCalls_(pureMathCalls),
+          allowLocalMemberWrites_(allowLocalMemberWrites),
+          allowTrackedMemberWrites_(allowTrackedMemberWrites),
+          allowAnyDirectCall_(allowAnyDirectCall) {}
 
     bool safe = true;
 
@@ -390,6 +496,9 @@ protected:
                         static_cast<const AssignmentExpr&>(node).target.get()) &&
                     !(allowLocalMemberWrites_ &&
                       rootedAtUntrackedLocal(
+                          static_cast<const AssignmentExpr&>(node).target.get())) &&
+                    !(allowTrackedMemberWrites_ &&
+                      rootedAtTracked(
                           static_cast<const AssignmentExpr&>(node).target.get()))) {
                     safe = false;
                 }
@@ -399,6 +508,9 @@ protected:
                         static_cast<const UpdateExpr&>(node).operand.get()) &&
                     !(allowLocalMemberWrites_ &&
                       rootedAtUntrackedLocal(
+                          static_cast<const UpdateExpr&>(node).operand.get())) &&
+                    !(allowTrackedMemberWrites_ &&
+                      rootedAtTracked(
                           static_cast<const UpdateExpr&>(node).operand.get()))) {
                     safe = false;
                 }
@@ -431,11 +543,35 @@ protected:
                     safeGetterCalls_.count(node.nodeId) != 0) {
                     break;
                 }
+                // Verified pure std/math calls (see pureMathCalls in
+                // analyzeEscapeAllocations): stateless scalar helpers on the
+                // std/math import binding, pre-verified at the call site.
+                if (pureMathCalls_.count(node.nodeId) != 0) {
+                    if (!trackedAllowed(node)) safe = false;
+                    break;
+                }
                 const auto& call = static_cast<const CallExpr&>(node);
                 const FunctionDeclaration* callee = directFunction(call);
-                if (callee == nullptr ||
-                    (callee->nodeId != function_ &&
-                     transparentFunctions_.count(callee->nodeId) == 0)) {
+                const bool admitted =
+                    callee != nullptr &&
+                    (callee->nodeId == function_ ||
+                     transparentFunctions_.count(callee->nodeId) != 0 ||
+                     // String-borrow mode: the tracked argument is a value
+                    // type (std::string). A direct callee either copies it
+                    // (by-value parameter) or borrows it under the same
+                    // proof, so neither outcome can retain a reference to
+                    // the caller's binding. Async callees are excluded:
+                    // their continuations outlive the call.
+                    (allowAnyDirectCall_ && !callee->isAsync));
+                // String-borrow mode only: a `ref` callee parameter spells
+                // `std::string&`, which a borrowed `const std::string&`
+                // argument cannot bind. Gate every admission path (self,
+                // transparent, any-direct) exactly as paramBorrows gates
+                // its borrowed-position check.
+                const bool refBlocked = allowAnyDirectCall_ &&
+                                        callee != nullptr &&
+                                        refParamReceivesTracked(call, callee);
+                if (!admitted || refBlocked) {
                     safe = false;
                     break;
                 }
@@ -480,6 +616,53 @@ private:
                trackedBindings_.count(binding->second) == 0;
     }
 
+    // Class-borrow bodies may write fields through the tracked parameter (or
+    // a local alias of it): `p.field = v` / `p.field[i] = v` mutate the
+    // pointee exactly as the by-value handle copy would, and neither replace
+    // nor retain the tracked handle itself. The chain must contain at least
+    // one member step, so a plain rebinding of the tracked binding still
+    // fails. The caller-side proof (paramBorrows) restricts which of these
+    // shapes the emitter can spell; this scan only admits the root shape.
+    bool rootedAtTracked(const Node* target) const {
+        const Node* root = target;
+        bool sawMember = false;
+        while (root != nullptr &&
+               (root->kind == NodeKind::MemberExpr ||
+                root->kind == NodeKind::IndexExpr)) {
+            if (root->kind == NodeKind::MemberExpr) sawMember = true;
+            root = root->kind == NodeKind::MemberExpr
+                       ? static_cast<const MemberExpr&>(*root).object.get()
+                       : static_cast<const IndexExpr&>(*root).object.get();
+        }
+        if (!sawMember || root == nullptr ||
+            root->kind != NodeKind::Identifier) {
+            return false;
+        }
+        const auto binding = sema_.resolvedBindings.find(root->nodeId);
+        return binding != sema_.resolvedBindings.end() &&
+               trackedBindings_.count(binding->second) != 0;
+    }
+
+    // True when some argument carrying a tracked identifier lands on a
+    // `ref` parameter of the callee (spelled `T&` at the callee): a borrowed
+    // `const`-spelled argument (string mode) cannot bind there.
+    bool refParamReceivesTracked(const CallExpr& call,
+                                   const FunctionDeclaration* callee) const {
+        if (callee == nullptr || trackedBindings_.empty()) return false;
+        const std::size_t n =
+            std::min(call.arguments.size(), callee->params.size());
+        for (std::size_t i = 0; i < n; ++i) {
+            const Parameter* param = callee->params[i].get();
+            if (param == nullptr || !param->isRef) continue;
+            const Expr* argument = call.arguments[i].get();
+            if (argument == nullptr) continue;
+            TrackedIdentifierScan scan(sema_, trackedBindings_);
+            scan.walk(*argument);
+            if (!scan.identifiers.empty()) return true;
+        }
+        return false;
+    }
+
     bool trackedAllowed(const Node& subtree) const {
         if (trackedBindings_.empty()) return true;
         TrackedIdentifierScan scan(sema_, trackedBindings_);
@@ -512,7 +695,10 @@ private:
     const std::unordered_set<std::uint32_t>& directCalleeUses_;
     const std::unordered_map<std::uint32_t, const FunctionDeclaration*>&
         functionsById_;
+    const std::unordered_set<std::uint32_t>& pureMathCalls_;
     bool allowLocalMemberWrites_ = false;
+    bool allowTrackedMemberWrites_ = false;
+    bool allowAnyDirectCall_ = false;
 };
 
 // Shared handles are required when the translation unit can transfer values
@@ -1013,9 +1199,11 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
     // stays heap-owned: returning the borrowed object must hand the caller
     // an owning handle to that same object, which a frame-local automatic
     // does not have.
-    // Borrowed array parameters proved below. Decision-side only until the
-    // spelling sites learn `const Array<E>&` (see paramBorrows): nothing
-    // here enters nonOwningParamDecls_, so no caller is rewritten yet.
+    // Borrowed array parameters proved below. The fixpoint records its
+    // decisions here (paramBorrows' borrowed-position check reads this set)
+    // and mirrors each one into nonOwningParamDecls_, whose emitters spell
+    // `const Array<E>&`; the post-pass demotion below removes any decision
+    // a stack value-array source would make unbindable.
     std::unordered_set<std::uint32_t> arrayBorrowDecisions;
     const auto nonOwningArgument = [&](const CallArgUse& use) {
         const auto* callee = use.call ? directCallee(*use.call) : nullptr;
@@ -1067,6 +1255,74 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
         }
     }
 
+    // Verified pure std/math calls, admitted in any body by the safety scan:
+    // member calls on the `Math` identifier bound by `import Math from
+    // "std/math"` (the binding id is that import declaration's node id, the
+    // key sema registers both ambient and imported bindings under) naming a
+    // stateless helper of src/std/math/include/cp3/std/math.hpp -- every
+    // inline there except `random`, whose thread_local generator is state --
+    // with scalar (number/native) arguments and no spread. A user `Math`
+    // shadow resolves to a different binding and never reaches this set.
+    std::unordered_set<std::uint32_t> pureMathCalls;
+    {
+        static const char* const kPureMath[] = {
+            "sqrt", "cbrt", "pow", "abs", "floor", "ceil", "round", "trunc",
+            "log", "log2", "log10", "sin", "cos", "tan", "asin", "acos",
+            "atan", "atan2", "sinh", "cosh", "tanh", "asinh", "acosh",
+            "atanh", "exp", "log1p", "sign", "hypot", "min", "max", "gcd",
+            "lcm", "clamp", "lerp"};
+        std::unordered_set<std::uint32_t> stdMathBindings;
+        for (const StmtPtr& statement : program.body) {
+            if (!statement ||
+                statement->kind != NodeKind::ImportDeclaration) {
+                continue;
+            }
+            const auto& import =
+                static_cast<const ImportDeclaration&>(*statement);
+            if (import.source == "std/math" &&
+                (import.defaultBinding == "Math" ||
+                 import.namespaceBinding == "Math")) {
+                stdMathBindings.insert(import.nodeId);
+            }
+        }
+        for (const std::uint32_t binding : stdMathBindings) {
+            const auto uses =
+                scan.methodUses.find(std::to_string(binding));
+            if (uses == scan.methodUses.end()) continue;
+            for (const MethodUse& use : uses->second) {
+                if (use.member == nullptr || use.call == nullptr ||
+                    use.member->optional || use.call->optional ||
+                    !use.call->typeArgs.empty()) {
+                    continue;
+                }
+                bool pure = false;
+                for (const char* name : kPureMath) {
+                    if (use.member->property == name) pure = true;
+                }
+                if (!pure) continue;
+                bool scalarArgs = true;
+                for (const ExprPtr& argument : use.call->arguments) {
+                    if (argument == nullptr ||
+                        argument->kind == NodeKind::SpreadElement) {
+                        scalarArgs = false;
+                        break;
+                    }
+                    const Type* argType =
+                        sema_.typeOf(argument->nodeId);
+                    if (argType == nullptr ||
+                        !(argType->kind == TypeKind::Number ||
+                          argType->kind == TypeKind::Native ||
+                          (argType->kind == TypeKind::Literal &&
+                           argType->literalBase == TypeKind::Number))) {
+                        scalarArgs = false;
+                        break;
+                    }
+                }
+                if (scalarArgs) pureMathCalls.insert(use.call->nodeId);
+            }
+        }
+    }
+
     // Transparent callees: bodies that pass the safety scan with nothing
     // tracked. They write only their own locals, construct only stack-safe
     // objects, and call only getters, themselves, or other transparent
@@ -1082,11 +1338,22 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
             if (!function.body || function.isAsync ||
                 transparentFunctions.count(function.nodeId) != 0) continue;
             const auto locals = localBindingsByFunction.find(function.nodeId);
+            // A body containing `as`/`!` can hide calls and stores from the
+            // safety scan (StructuralWalk does not descend into those
+            // operands), so it is never transparent: `(evil() as number)`
+            // must not smuggle a mutating call past the summary. Same
+            // fail-closed rejection paramBorrows applies to candidates.
+            {
+                AsNonNullScan asScan;
+                asScan.walk(*function.body);
+                if (asScan.found) continue;
+            }
             FunctionBodySafetyScan safety(
                 sema_, function.nodeId,
                 locals == localBindingsByFunction.end() ? noBindings : locals->second,
                 noBindings, noBindings, noBindings, safeGetterCalls,
-                transparentFunctions, scan.directCalleeUses, functionsById);
+                transparentFunctions, scan.directCalleeUses, functionsById,
+                pureMathCalls);
             safety.walk(*function.body);
             if (safety.safe) {
                 transparentFunctions.insert(function.nodeId);
@@ -1125,9 +1392,31 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
     //    receiver read, indexed element field/getter reads, identity
     //    returns, and arguments at likewise-borrowed array positions are
     //    accounted; direct writes, method calls, and every other read
-    //    reject. The decision is recorded in arrayBorrowDecisions only --
-    //    the `const Array<E>&` param/caller spellings do not exist yet, so
-    //    nothing is inserted into nonOwningParamDecls_ for arrays.
+    //    reject. Proved parameters enter nonOwningParamDecls_ and spell
+    //    `const Array<E>&` (patterns.cpp/call_args.cpp keep the handle
+    //    and add `const&`); a post-pass below demotes any parameter a
+    //    stack value-array source (whose element spelling differs) feeds.
+    //  * Class parameters with field writes: depth-1 member writes to
+    //    data fields (`p.field = v`) mutate the pointee exactly as the
+    //    by-value handle copy would. The write emitters address a handle
+    //    with `->` unconditionally while the read emitters address a
+    //    borrowed `T&` receiver with `.`, so a parameter written at
+    //    depth 1 (and never read/method-called/passed directly) borrows
+    //    as `const Handle&` (identityBorrowParamDecls_) instead of `T&`;
+    //    writes through local aliases take either spelling. Read-modify-
+    //    write on the parameter itself fits neither spelling today and
+    //    stays owning.
+    //  * String parameters (`string`): a value type, so every frame-1
+    //    read is accounted (reads copy or bind the borrow for one
+    //    expression/call); writes, method calls, captures, and async or
+    //    non-direct callees reject, and the safety scan still bans
+    //    rebinding and stores to non-locals. Spelled `const std::string&`;
+    //    an identity return copy-constructs the result. A `ref` callee
+    //    parameter position rejects in string mode (it spells `std::string&`,
+    //    which the borrow cannot bind).
+    //  * Any `as`/`!` in the body rejects every mode above: StructuralWalk
+    //    does not descend into those operands, so wrapped uses are
+    //    invisible to the use maps and the safety scan alike.
     const auto paramBorrows = [&](const FunctionDeclaration& function,
                                   const Parameter& parameter,
                                   std::size_t parameterIndex) -> bool {
@@ -1135,10 +1424,20 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
         if (symbol == sema_.symbols.end()) return false;
         const Type& paramType = symbol->second.type;
         const bool isArrayParam = paramType.kind == TypeKind::Array;
-        if (!isArrayParam && paramType.kind != TypeKind::Class) return false;
+        const bool isStringParam = !isArrayParam &&
+                                   paramType.kind == TypeKind::String;
+        if (!isArrayParam && !isStringParam &&
+            paramType.kind != TypeKind::Class) {
+            return false;
+        }
         const detail::ClassModel* model = nullptr;
         const detail::ClassModel* elementModel = nullptr;
-        if (isArrayParam) {
+        if (isStringParam) {
+            const auto ci = detail::classify(paramType);
+            if (!ci.representable || ci.shape != detail::Shape::String) {
+                return false;
+            }
+        } else if (isArrayParam) {
             if (paramType.parts.size() != 1) return false;
             const auto ci = detail::classify(paramType);
             if (!ci.representable || ci.shape != detail::Shape::Array) {
@@ -1153,6 +1452,20 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
             // CycleRef uses its own parameter ABI. Keep ownership and the
             // call-site spelling consistent for cyclic class graphs.
             if (model == nullptr || model->cycleCollector) return false;
+        }
+        // StructuralWalk does not descend into AsExpr/NonNullExpr operands,
+        // so any use wrapped in `as`/`!` is invisible to the use maps and
+        // to FunctionBodySafetyScan: a `(p.field as number)` read would not
+        // set paramDirectUseBeyondIdentity (admitting a `const Handle&`
+        // spelling whose `.`-receiver read then fails to compile), and a
+        // mutating call inside `as` would evade the safety scan entirely
+        // (including the pure-Math admission's neighbourhood). Fail closed:
+        // any As/NonNull anywhere in the body rejects the borrow. This
+        // loses borrows for bodies with unrelated casts; acceptable.
+        if (function.body != nullptr) {
+            AsNonNullScan asScan;
+            asScan.walk(*function.body);
+            if (asScan.found) return false;
         }
         // The resolved return type, annotation first, then sema's signature.
         // An identity return is accounted only on an exact type match.
@@ -1177,6 +1490,13 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
         // unaffected. Any such direct use therefore disqualifies the
         // identity spelling and the parameter stays owning (fail closed).
         bool paramDirectUseBeyondIdentity = false;
+        // Class mode only: the parameter itself is the root of a depth-1
+        // member write (`p.field = v`, `p.field++`). Such a body needs the
+        // `const Handle&` spelling (the field-write emitters address the
+        // handle with `->` unconditionally), which in turn forbids direct
+        // reads/method calls/call arguments on the parameter itself -- see
+        // the gate at the end of this proof.
+        bool paramDirectWrites = false;
         std::unordered_set<std::uint32_t> tracked{parameter.nodeId};
         std::unordered_map<std::uint32_t, const AliasCandidate*> aliasOf;
         for (bool grew = true; grew;) {
@@ -1194,22 +1514,62 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
                 grew = true;
             }
         }
+        // Write-target shapes for the class mode (depth-1 parameter writes
+        // vs. reads through the parameter); empty in array/string modes,
+        // whose write categories stay rejected wholesale below.
+        WriteTargetScan writeTargets(sema_, parameter.nodeId);
+        if (!isArrayParam && !isStringParam && function.body != nullptr) {
+            writeTargets.walk(*function.body);
+        }
         std::unordered_set<std::uint32_t> allowedIds;
         std::unordered_set<std::uint32_t> allowedCalls;
         for (const auto& entry : aliasOf) allowedIds.insert(entry.second->sourceUse);
         for (const std::uint32_t binding : tracked) {
             const std::string key = std::to_string(binding);
-            // A field/index write through the parameter mutates the caller's
-            // object: the summary records the mutation and the parameter
-            // stays owning. For a class parameter an index read is not an
-            // accounted category; for an array parameter it is the primary
-            // one (accounted just below).
-            if (scan.memberWrites.count(key) != 0 ||
-                scan.indexedMemberWrites.count(key) != 0 ||
-                (!isArrayParam && scan.indexUses.count(key) != 0)) {
+            // Writes through a tracked binding:
+            //  * array/string parameters: any field/index write rejects.
+            //  * class parameters: a field write mutates the pointee exactly
+            //    as the by-value handle copy would and neither replaces nor
+            //    retains the handle, so depth-1 member writes to data fields
+            //    are admitted (the end-of-proof gate selects the spelling
+            //    the write emitters can address). Index-rooted writes on a
+            //    class parameter stay rejected, as do index reads below.
+            //    Storing the tracked value itself (`arr[0] = p`,
+            //    `p.field = p`) stays rejected by the read accounting at
+            //    the end of this proof: the stored read is not an accounted
+            //    use. Writing some other handle through the parameter
+            //    (`p.field = other`) is admitted, identically to today.
+            const bool hasMemberWrites = scan.memberWrites.count(key) != 0;
+            if (scan.indexedMemberWrites.count(key) != 0 ||
+                (!isArrayParam && !isStringParam &&
+                 scan.indexUses.count(key) != 0)) {
                 return false;
             }
-            if (isArrayParam) {
+            if (isArrayParam || isStringParam) {
+                if (hasMemberWrites) return false;
+            } else if (hasMemberWrites) {
+                const auto writes = scan.memberWrites.find(key);
+                for (const MemberWrite& write : writes->second) {
+                    const Type* memberType =
+                        write.member != nullptr
+                            ? sema_.typeOf(write.member->nodeId)
+                            : nullptr;
+                    const detail::ClassMemberModel* field =
+                        write.member != nullptr
+                            ? dataField(*model, write.member->property)
+                            : nullptr;
+                    if (write.member == nullptr || write.frame != 1 ||
+                        write.member->optional || field == nullptr ||
+                        field->isStatic || memberType == nullptr ||
+                        memberType->kind == TypeKind::Function) {
+                        return false;
+                    }
+                }
+                if (binding == parameter.nodeId) {
+                    paramDirectWrites = true;
+                }
+            }
+            if (isArrayParam || isStringParam) {
                 const auto indices = scan.indexUses.find(key);
                 if (indices != scan.indexUses.end()) {
                     for (const IndexUse& use : indices->second) {
@@ -1223,7 +1583,7 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
                 // must be a data-field read or a verified getter on the
                 // element class, exactly as for a class receiver.
                 const auto indexed = scan.indexedMemberUses.find(key);
-                if (indexed != scan.indexedMemberUses.end()) {
+                if (isArrayParam && indexed != scan.indexedMemberUses.end()) {
                     if (elementModel == nullptr || elementModel->cycleCollector) {
                         return false;
                     }
@@ -1264,8 +1624,9 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
                         use.member->optional) {
                         return false;
                     }
-                    if (isArrayParam) {
-                        // The only modeled array member read is `length`.
+                    if (isArrayParam || isStringParam) {
+                        // The only modeled array/string member read is
+                        // `length`.
                         const Type* memberType =
                             sema_.typeOf(use.member->nodeId);
                         if (use.member->property != "length" ||
@@ -1295,7 +1656,14 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
                         memberType != nullptr &&
                         memberType->kind != TypeKind::Function;
                     if (!getter && !fieldRead) return false;
-                    if (binding == parameter.nodeId) {
+                    // A depth-1 member write on the parameter itself is not
+                    // a direct read use: it is what selects the
+                    // `const Handle&` spelling below. Every other member
+                    // use (a read, a getter, a deeper write chain's inner
+                    // member read) disqualifies that spelling.
+                    if (binding == parameter.nodeId &&
+                        writeTargets.chainMembers.count(use.member->nodeId) ==
+                            0) {
                         paramDirectUseBeyondIdentity = true;
                     }
                     allowedIds.insert(use.identifier);
@@ -1303,9 +1671,10 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
             }
             if (methods != scan.methodUses.end()) {
                 for (const MethodUse& method : methods->second) {
-                    // No array method call (push/pop/indexOf/...) is modeled
+                    // No array method call (push/pop/indexOf/...) and no
+                    // string method call (charCodeAt/trim/...) is modeled
                     // for a borrowed parameter: fail closed.
-                    if (isArrayParam) return false;
+                    if (isArrayParam || isStringParam) return false;
                     // A method call can retain `this` or return an alias, so
                     // only a verified getter stays on the borrowed path.
                     if (method.member == nullptr || method.call == nullptr ||
@@ -1343,10 +1712,31 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
                     // bind to; such callers stay owning (handle spelled) --
                     // exactly the pre-batch behavior, and nothing admitted
                     // through an identity position ever compiled.
-                    const bool borrowedPosition = isArrayParam
-                        ? arrayBorrowDecisions.contains(calleeParam)
-                        : nonOwningParamDecls_.contains(calleeParam) &&
-                              !identityBorrowParamDecls_.contains(calleeParam);
+                    // A string argument is a value copy at a by-value
+                    // callee and a same-proof borrow at a borrowed callee;
+                    // either spelling is safe for a direct, non-async
+                    // callee, so string mode admits any such position.
+                    // Non-direct callees (values, links) stay rejected
+                    // above via the callee check.
+                    if (isStringParam && callee->isAsync) return false;
+                    // A `ref` string parameter spells `std::string&`; the
+                    // borrowed `const std::string&` cannot bind it. (Array
+                    // and class modes never face this position: the driver
+                    // excludes ref parameters from borrowing, so their
+                    // borrowedPosition is already false at ref positions.
+                    // The safety scan's allowAnyDirectCall_ admission is
+                    // gated identically.)
+                    if (isStringParam &&
+                        callee->params[call.argument]->isRef) {
+                        return false;
+                    }
+                    const bool borrowedPosition = isStringParam
+                        ? true
+                        : isArrayParam
+                            ? arrayBorrowDecisions.contains(calleeParam)
+                            : nonOwningParamDecls_.contains(calleeParam) &&
+                                  !identityBorrowParamDecls_.contains(
+                                      calleeParam);
                     if (!selfPosition && !borrowedPosition) {
                         return false;
                     }
@@ -1370,20 +1760,37 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
                 }
             }
         }
-        if (identityReturnSeen && !isArrayParam) {
+        if (!isArrayParam && !isStringParam &&
+            (identityReturnSeen || paramDirectWrites)) {
             // The const-Handle& spelling (patterns.cpp/call_args.cpp) exists
             // only for Ref<T>/LocalRef<T> class handles, and only when the
-            // parameter itself has no direct member/method/call-arg use:
-            // those spellings assume the ordinary borrowed `T&` receiver.
-            // Anything else keeps the owning parameter (fail closed).
+            // parameter itself has no direct read/method/call-arg use: the
+            // read emitters address a borrowed receiver with `.` (the
+            // ordinary borrowed `T&` receiver), while the write emitters
+            // address it with `->`. An identity return needs the handle
+            // spelling to copy-construct its result; a depth-1 field write
+            // on the parameter needs it because `(p)->field` is the only
+            // write form. A parameter with both reads and writes, or with
+            // a deeper/index write chain rooted at itself (whose inner
+            // member reads the handle spelling cannot emit), fits neither
+            // spelling and stays owning (fail closed).
             const auto ci = detail::classify(paramType);
             const bool refSpelling =
                 ci.representable && ci.shape == detail::Shape::ClassRef &&
                 (ci.cpp.rfind("::cp3::runtime::Ref<", 0) == 0 ||
                  ci.cpp.rfind("::cp3::runtime::LocalRef<", 0) == 0);
-            if (!refSpelling || paramDirectUseBeyondIdentity) return false;
+            if (!refSpelling || paramDirectUseBeyondIdentity ||
+                writeTargets.paramBadDepth) {
+                return false;
+            }
         }
-        if (allowedIds.empty()) return false;
+        // Any other write rooted at the parameter itself (a deeper member
+        // chain, an index chain through a member) is not spellable under
+        // either borrowed receiver today: stay owning.
+        if (!isArrayParam && !isStringParam && writeTargets.paramBadDepth) {
+            return false;
+        }
+        if (!isStringParam && allowedIds.empty()) return false;
         for (const std::uint32_t binding : tracked) {
             const auto reads = scan.uses.find(std::to_string(binding));
             if (reads == scan.uses.end()) {
@@ -1391,7 +1798,15 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
                 continue;
             }
             for (const auto& read : reads->second) {
-                if (read.second != 1 || allowedIds.count(read.first) == 0) {
+                // String mode: every frame-1 read is accounted. A string is
+                // a value type -- each read either copies it or binds the
+                // borrow for the duration of one expression/call, and the
+                // safety scan below still bans writes to non-locals,
+                // captures, and rebinding, which are the only flows that
+                // could retain a reference. Stores of the string value
+                // itself are copies and stay permitted.
+                if (read.second != 1 ||
+                    (!isStringParam && allowedIds.count(read.first) == 0)) {
                     return false;
                 }
             }
@@ -1403,9 +1818,15 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
             locals == localBindingsByFunction.end() ? noBindings : locals->second,
             tracked, allowedIds, allowedCalls, safeGetterCalls,
             transparentFunctions, scan.directCalleeUses, functionsById,
-            isArrayParam);
+            pureMathCalls, isArrayParam,
+            /*allowTrackedMemberWrites=*/!isArrayParam && !isStringParam,
+            /*allowAnyDirectCall=*/isStringParam);
         safety.walk(*function.body);
-        if (safety.safe && identityReturnSeen && !isArrayParam) {
+        if (safety.safe && !isArrayParam && !isStringParam &&
+            (identityReturnSeen || paramDirectWrites)) {
+            // `const Handle&` spelling: identity returns copy-construct
+            // from it, and depth-1 writes on the parameter address it with
+            // `->` like any owning handle (see the gate above).
             identityBorrowParamDecls_.insert(parameter.nodeId);
         }
         return safety.safe;
@@ -1448,16 +1869,16 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
                         symbol != sema_.symbols.end() &&
                         symbol->second.type.kind == TypeKind::Array;
                     if (arrayParam) {
-                        // Decision side only: the const Array<E>& spellings
-                        // (patterns.cpp parameterCppType, call_args.cpp
-                        // argument wrapping) must land before this may enter
-                        // nonOwningParamDecls_ and rewrite any caller. When
-                        // they do, also insert into nonOwningParamDecls_
-                        // here (and in paramBorrows' borrowed-position check
-                        // the arrayBorrowDecisions set already matches).
+                        // Enter both sets: arrayBorrowDecisions drives the
+                        // fixpoint's borrowed-position check, and
+                        // nonOwningParamDecls_ drives the `const Array<E>&`
+                        // spellings (patterns.cpp/call_args.cpp). The
+                        // stack-source demotion post-pass below may still
+                        // remove the nonOwning entry.
                         if (arrayBorrowDecisions.insert(parameter.nodeId).second) {
                             changed = true;
                         }
+                        nonOwningParamDecls_.insert(parameter.nodeId);
                     } else {
                         nonOwningParamDecls_.insert(parameter.nodeId);
                         changed = true;
@@ -1914,6 +2335,69 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
             stackAllocDecls_.insert(alias.declaration->nodeId);
         }
     }
+    // Stack-source demotion for borrowed array parameters. A borrowed
+    // parameter spells `const Array<E>&`, which binds any Array<E> handle
+    // source (lvalue or temporary) directly. The incompatible sources are
+    // stack value arrays and as/!-wrapped arguments (unknown spelling):
+    // a stack value array's locals spell
+    // `Array<value-struct>` / `Array<scalar-field>` /
+    // `Array<variant<...>>` (stackValueArrayDecls_, scalarArrayFields_,
+    // interfaceValueArrayTypes_ -- the latter two insert into the first),
+    // which cannot bind `const Array<handle-E>&`. (A plain stack
+    // `Array<E>` candidate spells the owned handle form and binds fine;
+    // in practice a call-argument use already disqualifies value-array
+    // candidacy, so this is a fail-closed belt on top of that structural
+    // exclusion.) Demoting to the by-value/Array-spelling parameter is
+    // safe for every dependent proof: other parameters that borrowed
+    // through this position pass an `Array<E>` lvalue either way, and
+    // this parameter's body proof (no retention) is unchanged.
+    {
+        std::unordered_set<std::uint32_t> demote;
+        // Inspect call sites directly rather than scan.callArgUses: an
+        // as/!-wrapped argument never enters callArgUses (only bare
+        // Identifier arguments are recorded), and its spelling cannot be
+        // trusted -- the cast may retype the value -- so wrapped sources
+        // demote fail-closed instead of being unwrapped.
+        CallSiteScan callSites;
+        for (const StmtPtr& statement : program.body) {
+            if (statement) callSites.walk(*statement);
+        }
+        for (const CallExpr* callPtr : callSites.calls) {
+            const CallExpr& call = *callPtr;
+            const auto* callee = directCallee(call);
+            if (callee == nullptr) continue;
+            const std::size_t n =
+                std::min(call.arguments.size(), callee->params.size());
+            for (std::size_t i = 0; i < n; ++i) {
+                if (callee->params[i] == nullptr) continue;
+                const std::uint32_t calleeParam =
+                    callee->params[i]->nodeId;
+                if (!nonOwningParamDecls_.contains(calleeParam)) continue;
+                const auto symbol = sema_.symbols.find(calleeParam);
+                if (symbol == sema_.symbols.end() ||
+                    symbol->second.type.kind != TypeKind::Array) {
+                    continue;
+                }
+                const Expr* argument = call.arguments[i].get();
+                if (argument == nullptr) continue;
+                if (argument->kind == NodeKind::AsExpr ||
+                    argument->kind == NodeKind::NonNullExpr) {
+                    demote.insert(calleeParam);
+                    continue;
+                }
+                if (argument->kind != NodeKind::Identifier) continue;
+                const auto binding =
+                    sema_.resolvedBindings.find(argument->nodeId);
+                if (binding != sema_.resolvedBindings.end() &&
+                    stackValueArrayDecls_.count(binding->second) != 0) {
+                    demote.insert(calleeParam);
+                }
+            }
+        }
+        for (const std::uint32_t param : demote) {
+            nonOwningParamDecls_.erase(param);
+        }
+    }
     // Ownership/last-use and RC-pair proof. A class binding whose one and
     // only use, anywhere in the unit, is a transfer into a call argument in
     // its declaring frame -- never written, never aliased, never read in a
@@ -1922,8 +2406,17 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
     // transfer: the retain a copy would emit and the release cancelling it
     // at the binding's death both disappear, and the moved-from state is
     // unobservable because the binding is never read again on any path,
-    // including when the callee throws. Recorded in lastUseMoveDecls_ for
-    // emit consumers; no emitter reads it yet.
+    // including when the callee throws. Recorded in lastUseMoveDecls_.
+    // The consumer is the statement-call emitter (emit/decl/stmt.cpp): a
+    // call statement to a same-unit function moves the handle at this sole
+    // transfer, and the declarator spelling drops the C++ `const` such a
+    // move needs. The loops below additionally keep out every binding
+    // whose C++ spelling is not a movable owning handle: stack-pointer
+    // declarations (stackAllocDecls_/stackAliasDecls_), value-array index
+    // snapshots, borrowed parameters (nonOwningParamDecls_: `T&` or
+    // `const Handle&`, where a move is a copy at best and a pointee move
+    // at worst), and by-ref/optional/rest parameters. The emitter repeats
+    // these checks on the binding it actually sees (fail closed).
     const auto provenLastUseTransfer = [&](std::uint32_t binding, int frame) -> bool {
         if (scan.writtenBindings.count(binding) != 0) return false;
         const auto reads = scan.uses.find(std::to_string(binding));
@@ -1951,6 +2444,15 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
         }
         const Type* type = sema_.typeOf(candidate.declaration->nodeId);
         if (type == nullptr || type->kind != TypeKind::Class) continue;
+        // A stack-pointer spelling (`auto* const x = &local;`) is not a
+        // movable owning handle; an index snapshot's `const auto` copy is
+        // not either. Moving either is a plain copy of a pointer/value the
+        // later spelling sites do not own.
+        if (stackAllocDecls_.count(candidate.declaration->nodeId) != 0 ||
+            stackAliasDecls_.count(candidate.declaration->nodeId) != 0 ||
+            valueArrayIndexBindings_.count(candidate.declaration->nodeId) != 0) {
+            continue;
+        }
         if (provenLastUseTransfer(candidate.declaration->nodeId, candidate.frame)) {
             lastUseMoveDecls_.insert(candidate.declaration->nodeId);
         }
@@ -1962,6 +2464,11 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
         }
         const Type* type = sema_.typeOf(alias.declaration->nodeId);
         if (type == nullptr || type->kind != TypeKind::Class) continue;
+        if (stackAllocDecls_.count(alias.binding) != 0 ||
+            stackAliasDecls_.count(alias.binding) != 0 ||
+            valueArrayIndexBindings_.count(alias.binding) != 0) {
+            continue;
+        }
         if (provenLastUseTransfer(alias.binding, alias.frame)) {
             lastUseMoveDecls_.insert(alias.binding);
         }
@@ -1977,6 +2484,17 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
             const auto symbol = sema_.symbols.find(parameter->nodeId);
             if (symbol == sema_.symbols.end() ||
                 symbol->second.type.kind != TypeKind::Class) {
+                continue;
+            }
+            // A by-ref parameter's handle belongs to the caller: moving it
+            // would empty the caller's binding, whose later reads this
+            // proof cannot see. A borrowed parameter spells `T&` (a move
+            // would move the pointee) or `const Handle&` (a move is a
+            // copy); optional/rest parameters do not spell a plain owning
+            // handle either.
+            if (parameter->isRef || parameter->isRest || parameter->optional ||
+                parameter->defaultValue != nullptr ||
+                nonOwningParamDecls_.count(parameter->nodeId) != 0) {
                 continue;
             }
             if (provenLastUseTransfer(parameter->nodeId, 1)) {

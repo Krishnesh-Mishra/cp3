@@ -581,6 +581,16 @@ std::string Generator::parameterCppType(const Parameter& p,
             ci.cpp.rfind("::cp3::runtime::LocalRef<", 0) == 0
                 ? "::cp3::runtime::LocalRef<"
                 : "::cp3::runtime::Ref<";
+        // Borrowed array/string parameters keep their whole value spelling
+        // and add `const&`: `const ::cp3::runtime::Array<E>&` /
+        // `const std::string&`. Checked on shape before the class-handle
+        // paths below (neither is a Ref<T> handle, and neither strips to
+        // an element/receiver type). An identity return copy-constructs
+        // the owning result from the reference.
+        if (nonOwningParamDecls_.count(p.nodeId) != 0 &&
+            (ci.shape == Shape::Array || ci.shape == Shape::String)) {
+            return "const " + ci.cpp + "&";
+        }
         // Identity-return borrowed params spell the handle itself as a const
         // reference, so `return <param>` copy-constructs the owning handle
         // result. The proof admits this spelling only for Ref<T>/LocalRef<T>

@@ -9,7 +9,11 @@
 //     headers and `for ... of` bindings are excluded: they are per-call or
 //     per-iteration copies), and
 //   * reassigned somewhere in the frame's subtree (a plain `=`, a compound
-//     assignment, `x++`, or a destructuring assignment target), and
+//     assignment, `x++`, or a destructuring assignment target), or -- for a
+//     plain identifier declarator only -- mutated through a member/index
+//     rooted at it (`t[i] = v`, `o.f = v`, `t[i]++`, `o.f += v`): a by-value
+//     capture copies a value local's snapshot, so such a write after the
+//     arrow is created would be invisible to it without the shared cell, and
 //   * observed from a nested frame (a deeper function or arrow), so the copy
 //     semantics of a plain C++ capture would be wrong.
 //

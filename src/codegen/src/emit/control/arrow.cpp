@@ -32,12 +32,15 @@
 // =============================================================================
 #include "detail/generator/generator.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <unordered_set>
 #include <vector>
 
+#include "detail/class/structural_walk.h"
 #include "detail/generator/cpp_writer.h"
 #include "detail/generator/mangle.h"
 #include "detail/generator/type_map.h"
@@ -45,6 +48,102 @@
 namespace cp3 {
 
 using namespace detail;
+
+namespace {
+
+// The identifier references of one arrow body, collected with the structural
+// walk (detail/class/structural_walk.h - the walk the capture analysis in
+// support/core/captures.cpp uses): reads and writes, including nested
+// frames' bodies and parameter defaults. `unmodelled` flags the kinds that
+// walk does not descend into but that can carry runtime references - a type
+// assertion or non-null assertion wraps an expression, a local class or
+// enum carries member bodies and initializers - where the walk stops and
+// the caller falls back to whole-list by-value capture (fail-closed: a cell
+// hidden in such a construct cannot be named in a selective capture list).
+class ArrowRefScan;
+
+void walkPatternDefaults(const Node& pattern, ArrowRefScan& scan);
+
+class ArrowRefScan final : public detail::StructuralWalk {
+public:
+    std::unordered_set<std::string> names;
+    bool unmodelled = false;
+
+protected:
+    bool onNode(const Node& n) override {
+        switch (n.kind) {
+            case NodeKind::AsExpr:
+            case NodeKind::NonNullExpr:
+            case NodeKind::ClassDeclaration:
+            case NodeKind::EnumDeclaration:
+                unmodelled = true;
+                return true;  // stop the walk: the body is unclassified
+            default:
+                return false;
+        }
+    }
+
+    void readIdentifier(const Identifier& id) override { names.insert(id.name); }
+    void writeIdentifier(const Identifier& id) override { names.insert(id.name); }
+
+    // A nested frame's parameter-pattern defaults belong to the enclosing
+    // scope (visitFrame walks plain defaults but not pattern defaults), so
+    // collect their references into this scan too. A fresh sub-scan keeps
+    // the walk re-entrancy-free; `unmodelled` on it poisons this scan.
+    void enterFrame(const Node&, const ParamList* params) override {
+        if (!params) return;
+        ArrowRefScan sub;
+        for (const auto& p : *params) {
+            if (p && p->name) walkPatternDefaults(*p->name, sub);
+        }
+        names.insert(sub.names.begin(), sub.names.end());
+        if (sub.unmodelled) unmodelled = true;
+    }
+};
+
+// The `= default` expressions inside a binding pattern (`AssignmentPattern`
+// rights, at any nesting depth) plus computed object-pattern keys: the
+// runtime references a destructuring-parameter prologue emits inside the
+// lambda body. Mirrors collectPatternNames' recursion
+// (support/type/structural_walk.cpp), collecting references instead of
+// bound names; plain identifiers bind names and carry no default.
+void walkPatternDefaults(const Node& pattern, ArrowRefScan& scan) {
+    switch (pattern.kind) {
+        case NodeKind::AssignmentPattern: {
+            const auto& ap = static_cast<const AssignmentPattern&>(pattern);
+            if (ap.right) scan.walk(*ap.right);
+            if (ap.left) walkPatternDefaults(*ap.left, scan);
+            return;
+        }
+        case NodeKind::ArrayPattern: {
+            const auto& ap = static_cast<const ArrayPattern&>(pattern);
+            for (const auto& el : ap.elements) {
+                if (el) walkPatternDefaults(*el, scan);
+            }
+            if (ap.rest) walkPatternDefaults(*ap.rest, scan);
+            return;
+        }
+        case NodeKind::ObjectPattern: {
+            const auto& op = static_cast<const ObjectPattern&>(pattern);
+            for (const auto& prop : op.properties) {
+                if (!prop) continue;
+                if (prop->computed && prop->key) scan.walk(*prop->key);
+                if (prop->value) walkPatternDefaults(*prop->value, scan);
+            }
+            if (op.rest) walkPatternDefaults(*op.rest, scan);
+            return;
+        }
+        case NodeKind::RestElement: {
+            const auto& re = static_cast<const RestElement&>(pattern);
+            if (re.argument) walkPatternDefaults(*re.argument, scan);
+            return;
+        }
+        default:
+            return;  // Identifier: binds a name, carries no default
+    }
+}
+
+}  // namespace
 
 // -----------------------------------------------------------------------------
 // Arrow functions -> C++ lambdas
@@ -226,6 +325,78 @@ std::string Generator::emitArrow(const ArrowFunction& a,
 
     const auto thisUsesBefore = thisUses_;
     ++nestingDepth_;
+
+    // Does the body reference an enclosing-scope Cell binding? A Cell local
+    // (`Cell<T> name`, read via `.get()`/written via `.set()`) captured by
+    // reference dangles as soon as the enclosing frame returns - an escaping
+    // handler (a native `socket.on` callback, a timer) would touch a dead
+    // frame. Capturing the Cell by copy copies its handle, which still
+    // shares the one binding (spec 10), so it cannot dangle - while every
+    // other local keeps the by-reference capture below, preserving live
+    // semantics for plain locals mutated through fields/elements.
+    //
+    // Computed here, BEFORE pushScope() declares this arrow's parameters:
+    // `lookup` must resolve against the enclosing scope, and `isCell` reads
+    // the enclosing frame's cells (`captures_.frameCells[currentFrameId_]`),
+    // which arrowBodyText swaps to this arrow while emitting the body. The
+    // arrow's own parameter names are excluded (references to them are the
+    // parameters, not captures); names declared inside the body are NOT
+    // subtracted - a shadowed name that also names an outer cell adds that
+    // cell to the selective capture list, which is harmless (an unused
+    // copied Cell handle) where subtracting would risk a genuine dangle.
+    //
+    // Fail-closed: a body the structural walk could not fully classify
+    // (`scan.unmodelled`: an `as`/`!` wrapper, a local class/enum) cannot
+    // name its cells for a selective list, so it falls back to whole-list
+    // by-value capture below. Globals never count: they are namespace-scope
+    // names (`moduleRef`, emit/expr/expr.cpp's emitIdentifier), a
+    // module-level binding is never a Cell (detail/class/captures.h), and
+    // a by-value capture is not needed for them.
+    bool referencesEnclosingCell = false;
+    bool unclassifiedBody = false;
+    std::vector<std::string> cellCaptureNames;
+    if (!byValue && !isAsync && a.body) {
+        ArrowRefScan scan;
+        for (const auto& p : a.params) {
+            // A parameter default belongs to the enclosing scope (the
+            // structural walk's visitFrame treats it the same way), as do
+            // the defaults inside a destructuring parameter's pattern,
+            // which the body prologue emits inside this lambda.
+            if (!p) continue;
+            if (p->defaultValue) scan.walk(*p->defaultValue);
+            if (p->name) walkPatternDefaults(*p->name, scan);
+        }
+        scan.walk(*a.body);
+        unclassifiedBody = scan.unmodelled;
+        if (!unclassifiedBody) {
+            std::unordered_set<std::string> paramNames;
+            std::vector<std::string> patterns;
+            for (const auto& p : a.params) {
+                if (!p || !p->name) continue;
+                patterns.clear();
+                detail::collectPatternNames(*p->name, patterns);
+                for (const std::string& n : patterns) paramNames.insert(n);
+            }
+            for (const std::string& name : scan.names) {
+                if (paramNames.count(name) != 0) continue;
+                const auto binding = lookup(name);
+                if (isCell(name) ||
+                    (binding && binding->cell && !binding->global)) {
+                    // The capture is spelled as the binding is declared
+                    // and read: `mapIdent(name)` (stmt.cpp's declarator,
+                    // expr.cpp's emitIdentifier - globals take moduleRef
+                    // instead, and never reach here: never cells).
+                    cellCaptureNames.push_back(mapIdent(name));
+                }
+            }
+            std::sort(cellCaptureNames.begin(), cellCaptureNames.end());
+            cellCaptureNames.erase(
+                std::unique(cellCaptureNames.begin(), cellCaptureNames.end()),
+                cellCaptureNames.end());
+            referencesEnclosingCell = !cellCaptureNames.empty();
+        }
+    }
+
     pushScope();
     const std::vector<std::string> params =
         arrowParamText(a, contextParams, expectedFn);
@@ -244,14 +415,35 @@ std::string Generator::emitArrow(const ArrowFunction& a,
     // keeps a `count.set(...)` through a by-value cell handle well-formed.
     // An async arrow always captures by value: its coroutine frame outlives
     // the call that started it, so a reference capture could dangle.
+    // An arrow whose body references enclosing Cell bindings (the scan
+    // above) instead captures exactly those cells by copy -
+    // `[&, buf] mutable`: the copied handle stays valid (and shared) after
+    // the enclosing frame returns, while plain locals keep by-reference
+    // live semantics. Selective form is only for that scan-triggered case:
+    // caller-forced byValue and async arrows keep whole-list `[=]`, as does
+    // a body the scan could not fully classify (unclassifiedBody).
     // A generic lambda's template parameter list sits between the capture
     // list and the parameter list: `[=]<typename T>(T x) -> T { ... }`.
-    const bool captureByValue = byValue || isAsync;
+    const bool captureByValue = byValue || isAsync || unclassifiedBody;
     const bool capturesThis = thisUses_ != thisUsesBefore && lookup("this").has_value();
-    std::string out = captureByValue ? (capturesThis ? "[=, this]" : "[=]") : "[&]";
+    std::string out;
+    if (captureByValue) {
+        out = capturesThis ? "[=, this]" : "[=]";
+    } else if (referencesEnclosingCell) {
+        out = "[&";
+        if (capturesThis) out += ", this";
+        for (const std::string& cellName : cellCaptureNames) out += ", " + cellName;
+        out += "]";
+    } else {
+        out = "[&]";
+    }
     out += arrowTemplatePrefix(a);
     out += "(" + joinStrings(params, ", ") + ")";
-    if (captureByValue) out += " mutable";
+    // `mutable` strips const from by-copy captures: a copied Cell handle's
+    // non-const `set(...)` (and the non-const `get()` a compound write goes
+    // through) is ill-formed without it. By-reference captures are
+    // unaffected by `mutable`, so it costs nothing there.
+    if (captureByValue || referencesEnclosingCell) out += " mutable";
     if (!ret.empty()) out += " -> " + ret;
     out += " {\n" + body + "}";
     return out;

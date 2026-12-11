@@ -312,6 +312,21 @@ CallBuilder::ArgTexts CallBuilder::callArgTexts(
                 g.nonOwningParamDecls_.count(parameter->nodeId) == 0 ||
                 texts.drop[i] || texts.value[i].empty()) continue;
             if (g.identityBorrowParamDecls_.count(parameter->nodeId) != 0) continue;
+            // Borrowed array/string parameters spell `const Array<E>&` /
+            // `const std::string&` (patterns.cpp): the argument binds as
+            // the handle/string itself, with no dereference wrap. An
+            // lvalue binds directly; a temporary's lifetime extends to
+            // the end of the full expression (the callee proofs ban
+            // retaining the parameter).
+            {
+                const auto symbol =
+                    g.sema_.symbols.find(parameter->nodeId);
+                if (symbol != g.sema_.symbols.end() &&
+                    (symbol->second.type.kind == TypeKind::Array ||
+                     symbol->second.type.kind == TypeKind::String)) {
+                    continue;
+                }
+            }
             const Expr* arg = c.arguments[i].get();
             if (arg == nullptr || arg->kind == NodeKind::SpreadElement) continue;
             if (arg->kind == NodeKind::Identifier) {

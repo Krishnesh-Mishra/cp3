@@ -40,6 +40,17 @@ bool eventValueShape(Shape s) {
            s == Shape::Undefined || s == Shape::Null;
 }
 
+// True when a native integer type's every value fits `EventValue`'s exact
+// int64 kind: signed widths up to 64 bits, unsigned widths up to 32. Wider
+// native integers (u64, i128, u128, usize) stay unsupported, exactly as
+// before, rather than wrapping silently into int64.
+bool eventInt64Payload(const CppInfo& ec) {
+    if (ec.shape != Shape::Native || !isNativeInteger(ec.type)) return false;
+    const NativeTypeInfo* row = nativeById(ec.type.name);
+    if (row == nullptr) return false;
+    return row->isSigned ? row->bits <= 64 : row->bits <= 32;
+}
+
 // One parameter at `index` of a function-typed listener (the return slot is
 // the last part, so the payload type is the part at `index`). A trailing
 // array parameter is the rest indicator (`...args: any[]`): positions beyond
@@ -582,12 +593,19 @@ std::string Generator::emitEventEmitterCall(const CallExpr& c,
             const CppInfo ec = classify(effectiveType(arg));
             if (eventValueShape(ec.shape))
                 return "::cp3::runtime::EventValue(" + expr(arg) + ")";
+            // A native integer payload travels in the exact int64 kind; the
+            // cast is spelled out so overload resolution never has to rank
+            // an implicit integer conversion against `double`/`bool`.
+            if (eventInt64Payload(ec))
+                return "::cp3::runtime::EventValue(static_cast<std::int64_t>(" +
+                       expr(arg) + "))";
             return "::cp3::runtime::EventValue(std::static_pointer_cast<void>(" +
                    expr(arg) + "))";
         };
         const auto checkPayload = [&](const Expr& arg, bool typed) -> bool {
             const CppInfo ec = classify(effectiveType(arg));
             const bool okPayload = eventValueShape(ec.shape) ||
+                                   eventInt64Payload(ec) ||
                                    (typed && ec.representable &&
                                     (ec.shape == Shape::ClassRef ||
                                      ec.shape == Shape::Object));
@@ -639,7 +657,7 @@ std::string Generator::emitEventEmitterCall(const CallExpr& c,
                             ? classify(at.parts.front())
                             : CppInfo{};
                     if (!ec.representable ||
-                        !(eventValueShape(ec.shape) ||
+                        !(eventValueShape(ec.shape) || eventInt64Payload(ec) ||
                           (typed && (ec.shape == Shape::ClassRef ||
                                      ec.shape == Shape::Object)))) {
                         reportTypeError(
@@ -656,6 +674,15 @@ std::string Generator::emitEventEmitterCall(const CallExpr& c,
                                   "; for (const auto& cp3_e : *cp3_s) "
                                   "cp3_vals.push_back("
                                   "::cp3::runtime::EventValue(cp3_e)); }";
+                        continue;
+                    }
+                    if (eventInt64Payload(ec)) {
+                        values += " { const auto& cp3_s = " +
+                                  expr(*spread.argument) +
+                                  "; for (const auto& cp3_e : *cp3_s) "
+                                  "cp3_vals.push_back("
+                                  "::cp3::runtime::EventValue("
+                                  "static_cast<std::int64_t>(cp3_e))); }";
                         continue;
                     }
                     // An interface payload travels boxed in its wrapper
@@ -761,6 +788,13 @@ bool paramValue(const Type& paramType, std::size_t index, ParamValue& out) {
     if (ci.shape == Shape::Bool) {
         out.typed = true;
         out.arg = out.name + ".truthy()";
+        return true;
+    }
+    // A native integer parameter reads the exact int64 kind (a `number`
+    // payload converts through `toInt64()`'s saturating `toNumber` path).
+    if (eventInt64Payload(ci)) {
+        out.typed = true;
+        out.arg = "static_cast<" + ci.cpp + ">(" + out.name + ".toInt64())";
         return true;
     }
     // An object payload: the bus carries the handle directly (typed buses

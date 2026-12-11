@@ -112,6 +112,13 @@ struct GeneratorState {
     GeneratorState(DiagnosticSink& sink, const SemaResult& sema,
                    const std::string& moduleName, bool lineMapping,
                    const CodegenOptions& options);
+    struct ArraySnapshot {
+        std::string data;
+        std::string gate;
+        std::uint32_t counterBinding = 0;
+        std::int64_t minOffset = 0;
+        std::int64_t maxOffset = 0;
+    };
 
 protected:
     // The int64 fast-path state (D64); see `struct IntMode` above.
@@ -124,9 +131,12 @@ protected:
     CodegenOptions options_;  // worker import / worker-module mode
 
     bool consoleImported_ = false;
-    // A declared function, class, export or worker reads module bindings from
-    // namespace scope: keep them globals. When false, the entry function is the
-    // only reader and they become `main` locals (with an int64 rewrite proof).
+    // Module bindings stay namespace-scope globals when any function, class,
+    // export or worker frame can name them (decideModuleScope proves the
+    // no-frame-reference condition per unit; a function merely existing does
+    // not force globals when no frame references the bindings). When false,
+    // the entry function is the only reader and they become `main` locals
+    // (with an int64 rewrite proof).
     bool moduleNeedsGlobals_ = false;
     bool lineMapping_ = false;     // --debug: emit `#line` into generated code
     bool consoleStderr_ = false;   // console.warn/.error used (stderr output)
@@ -274,6 +284,27 @@ bool needsJsonFile_ = false;   // JSON parseFile/stringifyToFile -> cp3/std/json
     std::unordered_set<std::uint32_t> int64SkipStmts_;
     std::unordered_map<std::uint32_t, const TopInt64Binding*> int64Loops_;
     std::unordered_map<std::uint32_t, const TopInt64Binding*> int64Writes_;
+    // Counted-loop condition proofs (support/int/loop_proof): node ids whose
+    // `checked::add`/`checked::sub` is dead - the `AssignmentExpr` of a proven
+    // `x += 1`, the inner `BinaryExpr` of a proven `x = x + 1`, or the
+    // `UpdateExpr` of a proven `x++`. Recorded at loop emission in
+    // emit/control/control.cpp; consulted by emit/control/assignment.cpp and
+    // emit/expr/expr.cpp, which then emit the plain operator.
+    std::unordered_set<std::uint32_t> loopProvenNoOverflow_;
+    // Declaration ids of every `ref` parameter in the unit (both the
+    // `Parameter` node id and its identifier node id), from
+    // `detail::collectRefParamBindings`. Populated once per unit by the
+    // runUnit hookup in code_generator.cpp, which also raises
+    // `refParamBindingsPopulated_`; until then the loop-proof scan stays
+    // silent and every checked add/sub is kept (fail-closed).
+    std::unordered_set<std::uint32_t> refParamBindings_;
+    // Declaration ids of every parameter in the unit (both node ids per
+    // parameter), from `detail::collectParamBindings`. The loop-proof scan
+    // rejects parameter counters in v1 (params are not cellified, so a
+    // closure-captured parameter counter could be written between the head
+    // test and the step). Populated with `refParamBindings_` in runUnit.
+    std::unordered_set<std::uint32_t> paramBindings_;
+    bool refParamBindingsPopulated_ = false;
     // Compile-time numeric module consts, keyed by sema's declaration binding.
     // Used by value-preserving lowering such as constant-divisor remainder.
     std::unordered_map<std::uint32_t, double> numericConstBindings_;
@@ -347,6 +378,16 @@ bool needsJsonFile_ = false;   // JSON parseFile/stringifyToFile -> cp3/std/json
         fastTypedArrayWriteSites_;
     std::unordered_map<std::uint32_t, std::string> activeFastTypedArrays_;
     std::unordered_map<std::string, std::string> activeFastDataViews_;
+    // One active regular-array loop snapshot (emit/control/control.cpp):
+    // keyed by the receiver's sema binding, mirroring activeFastTypedArrays_.
+    // `data` is the generated raw element pointer taken before the loop;
+    // `gate` is empty when the counter start is proven non-negative integral
+    // (for-init literal), else the pre-loop flag that re-checks it at runtime
+    // (while loops, whose start control.cpp cannot see). Only index sites
+    // whose affine offset from the counter binding lies in
+    // [minOffset, maxOffset] may use the pointer (typed-arrays
+    // codegen_methods.cpp); every other site keeps the checked accessors.
+    std::unordered_map<std::uint32_t, ArraySnapshot> activeArraySnapshots_;
     std::unordered_set<std::uint32_t> reported_;
 };
 

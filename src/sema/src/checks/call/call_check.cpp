@@ -146,7 +146,8 @@ Type Analyzer::inferCall(CallExpr& call) {
 }
 
 // The member-call site inference chain (one hook per family, each owning its
-// own typing): JSON.parse (unknown), the Promise statics, `env.get<T>`
+// own typing): JSON.parse (unknown), the Promise statics and instance
+// `.then`, `env.get<T>`
 // (src/std/env/sema.cpp), the std/fs readdir call-site typing
 // (src/std/fs/sema.cpp), the std/network generic member calls
 // (src/std/network/sema.cpp) and the JS-compat family / Buffer methods.
@@ -882,8 +883,18 @@ void Analyzer::checkArgs(const FuncSig& sig, CallExpr& call) {
                                      pt.kind == TypeKind::Function &&
                                      a->nodeId != 0;
         if (contextualArrow) contextualArrowTypes_[a->nodeId] = pt;
+        // A direct `Promise.resolve(v)` argument likewise takes its
+        // expected `Promise<T>` from the parameter type: recorded keyed
+        // by the call node (the only reader is the Promise hook in
+        // promise_call.cpp, which erases nothing - this site owns the
+        // entry's lifetime, exactly like the arrow case above).
+        const bool contextualPromise =
+            !contextualArrow && a->kind == NodeKind::CallExpr &&
+            isPromiseType(pt) && a->nodeId != 0;
+        if (contextualPromise) contextualArrowTypes_[a->nodeId] = pt;
         Type at = inferExpr(*a);
         if (contextualArrow) contextualArrowTypes_.erase(a->nodeId);
+        if (contextualPromise) contextualArrowTypes_.erase(a->nodeId);
         if (contextualArrow && at.kind == TypeKind::Function &&
             pt.parts.size() >= 1 &&
             pt.name != kVariadicLabel &&

@@ -41,6 +41,7 @@ set(cp3_codegen_sources
     src/support/int/top_int64.cpp
     src/support/int/top_int64_scan_expr.cpp
     src/support/int/top_int64_scan_stmt.cpp
+    src/support/int/loop_proof.cpp
     src/support/parallel/parallel_combine.cpp
     src/support/parallel/parallel_safety.cpp
     src/support/type/usage_includes.cpp

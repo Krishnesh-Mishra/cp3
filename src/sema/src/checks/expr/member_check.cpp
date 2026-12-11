@@ -176,9 +176,11 @@ Type Analyzer::memberOf(const Type& ot, const std::string& prop,
 }
 
 // Promise members (spec §14): `.then` yields a new promise of the handler's
-// result (unknowable here, so `Promise<unknown>`), while `.catch`/`.catchError`
-// and `.finally` preserve the value type. Codegen re-derives the exact C++
-// handler types from the receiver.
+// result (unknowable here without the call's argument, so the member type is
+// the `Promise<unknown>` fallback; the call site types `.then` precisely in
+// promise_call.cpp), while `.catch`/`.catchError` and `.finally` preserve
+// the value type. Codegen re-derives the exact C++ handler types from the
+// receiver.
 Type Analyzer::promiseMemberOf(const Type& ot, const std::string& prop) {
     const Type value = promiseValue(ot);
     if (prop == "then") {

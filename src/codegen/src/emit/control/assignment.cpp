@@ -567,6 +567,14 @@ std::string AssignEmitter::identifier(const AssignmentExpr& a,
                        (a.op == AssignOp::Divide ? " /= " : " %= ") + value +
                        ")";
             }
+            // Counted-loop condition proof (support/int/loop_proof): the
+            // head test `x < B` (or mirror) proves this unit step cannot
+            // overflow, so the plain compound spells the same value.
+            if ((a.op == AssignOp::Add || a.op == AssignOp::Subtract) &&
+                g.loopProvenNoOverflow_.count(a.nodeId) != 0) {
+                return "(" + target +
+                       (a.op == AssignOp::Add ? " += " : " -= ") + value + ")";
+            }
             return "(" + target + " = ::cp3::runtime::checked::" + fn + "<" +
                    T.cpp + ">(" + target + ", " + value + "))";
         }
