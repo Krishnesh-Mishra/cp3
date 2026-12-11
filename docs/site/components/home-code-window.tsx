@@ -34,7 +34,7 @@ const SNIPPETS: Record<string, { label: string; file: string; lines: string[] }>
       '});',
       '',
       'app.listen(port, () => {',
-      '  console.log(`listening on http://127.0.0.1:${port} (${threads} loops)`);',
+      '  console.log(`listening on 127.0.0.1:${port} (${threads} loops)`);',
       '});',
     ],
   },
@@ -169,7 +169,7 @@ export function HomeCodeWindow() {
   const [active, setActive] = useState('cp3');
   const snippet = SNIPPETS[active];
   return (
-    <div className="overflow-hidden rounded-2xl border border-fd-border bg-fd-card shadow-[0_24px_60px_-24px_rgba(0,0,0,0.45)]">
+    <div className="w-full min-w-0 overflow-hidden rounded-2xl border border-fd-border bg-fd-card shadow-[0_24px_60px_-24px_rgba(0,0,0,0.45)]">
       <div className="flex flex-wrap items-center gap-2 border-b border-fd-border px-4 py-2.5">
         <span className="flex gap-2">
           <span className="size-2.5 rounded-full bg-red-400" />
@@ -196,7 +196,7 @@ export function HomeCodeWindow() {
           ))}
         </span>
       </div>
-      <pre className="h-[380px] overflow-auto px-5 py-4 font-mono text-[13px] leading-6 text-fd-foreground">
+      <pre className="overflow-x-auto px-5 py-4 font-mono text-[12.5px] leading-6 text-fd-foreground [tab-size:4]">
         {snippet.lines.map((line, i) => (
           <div key={i}>{line || ' '}</div>
         ))}
