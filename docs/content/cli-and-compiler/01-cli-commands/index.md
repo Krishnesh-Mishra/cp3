@@ -83,7 +83,7 @@ Each lesson below states the default value of every flag it lists.
 | [Editor, LSP, and DAP](./08-editor-lsp-and-dap.md) | `editor-plugin`, `lsp`, `dap` | Connect editors: install the extension, serve language features, and support debugging. |
 | [Docs, version, help](./09-docs-version-help.md) | `docs`, `version`, `help` | Read the bundled guide; report the compiler version. |
 
-Two additional command families are described in separate chapters: C++ compiler selection in [Native toolchains](../05-native-toolchains.md) and packages in [Packages and .cp3pak](../12-packages.md). Build profile flags (`--release`, `--no-lto`, `--pgo`, …) are described in [Build profiles and PGO](../11-build-profiles-and-pgo.md) and linked from each command lesson.
+See [Native toolchains](../05-native-toolchains.md) for C++ compiler selection and [Package Management](/package-management/00-overview) for package commands and native bindings. [Build profiles and PGO](../11-build-profiles-and-pgo.md) covers build flags such as `--release`, `--no-lto`, and `--pgo`.
 
 ## File shorthand
 
@@ -95,7 +95,7 @@ cp3c app.cp3 one two
 
 This is equivalent to `cp3c run app.cp3 one two`: the compiler builds the file and the program receives `one` and `two` as arguments. A bare `.cp3` path is the only shorthand; no shorthand exists for `build` or `check`.
 
-## Package scripts
+## Project scripts
 
 If a project defines a named script in `package.json`, entering its name runs the script: `cp3c start`. Built-in command words remain reserved; a script cannot shadow `run`. [Scripts and hooks](./07-scripts-and-hooks.md) states the exact rule, including the three legacy exceptions.
 

@@ -12,8 +12,6 @@ Building a `.cp3` program with `cp3c` is a separate activity from building the C
 | Create and run programs | `init`, `check`, `run`, `build`, `warm`, `dev`, `test` |
 | Maintain a project | `fmt`, `clean` |
 | Select the C++ compiler | `toolchain` |
-| Use packages | `install`, `publish`, `link`, `unlink`, `update`, `upgrade`, `exec`, `recompile` |
-| Use native libraries | `native-install` |
 | Editor integration | `editor-plugin`, `lsp`, `dap` |
 | Documentation and information | `docs`, `version`, `help` |
 
@@ -38,10 +36,6 @@ cp3c test
 
 Project settings are recorded in the `package.json` file at the project root. The file defines the project type (`application` or `package`), the entry file, the type mode, scripts, and optional build and toolchain settings. [Manifest fields](./09-project-settings-and-cache/01-manifest-fields.md) lists every field and its default. Settings may also be supplied through environment variables, for example `CP3_TOOLCHAIN` to select the C++ compiler for one shell session; [Environment variables](./09-project-settings-and-cache/04-environment-variables.md) lists the variables `cp3c` reads.
 
-## Packages
-
-A project declared with `"type": "package"` is a library. Building it produces a `.cp3pak` file instead of an executable. Packages are installed, linked, updated, and published with the commands listed above; there is no package registry, and the `.cp3pak` file itself is the distribution unit. See [Packages and .cp3pak](./12-packages.md).
-
 ## Section contents
 
 | Lesson | Contents |
@@ -49,12 +43,10 @@ A project declared with `"type": "package"` is a library. Building it produces a
 | [CLI commands](./01-cli-commands/index.md) | Everyday commands, one at a time: `run`, `build`, `check`, `dev`, `fmt`, `clean`, `init`, `test`, scripts, editor tools, `docs`, `version`, and `help`, including flags and exit codes. |
 | [Native toolchains](./05-native-toolchains.md) | Locating the C++ compiler (Clang): inspection, selection per command, per project, or per machine, and the relevant environment variables. |
 | [Diagnostics](./06-diagnostics.md) | Reading diagnostic codes and messages, the generated help page, and the information to include in a defect report. |
-| [Native interop](./07-native-interop.md) | Calling existing C and C++ libraries from CP3: generating bindings with `native-install`, the type mapping, and the ownership rules at the boundary. |
 | [Tests and verification](./08-tests-and-verification.md) | Testing CP3 programs with `cp3c test`, and verifying the compiler itself with the repository test suites. |
 | [Project settings](./09-project-settings-and-cache/index.md) | The `package.json` settings file and the environment variables read by `cp3c`. |
 | [Generated C++ inspection](./10-generated-cpp-inspection.md) | Inspecting the C++ files written under `.cp3/build/` with `--show` and `--show-runtime`. |
 | [Build profiles and PGO](./11-build-profiles-and-pgo.md) | The incremental, debug, and release profiles, the flags that select them, and profile-guided optimisation. |
-| [Packages and .cp3pak](./12-packages.md) | Authoring a package project and the `publish`, `install`, `link`, `update`, `upgrade`, `exec`, and `recompile` commands. |
 
 ## Further material
 
@@ -63,6 +55,7 @@ The following sections cover the language itself and the internal operation of t
 - [Quick start](/quick-start) — creating and running a first program.
 - [Language guide](/language/00-overview) — CP3 syntax, types, modules, and semantics.
 - [Standard library](/standard-library/00-overview) — the `std/*` modules available to programs.
+- [Package Management](/package-management/00-overview) — installing and publishing packages and binding native libraries.
 - [How a build flows](/internal-engineering/08-compilation-pipeline/) — how compilation, type checking, and code generation proceed.
 - [Compiler optimization and guarantees](/internal-engineering/09-optimization-pipeline/) — the optimisations CP3 may apply and the conditions required for each.
 - [Generics and the build](/internal-engineering/10-generics-and-the-build/) — the consequences of generics for checking and building.

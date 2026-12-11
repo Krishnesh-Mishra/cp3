@@ -221,7 +221,10 @@ bool Binder::run(std::string& error) {
     std::string lastError;
     for (const bool cMode : order) {
         resetCollected();
-        if (parseOnce(cMode, error)) return true;
+        if (parseOnce(cMode, error)) {
+            module_.cHeaders = cMode;
+            return true;
+        }
         lastError = error;
         error.clear();
     }
@@ -240,6 +243,8 @@ void Binder::resetCollected() {
     rejectedCursors_.clear();
     skippedDeclarations_ = 0;
     module_.functions.clear();
+    module_.globals.clear();
+    emittedGlobals_.clear();
     module_.classes.clear();
     module_.enums.clear();
     module_.rejected.clear();
@@ -277,7 +282,7 @@ bool Binder::parseOnce(bool cMode, std::string& error) {
     CXTranslationUnit tu = nullptr;
     const CXErrorCode rc = lib_.clang_parseTranslationUnit2(
         index, sourceName.c_str(), argv.data(), static_cast<int>(argv.size()),
-        &unsaved, 1, CXTranslationUnit_KeepGoing, &tu);
+        &unsaved, 1, CXTranslationUnit_KeepGoing | CXTranslationUnit_DetailedPreprocessingRecord, &tu);
     if (rc != CXError_Success || tu == nullptr) {
         error = "libclang could not parse the headers (error " +
                 std::to_string(static_cast<int>(rc)) + ")";
@@ -301,6 +306,7 @@ bool Binder::parseOnce(bool cMode, std::string& error) {
         lib_.clang_TargetInfo_dispose(target);
     }
 
+    translationUnit_ = tu;
     const CXCursor root = lib_.clang_getTranslationUnitCursor(tu);
     lib_.clang_visitChildren(
         root,
@@ -317,12 +323,60 @@ bool Binder::parseOnce(bool cMode, std::string& error) {
         },
         this);
 
+    for (ClassDecl& decl : classes_) {
+        if (!decl.rejected) collectClassMembers(decl);
+    }
+
     if (skippedDeclarations_ > 0) {
         reject("skipped " + std::to_string(skippedDeclarations_) +
                " declaration(s) from system or transitive headers were "
                "skipped (outside this binding's public include roots)");
     }
 
+    if (module_.functions.size() > 1) {
+        const std::string& first = module_.functions.front().cppName;
+        std::size_t split = first.find('_');
+        std::string prefix;
+        while (split != std::string::npos && split != 0) {
+            const std::string candidate = first.substr(0, split + 1);
+            const bool shared = std::all_of(module_.functions.begin(), module_.functions.end(),
+                [&](const NativeFunction& fn) {
+                    return fn.cppName.starts_with(candidate) &&
+                           fn.cppName.find("::") == std::string::npos &&
+                           fn.cppName.size() > candidate.size();
+                });
+            if (!shared) break;
+            prefix = candidate;
+            split = first.find('_', split + 1);
+        }
+        if (!prefix.empty()) {
+            std::vector<std::string> aliases;
+            for (const auto& fn : module_.functions) {
+                const std::string name = cp3SafeIdent(fn.cppName.substr(prefix.size()));
+                if (usedNames_.contains(name) ||
+                    std::find(aliases.begin(), aliases.end(), name) != aliases.end()) {
+                    aliases.clear();
+                    break;
+                }
+                aliases.push_back(name);
+            }
+            if (!aliases.empty()) {
+                for (std::size_t i = 0; i < aliases.size(); ++i) {
+                    module_.functions[i].name = std::move(aliases[i]);
+                }
+            }
+        }
+    }
+    // Register macros after functions, so lowercasing a macro cannot take
+    // the existing public name of a declared function.
+    lib_.clang_visitChildren(root,
+        [](CXCursor cursor, CXCursor, CXClientData data) {
+            auto& binder = *static_cast<Binder*>(data);
+            if (binder.lib_.clang_getCursorKind(cursor) == CXCursor_MacroDefinition) {
+                binder.collectMacro(cursor);
+            }
+            return CXChildVisit_Continue;
+        }, this);
     module_.classes.clear();
     for (ClassDecl& decl : classes_) {
         if (!decl.rejected) module_.classes.push_back(decl.model);
@@ -330,6 +384,7 @@ bool Binder::parseOnce(bool cMode, std::string& error) {
     module_.enums.clear();
     for (EnumDecl& decl : enums_) module_.enums.push_back(decl.model);
 
+    translationUnit_ = nullptr;
     lib_.clang_disposeTranslationUnit(tu);
     lib_.clang_disposeIndex(index);
     return true;
@@ -341,10 +396,11 @@ bool Binder::parseOnce(bool cMode, std::string& error) {
 void Binder::collectDeclarations(CXCursor cursor,
                                  const std::vector<std::string>& ns) {
     const CXCursorKind kind = lib_.clang_getCursorKind(cursor);
-    if (kind == CXCursor_Namespace) {
+    if (kind == CXCursor_Namespace || kind == CXCursor_LinkageSpec ||
+        kind == CXCursor_UnexposedDecl) {
         std::vector<std::string> nested = ns;
         const std::string name = cursorSpelling(cursor);
-        if (!name.empty()) nested.push_back(name);
+        if (kind == CXCursor_Namespace && !name.empty()) nested.push_back(name);
         std::pair<Binder*, const std::vector<std::string>*> context{this,
                                                                     &nested};
         lib_.clang_visitChildren(
@@ -386,17 +442,9 @@ void Binder::collectDeclarations(CXCursor cursor,
             noteSkipped();
         } else {
             rejectCursor(cursor, "class template '" + cursorSpelling(cursor) + "'",
-                         "templates are not supported");
+                         "class templates are not supported");
         }
-    } else if (kind == CXCursor_FunctionTemplate) {
-        if (!inBoundHeader(cursor)) {
-            noteSkipped();
-        } else {
-            rejectCursor(cursor,
-                         "function template '" + cursorSpelling(cursor) + "'",
-                         "templates are not supported");
-        }
-    } else if (kind == CXCursor_FunctionDecl) {
+    } else if (kind == CXCursor_FunctionDecl || kind == CXCursor_FunctionTemplate) {
         if (!inBoundHeader(cursor)) {
             noteSkipped();
             return;
@@ -418,12 +466,9 @@ void Binder::collectClass(CXCursor cursor, const std::vector<std::string>& ns) {
     }
     const std::string cpp = qualifiedName(cursor);
     const auto existing = classIndex_.find(cpp);
-    if (existing != classIndex_.end()) {
-        if (lib_.clang_isCursorDefinition(cursor)) {
-            classes_[existing->second].cursor = cursor;
-        }
-        return;
-    }
+    if (existing != classIndex_.end() &&
+        (!lib_.clang_isCursorDefinition(cursor) ||
+         lib_.clang_isCursorDefinition(classes_[existing->second].cursor))) return;
 
     int bases = 0;
     bool virtualBase = false;
@@ -452,8 +497,48 @@ void Binder::collectClass(CXCursor cursor, const std::vector<std::string>& ns) {
 
     ClassDecl decl;
     decl.cursor = cursor;
-    decl.model.name = uniqueName(cp3SafeIdent(name), "class");
+    decl.model.name = existing == classIndex_.end() ? uniqueName(cp3SafeIdent(name), "class")
+                                                    : classes_[existing->second].model.name;
     decl.model.cppQualified = cpp;
+    if (lib_.clang_getCursorKind(cursor) == CXCursor_StructDecl &&
+        lib_.clang_isCursorDefinition(cursor)) {
+        struct RecordCheck {
+            Binder* binder;
+            bool valid = true;
+            bool hasField = false;
+        } check{this};
+        lib_.clang_visitChildren(
+            cursor,
+            [](CXCursor child, CXCursor, CXClientData data) {
+                auto& record = *static_cast<RecordCheck*>(data);
+                auto& binder = *record.binder;
+                const auto kind = binder.lib_.clang_getCursorKind(child);
+                if (kind != CXCursor_FieldDecl) {
+                    if (kind == CXCursor_CXXBaseSpecifier || kind == CXCursor_CXXMethod ||
+                        kind == CXCursor_Constructor || kind == CXCursor_Destructor ||
+                        kind == CXCursor_ConversionFunction || kind == CXCursor_FunctionTemplate ||
+                        kind == CXCursor_StructDecl || kind == CXCursor_UnionDecl) {
+                        record.valid = false;
+                    }
+                    return CXChildVisit_Continue;
+                }
+                const auto field = binder.lib_.clang_getCanonicalType(
+                    binder.lib_.clang_getCursorType(child));
+                const auto access = binder.lib_.clang_getCXXAccessSpecifier(child);
+                const auto type = binder.mapType(field, false);
+                record.hasField = true;
+                if (binder.cursorSpelling(child).empty() ||
+                    binder.lib_.clang_Cursor_isBitField(child) ||
+                    binder.lib_.clang_isConstQualifiedType(field) ||
+                    (access != CX_CXXPublic && access != CX_CXXInvalidAccessSpecifier) ||
+                    !type.ok || !(type.type.isNative() || type.type.isNumber() ||
+                                  type.type.kind == TypeKind::Boolean)) {
+                    record.valid = false;
+                }
+                return CXChildVisit_Continue;
+            }, &check);
+        decl.model.plainRecord = check.valid && check.hasField;
+    }
     if (bases > 1) {
         decl.rejected = true;
         rejectCursor(cursor, "class '" + cpp + "'",
@@ -462,10 +547,13 @@ void Binder::collectClass(CXCursor cursor, const std::vector<std::string>& ns) {
         decl.rejected = true;
         rejectCursor(cursor, "class '" + cpp + "'",
                      "virtual bases are not supported");
-    } else {
-        classIndex_[cpp] = classes_.size();
     }
-    classes_.push_back(std::move(decl));
+    if (existing != classIndex_.end()) {
+        classes_[existing->second] = std::move(decl);
+    } else {
+        if (!decl.rejected) classIndex_[cpp] = classes_.size();
+        classes_.push_back(std::move(decl));
+    }
     std::vector<std::string> nested = ns;
     nested.push_back(name);
     std::pair<Binder*, const std::vector<std::string>*> context{this, &nested};

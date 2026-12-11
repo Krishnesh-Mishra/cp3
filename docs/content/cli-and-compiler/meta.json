@@ -8,11 +8,9 @@
     "01-cli-commands",
     "05-native-toolchains",
     "06-diagnostics",
-    "07-native-interop",
     "08-tests-and-verification",
     "09-project-settings-and-cache",
     "10-generated-cpp-inspection",
-    "11-build-profiles-and-pgo",
-    "12-packages"
+    "11-build-profiles-and-pgo"
   ]
 }

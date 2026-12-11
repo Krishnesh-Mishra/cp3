@@ -8,6 +8,8 @@
 // =============================================================================
 #include "detail/analyzer.h"
 
+#include "cp3/host/native_bindings.hpp"
+
 #include <cstddef>
 #include <set>
 #include <string>
@@ -634,6 +636,7 @@ Type Analyzer::targetTypeOf(Expr& target) {
         case NodeKind::MemberExpr: {
             auto& m = static_cast<MemberExpr&>(target);
             Type ot = m.object ? inferExpr(*m.object) : Type::unknown();
+            if (const auto* global = nativeGlobalFor(m)) return withType(m, global->type);
             const bool prevTarget = assignTarget_;
             assignTarget_ = true;
             Type r = memberOf(ot, m.property, m.span, m.optional);
@@ -680,6 +683,16 @@ void Analyzer::checkAssignToTarget(Expr& target, const Type& valType,
         case NodeKind::MemberExpr: {
             auto& m = static_cast<MemberExpr&>(target);
             Type ot = m.object ? inferExpr(*m.object) : Type::unknown();
+            if (const auto* global = nativeGlobalFor(m)) {
+                setType(m, global->type);
+                if (global->readOnly) {
+                    report(diagcode::kConstReassignment, span,
+                           "cannot assign to read-only native global '" + m.property + "'");
+                } else {
+                    checkAssign(valType, global->type, span, false);
+                }
+                return;
+            }
             const bool prevTarget = assignTarget_;
             assignTarget_ = true;
             Type mt = memberOf(ot, m.property, m.span, m.optional);

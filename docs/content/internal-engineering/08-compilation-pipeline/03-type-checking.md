@@ -20,7 +20,7 @@ Each package compiles in the mode its own `package.json` declares:
 - `"typescript"` (default): `number`, `string`, `boolean`, and the familiar TypeScript-style object world.
 - `"native"`: fixed-width numeric types — `i32`, `u64`, `f64`, and friends — with **no implicit numeric conversions**. Mixing widths is an error naming both types; convert explicitly.
 
-The mode changes checking and the numeric vocabulary, never the destination: output is always C++. Values crossing a package boundary convert by a fixed table (see [Native interop](/cli-and-compiler/07-native-interop)). Old spellings (`"cpp"`, `"rust"`) and the removed `strictNumericCasts` field are hard errors at load time; the error message states the replacement.
+The mode changes checking and the numeric vocabulary, never the destination: output is always C++. Values crossing a package boundary convert by a fixed table (see [Native interop](/package-management/03-native-libraries/)). Old spellings (`"cpp"`, `"rust"`) and the removed `strictNumericCasts` field are hard errors at load time; the error message states the replacement.
 
 Note the boundary of responsibility: the flag `--type-system` on `cp3c init` writes this field, but with the older three-word vocabulary. The mismatch is documented in [Init](/cli-and-compiler/01-cli-commands/05-init); the field rules are given in [Manifest fields](/cli-and-compiler/09-project-settings-and-cache/01-manifest-fields).
 

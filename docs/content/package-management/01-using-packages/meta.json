@@ -1,0 +1,5 @@
+{
+  "title": "Using packages",
+  "defaultOpen": false,
+  "pages": ["01-install-and-import", "02-link-update-and-remove", "03-package-tools"]
+}

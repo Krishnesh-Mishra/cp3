@@ -35,6 +35,14 @@ namespace cp3::cli::native {
     X(clang_disposeDiagnostic)                          \
     X(clang_getTranslationUnitCursor)                   \
     X(clang_visitChildren)                              \
+    X(clang_isConstQualifiedType)                       \
+    X(clang_Cursor_isBitField)                          \
+    X(clang_getCursorLinkage)                            \
+    X(clang_Cursor_getRawCommentText)                    \
+    X(clang_Cursor_isMacroFunctionLike)                  \
+    X(clang_tokenize)                                    \
+    X(clang_getTokenSpelling)                            \
+    X(clang_disposeTokens)                               \
     X(clang_getCursorKind)                              \
     X(clang_getCursorSpelling)                          \
     X(clang_getCursorDisplayName)                       \

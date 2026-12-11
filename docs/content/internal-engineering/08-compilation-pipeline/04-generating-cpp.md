@@ -18,7 +18,7 @@ Worker modules spawned by the program become additional generated translation un
 
 ## Package projects
 
-For a `"type": "package"` project, `cp3c build` does not generate shippable C++ at all. It validates the mandatory `export default`, collects the entry's reachable `.cp3` sources, and packs them with `package.json` into `.cp3/out/<name>.cp3pak`. Consumers compile those sources themselves. Details: [Packages and .cp3pak](/cli-and-compiler/12-packages).
+For a `"type": "package"` project, `cp3c build` does not generate shippable C++ at all. It validates the mandatory `export default`, collects the entry's reachable `.cp3` sources, and packs them with `package.json` into `.cp3/out/<name>.cp3pak`. Consumers compile those sources themselves. Details: [Packages and .cp3pak](/package-management/00-overview).
 
 ## Failure modes
 

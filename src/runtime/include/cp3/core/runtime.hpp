@@ -26,6 +26,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <exception>
+#include <functional>
 #include <initializer_list>
 #include <memory>
 #include <string>
@@ -386,6 +387,50 @@ bool isFiniteNumber(double value);
 inline std::string nativeString(const char* text) {
     return text == nullptr ? std::string() : std::string(text);
 }
+
+// Bridges one documented synchronous callback per function-pointer signature
+// on the calling thread. Report exceptions only after the C function returns.
+template <class Pointer>
+class NativeCallback;
+
+template <class R, class... Args>
+class NativeCallback<R (*)(Args...)> {
+public:
+    explicit NativeCallback(std::function<R(Args...)> call)
+        : call_(std::move(call)) {
+        if (active_ != nullptr) {
+            throw TypeError("a native callback with this signature is already active on this thread");
+        }
+        active_ = this;
+    }
+
+    NativeCallback(const NativeCallback&) = delete;
+    NativeCallback& operator=(const NativeCallback&) = delete;
+    ~NativeCallback() { active_ = nullptr; }
+
+    auto pointer() const { return &invoke; }
+
+    void rethrowIfFailed() const {
+        if (error_) std::rethrow_exception(error_);
+    }
+
+private:
+    static R invoke(Args... args) {
+        auto* bridge = active_;
+        if (bridge != nullptr && !bridge->error_) {
+            try {
+                return bridge->call_(std::forward<Args>(args)...);
+            } catch (...) {
+                bridge->error_ = std::current_exception();
+            }
+        }
+        if constexpr (!std::is_void_v<R>) return R{};
+    }
+
+    static inline thread_local NativeCallback* active_ = nullptr;
+    std::function<R(Args...)> call_;
+    std::exception_ptr error_;
+};
 
 // --- object utilities (spec 15.2) --------------------------------------------
 //

@@ -850,6 +850,19 @@ public:
     // A copy of the bytes. Kept for callers that need an owning std::string;
     // the crypto boundary uses `view` and never materializes one.
     std::string bytes() const { return std::string(view()); }
+    // For generated native calls. Callers must keep this view alive and honor size().
+    const char* nativeReadData() const noexcept { return data(); }
+    char* nativeWritableData() const noexcept {
+        return length_ == 0 ? nullptr : mutableData();
+    }
+    template <typename Size>
+    Size nativeSize() const {
+        if (length_ > static_cast<std::uint64_t>(std::numeric_limits<Size>::max())) {
+            detail::fail("Buffer is too large for the native length argument");
+        }
+        return static_cast<Size>(length_);
+    }
+
     // The exact std length width (`usize`/`size_t`, canonical `u64`); a
     // TypeScript project casts at the codegen read site.
     std::uint64_t size() const { return static_cast<std::uint64_t>(length_); }

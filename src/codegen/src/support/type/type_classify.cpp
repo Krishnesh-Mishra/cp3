@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "cp3/host/native_types.hpp"
+#include "cp3/host/native_bindings.hpp"
 
 #include "detail/generator/cpp_writer.h"
 #include "detail/generator/mangle.h"
@@ -219,6 +220,11 @@ CppInfo classify(const Type& raw) {
             classifyNullable(t, info);
             return info;
         case TypeKind::Union:
+            if (t.parts.size() == 2 &&
+                ((t.parts[0].isNumber() && t.parts[1].isNative() && t.parts[1].name == "i32") ||
+                 (t.parts[1].isNumber() && t.parts[0].isNative() && t.parts[0].name == "i32"))) {
+                return {Shape::Union, true, "std::variant<std::int32_t, double>", t};
+            }
             classifyValueUnion(t, info);
             if (!info.representable) classifyNullishUnion(t, info);
             if (!info.representable) classifyNullishScalarUnion(t, info);
@@ -295,6 +301,14 @@ CppInfo classify(const Type& raw) {
             return classifyObjectValue(t);
         }
         case TypeKind::Class:
+            if (isNativeRecordType(t)) {
+                return {Shape::ClassRef, true, "::cp3::runtime::Ref<::" +
+                    nativeTypeCpp(t.name, kNativeRecordTypePrefix) + ">", t};
+            }
+            if (isNativeHandleType(t)) {
+                return {Shape::ClassRef, true, "::" +
+                    nativeTypeCpp(t.name, kNativeHandleTypePrefix) + "*", t};
+            }
             return classifyClassValue(t);
         case TypeKind::Enum: return classifyEnum(t);  // spec 04: enum class
         case TypeKind::TypeParam:

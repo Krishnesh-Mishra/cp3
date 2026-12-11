@@ -22,7 +22,6 @@ The step-by-step treatment of each module is in the [standard library guide](/st
 | Network | [network](./network.md) | Fetch web pages, run a web server, chat over WebSockets, raw sockets and DNS. |
 | Typed arrays | [typed-arrays](./typed-arrays.md) | Fixed-size number lists and raw byte views (built in — no import needed). |
 | Regular expressions | [regular-expressions](./regular-expressions.md) | Search text with patterns like "three digits, then a dash". |
-| I/O readiness | [io](./io.md) | Wait until a socket is ready; for native-library socket handling. |
 | URL | [url](./url.md) | Split web addresses into pieces and work with query strings. |
 | Text | [text](./text.md) | Turn text into UTF-8 bytes and back again. |
 | Time | [time](./time.md) | Stopwatches for measuring how long things take. |

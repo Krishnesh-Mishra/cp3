@@ -15,6 +15,7 @@
     "08-compilation-pipeline",
     "09-optimization-pipeline",
     "10-generics-and-the-build",
-    "11-build-cache"
+    "11-build-cache",
+    "12-native-bindings"
   ]
 }

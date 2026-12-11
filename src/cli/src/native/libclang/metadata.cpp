@@ -31,6 +31,20 @@ std::string arrayOfStrings(const std::vector<std::string>& values) {
 
 std::string typeJson(const Type& t) {
     switch (t.kind) {
+        case TypeKind::Native:
+            return "{\"kind\": \"native\", \"name\": " + jsonQuote(t.name) + "}";
+        case TypeKind::TypeParam: return "{\"kind\": \"typeParam\"}";
+        case TypeKind::Function:
+        case TypeKind::Union: {
+            std::string out = t.kind == TypeKind::Function ? "{\"kind\": \"function\""
+                                                          : "{\"kind\": \"union\"";
+            out += ", \"parts\": [";
+            for (std::size_t i = 0; i < t.parts.size(); ++i) {
+                if (i != 0) out += ", ";
+                out += typeJson(t.parts[i]);
+            }
+            return out + "]}";
+        }
         case TypeKind::Number: return "{\"kind\": \"number\"}";
         case TypeKind::String: return "{\"kind\": \"string\"}";
         case TypeKind::Boolean: return "{\"kind\": \"boolean\"}";
@@ -40,6 +54,12 @@ std::string typeJson(const Type& t) {
             return "{\"kind\": \"array\", \"elem\": " + typeJson(elem) + "}";
         }
         case TypeKind::Class: {
+            if (isNativeHandleType(t) || isNativeRecordType(t)) {
+                const bool handle = isNativeHandleType(t);
+                const char* prefix = handle ? kNativeHandleTypePrefix : kNativeRecordTypePrefix;
+                return "{\"kind\": " + jsonQuote(handle ? "handle" : "record") +
+                       ", \"cpp\": " + jsonQuote(nativeTypeCpp(t.name, prefix)) + "}";
+            }
             if (!isNativeClassType(t) && t.name == "Buffer") {
                 return "{\"kind\": \"buffer\"}";
             }
@@ -62,7 +82,10 @@ std::string typeJson(const Type& t) {
 
 std::string paramKindName(NativeParamKind kind) {
     switch (kind) {
+        case NativeParamKind::Callback: return "callback";
         case NativeParamKind::CStr: return "cstr";
+        case NativeParamKind::MutableByteBuffer: return "mutableByteBuffer";
+        case NativeParamKind::RecordPointer: return "recordPointer";
         case NativeParamKind::ByteBuffer: return "byteBuffer";
         case NativeParamKind::NumberArray: return "numberArray";
         default: return "value";
@@ -77,6 +100,22 @@ std::string functionJson(const NativeFunction& fn, const std::string& indent) {
     out += inner + "\"returnType\": " + typeJson(fn.returnType) + ",\n";
     out += inner + "\"returnsCStr\": " +
            (fn.returnsCStr ? "true" : "false") + ",\n";
+    if (fn.functionTemplate) out += inner + "\"functionTemplate\": true,\n";
+    if (fn.macroOperator) {
+        out += inner + "\"macroOperator\": " + jsonQuote(std::string(1, fn.macroOperator)) + ",\n";
+    }
+    if (!fn.unionOutput.empty()) {
+        out += inner + "\"unionOutput\": " + jsonQuote(fn.unionOutput) + ",\n";
+        out += inner + "\"unionCases\": [";
+        for (std::size_t i = 0; i < fn.unionCases.size(); ++i) {
+            const auto& item = fn.unionCases[i];
+            if (i != 0) out += ", ";
+            out += "{\"tag\": " + jsonQuote(item.tag) + ", \"field\": " + jsonQuote(item.field) +
+                   ", \"type\": " + typeJson(item.type) + "}";
+        }
+        out += "],\n";
+    }
+    if (fn.scalarOutput) out += inner + "\"scalarOutput\": true,\n";
     out += inner + "\"isStatic\": " + (fn.isStatic ? "true" : "false") + ",\n";
     out += inner + "\"params\": [";
     if (!fn.params.empty()) {
@@ -87,7 +126,9 @@ std::string functionJson(const NativeFunction& fn, const std::string& indent) {
                    jsonQuote(paramKindName(p.kind)) + ", \"type\": " +
                    typeJson(p.type) + ", \"cppType\": " + jsonQuote(p.cppType) +
                    ", \"cppPointer\": " + jsonQuote(p.cppPointer) +
-                   ", \"cppArgCount\": " + std::to_string(p.cppArgCount) + "}";
+                   ", \"cppArgCount\": " + std::to_string(p.cppArgCount);
+            if (!p.cppLength.empty()) out += ", \"cppLength\": " + jsonQuote(p.cppLength);
+            out += "}";
             if (i + 1 < fn.params.size()) out += ",";
             out += "\n";
         }
@@ -101,6 +142,7 @@ std::string classJson(const NativeBoundClass& cls, const std::string& indent) {
     const std::string inner = indent + "  ";
     std::string out = indent + "{\n";
     out += inner + "\"name\": " + jsonQuote(cls.name) + ",\n";
+    if (cls.plainRecord) out += inner + "\"plainRecord\": true,\n";
     out += inner + "\"cpp\": " + jsonQuote(cls.cppQualified) + ",\n";
     out += inner + "\"fields\": [";
     if (!cls.fields.empty()) {
@@ -160,6 +202,7 @@ std::string renderMetadata(const NativeModule& module,
     out += "  \"source\": " + jsonQuote(module.source) + ",\n";
     out += "  \"includeDirs\": " + arrayOfStrings(module.includeDirs) + ",\n";
     out += "  \"defines\": " + arrayOfStrings(module.defines) + ",\n";
+    if (module.cHeaders) out += "  \"cHeaders\": true,\n";
     out += "  \"headers\": " + arrayOfStrings(module.headers) + ",\n";
     out += "  \"libDirs\": " + arrayOfStrings(module.libDirs) + ",\n";
     out += "  \"linkNames\": " + arrayOfStrings(module.linkNames) + ",\n";
@@ -182,6 +225,15 @@ std::string renderMetadata(const NativeModule& module,
         }
         out += "  ";
     }
+    out += "],\n  \"globals\": [";
+    for (std::size_t i = 0; i < module.globals.size(); ++i) {
+        const auto& global = module.globals[i];
+        if (i != 0) out += ",";
+        out += "\n    {\"name\": " + jsonQuote(global.name) + ", \"cppName\": " +
+               jsonQuote(global.cppName) + ", \"type\": " + typeJson(global.type) +
+               ", \"readOnly\": " + (global.readOnly ? "true}" : "false}");
+    }
+    if (!module.globals.empty()) out += "\n  ";
     out += "],\n  \"classes\": [";
     if (!module.classes.empty()) {
         out += "\n";

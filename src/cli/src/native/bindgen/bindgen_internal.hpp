@@ -65,6 +65,12 @@ private:
     // Pass 2: free functions and class members.
     void collectDefinitions(CXCursor cursor, const std::vector<std::string>& ns);
     void collectFunction(CXCursor cursor, const std::vector<std::string>& ns);
+    void collectGlobal(CXCursor cursor);
+    void collectTemplate(CXCursor cursor);
+    void collectMacro(CXCursor cursor);
+    bool collectUnionOutput(CXType output, CXType result, NativeFunction& fn);
+    MappedType mapCallback(CXType type) const;
+    std::string cursorComment(CXCursor cursor) const;
     void collectClassMembers(ClassDecl& decl);
     void collectField(ClassDecl& decl, CXCursor cursor);
     void collectMethod(ClassDecl& decl, CXCursor cursor, int overloads);
@@ -94,6 +100,7 @@ private:
     const LibClang& lib_;
     const BindRequest& request_;
     NativeModule& module_;
+    CXTranslationUnit translationUnit_ = nullptr;
     std::vector<ClassDecl> classes_;
     std::vector<EnumDecl> enums_;
     std::unordered_map<std::string, std::size_t> classIndex_;
@@ -101,6 +108,7 @@ private:
     std::unordered_map<std::string, int> functionCounts_;
     std::unordered_set<std::string> seenFunctions_;
     std::unordered_set<std::string> usedNames_;
+    std::unordered_set<std::string> emittedGlobals_;
     std::unordered_set<std::string> rejectedCursors_;
     // Candidate declarations pass 1 skipped because they live in a system
     // header or a transitive header outside the public roots. Reported as

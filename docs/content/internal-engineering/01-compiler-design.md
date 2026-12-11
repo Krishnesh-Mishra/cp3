@@ -60,7 +60,7 @@ Three output shapes exist:
 | Whole-program TU | Local-module graph, **Release**/**Debug** | One `.cpp`; a `cp3/compilation unit` becomes a `cp3_mod_<unit>` namespace; two-phase emission (all declarations, then all definitions) |
 | Plural per-module TUs | Local-module graph, **Incremental** | One shared header `cp3_program.hpp` plus one TU per unit, compiled and cached independently; unchanged units are reused |
 
-Programs with workers emit extra TUs for the worker entries. The generator's consumer is the toolchain driver: it writes `.cpp` files and invokes Clang. The package packer produces no C++ — a `.cp3pak` carries the package's `.cp3` sources (see [Packages and .cp3pak](/cli-and-compiler/12-packages)).
+Programs with workers emit extra TUs for the worker entries. The generator's consumer is the toolchain driver: it writes `.cpp` files and invokes Clang. The package packer produces no C++ — a `.cp3pak` carries the package's `.cp3` sources (see [Packages and .cp3pak](/package-management/00-overview)).
 
 ## Stage 4 — native compilation: C++23 to machine code
 

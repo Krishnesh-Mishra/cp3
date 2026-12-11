@@ -5,6 +5,8 @@
 // =============================================================================
 #include "cp3/host/native_bindings.hpp"
 
+#include "cp3/core/ast.hpp"
+
 namespace cp3 {
 
 namespace {
@@ -45,6 +47,78 @@ Type nativeClassType(const std::string& id, const std::string& cppQualified) {
 Type nativeEnumType(const std::string& id, const std::string& cppQualified) {
     return Type(TypeKind::Enum, std::string(kNativeEnumTypePrefix) + id + ":" +
                                     cppQualified);
+}
+
+Type nativeRecordType(const std::string& id, const std::string& cpp) {
+    return Type(TypeKind::Class, std::string(kNativeRecordTypePrefix) + id + ":" + cpp);
+}
+
+Type nativeHandleType(const std::string& id, const std::string& cpp) {
+    return Type(TypeKind::Class, std::string(kNativeHandleTypePrefix) + id + ":" + cpp);
+}
+
+bool isNativeRecordType(const Type& t) {
+    return t.kind == TypeKind::Class && startsWith(t.name, kNativeRecordTypePrefix);
+}
+
+bool isNativeHandleType(const Type& t) {
+    return t.kind == TypeKind::Class && startsWith(t.name, kNativeHandleTypePrefix);
+}
+
+std::string nativeTypeModule(const Type& t) {
+    if (!isNativeRecordType(t) && !isNativeHandleType(t)) return {};
+    const std::size_t begin = t.name.find(':') + 1;
+    return t.name.substr(begin, t.name.find(':', begin) - begin);
+}
+
+bool acceptsNativeHandle(const NativeParam& param, const Type& actual) {
+    if (!isNativeHandleType(actual) ||
+        nativeTypeModule(param.type) != nativeTypeModule(actual)) return false;
+    const std::string cpp = nativeTypeCpp(actual.name, kNativeHandleTypePrefix);
+    if (param.kind == NativeParamKind::RecordPointer) {
+        const std::string pointee = nativeTypeCpp(param.type.name, kNativeRecordTypePrefix);
+        return cpp == pointee || (cpp == pointee + " const" && param.cppPointer == cpp);
+    }
+    if (!isNativeHandleType(param.type)) return false;
+    const std::string expected = nativeTypeCpp(param.type.name, kNativeHandleTypePrefix);
+    return cpp == expected || cpp + " const" == expected;
+}
+
+const NativeFunction* findNativeMethod(const NativeModule& module, const Type& receiver,
+                                       const std::string& name) {
+    if (!isNativeHandleType(receiver) || nativeTypeModule(receiver) != module.id) return nullptr;
+    const NativeFunction* exact = findNativeFunction(module, name);
+    if (exact != nullptr && !exact->params.empty() &&
+        acceptsNativeHandle(exact->params.front(), receiver)) return exact;
+    const NativeFunction* match = nullptr;
+    const std::string suffix = "_" + name;
+    for (const auto& fn : module.functions) {
+        if (fn.params.empty() || !fn.cppName.ends_with(suffix) ||
+            !acceptsNativeHandle(fn.params.front(), receiver)) continue;
+        if (match != nullptr) return nullptr;
+        match = &fn;
+    }
+    return match;
+}
+
+const NativeField* findNativeField(const NativeModule& module, const Type& receiver,
+                                   const std::string& name) {
+    if (!isNativeRecordType(receiver) || nativeTypeModule(receiver) != module.id) return nullptr;
+    for (const NativeBoundClass& cls : module.classes) {
+        if (!cls.plainRecord || nativeRecordType(module.id, cls.cppQualified).name != receiver.name) continue;
+        for (const NativeField& field : cls.fields) {
+            if (field.name == name) return &field;
+        }
+    }
+    return nullptr;
+}
+
+std::string nativePropertyName(const ObjectProperty& property) {
+    if (property.computed || !property.key) return {};
+    if (property.key->kind == NodeKind::Identifier) {
+        return static_cast<const Identifier&>(*property.key).name;
+    }
+    return {};
 }
 
 bool isNativeClassType(const Type& t) {

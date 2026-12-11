@@ -187,11 +187,8 @@ MappedType Binder::mapPointer(CXType type, bool parameter) const {
     // followed by a length parameter.
     const bool plainChar =
         canonical.kind == CXType_Char_S || canonical.kind == CXType_Char_U;
-    if (plainChar) {
-        if (!isConstSpelling(spelling)) {
-            mapped.reason = "non-const char pointer is not supported; use const char*";
-            return mapped;
-        }
+    const bool readOnly = lib_.clang_isConstQualifiedType(canonical) != 0;
+    if (plainChar && readOnly) {
         mapped.ok = true;
         mapped.type = Type::string();
         mapped.kind = NativeParamKind::CStr;
@@ -199,6 +196,25 @@ MappedType Binder::mapPointer(CXType type, bool parameter) const {
         mapped.cppType = "const char*";
         mapped.cppPointer = spelling;
         return mapped;
+    }
+    if (canonical.kind == CXType_Record) {
+        const CXCursor decl = lib_.clang_getTypeDeclaration(canonical);
+        const std::string cpp = qualifiedName(decl);
+        const auto found = classIndex_.find(cpp);
+        if (found != classIndex_.end() && !classes_[found->second].rejected &&
+            lib_.clang_getCursorKind(decl) == CXCursor_StructDecl) {
+            const auto& model = classes_[found->second].model;
+            mapped.ok = true;
+            mapped.cppType = spelling;
+            if (parameter && model.plainRecord) {
+                mapped.type = nativeRecordType(module_.id, cpp);
+                mapped.kind = NativeParamKind::RecordPointer;
+                mapped.cppPointer = cpp + (readOnly ? " const" : "");
+            } else {
+                mapped.type = nativeHandleType(module_.id, cpp + (readOnly ? " const" : ""));
+            }
+            return mapped;
+        }
     }
     if (!isArithmeticKind(canonical.kind)) {
         mapped.reason = "class/struct pointer type '" + spelling +
@@ -210,10 +226,11 @@ MappedType Binder::mapPointer(CXType type, bool parameter) const {
                         "' has no classified ownership shape";
         return mapped;
     }
-    if (!isConstSpelling(spelling)) {
-        mapped.reason = "non-const pointer type '" + spelling +
-                        "' is not supported; cp3 Buffer values are immutable, "
-                        "so expose input pointers as const";
+    const bool byte = plainChar || canonical.kind == CXType_SChar ||
+                      canonical.kind == CXType_UChar;
+    if (!readOnly && !byte) {
+        mapped.reason = "writable pointer type '" + spelling +
+                        "' needs an explicit supported output shape";
         return mapped;
     }
     mapped.ok = true;
@@ -226,12 +243,40 @@ MappedType Binder::mapPointer(CXType type, bool parameter) const {
         nativeArithmeticType(canonical.kind, lib_.clang_Type_getSizeOf(canonical) == 8,
                              elemType, elemCpp);
     mapped.type = mappedElem ? elemType : Type::number();
-    mapped.kind = (canonical.kind == CXType_SChar || canonical.kind == CXType_UChar)
-                      ? NativeParamKind::ByteBuffer
-                      : NativeParamKind::NumberArray;
+    mapped.kind = byte ? (readOnly ? NativeParamKind::ByteBuffer
+                                  : NativeParamKind::MutableByteBuffer)
+                       : NativeParamKind::NumberArray;
     mapped.cppType = spelling;
     mapped.cppPointer = spelling;
     return mapped;
+}
+
+MappedType Binder::mapCallback(CXType pointer) const {
+    const CXType signature = lib_.clang_getCanonicalType(lib_.clang_getPointeeType(pointer));
+    if (signature.kind != CXType_FunctionProto || lib_.clang_isFunctionTypeVariadic(signature)) {
+        return {};
+    }
+    const auto convention = lib_.clang_getFunctionTypeCallingConv(signature);
+    if (convention != CXCallingConv_C && convention != CXCallingConv_Default) return {};
+    const auto scalar = [](const MappedType& type) {
+        return type.ok && (type.type.isNative() || type.type.isNumber() ||
+                           type.type.kind == TypeKind::Boolean);
+    };
+    const auto result = mapType(lib_.clang_getResultType(signature), false);
+    if (!scalar(result) && !(result.ok && result.type.isVoid())) return {};
+    const int count = lib_.clang_getNumArgTypes(signature);
+    std::vector<Type> params;
+    for (int i = 0; i < count; ++i) {
+        const auto param = mapType(lib_.clang_getArgType(signature, i), false);
+        if (!scalar(param)) return {};
+        params.push_back(param.type);
+    }
+    MappedType out;
+    out.ok = true;
+    out.type = Type::function(std::move(params), result.type);
+    out.kind = NativeParamKind::Callback;
+    out.cppPointer = typeSpelling(pointer);
+    return out;
 }
 
 MappedType Binder::mapReference(CXType type) const {
@@ -272,7 +317,8 @@ MappedType Binder::mapRecord(CXType type) const {
             return mapped;
         }
         mapped.ok = true;
-        mapped.type = nativeClassType(module_.id, cpp);
+        mapped.type = candidate.model.plainRecord ? nativeRecordType(module_.id, cpp)
+                                                  : nativeClassType(module_.id, cpp);
         mapped.cppType = "::" + cpp;
         return mapped;
     }
@@ -342,9 +388,11 @@ std::string cp3TypeText(const NativeModule& module, const Type& type) {
             return cp3TypeText(module, elem) + "[]";
         }
         case TypeKind::Class: {
-            if (isNativeClassType(type)) {
-                const std::string cpp =
-                    nativeTypeCpp(type.name, kNativeClassTypePrefix);
+            if (isNativeClassType(type) || isNativeRecordType(type) || isNativeHandleType(type)) {
+                const char* prefix = isNativeRecordType(type) ? kNativeRecordTypePrefix
+                    : isNativeHandleType(type) ? kNativeHandleTypePrefix : kNativeClassTypePrefix;
+                std::string cpp = nativeTypeCpp(type.name, prefix);
+                if (cpp.ends_with(" const")) cpp.resize(cpp.size() - 6);
                 for (const NativeBoundClass& cls : module.classes) {
                     if (cls.cppQualified == cpp) return cls.name;
                 }
@@ -362,6 +410,23 @@ std::string cp3TypeText(const NativeModule& module, const Type& type) {
                 return cpp;
             }
             return type.name;
+        }
+        case TypeKind::TypeParam: return type.name;
+        case TypeKind::Union: {
+            std::string out;
+            for (const auto& part : type.parts) {
+                if (!out.empty()) out += " | ";
+                out += cp3TypeText(module, part);
+            }
+            return out;
+        }
+        case TypeKind::Function: {
+            std::string out = "(";
+            for (std::size_t i = 0; i + 1 < type.parts.size(); ++i) {
+                if (i != 0) out += ", ";
+                out += "arg" + std::to_string(i) + ": " + cp3TypeText(module, type.parts[i]);
+            }
+            return out + ") => " + cp3TypeText(module, type.parts.back());
         }
         case TypeKind::Unknown: return "unknown";
         default: return "unknown";

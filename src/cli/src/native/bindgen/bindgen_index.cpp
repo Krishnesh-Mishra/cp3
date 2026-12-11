@@ -105,8 +105,14 @@ std::string renderIndexModule(const NativeModule& module) {
         }
         out += "}\n\n";
     }
+    for (const auto& global : module.globals) {
+        out += global.readOnly ? "export const " : "export let ";
+        out += global.name + ": " + cp3TypeText(module, global.type) + ";\n";
+    }
     for (const NativeFunction& fn : module.functions) {
-        out += "export function " + fn.name + "(";
+        out += "export function " + fn.name;
+        if (fn.functionTemplate || fn.macroOperator) out += "<T>";
+        out += "(";
         for (std::size_t i = 0; i < fn.params.size(); ++i) {
             if (i != 0) out += ", ";
             out += fn.params[i].name + ": " +

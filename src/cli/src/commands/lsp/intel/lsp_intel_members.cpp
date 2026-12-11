@@ -59,6 +59,7 @@
 #include "cp3/diag/diagnostic.hpp"
 #include "cp3/diag/diagnostic_codes.hpp"
 #include "cp3/host/options.hpp"
+#include "cp3/host/native_bindings.hpp"
 #include "cp3/meta/module.hpp"
 #include "cp3/core/analysis.hpp"
 
@@ -680,6 +681,36 @@ std::vector<lsp::CompletionCandidate> memberCandidates(
     if (context.receiverBegin >= context.dot) return candidates;
     const std::string receiver =
         text.substr(context.receiverBegin, context.dot - context.receiverBegin);
+    const Type* nativeReceiver = receiverTypeForCompletion(document, receiver, context.dot);
+    if (document.graph && document.entry && document.entry->ast &&
+        isAmbientSurface(nativeReceiver) && receiver == lastIdentifier(receiver)) {
+        for (const auto& stmt : document.entry->ast->body) {
+            if (!stmt || stmt->kind != NodeKind::ImportDeclaration) continue;
+            const auto& import = static_cast<const ImportDeclaration&>(*stmt);
+            if (import.kind != ImportKind::Native ||
+                (import.alias.empty() ? import.source : import.alias) != receiver) continue;
+            const auto* binding = document.graph->findNativeBinding(import.source);
+            if (!binding) break;
+            auto add = [&](const std::string& name, std::string detail, int kind) {
+                lsp::CompletionCandidate candidate;
+                candidate.label = name;
+                candidate.detail = std::move(detail);
+                candidate.kind = kind;
+                candidates.push_back(std::move(candidate));
+            };
+            for (const auto& global : binding->module.globals) {
+                add(global.name, (global.readOnly ? "readonly " : "") + describe(global.type), 5);
+            }
+            for (const auto& fn : binding->module.functions) {
+                std::vector<Type> params;
+                for (const auto& param : fn.params) params.push_back(param.type);
+                add(fn.name, describe(Type::function(std::move(params), fn.returnType)), 3);
+            }
+            for (const auto& cls : binding->module.classes) add(cls.name, "Native record", 7);
+            for (const auto& en : binding->module.enums) add(en.name, "Native enum", 13);
+            return candidates;
+        }
+    }
     const std::vector<std::string> names =
         candidateNames(document, receiver, context.dot);
     if (names.empty()) return candidates;

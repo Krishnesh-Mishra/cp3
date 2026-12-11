@@ -1,0 +1,5 @@
+{
+  "title": "Native bindings",
+  "defaultOpen": false,
+  "pages": ["01-sdk-discovery", "02-binding-generation", "03-compilation-and-linking"]
+}

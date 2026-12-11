@@ -36,6 +36,7 @@ namespace cp3::runtime::unions {
 // ToNumber: a double is itself, a boolean is 1/0, a string goes through the
 // trimmed strtod parse above.
 inline double toNumber(double v) { return v; }
+inline double toNumber(std::int32_t v) { return v; }
 inline double toNumber(bool v) { return v ? 1.0 : 0.0; }
 
 inline double toNumber(const std::string& raw) {
@@ -63,6 +64,7 @@ inline std::string typeOf(const std::variant<Ts...>& v) {
 // Rendering of one alternative: the generated object-shape renderer visits the
 // variant with this and each alternative renders through its own formatter.
 inline std::string textOf(double v) { return ::cp3::runtime::toString(v); }
+inline std::string textOf(std::int32_t v) { return ::cp3::runtime::toString(v); }
 inline std::string textOf(const std::string& v) {
     return ::cp3::runtime::toString(v);
 }
@@ -78,11 +80,19 @@ inline auto textOf(const Ref<T>& v) -> decltype(v->cp3ToText()) {
 inline bool jsTruthy(double v) { return v != 0.0 && !std::isnan(v); }
 inline bool jsTruthy(const std::string& v) { return !v.empty(); }
 inline bool jsTruthy(bool v) { return v; }
+inline bool jsTruthy(std::int32_t v) { return v != 0; }
 
 template <class... Ts>
 inline bool truthy(const std::variant<Ts...>& v) {
     return std::visit([](const auto& held) { return jsTruthy(held); }, v);
 }
+
+// The supported native numeric union carries its exact width, while both
+// alternatives participate in equality as numbers.
+template <class A, class B>
+inline constexpr bool nativeNumericPair =
+    (std::is_same_v<A, std::int32_t> && std::is_same_v<B, double>) ||
+    (std::is_same_v<A, double> && std::is_same_v<B, std::int32_t>);
 
 // `===`: the alternatives must match; comparing a double against a string is
 // false even when the string spells the same numeral.
@@ -91,7 +101,8 @@ inline bool strictEq(const std::variant<Ts...>& v, const T& other) {
     return std::visit(
         [&other](const auto& held) -> bool {
             using Held = std::decay_t<decltype(held)>;
-            if constexpr (std::is_same_v<Held, std::decay_t<T>>) {
+            if constexpr (std::is_same_v<Held, std::decay_t<T>> ||
+                          nativeNumericPair<Held, std::decay_t<T>>) {
                 return held == other;
             } else {
                 return false;
@@ -133,7 +144,7 @@ inline bool variantEq(const std::variant<Ts...>& a, const std::variant<Us...>& b
                 [&x, strict](const auto& y) -> bool {
                     using X = std::decay_t<decltype(x)>;
                     using Y = std::decay_t<decltype(y)>;
-                    if constexpr (std::is_same_v<X, Y>) {
+                    if constexpr (std::is_same_v<X, Y> || nativeNumericPair<X, Y>) {
                         return x == y;
                     } else if (strict) {
                         return false;

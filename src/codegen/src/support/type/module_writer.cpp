@@ -92,6 +92,10 @@ std::string Generator::buildHeader(const std::string& decls,
         out += "#include \"cp3/core/arith.hpp\"\n";
     }
     out += "\n";
+    for (const std::string& header : nativeHeaders_) {
+        out += header.ends_with('\n') ? header : "#include \"" + header + "\"\n";
+    }
+    if (!nativeHeaders_.empty()) out += "#include \"cp3/core/value.hpp\"\n";
     out += globals;  // guarded global `$o{...}` value structs
     if (!globals.empty()) out += "\n";
     out += "namespace " + namesp_ + " {\n\n";
@@ -183,7 +187,7 @@ std::string Generator::sourceIncludes() const {
     // The native bindings' own headers (`import native "id" as alias`): the
     // generated code calls into the C++ library, so its headers are here.
     for (const std::string& header : nativeHeaders_) {
-        out += "#include \"" + header + "\"\n";
+        out += header.ends_with('\n') ? header : "#include \"" + header + "\"\n";
     }
     if (needsWorker_) {
         out += "#include \"cp3/parallel/worker.hpp\"\n";  // new Worker(...) (spec 13)

@@ -17,6 +17,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <unordered_set>
 #include <vector>
 
 #include "cp3/diag/diagnostic_codes.hpp"
@@ -106,14 +107,26 @@ void Analyzer::registerNativeEnums(const NativeModule& module) {
 Type Analyzer::nativeMemberType(MemberExpr& m) {
     if (!m.object || m.object->kind != NodeKind::Identifier) return Type::error();
     const auto& id = static_cast<const Identifier&>(*m.object);
+    Binding binding;
+    if (!lookup(id.name, binding, false) || !binding.isAmbient) return Type::error();
     const NativeModule* module = nativeModuleFor(id.name);
     if (module == nullptr) return Type::error();
     return nativeMemberTypeOf(*module, m.property, m.span);
 }
 
 // The cp3 type of one member of a binding.
+const NativeGlobal* Analyzer::nativeGlobalFor(const MemberExpr& member) const {
+    if (!member.object || member.object->kind != NodeKind::Identifier) return nullptr;
+    const auto& id = static_cast<const Identifier&>(*member.object);
+    Binding binding;
+    if (!lookup(id.name, binding, false) || !binding.isAmbient) return nullptr;
+    const auto* module = nativeModuleFor(id.name);
+    return module ? findNativeGlobal(*module, member.property) : nullptr;
+}
+
 Type Analyzer::nativeMemberTypeOf(const NativeModule& module,
                                   const std::string& name, const SourceSpan& span) {
+    if (const auto* global = findNativeGlobal(module, name)) return global->type;
     if (const NativeFunction* fn = findNativeFunction(module, name)) {
         return nativeFunctionType(*fn);
     }
@@ -145,7 +158,14 @@ Type Analyzer::nativeMemberTypeOf(const NativeModule& module,
 void Analyzer::checkNativeArgument(const NativeFunction& fn,
                                    const NativeArgSite& site) {
     const NativeParam& param = *site.param;
+    if (param.kind == NativeParamKind::Callback && site.type.kind == TypeKind::Function &&
+        site.type.parts.size() != param.type.parts.size()) {
+        report(diagcode::kNativeArgumentType, site.span,
+               "native callbacks must declare exactly the number of arguments C supplies");
+        return;
+    }
     if (wouldAccept(site.type, param.type, false)) return;
+    if (acceptsNativeHandle(param, site.type)) return;
     report(diagcode::kNativeArgumentType, site.span,
            "native call '" + fn.name + "': argument " +
                std::to_string(site.position) + " has type '" +
@@ -155,13 +175,14 @@ void Analyzer::checkNativeArgument(const NativeFunction& fn,
 }
 
 // The whole call: the arity, then every argument.
-void Analyzer::checkNativeCall(const CallExpr& call, const NativeFunction& fn) {
+void Analyzer::checkNativeCall(const CallExpr& call, const NativeFunction& fn, std::size_t skip) {
     const std::size_t given = call.arguments.size();
-    if (given != fn.params.size()) {
+    const std::size_t expected = fn.params.size() - skip;
+    if (given != expected) {
         report(diagcode::kArityMismatch, call.span,
                "arity mismatch: native function '" + fn.name + "' expects " +
-                   std::to_string(fn.params.size()) + " argument" +
-                   (fn.params.size() == 1 ? "" : "s") + ", got " +
+                   std::to_string(expected) + " argument" +
+                   (expected == 1 ? "" : "s") + ", got " +
                    std::to_string(given));
     }
     for (std::size_t i = 0; i < call.arguments.size(); ++i) {
@@ -176,9 +197,13 @@ void Analyzer::checkNativeCall(const CallExpr& call, const NativeFunction& fn) {
                        "' has a fixed parameter list");
             continue;
         }
+        const bool arrow = i < expected && fn.params[i + skip].kind == NativeParamKind::Callback &&
+                           arg->kind == NodeKind::ArrowFunction && arg->nodeId != 0;
+        if (arrow) contextualArrowTypes_[arg->nodeId] = fn.params[i + skip].type;
         const Type at = inferExpr(*arg);
-        if (i >= fn.params.size()) continue;
-        const NativeArgSite site{&fn.params[i], at, i + 1, arg->span};
+        if (arrow) contextualArrowTypes_.erase(arg->nodeId);
+        if (i >= expected) continue;
+        const NativeArgSite site{&fn.params[i + skip], at, i + 1, arg->span};
         checkNativeArgument(fn, site);
     }
 }
@@ -188,9 +213,66 @@ bool Analyzer::tryInferNativeCall(CallExpr& call, MemberExpr& m, Type& out) {
     if (!m.object || m.object->kind != NodeKind::Identifier) return false;
     const auto& id = static_cast<const Identifier&>(*m.object);
     const NativeModule* module = nativeModuleFor(id.name);
-    if (module == nullptr) return false;
+    if (module == nullptr) {
+        Binding receiver;
+        if (!lookup(id.name, receiver) || !isNativeHandleType(receiver.type)) return false;
+        for (const NativeBinding& binding : options_.nativeBindings) {
+            const auto* method = findNativeMethod(binding.module, receiver.type, m.property);
+            if (!method) continue;
+            inferExpr(*m.object);
+            checkNativeCall(call, *method, 1);
+            out = withType(call, method->returnType);
+            return true;
+        }
+        if (m.property == "isNull" && call.arguments.empty()) {
+            inferExpr(*m.object);
+            out = withType(call, Type::boolean());
+            return true;
+        }
+        return false;
+    }
     const NativeFunction* fn = findNativeFunction(*module, m.property);
     if (fn == nullptr) {
+        const auto* cls = findNativeClass(*module, m.property);
+        if (cls != nullptr && cls->plainRecord) {
+            const Type type = nativeRecordType(module->id, cls->cppQualified);
+            if (call.arguments.size() != 1 ||
+                call.arguments.front()->kind != NodeKind::ObjectLiteral) {
+                report(diagcode::kTypeMismatch, call.span,
+                       "native record '" + cls->name + "' expects one object literal");
+                inferArgs(call);
+                out = withType(call, Type::error());
+                return true;
+            }
+            auto& literal = static_cast<ObjectLiteral&>(*call.arguments.front());
+            std::unordered_set<std::string> seen;
+            for (const auto& property : literal.properties) {
+                if (!property) continue;
+                const auto name = nativePropertyName(*property);
+                const auto* field = findNativeField(*module, type, name);
+                if (field == nullptr || !property->value ||
+                    !seen.insert(name).second) {
+                    report(diagcode::kTypeMismatch, property->span,
+                           "expected a distinct named field and value for native record '" +
+                           cls->name + "'");
+                    if (property->value) inferExpr(*property->value);
+                    continue;
+                }
+                const Type value = inferExpr(*property->value);
+                if (!wouldAccept(value, field->type, false)) {
+                    report(diagcode::kTypeMismatch, property->span,
+                           "native field '" + name + "' expects '" + pretty(field->type) + "'");
+                }
+            }
+            for (const auto& field : cls->fields) {
+                if (!seen.contains(field.name)) {
+                    report(diagcode::kTypeMismatch, call.span,
+                           "missing native field '" + field.name + "'");
+                }
+            }
+            out = withType(call, type);
+            return true;
+        }
         // A class or an enum is not callable; anything else is a miss the
         // member read already reported (inferMember).
         if (findNativeClass(*module, m.property) != nullptr ||
@@ -203,6 +285,52 @@ bool Analyzer::tryInferNativeCall(CallExpr& call, MemberExpr& m, Type& out) {
         }
         inferArgs(call);
         out = withType(call, Type::error());
+        return true;
+    }
+    if (fn->functionTemplate || fn->macroOperator) {
+        Type selected = Type::unknown();
+        if (call.typeArgs.size() == 1) selected = resolveType(*call.typeArgs.front());
+        if (call.typeArgs.size() > 1 || call.arguments.size() != fn->params.size()) {
+            report(diagcode::kArityMismatch, call.span,
+                   "native generic '" + fn->name + "' expects one type and " +
+                   std::to_string(fn->params.size()) + " arguments");
+            inferArgs(call);
+            out = withType(call, Type::error());
+            return true;
+        }
+        std::vector<Type> actual;
+        for (const auto& arg : call.arguments) {
+            if (!arg || arg->kind == NodeKind::SpreadElement) {
+                inferArg(arg.get());
+                actual.push_back(Type::error());
+            } else {
+                actual.push_back(inferExpr(*arg));
+            }
+        }
+        if (selected.isUnknown()) {
+            for (const auto& type : actual) {
+                if (!type.isLiteral() && !type.isError()) {
+                    selected = type;
+                    break;
+                }
+            }
+            if (selected.isUnknown() && !actual.empty()) selected = actual.front().literalBaseType();
+        }
+        const bool valid = selected.isNumber() || selected.isNative() ||
+            (selected.isString() && (fn->functionTemplate || fn->macroOperator == '+'));
+        if (!valid) {
+            report(diagcode::kTypeMismatch, call.span,
+                   "native generic '" + fn->name + "' needs a supported scalar type");
+        } else {
+            for (std::size_t i = 0; i < actual.size(); ++i) {
+                const bool sameWidth = !actual[i].isNative() || actual[i].name == selected.name;
+                if (actual[i].isError() || !sameWidth || !wouldAccept(actual[i], selected, false)) {
+                    report(diagcode::kTypeMismatch, call.arguments[i]->span,
+                           "native generic arguments must match '" + pretty(selected) + "'");
+                }
+            }
+        }
+        out = withType(call, valid ? selected : Type::error());
         return true;
     }
     checkNativeCall(call, *fn);

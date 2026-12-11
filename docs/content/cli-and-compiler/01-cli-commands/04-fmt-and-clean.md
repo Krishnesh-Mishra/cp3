@@ -62,5 +62,5 @@ Each removed path is reported on standard error (`removed <path>`). With `--verb
 ## Common pitfalls
 
 - **Running `clean` in the wrong directory.** It operates on `./.cp3/` in the current directory only and does not search parent directories for a project. Run it from the project root.
-- **Unexpected scope of `--all`.** Plain `clean` never touches `.cp3/link/` (linked-package caches are removed by `cp3 unlink`; see [Packages and .cp3pak](../12-packages.md)). `--all` removes all build storage, including the lockfile.
+- **Unexpected scope of `--all`.** Plain `clean` never touches `.cp3/link/` (linked-package caches are removed by `cp3 unlink`; see [Packages and .cp3pak](/package-management/00-overview)). `--all` removes all build storage, including the lockfile.
 - **Confusing the two clean operations.** `clean` here deletes outputs of the current project. It has no relation to rebuilding the CP3 compiler itself, which uses CMake (see the [overview](../00-overview.md)).

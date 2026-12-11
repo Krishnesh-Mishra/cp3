@@ -609,6 +609,7 @@ inline constexpr bool isNull(const T&) noexcept {
 inline std::string typeOf(Undefined) { return "undefined"; }
 inline std::string typeOf(std::nullptr_t) { return "object"; }
 inline std::string typeOf(double) { return "number"; }
+inline std::string typeOf(std::int32_t) { return "number"; }
 inline std::string typeOf(const std::string&) { return "string"; }
 inline std::string typeOf(bool) { return "boolean"; }
 

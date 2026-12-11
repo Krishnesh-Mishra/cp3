@@ -49,11 +49,11 @@ The migration is deliberately manual: the two old modes carried different semant
 
 **`strictNumericCasts`** is removed: a manifest containing the field (any value) fails to load, because native mode already rejects every implicit conversion unconditionally and typescript mode has no native kinds for a cast-strictness switch to govern. Delete the field.
 
-This setting chooses spellings and checking rules only. CP3 emits C++ in both modes; see [Native interop](/cli-and-compiler/07-native-interop) for the separate foreign-function boundary.
+This setting chooses spellings and checking rules only. CP3 emits C++ in both modes; see [Native interop](/package-management/03-native-libraries/) for the separate foreign-function boundary.
 
 ## One mode per package, dependencies keep theirs
 
-Each package compiles in the mode its own `package.json` declares — the manifest ships verbatim inside every `.cp3pak` and is read when the dependency loads, so there is no pak-format change. A dependency therefore keeps its mode regardless of the consumer's. Values crossing that boundary are projected through a conversion table (small integers arrive as `number`, wide integers as decimal strings, integer parameters are seen as strings) — taught in [Decimal String](./05-decimal-string.md) and [Native interop](/cli-and-compiler/07-native-interop).
+Each package compiles in the mode its own `package.json` declares — the manifest ships verbatim inside every `.cp3pak` and is read when the dependency loads, so there is no pak-format change. A dependency therefore keeps its mode regardless of the consumer's. Values crossing that boundary are projected through a conversion table (small integers arrive as `number`, wide integers as decimal strings, integer parameters are seen as strings) — taught in [Decimal String](./05-decimal-string.md) and [Native interop](/package-management/03-native-libraries/).
 
 ## Standard-library integer widths
 

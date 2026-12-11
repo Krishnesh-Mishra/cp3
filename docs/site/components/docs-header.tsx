@@ -34,7 +34,7 @@ const L1: TabDef[] = [
   {
     title: 'Docs',
     url: '/introduction',
-    match: ['/introduction', '/quick-start', '/for-js-developers', '/language/', '/standard-library/', '/cli-and-compiler/', '/internal-engineering/'],
+    match: ['/introduction', '/quick-start', '/for-js-developers', '/language/', '/standard-library/', '/package-management/', '/cli-and-compiler/', '/internal-engineering/'],
   },
   { title: 'API reference', url: '/api-reference/00-overview', match: ['/api-reference/'] },
   { title: 'Benchmarks', url: '/benchmarks/00-overview', match: ['/benchmarks/'] },
@@ -46,6 +46,7 @@ const L2: Record<string, TabDef[]> = {
     { title: 'Getting started', url: '/introduction', match: ['/introduction', '/quick-start', '/for-js-developers'] },
     { title: 'Language', url: '/language/00-overview', match: ['/language/'] },
     { title: 'Standard Library', url: '/standard-library/00-overview', match: ['/standard-library/'] },
+    { title: 'Package Management', url: '/package-management/00-overview', match: ['/package-management/'] },
     { title: 'CLI', url: '/cli-and-compiler/00-overview', match: ['/cli-and-compiler/'] },
     { title: 'Internal Engineering', url: '/internal-engineering/00-overview', match: ['/internal-engineering/'] },
   ],

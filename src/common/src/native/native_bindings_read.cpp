@@ -130,6 +130,16 @@ const NativeFunction* findNativeFunction(const NativeModule& module,
     for (const NativeFunction& fn : module.functions) {
         if (fn.name == name) return &fn;
     }
+    for (const NativeFunction& fn : module.functions) {
+        if (fn.cppName == name) return &fn;
+    }
+    return nullptr;
+}
+
+const NativeGlobal* findNativeGlobal(const NativeModule& module, const std::string& name) {
+    for (const auto& global : module.globals) {
+        if (global.name == name) return &global;
+    }
     return nullptr;
 }
 

@@ -8,6 +8,8 @@ CP3 is a statically typed language that compiles a `.cp3` program ahead of time 
 
 Full CP3 installations bundle the native compiler. [Quick start](./quick-start.md) creates a project, and the [JavaScript and TypeScript guide](./for-js-developers/index.md) describes porting existing code.
 
+[Package Management](./package-management/00-overview.md) covers using and publishing CP3 libraries and working with native SDKs.
+
 - **Familiar syntax** — `const`, `let`, typed parameters, classes, interfaces, modules, `async`/`await`.
 - **Static checking** — the compiler rejects invalid assignments and calls before any native code is produced.
 - **Managed lifetimes without a tracing GC** — reference counting plus compiler lifetime analysis. Source code does not require explicit `delete` calls.

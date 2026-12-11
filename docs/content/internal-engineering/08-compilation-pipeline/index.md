@@ -32,7 +32,7 @@ In summary: **read → gather → check → translate → build → run**. Every
 
 ## One mode per package
 
-Every package, including the project and each library it imports, compiles in **its own recorded type mode**, taken from that package `package.json`: `"typescript"` (the default) or `"native"`. There is no per-expression override. A library retains its mode regardless of the consumer, and values crossing a package boundary are converted by a fixed table (see [Native interop](/cli-and-compiler/07-native-interop)).
+Every package, including the project and each library it imports, compiles in **its own recorded type mode**, taken from that package `package.json`: `"typescript"` (the default) or `"native"`. There is no per-expression override. A library retains its mode regardless of the consumer, and values crossing a package boundary are converted by a fixed table (see [Native interop](/package-management/03-native-libraries/)).
 
 ## Build output locations
 

@@ -24,7 +24,7 @@ Anything outside the list is not a native CP3 value type. In particular, spellin
 Native-mode annotations name scalar **values**. Consequently:
 
 - `i32[]` is a perfectly ordinary CP3 array-of-`i32` type — the supported spelling for a list of scalars.
-- There is no `*T` pointer spelling, no `&T` reference spelling, and no C-style array declarator spelling in annotations. Where a foreign API provides a pointer, model the boundary explicitly with the interop mechanism and document which side owns and frees the resource — see [Native interop](/cli-and-compiler/07-native-interop). CP3 arrays are the owned-collection spelling inside CP3 code.
+- There is no `*T` pointer spelling, no `&T` reference spelling, and no C-style array declarator spelling in annotations. Where a foreign API provides a pointer, model the boundary explicitly with the interop mechanism and document which side owns and frees the resource — see [Native interop](/package-management/03-native-libraries/). CP3 arrays are the owned-collection spelling inside CP3 code.
 
 ## The union restriction (the one structural limit)
 
@@ -46,7 +46,7 @@ Use the code to search the test suite for the pinned behaviour; use the source s
 
 ## The safe documentation rule
 
-Do not describe a type as ABI-compatible merely because its name resembles a Rust or C type. A scalar annotation documents *checking*; widths on the wire, calling conventions, ownership, and linking live at the [interop boundary](/cli-and-compiler/07-native-interop) and must be verified there (generated declaration, platform-width assumptions, linked implementation).
+Do not describe a type as ABI-compatible merely because its name resembles a Rust or C type. A scalar annotation documents *checking*; widths on the wire, calling conventions, ownership, and linking live at the [interop boundary](/package-management/03-native-libraries/) and must be verified there (generated declaration, platform-width assumptions, linked implementation).
 
 ## Recap
 

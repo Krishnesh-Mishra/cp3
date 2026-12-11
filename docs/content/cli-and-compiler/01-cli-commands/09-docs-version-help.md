@@ -1,7 +1,7 @@
 ---
 title: Docs, version, and help
 ---
-Three commands provide access to documentation and version information: read the bundled guide (`docs`), report the compiler version (`version`), and print the usage summary (`help`). Each takes almost no arguments.
+Use `docs` to read the bundled guide, `version` to report the compiler version, `help` to print command usage, and `upgrade` to update CP3 itself.
 
 ## Examples
 
@@ -49,3 +49,7 @@ Common pitfall: `-v` **after** a command means `--verbose`, not version. `cp3c r
 After any other command word, `--help` is **not** special: `cp3c build --help` is an unknown-option usage error (exit `2`). The only commands with their own help flags are `cp3c toolchain help` (also `toolchain --help`), `cp3c docs --help`, and `cp3c native-install --help`.
 
 The usage text is a summary. Most value flags accept both `--name value` and `--name=value` forms. If the summary and the observed behaviour of a command disagree, the observed behaviour prevails.
+
+## Upgrade CP3
+
+`cp3c upgrade --dry-run` shows the proposed compiler upgrade. `cp3c upgrade` checks the latest public CP3 GitHub release and verifies the chosen installer against its SHA-256 manifest. Use `--yes` to approve a noninteractive upgrade, or `--json` for machine-readable output. To update a project dependency, see [Update an installed package](/package-management/01-using-packages/02-link-update-and-remove/#update-an-installed-package).

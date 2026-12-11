@@ -32,6 +32,6 @@ An explicit file argument always overrides manifest conveniences: `main` is a fa
 
 - [Manifest fields](./01-manifest-fields.md)
 - [Init a project](../01-cli-commands/05-init.md)
-- [Packages and .cp3pak](../12-packages.md)
+- [Packages and .cp3pak](/package-management/00-overview)
 - [Build profiles and PGO](../11-build-profiles-and-pgo.md)
 - [Build cache and reuse](/internal-engineering/11-build-cache/)

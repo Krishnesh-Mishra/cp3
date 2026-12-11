@@ -22,11 +22,15 @@
 
 namespace cp3 {
 
+struct ObjectProperty;
+
 // Type-name prefixes carried in `Type::name`. The module id after the first
 // prefix is how a type finds its binding again:
 //   $native:<id>:<qualified-cpp-name>
 //   $nativeEnum:<id>:<qualified-cpp-name>
 constexpr const char* kNativeClassTypePrefix = "$native:";
+constexpr const char* kNativeRecordTypePrefix = "$nativeRecord:";
+constexpr const char* kNativeHandleTypePrefix = "$nativeHandle:";
 constexpr const char* kNativeEnumTypePrefix = "$nativeEnum:";
 
 // How one cp3 argument reaches the native call. Buffer/array parameters consume
@@ -35,6 +39,9 @@ enum class NativeParamKind {
     Value,
     CStr,         // std::string / const char* -> cp3 string
     ByteBuffer,   // (const char*|uint8_t*, size_t) -> cp3 Buffer
+    MutableByteBuffer,
+    RecordPointer,
+    Callback,
     NumberArray,  // (const T*, size_t) -> cp3 number[]
 };
 
@@ -46,8 +53,15 @@ struct NativeParam {
     std::string cppType;
     // Buffer/array pointer spelling, for example "const unsigned char*".
     std::string cppPointer;
+    std::string cppLength;
     // Number of C++ arguments this one cp3 parameter expands to (1 or 2).
     std::size_t cppArgCount = 1;
+};
+
+struct NativeUnionCase {
+    std::string tag;
+    std::string field;
+    Type type;
 };
 
 struct NativeFunction {
@@ -56,6 +70,12 @@ struct NativeFunction {
     std::vector<NativeParam> params;
     Type returnType;
     bool returnsCStr = false;
+    bool scalarOutput = false;
+    // The bounded generic surface is one type parameter, used by all inputs and the result.
+    bool functionTemplate = false;
+    char macroOperator = '\0';
+    std::string unionOutput;
+    std::vector<NativeUnionCase> unionCases;
     bool isStatic = false;  // class method callable without a receiver
 };
 
@@ -66,9 +86,17 @@ struct NativeField {
     std::string cppType;
 };
 
+struct NativeGlobal {
+    std::string name;
+    std::string cppName;
+    Type type;
+    bool readOnly = true;
+};
+
 struct NativeBoundClass {
     std::string name;          // cp3 name
     std::string cppQualified;  // namespaces::Class
+    bool plainRecord = false;
     std::vector<NativeField> fields;
     std::vector<NativeFunction> methods;
 
@@ -101,7 +129,9 @@ struct NativeModule {
     std::string target;
     std::string libclangVersion;
     std::string contentHash;
+    bool cHeaders = false;
     std::vector<NativeFunction> functions;
+    std::vector<NativeGlobal> globals;
     std::vector<NativeBoundClass> classes;
     std::vector<NativeEnum> enums;
     // Declarations bindgen deliberately did not expose, each with the reason.
@@ -116,7 +146,18 @@ std::string nativeTypeCpp(const std::string& name, const char* prefix);
 Type nativeClassType(const std::string& id, const std::string& cppQualified);
 Type nativeEnumType(const std::string& id, const std::string& cppQualified);
 
+Type nativeRecordType(const std::string& id, const std::string& cpp);
+Type nativeHandleType(const std::string& id, const std::string& cpp);
+bool isNativeRecordType(const Type& t);
+bool isNativeHandleType(const Type& t);
+bool acceptsNativeHandle(const NativeParam& param, const Type& actual);
 bool isNativeClassType(const Type& t);
+std::string nativeTypeModule(const Type& t);
+const NativeFunction* findNativeMethod(const NativeModule& module, const Type& receiver,
+                                       const std::string& name);
+const NativeField* findNativeField(const NativeModule& module, const Type& receiver,
+                                   const std::string& name);
+std::string nativePropertyName(const ObjectProperty& property);
 bool isNativeEnumType(const Type& t);
 
 // --- lookups -----------------------------------------------------------------
@@ -124,6 +165,7 @@ bool isNativeEnumType(const Type& t);
 // The free function / class / enum a binding exposes under `name`, or nullptr.
 const NativeFunction* findNativeFunction(const NativeModule& module,
                                          const std::string& name);
+const NativeGlobal* findNativeGlobal(const NativeModule& module, const std::string& name);
 const NativeBoundClass* findNativeClass(const NativeModule& module,
                                          const std::string& name);
 const NativeEnum* findNativeEnum(const NativeModule& module,

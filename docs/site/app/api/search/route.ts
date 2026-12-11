@@ -14,6 +14,7 @@ function tierForUrl(url: string): string {
   if (
     url.startsWith('/language/') ||
     url.startsWith('/standard-library/') ||
+    url.startsWith('/package-management/') ||
     url.startsWith('/cli-and-compiler/') ||
     url.startsWith('/introduction') ||
     url.startsWith('/quick-start') ||

@@ -166,7 +166,8 @@ bool prepareBinding(const InstallContext& ctx,
         return false;
     }
     if (out.result.module.functions.empty() &&
-        out.result.module.classes.empty() && out.result.module.enums.empty()) {
+        out.result.module.classes.empty() && out.result.module.enums.empty() &&
+        out.result.module.globals.empty()) {
         std::fprintf(stderr,
                      "cp3c: native-install found no supported declarations in "
                      "'%s'.\n",

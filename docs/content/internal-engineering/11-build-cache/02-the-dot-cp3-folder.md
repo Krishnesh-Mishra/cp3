@@ -54,5 +54,5 @@ Each removal is reported on standard error. Procedure: for a stale build, run `c
 
 - [How reuse decides](./03-how-reuse-decides.md)
 - [Format and clean](/cli-and-compiler/01-cli-commands/04-fmt-and-clean)
-- [Packages and .cp3pak](/cli-and-compiler/12-packages)
+- [Packages and .cp3pak](/package-management/00-overview)
 - [Compiler design](../01-compiler-design.md) — the summary table of the same layout

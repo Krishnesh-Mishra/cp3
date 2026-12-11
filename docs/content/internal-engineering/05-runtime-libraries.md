@@ -74,4 +74,4 @@ Three caveats apply: `fast_float` is pinned to a `master` commit rather than a t
 - [Async non-blocking I/O](./04-async-non-blocking-io.md) — the loop these libraries ride on
 - [No garbage collector](./02-no-garbage-collector.md) — lifetimes in the runtime these libraries inhabit
 - [Compiler design](./01-compiler-design.md) — where the link step sits in the pipeline
-- [Native interop](../cli-and-compiler/07-native-interop.md) — the foreign-function boundary, for when you need one more library
+- [Native interop](/package-management/03-native-libraries/) — the foreign-function boundary, for when you need one more library

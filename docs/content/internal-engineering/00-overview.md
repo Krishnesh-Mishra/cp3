@@ -20,6 +20,7 @@ The user guides describe the behavior of CP3. This section describes the reasons
 | 9 | [Optimization pipeline](./09-optimization-pipeline.md) | At which stage is each proof applied, and what is the boundary between optimization during translation and optimization applied by Clang? |
 | 10 | [Generics and the build](./10-generics-and-the-build.md) | How is a generic declaration checked once and emitted as a C++ template, and where is the resulting instantiation inspected? |
 | 11 | [Build cache and reuse](./11-build-cache/index.md) | How is build output laid out under `.cp3`, and by what keys does reuse decide whether a fragment, an object, or a link can be repeated? |
+| 12 | [Native bindings](./12-native-bindings/index.md) | How does CP3 discover SDKs, describe native declarations, and turn imports into linked calls? |
 
 ## Chapter conventions
 

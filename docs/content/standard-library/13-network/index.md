@@ -98,5 +98,5 @@ Two rules apply on every page:
 - [JSON](/standard-library/09-json/) — the payload format behind `json()` on both sides
 - [Buffer](/standard-library/11-buffer/) — `Buffer`, `Blob`, and `File`, the binary body types
 - [URL](/standard-library/19-url/) and [URL extensions](/standard-library/24-url-extensions/) — how addresses are parsed and built
-- [I/O readiness](/standard-library/18-io/) — the lower reactor primitives for programs that already own a socket
+- [I/O readiness](/package-management/03-native-libraries/04-socket-readiness/) — the lower reactor primitives for programs that already own a socket
 - [Cryptography](/standard-library/10-crypto/) — hashing and signing, cousins of the TLS machinery

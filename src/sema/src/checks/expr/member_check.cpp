@@ -16,6 +16,7 @@
 
 #include "cp3/diag/diagnostic_codes.hpp"
 #include "cp3/host/native_types.hpp"
+#include "cp3/host/native_bindings.hpp"
 #include "cp3/host/std_integer.hpp"
 #include "cp3/std_surface.hpp"
 
@@ -245,6 +246,23 @@ Type Analyzer::eventEmitterMember(const std::string& prop,
 // genuinely missing property on a fixed-shape object.
 Type Analyzer::memberOfProbe(const Type& ot, const std::string& prop,
                              const SourceSpan& span) {
+    if (isNativeHandleType(ot) || isNativeRecordType(ot)) {
+        for (const NativeBinding& binding : options_.nativeBindings) {
+            if (const auto* field = findNativeField(binding.module, ot, prop)) return field->type;
+            if (const auto* method = findNativeMethod(binding.module, ot, prop)) {
+                std::vector<Type> params;
+                for (std::size_t i = 1; i < method->params.size(); ++i) {
+                    params.push_back(method->params[i].type);
+                }
+                return Type::function(std::move(params), method->returnType);
+            }
+        }
+        if (isNativeHandleType(ot) && prop == "isNull") {
+            return Type::function({}, Type::boolean());
+        }
+        report(diagcode::kMemberNotFound, span, "native value has no member '" + prop + "'");
+        return Type::unknown();
+    }
     switch (ot.kind) {
         case TypeKind::Object: {
             if (isAmbientType(ot)) return ambient();

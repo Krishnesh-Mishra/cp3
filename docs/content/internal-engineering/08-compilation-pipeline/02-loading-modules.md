@@ -14,7 +14,7 @@ The module graph may be represented as nodes and edges: each file is a node, and
 - **Project files**, reached by relative imports, each compiled as a module unit.
 - **Installed packages**, located under `.cp3/packages/<name>/` (or at linked locations recorded in `.cp3/lock.json`). Each package `package.json` `main` and `typeSystem` apply to that package; one type mode applies per package, as described in the [overview](./index.md).
 - **Standard modules** (`std/...`), resolved by the compiler itself.
-- **Native bindings** named by `import native "id" as alias`, loaded from `.cp3/native/<id>/` (see [Native interop](/cli-and-compiler/07-native-interop)).
+- **Native bindings** named by `import native "id" as alias`, loaded from `.cp3/native/<id>/` (see [Native interop](/package-management/03-native-libraries/)).
 - **Prelude files** injected automatically by the compiler, which declare the built-in names available to every program.
 - **Worker units**, files or inline blocks spawned as separate workers, loaded in their own module graphs.
 

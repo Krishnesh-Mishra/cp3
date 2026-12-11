@@ -55,7 +55,7 @@ const approximate = parseInt(id);   // one argument: the text; result is number
 
 ## Native C/C++ bindings at the boundary
 
-Native interop bindings use their mapped fixed-width kinds directly *inside* a native package: a C++ `long long` surface is `i64` there, an `unsigned long long` is `u64`. If such a value is exported onward to a typescript package, it crosses by the same table above — narrow kinds as `number`, wide kinds as DecimalString. The interop mapping itself belongs to [Native interop](/cli-and-compiler/07-native-interop); this page covers only the travelling kind.
+Native interop bindings use their mapped fixed-width kinds directly *inside* a native package: a C++ `long long` surface is `i64` there, an `unsigned long long` is `u64`. If such a value is exported onward to a typescript package, it crosses by the same table above — narrow kinds as `number`, wide kinds as DecimalString. The interop mapping itself belongs to [Native interop](/package-management/03-native-libraries/); this page covers only the travelling kind.
 
 ## Common pitfalls
 
@@ -70,4 +70,4 @@ Native interop bindings use their mapped fixed-width kinds directly *inside* a n
 - Narrow results cross as `number`; integer parameters are seen as `string` and re-parsed with range checks at the boundary.
 - DecimalString → `number` assignment is refused with guidance; deliberate loss is spelled `parseInt(text)` (one argument), never implicit.
 
-See also: [Selecting the project type mode](./01-project-type-system.md) · [Numeric rules](./03-numeric-rules.md) · [Native interop](/cli-and-compiler/07-native-interop).
+See also: [Selecting the project type mode](./01-project-type-system.md) · [Numeric rules](./03-numeric-rules.md) · [Native interop](/package-management/03-native-libraries/).

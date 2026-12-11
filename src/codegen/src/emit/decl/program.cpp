@@ -307,7 +307,7 @@ std::string needsIncludes(const ProgramNeeds& n) {
     }
     // The native bindings' own headers (`import native "id" as alias`).
     for (const std::string& header : n.nativeHeaders) {
-        out += "#include \"" + header + "\"\n";
+        out += header.ends_with('\n') ? header : "#include \"" + header + "\"\n";
     }
     out += "\n";
     return out;

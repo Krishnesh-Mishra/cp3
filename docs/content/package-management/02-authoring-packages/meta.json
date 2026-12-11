@@ -1,0 +1,5 @@
+{
+  "title": "Authoring packages",
+  "defaultOpen": false,
+  "pages": ["01-create-a-package", "02-build-and-publish"]
+}

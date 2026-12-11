@@ -17,6 +17,8 @@
 // =============================================================================
 #include "detail/generator/generator.h"
 
+#include "cp3/host/native_bindings.hpp"
+
 #include <optional>
 #include <string>
 #include <vector>
@@ -205,28 +207,30 @@ std::string Generator::emitObject(const Expr& e) {
 std::string Generator::emitMemberAssign(const AssignmentExpr& a,
                                         const MemberExpr& m) {
     if (!m.object || !a.value) return std::string();
-    Type object;
-    bool optional = false;
-    if (!objectReceiver(effectiveType(*m.object), object, optional)) {
-        return std::string();
-    }
-    // A possibly-null receiver has no plain field write.
-    if (optional) return std::string();
-    std::string structName;
-    std::vector<ObjectField> fields;
-    if (!objectShapeOf(object, structName, fields)) return std::string();
+    std::string target;
     std::string field;
-    if (!fieldCppText(fields, m.property, field)) return std::string();
-    const std::string target =
-        "(" + expr(*m.object) + ")->" + mapIdent(m.property);
-    // The write target's type is the field's: a number-backed enum flowing
-    // into an ordinary number field (spec 04 / TS parity) converts at the
-    // boundary through the expected-type rule.
     Type fieldType = Type::unknown();
-    for (const ObjectField& f : fields) {
-        if (f.name == m.property) {
-            fieldType = f.type;
-            break;
+    if (const auto* global = nativeGlobalFor(m)) {
+        target = "::" + global->cppName;
+        fieldType = global->type;
+    } else if (isNativeRecordType(effectiveType(*m.object))) {
+        target = emitNativeMember(m);
+        if (target.empty()) return {};
+        fieldType = effectiveType(m);
+    } else {
+        Type object;
+        bool optional = false;
+        if (!objectReceiver(effectiveType(*m.object), object, optional) || optional) return {};
+        std::string structName;
+        std::vector<ObjectField> fields;
+        if (!objectShapeOf(object, structName, fields) ||
+            !fieldCppText(fields, m.property, field)) return {};
+        target = "(" + expr(*m.object) + ")->" + mapIdent(m.property);
+        for (const ObjectField& f : fields) {
+            if (f.name == m.property) {
+                fieldType = f.type;
+                break;
+            }
         }
     }
     const std::optional<Type> savedExpected = expected_;

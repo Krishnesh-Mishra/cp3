@@ -19,7 +19,6 @@
     "network",
     "typed-arrays",
     "regular-expressions",
-    "io",
     "url",
     "text",
     "time",

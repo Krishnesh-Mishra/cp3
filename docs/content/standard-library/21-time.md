@@ -99,7 +99,7 @@ Both stopwatches and console timers are built on the operating system's **steady
 
 1. **`elapsed()` is a float.** Milliseconds arrive as a fractional `number` (f64 in native mode). There is deliberately no exact integer width for durations — sub-millisecond precision is *information*, not noise, for short operations.
 2. **Monotonic ≠ comparable across machines.** Two stopwatches on the same machine agree; readings shipped to another machine mean nothing. Durations travel; clock readings do not.
-3. **No scheduling lives here.** `setTimeout`-style APIs are separate timer facilities, not stopwatch methods. This module measures; it does not wake you later. (For waking on socket readiness, see [I/O readiness](./18-io/).)
+3. **No scheduling lives here.** `setTimeout`-style APIs are separate timer facilities, not stopwatch methods. This module measures; it does not wake you later. (For waking on socket readiness, see [I/O readiness](/package-management/03-native-libraries/04-socket-readiness/).)
 4. **Restart semantics are total.** `start()` on a running watch discards the old interval entirely. If you need phase-by-phase totals, keep one watch per phase or snapshot `elapsed()` at each boundary yourself.
 
 ## API summary

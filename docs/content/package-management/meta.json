@@ -1,0 +1,12 @@
+{
+  "title": "Package Management",
+  "root": true,
+  "defaultOpen": false,
+  "pagesIndex": "00-overview",
+  "pages": [
+    "00-overview",
+    "01-using-packages",
+    "02-authoring-packages",
+    "03-native-libraries"
+  ]
+}

@@ -16,7 +16,7 @@ cp3c app.cp3 extra words here
 
 - The build failed (steps 1–5): `run` exits `1` (compile error) or `2` (usage error) and the program never starts.
 - The program ran: `run` returns **the program exit code**. A program exiting `7` causes the command to exit `7`. This pass-through is a common source of the incorrect interpretation "the compiler failed with code 7"; the program, not the compiler, selected 7.
-- `cp3c exec` behaves the same way for a package tool's binary (see [Packages and .cp3pak](/cli-and-compiler/12-packages)). `cp3c test` collapses each file's result to pass/fail and reports its own `0`/`1` (see [Test your programs](/cli-and-compiler/01-cli-commands/06-test)).
+- `cp3c exec` behaves the same way for a package tool's binary (see [Packages and .cp3pak](/package-management/00-overview)). `cp3c test` collapses each file's result to pass/fail and reports its own `0`/`1` (see [Test your programs](/cli-and-compiler/01-cli-commands/06-test)).
 
 ## Development loop
 

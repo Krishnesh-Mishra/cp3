@@ -65,14 +65,7 @@ Two parser details are significant:
 - `run` exits with **the program exit code** when the program starts. A program that exits `3` causes `cp3c run` to exit `3`. Only a build failure causes `run` to use `1` or `2`.
 - `warm` prints a confirmation on standard error ("artifacts built and cached under .cp3/; the program was not run") and exits `0` on success.
 
-## Package project handling
-
-If the nearest `package.json` says `"type": "package"`, the project is a library, not a runnable program:
-
-- `build` packs it into a `.cp3pak` instead of linking an executable. No C++ compiler is involved. See [Packages and .cp3pak](../12-packages.md).
-- `run` refuses, because a library has nothing to launch.
-
-Common pitfall: running `cp3c run` inside a package project and expecting output. Use `cp3c build` to pack the package or `cp3c test` to build test files that import the package.
+For `build` in a library project, see [Build and publish a release](/package-management/02-authoring-packages/02-build-and-publish/).
 
 ## `--verbose` output
 

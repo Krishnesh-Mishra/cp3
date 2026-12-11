@@ -58,8 +58,11 @@ bool stringArrayField(const JsonValue& obj, std::string_view key,
 }
 
 NativeParamKind paramKindFrom(const std::string& name) {
+    if (name == "callback") return NativeParamKind::Callback;
     if (name == "cstr") return NativeParamKind::CStr;
     if (name == "byteBuffer") return NativeParamKind::ByteBuffer;
+    if (name == "mutableByteBuffer") return NativeParamKind::MutableByteBuffer;
+    if (name == "recordPointer") return NativeParamKind::RecordPointer;
     if (name == "numberArray") return NativeParamKind::NumberArray;
     return NativeParamKind::Value;
 }
@@ -77,6 +80,40 @@ bool readNativeType(const JsonValue& node, const std::string& id, Type& out,
         err.message = "a type entry has no 'kind'";
         return false;
     }
+    if (kind == "native") {
+        std::string name;
+        if (!stringField(node, "name", name) || name.empty()) {
+            err.message = "a native scalar type has no name";
+            return false;
+        }
+        out = Type::native(name);
+        return true;
+    }
+    if (kind == "typeParam") {
+        out = Type::named(TypeKind::TypeParam, "T");
+        return true;
+    }
+    if (kind == "function" || kind == "union") {
+        const auto* parts = node.find("parts");
+        if (!parts || !parts->isArray() || parts->items.empty()) {
+            err.message = "a compound type has no parts";
+            return false;
+        }
+        std::vector<Type> types;
+        for (const auto& part : parts->items) {
+            Type type;
+            if (!readNativeType(part, id, type, err)) return false;
+            types.push_back(std::move(type));
+        }
+        if (kind == "union") {
+            out = Type::unionOf(std::move(types));
+        } else {
+            Type result = std::move(types.back());
+            types.pop_back();
+            out = Type::function(std::move(types), std::move(result));
+        }
+        return true;
+    }
     if (kind == "number") { out = Type::number(); return true; }
     if (kind == "string") { out = Type::string(); return true; }
     if (kind == "boolean") { out = Type::boolean(); return true; }
@@ -93,14 +130,16 @@ bool readNativeType(const JsonValue& node, const std::string& id, Type& out,
         out = Type::array(element);
         return true;
     }
-    if (kind == "class" || kind == "enum") {
+    if (kind == "class" || kind == "enum" || kind == "record" || kind == "handle") {
         std::string cpp;
         if (!stringField(node, "cpp", cpp) || cpp.empty()) {
             err.message = "a " + kind + " type has no 'cpp' name";
             return false;
         }
-        out = kind == "class" ? nativeClassType(id, cpp)
-                              : nativeEnumType(id, cpp);
+        if (kind == "record") out = nativeRecordType(id, cpp);
+        else if (kind == "handle") out = nativeHandleType(id, cpp);
+        else if (kind == "class") out = nativeClassType(id, cpp);
+        else out = nativeEnumType(id, cpp);
         return true;
     }
     err.message = "unknown type kind '" + kind + "'";
@@ -137,6 +176,7 @@ bool readNativeParam(const JsonValue& node, const std::string& id,
     // recorded argument count must say so, or the lowering would pass the
     // wrong number of C++ arguments.
     const bool pair = out.kind == NativeParamKind::ByteBuffer ||
+                      out.kind == NativeParamKind::MutableByteBuffer ||
                       out.kind == NativeParamKind::NumberArray;
     if (pair != (out.cppArgCount == 2)) {
         err.message = "parameter '" + out.name + "' records cppArgCount " +
@@ -147,6 +187,7 @@ bool readNativeParam(const JsonValue& node, const std::string& id,
     }
     stringField(node, "cppType", out.cppType);
     stringField(node, "cppPointer", out.cppPointer);
+    stringField(node, "cppLength", out.cppLength);
     return true;
 }
 
@@ -173,6 +214,30 @@ bool readNativeFunction(const JsonValue& node, const std::string& id,
     }
     boolFlag(node, "returnsCStr", out.returnsCStr);
     boolFlag(node, "isStatic", out.isStatic);
+    boolFlag(node, "scalarOutput", out.scalarOutput);
+    boolFlag(node, "functionTemplate", out.functionTemplate);
+    std::string op;
+    if (stringField(node, "macroOperator", op) &&
+        op.size() == 1 && std::string_view("+-*/").find(op.front()) != std::string_view::npos) {
+        out.macroOperator = op.front();
+    }
+    if (stringField(node, "unionOutput", out.unionOutput) && !out.unionOutput.empty()) {
+        const auto* cases = node.find("unionCases");
+        if (!cases || !cases->isArray() || cases->items.empty()) {
+            err.message = "a native union output has no cases";
+            return false;
+        }
+        for (const auto& item : cases->items) {
+            NativeUnionCase match;
+            const auto* type = item.find("type");
+            if (!stringField(item, "tag", match.tag) || !stringField(item, "field", match.field) ||
+                !type || !readNativeType(*type, id, match.type, err)) {
+                err.message = "a native union case is incomplete";
+                return false;
+            }
+            out.unionCases.push_back(std::move(match));
+        }
+    }
     const JsonValue* params = node.find("params");
     if (params != nullptr) {
         if (!params->isArray()) {
@@ -202,6 +267,7 @@ bool readNativeClass(const JsonValue& node, const std::string& id,
         err.message = "class '" + out.name + "' has no 'cpp' name";
         return false;
     }
+    boolFlag(node, "plainRecord", out.plainRecord);
     const JsonValue* fields = node.find("fields");
     if (fields != nullptr && fields->isArray()) {
         for (const JsonValue& item : fields->items) {
@@ -260,6 +326,7 @@ bool readNativeEnum(const JsonValue& node, NativeEnum& out, FieldError& err) {
 }
 
 bool readNativeModule(const JsonValue& root, NativeModule& out, FieldError& err) {
+    boolFlag(root, "cHeaders", out.cHeaders);
     if (!root.isObject()) {
         err.message = "the metadata is not a JSON object";
         return false;
@@ -292,6 +359,19 @@ bool readNativeModule(const JsonValue& root, NativeModule& out, FieldError& err)
             NativeFunction fn;
             if (!readNativeFunction(item, id, fn, err)) return false;
             out.functions.push_back(std::move(fn));
+        }
+    }
+    if (const auto* globals = root.find("globals"); globals && globals->isArray()) {
+        for (const auto& item : globals->items) {
+            NativeGlobal global;
+            const auto* type = item.find("type");
+            if (!stringField(item, "name", global.name) || !stringField(item, "cppName", global.cppName) ||
+                !type || !readNativeType(*type, out.id, global.type, err)) {
+                err.message = "a native global is incomplete";
+                return false;
+            }
+            boolFlag(item, "readOnly", global.readOnly);
+            out.globals.push_back(std::move(global));
         }
     }
     const JsonValue* classes = root.find("classes");

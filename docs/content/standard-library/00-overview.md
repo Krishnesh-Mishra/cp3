@@ -90,7 +90,6 @@ Read the chapters in this order. The order is the course order: basics first, bi
 | [Network](/standard-library/13-network/) | `std/network` | Fetch, web servers, TLS, WebSockets, and raw TCP/UDP sockets. |
 | [Typed arrays](./16-typed-arrays.md) | — (built in) | Fixed-width numeric arrays living in raw bytes. No import needed. |
 | [Regular expressions](./17-regular-expressions.md) | — (built in) | Patterns that search and split text. Written as `/pattern/flags`, no import needed. |
-| [I/O readiness](./18-io.md) | `std/io` | Waiting until a socket is ready, for native libraries you bring yourself. |
 | [URL and query strings](./19-url/) | `std/url` | Web addresses: taking them apart and building query strings. |
 | [Text encoding](./20-text.md) | `std/text` | Turning text into UTF-8 bytes and back again. |
 | [Time and stopwatches](./21-time.md) | `std/time` | Measuring *how long* things took, with a clock that never jumps. |
