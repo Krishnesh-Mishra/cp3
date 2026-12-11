@@ -44,7 +44,12 @@
 //     `std/text`'s decoder uses).
 //   * `indexOf`/`lastIndexOf` report *code-point* indices (not bytes and
 //     not JS UTF-16 units); `Regex::search` converts its byte offset to
-//     the same code-point unit so the two agree.
+//     the same code-point unit so the two agree. Their optional position
+//     argument counts code points in the same unit: `indexOf` searches at
+//     or after it, `lastIndexOf` searches backwards from it (a match may
+//     start at the position and extend past it), both follow the JS
+//     normalization (truncate toward zero, clamp to the string, NaN reads
+//     as 0 for `indexOf` and as the end for `lastIndexOf`).
 //   * `codePointAt(i)` counts code points (like `charAt`), not JS's UTF-16
 //     code units, because CP3 strings are UTF-8; `fromCodePoint` encodes the
 //     scalar as UTF-8 and fatally rejects surrogates (no UTF-8 encoding).
@@ -64,8 +69,10 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <functional>
 #include <initializer_list>
 #include <limits>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -810,6 +817,124 @@ inline std::uint8_t byteAtView(std::string_view s, I index) {
     return static_cast<unsigned char>(s[static_cast<std::size_t>(i)]);
 }
 
+namespace detail {
+
+// --- byte search -----------------------------------------------------------------
+//
+// Byte-offset search shared by includes/indexOf/lastIndexOf/replace/
+// replaceAll/split. This layer is byte-oriented on purpose: matching is over
+// raw UTF-8 bytes, exactly as string_view::find/rfind matched before, and
+// the code-point conversion stays in indexOfView/lastIndexOfView, which
+// feed the identical prefix view s.substr(0, pos) to countCodePointStarts.
+// The byte offset found is algorithm-independent (the first/last exact byte
+// occurrence), so that conversion -- including its treatment of invalid
+// UTF-8, where countCodePointStarts counts every byte that is not a
+// continuation byte -- is unchanged for every needle: a needle byte may
+// match inside a multi-byte sequence, and the prefix fed to the counter
+// may end mid-sequence, exactly as a find/rfind offset could before.
+
+inline bool useHorspoolSearch(std::string_view haystack,
+                              std::string_view needle) {
+    // Boyer-Moore-Horspool preprocessing copies the pattern and builds a
+    // skip table, so it only pays off on longer needles over haystacks
+    // several times their length: needle >= 4 keeps the maximum useful
+    // shift worthwhile, and haystack > 4 * needle gives the scan at least
+    // a few needle-lengths over which to amortize that build. Shorter
+    // needles keep string_view::find, whose scan (traits::find in
+    // libstdc++, not memmem) has no setup cost. The bounded size keeps
+    // needle.size() * 4 overflow-free.
+    return needle.size() >= 4 &&
+           needle.size() <= std::numeric_limits<std::size_t>::max() / 4 &&
+           haystack.size() > needle.size() * 4;
+}
+
+// Last byte offset of `c` in `s`, or string_view::npos. std::memrchr is a
+// GNU/BSD extension (absent on Windows/MSVC and not standard), so the
+// portable form scans block by block from the end: memchr is a fast
+// presence test for a block, and only a block known to contain `c` is
+// scanned backwards byte by byte (at most kBlockSize iterations). An
+// absent needle costs one memchr pass over the string, as memrchr would.
+inline std::size_t rfindSingleByte(std::string_view s, unsigned char c) {
+    constexpr std::size_t kBlockSize = 1024;
+    std::size_t end = s.size();
+    while (end > 0) {
+        const std::size_t begin = end > kBlockSize ? end - kBlockSize : 0;
+        if (std::memchr(s.data() + begin, c, end - begin) != nullptr) {
+            std::size_t at = end;
+            while (at > begin) {
+                --at;
+                if (static_cast<unsigned char>(s[at]) == c) return at;
+            }
+        }
+        end = begin;
+    }
+    return std::string_view::npos;
+}
+
+// One needle's forward search plan, built once and reused for every search
+// over (suffixes of) the same haystack: split/replaceAll search repeatedly
+// from an advancing offset, so the Horspool skip table is constructed once
+// for the whole operation instead of once per piece/match. Both views
+// borrow; callers keep the backing strings live for the whole operation,
+// as the find calls this replaces required. string_view iterators are
+// random-access, which boyer_moore_horspool_searcher requires.
+class ByteSearcher {
+  public:
+    ByteSearcher(std::string_view haystack, std::string_view needle)
+        : needle_(needle) {
+        if (useHorspoolSearch(haystack, needle)) {
+            searcher_.emplace(needle.begin(), needle.end());
+        }
+    }
+
+    // First byte offset >= `from`, or string_view::npos. The empty-needle
+    // case delegates to find(needle_, from) (0 when from == 0, even on an
+    // empty haystack); a needle longer than the remaining suffix, or a
+    // `from` past the end, is npos, mirroring string_view::find.
+    std::size_t find(std::string_view haystack, std::size_t from = 0) const {
+        if (needle_.empty()) return haystack.find(needle_, from);
+        if (from > haystack.size() ||
+            needle_.size() > haystack.size() - from) {
+            return std::string_view::npos;
+        }
+        const std::string_view suffix = haystack.substr(from);
+        if (needle_.size() == 1) {
+            const void* hit = std::memchr(
+                suffix.data(), static_cast<unsigned char>(needle_[0]),
+                suffix.size());
+            return hit ? from + static_cast<std::size_t>(
+                                     static_cast<const char*>(hit) -
+                                     suffix.data())
+                       : std::string_view::npos;
+        }
+        if (searcher_) {
+            // Invoke the searcher directly rather than
+            // std::search(begin, end, searcher): that overload takes the
+            // searcher by value, copying its pattern/skip table on every
+            // repeated search in split/replaceAll. A searcher's
+            // operator() returns pair<iterator, iterator> (the standard
+            // searcher requirements since C++17; libstdc++ and libc++
+            // alike): .first is the match position, or the range end
+            // when absent, and .second echoes the range end. std::search
+            // unwraps .first into its iterator return; we do the same.
+            const auto hit = (*searcher_)(suffix.begin(), suffix.end());
+            return hit.first == suffix.end()
+                       ? std::string_view::npos
+                       : static_cast<std::size_t>(hit.first -
+                                                   haystack.begin());
+        }
+        return haystack.find(needle_, from);
+    }
+
+  private:
+    using HorspoolSearcher =
+        std::boyer_moore_horspool_searcher<std::string_view::const_iterator>;
+    std::string_view needle_;
+    std::optional<HorspoolSearcher> searcher_;
+};
+
+}  // namespace detail
+
 // --- predicates ---------------------------------------------------------------
 
 inline bool startsWithView(std::string_view s, std::string_view prefix) {
@@ -823,7 +948,8 @@ inline bool endsWithView(std::string_view s, std::string_view suffix) {
 }
 
 inline bool includesView(std::string_view s, std::string_view needle) {
-    return s.find(needle) != std::string_view::npos;
+    return detail::ByteSearcher(s, needle).find(s) !=
+           std::string_view::npos;
 }
 
 inline bool startsWith(const std::string& s, const std::string& prefix) {
@@ -851,22 +977,102 @@ inline bool oneOf(const std::string& value,
 
 // --- search -------------------------------------------------------------------
 
-// Codepoint index of the first occurrence, or -1 (JS `indexOf`). The result
-// is the exact std signed-index width (`isize`/`ptrdiff_t`, canonical
-// `i64`): -1 is the not-found sentinel, so an unsigned width cannot be
-// used. Codegen casts to `double` only in a TypeScript project.
-inline std::int64_t indexOfView(std::string_view s, std::string_view needle) {
-    const std::size_t pos = s.find(needle);
+namespace detail {
+
+// Byte offset of a code-point `position` in `s`, JS-normalized: truncate
+// toward zero, clamp negatives to 0 and anything past the end to the byte
+// size (>= the code-point count, and `codePointOffset` maps a position at
+// or past the code-point count to the byte size). NaN is the omitted
+// argument: `indexOf` reads it as 0 (start), `lastIndexOf` as the end
+// (its JS default is +infinity, which clamps to the size the same way).
+// Cost is O(position): the position-to-byte conversion walks the prefix.
+// The result conversion below counts the match prefix from the start
+// rather than adding a counted suffix to the clamped position, so a
+// malformed prefix (where `codePointOffset` counts a leading continuation
+// byte as a code-point start) converts exactly as the position-less forms
+// always did.
+inline std::size_t codePointPositionByteOffset(std::string_view s,
+                                                double position,
+                                                bool nanMeansEnd) {
+    double cp = position;
+    if (std::isnan(cp)) {
+        cp = nanMeansEnd ? static_cast<double>(s.size()) : 0.0;
+    } else {
+        cp = std::trunc(cp);
+        if (!(cp > 0.0)) {
+            cp = 0.0;  // negative positions and -infinity
+        } else if (cp > static_cast<double>(s.size())) {
+            cp = static_cast<double>(s.size());  // past the end and +infinity
+        }
+    }
+    return codePointOffset(s, static_cast<std::size_t>(cp));
+}
+
+}  // namespace detail
+
+// Codepoint index of the first occurrence at or after the code-point
+// position `position`, or -1 (JS `indexOf(search, position)`). The search
+// itself is `ByteSearcher::find` from the converted byte offset -- no
+// suffix string is materialized. The result is the exact std signed-index
+// width (`isize`/`ptrdiff_t`, canonical `i64`): -1 is the not-found
+// sentinel, so an unsigned width cannot be used. Codegen casts to `double`
+// only in a TypeScript project.
+inline std::int64_t indexOfView(std::string_view s, std::string_view needle,
+                                double position) {
+    const std::size_t from =
+        detail::codePointPositionByteOffset(s, position, /*nanMeansEnd=*/false);
+    const std::size_t pos = detail::ByteSearcher(s, needle).find(s, from);
     if (pos == std::string_view::npos) return -1;
     return static_cast<std::int64_t>(detail::countCodePointStarts(s.substr(0, pos)));
 }
 
-// Codepoint index of the last occurrence, or -1 (JS `lastIndexOf`). See
-// `indexOf` above for the exact width.
-inline std::int64_t lastIndexOfView(std::string_view s, std::string_view needle) {
-    const std::size_t pos = s.rfind(needle);
+inline std::int64_t indexOfView(std::string_view s, std::string_view needle) {
+    return indexOfView(s, needle, 0.0);
+}
+
+// Codepoint index of the last occurrence starting at or before the
+// code-point position `position`, or -1 (JS `lastIndexOf(search,
+// position)`). See `indexOfView` above for the exact width. The backward
+// search runs over the prefix view ending one needle-length past the
+// converted bound, so a match starting exactly at the position (and
+// extending past it, as JS allows) is found, and no match starting after
+// the position can be. The view borrows; nothing is allocated.
+inline std::int64_t lastIndexOfView(std::string_view s, std::string_view needle,
+                                    double position) {
+    const std::size_t bound =
+        detail::codePointPositionByteOffset(s, position, /*nanMeansEnd=*/true);
+    const std::size_t limit =
+        needle.size() > s.size() - bound ? s.size() : bound + needle.size();
+    const std::string_view window = s.substr(0, limit);
+    // Single-byte needles use the portable reverse memchr-block scan; the
+    // Horspool searcher is forward-only, so multi-byte (and empty)
+    // needles delegate to rfind -- no skip table is built for a search
+    // that would not use it. An empty needle rfinds to `limit` == `bound`,
+    // the clamped position, as JS requires.
+    std::size_t pos;
+    if (needle.size() == 1) {
+        pos = detail::rfindSingleByte(
+            window, static_cast<unsigned char>(needle[0]));
+    } else {
+        pos = window.rfind(needle);
+    }
     if (pos == std::string_view::npos) return -1;
     return static_cast<std::int64_t>(detail::countCodePointStarts(s.substr(0, pos)));
+}
+
+inline std::int64_t lastIndexOfView(std::string_view s, std::string_view needle) {
+    return lastIndexOfView(s, needle,
+                           std::numeric_limits<double>::infinity());
+}
+
+inline std::int64_t indexOf(const std::string& s, const std::string& needle,
+                            double position) {
+    return indexOfView(s, needle, position);
+}
+
+inline std::int64_t lastIndexOf(const std::string& s, const std::string& needle,
+                                double position) {
+    return lastIndexOfView(s, needle, position);
 }
 
 inline std::int64_t indexOf(const std::string& s, const std::string& needle) {
@@ -979,7 +1185,8 @@ inline std::string replace(const std::string& s, const std::string& from,
                            const std::string& to) {
     if (from.empty()) return s;
     const std::string_view hay(s);
-    const std::size_t pos = hay.find(std::string_view(from));
+    const std::size_t pos =
+        detail::ByteSearcher(hay, std::string_view(from)).find(hay);
     if (pos == std::string_view::npos) return s;
     std::string out;
     out.reserve(s.size() - from.size() + to.size());
@@ -992,10 +1199,12 @@ inline std::string replace(const std::string& s, const std::string& from,
 inline std::string replaceAll(const std::string& s, const std::string& from,
                               const std::string& to) {
     if (from.empty()) return s;
+    const std::string_view hay(s);
+    const detail::ByteSearcher searcher(hay, std::string_view(from));
     std::string out;
     std::size_t at = 0;
     while (true) {
-        const std::size_t pos = s.find(from, at);
+        const std::size_t pos = searcher.find(hay, at);
         if (pos == std::string::npos) break;
         out.append(s, at, pos - at);
         out += to;
@@ -1037,9 +1246,11 @@ inline std::vector<std::string> split(const std::string& s,
         for (char c : s) out.emplace_back(1, c);
         return out;
     }
+    const std::string_view hay(s);
+    const detail::ByteSearcher searcher(hay, std::string_view(sep));
     std::size_t at = 0;
     while (true) {
-        const std::size_t pos = s.find(sep, at);
+        const std::size_t pos = searcher.find(hay, at);
         if (pos == std::string::npos) {
             out.push_back(s.substr(at));
             return out;

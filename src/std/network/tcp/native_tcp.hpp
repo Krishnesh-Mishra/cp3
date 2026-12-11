@@ -34,5 +34,12 @@
 //   explicit, so no glob edit is needed).
 //   Marker alternative: leave all four markers "" so the TUs always link
 //   with std/network; they are small and dependency-free apart from libuv.
+// NOTE (link fix): detail::tcpClientStart is defined in
+// runtime_tcp_socket.cpp, NOT runtime_tcp_client.cpp - the TcpSocket
+// constructor in the socket TU calls it unconditionally, but the client TU
+// above is only selected by "connectTcp(", so a server-only program linked
+// the socket TU with tcpClientStart undefined. The socket TU's marker is a
+// superset of the client TU's, so the definition always rides along;
+// runtime_tcp_client.cpp now defines only the two connectTcp overloads.
 // =============================================================================
 #pragma once

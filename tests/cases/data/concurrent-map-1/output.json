@@ -1,0 +1,5 @@
+{
+  "mode": "run",
+  "stdout": "0\nno\nmissing\n2\n1\nb2\n2\n10\nyes\nno\nmissing\nno\n1\n3\none\nnegone\nmissing\nmissing\n2\n3,4\nsame\n1\nnan\n1\n1\nnan2\nyes\nno\nnegzero\n1\n1\nposzero\nyes\nyes\nmissing\n0\n80\n0\n79\n80\n420\nyes\nmissing\n79\n",
+  "exitCode": 0
+}

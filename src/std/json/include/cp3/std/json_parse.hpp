@@ -42,8 +42,10 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 #include <cmath>
 #include <limits>
+#include <type_traits>
 #include <optional>
 #include <string>
 #include <system_error>
@@ -105,6 +107,21 @@ const Value* domFind(const DomObject& object, const char* name);
 std::string domNumberText(const DomObject& object, const char* name);
 std::vector<std::string> domNumberTextArray(const DomObject& object,
                                             const char* name);
+// The same exact integers without the text round-trip: an INT64/UINT64 tape
+// element already carries the exact value, so `domInteger` hands it to the
+// caller tagged by tape type and the caller range-checks it against the
+// target integer type directly. Same errors as `domNumberText` (missing
+// field, `expected a number` / `expected an array`, and NeedsExactText for a
+// DOUBLE element); `domNumberTextArray` keeps its scan-then-convert order
+// because the array form collects every element before returning.
+struct DomInteger {
+    bool isUint64 = false;
+    std::int64_t int64 = 0;
+    std::uint64_t uint64 = 0;
+};
+DomInteger domInteger(const DomObject& object, const char* name);
+std::vector<DomInteger> domIntegerArray(const DomObject& object,
+                                        const char* name);
 
 inline bool isDigit(char c) { return c >= '0' && c <= '9'; }
 
@@ -190,6 +207,45 @@ T jsonIntegerFromText(const std::string& text, const char* name) {
         return static_cast<T>(0) - static_cast<T>(value - 1) - static_cast<T>(1);
     }
     return static_cast<T>(value);
+}
+
+// The INT64/UINT64 fast path for `jsonIntegerFromText`: the tape value is
+// already an exact integer (text rendering of it has no fraction/exponent, so
+// the SyntaxError branch above is unreachable), so only the range check
+// remains. The RangeError construction is byte-identical to `failRange`
+// above - same type, same field name, same "[min, max]" rendering.
+template <class T>
+T jsonIntegerFromDom(const DomInteger& value, const char* name) {
+    const auto failRange = [name]() {
+        throw ::cp3::RangeError(std::string("field '") + name +
+                                "' is out of range [" +
+                                ::cp3::runtime::toString(std::numeric_limits<T>::min()) +
+                                ", " + ::cp3::runtime::toString(std::numeric_limits<T>::max()) + "]");
+    };
+    if (value.isUint64) {
+        if (static_cast<unsigned __int128>(value.uint64) >
+            static_cast<unsigned __int128>(std::numeric_limits<T>::max())) {
+            failRange();
+        }
+        return static_cast<T>(value.uint64);
+    }
+    const std::int64_t v = value.int64;
+    if constexpr (std::is_unsigned_v<T>) {
+        if (v < 0) failRange();
+        if (static_cast<unsigned __int128>(static_cast<std::uint64_t>(v)) >
+            static_cast<unsigned __int128>(std::numeric_limits<T>::max())) {
+            failRange();
+        }
+        return static_cast<T>(v);
+    } else {
+        if (static_cast<__int128>(v) <
+                static_cast<__int128>(std::numeric_limits<T>::min()) ||
+            static_cast<__int128>(v) >
+                static_cast<__int128>(std::numeric_limits<T>::max())) {
+            failRange();
+        }
+        return static_cast<T>(v);
+    }
 }
 
 inline void appendUtf8(unsigned code, std::string& out) {
@@ -677,8 +733,8 @@ T jsonIntegerFromValue(const Value& v, const char* name) {
 template <class T>
 T intField(const Record& record, const char* name) {
     if (const parse_detail::DomObject* dom = record.dom()) {
-        return parse_detail::jsonIntegerFromText<T>(
-            parse_detail::domNumberText(*dom, name), name);
+        return parse_detail::jsonIntegerFromDom<T>(
+            parse_detail::domInteger(*dom, name), name);
     }
     const Value& v = requireField(record, name);
     requireKind(v, Value::Kind::Number, "a number");
@@ -717,12 +773,12 @@ inline float f32Field(const Record& record, const char* name) {
 template <class T>
 Array<T> intArrayField(const Record& record, const char* name) {
     if (const parse_detail::DomObject* dom = record.dom()) {
-        const std::vector<std::string> texts =
-            parse_detail::domNumberTextArray(*dom, name);
+        const std::vector<parse_detail::DomInteger> values =
+            parse_detail::domIntegerArray(*dom, name);
         std::vector<T> out;
-        out.reserve(texts.size());
-        for (const std::string& text : texts) {
-            out.push_back(parse_detail::jsonIntegerFromText<T>(text, name));
+        out.reserve(values.size());
+        for (const parse_detail::DomInteger& value : values) {
+            out.push_back(parse_detail::jsonIntegerFromDom<T>(value, name));
         }
         return makeArray<T>(std::move(out));
     }

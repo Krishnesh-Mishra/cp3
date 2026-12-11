@@ -1,0 +1,112 @@
+import console from "std/console";
+import { ConcurrentMap } from "std/collections";
+
+class Point {
+  x: f64;
+  y: f64;
+  constructor(x: f64, y: f64) { this.x = x; this.y = y; }
+}
+{
+
+// string -> i64: set/get/has/delete/size, missing key is undefined, and a
+// repeated set overwrites in place without growing the map.
+const m = new ConcurrentMap<string, i64>();
+console.log(`${m.size}`);
+console.log(m.has("a") ? "yes" : "no");
+console.log(m.get("a") === undefined ? "missing" : "present");
+m.set("a", 1);
+m.set("b", 2);
+console.log(`${m.size}`);
+console.log(`${m.get("a")}`);
+console.log(m.get("b") === 2 ? "b2" : "bad");
+m.set("a", 10);
+console.log(`${m.size}`);
+console.log(`${m.get("a")}`);
+console.log(m.delete("a") ? "yes" : "no");
+console.log(m.has("a") ? "yes" : "no");
+console.log(m.get("a") === undefined ? "missing" : "present");
+console.log(m.delete("a") ? "yes" : "no");
+console.log(`${m.size}`);
+}
+{
+
+// i64 -> string: integer keys, including a negative one, and a missing key.
+const m = new ConcurrentMap<i64, string>();
+m.set(1, "one");
+m.set(2, "two");
+m.set(-1, "negone");
+console.log(`${m.size}`);
+console.log(m.get(1) ?? "missing");
+console.log(m.get(-1) ?? "missing");
+console.log(m.get(9) ?? "missing");
+m.delete(1);
+console.log(m.get(1) ?? "missing");
+console.log(`${m.size}`);
+}
+{
+
+// f64 -> handle: the value is a class instance, stored by handle, so the
+// retrieved value is the same object.
+const m = new ConcurrentMap<f64, Point>();
+const p = new Point(3, 4);
+m.set(1.5, p);
+const q = m.get(1.5);
+console.log(q === undefined ? "missing" : `${q.x},${q.y}`);
+console.log(q === p ? "same" : "diff");
+console.log(`${m.size}`);
+}
+{
+
+// NaN key: SameValueZero makes NaN match itself, so a second set overwrites
+// rather than adding a second entry.
+const m = new ConcurrentMap<f64, string>();
+m.set(NaN, "nan");
+console.log(m.get(NaN) ?? "missing");
+console.log(`${m.size}`);
+m.set(NaN, "nan2");
+console.log(`${m.size}`);
+console.log(m.get(NaN) ?? "missing");
+console.log(m.delete(NaN) ? "yes" : "no");
+console.log(m.has(NaN) ? "yes" : "no");
+}
+{
+
+// -0 and +0 are the same key (SameValueZero).
+const m = new ConcurrentMap<f64, string>();
+m.set(-0, "negzero");
+console.log(m.get(0) ?? "missing");
+console.log(`${m.size}`);
+m.set(0, "poszero");
+console.log(`${m.size}`);
+console.log(m.get(-0) ?? "missing");
+console.log(m.has(0) ? "yes" : "no");
+}
+{
+
+// delete-then-get: after delete the key is gone and reports undefined.
+const m = new ConcurrentMap<string, i64>();
+m.set("k", 42);
+console.log(m.delete("k") ? "yes" : "no");
+console.log(m.get("k") === undefined ? "missing" : "present");
+console.log(`${m.size}`);
+}
+{
+
+// Growth: enough inserts to force the backing table to grow (and move
+// entries); every value must still read back.
+const m = new ConcurrentMap<string, i64>();
+let i: i64 = 0;
+while (i < 80) {
+  m.set(`k${i}`, i);
+  i = i + 1;
+}
+console.log(`${m.size}`);
+console.log(`${m.get("k0")}`);
+console.log(`${m.get("k79")}`);
+m.set("k42", 420);
+console.log(`${m.size}`);
+console.log(`${m.get("k42")}`);
+console.log(m.delete("k0") ? "yes" : "no");
+console.log(m.get("k0") === undefined ? "missing" : "present");
+console.log(`${m.size}`);
+}

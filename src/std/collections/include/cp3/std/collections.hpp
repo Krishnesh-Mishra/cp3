@@ -62,7 +62,6 @@
 #include <string_view>
 #include <optional>
 #include <type_traits>
-#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -1606,16 +1605,20 @@ MultiMap<K, V> makeMultiMap() {
 // ConcurrentMap (folded in from the former concurrent-map module)
 // -----------------------------------------------------------------------------
 
-// The backing store of `ConcurrentMap<K, V>`: a plain hash map (the same
-// file-level SameValueZero `KeyHash`/`KeyEqual` as `Map`) behind one mutex.
-// Every public member locks exactly once and performs its whole lookup/update
-// while holding it, so the check-then-act sequence `has` + `get` is two
-// separate atomic steps (a key may be removed between them) - callers that
-// need an atomic pair must synchronize externally. `get` copies the value
-// while holding the lock so the returned copy never aliases mutable map
-// state. There is no atomic get-or-insert, no snapshot iteration, and no
-// cross-thread ordering guarantee; iteration order is bucket order and
-// unspecified (unlike the insertion-ordered `Map`).
+// The backing store of `ConcurrentMap<K, V>`: a plain (not segmented)
+// `ankerl::unordered_dense::map` (the same file-level SameValueZero
+// `KeyHash`/`KeyEqual` as `Map`) behind one mutex. Plain rather than
+// segmented is deliberate: no reference or iterator escapes this class --
+// `get` copies the value out under the lock -- so the dense table's
+// invalidation on growth/erase (entries move) is invisible to callers and
+// there is no stable-reference surface to preserve. Every public member
+// locks exactly once and performs its whole lookup/update while holding it,
+// so the check-then-act sequence `has` + `get` is two separate atomic steps
+// (a key may be removed between them) - callers that need an atomic pair
+// must synchronize externally. There is no atomic get-or-insert, no
+// snapshot iteration, and no cross-thread ordering guarantee; iteration
+// order is unspecified (unlike the insertion-ordered `Map`) and must not be
+// relied on.
 template <class K, class V>
 class ConcurrentMapData {
 public:
@@ -1648,7 +1651,7 @@ public:
 
 private:
     mutable std::mutex mutex_;
-    std::unordered_map<K, V, KeyHash<K>, KeyEqual<K>> values_;
+    ankerl::unordered_dense::map<K, V, KeyHash<K>, KeyEqual<K>> values_;
 };
 
 template <class K, class V>

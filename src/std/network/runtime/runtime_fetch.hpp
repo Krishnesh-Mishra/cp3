@@ -48,7 +48,6 @@ struct FetchChain {
     Promise<FetchResponse> outer;
     AbortSignal signal;
     FetchInit baseInit;
-    std::string initialUrl;
     int redirects = 0;
     bool outerSettled = false;
     std::weak_ptr<struct FetchOp> currentOp;
@@ -92,6 +91,15 @@ struct FetchOp {
     bool headHandled = false;
 
     std::string raw;         // unread input, or the body for non-chunked responses
+    // Reusable libuv read buffer (plain http only): onAlloc lends it to libuv
+    // and onRead un-lends it after copying the bytes into `raw`, so a
+    // multi-read response allocates once instead of once per read. libuv
+    // keeps at most one alloc outstanding per stream and the loan never
+    // survives the read callback, so no other callback can observe it
+    // mid-loan; the buffer is owned by this op and dies with it.
+    std::unique_ptr<char[]> readBuf;
+    std::size_t readBufCap = 0;
+    bool readBufLoaned = false;
     std::size_t cursor = 0;  // parse cursor into `raw`
     std::size_t fedRaw = 0;  // Length/Close body bytes already fed to the decoder
     std::uint16_t statusCode = 0;

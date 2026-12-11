@@ -224,12 +224,21 @@ std::string Generator::emitStringMethodCall(const CallExpr& c, const MemberExpr&
     std::string receiver;
     // An evaluated needle can change or invalidate the slice's backing string.
     // A literal has no such effects, and the search finishes in this expression.
-    // The same proof covers a numeric literal index for the scalar reads
-    // `charCodeAt`/`codePointAt`: the index evaluates to a constant, so no
-    // user code runs between the borrowed view's creation and the read, and
-    // the result is a consumed `double`, never a stored view.
+    // The same proof covers a numeric literal position for
+    // `indexOf`/`lastIndexOf` (their second argument, which sema accepts as
+    // an optional code-point position) and a numeric literal index for the
+    // scalar reads `charCodeAt`/`codePointAt`: both evaluate to a constant,
+    // so no user code runs between the borrowed view's creation and the
+    // read, and the result is a consumed scalar, never a stored view. A
+    // non-literal position keeps the owning receiver below, where the
+    // runtime's from-offset overloads take the position directly.
+    const bool literalNumberPosition =
+        c.arguments.size() == 2 && c.arguments[1] &&
+        c.arguments[1]->kind == NodeKind::NumberLiteral &&
+        (m.property == "indexOf" || m.property == "lastIndexOf");
     const bool literalStringNeedle =
-        c.arguments.size() == 1 && c.arguments.front() &&
+        (c.arguments.size() == 1 || literalNumberPosition) &&
+        c.arguments.front() &&
         c.arguments.front()->kind == NodeKind::StringLiteral &&
         (m.property == "startsWith" || m.property == "endsWith" ||
          m.property == "includes" || m.property == "indexOf" ||
@@ -250,6 +259,9 @@ std::string Generator::emitStringMethodCall(const CallExpr& c, const MemberExpr&
             const auto& needle =
                 static_cast<const StringLiteral&>(*c.arguments.front());
             args.push_back(cppStringLiteral(needle.value));
+            if (literalNumberPosition) {
+                args.push_back(expr(*c.arguments[1]));
+            }
         } else {
             args.push_back(expr(*c.arguments.front()));
         }

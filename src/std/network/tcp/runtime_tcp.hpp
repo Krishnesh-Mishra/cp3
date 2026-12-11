@@ -134,7 +134,10 @@ void refreshAddresses(TcpSocketImpl& impl);
 /// Returns nullptr when the loop cannot be created (impl already failed).
 std::shared_ptr<TcpSocketImpl> makeSocketImpl(double maxWriteBuffer, double idleTimeoutMs);
 
-// Client entry point (runtime_tcp_client.cpp).
+// Client entry point (runtime_tcp_socket.cpp - defined there, not in
+// runtime_tcp_client.cpp, because the TcpSocket constructor in the socket
+// TU calls it unconditionally while the client TU is only selected for
+// programs that mention "connectTcp("; see runtime_tcp_socket.cpp).
 void tcpClientStart(const std::shared_ptr<TcpSocketImpl>& impl, const std::string& host,
                     int port, double timeoutMs);
 

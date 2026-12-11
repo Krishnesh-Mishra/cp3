@@ -173,6 +173,46 @@ void onConnectTimeout(uv_timer_t* timer) {
                    std::to_string(static_cast<long long>(impl->connectTimeoutMs)) + " ms");
 }
 
+void onConnected(uv_connect_t* req, int status) {
+    const std::shared_ptr<TcpSocketImpl> impl = implOf(reinterpret_cast<uv_handle_t*>(req->handle));
+    if (impl == nullptr || impl->finished) return;
+    if (status < 0) {
+        // uv_strerror keeps the OS reason ("connection refused", ...).
+        failSocket(impl, "ECONNREFUSED",
+                   std::string("connect ") + uv_strerror(status));
+        return;
+    }
+    impl->connected = true;
+    stopConnectTimer(*impl);
+    refreshAddresses(*impl);
+    armIdleTimer(impl);
+    impl->emitNone("connect");
+    if (impl->finished) return;  // a "connect" handler may have closed it
+    startReading(impl);
+    flushWrites(impl);
+    if (impl->ended && impl->pendingBytes() == 0) shutdownAfterFlush(impl);
+}
+
+void onResolved(uv_getaddrinfo_t* req, int status, struct addrinfo* res) {
+    std::unique_ptr<std::shared_ptr<TcpSocketImpl>> holder(
+        static_cast<std::shared_ptr<TcpSocketImpl>*>(req->data));
+    const std::shared_ptr<TcpSocketImpl> impl = *holder;
+    if (impl->finished) {
+        if (res != nullptr) uv_freeaddrinfo(res);
+        return;
+    }
+    if (status != 0 || res == nullptr) {
+        if (res != nullptr) uv_freeaddrinfo(res);
+        failSocket(impl, "ENOTFOUND", "DNS lookup failed");
+        return;
+    }
+    const int rc = uv_tcp_connect(&impl->connect, &impl->tcp, res->ai_addr, onConnected);
+    uv_freeaddrinfo(res);
+    if (rc != 0) {
+        failSocket(impl, "ECONNREFUSED", "could not start the connection");
+    }
+}
+
 }  // namespace
 
 // =============================================================================
@@ -278,6 +318,72 @@ std::shared_ptr<TcpSocketImpl> makeSocketImpl(double maxWriteBuffer, double idle
         impl->idleTimerReady = true;
     }
     return impl;
+}
+
+// Client connection start, defined HERE (the socket TU) rather than in
+// runtime_tcp_client.cpp (connectTcp): the TcpSocket(host, port, timeout)
+// constructor below calls tcpClientStart unconditionally, but the client TU
+// is only selected into a user program when its text mentions "connectTcp("
+// (native.hpp runtimeSourceMarkers). A server-only program (createTcpServer)
+// therefore linked this TU without the client TU and failed with an
+// undefined tcpClientStart symbol. The socket TU's marker
+// ("TcpSocket|TcpServer|createTcpServer(|connectTcp(") is a superset of the
+// client TU's, so every program that links it also links this definition.
+// Behavior is unchanged: this is the former runtime_tcp_client.cpp body,
+// moved verbatim (its attachImpl/implOf/onConnectTimeout helpers already
+// lived here in identical form).
+void tcpClientStart(const std::shared_ptr<TcpSocketImpl>& impl, const std::string& host,
+                    int port, double timeoutMs) {
+    impl->connectTimeoutMs = timeoutMs;
+    uv_loop_t* loop = static_cast<uv_loop_t*>(loopHandle());
+    if (loop == nullptr) {
+        failSocket(impl, "ENOTCONN", "could not create the libuv loop");
+        return;
+    }
+    // Default connect timeout: a one-shot timer, stopped by onConnected.
+    // timeoutMs == 0 disables it (fetch's "no timeout" spelling).
+    if (timeoutMs > 0.0) {
+        uv_timer_init(loop, &impl->connectTimer);
+        attachImpl(reinterpret_cast<uv_handle_t*>(&impl->connectTimer), impl);
+        impl->connectTimerReady = true;
+        uv_timer_start(&impl->connectTimer, onConnectTimeout,
+                       static_cast<std::uint64_t>(timeoutMs), 0);
+    }
+    struct sockaddr_in addr{};
+    if (uv_ip4_addr(host.c_str(), port, &addr) == 0) {
+        const int rc = uv_tcp_connect(&impl->connect, &impl->tcp,
+                                      reinterpret_cast<const struct sockaddr*>(&addr),
+                                      onConnected);
+        if (rc != 0) {
+            failSocket(impl, "ECONNREFUSED", "could not start the connection");
+        }
+        return;
+    }
+    // IPv6 literal fast path (same shape as the IPv4 one above).
+    struct sockaddr_in6 addr6{};
+    if (uv_ip6_addr(host.c_str(), port, &addr6) == 0) {
+        const int rc = uv_tcp_connect(&impl->connect, &impl->tcp,
+                                      reinterpret_cast<const struct sockaddr*>(&addr6),
+                                      onConnected);
+        if (rc != 0) {
+            failSocket(impl, "ECONNREFUSED", "could not start the connection");
+        }
+        return;
+    }
+    // Hostname: AF_UNSPEC resolution (first result wins — an IPv6-first
+    // resolver answer connects over IPv6), libuv async, never blocking.
+    struct addrinfo hints{};
+    hints.ai_family = AF_UNSPEC;
+    hints.ai_socktype = SOCK_STREAM;
+    impl->dns.data = new std::shared_ptr<TcpSocketImpl>(impl);
+    const std::string portText = std::to_string(port);
+    const int rc = uv_getaddrinfo(loop, &impl->dns, onResolved, host.c_str(),
+                                  portText.c_str(), &hints);
+    if (rc != 0) {
+        delete static_cast<std::shared_ptr<TcpSocketImpl>*>(impl->dns.data);
+        impl->dns.data = nullptr;
+        failSocket(impl, "ENOTFOUND", "DNS lookup could not start");
+    }
 }
 
 void armIdleTimer(const std::shared_ptr<TcpSocketImpl>& impl) {

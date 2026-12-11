@@ -49,7 +49,10 @@ std::shared_ptr<FetchOp> makeOp(const UrlParts& url, const FetchInit& init,
     auto op = std::make_shared<FetchOp>();
     op->url = url;
     op->init = init;
-    op->authority = url.host + ":" + std::to_string(url.port);
+    op->authority.reserve(url.host.size() + 6);
+    op->authority = url.host;
+    op->authority.push_back(':');
+    op->authority.append(std::to_string(url.port));
     op->requestUrl = requestUrl;
     op->chain = chain;
     op->bodyState = std::make_shared<FetchBodyState>();
@@ -137,7 +140,15 @@ void flushWrites(const std::shared_ptr<FetchOp>& op) {
 /// Writes the request head (plus the one-shot body unless streaming), then
 /// attaches the streaming upload source when there is one.
 void sendRequest(const std::shared_ptr<FetchOp>& op) {
-    op->outbox += buildRequest(*op);
+    // The outbox is empty on every reachable call (connect/secureConnect
+    // fire once, before any upload chunk can be queued), so move-assign the
+    // built head instead of appending a copy of it; the append branch keeps
+    // the old semantics if that invariant is ever broken.
+    if (op->outbox.empty()) {
+        op->outbox = buildRequest(*op);
+    } else {
+        op->outbox.append(buildRequest(*op));
+    }
     flushWrites(op);
     if (op->streamUpload) attachUploadStream(op);
 }
@@ -145,10 +156,25 @@ void sendRequest(const std::shared_ptr<FetchOp>& op) {
 // =============================================================================
 // libuv callbacks
 // =============================================================================
-void onAlloc(uv_handle_t*, std::size_t suggested, uv_buf_t* buf) {
+void onAlloc(uv_handle_t* handle, std::size_t suggested, uv_buf_t* buf) {
     const std::size_t size = suggested == 0 ? 65536 : suggested;
+    // Lend the op's reusable buffer when one is free (the normal case: libuv
+    // has at most one alloc outstanding per stream and onRead un-lends it
+    // before returning). The fallback allocation covers any unexpected
+    // concurrent loan and is freed by onRead exactly as before.
+    const std::shared_ptr<FetchOp> op = opOf(handle);
+    if (op != nullptr && !op->readBufLoaned) {
+        if (op->readBufCap < size) {
+            op->readBuf.reset(new char[size]);
+            op->readBufCap = size;
+        }
+        op->readBufLoaned = true;
+        buf->base = op->readBuf.get();
+        buf->len = static_cast<unsigned int>(op->readBufCap);
+        return;
+    }
     buf->base = new char[size];
-    buf->len = size;
+    buf->len = static_cast<unsigned int>(size);
 }
 
 void onRead(uv_stream_t* stream, ssize_t nread, const uv_buf_t* buf) {
@@ -156,7 +182,11 @@ void onRead(uv_stream_t* stream, ssize_t nread, const uv_buf_t* buf) {
     if (op != nullptr && nread > 0) {
         op->raw.append(buf->base, static_cast<std::size_t>(nread));
     }
-    if (buf->base != nullptr) delete[] buf->base;
+    if (op != nullptr && op->readBuf != nullptr && buf->base == op->readBuf.get()) {
+        op->readBufLoaned = false;  // our reusable buffer: keep it for the next read
+    } else if (buf->base != nullptr) {
+        delete[] buf->base;
+    }
     if (op == nullptr || op->done || nread == 0) return;
     if (nread < 0) {
         if (nread == UV_EOF) {

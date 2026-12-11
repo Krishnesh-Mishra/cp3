@@ -161,8 +161,18 @@ struct DomObject {
 namespace {
 
 // Every view handed out by an earlier parse dies at the next one: nothing
-// outside a single `parseRecord` builder call may hold one.
-thread_local std::vector<std::unique_ptr<DomObject>> gObjects;
+// outside a single `parseRecord` builder call may hold one (the contract in
+// cp3/std/json_parse.hpp: a view "lives until the next `parseJsonObject` on
+// the same thread" and "stays valid for the builder call that receives it").
+// So the slots are pooled instead of freed per parse: `adopt` hands out the
+// next slot monotonically within a parse (simultaneously live parents and
+// nested objects therefore never alias), `parseJsonObject` resets the count
+// to zero, and a reused slot's cache is cleared in `adopt` before anything
+// can read it. The pool only grows, to the high-water mark of simultaneous
+// `adopt` calls in one parse - the same peak the old per-parse
+// `gObjects.clear()` allocation reached, minus the free/realloc per parse.
+thread_local std::vector<std::unique_ptr<DomObject>> gObjectPool;
+thread_local std::size_t gObjectPoolUsed = 0;
 
 std::optional<simdjson::dom::element> findElement(const DomObject& object,
                                                   const char* name) {
@@ -201,13 +211,40 @@ void validateDocument(const simdjson::dom::element& element) {
         }
         case element_type::OBJECT: {
             const simdjson::dom::object object = element.get_object();
-            std::vector<std::string_view> seen;
-            seen.reserve(object.size());
+            // Keys seen so far, in document order: a stack array for the
+            // common small object, one heap array above that. The scan and
+            // the interleaved recursion are unchanged, so the first duplicate
+            // throws at exactly the same field (and the caller re-runs the
+            // hand-written reader for the canonical message + offset).
+            std::string_view stackSeen[16];
+            std::vector<std::string_view> heapSeen;
+            std::string_view* seen = stackSeen;
+            std::size_t seenCapacity = 16;
+            if (object.size() > 16) {
+                heapSeen.resize(object.size());
+                seen = heapSeen.data();
+                seenCapacity = heapSeen.size();
+            }
+            std::size_t seenCount = 0;
             for (const simdjson::dom::key_value_pair field : object) {
-                for (const std::string_view key : seen) {
-                    if (key == field.key) throw EngineUnsupported{};
+                for (std::size_t i = 0; i < seenCount; ++i) {
+                    if (seen[i] == field.key) throw EngineUnsupported{};
                 }
-                seen.push_back(field.key);
+                if (seenCount == seenCapacity) {
+                    // `object.size()` is saturated, so an array sized by it
+                    // can in principle come up short: grow (preserving the
+                    // views already recorded) instead of writing past it.
+                    const bool fromStack = seen == stackSeen;
+                    heapSeen.resize(seenCapacity * 2);
+                    if (fromStack) {
+                        for (std::size_t i = 0; i < seenCount; ++i) {
+                            heapSeen[i] = stackSeen[i];
+                        }
+                    }
+                    seen = heapSeen.data();
+                    seenCapacity = heapSeen.size();
+                }
+                seen[seenCount++] = field.key;
                 validateDocument(field.value);
             }
             return;
@@ -220,12 +257,17 @@ void validateDocument(const simdjson::dom::element& element) {
 }
 
 // Keep one object view alive for the builder call that is about to run.
+// Takes the next pool slot of the current parse: a slot reused from an
+// earlier parse has its materialised-value cache cleared here, before the
+// new view is handed out, so no value from the dead parse can leak through.
 const DomObject* adopt(const simdjson::dom::element& element) {
-    auto node = std::make_unique<DomObject>();
+    if (gObjectPoolUsed == gObjectPool.size()) {
+        gObjectPool.push_back(std::make_unique<DomObject>());
+    }
+    DomObject* node = gObjectPool[gObjectPoolUsed++].get();
+    node->cache.clear();
     node->object = element.get_object();
-    const DomObject* view = node.get();
-    gObjects.push_back(std::move(node));
-    return view;
+    return node;
 }
 
 }  // namespace
@@ -250,7 +292,9 @@ std::optional<Value> parseJsonDocument(const std::string& text) {
 }
 
 std::optional<const DomObject*> parseJsonObject(const std::string& text) {
-    gObjects.clear();
+    // Every view from an earlier parse is dead from here on; its slot may be
+    // reused by the `adopt` calls of this parse (cache cleared there).
+    gObjectPoolUsed = 0;
     try {
         const simdjson::dom::element root = gParser.parse(text);
         if (root.type() != simdjson::dom::element_type::OBJECT) {
@@ -284,21 +328,25 @@ double domNumber(const DomObject& object, const char* name) {
     }
 }
 
-// v0.3.0 §3.7: the exact decimal text of a number field for integer-typed
-// slots. INT64/UINT64 elements render their exact integer text; a DOUBLE
-// element (a fraction/exponent form, or an integer beyond 64-bit) has no raw
-// token here, so NeedsExactText makes the record parse re-run the hand-written
-// reader, which keeps the source text.
-std::string domNumberText(const DomObject& object, const char* name) {
+// v0.3.0 §3.7: the exact integer value of a number field for integer-typed
+// slots, taken straight off the tape. INT64/UINT64 elements return their
+// exact value tagged by tape type; a DOUBLE element (a fraction/exponent
+// form, or an integer beyond 64-bit) has no raw token here, so
+// NeedsExactText makes the record parse re-run the hand-written reader,
+// which keeps the source text. The array form collects every element first
+// (throwing NeedsExactText / "expected a number" at the first offending
+// element, in order) before the caller converts any of them, exactly as the
+// old text-vector form did.
+DomInteger domInteger(const DomObject& object, const char* name) {
     using simdjson::dom::element_type;
     const std::optional<simdjson::dom::element> found =
         findElement(object, name);
     if (!found) missingField(name);
     switch (found->type()) {
         case element_type::INT64:
-            return std::to_string(found->get_int64());
+            return DomInteger{false, found->get_int64(), 0};
         case element_type::UINT64:
-            return std::to_string(found->get_uint64());
+            return DomInteger{true, 0, found->get_uint64()};
         case element_type::DOUBLE:
             throw NeedsExactText{};
         default:
@@ -306,8 +354,8 @@ std::string domNumberText(const DomObject& object, const char* name) {
     }
 }
 
-std::vector<std::string> domNumberTextArray(const DomObject& object,
-                                            const char* name) {
+std::vector<DomInteger> domIntegerArray(const DomObject& object,
+                                        const char* name) {
     using simdjson::dom::element_type;
     const std::optional<simdjson::dom::element> found =
         findElement(object, name);
@@ -316,21 +364,41 @@ std::vector<std::string> domNumberTextArray(const DomObject& object,
         throw ParseError("expected an array");
     }
     const simdjson::dom::array array = found->get_array();
-    std::vector<std::string> out;
+    std::vector<DomInteger> out;
     out.reserve(array.size());
     for (const simdjson::dom::element item : array) {
         switch (item.type()) {
             case element_type::INT64:
-                out.push_back(std::to_string(item.get_int64()));
+                out.push_back(DomInteger{false, item.get_int64(), 0});
                 break;
             case element_type::UINT64:
-                out.push_back(std::to_string(item.get_uint64()));
+                out.push_back(DomInteger{true, 0, item.get_uint64()});
                 break;
             case element_type::DOUBLE:
                 throw NeedsExactText{};
             default:
                 throw ParseError("expected a number");
         }
+    }
+    return out;
+}
+
+// The text forms, kept for any caller still spelling them: same scans and
+// errors as above, rendering the exact value to text only at the end.
+std::string domNumberText(const DomObject& object, const char* name) {
+    const DomInteger value = domInteger(object, name);
+    return value.isUint64 ? std::to_string(value.uint64)
+                          : std::to_string(value.int64);
+}
+
+std::vector<std::string> domNumberTextArray(const DomObject& object,
+                                            const char* name) {
+    const std::vector<DomInteger> values = domIntegerArray(object, name);
+    std::vector<std::string> out;
+    out.reserve(values.size());
+    for (const DomInteger& value : values) {
+        out.push_back(value.isUint64 ? std::to_string(value.uint64)
+                                     : std::to_string(value.int64));
     }
     return out;
 }

@@ -48,17 +48,36 @@ namespace {
 using NativeRequest = detail::NativeRequest;
 using NativeResponse = detail::NativeResponse;
 
-std::string lowerAscii(const std::string& text) {
-    std::string out = text;
+std::string lowerAsciiView(std::string_view text) {
+    std::string out(text);
     for (char& c : out) {
         if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
     }
     return out;
 }
 
+std::string lowerAscii(const std::string& text) {
+    return lowerAsciiView(text);
+}
+
+/// ASCII case-insensitive equality without allocating (header-name checks on
+/// the send path compared a freshly lower-cased copy per header before).
+bool asciiEqualIgnoreCase(std::string_view a, std::string_view b) {
+    if (a.size() != b.size()) return false;
+    for (std::size_t i = 0; i < a.size(); ++i) {
+        char ca = a[i];
+        char cb = b[i];
+        if (ca >= 'A' && ca <= 'Z') ca = static_cast<char>(ca - 'A' + 'a');
+        if (cb >= 'A' && cb <= 'Z') cb = static_cast<char>(cb - 'A' + 'a');
+        if (ca != cb) return false;
+    }
+    return true;
+}
+
 std::string ipv4Quad(unsigned a, unsigned b, unsigned c, unsigned d) {
-    return std::to_string(a) + "." + std::to_string(b) + "." +
-           std::to_string(c) + "." + std::to_string(d);
+    char buf[16];
+    std::snprintf(buf, sizeof buf, "%u.%u.%u.%u", a, b, c, d);
+    return std::string(buf);
 }
 
 bool parseHexGroup(std::string_view part, unsigned& value) {
@@ -146,7 +165,7 @@ std::string remoteAddressText(std::string_view raw) {
     return std::string(raw);
 }
 
-std::string reasonPhrase(double code) {
+std::string_view reasonPhraseView(double code) {
     switch (static_cast<int>(code)) {
         case 200: return "OK";
         case 201: return "Created";
@@ -168,6 +187,10 @@ std::string reasonPhrase(double code) {
         case 503: return "Service Unavailable";
         default: return "Status";
     }
+}
+
+std::string reasonPhrase(double code) {
+    return std::string(reasonPhraseView(code));
 }
 
 /// Percent-decoding for one query component (`%xx`, and `+` as space), the
@@ -230,7 +253,7 @@ StringMap parseQuery(const std::string& text) {
 StringMap requestHeaders(NativeRequest* req) {
     StringMap map = collections::makeMap<std::string, std::string>();
     for (const auto& [key, value] : *req) {
-        auto name = lowerAscii(std::string(key));
+        auto name = lowerAsciiView(key);
         if (name == "accept-encoding") {
             if (auto previous = map->get(name)) {
                 previous->append(", ").append(value);
@@ -246,25 +269,25 @@ StringMap requestHeaders(NativeRequest* req) {
 /// `req.cookies`: the `Cookie` header parsed into a map. Cookie pairs are
 /// `name=value; ...`; values are NOT percent-decoded (webserver's parser
 /// keeps them raw unless a decoder is configured).
-StringMap parseCookies(const std::string& header) {
+StringMap parseCookies(std::string_view header) {
     StringMap map = collections::makeMap<std::string, std::string>();
     std::size_t start = 0;
     while (start < header.size()) {
         const std::size_t semi = header.find(';', start);
-        const std::size_t end = semi == std::string::npos ? header.size() : semi;
-        const std::string part = header.substr(start, end - start);
+        const std::size_t end = semi == std::string_view::npos ? header.size() : semi;
+        const std::string_view part = header.substr(start, end - start);
         const std::size_t eq = part.find('=');
-        if (eq != std::string::npos) {
-            std::string name = part.substr(0, eq);
-            const std::string value = part.substr(eq + 1);
+        if (eq != std::string_view::npos) {
+            std::string_view name = part.substr(0, eq);
+            const std::string_view value = part.substr(eq + 1);
             // Trim the space after the `;` separator.
             const std::size_t first = name.find_first_not_of(' ');
-            if (first != std::string::npos) {
+            if (first != std::string_view::npos) {
                 name = name.substr(first, name.find_last_not_of(' ') - first + 1);
             }
-            map->set(name, value);
+            map->set(std::string(name), std::string(value));
         }
-        if (semi == std::string::npos) break;
+        if (semi == std::string_view::npos) break;
         start = semi + 1;
     }
     return map;
@@ -292,7 +315,7 @@ using detail::NativeRes;
 
 bool hasHeader(const ResponseImpl& impl, const char* name) {
     for (const auto& [key, value] : impl.headers) {
-        if (lowerAscii(key) == name) return true;
+        if (asciiEqualIgnoreCase(key, name)) return true;
     }
     return false;
 }
@@ -302,12 +325,23 @@ void startHead(ResponseImpl& impl) {
     if (impl.native == nullptr || impl.headStarted) return;
     impl.headStarted = true;
     withNativeResponse(impl.native, impl.ssl, [&](auto* res) {
-        res->writeStatus(std::to_string(static_cast<long long>(impl.status)) + " " +
-                         (impl.statusMessage.empty()
-                              ? reasonPhrase(impl.status)
-                              : impl.statusMessage));
+        // Status line ("NNN phrase") in a stack buffer: the previous
+        // to_string + concatenation allocated twice per response. A custom
+        // statusMessage longer than the buffer keeps the allocating path.
+        const long long code = static_cast<long long>(impl.status);
+        const std::string_view phrase =
+            impl.statusMessage.empty() ? reasonPhraseView(impl.status)
+                                       : std::string_view(impl.statusMessage);
+        char buf[128];
+        const int n = std::snprintf(buf, sizeof buf, "%lld %.*s", code,
+                                    static_cast<int>(phrase.size()), phrase.data());
+        if (n > 0 && static_cast<std::size_t>(n) < sizeof buf) {
+            res->writeStatus(std::string_view(buf, static_cast<std::size_t>(n)));
+        } else {
+            res->writeStatus(std::to_string(code) + " " + std::string(phrase));
+        }
         for (const auto& [name, value] : impl.headers) {
-            if (lowerAscii(name) == "content-length") continue;  // `end()` owns it
+            if (asciiEqualIgnoreCase(name, "content-length")) continue;  // `end()` owns it
             res->writeHeader(name, value);
         }
     });
@@ -354,7 +388,7 @@ bool forbidsBody(double status) {
 void notifyResponseFinished(ResponseImpl& impl, bool aborted) {
     if (impl.finishNotified) return;
     impl.finishNotified = true;
-    auto hook = impl.onFinished;
+    auto hook = std::move(impl.onFinished);
     impl.onFinished = nullptr;
     if (hook) hook(aborted);
 }
@@ -380,22 +414,32 @@ void sendBuffered(HttpResponse& response, ResponseImpl& impl, std::string_view c
     }
     if (impl.bodyFilter) body = impl.bodyFilter->encode(body, detail::ResponseWrite::Finish);
     impl.finished = true;
-    startHead(impl);
+    // Cork head+body so a response sent outside the HTTP parser (an async
+    // handler resumed after an await) coalesces into one flush instead of
+    // one send() per header fragment. Inside the parser the socket is
+    // already corked and uWS runs the handler directly. Still synchronous:
+    // `body` is only borrowed for this call - small bodies are memcpy'd
+    // into the cork buffer, large ones go through uncork's direct send,
+    // and any backpressured remainder is copied into the socket buffer by
+    // AsyncSocket (same ownership transfer as a plain `end(body)`).
     withNativeResponse(impl.native, impl.ssl, [&](auto* res) {
-        if (!chunked && forbidsBody(impl.status)) {
-            res->endWithoutBody(impl.status == 205 ? std::optional<std::size_t>(0) : std::nullopt);
-            return;
-        }
-        if (impl.headRequest) {
-            res->endWithoutBody(body.size());
-            return;
-        }
-        if (chunked) {
-            if (!body.empty()) res->write(body);
-            res->end();
-            return;
-        }
-        res->end(body);
+        res->cork([&] {
+            startHead(impl);
+            if (!chunked && forbidsBody(impl.status)) {
+                res->endWithoutBody(impl.status == 205 ? std::optional<std::size_t>(0) : std::nullopt);
+                return;
+            }
+            if (impl.headRequest) {
+                res->endWithoutBody(body.size());
+                return;
+            }
+            if (chunked) {
+                if (!body.empty()) res->write(body);
+                res->end();
+                return;
+            }
+            res->end(body);
+        });
     });
     impl.bodyFilter.reset();
     notifyResponseFinished(impl, false);
@@ -525,11 +569,16 @@ void HttpResponse::writeChunk(std::string_view chunk) {
     if (!impl_->headStarted && (impl_->headRequest || forbidsBody(impl_->status))) return;
     prepareBody(*this, *impl_, std::nullopt);
     if (impl_->finished) return;
-    startHead(*impl_);
-    if (impl_->bodyFilter) chunk = impl_->bodyFilter->encode(chunk, detail::ResponseWrite::Data);
-    if (chunk.empty()) return;
-    withNativeResponse(impl_->native, impl_->ssl, [chunk](auto* res) {
-        res->write(chunk);  // no content-length written: uWS switches to chunked
+    // Corked like sendBuffered: head (first chunk only) + chunk framing
+    // coalesce into one flush outside the parser; synchronous, so the
+    // `chunk` view (or the filter's encode buffer) is only borrowed here.
+    withNativeResponse(impl_->native, impl_->ssl, [&](auto* res) {
+        res->cork([&] {
+            startHead(*impl_);
+            if (impl_->bodyFilter) chunk = impl_->bodyFilter->encode(chunk, detail::ResponseWrite::Data);
+            if (chunk.empty()) return;
+            res->write(chunk);  // no content-length written: uWS switches to chunked
+        });
     });
 }
 
@@ -546,8 +595,8 @@ void HttpResponse::flush() {
         !impl_->bodyFilter) return;
     const auto chunk = impl_->bodyFilter->encode({}, detail::ResponseWrite::Flush);
     if (!chunk.empty()) {
-        withNativeResponse(impl_->native, impl_->ssl, [chunk](auto* res) {
-            res->write(chunk);
+        withNativeResponse(impl_->native, impl_->ssl, [&](auto* res) {
+            res->cork([&] { res->write(chunk); });
         });
     }
 }
@@ -801,10 +850,10 @@ void onRequest(const std::shared_ptr<ServerImpl>& server, NativeRes<Ssl>* res,
              : "?" + pending->context.request.queryString);
     pending->context.request.setAppImpl(server.get(),
                                         std::shared_ptr<void>(pending->server));
-    pending->context.request.setQuery(parseQuery(std::string(req->getQuery())));
+    // Reuse the queryString copy above instead of copying getQuery() again.
+    pending->context.request.setQuery(parseQuery(pending->context.request.queryString));
     pending->context.request.setHeaders(requestHeaders(req));
-    pending->context.request.setCookies(
-        parseCookies(std::string(req->getHeader("cookie"))));
+    pending->context.request.setCookies(parseCookies(req->getHeader("cookie")));
     pending->context.request.setRemoteAddress(
         remoteAddressText(res->getRemoteAddressAsText()));
     // `req.protocol`: the connection scheme ("http"/"https"; the SSL flavor

@@ -28,6 +28,7 @@
 #include <cstring>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -89,6 +90,19 @@ bool containsLower(std::string_view haystack, std::string_view needleLower) {
     return false;
 }
 
+/// Case-insensitive equality against an ASCII literal/keyword, in place over
+/// the view: no lower-cased copy of the probed text is materialised.
+bool equalsIgnoreCase(std::string_view text, std::string_view other) {
+    if (text.size() != other.size()) return false;
+    const auto lower = [](char c) {
+        return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
+    };
+    for (std::size_t i = 0; i < text.size(); ++i) {
+        if (lower(text[i]) != lower(other[i])) return false;
+    }
+    return true;
+}
+
 std::string upperAscii(const std::string& text) {
     std::string out = text;
     for (char& c : out) {
@@ -97,7 +111,7 @@ std::string upperAscii(const std::string& text) {
     return out;
 }
 
-bool parsePort(const std::string& text, int& port) {
+bool parsePort(std::string_view text, int& port) {
     if (text.empty() || text.size() > 5) return false;
     int value = 0;
     for (char c : text) {
@@ -109,7 +123,7 @@ bool parsePort(const std::string& text, int& port) {
     return true;
 }
 
-bool parseStatusCode(const std::string& text, std::uint16_t& code) {
+bool parseStatusCode(std::string_view text, std::uint16_t& code) {
     if (text.size() != 3) return false;
     for (char c : text) {
         if (c < '0' || c > '9') return false;
@@ -119,7 +133,7 @@ bool parseStatusCode(const std::string& text, std::uint16_t& code) {
     return true;
 }
 
-bool parseContentLength(const std::string& text, long long& length) {
+bool parseContentLength(std::string_view text, long long& length) {
     if (text.empty() || text.size() > 18) return false;
     long long value = 0;
     for (char c : text) {
@@ -145,8 +159,12 @@ bool parseChunkSize(std::string_view text, long long& size) {
     return true;
 }
 
-std::string headerFirst(const std::vector<std::pair<std::string, std::string>>& headers,
-                        const std::string& nameLower) {
+/// First value for `nameLower` as a view into the stored header strings
+/// (valid while `headers` is untouched; every caller consumes it
+/// synchronously). Avoids copying the value out just to inspect it.
+std::string_view headerFirstView(
+    const std::vector<std::pair<std::string, std::string>>& headers,
+    std::string_view nameLower) {
     for (const auto& [name, value] : headers) {
         if (name == nameLower) return value;
     }
@@ -194,11 +212,12 @@ void chainReject(FetchChain& chain, const std::string& message) {
 // =============================================================================
 void initDecoder(FetchOp& op) {
     op.decodeMode = DecodeMode::Identity;
-    std::string encoding = headerFirst(op.responseHeaders, "content-encoding");
+    std::string_view encoding = headerFirstView(op.responseHeaders, "content-encoding");
     const std::size_t comma = encoding.find(',');
-    if (comma != std::string::npos) encoding = encoding.substr(0, comma);
-    encoding = lowerAscii(trimAscii(encoding));
-    if (encoding == "gzip" || encoding == "x-gzip" || encoding == "deflate") {
+    if (comma != std::string_view::npos) encoding = encoding.substr(0, comma);
+    encoding = trimView(encoding);
+    if (equalsIgnoreCase(encoding, "gzip") || equalsIgnoreCase(encoding, "x-gzip") ||
+        equalsIgnoreCase(encoding, "deflate")) {
         auto* zs = new z_stream{};
         if (inflateInit2(zs, MAX_WBITS + 32) == Z_OK) {
             op.zlibState = zs;
@@ -206,7 +225,7 @@ void initDecoder(FetchOp& op) {
             return;
         }
         delete zs;
-    } else if (encoding == "br") {
+    } else if (equalsIgnoreCase(encoding, "br")) {
         BrotliDecoderState* state = BrotliDecoderCreateInstance(nullptr, nullptr, nullptr);
         if (state != nullptr) {
             op.brotliState = state;
@@ -339,8 +358,14 @@ void finishDecoder(const std::shared_ptr<FetchOp>& op) {
 // =============================================================================
 void deliverFinal(const std::shared_ptr<FetchOp>& op) {
     op->delivered = true;
-    FetchResponse response(op->statusCode, op->statusText, Headers(op->responseHeaders),
-                           op->bodyState, op->requestUrl,
+    // Move (not copy) the head-time strings into the response: this runs at
+    // most once per op (phase-guarded in consume, `delivered` set above),
+    // the redirect path never reaches here, and nothing reads statusText /
+    // requestUrl / responseHeaders after delivery (startNextHop reads
+    // requestUrl only of redirecting ops, which are not delivered).
+    FetchResponse response(op->statusCode, std::move(op->statusText),
+                           Headers(std::move(op->responseHeaders)),
+                           op->bodyState, std::move(op->requestUrl),
                            op->chain && op->chain->redirects > 0);
     if (op->chain) {
         if (!op->chain->outerSettled) {
@@ -359,21 +384,27 @@ bool isRedirectStatus(std::uint16_t status) {
 /// Head-time decision: redirect hops suppress delivery; anything else is
 /// delivered to the user now and streams into its body state from here.
 void decideHead(const std::shared_ptr<FetchOp>& op) {
-    const std::string location = headerFirst(op->responseHeaders, "location");
+    // View into the stored header value, consumed synchronously below (the
+    // redirect branch copies it into `redirectLocation` before returning;
+    // the deliver branch never touches it after deliverFinal moves the
+    // headers out).
+    const std::string_view location = headerFirstView(op->responseHeaders, "location");
     if (isRedirectStatus(op->statusCode) && !location.empty()) {
-        std::string mode = op->chain ? op->chain->baseInit.redirect : op->init.redirect;
+        std::string_view mode =
+            op->chain ? std::string_view(op->chain->baseInit.redirect)
+                      : std::string_view(op->init.redirect);
         if (mode.empty()) mode = "follow";
-        if (mode == "error") {
+        if (mode == std::string_view("error")) {
             failOp(op, "std/network: redirect mode is error");
             return;
         }
-        if (mode == "follow") {
+        if (mode == std::string_view("follow")) {
             if (op->chain && op->chain->redirects >= 20) {
                 failOp(op, "std/network: too many redirects");
                 return;
             }
             op->redirecting = true;
-            op->redirectLocation = location;
+            op->redirectLocation.assign(location.data(), location.size());
             return;
         }
         // "manual" (and unknown values): deliver this response as final.
@@ -592,11 +623,12 @@ bool parseHead(FetchOp& op, std::size_t headEnd) {
     const std::string_view text(op.raw.data(), op.raw.size());
     const std::size_t firstEnd = text.find("\r\n");
     if (firstEnd == std::string_view::npos || firstEnd < 12) return false;
-    if (!parseStatusCode(std::string(text.substr(9, 3)), op.statusCode)) return false;
+    if (!parseStatusCode(text.substr(9, 3), op.statusCode)) return false;
     op.statusText =
         firstEnd > 13 ? std::string(text.substr(13, firstEnd - 13)) : std::string();
     op.contentLength = -1;
     op.responseHeaders.clear();
+    if (op.responseHeaders.capacity() < 8) op.responseHeaders.reserve(8);
     bool chunked = false;
     for (std::size_t pos = firstEnd + 2; pos < headEnd;) {
         const std::size_t end = text.find("\r\n", pos);
@@ -612,17 +644,19 @@ bool parseHead(FetchOp& op, std::size_t headEnd) {
         for (const char c : keyView) {
             key.push_back(c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c);
         }
-        const std::string value(valueView);
-        // Read the framing names BEFORE moving `key` into the headers list:
-        // comparing a moved-from string is always false.
+        std::string value(valueView);
+        // Read the framing names BEFORE moving `key`/`value` into the
+        // headers list: comparing a moved-from string is always false.
         const bool isContentLength = key == "content-length";
         const bool isTransferEncoding =
             key == "transfer-encoding" && containsLower(valueView, "chunked");
+        long long parsedLength = -1;
+        if (isContentLength && !parseContentLength(valueView, parsedLength)) return false;
         // Every header is kept (duplicates included) for the Headers object;
         // the framing names are also read out below.
-        op.responseHeaders.emplace_back(std::move(key), value);
+        op.responseHeaders.emplace_back(std::move(key), std::move(value));
         if (isContentLength) {
-            if (!parseContentLength(value, op.contentLength)) return false;
+            op.contentLength = parsedLength;
         } else if (isTransferEncoding) {
             chunked = true;
         }
@@ -643,7 +677,9 @@ void parseChunkedBody(const std::shared_ptr<FetchOp>& op) {
             const std::size_t semi = text.find(';', op->cursor);
             const std::size_t hexEnd = semi != std::string::npos && semi < end ? semi : end;
             long long size = 0;
-            if (!parseChunkSize(trimAscii(text.substr(op->cursor, hexEnd - op->cursor)), size)) {
+            if (!parseChunkSize(trimView(std::string_view(text.data() + op->cursor,
+                                                          hexEnd - op->cursor)),
+                                size)) {
                 failOp(op, "std/network: malformed chunked response");
                 return;
             }
@@ -655,7 +691,10 @@ void parseChunkedBody(const std::shared_ptr<FetchOp>& op) {
         if (op->phase == ResponsePhase::Chunk) {
             const std::size_t take = static_cast<std::size_t>(
                 available < static_cast<std::size_t>(op->chunkLeft) ? available : op->chunkLeft);
-            std::string piece(text, op->cursor, take);
+            // View into the receive buffer, consumed synchronously by
+            // emitDecoded (its documented contract); cursor/chunkLeft are
+            // advanced first, exactly as with the previous owning copy.
+            const std::string_view piece(text.data() + op->cursor, take);
             op->cursor += take;
             op->chunkLeft -= static_cast<long long>(take);
             if (!piece.empty() && !emitDecoded(op, piece)) return;
@@ -686,7 +725,7 @@ void parseChunkedBody(const std::shared_ptr<FetchOp>& op) {
 }
 
 bool noBodyResponse(const FetchOp& op) {
-    if (upperAscii(op.init.method) == "HEAD") return true;
+    if (equalsIgnoreCase(op.init.method, "HEAD")) return true;
     if (op.statusCode == 204 || op.statusCode == 304) return true;
     if (op.statusCode >= 100 && op.statusCode < 200) return true;
     return false;
@@ -815,21 +854,26 @@ std::string parseHttpUrl(const std::string& url, UrlParts& out) {
     if (!isHttps && url.rfind("http://", 0) != 0) {
         return "std/network: fetch() needs an http:// or https:// URL, got: " + url;
     }
-    const std::string prefix = isHttps ? "https://" : "http://";
-    std::string rest = url.substr(prefix.size());
+    // One scan over views into `url`; the only owning copies are the two
+    // fields that are actually stored (`host`, `target`), made once each
+    // straight from the view (previously `rest` and `authority` were owning
+    // substrings copied again into those fields).
+    const std::size_t prefixSize = isHttps ? 8 : 7;
+    std::string_view rest(url.data() + prefixSize, url.size() - prefixSize);
     const std::size_t hash = rest.find('#');
-    if (hash != std::string::npos) rest = rest.substr(0, hash);
+    if (hash != std::string_view::npos) rest = rest.substr(0, hash);
     const std::size_t slash = rest.find('/');
-    const std::string authority = slash == std::string::npos ? rest : rest.substr(0, slash);
-    if (slash != std::string::npos) {
-        out.target = rest.substr(slash);
+    const std::string_view authority =
+        slash == std::string_view::npos ? rest : rest.substr(0, slash);
+    if (slash != std::string_view::npos) {
+        out.target.assign(rest.data() + slash, rest.size() - slash);
     }
     const std::size_t colon = authority.rfind(':');
-    if (colon == std::string::npos) {
-        out.host = authority;
+    if (colon == std::string_view::npos) {
+        out.host.assign(authority.data(), authority.size());
         if (isHttps) out.port = 443;
     } else {
-        out.host = authority.substr(0, colon);
+        out.host.assign(authority.data(), colon);
         if (!parsePort(authority.substr(colon + 1), out.port)) {
             return "std/network: bad port in URL: " + url;
         }
@@ -860,35 +904,66 @@ void failOp(const std::shared_ptr<FetchOp>& op, const std::string& message) {
 
 std::string buildRequest(const FetchOp& op) {
     const bool streaming = op.init.bodyKind == FetchInit::BodyKind::Stream;
-    std::string request = op.init.method.empty() ? "GET" : op.init.method;
-    request += " " + op.url.target + " HTTP/1.1\r\nHost: " + op.authority +
-               "\r\nAccept: */*\r\nConnection: close\r\n";
+    const std::string_view method =
+        op.init.method.empty() ? std::string_view("GET") : std::string_view(op.init.method);
+    const bool appendBody = !streaming && op.init.hasBody;
+    // Estimate the whole head (+ one-shot body) up front and append into one
+    // reserved buffer: no `operator+` intermediate strings and no growth
+    // reallocs. The 192-byte slack covers every fixed line (request-line
+    // suffix, Host/Accept/Connection, the default Accept-Encoding or the
+    // chunked line, the Content-Length line, the blank line).
+    std::size_t headerBytes = 0;
+    if (op.init.headers) {
+        // First pass only sizes the reserve; `forEach` visits the map in the
+        // same order `entries()` did, in place, with no owning Array copy.
+        op.init.headers->forEach(
+            [&headerBytes](const std::string& value, const std::string& name) {
+                headerBytes += name.size() + value.size() + 4;
+            });
+    }
+    std::string request;
+    request.reserve(method.size() + op.url.target.size() + op.authority.size() +
+                    headerBytes + (appendBody ? op.init.body.size() : 0) + 192);
+    const auto append = [&request](std::string_view part) {
+        request.append(part.data(), part.size());
+    };
+    append(method);
+    append(" ");
+    append(op.url.target);
+    append(" HTTP/1.1\r\nHost: ");
+    append(op.authority);
+    append("\r\nAccept: */*\r\nConnection: close\r\n");
     bool userAcceptEncoding = false;
     if (op.init.headers) {
-        // `entries()` returns an owning `Array` (a `Ref`); keep it in a named
-        // local so the vector outlives the loop (no deref of a prvalue Ref).
-        const auto entries = op.init.headers->entries();
-        for (const auto& [name, value] : *entries) {
-            const std::string lowered = lowerAscii(name);
-            if (lowered == "host" || lowered == "content-length" ||
-                lowered == "connection" || lowered == "transfer-encoding") {
-                continue;
+        op.init.headers->forEach([&](const std::string& value, const std::string& name) {
+            // Framing-owned names are classified in place (no lowered copy)
+            // and skipped exactly as before; a user Accept-Encoding is kept
+            // and suppresses the default below.
+            if (equalsIgnoreCase(name, "host") || equalsIgnoreCase(name, "content-length") ||
+                equalsIgnoreCase(name, "connection") ||
+                equalsIgnoreCase(name, "transfer-encoding")) {
+                return;
             }
-            if (lowered == "accept-encoding") userAcceptEncoding = true;
-            request += name + ": " + value + "\r\n";
-        }
+            if (equalsIgnoreCase(name, "accept-encoding")) userAcceptEncoding = true;
+            append(name);
+            append(": ");
+            append(value);
+            append("\r\n");
+        });
     }
     if (!userAcceptEncoding) {
-        request += "Accept-Encoding: gzip, deflate, br\r\n";
+        append("Accept-Encoding: gzip, deflate, br\r\n");
     }
     if (streaming) {
-        request += "Transfer-Encoding: chunked\r\n";
+        append("Transfer-Encoding: chunked\r\n");
     } else if (op.init.hasBody) {
-        request += "Content-Length: " + std::to_string(op.init.body.size()) + "\r\n";
+        append("Content-Length: ");
+        append(std::to_string(op.init.body.size()));
+        append("\r\n");
     }
-    request += "\r\n";
-    if (!streaming && op.init.hasBody) {
-        request += op.init.body;
+    append("\r\n");
+    if (appendBody) {
+        append(op.init.body);
     }
     return request;
 }
@@ -924,7 +999,11 @@ void consume(const std::shared_ptr<FetchOp>& op) {
             if (want > total) want = total;
         }
         if (want > op->fedRaw) {
-            std::string segment = op->raw.substr(op->cursor + op->fedRaw, want - op->fedRaw);
+            // View into `raw` instead of an owning substr copy: emitDecoded
+            // consumes the segment synchronously (identity appends copy the
+            // bytes into the body state). fedRaw still advances first.
+            const std::string_view segment(op->raw.data() + op->cursor + op->fedRaw,
+                                           want - op->fedRaw);
             op->fedRaw = want;
             if (!emitDecoded(op, segment)) return;
             if (op->done) return;
@@ -1763,9 +1842,12 @@ Promise<FetchResponse> fetch(const std::string& url, const FetchInit& init) {
 
     auto chain = std::make_shared<detail::FetchChain>();
     chain->signal = effective.signal;
-    chain->baseInit = effective;
-    chain->initialUrl = url;
-    auto op = detail::beginFetch(parts, effective, chain, url);
+    // Move the (already mutated) init into the chain instead of copying it a
+    // second time, then hand beginFetch the chain's own copy: it only reads
+    // the init synchronously (makeOp copies it into the op), and nothing
+    // mutates baseInit during the call.
+    chain->baseInit = std::move(effective);
+    auto op = detail::beginFetch(parts, chain->baseInit, chain, url);
     chain->currentOp = op;
     return chain->outer;
 }
