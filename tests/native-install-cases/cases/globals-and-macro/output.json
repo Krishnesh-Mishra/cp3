@@ -1,0 +1,6 @@
+{
+  "binding": "guarded",
+  "mode": "run",
+  "exitCode": 0,
+  "stdout": "1 1 19\n12 12\n3\n2\n"
+}

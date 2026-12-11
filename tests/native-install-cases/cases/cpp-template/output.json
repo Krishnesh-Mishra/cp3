@@ -1,0 +1,6 @@
+{
+  "binding": "templates",
+  "mode": "run",
+  "exitCode": 0,
+  "stdout": "42\n3.75\nCP3\n"
+}

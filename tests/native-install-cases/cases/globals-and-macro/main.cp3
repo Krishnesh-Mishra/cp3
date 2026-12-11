@@ -1,0 +1,15 @@
+import native "guarded" as sdk;
+import console from "std/console";
+
+console.log(sdk.debugLevel, sdk.read_debug(), sdk.publishedLimit);
+const updated: i32 = 12;
+sdk.debugLevel = updated;
+console.log(sdk.debugLevel, sdk.read_debug());
+
+let calls: i32 = 0;
+function next(): i32 {
+  calls += 1;
+  return calls;
+}
+console.log(sdk.add<i32>(next(), next()));
+console.log(calls);

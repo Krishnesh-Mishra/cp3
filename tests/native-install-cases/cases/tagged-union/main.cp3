@@ -1,0 +1,16 @@
+import native "guarded" as sdk;
+import console from "std/console";
+
+const integerChoice: i32 = 0;
+const doubleChoice: i32 = 1;
+const invalidChoice: i32 = 2;
+const integer: i32 | f64 = sdk.number_(integerChoice);
+const fractional: i32 | f64 = sdk.number_(doubleChoice);
+console.log(integer, typeof integer);
+console.log(fractional, typeof fractional);
+
+try {
+  sdk.number_(invalidChoice);
+} catch (error) {
+  console.log(error.message);
+}

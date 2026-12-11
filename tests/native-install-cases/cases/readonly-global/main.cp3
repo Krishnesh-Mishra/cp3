@@ -1,0 +1,4 @@
+import native "guarded" as sdk;
+
+const updated: i32 = 1;
+sdk.publishedLimit = updated;

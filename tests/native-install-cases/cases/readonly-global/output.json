@@ -1,0 +1,11 @@
+{
+  "binding": "guarded",
+  "mode": "check",
+  "exitCode": 1,
+  "error": {
+    "contains": [
+      "CP3408",
+      "cannot assign to read-only native global 'publishedLimit'"
+    ]
+  }
+}

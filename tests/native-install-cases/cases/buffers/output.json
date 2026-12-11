@@ -1,0 +1,6 @@
+{
+  "binding": "guarded",
+  "mode": "run",
+  "exitCode": 0,
+  "stdout": "3\n.ABC.. ABC\n198\n135\n2\n4f4b0000\nBuffer is too large for the native length argument\n"
+}

@@ -1,0 +1,10 @@
+import native "templates" as sdk;
+import console from "std/console";
+
+const left: i32 = 20;
+const right: i32 = 22;
+const total: i32 = sdk.add(left, right);
+const fractional: f64 = sdk.add<f64>(1.25, 2.5);
+console.log(total);
+console.log(fractional);
+console.log(sdk.add("CP", "3"));

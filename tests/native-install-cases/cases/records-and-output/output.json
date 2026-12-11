@@ -1,0 +1,6 @@
+{
+  "binding": "guarded",
+  "mode": "run",
+  "exitCode": 0,
+  "stdout": "1.5 2.5\n11.5 22.5\n4.5 6.5\n8.5\n42\n"
+}

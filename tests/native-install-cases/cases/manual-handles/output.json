@@ -1,0 +1,6 @@
+{
+  "binding": "guarded",
+  "mode": "run",
+  "exitCode": 0,
+  "stdout": "true\nfalse\n27 27\n1\n0\n"
+}

@@ -1,0 +1,5 @@
+import native "bare" as sdk;
+import console from "std/console";
+
+const input: i32 = 41;
+console.log(sdk.bare_c_increment(input));

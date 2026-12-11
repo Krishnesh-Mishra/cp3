@@ -1,0 +1,14 @@
+import native "guarded" as sdk;
+import console from "std/console";
+
+const invalid: i32 = -1;
+const missing = sdk.open(invalid);
+console.log(missing.isNull());
+
+const value: i32 = 27;
+const handle = sdk.open(value);
+console.log(handle.isNull());
+console.log(sdk.handle_value(handle), handle.handle_value());
+console.log(sdk.live_handles());
+handle.close();
+console.log(sdk.live_handles());

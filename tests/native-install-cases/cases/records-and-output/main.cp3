@@ -1,0 +1,19 @@
+import native "guarded" as sdk;
+import console from "std/console";
+
+const point = sdk.FixturePoint({ x: 1.5, y: 2.5 });
+const alias = point;
+const shiftX: f64 = 10.0;
+const shiftY: f64 = 20.0;
+const shifted = sdk.shift(point, shiftX, shiftY);
+console.log(point.x, point.y);
+console.log(shifted.x, shifted.y);
+
+const moveX: f64 = 3.0;
+const moveY: f64 = 4.0;
+sdk.move(point, moveX, moveY);
+console.log(alias.x, alias.y);
+const newX: f64 = 8.5;
+alias.x = newX;
+console.log(sdk.point_x(point));
+console.log(sdk.count());

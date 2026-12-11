@@ -1,0 +1,13 @@
+import native "guarded" as sdk;
+import console from "std/console";
+
+const seven: i32 = 7;
+const eight: i32 = 8;
+console.log(sdk.sum(seven, eight));
+console.log(sdk.fixture_sum(seven, eight));
+console.log(sdk.wide_number());
+console.log(sdk.is_even(eight));
+console.log(sdk.echo("native text"));
+console.log("missing=" + sdk.missing_text());
+console.log(sdk.color_code(sdk.FixtureColor.FIXTURE_RED));
+console.log(sdk.color_code(sdk.current_color()));

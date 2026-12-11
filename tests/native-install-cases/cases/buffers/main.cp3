@@ -1,0 +1,20 @@
+import native "guarded" as sdk;
+import console from "std/console";
+import { Buffer } from "std/data";
+
+const bytes = Buffer.from("......");
+const view = bytes.subarray(1, 4);
+console.log(sdk.fill_bytes(view));
+console.log(bytes.toString(), view.toString());
+console.log(sdk.checksum(view));
+console.log(sdk.checksum(Buffer.from("CD")));
+
+const text = Buffer.alloc(4);
+console.log(sdk.fill_text(text));
+console.log(text.toString("hex"));
+
+try {
+  sdk.fill_small(Buffer.alloc(256));
+} catch (error) {
+  console.log(error.message);
+}

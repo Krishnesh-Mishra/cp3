@@ -1,0 +1,6 @@
+{
+  "binding": "guarded",
+  "mode": "run",
+  "exitCode": 0,
+  "stdout": "15\n15\n9007199254740993\ntrue\nnative text\nmissing=\n3\n7\n"
+}

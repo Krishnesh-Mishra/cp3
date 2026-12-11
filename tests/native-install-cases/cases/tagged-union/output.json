@@ -1,0 +1,6 @@
+{
+  "binding": "guarded",
+  "mode": "run",
+  "exitCode": 0,
+  "stdout": "-17 number\n2.5 number\nunknown native union tag\n"
+}

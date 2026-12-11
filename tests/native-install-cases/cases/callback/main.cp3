@@ -1,0 +1,24 @@
+import native "guarded" as sdk;
+import console from "std/console";
+
+function applyFactor(factor: i32): i32 {
+  const input: i32 = 6;
+  return sdk.apply(input, x => x * factor);
+}
+
+const factor: i32 = 7;
+console.log(applyFactor(factor));
+
+const input: i32 = 6;
+try {
+  sdk.apply(input, (x: i32): i32 => {
+    if (x === input) throw new Error("callback failed");
+    return x;
+  });
+} catch (error) {
+  console.log(error.message);
+}
+
+// C increments its counter after the callback returns, even on error.
+console.log(sdk.completed_callbacks());
+console.log(applyFactor(factor));
