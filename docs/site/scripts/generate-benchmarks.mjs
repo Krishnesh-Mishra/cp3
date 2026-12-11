@@ -125,6 +125,23 @@ function parseCaseRows(sec) {
       const v = Number(slice);
       return Number.isFinite(v) ? v : null;
     };
+    const cols = [...header.matchAll(/\S+/g)].map((m) => ({ word: m[0], index: m.index, end: m.index + m[0].length }));
+    const colVal = (line, word, endWord = word) => {
+      const i = cols.findIndex((c) => c.word === word);
+      const j = cols.findIndex((c) => c.word === endWord);
+      if (i < 0 || j < 0) return null;
+      // numeric columns are right-aligned to the header word's right edge;
+      // the window runs from the previous header word's right edge to the
+      // end word's right edge, and the value is its last numeric token
+      const from = i > 0 ? cols[i - 1].end : 0;
+      const slice = line.slice(from, cols[j].end);
+      const nums = slice.match(/-?\d[\d,]*(?:\.\d+)?/g);
+      if (!nums) return null;
+      const v = Number(nums[nums.length - 1].replace(/,/g, ''));
+      return Number.isFinite(v) ? v : null;
+    };
+    // "RSS MiB" is a two-word column: values right-align to the end of "MiB"
+    const rssVal = (line) => colVal(line, 'RSS', cols.some((c) => c.word === 'MiB') ? 'MiB' : 'RSS') ?? rssOf(line);
     for (const line of lines.slice(start + 1)) {
       const trimmed = line.trim();
       if (trimmed.startsWith('gate:')) break;
@@ -134,7 +151,13 @@ function parseCaseRows(sec) {
       const vs = line.match(/(\d+(?:\.\d+)?)x\s+(faster|slower)/);
       const isBase = /\bbaseline\b/.test(line);
       if (!vs && !isBase && !line.includes('no run')) continue;
-      rows.push({ lang: m[1], kind: isBase ? 'baseline' : vs ? vs[2] : 'none', x: vs ? Number(vs[1]) : null, rss: rssOf(line) });
+      rows.push({
+        lang: m[1],
+        kind: isBase ? 'baseline' : vs ? vs[2] : 'none',
+        x: vs ? Number(vs[1]) : null,
+        rss: rssVal(line),
+        reqPerSec: colVal(line, 'req/s'),
+      });
     }
     if (rows.length) break;
   }
@@ -284,7 +307,15 @@ export function generateBenchmarks() {
   // aggregate data for the hand-written Overview pages (benchmark-data.json,
   // imported by components/benchmark-overview.tsx)
   const dsaCases = allCases.filter((c) => c.category.startsWith('dsa-'));
+  const featuredRows = parseCaseRows(sections.get('health-server-multi'))
+    .filter((r) => r.reqPerSec != null)
+    .map((r) => ({ lang: r.lang, reqPerSec: r.reqPerSec, rss: r.rss }));
   const benchData = {
+    featured: {
+      case: 'health-server-multi',
+      url: '/benchmarks/custom/network/02-health-server-multi/',
+      rows: featuredRows,
+    },
     totals: aggregate(allCases),
     categories: byCat,
     groups: {

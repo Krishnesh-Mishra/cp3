@@ -1,4 +1,55 @@
 {
+ "featured": {
+  "case": "health-server-multi",
+  "url": "/benchmarks/custom/network/02-health-server-multi/",
+  "rows": [
+   {
+    "lang": "cp3",
+    "reqPerSec": 69962,
+    "rss": 30.7
+   },
+   {
+    "lang": "cpp",
+    "reqPerSec": 69646,
+    "rss": 6
+   },
+   {
+    "lang": "rust",
+    "reqPerSec": 59953,
+    "rss": 10
+   },
+   {
+    "lang": "go",
+    "reqPerSec": 53039,
+    "rss": 72
+   },
+   {
+    "lang": "python",
+    "reqPerSec": 39846,
+    "rss": 22.4
+   },
+   {
+    "lang": "js-fastify",
+    "reqPerSec": 37153,
+    "rss": 54.5
+   },
+   {
+    "lang": "dotnet",
+    "reqPerSec": 34020,
+    "rss": 363.5
+   },
+   {
+    "lang": "js",
+    "reqPerSec": 30963,
+    "rss": 50.9
+   },
+   {
+    "lang": "java",
+    "reqPerSec": 28846,
+    "rss": 381.6
+   }
+  ]
+ },
  "totals": {
   "total": 131,
   "withResults": 120,
