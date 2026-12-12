@@ -2587,6 +2587,213 @@ std::string Generator::emitWhile(const WhileStatement& w,
             loopProvenNoOverflow_.insert(proof->checkedNode);
         }
     }
+    // Parallel-array init fill -> resize: a counted while whose body
+    // only pushes loop-invariant values (once per receiver per
+    // iteration) and increments the counter becomes one resize per
+    // array plus the counter's final value, replacing millions of
+    // push_backs with vector resizes. Fail-closed on every other shape;
+    // skipped under int64 modes and for rolling-claimed loops (the
+    // shrunk-init intercept below owns those).
+    if (!intOn() && loopInt64Suppress_ == 0 && !activeLoopInt64_.active &&
+        int64Loops_.count(w.nodeId) == 0 && !fastScope) {
+        bool rollingClaimed = false;
+        for (const auto& planEntry : rollingPlans_) {
+            if (planEntry.second.initWhileNode == w.nodeId ||
+                planEntry.second.outerWhileNode == w.nodeId) {
+                rollingClaimed = true;
+                break;
+            }
+        }
+        struct ResizeFill {
+            const Identifier* receiver;
+            const Expr* value;
+        };
+        std::vector<ResizeFill> fills;
+        const Identifier* counterId = nullptr;
+        const Expr* boundExpr = nullptr;
+        bool lessEqual = false;
+        bool shapeOk = false;
+        if (!rollingClaimed && w.condition && w.body &&
+            w.body->kind == NodeKind::BlockStatement &&
+            w.condition->kind == NodeKind::BinaryExpr) {
+            const auto& cond = static_cast<const BinaryExpr&>(*w.condition);
+            if ((cond.op == BinaryOp::LessThan ||
+                 cond.op == BinaryOp::LessThanEqual) &&
+                cond.left && cond.left->kind == NodeKind::Identifier &&
+                cond.right &&
+                (cond.right->kind == NodeKind::Identifier ||
+                 cond.right->kind == NodeKind::NumberLiteral)) {
+                counterId = &static_cast<const Identifier&>(*cond.left);
+                boundExpr = cond.right.get();
+                lessEqual = cond.op == BinaryOp::LessThanEqual;
+                shapeOk = true;
+            }
+        }
+        if (shapeOk) {
+            std::uint32_t counterBinding = 0;
+            if (const auto b =
+                    sema_.resolvedBindings.find(counterId->nodeId);
+                b != sema_.resolvedBindings.end()) {
+                counterBinding = b->second;
+            }
+            const std::string boundName =
+                boundExpr->kind == NodeKind::Identifier
+                    ? static_cast<const Identifier&>(*boundExpr).name
+                    : std::string();
+            // A push value is loop-invariant when it is built from
+            // literals and identifiers other than the counter, the
+            // bound, and the pushed receivers, with no calls, member or
+            // index reads, writes, or captures anywhere inside it.
+            const std::function<bool(const Expr&)> valuePure =
+                [&](const Expr& e) -> bool {
+                switch (e.kind) {
+                    case NodeKind::NumberLiteral:
+                    case NodeKind::StringLiteral:
+                    case NodeKind::BoolLiteral:
+                    case NodeKind::NullLiteral:
+                    case NodeKind::UndefinedLiteral:
+                        return true;
+                    case NodeKind::Identifier: {
+                        const std::string& n =
+                            static_cast<const Identifier&>(e).name;
+                        if (n == counterId->name || n == boundName) {
+                            return false;
+                        }
+                        for (const auto& f : fills) {
+                            if (f.receiver->name == n) return false;
+                        }
+                        return true;
+                    }
+                    case NodeKind::UnaryExpr: {
+                        const auto& u = static_cast<const UnaryExpr&>(e);
+                        return u.operand && valuePure(*u.operand);
+                    }
+                    case NodeKind::BinaryExpr:
+                    case NodeKind::LogicalExpr: {
+                        const Expr* l = e.kind == NodeKind::BinaryExpr
+                                            ? static_cast<const BinaryExpr&>(e)
+                                                  .left.get()
+                                            : static_cast<const LogicalExpr&>(e)
+                                                  .left.get();
+                        const Expr* r = e.kind == NodeKind::BinaryExpr
+                                            ? static_cast<const BinaryExpr&>(e)
+                                                  .right.get()
+                                            : static_cast<const LogicalExpr&>(e)
+                                                  .right.get();
+                        return l && r && valuePure(*l) && valuePure(*r);
+                    }
+                    case NodeKind::ConditionalExpr: {
+                        const auto& c =
+                            static_cast<const ConditionalExpr&>(e);
+                        return c.condition && c.whenTrue && c.whenFalse &&
+                               valuePure(*c.condition) &&
+                               valuePure(*c.whenTrue) &&
+                               valuePure(*c.whenFalse);
+                    }
+                    default:
+                        return false;
+                }
+            };
+            const auto& block = static_cast<const BlockStatement&>(*w.body);
+            bool sawIncrement = false;
+            for (const StmtPtr& stmtPtr : block.body) {
+                if (!stmtPtr ||
+                    stmtPtr->kind == NodeKind::EmptyStatement) {
+                    continue;
+                }
+                if (sawIncrement ||
+                    stmtPtr->kind != NodeKind::expressionstatement) {
+                    shapeOk = false;
+                    break;
+                }
+                const auto& es =
+                    static_cast<const expressionstatement&>(*stmtPtr);
+                if (!es.expression) {
+                    shapeOk = false;
+                    break;
+                }
+                const Expr* e = es.expression.get();
+                if (snapshotIncrementTarget(e, sema_, counterBinding,
+                                            counterId->name)) {
+                    sawIncrement = true;
+                    continue;
+                }
+                if (e->kind != NodeKind::CallExpr) {
+                    shapeOk = false;
+                    break;
+                }
+                const auto& call = static_cast<const CallExpr&>(*e);
+                if (call.optional) {
+                    shapeOk = false;
+                    break;
+                }
+                if (!call.callee ||
+                    call.callee->kind != NodeKind::MemberExpr ||
+                    call.arguments.size() != 1 ||
+                    !call.arguments.front() ||
+                    call.arguments.front()->kind ==
+                        NodeKind::SpreadElement) {
+                    shapeOk = false;
+                    break;
+                }
+                const auto& method =
+                    static_cast<const MemberExpr&>(*call.callee);
+                if (method.optional || method.property != "push" ||
+                    !method.object ||
+                    method.object->kind != NodeKind::Identifier) {
+                    shapeOk = false;
+                    break;
+                }
+                const auto* receiver =
+                    &static_cast<const Identifier&>(*method.object);
+                if (receiver->name == counterId->name ||
+                    receiver->name == boundName) {
+                    shapeOk = false;
+                    break;
+                }
+                bool dup = false;
+                for (const auto& f : fills) {
+                    if (f.receiver->name == receiver->name) dup = true;
+                }
+                const auto recvBinding = lookup(receiver->name);
+                if (dup || !recvBinding || recvBinding->cell ||
+                    classify(recvBinding->type).shape != Shape::Array ||
+                    !valuePure(*call.arguments.front())) {
+                    shapeOk = false;
+                    break;
+                }
+                fills.push_back({receiver, call.arguments.front().get()});
+            }
+            if (!sawIncrement || fills.empty()) shapeOk = false;
+        }
+        if (shapeOk) {
+            const std::string breakLabel = freshLabel("while_end_");
+            const std::string continueLabel = freshLabel("while_next_");
+            pushFlowFrame(true, breakLabel, continueLabel, jsLabel);
+            const std::string counterText = expr(*counterId);
+            const std::string boundText = expr(*boundExpr);
+            const std::string trips =
+                lessEqual
+                    ? "((" + boundText + " - " + counterText + ") + 1)"
+                    : "(" + boundText + " - " + counterText + ")";
+            line(out, indent,
+                 "if (" + counterText + (lessEqual ? " <= " : " < ") +
+                     boundText + ") {");
+            for (const auto& fill : fills) {
+                const std::string recv = expr(*fill.receiver);
+                line(out, indent + 1,
+                     recv + "->resize(" + recv + "->size() + " + trips +
+                         ", " + expr(*fill.value) + ");");
+            }
+            line(out, indent + 1,
+                 counterText + " = " + boundText +
+                     (lessEqual ? " + 1" : "") + ";");
+            line(out, indent, "}");
+            popFlowFrame();
+            line(out, indent, breakLabel + ": ;");
+            return continueLabel;
+        }
+    }
     const std::vector<ArraySnapshotPlan> snapshotPlans = [&]() {
         if (int64Loops_.count(w.nodeId) != 0 || !w.condition || !w.body ||
             w.body->kind != NodeKind::BlockStatement) {
