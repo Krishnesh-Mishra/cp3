@@ -37,6 +37,11 @@
 #include "Loop.h"
 #include "libusockets.h"  // us_listen_socket_close (listen-only graceful stop)
 
+#if !defined(_WIN32)
+#include <netinet/tcp.h>
+#endif
+#include <openssl/ssl.h>  // SSL_get_fd (ensureNoDelay, TLS flavor)
+
 #include "cp3/std/json.hpp"
 
 #include "../runtime/runtime_loop.hpp"
@@ -830,11 +835,41 @@ void onRequestData(const std::shared_ptr<PendingRequest>& pending,
     if (isLast && state->error.empty()) state->finishComplete();
 }
 
+/// uWS accepted sockets keep the OS default (Nagle on), unlike cp3's own
+/// socket paths, which run with TCP_NODELAY ("default on in this
+/// runtime"). With Nagle on, a small header write followed by body chunks
+/// stalls behind the peer's delayed ACKs whenever the peer reads slowly —
+/// the large-response collapse (1 MiB bodies at a few hundred req/s under
+/// concurrent load instead of streaming freely). Re-assert NODELAY per
+/// request from the native handle (idempotent; one setsockopt).
+template <bool Ssl>
+void ensureNoDelay(NativeRes<Ssl>* res) {
+    void* handle = us_socket_get_native_handle(
+        Ssl ? 1 : 0, reinterpret_cast<us_socket_t*>(res));
+    if (handle == nullptr) return;
+#if defined(_WIN32)
+    const SOCKET fd =
+        Ssl ? static_cast<SOCKET>(SSL_get_fd(static_cast<SSL*>(handle)))
+            : static_cast<SOCKET>(reinterpret_cast<std::intptr_t>(handle));
+    if (fd == INVALID_SOCKET) return;
+    BOOL on = TRUE;
+    (void)::setsockopt(fd, IPPROTO_TCP, TCP_NODELAY,
+                       reinterpret_cast<const char*>(&on), sizeof(on));
+#else
+    const int fd = Ssl ? SSL_get_fd(static_cast<SSL*>(handle))
+                       : static_cast<int>(reinterpret_cast<std::intptr_t>(handle));
+    if (fd < 0) return;
+    int on = 1;
+    (void)::setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &on, sizeof(on));
+#endif
+}
+
 /// The request entry. Templated on the app flavor so the uWS response is the
 /// concrete `uWS::HttpResponse<false|true>` (no virtuals on the hot path).
 template <bool Ssl>
 void onRequest(const std::shared_ptr<ServerImpl>& server, NativeRes<Ssl>* res,
                NativeRequest* req) {
+    ensureNoDelay<Ssl>(res);
     auto pending = std::make_shared<PendingRequest>();
     pending->server = server;
     pending->context.server = server.get();

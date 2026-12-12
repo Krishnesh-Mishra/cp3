@@ -5,24 +5,22 @@
 <!-- latest-by-test:start -->
 <!-- test:health-server:start -->
 ### health-server
-_Updated 2026-12-12T16:45:33 by `python benchmarks/runner/run_benchmark.py --only health-server --reps 1 --seconds 3 --latency 20 --warmup 10`._
+_Updated 2026-12-12T21:35:56 by `python benchmarks/runner/run_benchmark.py --only health-server --reps 1`._
 
 ```text
   * health-server  median boot/req/s; pooled latency p50/p95; CV = run-to-run variation %
   lang        ok/run  boot ms  p50 ms  p95 ms   req/s  RPS CV%  errors        vs cp3  RSS MiB  bin KiB
   ----------------------------------------------------------------------------------------------------
-  cpp            1/1     93.8    0.08    0.16  15,625        -       0  1.08x faster      6.3       60
-  cp3            1/1   1522.4    0.42    0.59  14,470        -       0      baseline     11.4     8078
-  js             1/1    111.9    0.26    0.37  13,938        -       0  1.04x slower     72.8        -
-  go             1/1    178.4    0.34    0.39  13,502        -       0  1.07x slower     69.6    15630
-  dotnet         1/1    289.5    0.36    0.41  11,210        -       0  1.29x slower    130.8        8
-  python         1/1    194.6    0.27    0.30   8,332        -       0  1.74x slower     24.2        -
-  java           1/1   2928.9    1.41    1.92   5,042        -       0  2.87x slower    292.4    19584
+  cp3            1/1   1354.3    0.23    0.37   9,929        -       0      baseline     11.4     8082
+  go             1/1     46.6    0.25    0.35   9,751        -       0  1.02x slower     70.1    15630
+  cpp            1/1     53.8    0.16    0.22   9,360        -       0  1.06x slower      6.3       60
+  dotnet         1/1    263.0    0.55    0.70   9,192        -       0  1.08x slower    264.3        8
+  js             1/1    118.1    0.36    0.63   7,646        -       0  1.30x slower     68.7        -
+  java           1/1   2490.0    0.74    0.99   7,506        -       0  1.32x slower    298.4    19584
+  python         1/1    214.2    0.58    0.83   5,855        -       0  1.70x slower     23.9        -
   rust           0/0        -       -       -  no run        -       0             -        -        -
   js-fastify     0/0        -       -       -  no run        -       0             -        -        -
     x rust  build failed: error: linker `link.exe` not found
-
-gate: WARN health-server: cp3 14470 req/s is 1.08x slower than cpp (15625 req/s), watch 1.05x
 ```
 <!-- test:health-server:end -->
 
@@ -49,52 +47,46 @@ _Updated 2026-12-12T16:47:24 by `python benchmarks/runner/run_benchmark.py --onl
 
 <!-- test:http-client-concurrent:start -->
 ### http-client-concurrent
-_Updated 2026-12-12T16:48:19 by `python benchmarks/runner/run_benchmark.py --only http-client-concurrent --reps 1 --seconds 3 --latency 20 --warmup 10`._
+_Updated 2026-12-12T21:01:21 by `python benchmarks/runner/run_benchmark.py --only http-client-concurrent --reps 1`._
 
 ```text
   * http-client-concurrent  expected = 2500
 fold=96853750 | outbound concurrent HTTP client: 2500 GET /item requests in waves o..
   lang    median ms  best ms  p95 ms  CV%        vs cp3  RSS MiB  bin KiB
   -----------------------------------------------------------------------
-  js          815.1    815.1   815.1    -  3.58x faster    125.6        -
-  cpp        1172.4   1172.4  1172.4    -  2.49x faster      6.7       57
-  go         1182.9   1182.9  1182.9    -  2.47x faster     57.6     6290
-  rust       1467.7   1467.7  1467.7    -  1.99x faster      6.3      858
-  java       1946.6   1946.6  1946.6    -  1.50x faster    199.2        5
-  python     2024.5   2024.5  2024.5    -  1.44x faster     24.4        -
-  cp3        2918.8   2918.8  2918.8    -      baseline     21.8     8138
+  go          517.5    517.5   517.5    -  3.24x faster     20.0     6290
+  js          936.6    936.6   936.6    -  1.79x faster    124.7        -
+  cpp        1530.0   1530.0  1530.0    -  1.10x faster      6.7       57
+  cp3        1676.8   1676.8  1676.8    -      baseline     13.0     8154
+  rust       1809.7   1809.7  1809.7    -  1.08x slower      6.3      858
+  java       1845.5   1845.5  1845.5    -  1.10x slower    183.7        5
+  python     2166.6   2166.6  2166.6    -  1.29x slower     24.8        -
     +  output verified: 7/7 match oracle '2500\nfold=96853750'
 
-gate: BIG WARN (fix this): http-client-concurrent: cp3 2919 ms is 2.49x cpp (1172 ms), tripwire 1.20x
-gate: BIG WARN (fix this): http-client-concurrent: cp3 2919 ms is 1.99x rust (1468 ms), tripwire 1.20x
-gate: BIG WARN (fix this): http-client-concurrent: cp3 2919 ms is 2.47x go (1183 ms), tripwire 1.00x
-gate: BIG WARN (fix this): http-client-concurrent: cp3 2919 ms is 3.58x js (815 ms), tripwire 1.00x
-gate: BIG WARN (fix this): http-client-concurrent: cp3 2919 ms is 1.44x python (2025 ms), tripwire 1.00x
-gate: BIG WARN (fix this): http-client-concurrent: cp3 2919 ms is 1.50x java (1947 ms), tripwire 1.00x
+gate: WARN http-client-concurrent: cp3 1677 ms is 1.10x cpp (1530 ms), watch 1.05x
+gate: BIG WARN (fix this): http-client-concurrent: cp3 1677 ms is 3.24x go (517 ms), tripwire 1.00x
+gate: BIG WARN (fix this): http-client-concurrent: cp3 1677 ms is 1.79x js (937 ms), tripwire 1.00x
 ```
 <!-- test:http-client-concurrent:end -->
 
 <!-- test:json-post-route:start -->
 ### json-post-route
-_Updated 2026-12-12T15:20:58 by `python benchmarks/runner/run_benchmark.py --only json-post-route --reps 1 --seconds 3 --latency 20 --warmup 10`._
+_Updated 2026-12-12T21:33:50 by `python benchmarks/runner/run_benchmark.py --only health-server,json-post-route --reps 1`._
 
 ```text
   * json-post-route  median boot/req/s; pooled latency p50/p95; CV = run-to-run variation %
   lang    ok/run  boot ms  p50 ms  p95 ms   req/s  RPS CV%  errors        vs cp3  RSS MiB  bin KiB
   ------------------------------------------------------------------------------------------------
-  rust       1/1    235.5    0.40    0.49  15,687        -       0  1.07x faster      7.2      859
-  cpp        1/1    136.4    0.24    0.47  15,476        -       0  1.06x faster      6.4       74
-  cp3        1/1    824.9    0.19    0.26  14,614        -       0      baseline     18.7     8108
-  go         1/1    919.4    0.22    0.42  13,568        -       0  1.08x slower     56.9     6212
-  js         1/1    148.3    0.27    0.51  12,459        -       0  1.17x slower     72.8        -
-  java       1/1    370.5    0.77    0.91   9,023        -       0  1.62x slower    409.9        6
-  python     1/1    219.9    0.50    0.68   8,271        -       0  1.77x slower     24.8        -
+  rust       1/1    200.8    0.13    0.34   8,975        -       0  1.03x faster      7.3      859
+  cpp        1/1    146.1    0.24    0.38   8,762        -       0  1.01x faster      6.4       74
+  cp3        1/1    840.9    0.23    0.36   8,715        -       0      baseline     18.7     8113
+  go         1/1    776.2    0.24    0.46   8,431        -       0  1.03x slower     58.1     6212
+  java       1/1    247.0    0.44    0.72   7,693        -       0  1.13x slower    394.7        6
+  js         1/1    168.7    0.42    0.65   6,333        -       0  1.38x slower     72.4        -
+  python     1/1    221.7    0.45    0.59   4,902        -       0  1.78x slower     24.7        -
   goose      0/0        -       -       -  no run        -       0             -        -        -
-    x goose  build failed: C:\Users\Krishnesh\dev\cp3\benchmarks\runner\.cache\20261212T151954-7d68e6\cases\network\json-post-rout
+    x goose  build failed: C:\Users\Krishnesh\dev\cp3\benchmarks\runner\.cache\20261212T212855-5b1ee2\cases\network\json-post-rout
              e\goose\main.goose:23: error: cannot find the module net, looked for
-
-gate: WARN json-post-route: cp3 14614 req/s is 1.06x slower than cpp (15476 req/s), watch 1.05x
-gate: WARN json-post-route: cp3 14614 req/s is 1.07x slower than rust (15687 req/s), watch 1.05x
 ```
 <!-- test:json-post-route:end -->
 
@@ -121,26 +113,28 @@ _Updated 2026-12-12T13:57:12 by `python benchmarks/runner/run_benchmark.py --onl
 
 <!-- test:large-response:start -->
 ### large-response
-_Updated 2026-12-12T16:50:10 by `python benchmarks/runner/run_benchmark.py --only large-response --reps 1 --seconds 3 --latency 20 --warmup 10`._
+_Updated 2026-12-12T21:28:41 by `python benchmarks/runner/run_benchmark.py --only large-response --reps 1`._
 
 ```text
   * large-response  median boot/req/s; pooled latency p50/p95; CV = run-to-run variation %
   lang    ok/run  boot ms  p50 ms  p95 ms   req/s  RPS CV%  errors        vs cp3  RSS MiB  bin KiB
   ------------------------------------------------------------------------------------------------
-  python     1/1    277.0    0.85    1.21   2,892        -       0  1.29x faster     25.1        -
-  rust       1/1    154.7    0.89    1.44   2,784        -       0  1.24x faster      6.7      854
-  go         1/1    535.2    0.72    1.28   2,746        -       0  1.22x faster     55.2     6162
-  cpp        1/1     75.8    0.58    0.93   2,743        -       0  1.22x faster      7.2       55
-  cp3        1/1    855.4    0.90    1.21   2,248        -       0      baseline     19.7     8079
-  js         1/1    157.2    1.49   11.22   2,110        -       0  1.07x slower     69.4        -
-  java       1/1    328.1    1.44    2.33   2,052        -       0  1.10x slower    199.1        4
+  python     1/1    241.8    1.43    1.68   3,389        -       0  1.81x faster     25.1        -
+  go         1/1   1034.2    0.79    7.59   3,387        -       0  1.81x faster     58.2     6162
+  rust       1/1    215.4    0.85    1.15   3,185        -       0  1.70x faster      6.7      854
+  java       1/1    307.7    1.51    8.12   2,467        -       0  1.32x faster    348.3        4
+  cpp        1/1     99.2    0.58    0.65   2,283        -       0  1.22x faster      7.2       55
+  js         1/1    136.5    1.69    2.03   1,996        -       0  1.07x faster     69.1        -
+  cp3        1/1    904.7    1.10    1.31   1,871        -       0      baseline     19.7     8083
   goose      0/0        -       -       -  no run        -       0             -        -        -
     x goose  build failed: collect2.exe: error: ld returned 1 exit status
 
-gate: BIG WARN (fix this): large-response: cp3 2248 req/s is 1.22x slower than cpp (2743 req/s), tripwire 1.20x
-gate: BIG WARN (fix this): large-response: cp3 2248 req/s is 1.24x slower than rust (2784 req/s), tripwire 1.20x
-gate: BIG WARN (fix this): large-response: cp3 2248 req/s is 1.22x slower than go (2746 req/s), tripwire 1.00x
-gate: BIG WARN (fix this): large-response: cp3 2248 req/s is 1.29x slower than python (2892 req/s), tripwire 1.00x
+gate: BIG WARN (fix this): large-response: cp3 1871 req/s is 1.22x slower than cpp (2283 req/s), tripwire 1.20x
+gate: BIG WARN (fix this): large-response: cp3 1871 req/s is 1.70x slower than rust (3185 req/s), tripwire 1.20x
+gate: BIG WARN (fix this): large-response: cp3 1871 req/s is 1.81x slower than go (3387 req/s), tripwire 1.00x
+gate: BIG WARN (fix this): large-response: cp3 1871 req/s is 1.07x slower than js (1996 req/s), tripwire 1.00x
+gate: BIG WARN (fix this): large-response: cp3 1871 req/s is 1.81x slower than python (3389 req/s), tripwire 1.00x
+gate: BIG WARN (fix this): large-response: cp3 1871 req/s is 1.32x slower than java (2467 req/s), tripwire 1.00x
 ```
 <!-- test:large-response:end -->
 
