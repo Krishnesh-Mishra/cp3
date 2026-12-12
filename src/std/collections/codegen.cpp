@@ -19,12 +19,29 @@
 // (a key that is not hashable, a value the runtime cannot compare) is a type
 // error (CP3401), and a `forEach` callback that does not fit the collection's
 // parameter list is one too.
+//
+// List item #20 (omit `order_` when unobservable): a `Map<K, V>` spelling is
+// decided here, per (K, V) instantiation, from a process-global registry of
+// *unobserved* spellings (`describe(K) + "|" + describe(V)` keys). The
+// registry starts empty and stays empty until the pre-emit hook populated by
+// the whole-program/single-TU drivers runs `scanMapOrderObservability` over
+// every unit and installs the complement (all seen spellings minus all
+// observed ones) -- see the registry block below `classifyCollections`. With
+// an empty registry every spelling is byte-identical to today
+// (`Map<K, V>`, whose `TrackOrder` defaults to true); a proven-unobserved
+// spelling becomes `Ref<MapData<K, V, false, false>>` instead. Fail closed:
+// any doubt (generic spelling, unknown receiver, unhandled node, escaped
+// value) keeps `TrackOrder=true`.
 // =============================================================================
 #include "detail/generator/generator.h"
 
+#include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <string>
+#include <unordered_set>
+#include <utility>
 #include <vector>
 
 #include "detail/generator/cpp_writer.h"
@@ -71,7 +88,95 @@ bool orderedShape(Shape s) {
            s == Shape::Native;
 }
 
+// ----- list item #20: the unobserved-spelling registry ----------------------
+//
+// Process-global (function-local statics, the same pattern `objectShapeExclude`
+// uses) for ONE build invocation: `buildAssembly`/`run` in the driver units
+// reset it (see `resetMapOrderRegistry`), scan every unit, and install the
+// unobserved complement before any unit is emitted, so every translation unit
+// of the build classifies a given `Map<K, V>` identically. Nothing in this
+// unit populates it by itself: with no hook installed the registry is empty
+// and every spelling keeps `TrackOrder=true` (today's behaviour, byte for
+// byte). Codegen emits single-threaded per build, so no locking is needed.
+std::unordered_set<std::string>& mapOrderUnobservedRegistry() {
+    static std::unordered_set<std::string> registry;
+    return registry;
+}
+
+// Every concrete `Map<K, V>` spelling classified or scanned in this build,
+// whether or not it proved unobserved. The driver hook computes the
+// unobserved set as this registry minus the union of observed keys, so the
+// scan/classify paths record into it as a side effect.
+std::unordered_set<std::string>& mapOrderSeenRegistry() {
+    static std::unordered_set<std::string> registry;
+    return registry;
+}
+
+bool isMapClassType(const Type& t) {
+    return t.kind == TypeKind::Class && t.name == "Map";
+}
+
+// Does `t` mention a type parameter anywhere (a generic spelling can never be
+// proved unobserved: its `TrackOrder` decision is per-instantiation, and the
+// template body is spelled once for all of them)?
+bool typeHasTypeParam(const Type& t) {
+    if (t.kind == TypeKind::TypeParam) return true;
+    for (const Type& part : t.parts) {
+        if (typeHasTypeParam(part)) return true;
+    }
+    return false;
+}
+
+std::string mapOrderKey(const Type& key, const Type& value) {
+    return describe(key) + "|" + describe(value);
+}
+
+// Every `(K, V)` spelling nested in `t` (including `t` itself and maps nested
+// in its parts), keyed by `describe(K) + "|" + describe(V)` -- the same
+// rendering `classifyCollections` reads the registry with, so a spelling the
+// scan proves unobserved is spelled untracked at emission.
+void collectMapOrderKeys(const Type& t, std::unordered_set<std::string>& out) {
+    if (isMapClassType(t) && t.parts.size() >= 2) {
+        out.insert(mapOrderKey(t.parts[0], t.parts[1]));
+    }
+    for (const Type& part : t.parts) collectMapOrderKeys(part, out);
+}
+
+// The same collection with a generic flag per key (a key whose K or V mentions
+// a type parameter): generic spellings are observed by definition.
+void collectMapOrderKeysEx(
+    const Type& t, std::vector<std::pair<std::string, bool>>& out) {
+    if (isMapClassType(t) && t.parts.size() >= 2) {
+        out.emplace_back(mapOrderKey(t.parts[0], t.parts[1]),
+                         typeHasTypeParam(t.parts[0]) ||
+                             typeHasTypeParam(t.parts[1]));
+    }
+    for (const Type& part : t.parts) collectMapOrderKeysEx(part, out);
+}
+
+bool typeContainsMap(const Type& t) {
+    std::unordered_set<std::string> keys;
+    collectMapOrderKeys(t, keys);
+    return !keys.empty();
+}
+
 }  // namespace
+
+// True only when the registry *proves* this instantiation's order
+// unobservable: a concrete `Map<K, V>` whose key is installed in the
+// unobserved registry. Generic spellings, malformed spellings and every
+// unregistered key fail closed to tracked. Records the spelling as seen.
+// (A regular `detail` function, not anonymous-namespace: `classifyCollections`
+// below and `Generator::emitCollectionsNew` both consult it.)
+bool mapOrderUnobservedFor(const Type& t) {
+    if (!isMapClassType(t) || t.parts.size() < 2) return false;
+    const std::string key = mapOrderKey(t.parts[0], t.parts[1]);
+    mapOrderSeenRegistry().insert(key);
+    if (typeHasTypeParam(t.parts[0]) || typeHasTypeParam(t.parts[1])) {
+        return false;
+    }
+    return mapOrderUnobservedRegistry().count(key) != 0;
+}
 
 // The family's C++ mapping (see type_map.h): the whole `std/collections`
 // family folds in here. `Map<K, V>` / `LRUCache<K, V>` / `MultiMap<K, V>` /
@@ -119,7 +224,19 @@ bool classifyCollections(const Type& t, CppInfo& info) {
                                                    : "ConcurrentMap<"));
         info.shape = Shape::Collections;
         info.representable = true;
-        info.cpp = ns + handle + first.cpp + ", " + second.cpp + ">";
+        if (isMap && mapOrderUnobservedFor(t)) {
+            // List item #20: this instantiation's order was proved
+            // unobservable (registry, above), so spell the untracked
+            // backing store directly. `KeepOrderCapacity=false` matches the
+            // `Map<K, V>` alias default it replaces; `MapData`'s iteration
+            // readers static_assert on `TrackOrder`, so a missed proof site
+            // is a generated-code compile error, never a wrong order.
+            info.cpp = "::cp3::runtime::Ref<::cp3::runtime::collections::"
+                       "MapData<" +
+                       first.cpp + ", " + second.cpp + ", false, false>>";
+        } else {
+            info.cpp = ns + handle + first.cpp + ", " + second.cpp + ">";
+        }
         return true;
     }
     const CppInfo first = classify(t.parts.front());
@@ -145,6 +262,840 @@ bool classifyCollections(const Type& t, CppInfo& info) {
     const char* handle = isSet ? "Set<" : (isQueue ? "Queue<" : "Stack<");
     info.cpp = ns + handle + first.cpp + ">";
     return true;
+}
+
+namespace {
+
+// ----- list item #20: the order-observability scan --------------------------
+//
+// `scanMapOrderObservability` (below) walks one checked unit and returns the
+// set of `Map<K, V>` spelling keys whose insertion order some code in the
+// unit can observe. Everything not returned (and recorded as seen) is what
+// the driver hook may install as unobserved. The walk is deliberately
+// conservative -- fail closed at every doubt:
+//
+//   * iteration: `keys`/`values`/`entries`/`forEach` calls on a Map receiver
+//     (resolved through sema's node types, with the resolved-binding symbol
+//     table as fallback), `for...of`/`for...in` over a Map, and formatting a
+//     map (a template interpolation spells it through the `Map<K, V>`
+//     `cp3_ts` helper, which an untracked instantiation cannot match);
+//   * escape: a map value returned, passed as a call/new argument (which
+//     subsumes `structuredClone`, worker payloads and `console.log`), stored
+//     into a field/array/object, exported, or read back out of a field or
+//     through a call result (`Map.groupBy`/`Object.fromEntries` construct the
+//     tracked spelling in code this unit does not own, so a call *result* of
+//     Map type is observed here even when the callee body is in the unit);
+//   * generics: a spelling mentioning a type parameter is always observed
+//     (the template body is spelled once for every instantiation);
+//   * uncertainty: an unknown-typed iteration receiver, an unconvertible
+//     `Map` type node, or any node kind this walk does not handle marks the
+//     whole unit uncertain, and the scan then reports every seen spelling
+//     as observed.
+//
+// The only contexts that do NOT observe are the operations that never read
+// the order vector and whose generated text mentions no `Map` spelling: a
+// `set`/`get`/`has`/`delete`/`clear` member call on the receiver, a `.size`
+// read, `new Map<K, V>()` construction, and plain local rebinding
+// (`const n = m`, `n = m`) between locals of the same spelling. A `.size`
+// read and the safe calls keep working on the untracked spelling, which is
+// exactly the get/set-only trace this optimisation exists for.
+enum class MapOrderCtx { Normal, Safe, LocalInit, TypeOnly };
+
+bool isMapIterationMethod(const std::string& property) {
+    return property == "keys" || property == "values" ||
+           property == "entries" || property == "forEach";
+}
+
+bool isMapSafeMethod(const std::string& property) {
+    return property == "set" || property == "get" || property == "has" ||
+           property == "delete" || property == "clear";
+}
+
+bool isMapOrderExprKind(NodeKind kind) {
+    switch (kind) {
+        case NodeKind::NumberLiteral:
+        case NodeKind::StringLiteral:
+        case NodeKind::BoolLiteral:
+        case NodeKind::NullLiteral:
+        case NodeKind::UndefinedLiteral:
+        case NodeKind::TemplateLiteral:
+        case NodeKind::RegExpLiteral:
+        case NodeKind::Identifier:
+        case NodeKind::ThisExpr:
+        case NodeKind::ArrayLiteral:
+        case NodeKind::ObjectLiteral:
+        case NodeKind::SpreadElement:
+        case NodeKind::WeakExpr:
+        case NodeKind::MemberExpr:
+        case NodeKind::IndexExpr:
+        case NodeKind::CallExpr:
+        case NodeKind::NewExpr:
+        case NodeKind::UnaryExpr:
+        case NodeKind::UpdateExpr:
+        case NodeKind::BinaryExpr:
+        case NodeKind::LogicalExpr:
+        case NodeKind::ConditionalExpr:
+        case NodeKind::AssignmentExpr:
+        case NodeKind::ArrowFunction:
+        case NodeKind::AwaitExpr:
+        case NodeKind::RangeExpr:
+        case NodeKind::AsExpr:
+        case NodeKind::NonNullExpr:
+            return true;
+        default:
+            return false;
+    }
+}
+
+bool isMapOrderTypeKind(NodeKind kind) {
+    switch (kind) {
+        case NodeKind::NamedType:
+        case NodeKind::UnionType:
+        case NodeKind::ArrayType:
+        case NodeKind::TupleType:
+        case NodeKind::FunctionType:
+        case NodeKind::ObjectType:
+        case NodeKind::PrefixedType:
+        case NodeKind::LiteralType:
+        case NodeKind::ParenthesizedType:
+        case NodeKind::TypeofType:
+        case NodeKind::KeyofType:
+        case NodeKind::IndexedAccessType:
+            return true;
+        default:
+            return false;
+    }
+}
+
+struct MapOrderScanner {
+    const SemaResult& sema;
+    std::unordered_set<std::string> observed;
+    std::unordered_set<std::string> seenLocal;
+    bool uncertain = false;
+
+    explicit MapOrderScanner(const SemaResult& result) : sema(result) {}
+
+    // The node's sema type, with the resolved-binding symbol table as the
+    // fallback for identifier uses sema did not type directly (a receiver
+    // whose spelling was declared but never inferred).
+    Type typeOf(const Node& n) const {
+        if (const Type* t = sema.typeOf(n.nodeId)) return *t;
+        if (n.kind == NodeKind::Identifier) {
+            const auto binding = sema.resolvedBindings.find(n.nodeId);
+            if (binding != sema.resolvedBindings.end()) {
+                const auto symbol = sema.symbols.find(binding->second);
+                if (symbol != sema.symbols.end()) return symbol->second.type;
+            }
+        }
+        return Type::unknown();
+    }
+
+    void noteSeen(const Type& t) {
+        std::unordered_set<std::string> keys;
+        collectMapOrderKeys(t, keys);
+        for (const std::string& key : keys) {
+            seenLocal.insert(key);
+            mapOrderSeenRegistry().insert(key);
+        }
+    }
+
+    void markObserved(const Type& t) {
+        noteSeen(t);
+        std::unordered_set<std::string> keys;
+        collectMapOrderKeys(t, keys);
+        observed.insert(keys.begin(), keys.end());
+    }
+
+    bool isMapConstruction(const Node& n) const {
+        if (n.kind != NodeKind::NewExpr) return false;
+        if (isMapClassType(typeOf(n))) return true;
+        const auto& created = static_cast<const NewExpr&>(n);
+        return created.callee && created.callee->kind == NodeKind::Identifier &&
+               static_cast<const Identifier&>(*created.callee).name == "Map";
+    }
+
+    template <class PtrList>
+    void visitList(const PtrList& list, MapOrderCtx ctx) {
+        for (const auto& child : list) {
+            if (child) visit(*child, ctx);
+        }
+    }
+
+    // A type position: record the spelling (annotations alone observe
+    // nothing), but a generic `Map<T, U>` spelling is observed by definition
+    // and an unconvertible `Map` type node fails the whole proof closed.
+    void visitTypeNode(const Node& n) {
+        if (n.kind == NodeKind::TypeofType) {
+            const auto& tt = static_cast<const TypeofType&>(n);
+            if (tt.operand) visit(*tt.operand, MapOrderCtx::Safe);
+            return;
+        }
+        if (const std::optional<Type> converted =
+                typeFromTypeNode(static_cast<const TypeNode&>(n))) {
+            noteSeen(*converted);
+            std::vector<std::pair<std::string, bool>> keys;
+            collectMapOrderKeysEx(*converted, keys);
+            for (const auto& entry : keys) {
+                if (entry.second) observed.insert(entry.first);
+            }
+        } else if (n.kind == NodeKind::NamedType &&
+                   static_cast<const NamedType&>(n).name == "Map") {
+            uncertain = true;
+        }
+        switch (n.kind) {
+            case NodeKind::NamedType:
+                visitList(static_cast<const NamedType&>(n).typeArgs,
+                          MapOrderCtx::TypeOnly);
+                break;
+            case NodeKind::UnionType:
+                visitList(static_cast<const UnionType&>(n).types,
+                          MapOrderCtx::TypeOnly);
+                break;
+            case NodeKind::ArrayType: {
+                const auto& at = static_cast<const ArrayType&>(n);
+                if (at.element) visit(*at.element, MapOrderCtx::TypeOnly);
+                break;
+            }
+            case NodeKind::TupleType:
+                visitList(static_cast<const TupleType&>(n).elements,
+                          MapOrderCtx::TypeOnly);
+                break;
+            case NodeKind::FunctionType: {
+                const auto& ft = static_cast<const FunctionType&>(n);
+                visitList(ft.typeParams, MapOrderCtx::TypeOnly);
+                visitList(ft.params, MapOrderCtx::Normal);
+                if (ft.returnType) visit(*ft.returnType, MapOrderCtx::TypeOnly);
+                break;
+            }
+            case NodeKind::ObjectType:
+                visitList(static_cast<const ObjectType&>(n).members,
+                          MapOrderCtx::Normal);
+                break;
+            case NodeKind::ParenthesizedType: {
+                const auto& pt = static_cast<const ParenthesizedType&>(n);
+                if (pt.inner) visit(*pt.inner, MapOrderCtx::TypeOnly);
+                break;
+            }
+            case NodeKind::KeyofType: {
+                const auto& kt = static_cast<const KeyofType&>(n);
+                if (kt.operand) visit(*kt.operand, MapOrderCtx::TypeOnly);
+                break;
+            }
+            case NodeKind::IndexedAccessType: {
+                const auto& it = static_cast<const IndexedAccessType&>(n);
+                if (it.object) visit(*it.object, MapOrderCtx::TypeOnly);
+                if (it.index) visit(*it.index, MapOrderCtx::TypeOnly);
+                break;
+            }
+            default:
+                break;
+        }
+    }
+
+    void visitFunctionLike(const TypeParamList& typeParams,
+                           const ParamList& params, const TypePtr& returnType,
+                           const StmtPtr& body) {
+        visitList(typeParams, MapOrderCtx::TypeOnly);
+        visitList(params, MapOrderCtx::Normal);
+        if (returnType) visit(*returnType, MapOrderCtx::TypeOnly);
+        if (body) visit(*body, MapOrderCtx::Normal);
+    }
+
+    void visit(const Node& n, MapOrderCtx ctx) {
+        if (isMapOrderTypeKind(n.kind)) {
+            visitTypeNode(n);
+            return;
+        }
+        const Type nodeType = typeOf(n);
+        noteSeen(nodeType);
+        // The generic rule: a Map-typed expression in an ordinary (escaping)
+        // position observes its spelling's order. Safe receivers, `.size`
+        // objects, local initialisers/rebinds and type positions arrive
+        // under a non-Normal context and skip this. A `new Map<...>()`
+        // construction is the spelling site itself, never an observation.
+        if (ctx == MapOrderCtx::Normal && isMapOrderExprKind(n.kind) &&
+            !isMapConstruction(n)) {
+            markObserved(nodeType);
+        }
+        switch (n.kind) {
+            case NodeKind::Program:
+                visitList(static_cast<const Program&>(n).body,
+                          MapOrderCtx::Normal);
+                break;
+            case NodeKind::expressionstatement: {
+                const auto& es = static_cast<const expressionstatement&>(n);
+                if (es.expression) {
+                    visit(*es.expression, MapOrderCtx::Normal);
+                }
+                break;
+            }
+            case NodeKind::BlockStatement:
+                visitList(static_cast<const BlockStatement&>(n).body,
+                          MapOrderCtx::Normal);
+                break;
+            case NodeKind::EmptyStatement:
+            case NodeKind::BreakStatement:
+            case NodeKind::ContinueStatement:
+            case NodeKind::TemplateElement:
+            case NodeKind::ImportDeclaration:
+            case NodeKind::ImportSpecifier:
+            case NodeKind::ExportSpecifier:
+            case NodeKind::NumberLiteral:
+            case NodeKind::StringLiteral:
+            case NodeKind::BoolLiteral:
+            case NodeKind::NullLiteral:
+            case NodeKind::UndefinedLiteral:
+            case NodeKind::RegExpLiteral:
+            case NodeKind::Identifier:
+            case NodeKind::ThisExpr:
+                break;
+            case NodeKind::VariableDeclaration:
+                visitList(static_cast<const VariableDeclaration&>(n)
+                              .declarations,
+                          MapOrderCtx::Safe);
+                break;
+            case NodeKind::VariableDeclarator: {
+                const auto& d = static_cast<const VariableDeclarator&>(n);
+                if (d.id) visit(*d.id, MapOrderCtx::Safe);
+                if (d.type) visit(*d.type, MapOrderCtx::TypeOnly);
+                if (d.init) {
+                    const bool pattern = !d.id ||
+                                         d.id->kind != NodeKind::Identifier;
+                    if (pattern) {
+                        // Destructuring pulls values (possibly maps) out of
+                        // the initialiser: an extraction, hence an escape.
+                        markObserved(typeOf(*d.init));
+                        visit(*d.init, MapOrderCtx::Normal);
+                    } else {
+                        visit(*d.init, MapOrderCtx::LocalInit);
+                    }
+                }
+                break;
+            }
+            case NodeKind::FunctionDeclaration: {
+                const auto& f = static_cast<const FunctionDeclaration&>(n);
+                visitFunctionLike(f.typeParams, f.params, f.returnType, f.body);
+                break;
+            }
+            case NodeKind::ArrowFunction: {
+                const auto& a = static_cast<const ArrowFunction&>(n);
+                visitList(a.typeParams, MapOrderCtx::TypeOnly);
+                visitList(a.params, MapOrderCtx::Normal);
+                if (a.returnType) visit(*a.returnType, MapOrderCtx::TypeOnly);
+                // An expression body is an implicit return: an escape.
+                if (a.body) visit(*a.body, MapOrderCtx::Normal);
+                break;
+            }
+            case NodeKind::ClassDeclaration: {
+                const auto& c = static_cast<const ClassDeclaration&>(n);
+                visitList(c.typeParams, MapOrderCtx::TypeOnly);
+                if (c.extendsType) visit(*c.extendsType, MapOrderCtx::TypeOnly);
+                visitList(c.implementsTypes, MapOrderCtx::TypeOnly);
+                if (c.extendsExpr) visit(*c.extendsExpr, MapOrderCtx::Normal);
+                visitList(c.decorators, MapOrderCtx::Normal);
+                visitList(c.members, MapOrderCtx::Normal);
+                break;
+            }
+            case NodeKind::PropertyDeclaration: {
+                const auto& p = static_cast<const PropertyDeclaration&>(n);
+                visitList(p.decorators, MapOrderCtx::Normal);
+                if (p.key && p.computed) visit(*p.key, MapOrderCtx::Normal);
+                if (p.type) visit(*p.type, MapOrderCtx::TypeOnly);
+                // A field initialiser stores into the new object: an escape
+                // store for any map it holds.
+                if (p.initializer) visit(*p.initializer, MapOrderCtx::Normal);
+                break;
+            }
+            case NodeKind::MethodDeclaration: {
+                const auto& m = static_cast<const MethodDeclaration&>(n);
+                visitList(m.decorators, MapOrderCtx::Normal);
+                if (m.key && m.computed) visit(*m.key, MapOrderCtx::Normal);
+                visitFunctionLike(m.typeParams, m.params, m.returnType, m.body);
+                break;
+            }
+            case NodeKind::ConstructorDeclaration: {
+                const auto& c = static_cast<const ConstructorDeclaration&>(n);
+                visitList(c.decorators, MapOrderCtx::Normal);
+                visitFunctionLike({}, c.params, {}, c.body);
+                break;
+            }
+            case NodeKind::AccessorDeclaration: {
+                const auto& a = static_cast<const AccessorDeclaration&>(n);
+                visitList(a.decorators, MapOrderCtx::Normal);
+                if (a.key && a.computed) visit(*a.key, MapOrderCtx::Normal);
+                visitFunctionLike({}, a.params, a.returnType, a.body);
+                break;
+            }
+            case NodeKind::StaticBlock: {
+                const auto& s = static_cast<const StaticBlock&>(n);
+                if (s.body) visit(*s.body, MapOrderCtx::Normal);
+                break;
+            }
+            case NodeKind::InterfaceDeclaration: {
+                const auto& i = static_cast<const InterfaceDeclaration&>(n);
+                visitList(i.typeParams, MapOrderCtx::TypeOnly);
+                visitList(i.extendsTypes, MapOrderCtx::TypeOnly);
+                visitList(i.members, MapOrderCtx::Normal);
+                break;
+            }
+            case NodeKind::PropertySignature: {
+                const auto& p = static_cast<const PropertySignature&>(n);
+                if (p.key && p.computed) visit(*p.key, MapOrderCtx::Normal);
+                if (p.type) visit(*p.type, MapOrderCtx::TypeOnly);
+                break;
+            }
+            case NodeKind::MethodSignature: {
+                const auto& m = static_cast<const MethodSignature&>(n);
+                if (m.key && m.computed) visit(*m.key, MapOrderCtx::Normal);
+                visitList(m.typeParams, MapOrderCtx::TypeOnly);
+                visitList(m.params, MapOrderCtx::Normal);
+                if (m.returnType) visit(*m.returnType, MapOrderCtx::TypeOnly);
+                break;
+            }
+            case NodeKind::IndexSignature: {
+                const auto& i = static_cast<const IndexSignature&>(n);
+                if (i.keyType) visit(*i.keyType, MapOrderCtx::TypeOnly);
+                if (i.valueType) visit(*i.valueType, MapOrderCtx::TypeOnly);
+                break;
+            }
+            case NodeKind::TypeAliasDeclaration: {
+                const auto& t = static_cast<const TypeAliasDeclaration&>(n);
+                visitList(t.typeParams, MapOrderCtx::TypeOnly);
+                if (t.type) visit(*t.type, MapOrderCtx::TypeOnly);
+                break;
+            }
+            case NodeKind::EnumDeclaration:
+                visitList(static_cast<const EnumDeclaration&>(n).members,
+                          MapOrderCtx::Normal);
+                break;
+            case NodeKind::EnumMember: {
+                const auto& e = static_cast<const EnumMember&>(n);
+                if (e.initializer) visit(*e.initializer, MapOrderCtx::Normal);
+                break;
+            }
+            case NodeKind::Parameter: {
+                const auto& p = static_cast<const Parameter&>(n);
+                if (p.name) visit(*p.name, MapOrderCtx::Safe);
+                if (p.type) visit(*p.type, MapOrderCtx::TypeOnly);
+                if (p.defaultValue) {
+                    visit(*p.defaultValue,
+                          p.defaultValue->kind == NodeKind::NewExpr
+                              ? MapOrderCtx::LocalInit
+                              : MapOrderCtx::Normal);
+                }
+                break;
+            }
+            case NodeKind::TypeParameter: {
+                const auto& t = static_cast<const TypeParameter&>(n);
+                if (t.constraint) visit(*t.constraint, MapOrderCtx::TypeOnly);
+                if (t.defaultType) visit(*t.defaultType, MapOrderCtx::TypeOnly);
+                break;
+            }
+            case NodeKind::IfStatement: {
+                const auto& i = static_cast<const IfStatement&>(n);
+                if (i.condition) visit(*i.condition, MapOrderCtx::Normal);
+                if (i.thenBranch) visit(*i.thenBranch, MapOrderCtx::Normal);
+                if (i.elseBranch) visit(*i.elseBranch, MapOrderCtx::Normal);
+                break;
+            }
+            case NodeKind::WhileStatement: {
+                const auto& w = static_cast<const WhileStatement&>(n);
+                if (w.condition) visit(*w.condition, MapOrderCtx::Normal);
+                if (w.body) visit(*w.body, MapOrderCtx::Normal);
+                break;
+            }
+            case NodeKind::DoWhileStatement: {
+                const auto& w = static_cast<const DoWhileStatement&>(n);
+                if (w.body) visit(*w.body, MapOrderCtx::Normal);
+                if (w.condition) visit(*w.condition, MapOrderCtx::Normal);
+                break;
+            }
+            case NodeKind::ForStatement: {
+                const auto& f = static_cast<const ForStatement&>(n);
+                if (f.init) visit(*f.init, MapOrderCtx::Normal);
+                if (f.condition) visit(*f.condition, MapOrderCtx::Normal);
+                if (f.update) visit(*f.update, MapOrderCtx::Normal);
+                if (f.body) visit(*f.body, MapOrderCtx::Normal);
+                break;
+            }
+            case NodeKind::ForOfStatement:
+            case NodeKind::ForInStatement: {
+                const Node& loop = n;
+                const auto* right = loop.kind == NodeKind::ForOfStatement
+                                        ? static_cast<const ForOfStatement&>(n)
+                                              .right.get()
+                                        : static_cast<const ForInStatement&>(n)
+                                              .right.get();
+                const auto* left = loop.kind == NodeKind::ForOfStatement
+                                       ? static_cast<const ForOfStatement&>(n)
+                                             .left.get()
+                                       : static_cast<const ForInStatement&>(n)
+                                             .left.get();
+                if (left) visit(*left, MapOrderCtx::Safe);
+                if (right) {
+                    const Type rightType = typeOf(*right);
+                    noteSeen(rightType);
+                    if (isMapClassType(rightType)) {
+                        // Iterating the map itself observes its order.
+                        markObserved(rightType);
+                        visit(*right, MapOrderCtx::Safe);
+                    } else {
+                        visit(*right, MapOrderCtx::Normal);
+                    }
+                }
+                if (n.kind == NodeKind::ForOfStatement) {
+                    const auto& f = static_cast<const ForOfStatement&>(n);
+                    if (f.body) visit(*f.body, MapOrderCtx::Normal);
+                } else {
+                    const auto& f = static_cast<const ForInStatement&>(n);
+                    if (f.body) visit(*f.body, MapOrderCtx::Normal);
+                }
+                break;
+            }
+            case NodeKind::SwitchStatement: {
+                const auto& s = static_cast<const SwitchStatement&>(n);
+                if (s.discriminant) visit(*s.discriminant, MapOrderCtx::Normal);
+                visitList(s.cases, MapOrderCtx::Normal);
+                break;
+            }
+            case NodeKind::SwitchCase: {
+                const auto& c = static_cast<const SwitchCase&>(n);
+                if (c.test) visit(*c.test, MapOrderCtx::Normal);
+                visitList(c.statements, MapOrderCtx::Normal);
+                break;
+            }
+            case NodeKind::ReturnStatement: {
+                const auto& r = static_cast<const ReturnStatement&>(n);
+                if (r.argument) visit(*r.argument, MapOrderCtx::Normal);
+                break;
+            }
+            case NodeKind::ThrowStatement: {
+                const auto& t = static_cast<const ThrowStatement&>(n);
+                if (t.argument) visit(*t.argument, MapOrderCtx::Normal);
+                break;
+            }
+            case NodeKind::TryStatement: {
+                const auto& t = static_cast<const TryStatement&>(n);
+                if (t.tryBlock) visit(*t.tryBlock, MapOrderCtx::Normal);
+                if (t.handler) visit(*t.handler, MapOrderCtx::Normal);
+                if (t.finallyBlock) visit(*t.finallyBlock, MapOrderCtx::Normal);
+                break;
+            }
+            case NodeKind::CatchClause: {
+                const auto& c = static_cast<const CatchClause&>(n);
+                if (c.param) visit(*c.param, MapOrderCtx::Safe);
+                if (c.body) visit(*c.body, MapOrderCtx::Normal);
+                break;
+            }
+            case NodeKind::LabeledStatement: {
+                const auto& l = static_cast<const LabeledStatement&>(n);
+                if (l.body) visit(*l.body, MapOrderCtx::Normal);
+                break;
+            }
+            case NodeKind::ExportDeclaration: {
+                const auto& e = static_cast<const ExportDeclaration&>(n);
+                if (e.declaration) {
+                    if (e.declaration->kind ==
+                        NodeKind::VariableDeclaration) {
+                        // An exported binding escapes the unit by definition:
+                        // its spelling is observed even when every in-unit
+                        // use is a safe operation.
+                        const auto& vd = static_cast<
+                            const VariableDeclaration&>(*e.declaration);
+                        for (const auto& d : vd.declarations) {
+                            if (!d) continue;
+                            if (d->init) markObserved(typeOf(*d->init));
+                            if (d->id) markObserved(typeOf(*d->id));
+                        }
+                    }
+                    visit(*e.declaration, MapOrderCtx::Normal);
+                }
+                break;
+            }
+            case NodeKind::TemplateLiteral:
+                visitList(static_cast<const TemplateLiteral&>(n).expressions,
+                          MapOrderCtx::Normal);
+                break;
+            case NodeKind::ArrayLiteral:
+                visitList(static_cast<const ArrayLiteral&>(n).elements,
+                          MapOrderCtx::Normal);
+                break;
+            case NodeKind::ObjectLiteral:
+                visitList(static_cast<const ObjectLiteral&>(n).properties,
+                          MapOrderCtx::Normal);
+                break;
+            case NodeKind::ObjectProperty: {
+                const auto& p = static_cast<const ObjectProperty&>(n);
+                if (p.computed && p.key) visit(*p.key, MapOrderCtx::Normal);
+                if (p.value) {
+                    visit(*p.value, MapOrderCtx::Normal);
+                } else if (p.shorthand && p.key) {
+                    visit(*p.key, MapOrderCtx::Normal);
+                }
+                break;
+            }
+            case NodeKind::SpreadElement: {
+                const auto& s = static_cast<const SpreadElement&>(n);
+                if (s.argument) visit(*s.argument, MapOrderCtx::Normal);
+                break;
+            }
+            case NodeKind::WeakExpr: {
+                const auto& w = static_cast<const WeakExpr&>(n);
+                if (w.value) visit(*w.value, MapOrderCtx::Normal);
+                break;
+            }
+            case NodeKind::MemberExpr: {
+                const auto& m = static_cast<const MemberExpr&>(n);
+                if (m.object) {
+                    MapOrderCtx child = MapOrderCtx::Normal;
+                    if (ctx == MapOrderCtx::Safe) {
+                        child = MapOrderCtx::Safe;
+                    } else if (isMapClassType(typeOf(*m.object)) &&
+                               m.property == "size") {
+                        child = MapOrderCtx::Safe;
+                    }
+                    visit(*m.object, child);
+                }
+                break;
+            }
+            case NodeKind::IndexExpr: {
+                const auto& i = static_cast<const IndexExpr&>(n);
+                const MapOrderCtx child = ctx == MapOrderCtx::Safe
+                                              ? MapOrderCtx::Safe
+                                              : MapOrderCtx::Normal;
+                if (i.object) visit(*i.object, child);
+                if (i.index) visit(*i.index, child);
+                break;
+            }
+            case NodeKind::CallExpr: {
+                const auto& c = static_cast<const CallExpr&>(n);
+                visitList(c.typeArgs, MapOrderCtx::TypeOnly);
+                bool visitedCallee = false;
+                if (c.callee &&
+                    c.callee->kind == NodeKind::MemberExpr) {
+                    const auto& m =
+                        static_cast<const MemberExpr&>(*c.callee);
+                    if (m.object) {
+                        const Type recvType = typeOf(*m.object);
+                        if (isMapClassType(recvType)) {
+                            const bool iteration =
+                                isMapIterationMethod(m.property);
+                            const bool safe = isMapSafeMethod(m.property);
+                            if (iteration) {
+                                markObserved(recvType);
+                            } else if (safe && recvType.parts.size() >= 2 &&
+                                       (typeHasTypeParam(recvType.parts[0]) ||
+                                        typeHasTypeParam(recvType.parts[1]))) {
+                                // A generic spelling is observed by
+                                // definition, even under a safe operation.
+                                markObserved(recvType);
+                            }
+                            visit(*m.object,
+                                  (iteration || safe) ? MapOrderCtx::Safe
+                                                      : MapOrderCtx::Normal);
+                            visitedCallee = true;
+                        } else if (recvType.isUnknown() ||
+                                   recvType.isError()) {
+                            // An iteration-shaped call on an unresolvable
+                            // receiver might iterate a map this proof
+                            // cannot key: fail the whole unit closed.
+                            if (isMapIterationMethod(m.property)) {
+                                uncertain = true;
+                            }
+                            visit(*m.object, MapOrderCtx::Normal);
+                            visitedCallee = true;
+                        }
+                    }
+                }
+                if (!visitedCallee && c.callee) {
+                    visit(*c.callee, MapOrderCtx::Normal);
+                }
+                // Every argument escapes to the callee (`structuredClone`,
+                // a worker payload, `console.log`, a user function, ...):
+                // a map argument's order is the callee's to observe.
+                visitList(c.arguments, MapOrderCtx::Normal);
+                // A call result of Map type was constructed by code whose
+                // spelling this unit does not choose (`Map.groupBy`,
+                // `Object.fromEntries`, an imported/package function, a
+                // getter): observed, so the tracked spelling is used.
+                if (typeContainsMap(nodeType)) markObserved(nodeType);
+                break;
+            }
+            case NodeKind::NewExpr: {
+                const auto& created = static_cast<const NewExpr&>(n);
+                visitList(created.typeArgs, MapOrderCtx::TypeOnly);
+                if (created.callee) visit(*created.callee, MapOrderCtx::Safe);
+                visitList(created.arguments, MapOrderCtx::Normal);
+                break;
+            }
+            case NodeKind::UnaryExpr: {
+                const auto& u = static_cast<const UnaryExpr&>(n);
+                if (u.operand) visit(*u.operand, MapOrderCtx::Normal);
+                break;
+            }
+            case NodeKind::UpdateExpr: {
+                const auto& u = static_cast<const UpdateExpr&>(n);
+                if (u.operand) visit(*u.operand, MapOrderCtx::Normal);
+                break;
+            }
+            case NodeKind::BinaryExpr: {
+                const auto& b = static_cast<const BinaryExpr&>(n);
+                if (b.left) visit(*b.left, MapOrderCtx::Normal);
+                if (b.right) {
+                    // `key in map` is a membership test (the `has` surface),
+                    // not an iteration.
+                    if (b.op == BinaryOp::In &&
+                        isMapClassType(typeOf(*b.right))) {
+                        visit(*b.right, MapOrderCtx::Safe);
+                    } else {
+                        visit(*b.right, MapOrderCtx::Normal);
+                    }
+                }
+                break;
+            }
+            case NodeKind::LogicalExpr: {
+                const auto& l = static_cast<const LogicalExpr&>(n);
+                if (l.left) visit(*l.left, MapOrderCtx::Normal);
+                if (l.right) visit(*l.right, MapOrderCtx::Normal);
+                break;
+            }
+            case NodeKind::ConditionalExpr: {
+                const auto& c = static_cast<const ConditionalExpr&>(n);
+                if (c.condition) visit(*c.condition, MapOrderCtx::Normal);
+                if (c.whenTrue) visit(*c.whenTrue, MapOrderCtx::Normal);
+                if (c.whenFalse) visit(*c.whenFalse, MapOrderCtx::Normal);
+                break;
+            }
+            case NodeKind::AssignmentExpr: {
+                const auto& a = static_cast<const AssignmentExpr&>(n);
+                if (a.target) visit(*a.target, MapOrderCtx::Safe);
+                const bool localRebind =
+                    a.op == AssignOp::Assign && a.target &&
+                    a.target->kind == NodeKind::Identifier;
+                if (a.value) {
+                    visit(*a.value, localRebind ? MapOrderCtx::LocalInit
+                                                 : MapOrderCtx::Normal);
+                }
+                break;
+            }
+            case NodeKind::AwaitExpr: {
+                const auto& a = static_cast<const AwaitExpr&>(n);
+                if (a.argument) visit(*a.argument, MapOrderCtx::Normal);
+                break;
+            }
+            case NodeKind::RangeExpr: {
+                const auto& r = static_cast<const RangeExpr&>(n);
+                if (r.start) visit(*r.start, MapOrderCtx::Normal);
+                if (r.end) visit(*r.end, MapOrderCtx::Normal);
+                break;
+            }
+            case NodeKind::AsExpr: {
+                const auto& a = static_cast<const AsExpr&>(n);
+                if (a.expression) visit(*a.expression, MapOrderCtx::Normal);
+                if (a.type) visit(*a.type, MapOrderCtx::TypeOnly);
+                break;
+            }
+            case NodeKind::NonNullExpr: {
+                const auto& nn = static_cast<const NonNullExpr&>(n);
+                if (nn.expression) visit(*nn.expression, MapOrderCtx::Normal);
+                break;
+            }
+            case NodeKind::ArrayPattern: {
+                const auto& p = static_cast<const ArrayPattern&>(n);
+                visitList(p.elements, MapOrderCtx::Safe);
+                if (p.rest) visit(*p.rest, MapOrderCtx::Safe);
+                break;
+            }
+            case NodeKind::ObjectPattern: {
+                const auto& p = static_cast<const ObjectPattern&>(n);
+                visitList(p.properties, MapOrderCtx::Safe);
+                if (p.rest) visit(*p.rest, MapOrderCtx::Safe);
+                break;
+            }
+            case NodeKind::ObjectPatternProperty: {
+                const auto& p = static_cast<const ObjectPatternProperty&>(n);
+                if (p.computed && p.key) visit(*p.key, MapOrderCtx::Normal);
+                if (p.value) visit(*p.value, MapOrderCtx::Safe);
+                break;
+            }
+            case NodeKind::RestElement: {
+                const auto& r = static_cast<const RestElement&>(n);
+                if (r.argument) visit(*r.argument, MapOrderCtx::Safe);
+                break;
+            }
+            case NodeKind::AssignmentPattern: {
+                const auto& p = static_cast<const AssignmentPattern&>(n);
+                if (p.left) visit(*p.left, MapOrderCtx::Safe);
+                if (p.right) visit(*p.right, MapOrderCtx::Normal);
+                break;
+            }
+            default:
+                // A node kind this walk does not handle: fail closed. The
+                // scan reports every seen spelling as observed (below), so
+                // an unhandled construct can only lose the optimisation.
+                uncertain = true;
+                break;
+        }
+    }
+};
+
+}  // namespace
+
+// The `Map<K, V>` spellings whose insertion order is observable in `program`
+// (list item #20), keyed by `describe(K) + "|" + describe(V)`; generic
+// spellings are always in the returned set. Also records every spelling the
+// scan sees into the process-global seen registry (`mapOrderSeenSpellings`),
+// which the driver hook complements against this set's union over all units
+// to install the unobserved registry. Pure with respect to emission: calling
+// it changes no generated text (the seen registry only feeds that hook).
+std::unordered_set<std::string> scanMapOrderObservability(
+    const Program& program, const SemaResult& sema) {
+    MapOrderScanner scanner(sema);
+    scanner.visit(program, MapOrderCtx::Normal);
+    if (scanner.uncertain) {
+        scanner.observed.insert(scanner.seenLocal.begin(),
+                                scanner.seenLocal.end());
+    }
+    return scanner.observed;
+}
+
+// Installs the proven-unobserved spelling set (the complement computed by the
+// driver hook). Empty is the safe default and the pre-hook state.
+void setMapOrderUnobservedSpellings(
+    const std::unordered_set<std::string>& unobserved) {
+    mapOrderUnobservedRegistry() = unobserved;
+}
+
+// Every `Map<K, V>` spelling classified or scanned since the last reset.
+const std::unordered_set<std::string>& mapOrderSeenSpellings() {
+    return mapOrderSeenRegistry();
+}
+
+// Clears both registries for a new build invocation (the dev watcher rebuilds
+// in one process, so a stale unobserved set must never leak across builds).
+void resetMapOrderRegistry() {
+    mapOrderSeenRegistry().clear();
+    mapOrderUnobservedRegistry().clear();
+}
+
+// A content hash of the installed unobserved set (stable across processes for
+// the same set, different when the set differs): the fragment-cache key input
+// the driver hook mixes into the per-unit source hash, so a fragment emitted
+// under one unobserved set is never reused under another.
+std::uint64_t mapOrderRegistryVersion() {
+    std::vector<std::string> keys(mapOrderUnobservedRegistry().begin(),
+                                  mapOrderUnobservedRegistry().end());
+    std::sort(keys.begin(), keys.end());
+    std::uint64_t hash = 1469598103934665603ull;
+    for (const std::string& key : keys) {
+        for (const unsigned char c : key) {
+            hash ^= c;
+            hash *= 1099511628211ull;
+        }
+        hash ^= static_cast<unsigned char>('\n');
+        hash *= 1099511628211ull;
+    }
+    return hash;
 }
 
 }  // namespace detail
@@ -440,6 +1391,11 @@ std::string Generator::emitCollectionsNew(const NewExpr& n) {
     if (isPairNew && t.parts.size() >= 2) {
         elems += ", " + classify(t.parts[1]).cpp;
     }
+    // List item #20: an untracked `Map` spelling (see `classifyCollections`)
+    // must be constructed through the untracked factory, or the returned
+    // tracked handle will not convert to the declared untracked type.
+    const std::string mapTrackSuffix =
+        (isMapType(t) && mapOrderUnobservedFor(t)) ? ", false, false" : "";
     if (isLruType(t)) {
         if (n.arguments.size() != 1 || !n.arguments.front()) {
             reportCodegenError(
@@ -568,7 +1524,7 @@ std::string Generator::emitCollectionsNew(const NewExpr& n) {
         const std::string arg = expr(*n.arguments.front());
         if (isMapType(t)) {
             return "([&]{ auto cp3_m = ::cp3::runtime::collections::makeMap<" +
-                   elems + ">(); const auto cp3_entries = (" + arg +
+                   elems + mapTrackSuffix + ">(); const auto cp3_entries = (" + arg +
                    "); for (const auto& cp3_e : *cp3_entries) " +
                    "cp3_m->set(std::get<0>(cp3_e), std::get<1>(cp3_e)); "
                    "return cp3_m; }())";
@@ -578,7 +1534,7 @@ std::string Generator::emitCollectionsNew(const NewExpr& n) {
     }
     return "::cp3::runtime::collections::" +
            std::string(isMapType(t) ? "makeMap" : "makeSet") + "<" + elems +
-           ">()";
+           (isMapType(t) ? mapTrackSuffix : std::string()) + ">()";
 }
 
 // The member-call dispatcher (`m.set(...)`, `s.add(...)`, the `forEach`

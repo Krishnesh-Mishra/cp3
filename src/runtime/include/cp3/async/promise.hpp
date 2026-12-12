@@ -115,6 +115,70 @@ struct ValueSlot<void> {};
 
 enum class PromiseStatus { Pending, Fulfilled, Rejected };
 
+/// Storage of a `Promise<T>` handle (inline synchronously-settled results).
+///
+/// `Shared` (the default) is the pre-existing shape: the handle is a
+/// `shared_ptr` to a heap `PromiseState`, so copies alias one cell and settle
+/// together. It covers pending promises (default/`pending()`/`withResolvers`/
+/// coroutine returns), rejected promises (always - see below), and fulfilled
+/// promises of ineligible `T`.
+///
+/// `InlineFulfilled` carries the fulfilment value directly in the handle and
+/// allocates no state. Copies are independent snapshots (the eligible `T` is
+/// copied); because settled values are immutable this is unobservable except
+/// through the identity of `T` itself, which a copy preserves at the pointee
+/// level for handle types. Inline promises are never rejected, so their
+/// fulfilment needs no state cell and the unhandled-rejection registry
+/// (promise.cpp) is untouched: that registry keys entries by the address of
+/// the `unhandled` flag inside a heap state kept alive by a type-erased
+/// copy of its `shared_ptr`, and clearing an entry matches on that same
+/// address. An inline rejection would have no stable heap flag, and
+/// independent inline copies could not share the "observed" clearing, so
+/// `reject`/`rejectWith` stay shared-only in v1.
+///
+/// Eligibility is deliberately narrow so the common heap-copying value types
+/// pay nothing in layout or copies: `T` must be `void` (an empty slot) or fit
+/// in 16 bytes with nothrow copy/move construction and nothrow copy
+/// assignment (promotion copies the value into fresh state and must not
+/// throw, where the old `sharedState()` was `noexcept`).
+/// Ineligible types get an empty slot: their handle grows only by the
+/// storage tag, and copies stay `shared_ptr` copies (no deep `T` copy).
+template <class T, bool IsVoid = std::is_void_v<T>>
+struct InlineEligibility;
+template <class T>
+struct InlineEligibility<T, true> {
+    static constexpr bool value = true;
+};
+template <class T>
+struct InlineEligibility<T, false> {
+    static constexpr bool value =
+        sizeof(T) <= 16 && std::is_nothrow_copy_constructible_v<T> &&
+        std::is_nothrow_copy_assignable_v<T> &&
+        std::is_nothrow_move_constructible_v<T>;
+};
+template <class T>
+inline constexpr bool promise_inline_eligible_v = InlineEligibility<T>::value;
+
+/// The inline value slot: present only for eligible non-void `T`.
+template <class T, bool Eligible>
+struct InlineValueSlot;
+template <class T>
+struct InlineValueSlot<T, true> {
+    T value{};
+};
+template <class T>
+struct InlineValueSlot<T, false> {};
+template <>
+struct InlineValueSlot<void, true> {};
+template <>
+struct InlineValueSlot<void, false> {};
+
+enum class PromiseStorage : unsigned char { Shared, InlineFulfilled };
+
+/// Tag for the private `Promise` constructors that build an inline-fulfilled
+/// handle directly (used by `resolve` only).
+struct InlineFulfilledTag {};
+
 /// What settlement a continuation observes.
 enum class ContinuationKind : unsigned char {
     Fulfilled,
@@ -367,6 +431,29 @@ void addSettledContinuation(const std::shared_ptr<PromiseState<T>>& state, Task 
     addContinuation(state, std::move(fn), ContinuationKind::Both);
 }
 
+/// Handle-taking registration (defined in cp3/async/promise_impl.hpp). For an
+/// inline-fulfilled promise this posts the continuation as a microtask
+/// directly, exactly as the settled-shared path does, without promoting the
+/// promise to shared state. For any shared promise it delegates to the
+/// state-taking overload above, so pending pushes and rejected
+/// mark-observed behave identically. The caller must keep `promise` alive
+/// until the posted/pushed task has run (awaiters hold it in the coroutine
+/// frame; combinators retain it in their state).
+template <class T>
+void addContinuation(Promise<T>& promise, Task fn, ContinuationKind kind);
+template <class T>
+void addFulfilledContinuation(Promise<T>& promise, Task fn) {
+    addContinuation(promise, std::move(fn), ContinuationKind::Fulfilled);
+}
+template <class T>
+void addRejectedContinuation(Promise<T>& promise, Task fn) {
+    addContinuation(promise, std::move(fn), ContinuationKind::Rejected);
+}
+template <class T>
+void addSettledContinuation(Promise<T>& promise, Task fn) {
+    addContinuation(promise, std::move(fn), ContinuationKind::Both);
+}
+
 // --- unhandled-rejection tracking (defined in promise.cpp) ----------------
 // The registry entry keeps `stateKeepAlive` (a type-erased handle to the
 // promise state) so `unhandledFlag` - a pointer to the bool inside that
@@ -446,23 +533,77 @@ public:
     /// for pending *work*, never for promises - spec §14).
     Promise()
         : state_(std::allocate_shared<state_type>(
-              ::cp3::runtime::RefPoolAllocator<state_type>{})) {}
-    explicit Promise(std::shared_ptr<state_type> state) : state_(std::move(state)) {}
+              ::cp3::runtime::RefPoolAllocator<state_type>{})),
+          inline_{},
+          storage_(detail::PromiseStorage::Shared) {}
+    explicit Promise(std::shared_ptr<state_type> state)
+        : state_(std::move(state)),
+          inline_{},
+          storage_(detail::PromiseStorage::Shared) {}
+
+    /// Copies alias one shared cell (settling one settles all). Copies of an
+    /// inline-fulfilled promise are independent snapshots of the (immutable)
+    /// settled value; promoting one copy does not promote the others.
+    Promise(const Promise& other)
+        : state_(other.state_), inline_(other.inline_), storage_(other.storage_) {}
+    Promise& operator=(const Promise& other) {
+        if (this != &other) {
+            state_ = other.state_;
+            inline_ = other.inline_;
+            storage_ = other.storage_;
+        }
+        return *this;
+    }
+
+    /// Moving an inline promise copies its (small, nothrow-copyable) value
+    /// instead of moving it, and resets the source to an empty shared handle
+    /// - the same moved-from shape a moved `shared_ptr` state already had.
+    /// Moving a shared promise moves the `shared_ptr` as before.
+    Promise(Promise&& other) noexcept
+        : state_(std::move(other.state_)),
+          inline_(other.inline_),
+          storage_(other.storage_) {
+        if (storage_ == detail::PromiseStorage::InlineFulfilled) {
+            other.storage_ = detail::PromiseStorage::Shared;
+        }
+    }
+    Promise& operator=(Promise&& other) noexcept {
+        if (this != &other) {
+            storage_ = other.storage_;
+            inline_ = other.inline_;
+            state_ = std::move(other.state_);
+            if (storage_ == detail::PromiseStorage::InlineFulfilled) {
+                other.storage_ = detail::PromiseStorage::Shared;
+            }
+        }
+        return *this;
+    }
 
     static Promise pending() { return Promise(); }
 
     /// `Promise.resolve(v)` (DECISIONS D40). For `Promise<void>`, `resolve()`.
+    /// Eligible `T` build an inline-fulfilled handle with no state allocation;
+    /// everything else takes the original shared path.
     template <class U = T, std::enable_if_t<!std::is_void_v<U>, int> = 0>
     static Promise resolve(U value) {
-        Promise p;
-        detail::settleFulfilled(p.state_, std::move(value));
-        return p;
+        if constexpr (detail::promise_inline_eligible_v<T>) {
+            return Promise(detail::InlineFulfilledTag{},
+                           static_cast<T>(std::move(value)));
+        } else {
+            Promise p;
+            detail::settleFulfilled(p.state_, std::move(value));
+            return p;
+        }
     }
     template <class U = T, std::enable_if_t<std::is_void_v<U>, int> = 0>
     static Promise resolve() {
-        Promise p;
-        detail::settleFulfilled(p.state_);
-        return p;
+        if constexpr (detail::promise_inline_eligible_v<T>) {
+            return Promise(detail::InlineFulfilledTag{});
+        } else {
+            Promise p;
+            detail::settleFulfilled(p.state_);
+            return p;
+        }
     }
 
     /// `Promise.reject(reason)` (DECISIONS D40).
@@ -472,32 +613,83 @@ public:
         return p;
     }
 
-    bool settled() const noexcept { return detail::isSettled(state_); }
-    bool fulfilled() const noexcept { return detail::isFulfilled(state_); }
-    bool rejected() const noexcept { return detail::isRejected(state_); }
+    /// True for a synchronously-settled promise built by `resolve()` that has
+    /// not been promoted to shared state yet (internal machinery).
+    bool inlineFulfilled() const noexcept {
+        return storage_ == detail::PromiseStorage::InlineFulfilled;
+    }
 
-    /// The rejection reason. Precondition: `rejected()`.
+    bool settled() const noexcept {
+        return inlineFulfilled() || detail::isSettled(state_);
+    }
+    bool fulfilled() const noexcept {
+        return inlineFulfilled() || detail::isFulfilled(state_);
+    }
+    bool rejected() const noexcept {
+        // Inline promises are fulfilled by construction, never rejected.
+        return !inlineFulfilled() && detail::isRejected(state_);
+    }
+
+    /// The rejection reason. Precondition: `rejected()` (always shared).
     const Thrown& reason() const { return state_->reason; }
 
     /// The fulfilment value. Precondition: `fulfilled()` and `!is_void_v<T>`.
+    /// Reads the inline slot without promoting, so `await`/`value()` on a
+    /// `resolve()` result stay allocation-free.
     template <class U = T>
     const U& value() const {
+        if constexpr (!std::is_void_v<U> && detail::promise_inline_eligible_v<T>) {
+            if (inlineFulfilled()) {
+                return inline_.value;
+            }
+        }
         return detail::ValueAccess<U>::get(*state_);
     }
 
     /// Settle an existing promise (worker, chaining, codegen helpers).
+    /// Settle-once: an inline promise is already fulfilled, so `fulfill` and
+    /// `rejectWith` on it are no-ops (exactly what the pending-check in
+    /// `settleFulfilled`/`settleRejected` did for an already-settled shared
+    /// promise) and do not even pay for promotion.
     template <class U = T, std::enable_if_t<!std::is_void_v<U>, int> = 0>
     void fulfill(U value) {
+        if (inlineFulfilled()) {
+            return;
+        }
         detail::settleFulfilled(state_, std::move(value));
     }
     template <class U = T, std::enable_if_t<std::is_void_v<U>, int> = 0>
     void fulfill() {
+        if (inlineFulfilled()) {
+            return;
+        }
         detail::settleFulfilled(state_);
     }
-    void rejectWith(Thrown reason) { detail::settleRejected(state_, std::move(reason)); }
+    void rejectWith(Thrown reason) {
+        if (inlineFulfilled()) {
+            return;
+        }
+        detail::settleRejected(state_, std::move(reason));
+    }
 
     /// The shared state (used by the runtime's own machinery; internal).
-    const std::shared_ptr<state_type>& sharedState() const noexcept { return state_; }
+    ///
+    /// Promotion point: the first `sharedState()` call on an inline-fulfilled
+    /// promise allocates a state, settles it fulfilled with the inline value
+    /// and stores it back, so every existing consumer of the shared state
+    /// (continuation lists, `then`/`catchError`/`finally` step captures,
+    /// adopt, ...) works unchanged. Promotion is a *logical*-const operation
+    /// - the storage members are `mutable`, so const handles
+    /// (`thenImpl(const Promise<T>&)`, `Promise::then() const`, a `const`
+    /// cleanup promise) keep compiling and observing the one behaviour
+    /// change is that this call may now allocate (it was `noexcept` when it
+    /// only returned the member). A shared promise never allocates here.
+    /// The await path opts out of promotion entirely via the
+    /// `detail::addContinuation(Promise<T>&, ...)` overload and `value()`.
+    const std::shared_ptr<state_type>& sharedState() const {
+        promoteToShared();
+        return state_;
+    }
 
     // --- chaining (DECISIONS D42); defined in cp3/async/promise_impl.hpp ----------
     template <class F>
@@ -519,7 +711,55 @@ public:
     PromiseAwaiter<T> operator co_await() const { return PromiseAwaiter<T>{*this}; }
 
 private:
-    std::shared_ptr<state_type> state_;
+    // Inline-fulfilled construction (`resolve` only). The value is stored by
+    // copy/move into the slot; these are never instantiated for ineligible
+    // `T` because `resolve` guards them with `if constexpr`.
+    template <class U = T, std::enable_if_t<!std::is_void_v<U>, int> = 0>
+    Promise(detail::InlineFulfilledTag, U value)
+        : state_(),
+          inline_{std::move(value)},
+          storage_(detail::PromiseStorage::InlineFulfilled) {}
+    template <class U = T, std::enable_if_t<std::is_void_v<U>, int> = 0>
+    Promise(detail::InlineFulfilledTag)
+        : state_(), inline_{}, storage_(detail::PromiseStorage::InlineFulfilled) {}
+
+    /// Allocate shared state settled fulfilled with the inline value and
+    /// publish it (see `sharedState()`). No continuations can exist yet - an
+    /// inline promise has no list - and later registrations observe the
+    /// fulfilled shared state and post immediately, preserving FIFO order.
+    /// Publication happens only after the new state is fully built, and the
+    /// eligible-copy gate makes the slot copy nothrow, so a failed promotion
+    /// leaves this handle inline and unchanged. Promises are loop-thread
+    /// confined like every other settlement path; no new thread-safety
+    /// claim is made.
+    void promoteToShared() const {
+        if (storage_ != detail::PromiseStorage::InlineFulfilled) {
+            return;
+        }
+        auto state = std::allocate_shared<state_type>(
+            ::cp3::runtime::RefPoolAllocator<state_type>{});
+        if constexpr (!std::is_void_v<T> && detail::promise_inline_eligible_v<T>) {
+            state->slot.value = inline_.value;
+        }
+        state->status = detail::PromiseStatus::Fulfilled;
+        state->unhandled = false;
+        state_ = std::move(state);
+        storage_ = detail::PromiseStorage::Shared;
+        if constexpr (!std::is_void_v<T> && detail::promise_inline_eligible_v<T>) {
+            // Release the duplicated handle/value now that the state owns it.
+            inline_.value = T{};
+        }
+    }
+
+    // Declaration order is the size layout: the `shared_ptr` first, then the
+    // (usually empty) inline slot, then the tag. All three are `mutable` for
+    // logical-const promotion in `sharedState()`. Invariant:
+    // `storage_ == Shared` iff `state_` is the state cell (null only in a
+    // moved-from handle, as before); `InlineFulfilled` iff `state_` is null
+    // and the slot holds the settled value.
+    mutable std::shared_ptr<state_type> state_;
+    mutable detail::InlineValueSlot<T, detail::promise_inline_eligible_v<T>> inline_;
+    mutable detail::PromiseStorage storage_ = detail::PromiseStorage::Shared;
 };
 
 namespace detail {

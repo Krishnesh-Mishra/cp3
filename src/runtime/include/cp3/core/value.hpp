@@ -23,6 +23,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <iterator>
 #include <limits>
 #include <memory>
 #include <new>
@@ -298,6 +299,272 @@ LocalRef<T> makeLocalTypedRef(std::uint32_t typeId, Args&&... args) {
     return ref;
 }
 
+// =============================================================================
+// 1b. OptionalHandle<H>: the one-pointer nullable handle (list #13).
+//
+// `std::optional<H>` for a handle H (Ref<T> 16B, LocalRef<T>/CycleRef<T> 8B)
+// spends a second word on the engagement flag: optional<Ref<T>> is 24B,
+// optional<LocalRef<T>> 16B, and the type has THREE physical states
+// (disengaged, engaged-null, engaged-live) for TWO logical ones. The
+// engaged-null state is the footgun: wrapping a null handle in an optional
+// (`std::optional<Ref<T>>(nullHandle)`, which codegen does at call-argument
+// wrapping sites) produces a value that has_value() reports as present, so
+// `x === null` is false for a null `x`, `o?.f` dereferences a null handle,
+// and truthiness/formatting take the live branch. Every generated consumer
+// guards on has_value() and treats "engaged" as "live", so no generated
+// code relies on the engaged-null distinction - it can only be reached as
+// a bug.
+//
+// OptionalHandle<H> stores the handle alone and derives engagement from it:
+// empty <=> !handle_. There is no flag word (sizeof == sizeof(H)) and no
+// engaged-null state: constructing from a null H yields the empty state.
+// That is a deliberate semantic correction for that construction path,
+// aligned with the spec rule that a null-valued optional equals null; it
+// does not change the meaning of any engaged-live value. Codegen still
+// spells `std::optional<...>` today (the spelling switch is a separate
+// lane); this type is additive and mirrors the std::optional surface the
+// generated code uses (has_value, *, ->, value, value_or, emplace, reset,
+// ==/!=, nullptr/nullopt construction and assignment). Note *oh / oh-> /
+// oh.value() yield the HANDLE H (as optional<H> does), not the pointee:
+// `(*oh)->field` and `oh.value()->field` go through H's own operators.
+//
+// H requirements (loose structural trait below): a ref-like handle with
+// element_type, an explicit bool conversion, nullptr comparability, and
+// default/copy/move construction - Ref<T> (shared_ptr), LocalRef<T> and
+// CycleRef<T> all qualify. The H operations used here (copy/move assign,
+// reset, ==) additionally assume the nothrow handle operations all three
+// provide; a custom H must too. Converting constructors/assignments from
+// OptionalHandle<U> / std::optional<U> (U convertible to H, e.g. a
+// Ref<Derived> optional into a Ref<Base> slot) mirror std::optional's and
+// make the readWeak result (MaybeRef, still std::optional this round)
+// assignable into an OptionalHandle slot during the transition; a source
+// engaged-null handle converts to empty, as above.
+template <class H>
+class OptionalHandle {
+    static_assert(
+        std::is_default_constructible_v<H> &&
+            std::is_copy_constructible_v<H> &&
+            std::is_move_constructible_v<H> &&
+            requires(const H& h) {
+                typename H::element_type;
+                requires std::is_convertible_v<decltype(static_cast<bool>(h)),
+                                                bool>;
+                requires bool(h == nullptr);
+                requires bool(nullptr == h);
+                requires bool(h == h);
+            },
+        "OptionalHandle<H>: H must be a ref-like handle (Ref<T>, "
+        "LocalRef<T> or CycleRef<T>: element_type, explicit bool, "
+        "nullptr-comparable, default/copy/move constructible)");
+
+public:
+    using value_type = H;
+
+    OptionalHandle() noexcept = default;
+    OptionalHandle(std::nullptr_t) noexcept {}
+    OptionalHandle(std::nullopt_t) noexcept {}
+    // A null H constructs the empty state (never engaged-null).
+    OptionalHandle(const H& value) noexcept : handle_(value) {}
+    OptionalHandle(H&& value) noexcept : handle_(std::move(value)) {}
+
+    template <class... Args>
+    OptionalHandle(std::in_place_t, Args&&... args)
+        : handle_(std::forward<Args>(args)...) {}
+
+    // Converting construction from another OptionalHandle<U> / optional<U>.
+    template <class U,
+              std::enable_if_t<!std::is_same_v<U, H> &&
+                                   std::is_constructible_v<H, const U&>,
+                               int> = 0>
+    OptionalHandle(const OptionalHandle<U>& other)
+        : handle_(other.has_value() ? H(*other) : H()) {}
+    template <class U,
+              std::enable_if_t<!std::is_same_v<U, H> &&
+                                   std::is_constructible_v<H, U&&>,
+                               int> = 0>
+    OptionalHandle(OptionalHandle<U>&& other)
+        : handle_(other.has_value() ? H(std::move(*other)) : H()) {}
+    template <class U,
+              std::enable_if_t<std::is_constructible_v<H, const U&>, int> = 0>
+    OptionalHandle(const std::optional<U>& other)
+        : handle_(other.has_value() ? H(*other) : H()) {}
+    template <class U,
+              std::enable_if_t<std::is_constructible_v<H, U&&>, int> = 0>
+    OptionalHandle(std::optional<U>&& other)
+        : handle_(other.has_value() ? H(std::move(*other)) : H()) {}
+
+    OptionalHandle(const OptionalHandle&) noexcept = default;
+    OptionalHandle(OptionalHandle&&) noexcept = default;
+    OptionalHandle& operator=(const OptionalHandle&) noexcept = default;
+    OptionalHandle& operator=(OptionalHandle&&) noexcept = default;
+
+    OptionalHandle& operator=(const H& value) noexcept {
+        handle_ = value;
+        return *this;
+    }
+    OptionalHandle& operator=(H&& value) noexcept {
+        handle_ = std::move(value);
+        return *this;
+    }
+    OptionalHandle& operator=(std::nullptr_t) noexcept {
+        reset();
+        return *this;
+    }
+    OptionalHandle& operator=(std::nullopt_t) noexcept {
+        reset();
+        return *this;
+    }
+    template <class U,
+              std::enable_if_t<!std::is_same_v<U, H> &&
+                                   std::is_constructible_v<H, const U&>,
+                               int> = 0>
+    OptionalHandle& operator=(const OptionalHandle<U>& other) {
+        handle_ = other.has_value() ? H(*other) : H();
+        return *this;
+    }
+    template <class U,
+              std::enable_if_t<std::is_constructible_v<H, const U&>, int> = 0>
+    OptionalHandle& operator=(const std::optional<U>& other) {
+        handle_ = other.has_value() ? H(*other) : H();
+        return *this;
+    }
+
+    bool has_value() const noexcept { return static_cast<bool>(handle_); }
+    explicit operator bool() const noexcept { return has_value(); }
+
+    H& operator*() & noexcept { return handle_; }
+    const H& operator*() const& noexcept { return handle_; }
+    H&& operator*() && noexcept { return std::move(handle_); }
+    const H&& operator*() const&& noexcept { return std::move(handle_); }
+
+    H* operator->() & noexcept { return &handle_; }
+    const H* operator->() const& noexcept { return &handle_; }
+    H* operator->() && noexcept { return &handle_; }
+    const H* operator->() const&& noexcept { return &handle_; }
+
+    H& value() & {
+        if (!handle_) throw std::bad_optional_access{};
+        return handle_;
+    }
+    const H& value() const& {
+        if (!handle_) throw std::bad_optional_access{};
+        return handle_;
+    }
+    H&& value() && {
+        if (!handle_) throw std::bad_optional_access{};
+        return std::move(handle_);
+    }
+    const H&& value() const&& {
+        if (!handle_) throw std::bad_optional_access{};
+        return std::move(handle_);
+    }
+
+    template <class U>
+    H value_or(U&& fallback) const& {
+        return handle_ ? handle_
+                       : static_cast<H>(std::forward<U>(fallback));
+    }
+    template <class U>
+    H value_or(U&& fallback) && {
+        return handle_ ? std::move(handle_)
+                       : static_cast<H>(std::forward<U>(fallback));
+    }
+
+    void reset() noexcept { handle_.reset(); }
+
+    // Constructs the stored handle from args in place and returns it. If
+    // the constructed handle is null the result is the empty state (there
+    // is no engaged-null), so the returned reference can alias an empty
+    // OptionalHandle - the std::optional contract narrowed by design.
+    template <class... Args>
+    H& emplace(Args&&... args) {
+        handle_ = H(std::forward<Args>(args)...);
+        return handle_;
+    }
+
+    void swap(OptionalHandle& other) noexcept {
+        using std::swap;
+        swap(handle_, other.handle_);
+    }
+    friend void swap(OptionalHandle& a, OptionalHandle& b) noexcept {
+        a.swap(b);
+    }
+
+    friend bool operator==(const OptionalHandle& a,
+                           const OptionalHandle& b) noexcept {
+        return a.handle_ == b.handle_;
+    }
+    friend bool operator!=(const OptionalHandle& a,
+                           const OptionalHandle& b) noexcept {
+        return !(a == b);
+    }
+    friend bool operator==(const OptionalHandle& a,
+                           std::nullptr_t) noexcept {
+        return !a.handle_;
+    }
+    friend bool operator==(std::nullptr_t,
+                           const OptionalHandle& a) noexcept {
+        return !a.handle_;
+    }
+    friend bool operator!=(const OptionalHandle& a,
+                           std::nullptr_t) noexcept {
+        return static_cast<bool>(a.handle_);
+    }
+    friend bool operator!=(std::nullptr_t,
+                           const OptionalHandle& a) noexcept {
+        return static_cast<bool>(a.handle_);
+    }
+    friend bool operator==(const OptionalHandle& a,
+                           std::nullopt_t) noexcept {
+        return !a.has_value();
+    }
+    friend bool operator==(std::nullopt_t,
+                           const OptionalHandle& a) noexcept {
+        return !a.has_value();
+    }
+    friend bool operator!=(const OptionalHandle& a,
+                           std::nullopt_t) noexcept {
+        return a.has_value();
+    }
+    friend bool operator!=(std::nullopt_t,
+                           const OptionalHandle& a) noexcept {
+        return a.has_value();
+    }
+
+private:
+    H handle_;
+};
+
+namespace detail {
+
+// List #25 follow-up: element types whose move is a steal (buffer/pointer
+// transfer) with no observable side effect, so makeArray(vector<E>) may
+// move-iterate the by-value temp instead of copying each element. The set
+// is exact recognitions only: arithmetic (move == copy), std::string, and
+// the handles whose move steals - Ref<T> (shared_ptr), LocalRef<T>, and
+// optional/OptionalHandle over those. Excluded deliberately: CycleRef<T>
+// and optional/OptionalHandle<CycleRef<T>> (their move goes through
+// CycleRef::take, which invalidates a paused trial - observable collector
+// state a copy does not touch), WeakRef<T>, and any other type, including
+// user/native element types matched merely by the structural inline-handle
+// shapes in array_storage.hpp (their move may have side effects a copy
+// count would observe). Excluded types keep the copy iteration.
+template <class E>
+struct StealMoveElement
+    : std::bool_constant<(std::is_arithmetic_v<E> &&
+                          !std::is_same_v<E, bool>) ||
+                         std::is_same_v<E, std::string>> {};
+template <class U>
+struct StealMoveElement<std::shared_ptr<U>> : std::true_type {};
+template <class U>
+struct StealMoveElement<LocalRef<U>> : std::true_type {};
+template <class H>
+struct StealMoveElement<std::optional<H>> : StealMoveElement<H> {};
+template <class H>
+struct StealMoveElement<OptionalHandle<H>> : StealMoveElement<H> {};
+
+}  // namespace detail
+
 template <class E>
 Array<E> makeArray() {
     return makeRef<ArrayElements<E>>();
@@ -312,7 +579,16 @@ template <class E>
 Array<E> makeArray(std::vector<E> elements) {
     static_assert(std::is_move_constructible<E>::value, "array element must be movable");
     if constexpr (kInlineArrayElements<E>) {
-        return makeRef<ArrayElements<E>>(elements.begin(), elements.end());
+        if constexpr (detail::StealMoveElement<E>::value) {
+            // `elements` is a by-value temp this call solely owns, and a
+            // steal-move element's move is unobservable (the moved-from
+            // tail dies with the temp): move out instead of copy.
+            return makeRef<ArrayElements<E>>(
+                std::make_move_iterator(elements.begin()),
+                std::make_move_iterator(elements.end()));
+        } else {
+            return makeRef<ArrayElements<E>>(elements.begin(), elements.end());
+        }
     } else {
         return makeRef<ArrayElements<E>>(std::move(elements));
     }
@@ -354,6 +630,19 @@ public:
     WeakRef(const Ref<T>& strong) noexcept : ptr_(strong) {}
 
     WeakRef& operator=(const Ref<T>& strong) noexcept {
+        // Same control block (std::owner_less equivalence: neither side
+        // owner_before the other, both empty included): libstdc++'s
+        // weak_ptr assignment has no same-control guard, so it would bump
+        // the weak count up and back down for no state change. Generated
+        // handles are canonical (the stored pointer is the object/Base
+        // pointer for that control on both sides), so lock() is unchanged
+        // by the skip. (A hand-built aliasing shared_ptr with a different
+        // stored pointer into the same control would keep the old stored
+        // pointer here where plain assignment would adopt the new one;
+        // no generated or runtime-test path constructs one.)
+        if (!ptr_.owner_before(strong) && !strong.owner_before(ptr_)) {
+            return *this;
+        }
         ptr_ = strong;
         return *this;
     }
@@ -558,6 +847,19 @@ struct Cloner<std::optional<E>> {
     }
 };
 
+// One-pointer nullable handle: empty clones to empty; otherwise clone the
+// held handle and re-wrap it (a clone of a live handle is live, so the
+// re-wrap is the engaged case by construction).
+template <class E>
+struct Cloner<OptionalHandle<E>> {
+    static OptionalHandle<E> clone(const OptionalHandle<E>& value) {
+        if (!value) {
+            return OptionalHandle<E>{};
+        }
+        return OptionalHandle<E>(cp3::runtime::clone(*value));
+    }
+};
+
 // Weak links do not cross a structured-clone boundary: the clone is an empty
 // link, whose reads are `undefined`. This preserves `worker` isolation (a weak
 // link must not smuggle a shared object across the thread boundary).
@@ -598,6 +900,11 @@ inline constexpr bool isNullish(const Ref<T>&) noexcept {
 template <class T>
 inline constexpr bool isNullish(const LocalRef<T>&) noexcept {
     return false;
+}
+// A nullable handle is nullish exactly in its empty state.
+template <class H>
+inline constexpr bool isNullish(const OptionalHandle<H>& value) noexcept {
+    return !value.has_value();
 }
 
 // `undefined` for a value slot of type `Ref<T>`/`Cell<T>`/etc. is represented

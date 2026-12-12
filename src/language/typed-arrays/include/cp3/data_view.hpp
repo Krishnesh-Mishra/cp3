@@ -88,8 +88,109 @@ inline std::uint8_t* dvBytes(const Ref<DataView>& dv, Integer offset,
     return dv->rawData + static_cast<std::size_t>(start);
 }
 
+// Byteswap helpers for the fixed-width paths below: std::byteswap (C++23,
+// the project standard) first, then the GCC/Clang builtin, then a manual
+// shift/or fallback (e.g. MSVC) that compilers recognize as a bswap.
+namespace dv_detail {
+
+inline std::uint16_t bswap16(std::uint16_t v) noexcept {
+#if defined(__cpp_lib_byteswap) && __cpp_lib_byteswap >= 202207L
+    return std::byteswap(v);
+#elif defined(__has_builtin)
+# if __has_builtin(__builtin_bswap16)
+    return static_cast<std::uint16_t>(__builtin_bswap16(v));
+# else
+    return static_cast<std::uint16_t>((v << 8) | (v >> 8));
+# endif
+#else
+    return static_cast<std::uint16_t>((v << 8) | (v >> 8));
+#endif
+}
+
+inline std::uint32_t bswap32(std::uint32_t v) noexcept {
+#if defined(__cpp_lib_byteswap) && __cpp_lib_byteswap >= 202207L
+    return std::byteswap(v);
+#elif defined(__has_builtin)
+# if __has_builtin(__builtin_bswap32)
+    return static_cast<std::uint32_t>(__builtin_bswap32(v));
+# else
+    return ((v & 0x000000FFu) << 24) | ((v & 0x0000FF00u) << 8) |
+           ((v & 0x00FF0000u) >> 8) | ((v & 0xFF000000u) >> 24);
+# endif
+#else
+    return ((v & 0x000000FFu) << 24) | ((v & 0x0000FF00u) << 8) |
+           ((v & 0x00FF0000u) >> 8) | ((v & 0xFF000000u) >> 24);
+#endif
+}
+
+inline std::uint64_t bswap64(std::uint64_t v) noexcept {
+#if defined(__cpp_lib_byteswap) && __cpp_lib_byteswap >= 202207L
+    return std::byteswap(v);
+#elif defined(__has_builtin)
+# if __has_builtin(__builtin_bswap64)
+    return static_cast<std::uint64_t>(__builtin_bswap64(v));
+# else
+    return ((v & 0x00000000000000FFull) << 56) |
+           ((v & 0x000000000000FF00ull) << 40) |
+           ((v & 0x0000000000FF0000ull) << 24) |
+           ((v & 0x00000000FF000000ull) << 8) |
+           ((v & 0x000000FF00000000ull) >> 8) |
+           ((v & 0x0000FF0000000000ull) >> 24) |
+           ((v & 0x00FF000000000000ull) >> 40) |
+           ((v & 0xFF00000000000000ull) >> 56);
+# endif
+#else
+    return ((v & 0x00000000000000FFull) << 56) |
+           ((v & 0x000000000000FF00ull) << 40) |
+           ((v & 0x0000000000FF0000ull) << 24) |
+           ((v & 0x00000000FF000000ull) << 8) |
+           ((v & 0x000000FF00000000ull) >> 8) |
+           ((v & 0x0000FF0000000000ull) >> 24) |
+           ((v & 0x00FF000000000000ull) >> 40) |
+           ((v & 0xFF00000000000000ull) >> 56);
+#endif
+}
+
+}  // namespace dv_detail
+
+// Single-access loads/stores: one memcpy of the fixed width (unaligned-safe;
+// memcpy to/from a local integer is strict-aliasing-safe) plus a byteswap
+// when the requested order differs from the host's. The switch on the
+// runtime width makes each fixed-width path structural: literal-width
+// callers fold the dead cases away when inlined, and a non-inlined call
+// still avoids the per-byte loop. Widths outside {1,2,4,8} keep the
+// original byte loop (no caller uses them; defined only for width <= 8,
+// as before). The integer temporaries are locals, so source and
+// destination can never overlap.
 inline std::uint64_t dvLoad(const std::uint8_t* p, std::size_t width,
                             bool littleEndian) {
+    constexpr bool hostLittleEndian =
+        std::endian::native == std::endian::little;
+    const bool swap = littleEndian != hostLittleEndian;
+    switch (width) {
+        case 1: {
+            std::uint8_t v = 0;
+            std::memcpy(&v, p, sizeof(v));
+            return v;
+        }
+        case 2: {
+            std::uint16_t v = 0;
+            std::memcpy(&v, p, sizeof(v));
+            return swap ? dv_detail::bswap16(v) : v;
+        }
+        case 4: {
+            std::uint32_t v = 0;
+            std::memcpy(&v, p, sizeof(v));
+            return swap ? dv_detail::bswap32(v) : v;
+        }
+        case 8: {
+            std::uint64_t v = 0;
+            std::memcpy(&v, p, sizeof(v));
+            return swap ? dv_detail::bswap64(v) : v;
+        }
+        default:
+            break;
+    }
     std::uint64_t out = 0;
     for (std::size_t i = 0; i < width; ++i) {
         const std::size_t shift = littleEndian ? i : (width - 1 - i);
@@ -100,6 +201,36 @@ inline std::uint64_t dvLoad(const std::uint8_t* p, std::size_t width,
 
 inline void dvStore(std::uint8_t* p, std::size_t width, std::uint64_t value,
                     bool littleEndian) {
+    constexpr bool hostLittleEndian =
+        std::endian::native == std::endian::little;
+    const bool swap = littleEndian != hostLittleEndian;
+    switch (width) {
+        case 1: {
+            const std::uint8_t v = static_cast<std::uint8_t>(value);
+            std::memcpy(p, &v, sizeof(v));
+            return;
+        }
+        case 2: {
+            std::uint16_t v = static_cast<std::uint16_t>(value);
+            if (swap) v = dv_detail::bswap16(v);
+            std::memcpy(p, &v, sizeof(v));
+            return;
+        }
+        case 4: {
+            std::uint32_t v = static_cast<std::uint32_t>(value);
+            if (swap) v = dv_detail::bswap32(v);
+            std::memcpy(p, &v, sizeof(v));
+            return;
+        }
+        case 8: {
+            std::uint64_t v = value;
+            if (swap) v = dv_detail::bswap64(v);
+            std::memcpy(p, &v, sizeof(v));
+            return;
+        }
+        default:
+            break;
+    }
     for (std::size_t i = 0; i < width; ++i) {
         const std::size_t shift = littleEndian ? i : (width - 1 - i);
         p[i] = static_cast<std::uint8_t>((value >> (8 * shift)) & 0xFFu);

@@ -32,10 +32,15 @@ struct PromiseAwaiter {
     void await_suspend(std::coroutine_handle<> handle) {
         // One continuation observes both settlements: registering it also marks
         // the promise observed, so `await` counts as handling a rejection
-        // (DECISIONS D43). `sharedState()` returns a reference, so this does not
-        // pay a refcount pair on the hottest path.
-        detail::addSettledContinuation<T>(promise.sharedState(),
-                                          [handle]() { handle.resume(); });
+        // (DECISIONS D43). The handle-taking overload keeps an
+        // inline-fulfilled promise (`Promise<T>::resolve(v)`) allocation-free:
+        // it posts the resume microtask directly, at the same point and in
+        // the same FIFO order as the settled-shared path did. Shared
+        // promises delegate to the state overload (which takes the state by
+        // reference, so no refcount pair is paid on the hottest path). The
+        // awaiter owns `promise` for the whole suspension, so the inline
+        // slot outlives the posted resume.
+        detail::addSettledContinuation<T>(promise, [handle]() { handle.resume(); });
     }
 
     /// `void` has no value shape in C++, so a settled `void` promise resumes
@@ -54,7 +59,9 @@ struct PromiseAwaiter {
         if constexpr (std::is_void_v<T>) {
             return Undefined{};
         } else {
-            return detail::ValueAccess<T>::get(*promise.sharedState());
+            // `value()` reads the inline slot when present, so resuming an
+            // awaited `resolve()` result does not promote (allocate) either.
+            return promise.value();
         }
     }
 };

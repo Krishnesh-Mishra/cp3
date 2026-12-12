@@ -82,6 +82,29 @@
 
 #include "cp3/core/regex.hpp"
 
+#if defined(CP3_STRING_STRINGZILLA)
+// StringZilla C ABI, declared locally instead of including
+// <stringzilla/find.h> in this most-included header
+// (vendor/third_party/stringzilla/INTEGRATION.md section 5.2): under
+// SZ_DYNAMIC_DISPATCH on Windows the vendored declarations expand to
+// __declspec(dllexport), which is wrong for a consumer linking the static
+// archive. sz_cptr_t is `char const *` and sz_size_t is `size_t` in the
+// vendored types.h, so these plain spellings are ABI-identical and linkage
+// is by symbol name against libstringzilla.a. Only the entry points used
+// below are declared; forward single-byte search deliberately keeps
+// std::memchr (CRT parity, INTEGRATION.md section 5.3.1). The archive is
+// linked exactly where the std/string native row defines the macro
+// (src/std/string/native.hpp), so the symbols exist exactly when this
+// block compiles. All three return nullptr when the needle is absent.
+extern "C" const char* sz_find(const char* haystack, std::size_t haystack_length,
+                               const char* needle, std::size_t needle_length);
+extern "C" const char* sz_rfind(const char* haystack, std::size_t haystack_length,
+                                const char* needle, std::size_t needle_length);
+extern "C" const char* sz_rfind_byte(const char* haystack,
+                                     std::size_t haystack_length,
+                                     const char* needle);
+#endif
+
 namespace cp3::runtime::strings {
 
 namespace detail {
@@ -907,6 +930,20 @@ class ByteSearcher {
                                      suffix.data())
                        : std::string_view::npos;
         }
+#if defined(CP3_STRING_STRINGZILLA)
+        // Multi-byte searches over a long suffix dispatch to StringZilla's
+        // SIMD/SWAR scan (zero skip-table setup). Below the 256-byte gate
+        // the dispatch-table call is not worth it: the Horspool searcher
+        // and string_view::find below are already optimal there, and the
+        // dominant CP3 shapes (short needles in short strings, e.g. the
+        // 2-byte "\r\n" in a 46-byte text) stay on those paths unchanged.
+        if (needle_.size() >= 2 && suffix.size() >= 256) {
+            const char* hit = ::sz_find(suffix.data(), suffix.size(),
+                                        needle_.data(), needle_.size());
+            return hit ? from + static_cast<std::size_t>(hit - suffix.data())
+                       : std::string_view::npos;
+        }
+#endif
         if (searcher_) {
             // Invoke the searcher directly rather than
             // std::search(begin, end, searcher): that overload takes the
@@ -1047,12 +1084,31 @@ inline std::int64_t lastIndexOfView(std::string_view s, std::string_view needle,
     // Single-byte needles use the portable reverse memchr-block scan; the
     // Horspool searcher is forward-only, so multi-byte (and empty)
     // needles delegate to rfind -- no skip table is built for a search
-    // that would not use it. An empty needle rfinds to `limit` == `bound`,
+    // that would not use it. With CP3_STRING_STRINGZILLA the non-empty
+    // reverse searches dispatch to sz_rfind_byte / sz_rfind instead (a
+    // true reverse SIMD/SWAR scan replacing both branches); the empty
+    // needle stays on rfind. An empty needle rfinds to `limit` == `bound`,
     // the clamped position, as JS requires.
     std::size_t pos;
     if (needle.size() == 1) {
+#if defined(CP3_STRING_STRINGZILLA)
+        const char* hit =
+            ::sz_rfind_byte(window.data(), window.size(), needle.data());
+        pos = hit ? static_cast<std::size_t>(hit - window.data())
+                  : std::string_view::npos;
+#else
         pos = detail::rfindSingleByte(
             window, static_cast<unsigned char>(needle[0]));
+#endif
+    } else if (needle.size() >= 2) {
+#if defined(CP3_STRING_STRINGZILLA)
+        const char* hit = ::sz_rfind(window.data(), window.size(),
+                                     needle.data(), needle.size());
+        pos = hit ? static_cast<std::size_t>(hit - window.data())
+                  : std::string_view::npos;
+#else
+        pos = window.rfind(needle);
+#endif
     } else {
         pos = window.rfind(needle);
     }

@@ -107,6 +107,27 @@ void addContinuation(const std::shared_ptr<PromiseState<T>>& state, Task fn,
     }
 }
 
+// Handle-taking registration: the no-promotion path for the `await` bridge
+// (and, reusing the same overload, for combinator elements retained in
+// `CombinatorState`). An inline-fulfilled promise posts exactly as the
+// settled-shared branch above does - a microtask queued at registration
+// time, behind everything queued earlier (FIFO) - except no state was ever
+// allocated. Rejected-only observers of an inline promise drop the task,
+// matching the fulfilled-shared branch. Every other shape delegates to the
+// state overload unchanged (pending push, rejected mark-observed + post).
+// `await_ready` stays false in `PromiseAwaiter`, so resumption is never
+// inline even though no allocation happens either.
+template <class T>
+void addContinuation(Promise<T>& promise, Task fn, ContinuationKind kind) {
+    if (promise.inlineFulfilled()) {
+        if (kind != ContinuationKind::Rejected) {
+            currentLoop().post(std::move(fn));
+        }
+        return;
+    }
+    addContinuation(promise.sharedState(), std::move(fn), kind);
+}
+
 // --- settling a derived promise --------------------------------------------
 
 template <class D>
@@ -230,6 +251,12 @@ void invokeRejected(Promise<D> derived, const Thrown& reason, F& onRejected) {
 // unhandled-rejection tracking is unchanged. A settled source posts the one
 // task (no dead counterpart is constructed), and a pending source holds one
 // entry, keeping two registrations inside the list's inline slots.
+// `self.sharedState()` below is the promotion point for an inline-fulfilled
+// source: `then`/`catchError`/`finally` (and `adopt`) deliberately promote,
+// paying the one state allocation the old `resolve()` paid eagerly, because
+// their step tasks capture the shared state to read the settlement when they
+// run. The allocation-free shapes are the never-observed `resolve()` and the
+// direct-`await` path in awaiters.hpp, which bypasses these step tasks.
 
 template <class T, class R, class D, class F>
 Task makeThenStep(const std::shared_ptr<PromiseState<T>>& st,

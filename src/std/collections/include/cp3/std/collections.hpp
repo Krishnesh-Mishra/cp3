@@ -251,11 +251,24 @@ struct KeyEqual : KeyTransparency<K> {
 // The dense index grows on demand so an empty or tiny map does not reserve a
 // large table. The small-map-churn and word-frequency benchmarks cover both
 // ends of this allocation trade-off.
-template <class K, class V, bool KeepOrderCapacity = false>
+//
+// `TrackOrder` (list item #20): when a whole-program proof shows no code can
+// observe this instantiation's iteration order (no keys/values/entries/
+// forEach, no escape, no clone/worker crossing), codegen spells
+// `MapData<K, V, false, false>` and the `order_` maintenance is compiled out
+// entirely -- no per-insert push, no tombstone bookkeeping on remove.
+// `ValueEntry::orderIndex` stays in the layout either way (it just keeps its
+// default 0 and is never maintained or read when `!TrackOrder`), so the
+// dense entry layout is identical; only the side vector's work disappears.
+// The iteration readers static_assert on `TrackOrder`, so an unproved
+// instantiation that reaches one is a compile error in the generated code,
+// never a silently wrong order. The default is `true` (today's behaviour);
+// `Set` pins it to `true` below and must stay ordered.
+template <class K, class V, bool KeepOrderCapacity = false, bool TrackOrder = true>
 class MapData {
     struct ValueEntry {
         [[no_unique_address]] V value;
-        std::size_t orderIndex;
+        std::size_t orderIndex = 0;
     };
     static constexpr std::size_t erasedSlot = static_cast<std::size_t>(-1);
     static constexpr bool segmentedStringKeys =
@@ -271,22 +284,42 @@ public:
     }
 
     void reserveForCountedFill(__int128 count) noexcept {
-        reserveEmptyCountedCollection(values_, order_, count);
+        if constexpr (TrackOrder) {
+            reserveEmptyCountedCollection(values_, order_, count);
+        } else {
+            // Index-only form of the counted reserve above: same empty/
+            // size guards, but no `order_` vector exists to reserve.
+            constexpr std::size_t bytesPerEntry =
+                sizeof(typename Index::value_type) + 16;
+            constexpr std::size_t maxCount = 268435456 / bytesPerEntry;
+            if (count < 128 || count > maxCount || !values_.empty()) return;
+            try {
+                values_.reserve(static_cast<std::size_t>(count));
+            } catch (...) {
+                // Capacity is optional, exactly as in the ordered form.
+            }
+        }
     }
 
     void set(const K& key, const V& value) {
-        const std::size_t orderIndex = order_.size();
-        const auto [it, inserted] =
-            values_.try_emplace(key, ValueEntry{value, orderIndex});
-        if (!inserted) {
-            it->second.value = value;
-            return;
-        }
-        try {
-            order_.push_back(static_cast<std::size_t>(it - values_.begin()));
-        } catch (...) {
-            values_.erase(it);
-            throw;
+        if constexpr (TrackOrder) {
+            const std::size_t orderIndex = order_.size();
+            const auto [it, inserted] =
+                values_.try_emplace(key, ValueEntry{value, orderIndex});
+            if (!inserted) {
+                it->second.value = value;
+                return;
+            }
+            try {
+                order_.push_back(static_cast<std::size_t>(it - values_.begin()));
+            } catch (...) {
+                values_.erase(it);
+                throw;
+            }
+        } else {
+            const auto [it, inserted] =
+                values_.try_emplace(key, ValueEntry{value});
+            if (!inserted) it->second.value = value;
         }
     }
 
@@ -317,6 +350,12 @@ public:
 
     template <class Predicate>
     bool allKeys(Predicate predicate) const {
+        // Dense-order scan: the predicate can observe visit order, so this
+        // is an iteration reader for `TrackOrder` purposes (`Set`'s subset
+        // tests instantiate it on the always-ordered spelling).
+        static_assert(TrackOrder,
+                      "MapData iteration requires TrackOrder (insertion "
+                      "order is not tracked for this instantiation)");
         for (const auto& entry : values_.values()) {
             if (!predicate(entry.first)) return false;
         }
@@ -367,16 +406,21 @@ public:
     // absent. The fused update probes with `findRef` and reaches this only on a
     // miss, so the returned reference is the slot to store in place.
     V& getOrInsert(const K& key, const V& fallback) {
-        const std::size_t orderIndex = order_.size();
-        const auto [it, inserted] =
-            values_.try_emplace(key, ValueEntry{fallback, orderIndex});
-        if (!inserted) return it->second.value;
-        try {
-            order_.push_back(static_cast<std::size_t>(it - values_.begin()));
+        if constexpr (TrackOrder) {
+            const std::size_t orderIndex = order_.size();
+            const auto [it, inserted] =
+                values_.try_emplace(key, ValueEntry{fallback, orderIndex});
+            if (!inserted) return it->second.value;
+            try {
+                order_.push_back(static_cast<std::size_t>(it - values_.begin()));
+                return it->second.value;
+            } catch (...) {
+                values_.erase(it);
+                throw;
+            }
+        } else {
+            const auto it = values_.try_emplace(key, ValueEntry{fallback}).first;
             return it->second.value;
-        } catch (...) {
-            values_.erase(it);
-            throw;
         }
     }
 
@@ -384,23 +428,29 @@ public:
     bool remove(const K& key) {
         const auto it = values_.find(key);
         if (it == values_.end()) return false;
-        const auto removedOrder = it->second.orderIndex;
-        const auto denseSlot = static_cast<std::size_t>(it - values_.begin());
-        values_.erase(it);
-        order_[removedOrder] = erasedSlot;
-        // unordered_dense moves its last entry into the hole on erase.
-        if (denseSlot < values_.size()) {
-            order_[values_.values()[denseSlot].second.orderIndex] = denseSlot;
+        if constexpr (TrackOrder) {
+            const auto removedOrder = it->second.orderIndex;
+            const auto denseSlot = static_cast<std::size_t>(it - values_.begin());
+            values_.erase(it);
+            order_[removedOrder] = erasedSlot;
+            // unordered_dense moves its last entry into the hole on erase.
+            if (denseSlot < values_.size()) {
+                order_[values_.values()[denseSlot].second.orderIndex] = denseSlot;
+            }
+            ++tombstones_;
+            compactOrderIfNeeded();
+        } else {
+            values_.erase(it);
         }
-        ++tombstones_;
-        compactOrderIfNeeded();
         return true;
     }
 
     void clear() {
         values_.clear();
-        order_.clear();
-        tombstones_ = 0;
+        if constexpr (TrackOrder) {
+            order_.clear();
+            tombstones_ = 0;
+        }
     }
 
     // `size` is the std count width (`usize` in the language semantics);
@@ -408,6 +458,9 @@ public:
     std::uint64_t size() const { return static_cast<std::uint64_t>(values_.size()); }
 
     Array<K> keys() const {
+        static_assert(TrackOrder,
+                      "MapData iteration requires TrackOrder (insertion "
+                      "order is not tracked for this instantiation)");
         std::vector<K> keys;
         keys.reserve(values_.size());
         for (const auto slot : order_) {
@@ -417,6 +470,9 @@ public:
     }
 
     Array<V> values() const {
+        static_assert(TrackOrder,
+                      "MapData iteration requires TrackOrder (insertion "
+                      "order is not tracked for this instantiation)");
         std::vector<V> values;
         values.reserve(values_.size());
         for (const auto slot : order_) {
@@ -426,6 +482,9 @@ public:
     }
 
     Array<std::pair<K, V>> entries() const {
+        static_assert(TrackOrder,
+                      "MapData iteration requires TrackOrder (insertion "
+                      "order is not tracked for this instantiation)");
         std::vector<std::pair<K, V>> entries;
         entries.reserve(values_.size());
         for (const auto slot : order_) {
@@ -439,6 +498,9 @@ public:
     // JS order: (value, key) per entry; codegen matches the callback types.
     template <class F>
     void forEach(F fn) const {
+        static_assert(TrackOrder,
+                      "MapData iteration requires TrackOrder (insertion "
+                      "order is not tracked for this instantiation)");
         for (const auto slot : order_) {
             if (slot == erasedSlot) continue;
             const auto& entry = values_.values()[slot];
@@ -492,6 +554,7 @@ private:
     }
 
     void compactOrderIfNeeded() {
+        if constexpr (!TrackOrder) return;
         // Rebuild only after tombstones outnumber live entries, so the linear
         // compaction cost is amortized over the deletions that triggered it.
         if (tombstones_ <= values_.size() || order_.size() <= 64) return;
@@ -523,12 +586,17 @@ private:
     std::size_t tombstones_ = 0;
 };
 
-template <class K, class V>
-using Map = Ref<MapData<K, V>>;
+// The `Map` handle spelling. The two trailing parameters mirror `MapData`'s
+// and default to today's ordered map, so every existing `Map<K, V>` /
+// `makeMap<K, V>()` spelling (the runtime's own C++ callers included) keeps
+// its exact meaning; codegen passes `false, false` only for an instantiation
+// its whole-program proof showed unobservable (see `MapData` above).
+template <class K, class V, bool KeepOrderCapacity = false, bool TrackOrder = true>
+using Map = Ref<MapData<K, V, KeepOrderCapacity, TrackOrder>>;
 
-template <class K, class V>
-Map<K, V> makeMap() {
-    return makeRef<MapData<K, V>>();
+template <class K, class V, bool KeepOrderCapacity = false, bool TrackOrder = true>
+Map<K, V, KeepOrderCapacity, TrackOrder> makeMap() {
+    return makeRef<MapData<K, V, KeepOrderCapacity, TrackOrder>>();
 }
 
 // -----------------------------------------------------------------------------
@@ -660,7 +728,9 @@ private:
     }
 
     struct Present {};
-    MapData<T, Present, true> entries_{64};
+    // `Set` iteration IS its order (values/keys/entries/forEach), so the
+    // tracking spelling is pinned here and never optimised away.
+    MapData<T, Present, true, true> entries_{64};
 };
 
 // -----------------------------------------------------------------------------
