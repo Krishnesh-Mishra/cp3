@@ -1,223 +1,105 @@
-'use client';
+import { highlight } from 'fumadocs-core/highlight';
+import { Comparison } from './home-comparison';
+import { examples as libraryExamples } from './home-examples';
+import { Library } from './home-explore';
 
-import { useState } from 'react';
-import benchData from './benchmark-data.json';
+// Keep the examples focused on one route. The linked benchmark also
+// implements the root and fallback handlers and accepts a port argument.
+const examples = [
+  {
+    id: 'cp3', label: 'CP3', lang: 'ts', file: 'server.cp3',
+    code: `import { createServer } from "std/network";
+import console from "std/console";
+import os from "std/os";
 
-// One identical multi-core HTTP service (benchmarks/custom/network/
-// health-server-multi) shown in four languages, with the latest recorded
-// terminal output. Snippets are trimmed excerpts of the case entries.
+const app = createServer({ threads: os.cpus() });
 
-const SNIPPETS: Record<string, { label: string; file: string; lines: string[] }> = {
-  cp3: {
-    label: 'CP3',
-    file: 'cp3/src/index.cp3',
-    lines: [
-      'import { createServer } from "std/network";',
-      'import console from "std/console";',
-      'import os from "std/os";',
-      '',
-      'let port: u16 = 8080;',
-      'const LOOPS: usize = os.cpus();',
-      'const threads: u8 = parseTo<u8>(LOOPS > 64 ? 64 : LOOPS);',
-      'const app = createServer({ threads: threads });',
-      '',
-      'app.get("/healthz", (req, res) => {',
-      '  res.text("ok");',
-      '});',
-      '',
-      'app.get("/", (req, res) => {',
-      '  res.text("health-server ok");',
-      '});',
-      '',
-      'app.use((req, res, next) => {',
-      '  res.status(404).text("not found");',
-      '});',
-      '',
-      'app.listen(port, () => {',
-      '  console.log(`listening on 127.0.0.1:${port} (${threads} loops)`);',
-      '});',
-    ],
-  },
-  go: {
-    label: 'Go',
-    file: 'go/main.go',
-    lines: [
-      'package main',
-      '',
-      'import (',
-      '\t"fmt"',
-      '\t"net/http"',
-      '\t"os"',
-      '\t"runtime"',
-      '\t"strconv"',
-      '',
-      '\t"github.com/gin-gonic/gin"',
-      ')',
-      '',
-      'func main() {',
-      '\tport := 8080',
-      '\tif len(os.Args) > 1 {',
-      '\t\tif parsed, err := strconv.Atoi(os.Args[1]); err == nil {',
-      '\t\t\tport = parsed',
-      '\t\t}',
-      '\t}',
-      '\truntime.GOMAXPROCS(runtime.NumCPU())',
-      '',
-      '\tgin.SetMode(gin.ReleaseMode)',
-      '\trouter := gin.New()',
-      '\trouter.GET("/healthz", func(c *gin.Context) {',
-      '\t\tc.Data(http.StatusOK, "text/plain", []byte("ok"))',
-      '\t})',
-      '\trouter.GET("/", func(c *gin.Context) {',
-      '\t\tc.Data(http.StatusOK, "text/plain", []byte("health-server ok"))',
-      '\t})',
-      '\trouter.NoRoute(func(c *gin.Context) {',
-      '\t\tc.Data(http.StatusNotFound, "text/plain", []byte("not found"))',
-      '\t})',
-      '',
-      '\taddress := fmt.Sprintf("127.0.0.1:%d", port)',
-      '\trouter.Run(address)',
-      '}',
-    ],
-  },
-  js: {
-    label: 'JavaScript',
-    file: 'js/express/server.mjs',
-    lines: [
-      'import cluster from "node:cluster";',
-      'import os from "node:os";',
-      'import express from "express";',
-      '',
-      'const port = Number(process.argv[2] ?? 8080);',
-      '',
-      'if (cluster.isPrimary) {',
-      '  const workers = Math.max(1, os.cpus().length);',
-      '  for (let i = 0; i < workers; i++) cluster.fork();',
-      '} else {',
-      '  const app = express();',
-      '',
-      '  app.get("/healthz", (req, res) => {',
-      '    res.type("text/plain").send("ok");',
-      '  });',
-      '',
-      '  app.get("/", (req, res) => {',
-      '    res.type("text/plain").send("health-server ok");',
-      '  });',
-      '',
-      '  app.use((req, res) => {',
-      '    res.status(404).type("text/plain").send("not found");',
-      '  });',
-      '',
-      '  app.listen(port, "127.0.0.1");',
-      '}',
-    ],
-  },
-  rust: {
-    label: 'Rust',
-    file: 'rust/main.rs',
-    lines: [
-      'use axum::{',
-      '    http::StatusCode,',
-      '    response::IntoResponse,',
-      '    routing::get,',
-      '    Router,',
-      '};',
-      '',
-      'async fn healthz() -> &\'static str {',
-      '    "ok"',
-      '}',
-      '',
-      'async fn root() -> &\'static str {',
-      '    "health-server ok"',
-      '}',
-      '',
-      'async fn not_found() -> impl IntoResponse {',
-      '    (StatusCode::NOT_FOUND, "not found")',
-      '}',
-      '',
-      '#[tokio::main]',
-      'async fn main() {',
-      '    let port: u16 = std::env::args()',
-      '        .nth(1)',
-      '        .and_then(|value| value.parse().ok())',
-      '        .unwrap_or(8080);',
-      '',
-      '    let app = Router::new()',
-      '        .route("/healthz", get(healthz))',
-      '        .route("/", get(root))',
-      '        .fallback(not_found);',
-      '',
-      '    let address = format!("127.0.0.1:{port}");',
-      '    let listener = tokio::net::TcpListener::bind(&address)',
-      '        .await',
-      '        .expect("bind failed");',
-      '    axum::serve(listener, app).await.expect("server failed");',
-      '}',
-    ],
-  },
-};
+app.get("/healthz", (req, res) => {
+  res.text("ok");
+});
 
-interface FeaturedRow {
-  lang: string;
-  reqPerSec: number;
-  rss: number | null;
+app.listen(8080, () => {
+  console.log("Listening on port 8080");
+});`,
+  },
+  {
+    id: 'rust', label: 'Rust', lang: 'rust', file: 'main.rs',
+    code: `use axum::{routing::get, Router};
+use tokio::net::TcpListener;
+
+#[tokio::main]
+async fn main() {
+    let app = Router::new()
+        .route("/healthz", get(|| async { "ok" }));
+
+    let socket = TcpListener::bind("127.0.0.1:8080")
+        .await.unwrap();
+    axum::serve(socket, app).await.unwrap();
+}`,
+  },
+  {
+    id: 'go', label: 'Go', lang: 'go', file: 'main.go',
+    code: `package main
+import (
+    "runtime"
+    "github.com/gin-gonic/gin"
+)
+func main() {
+    runtime.GOMAXPROCS(runtime.NumCPU())
+    app := gin.New()
+    app.GET("/healthz", func(c *gin.Context) {
+        c.String(200, "ok")
+    })
+    app.Run("127.0.0.1:8080")
+}`,
+  },
+  {
+    id: 'js', label: 'Node.js', lang: 'js', file: 'server.mjs',
+    code: `import cluster from "node:cluster";
+import os from "node:os";
+import express from "express";
+
+if (cluster.isPrimary) {
+  for (const cpu of os.cpus()) cluster.fork();
+} else {
+  const app = express();
+  app.get("/healthz", (req, res) => {
+    res.type("text/plain").send("ok");
+  });
+  app.listen(8080, "127.0.0.1");
+}`,
+  },
+];
+
+function highlightExample(code: string, lang = 'ts') {
+  return highlight(code, {
+    lang,
+    theme: {
+      name: 'cp3-example',
+      type: 'light',
+      settings: [
+        { settings: { foreground: 'var(--ink)', background: 'transparent' } },
+        { scope: ['storage', 'keyword'], settings: { foreground: 'var(--accent)', fontStyle: 'bold' } },
+        { scope: ['string', 'constant.numeric'], settings: { foreground: 'var(--literal)' } },
+        { scope: ['entity.name.function', 'support.function'], settings: { foreground: 'var(--accent)' } },
+      ],
+    },
+  });
 }
 
-const featured = (benchData as { featured?: { rows?: FeaturedRow[] } }).featured;
+export async function HomeCodeWindow() {
+  const snippets = await Promise.all(examples.map(async ({ lang, ...example }) => ({
+    ...example, highlighted: await highlightExample(example.code, lang),
+  })));
+  return <Comparison snippets={snippets} />;
+}
 
-export function HomeCodeWindow() {
-  const [active, setActive] = useState('cp3');
-  const snippet = SNIPPETS[active];
-  return (
-    <div className="w-full min-w-0 overflow-hidden rounded-2xl border border-fd-border bg-fd-card shadow-[0_24px_60px_-24px_rgba(0,0,0,0.45)]">
-      <div className="flex flex-wrap items-center gap-2 border-b border-fd-border px-4 py-2.5">
-        <span className="flex gap-2">
-          <span className="size-2.5 rounded-full bg-red-400" />
-          <span className="size-2.5 rounded-full bg-yellow-400" />
-          <span className="size-2.5 rounded-full bg-green-400" />
-        </span>
-        <span className="ml-1 font-mono text-xs text-fd-muted-foreground">{snippet.file}</span>
-        <span className="ml-auto flex gap-1" role="tablist" aria-label="Language">
-          {Object.entries(SNIPPETS).map(([id, s]) => (
-            <button
-              key={id}
-              type="button"
-              role="tab"
-              aria-selected={active === id}
-              onClick={() => setActive(id)}
-              className={
-                active === id
-                  ? 'rounded-md bg-fd-accent px-2.5 py-1 text-xs font-semibold text-fd-accent-foreground transition-colors duration-150'
-                  : 'rounded-md px-2.5 py-1 text-xs font-medium text-fd-muted-foreground transition-colors duration-150 hover:text-fd-foreground'
-              }
-            >
-              {s.label}
-            </button>
-          ))}
-        </span>
-      </div>
-      <pre className="overflow-x-auto px-5 py-4 font-mono text-[12.5px] leading-6 text-fd-foreground [tab-size:4]">
-        {snippet.lines.map((line, i) => (
-          <div key={i}>{line || ' '}</div>
-        ))}
-      </pre>
-      {featured?.rows?.length ? (
-        <div className="border-t border-fd-border bg-fd-accent/30 px-5 py-4">
-          <div className="mb-2 font-mono text-xs text-fd-muted-foreground">
-            $ health-server-multi — latest recorded run (requests/second · RAM)
-          </div>
-          <pre className="overflow-x-auto font-mono text-xs leading-5 text-fd-foreground">
-            {featured.rows
-              .map(
-                (r) =>
-                  `${r.lang.padEnd(11)} ${r.reqPerSec.toLocaleString('en-US').padStart(7)} req/s   ${
-                    r.rss == null ? '—' : `${r.rss} MiB`
-                  }`,
-              )
-              .join('\n')}
-          </pre>
-        </div>
-      ) : null}
-    </div>
-  );
+export async function LibraryExamples() {
+  const groups = await Promise.all(libraryExamples.map(async ({ group, items }) => ({
+    group,
+    items: await Promise.all(items.map(async item => ({
+      ...item, highlighted: await highlightExample(item.code),
+    }))),
+  })));
+  return <Library groups={groups} />;
 }

@@ -133,9 +133,31 @@ std::string Generator::emitPromiseCombinator(const CallExpr& c,
     // literal decides per element instead of by the array's joint type.
     const std::string resolve =
         "::cp3::runtime::Promise<" + (voidValue ? std::string("void") : valueInfo.cpp) + ">::resolve(";
+    // `void` and `undefined` promise values are distinct C++ types with no
+    // conversion between them, but one JS value: `sleep()` is
+    // `Promise<void>` while a task typed `Promise<undefined>` races
+    // against it. Bridge the pair element-wise with a `.then` adapter
+    // (rejection propagates through `then` unchanged); every other
+    // mismatch passes through as before.
+    const auto bridge = [&](const std::string& text, const Type& elemType) -> std::string {
+        if (!isPromiseType(elemType)) return text;
+        const CppInfo elemInfo = classify(promiseValue(elemType));
+        if (elemInfo.cpp == valueInfo.cpp) return text;
+        if (elemInfo.shape == Shape::Void &&
+            valueInfo.shape == Shape::Undefined) {
+            return "(" + text +
+                   ").then([] { return ::cp3::runtime::undefined; })";
+        }
+        if (elemInfo.shape == Shape::Undefined && voidValue) {
+            return "(" + text +
+                   ").then([](::cp3::runtime::Undefined) {})";
+        }
+        return text;
+    };
     // A `void` value resolves with no argument: `Promise<void>::resolve()`.
     const auto wrapped = [&](const Expr& e, const std::string& text) -> std::string {
-        if (isPromiseType(effectiveType(e))) return text;
+        if (isPromiseType(effectiveType(e)))
+            return bridge(text, effectiveType(e));
         return voidValue ? resolve + ")" : resolve + text + ")";
     };
     // Homogeneous non-literal operands decide by the operand's element type;
@@ -188,7 +210,23 @@ std::string Generator::emitPromiseCombinator(const CallExpr& c,
                     return "0.0";
                 }
                 const bool spreadWrap = !isPromiseType(srcElem);
-                const std::string src = spreadArrayText(sp, spreadWrap ? valueInfo.cpp : promiseInfo.cpp);
+                // A void<->undefined promise spread is accepted too (the
+                // per-element bridge converts); pass the strict spelling
+                // only when no bridge applies.
+                const CppInfo srcElemInfo =
+                    isPromiseType(srcElem)
+                        ? classify(promiseValue(srcElem))
+                        : CppInfo{};
+                const bool bridged =
+                    isPromiseType(srcElem) &&
+                    srcElemInfo.cpp != valueInfo.cpp &&
+                    ((srcElemInfo.shape == Shape::Void &&
+                      valueInfo.shape == Shape::Undefined) ||
+                     (srcElemInfo.shape == Shape::Undefined && voidValue));
+                const std::string src = spreadArrayText(
+                    sp, spreadWrap ? valueInfo.cpp
+                                   : (bridged ? std::string()
+                                              : promiseInfo.cpp));
                 if (src.empty()) {
                     reportTypeError(*element,
                                     "type mismatch: a spread element of Promise." +
@@ -205,9 +243,13 @@ std::string Generator::emitPromiseCombinator(const CallExpr& c,
                             (voidValue ? resolve + ")"
                                        : resolve + "*cp3_it)") + "); } }";
                 } else {
-                    body += " { const auto& cp3_src = " + src + "; " + v +
-                            ".insert(" + v + ".end(), cp3_src->begin(), "
-                            "cp3_src->end()); }";
+                    // Per-element push (not insert) so the void<->undefined
+                    // bridge applies to spread promise elements too.
+                    body += " { const auto& cp3_src = " + src +
+                            "; for (auto cp3_it = cp3_src->begin(); "
+                            "cp3_it != cp3_src->end(); ++cp3_it) { " +
+                            v + ".push_back(" + bridge("*cp3_it", srcElem) +
+                            "); } }";
                 }
             }
             vector = "[&]{ " + body + " return " + v + "; }()";

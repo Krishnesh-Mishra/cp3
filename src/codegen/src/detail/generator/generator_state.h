@@ -554,6 +554,15 @@ bool needsJsonFile_ = false;   // JSON parseFile/stringifyToFile -> cp3/std/json
     std::unordered_map<std::uint32_t, RollingPlan> rollingPlans_;
     std::vector<const RollingPlan*> activeRollingPlans_;
     std::unordered_set<std::uint32_t> rollingShrunkBindings_;
+    // Promise-executor parameter names currently being emitted (stack;
+    // emitPromiseNew in emit/async/async.cpp pushes one set per executor).
+    // An executor runs synchronously once, so its resolve/reject
+    // parameters die when it returns; a nested arrow capturing one by
+    // reference (`[&]`) would dangle once stored/invoked later (the
+    // classic `signal.addEventListener(() => reject(...))` shape).
+    // emitArrow forces by-value capture for arrows naming one of these
+    // (copies of the resolve/reject wrappers own the promise state).
+    std::vector<std::unordered_set<std::string>> executorParamNameScopes_;
     std::unordered_set<std::uint32_t> reported_;
 };
 

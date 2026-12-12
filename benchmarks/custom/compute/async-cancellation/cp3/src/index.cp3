@@ -12,9 +12,9 @@ import console from "std/console";
 // This entry deliberately mirrors the JavaScript entry's structure:
 // new AbortController(), pass controller.signal to the task, race the
 // pending sleep against the abort signal, abort() the evens, and clean up
-// in finally. It is the natural spelling of the workload in cp3's
-// JS-shaped async surface; whether that surface exists is exactly what
-// this row probes (see ../README.md).
+// in finally. AbortController/AbortSignal are ambient globals in cp3
+// (like Promise/sleep); the array/parameter annotations are the only
+// cp3-idiomatic spelling of the JS entry's inferred types.
 //
 // Identical constants, task structure and output in every language entry;
 // see ../README.md for the expected output and the per-language notes.
@@ -29,7 +29,7 @@ let firedSum: i64 = 0;
 let cancelled: i64 = 0;
 let finallyCount: i64 = 0;
 
-function abortPromise(signal): Promise<undefined> {
+function abortPromise(signal: AbortSignal): Promise<undefined> {
   return new Promise<undefined>((resolve, reject) => {
     signal.addEventListener("abort", () => {
       reject(new Error("AbortError"));
@@ -37,7 +37,7 @@ function abortPromise(signal): Promise<undefined> {
   });
 }
 
-async function run(n: i64, signal): Promise<undefined> {
+async function run(n: i64, signal: AbortSignal): Promise<undefined> {
   try {
     await Promise.race([sleep(BASE_DELAY_MS + (n % 20)), abortPromise(signal)]);
     firedSum = firedSum + n;
@@ -48,7 +48,7 @@ async function run(n: i64, signal): Promise<undefined> {
   }
 }
 
-const controllers = [];
+const controllers: AbortController[] = [];
 const promises: Promise<undefined>[] = [];
 let n: i64 = 0;
 while (n < N) {

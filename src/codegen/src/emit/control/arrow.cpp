@@ -354,6 +354,7 @@ std::string Generator::emitArrow(const ArrowFunction& a,
     // a by-value capture is not needed for them.
     bool referencesEnclosingCell = false;
     bool unclassifiedBody = false;
+    bool capturesVolatileParam = false;
     std::vector<std::string> cellCaptureNames;
     if (!byValue && !isAsync && a.body) {
         ArrowRefScan scan;
@@ -394,6 +395,26 @@ std::string Generator::emitArrow(const ArrowFunction& a,
                 std::unique(cellCaptureNames.begin(), cellCaptureNames.end()),
                 cellCaptureNames.end());
             referencesEnclosingCell = !cellCaptureNames.empty();
+            // A Promise-executor resolve/reject parameter captured here
+            // dies when the (synchronous) executor returns; capturing it
+            // by reference would dangle in any closure stored past that
+            // call. Force whole-list by-value capture (copies of the
+            // resolver wrappers own the promise state). Name-based: the
+            // binding table carries no ids, and the arrow's own parameter
+            // names are already excluded above.
+            if (!executorParamNameScopes_.empty()) {
+                for (const std::string& name : scan.names) {
+                    if (paramNames.count(name) != 0) continue;
+                    for (const auto& scopeNames :
+                         executorParamNameScopes_) {
+                        if (scopeNames.count(name) != 0) {
+                            capturesVolatileParam = true;
+                            break;
+                        }
+                    }
+                    if (capturesVolatileParam) break;
+                }
+            }
         }
     }
 
@@ -424,7 +445,8 @@ std::string Generator::emitArrow(const ArrowFunction& a,
     // a body the scan could not fully classify (unclassifiedBody).
     // A generic lambda's template parameter list sits between the capture
     // list and the parameter list: `[=]<typename T>(T x) -> T { ... }`.
-    const bool captureByValue = byValue || isAsync || unclassifiedBody;
+    const bool captureByValue =
+        byValue || isAsync || unclassifiedBody || capturesVolatileParam;
     const bool capturesThis = thisUses_ != thisUsesBefore && lookup("this").has_value();
     std::string out;
     if (captureByValue) {

@@ -75,24 +75,25 @@ gate: BIG WARN (fix this): http-client-concurrent: cp3 3195 ms is 1.37x java (23
 
 <!-- test:json-post-route:start -->
 ### json-post-route
-_Updated 2026-12-09T17:10:59 by `python benchmarks/runner/run_benchmark.py --only compute-single,hello-world,string-churn,dev-reload,array-parallel-sort,health-server,json-post-route --reps 1 --hello-reps 2 --seconds 2 --latency 20 --warmup 10`._
+_Updated 2026-12-12T15:20:58 by `python benchmarks/runner/run_benchmark.py --only json-post-route --reps 1 --seconds 3 --latency 20 --warmup 10`._
 
 ```text
   * json-post-route  median boot/req/s; pooled latency p50/p95; CV = run-to-run variation %
-  lang    ok/run  boot ms  p50 ms  p95 ms   req/s  RPS CV%  errors  vs cp3  RSS MiB  bin KiB
-  ------------------------------------------------------------------------------------------
-  rust       1/1    252.4    0.38    0.54   6,967        -       0       -      7.2      859
-  cpp        1/1    171.6    0.30    0.36   6,906        -       0       -      6.4       74
-  js         1/1    248.6    0.62    0.71   6,318        -       0       -     59.6        -
-  java       1/1    507.4    1.25    1.82   5,460        -       0       -    351.9        6
-  go         1/1   1103.4    0.45    0.50   5,197        -       0       -     56.7     6212
-  python     1/1    443.8    0.62    0.66   3,911        -       0       -     24.5        -
-  cp3        0/0        -       -       -  no run        -       0       -        -        -
-  goose      0/0        -       -       -  no run        -       0       -        -        -
-    ! cp3  not runnable yet: C:/Users/Krishnesh/dev/cp3\src/std/data/include\cp3/std/data.hpp:1299:21: error: functions that
-           differ only in their return type cannot be overloaded
-    x goose  build failed: C:\Users\Krishnesh\dev\cp3\benchmarks\runner\.cache\20261209T170117-08bd68\cases\network\json-post-rout
+  lang    ok/run  boot ms  p50 ms  p95 ms   req/s  RPS CV%  errors        vs cp3  RSS MiB  bin KiB
+  ------------------------------------------------------------------------------------------------
+  rust       1/1    235.5    0.40    0.49  15,687        -       0  1.07x faster      7.2      859
+  cpp        1/1    136.4    0.24    0.47  15,476        -       0  1.06x faster      6.4       74
+  cp3        1/1    824.9    0.19    0.26  14,614        -       0      baseline     18.7     8108
+  go         1/1    919.4    0.22    0.42  13,568        -       0  1.08x slower     56.9     6212
+  js         1/1    148.3    0.27    0.51  12,459        -       0  1.17x slower     72.8        -
+  java       1/1    370.5    0.77    0.91   9,023        -       0  1.62x slower    409.9        6
+  python     1/1    219.9    0.50    0.68   8,271        -       0  1.77x slower     24.8        -
+  goose      0/0        -       -       -  no run        -       0             -        -        -
+    x goose  build failed: C:\Users\Krishnesh\dev\cp3\benchmarks\runner\.cache\20261212T151954-7d68e6\cases\network\json-post-rout
              e\goose\main.goose:23: error: cannot find the module net, looked for
+
+gate: WARN json-post-route: cp3 14614 req/s is 1.06x slower than cpp (15476 req/s), watch 1.05x
+gate: WARN json-post-route: cp3 14614 req/s is 1.07x slower than rust (15687 req/s), watch 1.05x
 ```
 <!-- test:json-post-route:end -->
 
@@ -241,21 +242,25 @@ gate: BIG WARN (fix this): actor-ping-pong: cp3 863 ms is 1.17x java (740 ms), t
 
 <!-- test:async-cancellation:start -->
 ### async-cancellation
-_Updated 2026-12-10T09:45:31 by `python benchmarks/runner/run_benchmark.py --only sse-stream-parser,json-stream-incremental,http-client-concurrent,prompt-context-builder,tokenizer-bpe,json-schema-validation,tool-dispatch,context-deduplication,embedding-cosine-search,binary-serialization,async-task-density,async-task-churn,state-hibernate-resume,actor-mailbox,actor-ping-pong,actor-broadcast,recursive-task-spawn,dag-scheduler,worker-transfer,durable-checkpoint,subprocess-streaming,runtime-soak,promise-chain,async-frame-capture,refcount-churn,cyclic-object-graph,zero-copy-buffer-slice,bounded-async-queue,async-cancellation,timer-density --reps 1`._
+_Updated 2026-12-12T16:00:10 by `python benchmarks/runner/run_benchmark.py --only async-cancellation --reps 1`._
 
 ```text
   * async-cancellation  expected = fired_sum=625000000
 cancelled=25000
 finally=50000 | cross-language checksum | median/best/p9..
-  lang    median ms  best ms  p95 ms  CV%  vs cp3  RSS MiB  bin KiB
-  -----------------------------------------------------------------
-  js         1157.4   1157.4  1157.4    -       -    288.7        -
-  go         1222.8   1222.8  1222.8    -       -    464.8     1900
-  python     1298.0   1298.0  1298.0    -       -    112.5        -
-  java       1450.3   1450.3  1450.3    -       -    137.2        3
-  cp3             -        -       -    -       -        -        -
-    ! cp3  not runnable yet: src/index.cp3:55:1: error: CP3301: cannot find name 'AbortController'; did you mean 'controller'?
-    +  output verified: 4/4 match oracle 'fired_sum=625000000\ncancelled=25000\nfinally=50000'
+  lang    median ms  best ms  p95 ms  CV%        vs cp3  RSS MiB  bin KiB
+  -----------------------------------------------------------------------
+  go          835.9    835.9   835.9    -  2.40x faster    465.9     1900
+  js          865.1    865.1   865.1    -  2.31x faster    302.2        -
+  python     1035.8   1035.8  1035.8    -  1.93x faster    112.5        -
+  java       1571.7   1571.7  1571.7    -  1.27x faster    225.2        3
+  cp3        2002.1   2002.1  2002.1    -      baseline    101.2     7546
+    +  output verified: 5/5 match oracle 'fired_sum=625000000\ncancelled=25000\nfinally=50000'
+
+gate: BIG WARN (fix this): async-cancellation: cp3 2002 ms is 2.40x go (836 ms), tripwire 1.00x
+gate: BIG WARN (fix this): async-cancellation: cp3 2002 ms is 2.31x js (865 ms), tripwire 1.00x
+gate: BIG WARN (fix this): async-cancellation: cp3 2002 ms is 1.93x python (1036 ms), tripwire 1.00x
+gate: BIG WARN (fix this): async-cancellation: cp3 2002 ms is 1.27x java (1572 ms), tripwire 1.00x
 ```
 <!-- test:async-cancellation:end -->
 
@@ -2548,21 +2553,21 @@ _Updated 2026-12-03T23:45:55 by `python benchmarks/runner/run_benchmark.py --rep
 
 <!-- test:durable-checkpoint:start -->
 ### durable-checkpoint
-_Updated 2026-12-10T09:40:09 by `python benchmarks/runner/run_benchmark.py --only sse-stream-parser,json-stream-incremental,http-client-concurrent,prompt-context-builder,tokenizer-bpe,json-schema-validation,tool-dispatch,context-deduplication,embedding-cosine-search,binary-serialization,async-task-density,async-task-churn,state-hibernate-resume,actor-mailbox,actor-ping-pong,actor-broadcast,recursive-task-spawn,dag-scheduler,worker-transfer,durable-checkpoint,subprocess-streaming,runtime-soak,promise-chain,async-frame-capture,refcount-churn,cyclic-object-graph,zero-copy-buffer-slice,bounded-async-queue,async-cancellation,timer-density --reps 1`._
+_Updated 2026-12-12T16:04:33 by `python benchmarks/runner/run_benchmark.py --only durable-checkpoint --reps 1`._
 
 ```text
   * durable-checkpoint  expected = 20000
 993378 | kill-and-recover checkpoint: 10000 fsync commits, hard-kill, recover to 20000..
-  lang    median ms  best ms   p95 ms  CV%  vs cp3  RSS MiB  bin KiB
-  ------------------------------------------------------------------
-  goose      6720.6   6720.6   6720.6    -       -        -       59
-  rust       7949.0   7949.0   7949.0    -       -        -      849
-  cpp        8081.8   8081.8   8081.8    -       -        -       42
-  js         8744.1   8744.1   8744.1    -       -        -        -
-  python    10369.5  10369.5  10369.5    -       -        -        -
-  java      10507.9  10507.9  10507.9    -       -        -        5
-  go        17036.4  17036.4  17036.4    -       -        -     1915
-  cp3             -        -        -    -       -        -     1682
+  lang    median ms  best ms  p95 ms  CV%  vs cp3  RSS MiB  bin KiB
+  -----------------------------------------------------------------
+  goose      3222.4   3222.4  3222.4    -       -        -       59
+  go         7168.7   7168.7  7168.7    -       -        -     1915
+  js         7354.2   7354.2  7354.2    -       -        -        -
+  rust       8437.2   8437.2  8437.2    -       -        -      849
+  python     8782.2   8782.2  8782.2    -       -        -        -
+  java       8945.0   8945.0  8945.0    -       -        -        5
+  cpp        9285.9   9285.9  9285.9    -       -        -       42
+  cp3             -        -       -    -       -        -     1736
     x cp3  run failed: write child never printed 'READY 10000': failed
     +  output verified: 7/7 match oracle '20000\n993378'
 ```

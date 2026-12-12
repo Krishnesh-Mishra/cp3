@@ -130,6 +130,23 @@ inline bool arrayElementInfo(const Type& elem, CppInfo& ec) {
         ec.cpp = "::cp3::runtime::webserver::request::RangeSpec";
         return true;
     }
+    // The fetch abort handles (`$network:AbortController` /
+    // `$network:AbortSignal`): plain copyable runtime classes (default
+    // constructible, shared-impl like WebSocket), spelled at this gate
+    // so `AbortController[]`/`AbortSignal[]` declarations, element
+    // bindings and `for...of` work (`AbortSignal::any` returns
+    // `Array<AbortSignal>`; user code collects controllers to abort).
+    if (elem.kind == TypeKind::Object &&
+        (elem.name == "$network:AbortController" ||
+         elem.name == "$network:AbortSignal")) {
+        ec.type = elem;
+        ec.shape = Shape::Object;
+        ec.representable = true;
+        ec.cpp = std::string("::cp3::runtime::network::") +
+                 (elem.name == "$network:AbortController" ? "AbortController"
+                                                          : "AbortSignal");
+        return true;
+    }
     // The std/fs Dirent handle (`$fs:Dirent`, src/std/fs/sema.cpp): a plain
     // runtime struct spelled by value, for the same gate-local reason -
     // `Dir::read()` / `readdir(..., { withFileTypes: true })` return

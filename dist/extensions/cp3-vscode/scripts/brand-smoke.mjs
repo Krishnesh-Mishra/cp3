@@ -6,9 +6,7 @@
 // resolves its icon path relative to the theme file.
 //
 // The artwork checks below cover: the two SVGs that ship with the extension
-// (the near-white wordmark used on dark surfaces and its near-black
-// counterpart used on light surfaces - the "3" keeps the same purple
-// gradient), the contributed icon theme (including its light-theme override),
+// (white on dark surfaces and black on light surfaces), the contributed icon theme (including its light-theme override),
 // and the PNG raster the marketplace wants.
 //
 //   node scripts/brand-smoke.mjs
@@ -83,7 +81,7 @@ for (const theme of themes) {
         check(`the icon '${name}' of '${theme.id}' exists`, existsSync(iconPath), iconPath);
     }
     // The light-theme override (a top-level association applied under the
-    // `.vs` selector): it re-points the .cp3 mapping at the blackish
+    // `.vs` selector): it re-points the .cp3 mapping at the black
     // wordmark so the icon reads on a light theme. iconDefinitions may only
     // live at the top level - the light section carries associations only.
     if (data.light !== undefined) {
@@ -98,20 +96,19 @@ for (const theme of themes) {
 }
 
 // The artwork itself.
-function checkSvgArtwork(file, expectedFills) {
+function checkSvgArtwork(file, color) {
     const svg = readFileSync(join(root, file), "utf8");
     check(`${file} declares a square viewBox`, /viewBox="0 0 1460 1460"/.test(svg), (svg.match(/viewBox="[^"]*"/) || ["<none>"])[0]);
     check(`${file} uses no font`, !/<text[\s>]/.test(svg) && !/@font-face/.test(svg));
     check(`${file} embeds no raster image`, !/<image[\s>]/.test(svg) && !/data:image/.test(svg));
     check(`${file} references no external file`, !/(?:href|xlink:href)="(?!#)/.test(svg));
-    check(`${file} keeps the purple-gradient "3"`, svg.includes('stop-color="#8F5BFF"') && svg.includes('stop-color="#7C4DF0"'));
-    for (const [fill, present] of expectedFills) {
-        check(`${file} ${present ? "uses" : "avoids"} ${fill}`, svg.includes(fill) === present);
-    }
+    const fills = [...svg.matchAll(/<path\b[^>]*\bfill="([^"]+)"/g)];
+    check(`${file} uses ${color} for C, P and 3`, fills.length === 3 && fills.every(match => match[1] === color));
+    check(`${file} has no gradients`, !/<(?:linear|radial)Gradient\b/.test(svg));
 }
 
-checkSvgArtwork("images/cp3-logo.svg", [["#F2F2F4", true], ["#111111", false]]);
-checkSvgArtwork("images/cp3-logo-light.svg", [["#111111", true], ["#F2F2F4", false]]);
+checkSvgArtwork("images/cp3-logo.svg", "#FFFFFF");
+checkSvgArtwork("images/cp3-logo-light.svg", "#000000");
 
 const png = readFileSync(join(root, "images", "cp3-logo.png"));
 check("the PNG is a PNG file", png.subarray(1, 4).toString("ascii") === "PNG");

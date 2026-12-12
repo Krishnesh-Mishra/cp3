@@ -591,6 +591,13 @@ void Analyzer::declareBuiltins() {
         // no import required.
         "setTimeout", "setInterval", "clearTimeout", "clearInterval", "sleep",
         "queueMicrotask", "setImmediate",
+        // `AbortController`/`AbortSignal` (JS globals): ambient like
+        // `Promise`/`sleep`, no import required. Sema construct inference
+        // and member typing live in std/network; emission spells the
+        // network.hpp runtime types and pulls the header in only on use
+        // (`needsNetwork_`). An `import ... from "std/network"` spelling
+        // keeps working (the import binding shadows the ambient one).
+        "AbortController", "AbortSignal",
         // Encoding/clone globals (stdlib §03): sema in call_check.cpp
         // (tryInferBase64Builtin / tryInferCloneBuiltin), codegen in
         // emit/call (emitBase64Builtin / emitCloneBuiltin).
@@ -657,6 +664,14 @@ void Analyzer::declareBuiltins() {
     // a constructor value, the nominal class type is what `new` produces
     // (D74; the members are typed in member_check.cpp).
     typeNames_.emplace("EventEmitter", Type::named(TypeKind::Class, "EventEmitter"));
+    // `AbortController`/`AbortSignal` annotations resolve ambiently to the
+    // same nominal network object types `new AbortController()` produces
+    // (std/network construct inference), so `const cs: AbortController[]`
+    // needs no import either.
+    typeNames_.emplace("AbortController",
+                       Type(TypeKind::Object, "$network:AbortController"));
+    typeNames_.emplace("AbortSignal",
+                       Type(TypeKind::Object, "$network:AbortSignal"));
     // The classes of the native/stdlib modules this program imports (std/*,
     // `import native`) register as type annotations too -- the nominal class
     // name is all a field annotation needs; member typing is checked when the

@@ -88,25 +88,13 @@ diagnostics remain the server's job, and nothing leaves your machine.
 
 ### The logo
 
-`images/cp3-logo.svg` is the cp3 wordmark: a white **CP** with a purple
-gradient **3** (`#8F5BFF` -> `#7C4DF0`). It is hand-written vector art - no
-font (no text element at all), no embedded raster image and no external
-reference - letterboxed onto a square `viewBox` (`0 0 1460 1460`) so the same
-artwork fills the 128x128 marketplace icon slot and the 16x16 file-icon slot
-without cropping. The artwork itself is unchanged from the original supplied
-banner; only the canvas was made square.
+`images/cp3-logo.svg` contains the white CP3 wordmark for dark themes.
+VS Code switches to the black `images/cp3-logo-light.svg` on light themes.
+Both use the same vector paths on a square canvas so they fit the file icon
+and marketplace slots without cropping.
 
-`images/cp3-logo-light.svg` is the same wordmark for light themes: the
-near-white `#F2F2F4` C/P revert to near-black (`#111111`) and the gradient
-"3" stays exactly as it is. `icons/cp3-icons.json` maps `.cp3` to the
-near-white wordmark by default (used on dark themes) and to the near-black
-wordmark under the `light` theme association (applied by VS Code on light
-themes). The marketplace icon `images/cp3-logo.png` is the 128x128 raster of
-the **light** wordmark - the store page renders on white, so the blackish
-letters are the readable choice there; pass `-Variant dark` to the render
-script to rasterize the near-white variant instead.
-
-`images/cp3-logo.png` is regenerated with the script that ships next to it:
+Regenerate the 128x128 marketplace icon `images/cp3-logo.png` from the
+black wordmark with the bundled script.
 
 ```
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/render-logo.ps1
@@ -133,8 +121,8 @@ theme gives it.
 
 `npm run smoke` includes a `brand-smoke` check that verifies the manifest is
 valid JSON, that the contributed paths resolve relative to the extension
-root and the theme file, that both wordmark SVGs keep the purple-gradient
-"3" (and their respective dark/light letter colors) with no fonts or
+root and the theme file, that both SVGs use a single color for all three glyphs
+with no fonts or
 external references, that the icon theme's light override re-points `.cp3`
 at the light wordmark, and that the PNG is a 128x128 raster.
 

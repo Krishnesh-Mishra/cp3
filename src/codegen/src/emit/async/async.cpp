@@ -25,6 +25,7 @@
 #include <unordered_set>
 #include <vector>
 
+#include "detail/class/structural_walk.h"
 #include "detail/generator/cpp_writer.h"
 #include "detail/generator/mangle.h"
 #include "detail/generator/type_map.h"
@@ -425,10 +426,24 @@ std::string Generator::emitPromiseNew(const NewExpr& n) {
     // in the very next expression, so it cannot outlive this frame: keep the
     // default reference capture (byValue=false). What can escape is only a
     // resolver the executor body stores, and those own the promise state by
-    // value above ([cp3_pending]); closures created inside the executor body
-    // are lowered at their own sites. An async executor already captures by
+    // value above ([cp3_pending]). Closures created inside the executor body
+    // that capture resolve/reject by reference would dangle once the
+    // executor returns (its parameters die with the call), so their names
+    // are published as volatile for the duration of this emission and
+    // emitArrow forces them by-value. An async executor already captures by
     // value (emitArrow's isAsync path).
-    out += emitArrow(arrow, contextParams);
+    {
+        std::unordered_set<std::string> volatileNames;
+        for (const auto& param : arrow.params) {
+            if (!param || !param->name) continue;
+            std::vector<std::string> names;
+            detail::collectPatternNames(*param->name, names);
+            for (const std::string& n : names) volatileNames.insert(n);
+        }
+        executorParamNameScopes_.push_back(std::move(volatileNames));
+        out += emitArrow(arrow, contextParams);
+        executorParamNameScopes_.pop_back();
+    }
     out += "(";
     if (withResolve) out += "cp3_resolve";
     if (withResolve && withReject) out += ", ";

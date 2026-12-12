@@ -107,7 +107,7 @@ function parseResults() {
 
 function parseCaseRows(sec) {
   if (!sec) return [];
-  const blocks = [...sec.matchAll(/```[\s\S]*?```/g)]
+  const blocks = [...sec.replace(/\r\n/g, '\n').matchAll(/```[\s\S]*?```/g)]
     .map((m) => m[0].replace(/^```[^\n]*\n/, '').replace(/\n```$/, ''));
   const rows = [];
   for (const block of blocks) {

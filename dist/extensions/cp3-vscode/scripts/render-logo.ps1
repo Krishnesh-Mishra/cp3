@@ -3,8 +3,8 @@
 # Renders the CP3 wordmark (images/cp3-logo.svg) into the 128x128 PNG the
 # VS Code marketplace wants (images/cp3-logo.png). The SVGs are the source of
 # truth; this script only rasterizes them. The marketplace page renders on
-# white, so the default variant is the blackish-letter \-light\ wordmark -
-# pass -Variant dark for the near-white variant used on dark backgrounds.
+# white, so the default variant is the black -light wordmark -
+# pass -Variant dark for the white variant used on dark backgrounds.
 #
 # The rasterizer is a locally installed Chromium browser in headless mode
 # (Chrome or Edge) - the same rendering engine VS Code itself uses for SVG
@@ -12,8 +12,8 @@
 # no image generator is involved: the artwork is hand-written vector art,
 # only re-canvassed to a square and re-tinted for light contexts.
 #
-#   powershell -NoProfile -ExecutionPolicy Bypass -File scripts/render-logo.ps1             # light (blackish) - the store page default
-#   powershell -NoProfile -ExecutionPolicy Bypass -File scripts/render-logo.ps1 -Variant dark    # near-white wordmark for dark contexts
+#   powershell -NoProfile -ExecutionPolicy Bypass -File scripts/render-logo.ps1             # light (black) - the store page default
+#   powershell -NoProfile -ExecutionPolicy Bypass -File scripts/render-logo.ps1 -Variant dark    # white wordmark for dark contexts
 #
 [CmdletBinding()]
 param(
@@ -49,7 +49,7 @@ if ($Browser -eq "" -or -not (Test-Path $Browser)) {
 # (it is also used unscaled as a file icon), so pointing the browser straight
 # at the SVG would capture only its top-left corner.
 $wrapper = Join-Path ([System.IO.Path]::GetTempPath()) "cp3-logo-render-$PID.html"
-$svgUrl = 'file:///' + ($svg -replace '\\', '/')
+$svgUrl = ([System.Uri]::new($svg)).AbsoluteUri
 @"
 <!DOCTYPE html>
 <html>
@@ -61,7 +61,7 @@ $svgUrl = 'file:///' + ($svg -replace '\\', '/')
 </html>
 "@ | Set-Content -Path $wrapper -Encoding utf8
 try {
-    $url = 'file:///' + ($wrapper -replace '\\', '/')
+    $url = ([System.Uri]::new($wrapper)).AbsoluteUri
     $args = @(
         '--headless',
         '--disable-gpu',
