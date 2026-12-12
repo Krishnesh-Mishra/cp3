@@ -600,27 +600,27 @@ gate: BIG WARN (fix this): exception-cost: cp3 594 ms is 2.28x java (261 ms), tr
 
 <!-- test:fannkuch-redux:start -->
 ### fannkuch-redux
-_Updated 2026-12-09T15:25:36 by `python benchmarks/runner/run_benchmark.py --only fannkuch-redux --reps 3`._
+_Updated 2026-12-12T23:41:43 by `python benchmarks/runner/run_benchmark.py --only fannkuch-redux --reps 5`._
 
 ```text
   * fannkuch-redux  expected = 51
 1648 | cross-language checksum | median/best/p95 ms; CV = variation %
   lang    median ms   best ms    p95 ms   CV%         vs cp3  RSS MiB  bin KiB
   ----------------------------------------------------------------------------
-  goose      2321.6    2313.5    2466.5   3.6   1.17x faster      4.4       58
-  cpp        2449.1    2404.9    2563.2   3.3   1.11x faster      5.1       21
-  rust       2548.2    2544.9    2879.6   7.2   1.07x faster      6.8      840
-  java       2613.9    2587.2    2860.3   5.6   1.04x faster     39.7        1
-  go         2620.9    2608.0    3214.7  12.3   1.04x faster      7.9     1750
-  cp3        2720.5    2548.0    2737.9   3.9       baseline      6.3      546
-  js         4641.7    4478.2    4878.4   4.3   1.71x slower     38.4        -
-  python   160031.7  139469.7  192849.5  16.4  58.82x slower     11.1        -
+  cpp        2358.5    2340.4    2411.0   1.3   1.30x faster      4.8       21
+  goose      2363.2    2335.5    2424.7   1.7   1.30x faster      4.4       58
+  rust       2576.8    2530.8    2677.3   2.3   1.19x faster      6.4      840
+  go         2642.9    2612.7    2983.4   5.8   1.16x faster      7.9     1751
+  java       2880.6    2636.9    3024.8   5.9   1.07x faster     40.3        1
+  cp3        3069.2    3053.7    3305.1   3.4       baseline      6.9      545
+  js         4655.0    4606.4    4834.2   2.2   1.52x slower     54.7        -
+  python   212004.1  169661.5  320193.5  25.1  69.08x slower     11.1        -
     +  output verified: 8/8 match oracle '51\n1648'
 
-gate: WARN fannkuch-redux: cp3 2721 ms is 1.11x cpp (2449 ms), watch 1.05x
-gate: WARN fannkuch-redux: cp3 2721 ms is 1.07x rust (2548 ms), watch 1.05x
-gate: BIG WARN (fix this): fannkuch-redux: cp3 2721 ms is 1.04x go (2621 ms), tripwire 1.00x
-gate: BIG WARN (fix this): fannkuch-redux: cp3 2721 ms is 1.04x java (2614 ms), tripwire 1.00x
+gate: BIG WARN (fix this): fannkuch-redux: cp3 3069 ms is 1.30x cpp (2358 ms), tripwire 1.20x
+gate: WARN fannkuch-redux: cp3 3069 ms is 1.19x rust (2577 ms), watch 1.05x
+gate: BIG WARN (fix this): fannkuch-redux: cp3 3069 ms is 1.16x go (2643 ms), tripwire 1.00x
+gate: BIG WARN (fix this): fannkuch-redux: cp3 3069 ms is 1.07x java (2881 ms), tripwire 1.00x
 ```
 <!-- test:fannkuch-redux:end -->
 
