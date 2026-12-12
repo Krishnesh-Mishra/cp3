@@ -97,7 +97,7 @@ inline bool Binder::collectQueuedCallback(CXCursor cursor, std::string_view anno
 
     NativeParam param;
     param.name = "callback";
-    param.type = Type::function(std::move(payload), Type::voidType());
+    param.type = Type::function(std::move(payload), Type::undefined());
     param.kind = NativeParamKind::Callback;
     param.cppPointer = typeSpelling(pointer);
     fn.params.push_back(std::move(param));

@@ -95,10 +95,7 @@ void Generator::collectNativeImports(const Program& program) {
 // One imported binding: the alias map, the headers and the enums.
 void Generator::collectNativeBinding(const NativeBinding& binding,
                                       const ImportDeclaration& imp) {
-    // The alias is the one this unit wrote: two units may import the same
-    // binding under different names.
-    const std::string alias = imp.alias.empty() ? imp.source : imp.alias;
-    nativeAliases_[alias] = &binding.module;
+    nativeAliases_[imp.nodeId] = &binding.module;
     for (const std::string& header : binding.module.headers) {
         std::string include = "#include \"" + header + "\"\n";
         if (binding.module.cHeaders) {
@@ -156,15 +153,9 @@ std::string Generator::nativeResultText(const NativeFunction& fn,
 // result mapping.
 std::string Generator::emitNativeCall(const CallExpr& c, const MemberExpr& m) {
     if (!m.object) return {};
-    const NativeModule* module = nullptr;
+    const NativeModule* module = nativeModuleFor(*m.object);
     const NativeFunction* fn = nullptr;
     bool method = false;
-    if (m.object->kind == NodeKind::Identifier &&
-        effectiveType(*m.object).name == "$ambient") {
-        const auto& id = static_cast<const Identifier&>(*m.object);
-        const auto found = nativeAliases_.find(id.name);
-        if (found != nativeAliases_.end()) module = found->second;
-    }
     if (module != nullptr) {
         fn = findNativeFunction(*module, m.property);
         if (fn == nullptr) {
@@ -453,12 +444,19 @@ std::string Generator::emitNativeCall(const CallExpr& c, const MemberExpr& m) {
 
 // A member read of a native binding: `dm.Color` is the enum's C++ name and
 // `dm.Color.Red` its member.
+const NativeModule* Generator::nativeModuleFor(const Expr& receiver) const {
+    if (receiver.kind != NodeKind::Identifier) return nullptr;
+    // Use the resolved import declaration so a shadowing local with the same
+    // spelling is never lowered as a native call.
+    const auto declaration = sema_.resolvedBindings.find(receiver.nodeId);
+    if (declaration == sema_.resolvedBindings.end()) return nullptr;
+    const auto it = nativeAliases_.find(declaration->second);
+    return it == nativeAliases_.end() ? nullptr : it->second;
+}
+
 const NativeGlobal* Generator::nativeGlobalFor(const MemberExpr& m) const {
-    if (!m.object || m.object->kind != NodeKind::Identifier ||
-        effectiveType(*m.object).name != "$ambient") return nullptr;
-    const auto& id = static_cast<const Identifier&>(*m.object);
-    const auto it = nativeAliases_.find(id.name);
-    return it == nativeAliases_.end() ? nullptr : findNativeGlobal(*it->second, m.property);
+    const auto* module = m.object ? nativeModuleFor(*m.object) : nullptr;
+    return module ? findNativeGlobal(*module, m.property) : nullptr;
 }
 
 std::string Generator::emitNativeMember(const MemberExpr& m) {
@@ -480,11 +478,9 @@ std::string Generator::emitNativeMember(const MemberExpr& m) {
                           "native handle methods must be called on their receiver");
         return "0.0";
     }
-    if (m.object->kind != NodeKind::Identifier) return std::string();
-    const auto& id = static_cast<const Identifier&>(*m.object);
-    const auto found = nativeAliases_.find(id.name);
-    if (found == nativeAliases_.end()) return std::string();
-    const NativeEnum* en = findNativeEnum(*found->second, m.property);
+    const auto* module = nativeModuleFor(*m.object);
+    if (!module) return {};
+    const NativeEnum* en = findNativeEnum(*module, m.property);
     if (en == nullptr) return std::string();
     return en->cppQualified;
 }

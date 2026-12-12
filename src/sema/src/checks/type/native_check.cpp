@@ -263,17 +263,6 @@ bool Analyzer::tryInferNativeCall(CallExpr& call, MemberExpr& m, Type& out) {
     if (!lookup(id.name, receiver, false)) return false;
     const NativeModule* module = receiver.isAmbient ? nativeModuleFor(id.name) : nullptr;
     if (module == nullptr) {
-        if (isNativeCallbackSubscriptionType(receiver.type) &&
-            (m.property == "dispatch" || m.property == "close")) {
-            inferExpr(*m.object);
-            if (!call.arguments.empty()) {
-                inferArgs(call);
-                report(diagcode::kArityMismatch, m.span,
-                       "native callback subscription methods take no arguments");
-            }
-            out = withType(call, m.property == "dispatch" ? Type::native("usize") : Type::voidType());
-            return true;
-        }
         if (!isNativeHandleType(receiver.type)) return false;
         for (const NativeBinding& binding : options_.nativeBindings) {
             const auto* method = findNativeMethod(binding.module, receiver.type, m.property);

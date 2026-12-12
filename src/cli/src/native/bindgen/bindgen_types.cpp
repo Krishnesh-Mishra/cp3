@@ -282,7 +282,7 @@ MappedType Binder::mapCallback(CXType pointer) const {
     }
     MappedType out;
     out.ok = true;
-    out.type = Type::function(std::move(params), result.type);
+    out.type = Type::function(std::move(params), result.type.isVoid() ? Type::undefined() : result.type);
     out.kind = NativeParamKind::Callback;
     out.cppPointer = typeSpelling(pointer);
     return out;
@@ -398,7 +398,8 @@ std::string cp3TypeText(const NativeModule& module, const Type& type) {
         case TypeKind::String: return "string";
         case TypeKind::Boolean: return "bool";
         case TypeKind::Native: return type.name;
-        case TypeKind::Void: return "void";
+        case TypeKind::Undefined:
+        case TypeKind::Void: return "undefined";
         case TypeKind::Array: {
             const Type elem = type.parts.empty() ? Type::unknown() : type.parts.front();
             return cp3TypeText(module, elem) + "[]";

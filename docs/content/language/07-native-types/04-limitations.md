@@ -28,7 +28,7 @@ Native-mode annotations name scalar **values**. Consequently:
 
 ## The union restriction (the one structural limit)
 
-A nullish union over **one** native kind is supported and backed by an optional value: `u32 | undefined`, `i64 | null` both work (and `typeof` of such a value reads `"number"` — widths are compile-time only). A union with **two** non-nullish native alternatives — `i64 | u32` — is rejected (`CP3401`, "a native value type cannot share a non-nullish union"): the backend defines no stable tagged representation or coercion policy for arbitrary native alternatives. Convert to one common kind first (`parseTo`), then union with the required nothings.
+A nullish union over one native kind, such as `u32 | undefined` or `i64 | null`, uses an optional value. A native import can also define a tagged scalar union. In the importing file you can annotate a value with the same alternatives as that result. Other unions with multiple non-nullish alternatives involving a native kind produce `CP3401`. [Return a tagged C union](/package-management/03-native-libraries/03-adapt-native-apis/#return-a-tagged-c-union)
 
 ## Diagnostic codes for this chapter
 
@@ -52,7 +52,7 @@ Do not describe a type as ABI-compatible merely because its name resembles a Rus
 
 - Supported spellings are a closed list; everything else is an unknown-name or wrong-mode refusal with a suggestion — never a guessed representation.
 - No pointer/reference/declarator spellings in annotations; `T[]` is the CP3 array kind, and foreign ownership is an interop concern.
-- One native kind may join a nullish union; two non-nullish native kinds may not.
+- One native kind may join a nullish union. An imported tagged union can carry multiple native kinds.
 - The codes above are the chapter's whole refusal vocabulary — read the message, apply the named fix.
 
 Back to: [Native types overview](./00-overview.md) · [Numeric rules](./03-numeric-rules.md) · [Types and inference](../01-variables-and-bindings/02-types/index.md).

@@ -342,7 +342,9 @@ CppInfo classify(const Type& raw) {
             if (isNativeHandleType(t)) {
                 const std::string cpp = nativeTypeCpp(t.name, kNativeHandleTypePrefix);
                 const bool opaque = cpp == "void" || cpp == "void const";
-                return {Shape::ClassRef, true, (opaque ? "" : "::") + cpp + "*", t};
+                // A CP3 const binding fixes the pointer without changing its pointee.
+                return {Shape::ClassRef, true,
+                        std::string("std::type_identity_t<") + (opaque ? "" : "::") + cpp + "*>", t};
             }
             return classifyClassValue(t);
         case TypeKind::Enum: return classifyEnum(t);  // spec 04: enum class

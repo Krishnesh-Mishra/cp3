@@ -48,6 +48,7 @@ std::string typeJson(const Type& t) {
         case TypeKind::Number: return "{\"kind\": \"number\"}";
         case TypeKind::String: return "{\"kind\": \"string\"}";
         case TypeKind::Boolean: return "{\"kind\": \"boolean\"}";
+        case TypeKind::Undefined: return "{\"kind\": \"undefined\"}";
         case TypeKind::Void: return "{\"kind\": \"void\"}";
         case TypeKind::Array: {
             const Type elem = t.parts.empty() ? Type::unknown() : t.parts.front();

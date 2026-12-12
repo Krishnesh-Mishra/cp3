@@ -394,10 +394,8 @@ bool needsJsonFile_ = false;   // JSON parseFile/stringifyToFile -> cp3/std/json
     std::unordered_map<std::uint32_t, Type> exprTypeHints_;
     // Whole-program imports (emit/program.cpp): local spelling -> linked name.
     std::unordered_map<std::string, detail::LinkedName> linkedNames_;
-    // The native bindings this unit imports, keyed by their local alias
-    // (`import native "demo" as dm` -> dm), and the headers the generated
-    // .cpp must include for them.
-    std::unordered_map<std::string, const NativeModule*> nativeAliases_;
+    // Native bindings keyed by import declaration, with their generated includes.
+    std::unordered_map<std::uint32_t, const NativeModule*> nativeAliases_;
     std::vector<std::string> nativeHeaders_;
     // Whole-program build: module-link export forms carry no C++ of their own.
     bool programMode_ = false;

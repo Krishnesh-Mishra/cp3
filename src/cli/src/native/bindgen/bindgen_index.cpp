@@ -85,7 +85,7 @@ std::string renderIndexModule(const NativeModule& module) {
         })) {
         out += "export class NativeCallbackSubscription {\n"
                "    function dispatch(): usize;\n"
-               "    function close(): void;\n"
+               "    function close(): undefined;\n"
                "}\n\n";
     }
 

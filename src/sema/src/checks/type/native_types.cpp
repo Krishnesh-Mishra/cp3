@@ -13,6 +13,7 @@
 // =============================================================================
 #include "detail/analyzer.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <optional>
 #include <string>
@@ -70,10 +71,20 @@ Type Analyzer::resolvePrefixedType(PrefixedType& pt) {
 void Analyzer::rejectNativeUnion(const Type& result, const SourceSpan& span) {
     // Codegen lowers a nullish option over one native value type
     // (`u32 | undefined` -> std::optional, `T?` -> Maybe). A non-nullish
-    // variant with a native alternative has no stable alternative ordering and
-    // no numeric coercion, so refuse it here with a real diagnostic rather
-    // than letting the declared type reach codegen without a sound lowering.
+    // variant over the scalar types supported by native bindings also has a
+    // stable C++ representation.
     if (!result.isUnion()) return;
+    if (std::all_of(result.parts.begin(), result.parts.end(), isNativeTaggedUnionMember)) {
+        for (const auto& [alias, module] : nativeAliases_) {
+            const auto taggedResult = [&](const NativeFunction& function) {
+                const auto& fields = function.returnType.parts;
+                return !function.unionOutput.empty() &&
+                       std::is_permutation(result.parts.begin(), result.parts.end(),
+                                           fields.begin(), fields.end());
+            };
+            if (std::any_of(module->functions.begin(), module->functions.end(), taggedResult)) return;
+        }
+    }
     std::size_t nonNullish = 0;
     bool hasNative = false;
     for (const Type& part : result.parts) {

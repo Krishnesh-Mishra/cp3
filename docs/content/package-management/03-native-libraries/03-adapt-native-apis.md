@@ -144,7 +144,7 @@ void stop_events(void *context);
 ```ts
 import native "events" as events;
 
-const subscription = events.start_events((code: i32): void => {
+const subscription = events.start_events((code: i32): undefined => {
   console.log(code);
 });
 subscription.dispatch();

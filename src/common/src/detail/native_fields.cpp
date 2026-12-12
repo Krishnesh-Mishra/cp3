@@ -119,6 +119,7 @@ bool readNativeType(const JsonValue& node, const std::string& id, Type& out,
     if (kind == "number") { out = Type::number(); return true; }
     if (kind == "string") { out = Type::string(); return true; }
     if (kind == "boolean") { out = Type::boolean(); return true; }
+    if (kind == "undefined") { out = Type::undefined(); return true; }
     if (kind == "void") { out = Type::voidType(); return true; }
     if (kind == "unknown") { out = Type::unknown(); return true; }
     if (kind == "buffer") { out = Type(TypeKind::Class, "Buffer"); return true; }
@@ -330,7 +331,9 @@ bool readNativeFunction(const JsonValue& node, const std::string& id,
         (!out.queuedCallbackStopCpp.empty() &&
          (out.variadic || out.params.size() != 1 || out.params.front().kind != NativeParamKind::Callback ||
           out.params.front().type.kind != TypeKind::Function ||
-          out.params.front().type.parts.empty() || !out.params.front().type.parts.back().isVoid()))) {
+          out.params.front().type.parts.empty() ||
+          (!out.params.front().type.parts.back().isVoid() &&
+           !out.params.front().type.parts.back().isUndefined())))) {
         err.message = "a queued native callback has inconsistent metadata";
         return false;
     }

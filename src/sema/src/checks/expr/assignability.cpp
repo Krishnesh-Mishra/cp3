@@ -9,6 +9,7 @@
 // =============================================================================
 #include "detail/analyzer.h"
 
+#include <algorithm>
 #include <vector>
 
 #include "cp3/diag/diagnostic_codes.hpp"
@@ -57,6 +58,11 @@ bool Analyzer::wouldAccept(const Type& from, const Type& to, bool freshLiteral) 
         return found != enums_.end() && !found->second.stringBacked;
     }
     if (isAssignable(from, to)) return true;
+    if (from.isUnion() && to.isUnion() &&
+        std::all_of(from.parts.begin(), from.parts.end(), isNativeTaggedUnionMember) &&
+        std::is_permutation(from.parts.begin(), from.parts.end(), to.parts.begin(), to.parts.end())) {
+        return true;
+    }
     // User classes (spec 15): structural conformance to an
     // interface/object shape, literal-to-class, and derived-to-base.
     if (from.kind == TypeKind::Class && to.kind == TypeKind::Object) {

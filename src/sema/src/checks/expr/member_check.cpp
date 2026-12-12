@@ -248,6 +248,10 @@ Type Analyzer::eventEmitterMember(const std::string& prop,
 // genuinely missing property on a fixed-shape object.
 Type Analyzer::memberOfProbe(const Type& ot, const std::string& prop,
                              const SourceSpan& span) {
+    if (isNativeCallbackSubscriptionType(ot)) {
+        if (prop == "dispatch") return Type::function({}, Type::native("usize"));
+        if (prop == "close") return Type::function({}, Type::voidType());
+    }
     if (isNativeHandleType(ot) || isNativeRecordType(ot)) {
         for (const NativeBinding& binding : options_.nativeBindings) {
             if (const auto* field = findNativeField(binding.module, ot, prop)) return field->type;
