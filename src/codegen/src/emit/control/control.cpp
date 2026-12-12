@@ -3329,19 +3329,8 @@ std::string Generator::emitWhile(const WhileStatement& w,
                      "const bool " + snapshotPlan.gateName + " = " +
                          snapshotPlan.gateText + ";");
             }
-            std::optional<ArraySnapshot> previous;
-            const auto found = activeArraySnapshots_.find(
-                snapshotPlan.receiverBinding);
-            if (found != activeArraySnapshots_.end()) {
-                previous = found->second;
-            }
-            previousSnapshots.push_back({snapshotPlan.receiverBinding,
-                                         previous});
-            activeArraySnapshots_[snapshotPlan.receiverBinding] =
-                ArraySnapshot{snapshotPlan.dataName, snapshotPlan.gateName,
-                              snapshotPlan.counterBinding,
-                              snapshotPlan.minOffset,
-                              snapshotPlan.maxOffset};
+            // Registration into activeArraySnapshots_ is deferred to
+            // the loop emission below (gate versioning registers per branch).
         }
         // String snapshots: the receiver is evaluated once into a
         // reference and its data pointer taken before the loop; the gate
@@ -3359,20 +3348,7 @@ std::string Generator::emitWhile(const WhileStatement& w,
                      "const bool " + stringPlan.gateName + " = " +
                          stringPlan.gateText + ";");
             }
-            std::optional<StringSnapshot> previous;
-            const auto found =
-                activeStringSnapshots_.find(stringPlan.key);
-            if (found != activeStringSnapshots_.end()) {
-                previous = found->second;
-            }
-            previousStringSnapshots.push_back({stringPlan.key, previous});
-            activeStringSnapshots_[stringPlan.key] =
-                StringSnapshot{stringPlan.dataName,
-                               stringPlan.gateText.empty()
-                                   ? std::string()
-                                   : stringPlan.gateName,
-                               stringPlan.counterBinding,
-                               stringPlan.minOffset, stringPlan.maxOffset};
+            // Registration deferred with the array plans above.
         }
     }
     // DP rolling-rows plans (#30): the init loop shrinks to 2*W pushes
@@ -3439,14 +3415,14 @@ std::string Generator::emitWhile(const WhileStatement& w,
         activeRollingPlans_.push_back(rollingOuterPlan);
         rollingPushed = true;
     }
-    const std::string breakLabel = freshLabel("while_end_");
-    const std::string continueLabel = freshLabel("while_next_");
-    pushFlowFrame(true, breakLabel, continueLabel, jsLabel);
     // A proven entry-body counter: the increment is the body's last statement
     // (skipped by emitBranch), so the `for` header performs it. The proof
     // rejected a `continue` in this loop, so the header step is never skipped.
     const auto counter = int64Loops_.find(w.nodeId);
     if (counter != int64Loops_.end()) {
+        const std::string breakLabel = freshLabel("while_end_");
+        const std::string continueLabel = freshLabel("while_next_");
+        pushFlowFrame(true, breakLabel, continueLabel, jsLabel);
         const TopInt64Binding& b = *counter->second;
         const std::string op = b.inclusive ? " <= " : " < ";
         line(out, indent, "for (; " + b.alias + op + std::to_string(b.bound) +
@@ -3465,6 +3441,98 @@ std::string Generator::emitWhile(const WhileStatement& w,
         if (rollingPushed) activeRollingPlans_.pop_back();
         return continueLabel;
     }
+    // Snapshot registration for one emission of the loop below. With
+    // versioned=true the dispatchers skip their per-site gate ternary
+    // (the enclosing branch has already established every gate).
+    const std::size_t prevSnapCount = previousSnapshots.size();
+    const std::size_t prevStrCount = previousStringSnapshots.size();
+    const auto registerSnapshots = [&](bool versioned) {
+        for (const ArraySnapshotPlan& snapshotPlan : snapshotPlans) {
+            std::optional<ArraySnapshot> previous;
+            const auto found =
+                activeArraySnapshots_.find(snapshotPlan.receiverBinding);
+            if (found != activeArraySnapshots_.end()) {
+                previous = found->second;
+            }
+            previousSnapshots.push_back(
+                {snapshotPlan.receiverBinding, previous});
+            activeArraySnapshots_[snapshotPlan.receiverBinding] =
+                ArraySnapshot{snapshotPlan.dataName, snapshotPlan.gateName,
+                              snapshotPlan.counterBinding,
+                              snapshotPlan.minOffset,
+                              snapshotPlan.maxOffset, versioned};
+        }
+        for (const StringSnapshotPlan& stringPlan : stringSnapshotPlans) {
+            std::optional<StringSnapshot> previous;
+            const auto found = activeStringSnapshots_.find(stringPlan.key);
+            if (found != activeStringSnapshots_.end()) {
+                previous = found->second;
+            }
+            previousStringSnapshots.push_back({stringPlan.key, previous});
+            activeStringSnapshots_[stringPlan.key] =
+                StringSnapshot{stringPlan.dataName,
+                               stringPlan.gateText.empty()
+                                   ? std::string()
+                                   : stringPlan.gateName,
+                               stringPlan.counterBinding,
+                               stringPlan.minOffset, stringPlan.maxOffset,
+                               versioned};
+        }
+    };
+    const auto unregisterSnapshots = [&]() {
+        for (auto it = previousStringSnapshots.begin() +
+                       static_cast<std::ptrdiff_t>(prevStrCount);
+             it != previousStringSnapshots.end(); ++it) {
+            if (it->second) {
+                activeStringSnapshots_[it->first] = *it->second;
+            } else {
+                activeStringSnapshots_.erase(it->first);
+            }
+        }
+        previousStringSnapshots.resize(prevStrCount);
+        for (auto it = previousSnapshots.begin() +
+                       static_cast<std::ptrdiff_t>(prevSnapCount);
+             it != previousSnapshots.end(); ++it) {
+            if (it->second) {
+                activeArraySnapshots_[it->first] = *it->second;
+            } else {
+                activeArraySnapshots_.erase(it->first);
+            }
+        }
+        previousSnapshots.resize(prevSnapCount);
+    };
+    // Gate versioning: when every plan's gate can be established by one
+    // enclosing branch, emit the loop twice -- raw snapshot reads inside
+    // `if (all gates)` (no per-site ternary test in the hot loop) and the
+    // ordinary gated emission in `else`. Skipped for fast/DataView
+    // scopes, rolling loops, int64-counter loops (returned above), and
+    // large bodies (duplication cost).
+    std::string versionCondition;
+    for (const ArraySnapshotPlan& plan : snapshotPlans) {
+        if (!plan.gateName.empty()) {
+            if (!versionCondition.empty()) versionCondition += " && ";
+            versionCondition += plan.gateName;
+        }
+    }
+    for (const StringSnapshotPlan& plan : stringSnapshotPlans) {
+        if (!plan.gateText.empty()) {
+            if (!versionCondition.empty()) versionCondition += " && ";
+            versionCondition += plan.gateName;
+        }
+    }
+    const std::size_t bodyStmtCount =
+        w.body && w.body->kind == NodeKind::BlockStatement
+            ? static_cast<const BlockStatement&>(*w.body).body.size()
+            : 1;
+    const bool canVersion =
+        snapshotScope && !fastScope && rollingInitPlan == nullptr &&
+        rollingOuterPlan == nullptr && !versionCondition.empty() &&
+        bodyStmtCount <= 64;
+    const auto emitNormalLoop = [&](bool versioned, int baseIndent) -> std::string {
+        registerSnapshots(versioned);
+        const std::string breakLabel = freshLabel("while_end_");
+        const std::string continueLabel = freshLabel("while_next_");
+        pushFlowFrame(true, breakLabel, continueLabel, jsLabel);
     std::string condition = w.condition ? condCondition(*w.condition) : "false";
     if (rollingInitPlan != nullptr && w.condition) {
         const auto& condExpr =
@@ -3478,9 +3546,9 @@ std::string Generator::emitWhile(const WhileStatement& w,
                     ") : (2 * static_cast<std::int64_t>(" + wText + ")))";
     }
     if (fastLoop && fast->second.exactReduction) {
-        line(out, indent, "#if defined(__clang__)");
-        line(out, indent, "#pragma clang loop vectorize(enable)");
-        line(out, indent, "#endif");
+        line(out, baseIndent, "#if defined(__clang__)");
+        line(out, baseIndent, "#pragma clang loop vectorize(enable)");
+        line(out, baseIndent, "#endif");
     }
     if (snapshotExactReduction) {
         // Exact-reduction vectorize extension (probe-verified clang 23):
@@ -3492,14 +3560,14 @@ std::string Generator::emitWhile(const WhileStatement& w,
             allDouble = allDouble && plan.elemCpp == "double";
         }
         if (allDouble) {
-            line(out, indent, "#if defined(__clang__) && __clang_major__ >= 19");
-            line(out, indent,
+            line(out, baseIndent, "#if defined(__clang__) && __clang_major__ >= 19");
+            line(out, baseIndent,
                  "#pragma clang loop vectorize(enable) vectorize_width(4) interleave(enable) interleave_count(2) vectorize_predicate(enable)");
-            line(out, indent, "#endif");
+            line(out, baseIndent, "#endif");
         } else {
-            line(out, indent, "#if defined(__clang__)");
-            line(out, indent, "#pragma clang loop vectorize(enable)");
-            line(out, indent, "#endif");
+            line(out, baseIndent, "#if defined(__clang__)");
+            line(out, baseIndent, "#pragma clang loop vectorize(enable)");
+            line(out, baseIndent, "#endif");
         }
     }
     {
@@ -3512,9 +3580,9 @@ std::string Generator::emitWhile(const WhileStatement& w,
                                 plan.boundValue <= 32);
         }
         if (unroll) {
-            line(out, indent, "#if defined(__clang__)");
-            line(out, indent, "#pragma clang loop unroll(full)");
-            line(out, indent, "#endif");
+            line(out, baseIndent, "#if defined(__clang__)");
+            line(out, baseIndent, "#pragma clang loop unroll(full)");
+            line(out, baseIndent, "#endif");
         }
         // Partial unroll (probe-verified clang 23): long literal trips on
         // non-exact plans unroll by 4 (exact-reduction loops are already
@@ -3529,17 +3597,17 @@ std::string Generator::emitWhile(const WhileStatement& w,
                              !plan.exactReduction);
         }
         if (partialUnroll) {
-            line(out, indent, "#if defined(__clang__) && __clang_major__ >= 19");
-            line(out, indent, "#pragma clang loop unroll_count(4)");
-            line(out, indent, "#endif");
+            line(out, baseIndent, "#if defined(__clang__) && __clang_major__ >= 19");
+            line(out, baseIndent, "#pragma clang loop unroll_count(4)");
+            line(out, baseIndent, "#endif");
         }
     }
-    line(out, indent, "while (" + condition + ") {");
+    line(out, baseIndent, "while (" + condition + ") {");
     if (w.body) {
         // The body is one scope deeper than the continue label: a `goto` to
         // that label must not jump over an initialized declaration in the
         // loop body's own block.
-        line(out, indent + 1, "{");
+        line(out, baseIndent + 1, "{");
         // Snapshot-loop intrinsics (#30), at the top of the body: a
         // guarded assume of the entry gate on gated plans (sound form:
         // the branch is taken only when the gate holds, so the checked
@@ -3549,24 +3617,37 @@ std::string Generator::emitWhile(const WhileStatement& w,
         // twin keeps its prefetch (literal start proven by the header).
         for (const ArraySnapshotPlan& plan : snapshotPlans) {
             if (!plan.gateName.empty()) {
-                line(out, indent + 2,
+                line(out, baseIndent + 2,
                      "#if defined(__clang__) && __clang_major__ >= 19");
-                line(out, indent + 2,
+                line(out, baseIndent + 2,
                      "if (" + plan.gateName + ") __builtin_assume(" +
                          plan.gateName + ");");
-                line(out, indent + 2, "#endif");
+                line(out, baseIndent + 2, "#endif");
             }
         }
-        emitBranch(*w.body, out, indent + 2);
-        line(out, indent + 1, "}");
+        emitBranch(*w.body, out, baseIndent + 2);
+        line(out, baseIndent + 1, "}");
     }
-    line(out, indent + 1, continueLabel + ": ;");
-    line(out, indent, "}");
+    line(out, baseIndent + 1, continueLabel + ": ;");
+    line(out, baseIndent, "}");
     popFlowFrame();
-    line(out, indent, breakLabel + ": ;");
+    line(out, baseIndent, breakLabel + ": ;");
+    unregisterSnapshots();
+    return continueLabel;
+    };
+    std::string resultLabel;
+    if (canVersion) {
+        line(out, indent, "if (" + versionCondition + ") {");
+        resultLabel = emitNormalLoop(true, indent + 1);
+        line(out, indent, "} else {");
+        emitNormalLoop(false, indent + 1);
+        line(out, indent, "}");
+    } else {
+        resultLabel = emitNormalLoop(false, indent);
+    }
     finishFastLoop();
     if (rollingPushed) activeRollingPlans_.pop_back();
-    return continueLabel;
+    return resultLabel;
 }
 
 std::string Generator::emitDoWhile(const DoWhileStatement& d,

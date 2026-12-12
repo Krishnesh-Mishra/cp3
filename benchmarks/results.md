@@ -580,25 +580,25 @@ gate: BIG WARN (fix this): dp-algorithms: cp3 43 ms is 1.50x go (28 ms), tripwir
 
 <!-- test:embedding-cosine-search:start -->
 ### embedding-cosine-search
-_Updated 2026-12-12T13:47:40 by `python benchmarks/runner/run_benchmark.py --only embedding-cosine-search --reps 5`._
+_Updated 2026-12-12T20:11:21 by `python benchmarks/runner/run_benchmark.py --only embedding-cosine-search --reps 5`._
 
 ```text
   * embedding-cosine-search  expected = 479892159 | cross-language checksum | median/best/p95 ms; CV = variation %
   lang    median ms  best ms  p95 ms    CV%         vs cp3  RSS MiB  bin KiB
   --------------------------------------------------------------------------
-  goose       19.00    18.26   109.2  109.6   1.98x faster     11.8       58
-  rust        20.44    17.10   185.5  133.7   1.84x faster     12.6      841
-  cpp         23.24    20.63   91.12   85.7   1.62x faster     12.6       21
-  go          23.72    22.74   314.8  156.4   1.58x faster     15.1     1751
-  cp3         37.56    28.40   276.8  102.4       baseline     23.1      541
-  js          98.85    87.83   142.4   23.5   2.63x slower     63.1        -
-  java        126.1    108.1   140.5    9.6   3.36x slower     47.7        2
-  python     1076.9   1074.6  1103.6    1.1  28.67x slower     50.8        -
+  rust        18.34    15.00   171.3  143.8   1.59x faster     12.1      841
+  cpp         20.26    18.87   88.95   92.5   1.44x faster     12.1       21
+  go          25.02    23.47   353.9  161.8   1.16x faster     14.9     1751
+  goose       26.12    19.93   86.25   75.2   1.11x faster     12.3       58
+  cp3         29.09    26.31   346.6  115.8       baseline     23.1      542
+  js          87.94    86.81   109.4   10.5   3.02x slower     68.8        -
+  java        94.86    93.53   117.8   10.3   3.26x slower     47.4        2
+  python     1045.2   1038.4  1067.1    1.0  35.93x slower     50.8        -
     +  output verified: 8/8 match oracle '479892159'
 
-gate: BIG WARN (fix this): embedding-cosine-search: cp3 38 ms is 1.62x cpp (23 ms), tripwire 1.20x
-gate: BIG WARN (fix this): embedding-cosine-search: cp3 38 ms is 1.84x rust (20 ms), tripwire 1.20x
-gate: BIG WARN (fix this): embedding-cosine-search: cp3 38 ms is 1.58x go (24 ms), tripwire 1.00x
+gate: BIG WARN (fix this): embedding-cosine-search: cp3 29 ms is 1.44x cpp (20 ms), tripwire 1.20x
+gate: BIG WARN (fix this): embedding-cosine-search: cp3 29 ms is 1.59x rust (18 ms), tripwire 1.20x
+gate: BIG WARN (fix this): embedding-cosine-search: cp3 29 ms is 1.16x go (25 ms), tripwire 1.00x
 ```
 <!-- test:embedding-cosine-search:end -->
 
@@ -1118,22 +1118,25 @@ gate: BIG WARN (fix this): sort-comparator: cp3 310 ms is 1.42x java (218 ms), t
 
 <!-- test:spectral-norm:start -->
 ### spectral-norm
-_Updated 2026-12-12T14:34:47 by `python benchmarks/runner/run_benchmark.py --only spectral-norm --reps 5`._
+_Updated 2026-12-12T20:10:00 by `python benchmarks/runner/run_benchmark.py --only spectral-norm --reps 5`._
 
 ```text
   * spectral-norm  expected = 400
 31062 | cross-language checksum | median/best/p95 ms; CV = variation %
   lang    median ms  best ms  p95 ms    CV%         vs cp3  RSS MiB  bin KiB
   --------------------------------------------------------------------------
-  goose       11.57    11.33   42.47   77.8   1.16x faster      4.8       58
-  cp3         13.39    13.21   126.4  109.3       baseline      6.7      547
-  rust        15.66    12.88   188.9  153.9   1.17x slower      4.7      839
-  cpp         16.05    14.53   97.93  115.6   1.20x slower      3.6       20
-  go          37.29    32.33   384.0  142.7   2.79x slower      6.2     1751
-  java        96.48    88.31   107.3    8.2   7.21x slower     39.8        1
-  js          107.8    66.29   126.1   22.8   8.05x slower     54.6        -
-  python      630.0    624.2  2006.6   67.5  47.06x slower     11.6        -
+  rust        18.22    15.22   190.5  139.0   1.08x faster      5.1      839
+  cpp         18.59    15.04   89.67   99.2   1.06x faster      5.2       20
+  cp3         19.61    17.12   296.4  121.2       baseline      6.0      556
+  goose       23.64    17.38   85.35   82.4   1.21x slower      3.9       58
+  go          31.59    28.74   386.3  152.9   1.61x slower      6.2     1751
+  js          75.54    70.89   117.5   23.4   3.85x slower     60.2        -
+  java        102.4    89.41   109.2    8.1   5.22x slower     39.9        1
+  python      632.1    625.7   677.6    3.4  32.24x slower     11.7        -
     +  output verified: 8/8 match oracle '400\n31062'
+
+gate: WARN spectral-norm: cp3 20 ms is 1.06x cpp (19 ms), watch 1.05x
+gate: WARN spectral-norm: cp3 20 ms is 1.08x rust (18 ms), watch 1.05x
 ```
 <!-- test:spectral-norm:end -->
 

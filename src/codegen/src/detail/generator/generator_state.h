@@ -204,6 +204,11 @@ struct GeneratorState {
         std::uint32_t counterBinding = 0;
         std::int64_t minOffset = 0;
         std::int64_t maxOffset = 0;
+        // True while emitting the gate-proven copy of a versioned loop
+        // (emitWhile/emitFor): dispatch sites skip the per-site gate
+        // ternary and read raw, because the enclosing branch already
+        // established the gate.
+        bool versioned = false;
     };
 
     // One active string loop snapshot (emit/control/control.cpp): the raw
@@ -216,6 +221,7 @@ struct GeneratorState {
         std::uint32_t counterBinding = 0;
         std::int64_t minOffset = 0;
         std::int64_t maxOffset = 0;
+        bool versioned = false;  // see ArraySnapshot::versioned
     };
 
     // DP rolling-rows plan (#30, escape_analysis.cpp `analyzeRollingRows`):

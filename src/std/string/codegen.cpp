@@ -257,7 +257,7 @@ std::string Generator::emitStringMethodCall(const CallExpr& c, const MemberExpr&
                         "static_cast<double>(static_cast<unsigned char>(" +
                         snap->second.data +
                         "[static_cast<std::size_t>(" + counterPart + ")]))";
-                    if (snap->second.gate.empty()) return raw;
+                    if (snap->second.gate.empty() || snap->second.versioned) return raw;
                     needsString_ = true;
                     return "(" + snap->second.gate + " ? " + raw +
                            " : ::cp3::runtime::strings::charCodeAt(" +

@@ -1047,7 +1047,7 @@ std::string Generator::emitFamilyIndexRead(const IndexExpr& ix) {
                 }
                 const std::string raw = snap->data +
                     "[static_cast<std::size_t>(" + counterPart + ")]";
-                if (snap->gate.empty()) return "(" + raw + ")";
+                if (snap->gate.empty() || snap->versioned) return "(" + raw + ")";
                 return "(" + snap->gate + " ? static_cast<const " + ec.cpp +
                        "&>(" + raw + ") : ::cp3::runtime::arrayAt<" + ec.cpp +
                        ">(" + expr(*ix.object) + ", " + idxText + "))";
@@ -1080,7 +1080,7 @@ std::string Generator::emitFamilyIndexRead(const IndexExpr& ix) {
                         "static_cast<double>(static_cast<unsigned char>(" +
                         snap->second.data +
                         "[static_cast<std::size_t>(" + counterPart + ")]))";
-                    if (snap->second.gate.empty()) return raw;
+                    if (snap->second.gate.empty() || snap->second.versioned) return raw;
                     return "(" + snap->second.gate + " ? " + raw +
                            " : static_cast<double>(::cp3::runtime::strings::byteAt(" +
                            expr(*ix.object) + ", " + idxText + ")))";
@@ -1269,7 +1269,7 @@ std::string Generator::familyIndexWriteText(const IndexExpr& ix,
             }
             const std::string raw = snap->data +
                 "[static_cast<std::size_t>(" + counterPart + ")]";
-            if (snap->gate.empty()) return "(" + raw + " = " + value + ")";
+            if (snap->gate.empty() || snap->versioned) return "(" + raw + " = " + value + ")";
             return "([&]() -> decltype(auto) { if (" + snap->gate +
                    ") { return static_cast<const " + ec.cpp + "&>(" + raw +
                    " = " + value +
