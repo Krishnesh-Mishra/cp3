@@ -33,7 +33,11 @@
 //   Every payload crosses the boundary through `cp3::runtime::clone` (see
 //   cp3/core/value.hpp), the same deep copy an assignment performs, so codegen
 //   MUST specialize `Cloner<T>` for every object/class type that can be sent
-//   or received - exactly as the old worker surface required.
+//   or received - exactly as the old worker surface required. The one
+//   exception is a provably-fresh whole-graph temporary (a literal or fresh
+//   construction the sender cannot alias afterwards): codegen emits
+//   `postMessageFresh` / `requestFresh`, which move the temporary into the
+//   queue slot instead of cloning it (ChannelPort::sendFresh).
 //
 // -----------------------------------------------------------------------------
 // SEMANTICS (spec §13, D80)
@@ -115,6 +119,14 @@ public:
         channel_->toMain().send(value);
     }
 
+    // Move-steal variant of `postMessage`: codegen emits it only for
+    // provably-fresh temporaries (see ChannelPort::sendFresh); never call
+    // it with a named value the sender keeps using.
+    template <class U = Out, std::enable_if_t<!std::is_void_v<U>, int> = 0>
+    void postMessageFresh(U&& value) {
+        channel_->toMain().sendFresh(std::move(value));
+    }
+
 private:
     std::shared_ptr<WorkerChannel<In, Out>> channel_;
 };
@@ -159,6 +171,14 @@ public:
         channel_->toWorker().send(value);
     }
 
+    // Move-steal variant of `postMessage`: codegen emits it only for
+    // provably-fresh temporaries (see ChannelPort::sendFresh); never call
+    // it with a named value the sender keeps using.
+    template <class U = In, std::enable_if_t<!std::is_void_v<U>, int> = 0>
+    void postMessageFresh(U&& value) {
+        channel_->toWorker().sendFresh(std::move(value));
+    }
+
     void onMessage(MessageListener listener) {
         channel_->toMain().onMessage(std::move(listener));
     }
@@ -173,6 +193,17 @@ public:
         RequestPromise promise = RequestPromise::pending();
         channel_->toMain().addRequest(promise);
         channel_->toWorker().send(value);
+        return promise;
+    }
+
+    // Move-steal variant of `request` for provably-fresh temporaries. The
+    // reply slot is still registered BEFORE the send, exactly as `request`
+    // does, so the worker's reply can never arrive slotless.
+    template <class U = In, std::enable_if_t<!std::is_void_v<U>, int> = 0>
+    RequestPromise requestFresh(U&& value) {
+        RequestPromise promise = RequestPromise::pending();
+        channel_->toMain().addRequest(promise);
+        channel_->toWorker().sendFresh(std::move(value));
         return promise;
     }
 

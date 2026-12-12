@@ -156,6 +156,12 @@ Value valueFromDom(const simdjson::dom::element& element) {
 struct DomObject {
     simdjson::dom::object object;
     mutable std::deque<Value> cache;
+    // Sequential-scan cursor for `findElement`: the tape position just past
+    // the field the previous lookup found. An iterator is only a tape_ref
+    // (document pointer + tape index), so it dies with the document exactly
+    // like `object` itself - at the next parse on this thread.
+    mutable simdjson::dom::object::iterator cursor;
+    mutable bool cursorValid = false;
 };
 
 namespace {
@@ -177,9 +183,40 @@ thread_local std::size_t gObjectPoolUsed = 0;
 std::optional<simdjson::dom::element> findElement(const DomObject& object,
                                                   const char* name) {
     const std::string_view wanted(name);
-    for (const simdjson::dom::key_value_pair field : object.object) {
-        if (field.key == wanted) return field.value;
+    const simdjson::dom::object::iterator end = object.object.end();
+    if (!object.cursorValid) {
+        object.cursor = object.object.begin();
+        object.cursorValid = true;
     }
+    // Segment [cursor, end): in-order lookups - the generated builders read
+    // fields in declaration order, usually the document order too - hit here
+    // without re-comparing the prefix already passed. Keys are unique in
+    // every adopted object (`validateDocument` rejected duplicates before
+    // adoption), so the first hit in either segment is the only match:
+    // exactly the element a from-begin scan returns.
+    for (simdjson::dom::object::iterator it = object.cursor; it != end; ++it) {
+        if (it.key_equals(wanted)) {
+            const simdjson::dom::element value = it.value();
+            ++it;
+            object.cursor = it;  // park past the match
+            return value;
+        }
+    }
+    // Segment [begin, cursor): disjoint from the segment above, so together
+    // they compare each field at most once - an out-of-order lookup costs no
+    // more than today's from-begin scan, never a second pass over any field.
+    const simdjson::dom::object::iterator stop = object.cursor;
+    for (simdjson::dom::object::iterator it = object.object.begin();
+         it != stop; ++it) {
+        if (it.key_equals(wanted)) {
+            const simdjson::dom::element value = it.value();
+            ++it;
+            object.cursor = it;  // park past the match
+            return value;
+        }
+    }
+    // Absent: park at begin so the next lookup is the from-begin scan.
+    object.cursor = object.object.begin();
     return std::nullopt;
 }
 
@@ -258,8 +295,9 @@ void validateDocument(const simdjson::dom::element& element) {
 
 // Keep one object view alive for the builder call that is about to run.
 // Takes the next pool slot of the current parse: a slot reused from an
-// earlier parse has its materialised-value cache cleared here, before the
-// new view is handed out, so no value from the dead parse can leak through.
+// earlier parse has its materialised-value cache cleared here and its scan
+// cursor re-parked at the new object's first field, before the new view is
+// handed out, so nothing from the dead parse can leak through.
 const DomObject* adopt(const simdjson::dom::element& element) {
     if (gObjectPoolUsed == gObjectPool.size()) {
         gObjectPool.push_back(std::make_unique<DomObject>());
@@ -267,6 +305,8 @@ const DomObject* adopt(const simdjson::dom::element& element) {
     DomObject* node = gObjectPool[gObjectPoolUsed++].get();
     node->cache.clear();
     node->object = element.get_object();
+    node->cursor = node->object.begin();
+    node->cursorValid = true;
     return node;
 }
 

@@ -232,6 +232,86 @@ std::string Generator::emitStringMethodCall(const CallExpr& c, const MemberExpr&
     // read, and the result is a consumed scalar, never a stored view. A
     // non-literal position keeps the owning receiver below, where the
     // runtime's from-offset overloads take the position directly.
+    //
+    // The proof extends to PLAIN READS in the other operands: a literal, or
+    // an identifier with a recorded binding. Reading such an identifier
+    // emits only a name, a cell `get()`, or an optional/variant unwrap --
+    // runtime accessors with no user callbacks and no writes to any other
+    // binding -- so it cannot invalidate the borrowed owner whenever C++
+    // sequences it. (An identifier with no recorded binding -- a linked
+    // import, a function name -- keeps the owning form, fail-closed.)
+    // Two shapes use it, each consuming every view inside this one call:
+    //  - a `slice`/`substring` RECEIVER whose needle/index/position operand
+    //    is a plain read: a literal operand keeps the original proof
+    //    (effectful slice indices are fine -- they run before the view
+    //    forms); a non-literal plain operand additionally requires the
+    //    receiver range itself plain (plain owner, plain indices), so no
+    //    user code runs anywhere in the expression.
+    //  - a `slice`/`substring` NEEDLE argument to a search/predicate: the
+    //    receiver must be a plain read or a plain borrowed range and the
+    //    needle's owner/indices plain, because receiver and needle views
+    //    form in indeterminately sequenced argument evaluations -- every
+    //    one of them is user-code-free, so none can interpose a write
+    //    between a view's formation and its consumption by the `*View`
+    //    callee. Anything else keeps the owning call, which materializes
+    //    the slice exactly as before.
+    const auto plainIdent = [&](const Expr& e) {
+        return e.kind == NodeKind::Identifier &&
+               lookup(static_cast<const Identifier&>(e).name).has_value();
+    };
+    const auto plainNumber = [&](const Expr& e) -> bool {
+        if (e.kind == NodeKind::NumberLiteral) return true;
+        if (plainIdent(e)) {
+            const Shape shape = info(e).shape;
+            return shape == Shape::Number || shape == Shape::Native;
+        }
+        if (e.kind != NodeKind::UnaryExpr) return false;
+        const auto& u = static_cast<const UnaryExpr&>(e);
+        if (!u.operand ||
+            (u.op != UnaryOp::Negate && u.op != UnaryOp::Plus)) {
+            return false;
+        }
+        if (u.operand->kind == NodeKind::NumberLiteral) return true;
+        if (!plainIdent(*u.operand)) return false;
+        const Shape shape = info(*u.operand).shape;
+        return shape == Shape::Number || shape == Shape::Native;
+    };
+    const auto plainStringArg = [&](const Expr& e) {
+        return e.kind == NodeKind::StringLiteral ||
+               (plainIdent(e) && info(e).shape == Shape::String);
+    };
+    // A `slice`/`substring` range whose owner and indices are all plain
+    // reads (literals or bound identifiers): forming its view runs no user
+    // code, so it may be sequenced against any other plain operand.
+    const auto plainBorrowedRange = [&](const Expr& e) -> bool {
+        if (e.kind != NodeKind::CallExpr) return false;
+        const auto& call = static_cast<const CallExpr&>(e);
+        if (call.optional || !call.callee ||
+            call.callee->kind != NodeKind::MemberExpr) {
+            return false;
+        }
+        const auto& method = static_cast<const MemberExpr&>(*call.callee);
+        if (method.optional || !method.object ||
+            (method.property != "slice" && method.property != "substring") ||
+            info(*method.object).shape != Shape::String) {
+            return false;
+        }
+        const Expr& owner = *method.object;
+        if (owner.kind != NodeKind::StringLiteral && !plainIdent(owner)) {
+            return false;
+        }
+        for (const auto& argPtr : call.arguments) {
+            if (!argPtr || argPtr->kind == NodeKind::SpreadElement ||
+                !plainNumber(*argPtr)) {
+                return false;
+            }
+        }
+        return true;
+    };
+    const bool searchMethod =
+        m.property == "startsWith" || m.property == "endsWith" ||
+        m.property == "includes" || m.property == "indexOf" ||
+        m.property == "lastIndexOf";
     const bool literalNumberPosition =
         c.arguments.size() == 2 && c.arguments[1] &&
         c.arguments[1]->kind == NodeKind::NumberLiteral &&
@@ -247,29 +327,67 @@ std::string Generator::emitStringMethodCall(const CallExpr& c, const MemberExpr&
         c.arguments.size() == 1 && c.arguments.front() &&
         c.arguments.front()->kind == NodeKind::NumberLiteral &&
         (m.property == "charCodeAt" || m.property == "codePointAt");
-    if (!borrowSlice && !c.optional && !m.optional &&
-        (literalStringNeedle || literalNumberIndex)) {
-        receiver = emitBorrowedStringRange(*m.object);
+    const bool plainNumberPosition =
+        c.arguments.size() == 2 && c.arguments[1] &&
+        plainNumber(*c.arguments[1]) &&
+        (m.property == "indexOf" || m.property == "lastIndexOf");
+    const bool plainStringNeedle =
+        searchMethod && (c.arguments.size() == 1 || plainNumberPosition) &&
+        c.arguments.front() && plainStringArg(*c.arguments.front());
+    const bool plainNumberIndex =
+        c.arguments.size() == 1 && c.arguments.front() &&
+        plainNumber(*c.arguments.front()) &&
+        (m.property == "charCodeAt" || m.property == "codePointAt");
+    std::string borrowedReceiverText;
+    if (!borrowSlice && !c.optional && !m.optional && m.object &&
+        (plainStringNeedle || plainNumberIndex) &&
+        (literalStringNeedle || literalNumberIndex ||
+         plainBorrowedRange(*m.object))) {
+        borrowedReceiverText = emitBorrowedStringRange(*m.object);
     }
-    const bool borrowedReceiver = !receiver.empty();
-    if (!borrowedReceiver) receiver = expr(*m.object);
-    args.push_back(std::move(receiver));
+    const bool borrowedReceiver = !borrowedReceiverText.empty();
+    // A plain borrowed range as the needle/search argument (see above).
+    const bool receiverPlain =
+        m.object && (m.object->kind == NodeKind::StringLiteral ||
+                     plainIdent(*m.object) || plainBorrowedRange(*m.object));
+    std::string borrowedNeedleText;
+    if (!borrowSlice && !c.optional && !m.optional && searchMethod &&
+        receiverPlain && !c.arguments.empty() && c.arguments.front() &&
+        plainBorrowedRange(*c.arguments.front()) &&
+        (c.arguments.size() == 1 || plainNumberPosition)) {
+        borrowedNeedleText = emitBorrowedStringRange(*c.arguments.front());
+    }
+    const bool borrowedNeedle = !borrowedNeedleText.empty();
     if (borrowedReceiver) {
-        if (literalStringNeedle) {
+        receiver = borrowedReceiverText;
+    } else if (borrowedNeedle && m.object->kind == NodeKind::CallExpr) {
+        // The receiver is a plain borrowed range (the `receiverPlain`
+        // gate above): emit its view text instead of the owning slice.
+        receiver = emitBorrowedStringRange(*m.object);
+    } else {
+        receiver = expr(*m.object);
+    }
+    args.push_back(std::move(receiver));
+    if (borrowedNeedle) {
+        args.push_back(std::move(borrowedNeedleText));
+        if (plainNumberPosition) args.push_back(expr(*c.arguments[1]));
+    } else if (borrowedReceiver) {
+        if (plainStringNeedle &&
+            c.arguments.front()->kind == NodeKind::StringLiteral) {
             const auto& needle =
                 static_cast<const StringLiteral&>(*c.arguments.front());
             args.push_back(cppStringLiteral(needle.value));
-            if (literalNumberPosition) {
-                args.push_back(expr(*c.arguments[1]));
-            }
         } else {
             args.push_back(expr(*c.arguments.front()));
         }
+        if (plainNumberPosition) args.push_back(expr(*c.arguments[1]));
     } else {
         for (std::string& arg : emitPlainArgs(c)) args.push_back(std::move(arg));
     }
     const std::string runtimeFn =
-        borrowSlice || borrowedReceiver ? std::string(fn) + "View" : fn;
+        borrowSlice || borrowedReceiver || borrowedNeedle
+            ? std::string(fn) + "View"
+            : fn;
     const std::string call = "::cp3::runtime::strings::" + runtimeFn +
                              "(" + joinStrings(args, ", ") + ")";
     // `indexOf`/`lastIndexOf` return the exact std signed-index width

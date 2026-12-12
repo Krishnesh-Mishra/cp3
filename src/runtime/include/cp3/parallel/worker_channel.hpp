@@ -21,6 +21,7 @@
 #include <thread>
 #include <type_traits>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include "cp3/async/eventloop.hpp"
@@ -32,6 +33,15 @@
 #include "cp3/third_party/SPSCQueue.h"
 
 namespace cp3::runtime {
+
+// Forward declarations for the cycle-collector handles (cp3/core/cycle.hpp,
+// included by generated code that spells them): named here so the move-steal
+// trait in `detail` can specialise on them whether or not this header's
+// includer pulled cycle.hpp in first.
+template <class T>
+class CycleRef;
+template <class T>
+class CycleWeakRef;
 
 namespace detail {
 
@@ -66,6 +76,49 @@ struct PortListener<void> {
 
 template <class P>
 using port_listener_t = typename PortListener<P>::type;
+
+// ---------------------------------------------------------------------------
+// Move-steal backstop for `ChannelPort::sendFresh` (below).
+//
+// Codegen emits the move-steal send only for provably-fresh whole-graph
+// temporaries and runs its own field walk first; this trait is the
+// fail-closed backstop: a payload type that is thread-confined or a link
+// structured clone deliberately severs is a compile error at the send site
+// rather than a silent cross-thread steal. It sees only the payload type
+// itself, so it covers the wrapper/container spellings below and cannot
+// introspect fields of a generated struct/class held through `Ref<T>`
+// (std::shared_ptr) - that part of the graph is codegen's gate to prove.
+// ---------------------------------------------------------------------------
+template <class T>
+struct StealablePayload : std::true_type {};
+// A weak link must not smuggle a shared object across the thread boundary:
+// `clone` severs it on purpose (value.hpp's Cloner<WeakRef>), and a stolen
+// weak link would keep pointing at sender-side state.
+template <class T>
+struct StealablePayload<WeakRef<T>> : std::false_type {};
+template <class T>
+struct StealablePayload<CycleWeakRef<T>> : std::false_type {};
+// Plain (non-atomic) owner counts: the handle must never cross threads,
+// pooled control blocks included.
+template <class T>
+struct StealablePayload<LocalRef<T>> : std::false_type {};
+template <class T>
+struct StealablePayload<CycleRef<T>> : std::false_type {};
+// A shared closure cell: `clone` makes an independent cell for isolation;
+// stealing would share the box between threads.
+template <class T>
+struct StealablePayload<Cell<T>> : std::false_type {};
+template <class E, class A>
+struct StealablePayload<std::vector<E, A>> : StealablePayload<E> {};
+template <class E>
+struct StealablePayload<std::optional<E>> : StealablePayload<E> {};
+template <class... Ts>
+struct StealablePayload<std::variant<Ts...>>
+    : std::bool_constant<(StealablePayload<Ts>::value && ...)> {};
+
+template <class T>
+inline constexpr bool stealable_payload_v =
+    StealablePayload<std::remove_cv_t<std::remove_reference_t<T>>>::value;
 
 }  // namespace detail
 // ---------------------------------------------------------------------------
@@ -153,6 +206,25 @@ public:
     template <class U = P, std::enable_if_t<!std::is_void_v<U>, int> = 0>
     void send(const U& value) {
         pushMessage(Slot(clone(value)));
+    }
+
+    // Send a provably-fresh value by move instead of by clone. Codegen emits
+    // this only for whole-graph temporaries (literals and fresh constructions
+    // whose sender side holds no reference besides the temporary itself), so
+    // moving the payload into the queue slot preserves isolation: the sender
+    // held only references into the fresh graph, the move nulls the
+    // temporary's handles (shared_ptr/string/vector move semantics), and the
+    // temporary's destruction afterwards frees nothing that was transferred.
+    // The static_assert is the fail-closed backstop for payload types that
+    // must never cross threads (see detail::StealablePayload).
+    template <class U = P, std::enable_if_t<!std::is_void_v<U>, int> = 0>
+    void sendFresh(U&& value) {
+        static_assert(detail::stealable_payload_v<U>,
+                      "worker move-steal send: this payload type is "
+                      "thread-confined (LocalRef/CycleRef) or a weak/cell "
+                      "link that structured clone severs; use the cloning "
+                      "send instead");
+        pushMessage(Slot(std::move(value)));
     }
 
     // Send an error event (a handler's throw on the other side).
