@@ -116,6 +116,14 @@ struct PatternEmitter;
 struct ModuleVarEmitter;
 struct AssignEmitter;
 struct PushReserveEmitter;  // emit/push_reserve.cpp
+// Exact f64 array-reduction proof for snapshot loops
+// (support/core/escape_analysis.cpp): proves every write to the receiver
+// binding in the unit is integer-valued with |v| <= elementBoundOut, so a
+// `maxTrips`-bounded accumulation is exact in f64 under reassociation.
+bool proveExactF64ArrayReduction(const Program& program, const SemaResult& sema,
+                                 std::uint32_t receiverBinding,
+                                 std::int64_t maxTrips,
+                                 double& elementBoundOut);
 }  // namespace detail
 
 // One destructuring source: the C++ text of the value being unpacked, its cp3
@@ -1066,6 +1074,16 @@ Type asyncValueType(const MethodDeclaration& md) const;
     // const reference for the whole unit, or mark none when the proof cannot
     // see the whole unit.
     void analyzeArrayRefs(const Program& program);
+    // Private byte-valued arrays (support/core/narrow_arrays.cpp): mark
+    // every `i64[]`/`number[]` declarator whose whole-unit uses are only
+    // widened index reads, checked-narrowed index writes and single-arg
+    // pushes of proven [0,255] values (storage `Array<std::uint8_t>`), or
+    // mark none when the proof cannot see the whole unit.
+    void analyzeNarrowU8Arrays(const Program& program);
+    // The initializer text of a narrowed declarator: the literal /
+    // `Array(...)` form re-spelled over `std::uint8_t` with a checked
+    // narrow per element (emit/decl/stmt.cpp). "" outside that form.
+    std::string narrowU8InitText(const VariableDeclarator& d);
     void analyzeEscapeAllocations(const Program& program);
     void analyzeDataViewLoops(const Program& program);
 

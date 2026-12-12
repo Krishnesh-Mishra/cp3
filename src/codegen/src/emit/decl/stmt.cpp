@@ -18,6 +18,7 @@
 
 #include "cp3/diag/diagnostic_codes.hpp"
 #include "detail/generator/cpp_writer.h"
+#include "detail/generator/family.h"
 #include "detail/generator/mangle.h"
 #include "detail/expr/pattern_emitter.h"
 #include "detail/generator/type_map.h"
@@ -791,6 +792,13 @@ void Generator::emitDeclaratorStmt(const VariableDeclarator& d, VarKind kind,
                 if (element.representable && literal.elements.empty()) {
                     std::string elementCpp = valueArrayElementCpp(array.parts.front(), d.nodeId);
                     if (elementCpp.empty()) elementCpp = element.cpp;
+                    // A narrowed byte array (narrow_arrays.cpp) keeps its
+                    // storage spelling on this branch too: the index-read
+                    // widening and the checked store key on the same set,
+                    // so the two spellings must never diverge.
+                    if (narrowU8ArrayDecls_.count(d.nodeId) != 0) {
+                        elementCpp = "std::uint8_t";
+                    }
                     // The owned Array<T> form keeps the lowered calls on the
                     // Array<T> runtime ABI; a stack std::vector plus a raw
                     // pointer left arrayWriteAt with no matching callee.
@@ -872,6 +880,23 @@ std::string Generator::declaratorText(const VariableDeclarator& d, VarKind kind)
     if (!intOn()) {
         const std::string ref = arrayRefDeclText(d, name);
         if (!ref.empty()) return ref;
+        // A proven private byte array (support/core/narrow_arrays.cpp):
+        // the cp3 type is `i64[]`/`number[]` but the storage spells
+        // `Array<std::uint8_t>`, with checked narrowing on every store
+        // and widening casts on every read (typed-arrays index arms,
+        // arrays push arm). The proof rejects alias initializers,
+        // reassignments and nested-frame uses, so no other spelling of
+        // this binding can be reached; an empty helper result here is
+        // unreachable under the proof and falls through loudly.
+        if (narrowU8ArrayDecls_.count(d.nodeId) != 0) {
+            if (std::string narrowedInit = narrowU8InitText(d);
+                !narrowedInit.empty()) {
+                const std::string narrowedCv =
+                    kind == VarKind::Const ? "const " : "";
+                return narrowedCv + "::cp3::runtime::Array<std::uint8_t> " +
+                       name + " = " + narrowedInit;
+            }
+        }
     }
     // A generic arrow binds a C++ generic lambda, whose `operator()` is not
     // const-qualified: the binding cannot be a `const` C++ object. cp3's own
@@ -1008,6 +1033,66 @@ std::string Generator::declaratorText(const VariableDeclarator& d, VarKind kind)
         return cv + typeSpelling + " " + name + "{}";
     }
     return cv + "auto " + name + " = cp3::runtime::undefined";
+}
+
+// The initializer of a narrowed byte-array declarator (narrow_arrays.cpp):
+// the literal / `Array(...)` forms the proof admits, re-spelled over
+// `std::uint8_t` with a checked narrow per element. Holes in a literal
+// default-fill zero, exactly as the un-narrowed lowering spells them.
+// "" for any other form (unreachable for a declarator in the set).
+std::string Generator::narrowU8InitText(const VariableDeclarator& d) {
+    if (!d.init) return std::string();
+    const std::optional<Type> declared = resolvedBindingType(d);
+    if (!declared || declared->kind != TypeKind::Array ||
+        declared->parts.empty()) {
+        return std::string();
+    }
+    const Type elem = declared->parts.front();
+    needsTypedArray_ = true;
+    const auto narrowOne = [this, &elem](const Expr& e) {
+        const std::optional<Type> savedExpected = expected_;
+        expected_ = elem;
+        const std::string text = expr(e);
+        expected_ = savedExpected;
+        return "::cp3::runtime::checked::narrow<std::uint8_t>(" + text +
+               ", \"u8\")";
+    };
+    if (d.init->kind == NodeKind::ArrayLiteral) {
+        const auto& lit = static_cast<const ArrayLiteral&>(*d.init);
+        std::string out = "::cp3::runtime::makeArray<std::uint8_t>({";
+        bool first = true;
+        for (const auto& el : lit.elements) {
+            if (!first) out += ", ";
+            first = false;
+            if (!el) {
+                out += "std::uint8_t(0)";
+                continue;
+            }
+            if (el->kind == NodeKind::SpreadElement) return std::string();
+            out += narrowOne(*el);
+        }
+        return out + "})";
+    }
+    if (const ExprList* args = arrayCtorArgs(*d.init)) {
+        // The length form: dense default-initialized zeros, in range.
+        if (args->size() == 1 && args->front() &&
+            args->front()->kind != NodeKind::SpreadElement) {
+            return "::cp3::runtime::makeArrayDefault<std::uint8_t>(" +
+                   expr(*args->front()) + ")";
+        }
+        std::string out = "::cp3::runtime::makeArray<std::uint8_t>({";
+        bool first = true;
+        for (const auto& arg : *args) {
+            if (!arg || arg->kind == NodeKind::SpreadElement) {
+                return std::string();
+            }
+            if (!first) out += ", ";
+            first = false;
+            out += narrowOne(*arg);
+        }
+        return out + "})";
+    }
+    return std::string();
 }
 
 void Generator::emitReturn(const ReturnStatement& r, std::string& out, int indent) {

@@ -321,6 +321,19 @@ GeneratedModule Generator::run(const Program& program) {
     const std::unordered_set<std::string> virtualSet =
         detail::buildVirtualMethodSet({&program});
     virtualMethodSet_ = &virtualSet;
+    // Map-order observability (#20): reset the registry, scan this (single)
+    // unit, and install the proven-unobserved spellings before any classify
+    // runs. Whole-program mode installs its own union in buildAssembly.
+    detail::resetMapOrderRegistry();
+    {
+        std::unordered_set<std::string> observed =
+            detail::scanMapOrderObservability(program, sema_);
+        std::unordered_set<std::string> unobserved;
+        for (const std::string& seen : detail::mapOrderSeenSpellings()) {
+            if (observed.count(seen) == 0) unobserved.insert(seen);
+        }
+        detail::setMapOrderUnobservedSpellings(unobserved);
+    }
     // The worker unit lowers only its default-export arrow (spec 13); the
     // entry unit's ordinary walk follows.
     if (options_.workerModule) {
@@ -410,6 +423,7 @@ void Generator::runUnit(const Program& program, std::string& decls,
                         std::string& defs, std::string& mainBody,
                         std::string& globals) {
     unitSourceFile_ = program.span.file;
+    currentProgram_ = &program;
     collectNumericConstants(program);
     for (const auto& stmtPtr : program.body) {
         if (!stmtPtr) continue;
@@ -435,6 +449,10 @@ void Generator::runUnit(const Program& program, std::string& decls,
 
     // Array element reads that can bind a const reference (array_refs.cpp).
     analyzeArrayRefs(program);
+
+    // Private byte-valued arrays (narrow_arrays.cpp): runs after
+    // `collectNumericConstants` above, which feeds its value proof.
+    analyzeNarrowU8Arrays(program);
 
     // The worker sites (spec 13, D80): file sites arrive resolved from the CLI;
     // the inline form is synthesized into the same site model (worker.cpp).

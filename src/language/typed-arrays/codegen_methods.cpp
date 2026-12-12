@@ -141,39 +141,86 @@ std::optional<std::int64_t> snapshotConstInt(const Expr* e) {
     return static_cast<std::int64_t>(value);
 }
 
-std::optional<std::int64_t> snapshotAffineOffset(
+bool snapshotContainsCounter(const Expr* e, const SemaResult& sema,
+                             std::uint32_t counterBinding) {
+    if (!e) return false;
+    if (e->kind == NodeKind::Identifier) {
+        const auto binding = sema.resolvedBindings.find(e->nodeId);
+        return binding != sema.resolvedBindings.end() &&
+               binding->second == counterBinding;
+    }
+    switch (e->kind) {
+        case NodeKind::BinaryExpr: {
+            const auto& b = static_cast<const BinaryExpr&>(*e);
+            return snapshotContainsCounter(b.left.get(), sema, counterBinding) ||
+                   snapshotContainsCounter(b.right.get(), sema, counterBinding);
+        }
+        case NodeKind::UnaryExpr: {
+            const auto& u = static_cast<const UnaryExpr&>(*e);
+            return snapshotContainsCounter(u.operand.get(), sema, counterBinding);
+        }
+        default:
+            return false;
+    }
+}
+
+// Decomposition mirror of control.cpp's snapshotIndexForm: accepts
+// `counter`, `counter ± const`, `const + counter`, and invariant-base forms
+// `base + counter` / `counter + base` (additive consts may ride on the
+// counter side), returning the counter offset plus the counter identifier
+// node. Base purity (no calls, unwritten bindings) is the control-side
+// proof's job; the mirror only needs the counter part, and rejects every
+// shape the proof rejects (`counter*K`, `base-counter`, `counter-base`,
+// counter twice) so a dispatch site can never raw-fire outside the proven
+// range. The base itself is folded into the snapshot data pointer by
+// control.cpp, so dispatch subscripts the counter part only.
+std::optional<std::pair<std::int64_t, const Expr*>> snapshotDecompose(
     const Expr* e, const SemaResult& sema, std::uint32_t counterBinding) {
     if (!e) return std::nullopt;
     if (e->kind == NodeKind::Identifier) {
         const auto binding = sema.resolvedBindings.find(e->nodeId);
         if (binding != sema.resolvedBindings.end() &&
             binding->second == counterBinding) {
-            return std::int64_t{0};
+            return std::pair<std::int64_t, const Expr*>{0, e};
         }
         return std::nullopt;
     }
     if (e->kind != NodeKind::BinaryExpr) return std::nullopt;
     const auto& binary = static_cast<const BinaryExpr&>(*e);
     if (binary.op == BinaryOp::Add) {
-        if (const auto left = snapshotAffineOffset(binary.left.get(), sema,
-                                                   counterBinding)) {
+        if (const auto left = snapshotDecompose(binary.left.get(), sema,
+                                                counterBinding)) {
             if (const auto right = snapshotConstInt(binary.right.get())) {
-                return *left + *right;
+                return std::pair<std::int64_t, const Expr*>{left->first + *right,
+                                                            left->second};
+            }
+            // counter side + invariant base (base must not mention counter)
+            if (!snapshotContainsCounter(binary.right.get(), sema,
+                                         counterBinding)) {
+                return left;
             }
         }
-        if (const auto right = snapshotAffineOffset(binary.right.get(), sema,
-                                                    counterBinding)) {
+        if (const auto right = snapshotDecompose(binary.right.get(), sema,
+                                                 counterBinding)) {
             if (const auto left = snapshotConstInt(binary.left.get())) {
-                return *right + *left;
+                return std::pair<std::int64_t, const Expr*>{right->first + *left,
+                                                            right->second};
+            }
+            if (!snapshotContainsCounter(binary.left.get(), sema,
+                                         counterBinding)) {
+                return right;
             }
         }
         return std::nullopt;
     }
     if (binary.op == BinaryOp::Subtract) {
-        const auto left = snapshotAffineOffset(binary.left.get(), sema,
-                                               counterBinding);
+        const auto left = snapshotDecompose(binary.left.get(), sema,
+                                            counterBinding);
         const auto right = snapshotConstInt(binary.right.get());
-        if (left && right) return *left - *right;
+        if (left && right) {
+            return std::pair<std::int64_t, const Expr*>{left->first - *right,
+                                                        left->second};
+        }
     }
     return std::nullopt;
 }
@@ -186,18 +233,21 @@ const GeneratorState::ArraySnapshot* snapshotForSite(
     const SemaResult& sema,
     const std::unordered_map<std::uint32_t, GeneratorState::ArraySnapshot>&
         active,
-    const Expr& receiver, const Expr& index, bool optional) {
+    const Expr& receiver, const Expr& index, bool optional,
+    std::int64_t* offsetOut = nullptr, const Expr** counterOut = nullptr) {
     if (optional || receiver.kind != NodeKind::Identifier) return nullptr;
     const auto binding = sema.resolvedBindings.find(receiver.nodeId);
     if (binding == sema.resolvedBindings.end()) return nullptr;
     const auto activeIt = active.find(binding->second);
     if (activeIt == active.end()) return nullptr;
-    const auto offset = snapshotAffineOffset(&index, sema,
-                                             activeIt->second.counterBinding);
-    if (!offset || *offset < activeIt->second.minOffset ||
-        *offset > activeIt->second.maxOffset) {
+    const auto decomposed = snapshotDecompose(
+        &index, sema, activeIt->second.counterBinding);
+    if (!decomposed || decomposed->first < activeIt->second.minOffset ||
+        decomposed->first > activeIt->second.maxOffset) {
         return nullptr;
     }
+    if (offsetOut) *offsetOut = decomposed->first;
+    if (counterOut) *counterOut = decomposed->second;
     return &activeIt->second;
 }
 
@@ -667,19 +717,53 @@ std::string Generator::emitFamilyIndexRead(const IndexExpr& ix) {
         if (isStackValueArray(*ix.object)) {
             return "::cp3::runtime::arrayAt(" + expr(*ix.object) + ", " + idxText + ")";
         }
+        // A proven private byte array (support/core/narrow_arrays.cpp):
+        // storage is Array<std::uint8_t>, so the read widens back to the
+        // cp3 element type. The loop-snapshot fast path below returns the
+        // raw slot in the original element type and must not serve a
+        // narrowed receiver (control.cpp must likewise skip it when
+        // planning snapshots; see the report to the main agent).
+        const bool narrowedRead =
+            ix.object->kind == NodeKind::Identifier &&
+            [&]() {
+                const auto& id = static_cast<const Identifier&>(*ix.object);
+                const auto binding = sema_.resolvedBindings.find(id.nodeId);
+                return binding != sema_.resolvedBindings.end() &&
+                       narrowU8ArrayDecls_.count(binding->second) != 0;
+            }();
+        if (narrowedRead) {
+            return "static_cast<" + ec.cpp +
+                   ">(::cp3::runtime::arrayAt<std::uint8_t>(" +
+                   expr(*ix.object) + ", " + idxText + "))";
+        }
         // A proven loop snapshot (control.cpp): the raw element pointer,
         // gated on the entry flag when the counter start was not proven in
         // the loop header, so a negative/fractional start keeps the checked
         // (D99) read bit-for-bit. Non-matching shapes keep `arrayAt`.
-        if (const GeneratorState::ArraySnapshot* snap =
-                snapshotForSite(sema_, activeArraySnapshots_, *ix.object,
-                                *ix.index, ix.optional)) {
-            const std::string raw = snap->data +
-                "[static_cast<std::size_t>(" + idxText + ")]";
-            if (snap->gate.empty()) return "(" + raw + ")";
-            return "(" + snap->gate + " ? static_cast<const " + ec.cpp + "&>(" +
-                   raw + ") : ::cp3::runtime::arrayAt<" + ec.cpp + ">(" +
-                   expr(*ix.object) + ", " + idxText + "))";
+        {
+            std::int64_t snapOffset = 0;
+            const Expr* snapCounter = nullptr;
+            if (const GeneratorState::ArraySnapshot* snap = snapshotForSite(
+                    sema_, activeArraySnapshots_, *ix.object, *ix.index,
+                    ix.optional, &snapOffset, &snapCounter)) {
+                // The snapshot pointer already includes any invariant base
+                // (control.cpp folds it in), so subscript the counter part
+                // only: `counterText` ± proven offset.
+                std::string counterPart = expr(*snapCounter);
+                if (snapOffset > 0) {
+                    counterPart = "(" + counterPart + " + " +
+                                  std::to_string(snapOffset) + ")";
+                } else if (snapOffset < 0) {
+                    counterPart = "(" + counterPart + " - " +
+                                  std::to_string(-snapOffset) + ")";
+                }
+                const std::string raw = snap->data +
+                    "[static_cast<std::size_t>(" + counterPart + ")]";
+                if (snap->gate.empty()) return "(" + raw + ")";
+                return "(" + snap->gate + " ? static_cast<const " + ec.cpp +
+                       "&>(" + raw + ") : ::cp3::runtime::arrayAt<" + ec.cpp +
+                       ">(" + expr(*ix.object) + ", " + idxText + "))";
+            }
         }
         return "::cp3::runtime::arrayAt<" + ec.cpp + ">(" + expr(*ix.object) +
                ", " + idxText + ")";
@@ -801,6 +885,23 @@ std::string Generator::familyIndexWriteText(const IndexExpr& ix,
             return "0.0";
         }
         needsTypedArray_ = true;
+        // A proven private byte array (support/core/narrow_arrays.cpp):
+        // the store narrows checked (traps, never truncates) and the
+        // assignment expression yields the widened stored element, like
+        // the checked `arrayWriteAtValue` form below. The loop-snapshot
+        // fast path must not serve a narrowed receiver (see the read arm).
+        if (ix.object->kind == NodeKind::Identifier) {
+            const auto& recvId = static_cast<const Identifier&>(*ix.object);
+            const auto binding = sema_.resolvedBindings.find(recvId.nodeId);
+            if (binding != sema_.resolvedBindings.end() &&
+                narrowU8ArrayDecls_.count(binding->second) != 0) {
+                return "static_cast<" + ec.cpp +
+                       ">(::cp3::runtime::arrayWriteAtValue<std::uint8_t>(" +
+                       expr(*ix.object) + ", " + idxText +
+                       ", ::cp3::runtime::checked::narrow<std::uint8_t>(" +
+                       value + ", \"u8\")))";
+            }
+        }
         // A proven loop snapshot (control.cpp): the raw element store. The
         // proof rejected every non-matching write to this receiver, so a
         // site that reaches the snapshot here is in range by construction;
@@ -812,11 +913,22 @@ std::string Generator::familyIndexWriteText(const IndexExpr& ix,
         // the checked `arrayAt` read after the checked write (the gate
         // branch's unchecked read would be UB exactly where the gate is
         // false).
-        if (const GeneratorState::ArraySnapshot* snap =
-                snapshotForSite(sema_, activeArraySnapshots_, *ix.object,
-                                *ix.index, ix.optional)) {
+        {
+            std::int64_t snapOffset = 0;
+            const Expr* snapCounter = nullptr;
+            if (const GeneratorState::ArraySnapshot* snap = snapshotForSite(
+                    sema_, activeArraySnapshots_, *ix.object, *ix.index,
+                    ix.optional, &snapOffset, &snapCounter)) {
+            std::string counterPart = expr(*snapCounter);
+            if (snapOffset > 0) {
+                counterPart = "(" + counterPart + " + " +
+                              std::to_string(snapOffset) + ")";
+            } else if (snapOffset < 0) {
+                counterPart = "(" + counterPart + " - " +
+                              std::to_string(-snapOffset) + ")";
+            }
             const std::string raw = snap->data +
-                "[static_cast<std::size_t>(" + idxText + ")]";
+                "[static_cast<std::size_t>(" + counterPart + ")]";
             if (snap->gate.empty()) return "(" + raw + " = " + value + ")";
             return "([&]() -> decltype(auto) { if (" + snap->gate +
                    ") { return static_cast<const " + ec.cpp + "&>(" + raw +
@@ -825,6 +937,7 @@ std::string Generator::familyIndexWriteText(const IndexExpr& ix,
                    "::cp3::runtime::arrayWriteAtValue<" + ec.cpp + ">(" +
                    expr(*ix.object) + ", " + idxText + ", " + value +
                    ")); }())";
+            }
         }
         return "::cp3::runtime::arrayWriteAtValue<" + ec.cpp + ">(" +
                expr(*ix.object) + ", " + idxText + ", " + value + ")";

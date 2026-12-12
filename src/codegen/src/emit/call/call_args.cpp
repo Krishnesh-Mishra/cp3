@@ -764,10 +764,10 @@ std::string CallBuilder::emitFunctionCall(const CallExpr& c,
                 return text + ".invoke(::cp3::runtime::EventValue(" +
                        "static_cast<std::int64_t>(" + argText + ")))";
             }
-            if (ec.shape == Shape::Bool) {
-                return text + ".invoke(::cp3::runtime::EventValue(" +
-                       "static_cast<double>(" + argText + ")))";
-            }
+            // Bool needs no cast: the identity conversion to
+            // EventValue(bool) beats promotion to double/int64, and the
+            // Bool kind must be preserved (a double cast would silently
+            // rekindle it as Number: "true"/"false" would print "1"/"0").
             return text + ".invoke(::cp3::runtime::EventValue(" + argText +
                    "))";
         }
@@ -817,9 +817,7 @@ std::string CallBuilder::emitFunctionCall(const CallExpr& c,
                         "::cp3::runtime::EventValue(" +
                         std::string(listenerEventInt64Payload(ec)
                                         ? "static_cast<std::int64_t>(cp3_e)"
-                                        : ec.shape == Shape::Bool
-                                            ? "static_cast<double>(cp3_e)"
-                                            : "cp3_e") +
+                                        : "cp3_e") +
                         ")); }";
                 continue;
             }
@@ -829,9 +827,7 @@ std::string CallBuilder::emitFunctionCall(const CallExpr& c,
                 body += " cp3_vals.push_back(::cp3::runtime::EventValue(" +
                         std::string(listenerEventInt64Payload(ec)
                                         ? "static_cast<std::int64_t>(" + argText + ")"
-                                        : ec.shape == Shape::Bool
-                                            ? "static_cast<double>(" + argText + ")"
-                                            : argText) +
+                                        : argText) +
                         "));";
             }
         }

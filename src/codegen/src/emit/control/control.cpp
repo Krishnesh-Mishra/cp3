@@ -63,6 +63,14 @@ void Generator::popFlowFrame() {
 // accessors, so bounds panics (message, index, length) and D99 negative
 // handling are unchanged outside the proven-matching sites. The proof is
 // fail-closed; see the two emit functions for the shapes they admit.
+// Invariant-base indices (v3): a matching site may be
+// `base + counter + const` with `base` loop-invariant (admitted forms and
+// the write scan in snapshotBaseAdmitted / the plan lambdas); the pointer
+// then folds the base in (`receiver.data() + base`, guarded by an entry
+// gate that also proves the base range), and the site's counter part keeps
+// the v1/v2 offset range. One loop may snapshot several receivers (the
+// embedding inner loop's corpus + queries), each with its own base; a
+// receiver whose eligible sites disagree on the base rejects its plan.
 // -----------------------------------------------------------------------------
 
 namespace {
@@ -97,42 +105,297 @@ std::optional<std::int64_t> snapshotConstInt(const Expr* e) {
     return static_cast<std::int64_t>(value);
 }
 
-// The affine offset of `e` from the counter binding (`counter` -> 0,
-// `counter + const` / `const + counter` -> const, `counter - const` ->
-// -const), or nullopt; mirrors the dispatch shape test in
-// typed-arrays/codegen_methods.cpp.
-std::optional<std::int64_t> snapshotAffineOffset(
+// The decomposition of an index expression into an invariant base subtree
+// plus an affine counter part (`counter + offset`), or nullopt when the
+// shape is not of that form. The plain counter forms (`counter`,
+// `counter + const`, `const + counter`, `counter - const`) decompose with
+// `hasBase == false`, exactly the shapes the v1/v2 proof admitted. The
+// invariant-base forms (`base + counter`, `counter + base`, with additive
+// integral constants on the counter side in either association) decompose
+// with the base subtree the pointer folds in: the emitted snapshot pointer
+// is `receiver.data() + base`, so a site's effective index is
+// `counter + offset` into that pointer - the same offset machinery, the
+// same min/max range, no plan-state change. Shapes that cannot fold
+// (`counter * K + base` with K != 1, `base - counter`, `counter - base`,
+// the counter under any other operator, the counter twice) decompose to
+// nullopt and keep the checked accessors. The dispatch twin in
+// typed-arrays/codegen_methods.cpp (`snapshotAffineOffset` there) does NOT
+// yet reproduce this decomposition - see the plan-lambda comments; until
+// it learns the base form, base-form sites fail the dispatch shape test
+// and keep the checked accessors (fail-closed), and the mirror below must
+// also spell the counter part, not the full index text, as the subscript
+// into a base-folded pointer.
+struct SnapshotIndexForm {
+    std::int64_t offset = 0;    // counter side == counter + offset
+    const Expr* base = nullptr; // invariant subtree, when hasBase
+    bool hasBase = false;
+};
+
+namespace {
+
+struct SnapshotDecomp {
+    bool hasCounter = false;
+    std::int64_t offset = 0;
+    const Expr* base = nullptr;
+    bool hasBase = false;
+};
+
+std::optional<SnapshotDecomp> snapshotDecompose(
     const Expr* e, const SemaResult& sema, std::uint32_t counterBinding) {
     if (!e) return std::nullopt;
-    if (e->kind == NodeKind::Identifier) {
-        const auto binding = snapshotBindingOf(sema, e->nodeId);
-        if (binding && *binding == counterBinding) return std::int64_t{0};
-        return std::nullopt;
+    switch (e->kind) {
+        case NodeKind::Identifier: {
+            const auto binding = snapshotBindingOf(sema, e->nodeId);
+            if (binding && *binding == counterBinding) {
+                return SnapshotDecomp{true, 0, nullptr, false};
+            }
+            return SnapshotDecomp{false, 0, e, true};
+        }
+        case NodeKind::NumberLiteral:
+            return SnapshotDecomp{false, 0, e, true};
+        case NodeKind::UnaryExpr: {
+            const auto& unary = static_cast<const UnaryExpr&>(*e);
+            const auto inner = snapshotDecompose(unary.operand.get(), sema,
+                                                  counterBinding);
+            if (!inner || inner->hasCounter) return std::nullopt;
+            return SnapshotDecomp{false, 0, e, true};
+        }
+        case NodeKind::MemberExpr: {
+            const auto& member = static_cast<const MemberExpr&>(*e);
+            const auto inner = snapshotDecompose(member.object.get(), sema,
+                                                  counterBinding);
+            if (!inner || inner->hasCounter) return std::nullopt;
+            return SnapshotDecomp{false, 0, e, true};
+        }
+        case NodeKind::IndexExpr: {
+            const auto& index = static_cast<const IndexExpr&>(*e);
+            const auto object = snapshotDecompose(index.object.get(), sema,
+                                                  counterBinding);
+            const auto indexer = snapshotDecompose(index.index.get(), sema,
+                                                   counterBinding);
+            if (!object || !indexer || object->hasCounter ||
+                indexer->hasCounter) {
+                return std::nullopt;
+            }
+            return SnapshotDecomp{false, 0, e, true};
+        }
+        case NodeKind::CallExpr: {
+            const auto& call = static_cast<const CallExpr&>(*e);
+            const auto callee = snapshotDecompose(call.callee.get(), sema,
+                                                  counterBinding);
+            if (!callee || callee->hasCounter) return std::nullopt;
+            for (const auto& arg : call.arguments) {
+                const auto decomposed =
+                    snapshotDecompose(arg.get(), sema, counterBinding);
+                if (!decomposed || decomposed->hasCounter) {
+                    return std::nullopt;
+                }
+            }
+            return SnapshotDecomp{false, 0, e, true};
+        }
+        case NodeKind::BinaryExpr:
+            break;
+        default:
+            return std::nullopt;
     }
-    if (e->kind != NodeKind::BinaryExpr) return std::nullopt;
     const auto& binary = static_cast<const BinaryExpr&>(*e);
+    const auto left = snapshotDecompose(binary.left.get(), sema,
+                                        counterBinding);
+    const auto right = snapshotDecompose(binary.right.get(), sema,
+                                         counterBinding);
+    if (!left || !right) return std::nullopt;
+    if (binary.op != BinaryOp::Add && binary.op != BinaryOp::Subtract) {
+        // `counter * K` (a stride the pointer fold cannot spell) and every
+        // other operator over the counter reject.
+        if (left->hasCounter || right->hasCounter) return std::nullopt;
+        return SnapshotDecomp{false, 0, e, true};
+    }
+    if (left->hasCounter && right->hasCounter) return std::nullopt;
     if (binary.op == BinaryOp::Add) {
-        if (const auto left = snapshotAffineOffset(binary.left.get(), sema,
-                                                   counterBinding)) {
-            if (const auto right = snapshotConstInt(binary.right.get())) {
-                return *left + *right;
+        if (left->hasCounter && !right->hasCounter) {
+            if (const auto c = snapshotConstInt(binary.right.get())) {
+                return SnapshotDecomp{true, left->offset + *c, left->base,
+                                      left->hasBase};
             }
+            if (!left->hasBase) {
+                return SnapshotDecomp{true, left->offset,
+                                      binary.right.get(), true};
+            }
+            return std::nullopt;  // a second base chunk after the counter
         }
-        if (const auto right = snapshotAffineOffset(binary.right.get(), sema,
-                                                    counterBinding)) {
-            if (const auto left = snapshotConstInt(binary.left.get())) {
-                return *right + *left;
+        if (right->hasCounter && !left->hasCounter) {
+            if (const auto c = snapshotConstInt(binary.left.get())) {
+                return SnapshotDecomp{true, right->offset + *c, right->base,
+                                      right->hasBase};
             }
+            if (!right->hasBase) {
+                return SnapshotDecomp{true, right->offset,
+                                      binary.left.get(), true};
+            }
+            return std::nullopt;
+        }
+        return SnapshotDecomp{false, 0, e, true};
+    }
+    // Subtract: `counter - const` keeps the plain offset; `counter - base`
+    // and the descending `base - counter` reject in v1.
+    if (left->hasCounter && !right->hasCounter) {
+        if (const auto c = snapshotConstInt(binary.right.get())) {
+            return SnapshotDecomp{true, left->offset - *c, left->base,
+                                  left->hasBase};
         }
         return std::nullopt;
     }
-    if (binary.op == BinaryOp::Subtract) {
-        const auto left = snapshotAffineOffset(binary.left.get(), sema,
-                                               counterBinding);
-        const auto right = snapshotConstInt(binary.right.get());
-        if (left && right) return *left - *right;
+    if (!left->hasCounter && right->hasCounter) return std::nullopt;
+    return SnapshotDecomp{false, 0, e, true};
+}
+
+}  // namespace
+
+std::optional<SnapshotIndexForm> snapshotIndexForm(
+    const Expr* e, const SemaResult& sema, std::uint32_t counterBinding) {
+    const auto decomposed = snapshotDecompose(e, sema, counterBinding);
+    if (!decomposed || !decomposed->hasCounter) return std::nullopt;
+    return SnapshotIndexForm{decomposed->offset, decomposed->base,
+                             decomposed->hasBase};
+}
+
+// Structural equality of two base subtrees (kinds, operators, literal
+// values, identifier bindings). Unknown node kinds never compare equal, so
+// a site whose base this cannot model rejects the plan (fail-closed).
+bool snapshotExprEqual(const Expr* a, const Expr* b, const SemaResult& sema) {
+    if (a == nullptr || b == nullptr) return a == b;
+    if (a->kind != b->kind) return false;
+    switch (a->kind) {
+        case NodeKind::Identifier: {
+            const auto left = snapshotBindingOf(sema, a->nodeId);
+            const auto right = snapshotBindingOf(sema, b->nodeId);
+            return left && right && *left == *right;
+        }
+        case NodeKind::NumberLiteral:
+            return static_cast<const NumberLiteral&>(*a).value ==
+                   static_cast<const NumberLiteral&>(*b).value;
+        case NodeKind::UnaryExpr: {
+            const auto& left = static_cast<const UnaryExpr&>(*a);
+            const auto& right = static_cast<const UnaryExpr&>(*b);
+            return left.op == right.op &&
+                   snapshotExprEqual(left.operand.get(),
+                                     right.operand.get(), sema);
+        }
+        case NodeKind::BinaryExpr: {
+            const auto& left = static_cast<const BinaryExpr&>(*a);
+            const auto& right = static_cast<const BinaryExpr&>(*b);
+            return left.op == right.op &&
+                   snapshotExprEqual(left.left.get(), right.left.get(),
+                                     sema) &&
+                   snapshotExprEqual(left.right.get(), right.right.get(),
+                                     sema);
+        }
+        case NodeKind::MemberExpr: {
+            const auto& left = static_cast<const MemberExpr&>(*a);
+            const auto& right = static_cast<const MemberExpr&>(*b);
+            return left.optional == right.optional &&
+                   left.property == right.property &&
+                   snapshotExprEqual(left.object.get(), right.object.get(),
+                                     sema);
+        }
+        case NodeKind::IndexExpr: {
+            const auto& left = static_cast<const IndexExpr&>(*a);
+            const auto& right = static_cast<const IndexExpr&>(*b);
+            return left.optional == right.optional &&
+                   snapshotExprEqual(left.object.get(), right.object.get(),
+                                     sema) &&
+                   snapshotExprEqual(left.index.get(), right.index.get(),
+                                     sema);
+        }
+        case NodeKind::CallExpr: {
+            const auto& left = static_cast<const CallExpr&>(*a);
+            const auto& right = static_cast<const CallExpr&>(*b);
+            if (left.optional != right.optional ||
+                left.arguments.size() != right.arguments.size() ||
+                !snapshotExprEqual(left.callee.get(), right.callee.get(),
+                                   sema)) {
+                return false;
+            }
+            for (std::size_t i = 0; i < left.arguments.size(); ++i) {
+                if (!snapshotExprEqual(left.arguments[i].get(),
+                                       right.arguments[i].get(), sema)) {
+                    return false;
+                }
+            }
+            return true;
+        }
+        default:
+            return false;
     }
-    return std::nullopt;
+}
+
+// Admissibility of an invariant base subtree, evaluated once before the
+// loop in place of its per-iteration site evaluations. Fail-closed: only
+// finite literals, bound identifiers (never the counter, the receiver as a
+// plain value, or a `for`-init binding whose C++ declaration the snapshot
+// block precedes), `+`/`-`/`*` and negation over those, and the receiver's
+// own `.length` read. Any call (its side effects / evaluation count would
+// change), index read (a receiver element read would snapshot the pre-loop
+// value; a non-receiver element could be written in the body), assignment,
+// update or other operator rejects. The caller additionally requires the
+// collected bindings to be unwritten in the body (the scan's tracked
+// writes), the root type numeric, and no checked-int mode (`intOn()`),
+// where a pre-loop evaluation could trap outside the iterations the
+// original index evaluations occupied.
+bool snapshotBaseAdmitted(
+    const Expr* e, const SemaResult& sema, std::uint32_t counterBinding,
+    std::uint32_t receiverBinding,
+    const std::unordered_set<std::uint32_t>& forbiddenBindings,
+    std::vector<std::uint32_t>& bindings) {
+    if (!e) return false;
+    switch (e->kind) {
+        case NodeKind::NumberLiteral:
+            return std::isfinite(
+                static_cast<const NumberLiteral&>(*e).value);
+        case NodeKind::Identifier: {
+            const auto binding = snapshotBindingOf(sema, e->nodeId);
+            if (!binding || *binding == counterBinding ||
+                *binding == receiverBinding ||
+                forbiddenBindings.count(*binding) != 0) {
+                return false;
+            }
+            bindings.push_back(*binding);
+            return true;
+        }
+        case NodeKind::UnaryExpr: {
+            const auto& unary = static_cast<const UnaryExpr&>(*e);
+            return (unary.op == UnaryOp::Negate ||
+                    unary.op == UnaryOp::Plus) &&
+                   snapshotBaseAdmitted(unary.operand.get(), sema,
+                                        counterBinding, receiverBinding,
+                                        forbiddenBindings, bindings);
+        }
+        case NodeKind::BinaryExpr: {
+            const auto& binary = static_cast<const BinaryExpr&>(*e);
+            return (binary.op == BinaryOp::Add ||
+                    binary.op == BinaryOp::Subtract ||
+                    binary.op == BinaryOp::Multiply) &&
+                   snapshotBaseAdmitted(binary.left.get(), sema,
+                                        counterBinding, receiverBinding,
+                                        forbiddenBindings, bindings) &&
+                   snapshotBaseAdmitted(binary.right.get(), sema,
+                                        counterBinding, receiverBinding,
+                                        forbiddenBindings, bindings);
+        }
+        case NodeKind::MemberExpr: {
+            const auto& member = static_cast<const MemberExpr&>(*e);
+            if (member.optional || member.property != "length" ||
+                !member.object ||
+                member.object->kind != NodeKind::Identifier) {
+                return false;
+            }
+            const auto& id = static_cast<const Identifier&>(*member.object);
+            const auto binding = snapshotBindingOf(sema, id.nodeId);
+            return binding && *binding == receiverBinding;
+        }
+        default:
+            return false;
+    }
 }
 
 // The counter identifier inside an affine counter expression (the condition
@@ -534,6 +797,15 @@ struct ArraySnapshotPlan {
     std::int64_t minOffset = 0;
     std::int64_t maxOffset = 0;
     bool hasWrite = false;
+    // Invariant-base form (v3): the pointer folds `baseText` in and the
+    // gate (always present for a base plan) guards its formation, so
+    // minOffset/maxOffset keep their plain meaning over the counter part.
+    bool hasBase = false;
+    std::string baseText;
+    // Exact-reduction pragma eligibility (#29b): the sum-shape scan below
+    // plus the whole-program exact-contents proof (see
+    // snapshotExactReductionProven) - only ever set with both in hand.
+    bool exactReduction = false;
 };
 
 // The loop-body scan behind the snapshot proof. Rejects (fail-closed) on:
@@ -557,6 +829,12 @@ struct ArraySnapshotPlan {
 // proven-matching shape (non-matching reads are fine - they keep the
 // checked accessors because the buffer cannot move while no resize call
 // is admitted).
+// A read whose index decomposes to an in-range counter part over a base
+// other than the plan's (including a base-form read under a plain plan)
+// rejects: the dispatch twin accepts in-range counter parts by shape, so
+// a heterogeneous eligible site must not reach a snapshot whose gate
+// proves only the plan's base. Every identifier write binding is also
+// recorded (`writtenBindings`) for the invariant-base unwritten check.
 class ArraySnapshotScan final : public StructuralWalk {
 public:
     ArraySnapshotScan(const SemaResult& sema, std::uint32_t receiverBinding,
@@ -566,7 +844,8 @@ public:
                       std::int64_t minOffset, std::int64_t maxOffset,
                       std::uint32_t designatedNode,
                       std::function<bool(const std::string&)> hasValueBinding,
-                      std::function<bool(const Identifier&)> pureIdentifierCall)
+                      std::function<bool(const Identifier&)> pureIdentifierCall,
+                      const Expr* planBase, bool planHasBase)
         : sema_(sema),
           receiverBinding_(receiverBinding),
           receiverName_(receiverName),
@@ -576,13 +855,18 @@ public:
           maxOffset_(maxOffset),
           designatedNode_(designatedNode),
           hasValueBinding_(std::move(hasValueBinding)),
-          pureIdentifierCall_(std::move(pureIdentifierCall)) {}
+          pureIdentifierCall_(std::move(pureIdentifierCall)),
+          planBase_(planBase),
+          planHasBase_(planHasBase) {}
 
     bool reject = false;
     int counterWrites = 0;
     bool designatedSeen = false;
     bool hasMatchingRead = false;
     bool hasMatchingWrite = false;
+    // Every binding written through a plain identifier (assignment/update
+    // target, or an existing-variable for-of/for-in left) in the body.
+    std::unordered_set<std::uint32_t> writtenBindings;
 
 protected:
     bool onNode(const Node& node) override {
@@ -688,6 +972,7 @@ protected:
                         static_cast<const Identifier&>(*left);
                     const auto binding =
                         snapshotBindingOf(sema_, id.nodeId);
+                    if (binding) writtenBindings.insert(*binding);
                     if ((binding && *binding == receiverBinding_) ||
                         (!binding && id.name == receiverName_)) {
                         reject = true;
@@ -747,6 +1032,7 @@ protected:
     void writeIdentifier(const Identifier& id) override {
         const auto binding = snapshotBindingOf(sema_, id.nodeId);
         if (binding) {
+            writtenBindings.insert(*binding);
             if (*binding == receiverBinding_) reject = true;
             else if (*binding == counterBinding_) ++counterWrites;
         } else if (id.name == receiverName_) {
@@ -795,10 +1081,25 @@ private:
         return id->name == receiverName_;  // unresolved same-name: treat as it
     }
 
+    bool samePlanBase(const SnapshotIndexForm& form) const {
+        if (form.hasBase != planHasBase_) return false;
+        return !form.hasBase ||
+               snapshotExprEqual(form.base, planBase_, sema_);
+    }
+
     bool matchingOffset(const Expr* index) const {
-        const auto offset =
-            snapshotAffineOffset(index, sema_, counterBinding_);
-        return offset && *offset >= minOffset_ && *offset <= maxOffset_;
+        const auto form = snapshotIndexForm(index, sema_, counterBinding_);
+        return form && form->offset >= minOffset_ &&
+               form->offset <= maxOffset_ && samePlanBase(*form);
+    }
+
+    // An in-range counter part over a base other than the plan's: the
+    // dispatch shape test would accept this site for the plan's pointer,
+    // whose gate proves only the plan's base - so the plan rejects.
+    bool heteroOffset(const Expr* index) const {
+        const auto form = snapshotIndexForm(index, sema_, counterBinding_);
+        return form && form->offset >= minOffset_ &&
+               form->offset <= maxOffset_ && !samePlanBase(*form);
     }
 
     // True when the member/index chain rooted at `e` bottoms out at an
@@ -1051,6 +1352,10 @@ private:
         if (binding && *binding == receiverBinding_) {
             if (!index.optional && matchingOffset(index.index.get())) {
                 hasMatchingRead = true;
+            } else if (!index.optional &&
+                       heteroOffset(index.index.get())) {
+                reject = true;
+                return true;
             }
             return false;
         }
@@ -1071,6 +1376,8 @@ private:
     std::uint32_t designatedNode_;
     std::function<bool(const std::string&)> hasValueBinding_;
     std::function<bool(const Identifier&)> pureIdentifierCall_;
+    const Expr* planBase_;
+    bool planHasBase_;
     std::unordered_set<std::uint32_t> writeTargets_;
 };
 
@@ -1114,14 +1421,19 @@ bool snapshotPureLeafCallee(
 // names no receiver, so the body's matching index sites choose it - every
 // `arr[counter + const]` (read or write target) whose object is a plain
 // identifier and whose affine offset lies in the proven range, in
-// first-seen walk order. Each candidate then faces the full
-// ArraySnapshotScan above; one that fails keeps its checked accessors, and
-// the emit functions take the first candidate that proves.
+// first-seen walk order. The invariant-base form (v3) also qualifies: the
+// candidate carries its first eligible site's base subtree (each receiver
+// may fold a different base, as in the embedding inner loop). Each
+// candidate then faces the full ArraySnapshotScan above; one that fails
+// keeps its checked accessors. The emit functions snapshot every
+// candidate that proves (multi-receiver), not only the first.
 class SnapshotReceiverScan final : public StructuralWalk {
 public:
     struct Candidate {
         const Identifier* id = nullptr;
         std::uint32_t binding = 0;
+        const Expr* base = nullptr;
+        bool hasBase = false;
     };
 
     SnapshotReceiverScan(const SemaResult& sema, std::uint32_t counterBinding,
@@ -1144,15 +1456,16 @@ protected:
         const auto& id = static_cast<const Identifier&>(*index.object);
         const auto binding = snapshotBindingOf(sema_, id.nodeId);
         if (!binding) return false;
-        const auto offset =
-            snapshotAffineOffset(index.index.get(), sema_, counterBinding_);
-        if (!offset || *offset < minOffset_ || *offset > maxOffset_) {
+        const auto form =
+            snapshotIndexForm(index.index.get(), sema_, counterBinding_);
+        if (!form || form->offset < minOffset_ || form->offset > maxOffset_) {
             return false;
         }
         for (const Candidate& candidate : candidates) {
             if (candidate.binding == *binding) return false;
         }
-        candidates.push_back(Candidate{&id, *binding});
+        candidates.push_back(Candidate{&id, *binding, form->base,
+                                       form->hasBase});
         return false;
     }
 
@@ -1161,6 +1474,313 @@ private:
     std::uint32_t counterBinding_;
     std::int64_t minOffset_;
     std::int64_t maxOffset_;
+};
+
+// Whether the receiver's elements are proven integer-valued with
+// `maxTrips * max|element| <= 2^53` (the exact-reduction proof for an f64
+// receiver whose sequential sum stays exact under any reassociation).
+// The proof itself - `cp3::detail::proveExactF64ArrayReduction`, defined
+// in support/core/escape_analysis.cpp - needs the whole `Program`, which
+// the Generator does not retain at emission time (no `Program` member in
+// generator_state.h, and SemaResult carries node tables only), and it has
+// no header declaration yet. The main agent wires it by (1) declaring it
+// in a header control.cpp includes, (2) stashing the unit `Program`
+// during runUnit, and (3) replacing this stub's body with the wrapper
+// call. Until then this fails closed: no snapshot loop is ever marked
+// exact, so no reassociation pragma is emitted for one.
+bool snapshotExactReductionProven(const Program* program,
+                                  const SemaResult& sema,
+                                  std::uint32_t receiverBinding,
+                                  std::int64_t maxTrips) {
+    if (program == nullptr) return false;
+    double elementBound = 0.0;
+    return detail::proveExactF64ArrayReduction(*program, sema, receiverBinding,
+                                               maxTrips, elementBound);
+}
+
+// Node-id collector for the subtree approvals in SnapshotExactSumScan.
+class SnapshotNodeIdCollector final : public StructuralWalk {
+public:
+    std::unordered_set<std::uint32_t> ids;
+
+protected:
+    bool onNode(const Node& node) override {
+        ids.insert(node.nodeId);
+        return false;
+    }
+    void enterFrame(const Node&, const ParamList*) override {}
+    void leaveFrame() override {}
+};
+
+// Single-receiver sum shape for the exact-reduction pragma, proven over
+// the snapshot loop body on top of ArraySnapshotScan's proof: exactly one
+// read of the receiver, as the whole term of one accumulation
+// (`acc += arr[...]` or `acc = acc + arr[...]`), no receiver writes, no
+// nested loops (their trip product would escape the caller's trip cap),
+// and no arithmetic binary op anywhere else in the body except inside
+// that read's index, the sum's own `+`, and the designated increment -
+// reassociation may only ever regroup the proven-exact accumulation.
+class SnapshotExactSumScan final : public StructuralWalk {
+public:
+    SnapshotExactSumScan(const SemaResult& sema,
+                         std::uint32_t receiverBinding,
+                         std::uint32_t counterBinding,
+                         std::int64_t minOffset, std::int64_t maxOffset,
+                         const Expr* planBase, bool planHasBase,
+                         const Expr* designated)
+        : sema_(sema),
+          receiverBinding_(receiverBinding),
+          counterBinding_(counterBinding),
+          minOffset_(minOffset),
+          maxOffset_(maxOffset),
+          planBase_(planBase),
+          planHasBase_(planHasBase) {
+        if (designated != nullptr) {
+            SnapshotNodeIdCollector collector;
+            collector.walk(*designated);
+            approved_.insert(collector.ids.begin(), collector.ids.end());
+        }
+    }
+
+    bool proven = true;
+    int receiverReads = 0;
+    int sumAssignments = 0;
+    std::uint32_t readNode = 0;
+    std::uint32_t sumReadNode = 0;
+
+protected:
+    bool onNode(const Node& node) override {
+        if (!proven) return true;
+        switch (node.kind) {
+            case NodeKind::ArrowFunction:
+            case NodeKind::FunctionDeclaration:
+            case NodeKind::ClassDeclaration:
+            case NodeKind::EnumDeclaration:
+            case NodeKind::AwaitExpr:
+            case NodeKind::NewExpr:
+            case NodeKind::TemplateLiteral:
+            case NodeKind::AsExpr:
+            case NodeKind::NonNullExpr:
+            case NodeKind::WhileStatement:
+            case NodeKind::DoWhileStatement:
+            case NodeKind::ForStatement:
+            case NodeKind::ForOfStatement:
+            case NodeKind::ForInStatement:
+                // A nested loop's trip product is not the caller's cap.
+                proven = false;
+                return true;
+            case NodeKind::AssignmentExpr:
+                return assignmentShape(
+                    static_cast<const AssignmentExpr&>(node));
+            case NodeKind::UpdateExpr: {
+                const auto& update = static_cast<const UpdateExpr&>(node);
+                if (isReceiverRead(update.operand.get())) {
+                    proven = false;
+                    return true;
+                }
+                break;
+            }
+            case NodeKind::IndexExpr: {
+                const auto& index = static_cast<const IndexExpr&>(node);
+                if (!isReceiverRead(&index)) return false;
+                ++receiverReads;
+                if (receiverReads != 1 || index.optional ||
+                    !matchingForm(index.index.get())) {
+                    proven = false;
+                    return true;
+                }
+                readNode = index.nodeId;
+                SnapshotNodeIdCollector collector;
+                collector.walk(index);
+                approved_.insert(collector.ids.begin(),
+                                 collector.ids.end());
+                return false;
+            }
+            case NodeKind::BinaryExpr: {
+                const auto& binary = static_cast<const BinaryExpr&>(node);
+                if (isArithmetic(binary.op) &&
+                    approved_.count(node.nodeId) == 0 &&
+                    node.nodeId != sumAddNode_) {
+                    proven = false;
+                    return true;
+                }
+                break;
+            }
+            default:
+                break;
+        }
+        return false;
+    }
+
+    void enterFrame(const Node&, const ParamList*) override {
+        proven = false;
+    }
+    void leaveFrame() override {}
+
+private:
+    static bool isArithmetic(BinaryOp op) {
+        switch (op) {
+            case BinaryOp::Add:
+            case BinaryOp::Subtract:
+            case BinaryOp::Multiply:
+            case BinaryOp::Divide:
+            case BinaryOp::Modulo:
+            case BinaryOp::Power:
+            case BinaryOp::BitAnd:
+            case BinaryOp::BitOr:
+            case BinaryOp::BitXor:
+            case BinaryOp::ShiftLeft:
+            case BinaryOp::ShiftRight:
+            case BinaryOp::UnsignedShiftRight:
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    bool isReceiverRead(const Expr* e) const {
+        if (e == nullptr || e->kind != NodeKind::IndexExpr) return false;
+        const auto& index = static_cast<const IndexExpr&>(*e);
+        if (!index.object ||
+            index.object->kind != NodeKind::Identifier) {
+            return false;
+        }
+        const auto binding =
+            snapshotBindingOf(sema_, index.object->nodeId);
+        return binding && *binding == receiverBinding_;
+    }
+
+    bool isAccumulator(const Expr* e,
+                       std::uint32_t targetBinding) const {
+        if (e == nullptr || e->kind != NodeKind::Identifier) return false;
+        const auto binding = snapshotBindingOf(sema_, e->nodeId);
+        return binding && *binding == targetBinding &&
+               *binding != receiverBinding_ &&
+               *binding != counterBinding_;
+    }
+
+    bool matchingForm(const Expr* index) const {
+        const auto form = snapshotIndexForm(index, sema_, counterBinding_);
+        if (!form || form->offset < minOffset_ ||
+            form->offset > maxOffset_) {
+            return false;
+        }
+        if (form->hasBase != planHasBase_) return false;
+        return !form->hasBase ||
+               snapshotExprEqual(form->base, planBase_, sema_);
+    }
+
+    bool containsReceiverRead(const Expr* e) const {
+        if (e == nullptr) return false;
+        if (isReceiverRead(e)) return true;
+        switch (e->kind) {
+            case NodeKind::BinaryExpr: {
+                const auto& binary = static_cast<const BinaryExpr&>(*e);
+                return containsReceiverRead(binary.left.get()) ||
+                       containsReceiverRead(binary.right.get());
+            }
+            case NodeKind::LogicalExpr: {
+                const auto& logical = static_cast<const LogicalExpr&>(*e);
+                return containsReceiverRead(logical.left.get()) ||
+                       containsReceiverRead(logical.right.get());
+            }
+            case NodeKind::ConditionalExpr: {
+                const auto& conditional =
+                    static_cast<const ConditionalExpr&>(*e);
+                return containsReceiverRead(conditional.condition.get()) ||
+                       containsReceiverRead(conditional.whenTrue.get()) ||
+                       containsReceiverRead(conditional.whenFalse.get());
+            }
+            case NodeKind::UnaryExpr:
+                return containsReceiverRead(
+                    static_cast<const UnaryExpr&>(*e).operand.get());
+            case NodeKind::MemberExpr:
+                return containsReceiverRead(
+                    static_cast<const MemberExpr&>(*e).object.get());
+            case NodeKind::IndexExpr: {
+                const auto& index = static_cast<const IndexExpr&>(*e);
+                return containsReceiverRead(index.object.get()) ||
+                       containsReceiverRead(index.index.get());
+            }
+            case NodeKind::CallExpr: {
+                const auto& call = static_cast<const CallExpr&>(*e);
+                if (containsReceiverRead(call.callee.get())) return true;
+                for (const auto& arg : call.arguments) {
+                    if (containsReceiverRead(arg.get())) return true;
+                }
+                return false;
+            }
+            case NodeKind::AssignmentExpr: {
+                const auto& assignment =
+                    static_cast<const AssignmentExpr&>(*e);
+                return containsReceiverRead(assignment.target.get()) ||
+                       containsReceiverRead(assignment.value.get());
+            }
+            case NodeKind::UpdateExpr:
+                return containsReceiverRead(
+                    static_cast<const UpdateExpr&>(*e).operand.get());
+            default:
+                return false;
+        }
+    }
+
+    // Returns true to stop the walk (a shape violation).
+    bool assignmentShape(const AssignmentExpr& assignment) {
+        if (isReceiverRead(assignment.target.get())) {
+            proven = false;
+            return true;
+        }
+        const Expr* target = assignment.target.get();
+        const auto targetBinding =
+            target != nullptr && target->kind == NodeKind::Identifier
+                ? snapshotBindingOf(sema_, target->nodeId)
+                : std::nullopt;
+        const Expr* read = nullptr;
+        const Expr* sumAdd = nullptr;
+        if (targetBinding && *targetBinding != receiverBinding_ &&
+            *targetBinding != counterBinding_ &&
+            assignment.op == AssignOp::Add &&
+            isReceiverRead(assignment.value.get())) {
+            read = assignment.value.get();
+        } else if (targetBinding && assignment.op == AssignOp::Assign &&
+                   assignment.value &&
+                   assignment.value->kind == NodeKind::BinaryExpr) {
+            const auto& add =
+                static_cast<const BinaryExpr&>(*assignment.value);
+            if (add.op == BinaryOp::Add &&
+                isAccumulator(add.left.get(), *targetBinding) &&
+                isReceiverRead(add.right.get())) {
+                read = add.right.get();
+                sumAdd = assignment.value.get();
+            } else if (add.op == BinaryOp::Add &&
+                       isReceiverRead(add.left.get()) &&
+                       isAccumulator(add.right.get(), *targetBinding)) {
+                read = add.left.get();
+                sumAdd = assignment.value.get();
+            }
+        }
+        if (read != nullptr) {
+            ++sumAssignments;
+            sumReadNode = read->nodeId;
+            if (sumAdd != nullptr) sumAddNode_ = sumAdd->nodeId;
+            return false;
+        }
+        if (containsReceiverRead(assignment.value.get())) {
+            proven = false;
+            return true;
+        }
+        return false;
+    }
+
+    const SemaResult& sema_;
+    std::uint32_t receiverBinding_;
+    std::uint32_t counterBinding_;
+    std::int64_t minOffset_;
+    std::int64_t maxOffset_;
+    const Expr* planBase_;
+    bool planHasBase_;
+    std::uint32_t sumAddNode_ = 0;
+    std::unordered_set<std::uint32_t> approved_;
 };
 
 // The designated `counter = counter + 1` / `counter += 1` / `counter++`
@@ -1271,25 +1891,25 @@ std::string Generator::emitWhile(const WhileStatement& w,
             loopProvenNoOverflow_.insert(proof->checkedNode);
         }
     }
-    const std::optional<ArraySnapshotPlan> snapshotPlan = [&]() {
+    const std::vector<ArraySnapshotPlan> snapshotPlans = [&]() {
         if (int64Loops_.count(w.nodeId) != 0 || !w.condition || !w.body ||
             w.body->kind != NodeKind::BlockStatement) {
-            return std::optional<ArraySnapshotPlan>{};
+            return std::vector<ArraySnapshotPlan>{};
         }
         const auto& block = static_cast<const BlockStatement&>(*w.body);
         if (block.body.empty() || !block.body.back() ||
             block.body.back()->kind != NodeKind::expressionstatement) {
-            return std::optional<ArraySnapshotPlan>{};
+            return std::vector<ArraySnapshotPlan>{};
         }
         const auto condition = parseSnapshotCondition(
             w.condition.get(), sema_, numericConstBindings_);
-        if (!condition) return std::optional<ArraySnapshotPlan>{};
+        if (!condition) return std::vector<ArraySnapshotPlan>{};
         const auto& incrementStmt =
             static_cast<const expressionstatement&>(*block.body.back());
         const Expr* increment = incrementStmt.expression.get();
         if (!snapshotIncrementTarget(increment, sema_,
                                      condition->counterBinding)) {
-            return std::optional<ArraySnapshotPlan>{};
+            return std::vector<ArraySnapshotPlan>{};
         }
         Type counterType = effectiveType(*condition->counter);
         if (counterType.isLiteral()) counterType = counterType.literalBaseType();
@@ -1298,23 +1918,34 @@ std::string Generator::emitWhile(const WhileStatement& w,
             counterType.kind == TypeKind::Native &&
             isNativeInteger(counterType);
         if (!counterNumber && !counterNativeInt) {
-            return std::optional<ArraySnapshotPlan>{};
+            return std::vector<ArraySnapshotPlan>{};
         }
-        // Receiver: v1 names it in the condition (the `.length` bound);
+        // Receivers: v1 names one in the condition (the `.length` bound);
         // v2 (literal bound) discovers candidates from the body's matching
-        // index sites. Every candidate faces the same type checks and the
-        // full body scan; the first that proves wins, the rest keep the
-        // checked accessors.
+        // index sites, invariant-base sites included. Every candidate
+        // faces the same type checks and the full body scan; every
+        // candidate that proves takes a plan (multi-receiver - the
+        // embedding inner loop snapshots corpus and queries in one loop),
+        // the rest keep the checked accessors. A `.length`-bound loop
+        // stays single-receiver: the condition proves the range only for
+        // its own receiver.
         std::vector<SnapshotReceiverScan::Candidate> receivers;
-        if (condition->receiver != nullptr) {
-            receivers.push_back(SnapshotReceiverScan::Candidate{
-                condition->receiver, condition->receiverBinding});
-        } else {
+        {
             SnapshotReceiverScan receiverScan(sema_, condition->counterBinding,
                                              0, condition->condOffset);
             receiverScan.walk(*w.body);
-            receivers = std::move(receiverScan.candidates);
+            if (condition->receiver != nullptr) {
+                for (const SnapshotReceiverScan::Candidate& candidate :
+                     receiverScan.candidates) {
+                    if (candidate.binding == condition->receiverBinding) {
+                        receivers.push_back(candidate);
+                    }
+                }
+            } else {
+                receivers = std::move(receiverScan.candidates);
+            }
         }
+        std::vector<ArraySnapshotPlan> plans;
         for (const SnapshotReceiverScan::Candidate& receiver : receivers) {
             Type receiverType = effectiveType(*receiver.id);
             if (receiverType.isLiteral()) {
@@ -1340,6 +1971,36 @@ std::string Generator::emitWhile(const WhileStatement& w,
             }
             const auto receiverEnv = lookup(receiver.id->name);
             if (receiverEnv && receiverEnv->cell) continue;
+            // A narrowed byte array's storage is Array<std::uint8_t>
+            // while its cp3 element type is i64/number: the snapshot's
+            // element pointer would mismatch the storage (UB) - skip.
+            if (narrowU8ArrayDecls_.count(receiver.binding) != 0) continue;
+            // Invariant-base form (v3): the base subtree must be pure
+            // (snapshotBaseAdmitted), numeric-typed at the root, and
+            // outside checked-int mode, where evaluating it once before
+            // the loop could trap on an iteration the original per-site
+            // evaluations never reached. Its bindings must also be
+            // unwritten in the body (checked against the scan below).
+            std::vector<std::uint32_t> baseBindings;
+            if (receiver.hasBase) {
+                const std::unordered_set<std::uint32_t> noForbidden;
+                if (intOn() ||
+                    !snapshotBaseAdmitted(receiver.base, sema_,
+                                          condition->counterBinding,
+                                          receiver.binding, noForbidden,
+                                          baseBindings)) {
+                    continue;
+                }
+                Type baseType = effectiveType(*receiver.base);
+                if (baseType.isLiteral()) {
+                    baseType = baseType.literalBaseType();
+                }
+                if (baseType.kind != TypeKind::Number &&
+                    !(baseType.kind == TypeKind::Native &&
+                      isNativeInteger(baseType))) {
+                    continue;
+                }
+            }
             std::unordered_map<std::uint32_t, bool> pureLeafCache;
             ArraySnapshotScan scan(
                 sema_, receiver.binding, receiver.id->name,
@@ -1362,16 +2023,53 @@ std::string Generator::emitWhile(const WhileStatement& w,
                                    !hasValueBinding(name);
                         },
                         receiverBinding, counterBinding, pureLeafCache);
-                });
+                },
+                receiver.base, receiver.hasBase);
             scan.walk(*w.body);
             if (scan.reject || scan.counterWrites != 1 ||
                 !scan.designatedSeen ||
                 (!scan.hasMatchingRead && !scan.hasMatchingWrite)) {
                 continue;
             }
+            bool baseWritten = false;
+            for (const std::uint32_t binding : baseBindings) {
+                if (scan.writtenBindings.count(binding) != 0) {
+                    baseWritten = true;
+                    break;
+                }
+            }
+            if (baseWritten) continue;
+            // Exact-reduction eligibility (#29b): f64 receiver, literal
+            // bound (the trip cap), no writes through the snapshot, the
+            // single-receiver sum shape above, and the whole-program
+            // exact-contents proof (snapshotExactReductionProven).
+            bool exactReduction = false;
+            if (elementInfo.cpp == "double" && condition->literalBound &&
+                !scan.hasMatchingWrite) {
+                SnapshotExactSumScan exactScan(
+                    sema_, receiver.binding, condition->counterBinding, 0,
+                    condition->condOffset, receiver.base, receiver.hasBase,
+                    increment);
+                exactScan.walk(*w.body);
+                if (exactScan.proven && exactScan.receiverReads == 1 &&
+                    exactScan.sumAssignments == 1 &&
+                    exactScan.readNode != 0 &&
+                    exactScan.readNode == exactScan.sumReadNode &&
+                    condition->boundValue > 0) {
+                    exactReduction = snapshotExactReductionProven(
+                        currentProgram_, sema_, receiver.binding,
+                        condition->boundValue);
+                }
+            }
             ArraySnapshotPlan plan;
-            plan.dataName = "cp3_arr_data_" + std::to_string(w.nodeId);
-            plan.gateName = "cp3_arr_snap_ok_" + std::to_string(w.nodeId);
+            const std::string planSuffix =
+                plans.empty()
+                    ? std::string()
+                    : "_" + std::to_string(plans.size());
+            plan.dataName =
+                "cp3_arr_data_" + std::to_string(w.nodeId) + planSuffix;
+            plan.gateName =
+                "cp3_arr_snap_ok_" + std::to_string(w.nodeId) + planSuffix;
             const std::string counterText = expr(*condition->counter);
             plan.gateText = counterNumber
                 ? "(" + counterText + " >= 0.0 && " + counterText +
@@ -1381,6 +2079,9 @@ std::string Generator::emitWhile(const WhileStatement& w,
             if (receiverEnv && receiverEnv->global) {
                 plan.receiverText = moduleRef(receiver.id->name);
             }
+            plan.hasBase = receiver.hasBase;
+            if (receiver.hasBase) plan.baseText = expr(*receiver.base);
+            std::string boundText;
             if (condition->literalBound) {
                 // `counter + K < B` with the entry gate `B <= size` gives
                 // `counter + K < size` for every admitted iteration - the
@@ -1390,14 +2091,35 @@ std::string Generator::emitWhile(const WhileStatement& w,
                 // the body, its side effects and the iteration-1 prefix
                 // run either way (a false gate keeps the checked forms,
                 // panics included).
-                const std::string boundText =
-                    condition->boundExpr != nullptr
-                        ? expr(*condition->boundExpr)
-                        : std::to_string(condition->boundValue);
+                boundText = condition->boundExpr != nullptr
+                                ? expr(*condition->boundExpr)
+                                : std::to_string(condition->boundValue);
                 plan.gateText =
                     "(" + plan.gateText + " && (" + boundText +
                     " <= static_cast<double>((*" + plan.receiverText +
                     ").size())))";
+            }
+            if (receiver.hasBase) {
+                // The folded pointer is in range for every admitted
+                // iteration iff `0 <= base` and `base + bound <= size`
+                // (bound = the literal bound, or the receiver's own size
+                // for the `.length` form, where only base == 0 passes):
+                // index == base + counter + offset <= base + bound - 1 and
+                // >= base. Compared in double (the v2 gate's spelling) so
+                // a huge native-int base cannot overflow the check; the
+                // gate also guards forming the offset pointer below.
+                const std::string boundDouble =
+                    condition->literalBound
+                        ? "static_cast<double>(" + boundText + ")"
+                        : "static_cast<double>((*" + plan.receiverText +
+                              ").size())";
+                plan.gateText +=
+                    " && (static_cast<double>((" + plan.baseText +
+                    ")) >= 0.0 && static_cast<double>((" + plan.baseText +
+                    ")) + " +
+                    boundDouble +
+                    " <= static_cast<double>((*" + plan.receiverText +
+                    ").size()))";
             }
             plan.elemCpp = elementInfo.cpp;
             plan.receiverBinding = receiver.binding;
@@ -1405,12 +2127,19 @@ std::string Generator::emitWhile(const WhileStatement& w,
             plan.minOffset = 0;
             plan.maxOffset = condition->condOffset;
             plan.hasWrite = scan.hasMatchingWrite;
-            return std::optional<ArraySnapshotPlan>(plan);
+            plan.exactReduction = exactReduction;
+            plans.push_back(std::move(plan));
         }
-        return std::optional<ArraySnapshotPlan>{};
+        return plans;
     }();
-    const bool snapshotScope = snapshotPlan.has_value();
-    std::optional<ArraySnapshot> previousSnapshot;
+    const bool snapshotScope = !snapshotPlans.empty();
+    bool snapshotExactReduction = false;
+    for (const ArraySnapshotPlan& plan : snapshotPlans) {
+        snapshotExactReduction =
+            snapshotExactReduction || plan.exactReduction;
+    }
+    std::vector<std::pair<std::uint32_t, std::optional<ArraySnapshot>>>
+        previousSnapshots;
     std::string fastRawName;
     std::string fastReceiverText;
     std::optional<std::string> previousRaw;
@@ -1466,28 +2195,63 @@ std::string Generator::emitWhile(const WhileStatement& w,
             activeFastTypedArrays_[write.receiverBinding] = rawName;
         }
     }
-    if (snapshotPlan) {
+    if (!snapshotPlans.empty()) {
         // The `.length` bound is re-read by the loop condition every
         // iteration; the literal bound is checked once here, into the same
         // entry gate. The proof admitted no resize either way, so a
         // matching index is in range by the condition that admitted the
         // iteration (and the gate, for a literal bound).
         needsTypedArray_ = true;
-        line(out, indent,
-             std::string(snapshotPlan->hasWrite ? "" : "const ") +
-                 snapshotPlan->elemCpp + "* const " + snapshotPlan->dataName +
-                 " = (*" + snapshotPlan->receiverText + ").data();");
-        line(out, indent, "const bool " + snapshotPlan->gateName + " = " +
-                              snapshotPlan->gateText + ";");
-        const auto previous = activeArraySnapshots_.find(
-            snapshotPlan->receiverBinding);
-        if (previous != activeArraySnapshots_.end()) {
-            previousSnapshot = previous->second;
+        if (snapshotExactReduction) {
+            // The DataView fast loop's exact-reduction spelling (above):
+            // reassociation is sound only where the plan proved the
+            // single-receiver sum over exact-integer contents.
+            line(out, indent, "#if defined(__clang__)");
+            line(out, indent, "#pragma clang fp reassociate(on)");
+            line(out, indent, "#endif");
         }
-        activeArraySnapshots_[snapshotPlan->receiverBinding] = ArraySnapshot{
-            snapshotPlan->dataName, snapshotPlan->gateName,
-            snapshotPlan->counterBinding, snapshotPlan->minOffset,
-            snapshotPlan->maxOffset};
+        for (const ArraySnapshotPlan& snapshotPlan : snapshotPlans) {
+            if (snapshotPlan.hasBase) {
+                // Gate first: it proves the base range before the offset
+                // pointer is formed, and the ternary forms that pointer
+                // only under the gate (forming `data() + base` out of
+                // range would be UB even if never dereferenced).
+                line(out, indent,
+                     "const bool " + snapshotPlan.gateName + " = " +
+                         snapshotPlan.gateText + ";");
+                line(out, indent,
+                     std::string(snapshotPlan.hasWrite ? "" : "const ") +
+                         snapshotPlan.elemCpp + "* const " +
+                         snapshotPlan.dataName + " = " +
+                         snapshotPlan.gateName + " ? (*" +
+                         snapshotPlan.receiverText +
+                         ").data() + static_cast<std::size_t>((" +
+                         snapshotPlan.baseText + ")) : (*" +
+                         snapshotPlan.receiverText + ").data();");
+            } else {
+                line(out, indent,
+                     std::string(snapshotPlan.hasWrite ? "" : "const ") +
+                         snapshotPlan.elemCpp + "* const " +
+                         snapshotPlan.dataName + " = (*" +
+                         snapshotPlan.receiverText + ").data();");
+                line(out, indent,
+                     "const bool " + snapshotPlan.gateName + " = " +
+                         snapshotPlan.gateText + ";");
+            }
+            std::optional<ArraySnapshot> previous;
+            const auto found = activeArraySnapshots_.find(
+                snapshotPlan.receiverBinding);
+            if (found != activeArraySnapshots_.end()) {
+                previous = found->second;
+            }
+            previousSnapshots.push_back({snapshotPlan.receiverBinding,
+                                         previous});
+            activeArraySnapshots_[snapshotPlan.receiverBinding] =
+                ArraySnapshot{snapshotPlan.dataName, snapshotPlan.gateName,
+                              snapshotPlan.counterBinding,
+                              snapshotPlan.minOffset,
+                              snapshotPlan.maxOffset};
+        }
     }
     const auto finishFastLoop = [&]() {
         if (!fastScope && !snapshotScope) return;
@@ -1500,13 +2264,10 @@ std::string Generator::emitWhile(const WhileStatement& w,
             if (it->second) activeFastTypedArrays_[it->first] = *it->second;
             else activeFastTypedArrays_.erase(it->first);
         }
-        if (snapshotPlan) {
-            if (previousSnapshot) {
-                activeArraySnapshots_[snapshotPlan->receiverBinding] =
-                    *previousSnapshot;
-            } else {
-                activeArraySnapshots_.erase(snapshotPlan->receiverBinding);
-            }
+        for (auto it = previousSnapshots.rbegin();
+             it != previousSnapshots.rend(); ++it) {
+            if (it->second) activeArraySnapshots_[it->first] = *it->second;
+            else activeArraySnapshots_.erase(it->first);
         }
         --indent;
         line(out, indent, "}");
@@ -1540,6 +2301,11 @@ std::string Generator::emitWhile(const WhileStatement& w,
     }
     const std::string condition = w.condition ? condCondition(*w.condition) : "false";
     if (fastLoop && fast->second.exactReduction) {
+        line(out, indent, "#if defined(__clang__)");
+        line(out, indent, "#pragma clang loop vectorize(enable)");
+        line(out, indent, "#endif");
+    }
+    if (snapshotExactReduction) {
         line(out, indent, "#if defined(__clang__)");
         line(out, indent, "#pragma clang loop vectorize(enable)");
         line(out, indent, "#endif");
@@ -1590,13 +2356,13 @@ std::string Generator::emitFor(const ForStatement& f,
     // raw pointer directly. The update must be the unit increment and the
     // body must not write the counter at all (the header step runs after
     // the body, including on `continue`).
-    const std::optional<ArraySnapshotPlan> snapshotPlan = [&]() {
+    const std::vector<ArraySnapshotPlan> snapshotPlans = [&]() {
         if (!f.condition || !f.body || !f.update) {
-            return std::optional<ArraySnapshotPlan>{};
+            return std::vector<ArraySnapshotPlan>{};
         }
         const auto condition = parseSnapshotCondition(
             f.condition.get(), sema_, numericConstBindings_);
-        if (!condition) return std::optional<ArraySnapshotPlan>{};
+        if (!condition) return std::vector<ArraySnapshotPlan>{};
         std::optional<std::int64_t> start;
         if (f.init && f.init->kind == NodeKind::VariableDeclaration) {
             const auto& vd = static_cast<const VariableDeclaration&>(*f.init);
@@ -1633,10 +2399,10 @@ std::string Generator::emitFor(const ForStatement& f,
                 }
             }
         }
-        if (!start || *start < 0) return std::optional<ArraySnapshotPlan>{};
+        if (!start || *start < 0) return std::vector<ArraySnapshotPlan>{};
         if (!snapshotIncrementTarget(f.update.get(), sema_,
                                      condition->counterBinding)) {
-            return std::optional<ArraySnapshotPlan>{};
+            return std::vector<ArraySnapshotPlan>{};
         }
         Type counterType = effectiveType(*condition->counter);
         if (counterType.isLiteral()) counterType = counterType.literalBaseType();
@@ -1645,23 +2411,64 @@ std::string Generator::emitFor(const ForStatement& f,
             counterType.kind == TypeKind::Native &&
             isNativeInteger(counterType);
         if (!counterNumber && !counterNativeInt) {
-            return std::optional<ArraySnapshotPlan>{};
+            return std::vector<ArraySnapshotPlan>{};
         }
-        // Receiver: v1 names it in the condition (the `.length` bound);
+        // Bindings the init declares or assigns run in the header, after
+        // the snapshot block below: a base over any of them would read the
+        // pre-init value there, so invariant-base admission forbids them.
+        std::unordered_set<std::uint32_t> initBindings;
+        if (f.init && f.init->kind == NodeKind::VariableDeclaration) {
+            const auto& vd = static_cast<const VariableDeclaration&>(*f.init);
+            for (const auto& declaration : vd.declarations) {
+                if (!declaration) continue;
+                initBindings.insert(declaration->nodeId);
+                if (declaration->id &&
+                    declaration->id->kind == NodeKind::Identifier) {
+                    if (const auto binding = snapshotBindingOf(
+                            sema_, declaration->id->nodeId)) {
+                        initBindings.insert(*binding);
+                    }
+                }
+            }
+        } else if (f.init) {
+            const Expr* initExpr = dynamic_cast<const Expr*>(f.init.get());
+            if (initExpr &&
+                initExpr->kind == NodeKind::AssignmentExpr) {
+                const auto& assignment =
+                    static_cast<const AssignmentExpr&>(*initExpr);
+                if (assignment.target &&
+                    assignment.target->kind == NodeKind::Identifier) {
+                    if (const auto binding = snapshotBindingOf(
+                            sema_, assignment.target->nodeId)) {
+                        initBindings.insert(*binding);
+                    }
+                }
+            }
+        }
+        // Receivers: v1 names one in the condition (the `.length` bound);
         // v2 (literal bound) discovers candidates from the body's matching
-        // index sites (range already narrowed by the proven start). Every
-        // candidate faces the same type checks and the full body scan; the
-        // first that proves wins.
+        // index sites (range already narrowed by the proven start),
+        // invariant-base sites included. Every candidate faces the same
+        // type checks and the full body scan; every candidate that proves
+        // takes a plan (multi-receiver), the rest keep the checked
+        // accessors. A `.length`-bound loop stays single-receiver.
         std::vector<SnapshotReceiverScan::Candidate> receivers;
-        if (condition->receiver != nullptr) {
-            receivers.push_back(SnapshotReceiverScan::Candidate{
-                condition->receiver, condition->receiverBinding});
-        } else {
+        {
             SnapshotReceiverScan receiverScan(sema_, condition->counterBinding,
                                              -*start, condition->condOffset);
             receiverScan.walk(*f.body);
-            receivers = std::move(receiverScan.candidates);
+            if (condition->receiver != nullptr) {
+                for (const SnapshotReceiverScan::Candidate& candidate :
+                     receiverScan.candidates) {
+                    if (candidate.binding == condition->receiverBinding) {
+                        receivers.push_back(candidate);
+                    }
+                }
+            } else {
+                receivers = std::move(receiverScan.candidates);
+            }
         }
+        std::vector<ArraySnapshotPlan> plans;
         for (const SnapshotReceiverScan::Candidate& receiver : receivers) {
             Type receiverType = effectiveType(*receiver.id);
             if (receiverType.isLiteral()) {
@@ -1687,6 +2494,33 @@ std::string Generator::emitFor(const ForStatement& f,
             }
             const auto receiverEnv = lookup(receiver.id->name);
             if (receiverEnv && receiverEnv->cell) continue;
+            // Narrowed byte storage (Array<std::uint8_t> under an
+            // i64/number element type) mismatches the snapshot pointer -
+            // skip (see the emitWhile twin).
+            if (narrowU8ArrayDecls_.count(receiver.binding) != 0) continue;
+            // Invariant-base form (v3): see the emitWhile twin - pure
+            // numeric base, no checked-int mode, no for-init bindings
+            // (the snapshot block precedes the header), and no body writes
+            // to a base binding (checked against the scan below).
+            std::vector<std::uint32_t> baseBindings;
+            if (receiver.hasBase) {
+                if (intOn() ||
+                    !snapshotBaseAdmitted(receiver.base, sema_,
+                                          condition->counterBinding,
+                                          receiver.binding, initBindings,
+                                          baseBindings)) {
+                    continue;
+                }
+                Type baseType = effectiveType(*receiver.base);
+                if (baseType.isLiteral()) {
+                    baseType = baseType.literalBaseType();
+                }
+                if (baseType.kind != TypeKind::Number &&
+                    !(baseType.kind == TypeKind::Native &&
+                      isNativeInteger(baseType))) {
+                    continue;
+                }
+            }
             std::unordered_map<std::uint32_t, bool> pureLeafCache;
             ArraySnapshotScan scan(
                 sema_, receiver.binding, receiver.id->name,
@@ -1709,18 +2543,56 @@ std::string Generator::emitFor(const ForStatement& f,
                                    !hasValueBinding(name);
                         },
                         receiverBinding, counterBinding, pureLeafCache);
-                });
+                },
+                receiver.base, receiver.hasBase);
             scan.walk(*f.body);
             if (scan.reject || scan.counterWrites != 0 ||
                 (!scan.hasMatchingRead && !scan.hasMatchingWrite)) {
                 continue;
             }
+            bool baseWritten = false;
+            for (const std::uint32_t binding : baseBindings) {
+                if (scan.writtenBindings.count(binding) != 0) {
+                    baseWritten = true;
+                    break;
+                }
+            }
+            if (baseWritten) continue;
+            // Exact-reduction eligibility (#29b): see the emitWhile twin;
+            // the trip cap is bound - start (the header step is outside
+            // the body scan, so no designated subtree is approved).
+            bool exactReduction = false;
+            if (elementInfo.cpp == "double" && condition->literalBound &&
+                !scan.hasMatchingWrite) {
+                SnapshotExactSumScan exactScan(
+                    sema_, receiver.binding, condition->counterBinding,
+                    -*start, condition->condOffset, receiver.base,
+                    receiver.hasBase, nullptr);
+                exactScan.walk(*f.body);
+                if (exactScan.proven && exactScan.receiverReads == 1 &&
+                    exactScan.sumAssignments == 1 &&
+                    exactScan.readNode != 0 &&
+                    exactScan.readNode == exactScan.sumReadNode &&
+                    condition->boundValue - *start > 0) {
+                    exactReduction = snapshotExactReductionProven(
+                        currentProgram_, sema_, receiver.binding,
+                        condition->boundValue - *start);
+                }
+            }
             ArraySnapshotPlan plan;
-            plan.dataName = "cp3_arr_data_" + std::to_string(f.nodeId);
+            const std::string planSuffix =
+                plans.empty()
+                    ? std::string()
+                    : "_" + std::to_string(plans.size());
+            plan.dataName =
+                "cp3_arr_data_" + std::to_string(f.nodeId) + planSuffix;
             plan.receiverText = mapIdent(receiver.id->name);
             if (receiverEnv && receiverEnv->global) {
                 plan.receiverText = moduleRef(receiver.id->name);
             }
+            plan.hasBase = receiver.hasBase;
+            if (receiver.hasBase) plan.baseText = expr(*receiver.base);
+            std::string boundText;
             if (condition->literalBound) {
                 // The start is proven by the init literal, so the only
                 // entry gate is the bound check, computed once before the
@@ -1729,15 +2601,40 @@ std::string Generator::emitFor(const ForStatement& f,
                 // condition offset K). A false gate keeps the checked
                 // accessors - the loop, its side effects and its panics
                 // are unchanged; the gate only selects the spelling.
-                const std::string boundText =
-                    condition->boundExpr != nullptr
-                        ? expr(*condition->boundExpr)
-                        : std::to_string(condition->boundValue);
-                plan.gateName =
-                    "cp3_arr_snap_ok_" + std::to_string(f.nodeId);
+                boundText = condition->boundExpr != nullptr
+                                ? expr(*condition->boundExpr)
+                                : std::to_string(condition->boundValue);
+                plan.gateName = "cp3_arr_snap_ok_" +
+                                std::to_string(f.nodeId) + planSuffix;
                 plan.gateText = "(" + boundText +
                                 " <= static_cast<double>((*" +
                                 plan.receiverText + ").size()))";
+            }
+            if (receiver.hasBase) {
+                // As in emitWhile: `0 <= base && base + bound <= size`
+                // (bound = literal bound, or the receiver's own size for
+                // the `.length` form, where only base == 0 passes) puts
+                // every matching index in range and guards forming the
+                // offset pointer. A base plan always carries a gate.
+                const std::string boundDouble =
+                    condition->literalBound
+                        ? "static_cast<double>(" + boundText + ")"
+                        : "static_cast<double>((*" + plan.receiverText +
+                              ").size())";
+                const std::string baseCheck =
+                    "(static_cast<double>((" + plan.baseText +
+                    ")) >= 0.0 && static_cast<double>((" + plan.baseText +
+                    ")) + " +
+                    boundDouble +
+                    " <= static_cast<double>((*" + plan.receiverText +
+                    ").size()))";
+                if (plan.gateName.empty()) {
+                    plan.gateName = "cp3_arr_snap_ok_" +
+                                    std::to_string(f.nodeId) + planSuffix;
+                    plan.gateText = baseCheck;
+                } else {
+                    plan.gateText += " && " + baseCheck;
+                }
             }
             plan.elemCpp = elementInfo.cpp;
             plan.receiverBinding = receiver.binding;
@@ -1745,11 +2642,18 @@ std::string Generator::emitFor(const ForStatement& f,
             plan.minOffset = -*start;
             plan.maxOffset = condition->condOffset;
             plan.hasWrite = scan.hasMatchingWrite;
-            return std::optional<ArraySnapshotPlan>(plan);
+            plan.exactReduction = exactReduction;
+            plans.push_back(std::move(plan));
         }
-        return std::optional<ArraySnapshotPlan>{};
+        return plans;
     }();
-    std::optional<ArraySnapshot> previousSnapshot;
+    bool snapshotExactReduction = false;
+    for (const ArraySnapshotPlan& plan : snapshotPlans) {
+        snapshotExactReduction =
+            snapshotExactReduction || plan.exactReduction;
+    }
+    std::vector<std::pair<std::uint32_t, std::optional<ArraySnapshot>>>
+        previousSnapshots;
     const std::string breakLabel = freshLabel("for_end_");
     const std::string continueLabel = freshLabel("for_next_");
     pushFlowFrame(true, breakLabel, continueLabel, jsLabel);
@@ -1792,29 +2696,66 @@ std::string Generator::emitFor(const ForStatement& f,
     }
     const std::string condition = f.condition ? condCondition(*f.condition) : "";
     const std::string update = f.update ? expr(*f.update) : "";
-    if (snapshotPlan) {
+    if (!snapshotPlans.empty()) {
         needsTypedArray_ = true;
         line(out, indent, "{");
         ++indent;
-        line(out, indent,
-             std::string(snapshotPlan->hasWrite ? "" : "const ") +
-                 snapshotPlan->elemCpp + "* const " + snapshotPlan->dataName +
-                 " = (*" + snapshotPlan->receiverText + ").data();");
-        if (!snapshotPlan->gateName.empty()) {
-            // Literal bound (v2): the start is already proven by the init,
-            // so the gate is the bound check alone, computed once here.
-            line(out, indent, "const bool " + snapshotPlan->gateName +
-                                  " = " + snapshotPlan->gateText + ";");
+        if (snapshotExactReduction) {
+            // The DataView fast loop's exact-reduction spelling (see
+            // emitWhile): only under the proven single-receiver sum.
+            line(out, indent, "#if defined(__clang__)");
+            line(out, indent, "#pragma clang fp reassociate(on)");
+            line(out, indent, "#endif");
         }
-        const auto previous = activeArraySnapshots_.find(
-            snapshotPlan->receiverBinding);
-        if (previous != activeArraySnapshots_.end()) {
-            previousSnapshot = previous->second;
+        for (const ArraySnapshotPlan& snapshotPlan : snapshotPlans) {
+            if (snapshotPlan.hasBase) {
+                // Gate first (see emitWhile): it proves the base range
+                // and guards forming the offset pointer in the ternary.
+                line(out, indent, "const bool " + snapshotPlan.gateName +
+                                      " = " + snapshotPlan.gateText + ";");
+                line(out, indent,
+                     std::string(snapshotPlan.hasWrite ? "" : "const ") +
+                         snapshotPlan.elemCpp + "* const " +
+                         snapshotPlan.dataName + " = " +
+                         snapshotPlan.gateName + " ? (*" +
+                         snapshotPlan.receiverText +
+                         ").data() + static_cast<std::size_t>((" +
+                         snapshotPlan.baseText + ")) : (*" +
+                         snapshotPlan.receiverText + ").data();");
+            } else {
+                line(out, indent,
+                     std::string(snapshotPlan.hasWrite ? "" : "const ") +
+                         snapshotPlan.elemCpp + "* const " +
+                         snapshotPlan.dataName + " = (*" +
+                         snapshotPlan.receiverText + ").data();");
+                if (!snapshotPlan.gateName.empty()) {
+                    // Literal bound (v2): the start is already proven by
+                    // the init, so the gate is the bound check alone,
+                    // computed once here.
+                    line(out, indent,
+                         "const bool " + snapshotPlan.gateName + " = " +
+                             snapshotPlan.gateText + ";");
+                }
+            }
+            std::optional<ArraySnapshot> previous;
+            const auto found = activeArraySnapshots_.find(
+                snapshotPlan.receiverBinding);
+            if (found != activeArraySnapshots_.end()) {
+                previous = found->second;
+            }
+            previousSnapshots.push_back({snapshotPlan.receiverBinding,
+                                         previous});
+            activeArraySnapshots_[snapshotPlan.receiverBinding] =
+                ArraySnapshot{snapshotPlan.dataName, snapshotPlan.gateName,
+                              snapshotPlan.counterBinding,
+                              snapshotPlan.minOffset,
+                              snapshotPlan.maxOffset};
         }
-        activeArraySnapshots_[snapshotPlan->receiverBinding] = ArraySnapshot{
-            snapshotPlan->dataName, snapshotPlan->gateName,
-            snapshotPlan->counterBinding, snapshotPlan->minOffset,
-            snapshotPlan->maxOffset};
+    }
+    if (snapshotExactReduction) {
+        line(out, indent, "#if defined(__clang__)");
+        line(out, indent, "#pragma clang loop vectorize(enable)");
+        line(out, indent, "#endif");
     }
     line(out, indent, "for (" + init + "; " + condition + "; " + update + ") {");
     if (f.body) {
@@ -1826,12 +2767,11 @@ std::string Generator::emitFor(const ForStatement& f,
     line(out, indent, "}");
     popScope();
     popFlowFrame();
-    if (snapshotPlan) {
-        if (previousSnapshot) {
-            activeArraySnapshots_[snapshotPlan->receiverBinding] =
-                *previousSnapshot;
-        } else {
-            activeArraySnapshots_.erase(snapshotPlan->receiverBinding);
+    if (!snapshotPlans.empty()) {
+        for (auto it = previousSnapshots.rbegin();
+             it != previousSnapshots.rend(); ++it) {
+            if (it->second) activeArraySnapshots_[it->first] = *it->second;
+            else activeArraySnapshots_.erase(it->first);
         }
         --indent;
         line(out, indent, "}");

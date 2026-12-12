@@ -253,6 +253,17 @@ void ModuleVarEmitter::binding(const VariableDeclarator& d, VarKind kind,
             ci.representable = true;
         }
     }
+    // A proven private byte array (support/core/narrow_arrays.cpp): the
+    // cp3 type stays `i64[]`/`number[]` (ci.type) but the storage spells
+    // `Array<std::uint8_t>` here too (entry-local demotions reach the
+    // same spelling through declaratorText in emit/decl/stmt.cpp).
+    const bool narrowedU8 = g.narrowU8ArrayDecls_.count(d.nodeId) != 0;
+    if (narrowedU8) {
+        ci.cpp = "::cp3::runtime::Array<std::uint8_t>";
+        ci.shape = Shape::Array;
+        ci.representable = true;
+        valueArrayElement.clear();
+    }
     if (!ci.representable) {
         // No namespace-scope spelling (e.g. an arrow binding, or a
         // top-level `await` initializer that needs the coroutine context):
@@ -272,7 +283,12 @@ void ModuleVarEmitter::binding(const VariableDeclarator& d, VarKind kind,
     // (src/language/typed-arrays/codegen.cpp). The annotation is also the shape an
     // object literal is built against.
     std::string initText;
-    {
+    if (narrowedU8) {
+        // The narrowed initializer re-spells the literal/`Array(...)`
+        // form over std::uint8_t (emit/decl/stmt.cpp); the generic
+        // declaratorInitText would build the un-narrowed element type.
+        initText = g.narrowU8InitText(d);
+    } else {
         const std::optional<Type> savedExpected = g.expected_;
         g.expected_ = ci.type;
         initText = g.modelInitText(d, ci.type);

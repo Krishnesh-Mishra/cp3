@@ -14,6 +14,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <unordered_set>
 #include <vector>
 
 #include "cp3/host/options.hpp"
@@ -23,6 +24,8 @@ namespace cp3 {
 
 struct Expr;
 struct TypeNode;
+struct Program;
+struct SemaResult;
 
 namespace detail {
 
@@ -181,6 +184,20 @@ bool classifyFamily(const Type& t, CppInfo& info);
 // insertion-ordered collection handles. Fills `info` and returns true when
 // `t` is one of them; every other type is left for `classify`'s own arms.
 bool classifyCollections(const Type& t, CppInfo& info);
+
+// Map-order observability registry (src/std/collections/codegen.cpp): the
+// driver hook scans every unit before emission and installs the proven-
+// unobserved `Map<K, V>` spellings (keyed by describe(K)+"|"+describe(V));
+// classifyCollections then spells those instantiations without order
+// tracking. Empty registry (the pre-hook state) = today's tracked spelling
+// for every map (fail-closed).
+std::unordered_set<std::string> scanMapOrderObservability(const Program& program,
+                                                          const SemaResult& sema);
+void setMapOrderUnobservedSpellings(
+    const std::unordered_set<std::string>& unobserved);
+const std::unordered_set<std::string>& mapOrderSeenSpellings();
+void resetMapOrderRegistry();
+std::uint64_t mapOrderRegistryVersion();
 
 // The Date value type (std/date; src/std/date/codegen.cpp): a nominal class
 // named "Date" lowering to `::cp3::runtime::date::Date`. Returns false for

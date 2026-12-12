@@ -3285,6 +3285,610 @@ bool proveDataViewLoop(const WhileStatement& loop, const std::string& index,
     return true;
 }
 
+// --- Exact f64 array-reduction fill scan (exported below as
+// cp3::detail::proveExactF64ArrayReduction) ----------------------------------
+// Fail-closed whole-program scan behind that wrapper. Every write to the
+// receiver binding (`recv[i] = v`, `recv.push(v)`, `recv.fill(v)`, array
+// literal / typed-array elements) is recorded for ExactRange evaluation;
+// every other use of the binding (a return, a call argument, a store, a
+// rebinding, a compound/update element write, any other member call, a
+// `.buffer` read) rejects, because an alias could then be written through a
+// path this scan cannot see. Reads are accounted by node id: the receiver
+// identifier is allowed only as an index object, a `.length` object, or the
+// object of a recorded push/fill call (all inserted by onNode pre-order,
+// before the walk descends to the identifier).
+
+std::optional<std::uint32_t> exactResolvedBinding(const SemaResult& sema,
+                                                  std::uint32_t nodeId) {
+    const auto binding = sema.resolvedBindings.find(nodeId);
+    if (binding == sema.resolvedBindings.end()) return std::nullopt;
+    return binding->second;
+}
+
+const Identifier* exactRootIdentifier(const Expr* expression) {
+    const Expr* current = expression;
+    while (current != nullptr &&
+           (current->kind == NodeKind::MemberExpr ||
+            current->kind == NodeKind::IndexExpr)) {
+        current = current->kind == NodeKind::MemberExpr
+                      ? static_cast<const MemberExpr&>(*current).object.get()
+                      : static_cast<const IndexExpr&>(*current).object.get();
+    }
+    return identifier(current);
+}
+
+std::optional<double> exactConstNumber(const Expr* expression) {
+    if (!expression) return std::nullopt;
+    if (expression->kind == NodeKind::NumberLiteral) {
+        return static_cast<const NumberLiteral&>(*expression).value;
+    }
+    if (expression->kind == NodeKind::UnaryExpr) {
+        const auto& unary = static_cast<const UnaryExpr&>(*expression);
+        if (unary.op == UnaryOp::Negate && unary.operand &&
+            unary.operand->kind == NodeKind::NumberLiteral) {
+            return -static_cast<const NumberLiteral&>(*unary.operand).value;
+        }
+    }
+    return std::nullopt;
+}
+
+// True when a subtree contains an index expression rooted at the receiver
+// binding (a destructuring/iteration write target the write accounting
+// below cannot record as a value).
+class ExactReceiverIndexScan final : public detail::StructuralWalk {
+public:
+    ExactReceiverIndexScan(const SemaResult& sema,
+                           std::uint32_t receiverBinding)
+        : sema_(sema), receiverBinding_(receiverBinding) {}
+
+    bool found = false;
+
+protected:
+    bool onNode(const Node& node) override {
+        if (node.kind != NodeKind::IndexExpr) return false;
+        const Identifier* root = exactRootIdentifier(
+            static_cast<const Expr*>(&node));
+        const auto binding = root ? exactResolvedBinding(sema_, root->nodeId)
+                                  : std::nullopt;
+        if (binding && *binding == receiverBinding_) found = true;
+        return false;
+    }
+
+private:
+    const SemaResult& sema_;
+    std::uint32_t receiverBinding_;
+};
+
+// Name-resolution guard for exactexpressionRange, which keys identifiers by
+// NAME only: every use of the induction name must resolve to the loop
+// counter binding, and every use of a registered numeric-constant name must
+// resolve to that constant's declarator binding. Any other identifier is
+// left to the evaluator (which rejects unknown names). This closes the
+// shadowed-local hole a name-keyed evaluation would otherwise open.
+class ExactNameGuard final : public detail::StructuralWalk {
+public:
+    ExactNameGuard(const SemaResult& sema, const std::string& induction,
+                   std::uint32_t inductionBinding,
+                   const std::unordered_map<std::string,
+                                            std::uint32_t>& constBindings)
+        : sema_(sema),
+          induction_(induction),
+          inductionBinding_(inductionBinding),
+          constBindings_(constBindings) {}
+
+    bool ok = true;
+
+protected:
+    void readIdentifier(const Identifier& id) override {
+        if (id.name == induction_) {
+            const auto binding = exactResolvedBinding(sema_, id.nodeId);
+            if (!binding || *binding != inductionBinding_) ok = false;
+            return;
+        }
+        const auto constant = constBindings_.find(id.name);
+        if (constant != constBindings_.end()) {
+            const auto binding = exactResolvedBinding(sema_, id.nodeId);
+            if (!binding || *binding != constant->second) ok = false;
+        }
+    }
+
+private:
+    const SemaResult& sema_;
+    std::string induction_;
+    std::uint32_t inductionBinding_;
+    const std::unordered_map<std::string, std::uint32_t>& constBindings_;
+};
+
+class ExactFillScan final : public detail::StructuralWalk {
+public:
+    ExactFillScan(const SemaResult& sema, std::uint32_t receiverBinding)
+        : sema_(sema), receiverBinding_(receiverBinding) {}
+
+    bool ok = true;
+    std::unordered_set<std::uint32_t> allowedIds;
+    std::vector<const Expr*> writes;
+    std::vector<const WhileStatement*> loops;
+    std::unordered_map<std::uint32_t, const VariableDeclarator*> declarators;
+    // Numeric `const` declarators by name: value + declarator binding. A
+    // name registered for two different bindings is poisoned (dropped).
+    std::unordered_map<std::string, std::pair<double, std::uint32_t>> constants;
+    std::unordered_set<std::string> poisonedConstants;
+
+protected:
+    bool onNode(const Node& node) override {
+        switch (node.kind) {
+            case NodeKind::VariableDeclaration: {
+                const auto& declaration =
+                    static_cast<const VariableDeclaration&>(node);
+                if (declaration.kind == VarKind::Const) {
+                    for (const VariableDeclaratorPtr& item :
+                         declaration.declarations) {
+                        if (!item || !item->id ||
+                            item->id->kind != NodeKind::Identifier) {
+                            continue;
+                        }
+                        const auto value = exactConstNumber(item->init.get());
+                        if (!value) continue;
+                        const std::string& name =
+                            static_cast<const Identifier&>(*item->id).name;
+                        if (poisonedConstants.count(name) != 0) continue;
+                        const auto existing = constants.find(name);
+                        if (existing != constants.end() &&
+                            existing->second.second != item->nodeId) {
+                            constants.erase(existing);
+                            poisonedConstants.insert(name);
+                            continue;
+                        }
+                        constants[name] = {*value, item->nodeId};
+                    }
+                }
+                break;
+            }
+            case NodeKind::ClassDeclaration: {
+                // The walk does not descend class bodies; walk member
+                // bodies manually (the CallSiteScan pattern above) so a
+                // receiver write inside a method is still recorded.
+                for (const auto& member :
+                     static_cast<const ClassDeclaration&>(node).members) {
+                    if (!member) continue;
+                    switch (member->kind) {
+                        case NodeKind::MethodDeclaration: {
+                            const auto& m =
+                                static_cast<const MethodDeclaration&>(*member);
+                            if (m.body) walk(*m.body);
+                            break;
+                        }
+                        case NodeKind::ConstructorDeclaration: {
+                            const auto& m = static_cast<
+                                const ConstructorDeclaration&>(*member);
+                            if (m.body) walk(*m.body);
+                            break;
+                        }
+                        case NodeKind::AccessorDeclaration: {
+                            const auto& m = static_cast<
+                                const AccessorDeclaration&>(*member);
+                            if (m.body) walk(*m.body);
+                            break;
+                        }
+                        case NodeKind::PropertyDeclaration: {
+                            const auto& m = static_cast<
+                                const PropertyDeclaration&>(*member);
+                            if (m.initializer) walk(*m.initializer);
+                            break;
+                        }
+                        case NodeKind::StaticBlock: {
+                            const auto& m =
+                                static_cast<const StaticBlock&>(*member);
+                            if (m.body) walk(*m.body);
+                            break;
+                        }
+                        default:
+                            break;
+                    }
+                }
+                break;
+            }
+            case NodeKind::WhileStatement:
+                loops.push_back(static_cast<const WhileStatement*>(&node));
+                break;
+            case NodeKind::ArrayPattern:
+            case NodeKind::ObjectPattern: {
+                ExactReceiverIndexScan indexScan(sema_, receiverBinding_);
+                indexScan.walk(node);
+                if (indexScan.found) ok = false;
+                break;
+            }
+            case NodeKind::ForOfStatement:
+            case NodeKind::ForInStatement: {
+                const Node* left =
+                    node.kind == NodeKind::ForOfStatement
+                        ? static_cast<const ForOfStatement&>(node).left.get()
+                        : static_cast<const ForInStatement&>(node).left.get();
+                if (left != nullptr &&
+                    (left->kind == NodeKind::ArrayPattern ||
+                     left->kind == NodeKind::ObjectPattern)) {
+                    ExactReceiverIndexScan indexScan(sema_, receiverBinding_);
+                    indexScan.walk(*left);
+                    if (indexScan.found) ok = false;
+                } else if (left != nullptr &&
+                           (left->kind == NodeKind::IndexExpr ||
+                            left->kind == NodeKind::MemberExpr) &&
+                           resolvesToReceiver(exactRootIdentifier(
+                               static_cast<const Expr*>(left)))) {
+                    ok = false;
+                }
+                break;
+            }
+            case NodeKind::AssignmentExpr: {
+                const auto& assignment =
+                    static_cast<const AssignmentExpr&>(node);
+                const Expr* target = assignment.target.get();
+                if (target == nullptr) {
+                    ok = false;
+                    break;
+                }
+                if (target->kind == NodeKind::ArrayPattern ||
+                    target->kind == NodeKind::ObjectPattern) {
+                    ExactReceiverIndexScan indexScan(sema_, receiverBinding_);
+                    indexScan.walk(*target);
+                    if (indexScan.found) ok = false;
+                    break;
+                }
+                if (target->kind == NodeKind::IndexExpr) {
+                    const auto& index =
+                        static_cast<const IndexExpr&>(*target);
+                    if (resolvesToReceiver(identifier(index.object.get()))) {
+                        if (assignment.op != AssignOp::Assign ||
+                            index.optional || !assignment.value) {
+                            ok = false;
+                        } else {
+                            writes.push_back(assignment.value.get());
+                        }
+                    } else if (resolvesToReceiver(
+                                   exactRootIdentifier(target))) {
+                        ok = false;
+                    }
+                    break;
+                }
+                if (target->kind == NodeKind::MemberExpr &&
+                    resolvesToReceiver(exactRootIdentifier(target))) {
+                    ok = false;
+                }
+                break;
+            }
+            case NodeKind::UpdateExpr: {
+                const auto& update = static_cast<const UpdateExpr&>(node);
+                const Expr* operand = update.operand.get();
+                if (operand != nullptr &&
+                    (operand->kind == NodeKind::IndexExpr ||
+                     operand->kind == NodeKind::MemberExpr) &&
+                    resolvesToReceiver(exactRootIdentifier(operand))) {
+                    ok = false;
+                }
+                break;
+            }
+            case NodeKind::CallExpr: {
+                const auto& call = static_cast<const CallExpr&>(node);
+                if (!call.callee ||
+                    call.callee->kind != NodeKind::MemberExpr) {
+                    break;
+                }
+                const auto& member =
+                    static_cast<const MemberExpr&>(*call.callee);
+                const Identifier* object = identifier(member.object.get());
+                if (!resolvesToReceiver(object)) break;
+                if (call.optional || member.optional) {
+                    ok = false;
+                    break;
+                }
+                if (member.property == "push") {
+                    allowedIds.insert(object->nodeId);
+                    for (const ExprPtr& argument : call.arguments) {
+                        if (!argument ||
+                            argument->kind == NodeKind::SpreadElement) {
+                            ok = false;
+                        } else {
+                            writes.push_back(argument.get());
+                        }
+                    }
+                } else if (member.property == "fill") {
+                    allowedIds.insert(object->nodeId);
+                    if (call.arguments.empty() ||
+                        !call.arguments.front() ||
+                        call.arguments.front()->kind ==
+                            NodeKind::SpreadElement) {
+                        ok = false;
+                    } else {
+                        writes.push_back(call.arguments.front().get());
+                    }
+                } else {
+                    ok = false;
+                }
+                break;
+            }
+            case NodeKind::UnaryExpr: {
+                const auto& unary = static_cast<const UnaryExpr&>(node);
+                if (unary.op == UnaryOp::Delete) {
+                    ExactReceiverIndexScan indexScan(sema_, receiverBinding_);
+                    indexScan.walk(node);
+                    if (indexScan.found) ok = false;
+                }
+                break;
+            }
+            case NodeKind::IndexExpr: {
+                const auto& index = static_cast<const IndexExpr&>(node);
+                const Identifier* object = identifier(index.object.get());
+                if (resolvesToReceiver(object)) {
+                    if (index.optional) ok = false;
+                    else allowedIds.insert(object->nodeId);
+                }
+                break;
+            }
+            case NodeKind::MemberExpr: {
+                const auto& member = static_cast<const MemberExpr&>(node);
+                const Identifier* object = identifier(member.object.get());
+                if (resolvesToReceiver(object) &&
+                    member.property == "length" && !member.optional) {
+                    allowedIds.insert(object->nodeId);
+                }
+                break;
+            }
+            default:
+                break;
+        }
+        return false;
+    }
+
+    void readIdentifier(const Identifier& id) override {
+        if (resolvesToReceiver(&id) && allowedIds.count(id.nodeId) == 0) {
+            ok = false;
+        }
+    }
+
+    void writeIdentifier(const Identifier& id) override {
+        if (resolvesToReceiver(&id)) ok = false;
+    }
+
+    void boundDeclarator(const VariableDeclarator& declaration) override {
+        declarators[declaration.nodeId] = &declaration;
+    }
+
+private:
+    bool resolvesToReceiver(const Identifier* id) const {
+        if (id == nullptr) return false;
+        const auto binding = exactResolvedBinding(sema_, id->nodeId);
+        return binding && *binding == receiverBinding_;
+    }
+
+    const SemaResult& sema_;
+    std::uint32_t receiverBinding_;
+};
+
+// Per-while-loop context for induction evaluation: the counter may range
+// over [0, bound) at a write lexically inside the body only when the body
+// cannot move it outside that range -- no other counter write than a unit
+// increment, no counter-rooted member/index write, no counter argument to
+// any call (a `ref` callee could write it), no nested loop, closure, class
+// or pattern target, and no nested frame at all (a closure capturing the
+// counter executes after the loop). Receiver writes of the recorded shapes
+// are collected by value node id.
+class ExactLoopContextScan final : public detail::StructuralWalk {
+public:
+    ExactLoopContextScan(const SemaResult& sema,
+                         std::uint32_t receiverBinding,
+                         std::uint32_t counterBinding)
+        : sema_(sema),
+          receiverBinding_(receiverBinding),
+          counterBinding_(counterBinding) {}
+
+    bool violation = false;
+    std::unordered_set<std::uint32_t> writeValueIds;
+
+protected:
+    bool onNode(const Node& node) override {
+        switch (node.kind) {
+            case NodeKind::WhileStatement:
+            case NodeKind::DoWhileStatement:
+            case NodeKind::ForStatement:
+            case NodeKind::ForOfStatement:
+            case NodeKind::ForInStatement:
+            case NodeKind::ArrowFunction:
+            case NodeKind::FunctionDeclaration:
+            case NodeKind::ClassDeclaration:
+            case NodeKind::ArrayPattern:
+            case NodeKind::ObjectPattern:
+                violation = true;
+                break;
+            case NodeKind::UnaryExpr:
+                if (static_cast<const UnaryExpr&>(node).op ==
+                    UnaryOp::Delete) {
+                    violation = true;
+                }
+                break;
+            case NodeKind::AssignmentExpr: {
+                const auto& assignment =
+                    static_cast<const AssignmentExpr&>(node);
+                const Expr* target = assignment.target.get();
+                if (target == nullptr) {
+                    violation = true;
+                    break;
+                }
+                const Identifier* targetId = identifier(target);
+                const auto targetBinding =
+                    targetId ? exactResolvedBinding(sema_, targetId->nodeId)
+                             : std::nullopt;
+                if (targetBinding &&
+                    *targetBinding == counterBinding_) {
+                    bool increment = false;
+                    if (assignment.op == AssignOp::Add &&
+                        numberIs(assignment.value.get(), 1.0)) {
+                        increment = true;
+                    } else if (assignment.op == AssignOp::Assign &&
+                               assignment.value &&
+                               assignment.value->kind ==
+                                   NodeKind::BinaryExpr) {
+                        const auto& add = static_cast<const BinaryExpr&>(
+                            *assignment.value);
+                        const Identifier* left =
+                            identifier(add.left.get());
+                        const auto leftBinding =
+                            left ? exactResolvedBinding(sema_, left->nodeId)
+                                 : std::nullopt;
+                        increment = add.op == BinaryOp::Add && leftBinding &&
+                                    *leftBinding == counterBinding_ &&
+                                    numberIs(add.right.get(), 1.0);
+                    }
+                    if (increment) {
+                        allowedCounterWrites_.insert(targetId->nodeId);
+                    } else {
+                        violation = true;
+                    }
+                    break;
+                }
+                const Identifier* root = exactRootIdentifier(target);
+                const auto rootBinding =
+                    root ? exactResolvedBinding(sema_, root->nodeId)
+                         : std::nullopt;
+                if (rootBinding && *rootBinding == counterBinding_) {
+                    violation = true;
+                    break;
+                }
+                if (target->kind == NodeKind::IndexExpr) {
+                    const auto& index =
+                        static_cast<const IndexExpr&>(*target);
+                    const Identifier* object =
+                        identifier(index.object.get());
+                    const auto objectBinding =
+                        object ? exactResolvedBinding(sema_, object->nodeId)
+                               : std::nullopt;
+                    if (objectBinding &&
+                        *objectBinding == receiverBinding_) {
+                        if (assignment.op == AssignOp::Assign &&
+                            !index.optional && assignment.value) {
+                            writeValueIds.insert(
+                                assignment.value->nodeId);
+                        } else {
+                            violation = true;
+                        }
+                    }
+                }
+                break;
+            }
+            case NodeKind::UpdateExpr: {
+                const auto& update = static_cast<const UpdateExpr&>(node);
+                const Expr* operand = update.operand.get();
+                const Identifier* operandId = identifier(operand);
+                const auto operandBinding =
+                    operandId
+                        ? exactResolvedBinding(sema_, operandId->nodeId)
+                        : std::nullopt;
+                if (operandBinding &&
+                    *operandBinding == counterBinding_) {
+                    if (update.op == UpdateOp::Increment) {
+                        allowedCounterWrites_.insert(operandId->nodeId);
+                    } else {
+                        violation = true;
+                    }
+                    break;
+                }
+                const Identifier* root = exactRootIdentifier(operand);
+                const auto rootBinding =
+                    root ? exactResolvedBinding(sema_, root->nodeId)
+                         : std::nullopt;
+                if (rootBinding &&
+                    (*rootBinding == counterBinding_ ||
+                     *rootBinding == receiverBinding_)) {
+                    violation = true;
+                }
+                break;
+            }
+            case NodeKind::CallExpr: {
+                const auto& call = static_cast<const CallExpr&>(node);
+                for (const ExprPtr& argument : call.arguments) {
+                    const Expr* unwrapped =
+                        argument &&
+                                argument->kind == NodeKind::SpreadElement
+                            ? static_cast<const SpreadElement&>(*argument)
+                                  .argument.get()
+                            : argument.get();
+                    const Identifier* argumentId = identifier(unwrapped);
+                    const auto argumentBinding =
+                        argumentId
+                            ? exactResolvedBinding(sema_, argumentId->nodeId)
+                            : std::nullopt;
+                    if (argumentBinding &&
+                        *argumentBinding == counterBinding_) {
+                        violation = true;
+                    }
+                }
+                if (!call.callee ||
+                    call.callee->kind != NodeKind::MemberExpr) {
+                    break;
+                }
+                const auto& member =
+                    static_cast<const MemberExpr&>(*call.callee);
+                const Identifier* object = identifier(member.object.get());
+                const auto objectBinding =
+                    object ? exactResolvedBinding(sema_, object->nodeId)
+                           : std::nullopt;
+                if (!objectBinding ||
+                    *objectBinding != receiverBinding_) {
+                    break;
+                }
+                if (call.optional || member.optional) {
+                    violation = true;
+                    break;
+                }
+                if (member.property == "push") {
+                    for (const ExprPtr& argument : call.arguments) {
+                        if (!argument ||
+                            argument->kind == NodeKind::SpreadElement) {
+                            violation = true;
+                        } else {
+                            writeValueIds.insert(argument->nodeId);
+                        }
+                    }
+                } else if (member.property == "fill") {
+                    if (!call.arguments.empty() &&
+                        call.arguments.front() &&
+                        call.arguments.front()->kind !=
+                            NodeKind::SpreadElement) {
+                        writeValueIds.insert(
+                            call.arguments.front()->nodeId);
+                    } else {
+                        violation = true;
+                    }
+                } else {
+                    violation = true;
+                }
+                break;
+            }
+            default:
+                break;
+        }
+        return false;
+    }
+
+    void writeIdentifier(const Identifier& id) override {
+        const auto binding = exactResolvedBinding(sema_, id.nodeId);
+        if (binding && *binding == counterBinding_ &&
+            allowedCounterWrites_.count(id.nodeId) == 0) {
+            violation = true;
+        }
+    }
+
+    void enterFrame(const Node&, const ParamList*) override {
+        violation = true;
+    }
+    void leaveFrame() override {}
+
+private:
+    const SemaResult& sema_;
+    std::uint32_t receiverBinding_;
+    std::uint32_t counterBinding_;
+    std::unordered_set<std::uint32_t> allowedCounterWrites_;
+};
+
 }  // namespace
 
 void Generator::analyzeDataViewLoops(const Program& program) {
@@ -3526,5 +4130,239 @@ void Generator::analyzeDataViewLoops(const Program& program) {
     };
     analyzeList(program.body, analyzeList, zeroIndices, constants);
 }
+
+namespace detail {
+
+// Exact-reduction proof for one f64 array receiver, exported for the
+// snapshot-loop emitter (emit/control/control.cpp, #29b). Proves:
+//   (i)  every element write to `receiverBinding` in the whole unit --
+//        its array-literal/typed-array initialization, index writes,
+//        `push` arguments and `fill` value -- is an integer-valued exact
+//        expression (ExactRange with fractionalBits == 0, evaluated by
+//        exactexpressionRange over numeric consts and, for writes
+//        lexically inside a proven `while (i < bound)` body, that loop's
+//        counter in [0, bound)), and records B = max |value| over them in
+//        `elementBoundOut`; and
+//   (ii) maxTrips * B <= 2^53, so a sequential sum of at most `maxTrips`
+//        receiver elements (each an exact integer with |v| <= B) stays
+//        exactly representable under any reassociation.
+// Fail-closed: any unproven write, any escape of the receiver binding
+// (return, call argument, store, rebinding, `.buffer`, other member
+// calls), an exported or non-declarator receiver, a non-array/typed-array
+// receiver, or a non-positive/over-2^53 `maxTrips` returns false. The trip
+// bound is the CALLER's proof obligation: control.cpp passes a proven cap
+// (a literal/const loop bound); a runtime `.length` bound it cannot cap
+// must pass a sentinel <= 0 and get false. This proves the single-receiver
+// sum (term == element); a product of two receivers needs both bounds and
+// is not modeled here. On false `elementBoundOut` is left 0.
+bool proveExactF64ArrayReduction(const Program& program,
+                                 const SemaResult& sema,
+                                 std::uint32_t receiverBinding,
+                                 std::int64_t maxTrips,
+                                 double& elementBoundOut) {
+    elementBoundOut = 0.0;
+    if (receiverBinding == 0 || maxTrips <= 0) return false;
+    if (static_cast<long double>(maxTrips) > 9007199254740992.0L) {
+        return false;
+    }
+    ExactFillScan scan(sema, receiverBinding);
+    for (const StmtPtr& statement : program.body) {
+        if (statement) scan.walk(*statement);
+    }
+    if (!scan.ok) return false;
+    const auto declaratorEntry = scan.declarators.find(receiverBinding);
+    if (declaratorEntry == scan.declarators.end()) return false;
+    const VariableDeclarator* declaration = declaratorEntry->second;
+    if (declaration == nullptr || declaration->init == nullptr) return false;
+    // An exported receiver can be written from another unit, where this
+    // scan cannot see the writes.
+    for (const StmtPtr& statement : program.body) {
+        if (!statement || statement->kind != NodeKind::ExportDeclaration) {
+            continue;
+        }
+        const auto& exported =
+            static_cast<const ExportDeclaration&>(*statement);
+        if (!exported.declaration ||
+            exported.declaration->kind != NodeKind::VariableDeclaration) {
+            continue;
+        }
+        const auto& exportedDecl =
+            static_cast<const VariableDeclaration&>(*exported.declaration);
+        for (const VariableDeclaratorPtr& item : exportedDecl.declarations) {
+            if (item && item->nodeId == receiverBinding) return false;
+        }
+    }
+    const Type* receiverType = sema.typeOf(declaration->nodeId);
+    if (receiverType == nullptr) return false;
+    const CppInfo receiverInfo = classify(*receiverType);
+    if (!receiverInfo.representable ||
+        (receiverInfo.shape != Shape::Array &&
+         receiverInfo.shape != Shape::TypedArray)) {
+        return false;
+    }
+    std::unordered_map<std::string, double> constantValues;
+    std::unordered_map<std::string, std::uint32_t> constantBindings;
+    for (const auto& entry : scan.constants) {
+        constantValues[entry.first] = entry.second.first;
+        constantBindings[entry.first] = entry.second.second;
+    }
+    long double maxAbs = 0.0L;
+    const auto evaluate = [&](const Expr& expression,
+                              const std::string& induction,
+                              long double inductionMaximum,
+                              std::uint32_t inductionBinding,
+                              ExactRange& range) -> bool {
+        ExactNameGuard guard(sema, induction, inductionBinding,
+                             constantBindings);
+        guard.walk(expression);
+        if (!guard.ok) return false;
+        const auto evaluated = exactexpressionRange(
+            expression, induction, inductionMaximum, constantValues);
+        if (!evaluated || evaluated->fractionalBits != 0 ||
+            !exactAtRange(*evaluated)) {
+            return false;
+        }
+        range = *evaluated;
+        return true;
+    };
+    // A name no identifier can carry: the const-only evaluation context.
+    const std::string noInduction = "\x01exact-no-induction";
+    const auto foldRange = [&](const ExactRange& range) {
+        maxAbs = std::max(maxAbs,
+                          std::max(std::fabs(range.minimum),
+                                   std::fabs(range.maximum)));
+    };
+    const auto foldLiteralElements = [&](const ArrayLiteral& literal) -> bool {
+        for (const ExprPtr& element : literal.elements) {
+            if (!element || element->kind == NodeKind::SpreadElement) {
+                return false;
+            }
+            ExactRange range;
+            if (!evaluate(*element, noInduction, 0.0L, 0, range)) {
+                return false;
+            }
+            foldRange(range);
+        }
+        return true;
+    };
+    bool initialized = false;
+    if (declaration->init->kind == NodeKind::ArrayLiteral) {
+        if (!foldLiteralElements(
+                static_cast<const ArrayLiteral&>(*declaration->init))) {
+            return false;
+        }
+        initialized = true;
+    } else if (declaration->init->kind == NodeKind::NewExpr) {
+        const auto& construction =
+            static_cast<const NewExpr&>(*declaration->init);
+        const Identifier* constructor =
+            identifier(construction.callee.get());
+        const FamilyClass* family =
+            constructor ? familyClass(constructor->name) : nullptr;
+        if (family == nullptr || family->tag[0] == '\0') return false;
+        if (construction.arguments.size() != 1) return false;
+        // A fresh typed array is zero-filled; only the literal-elements
+        // constructor contributes values to bound.
+        if (construction.arguments.front() &&
+            construction.arguments.front()->kind ==
+                NodeKind::ArrayLiteral) {
+            if (!foldLiteralElements(static_cast<const ArrayLiteral&>(
+                    *construction.arguments.front()))) {
+                return false;
+            }
+        }
+        initialized = true;
+    }
+    if (!initialized) return false;
+    struct LoopContext {
+        std::string counterName;
+        std::uint32_t counterBinding = 0;
+        long double boundMaximum = 0.0L;
+        bool valid = false;
+        std::unordered_set<std::uint32_t> writeValueIds;
+    };
+    std::vector<LoopContext> contexts;
+    for (const WhileStatement* loop : scan.loops) {
+        LoopContext context;
+        bool parsed = false;
+        if (loop->condition &&
+            loop->condition->kind == NodeKind::BinaryExpr) {
+            const auto& condition =
+                static_cast<const BinaryExpr&>(*loop->condition);
+            const Identifier* counter = identifier(condition.left.get());
+            const auto counterBinding =
+                counter ? exactResolvedBinding(sema, counter->nodeId)
+                        : std::nullopt;
+            std::optional<double> bound;
+            if (counter && condition.op == BinaryOp::LessThan &&
+                counterBinding) {
+                bound = exactConstNumber(condition.right.get());
+                if (!bound && condition.right &&
+                    condition.right->kind == NodeKind::Identifier) {
+                    const auto& boundId = static_cast<const Identifier&>(
+                        *condition.right);
+                    const auto registered =
+                        constantBindings.find(boundId.name);
+                    const auto boundBinding =
+                        exactResolvedBinding(sema, boundId.nodeId);
+                    if (registered != constantBindings.end() && boundBinding &&
+                        *boundBinding == registered->second) {
+                        bound = constantValues.at(boundId.name);
+                    }
+                }
+            }
+            if (counter && counterBinding && bound && *bound > 0.0 &&
+                std::trunc(*bound) == *bound &&
+                static_cast<long double>(*bound) <=
+                    static_cast<long double>(maxTrips)) {
+                context.counterName = counter->name;
+                context.counterBinding = *counterBinding;
+                context.boundMaximum =
+                    static_cast<long double>(*bound) - 1.0L;
+                parsed = true;
+            }
+        }
+        if (!parsed || !loop->body) continue;
+        ExactLoopContextScan contextScan(sema, receiverBinding,
+                                         context.counterBinding);
+        contextScan.walk(*loop->body);
+        context.valid = !contextScan.violation;
+        context.writeValueIds = std::move(contextScan.writeValueIds);
+        contexts.push_back(std::move(context));
+    }
+    for (const Expr* value : scan.writes) {
+        if (value == nullptr) return false;
+        ExactRange range;
+        if (evaluate(*value, noInduction, 0.0L, 0, range)) {
+            foldRange(range);
+            continue;
+        }
+        bool proven = false;
+        for (const LoopContext& context : contexts) {
+            if (!context.valid ||
+                context.writeValueIds.count(value->nodeId) == 0) {
+                continue;
+            }
+            ExactRange contextRange;
+            if (evaluate(*value, context.counterName, context.boundMaximum,
+                         context.counterBinding, contextRange)) {
+                foldRange(contextRange);
+                proven = true;
+                break;
+            }
+        }
+        if (!proven) return false;
+    }
+    const long double units =
+        static_cast<long double>(maxTrips) * maxAbs;
+    if (!std::isfinite(static_cast<double>(units)) ||
+        units > 9007199254740992.0L) {
+        return false;
+    }
+    elementBoundOut = static_cast<double>(maxAbs);
+    return std::isfinite(elementBoundOut);
+}
+
+}  // namespace detail
 
 }  // namespace cp3

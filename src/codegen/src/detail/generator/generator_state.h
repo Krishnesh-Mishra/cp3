@@ -277,6 +277,9 @@ bool needsJsonFile_ = false;   // JSON parseFile/stringifyToFile -> cp3/std/json
     // the classes declared in THIS unit's file instead of re-emitting every
     // imported class's struct into each unit.
     const SourceFile* unitSourceFile_ = nullptr;
+    // The current unit's program (set in runUnit): consulted by the
+    // exact-reduction snapshot proof, which needs whole-unit fill facts.
+    const Program* currentProgram_ = nullptr;
     std::unordered_set<std::string> functions_;
     // Local names introduced by imports. A builtin rewrite must not fire when
     // one of these shadows the builtin (e.g. `import { sleep } from "./lib"`).
@@ -321,6 +324,11 @@ bool needsJsonFile_ = false;   // JSON parseFile/stringifyToFile -> cp3/std/json
     // Declarators whose array index read is a proven-safe const reference
     // (support/array_refs.cpp).
     std::unordered_set<std::uint32_t> arrayRefDecls_;
+    // Declarators proven private byte-valued arrays (support/core/
+    // narrow_arrays.cpp): the cp3 type is `i64[]`/`number[]` but the
+    // storage spells `Array<std::uint8_t>`, with checked narrowing on
+    // every store and widening on every read.
+    std::unordered_set<std::uint32_t> narrowU8ArrayDecls_;
     // Local class allocations proven not to escape their declaration frame.
     // Those sites lower to an automatic object plus a raw local pointer.
     std::unordered_set<std::uint32_t> stackAllocDecls_;

@@ -460,8 +460,54 @@ bool AssignEmitter::safeAppendOperand(const Expr& operand) {
             return true;
         case NodeKind::MemberExpr: {
             const auto& member = static_cast<const MemberExpr&>(operand);
-            return !member.optional && member.object &&
-                   safeAppendOperand(*member.object);
+            if (member.optional || !member.object ||
+                !safeAppendOperand(*member.object)) {
+                return false;
+            }
+            // A getter/setter read executes user code that may mutate the
+            // append target. The temp-and-assign form snapshots the target
+            // before evaluating the suffix (a getter's writes are then
+            // overwritten by the assignment); the append form would apply
+            // to the mutated target instead. Admit only `.length` and
+            // proven plain data fields (mirrors the snapshot scan's
+            // memberAllowed in control.cpp).
+            if (member.property == "length") {
+                const Type ot = g.effectiveType(*member.object);
+                return ot.kind == TypeKind::Array || ot.kind == TypeKind::String;
+            }
+            const Type* objectType = g.sema_.typeOf(member.object->nodeId);
+            if (objectType == nullptr) return false;
+            Type base = *objectType;
+            if (base.isLiteral()) base = base.literalBaseType();
+            if (base.isUnknown() || base.isError() || base.isNullish() ||
+                base.isNullable() || base.isUnion()) {
+                return false;
+            }
+            base = detail::stripNullish(base);
+            if (base.isNullable() || base.isUnion()) return false;
+            if (const detail::ClassModel* cm = detail::classModelOf(base)) {
+                if (detail::findClassAccessor(*cm, member.property, true) ||
+                    detail::findClassAccessor(*cm, member.property, false)) {
+                    return false;
+                }
+                const detail::ClassMemberModel* field =
+                    detail::findClassMemberChain(*cm, member.property, nullptr);
+                return field != nullptr && !field->isMethod &&
+                       !field->isStatic && !field->isWeak &&
+                       !field->isGetter && !field->accessor;
+            }
+            if (const detail::ObjectModel* om = detail::objectModelOf(base)) {
+                if (om->isInterface) return false;
+                if (!detail::ModelRegistry::get().objectUsable(om->label) ||
+                    !detail::objectModelUsed(*om)) {
+                    return false;
+                }
+                const detail::ObjectFieldModel* field =
+                    detail::findObjectField(*om, member.property);
+                return field != nullptr && !field->isMethod &&
+                       !field->optional;
+            }
+            return false;
         }
         case NodeKind::IndexExpr: {
             const auto& index = static_cast<const IndexExpr&>(operand);

@@ -363,6 +363,146 @@ std::string Generator::workerSendText(const CallExpr& c, const std::string& recv
                     for (const auto& arg : ne.arguments) {
                         if (!arg || !isProvablyFreshPayload(*arg)) return false;
                     }
+                    // Fresh arguments are not enough: a constructor that
+                    // stashes `this` (or an argument) into a global/static
+                    // gives the sender a live alias to the graph that
+                    // sendFresh moves across the thread boundary, defeating
+                    // clone isolation. Require a constructor that cannot
+                    // escape: every statement is `this.field = <pure value>`
+                    // (no calls, no `this` reads in values), and every
+                    // field initializer is equally pure. Anything else
+                    // (unknown arity, super calls, other statements)
+                    // keeps the cloning path.
+                    const Type resultType = effectiveType(e);
+                    const detail::ClassModel* model =
+                        detail::classModelOf(resultType);
+                    if (model == nullptr) return false;
+                    const std::function<bool(const Expr&)> pureValue =
+                        [&](const Expr& v) -> bool {
+                        switch (v.kind) {
+                            case NodeKind::NumberLiteral:
+                            case NodeKind::StringLiteral:
+                            case NodeKind::BoolLiteral:
+                            case NodeKind::NullLiteral:
+                            case NodeKind::UndefinedLiteral:
+                            case NodeKind::Identifier:
+                                return true;
+                            case NodeKind::ObjectLiteral: {
+                                const auto& lit =
+                                    static_cast<const ObjectLiteral&>(v);
+                                for (const auto& prop : lit.properties) {
+                                    if (!prop || !prop->value ||
+                                        prop->shorthand || prop->computed ||
+                                        !pureValue(*prop->value)) {
+                                        return false;
+                                    }
+                                }
+                                return true;
+                            }
+                            case NodeKind::ArrayLiteral: {
+                                const auto& lit =
+                                    static_cast<const ArrayLiteral&>(v);
+                                for (const auto& el : lit.elements) {
+                                    if (!el || el->kind == NodeKind::SpreadElement ||
+                                        !pureValue(*el)) {
+                                        return false;
+                                    }
+                                }
+                                return true;
+                            }
+                            case NodeKind::MemberExpr: {
+                                const auto& m =
+                                    static_cast<const MemberExpr&>(v);
+                                return !m.optional && m.object &&
+                                       pureValue(*m.object);
+                            }
+                            case NodeKind::IndexExpr: {
+                                const auto& ix =
+                                    static_cast<const IndexExpr&>(v);
+                                return ix.object && ix.index &&
+                                       pureValue(*ix.object) &&
+                                       pureValue(*ix.index);
+                            }
+                            case NodeKind::BinaryExpr: {
+                                const auto& b =
+                                    static_cast<const BinaryExpr&>(v);
+                                return b.left && b.right &&
+                                       pureValue(*b.left) && pureValue(*b.right);
+                            }
+                            case NodeKind::UnaryExpr: {
+                                const auto& u =
+                                    static_cast<const UnaryExpr&>(v);
+                                return u.operand && pureValue(*u.operand);
+                            }
+                            case NodeKind::ConditionalExpr: {
+                                const auto& c =
+                                    static_cast<const ConditionalExpr&>(v);
+                                return c.condition && c.whenTrue &&
+                                       c.whenFalse &&
+                                       pureValue(*c.condition) &&
+                                       pureValue(*c.whenTrue) &&
+                                       pureValue(*c.whenFalse);
+                            }
+                            default:
+                                return false;
+                        }
+                    };
+                    for (const auto& member : model->members) {
+                        if (!member.field || !member.field->initializer) {
+                            continue;
+                        }
+                        if (!pureValue(*member.field->initializer)) {
+                            return false;
+                        }
+                    }
+                    const ConstructorDeclaration* ctor = nullptr;
+                    for (const auto& member : model->members) {
+                        const ConstructorDeclaration* candidate = member.ctor;
+                        if (candidate != nullptr &&
+                            candidate->params.size() == ne.arguments.size()) {
+                            ctor = candidate;
+                            break;
+                        }
+                    }
+                    if (ctor == nullptr) {
+                        // No matching explicit constructor: only the
+                        // implicit default constructor (no arguments) is
+                        // provably escape-free, and the pure field
+                        // initializers above are its whole body.
+                        return ne.arguments.empty();
+                    }
+                    if (!ctor->body ||
+                        ctor->body->kind != NodeKind::BlockStatement) {
+                        return false;
+                    }
+                    for (const auto& stmtPtr :
+                         static_cast<const BlockStatement&>(*ctor->body).body) {
+                        if (!stmtPtr ||
+                            stmtPtr->kind != NodeKind::expressionstatement) {
+                            return false;
+                        }
+                        const auto& exprStmt =
+                            static_cast<const expressionstatement&>(*stmtPtr);
+                        if (!exprStmt.expression ||
+                            exprStmt.expression->kind !=
+                                NodeKind::AssignmentExpr) {
+                            return false;
+                        }
+                        const auto& assign =
+                            static_cast<const AssignmentExpr&>(*exprStmt.expression);
+                        if (assign.op != AssignOp::Assign || !assign.target ||
+                            !assign.value ||
+                            assign.target->kind != NodeKind::MemberExpr) {
+                            return false;
+                        }
+                        const auto& target =
+                            static_cast<const MemberExpr&>(*assign.target);
+                        if (target.optional || !target.object ||
+                            target.object->kind != NodeKind::ThisExpr) {
+                            return false;
+                        }
+                        if (!pureValue(*assign.value)) return false;
+                    }
                     return true;
                 }
                 default:

@@ -273,8 +273,10 @@ bool fusePureExpr(const SemaResult& sema,
             const auto& member = static_cast<const MemberExpr&>(expr);
             if (member.optional || !member.object) return false;
             if (member.object->kind == NodeKind::Identifier &&
-                static_cast<const Identifier&>(*member.object).name == "Math")
-                return true;  // Math const reads (calls are checked below)
+                static_cast<const Identifier&>(*member.object).name == "Math" &&
+                sema.resolvedBindings.find(member.object->nodeId) ==
+                    sema.resolvedBindings.end())
+                return true;  // unbound Math namespace const reads (calls are checked below); a bound/shadowed `Math` is user code
             if (!fuseReadableObjectType(sema.typeOf(member.object->nodeId)))
                 return false;
             return fusePureExpr(sema, constants, *member.object, parameters);
@@ -296,6 +298,8 @@ bool fusePureExpr(const SemaResult& sema,
             if (member.optional || !member.object ||
                 member.object->kind != NodeKind::Identifier ||
                 static_cast<const Identifier&>(*member.object).name != "Math" ||
+                sema.resolvedBindings.find(member.object->nodeId) !=
+                    sema.resolvedBindings.end() ||
                 !fusePureMathFn(member.property))
                 return false;
             for (const auto& arg : call.arguments) {
@@ -1158,6 +1162,20 @@ std::string detail::ArrayEmitter::methodCall(Generator& g, const CallExpr& c,
                    (prop == "unshift" ? ", true" : ", false") + "); }())";
         }
         const char* fn = prop == "push" ? "arrayPush" : "arrayUnshift";
+        // A proven private byte array (support/core/narrow_arrays.cpp):
+        // the pushed value narrows checked into the uint8_t storage.
+        // `unshift` never reaches here for a narrowed receiver (the
+        // proof admits single-arg `push` only).
+        if (prop == "push" && m.object->kind == NodeKind::Identifier) {
+            const auto& recvId = static_cast<const Identifier&>(*m.object);
+            const auto binding = g.sema_.resolvedBindings.find(recvId.nodeId);
+            if (binding != g.sema_.resolvedBindings.end() &&
+                g.narrowU8ArrayDecls_.count(binding->second) != 0) {
+                return "::cp3::runtime::arrayPush<std::uint8_t>(" + recvText +
+                       ", ::cp3::runtime::checked::narrow<std::uint8_t>(" +
+                       arg(0) + ", \"u8\"))";
+            }
+        }
         return "::cp3::runtime::" + std::string(fn) + "<" + ec.cpp + ">(" +
                recvText + ", " + arg(0) + ")";
     }

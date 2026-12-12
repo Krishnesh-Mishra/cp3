@@ -535,6 +535,33 @@ ProgramAssembly Generator::buildAssembly(
     }
     const std::unordered_set<std::string> virtualSet =
         detail::buildVirtualMethodSet(asts);
+    // Map-order observability (#20): reset the registry, scan every unit,
+    // and install the proven-unobserved spellings before any unit emits
+    // (classify must spell consistently across units). Any unit without
+    // ast/sema leaves the registry empty (fail-closed: all tracked).
+    detail::resetMapOrderRegistry();
+    {
+        std::unordered_set<std::string> observedAll;
+        bool complete = true;
+        for (const CheckedModuleUnit& checked : units) {
+            if (!checked.unit || !checked.unit->ast || checked.sema == nullptr) {
+                complete = false;
+                break;
+            }
+            std::unordered_set<std::string> observed =
+                detail::scanMapOrderObservability(*checked.unit->ast,
+                                                  *checked.sema);
+            observedAll.insert(observed.begin(), observed.end());
+        }
+        if (complete) {
+            std::unordered_set<std::string> unobserved;
+            for (const std::string& seenKey :
+                 detail::mapOrderSeenSpellings()) {
+                if (observedAll.count(seenKey) == 0) unobserved.insert(seenKey);
+            }
+            detail::setMapOrderUnobservedSpellings(unobserved);
+        }
+    }
     // v0.2.5 Phase 2: the CLI-validated fragment cache (Incremental only,
     // pinned by env var). Byte-identical fragments reuse the unit's text;
     // the shared header stays byte-identical and the build manifest keeps
@@ -657,7 +684,9 @@ void Generator::emitProgramUnit(const ProgramLink& link,
         const auto recIt = fragmentCache_->records.find(unit.moduleName);
         if (recIt != fragmentCache_->records.end()) {
             const detail::FragmentRecord& rec = recIt->second;
-            if (rec.sourceHash == hex64u(detail::fragmentSourceHashOf(unit)) &&
+            if (rec.sourceHash ==
+                    hex64u(detail::fragmentSourceHashOf(unit) ^
+                           detail::mapOrderRegistryVersion()) &&
                 rec.isEntry == unit.isEntry &&
                 rec.isPackage == unit.isPackage) {
                 // The reused unit's emit walk is skipped entirely, so its
@@ -833,7 +862,8 @@ void Generator::emitProgramUnit(const ProgramLink& link,
     if (fragmentCache_ != nullptr) {
         detail::FragmentRecord rec;
         rec.unitKey = unit.moduleName;
-        rec.sourceHash = hex64u(detail::fragmentSourceHashOf(unit));
+        rec.sourceHash = hex64u(detail::fragmentSourceHashOf(unit) ^
+                                detail::mapOrderRegistryVersion());
         rec.fragmentSourceKey = unit.moduleName;
         rec.namesp = text.namesp;
         rec.globals = text.globals;
