@@ -1,0 +1,82 @@
+import console from "std/console";
+import fs from "std/fs";
+
+function expect(label: string, ok: boolean): undefined {
+    console.log(`${label}: ${ok ? "yes" : "no"}`);
+    return undefined;
+}
+
+// Ambient AbortController (no import): lifecycle + reason.
+const c1 = new AbortController();
+expect("fresh not aborted", c1.signal.aborted === false);
+c1.abort("stop");
+expect("aborted after abort", c1.signal.aborted === true);
+expect("reason kept", c1.signal.reason === "stop");
+
+// Ambient AbortSignal statics.
+const slow = AbortSignal.timeout(60000);
+expect("timeout not yet aborted", slow.aborted === false);
+const anySig = AbortSignal.any([c1.signal, slow]);
+expect("any sees aborted source", anySig.aborted === true);
+
+// Array of controllers (element spelling) + index abort.
+const controllers: AbortController[] = [];
+controllers.push(new AbortController());
+controllers.push(new AbortController());
+controllers[1].abort();
+expect("array element aborted flags",
+       controllers[0].signal.aborted === false &&
+       controllers[1].signal.aborted === true);
+
+// Executor reject captured by a later listener: the executor runs
+// synchronously once and returns, so a stored listener calling reject
+// must not reference the dead executor parameters.
+function abortPromise(signal: AbortSignal): Promise<undefined> {
+    return new Promise<undefined>((resolve, reject) => {
+        signal.addEventListener("abort", () => {
+            reject(new Error("AbortError"));
+        });
+    });
+}
+const c2 = new AbortController();
+const p2 = abortPromise(c2.signal);
+c2.abort();
+try {
+    await p2;
+    console.log("executor-reject: no");
+} catch (e) {
+    console.log(`executor-reject: ${e.message}`);
+}
+
+// Promise.race bridges void (sleep) and undefined promises both ways.
+async function undefAfter(ms: number): Promise<undefined> {
+    await sleep(ms);
+    return undefined;
+}
+const never: Promise<undefined> = new Promise<undefined>(() => {});
+try {
+    await Promise.race([sleep(30), never]);
+    console.log("race void-wins: yes");
+} catch (e) {
+    console.log("race void-wins: no");
+}
+try {
+    await Promise.race([sleep(300), undefAfter(20)]);
+    console.log("race undefined-wins: yes");
+} catch (e) {
+    console.log("race undefined-wins: no");
+}
+
+// fs commit roundtrip: atomic truncate (fsync + rename), append + fsync.
+const tmp = "__cp3_abort_fs__.tmp";
+const log = "__cp3_abort_fs__.log";
+fs.writeFileSync(tmp, "");
+fs.fsyncSync(tmp);
+fs.renameSync(tmp, log);
+fs.appendFileSync(log, "one\n");
+fs.fsyncSync(log);
+fs.appendFileSync(log, "two\n");
+fs.fsyncSync(log);
+expect("fs roundtrip contents", fs.readFileSync(log) === "one\ntwo\n");
+fs.unlinkSync(log);
+console.log("done");

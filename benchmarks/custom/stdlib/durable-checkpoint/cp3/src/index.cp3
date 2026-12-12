@@ -6,22 +6,19 @@ import process from "std/process";
 // written naturally against std/fs like the other entries.
 //
 // Modes (argv[1]):
-//   write    commit records 0..COMMIT_FIRST-1 as atomic checkpoints:
-//            write the whole checkpoint to checkpoint.log.tmp, fsync it,
-//            then rename it over checkpoint.log. After exactly
-//            COMMIT_FIRST commits, print "READY 10000" and block forever.
+//   write    append records 0..COMMIT_FIRST-1 to checkpoint.log, one
+//            commit per record (append line + fsyncSync), print
+//            "READY 10000", then block forever. The log is truncated
+//            atomically at startup (empty tmp + fsync + rename), like
+//            the JS entry.
 //   recover  read checkpoint.log, verify seqs are contiguous 0..k-1 and
-//            every checksum is valid, commit the remaining records
-//            k..TOTAL-1 the same way, then print count + fold.
+//            every checksum is valid, append the remaining records
+//            k..TOTAL-1 with the same commit, then print count + fold.
 //
 // Record line: seq,value,checksum
 //   value    = (seq * 37 + 11) % 10007
 //   checksum = (seq * 1009 + value * 917 + 13) % 1000003
 // Fold: sum(values over all TOTAL records) % 1000003.
-//
-// STATUS: expected to fail to build today -- std/fs has no fsyncSync and
-// no renameSync (writeFileSync flushes only), so there is no way to make
-// a checkpoint durable-and-atomic. Left natural; see the case README.
 
 const TOTAL: i64 = 20000;
 const COMMIT_FIRST: i64 = 10000;
@@ -42,31 +39,36 @@ function recordLine(seq: i64): string {
   return `${seq},${val},${recordChecksum(seq, val)}\n`;
 }
 
-// One atomic checkpoint commit: tmp file, fsync, rename over the log.
-function commit(contents: string) {
-  fs.writeFileSync(TMP, contents);
+// Atomic truncate: fsync an empty tmp file, then rename it over the
+// log, so the log is never observed half-truncated.
+function initLog() {
+  fs.writeFileSync(TMP, "");
   fs.fsyncSync(TMP);
   fs.renameSync(TMP, LOG);
 }
 
+// One commit: append the record line, then fsync the log.
+function commit(seq: i64) {
+  fs.appendFileSync(LOG, recordLine(seq));
+  fs.fsyncSync(LOG);
+}
+
 function doWrite() {
-  let contents = "";
+  initLog();
   let seq: i64 = 0;
   while (seq < COMMIT_FIRST) {
-    contents = contents + recordLine(seq);
-    commit(contents);
+    commit(seq);
     seq = seq + 1;
   }
   console.log(`READY ${COMMIT_FIRST}`);
-  while (true) {}
+  setInterval(() => {}, 3600000);
 }
 
 function doRecover() {
-  let contents = "";
   let fold: i64 = 0;
   let count: i64 = 0;
   if (fs.existsSync(LOG)) {
-    contents = fs.readFileSync(LOG);
+    const contents = fs.readFileSync(LOG);
     const lines = contents.split("\n");
     let index: usize = 0;
     while (index < lines.length) {
@@ -101,8 +103,7 @@ function doRecover() {
   }
   let seq: i64 = count;
   while (seq < TOTAL) {
-    contents = contents + recordLine(seq);
-    commit(contents);
+    commit(seq);
     fold = (fold + recordValue(seq)) % PRIME;
     seq = seq + 1;
   }

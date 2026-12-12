@@ -22,7 +22,7 @@
 #                                    [--filter SUBSTR] [--json] [--verbose]
 #                                    [--strict-ambiguous]
 #                                    [--write-registry [PATH]]
-#                                    [--no-bench] [--bench-args "ARGS"]
+#                                   
 #                                    [--jobs N] [--progress | --no-progress]
 #
 # --cp3c is optional: the platform's canonical build tree is searched
@@ -65,15 +65,11 @@
 # `<projectRoot>/.cp3/`, so two building cases from the same root are never in
 # flight together (that would race on those files); check-mode cases are
 # frontend-only and never occupy a root, and different roots are fully
-# independent. The bench pass stays sequential
-# (`benchmarks/runner/run_benchmark.py` is a pinned measurement suite), so --jobs only
-# affects the corpus pass.
+# independent. --jobs only affects the corpus pass.
 #
-# After the corpus pass the cross-language benchmark suite
-# (benchmarks/runner/run_benchmark.py) runs automatically (D67), streams its output,
-# and re-prints the performance-gate WARN / BIG WARN lines at the end.
-# --no-bench skips the bench pass; --bench is still accepted as an explicit
-# (now redundant) request; --json skips the bench pass with a note.
+# This runner NEVER runs benchmarks: the cross-language benchmark suite
+# (benchmarks/runner/run_benchmark.py) is a separate, pinned measurement
+# pass that is invoked explicitly and on its own.
 #
 # Exit code: 0 when no case failed (all passed or all skipped), 1 otherwise.
 # =============================================================================
@@ -845,103 +841,6 @@ def project_root_of(case: Case) -> Path:
         probe = parent
 
 
-_ANSI_RE = re.compile(r"\x1b\[[0-9;]*m")
-
-
-def _classify_bench_gate_line(line: str) -> Optional[str]:
-    """Classify one streamed benchmark line for the local gate summary.
-
-    benchlib prints gate rows indented, prefixed with a glyph and (on a TTY)
-    ANSI colour, so a column-0 ``startswith("WARN")`` check misses every
-    printed gate line. Strip ANSI codes and leading whitespace/glyph, then
-    match the tier word at the start. Returns ``"blocker"``, ``"big"``,
-    ``"warn"``, ``"noise"`` or None.
-
-    Noise-scale notes (a reference median under benchlib's noise floor, ratio
-    deliberately not gated) get their own bucket: they are timing noise, not
-    CP3 regressions, and must never read as warnings in this summary. The
-    tiering itself (medians over repetitions, thresholds) lives in
-    ``benchmarks/runner``; this classifier only keeps the local summary
-    faithful to what the suite printed.
-    """
-    text = _ANSI_RE.sub("", line).lstrip()
-    # Candidates: the line itself, and the line after benchlib's one-glyph
-    # prefix token ("▲ BIG WARN ...", ASCII mode "x BLOCKER ...").
-    candidates = [text]
-    parts = text.split(None, 1)
-    if len(parts) == 2:
-        candidates.append(parts[1])
-    for cand in candidates:
-        if cand.startswith("BLOCKER"):
-            return "blocker"
-        if cand.startswith("BIG WARN"):
-            return "big"
-        if cand.startswith("WARN"):
-            return "warn"
-    if "is noise-scale, ratio not gated" in text:
-        return "noise"
-    return None
-
-
-def run_benchmarks(extra_args: str) -> int:
-    """Run benchmarks/runner/run_benchmark.py, stream its output, re-print gate lines.
-
-    The benchmark suite is a separate, long-running measurement pass: it builds
-    and runs every language entry, so it runs by default after the corpus pass
-    (D67) and --no-bench skips it. Its output is streamed live; WARN and
-    BIG WARN lines from the performance gate are collected and re-printed in a
-    compact block at the end so gate regressions cannot scroll away.
-    extra_args is split shell-style; it is empty unless --bench-args was given.
-    Returns the bench exit code (0 for a clean run, 1 for a gate/error failure).
-    """
-    script = REPO_ROOT / "benchmarks" / "runner" / "run_benchmark.py"
-    argv = [sys.executable, str(script)] + shlex.split(extra_args)
-    print()
-    print("== benchmarks ==")
-    print(f"  command: {' '.join(argv)}")
-    print()
-    gate_buckets: dict[str, list[str]] = {
-        "blocker": [], "big": [], "warn": [], "noise": [],
-    }
-    if not script.is_file():
-        print(f"  error: {script} not found", file=sys.stderr)
-        return 1
-    try:
-        process = subprocess.Popen(
-            argv,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            text=True,
-        )
-    except OSError as exc:
-        print(f"  error: could not start benchmarks ({exc})", file=sys.stderr)
-        return 1
-    assert process.stdout is not None
-    for line in process.stdout:
-        print(line, end="")
-        tier = _classify_bench_gate_line(line)
-        if tier is not None:
-            gate_buckets[tier].append(_ANSI_RE.sub("", line).strip())
-    exit_code = process.wait()
-    print()
-    blockers = len(gate_buckets["blocker"])
-    big = len(gate_buckets["big"])
-    plain = len(gate_buckets["warn"])
-    noise = len(gate_buckets["noise"])
-    if blockers or big or plain or noise:
-        print(f"  bench gate: {blockers} BLOCKER(s), {big} BIG WARN(s), "
-              f"{plain} WARN(s), {noise} noise-scale note(s) not gated "
-              f"(performance gate, see benchmarks/README.md)")
-        for tier in ("blocker", "big", "warn"):
-            for warning in gate_buckets[tier]:
-                print(f"    {warning}")
-    else:
-        print("  bench gate: no warnings")
-    if exit_code != 0:
-        print(f"  bench suite exited with code {exit_code}")
-    return exit_code
-
-
 def run_package_tests(extra_args: str) -> int:
     """Run tests/cases/legacy/v0.2.5/package-test/runner.py, stream its output.
 
@@ -1013,8 +912,7 @@ def main(argv: Optional[list[str]] = None) -> int:
                              "run one at a time (cp3c builds into a shared "
                              ".cp3/ there); check cases and different roots run "
                              "in parallel. Output order and content do not "
-                             "depend on N; the bench pass always runs "
-                             "sequentially. Transient compile/timeout failures "
+                             "depend on N. Transient compile/timeout failures "
                              "are retried serially.")
     parser.add_argument("--progress", dest="progress", action="store_true",
                         default=None,
@@ -1022,15 +920,6 @@ def main(argv: Optional[list[str]] = None) -> int:
                              "when stdout is a terminal, off otherwise)")
     parser.add_argument("--no-progress", dest="progress", action="store_false",
                         help="disable the live progress display")
-    parser.add_argument("--bench", action="store_true",
-                        help="run the benchmark suite after the corpus pass (now the "
-                             "default; kept as an explicit, redundant request)")
-    parser.add_argument("--no-bench", dest="no_bench", action="store_true",
-                        help="skip the benchmark suite pass (it runs by default "
-                             "after the corpus pass)")
-    parser.add_argument("--bench-args", dest="bench_args", default="", metavar="ARGS",
-                        help="extra arguments forwarded to benchmarks/runner/run_benchmark.py "
-                             "when the bench pass runs (e.g. --only hello-world)")
     parser.add_argument("--no-package-tests", dest="no_package_tests", action="store_true",
                         help="skip the packaging suite pass (tests/cases/legacy/v0.2.5/package-test); "
                              "it runs by default after the corpus pass")
@@ -1374,9 +1263,6 @@ def main(argv: Optional[list[str]] = None) -> int:
         }
         json.dump(payload, sys.stdout, indent=2)
         sys.stdout.write("\n")
-        if not args.no_bench:
-            print("note: bench pass skipped with --json (JSON output stays parseable)",
-                  file=sys.stderr)
         return 0 if summary_counts["failed"] == 0 else 1
 
     for outcome in outcomes:
@@ -1407,9 +1293,6 @@ def main(argv: Optional[list[str]] = None) -> int:
         print(f"{summary}.")
 
     exit_code = 0 if summary_counts["failed"] == 0 else 1
-    if not args.no_bench:
-        bench_exit = run_benchmarks(args.bench_args)
-        exit_code = max(exit_code, bench_exit)
     if not args.no_package_tests:
         package_exit = run_package_tests(args.package_test_args)
         exit_code = max(exit_code, package_exit)
