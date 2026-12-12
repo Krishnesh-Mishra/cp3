@@ -69,26 +69,23 @@ Run: `python benchmarks/runner/run_benchmark.py --only spectral-norm`
 
 ## Results
 
-_Updated 2026-12-09T15:15:50 by `python benchmarks/runner/run_benchmark.py --only spectral-norm --reps 3`._
+_Updated 2026-12-12T20:10:00 by `python benchmarks/runner/run_benchmark.py --only spectral-norm --reps 5`._
 
 ```text
   * spectral-norm  expected = 400
 31062 | cross-language checksum | median/best/p95 ms; CV = variation %
-  lang    median ms  best ms  p95 ms    CV%        vs cp3  RSS MiB  bin KiB
-  -------------------------------------------------------------------------
-  goose       19.55    17.37   157.9  124.0  8.54x faster      4.3       58
-  rust        19.85    17.64   305.2  144.8  8.41x faster      4.7      839
-  cpp         24.52    23.31   124.3  101.0  6.81x faster      4.4       20
-  go          28.45    20.06   664.7  155.5  5.87x faster      6.0     1751
-  js          83.49    82.05   93.56    7.3  2.00x faster     40.5        -
-  java        124.1    92.03   140.6   20.8  1.34x faster     39.8        1
-  cp3         167.0    27.90   198.7   69.3      baseline      6.4      545
-  python      652.8    644.7   662.9    1.4  3.91x slower     11.6        -
+  lang    median ms  best ms  p95 ms    CV%         vs cp3  RSS MiB  bin KiB
+  --------------------------------------------------------------------------
+  rust        18.22    15.22   190.5  139.0   1.08x faster      5.1      839
+  cpp         18.59    15.04   89.67   99.2   1.06x faster      5.2       20
+  cp3         19.61    17.12   296.4  121.2       baseline      6.0      556
+  goose       23.64    17.38   85.35   82.4   1.21x slower      3.9       58
+  go          31.59    28.74   386.3  152.9   1.61x slower      6.2     1751
+  js          75.54    70.89   117.5   23.4   3.85x slower     60.2        -
+  java        102.4    89.41   109.2    8.1   5.22x slower     39.9        1
+  python      632.1    625.7   677.6    3.4  32.24x slower     11.7        -
     +  output verified: 8/8 match oracle '400\n31062'
 
-gate: BIG WARN (fix this): spectral-norm: cp3 167 ms is 6.81x cpp (25 ms), tripwire 1.20x
-gate: BIG WARN (fix this): spectral-norm: cp3 167 ms is 8.41x rust (20 ms), tripwire 1.20x
-gate: BIG WARN (fix this): spectral-norm: cp3 167 ms is 5.87x go (28 ms), tripwire 1.00x
-gate: BIG WARN (fix this): spectral-norm: cp3 167 ms is 2.00x js (83 ms), tripwire 1.00x
-gate: BIG WARN (fix this): spectral-norm: cp3 167 ms is 1.34x java (124 ms), tripwire 1.00x
+gate: WARN spectral-norm: cp3 20 ms is 1.06x cpp (19 ms), watch 1.05x
+gate: WARN spectral-norm: cp3 20 ms is 1.08x rust (18 ms), watch 1.05x
 ```

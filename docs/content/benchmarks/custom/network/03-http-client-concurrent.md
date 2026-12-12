@@ -261,25 +261,26 @@ claim. Toolchain on this machine: g++ 16.1.0 (MinGW-w64 UCRT), rustc
 
 ## Results
 
-_Updated 2026-12-10T10:12:10 by `python benchmarks/runner/run_benchmark.py --only http-client-concurrent --reps 1`._
+_Updated 2026-12-12T16:48:19 by `python benchmarks/runner/run_benchmark.py --only http-client-concurrent --reps 1 --seconds 3 --latency 20 --warmup 10`._
 
 ```text
   * http-client-concurrent  expected = 2500
 fold=96853750 | outbound concurrent HTTP client: 2500 GET /item requests in waves o..
   lang    median ms  best ms  p95 ms  CV%        vs cp3  RSS MiB  bin KiB
   -----------------------------------------------------------------------
-  js         1071.0   1071.0  1071.0    -  2.98x faster    115.6        -
-  go         1148.2   1148.2  1148.2    -  2.78x faster     56.3     6290
-  cpp        2156.9   2156.9  2156.9    -  1.48x faster      6.7       57
-  java       2338.5   2338.5  2338.5    -  1.37x faster    199.4        5
-  python     2755.2   2755.2  2755.2    -  1.16x faster     24.4        -
-  cp3        3195.1   3195.1  3195.1    -      baseline     20.9     8109
-  rust       4267.3   4267.3  4267.3    -  1.34x slower      6.3      858
+  js          815.1    815.1   815.1    -  3.58x faster    125.6        -
+  cpp        1172.4   1172.4  1172.4    -  2.49x faster      6.7       57
+  go         1182.9   1182.9  1182.9    -  2.47x faster     57.6     6290
+  rust       1467.7   1467.7  1467.7    -  1.99x faster      6.3      858
+  java       1946.6   1946.6  1946.6    -  1.50x faster    199.2        5
+  python     2024.5   2024.5  2024.5    -  1.44x faster     24.4        -
+  cp3        2918.8   2918.8  2918.8    -      baseline     21.8     8138
     +  output verified: 7/7 match oracle '2500\nfold=96853750'
 
-gate: BIG WARN (fix this): http-client-concurrent: cp3 3195 ms is 1.48x cpp (2157 ms), tripwire 1.20x
-gate: BIG WARN (fix this): http-client-concurrent: cp3 3195 ms is 2.78x go (1148 ms), tripwire 1.00x
-gate: BIG WARN (fix this): http-client-concurrent: cp3 3195 ms is 2.98x js (1071 ms), tripwire 1.00x
-gate: BIG WARN (fix this): http-client-concurrent: cp3 3195 ms is 1.16x python (2755 ms), tripwire 1.00x
-gate: BIG WARN (fix this): http-client-concurrent: cp3 3195 ms is 1.37x java (2339 ms), tripwire 1.00x
+gate: BIG WARN (fix this): http-client-concurrent: cp3 2919 ms is 2.49x cpp (1172 ms), tripwire 1.20x
+gate: BIG WARN (fix this): http-client-concurrent: cp3 2919 ms is 1.99x rust (1468 ms), tripwire 1.20x
+gate: BIG WARN (fix this): http-client-concurrent: cp3 2919 ms is 2.47x go (1183 ms), tripwire 1.00x
+gate: BIG WARN (fix this): http-client-concurrent: cp3 2919 ms is 3.58x js (815 ms), tripwire 1.00x
+gate: BIG WARN (fix this): http-client-concurrent: cp3 2919 ms is 1.44x python (2025 ms), tripwire 1.00x
+gate: BIG WARN (fix this): http-client-concurrent: cp3 2919 ms is 1.50x java (1947 ms), tripwire 1.00x
 ```

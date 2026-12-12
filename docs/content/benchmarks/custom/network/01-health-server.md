@@ -116,23 +116,22 @@ Timings from the latest full run live in `benchmarks/results.md`.
 
 ## Results
 
-_Updated 2026-12-09T17:09:34 by `python benchmarks/runner/run_benchmark.py --only compute-single,hello-world,string-churn,array-parallel-sort,health-server,json-post-route --reps 1 --hello-reps 2 --seconds 2 --latency 20 --warmup 10`._
+_Updated 2026-12-12T16:45:33 by `python benchmarks/runner/run_benchmark.py --only health-server --reps 1 --seconds 3 --latency 20 --warmup 10`._
 
 ```text
   * health-server  median boot/req/s; pooled latency p50/p95; CV = run-to-run variation %
   lang        ok/run  boot ms  p50 ms  p95 ms   req/s  RPS CV%  errors        vs cp3  RSS MiB  bin KiB
   ----------------------------------------------------------------------------------------------------
-  dotnet         1/1    552.3    0.28    0.44   8,756        -       0  1.17x faster     89.6        8
-  cpp            1/1    169.8    0.13    0.15   8,360        -       0  1.12x faster      6.3       60
-  cp3            1/1   1341.2    0.24    0.40   7,454        -       0      baseline     18.1     7608
-  java           1/1   4265.6    1.37    1.83   6,668        -       0  1.12x slower    231.0    19584
-  js             1/1    285.9    0.53    0.71   6,096        -       0  1.22x slower     58.2        -
-  go             1/1    272.2    0.38    0.43   5,880        -       0  1.27x slower     68.3    15630
-  python         1/1    486.3    0.55    0.63   5,720        -       0  1.30x slower     25.9        -
+  cpp            1/1     93.8    0.08    0.16  15,625        -       0  1.08x faster      6.3       60
+  cp3            1/1   1522.4    0.42    0.59  14,470        -       0      baseline     11.4     8078
+  js             1/1    111.9    0.26    0.37  13,938        -       0  1.04x slower     72.8        -
+  go             1/1    178.4    0.34    0.39  13,502        -       0  1.07x slower     69.6    15630
+  dotnet         1/1    289.5    0.36    0.41  11,210        -       0  1.29x slower    130.8        8
+  python         1/1    194.6    0.27    0.30   8,332        -       0  1.74x slower     24.2        -
+  java           1/1   2928.9    1.41    1.92   5,042        -       0  2.87x slower    292.4    19584
   rust           0/0        -       -       -  no run        -       0             -        -        -
   js-fastify     0/0        -       -       -  no run        -       0             -        -        -
     x rust  build failed: error: linker `link.exe` not found
 
-gate: WARN health-server: cp3 7454 req/s is 1.12x slower than cpp (8360 req/s), watch 1.05x
-gate: BIG WARN (fix this): health-server: cp3 7454 req/s is 1.17x slower than dotnet (8756 req/s), tripwire 1.00x
+gate: WARN health-server: cp3 14470 req/s is 1.08x slower than cpp (15625 req/s), watch 1.05x
 ```

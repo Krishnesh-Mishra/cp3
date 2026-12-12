@@ -52,26 +52,24 @@ Run: `python benchmarks/runner/run_benchmark.py --only template-format`
 
 ## Results
 
-_Updated 2026-12-09T15:37:13 by `python benchmarks/runner/run_benchmark.py --only reverse-complement,regex-redux,strings-ops,string-builder,parse-numbers,char-iteration,kmp-search,base64-hex,unicode-upper,template-format --reps 3`._
+_Updated 2026-12-12T19:43:40 by `python benchmarks/runner/run_benchmark.py --only template-format --reps 5`._
 
 ```text
   * template-format  expected = 20000
 28308 | cross-language checksum | median/best/p95 ms; CV = variation %
-  lang    median ms  best ms  p95 ms    CV%        vs cp3  RSS MiB  bin KiB
-  -------------------------------------------------------------------------
-  cpp         21.90    20.91   135.6  110.9  7.16x faster      4.7       24
-  goose       22.64    22.28   163.3  117.1  6.93x faster      3.8       61
-  go          24.75    23.48   619.8  154.4  6.34x faster      6.0     1756
-  rust        24.97    22.89   304.0  137.9  6.28x faster      4.8      844
-  java        127.3    126.6   185.7   23.2  1.23x faster     55.8        3
-  js          132.8    126.4   134.7    3.3  1.18x faster     43.3        -
-  cp3         156.8    53.41   201.4   55.3      baseline      6.1      536
-  python      431.8    428.3   456.3    3.5  2.75x slower     11.7        -
+  lang    median ms  best ms  p95 ms    CV%         vs cp3  RSS MiB  bin KiB
+  --------------------------------------------------------------------------
+  rust        18.51    18.18   30.98   26.3   1.40x faster      4.7      844
+  go          19.42    19.19   31.30   24.0   1.33x faster      6.0     1756
+  goose       19.79    19.48   33.54   27.6   1.31x faster      4.4       61
+  cpp         23.01    21.60   32.04   17.9   1.12x faster      4.2       24
+  cp3         25.88    25.06   242.9  112.0       baseline      6.7      539
+  js          115.4    113.2   129.3    5.6   4.46x slower     63.3        -
+  java        138.4    124.8   155.0    8.5   5.35x slower     52.8        3
+  python      444.0    429.4   495.7    5.6  17.15x slower     11.7        -
     +  output verified: 8/8 match oracle '20000\n28308'
 
-gate: BIG WARN (fix this): template-format: cp3 157 ms is 7.16x cpp (22 ms), tripwire 1.20x
-gate: BIG WARN (fix this): template-format: cp3 157 ms is 6.28x rust (25 ms), tripwire 1.20x
-gate: BIG WARN (fix this): template-format: cp3 157 ms is 6.34x go (25 ms), tripwire 1.00x
-gate: BIG WARN (fix this): template-format: cp3 157 ms is 1.18x js (133 ms), tripwire 1.00x
-gate: BIG WARN (fix this): template-format: cp3 157 ms is 1.23x java (127 ms), tripwire 1.00x
+gate: WARN template-format: cp3 26 ms is 1.12x cpp (23 ms), watch 1.05x
+gate: BIG WARN (fix this): template-format: cp3 26 ms is 1.40x rust (19 ms), tripwire 1.20x
+gate: BIG WARN (fix this): template-format: cp3 26 ms is 1.33x go (19 ms), tripwire 1.00x
 ```

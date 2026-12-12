@@ -177,21 +177,27 @@ every language; no proportional reduction was needed.
 
 ## Results
 
-_Updated 2026-12-10T09:40:09 by `python benchmarks/runner/run_benchmark.py --only sse-stream-parser,json-stream-incremental,http-client-concurrent,prompt-context-builder,tokenizer-bpe,json-schema-validation,tool-dispatch,context-deduplication,embedding-cosine-search,binary-serialization,async-task-density,async-task-churn,state-hibernate-resume,actor-mailbox,actor-ping-pong,actor-broadcast,recursive-task-spawn,dag-scheduler,worker-transfer,durable-checkpoint,subprocess-streaming,runtime-soak,promise-chain,async-frame-capture,refcount-churn,cyclic-object-graph,zero-copy-buffer-slice,bounded-async-queue,async-cancellation,timer-density --reps 1`._
+_Updated 2026-12-12T17:08:16 by `python benchmarks/runner/run_benchmark.py --only durable-checkpoint --reps 5`._
 
 ```text
   * durable-checkpoint  expected = 20000
 993378 | kill-and-recover checkpoint: 10000 fsync commits, hard-kill, recover to 20000..
-  lang    median ms  best ms   p95 ms  CV%  vs cp3  RSS MiB  bin KiB
-  ------------------------------------------------------------------
-  goose      6720.6   6720.6   6720.6    -       -        -       59
-  rust       7949.0   7949.0   7949.0    -       -        -      849
-  cpp        8081.8   8081.8   8081.8    -       -        -       42
-  js         8744.1   8744.1   8744.1    -       -        -        -
-  python    10369.5  10369.5  10369.5    -       -        -        -
-  java      10507.9  10507.9  10507.9    -       -        -        5
-  go        17036.4  17036.4  17036.4    -       -        -     1915
-  cp3             -        -        -    -       -        -     1682
-    x cp3  run failed: write child never printed 'READY 10000': failed
-    +  output verified: 7/7 match oracle '20000\n993378'
+  lang    median ms  best ms  p95 ms  CV%        vs cp3  RSS MiB  bin KiB
+  -----------------------------------------------------------------------
+  goose      3399.7   3399.7  3399.7    -  2.26x faster        -       59
+  cpp        6639.5   6639.5  6639.5    -  1.16x faster        -       42
+  go         7008.4   7008.4  7008.4    -  1.09x faster        -     1915
+  rust       7107.1   7107.1  7107.1    -  1.08x faster        -      849
+  js         7137.8   7137.8  7137.8    -  1.07x faster        -        -
+  python     7318.9   7318.9  7318.9    -  1.05x faster        -        -
+  java       7633.0   7633.0  7633.0    -  1.01x faster        -        5
+  cp3        7672.9   7672.9  7672.9    -      baseline        -     1758
+    +  output verified: 8/8 match oracle '20000\n993378'
+
+gate: WARN durable-checkpoint: cp3 7673 ms is 1.16x cpp (6640 ms), watch 1.05x
+gate: WARN durable-checkpoint: cp3 7673 ms is 1.08x rust (7107 ms), watch 1.05x
+gate: BIG WARN (fix this): durable-checkpoint: cp3 7673 ms is 1.09x go (7008 ms), tripwire 1.00x
+gate: BIG WARN (fix this): durable-checkpoint: cp3 7673 ms is 1.07x js (7138 ms), tripwire 1.00x
+gate: BIG WARN (fix this): durable-checkpoint: cp3 7673 ms is 1.05x python (7319 ms), tripwire 1.00x
+gate: BIG WARN (fix this): durable-checkpoint: cp3 7673 ms is 1.01x java (7633 ms), tripwire 1.00x
 ```

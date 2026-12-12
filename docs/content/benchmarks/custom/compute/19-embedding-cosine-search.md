@@ -140,23 +140,23 @@ Rerun the row with `python benchmarks/runner/run_benchmark.py --only embedding-c
 
 ## Results
 
-_Updated 2026-12-10T09:22:12 by `python benchmarks/runner/run_benchmark.py --only sse-stream-parser,json-stream-incremental,http-client-concurrent,prompt-context-builder,tokenizer-bpe,json-schema-validation,tool-dispatch,context-deduplication,embedding-cosine-search,binary-serialization,async-task-density,async-task-churn,state-hibernate-resume,actor-mailbox,actor-ping-pong,actor-broadcast,recursive-task-spawn,dag-scheduler,worker-transfer,durable-checkpoint,subprocess-streaming,runtime-soak,promise-chain,async-frame-capture,refcount-churn,cyclic-object-graph,zero-copy-buffer-slice,bounded-async-queue,async-cancellation,timer-density --reps 1`._
+_Updated 2026-12-12T20:11:21 by `python benchmarks/runner/run_benchmark.py --only embedding-cosine-search --reps 5`._
 
 ```text
   * embedding-cosine-search  expected = 479892159 | cross-language checksum | median/best/p95 ms; CV = variation %
-  lang    median ms  best ms  p95 ms  CV%        vs cp3  RSS MiB  bin KiB
-  -----------------------------------------------------------------------
-  cpp         94.39    94.39   94.39    -  3.89x faster     12.6       21
-  rust        148.5    148.5   148.5    -  2.47x faster     12.5      841
-  goose       298.9    298.9   298.9    -  1.23x faster     12.6       58
-  js          326.2    326.2   326.2    -  1.13x faster     55.9        -
-  cp3         367.3    367.3   367.3    -      baseline     23.3      536
-  go          379.5    379.5   379.5    -  1.03x slower     14.7     1751
-  java        487.6    487.6   487.6    -  1.33x slower     49.0        2
-  python     1402.1   1402.1  1402.1    -  3.82x slower     50.6        -
+  lang    median ms  best ms  p95 ms    CV%         vs cp3  RSS MiB  bin KiB
+  --------------------------------------------------------------------------
+  rust        18.34    15.00   171.3  143.8   1.59x faster     12.1      841
+  cpp         20.26    18.87   88.95   92.5   1.44x faster     12.1       21
+  go          25.02    23.47   353.9  161.8   1.16x faster     14.9     1751
+  goose       26.12    19.93   86.25   75.2   1.11x faster     12.3       58
+  cp3         29.09    26.31   346.6  115.8       baseline     23.1      542
+  js          87.94    86.81   109.4   10.5   3.02x slower     68.8        -
+  java        94.86    93.53   117.8   10.3   3.26x slower     47.4        2
+  python     1045.2   1038.4  1067.1    1.0  35.93x slower     50.8        -
     +  output verified: 8/8 match oracle '479892159'
 
-gate: BIG WARN (fix this): embedding-cosine-search: cp3 367 ms is 3.89x cpp (94 ms), tripwire 1.20x
-gate: BIG WARN (fix this): embedding-cosine-search: cp3 367 ms is 2.47x rust (148 ms), tripwire 1.20x
-gate: BIG WARN (fix this): embedding-cosine-search: cp3 367 ms is 1.13x js (326 ms), tripwire 1.00x
+gate: BIG WARN (fix this): embedding-cosine-search: cp3 29 ms is 1.44x cpp (20 ms), tripwire 1.20x
+gate: BIG WARN (fix this): embedding-cosine-search: cp3 29 ms is 1.59x rust (18 ms), tripwire 1.20x
+gate: BIG WARN (fix this): embedding-cosine-search: cp3 29 ms is 1.16x go (25 ms), tripwire 1.00x
 ```

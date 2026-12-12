@@ -206,19 +206,18 @@ columns; the expected value in `runner.py` is the 3-line output above.
 
 ## Results
 
-_Updated 2026-12-10T09:45:31 by `python benchmarks/runner/run_benchmark.py --only sse-stream-parser,json-stream-incremental,http-client-concurrent,prompt-context-builder,tokenizer-bpe,json-schema-validation,tool-dispatch,context-deduplication,embedding-cosine-search,binary-serialization,async-task-density,async-task-churn,state-hibernate-resume,actor-mailbox,actor-ping-pong,actor-broadcast,recursive-task-spawn,dag-scheduler,worker-transfer,durable-checkpoint,subprocess-streaming,runtime-soak,promise-chain,async-frame-capture,refcount-churn,cyclic-object-graph,zero-copy-buffer-slice,bounded-async-queue,async-cancellation,timer-density --reps 1`._
+_Updated 2026-12-12T19:58:19 by `python benchmarks/runner/run_benchmark.py --only async-cancellation --reps 5`._
 
 ```text
   * async-cancellation  expected = fired_sum=625000000
 cancelled=25000
 finally=50000 | cross-language checksum | median/best/p9..
-  lang    median ms  best ms  p95 ms  CV%  vs cp3  RSS MiB  bin KiB
-  -----------------------------------------------------------------
-  js         1157.4   1157.4  1157.4    -       -    288.7        -
-  go         1222.8   1222.8  1222.8    -       -    464.8     1900
-  python     1298.0   1298.0  1298.0    -       -    112.5        -
-  java       1450.3   1450.3  1450.3    -       -    137.2        3
-  cp3             -        -       -    -       -        -        -
-    ! cp3  not runnable yet: src/index.cp3:55:1: error: CP3301: cannot find name 'AbortController'; did you mean 'controller'?
-    +  output verified: 4/4 match oracle 'fired_sum=625000000\ncancelled=25000\nfinally=50000'
+  lang    median ms  best ms  p95 ms   CV%        vs cp3  RSS MiB  bin KiB
+  ------------------------------------------------------------------------
+  cp3         643.6    622.2  1306.8  38.8      baseline    103.2     7552
+  js          801.9    763.9   906.5   6.7  1.25x slower    307.4        -
+  go          821.4    818.1  1128.1  15.5  1.28x slower    467.3     1900
+  python     1032.0   1014.6  1147.3   5.2  1.60x slower    113.7        -
+  java       1637.7   1596.1  1754.4   4.2  2.54x slower    245.5        3
+    +  output verified: 5/5 match oracle 'fired_sum=625000000\ncancelled=25000\nfinally=50000'
 ```

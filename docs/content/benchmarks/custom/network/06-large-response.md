@@ -132,25 +132,24 @@ attempted because there is no stdlib networking to build on.
 
 ## Results
 
-_Updated 2026-12-09T15:59:46 by `python benchmarks/runner/run_benchmark.py --only json-post-route,keepalive-connections,large-response,static-files,websocket-echo,latency-rss --reps 3`._
+_Updated 2026-12-12T16:50:10 by `python benchmarks/runner/run_benchmark.py --only large-response --reps 1 --seconds 3 --latency 20 --warmup 10`._
 
 ```text
   * large-response  median boot/req/s; pooled latency p50/p95; CV = run-to-run variation %
   lang    ok/run  boot ms  p50 ms  p95 ms   req/s  RPS CV%  errors        vs cp3  RSS MiB  bin KiB
   ------------------------------------------------------------------------------------------------
-  rust       3/3     73.8    0.65    0.88   5,008      2.6       0  2.35x faster      6.1      854
-  cpp        3/3    219.3    0.82    1.20   4,649     34.1    8994  2.18x faster      6.7       55
-  go         3/3     48.2    1.18   21.66   4,598      6.6       0  2.16x faster     20.7     6162
-  java       3/3    244.0    0.93    6.81   3,446      8.9       0  1.62x faster    353.5        4
-  python     3/3    254.6    1.00    1.94   3,353     29.8       0  1.57x faster     25.1        -
-  cp3        3/3     67.6    1.05   15.48   2,132     39.7       0      baseline     13.4     7610
-  js         3/3    151.4    1.54   15.31   1,901     58.4       0  1.12x slower     59.3        -
+  python     1/1    277.0    0.85    1.21   2,892        -       0  1.29x faster     25.1        -
+  rust       1/1    154.7    0.89    1.44   2,784        -       0  1.24x faster      6.7      854
+  go         1/1    535.2    0.72    1.28   2,746        -       0  1.22x faster     55.2     6162
+  cpp        1/1     75.8    0.58    0.93   2,743        -       0  1.22x faster      7.2       55
+  cp3        1/1    855.4    0.90    1.21   2,248        -       0      baseline     19.7     8079
+  js         1/1    157.2    1.49   11.22   2,110        -       0  1.07x slower     69.4        -
+  java       1/1    328.1    1.44    2.33   2,052        -       0  1.10x slower    199.1        4
   goose      0/0        -       -       -  no run        -       0             -        -        -
     x goose  build failed: collect2.exe: error: ld returned 1 exit status
 
-gate: BIG WARN (fix this): large-response: cp3 2132 req/s is 2.18x slower than cpp (4649 req/s), tripwire 1.20x
-gate: BIG WARN (fix this): large-response: cp3 2132 req/s is 2.35x slower than rust (5008 req/s), tripwire 1.20x
-gate: BIG WARN (fix this): large-response: cp3 2132 req/s is 2.16x slower than go (4598 req/s), tripwire 1.00x
-gate: BIG WARN (fix this): large-response: cp3 2132 req/s is 1.57x slower than python (3353 req/s), tripwire 1.00x
-gate: BIG WARN (fix this): large-response: cp3 2132 req/s is 1.62x slower than java (3446 req/s), tripwire 1.00x
+gate: BIG WARN (fix this): large-response: cp3 2248 req/s is 1.22x slower than cpp (2743 req/s), tripwire 1.20x
+gate: BIG WARN (fix this): large-response: cp3 2248 req/s is 1.24x slower than rust (2784 req/s), tripwire 1.20x
+gate: BIG WARN (fix this): large-response: cp3 2248 req/s is 1.22x slower than go (2746 req/s), tripwire 1.00x
+gate: BIG WARN (fix this): large-response: cp3 2248 req/s is 1.29x slower than python (2892 req/s), tripwire 1.00x
 ```

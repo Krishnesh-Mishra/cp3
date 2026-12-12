@@ -124,20 +124,19 @@ Rerun the row with `python benchmarks/runner/run_benchmark.py --only exception-c
 
 ## Results
 
-_Updated 2026-12-03T23:49:06 by `python benchmarks/runner/run_benchmark.py --reps 10 --seconds 10`._
+_Updated 2026-12-12T13:58:36 by `python benchmarks/runner/run_benchmark.py --only exception-cost --reps 5`._
 
 ```text
-  ◆ exception-cost  expected = 446742259 446742259 | 1,000,000 throw/catch vs sentinel-return iterations | median/best/p95 ms; C…
+  * exception-cost  expected = 446742259 446742259 | 1,000,000 throw/catch vs sentinel-return iterations | median/best/p95 ms; ..
   lang    median ms  best ms  p95 ms   CV%        vs cp3  RSS MiB  bin KiB
-  ────────────────────────────────────────────────────────────────────────
-  java        265.6    246.2   286.9   5.1  4.46x faster    189.3        1
-  python      395.0    390.2   545.6  11.4  3.00x faster     11.1        -
-  cpp         592.5    584.3   648.7   3.2  2.00x faster      4.9       23
-  cp3        1184.7   1161.2  1466.7   8.3      baseline      6.4      523
-  js         1741.6   1532.6  1994.6   7.5  1.47x slower     40.6        -
-    ✓  output verified: 5/5 match oracle '446742259 446742259'
+  ------------------------------------------------------------------------
+  java        260.9    258.9   285.7   4.9  2.28x faster    185.7        1
+  python      382.8    380.4   416.3   3.9  1.55x faster     11.0        -
+  cpp         588.4    581.3   670.0   6.3  1.01x faster      4.9       21
+  cp3         593.9    582.7   909.4  21.1      baseline      6.9      524
+  js         1936.7   1532.1  2009.5  10.4  3.26x slower     54.1        -
+    +  output verified: 5/5 match oracle '446742259 446742259'
 
-gate: BIG WARN (fix this): exception-cost: cp3 1185 ms is 2.00x cpp (592 ms), tripwire 1.20x
-gate: BIG WARN (fix this): exception-cost: cp3 1185 ms is 3.00x python (395 ms), tripwire 1.00x
-gate: BIG WARN (fix this): exception-cost: cp3 1185 ms is 4.46x java (266 ms), tripwire 1.00x
+gate: BIG WARN (fix this): exception-cost: cp3 594 ms is 1.55x python (383 ms), tripwire 1.00x
+gate: BIG WARN (fix this): exception-cost: cp3 594 ms is 2.28x java (261 ms), tripwire 1.00x
 ```

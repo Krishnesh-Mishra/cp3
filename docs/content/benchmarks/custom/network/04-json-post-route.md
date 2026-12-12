@@ -168,22 +168,23 @@ Toolchain used: cp3c 0.3.1 (`build/windows-release`), g++ 16.1.0
 
 ## Results
 
-_Updated 2026-12-09T17:10:59 by `python benchmarks/runner/run_benchmark.py --only compute-single,hello-world,string-churn,array-parallel-sort,health-server,json-post-route --reps 1 --hello-reps 2 --seconds 2 --latency 20 --warmup 10`._
+_Updated 2026-12-12T15:20:58 by `python benchmarks/runner/run_benchmark.py --only json-post-route --reps 1 --seconds 3 --latency 20 --warmup 10`._
 
 ```text
   * json-post-route  median boot/req/s; pooled latency p50/p95; CV = run-to-run variation %
-  lang    ok/run  boot ms  p50 ms  p95 ms   req/s  RPS CV%  errors  vs cp3  RSS MiB  bin KiB
-  ------------------------------------------------------------------------------------------
-  rust       1/1    252.4    0.38    0.54   6,967        -       0       -      7.2      859
-  cpp        1/1    171.6    0.30    0.36   6,906        -       0       -      6.4       74
-  js         1/1    248.6    0.62    0.71   6,318        -       0       -     59.6        -
-  java       1/1    507.4    1.25    1.82   5,460        -       0       -    351.9        6
-  go         1/1   1103.4    0.45    0.50   5,197        -       0       -     56.7     6212
-  python     1/1    443.8    0.62    0.66   3,911        -       0       -     24.5        -
-  cp3        0/0        -       -       -  no run        -       0       -        -        -
-  goose      0/0        -       -       -  no run        -       0       -        -        -
-    ! cp3  not runnable yet: C:/Users/Krishnesh/dev/cp3\src/std/data/include\cp3/std/data.hpp:1299:21: error: functions that
-           differ only in their return type cannot be overloaded
-    x goose  build failed: C:\Users\Krishnesh\dev\cp3\benchmarks\runner\.cache\20261209T170117-08bd68\cases\network\json-post-rout
+  lang    ok/run  boot ms  p50 ms  p95 ms   req/s  RPS CV%  errors        vs cp3  RSS MiB  bin KiB
+  ------------------------------------------------------------------------------------------------
+  rust       1/1    235.5    0.40    0.49  15,687        -       0  1.07x faster      7.2      859
+  cpp        1/1    136.4    0.24    0.47  15,476        -       0  1.06x faster      6.4       74
+  cp3        1/1    824.9    0.19    0.26  14,614        -       0      baseline     18.7     8108
+  go         1/1    919.4    0.22    0.42  13,568        -       0  1.08x slower     56.9     6212
+  js         1/1    148.3    0.27    0.51  12,459        -       0  1.17x slower     72.8        -
+  java       1/1    370.5    0.77    0.91   9,023        -       0  1.62x slower    409.9        6
+  python     1/1    219.9    0.50    0.68   8,271        -       0  1.77x slower     24.8        -
+  goose      0/0        -       -       -  no run        -       0             -        -        -
+    x goose  build failed: C:\Users\Krishnesh\dev\cp3\benchmarks\runner\.cache\20261212T151954-7d68e6\cases\network\json-post-rout
              e\goose\main.goose:23: error: cannot find the module net, looked for
+
+gate: WARN json-post-route: cp3 14614 req/s is 1.06x slower than cpp (15476 req/s), watch 1.05x
+gate: WARN json-post-route: cp3 14614 req/s is 1.07x slower than rust (15687 req/s), watch 1.05x
 ```

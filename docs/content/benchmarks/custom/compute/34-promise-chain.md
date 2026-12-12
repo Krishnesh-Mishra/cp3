@@ -204,20 +204,24 @@ columns; the expected value in `runner.py` is the 2-line output above.
 
 ## Results
 
-_Updated 2026-12-10T09:42:44 by `python benchmarks/runner/run_benchmark.py --only sse-stream-parser,json-stream-incremental,http-client-concurrent,prompt-context-builder,tokenizer-bpe,json-schema-validation,tool-dispatch,context-deduplication,embedding-cosine-search,binary-serialization,async-task-density,async-task-churn,state-hibernate-resume,actor-mailbox,actor-ping-pong,actor-broadcast,recursive-task-spawn,dag-scheduler,worker-transfer,durable-checkpoint,subprocess-streaming,runtime-soak,promise-chain,async-frame-capture,refcount-churn,cyclic-object-graph,zero-copy-buffer-slice,bounded-async-queue,async-cancellation,timer-density --reps 1`._
+_Updated 2026-12-12T19:57:24 by `python benchmarks/runner/run_benchmark.py --only promise-chain --reps 5`._
 
 ```text
   * promise-chain  expected = final=2000000
 side=2000000 | cross-language checksum | median/best/p95 ms; CV = variation %
-  lang    median ms  best ms  p95 ms  CV%  vs cp3  RSS MiB  bin KiB
-  -----------------------------------------------------------------
-  java        363.7    363.7   363.7    -       -    102.2        2
-  js          848.5    848.5   848.5    -       -    432.7        -
-  rust        862.9    862.9   862.9    -       -    372.3      844
-  go          993.2    993.2   993.2    -       -    221.1     1762
-  cpp        1027.3   1027.3  1027.3    -       -    254.4       47
-  python     2858.6   2858.6  2858.6    -       -    501.7        -
-  cp3             -        -       -    -       -        -        -
-    ! cp3  not runnable yet: src/index.cp3:27:1: error: CP3401: type mismatch: cannot assign 'Promise<number>' to 'Promise<i64>'
-    +  output verified: 6/6 match oracle 'final=2000000\nside=2000000'
+  lang    median ms  best ms  p95 ms   CV%        vs cp3  RSS MiB  bin KiB
+  ------------------------------------------------------------------------
+  java        137.7    132.0   146.4   4.6  5.13x faster     98.7        2
+  go          432.3    386.0   443.3   6.2  1.63x faster    220.7     1762
+  rust        441.2    425.5   455.3   2.4  1.60x faster    372.3      844
+  js          555.3    537.0   584.9   3.2  1.27x faster    449.3        -
+  cpp         683.8    677.9   716.9   2.2  1.03x faster    254.5       47
+  cp3         706.2    671.1   999.6  17.9      baseline    407.8      566
+  python     2417.4   2342.7  2489.0   2.4  3.42x slower    501.8        -
+    +  output verified: 7/7 match oracle 'final=2000000\nside=2000000'
+
+gate: BIG WARN (fix this): promise-chain: cp3 706 ms is 1.60x rust (441 ms), tripwire 1.20x
+gate: BIG WARN (fix this): promise-chain: cp3 706 ms is 1.63x go (432 ms), tripwire 1.00x
+gate: BIG WARN (fix this): promise-chain: cp3 706 ms is 1.27x js (555 ms), tripwire 1.00x
+gate: BIG WARN (fix this): promise-chain: cp3 706 ms is 5.13x java (138 ms), tripwire 1.00x
 ```

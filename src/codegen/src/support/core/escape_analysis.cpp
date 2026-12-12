@@ -5273,6 +5273,393 @@ private:
     const SemaResult& sema_;
 };
 
+// Interval range proof for expression values (rolling-rows invariant
+// obligation): known=false means "unproven". Only the lower bound ever
+// gates anything; the upper bound exists so +/-/* composition stays
+// sound. Caps at 2^62; overflow of the interval arithmetic itself is
+// unknown, never a wrap.
+struct NonNegRange {
+    bool known = false;
+    std::int64_t lo = 0;
+    std::int64_t hi = 0;
+};
+
+inline bool nativeIntRangeOf(const Type& t, std::int64_t& lo,
+                             std::int64_t& hi) {
+    if (t.kind != TypeKind::Native) return false;
+    const std::string& n = t.name;
+    const std::int64_t cap = std::int64_t{1} << 62;
+    if (n == "u8") { lo = 0; hi = 255; }
+    else if (n == "u16") { lo = 0; hi = 65535; }
+    else if (n == "u32") { lo = 0; hi = 4294967295LL; }
+    else if (n == "u64" || n == "usize") { lo = 0; hi = cap; }
+    else if (n == "i8") { lo = -128; hi = 127; }
+    else if (n == "i16") { lo = -32768; hi = 32767; }
+    else if (n == "i32") { lo = -2147483648LL; hi = 2147483647LL; }
+    else if (n == "i64" || n == "isize") { lo = -cap; hi = cap; }
+    else return false;
+    return true;
+}
+
+NonNegRange evalNonNegRange(const Expr* e, const SemaResult& sema,
+                            const RollingConstEnv& constEnv,
+                            bool parseToShadowed, int depth) {
+    NonNegRange out;
+    if (e == nullptr || depth > 8) return out;
+    const std::int64_t cap = std::int64_t{1} << 62;
+    switch (e->kind) {
+        case NodeKind::NumberLiteral: {
+            const double v = static_cast<const NumberLiteral&>(*e).value;
+            if (!std::isfinite(v) || v > 9.3e18 || v < -9.3e18) return out;
+            const double fl = std::floor(v);
+            const double ce = std::ceil(v);
+            if (fl < -static_cast<double>(cap) || ce > static_cast<double>(cap)) {
+                return out;
+            }
+            out.known = true;
+            out.lo = static_cast<std::int64_t>(fl);
+            out.hi = static_cast<std::int64_t>(ce);
+            return out;
+        }
+        case NodeKind::BoolLiteral:
+            out.known = true;
+            out.lo = out.hi = static_cast<const BoolLiteral&>(*e).value ? 1 : 0;
+            return out;
+        case NodeKind::Identifier: {
+            std::int64_t v = 0;
+            if (constEnv.eval(e, v)) {
+                out.known = true;
+                out.lo = out.hi = v;
+                return out;
+            }
+            const Type* t = sema.typeOf(e->nodeId);
+            if (t != nullptr) {
+                std::int64_t lo = 0, hi = 0;
+                if (nativeIntRangeOf(t->literalBaseType(), lo, hi) &&
+                    lo >= 0) {
+                    out.known = true;
+                    out.lo = lo;
+                    out.hi = hi;
+                }
+            }
+            return out;
+        }
+        case NodeKind::MemberExpr: {
+            const auto& m = static_cast<const MemberExpr&>(*e);
+            if (!m.optional && m.property == "length") {
+                out.known = true;
+                out.lo = 0;
+                out.hi = cap;
+            }
+            return out;
+        }
+        case NodeKind::UnaryExpr: {
+            const auto& u = static_cast<const UnaryExpr&>(*e);
+            if (u.op != UnaryOp::Negate && u.op != UnaryOp::Plus) return out;
+            const NonNegRange inner =
+                evalNonNegRange(u.operand.get(), sema, constEnv,
+                                parseToShadowed, depth + 1);
+            if (!inner.known) return out;
+            out.known = true;
+            if (u.op == UnaryOp::Negate) {
+                out.lo = -inner.hi;
+                out.hi = -inner.lo;
+            } else {
+                out.lo = inner.lo;
+                out.hi = inner.hi;
+            }
+            return out;
+        }
+        case NodeKind::BinaryExpr: {
+            const auto& b = static_cast<const BinaryExpr&>(*e);
+            const NonNegRange x =
+                evalNonNegRange(b.left.get(), sema, constEnv,
+                                parseToShadowed, depth + 1);
+            if (b.op == BinaryOp::Modulo) {
+                std::int64_t k = 0;
+                if (x.known && x.lo >= 0 &&
+                    constEnv.eval(b.right.get(), k) && k > 0) {
+                    out.known = true;
+                    out.lo = 0;
+                    out.hi = k - 1;
+                }
+                return out;
+            }
+            const NonNegRange y =
+                evalNonNegRange(b.right.get(), sema, constEnv,
+                                parseToShadowed, depth + 1);
+            if (!x.known || !y.known) return out;
+            const __int128 cap128 = static_cast<__int128>(cap);
+            if (b.op == BinaryOp::Add) {
+                const __int128 lo = static_cast<__int128>(x.lo) + y.lo;
+                const __int128 hi = static_cast<__int128>(x.hi) + y.hi;
+                if (lo < -cap128 || hi > cap128) return out;
+                out.known = true;
+                out.lo = static_cast<std::int64_t>(lo);
+                out.hi = static_cast<std::int64_t>(hi);
+            } else if (b.op == BinaryOp::Subtract) {
+                const __int128 lo = static_cast<__int128>(x.lo) - y.hi;
+                const __int128 hi = static_cast<__int128>(x.hi) - y.lo;
+                if (lo < -cap128 || hi > cap128) return out;
+                out.known = true;
+                out.lo = static_cast<std::int64_t>(lo);
+                out.hi = static_cast<std::int64_t>(hi);
+            } else if (b.op == BinaryOp::Multiply) {
+                const __int128 p[4] = {static_cast<__int128>(x.lo) * y.lo,
+                                      static_cast<__int128>(x.lo) * y.hi,
+                                      static_cast<__int128>(x.hi) * y.lo,
+                                      static_cast<__int128>(x.hi) * y.hi};
+                __int128 lo = p[0], hi = p[0];
+                for (int i = 1; i < 4; ++i) {
+                    if (p[i] < lo) lo = p[i];
+                    if (p[i] > hi) hi = p[i];
+                }
+                if (lo < -cap128 || hi > cap128) return out;
+                out.known = true;
+                out.lo = static_cast<std::int64_t>(lo);
+                out.hi = static_cast<std::int64_t>(hi);
+            }
+            return out;
+        }
+        case NodeKind::ConditionalExpr: {
+            const auto& c = static_cast<const ConditionalExpr&>(*e);
+            const NonNegRange a = evalNonNegRange(c.whenTrue.get(), sema,
+                                                  constEnv, parseToShadowed,
+                                                  depth + 1);
+            const NonNegRange b = evalNonNegRange(c.whenFalse.get(), sema,
+                                                  constEnv, parseToShadowed,
+                                                  depth + 1);
+            if (a.known && b.known) {
+                out.known = true;
+                out.lo = a.lo < b.lo ? a.lo : b.lo;
+                out.hi = a.hi > b.hi ? a.hi : b.hi;
+            }
+            return out;
+        }
+        case NodeKind::CallExpr: {
+            // parseTo<T>(e): landed values lie in arg-range intersected
+            // with the target range (out-of-range throws, never lands).
+            if (parseToShadowed) return out;
+            const auto& call = static_cast<const CallExpr&>(*e);
+            if (call.optional || !call.callee ||
+                call.callee->kind != NodeKind::Identifier ||
+                static_cast<const Identifier&>(*call.callee).name !=
+                    "parseTo" ||
+                call.arguments.size() != 1 || !call.arguments.front()) {
+                return out;
+            }
+            NonNegRange inner = evalNonNegRange(call.arguments.front().get(),
+                                                sema, constEnv,
+                                                parseToShadowed, depth + 1);
+            if (!inner.known) return out;
+            const Type* target = sema.typeOf(e->nodeId);
+            if (target == nullptr) return out;
+            std::int64_t lo = 0, hi = 0;
+            if (!nativeIntRangeOf(target->literalBaseType(), lo, hi)) {
+                return inner;  // float target: range passes through
+            }
+            out.known = true;
+            out.lo = inner.lo > lo ? inner.lo : lo;
+            out.hi = inner.hi < hi ? inner.hi : hi;
+            if (out.lo > out.hi) out.known = false;
+            return out;
+        }
+        default:
+            return out;
+    }
+}
+
+// Whole-unit classification for one array binding: every element write
+// must carry a provably non-negative value, and every other use must be
+// a plain read (index read, length, index-read declarator). Anything
+// else -- other methods, element updates, rebinding the handle, whole
+// array escapes (call arguments, returns, aliases) -- rejects.
+class ArrayElementRangeScan final : public detail::StructuralWalk {
+public:
+    ArrayElementRangeScan(
+        const SemaResult& sema, std::uint32_t binding, std::string name,
+        const std::function<bool(const Expr&)>& nonNegative)
+        : sema_(sema),
+          binding_(binding),
+          name_(std::move(name)),
+          nonNegative_(nonNegative) {}
+
+    bool ok = true;
+
+protected:
+    std::optional<std::uint32_t> bindingOf(const Identifier& id) const {
+        if (const auto b = sema_.resolvedBindings.find(id.nodeId);
+            b != sema_.resolvedBindings.end()) {
+            return b->second;
+        }
+        if (id.name == name_) return binding_;  // unrecorded write target
+        return std::nullopt;
+    }
+
+    bool onNode(const Node& node) override {
+        if (!ok) return true;
+        switch (node.kind) {
+            case NodeKind::CallExpr: {
+                const auto& call = static_cast<const CallExpr&>(node);
+                for (const auto& arg : call.arguments) {
+                    if (arg && arg->kind == NodeKind::Identifier &&
+                        bindingOf(static_cast<const Identifier&>(*arg)) ==
+                            binding_) {
+                        ok = false;
+                        return true;
+                    }
+                }
+                if (call.callee &&
+                    call.callee->kind == NodeKind::MemberExpr) {
+                    const auto& m =
+                        static_cast<const MemberExpr&>(*call.callee);
+                    if (m.object &&
+                        m.object->kind == NodeKind::Identifier &&
+                        bindingOf(static_cast<const Identifier&>(*m.object)) ==
+                            binding_) {
+                        const bool isPush =
+                            !m.optional && m.property == "push" &&
+                            call.arguments.size() == 1 &&
+                            call.arguments.front() &&
+                            nonNegative_(*call.arguments.front());
+                        if (!isPush) ok = false;
+                        return !ok;
+                    }
+                }
+                break;
+            }
+            case NodeKind::AssignmentExpr: {
+                const auto& a = static_cast<const AssignmentExpr&>(node);
+                if (a.target && a.target->kind == NodeKind::IndexExpr) {
+                    const auto& ix =
+                        static_cast<const IndexExpr&>(*a.target);
+                    if (ix.object &&
+                        ix.object->kind == NodeKind::Identifier &&
+                        bindingOf(static_cast<const Identifier&>(*ix.object)) ==
+                            binding_) {
+                        if (a.op != AssignOp::Assign || !a.value ||
+                            !nonNegative_(*a.value)) {
+                            ok = false;
+                        }
+                        return !ok;
+                    }
+                }
+                if (a.target && a.target->kind == NodeKind::MemberExpr) {
+                    const auto& m =
+                        static_cast<const MemberExpr&>(*a.target);
+                    if (m.object &&
+                        m.object->kind == NodeKind::Identifier &&
+                        bindingOf(static_cast<const Identifier&>(*m.object)) ==
+                            binding_) {
+                        ok = false;
+                        return true;
+                    }
+                }
+                break;
+            }
+            case NodeKind::UpdateExpr: {
+                const auto& u = static_cast<const UpdateExpr&>(node);
+                if (u.operand &&
+                    u.operand->kind == NodeKind::IndexExpr) {
+                    const auto& ix =
+                        static_cast<const IndexExpr&>(*u.operand);
+                    if (ix.object &&
+                        ix.object->kind == NodeKind::Identifier &&
+                        bindingOf(static_cast<const Identifier&>(*ix.object)) ==
+                            binding_) {
+                        ok = false;
+                        return true;
+                    }
+                }
+                break;
+            }
+            case NodeKind::VariableDeclarator: {
+                const auto& d =
+                    static_cast<const VariableDeclarator&>(node);
+                if (d.init && d.init->kind == NodeKind::Identifier &&
+                    bindingOf(static_cast<const Identifier&>(*d.init)) ==
+                        binding_) {
+                    ok = false;
+                    return true;
+                }
+                break;
+            }
+            case NodeKind::ReturnStatement: {
+                const auto& r = static_cast<const ReturnStatement&>(node);
+                if (r.argument && r.argument->kind == NodeKind::Identifier &&
+                    bindingOf(static_cast<const Identifier&>(*r.argument)) ==
+                        binding_) {
+                    ok = false;
+                    return true;
+                }
+                break;
+            }
+            case NodeKind::UnaryExpr: {
+                const auto& u = static_cast<const UnaryExpr&>(node);
+                if (u.op == UnaryOp::Delete && u.operand &&
+                    u.operand->kind == NodeKind::IndexExpr) {
+                    const auto& ix =
+                        static_cast<const IndexExpr&>(*u.operand);
+                    if (ix.object &&
+                        ix.object->kind == NodeKind::Identifier &&
+                        bindingOf(static_cast<const Identifier&>(*ix.object)) ==
+                            binding_) {
+                        ok = false;
+                        return true;
+                    }
+                }
+                break;
+            }
+            default:
+                break;
+        }
+        return false;
+    }
+
+    void writeIdentifier(const Identifier& id) override {
+        if (bindingOf(id) == binding_) ok = false;  // handle rebinding
+    }
+
+private:
+    const SemaResult& sema_;
+    std::uint32_t binding_;
+    std::string name_;
+    const std::function<bool(const Expr&)>& nonNegative_;
+};
+
+// True when every element that can ever land in `arrayBinding` is
+// provably >= 0: literal-initializer elements (or an empty literal) plus
+// a whole-unit classification of every write (pushes and plain element
+// assignments with provably non-negative values; reads unrestricted).
+bool arrayElementsNonNegative(const Program& program, const SemaResult& sema,
+                              const RollingConstEnv& constEnv,
+                              std::uint32_t arrayBinding,
+                              const std::string& arrayName,
+                              bool parseToShadowed) {
+    const auto declIt = constEnv.byBinding.find(arrayBinding);
+    if (declIt == constEnv.byBinding.end() || declIt->second == nullptr ||
+        declIt->second->init == nullptr ||
+        declIt->second->init->kind != NodeKind::ArrayLiteral) {
+        return false;
+    }
+    const auto nonNegative = [&](const Expr& e) {
+        const NonNegRange r =
+            evalNonNegRange(&e, sema, constEnv, parseToShadowed, 0);
+        return r.known && r.lo >= 0;
+    };
+    for (const auto& el :
+         static_cast<const ArrayLiteral&>(*declIt->second->init).elements) {
+        if (!el || el->kind == NodeKind::SpreadElement || !nonNegative(*el)) {
+            return false;
+        }
+    }
+    ArrayElementRangeScan scan(sema, arrayBinding, arrayName, nonNegative);
+    for (const StmtPtr& stmt : program.body) {
+        if (stmt) scan.walk(*stmt);
+    }
+    return scan.ok;
+}
+
 // Every binding written in a subtree (assignment/update identifier
 // targets and declarator bindings), by sema binding id.
 class RollingWriteScan final : public detail::StructuralWalk {
@@ -5660,6 +6047,12 @@ void GeneratorState::analyzeRollingRows(const Program& program) {
     }
     constEnv.writtenBindings = &unitWriteScan.assignedWritten;
     constEnv.writtenNames = &unitWriteScan.assignedWrittenNames;
+    // A user `parseTo` function would invalidate the interval proof's
+    // parseTo case; any function-unit declaration of that name shadows.
+    bool parseToShadowed = false;
+    for (const auto& entry : sema_.functions) {
+        if (entry.second.name == "parseTo") parseToShadowed = true;
+    }
 
     RollingBlockScan blockScan;
     for (const StmtPtr& statement : program.body) {
@@ -6683,11 +7076,59 @@ void GeneratorState::analyzeRollingRows(const Program& program) {
                                     // >= 0 PROVEN: the invariant must
                                     // const-evaluate (RollingConstEnv)
                                     // to a non-negative value and
-                                    // keep it (unwritten unit-wide),
-                                    // so runtime-loaded invariants
-                                    // (e.g. `wi` from array data)
-                                    // reject the plan.
-                                    std::int64_t invValue = 0;
+                                    // keep it (unwritten unit-wide), OR
+                                    // be a plain load from an array
+                                    // whose every element is proven
+                                    // >= 0 (arrayElementsNonNegative).
+                                    bool invNonNegative = false;
+                                    {
+                                        std::int64_t invValue = 0;
+                                        if (constEnv.eval(
+                                                binary.right.get(),
+                                                invValue) &&
+                                            invValue >= 0) {
+                                            invNonNegative = true;
+                                        } else if (inv.has_value()) {
+                                            const Expr* loadExpr =
+                                                binary.right.get();
+                                            if (const auto dit =
+                                                    constEnv.byBinding.find(
+                                                        *inv);
+                                                dit != constEnv.byBinding.end() &&
+                                                dit->second != nullptr &&
+                                                dit->second->init) {
+                                                loadExpr =
+                                                    dit->second->init.get();
+                                            }
+                                            if (loadExpr->kind ==
+                                                NodeKind::IndexExpr) {
+                                                const auto& ix =
+                                                    static_cast<
+                                                        const IndexExpr&>(
+                                                        *loadExpr);
+                                                if (ix.object &&
+                                                    ix.object->kind ==
+                                                        NodeKind::Identifier) {
+                                                    const auto& arrId =
+                                                        static_cast<
+                                                            const Identifier&>(
+                                                            *ix.object);
+                                                    if (const auto arrBinding =
+                                                            rollingBindingOf(
+                                                                sema_,
+                                                                arrId.nodeId)) {
+                                                        invNonNegative =
+                                                            arrayElementsNonNegative(
+                                                                program, sema_,
+                                                                constEnv,
+                                                                *arrBinding,
+                                                                arrId.name,
+                                                                parseToShadowed);
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
                                     verdict.ok =
                                         inv.has_value() &&
                                         *inv != innerBinding &&
@@ -6697,9 +7138,7 @@ void GeneratorState::analyzeRollingRows(const Program& program) {
                                         !innerWriteScan.writesBinding(
                                             *inv, invId->name) &&
                                         guards.count(*inv) != 0 &&
-                                        constEnv.eval(
-                                            binary.right.get(), invValue) &&
-                                        invValue >= 0 &&
+                                        invNonNegative &&
                                         !unitWriteScan.assignsBinding(
                                             *inv, invId->name);
                                     return verdict;

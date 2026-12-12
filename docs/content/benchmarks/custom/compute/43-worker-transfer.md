@@ -201,25 +201,20 @@ goose build -o worker-transfer.exe main.goose && ./worker-transfer.exe
 
 ## Results
 
-_Updated 2026-12-10T09:35:14 by `python benchmarks/runner/run_benchmark.py --only sse-stream-parser,json-stream-incremental,http-client-concurrent,prompt-context-builder,tokenizer-bpe,json-schema-validation,tool-dispatch,context-deduplication,embedding-cosine-search,binary-serialization,async-task-density,async-task-churn,state-hibernate-resume,actor-mailbox,actor-ping-pong,actor-broadcast,recursive-task-spawn,dag-scheduler,worker-transfer,durable-checkpoint,subprocess-streaming,runtime-soak,promise-chain,async-frame-capture,refcount-churn,cyclic-object-graph,zero-copy-buffer-slice,bounded-async-queue,async-cancellation,timer-density --reps 1`._
+_Updated 2026-12-12T15:14:47 by `python benchmarks/runner/run_benchmark.py --only worker-transfer --reps 5`._
 
 ```text
   * worker-transfer  expected = 3200
 117037 | cross-language checksum | median/best/p95 ms; CV = variation %
-  lang    median ms  best ms  p95 ms  CV%        vs cp3  RSS MiB  bin KiB
-  -----------------------------------------------------------------------
-  cpp         375.8    375.8   375.8    -  4.12x faster      5.4       34
-  rust        461.8    461.8   461.8    -  3.35x faster      5.1      891
-  goose       745.2    745.2   745.2    -  2.08x faster     14.9       61
-  java        768.3    768.3   768.3    -  2.01x faster    177.0        3
-  go          806.9    806.9   806.9    -  1.92x faster     12.4     1766
-  cp3        1547.0   1547.0  1547.0    -      baseline      9.0      612
-  python     1802.6   1802.6  1802.6    -  1.17x slower     20.6        -
-  js         2294.9   2294.9  2294.9    -  1.48x slower    157.3        -
+  lang    median ms  best ms  p95 ms   CV%        vs cp3  RSS MiB  bin KiB
+  ------------------------------------------------------------------------
+  cpp         242.8    236.4   330.8  15.4         1.00x      5.4       34
+  cp3         242.9    235.3   592.8  45.5      baseline      8.5      628
+  rust        259.0    240.7   412.5  24.6  1.07x slower      5.1      891
+  go          314.8    294.9   665.7  42.0  1.30x slower     16.9     1766
+  java        516.2    477.9   523.0   3.6  2.13x slower    182.8        3
+  goose       658.5    585.5   757.0   9.4  2.71x slower     15.2       61
+  python     1196.8   1182.0  1260.1   2.5  4.93x slower     20.7        -
+  js         1382.7   1328.1  1413.3   2.6  5.69x slower    168.6        -
     +  output verified: 8/8 match oracle '3200\n117037'
-
-gate: BIG WARN (fix this): worker-transfer: cp3 1547 ms is 4.12x cpp (376 ms), tripwire 1.20x
-gate: BIG WARN (fix this): worker-transfer: cp3 1547 ms is 3.35x rust (462 ms), tripwire 1.20x
-gate: BIG WARN (fix this): worker-transfer: cp3 1547 ms is 1.92x go (807 ms), tripwire 1.00x
-gate: BIG WARN (fix this): worker-transfer: cp3 1547 ms is 2.01x java (768 ms), tripwire 1.00x
 ```

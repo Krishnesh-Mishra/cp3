@@ -108,19 +108,20 @@ The latest full-run timings live in `benchmarks/results.md`.
 
 ## Results
 
-_Updated 2026-12-03T23:20:26 by `python benchmarks/runner/run_benchmark.py --reps 10 --seconds 10`._
+_Updated 2026-12-12T16:47:24 by `python benchmarks/runner/run_benchmark.py --only health-server-multi --reps 1 --seconds 3 --latency 20 --warmup 10`._
 
 ```text
-  ◆ health-server-multi  median boot/req/s; pooled latency p50/p95; CV = run-to-run variation %
+  * health-server-multi  median boot/req/s; pooled latency p50/p95; CV = run-to-run variation %
   lang        ok/run  boot ms  p50 ms  p95 ms   req/s  RPS CV%  errors        vs cp3  RSS MiB  bin KiB
-  ────────────────────────────────────────────────────────────────────────────────────────────────────
-  cp3            1/1    520.6    0.16    0.32  69,962        -       0      baseline     30.7     7612
-  cpp            1/1    520.1    0.13    0.15  69,646        -      12  1.00x slower      6.0       66
-  rust           1/1    508.5    0.14    0.19  59,953        -       0  1.17x slower     10.0     2154
-  go             1/1    514.2    0.14    0.19  53,039        -       0  1.32x slower     72.0    15630
-  python         1/1    510.9    0.20    0.30  39,846        -       0  1.76x slower     22.4        -
-  js-fastify     1/1   1552.9    0.32    0.40  37,153        -       0  1.88x slower     54.5        -
-  dotnet         1/1    544.4    0.23    0.32  34,020        -       0  2.06x slower    363.5        9
-  js             1/1   1545.9    0.31    0.41  30,963        -       0  2.26x slower     50.9        -
-  java           1/1   2171.8    0.56    0.87  28,846        -       0  2.43x slower    381.6    19584
+  ----------------------------------------------------------------------------------------------------
+  cp3            1/1    894.4    0.20    0.27  97,068        -       0      baseline     32.3     8080
+  dotnet         1/1    296.5    0.32    0.40  73,844        -       0  1.31x slower    336.9        9
+  cpp            1/1    170.1    0.27    0.36  73,602        -       0  1.32x slower      6.4       61
+  python         1/1    466.7    0.48    0.78  65,682        -       0  1.48x slower     22.7        -
+  go             1/1    299.0    0.42    0.61  63,044        -       0  1.54x slower     73.8    15630
+  js             1/1    334.2    0.43    0.64  55,609        -       0  1.75x slower     60.6        -
+  java           1/1   3194.6    1.02    1.52  50,037        -       0  1.94x slower    399.0    19584
+  rust           0/0        -       -       -  no run        -       0             -        -        -
+  js-fastify     0/0        -       -       -  no run        -       0             -        -        -
+    x rust  build failed: error: linker `link.exe` not found
 ```

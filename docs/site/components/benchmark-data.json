@@ -5,62 +5,52 @@
   "rows": [
    {
     "lang": "cp3",
-    "reqPerSec": 69962,
-    "rss": 30.7
-   },
-   {
-    "lang": "cpp",
-    "reqPerSec": 69646,
-    "rss": 6
-   },
-   {
-    "lang": "rust",
-    "reqPerSec": 59953,
-    "rss": 10
-   },
-   {
-    "lang": "go",
-    "reqPerSec": 53039,
-    "rss": 72
-   },
-   {
-    "lang": "python",
-    "reqPerSec": 39846,
-    "rss": 22.4
-   },
-   {
-    "lang": "js-fastify",
-    "reqPerSec": 37153,
-    "rss": 54.5
+    "reqPerSec": 97068,
+    "rss": 32.3
    },
    {
     "lang": "dotnet",
-    "reqPerSec": 34020,
-    "rss": 363.5
+    "reqPerSec": 73844,
+    "rss": 336.9
+   },
+   {
+    "lang": "cpp",
+    "reqPerSec": 73602,
+    "rss": 6.4
+   },
+   {
+    "lang": "python",
+    "reqPerSec": 65682,
+    "rss": 22.7
+   },
+   {
+    "lang": "go",
+    "reqPerSec": 63044,
+    "rss": 73.8
    },
    {
     "lang": "js",
-    "reqPerSec": 30963,
-    "rss": 50.9
+    "reqPerSec": 55609,
+    "rss": 60.6
    },
    {
     "lang": "java",
-    "reqPerSec": 28846,
-    "rss": 381.6
+    "reqPerSec": 50037,
+    "rss": 399
    }
   ]
  },
  "totals": {
   "total": 131,
   "withResults": 120,
-  "counted": 117,
-  "firstCount": 18,
+  "counted": 120,
+  "firstCount": 19,
   "medianRank": 5,
-  "medianDeficit": 3.89,
+  "medianDeficit": 3.07,
   "rankDist": [
-   18,
-   10,
-   6,
+   19,
+   11,
+   7,
    83
   ],
   "strongest": [
@@ -130,35 +120,35 @@
   "coverage": [
    {
     "lang": "cp3",
-    "count": 117
+    "count": 120
    },
    {
     "lang": "java",
-    "count": 115
+    "count": 120
    },
    {
     "lang": "js",
-    "count": 115
+    "count": 120
    },
    {
     "lang": "python",
-    "count": 115
+    "count": 120
    },
    {
     "lang": "go",
-    "count": 113
+    "count": 118
    },
    {
     "lang": "cpp",
-    "count": 104
+    "count": 107
    },
    {
     "lang": "rust",
-    "count": 99
+    "count": 103
    },
    {
     "lang": "goose",
-    "count": 68
+    "count": 69
    },
    {
     "lang": "dotnet",
@@ -169,18 +159,18 @@
     "count": 2
    }
   ],
-  "ramCounted": 115,
-  "lowestRssCount": 9,
-  "medianCp3Rss": 12.2,
-  "medianRssRatio": 1.86,
+  "ramCounted": 119,
+  "lowestRssCount": 11,
+  "medianCp3Rss": 12.3,
+  "medianRssRatio": 1.85,
   "medianRssByLang": [
    {
     "lang": "cpp",
-    "medianRss": 6.15
+    "medianRss": 6.2
    },
    {
     "lang": "rust",
-    "medianRss": 6.25
+    "medianRss": 6.4
    },
    {
     "lang": "goose",
@@ -188,26 +178,36 @@
    },
    {
     "lang": "go",
-    "medianRss": 11.9
+    "medianRss": 12
    },
    {
     "lang": "cp3",
-    "medianRss": 12.2
+    "medianRss": 12.3
    },
    {
     "lang": "python",
-    "medianRss": 20.5
-   },
-   {
-    "lang": "js",
-    "medianRss": 50.9
+    "medianRss": 20.8
    },
    {
     "lang": "java",
-    "medianRss": 52.1
+    "medianRss": 52.8
+   },
+   {
+    "lang": "js",
+    "medianRss": 56.2
    }
   ],
   "lowestRss": [
+   {
+    "name": "keepalive-connections",
+    "url": "/benchmarks/custom/network/05-keepalive-connections/",
+    "category": "network",
+    "margin": 1.2,
+    "deficit": null,
+    "cp3Rss": 35.6,
+    "minOtherRss": 172.9,
+    "rssRatio": 0.21
+   },
    {
     "name": "recursive-task-spawn",
     "url": "/benchmarks/custom/compute/35-recursive-task-spawn/",
@@ -227,16 +227,6 @@
     "cp3Rss": 80.2,
     "minOtherRss": 192.7,
     "rssRatio": 0.42
-   },
-   {
-    "name": "json-roundtrip",
-    "url": "/benchmarks/custom/stdlib/08-json-roundtrip/",
-    "category": "stdlib",
-    "margin": 1.35,
-    "deficit": null,
-    "cp3Rss": 6.3,
-    "minOtherRss": 12.7,
-    "rssRatio": 0.5
    }
   ],
   "highestRss": [
@@ -413,16 +403,6 @@
     "rssRatio": 2.02
    },
    {
-    "name": "spectral-norm",
-    "url": "/benchmarks/custom/compute/40-spectral-norm/",
-    "category": "compute",
-    "margin": null,
-    "deficit": 8.54,
-    "cp3Rss": 6.4,
-    "minOtherRss": 4.3,
-    "rssRatio": 1.49
-   },
-   {
     "name": "avl-tree",
     "url": "/benchmarks/custom/dsa-object/02-avl-tree/",
     "category": "dsa-object",
@@ -441,16 +421,6 @@
     "cp3Rss": 7.6,
     "minOtherRss": 3.5,
     "rssRatio": 2.17
-   },
-   {
-    "name": "dp-algorithms",
-    "url": "/benchmarks/custom/compute/18-dp-algorithms/",
-    "category": "compute",
-    "margin": null,
-    "deficit": 8.32,
-    "cp3Rss": 21.5,
-    "minOtherRss": 7.2,
-    "rssRatio": 2.99
    },
    {
     "name": "base64-hex",
@@ -511,16 +481,6 @@
     "cp3Rss": 22.9,
     "minOtherRss": 12.3,
     "rssRatio": 1.86
-   },
-   {
-    "name": "template-format",
-    "url": "/benchmarks/custom/dsa-string/14-template-format/",
-    "category": "dsa-string",
-    "margin": null,
-    "deficit": 7.16,
-    "cp3Rss": 6.1,
-    "minOtherRss": 3.8,
-    "rssRatio": 1.61
    },
    {
     "name": "binary-serialization",
@@ -593,16 +553,6 @@
     "rssRatio": 5.26
    },
    {
-    "name": "hash-string-int",
-    "url": "/benchmarks/custom/dsa-map/04-hash-string-int/",
-    "category": "dsa-map",
-    "margin": null,
-    "deficit": 5.7,
-    "cp3Rss": 47,
-    "minOtherRss": 20.9,
-    "rssRatio": 2.25
-   },
-   {
     "name": "actor-mailbox",
     "url": "/benchmarks/custom/compute/02-actor-mailbox/",
     "category": "compute",
@@ -641,6 +591,16 @@
     "cp3Rss": 51.5,
     "minOtherRss": 18,
     "rssRatio": 2.86
+   },
+   {
+    "name": "promise-chain",
+    "url": "/benchmarks/custom/compute/34-promise-chain/",
+    "category": "compute",
+    "margin": null,
+    "deficit": 5.13,
+    "cp3Rss": 407.8,
+    "minOtherRss": 98.7,
+    "rssRatio": 4.13
    },
    {
     "name": "char-iteration",
@@ -723,16 +683,6 @@
     "rssRatio": 1.47
    },
    {
-    "name": "exception-cost",
-    "url": "/benchmarks/custom/compute/20-exception-cost/",
-    "category": "compute",
-    "margin": null,
-    "deficit": 4.46,
-    "cp3Rss": 6.4,
-    "minOtherRss": 4.9,
-    "rssRatio": 1.31
-   },
-   {
     "name": "callback-emitter",
     "url": "/benchmarks/custom/compute/10-callback-emitter/",
     "category": "compute",
@@ -751,26 +701,6 @@
     "cp3Rss": 51.4,
     "minOtherRss": 18.8,
     "rssRatio": 2.73
-   },
-   {
-    "name": "worker-transfer",
-    "url": "/benchmarks/custom/compute/43-worker-transfer/",
-    "category": "compute",
-    "margin": null,
-    "deficit": 4.12,
-    "cp3Rss": 9,
-    "minOtherRss": 5.1,
-    "rssRatio": 1.76
-   },
-   {
-    "name": "embedding-cosine-search",
-    "url": "/benchmarks/custom/compute/19-embedding-cosine-search/",
-    "category": "compute",
-    "margin": null,
-    "deficit": 3.89,
-    "cp3Rss": 23.3,
-    "minOtherRss": 12.5,
-    "rssRatio": 1.86
    },
    {
     "name": "tokenizer-bpe",
@@ -801,6 +731,16 @@
     "cp3Rss": 48,
     "minOtherRss": 11.8,
     "rssRatio": 4.07
+   },
+   {
+    "name": "http-client-concurrent",
+    "url": "/benchmarks/custom/network/03-http-client-concurrent/",
+    "category": "network",
+    "margin": null,
+    "deficit": 3.58,
+    "cp3Rss": 21.8,
+    "minOtherRss": 6.3,
+    "rssRatio": 3.46
    },
    {
     "name": "backtracking",
@@ -863,14 +803,14 @@
     "rssRatio": 1.04
    },
    {
-    "name": "http-client-concurrent",
-    "url": "/benchmarks/custom/network/03-http-client-concurrent/",
-    "category": "network",
+    "name": "dp-algorithms",
+    "url": "/benchmarks/custom/compute/18-dp-algorithms/",
+    "category": "compute",
     "margin": null,
-    "deficit": 2.98,
-    "cp3Rss": 20.9,
-    "minOtherRss": 6.3,
-    "rssRatio": 3.32
+    "deficit": 2.9,
+    "cp3Rss": 21.9,
+    "minOtherRss": 8,
+    "rssRatio": 2.74
    },
    {
     "name": "records",
@@ -913,16 +853,6 @@
     "rssRatio": 1.67
    },
    {
-    "name": "large-response",
-    "url": "/benchmarks/custom/network/06-large-response/",
-    "category": "network",
-    "margin": null,
-    "deficit": 2.35,
-    "cp3Rss": 13.4,
-    "minOtherRss": 6.1,
-    "rssRatio": 2.2
-   },
-   {
     "name": "subprocess-streaming",
     "url": "/benchmarks/custom/stdlib/20-subprocess-streaming/",
     "category": "stdlib",
@@ -933,6 +863,16 @@
     "rssRatio": 2.59
    },
    {
+    "name": "exception-cost",
+    "url": "/benchmarks/custom/compute/20-exception-cost/",
+    "category": "compute",
+    "margin": null,
+    "deficit": 2.28,
+    "cp3Rss": 6.9,
+    "minOtherRss": 4.9,
+    "rssRatio": 1.41
+   },
+   {
     "name": "closure-capture",
     "url": "/benchmarks/custom/compute/11-closure-capture/",
     "category": "compute",
@@ -941,6 +881,16 @@
     "cp3Rss": 82.6,
     "minOtherRss": 4.5,
     "rssRatio": 18.36
+   },
+   {
+    "name": "durable-checkpoint",
+    "url": "/benchmarks/custom/stdlib/04-durable-checkpoint/",
+    "category": "stdlib",
+    "margin": null,
+    "deficit": 2.26,
+    "cp3Rss": null,
+    "minOtherRss": null,
+    "rssRatio": null
    },
    {
     "name": "tree-walk",
@@ -1013,6 +963,16 @@
     "rssRatio": 37.2
    },
    {
+    "name": "hash-string-int",
+    "url": "/benchmarks/custom/dsa-map/04-hash-string-int/",
+    "category": "dsa-map",
+    "margin": null,
+    "deficit": 1.9,
+    "cp3Rss": 35.6,
+    "minOtherRss": 20.9,
+    "rssRatio": 1.7
+   },
+   {
     "name": "path-join",
     "url": "/benchmarks/custom/stdlib/14-path-join/",
     "category": "stdlib",
@@ -1061,6 +1021,16 @@
     "cp3Rss": 8.6,
     "minOtherRss": 4.4,
     "rssRatio": 1.95
+   },
+   {
+    "name": "embedding-cosine-search",
+    "url": "/benchmarks/custom/compute/19-embedding-cosine-search/",
+    "category": "compute",
+    "margin": null,
+    "deficit": 1.59,
+    "cp3Rss": 23.1,
+    "minOtherRss": 12.1,
+    "rssRatio": 1.91
    },
    {
     "name": "map-churn",
@@ -1123,6 +1093,16 @@
     "rssRatio": 1.15
    },
    {
+    "name": "template-format",
+    "url": "/benchmarks/custom/dsa-string/14-template-format/",
+    "category": "dsa-string",
+    "margin": null,
+    "deficit": 1.4,
+    "cp3Rss": 6.7,
+    "minOtherRss": 4.2,
+    "rssRatio": 1.6
+   },
+   {
     "name": "scene",
     "url": "/benchmarks/custom/dsa-object/11-scene/",
     "category": "dsa-object",
@@ -1151,6 +1131,16 @@
     "cp3Rss": 33.5,
     "minOtherRss": 12.3,
     "rssRatio": 2.72
+   },
+   {
+    "name": "large-response",
+    "url": "/benchmarks/custom/network/06-large-response/",
+    "category": "network",
+    "margin": null,
+    "deficit": 1.29,
+    "cp3Rss": 19.7,
+    "minOtherRss": 6.7,
+    "rssRatio": 2.94
    },
    {
     "name": "os-probe",
@@ -1193,16 +1183,6 @@
     "rssRatio": 1.43
    },
    {
-    "name": "health-server",
-    "url": "/benchmarks/custom/network/01-health-server/",
-    "category": "network",
-    "margin": null,
-    "deficit": 1.17,
-    "cp3Rss": 18.1,
-    "minOtherRss": 6.3,
-    "rssRatio": 2.87
-   },
-   {
     "name": "particles",
     "url": "/benchmarks/custom/stdlib/13-particles/",
     "category": "stdlib",
@@ -1211,6 +1191,36 @@
     "cp3Rss": 5.4,
     "minOtherRss": 3.6,
     "rssRatio": 1.5
+   },
+   {
+    "name": "spectral-norm",
+    "url": "/benchmarks/custom/compute/40-spectral-norm/",
+    "category": "compute",
+    "margin": null,
+    "deficit": 1.08,
+    "cp3Rss": 6,
+    "minOtherRss": 3.9,
+    "rssRatio": 1.54
+   },
+   {
+    "name": "health-server",
+    "url": "/benchmarks/custom/network/01-health-server/",
+    "category": "network",
+    "margin": null,
+    "deficit": 1.08,
+    "cp3Rss": 11.4,
+    "minOtherRss": 6.3,
+    "rssRatio": 1.81
+   },
+   {
+    "name": "json-post-route",
+    "url": "/benchmarks/custom/network/04-json-post-route/",
+    "category": "network",
+    "margin": null,
+    "deficit": 1.07,
+    "cp3Rss": 18.7,
+    "minOtherRss": 6.4,
+    "rssRatio": 2.92
    },
    {
     "name": "actor-broadcast",
@@ -1373,6 +1383,26 @@
     "rssRatio": 0.41
    },
    {
+    "name": "health-server-multi",
+    "url": "/benchmarks/custom/network/02-health-server-multi/",
+    "category": "network",
+    "margin": 1.31,
+    "deficit": null,
+    "cp3Rss": 32.3,
+    "minOtherRss": 6.4,
+    "rssRatio": 5.05
+   },
+   {
+    "name": "async-cancellation",
+    "url": "/benchmarks/custom/compute/04-async-cancellation/",
+    "category": "compute",
+    "margin": 1.25,
+    "deficit": null,
+    "cp3Rss": 103.2,
+    "minOtherRss": 113.7,
+    "rssRatio": 0.91
+   },
+   {
     "name": "compute-single",
     "url": "/benchmarks/custom/compute/13-compute-single/",
     "category": "compute",
@@ -1381,6 +1411,16 @@
     "cp3Rss": 6.9,
     "minOtherRss": 4.7,
     "rssRatio": 1.47
+   },
+   {
+    "name": "keepalive-connections",
+    "url": "/benchmarks/custom/network/05-keepalive-connections/",
+    "category": "network",
+    "margin": 1.2,
+    "deficit": null,
+    "cp3Rss": 35.6,
+    "minOtherRss": 172.9,
+    "rssRatio": 0.21
    },
    {
     "name": "date-format",
@@ -1413,34 +1453,14 @@
     "rssRatio": 1.37
    },
    {
-    "name": "health-server-multi",
-    "url": "/benchmarks/custom/network/02-health-server-multi/",
-    "category": "network",
-    "margin": 1,
+    "name": "worker-transfer",
+    "url": "/benchmarks/custom/compute/43-worker-transfer/",
+    "category": "compute",
+    "margin": 1.07,
     "deficit": null,
-    "cp3Rss": 30.7,
-    "minOtherRss": 6,
-    "rssRatio": 5.12
-   },
-   {
-    "name": "json-post-route",
-    "url": "/benchmarks/custom/network/04-json-post-route/",
-    "category": "network",
-    "margin": null,
-    "deficit": null,
-    "cp3Rss": null,
-    "minOtherRss": null,
-    "rssRatio": null
-   },
-   {
-    "name": "keepalive-connections",
-    "url": "/benchmarks/custom/network/05-keepalive-connections/",
-    "category": "network",
-    "margin": null,
-    "deficit": null,
-    "cp3Rss": null,
-    "minOtherRss": null,
-    "rssRatio": null
+    "cp3Rss": 8.5,
+    "minOtherRss": 5.1,
+    "rssRatio": 1.67
    }
   ]
  },
@@ -1448,15 +1468,15 @@
   "compute": {
    "total": 41,
    "withResults": 41,
-   "counted": 39,
-   "firstCount": 3,
-   "medianRank": 6,
-   "medianDeficit": 4.28,
+   "counted": 41,
+   "firstCount": 5,
+   "medianRank": 5,
+   "medianDeficit": 3.39,
    "rankDist": [
-    3,
+    5,
     4,
-    2,
-    30
+    3,
+    29
    ],
    "strongest": [
     {
@@ -1480,14 +1500,14 @@
      "rssRatio": 0.41
     },
     {
-     "name": "compute-single",
-     "url": "/benchmarks/custom/compute/13-compute-single/",
+     "name": "async-cancellation",
+     "url": "/benchmarks/custom/compute/04-async-cancellation/",
      "category": "compute",
-     "margin": 1.21,
+     "margin": 1.25,
      "deficit": null,
-     "cp3Rss": 6.9,
-     "minOtherRss": 4.7,
-     "rssRatio": 1.47
+     "cp3Rss": 103.2,
+     "minOtherRss": 113.7,
+     "rssRatio": 0.91
     }
    ],
    "weakest": [
@@ -1525,23 +1545,23 @@
    "coverage": [
     {
      "lang": "cp3",
-     "count": 39
+     "count": 41
     },
     {
      "lang": "java",
-     "count": 39
+     "count": 41
     },
     {
      "lang": "js",
-     "count": 39
+     "count": 41
     },
     {
      "lang": "python",
-     "count": 39
+     "count": 41
     },
     {
      "lang": "go",
-     "count": 38
+     "count": 40
     },
     {
      "lang": "cpp",
@@ -1549,15 +1569,15 @@
     },
     {
      "lang": "rust",
-     "count": 32
+     "count": 33
     },
     {
      "lang": "goose",
      "count": 25
     }
    ],
-   "ramCounted": 39,
-   "lowestRssCount": 3,
+   "ramCounted": 41,
+   "lowestRssCount": 4,
    "medianCp3Rss": 10.2,
    "medianRssRatio": 1.77,
    "medianRssByLang": [
@@ -1567,7 +1587,7 @@
     },
     {
      "lang": "rust",
-     "medianRss": 5.45
+     "medianRss": 5.8
     },
     {
      "lang": "goose",
@@ -1575,7 +1595,7 @@
     },
     {
      "lang": "go",
-     "medianRss": 8.05
+     "medianRss": 8.45
     },
     {
      "lang": "cp3",
@@ -1583,15 +1603,15 @@
     },
     {
      "lang": "python",
-     "medianRss": 20.6
-    },
-    {
-     "lang": "js",
-     "medianRss": 46.5
+     "medianRss": 20.8
     },
     {
      "lang": "java",
      "medianRss": 48.4
+    },
+    {
+     "lang": "js",
+     "medianRss": 54.1
     }
    ],
    "lowestRss": [
@@ -1720,16 +1740,6 @@
      "rssRatio": 3.51
     },
     {
-     "name": "spectral-norm",
-     "url": "/benchmarks/custom/compute/40-spectral-norm/",
-     "category": "compute",
-     "margin": null,
-     "deficit": 8.54,
-     "cp3Rss": 6.4,
-     "minOtherRss": 4.3,
-     "rssRatio": 1.49
-    },
-    {
      "name": "matrix",
      "url": "/benchmarks/custom/compute/31-matrix/",
      "category": "compute",
@@ -1738,16 +1748,6 @@
      "cp3Rss": 7.6,
      "minOtherRss": 3.5,
      "rssRatio": 2.17
-    },
-    {
-     "name": "dp-algorithms",
-     "url": "/benchmarks/custom/compute/18-dp-algorithms/",
-     "category": "compute",
-     "margin": null,
-     "deficit": 8.32,
-     "cp3Rss": 21.5,
-     "minOtherRss": 7.2,
-     "rssRatio": 2.99
     },
     {
      "name": "iterators-generators",
@@ -1790,6 +1790,16 @@
      "rssRatio": 1.5
     },
     {
+     "name": "promise-chain",
+     "url": "/benchmarks/custom/compute/34-promise-chain/",
+     "category": "compute",
+     "margin": null,
+     "deficit": 5.13,
+     "cp3Rss": 407.8,
+     "minOtherRss": 98.7,
+     "rssRatio": 4.13
+    },
+    {
      "name": "binary-search-heap",
      "url": "/benchmarks/custom/compute/08-binary-search-heap/",
      "category": "compute",
@@ -1820,16 +1830,6 @@
      "rssRatio": 1.47
     },
     {
-     "name": "exception-cost",
-     "url": "/benchmarks/custom/compute/20-exception-cost/",
-     "category": "compute",
-     "margin": null,
-     "deficit": 4.46,
-     "cp3Rss": 6.4,
-     "minOtherRss": 4.9,
-     "rssRatio": 1.31
-    },
-    {
      "name": "callback-emitter",
      "url": "/benchmarks/custom/compute/10-callback-emitter/",
      "category": "compute",
@@ -1838,26 +1838,6 @@
      "cp3Rss": 8,
      "minOtherRss": 4.9,
      "rssRatio": 1.63
-    },
-    {
-     "name": "worker-transfer",
-     "url": "/benchmarks/custom/compute/43-worker-transfer/",
-     "category": "compute",
-     "margin": null,
-     "deficit": 4.12,
-     "cp3Rss": 9,
-     "minOtherRss": 5.1,
-     "rssRatio": 1.76
-    },
-    {
-     "name": "embedding-cosine-search",
-     "url": "/benchmarks/custom/compute/19-embedding-cosine-search/",
-     "category": "compute",
-     "margin": null,
-     "deficit": 3.89,
-     "cp3Rss": 23.3,
-     "minOtherRss": 12.5,
-     "rssRatio": 1.86
     },
     {
      "name": "map-filter-reduce",
@@ -1910,6 +1890,16 @@
      "rssRatio": 1.04
     },
     {
+     "name": "dp-algorithms",
+     "url": "/benchmarks/custom/compute/18-dp-algorithms/",
+     "category": "compute",
+     "margin": null,
+     "deficit": 2.9,
+     "cp3Rss": 21.9,
+     "minOtherRss": 8,
+     "rssRatio": 2.74
+    },
+    {
      "name": "compute-single-int",
      "url": "/benchmarks/custom/compute/14-compute-single-int/",
      "category": "compute",
@@ -1918,6 +1908,16 @@
      "cp3Rss": 6,
      "minOtherRss": 4.2,
      "rssRatio": 1.43
+    },
+    {
+     "name": "exception-cost",
+     "url": "/benchmarks/custom/compute/20-exception-cost/",
+     "category": "compute",
+     "margin": null,
+     "deficit": 2.28,
+     "cp3Rss": 6.9,
+     "minOtherRss": 4.9,
+     "rssRatio": 1.41
     },
     {
      "name": "closure-capture",
@@ -1948,6 +1948,16 @@
      "cp3Rss": 6.2,
      "minOtherRss": 2.3,
      "rssRatio": 2.7
+    },
+    {
+     "name": "embedding-cosine-search",
+     "url": "/benchmarks/custom/compute/19-embedding-cosine-search/",
+     "category": "compute",
+     "margin": null,
+     "deficit": 1.59,
+     "cp3Rss": 23.1,
+     "minOtherRss": 12.1,
+     "rssRatio": 1.91
     },
     {
      "name": "dag-scheduler",
@@ -1988,6 +1998,16 @@
      "cp3Rss": 6.3,
      "minOtherRss": 4.4,
      "rssRatio": 1.43
+    },
+    {
+     "name": "spectral-norm",
+     "url": "/benchmarks/custom/compute/40-spectral-norm/",
+     "category": "compute",
+     "margin": null,
+     "deficit": 1.08,
+     "cp3Rss": 6,
+     "minOtherRss": 3.9,
+     "rssRatio": 1.54
     },
     {
      "name": "actor-broadcast",
@@ -2040,6 +2060,16 @@
      "rssRatio": 0.41
     },
     {
+     "name": "async-cancellation",
+     "url": "/benchmarks/custom/compute/04-async-cancellation/",
+     "category": "compute",
+     "margin": 1.25,
+     "deficit": null,
+     "cp3Rss": 103.2,
+     "minOtherRss": 113.7,
+     "rssRatio": 0.91
+    },
+    {
      "name": "compute-single",
      "url": "/benchmarks/custom/compute/13-compute-single/",
      "category": "compute",
@@ -2048,6 +2078,16 @@
      "cp3Rss": 6.9,
      "minOtherRss": 4.7,
      "rssRatio": 1.47
+    },
+    {
+     "name": "worker-transfer",
+     "url": "/benchmarks/custom/compute/43-worker-transfer/",
+     "category": "compute",
+     "margin": 1.07,
+     "deficit": null,
+     "cp3Rss": 8.5,
+     "minOtherRss": 5.1,
+     "rssRatio": 1.67
     }
    ]
   },
@@ -2332,8 +2372,8 @@
    "withResults": 8,
    "counted": 8,
    "firstCount": 0,
-   "medianRank": 6.5,
-   "medianDeficit": 5.21,
+   "medianRank": 6,
+   "medianDeficit": 3.35,
    "rankDist": [
     0,
     0,
@@ -2410,7 +2450,7 @@
    "ramCounted": 8,
    "lowestRssCount": 0,
    "medianCp3Rss": 27.95,
-   "medianRssRatio": 2.3,
+   "medianRssRatio": 2.2,
    "medianRssByLang": [
     {
      "lang": "cpp",
@@ -2442,7 +2482,7 @@
     },
     {
      "lang": "js",
-     "medianRss": 80.9
+     "medianRss": 84
     }
    ],
    "lowestRss": [],
@@ -2510,16 +2550,6 @@
      "rssRatio": 3.94
     },
     {
-     "name": "hash-string-int",
-     "url": "/benchmarks/custom/dsa-map/04-hash-string-int/",
-     "category": "dsa-map",
-     "margin": null,
-     "deficit": 5.7,
-     "cp3Rss": 47,
-     "minOtherRss": 20.9,
-     "rssRatio": 2.25
-    },
-    {
      "name": "graph-big-traversal",
      "url": "/benchmarks/custom/dsa-map/03-graph-big-traversal/",
      "category": "dsa-map",
@@ -2538,6 +2568,16 @@
      "cp3Rss": 17.9,
      "minOtherRss": 9.8,
      "rssRatio": 1.83
+    },
+    {
+     "name": "hash-string-int",
+     "url": "/benchmarks/custom/dsa-map/04-hash-string-int/",
+     "category": "dsa-map",
+     "margin": null,
+     "deficit": 1.9,
+     "cp3Rss": 35.6,
+     "minOtherRss": 20.9,
+     "rssRatio": 1.7
     },
     {
      "name": "map-churn",
@@ -2852,8 +2892,8 @@
    "withResults": 16,
    "counted": 16,
    "firstCount": 2,
-   "medianRank": 5.5,
-   "medianDeficit": 5.48,
+   "medianRank": 5,
+   "medianDeficit": 5.12,
    "rankDist": [
     2,
     0,
@@ -2978,12 +3018,12 @@
      "medianRss": 17.3
     },
     {
-     "lang": "js",
-     "medianRss": 45.85
+     "lang": "java",
+     "medianRss": 49.6
     },
     {
-     "lang": "java",
-     "medianRss": 49.9
+     "lang": "js",
+     "medianRss": 49.95
     }
    ],
    "lowestRss": [],
@@ -3049,16 +3089,6 @@
      "cp3Rss": 10,
      "minOtherRss": 3.6,
      "rssRatio": 2.78
-    },
-    {
-     "name": "template-format",
-     "url": "/benchmarks/custom/dsa-string/14-template-format/",
-     "category": "dsa-string",
-     "margin": null,
-     "deficit": 7.16,
-     "cp3Rss": 6.1,
-     "minOtherRss": 3.8,
-     "rssRatio": 1.61
     },
     {
      "name": "kmp-search",
@@ -3159,6 +3189,16 @@
      "cp3Rss": 6.8,
      "minOtherRss": 4.6,
      "rssRatio": 1.48
+    },
+    {
+     "name": "template-format",
+     "url": "/benchmarks/custom/dsa-string/14-template-format/",
+     "category": "dsa-string",
+     "margin": null,
+     "deficit": 1.4,
+     "cp3Rss": 6.7,
+     "minOtherRss": 4.2,
+     "rssRatio": 1.6
     },
     {
      "name": "regex-scan",
@@ -3452,16 +3492,36 @@
    "total": 9,
    "withResults": 7,
    "counted": 7,
-   "firstCount": 4,
-   "medianRank": 1,
-   "medianDeficit": 2.35,
+   "firstCount": 3,
+   "medianRank": 2,
+   "medianDeficit": 1.19,
    "rankDist": [
-    4,
-    0,
+    3,
+    1,
     1,
     2
    ],
    "strongest": [
+    {
+     "name": "health-server-multi",
+     "url": "/benchmarks/custom/network/02-health-server-multi/",
+     "category": "network",
+     "margin": 1.31,
+     "deficit": null,
+     "cp3Rss": 32.3,
+     "minOtherRss": 6.4,
+     "rssRatio": 5.05
+    },
+    {
+     "name": "keepalive-connections",
+     "url": "/benchmarks/custom/network/05-keepalive-connections/",
+     "category": "network",
+     "margin": 1.2,
+     "deficit": null,
+     "cp3Rss": 35.6,
+     "minOtherRss": 172.9,
+     "rssRatio": 0.21
+    },
     {
      "name": "static-files",
      "url": "/benchmarks/custom/network/08-static-files/",
@@ -3471,16 +3531,6 @@
      "cp3Rss": 10.9,
      "minOtherRss": 5.3,
      "rssRatio": 2.06
-    },
-    {
-     "name": "health-server-multi",
-     "url": "/benchmarks/custom/network/02-health-server-multi/",
-     "category": "network",
-     "margin": 1,
-     "deficit": null,
-     "cp3Rss": 30.7,
-     "minOtherRss": 6,
-     "rssRatio": 5.12
     }
    ],
    "weakest": [
@@ -3489,30 +3539,30 @@
      "url": "/benchmarks/custom/network/03-http-client-concurrent/",
      "category": "network",
      "margin": null,
-     "deficit": 2.98,
-     "cp3Rss": 20.9,
+     "deficit": 3.58,
+     "cp3Rss": 21.8,
      "minOtherRss": 6.3,
-     "rssRatio": 3.32
+     "rssRatio": 3.46
     },
     {
      "name": "large-response",
      "url": "/benchmarks/custom/network/06-large-response/",
      "category": "network",
      "margin": null,
-     "deficit": 2.35,
-     "cp3Rss": 13.4,
-     "minOtherRss": 6.1,
-     "rssRatio": 2.2
+     "deficit": 1.29,
+     "cp3Rss": 19.7,
+     "minOtherRss": 6.7,
+     "rssRatio": 2.94
     },
     {
      "name": "health-server",
      "url": "/benchmarks/custom/network/01-health-server/",
      "category": "network",
      "margin": null,
-     "deficit": 1.17,
-     "cp3Rss": 18.1,
+     "deficit": 1.08,
+     "cp3Rss": 11.4,
      "minOtherRss": 6.3,
-     "rssRatio": 2.87
+     "rssRatio": 1.81
     }
    ],
    "coverage": [
@@ -3522,27 +3572,27 @@
     },
     {
      "lang": "cpp",
-     "count": 5
+     "count": 7
     },
     {
      "lang": "go",
-     "count": 5
+     "count": 7
     },
     {
      "lang": "java",
-     "count": 5
+     "count": 7
     },
     {
      "lang": "js",
-     "count": 5
+     "count": 7
     },
     {
      "lang": "python",
-     "count": 5
+     "count": 7
     },
     {
      "lang": "rust",
-     "count": 5
+     "count": 7
     },
     {
      "lang": "goose",
@@ -3557,22 +3607,22 @@
      "count": 2
     }
    ],
-   "ramCounted": 5,
-   "lowestRssCount": 0,
-   "medianCp3Rss": 18.1,
-   "medianRssRatio": 2.87,
+   "ramCounted": 7,
+   "lowestRssCount": 1,
+   "medianCp3Rss": 19.7,
+   "medianRssRatio": 2.92,
    "medianRssByLang": [
     {
-     "lang": "rust",
-     "medianRss": 6.2
+     "lang": "cpp",
+     "medianRss": 6.4
     },
     {
-     "lang": "cpp",
-     "medianRss": 6.3
+     "lang": "rust",
+     "medianRss": 6.7
     },
     {
      "lang": "cp3",
-     "medianRss": 18.1
+     "medianRss": 19.7
     },
     {
      "lang": "python",
@@ -3580,48 +3630,59 @@
     },
     {
      "lang": "go",
-     "medianRss": 56.3
+     "medianRss": 57.6
     },
     {
      "lang": "js",
-     "medianRss": 59.3
+     "medianRss": 72.8
     },
     {
      "lang": "java",
-     "medianRss": 353.5
+     "medianRss": 358.1
     }
    ],
-   "lowestRss": [],
+   "lowestRss": [
+    {
+     "name": "keepalive-connections",
+     "url": "/benchmarks/custom/network/05-keepalive-connections/",
+     "category": "network",
+     "margin": 1.2,
+     "deficit": null,
+     "cp3Rss": 35.6,
+     "minOtherRss": 172.9,
+     "rssRatio": 0.21
+    }
+   ],
    "highestRss": [
     {
      "name": "health-server-multi",
      "url": "/benchmarks/custom/network/02-health-server-multi/",
      "category": "network",
-     "margin": 1,
+     "margin": 1.31,
      "deficit": null,
-     "cp3Rss": 30.7,
-     "minOtherRss": 6,
-     "rssRatio": 5.12
+     "cp3Rss": 32.3,
+     "minOtherRss": 6.4,
+     "rssRatio": 5.05
     },
     {
      "name": "http-client-concurrent",
      "url": "/benchmarks/custom/network/03-http-client-concurrent/",
      "category": "network",
      "margin": null,
-     "deficit": 2.98,
-     "cp3Rss": 20.9,
+     "deficit": 3.58,
+     "cp3Rss": 21.8,
      "minOtherRss": 6.3,
-     "rssRatio": 3.32
+     "rssRatio": 3.46
     },
     {
-     "name": "health-server",
-     "url": "/benchmarks/custom/network/01-health-server/",
+     "name": "large-response",
+     "url": "/benchmarks/custom/network/06-large-response/",
      "category": "network",
      "margin": null,
-     "deficit": 1.17,
-     "cp3Rss": 18.1,
-     "minOtherRss": 6.3,
-     "rssRatio": 2.87
+     "deficit": 1.29,
+     "cp3Rss": 19.7,
+     "minOtherRss": 6.7,
+     "rssRatio": 2.94
     }
    ],
    "casesTable": [
@@ -3630,30 +3691,60 @@
      "url": "/benchmarks/custom/network/03-http-client-concurrent/",
      "category": "network",
      "margin": null,
-     "deficit": 2.98,
-     "cp3Rss": 20.9,
+     "deficit": 3.58,
+     "cp3Rss": 21.8,
      "minOtherRss": 6.3,
-     "rssRatio": 3.32
+     "rssRatio": 3.46
     },
     {
      "name": "large-response",
      "url": "/benchmarks/custom/network/06-large-response/",
      "category": "network",
      "margin": null,
-     "deficit": 2.35,
-     "cp3Rss": 13.4,
-     "minOtherRss": 6.1,
-     "rssRatio": 2.2
+     "deficit": 1.29,
+     "cp3Rss": 19.7,
+     "minOtherRss": 6.7,
+     "rssRatio": 2.94
     },
     {
      "name": "health-server",
      "url": "/benchmarks/custom/network/01-health-server/",
      "category": "network",
      "margin": null,
-     "deficit": 1.17,
-     "cp3Rss": 18.1,
+     "deficit": 1.08,
+     "cp3Rss": 11.4,
      "minOtherRss": 6.3,
-     "rssRatio": 2.87
+     "rssRatio": 1.81
+    },
+    {
+     "name": "json-post-route",
+     "url": "/benchmarks/custom/network/04-json-post-route/",
+     "category": "network",
+     "margin": null,
+     "deficit": 1.07,
+     "cp3Rss": 18.7,
+     "minOtherRss": 6.4,
+     "rssRatio": 2.92
+    },
+    {
+     "name": "health-server-multi",
+     "url": "/benchmarks/custom/network/02-health-server-multi/",
+     "category": "network",
+     "margin": 1.31,
+     "deficit": null,
+     "cp3Rss": 32.3,
+     "minOtherRss": 6.4,
+     "rssRatio": 5.05
+    },
+    {
+     "name": "keepalive-connections",
+     "url": "/benchmarks/custom/network/05-keepalive-connections/",
+     "category": "network",
+     "margin": 1.2,
+     "deficit": null,
+     "cp3Rss": 35.6,
+     "minOtherRss": 172.9,
+     "rssRatio": 0.21
     },
     {
      "name": "static-files",
@@ -3664,51 +3755,21 @@
      "cp3Rss": 10.9,
      "minOtherRss": 5.3,
      "rssRatio": 2.06
-    },
-    {
-     "name": "health-server-multi",
-     "url": "/benchmarks/custom/network/02-health-server-multi/",
-     "category": "network",
-     "margin": 1,
-     "deficit": null,
-     "cp3Rss": 30.7,
-     "minOtherRss": 6,
-     "rssRatio": 5.12
-    },
-    {
-     "name": "json-post-route",
-     "url": "/benchmarks/custom/network/04-json-post-route/",
-     "category": "network",
-     "margin": null,
-     "deficit": null,
-     "cp3Rss": null,
-     "minOtherRss": null,
-     "rssRatio": null
-    },
-    {
-     "name": "keepalive-connections",
-     "url": "/benchmarks/custom/network/05-keepalive-connections/",
-     "category": "network",
-     "margin": null,
-     "deficit": null,
-     "cp3Rss": null,
-     "minOtherRss": null,
-     "rssRatio": null
     }
    ]
   },
   "stdlib": {
    "total": 20,
    "withResults": 20,
-   "counted": 19,
+   "counted": 20,
    "firstCount": 5,
    "medianRank": 4,
-   "medianDeficit": 1.94,
+   "medianDeficit": 1.99,
    "rankDist": [
     5,
     4,
     0,
-    10
+    11
    ],
    "strongest": [
     {
@@ -3777,35 +3838,35 @@
    "coverage": [
     {
      "lang": "cp3",
-     "count": 19
+     "count": 20
     },
     {
      "lang": "go",
-     "count": 19
+     "count": 20
     },
     {
      "lang": "java",
-     "count": 19
+     "count": 20
     },
     {
      "lang": "js",
-     "count": 19
+     "count": 20
     },
     {
      "lang": "python",
-     "count": 19
+     "count": 20
     },
     {
      "lang": "cpp",
-     "count": 16
+     "count": 17
     },
     {
      "lang": "rust",
-     "count": 14
+     "count": 15
     },
     {
      "lang": "goose",
-     "count": 9
+     "count": 10
     }
    ],
    "ramCounted": 19,
@@ -3962,6 +4023,16 @@
      "rssRatio": 2.59
     },
     {
+     "name": "durable-checkpoint",
+     "url": "/benchmarks/custom/stdlib/04-durable-checkpoint/",
+     "category": "stdlib",
+     "margin": null,
+     "deficit": 2.26,
+     "cp3Rss": null,
+     "minOtherRss": null,
+     "rssRatio": null
+    },
+    {
      "name": "prompt-context-builder",
      "url": "/benchmarks/custom/stdlib/15-prompt-context-builder/",
      "category": "stdlib",
@@ -4101,7 +4172,7 @@
    "counted": 45,
    "firstCount": 4,
    "medianRank": 5,
-   "medianDeficit": 4.91,
+   "medianDeficit": 4.33,
    "rankDist": [
     4,
     2,
@@ -4209,7 +4280,7 @@
    "ramCounted": 45,
    "lowestRssCount": 2,
    "medianCp3Rss": 14.8,
-   "medianRssRatio": 1.95,
+   "medianRssRatio": 1.94,
    "medianRssByLang": [
     {
      "lang": "goose",
@@ -4241,7 +4312,7 @@
     },
     {
      "lang": "js",
-     "medianRss": 56.2
+     "medianRss": 60.8
     }
    ],
    "lowestRss": [
@@ -4400,16 +4471,6 @@
      "rssRatio": 2.78
     },
     {
-     "name": "template-format",
-     "url": "/benchmarks/custom/dsa-string/14-template-format/",
-     "category": "dsa-string",
-     "margin": null,
-     "deficit": 7.16,
-     "cp3Rss": 6.1,
-     "minOtherRss": 3.8,
-     "rssRatio": 1.61
-    },
-    {
      "name": "kmp-search",
      "url": "/benchmarks/custom/dsa-string/03-kmp-search/",
      "category": "dsa-string",
@@ -4458,16 +4519,6 @@
      "cp3Rss": 55.8,
      "minOtherRss": 10.6,
      "rssRatio": 5.26
-    },
-    {
-     "name": "hash-string-int",
-     "url": "/benchmarks/custom/dsa-map/04-hash-string-int/",
-     "category": "dsa-map",
-     "margin": null,
-     "deficit": 5.7,
-     "cp3Rss": 47,
-     "minOtherRss": 20.9,
-     "rssRatio": 2.25
     },
     {
      "name": "bst-ops",
@@ -4620,6 +4671,16 @@
      "rssRatio": 1.51
     },
     {
+     "name": "hash-string-int",
+     "url": "/benchmarks/custom/dsa-map/04-hash-string-int/",
+     "category": "dsa-map",
+     "margin": null,
+     "deficit": 1.9,
+     "cp3Rss": 35.6,
+     "minOtherRss": 20.9,
+     "rssRatio": 1.7
+    },
+    {
      "name": "sum-array",
      "url": "/benchmarks/custom/dsa-array/10-sum-array/",
      "category": "dsa-array",
@@ -4678,6 +4739,16 @@
      "cp3Rss": 14.8,
      "minOtherRss": 12.9,
      "rssRatio": 1.15
+    },
+    {
+     "name": "template-format",
+     "url": "/benchmarks/custom/dsa-string/14-template-format/",
+     "category": "dsa-string",
+     "margin": null,
+     "deficit": 1.4,
+     "cp3Rss": 6.7,
+     "minOtherRss": 4.2,
+     "rssRatio": 1.6
     },
     {
      "name": "scene",
@@ -4754,15 +4825,15 @@
   "standardLibrary": {
    "total": 29,
    "withResults": 27,
-   "counted": 26,
-   "firstCount": 9,
-   "medianRank": 2.5,
-   "medianDeficit": 1.99,
+   "counted": 27,
+   "firstCount": 8,
+   "medianRank": 3,
+   "medianDeficit": 1.9,
    "rankDist": [
-    9,
-    4,
+    8,
+    5,
     1,
-    12
+    13
    ],
    "strongest": [
     {
@@ -4831,35 +4902,35 @@
    "coverage": [
     {
      "lang": "cp3",
-     "count": 26
+     "count": 27
     },
     {
      "lang": "go",
-     "count": 24
+     "count": 27
     },
     {
      "lang": "java",
-     "count": 24
+     "count": 27
     },
     {
      "lang": "js",
-     "count": 24
+     "count": 27
     },
     {
      "lang": "python",
-     "count": 24
+     "count": 27
     },
     {
      "lang": "cpp",
-     "count": 21
+     "count": 24
     },
     {
      "lang": "rust",
-     "count": 19
+     "count": 22
     },
     {
      "lang": "goose",
-     "count": 13
+     "count": 14
     },
     {
      "lang": "dotnet",
@@ -4870,10 +4941,10 @@
      "count": 2
     }
    ],
-   "ramCounted": 24,
-   "lowestRssCount": 2,
-   "medianCp3Rss": 10.25,
-   "medianRssRatio": 2.05,
+   "ramCounted": 26,
+   "lowestRssCount": 3,
+   "medianCp3Rss": 11.05,
+   "medianRssRatio": 2.01,
    "medianRssByLang": [
     {
      "lang": "goose",
@@ -4881,34 +4952,44 @@
     },
     {
      "lang": "cpp",
-     "medianRss": 5.8
+     "medianRss": 5.9
     },
     {
      "lang": "rust",
-     "medianRss": 6
+     "medianRss": 6.2
     },
     {
      "lang": "cp3",
-     "medianRss": 10.25
+     "medianRss": 11.05
     },
     {
      "lang": "python",
-     "medianRss": 14.1
+     "medianRss": 14.25
     },
     {
      "lang": "go",
-     "medianRss": 15.55
+     "medianRss": 17.9
     },
     {
      "lang": "js",
-     "medianRss": 51.5
+     "medianRss": 59.7
     },
     {
      "lang": "java",
-     "medianRss": 92.1
+     "medianRss": 120.65
     }
    ],
    "lowestRss": [
+    {
+     "name": "keepalive-connections",
+     "url": "/benchmarks/custom/network/05-keepalive-connections/",
+     "category": "network",
+     "margin": 1.2,
+     "deficit": null,
+     "cp3Rss": 35.6,
+     "minOtherRss": 172.9,
+     "rssRatio": 0.21
+    },
     {
      "name": "json-roundtrip",
      "url": "/benchmarks/custom/stdlib/08-json-roundtrip/",
@@ -4935,11 +5016,11 @@
      "name": "health-server-multi",
      "url": "/benchmarks/custom/network/02-health-server-multi/",
      "category": "network",
-     "margin": 1,
+     "margin": 1.31,
      "deficit": null,
-     "cp3Rss": 30.7,
-     "minOtherRss": 6,
-     "rssRatio": 5.12
+     "cp3Rss": 32.3,
+     "minOtherRss": 6.4,
+     "rssRatio": 5.05
     },
     {
      "name": "json-stream-incremental",
@@ -5018,20 +5099,10 @@
      "url": "/benchmarks/custom/network/03-http-client-concurrent/",
      "category": "network",
      "margin": null,
-     "deficit": 2.98,
-     "cp3Rss": 20.9,
+     "deficit": 3.58,
+     "cp3Rss": 21.8,
      "minOtherRss": 6.3,
-     "rssRatio": 3.32
-    },
-    {
-     "name": "large-response",
-     "url": "/benchmarks/custom/network/06-large-response/",
-     "category": "network",
-     "margin": null,
-     "deficit": 2.35,
-     "cp3Rss": 13.4,
-     "minOtherRss": 6.1,
-     "rssRatio": 2.2
+     "rssRatio": 3.46
     },
     {
      "name": "subprocess-streaming",
@@ -5042,6 +5113,16 @@
      "cp3Rss": 14.5,
      "minOtherRss": 5.6,
      "rssRatio": 2.59
+    },
+    {
+     "name": "durable-checkpoint",
+     "url": "/benchmarks/custom/stdlib/04-durable-checkpoint/",
+     "category": "stdlib",
+     "margin": null,
+     "deficit": 2.26,
+     "cp3Rss": null,
+     "minOtherRss": null,
+     "rssRatio": null
     },
     {
      "name": "prompt-context-builder",
@@ -5084,6 +5165,16 @@
      "rssRatio": 1.96
     },
     {
+     "name": "large-response",
+     "url": "/benchmarks/custom/network/06-large-response/",
+     "category": "network",
+     "margin": null,
+     "deficit": 1.29,
+     "cp3Rss": 19.7,
+     "minOtherRss": 6.7,
+     "rssRatio": 2.94
+    },
+    {
      "name": "os-probe",
      "url": "/benchmarks/custom/stdlib/12-os-probe/",
      "category": "stdlib",
@@ -5104,16 +5195,6 @@
      "rssRatio": 2.03
     },
     {
-     "name": "health-server",
-     "url": "/benchmarks/custom/network/01-health-server/",
-     "category": "network",
-     "margin": null,
-     "deficit": 1.17,
-     "cp3Rss": 18.1,
-     "minOtherRss": 6.3,
-     "rssRatio": 2.87
-    },
-    {
      "name": "particles",
      "url": "/benchmarks/custom/stdlib/13-particles/",
      "category": "stdlib",
@@ -5122,6 +5203,26 @@
      "cp3Rss": 5.4,
      "minOtherRss": 3.6,
      "rssRatio": 1.5
+    },
+    {
+     "name": "health-server",
+     "url": "/benchmarks/custom/network/01-health-server/",
+     "category": "network",
+     "margin": null,
+     "deficit": 1.08,
+     "cp3Rss": 11.4,
+     "minOtherRss": 6.3,
+     "rssRatio": 1.81
+    },
+    {
+     "name": "json-post-route",
+     "url": "/benchmarks/custom/network/04-json-post-route/",
+     "category": "network",
+     "margin": null,
+     "deficit": 1.07,
+     "cp3Rss": 18.7,
+     "minOtherRss": 6.4,
+     "rssRatio": 2.92
     },
     {
      "name": "math-kernel",
@@ -5174,6 +5275,26 @@
      "rssRatio": 0.5
     },
     {
+     "name": "health-server-multi",
+     "url": "/benchmarks/custom/network/02-health-server-multi/",
+     "category": "network",
+     "margin": 1.31,
+     "deficit": null,
+     "cp3Rss": 32.3,
+     "minOtherRss": 6.4,
+     "rssRatio": 5.05
+    },
+    {
+     "name": "keepalive-connections",
+     "url": "/benchmarks/custom/network/05-keepalive-connections/",
+     "category": "network",
+     "margin": 1.2,
+     "deficit": null,
+     "cp3Rss": 35.6,
+     "minOtherRss": 172.9,
+     "rssRatio": 0.21
+    },
+    {
      "name": "date-format",
      "url": "/benchmarks/custom/stdlib/03-date-format/",
      "category": "stdlib",
@@ -5192,36 +5313,6 @@
      "cp3Rss": 10.9,
      "minOtherRss": 5.3,
      "rssRatio": 2.06
-    },
-    {
-     "name": "health-server-multi",
-     "url": "/benchmarks/custom/network/02-health-server-multi/",
-     "category": "network",
-     "margin": 1,
-     "deficit": null,
-     "cp3Rss": 30.7,
-     "minOtherRss": 6,
-     "rssRatio": 5.12
-    },
-    {
-     "name": "json-post-route",
-     "url": "/benchmarks/custom/network/04-json-post-route/",
-     "category": "network",
-     "margin": null,
-     "deficit": null,
-     "cp3Rss": null,
-     "minOtherRss": null,
-     "rssRatio": null
-    },
-    {
-     "name": "keepalive-connections",
-     "url": "/benchmarks/custom/network/05-keepalive-connections/",
-     "category": "network",
-     "margin": null,
-     "deficit": null,
-     "cp3Rss": null,
-     "minOtherRss": null,
-     "rssRatio": null
     }
    ]
   }

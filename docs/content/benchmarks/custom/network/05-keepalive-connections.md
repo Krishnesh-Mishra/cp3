@@ -176,23 +176,20 @@ were open was exactly 2000 on the six working rows. The runner scale
 
 ## Results
 
-_Updated 2026-12-09T15:55:06 by `python benchmarks/runner/run_benchmark.py --only json-post-route,keepalive-connections,large-response,static-files,websocket-echo,latency-rss --reps 3`._
+_Updated 2026-12-12T13:57:12 by `python benchmarks/runner/run_benchmark.py --only keepalive-connections --reps 5 --seconds 3 --latency 20 --warmup 10`._
 
 ```text
   * keepalive-connections  median boot/req/s; pooled latency p50/p95; CV = run-to-run variation %
-  lang    ok/run  boot ms  p50 ms  p95 ms   req/s  RPS CV%  errors  vs cp3  RSS MiB  bin KiB
-  ------------------------------------------------------------------------------------------
-  go         1/1   1106.7    0.24    0.31     155        -       0       -    259.1     6161
-  js         1/1    118.5    0.17    0.36     150        -       0       -    178.1        -
-  cpp        1/1    118.4    0.22    0.32     141        -       0       -    221.5       67
-  rust       1/1    300.5    0.27    0.34     128        -       0       -    208.2      861
-  python     1/1    199.7    0.43    0.88       0        -   10054       -     21.8        -
-  java       1/1    125.1    0.27    0.80       0        -   10002       -     45.4        6
-  cp3        0/0        -       -       -  no run        -       0       -        -        -
-  goose      0/0        -       -       -  no run        -       0       -        -        -
-    ! cp3  not runnable yet: ld.lld: error: undefined symbol:
-           cp3::runtime::network::tcp::detail::tcpClientStart(std::shared_ptr<cp3::runtime::network::tcp::detail::TcpSocketImpl>
-           const&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char>> const&, int, double)
-    x goose  build failed: C:\Users\Krishnesh\dev\cp3\benchmarks\cases\network\keepalive-connections\goose\main.goose:27: error:
-             cannot find the module net, looked for
+  lang    ok/run  boot ms  p50 ms  p95 ms   req/s  RPS CV%  errors        vs cp3  RSS MiB  bin KiB
+  ------------------------------------------------------------------------------------------------
+  cp3        1/1   1538.6    0.42    0.51     453        -       0      baseline     35.6     7629
+  js         0/1    112.2    0.15    0.26     377        -    2001  1.20x slower    172.9        -
+  java       0/1    157.2       -     nan     372        -    2246  1.22x slower    653.8        6
+  rust       1/1    207.7    0.16    0.38     296        -       0  1.53x slower    207.1      861
+  cpp        1/1    142.7    0.48    0.62     294        -       0  1.54x slower    225.5       67
+  python     0/1    207.2    0.29    0.48     210        -    7008  2.16x slower    514.1        -
+  go         1/1    960.8    0.53    0.69      94        -       0  4.82x slower    270.1     6161
+  goose      0/0        -       -       -  no run        -       0             -        -        -
+    x goose  build failed: C:\Users\Krishnesh\dev\cp3\benchmarks\runner\.cache\20261212T134900-07fa2b\cases\network\keepalive-conn
+             ections\goose\main.goose:27: error: cannot find the module net, looked for
 ```
