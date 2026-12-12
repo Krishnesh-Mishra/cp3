@@ -626,28 +626,26 @@ gate: BIG WARN (fix this): fannkuch-redux: cp3 3069 ms is 1.07x java (2881 ms), 
 
 <!-- test:fasta:start -->
 ### fasta
-_Updated 2026-12-09T15:26:50 by `python benchmarks/runner/run_benchmark.py --only fasta --reps 3`._
+_Updated 2026-12-12T23:48:22 by `python benchmarks/runner/run_benchmark.py --only fasta --reps 5`._
 
 ```text
   * fasta  expected = 750000
 1919 | cross-language checksum | median/best/p95 ms; CV = variation %
-  lang    median ms  best ms  p95 ms    CV%        vs cp3  RSS MiB  bin KiB
-  -------------------------------------------------------------------------
-  rust        17.05    15.66   275.5  145.6  9.89x faster      5.8      840
-  goose       17.26    16.38   113.9  114.0  9.77x faster      6.3       57
-  go          20.24    18.84   683.7  159.2  8.33x faster      8.8     1752
-  cpp         22.49    22.40   188.4  123.2  7.50x faster      6.3       21
-  java        94.08    76.25   102.2   14.6  1.79x faster     41.3        1
-  js          159.8    158.3   168.7    3.5  1.05x faster     61.1        -
-  cp3         168.6    28.54   384.4   92.5      baseline     14.3      528
-  python      321.2    309.7   346.8    5.8  1.91x slower     20.8        -
+  lang    median ms  best ms  p95 ms    CV%         vs cp3  RSS MiB  bin KiB
+  --------------------------------------------------------------------------
+  rust        15.10    14.71   146.1  141.9   1.46x faster      6.1      840
+  cpp         17.94    17.55   54.12   64.9   1.23x faster      7.1       21
+  goose       18.23    17.91   64.82   76.1   1.21x faster      9.7       57
+  go          18.77    18.19   266.9  162.6   1.17x faster      8.7     1752
+  cp3         21.98    20.87   325.3  120.6       baseline     14.6      531
+  java        96.21    92.48   110.6    8.6   4.38x slower     41.2        1
+  js          164.4    149.6   169.3    6.0   7.48x slower     63.1        -
+  python      315.2    309.0   339.0    3.8  14.34x slower     19.4        -
     +  output verified: 8/8 match oracle '750000\n1919'
 
-gate: BIG WARN (fix this): fasta: cp3 169 ms is 7.50x cpp (22 ms), tripwire 1.20x
-gate: BIG WARN (fix this): fasta: cp3 169 ms is 9.89x rust (17 ms), tripwire 1.20x
-gate: BIG WARN (fix this): fasta: cp3 169 ms is 8.33x go (20 ms), tripwire 1.00x
-gate: BIG WARN (fix this): fasta: cp3 169 ms is 1.05x js (160 ms), tripwire 1.00x
-gate: BIG WARN (fix this): fasta: cp3 169 ms is 1.79x java (94 ms), tripwire 1.00x
+gate: BIG WARN (fix this): fasta: cp3 22 ms is 1.23x cpp (18 ms), tripwire 1.20x
+gate: BIG WARN (fix this): fasta: cp3 22 ms is 1.46x rust (15 ms), tripwire 1.20x
+gate: BIG WARN (fix this): fasta: cp3 22 ms is 1.17x go (19 ms), tripwire 1.00x
 ```
 <!-- test:fasta:end -->
 
@@ -757,82 +755,72 @@ gate: BIG WARN (fix this): interface-dispatch: cp3 496 ms is 2.61x java (190 ms)
 
 <!-- test:iterators-generators:start -->
 ### iterators-generators
-_Updated 2026-12-09T15:02:59 by `python benchmarks/runner/run_benchmark.py --only iterators-generators --reps 3`._
+_Updated 2026-12-12T23:49:12 by `python benchmarks/runner/run_benchmark.py --only iterators-generators --reps 5`._
 
 ```text
   * iterators-generators  expected = 742858
 28501 | cross-language checksum | median/best/p95 ms; CV = variation %
-  lang    median ms  best ms  p95 ms    CV%        vs cp3  RSS MiB  bin KiB
-  -------------------------------------------------------------------------
-  goose       22.42    21.41   160.0  117.3  7.91x faster      8.2       57
-  cpp         33.53    23.84   174.4  109.1  5.29x faster      8.5       20
-  rust        34.00    32.44   312.0  127.6  5.22x faster      8.1      839
-  go          41.00    28.83   779.7  151.9  4.33x faster     11.1     1752
-  java        103.0    76.36   105.9   17.1  1.72x faster     41.8        1
-  js          157.1    155.8   180.1    8.3  1.13x faster     63.1        -
-  cp3         177.4    25.17   188.2   70.0      baseline     14.4      528
-  python      410.9    379.1   428.0    6.1  2.32x slower     32.5        -
+  lang    median ms  best ms  p95 ms    CV%         vs cp3  RSS MiB  bin KiB
+  --------------------------------------------------------------------------
+  rust        13.39    13.25   165.0  155.4   1.42x faster      8.6      839
+  goose       16.97    15.38   68.87   83.4   1.12x faster      8.0       57
+  cpp         18.50    16.59   59.63   68.9   1.03x faster      8.0       20
+  cp3         19.00    18.20   266.0  117.8       baseline     10.2      530
+  go          25.34    20.92   351.2  161.6   1.33x slower     10.7     1752
+  java        84.55    79.71   104.3   11.3   4.45x slower     43.2        1
+  js          149.3    138.4   183.1   11.9   7.86x slower     65.6        -
+  python      373.2    364.9   402.2    3.8  19.65x slower     34.9        -
     +  output verified: 8/8 match oracle '742858\n28501'
 
-gate: BIG WARN (fix this): iterators-generators: cp3 177 ms is 5.29x cpp (34 ms), tripwire 1.20x
-gate: BIG WARN (fix this): iterators-generators: cp3 177 ms is 5.22x rust (34 ms), tripwire 1.20x
-gate: BIG WARN (fix this): iterators-generators: cp3 177 ms is 4.33x go (41 ms), tripwire 1.00x
-gate: BIG WARN (fix this): iterators-generators: cp3 177 ms is 1.13x js (157 ms), tripwire 1.00x
-gate: BIG WARN (fix this): iterators-generators: cp3 177 ms is 1.72x java (103 ms), tripwire 1.00x
+gate: BIG WARN (fix this): iterators-generators: cp3 19 ms is 1.42x rust (13 ms), tripwire 1.20x
 ```
 <!-- test:iterators-generators:end -->
 
 <!-- test:k-nucleotide:start -->
 ### k-nucleotide
-_Updated 2026-12-09T15:27:29 by `python benchmarks/runner/run_benchmark.py --only k-nucleotide --reps 3`._
+_Updated 2026-12-12T23:49:36 by `python benchmarks/runner/run_benchmark.py --only k-nucleotide --reps 5`._
 
 ```text
   * k-nucleotide  expected = 200000
 32755 | cross-language checksum | median/best/p95 ms; CV = variation %
-  lang    median ms  best ms  p95 ms    CV%         vs cp3  RSS MiB  bin KiB
-  --------------------------------------------------------------------------
-  rust        10.73    10.60   261.2  153.6  13.56x faster      5.8      840
-  cpp         13.08    11.99   165.3  139.0  11.13x faster      6.2       20
-  go          13.09    11.86   454.0  159.7  11.11x faster      3.4     1751
-  goose       17.26    12.37   164.0  133.5   8.43x faster      5.9       57
-  java        93.14    90.41   110.6   11.2   1.56x faster     39.8        1
-  js          109.3    103.4   118.0    6.7   1.33x faster     44.2        -
-  cp3         145.5    15.30   165.0   74.9       baseline     10.0      526
-  python      273.1    264.4   290.5    4.8   1.88x slower     12.6        -
+  lang    median ms  best ms  p95 ms    CV%        vs cp3  RSS MiB  bin KiB
+  -------------------------------------------------------------------------
+  rust        11.00    10.36   167.0  165.7  2.68x faster      5.8      840
+  goose       13.85    12.56   76.68  109.1  2.13x faster      4.3       57
+  go          14.30    12.42   282.5  178.7  2.06x faster      7.4     1751
+  cpp         14.95    12.93   75.62  103.4  1.97x faster      3.2       20
+  cp3         29.47    14.39   302.2  120.5      baseline      6.6      528
+  js          102.9    98.63   123.7    9.2  3.49x slower     46.1        -
+  java        109.3    94.38   112.1    6.8  3.71x slower     40.0        1
+  python      263.4    261.4   286.5    3.9  8.94x slower     12.8        -
     +  output verified: 8/8 match oracle '200000\n32755'
 
-gate: BIG WARN (fix this): k-nucleotide: cp3 145 ms is 11.13x cpp (13 ms), tripwire 1.20x
-gate: BIG WARN (fix this): k-nucleotide: cp3 145 ms is 13.56x rust (11 ms), tripwire 1.20x
-gate: BIG WARN (fix this): k-nucleotide: cp3 145 ms is 11.11x go (13 ms), tripwire 1.00x
-gate: BIG WARN (fix this): k-nucleotide: cp3 145 ms is 1.33x js (109 ms), tripwire 1.00x
-gate: BIG WARN (fix this): k-nucleotide: cp3 145 ms is 1.56x java (93 ms), tripwire 1.00x
+gate: BIG WARN (fix this): k-nucleotide: cp3 29 ms is 1.97x cpp (15 ms), tripwire 1.20x
+gate: BIG WARN (fix this): k-nucleotide: cp3 29 ms is 2.68x rust (11 ms), tripwire 1.20x
+gate: BIG WARN (fix this): k-nucleotide: cp3 29 ms is 2.06x go (14 ms), tripwire 1.00x
 ```
 <!-- test:k-nucleotide:end -->
 
 <!-- test:mandelbrot:start -->
 ### mandelbrot
-_Updated 2026-12-09T15:26:14 by `python benchmarks/runner/run_benchmark.py --only mandelbrot --reps 3`._
+_Updated 2026-12-12T23:50:22 by `python benchmarks/runner/run_benchmark.py --only mandelbrot --reps 5`._
 
 ```text
   * mandelbrot  expected = 600
 3284 | cross-language checksum | median/best/p95 ms; CV = variation %
-  lang    median ms  best ms  p95 ms    CV%        vs cp3  RSS MiB  bin KiB
-  -------------------------------------------------------------------------
-  goose       38.20    37.83   201.9  102.1  4.57x faster      4.3       57
-  rust        38.34    36.61   382.8  130.7  4.55x faster      4.7      838
-  cpp         40.03    37.60   195.7   99.4  4.36x faster      4.7       19
-  go          55.87    34.66   697.3  143.4  3.12x faster      6.0     1750
-  js          114.3    106.6   119.0    5.5  1.53x faster     40.1        -
-  java        121.1    110.6   136.9   10.8  1.44x faster     39.2        1
-  cp3         174.5    37.53   219.5   65.9      baseline      6.3      522
-  python     1126.6   1115.9  1150.2    1.6  6.46x slower     11.0        -
+  lang    median ms  best ms  p95 ms    CV%         vs cp3  RSS MiB  bin KiB
+  --------------------------------------------------------------------------
+  go          33.22    32.18   394.9  153.8   1.02x faster      6.0     1750
+  cp3         33.91    31.95   271.8  101.3       baseline      6.6      518
+  rust        34.66    31.05   195.3  110.7   1.02x slower      4.7      838
+  goose       35.18    32.38   114.1   69.3   1.04x slower      4.3       57
+  cpp         35.99    34.37   106.7   63.9   1.06x slower      4.7       19
+  js          87.82    86.34   89.05    1.2   2.59x slower     43.0        -
+  java        115.1    100.6   148.7   15.1   3.39x slower     38.9        1
+  python     1157.2   1123.9  1160.4    1.3  34.13x slower     11.0        -
     +  output verified: 8/8 match oracle '600\n3284'
 
-gate: BIG WARN (fix this): mandelbrot: cp3 174 ms is 4.36x cpp (40 ms), tripwire 1.20x
-gate: BIG WARN (fix this): mandelbrot: cp3 174 ms is 4.55x rust (38 ms), tripwire 1.20x
-gate: BIG WARN (fix this): mandelbrot: cp3 174 ms is 3.12x go (56 ms), tripwire 1.00x
-gate: BIG WARN (fix this): mandelbrot: cp3 174 ms is 1.53x js (114 ms), tripwire 1.00x
-gate: BIG WARN (fix this): mandelbrot: cp3 174 ms is 1.44x java (121 ms), tripwire 1.00x
+gate: BIG WARN (fix this): mandelbrot: cp3 34 ms is 1.02x go (33 ms), tripwire 1.00x
 ```
 <!-- test:mandelbrot:end -->
 
@@ -864,82 +852,73 @@ gate: BIG WARN (fix this): map-filter-reduce: cp3 231 ms is 1.31x java (176 ms),
 
 <!-- test:matrix:start -->
 ### matrix
-_Updated 2026-12-09T14:36:41 by `python benchmarks/runner/run_benchmark.py --only matrix --reps 3`._
+_Updated 2026-12-12T23:50:57 by `python benchmarks/runner/run_benchmark.py --only matrix --reps 5`._
 
 ```text
   * matrix  expected = 128
 12922 | cross-language checksum | median/best/p95 ms; CV = variation %
-  lang    median ms  best ms  p95 ms    CV%        vs cp3  RSS MiB  bin KiB
-  -------------------------------------------------------------------------
-  rust        14.63    10.47   294.9  152.8  8.33x faster      4.9      839
-  goose       14.98    14.68   141.7  128.2  8.14x faster      3.5       58
-  cpp         16.73    16.60   129.1  119.9  7.28x faster      4.1       21
-  go          20.21    19.83   464.8  152.6  6.03x faster      6.0     1750
-  js          105.6    89.17   108.3   10.3  1.15x faster     41.0        -
-  java        113.1    110.7   127.7    7.9  1.08x faster     39.2        1
-  cp3         121.9    21.86   172.5   72.7      baseline      7.6      528
-  python      737.7    605.5   779.0   12.8  6.05x slower     12.0        -
+  lang    median ms  best ms  p95 ms    CV%         vs cp3  RSS MiB  bin KiB
+  --------------------------------------------------------------------------
+  rust        12.55    10.52   200.6  169.3   1.29x faster      4.8      839
+  goose       13.27    12.69   95.37  123.0   1.22x faster      5.1       58
+  cp3         16.15    15.53   307.7  124.3       baseline      5.8      540
+  go          16.18    15.24   378.6  182.2   1.00x slower      6.6     1750
+  cpp         17.23    14.71   97.35  110.4   1.07x slower      4.9       21
+  js          83.58    70.81   107.8   17.2   5.18x slower     43.3        -
+  java        107.8    93.57   124.8   12.6   6.68x slower     39.5        1
+  python      501.5    493.4   551.1    4.5  31.05x slower     12.1        -
     +  output verified: 8/8 match oracle '128\n12922'
 
-gate: BIG WARN (fix this): matrix: cp3 122 ms is 7.28x cpp (17 ms), tripwire 1.20x
-gate: BIG WARN (fix this): matrix: cp3 122 ms is 8.33x rust (15 ms), tripwire 1.20x
-gate: BIG WARN (fix this): matrix: cp3 122 ms is 6.03x go (20 ms), tripwire 1.00x
-gate: BIG WARN (fix this): matrix: cp3 122 ms is 1.15x js (106 ms), tripwire 1.00x
-gate: BIG WARN (fix this): matrix: cp3 122 ms is 1.08x java (113 ms), tripwire 1.00x
+gate: BIG WARN (fix this): matrix: cp3 16 ms is 1.29x rust (13 ms), tripwire 1.20x
 ```
 <!-- test:matrix:end -->
 
 <!-- test:megamorphic-calls:start -->
 ### megamorphic-calls
-_Updated 2026-12-09T14:37:42 by `python benchmarks/runner/run_benchmark.py --only megamorphic-calls --reps 3`._
+_Updated 2026-12-12T23:51:17 by `python benchmarks/runner/run_benchmark.py --only megamorphic-calls --reps 5`._
 
 ```text
   * megamorphic-calls  expected = 200000
 6693 | cross-language checksum | median/best/p95 ms; CV = variation %
   lang    median ms  best ms  p95 ms    CV%        vs cp3  RSS MiB  bin KiB
   -------------------------------------------------------------------------
-  goose       20.18    17.82   113.6  108.1  8.79x faster     10.2       58
-  go          26.20    23.85   444.9  146.9  6.77x faster     13.4     1756
-  rust        38.11    35.55   292.6  121.0  4.65x faster     18.2      841
-  cpp         40.24    37.99   166.0   90.0  4.41x faster     19.6       23
-  java        93.26    92.17   93.86    0.9  1.90x faster     48.4        1
-  js          138.8    128.8   150.2    7.7  1.28x faster     69.8        -
-  cp3         177.3    95.31   193.8   33.9      baseline     35.8      532
-  python      299.1    244.4   319.5   13.5  1.69x slower     48.1        -
+  goose       15.26    14.52   89.20  109.9  5.34x faster      2.6       58
+  rust        32.68    31.41   182.3  107.1  2.49x faster     18.2      841
+  go          35.45    27.41   399.2  153.1  2.30x faster     14.0     1756
+  cpp         37.67    36.57   127.5   70.0  2.16x faster     20.1       23
+  cp3         81.47    78.26   368.6   77.2      baseline     36.3      533
+  java        96.74    89.82   99.02    4.4  1.19x slower     51.3        1
+  js          114.6    100.3   124.2    9.6  1.41x slower     71.6        -
+  python      199.8    191.8   234.2    8.0  2.45x slower     48.9        -
     +  output verified: 8/8 match oracle '200000\n6693'
 
-gate: BIG WARN (fix this): megamorphic-calls: cp3 177 ms is 4.41x cpp (40 ms), tripwire 1.20x
-gate: BIG WARN (fix this): megamorphic-calls: cp3 177 ms is 4.65x rust (38 ms), tripwire 1.20x
-gate: BIG WARN (fix this): megamorphic-calls: cp3 177 ms is 6.77x go (26 ms), tripwire 1.00x
-gate: BIG WARN (fix this): megamorphic-calls: cp3 177 ms is 1.28x js (139 ms), tripwire 1.00x
-gate: BIG WARN (fix this): megamorphic-calls: cp3 177 ms is 1.90x java (93 ms), tripwire 1.00x
+gate: BIG WARN (fix this): megamorphic-calls: cp3 81 ms is 2.16x cpp (38 ms), tripwire 1.20x
+gate: BIG WARN (fix this): megamorphic-calls: cp3 81 ms is 2.49x rust (33 ms), tripwire 1.20x
+gate: BIG WARN (fix this): megamorphic-calls: cp3 81 ms is 2.30x go (35 ms), tripwire 1.00x
 ```
 <!-- test:megamorphic-calls:end -->
 
 <!-- test:nbody:start -->
 ### nbody
-_Updated 2026-12-09T15:14:55 by `python benchmarks/runner/run_benchmark.py --only nbody --reps 3`._
+_Updated 2026-12-12T23:51:41 by `python benchmarks/runner/run_benchmark.py --only nbody --reps 5`._
 
 ```text
   * nbody  expected = 5
 56247 | cross-language checksum | median/best/p95 ms; CV = variation %
   lang    median ms  best ms  p95 ms    CV%         vs cp3  RSS MiB  bin KiB
   --------------------------------------------------------------------------
-  rust        24.27    23.21   230.3  128.8  16.87x faster      4.7      843
-  cpp         30.86    28.75   162.6  103.5  13.26x faster      5.2       23
-  goose       34.43    27.99   180.8  106.6  11.89x faster      4.3       59
-  go          47.09    40.45   691.9  144.0   8.69x faster      6.1     1755
-  java        92.64    84.87   101.7    9.1   4.42x faster     39.3        3
-  js          103.8    90.74   115.0   11.8   3.94x faster     40.2        -
-  cp3         409.4    244.9   431.9   28.2       baseline      6.1      550
-  python     1130.7   1129.7  1180.4    2.5   2.76x slower     11.5        -
+  rust        16.74    16.51   181.6  147.8   1.73x faster      5.3      843
+  cpp         22.37    21.56   107.9   97.4   1.29x faster      4.7       23
+  goose       23.14    22.28   97.09   86.9   1.25x faster      4.4       59
+  cp3         28.97    27.69   330.0  112.8       baseline      6.7      554
+  go          29.65    28.71   373.3  150.3   1.02x slower      6.2     1756
+  js          82.99    77.29   90.09    6.1   2.87x slower     43.1        -
+  java        93.67    81.30   106.3    9.6   3.23x slower     39.6        3
+  python     1116.4   1095.2  1162.1    2.4  38.54x slower     11.4        -
     +  output verified: 8/8 match oracle '5\n56247'
 
-gate: BIG WARN (fix this): nbody: cp3 409 ms is 13.26x cpp (31 ms), tripwire 1.20x
-gate: BIG WARN (fix this): nbody: cp3 409 ms is 16.87x rust (24 ms), tripwire 1.20x
-gate: BIG WARN (fix this): nbody: cp3 409 ms is 8.69x go (47 ms), tripwire 1.00x
-gate: BIG WARN (fix this): nbody: cp3 409 ms is 3.94x js (104 ms), tripwire 1.00x
-gate: BIG WARN (fix this): nbody: cp3 409 ms is 4.42x java (93 ms), tripwire 1.00x
+gate: BIG WARN (fix this): nbody: cp3 29 ms is 1.29x cpp (22 ms), tripwire 1.20x
+gate: BIG WARN (fix this): nbody: cp3 29 ms is 1.73x rust (17 ms), tripwire 1.20x
 ```
 <!-- test:nbody:end -->
 
@@ -1013,82 +992,72 @@ gate: BIG WARN (fix this): regex-redux: cp3 164 ms is 7.35x go (22 ms), tripwire
 
 <!-- test:reverse-complement:start -->
 ### reverse-complement
-_Updated 2026-12-09T15:34:54 by `python benchmarks/runner/run_benchmark.py --only reverse-complement,regex-redux,strings-ops,string-builder,parse-numbers,char-iteration,kmp-search,base64-hex,unicode-upper,template-format --reps 3`._
+_Updated 2026-12-12T23:52:25 by `python benchmarks/runner/run_benchmark.py --only reverse-complement --reps 5`._
 
 ```text
   * reverse-complement  expected = 200000
 41347 | cross-language checksum | median/best/p95 ms; CV = variation %
   lang    median ms  best ms  p95 ms    CV%        vs cp3  RSS MiB  bin KiB
   -------------------------------------------------------------------------
-  rust        21.49    18.93   274.6  139.9  7.58x faster      5.8      839
-  goose       21.49    14.48   179.1  129.8  7.58x faster      3.5       57
-  go          21.87    20.50   480.6  152.2  7.44x faster      6.3     1751
-  cpp         49.86    36.45   167.7   85.3  3.26x faster      3.7       21
-  java        118.2    108.3   125.2    7.2  1.38x faster     39.3        1
-  js          162.4    157.3   164.2    2.2  1.00x faster     41.3        -
-  cp3         162.8    16.54   165.7   74.2      baseline     10.2      526
-  python      201.3    201.3   223.0    6.0  1.24x slower     13.9        -
+  rust        10.29     9.70   120.4  153.3  1.86x faster      5.8      839
+  cpp         12.91    12.25   88.14  120.1  1.48x faster      6.3       21
+  goose       13.76    12.20   85.70  107.5  1.39x faster      5.4       57
+  go          16.17    13.85   306.0  176.5  1.18x faster      5.2     1751
+  cp3         19.13    13.76   354.1  129.8      baseline      5.9      528
+  js          94.59    90.88   114.5   10.9  4.94x slower     43.5        -
+  java        106.1    92.43   123.3   11.5  5.54x slower     39.8        1
+  python      126.6    123.6   164.3   13.0  6.62x slower     15.4        -
     +  output verified: 8/8 match oracle '200000\n41347'
 
-gate: BIG WARN (fix this): reverse-complement: cp3 163 ms is 3.26x cpp (50 ms), tripwire 1.20x
-gate: BIG WARN (fix this): reverse-complement: cp3 163 ms is 7.58x rust (21 ms), tripwire 1.20x
-gate: BIG WARN (fix this): reverse-complement: cp3 163 ms is 7.44x go (22 ms), tripwire 1.00x
-gate: BIG WARN (fix this): reverse-complement: cp3 163 ms is 1.00x js (162 ms), tripwire 1.00x
-gate: BIG WARN (fix this): reverse-complement: cp3 163 ms is 1.38x java (118 ms), tripwire 1.00x
+gate: BIG WARN (fix this): reverse-complement: cp3 19 ms is 1.48x cpp (13 ms), tripwire 1.20x
+gate: BIG WARN (fix this): reverse-complement: cp3 19 ms is 1.86x rust (10 ms), tripwire 1.20x
+gate: BIG WARN (fix this): reverse-complement: cp3 19 ms is 1.18x go (16 ms), tripwire 1.00x
 ```
 <!-- test:reverse-complement:end -->
 
 <!-- test:sieve:start -->
 ### sieve
-_Updated 2026-12-09T14:34:54 by `python benchmarks/runner/run_benchmark.py --only sieve --reps 3`._
+_Updated 2026-12-12T23:53:28 by `python benchmarks/runner/run_benchmark.py --only sieve --reps 5`._
 
 ```text
   * sieve  expected = 348513
 58728 | cross-language checksum | median/best/p95 ms; CV = variation %
   lang    median ms  best ms  p95 ms    CV%        vs cp3  RSS MiB  bin KiB
   -------------------------------------------------------------------------
-  go          71.14    66.43   565.0  122.3  2.98x faster     45.3     1750
-  cpp         109.3    96.82   183.5   36.1  1.94x faster     42.9       20
-  js          133.2    115.8   182.5   24.0  1.59x faster     57.5        -
-  goose       134.0    120.4   193.3   26.0  1.58x faster     42.5       57
-  java        184.6    139.4   204.0   18.8  1.15x faster     77.5        1
-  rust        199.3    146.6   415.0   56.1  1.06x faster     42.8      839
-  cp3         211.7    109.7   243.2   37.1      baseline     44.2      542
-  python      583.1    529.1   696.9   14.2  2.75x slower     49.3        -
+  cp3         55.22    40.51   316.5   94.1      baseline     11.5      542
+  rust        56.14    49.75   213.6   78.9  1.02x slower     42.8      839
+  cpp         59.84    56.05   131.7   44.6  1.08x slower     42.8       20
+  goose       62.44    59.64   136.3   43.7  1.13x slower     42.6       57
+  go          62.88    56.55   390.0  113.9  1.14x slower     45.4     1750
+  js          108.8    99.82   121.3    7.9  1.97x slower     60.1        -
+  java        120.2    117.6   134.8    5.8  2.18x slower     77.7        1
+  python      507.1    480.8   530.0    3.7  9.18x slower     49.2        -
     +  output verified: 8/8 match oracle '348513\n58728'
-
-gate: BIG WARN (fix this): sieve: cp3 212 ms is 1.94x cpp (109 ms), tripwire 1.20x
-gate: WARN sieve: cp3 212 ms is 1.06x rust (199 ms), watch 1.05x
-gate: BIG WARN (fix this): sieve: cp3 212 ms is 2.98x go (71 ms), tripwire 1.00x
-gate: BIG WARN (fix this): sieve: cp3 212 ms is 1.59x js (133 ms), tripwire 1.00x
-gate: BIG WARN (fix this): sieve: cp3 212 ms is 1.15x java (185 ms), tripwire 1.00x
 ```
 <!-- test:sieve:end -->
 
 <!-- test:sort-comparator:start -->
 ### sort-comparator
-_Updated 2026-12-09T14:39:56 by `python benchmarks/runner/run_benchmark.py --only sort-comparator --reps 3`._
+_Updated 2026-12-12T23:55:11 by `python benchmarks/runner/run_benchmark.py --only sort-comparator --reps 5`._
 
 ```text
   * sort-comparator  expected = 200000
 54705 | cross-language checksum | median/best/p95 ms; CV = variation %
   lang    median ms  best ms  p95 ms    CV%        vs cp3  RSS MiB  bin KiB
   -------------------------------------------------------------------------
-  rust        57.06    54.80   401.5  116.6  5.43x faster      6.2      841
-  cpp         61.03    56.51   223.7   83.7  5.08x faster      6.2       23
-  goose       64.77    63.41   183.6   66.4  4.79x faster      6.0       58
-  go          93.35    72.76   776.7  127.5  3.32x faster      8.9     1752
-  java        218.1    213.2   268.9   13.2  1.42x faster     46.6        2
-  js          238.8    219.7   256.0    7.6  1.30x faster     42.4        -
-  cp3         310.0    147.6   336.1   38.6      baseline      9.0      529
-  python     1475.6   1450.6  1544.3    3.3  4.76x slower     26.5        -
+  rust        51.81    50.16   209.1   84.4  2.95x faster      6.4      841
+  goose       58.45    57.28   138.0   43.9  2.62x faster      6.0       58
+  cpp         60.33    53.45   145.3   50.2  2.54x faster      6.2       23
+  go          80.18    75.69   465.7  110.7  1.91x faster      8.9     1752
+  cp3         153.0    147.5   398.5   49.9      baseline      8.3      532
+  java        203.7    189.5   227.9    6.7  1.33x slower     46.6        2
+  js          215.1    203.7   235.1    5.3  1.41x slower     45.3        -
+  python     1415.2   1399.9  1447.3    1.3  9.25x slower     26.5        -
     +  output verified: 8/8 match oracle '200000\n54705'
 
-gate: BIG WARN (fix this): sort-comparator: cp3 310 ms is 5.08x cpp (61 ms), tripwire 1.20x
-gate: BIG WARN (fix this): sort-comparator: cp3 310 ms is 5.43x rust (57 ms), tripwire 1.20x
-gate: BIG WARN (fix this): sort-comparator: cp3 310 ms is 3.32x go (93 ms), tripwire 1.00x
-gate: BIG WARN (fix this): sort-comparator: cp3 310 ms is 1.30x js (239 ms), tripwire 1.00x
-gate: BIG WARN (fix this): sort-comparator: cp3 310 ms is 1.42x java (218 ms), tripwire 1.00x
+gate: BIG WARN (fix this): sort-comparator: cp3 153 ms is 2.54x cpp (60 ms), tripwire 1.20x
+gate: BIG WARN (fix this): sort-comparator: cp3 153 ms is 2.95x rust (52 ms), tripwire 1.20x
+gate: BIG WARN (fix this): sort-comparator: cp3 153 ms is 1.91x go (80 ms), tripwire 1.00x
 ```
 <!-- test:sort-comparator:end -->
 
@@ -1137,29 +1106,23 @@ gate: BIG WARN (fix this): timer-density: cp3 786 ms is 1.02x js (769 ms), tripw
 
 <!-- test:tool-dispatch:start -->
 ### tool-dispatch
-_Updated 2026-12-10T09:20:57 by `python benchmarks/runner/run_benchmark.py --only sse-stream-parser,json-stream-incremental,http-client-concurrent,prompt-context-builder,tokenizer-bpe,json-schema-validation,tool-dispatch,context-deduplication,embedding-cosine-search,binary-serialization,async-task-density,async-task-churn,state-hibernate-resume,actor-mailbox,actor-ping-pong,actor-broadcast,recursive-task-spawn,dag-scheduler,worker-transfer,durable-checkpoint,subprocess-streaming,runtime-soak,promise-chain,async-frame-capture,refcount-churn,cyclic-object-graph,zero-copy-buffer-slice,bounded-async-queue,async-cancellation,timer-density --reps 1`._
+_Updated 2026-12-12T23:56:14 by `python benchmarks/runner/run_benchmark.py --only tool-dispatch --reps 5`._
 
 ```text
   * tool-dispatch  expected = 569382
 30618
 891420 | cross-language checksum | median/best/p95 ms; CV = variation %
-  lang    median ms  best ms  p95 ms  CV%        vs cp3  RSS MiB  bin KiB
-  -----------------------------------------------------------------------
-  cpp         289.0    289.0   289.0    -  4.64x faster      4.6       30
-  goose       306.3    306.3   306.3    -  4.37x faster      3.8       58
-  rust        388.5    388.5   388.5    -  3.45x faster      4.3      847
-  go          605.1    605.1   605.1    -  2.21x faster     10.8     1754
-  js          766.1    766.1   766.1    -  1.75x faster     62.7        -
-  java        781.2    781.2   781.2    -  1.72x faster     75.4        3
-  cp3        1340.0   1340.0  1340.0    -      baseline      7.0      826
-  python     2768.0   2768.0  2768.0    -  2.07x slower     11.3        -
+  lang    median ms  best ms  p95 ms   CV%         vs cp3  RSS MiB  bin KiB
+  -------------------------------------------------------------------------
+  goose       82.33    82.01   182.5  41.1   1.60x faster      4.3       58
+  cp3         131.8    123.4   424.0  61.6       baseline      6.9      806
+  go          138.8    136.8   519.1  78.7   1.05x slower     10.7     1754
+  rust        198.5    195.5   383.6  34.7   1.51x slower      4.4      847
+  cpp         205.4    159.2  1306.7  97.4   1.56x slower      4.8       30
+  java        235.8    230.4   243.3   2.1   1.79x slower     85.7        3
+  js          345.3    330.1   393.1   7.2   2.62x slower     59.9        -
+  python     1807.4   1782.9  1823.5   0.9  13.71x slower     11.4        -
     +  output verified: 8/8 match oracle '569382\n30618\n891420'
-
-gate: BIG WARN (fix this): tool-dispatch: cp3 1340 ms is 4.64x cpp (289 ms), tripwire 1.20x
-gate: BIG WARN (fix this): tool-dispatch: cp3 1340 ms is 3.45x rust (389 ms), tripwire 1.20x
-gate: BIG WARN (fix this): tool-dispatch: cp3 1340 ms is 2.21x go (605 ms), tripwire 1.00x
-gate: BIG WARN (fix this): tool-dispatch: cp3 1340 ms is 1.75x js (766 ms), tripwire 1.00x
-gate: BIG WARN (fix this): tool-dispatch: cp3 1340 ms is 1.72x java (781 ms), tripwire 1.00x
 ```
 <!-- test:tool-dispatch:end -->
 
@@ -1348,28 +1311,25 @@ gate: note: small-array-churn: cp3 25.1 ms vs go 9.5 ms is noise-scale, ratio no
 
 <!-- test:sort-big:start -->
 ### sort-big
-_Updated 2026-12-09T15:12:36 by `python benchmarks/runner/run_benchmark.py --only sort-big --reps 3`._
+_Updated 2026-12-12T23:54:43 by `python benchmarks/runner/run_benchmark.py --only sort-big --reps 5`._
 
 ```text
   * sort-big  expected = 1000000
 22110 | cross-language checksum | median/best/p95 ms; CV = variation %
   lang    median ms  best ms  p95 ms   CV%         vs cp3  RSS MiB  bin KiB
   -------------------------------------------------------------------------
-  goose       188.5    187.0   346.0  38.0   4.33x faster     22.2       60
-  cpp         202.2    189.5   373.2  40.2   4.04x faster     24.5       26
-  go          237.8    228.6   894.7  84.2   3.44x faster     18.8     1754
-  rust        345.9    333.6   672.3  42.6   2.36x faster     20.0      846
-  java        431.8    411.8   462.2   5.8   1.89x faster     73.9        3
-  js          696.6    682.2   698.2   1.3   1.17x faster     75.9        -
-  cp3         816.9    697.2   864.2  10.9       baseline     51.4      562
-  python     9740.0   9385.2  9797.9   2.3  11.92x slower    109.7        -
+  cpp         180.6    179.3   265.8  19.4   1.56x faster     24.6       26
+  goose       181.0    177.2   273.2  20.7   1.56x faster     22.1       60
+  go          218.2    197.5   572.9  55.8   1.29x faster     19.7     1754
+  cp3         281.6    254.3   593.0  39.8       baseline     36.5      566
+  rust        334.5    324.4   506.6  21.2   1.19x slower     20.0      846
+  java        423.1    397.7   445.3   4.5   1.50x slower     74.1        3
+  js          677.1    658.0   718.7   3.4   2.40x slower     78.2        -
+  python     9257.5   9096.2  9336.1   1.2  32.87x slower    109.8        -
     +  output verified: 8/8 match oracle '1000000\n22110'
 
-gate: BIG WARN (fix this): sort-big: cp3 817 ms is 4.04x cpp (202 ms), tripwire 1.20x
-gate: BIG WARN (fix this): sort-big: cp3 817 ms is 2.36x rust (346 ms), tripwire 1.20x
-gate: BIG WARN (fix this): sort-big: cp3 817 ms is 3.44x go (238 ms), tripwire 1.00x
-gate: BIG WARN (fix this): sort-big: cp3 817 ms is 1.17x js (697 ms), tripwire 1.00x
-gate: BIG WARN (fix this): sort-big: cp3 817 ms is 1.89x java (432 ms), tripwire 1.00x
+gate: BIG WARN (fix this): sort-big: cp3 282 ms is 1.56x cpp (181 ms), tripwire 1.20x
+gate: BIG WARN (fix this): sort-big: cp3 282 ms is 1.29x go (218 ms), tripwire 1.00x
 ```
 <!-- test:sort-big:end -->
 
@@ -1421,29 +1381,26 @@ gate: WARN typed-array-sum: cp3 41 ms is 1.10x rust (38 ms), watch 1.05x
 
 <!-- test:graph-adj-list:start -->
 ### graph-adj-list
-_Updated 2026-12-09T14:17:52 by `python benchmarks/runner/run_benchmark.py --only graph-adj-list --reps 3`._
+_Updated 2026-12-12T23:44:06 by `python benchmarks/runner/run_benchmark.py --only graph-adj-list --reps 5`._
 
 ```text
   * graph-adj-list  expected = 50000
 57288 | cross-language checksum | median/best/p95 ms; CV = variation %
-  lang    median ms  best ms  p95 ms    CV%         vs cp3  RSS MiB  bin KiB
-  --------------------------------------------------------------------------
-  goose       23.39    21.91   222.0  129.2  14.42x faster      8.2       58
-  go          31.50    31.36   695.4  151.7  10.71x faster     19.0     1752
-  cpp         34.94    34.05   201.1  106.8   9.65x faster     11.7       22
-  rust        45.36    43.88   461.9  131.1   7.44x faster     14.1      845
-  js          105.6    104.7   107.8    1.5   3.19x faster     75.9        -
-  java        117.0    103.9   137.0   14.0   2.88x faster     52.1        2
-  python      148.2    146.8   151.5    1.6   2.27x faster     25.8        -
-  cp3         337.2    119.0   356.3   48.7       baseline     22.4      538
+  lang    median ms  best ms  p95 ms    CV%        vs cp3  RSS MiB  bin KiB
+  -------------------------------------------------------------------------
+  goose       21.33    20.67   95.00   91.6  2.09x faster      8.8       58
+  cpp         35.54    33.82   109.8   67.1  1.25x faster     11.9       22
+  go          37.72    34.54   343.5  138.2  1.18x faster     18.8     1752
+  rust        41.76    39.90   199.0   97.4  1.07x faster     14.1      845
+  cp3         44.51    34.23   366.5  117.8      baseline     18.4      536
+  js          107.6    106.6   116.4    3.7  2.42x slower     78.7        -
+  java        123.4    105.9   168.7   19.6  2.77x slower     51.1        2
+  python      154.9    152.6   179.8    7.2  3.48x slower     25.7        -
     +  output verified: 8/8 match oracle '50000\n57288'
 
-gate: BIG WARN (fix this): graph-adj-list: cp3 337 ms is 9.65x cpp (35 ms), tripwire 1.20x
-gate: BIG WARN (fix this): graph-adj-list: cp3 337 ms is 7.44x rust (45 ms), tripwire 1.20x
-gate: BIG WARN (fix this): graph-adj-list: cp3 337 ms is 10.71x go (31 ms), tripwire 1.00x
-gate: BIG WARN (fix this): graph-adj-list: cp3 337 ms is 3.19x js (106 ms), tripwire 1.00x
-gate: BIG WARN (fix this): graph-adj-list: cp3 337 ms is 2.27x python (148 ms), tripwire 1.00x
-gate: BIG WARN (fix this): graph-adj-list: cp3 337 ms is 2.88x java (117 ms), tripwire 1.00x
+gate: BIG WARN (fix this): graph-adj-list: cp3 45 ms is 1.25x cpp (36 ms), tripwire 1.20x
+gate: WARN graph-adj-list: cp3 45 ms is 1.07x rust (42 ms), watch 1.05x
+gate: BIG WARN (fix this): graph-adj-list: cp3 45 ms is 1.18x go (38 ms), tripwire 1.00x
 ```
 <!-- test:graph-adj-list:end -->
 
@@ -1472,28 +1429,26 @@ gate: BIG WARN (fix this): graph-bfs: cp3 64 ms is 1.97x go (32 ms), tripwire 1.
 
 <!-- test:graph-big-traversal:start -->
 ### graph-big-traversal
-_Updated 2026-12-09T14:35:55 by `python benchmarks/runner/run_benchmark.py --only graph-big-traversal --reps 3`._
+_Updated 2026-12-12T23:48:52 by `python benchmarks/runner/run_benchmark.py --only graph-big-traversal --reps 5`._
 
 ```text
   * graph-big-traversal  expected = 200000
 38831 | cross-language checksum | median/best/p95 ms; CV = variation %
   lang    median ms  best ms  p95 ms   CV%        vs cp3  RSS MiB  bin KiB
   ------------------------------------------------------------------------
-  goose       107.0    89.97   277.1  65.5  4.72x faster     30.8       58
-  go          159.7    155.4   607.8  84.5  3.16x faster     72.2     1752
-  cpp         165.4    162.8   341.9  46.0  3.06x faster     29.4       22
-  rust        189.9    172.6   427.0  54.0  2.66x faster     46.0      842
-  js          468.6    439.5   520.0   8.6  1.08x faster    136.7        -
-  java        480.3    454.4   648.6  20.0  1.05x faster    140.8        2
-  cp3         505.3    482.4   539.7   5.7      baseline     60.7      556
-  python     1126.4   1124.3  1174.8   2.5  2.23x slower     92.4        -
+  goose       63.09    60.71   174.1  58.0  4.37x faster     30.8       58
+  rust        140.5    125.3   331.8  49.6  1.96x faster     46.0      842
+  go          142.9    129.6   524.2  75.5  1.93x faster     72.1     1752
+  cpp         161.4    135.8   210.4  16.3  1.71x faster     29.7       22
+  cp3         275.9    246.9   559.2  39.3      baseline     61.1      554
+  js          347.7    318.6   355.4   4.8  1.26x slower    140.3        -
+  java        438.2    400.7   448.3   4.3  1.59x slower    139.2        2
+  python      945.7    916.0  1065.2   6.2  3.43x slower     93.7        -
     +  output verified: 8/8 match oracle '200000\n38831'
 
-gate: BIG WARN (fix this): graph-big-traversal: cp3 505 ms is 3.06x cpp (165 ms), tripwire 1.20x
-gate: BIG WARN (fix this): graph-big-traversal: cp3 505 ms is 2.66x rust (190 ms), tripwire 1.20x
-gate: BIG WARN (fix this): graph-big-traversal: cp3 505 ms is 3.16x go (160 ms), tripwire 1.00x
-gate: BIG WARN (fix this): graph-big-traversal: cp3 505 ms is 1.08x js (469 ms), tripwire 1.00x
-gate: BIG WARN (fix this): graph-big-traversal: cp3 505 ms is 1.05x java (480 ms), tripwire 1.00x
+gate: BIG WARN (fix this): graph-big-traversal: cp3 276 ms is 1.71x cpp (161 ms), tripwire 1.20x
+gate: BIG WARN (fix this): graph-big-traversal: cp3 276 ms is 1.96x rust (140 ms), tripwire 1.20x
+gate: BIG WARN (fix this): graph-big-traversal: cp3 276 ms is 1.93x go (143 ms), tripwire 1.00x
 ```
 <!-- test:graph-big-traversal:end -->
 
@@ -1573,163 +1528,151 @@ gate: BIG WARN (fix this): push: cp3 27 ms is 1.01x go (27 ms), tripwire 1.00x
 
 <!-- test:skip-list:start -->
 ### skip-list
-_Updated 2026-12-09T14:29:36 by `python benchmarks/runner/run_benchmark.py --only skip-list --reps 3`._
+_Updated 2026-12-12T23:44:41 by `python benchmarks/runner/run_benchmark.py --only skip-list --reps 5`._
 
 ```text
   * skip-list  expected = 50000
 18096 | cross-language checksum | median/best/p95 ms; CV = variation %
-  lang    median ms  best ms  p95 ms    CV%         vs cp3  RSS MiB  bin KiB
-  --------------------------------------------------------------------------
-  goose       61.10    59.96   238.2   85.6  32.24x faster     14.4       58
-  cpp         64.55    64.37   192.7   69.1  30.51x faster     12.0       23
-  go          68.99    65.67   756.7  134.0  28.55x faster     12.3     1754
-  rust        78.42    76.12   390.4   99.5  25.12x faster     13.7      843
-  java        133.6    132.4   134.1    0.7  14.75x faster     53.2        2
-  js          173.4    167.5   179.8    3.5  11.36x faster     66.1        -
-  python     1093.9   1091.4  1099.7    0.4   1.80x faster     31.7        -
-  cp3        1969.9   1761.6  1974.3    6.4       baseline     22.2      541
+  lang    median ms  best ms  p95 ms    CV%        vs cp3  RSS MiB  bin KiB
+  -------------------------------------------------------------------------
+  goose       62.01    61.27   138.8   43.6  2.00x faster     14.4       58
+  go          68.48    66.77   397.4  110.2  1.81x faster     12.5     1754
+  rust        79.49    77.88   230.4   62.1  1.56x faster     13.6      843
+  cpp         79.54    65.51   134.3   31.6  1.56x faster     12.1       23
+  cp3         124.1    119.6   424.3   66.3      baseline     18.0      541
+  java        154.9    141.0   166.8    7.2  1.25x slower     53.0        2
+  js          172.6    168.2   181.4    3.1  1.39x slower     68.4        -
+  python     1107.4   1102.2  1273.1    6.4  8.92x slower     34.3        -
     +  output verified: 8/8 match oracle '50000\n18096'
 
-gate: BIG WARN (fix this): skip-list: cp3 1970 ms is 30.51x cpp (65 ms), tripwire 1.20x
-gate: BIG WARN (fix this): skip-list: cp3 1970 ms is 25.12x rust (78 ms), tripwire 1.20x
-gate: BIG WARN (fix this): skip-list: cp3 1970 ms is 28.55x go (69 ms), tripwire 1.00x
-gate: BIG WARN (fix this): skip-list: cp3 1970 ms is 11.36x js (173 ms), tripwire 1.00x
-gate: BIG WARN (fix this): skip-list: cp3 1970 ms is 1.80x python (1094 ms), tripwire 1.00x
-gate: BIG WARN (fix this): skip-list: cp3 1970 ms is 14.75x java (134 ms), tripwire 1.00x
+gate: BIG WARN (fix this): skip-list: cp3 124 ms is 1.56x cpp (80 ms), tripwire 1.20x
+gate: BIG WARN (fix this): skip-list: cp3 124 ms is 1.56x rust (79 ms), tripwire 1.20x
+gate: BIG WARN (fix this): skip-list: cp3 124 ms is 1.81x go (68 ms), tripwire 1.00x
 ```
 <!-- test:skip-list:end -->
 
 <!-- test:union-find-objects:start -->
 ### union-find-objects
-_Updated 2026-12-09T14:17:20 by `python benchmarks/runner/run_benchmark.py --only union-find-objects --reps 3`._
+_Updated 2026-12-12T23:57:25 by `python benchmarks/runner/run_benchmark.py --only union-find-objects --reps 5`._
 
 ```text
   * union-find-objects  expected = 10779
 856 | cross-language checksum | median/best/p95 ms; CV = variation %
-  lang    median ms  best ms  p95 ms    CV%         vs cp3  RSS MiB  bin KiB
-  --------------------------------------------------------------------------
-  goose       24.43    23.68   209.3  124.7  12.21x faster      8.5       57
-  go          30.39    30.08   790.7  154.7   9.81x faster     13.5     1752
-  cpp         48.76    27.54   156.0   88.9   6.12x faster     11.9       21
-  rust        64.19    64.01   427.8  113.3   4.65x faster     18.7      842
-  java        141.5    140.9   158.8    6.9   2.11x faster     45.7        2
-  js          247.6    238.7   272.6    6.9   1.20x faster     86.3        -
-  cp3         298.3    85.81   321.7   55.2       baseline     33.5      533
-  python      555.7    541.8   574.9    3.0   1.86x slower     39.9        -
+  lang    median ms  best ms  p95 ms    CV%        vs cp3  RSS MiB  bin KiB
+  -------------------------------------------------------------------------
+  goose       20.23    19.96   89.12   89.4  4.37x faster      9.1       57
+  cpp         30.28    28.31   115.6   74.9  2.92x faster     12.4       21
+  go          45.29    27.50   359.8  128.9  1.95x faster     13.5     1752
+  rust        55.38    52.94   219.1   84.3  1.60x faster     18.7      842
+  cp3         88.33    85.35   313.0   65.6      baseline     34.3      535
+  java        120.1    92.77   140.3   15.3  1.36x slower     46.9        2
+  js          226.4    215.1   238.5    4.0  2.56x slower     89.1        -
+  python      498.3    479.5   527.8    3.7  5.64x slower     38.7        -
     +  output verified: 8/8 match oracle '10779\n856'
 
-gate: BIG WARN (fix this): union-find-objects: cp3 298 ms is 6.12x cpp (49 ms), tripwire 1.20x
-gate: BIG WARN (fix this): union-find-objects: cp3 298 ms is 4.65x rust (64 ms), tripwire 1.20x
-gate: BIG WARN (fix this): union-find-objects: cp3 298 ms is 9.81x go (30 ms), tripwire 1.00x
-gate: BIG WARN (fix this): union-find-objects: cp3 298 ms is 1.20x js (248 ms), tripwire 1.00x
-gate: BIG WARN (fix this): union-find-objects: cp3 298 ms is 2.11x java (141 ms), tripwire 1.00x
+gate: BIG WARN (fix this): union-find-objects: cp3 88 ms is 2.92x cpp (30 ms), tripwire 1.20x
+gate: BIG WARN (fix this): union-find-objects: cp3 88 ms is 1.60x rust (55 ms), tripwire 1.20x
+gate: BIG WARN (fix this): union-find-objects: cp3 88 ms is 1.95x go (45 ms), tripwire 1.00x
 ```
 <!-- test:union-find-objects:end -->
 
 <!-- test:ast-interp:start -->
 ### ast-interp
-_Updated 2026-12-09T15:02:10 by `python benchmarks/runner/run_benchmark.py --only ast-interp --reps 3`._
+_Updated 2026-12-12T23:45:58 by `python benchmarks/runner/run_benchmark.py --only ast-interp --reps 5`._
 
 ```text
   * ast-interp  expected = 742
 35079 | cross-language checksum | median/best/p95 ms; CV = variation %
   lang    median ms  best ms  p95 ms    CV%        vs cp3  RSS MiB  bin KiB
   -------------------------------------------------------------------------
-  rust        28.05    26.16   307.6  134.3  6.25x faster      4.2      840
-  cpp         33.27    21.45   154.3  105.5  5.27x faster      4.7       23
-  goose       34.20    27.42   195.5  111.0  5.13x faster      4.4       58
-  go          41.75    36.99   647.1  145.0  4.20x faster      5.7     1754
-  java        87.45    72.36   103.1   17.5  2.01x faster     39.1        2
-  js          117.3    90.37   150.7   25.3  1.50x faster     40.3        -
-  cp3         175.4    29.62   204.7   68.7      baseline      6.1      518
-  python      267.2    256.6   267.7    2.4  1.52x slower     11.2        -
+  rust        14.15    13.70   150.0  146.8  2.16x faster      5.3      840
+  go          17.56    17.20   256.8  152.8  1.74x faster      5.7     1754
+  goose       18.18    16.64   89.75  100.7  1.68x faster      4.4       58
+  cpp         20.80    19.25   88.22   89.1  1.47x faster      4.7       23
+  cp3         30.62    25.55   246.3  103.3      baseline      6.8      522
+  java        91.56    87.71   103.0    6.4  2.99x slower     38.9        2
+  js          112.3    96.88   121.7    9.1  3.67x slower     43.0        -
+  python      264.4    256.7   283.8    4.8  8.63x slower     11.2        -
     +  output verified: 8/8 match oracle '742\n35079'
 
-gate: BIG WARN (fix this): ast-interp: cp3 175 ms is 5.27x cpp (33 ms), tripwire 1.20x
-gate: BIG WARN (fix this): ast-interp: cp3 175 ms is 6.25x rust (28 ms), tripwire 1.20x
-gate: BIG WARN (fix this): ast-interp: cp3 175 ms is 4.20x go (42 ms), tripwire 1.00x
-gate: BIG WARN (fix this): ast-interp: cp3 175 ms is 1.50x js (117 ms), tripwire 1.00x
-gate: BIG WARN (fix this): ast-interp: cp3 175 ms is 2.01x java (87 ms), tripwire 1.00x
+gate: BIG WARN (fix this): ast-interp: cp3 31 ms is 1.47x cpp (21 ms), tripwire 1.20x
+gate: BIG WARN (fix this): ast-interp: cp3 31 ms is 2.16x rust (14 ms), tripwire 1.20x
+gate: BIG WARN (fix this): ast-interp: cp3 31 ms is 1.74x go (18 ms), tripwire 1.00x
 ```
 <!-- test:ast-interp:end -->
 
 <!-- test:avl-tree:start -->
 ### avl-tree
-_Updated 2026-12-09T14:16:38 by `python benchmarks/runner/run_benchmark.py --only avl-tree --reps 3`._
+_Updated 2026-12-12T23:46:23 by `python benchmarks/runner/run_benchmark.py --only avl-tree --reps 5`._
 
 ```text
   * avl-tree  expected = 50000
 33029 | cross-language checksum | median/best/p95 ms; CV = variation %
   lang    median ms  best ms  p95 ms    CV%        vs cp3  RSS MiB  bin KiB
   -------------------------------------------------------------------------
-  cpp         32.58    32.35   191.8  107.5  8.52x faster      9.3       25
-  go          41.45    41.36   794.0  148.7  6.70x faster      9.2     1756
-  rust        53.98    51.99   381.2  116.7  5.14x faster      9.3      842
-  goose       60.56    57.20   182.5   71.3  4.58x faster      7.3       59
-  js          126.2    110.6   138.6   11.2  2.20x faster     47.0        -
-  java        145.5    132.3   146.9    5.7  1.91x faster     43.3        3
-  cp3         277.6    176.6   450.9   46.0      baseline     21.5      526
-  python     1119.6   1110.2  1127.3    0.8  4.03x slower     25.3        -
+  cpp         31.61    30.08   110.6   67.1  5.55x faster      9.4       25
+  go          52.78    46.57   457.2  137.2  3.33x faster      9.9     1756
+  rust        53.78    51.79   178.5   70.5  3.26x faster      9.3      842
+  goose       57.00    49.44   144.0   54.9  3.08x faster      7.4       59
+  js          113.1    107.4   133.2    8.5  1.55x faster     49.4        -
+  java        126.0    124.9   154.4   10.1  1.39x faster     45.4        3
+  cp3         175.5    170.5   436.8   46.9      baseline     19.2      528
+  python     1121.7   1120.3  1139.5    0.7  6.39x slower     25.3        -
     +  output verified: 8/8 match oracle '50000\n33029'
 
-gate: BIG WARN (fix this): avl-tree: cp3 278 ms is 8.52x cpp (33 ms), tripwire 1.20x
-gate: BIG WARN (fix this): avl-tree: cp3 278 ms is 5.14x rust (54 ms), tripwire 1.20x
-gate: BIG WARN (fix this): avl-tree: cp3 278 ms is 6.70x go (41 ms), tripwire 1.00x
-gate: BIG WARN (fix this): avl-tree: cp3 278 ms is 2.20x js (126 ms), tripwire 1.00x
-gate: BIG WARN (fix this): avl-tree: cp3 278 ms is 1.91x java (146 ms), tripwire 1.00x
+gate: BIG WARN (fix this): avl-tree: cp3 176 ms is 5.55x cpp (32 ms), tripwire 1.20x
+gate: BIG WARN (fix this): avl-tree: cp3 176 ms is 3.26x rust (54 ms), tripwire 1.20x
+gate: BIG WARN (fix this): avl-tree: cp3 176 ms is 3.33x go (53 ms), tripwire 1.00x
+gate: BIG WARN (fix this): avl-tree: cp3 176 ms is 1.55x js (113 ms), tripwire 1.00x
+gate: BIG WARN (fix this): avl-tree: cp3 176 ms is 1.39x java (126 ms), tripwire 1.00x
 ```
 <!-- test:avl-tree:end -->
 
 <!-- test:binary-trees:start -->
 ### binary-trees
-_Updated 2026-12-03T23:46:55 by `python benchmarks/runner/run_benchmark.py --reps 10 --seconds 10`._
+_Updated 2026-12-12T23:47:08 by `python benchmarks/runner/run_benchmark.py --only binary-trees --reps 5`._
 
 ```text
-  ◆ binary-trees  expected = 1348958 | full binary trees to depth 13, recursive build and check | median/best/p95 ms; CV = varia…
+  * binary-trees  expected = 1348958 | full binary trees to depth 13, recursive build and check | median/best/p95 ms; CV = vari..
   lang    median ms  best ms  p95 ms    CV%        vs cp3  RSS MiB  bin KiB
-  ─────────────────────────────────────────────────────────────────────────
-  rust        36.79    35.46   188.3   92.9  8.76x faster      4.8      841
-  go          39.91    38.81   423.3  155.5  8.07x faster     11.9     1751
-  cpp         65.17    64.12   161.9   39.4  4.94x faster      5.3       36
-  java        75.66    73.36   81.01    3.3  4.26x faster     60.4        1
-  js          78.94    76.07   108.8   13.8  4.08x faster     45.7        -
-  python      277.1    275.8   307.4    3.8  1.16x faster     12.7        -
-  cp3         322.2    317.4   555.7   23.5      baseline      9.7      526
-    ✓  output verified: 7/7 match oracle '1348958'
+  -------------------------------------------------------------------------
+  rust        39.55    37.83   200.9  101.1  1.55x faster      5.2      840
+  go          45.24    44.59   376.9  126.9  1.36x faster     12.0     1751
+  cp3         61.38    60.19   327.7   85.3      baseline     10.3      522
+  js          84.17    74.80   113.8   17.5  1.37x slower     47.4        -
+  cpp         84.58    67.52   123.3   25.6  1.38x slower      5.8       34
+  java        88.73    80.47   102.1   11.0  1.45x slower     60.5        1
+  python      281.9    276.9   312.1    5.2  4.59x slower     12.6        -
+    +  output verified: 7/7 match oracle '1348958'
 
-gate: BIG WARN (fix this): binary-trees: cp3 322 ms is 4.94x cpp (65 ms), tripwire 1.20x
-gate: BIG WARN (fix this): binary-trees: cp3 322 ms is 8.76x rust (37 ms), tripwire 1.20x
-gate: BIG WARN (fix this): binary-trees: cp3 322 ms is 8.07x go (40 ms), tripwire 1.00x
-gate: BIG WARN (fix this): binary-trees: cp3 322 ms is 4.08x js (79 ms), tripwire 1.00x
-gate: BIG WARN (fix this): binary-trees: cp3 322 ms is 1.16x python (277 ms), tripwire 1.00x
-gate: BIG WARN (fix this): binary-trees: cp3 322 ms is 4.26x java (76 ms), tripwire 1.00x
+gate: BIG WARN (fix this): binary-trees: cp3 61 ms is 1.55x rust (40 ms), tripwire 1.20x
+gate: BIG WARN (fix this): binary-trees: cp3 61 ms is 1.36x go (45 ms), tripwire 1.00x
 ```
 <!-- test:binary-trees:end -->
 
 <!-- test:bst-ops:start -->
 ### bst-ops
-_Updated 2026-12-09T14:18:29 by `python benchmarks/runner/run_benchmark.py --only bst-ops --reps 3`._
+_Updated 2026-12-12T23:47:34 by `python benchmarks/runner/run_benchmark.py --only bst-ops --reps 5`._
 
 ```text
   * bst-ops  expected = 46406
 45716 | cross-language checksum | median/best/p95 ms; CV = variation %
   lang    median ms  best ms  p95 ms    CV%        vs cp3  RSS MiB  bin KiB
   -------------------------------------------------------------------------
-  goose       85.87    84.15   312.4   81.6  5.23x faster      6.5       58
-  go          86.32    84.46   665.9  120.2  5.20x faster      8.3     1754
-  cpp         94.66    79.09   262.3   69.9  4.75x faster      7.7       24
-  rust        106.1    87.62   550.6  105.6  4.23x faster      7.7      840
-  java        148.9    148.0   151.7    1.3  3.02x faster     42.8        2
-  js          251.3    250.5   252.2    0.3  1.79x faster     61.0        -
-  cp3         449.3    235.6   467.7   33.6      baseline     19.4      522
-  python     1007.5   1007.0  1019.6    0.7  2.24x slower     22.9        -
+  cpp         86.02    83.54   136.3   23.9  2.95x faster      7.7       24
+  goose       89.17    88.15   190.9   41.7  2.85x faster      6.6       58
+  go          90.48    86.50   463.2  101.9  2.81x faster      8.3     1754
+  rust        95.61    88.80   222.9   48.5  2.66x faster      7.7      840
+  java        151.1    146.3   175.3    7.7  1.68x faster     42.9        2
+  cp3         253.9    217.8   464.3   34.3      baseline     18.7      524
+  js          309.7    265.4   326.6    9.5  1.22x slower     63.0        -
+  python     1023.4   1002.7  1037.8    1.5  4.03x slower     23.0        -
     +  output verified: 8/8 match oracle '46406\n45716'
 
-gate: BIG WARN (fix this): bst-ops: cp3 449 ms is 4.75x cpp (95 ms), tripwire 1.20x
-gate: BIG WARN (fix this): bst-ops: cp3 449 ms is 4.23x rust (106 ms), tripwire 1.20x
-gate: BIG WARN (fix this): bst-ops: cp3 449 ms is 5.20x go (86 ms), tripwire 1.00x
-gate: BIG WARN (fix this): bst-ops: cp3 449 ms is 1.79x js (251 ms), tripwire 1.00x
-gate: BIG WARN (fix this): bst-ops: cp3 449 ms is 3.02x java (149 ms), tripwire 1.00x
+gate: BIG WARN (fix this): bst-ops: cp3 254 ms is 2.95x cpp (86 ms), tripwire 1.20x
+gate: BIG WARN (fix this): bst-ops: cp3 254 ms is 2.66x rust (96 ms), tripwire 1.20x
+gate: BIG WARN (fix this): bst-ops: cp3 254 ms is 2.81x go (90 ms), tripwire 1.00x
+gate: BIG WARN (fix this): bst-ops: cp3 254 ms is 1.68x java (151 ms), tripwire 1.00x
 ```
 <!-- test:bst-ops:end -->
 
@@ -1753,28 +1696,28 @@ _Updated 2026-12-03T23:50:45 by `python benchmarks/runner/run_benchmark.py --rep
 
 <!-- test:linked-list:start -->
 ### linked-list
-_Updated 2026-12-07T08:51:45 by `python benchmarks/runner/run_benchmark.py --only linked-list --reps 3`._
+_Updated 2026-12-12T23:49:58 by `python benchmarks/runner/run_benchmark.py --only linked-list --reps 5`._
 
 ```text
   * linked-list  expected = 500000
 922 | cross-language checksum | median/best/p95 ms; CV = variation %
-  lang    median ms  best ms  p95 ms   CV%        vs cp3  RSS MiB  bin KiB
-  ------------------------------------------------------------------------
-  goose       63.85    63.22   105.0  31.0  6.07x faster      9.6       57
-  go          95.99    75.12   115.4  21.1  4.04x faster     14.8     1751
-  cpp         103.5    90.42   105.5   8.2  3.74x faster     19.6       20
-  rust        104.7    102.8   136.5  16.5  3.70x faster     19.7      839
-  java        174.1    151.3   187.1  10.6  2.23x faster     50.7        1
-  js          203.1    192.5   329.7  31.6  1.91x faster     70.9        -
-  cp3         387.6    155.6   438.8  46.1      baseline     60.4      518
-  python      679.2    659.0   727.9   5.1  1.75x slower     74.7        -
+  lang    median ms  best ms  p95 ms    CV%        vs cp3  RSS MiB  bin KiB
+  -------------------------------------------------------------------------
+  goose       40.71    38.28   120.3   60.4  3.35x faster     10.1       57
+  go          61.21    50.08   415.6  123.2  2.23x faster     15.4     1751
+  rust        81.94    76.86   238.5   57.9  1.66x faster     20.2      839
+  java        99.35    96.08   103.1    2.7  1.37x faster     49.5        1
+  cpp         106.6    66.32   134.6   23.8  1.28x faster     20.1       20
+  js          125.7    119.9   176.7   17.7  1.08x faster     73.3        -
+  cp3         136.3    110.1   428.8   63.0      baseline     61.0      522
+  python      510.7    493.3   631.3   11.1  3.75x slower     74.7        -
     +  output verified: 8/8 match oracle '500000\n922'
 
-gate: BIG WARN (fix this): linked-list: cp3 388 ms is 3.74x cpp (104 ms), tripwire 1.20x
-gate: BIG WARN (fix this): linked-list: cp3 388 ms is 3.70x rust (105 ms), tripwire 1.20x
-gate: BIG WARN (fix this): linked-list: cp3 388 ms is 4.04x go (96 ms), tripwire 1.00x
-gate: BIG WARN (fix this): linked-list: cp3 388 ms is 1.91x js (203 ms), tripwire 1.00x
-gate: BIG WARN (fix this): linked-list: cp3 388 ms is 2.23x java (174 ms), tripwire 1.00x
+gate: BIG WARN (fix this): linked-list: cp3 136 ms is 1.28x cpp (107 ms), tripwire 1.20x
+gate: BIG WARN (fix this): linked-list: cp3 136 ms is 1.66x rust (82 ms), tripwire 1.20x
+gate: BIG WARN (fix this): linked-list: cp3 136 ms is 2.23x go (61 ms), tripwire 1.00x
+gate: BIG WARN (fix this): linked-list: cp3 136 ms is 1.08x js (126 ms), tripwire 1.00x
+gate: BIG WARN (fix this): linked-list: cp3 136 ms is 1.37x java (99 ms), tripwire 1.00x
 ```
 <!-- test:linked-list:end -->
 
@@ -1799,28 +1742,25 @@ _Updated 2026-12-03T23:41:08 by `python benchmarks/runner/run_benchmark.py --rep
 
 <!-- test:parent-tree:start -->
 ### parent-tree
-_Updated 2026-12-09T14:20:05 by `python benchmarks/runner/run_benchmark.py --only parent-tree --reps 3`._
+_Updated 2026-12-12T23:52:07 by `python benchmarks/runner/run_benchmark.py --only parent-tree --reps 5`._
 
 ```text
   * parent-tree  expected = 32767
 44205 | cross-language checksum | median/best/p95 ms; CV = variation %
   lang    median ms  best ms  p95 ms    CV%        vs cp3  RSS MiB  bin KiB
   -------------------------------------------------------------------------
-  goose       20.32    18.85   163.3  123.0  9.54x faster      4.8       57
-  go          25.52    24.53   696.0  155.8  7.59x faster      7.1     1752
-  rust        31.58    23.03   363.4  139.3  6.13x faster      6.4      840
-  java        104.3    76.73   106.8   17.4  1.86x faster     40.5        1
-  js          115.3    112.6   124.6    5.3  1.68x faster     45.0        -
-  cpp         159.9    148.3   213.0   19.9  1.21x faster      7.4       72
-  cp3         193.7    28.41   200.1   69.2      baseline     12.2      518
-  python      217.5    216.2   269.5   13.0  1.12x slower     17.1        -
+  goose       21.86    20.28   102.6   88.4  1.54x faster      5.4       57
+  rust        23.52    22.24   213.2  137.8  1.43x faster      6.9      840
+  go          32.72    25.45   380.1  147.0  1.03x faster      7.2     1752
+  cp3         33.57    31.98   368.9  115.2      baseline     11.3      522
+  java        79.68    77.41   82.61    2.8  2.37x slower     40.4        1
+  js          119.7    115.3   141.3    8.4  3.56x slower     49.1        -
+  cpp         150.1    147.6   220.8   18.8  4.47x slower      7.4       72
+  python      217.2    214.5   255.5    7.9  6.47x slower     17.0        -
     +  output verified: 8/8 match oracle '32767\n44205'
 
-gate: BIG WARN (fix this): parent-tree: cp3 194 ms is 1.21x cpp (160 ms), tripwire 1.20x
-gate: BIG WARN (fix this): parent-tree: cp3 194 ms is 6.13x rust (32 ms), tripwire 1.20x
-gate: BIG WARN (fix this): parent-tree: cp3 194 ms is 7.59x go (26 ms), tripwire 1.00x
-gate: BIG WARN (fix this): parent-tree: cp3 194 ms is 1.68x js (115 ms), tripwire 1.00x
-gate: BIG WARN (fix this): parent-tree: cp3 194 ms is 1.86x java (104 ms), tripwire 1.00x
+gate: BIG WARN (fix this): parent-tree: cp3 34 ms is 1.43x rust (24 ms), tripwire 1.20x
+gate: BIG WARN (fix this): parent-tree: cp3 34 ms is 1.03x go (33 ms), tripwire 1.00x
 ```
 <!-- test:parent-tree:end -->
 
@@ -1896,28 +1836,25 @@ gate: BIG WARN (fix this): tree-walk: cp3 23 ms is 2.24x go (10 ms), tripwire 1.
 
 <!-- test:base64-hex:start -->
 ### base64-hex
-_Updated 2026-12-09T15:36:46 by `python benchmarks/runner/run_benchmark.py --only reverse-complement,regex-redux,strings-ops,string-builder,parse-numbers,char-iteration,kmp-search,base64-hex,unicode-upper,template-format --reps 3`._
+_Updated 2026-12-12T23:46:43 by `python benchmarks/runner/run_benchmark.py --only base64-hex --reps 5`._
 
 ```text
   * base64-hex  expected = 300003
 29759 | cross-language checksum | median/best/p95 ms; CV = variation %
-  lang    median ms  best ms  p95 ms    CV%        vs cp3  RSS MiB  bin KiB
-  -------------------------------------------------------------------------
-  go          21.13    19.97   539.1  154.8  7.96x faster      4.9     1752
-  rust        23.00    21.61   200.9  126.0  7.31x faster      7.0      840
-  cpp         26.59    20.61   136.4  106.5  6.33x faster      6.5       21
-  goose       33.20    30.59   143.5   93.3  5.07x faster      6.7       59
-  java        102.5    85.15   109.4   12.6  1.64x faster     41.6        2
-  js          124.0    122.3   134.3    5.1  1.36x faster     45.3        -
-  cp3         168.2    27.12   186.8   68.6      baseline     12.8      540
-  python      326.7    309.0   361.8    8.1  1.94x slower     18.0        -
+  lang    median ms  best ms  p95 ms    CV%         vs cp3  RSS MiB  bin KiB
+  --------------------------------------------------------------------------
+  rust        16.35    16.09   112.2  120.4   1.51x faster      7.0      840
+  goose       18.53    18.02   98.81  103.5   1.33x faster      6.2       59
+  go          20.39    18.72   225.6  146.7   1.21x faster      8.5     1752
+  cp3         24.69    19.66   316.7  117.9       baseline      6.7      542
+  cpp         26.98    21.78   91.70   77.7   1.09x slower      7.1       21
+  java        89.32    83.48   100.3    7.1   3.62x slower     42.1        2
+  js          123.6    118.0   131.7    4.4   5.00x slower     47.6        -
+  python      305.8    304.6   323.8    3.1  12.38x slower     18.1        -
     +  output verified: 8/8 match oracle '300003\n29759'
 
-gate: BIG WARN (fix this): base64-hex: cp3 168 ms is 6.33x cpp (27 ms), tripwire 1.20x
-gate: BIG WARN (fix this): base64-hex: cp3 168 ms is 7.31x rust (23 ms), tripwire 1.20x
-gate: BIG WARN (fix this): base64-hex: cp3 168 ms is 7.96x go (21 ms), tripwire 1.00x
-gate: BIG WARN (fix this): base64-hex: cp3 168 ms is 1.36x js (124 ms), tripwire 1.00x
-gate: BIG WARN (fix this): base64-hex: cp3 168 ms is 1.64x java (102 ms), tripwire 1.00x
+gate: BIG WARN (fix this): base64-hex: cp3 25 ms is 1.51x rust (16 ms), tripwire 1.20x
+gate: BIG WARN (fix this): base64-hex: cp3 25 ms is 1.21x go (20 ms), tripwire 1.00x
 ```
 <!-- test:base64-hex:end -->
 
@@ -2086,29 +2023,25 @@ _Updated 2026-12-09T17:05:53 by `python benchmarks/runner/run_benchmark.py --onl
 
 <!-- test:strings-ops:start -->
 ### strings-ops
-_Updated 2026-12-09T15:35:26 by `python benchmarks/runner/run_benchmark.py --only reverse-complement,regex-redux,strings-ops,string-builder,parse-numbers,char-iteration,kmp-search,base64-hex,unicode-upper,template-format --reps 3`._
+_Updated 2026-12-12T23:45:22 by `python benchmarks/runner/run_benchmark.py --only strings-ops --reps 5`._
 
 ```text
   * strings-ops  expected = 20000
 29925 | cross-language checksum | median/best/p95 ms; CV = variation %
-  lang    median ms  best ms  p95 ms    CV%         vs cp3  RSS MiB  bin KiB
-  --------------------------------------------------------------------------
-  goose       14.61    14.38   100.3  114.9  10.05x faster      6.6       58
-  rust        18.76    16.56   303.9  146.2   7.83x faster      3.5      842
-  go          25.24    22.59   351.8  142.1   5.82x faster     14.5     1752
-  cpp         74.72    71.71   179.1   56.4   1.97x faster      9.2       23
-  js          120.9    119.4   135.1    6.9   1.21x faster     53.5        -
-  java        129.4    107.8   140.7   13.2   1.13x faster     45.0        2
-  python      143.9    143.8   176.0   12.0   1.02x faster     16.6        -
-  cp3         146.8    25.25   192.8   71.2       baseline     12.3      529
+  lang    median ms  best ms  p95 ms    CV%        vs cp3  RSS MiB  bin KiB
+  -------------------------------------------------------------------------
+  rust        14.19    13.88   128.1  137.5  1.37x faster      6.0      842
+  goose       14.28    13.66   52.20   78.8  1.36x faster      7.1       58
+  cpp         17.48    16.41   88.93   89.1  1.11x faster      8.7       23
+  cp3         19.48    18.61   293.8  119.8      baseline     12.3      532
+  go          19.82    18.77   321.5  168.2  1.02x slower     14.6     1753
+  js          108.0    101.2   115.7    5.7  5.54x slower     56.1        -
+  java        126.7    109.5   140.7   10.0  6.51x slower     45.0        2
+  python      143.7    141.4   183.1   11.7  7.37x slower     17.3        -
     +  output verified: 8/8 match oracle '20000\n29925'
 
-gate: BIG WARN (fix this): strings-ops: cp3 147 ms is 1.97x cpp (75 ms), tripwire 1.20x
-gate: BIG WARN (fix this): strings-ops: cp3 147 ms is 7.83x rust (19 ms), tripwire 1.20x
-gate: BIG WARN (fix this): strings-ops: cp3 147 ms is 5.82x go (25 ms), tripwire 1.00x
-gate: BIG WARN (fix this): strings-ops: cp3 147 ms is 1.21x js (121 ms), tripwire 1.00x
-gate: BIG WARN (fix this): strings-ops: cp3 147 ms is 1.02x python (144 ms), tripwire 1.00x
-gate: BIG WARN (fix this): strings-ops: cp3 147 ms is 1.13x java (129 ms), tripwire 1.00x
+gate: WARN strings-ops: cp3 19 ms is 1.11x cpp (17 ms), watch 1.05x
+gate: BIG WARN (fix this): strings-ops: cp3 19 ms is 1.37x rust (14 ms), tripwire 1.20x
 ```
 <!-- test:strings-ops:end -->
 
@@ -2190,55 +2123,50 @@ gate: BIG WARN (fix this): tokenizer-bpe: cp3 433 ms is 1.45x go (300 ms), tripw
 
 <!-- test:trie:start -->
 ### trie
-_Updated 2026-12-09T14:15:39 by `python benchmarks/runner/run_benchmark.py --only trie --reps 3`._
+_Updated 2026-12-12T23:56:40 by `python benchmarks/runner/run_benchmark.py --only trie --reps 5`._
 
 ```text
   * trie  expected = 264534
 25805 | cross-language checksum | median/best/p95 ms; CV = variation %
   lang    median ms  best ms  p95 ms    CV%        vs cp3  RSS MiB  bin KiB
   -------------------------------------------------------------------------
-  goose       70.35    69.70   235.3   76.3  5.73x faster     10.6       58
-  go          72.20    69.51   851.0  136.1  5.58x faster     16.0     1752
-  cpp         91.29    85.98   270.2   70.3  4.41x faster     16.8       21
-  rust        120.3    119.1   575.8   96.9  3.35x faster     21.0      843
-  java        124.0    122.3   128.5    2.6  3.25x faster     46.4        2
-  js          353.4    349.4   388.2    5.9  1.14x faster     86.9        -
-  cp3         403.0    181.1   423.1   40.0      baseline     55.8      535
-  python      987.6    979.8  1012.4    1.7  2.45x slower     40.0        -
+  goose       70.82    69.56   168.0   47.7  2.45x faster     11.1       58
+  go          73.61    68.40   440.2  112.0  2.36x faster     15.9     1752
+  cpp         79.61    78.02   169.5   41.2  2.18x faster     16.9       21
+  rust        117.2    112.6   269.2   46.5  1.48x faster     21.1      843
+  java        124.0    120.4   136.2    5.1  1.40x faster     48.0        2
+  cp3         173.4    169.3   457.6   49.8      baseline     48.2      539
+  js          334.4    318.1   346.2    3.3  1.93x slower     89.2        -
+  python      955.1    951.4   998.1    2.0  5.51x slower     39.9        -
     +  output verified: 8/8 match oracle '264534\n25805'
 
-gate: BIG WARN (fix this): trie: cp3 403 ms is 4.41x cpp (91 ms), tripwire 1.20x
-gate: BIG WARN (fix this): trie: cp3 403 ms is 3.35x rust (120 ms), tripwire 1.20x
-gate: BIG WARN (fix this): trie: cp3 403 ms is 5.58x go (72 ms), tripwire 1.00x
-gate: BIG WARN (fix this): trie: cp3 403 ms is 1.14x js (353 ms), tripwire 1.00x
-gate: BIG WARN (fix this): trie: cp3 403 ms is 3.25x java (124 ms), tripwire 1.00x
+gate: BIG WARN (fix this): trie: cp3 173 ms is 2.18x cpp (80 ms), tripwire 1.20x
+gate: BIG WARN (fix this): trie: cp3 173 ms is 1.48x rust (117 ms), tripwire 1.20x
+gate: BIG WARN (fix this): trie: cp3 173 ms is 2.36x go (74 ms), tripwire 1.00x
+gate: BIG WARN (fix this): trie: cp3 173 ms is 1.40x java (124 ms), tripwire 1.00x
 ```
 <!-- test:trie:end -->
 
 <!-- test:unicode-upper:start -->
 ### unicode-upper
-_Updated 2026-12-09T15:36:59 by `python benchmarks/runner/run_benchmark.py --only reverse-complement,regex-redux,strings-ops,string-builder,parse-numbers,char-iteration,kmp-search,base64-hex,unicode-upper,template-format --reps 3`._
+_Updated 2026-12-12T23:56:58 by `python benchmarks/runner/run_benchmark.py --only unicode-upper --reps 5`._
 
 ```text
   * unicode-upper  expected = 200000
 60754 | cross-language checksum | median/best/p95 ms; CV = variation %
-  lang    median ms  best ms  p95 ms    CV%        vs cp3  RSS MiB  bin KiB
-  -------------------------------------------------------------------------
-  rust        18.72    17.18   251.6  140.8  7.94x faster      5.8      839
-  goose       19.22    18.02   176.6  128.0  7.74x faster      3.6       57
-  cpp         20.02    19.17   136.9  115.4  7.43x faster      6.2       21
-  go          20.61    17.53   506.3  155.0  7.22x faster      7.2     1751
-  java        91.85    91.11   117.2   14.9  1.62x faster     40.9        1
-  js          134.1    131.2   135.1    1.5  1.11x faster     43.4        -
-  cp3         148.7    23.50   388.7   99.3      baseline     10.0      524
-  python      237.0    234.2   282.6   10.8  1.59x slower     12.6        -
+  lang    median ms  best ms  p95 ms    CV%         vs cp3  RSS MiB  bin KiB
+  --------------------------------------------------------------------------
+  rust        15.17    12.27   181.2  145.7   1.16x faster      5.8      839
+  cpp         17.49    15.07   113.6  119.5   1.01x faster      5.8       21
+  cp3         17.64    16.75   127.0  124.3       baseline      8.2      526
+  go          19.60    15.39   338.4  175.1   1.11x slower      7.3     1751
+  goose       21.07    19.32   120.8  109.7   1.19x slower      6.3       57
+  java        80.47    79.29   90.54    5.7   4.56x slower     41.2        1
+  js          96.43    95.29   101.8    2.8   5.47x slower     46.1        -
+  python      233.5    227.5   267.0    6.8  13.23x slower     12.6        -
     +  output verified: 8/8 match oracle '200000\n60754'
 
-gate: BIG WARN (fix this): unicode-upper: cp3 149 ms is 7.43x cpp (20 ms), tripwire 1.20x
-gate: BIG WARN (fix this): unicode-upper: cp3 149 ms is 7.94x rust (19 ms), tripwire 1.20x
-gate: BIG WARN (fix this): unicode-upper: cp3 149 ms is 7.22x go (21 ms), tripwire 1.00x
-gate: BIG WARN (fix this): unicode-upper: cp3 149 ms is 1.11x js (134 ms), tripwire 1.00x
-gate: BIG WARN (fix this): unicode-upper: cp3 149 ms is 1.62x java (92 ms), tripwire 1.00x
+gate: WARN unicode-upper: cp3 18 ms is 1.16x rust (15 ms), watch 1.05x
 ```
 <!-- test:unicode-upper:end -->
 
@@ -2325,27 +2253,28 @@ _Updated 2026-12-10T09:25:50 by `python benchmarks/runner/run_benchmark.py --onl
 
 <!-- test:context-deduplication:start -->
 ### context-deduplication
-_Updated 2026-12-10T09:21:28 by `python benchmarks/runner/run_benchmark.py --only sse-stream-parser,json-stream-incremental,http-client-concurrent,prompt-context-builder,tokenizer-bpe,json-schema-validation,tool-dispatch,context-deduplication,embedding-cosine-search,binary-serialization,async-task-density,async-task-churn,state-hibernate-resume,actor-mailbox,actor-ping-pong,actor-broadcast,recursive-task-spawn,dag-scheduler,worker-transfer,durable-checkpoint,subprocess-streaming,runtime-soak,promise-chain,async-frame-capture,refcount-churn,cyclic-object-graph,zero-copy-buffer-slice,bounded-async-queue,async-cancellation,timer-density --reps 1`._
+_Updated 2026-12-12T23:47:57 by `python benchmarks/runner/run_benchmark.py --only context-deduplication --reps 5`._
 
 ```text
   * context-deduplication  expected = 40
 696265 | cross-language checksum | median/best/p95 ms; CV = variation %
-  lang    median ms  best ms  p95 ms  CV%        vs cp3  RSS MiB  bin KiB
-  -----------------------------------------------------------------------
-  goose       236.4    236.4   236.4    -  2.15x faster      7.4       58
-  cpp         313.4    313.4   313.4    -  1.62x faster    259.2       24
-  go          417.5    417.5   417.5    -  1.22x faster      9.2     1752
-  js          433.3    433.3   433.3    -  1.17x faster     50.5        -
-  java        442.1    442.1   442.1    -  1.15x faster     41.0        2
-  rust        505.3    505.3   505.3    -  1.01x faster    257.9      840
-  cp3         508.2    508.2   508.2    -      baseline    289.9      548
-  python      556.0    556.0   556.0    -  1.09x slower     14.1        -
+  lang    median ms  best ms  p95 ms    CV%        vs cp3  RSS MiB  bin KiB
+  -------------------------------------------------------------------------
+  goose       37.64    36.67   121.9   69.3  4.67x faster      7.1       58
+  go          39.00    36.78   381.2  143.1  4.51x faster     10.2     1752
+  js          103.6    97.62   123.6   10.9  1.70x faster     47.8        -
+  java        122.0    113.2   135.1    6.5  1.44x faster     43.7        2
+  rust        164.2    161.6   339.8   39.7  1.07x faster    259.4      840
+  cpp         164.8    158.8   235.2   17.9  1.07x faster    259.3       24
+  cp3         175.8    173.2   487.8   54.9      baseline    295.0      546
+  python      369.0    356.2   389.6    3.8  2.10x slower     14.4        -
     +  output verified: 8/8 match oracle '40\n696265'
 
-gate: BIG WARN (fix this): context-deduplication: cp3 508 ms is 1.62x cpp (313 ms), tripwire 1.20x
-gate: BIG WARN (fix this): context-deduplication: cp3 508 ms is 1.22x go (417 ms), tripwire 1.00x
-gate: BIG WARN (fix this): context-deduplication: cp3 508 ms is 1.17x js (433 ms), tripwire 1.00x
-gate: BIG WARN (fix this): context-deduplication: cp3 508 ms is 1.15x java (442 ms), tripwire 1.00x
+gate: WARN context-deduplication: cp3 176 ms is 1.07x cpp (165 ms), watch 1.05x
+gate: WARN context-deduplication: cp3 176 ms is 1.07x rust (164 ms), watch 1.05x
+gate: BIG WARN (fix this): context-deduplication: cp3 176 ms is 4.51x go (39 ms), tripwire 1.00x
+gate: BIG WARN (fix this): context-deduplication: cp3 176 ms is 1.70x js (104 ms), tripwire 1.00x
+gate: BIG WARN (fix this): context-deduplication: cp3 176 ms is 1.44x java (122 ms), tripwire 1.00x
 ```
 <!-- test:context-deduplication:end -->
 
@@ -2399,85 +2328,78 @@ gate: BIG WARN (fix this): refcount-churn: cp3 1856 ms is 15.66x java (119 ms), 
 
 <!-- test:runtime-soak:start -->
 ### runtime-soak
-_Updated 2026-12-10T09:42:24 by `python benchmarks/runner/run_benchmark.py --only sse-stream-parser,json-stream-incremental,http-client-concurrent,prompt-context-builder,tokenizer-bpe,json-schema-validation,tool-dispatch,context-deduplication,embedding-cosine-search,binary-serialization,async-task-density,async-task-churn,state-hibernate-resume,actor-mailbox,actor-ping-pong,actor-broadcast,recursive-task-spawn,dag-scheduler,worker-transfer,durable-checkpoint,subprocess-streaming,runtime-soak,promise-chain,async-frame-capture,refcount-churn,cyclic-object-graph,zero-copy-buffer-slice,bounded-async-queue,async-cancellation,timer-density --reps 1`._
+_Updated 2026-12-12T23:53:02 by `python benchmarks/runner/run_benchmark.py --only runtime-soak --reps 5`._
 
 ```text
   * runtime-soak  expected = 417395
 1 | cross-language checksum | median/best/p95 ms; CV = variation %
-  lang    median ms  best ms  p95 ms  CV%        vs cp3  RSS MiB  bin KiB
-  -----------------------------------------------------------------------
-  cpp         142.7    142.7   142.7    -  4.73x faster      5.2       30
-  goose       190.0    190.0   190.0    -  3.55x faster      4.6       58
-  js          291.0    291.0   291.0    -  2.32x faster     44.8        -
-  rust        294.7    294.7   294.7    -  2.29x faster      4.9      846
-  go          371.9    371.9   371.9    -  1.81x faster      7.1     1922
-  java        535.1    535.1   535.1    -  1.26x faster     43.3        3
-  cp3         674.5    674.5   674.5    -      baseline     10.9     1715
-  python     1968.8   1968.8  1968.8    -  2.92x slower     23.6        -
+  lang    median ms  best ms  p95 ms   CV%        vs cp3  RSS MiB  bin KiB
+  ------------------------------------------------------------------------
+  cpp         94.66    90.34   154.1  25.6  1.50x faster      5.2       30
+  js          108.4    103.3   145.6  16.1  1.31x faster     44.2        -
+  goose       119.7    102.3   203.4  30.2  1.19x faster      4.6       58
+  go          126.3    121.5   437.4  74.3  1.13x faster      7.2     1922
+  cp3         142.2    134.9   737.9  85.3      baseline     11.0     1772
+  java        160.6    154.2   186.1   7.6  1.13x slower     43.1        3
+  rust        163.9    123.7   361.7  50.9  1.15x slower      5.2      846
+  python     1158.5   1121.1  1184.0   2.2  8.15x slower     23.9        -
     +  output verified: 8/8 match oracle '417395\n1'
 
-gate: BIG WARN (fix this): runtime-soak: cp3 674 ms is 4.73x cpp (143 ms), tripwire 1.20x
-gate: BIG WARN (fix this): runtime-soak: cp3 674 ms is 2.29x rust (295 ms), tripwire 1.20x
-gate: BIG WARN (fix this): runtime-soak: cp3 674 ms is 1.81x go (372 ms), tripwire 1.00x
-gate: BIG WARN (fix this): runtime-soak: cp3 674 ms is 2.32x js (291 ms), tripwire 1.00x
-gate: BIG WARN (fix this): runtime-soak: cp3 674 ms is 1.26x java (535 ms), tripwire 1.00x
+gate: BIG WARN (fix this): runtime-soak: cp3 142 ms is 1.50x cpp (95 ms), tripwire 1.20x
+gate: BIG WARN (fix this): runtime-soak: cp3 142 ms is 1.13x go (126 ms), tripwire 1.00x
+gate: BIG WARN (fix this): runtime-soak: cp3 142 ms is 1.31x js (108 ms), tripwire 1.00x
 ```
 <!-- test:runtime-soak:end -->
 
 <!-- test:zero-copy-buffer-slice:start -->
 ### zero-copy-buffer-slice
-_Updated 2026-12-10T09:44:40 by `python benchmarks/runner/run_benchmark.py --only sse-stream-parser,json-stream-incremental,http-client-concurrent,prompt-context-builder,tokenizer-bpe,json-schema-validation,tool-dispatch,context-deduplication,embedding-cosine-search,binary-serialization,async-task-density,async-task-churn,state-hibernate-resume,actor-mailbox,actor-ping-pong,actor-broadcast,recursive-task-spawn,dag-scheduler,worker-transfer,durable-checkpoint,subprocess-streaming,runtime-soak,promise-chain,async-frame-capture,refcount-churn,cyclic-object-graph,zero-copy-buffer-slice,bounded-async-queue,async-cancellation,timer-density --reps 1`._
+_Updated 2026-12-12T23:58:01 by `python benchmarks/runner/run_benchmark.py --only zero-copy-buffer-slice --reps 5`._
 
 ```text
   * zero-copy-buffer-slice  expected = 5000000
 184935811 | cross-language checksum | median/best/p95 ms; CV = variation %
-  lang    median ms  best ms  p95 ms  CV%        vs cp3  RSS MiB  bin KiB
-  -----------------------------------------------------------------------
-  cpp         181.9    181.9   181.9    -  7.21x faster     12.7       20
-  goose       197.2    197.2   197.2    -  6.66x faster     12.3       57
-  rust        215.0    215.0   215.0    -  6.10x faster     12.8      839
-  go          359.4    359.4   359.4    -  3.65x faster     15.1     1750
-  java        432.0    432.0   432.0    -  3.04x faster     54.2        1
-  js          960.2    960.2   960.2    -  1.37x faster     51.0        -
-  cp3        1312.6   1312.6  1312.6    -      baseline     22.9      538
-  python     5561.2   5561.2  5561.2    -  4.24x slower     18.9        -
+  lang    median ms  best ms  p95 ms    CV%        vs cp3  RSS MiB  bin KiB
+  -------------------------------------------------------------------------
+  rust        46.95    45.80   126.8   56.8  8.20x faster     12.8      839
+  cpp         51.03    50.54   128.3   50.3  7.54x faster     12.7       20
+  goose       52.23    50.32   141.8   54.1  7.37x faster     12.8       57
+  go          66.33    63.12   429.8  113.0  5.80x faster     15.3     1750
+  java        142.4    137.8   178.1   11.0  2.70x faster     57.8        1
+  js          384.2    367.0   408.4    4.3  1.00x faster     50.9        -
+  cp3         384.9    314.1   518.0   23.6      baseline     22.8      538
+  python     2874.6   2853.3  2941.4    1.2  7.47x slower     19.0        -
     +  output verified: 8/8 match oracle '5000000\n184935811'
 
-gate: BIG WARN (fix this): zero-copy-buffer-slice: cp3 1313 ms is 7.21x cpp (182 ms), tripwire 1.20x
-gate: BIG WARN (fix this): zero-copy-buffer-slice: cp3 1313 ms is 6.10x rust (215 ms), tripwire 1.20x
-gate: BIG WARN (fix this): zero-copy-buffer-slice: cp3 1313 ms is 3.65x go (359 ms), tripwire 1.00x
-gate: BIG WARN (fix this): zero-copy-buffer-slice: cp3 1313 ms is 1.37x js (960 ms), tripwire 1.00x
-gate: BIG WARN (fix this): zero-copy-buffer-slice: cp3 1313 ms is 3.04x java (432 ms), tripwire 1.00x
+gate: BIG WARN (fix this): zero-copy-buffer-slice: cp3 385 ms is 7.54x cpp (51 ms), tripwire 1.20x
+gate: BIG WARN (fix this): zero-copy-buffer-slice: cp3 385 ms is 8.20x rust (47 ms), tripwire 1.20x
+gate: BIG WARN (fix this): zero-copy-buffer-slice: cp3 385 ms is 5.80x go (66 ms), tripwire 1.00x
+gate: BIG WARN (fix this): zero-copy-buffer-slice: cp3 385 ms is 1.00x js (384 ms), tripwire 1.00x
+gate: BIG WARN (fix this): zero-copy-buffer-slice: cp3 385 ms is 2.70x java (142 ms), tripwire 1.00x
 ```
 <!-- test:zero-copy-buffer-slice:end -->
 
 <!-- test:binary-serialization:start -->
 ### binary-serialization
-_Updated 2026-12-10T09:22:49 by `python benchmarks/runner/run_benchmark.py --only sse-stream-parser,json-stream-incremental,http-client-concurrent,prompt-context-builder,tokenizer-bpe,json-schema-validation,tool-dispatch,context-deduplication,embedding-cosine-search,binary-serialization,async-task-density,async-task-churn,state-hibernate-resume,actor-mailbox,actor-ping-pong,actor-broadcast,recursive-task-spawn,dag-scheduler,worker-transfer,durable-checkpoint,subprocess-streaming,runtime-soak,promise-chain,async-frame-capture,refcount-churn,cyclic-object-graph,zero-copy-buffer-slice,bounded-async-queue,async-cancellation,timer-density --reps 1`._
+_Updated 2026-12-12T23:43:10 by `python benchmarks/runner/run_benchmark.py --only binary-serialization --reps 5`._
 
 ```text
   * binary-serialization  expected = 2762230
 199959979
 555859615
 305707 | cross-language checksum | median/best/p95 ms; CV = va..
-  lang    median ms  best ms  p95 ms  CV%        vs cp3  RSS MiB  bin KiB
-  -----------------------------------------------------------------------
-  cpp         105.0    105.0   105.0    -  7.09x faster     20.8       27
-  rust        193.4    193.4   193.4    -  3.85x faster     22.3      846
-  go          271.6    271.6   271.6    -  2.74x faster     24.6     1768
-  goose       316.1    316.1   316.1    -  2.35x faster     11.3       60
-  js          534.7    534.7   534.7    -  1.39x faster    258.1        -
-  python      611.7    611.7   611.7    -  1.22x faster     45.5        -
-  java        730.2    730.2   730.2    -  1.02x faster     74.9        4
-  cp3         744.2    744.2   744.2    -      baseline     30.0      586
+  lang    median ms  best ms  p95 ms    CV%         vs cp3  RSS MiB  bin KiB
+  --------------------------------------------------------------------------
+  goose       20.27    19.64   81.46   84.8   2.22x faster     10.4       60
+  cpp         37.01    36.33   102.7   58.9   1.22x faster     20.8       27
+  rust        44.72    43.76   165.3   78.8   1.01x faster     22.4      846
+  cp3         44.98    43.40   376.2  102.9       baseline     26.3      584
+  go          58.20    53.35   398.1  120.7   1.29x slower     24.7     1768
+  java        156.4    147.9   161.6    3.3   3.48x slower     76.9        4
+  js          292.7    287.0   341.3    7.5   6.51x slower    247.5        -
+  python      564.4    540.7   579.8    2.5  12.55x slower     46.4        -
     +  output verified: 8/8 match oracle '2762230\n199959979\n555859615\n305707'
 
-gate: BIG WARN (fix this): binary-serialization: cp3 744 ms is 7.09x cpp (105 ms), tripwire 1.20x
-gate: BIG WARN (fix this): binary-serialization: cp3 744 ms is 3.85x rust (193 ms), tripwire 1.20x
-gate: BIG WARN (fix this): binary-serialization: cp3 744 ms is 2.74x go (272 ms), tripwire 1.00x
-gate: BIG WARN (fix this): binary-serialization: cp3 744 ms is 1.39x js (535 ms), tripwire 1.00x
-gate: BIG WARN (fix this): binary-serialization: cp3 744 ms is 1.22x python (612 ms), tripwire 1.00x
-gate: BIG WARN (fix this): binary-serialization: cp3 744 ms is 1.02x java (730 ms), tripwire 1.00x
+gate: BIG WARN (fix this): binary-serialization: cp3 45 ms is 1.22x cpp (37 ms), tripwire 1.20x
 ```
 <!-- test:binary-serialization:end -->
 
