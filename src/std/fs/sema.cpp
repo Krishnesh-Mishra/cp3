@@ -515,6 +515,13 @@ const DocRow kFsStatsRows[] = {
     {"stat", "stat(): Promise<FileStats>",
      "Resolves with the `FileStats` of the open file."},
     {"close", "close(): Promise<void>", "Closes the handle."},
+    {"writeSync", "writeSync(data: string | Buffer, position?: number): number",
+     "Synchronous write (see `write`), on the calling thread."},
+    {"fsyncSync", "fsyncSync(): void",
+     "Synchronous flush (see `sync`), on the calling thread."},
+    {"datasyncSync", "datasyncSync(): void",
+     "Synchronous data flush (see `datasync`), on the calling thread."},
+    {"closeSync", "closeSync(): void", "Synchronous close (see `close`)."},
     {"createReadStream", "createReadStream(): ReadStream",
      "Returns a `ReadStream` over the open file (from the current position)."},
     {"createWriteStream", "createWriteStream(): WriteStream",
@@ -646,8 +653,9 @@ std::optional<Type> Analyzer::fsReceiverMember(const Type& recv,
         return std::nullopt;
     }
     if (recv.name == kFileHandle) {
-        // Every FileHandle method is promise-based (Promise-only surface);
-        // `read`'s byte count takes the native Length width.
+        // FileHandle methods are promise-based, apart from the `*Sync`
+        // forms, which return plain values; `read`'s byte count takes
+        // the native Length width.
         const Type lenW =
             stdIntegerType(StdIntegerKind::Length, options_.typeSystem);
         if (prop == "read") {
@@ -657,6 +665,14 @@ std::optional<Type> Analyzer::fsReceiverMember(const Type& recv,
         if (prop == "write") {
             return withOptionalTail(Type::function(
                 {fsStringOrBuffer(), Type::number()}, promiseNumber()));
+        }
+        if (prop == "writeSync") {
+            return withOptionalTail(Type::function(
+                {fsStringOrBuffer(), Type::number()}, Type::number()));
+        }
+        if (prop == "fsyncSync" || prop == "datasyncSync" ||
+            prop == "closeSync") {
+            return Type::function({}, Type::voidType());
         }
         if (prop == "readFile") return Type::function({}, promiseBuffer());
         if (prop == "writeFile") {

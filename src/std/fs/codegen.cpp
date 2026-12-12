@@ -569,7 +569,8 @@ std::string Generator::emitFsMemberCall(const CallExpr& c, const MemberExpr& m) 
         static const char* const kHandleMethods[] = {
             "read", "write", "readFile", "writeFile", "truncate", "sync",
             "datasync", "stat", "close", "createReadStream",
-            "createWriteStream"};
+            "createWriteStream", "writeSync", "fsyncSync", "datasyncSync",
+            "closeSync"};
         if (CP3_IN_TABLE(m.property, kHandleMethods)) {
             needsEventLoop_ = true;
             return "(" + expr(*m.object) + ")." + m.property + "(" +

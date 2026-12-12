@@ -79,4 +79,16 @@ fs.appendFileSync(log, "two\n");
 fs.fsyncSync(log);
 expect("fs roundtrip contents", fs.readFileSync(log) === "one\ntwo\n");
 fs.unlinkSync(log);
+
+// Held-handle synchronous commits: writeSync/fsyncSync/closeSync roundtrip.
+const hlog = "__cp3_abort_fs_handle__.log";
+fs.writeFileSync(hlog, "");
+const hh = fs.openSync(hlog, "a");
+hh.writeSync("three\n");
+hh.fsyncSync();
+hh.writeSync("four\n");
+hh.datasyncSync();
+hh.closeSync();
+expect("fs handle contents", fs.readFileSync(hlog) === "three\nfour\n");
+fs.unlinkSync(hlog);
 console.log("done");

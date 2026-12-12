@@ -1232,6 +1232,24 @@ Statfs statfsSync(const std::string& path) {
 namespace {
 
 void syncPathImpl(const std::string& path, bool dataOnly) {
+#if defined(_WIN32)
+    // CreateFileW + FlushFileBuffers: measured ~0.6ms vs ~11ms for the
+    // CRT fopen + _commit + fclose round-trip on this toolchain (the
+    // freshly-opened-FILE* _commit path is the slow one; a held FILE*'s
+    // _commit is fast, which is why FileHandle.sync is unaffected).
+    // OPEN_ALWAYS preserves the create-if-missing deviation below;
+    // Windows has no fdatasync form, so dataOnly flushes all either way.
+    (void)dataOnly;
+    HANDLE h = ::CreateFileW(widePath(path).c_str(), GENERIC_WRITE,
+                             FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
+                             OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (h == INVALID_HANDLE_VALUE) {
+        fail("ENOENT: no such file or directory, fsync '" + path + "'");
+    }
+    const bool ok = ::FlushFileBuffers(h) != FALSE;
+    ::CloseHandle(h);
+    if (!ok) fail("EIO: fsync failed, '" + path + "'");
+#else
     // Documented deviation: the open creates the file when missing.
     FILE* fp = fopenUtf8(path, "a+b");
     if (fp == nullptr) fail("ENOENT: no such file or directory, fsync '" + path + "'");
@@ -1239,6 +1257,7 @@ void syncPathImpl(const std::string& path, bool dataOnly) {
     const bool ok = syncFd(fdOf(fp), dataOnly);
     std::fclose(fp);
     if (!ok) fail("EIO: fsync failed, '" + path + "'");
+#endif
 }
 
 }  // namespace
@@ -1831,6 +1850,43 @@ Promise<void> FileHandle::close() const {
         impl_->fp = nullptr;
     }
     co_return;
+}
+
+// Synchronous handle forms: the same bodies as the promise methods above,
+// called directly (no coroutine promise, no thread-pool dispatch).
+double FileHandle::writeSync(const std::string& data, double position) const {
+    auto impl = requireHandle(impl_, "writeSync");
+    return writeHandleBytes(*impl, data, position);
+}
+
+double FileHandle::writeSync(const Chunk& data, double position) const {
+    auto impl = requireHandle(impl_, "writeSync");
+    return writeHandleBytes(*impl, data.view(), position);
+}
+
+void FileHandle::fsyncSync() const {
+    auto impl = requireHandle(impl_, "fsyncSync");
+    std::fflush(impl->fp);
+    if (!syncFd(fdOf(impl->fp), false)) {
+        fail("EIO: fsync failed, '" + impl->path + "'");
+    }
+}
+
+void FileHandle::datasyncSync() const {
+    auto impl = requireHandle(impl_, "datasyncSync");
+    std::fflush(impl->fp);
+    if (!syncFd(fdOf(impl->fp), true)) {
+        fail("EIO: fdatasync failed, '" + impl->path + "'");
+    }
+}
+
+void FileHandle::closeSync() const {
+    if (!impl_ || impl_->closed) return;
+    impl_->closed = true;
+    if (impl_->fp != nullptr) {
+        std::fclose(impl_->fp);
+        impl_->fp = nullptr;
+    }
 }
 
 ReadStream FileHandle::createReadStream() const {

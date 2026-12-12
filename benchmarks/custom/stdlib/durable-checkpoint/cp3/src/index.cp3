@@ -48,22 +48,23 @@ function initLog() {
 }
 
 // One commit: append the record line through the held-open handle, then
-// sync it. (The path-based fsyncSync reopens the file per commit and
-// costs ~10ms a call on Windows; the held fd syncs in place.)
-async function doWrite() {
+// sync it. (Path-based append+fsync reopens the file per commit and
+// costs ~10ms a call on Windows; the held fd syncs in place, and the
+// synchronous handle forms avoid a promise/thread-pool hop per record.)
+function doWrite() {
   initLog();
   const h = fs.openSync(LOG, "a");
   let seq: i64 = 0;
   while (seq < COMMIT_FIRST) {
-    await h.write(recordLine(seq));
-    await h.sync();
+    h.writeSync(recordLine(seq));
+    h.fsyncSync();
     seq = seq + 1;
   }
   console.log(`READY ${COMMIT_FIRST}`);
   setInterval(() => {}, 3600000);
 }
 
-async function doRecover() {
+function doRecover() {
   let fold: i64 = 0;
   let count: i64 = 0;
   if (fs.existsSync(LOG)) {
@@ -103,12 +104,12 @@ async function doRecover() {
   const h = fs.openSync(LOG, "a");
   let seq: i64 = count;
   while (seq < TOTAL) {
-    await h.write(recordLine(seq));
-    await h.sync();
+    h.writeSync(recordLine(seq));
+    h.fsyncSync();
     fold = (fold + recordValue(seq)) % PRIME;
     seq = seq + 1;
   }
-  await h.close();
+  h.closeSync();
   console.log(TOTAL);
   console.log(fold);
 }
@@ -118,7 +119,7 @@ if (process.argv.length < 2 || (process.argv[1] !== "write" && process.argv[1] !
   process.exit(2);
 }
 if (process.argv[1] === "write") {
-  await doWrite();
+  doWrite();
 } else {
-  await doRecover();
+  doRecover();
 }

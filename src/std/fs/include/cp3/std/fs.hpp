@@ -521,6 +521,13 @@ public:
     Promise<void> datasync() const;
     Promise<FileStats> stat() const;
     Promise<void> close() const;
+    // Synchronous forms (Node's `*Sync` handle methods): direct calls on
+    // the calling thread, no promise or thread-pool hop per operation.
+    double writeSync(const std::string& data, double position = -1) const;
+    double writeSync(const Chunk& data, double position = -1) const;
+    void fsyncSync() const;
+    void datasyncSync() const;
+    void closeSync() const;
     ReadStream createReadStream() const;
     WriteStream createWriteStream() const;
 
