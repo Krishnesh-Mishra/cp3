@@ -307,6 +307,43 @@ std::string Generator::emitParseToBuiltin(const CallExpr& c) {
                        ">(static_cast<std::uint8_t>(" + value + "), \"" + target.name + "\")";
             }
         }
+        if (nativeMode && source.kind == TypeKind::Number &&
+            isNativeInteger(target) && arg.kind == NodeKind::CallExpr) {
+            // `parseTo<N>(s.charCodeAt(k))` on plain identifier receiver
+            // and index: in-range reads are the exact byte (double of a
+            // byte is exact, narrow still range-checks the target), and
+            // every out-of-range index (negative, fractional-negative,
+            // NaN, past end) keeps the checked charCodeAt result bit-for-
+            // bit through the fallback arm (NaN narrows to the same
+            // RangeError). Restricting both operands to identifiers is
+            // what makes the repeated emission side-effect-free.
+            const auto& call = static_cast<const CallExpr&>(arg);
+            if (!call.optional && call.callee &&
+                call.callee->kind == NodeKind::MemberExpr &&
+                call.arguments.size() == 1 && call.arguments.front() &&
+                call.arguments.front()->kind != NodeKind::SpreadElement) {
+                const auto& method =
+                    static_cast<const MemberExpr&>(*call.callee);
+                if (!method.optional && method.property == "charCodeAt" &&
+                    method.object &&
+                    method.object->kind == NodeKind::Identifier &&
+                    call.arguments.front()->kind == NodeKind::Identifier &&
+                    effectiveType(*method.object)
+                            .literalBaseType()
+                            .kind == TypeKind::String) {
+                    const std::string recv = expr(*method.object);
+                    const std::string idx = expr(*call.arguments.front());
+                    return "::cp3::runtime::checked::narrow<" + tc.cpp +
+                           ">((" + idx + " >= 0 && " + idx + " < (" + recv +
+                           ").size()) ? static_cast<double>(" +
+                           "static_cast<unsigned char>((" + recv +
+                           ")[static_cast<std::size_t>(" + idx +
+                           ")])) : ::cp3::runtime::toNumber(" + value +
+                           "), \"" +
+                           target.name + "\")";
+                }
+            }
+        }
         // An explicit conversion is range-checked: narrowing a computed value
         // throws instead of truncating. Widening passes through unchanged.
         return "::cp3::runtime::checked::narrow<" + tc.cpp +
