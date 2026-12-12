@@ -642,6 +642,87 @@ bool matchBody(const WhileStatement& ws, const std::string& counter,
     return true;
 }
 
+// Multi-push variant of matchBody: several distinct arrays each pushed
+// exactly once per iteration (the parallel-array init shape), one unit
+// increment, no branches. Every receiver is pushed the same trip count,
+// so one reserve hint per receiver applies. Reserve is capacity-only
+// (unobservable), so push arguments may freely read other receivers;
+// the counter/bound write exclusions of isSafePush still apply per push.
+bool matchMultiPushBody(const WhileStatement& ws, const std::string& counter,
+                        const std::string& bound,
+                        std::vector<const Identifier*>& arrays,
+                        bool parseToIsBuiltin) {
+    if (!ws.body || ws.body->kind != NodeKind::BlockStatement) return false;
+    const auto& block = static_cast<const BlockStatement&>(*ws.body);
+    bool sawIncrement = false;
+    std::vector<const Expr*> extras;
+    std::vector<std::string> declaredNames;
+    for (const auto& stmt : block.body) {
+        if (!stmt) return false;
+        if (stmt->kind == NodeKind::EmptyStatement) continue;
+        if (stmt->kind == NodeKind::expressionstatement) {
+            const auto& es = static_cast<const expressionstatement&>(*stmt);
+            if (!es.expression) return false;
+            const Identifier* receiver = nullptr;
+            if (isSafePush(*stmt, receiver, counter, bound,
+                           parseToIsBuiltin)) {
+                for (const Identifier* seen : arrays) {
+                    if (seen->name == receiver->name) return false;
+                }
+                arrays.push_back(receiver);
+                continue;
+            }
+            if (isIncrementStatement(*stmt, counter)) {
+                if (sawIncrement) return false;
+                sawIncrement = true;
+                continue;
+            }
+            extras.push_back(es.expression.get());
+            continue;
+        }
+        if (stmt->kind == NodeKind::VariableDeclaration) {
+            const auto& declaration =
+                static_cast<const VariableDeclaration&>(*stmt);
+            if (declaration.declarations.empty()) return false;
+            for (const VariableDeclaratorPtr& item : declaration.declarations) {
+                if (!item || !item->id || item->id->kind != NodeKind::Identifier ||
+                    !item->init) {
+                    return false;
+                }
+                const std::string& name =
+                    static_cast<const Identifier&>(*item->id).name;
+                if (name == counter || name == bound ||
+                    (!isSimpleValue(*item->init, true, parseToIsBuiltin) &&
+                     !isSafeNew(*item->init, parseToIsBuiltin))) {
+                    return false;
+                }
+                declaredNames.push_back(name);
+            }
+            continue;
+        }
+        return false;
+    }
+    if (arrays.size() < 2 || !sawIncrement) return false;
+    for (const Identifier* pushed : arrays) {
+        if (pushed->name == counter || pushed->name == bound) return false;
+    }
+    for (const Expr* extra : extras) {
+        if (!extra) return false;
+        for (const Identifier* pushed : arrays) {
+            if (!isAllowedExtraStatement(*extra, counter, pushed->name, bound,
+                                         parseToIsBuiltin)) {
+                return false;
+            }
+        }
+    }
+    for (const std::string& name : declaredNames) {
+        for (const Identifier* pushed : arrays) {
+            if (name == pushed->name) return false;
+        }
+    }
+    return true;
+}
+
 }  // namespace
 
 namespace detail {
@@ -651,6 +732,8 @@ struct CountedPush {
     std::string count;
     bool collection = false;
     bool stringAppend = false;
+    // Multi-push shape: one reserve hint per receiver, all with `count`.
+    std::vector<std::string> receivers;
 };
 
 struct PushReserveEmitter {
@@ -1045,6 +1128,27 @@ bool PushReserveEmitter::run(const WhileStatement& ws, CountedPush& found) {
     const BinaryExpr* sparseTest = nullptr;
     if (!matchBody(ws, counter->name, bound, array, sparseTest, parseToIsBuiltin) ||
         !array) {
+        // Multi-push init shape: several arrays pushed once per
+        // iteration; reserve the trip count on every receiver.
+        std::vector<const Identifier*> multiArrays;
+        if (matchMultiPushBody(ws, counter->name, bound, multiArrays,
+                               parseToIsBuiltin)) {
+            bool ok = g.lookup(counter->name).has_value();
+            for (const Identifier* pushed : multiArrays) {
+                const auto recv = g.lookup(pushed->name);
+                if (!ok || !recv || recv->cell ||
+                    classify(recv->type).shape != Shape::Array) {
+                    ok = false;
+                    break;
+                }
+                found.receivers.push_back(g.expr(*pushed));
+            }
+            if (ok) {
+                found.count = count;
+                return true;
+            }
+            found.receivers.clear();
+        }
         // Worker-transfer fix 3: a counted string-append loop reserves its
         // remaining appends once, exactly like a counted push loop.
         const Identifier* stringTarget = nullptr;
@@ -1113,6 +1217,13 @@ void Generator::emitPushReserveHint(const WhileStatement& ws, std::string& out,
                  ") > 0.0 && (" + found.count +
                  ") < 9007199254740992.0) ? static_cast<std::size_t>(" +
                  found.count + ") : std::size_t(0));");
+        return;
+    }
+    if (!found.receivers.empty()) {
+        for (const std::string& receiver : found.receivers) {
+            line(out, indent, "::cp3::runtime::arrayReservePush(" + receiver +
+                                  ", " + found.count + ");");
+        }
         return;
     }
     line(out, indent, "::cp3::runtime::arrayReservePush(" + found.receiver + ", " +

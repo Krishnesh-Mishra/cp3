@@ -1520,25 +1520,26 @@ gate: BIG WARN (fix this): graph-big-traversal: cp3 505 ms is 1.05x java (480 ms
 
 <!-- test:hash-string-int:start -->
 ### hash-string-int
-_Updated 2026-12-12T17:55:26 by `python benchmarks/runner/run_benchmark.py --only hash-string-int --reps 5`._
+_Updated 2026-12-12T18:01:05 by `python benchmarks/runner/run_benchmark.py --only hash-string-int --reps 5`._
 
 ```text
   * hash-string-int  expected = 181169
 34992 | cross-language checksum | median/best/p95 ms; CV = variation %
   lang    median ms  best ms  p95 ms   CV%         vs cp3  RSS MiB  bin KiB
   -------------------------------------------------------------------------
-  goose       41.28    40.31   57.69  16.2   1.57x faster     21.3       60
-  cpp         48.10    47.70   60.08  10.3   1.35x faster     33.7       22
-  go          51.50    47.78   60.02   8.7   1.26x faster     27.5     1755
-  rust        64.24    61.76   78.28   9.9   1.01x faster     30.8      842
-  cp3         64.71    61.71   317.9  81.1       baseline     47.4      536
-  java        136.9    132.3   155.8   6.8   2.12x slower     76.4        3
-  js          559.4    550.1   634.1   6.1   8.65x slower     76.8        -
-  python     1697.9   1664.9  1714.8   1.1  26.24x slower     61.4        -
+  go          47.81    46.88   63.60  13.6   1.61x faster     27.5     1755
+  goose       48.84    41.87   64.60  20.3   1.58x faster     20.9       60
+  cpp         50.08    46.87   60.35  10.5   1.54x faster     33.2       22
+  rust        68.09    65.58   84.64  12.6   1.13x faster     30.8      842
+  cp3         77.09    63.85   339.8  80.4       baseline     35.5      538
+  java        180.1    154.6   185.2   6.9   2.34x slower     76.1        3
+  js          571.8    556.1   604.3   3.5   7.42x slower     76.8        -
+  python     1706.4   1676.0  1749.4   1.8  22.13x slower     61.4        -
     +  output verified: 8/8 match oracle '181169\n34992'
 
-gate: BIG WARN (fix this): hash-string-int: cp3 65 ms is 1.35x cpp (48 ms), tripwire 1.20x
-gate: BIG WARN (fix this): hash-string-int: cp3 65 ms is 1.26x go (51 ms), tripwire 1.00x
+gate: BIG WARN (fix this): hash-string-int: cp3 77 ms is 1.54x cpp (50 ms), tripwire 1.20x
+gate: WARN hash-string-int: cp3 77 ms is 1.13x rust (68 ms), watch 1.05x
+gate: BIG WARN (fix this): hash-string-int: cp3 77 ms is 1.61x go (48 ms), tripwire 1.00x
 ```
 <!-- test:hash-string-int:end -->
 
