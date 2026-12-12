@@ -584,6 +584,26 @@ protected:
     }
 };
 
+// Every `parseTo(...)` call node in the unit (the caller gates on the
+// intrinsic being unshadowed, mirroring PureLeafFunctionScan).
+class ParseToCallScan final : public detail::StructuralWalk {
+public:
+    std::unordered_set<std::uint32_t> calls;
+
+protected:
+    bool onNode(const Node& node) override {
+        if (node.kind == NodeKind::CallExpr) {
+            const auto& call = static_cast<const CallExpr&>(node);
+            if (call.callee && call.callee->kind == NodeKind::Identifier &&
+                static_cast<const Identifier&>(*call.callee).name ==
+                    "parseTo") {
+                calls.insert(node.nodeId);
+            }
+        }
+        return false;
+    }
+};
+
 // The function-local binding ids declared in a body (parameters are added by
 // the caller): a plain assignment to one of these cannot drop a handle the
 // caller owns, unlike a write to a global, an outer frame, or a heap field.
@@ -596,6 +616,25 @@ protected:
         bindings.insert(declaration.nodeId);
     }
 };
+
+// The pure-read std::string method surface (const operations returning
+// fresh strings, or views into the receiver): shared by the borrowed
+// parameter caller proof and FunctionBodySafetyScan's string mode. The
+// mutating surface (`append`) is deliberately absent.
+bool isStringReadMethodName(const std::string& property) {
+    static const char* const kReadMethods[] = {
+        "charAt",   "charCodeAt", "codePointAt", "at",   "includes",
+        "indexOf",  "lastIndexOf", "startsWith", "endsWith", "slice",
+        "substring", "substr",     "toUpperCase", "toLowerCase",
+        "trim",     "trimStart",  "trimEnd",    "repeat",
+        "padStart", "padEnd",     "replace",    "replaceAll",
+        "concat",   "split",      "match",      "search",
+        "matchAll", "isWellFormed", "toWellFormed"};
+    for (const char* name : kReadMethods) {
+        if (property == name) return true;
+    }
+    return false;
+}
 
 // Body safety for a borrowed-parameter summary (and, with no tracked
 // bindings, for the transparent-callee summary): the body must not be able to
@@ -636,7 +675,23 @@ public:
           pureMathCalls_(pureMathCalls),
           allowLocalMemberWrites_(allowLocalMemberWrites),
           allowTrackedMemberWrites_(allowTrackedMemberWrites),
-          allowAnyDirectCall_(allowAnyDirectCall) {}
+          allowAnyDirectCall_(allowAnyDirectCall) {
+        // Tracked parameter names, for the string-mode write-target name
+        // fallback in localTarget (sema records no binding for plain
+        // write targets, so name is the only key available there).
+        if (auto fnIt = functionsById_.find(function_);
+            fnIt != functionsById_.end() && fnIt->second != nullptr) {
+            for (const auto& param : fnIt->second->params) {
+                if (!param || !param->name ||
+                    trackedBindings_.count(param->nodeId) == 0) {
+                    continue;
+                }
+                std::vector<std::string> names;
+                detail::collectPatternNames(*param->name, names);
+                for (const std::string& n : names) trackedNames_.insert(n);
+            }
+        }
+    }
 
     bool safe = true;
 
@@ -710,8 +765,35 @@ protected:
                 // Verified pure std/math calls (see pureMathCalls in
                 // analyzeEscapeAllocations): stateless scalar helpers on the
                 // std/math import binding, pre-verified at the call site.
+                // String-borrow mode skips the per-occurrence allowance
+                // check: the caller-side proof has already accounted every
+                // frame-1 read of the tracked string, and these callees
+                // cannot retain what they are handed.
                 if (pureMathCalls_.count(node.nodeId) != 0) {
-                    if (!trackedAllowed(node)) safe = false;
+                    if (!allowAnyDirectCall_ && !trackedAllowed(node)) {
+                        safe = false;
+                    }
+                    break;
+                }
+                // String-borrow mode: whitelisted pure-read methods on
+                // the tracked string itself (see isTrackedStringReadCall).
+                if (allowAnyDirectCall_ &&
+                    isTrackedStringReadCall(
+                        static_cast<const CallExpr&>(node))) {
+                    break;
+                }
+                // String-borrow mode, general call admission: the tracked
+                // string is a value type, so passing it to any callee
+                // copies it or borrows it for the call duration (the
+                // caller-side proof accounted every read; by-reference
+                // retention channels are the ref-parameter gate below and
+                // the arrow ban above). The one forbidden shape is a
+                // mutating method call ON the tracked receiver (`append`);
+                // unknown methods on the tracked receiver fall through to
+                // the rejection paths below.
+                if (allowAnyDirectCall_ &&
+                    !trackedReceiverNonReadCall(
+                        static_cast<const CallExpr&>(node))) {
                     break;
                 }
                 const auto& call = static_cast<const CallExpr&>(node);
@@ -749,14 +831,83 @@ protected:
     }
 
 private:
+    void boundDeclarator(const VariableDeclarator& declaration) override {
+        if (declaration.id) {
+            std::vector<std::string> names;
+            detail::collectPatternNames(*declaration.id, names);
+            for (const std::string& n : names) localNames_.insert(n);
+        }
+    }
+
     bool localTarget(const Node* target) const {
         if (target == nullptr || target->kind != NodeKind::Identifier) {
             return false;
         }
         const auto binding = sema_.resolvedBindings.find(target->nodeId);
+        if (binding != sema_.resolvedBindings.end()) {
+            return localBindings_.count(binding->second) != 0 &&
+                   trackedBindings_.count(binding->second) == 0;
+        }
+        // String-borrow mode only: sema records no binding for plain
+        // write targets, so resolve by name -- a write to a declared
+        // local that is not a tracked parameter writes the function's
+        // own copy (the tracked string is a value type; the caller-side
+        // proof has accounted every read, and storing a copy anywhere
+        // cannot retain the caller's binding).
+        if (!allowAnyDirectCall_) return false;
+        const std::string& name =
+            static_cast<const Identifier&>(*target).name;
+        return localNames_.count(name) != 0 &&
+               trackedNames_.count(name) == 0;
+    }
+
+    // The pure-read std::string method surface (const operations).
+    static bool isStringReadMethod(const std::string& property) {
+        return isStringReadMethodName(property);
+    }
+
+    // True when the call's receiver is a tracked binding but the method
+    // is not a whitelisted pure read (mutating or unknown): the one call
+    // shape string-borrow mode must not admit (see the CallExpr arm).
+    bool trackedReceiverNonReadCall(const CallExpr& call) const {
+        if (!call.callee ||
+            call.callee->kind != NodeKind::MemberExpr) {
+            return false;
+        }
+        const auto& method = static_cast<const MemberExpr&>(*call.callee);
+        if (method.optional || !method.object ||
+            method.object->kind != NodeKind::Identifier) {
+            return false;
+        }
+        const auto binding =
+            sema_.resolvedBindings.find(method.object->nodeId);
         return binding != sema_.resolvedBindings.end() &&
-               localBindings_.count(binding->second) != 0 &&
-               trackedBindings_.count(binding->second) == 0;
+               trackedBindings_.count(binding->second) != 0 &&
+               !isStringReadMethod(method.property);
+    }
+
+    // String-borrow mode: a whitelisted pure-read method call whose
+    // receiver is the tracked string binding itself (`s.charCodeAt(k)`,
+    // `s.includes(t)`, ...). These are const operations on std::string:
+    // they copy or borrow for the duration of the call and return fresh
+    // strings (or views into the caller's own string, which the caller
+    // owns), so they can neither retain against the borrow nor mutate
+    // it. The mutating surface (`append`) is deliberately absent.
+    bool isTrackedStringReadCall(const CallExpr& call) const {
+        if (call.optional || !call.callee ||
+            call.callee->kind != NodeKind::MemberExpr) {
+            return false;
+        }
+        const auto& method = static_cast<const MemberExpr&>(*call.callee);
+        if (method.optional || !method.object ||
+            method.object->kind != NodeKind::Identifier) {
+            return false;
+        }
+        if (!isStringReadMethod(method.property)) return false;
+        const auto binding =
+            sema_.resolvedBindings.find(method.object->nodeId);
+        return binding != sema_.resolvedBindings.end() &&
+               trackedBindings_.count(binding->second) != 0;
     }
 
     // Array-borrow bodies may write fields through a local handle obtained
@@ -863,6 +1014,12 @@ private:
     bool allowLocalMemberWrites_ = false;
     bool allowTrackedMemberWrites_ = false;
     bool allowAnyDirectCall_ = false;
+    // String-mode write-target resolution by name (see localTarget):
+    // declarator names seen so far in the walk, and tracked parameter
+    // names seeded in the constructor. Only consulted when
+    // allowAnyDirectCall_ (the string-borrow mode).
+    std::unordered_set<std::string> localNames_;
+    std::unordered_set<std::string> trackedNames_;
 };
 
 // Shared handles are required when the translation unit can transfer values
@@ -1503,6 +1660,21 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
         }
     }
 
+    // Intrinsic `parseTo` calls (unshadowed, mirroring
+    // PureLeafFunctionScan's predicate): stateless numeric conversions
+    // that cannot retain a tracked argument, admitted alongside the
+    // pure-math calls above. A shadowed parseTo (user function, value
+    // binding, or import) is an ordinary call and stays gated there.
+    if (!hasValueBinding("parseTo") && functions_.count("parseTo") == 0 &&
+        importBindings_.count("parseTo") == 0) {
+        ParseToCallScan parseToScan;
+        for (const StmtPtr& statement : program.body) {
+            if (statement) parseToScan.walk(*statement);
+        }
+        pureMathCalls.insert(parseToScan.calls.begin(),
+                             parseToScan.calls.end());
+    }
+
     // Transparent callees: bodies that pass the safety scan with nothing
     // tracked. They write only their own locals, construct only stack-safe
     // objects, and call only getters, themselves, or other transparent
@@ -1826,13 +1998,19 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
                         return false;
                     }
                     if (isArrayParam || isStringParam) {
-                        // The only modeled array/string member read is
-                        // `length`.
+                        // The only modeled array/string member reads are
+                        // `length` and, in string mode, pure-read method
+                        // receivers (accounted in the methods loop below).
                         const Type* memberType =
                             sema_.typeOf(use.member->nodeId);
-                        if (use.member->property != "length" ||
+                        const bool readMethod =
+                            isStringParam &&
+                            isStringReadMethodName(use.member->property);
+                        if ((!readMethod &&
+                             use.member->property != "length") ||
                             memberType == nullptr ||
-                            memberType->kind == TypeKind::Function) {
+                            (!readMethod &&
+                             memberType->kind == TypeKind::Function)) {
                             return false;
                         }
                         allowedIds.insert(use.identifier);
@@ -1880,10 +2058,31 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
             }
             if (methods != scan.methodUses.end()) {
                 for (const MethodUse& method : methods->second) {
-                    // No array method call (push/pop/indexOf/...) and no
-                    // string method call (charCodeAt/trim/...) is modeled
-                    // for a borrowed parameter: fail closed.
-                    if (isArrayParam || isStringParam) return false;
+                    // No array method call (push/pop/indexOf/...) is
+                    // modeled for a borrowed parameter: fail closed.
+                    if (isArrayParam) return false;
+                    if (isStringParam) {
+                        // Whitelisted pure-read string methods only (see
+                        // isStringReadMethodName): const operations whose
+                        // receiver/argument reads the frame-accounted
+                        // proof covers. Mutating (`append`) and unknown
+                        // methods stay rejected, fail closed.
+                        if (method.member == nullptr ||
+                            method.call == nullptr || method.frame != 1 ||
+                            method.call->optional ||
+                            method.member->optional ||
+                            !isStringReadMethodName(
+                                method.member->property)) {
+                            return false;
+                        }
+                        if (method.member->object &&
+                            method.member->object->kind ==
+                                NodeKind::Identifier) {
+                            allowedIds.insert(
+                                method.member->object->nodeId);
+                        }
+                        continue;
+                    }
                     // A method call can retain `this` or return an alias, so
                     // only a verified getter stays on the borrowed path.
                     if (method.member == nullptr || method.call == nullptr ||

@@ -1201,8 +1201,14 @@ void Generator::addFunction(const FunctionDeclaration& fd, std::string& decls,
         bodyDecls += kPureMacroBlock;
     }
     emitLineDirective(fd, bodyDecls);
-    bodyDecls += std::string(alwaysInlineProved ? "CP3_ALWAYS_INLINE " : "") +
-                 (pureProved ? "CP3_PURE " : "") + signatureDef + " {\n";
+    // Attributes ride after the template prefix: an unannotated
+    // parameter makes the emitter spell a template (cp3_T0) even though
+    // fd.typeParams is empty, and `CP3_ALWAYS_INLINE template <...>` is
+    // ill-formed (overload-return-1 regression).
+    bodyDecls += prefix +
+                 std::string(alwaysInlineProved ? "CP3_ALWAYS_INLINE " : "") +
+                 (pureProved ? "CP3_PURE " : "") +
+                 signatureDef.substr(prefix.size()) + " {\n";
     // The prologue is structural: pin its lines to the function line so the
     // wrapper's argument stores cannot pose as statements of their own (the
     // source line counter would otherwise drift one line per statement).
