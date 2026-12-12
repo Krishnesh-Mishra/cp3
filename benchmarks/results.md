@@ -555,26 +555,25 @@ gate: BIG WARN (fix this): dev-reload: cp3 3591 ms is 5.02x java (716 ms), tripw
 
 <!-- test:dp-algorithms:start -->
 ### dp-algorithms
-_Updated 2026-12-12T15:14:03 by `python benchmarks/runner/run_benchmark.py --only dp-algorithms --reps 5`._
+_Updated 2026-12-12T20:46:17 by `python benchmarks/runner/run_benchmark.py --only dp-algorithms --reps 5`._
 
 ```text
   * dp-algorithms  expected = 4
 22759 | cross-language checksum | median/best/p95 ms; CV = variation %
   lang    median ms  best ms  p95 ms    CV%         vs cp3  RSS MiB  bin KiB
   --------------------------------------------------------------------------
-  rust        14.67    13.97   182.7  155.7   2.90x faster      8.0      843
-  cpp         19.74    19.08   84.54   85.8   2.15x faster     11.1       22
-  goose       23.71    19.71   123.0  104.7   1.79x faster     10.9       59
-  go          28.37    17.55   396.8  163.3   1.50x faster     19.1     1752
-  cp3         42.50    29.04   435.4  120.2       baseline     21.9      542
-  js          120.4    115.2   135.7    6.6   2.83x slower     65.6        -
-  java        125.3    98.04   146.7   15.1   2.95x slower     51.3        3
-  python      522.2    516.9   533.0    1.2  12.29x slower     41.2        -
+  rust        15.71    13.11   121.2  132.4   1.41x faster      3.8      843
+  goose       19.49    18.93   89.98   86.5   1.14x faster     11.1       59
+  cpp         20.52    20.10   50.11   50.4   1.08x faster     11.6       22
+  cp3         22.18    20.50   212.3  108.4       baseline     10.6      543
+  go          140.0    76.83  1622.2  157.2   6.31x slower     19.2     1752
+  java        172.4    160.4   316.8   33.7   7.77x slower     52.8        3
+  js          279.0    157.3   407.4   32.6  12.58x slower     65.5        -
+  python      629.4    606.8   781.6   10.5  28.37x slower     41.3        -
     +  output verified: 8/8 match oracle '4\n22759'
 
-gate: BIG WARN (fix this): dp-algorithms: cp3 43 ms is 2.15x cpp (20 ms), tripwire 1.20x
-gate: BIG WARN (fix this): dp-algorithms: cp3 43 ms is 2.90x rust (15 ms), tripwire 1.20x
-gate: BIG WARN (fix this): dp-algorithms: cp3 43 ms is 1.50x go (28 ms), tripwire 1.00x
+gate: WARN dp-algorithms: cp3 22 ms is 1.08x cpp (21 ms), watch 1.05x
+gate: BIG WARN (fix this): dp-algorithms: cp3 22 ms is 1.41x rust (16 ms), tripwire 1.20x
 ```
 <!-- test:dp-algorithms:end -->
 

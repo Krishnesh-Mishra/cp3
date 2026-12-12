@@ -5624,7 +5624,7 @@ private:
     const SemaResult& sema_;
     std::uint32_t binding_;
     std::string name_;
-    const std::function<bool(const Expr&)>& nonNegative_;
+    const std::function<bool(const Expr&)> nonNegative_;
 };
 
 // True when every element that can ever land in `arrayBinding` is
