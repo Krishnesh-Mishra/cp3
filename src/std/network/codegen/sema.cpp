@@ -632,6 +632,7 @@ std::vector<Field> tcpSocketFields(TypeSystem ts) {
         Field{"close", Type::function({}, Type::voidType()), false},
         Field{"pause", Type::function({}, Type::voidType()), false},
         Field{"resume", Type::function({}, Type::voidType()), false},
+        Field{"setNoDelay", Type::function({Type::boolean()}, Type::voidType()), false},
         Field{"isPaused", Type::function({}, Type::boolean()), false},
         Field{"isClosed", Type::function({}, Type::boolean()), false},
         Field{"isConnected", Type::function({}, Type::boolean()), false},
@@ -1118,6 +1119,7 @@ StdMemberDoc networkObjectMemberDoc(const std::string& objectTypeName,
         if (member == "end") return {"end(data?: string | Buffer): void", "Queues `data` if given, flushes, then half-closes (FIN). The socket stays readable until the peer's EOF."};
         if (member == "close") return {"close(): void", "Destroys the socket immediately; queued-but-unsent bytes are discarded. `close` fires after."};
         if (member == "pause" || member == "resume") return {member + "(): void", "Stops / restarts `data` events."};
+        if (member == "setNoDelay") return {"setNoDelay(enabled: boolean): void", "Sets TCP_NODELAY (default on in this runtime)."};
         if (member == "isPaused") return {"isPaused(): boolean", "Whether the socket is paused."};
         if (member == "isClosed") return {"isClosed(): boolean", "Whether the socket is closed."};
         if (member == "isConnected") return {"isConnected(): boolean", "Whether the connection is up."};

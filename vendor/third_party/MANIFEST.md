@@ -50,6 +50,7 @@ and GCC 15.2.0 (Linux x64 and ARM64).
 | simdjson | https://github.com/simdjson/simdjson.git | v5.1.1 | 40a686ab89dc5ee58ec10d0514dd5c99abbc472b |
 | mimalloc | https://github.com/microsoft/mimalloc.git | v3.7.2 | d152301e379fd5040408a9a1f60b4b0db9811ab4 |
 | Function2 | https://github.com/Naios/function2 | 4.2.5 | 496c20fede5378190fff471fcd7ee3d8705e5096 |
+| StringZilla | https://github.com/ashvardanian/StringZilla.git | v5.3.2 | 3cd0f9bcab97912dd36ca4ca4253f1f46b33ef8e |
 
 Each library directory carries VERSION.txt with
 "<repo URL> <tag> <full SHA> <date built>". All five checkout trees are
@@ -107,6 +108,7 @@ stored by target architecture under each vendor's `lib/linux-*/` directory.
 | simdutf/lib/linux-x64/libsimdutf.a | 783928 | 27B5E7465DB60E146EC1B037E78F9A78711B44AB840D666AEEE8C3FA2042FE11 |
 | xxhash/lib/windows-x64/libxxhash.a | 66088 | 473DA47FD46228A7A2E166078096493AA581B45E46BE9B43E371ED51F7C229DD |
 | xxhash/lib/linux-x64/libxxhash.a | 67096 | 3DA25C3EDB7660788D0DE4E6905CD04EFBABFC1F0D6FD57AE6FF19535CB15B83 |
+| stringzilla/lib/windows-x64/libstringzilla.a | 81004 | 7F574E6E9085A6C310E3314B02A58E9C00D477A15469C4301D3E8AF5133DBD02 |
 
 Rebuilds are not guaranteed byte-identical (ar archives record object file
 timestamps); the SHA-256 values above identify exactly the delivered bytes.
@@ -154,6 +156,7 @@ system libraries named in `native_allocator.hpp` or `-pthread -ldl` on Linux.
 | clang-c/LICENSE | Apache-2.0 WITH LLVM-exception |
 | mimalloc/LICENSE | MIT |
 | function2/LICENSE.txt | BSL-1.0 |
+| stringzilla/LICENSE | Apache-2.0 |
 
 ## clang-c (headers only, no build)
 

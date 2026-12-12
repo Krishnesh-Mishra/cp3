@@ -945,6 +945,28 @@ std::optional<NativeBuildFlags> applyNativePackages(
             selectNativePackages({"std/hash"});
         natives.insert(natives.end(), row.begin(), row.end());
     }
+    // `std/string` needs no import (D72): string searches without
+    // `import "std/string"` lower onto cp3/std/string.hpp, whose multi-byte
+    // searches dispatch to StringZilla when CP3_STRING_STRINGZILLA is
+    // defined. Select the row by content (the text/buffer precedent) so
+    // those programs get the define and the archive together; the *View
+    // spellings are the borrowed-range lowerings of the owning ones, and
+    // replace/replaceAll/split search through the same ByteSearcher. A
+    // program that already imported std/string selected the row above;
+    // the sort/unique below dedups it.
+    if (programText.find("::cp3::runtime::strings::includes(") != std::string::npos ||
+        programText.find("::cp3::runtime::strings::includesView(") != std::string::npos ||
+        programText.find("::cp3::runtime::strings::indexOf(") != std::string::npos ||
+        programText.find("::cp3::runtime::strings::indexOfView(") != std::string::npos ||
+        programText.find("::cp3::runtime::strings::lastIndexOf(") != std::string::npos ||
+        programText.find("::cp3::runtime::strings::lastIndexOfView(") != std::string::npos ||
+        programText.find("::cp3::runtime::strings::replace(") != std::string::npos ||
+        programText.find("::cp3::runtime::strings::replaceAll(") != std::string::npos ||
+        programText.find("::cp3::runtime::strings::split(") != std::string::npos) {
+        const std::vector<const NativePackage*> row =
+            selectNativePackages({"std/string"});
+        natives.insert(natives.end(), row.begin(), row.end());
+    }
     // std/json: the family headers carry the parse/verify machinery into
     // generated text whenever JSON is used, even without `import "std/json"`
     // (e.g. `fetch<T>()` through std/network sets needsJson_). Select the

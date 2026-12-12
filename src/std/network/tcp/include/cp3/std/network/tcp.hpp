@@ -185,6 +185,11 @@ public:
     void resume() const;
     bool isPaused() const;
 
+    /// `socket.setNoDelay(enabled)`: toggle TCP_NODELAY on the underlying
+    /// socket. This runtime enables it by default (set in `makeSocketImpl`
+    /// and re-asserted after accept); `setNoDelay(false)` restores Nagle.
+    void setNoDelay(bool enabled) const;
+
     bool isClosed() const;
     bool isConnected() const;
     /// Queued-but-not-yet-written bytes right now (the back-pressure meter).

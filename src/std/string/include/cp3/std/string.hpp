@@ -236,6 +236,31 @@ inline char lowerByte(unsigned char c) {
         static_cast<unsigned char>(c + static_cast<unsigned char>(upper * 0x20u)));
 }
 
+// 32-byte AVX2 front loop for `mapAsciiCase` below, clang only. Generated
+// programs compile with clang and `-march=native` in release builds (the
+// cli toolchain), so `__AVX2__` here means the TU's target really has AVX2;
+// every other target (GCC/MSVC lanes, `--no-native` or an explicit portable
+// `-march=`, debug builds, non-x86) keeps the SWAR loops below unchanged.
+// `__builtin_shufflevector` and `ext_vector_type` are clang spellings (GCC
+// has no `__builtin_shufflevector`), hence the `__clang__` guard. The
+// shuffle indices are compile-time constants, so the builtin cannot express
+// a PSHUFB-style variable-index lookup; it is used here only to materialize
+// the per-byte broadcast constants (the compiler folds it to a broadcast or
+// a constant load), while the range classification is vector compares: an
+// unsigned-char lane is in range iff `lo - 1 < c < hi + 1`, which excludes
+// bytes >= 0x80 exactly like `asciiRangeMask`.
+#if defined(__clang__) && defined(__AVX2__) && defined(__SSE2__)
+using CaseVec32 = unsigned char __attribute__((__vector_size__(32)));
+
+inline CaseVec32 caseVecSplat(unsigned char x) {
+    CaseVec32 v{};
+    v[0] = x;
+    return __builtin_shufflevector(
+        v, v, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+}
+#endif
+
 // toUpper == true maps to uppercase, false maps to lowercase. Byte-at-a-time
 // words are endian agnostic: every lane is transformed independently and the
 // mask shift (0x80 -> 0x20) stays inside the lane.
@@ -243,10 +268,39 @@ inline char lowerByte(unsigned char c) {
 // Two words per iteration on purpose: the per-word mask chain is a serial
 // dependency, and the compiler does not unroll this loop at -O2. Sixteen bytes per
 // iteration measured 1.7x the throughput of eight (16.2 vs 9.5 GB/s on the
-// string-churn data); thirty-two added nothing.
+// string-churn data); thirty-two added nothing. (That last figure is the
+// SWAR loop's; the clang+AVX2 32-byte front loop above is a separate path
+// with independent lanes, and the SWAR loops remain its tail and fallback.)
 template <bool kToUpper>
 inline void mapAsciiCase(char* data, std::size_t size) {
     std::size_t i = 0;
+#if defined(__clang__) && defined(__AVX2__) && defined(__SSE2__)
+    // 32 bytes per iteration under AVX2 (see `CaseVec32` above); loads and
+    // stores go through `memcpy` exactly like the SWAR loops, so unaligned
+    // `data` is never dereferenced through a vector pointer. The SWAR
+    // loops below take the remaining < 32 bytes unchanged, and strings
+    // shorter than one block never enter this branch at all.
+    if (size >= 32) {
+        const CaseVec32 loBound = caseVecSplat(
+            static_cast<unsigned char>(kToUpper ? 'a' - 1 : 'A' - 1));
+        const CaseVec32 hiBound = caseVecSplat(
+            static_cast<unsigned char>(kToUpper ? 'z' + 1 : 'Z' + 1));
+        const CaseVec32 delta = caseVecSplat(0x20);
+        for (; i + 32 <= size; i += 32) {
+            CaseVec32 v;
+            std::memcpy(&v, data + i, 32);
+            const CaseVec32 mask = static_cast<CaseVec32>(v > loBound) &
+                                   static_cast<CaseVec32>(v < hiBound);
+            const CaseVec32 adj = mask & delta;
+            if (kToUpper) {
+                v -= adj;
+            } else {
+                v += adj;
+            }
+            std::memcpy(data + i, &v, 32);
+        }
+    }
+#endif
     for (; i + 16 <= size; i += 16) {
         std::uint64_t a;
         std::uint64_t b;

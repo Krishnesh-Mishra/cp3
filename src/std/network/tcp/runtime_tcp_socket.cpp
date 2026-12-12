@@ -594,6 +594,10 @@ void TcpSocket::resume() const {
     detail::startReading(impl_);
 }
 
+void TcpSocket::setNoDelay(bool enabled) const {
+    if (impl_ && impl_->tcpReady) (void)uv_tcp_nodelay(&impl_->tcp, enabled ? 1 : 0);
+}
+
 bool TcpSocket::isPaused() const { return impl_ != nullptr && impl_->paused; }
 bool TcpSocket::isClosed() const { return impl_ == nullptr || impl_->finished; }
 bool TcpSocket::isConnected() const { return impl_ != nullptr && impl_->connected; }
