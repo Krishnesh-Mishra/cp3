@@ -37,7 +37,7 @@ bool typeUsesBuffer(const Type& type) {
 bool functionUsesBuffer(const NativeFunction& fn) {
     if (typeUsesBuffer(fn.returnType)) return true;
     for (const NativeParam& param : fn.params) {
-        if (typeUsesBuffer(param.type)) return true;
+        if (param.kind == NativeParamKind::BufferRecord || typeUsesBuffer(param.type)) return true;
     }
     return false;
 }
@@ -79,6 +79,15 @@ std::string renderIndexModule(const NativeModule& module) {
 
     // `Buffer` is a named std/data type; import it so the index checks cleanly.
     if (moduleUsesBuffer(module)) out += "import { Buffer } from \"std/data\";\n\n";
+
+    if (std::any_of(module.functions.begin(), module.functions.end(), [](const auto& fn) {
+            return !fn.queuedCallbackStopCpp.empty();
+        })) {
+        out += "export class NativeCallbackSubscription {\n"
+               "    function dispatch(): usize;\n"
+               "    function close(): void;\n"
+               "}\n\n";
+    }
 
     const auto opaque = [](const Type& type) {
         if (!isNativeHandleType(type)) return false;
@@ -129,9 +138,18 @@ std::string renderIndexModule(const NativeModule& module) {
         out += "(";
         for (std::size_t i = 0; i < fn.params.size(); ++i) {
             if (i != 0) out += ", ";
-            out += fn.params[i].name + ": " +
-                   cp3TypeText(module, fn.params[i].type);
-            if (fn.params[i].kind == NativeParamKind::MutableInt32Array) out += " | Int32Array";
+            const auto& param = fn.params[i];
+            out += param.name + ": ";
+            if (param.kind == NativeParamKind::BufferRecord) {
+                out += "{ ";
+                for (const auto& field : param.recordFields) {
+                    out += field.name + ": " + cp3TypeText(module, field.type) + "; ";
+                }
+                out += "}";
+            } else {
+                out += cp3TypeText(module, param.type);
+            }
+            if (param.kind == NativeParamKind::MutableInt32Array) out += " | Int32Array";
         }
         if (fn.variadic) out += fn.params.empty() ? "...args: unknown[]" : ", ...args: unknown[]";
         out += "): " + cp3TypeText(module, fn.returnType) + ";\n";

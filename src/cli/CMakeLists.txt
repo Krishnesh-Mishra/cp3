@@ -110,6 +110,7 @@ set(cp3_cli_sources
     src/pkg/manifest/semver.cpp
     src/native/libclang/libclang.cpp
     src/native/bindgen/bindgen.cpp
+    src/native/bindgen/c_header.cpp
     src/native/bindgen/bindgen_members.cpp
     src/native/bindgen/bindgen_types.cpp
     src/native/bindgen/bindgen_index.cpp

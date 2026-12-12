@@ -1,0 +1,6 @@
+{
+  "binding": "expression_macros",
+  "mode": "run",
+  "exitCode": 0,
+  "stdout": "10 1\n7\n"
+}

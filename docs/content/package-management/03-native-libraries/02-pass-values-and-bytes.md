@@ -15,7 +15,7 @@ Start with the signature in the generated binding. The same number in CP3 source
 | `const unsigned char*` followed by a length | One `Buffer` from `std/data`. |
 | Supported read-only numeric pointer followed by a length | One array of the mapped element type, for example `f64[]` for `const double*`. Use the exact type in the generated declaration. |
 
-The scalar mapper currently omits `long double` and `__int128`. See [Adapt pointers, handles, and callbacks](./03-adapt-native-apis.md) for plain structs, manual handles, and pointer shapes that still need adapters.
+Use `--long-double-as-f64` when the SDK takes or returns a scalar `long double` and `f64` precision is enough for your application. Exact `long double` values and `__int128` declarations require an adapter. See [Adapt pointers, handles, and callbacks](./03-adapt-native-apis.md) for plain structs, manual handles, and pointer contracts.
 
 ## Pass a byte buffer
 
@@ -44,7 +44,7 @@ const bytes = Buffer.alloc(4096);
 const written: usize = sdk.read_bytes(bytes);
 ```
 
-C writes into the buffer itself. For a sliced buffer, the address and capacity cover the slice. CP3 checks that the capacity fits the declared native length type. This conversion is for functions that use the address during the call. If the library retains it, put the storage and the release operation in an adapter.
+C writes into the buffer itself. For a sliced buffer, the address and capacity cover the slice. CP3 checks that the capacity fits the declared native length type. This conversion keeps the view alive through the call. For a library that keeps the address beyond the call, use a paired registration or provide a native adapter. [Keep a buffer registered with C](./03-adapt-native-apis.md#keep-a-buffer-registered-with-c)
 
 For CP3 operations on the returned or input bytes, see [Buffer](/standard-library/11-buffer/).
 

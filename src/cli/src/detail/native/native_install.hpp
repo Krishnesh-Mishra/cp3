@@ -26,6 +26,7 @@ struct NativeOptions {
     bool dryRun = false;
     bool json = false;
     bool verbose = false;
+    bool longDoubleAsF64 = false;
     bool help = false;
 };
 

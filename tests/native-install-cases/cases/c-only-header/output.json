@@ -1,0 +1,6 @@
+{
+  "binding": "c_only",
+  "mode": "run",
+  "exitCode": 0,
+  "stdout": "25\n2 C!\n15\n"
+}

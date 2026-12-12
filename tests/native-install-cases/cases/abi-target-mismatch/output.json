@@ -1,0 +1,9 @@
+{
+  "binding": "bare",
+  "mode": "build",
+  "installTarget": "wasm32-unknown-unknown",
+  "exitCode": 1,
+  "error": {
+    "contains": ["native binding 'bare' targets 'wasm32-unknown-unknown'", "incompatible with compiler target"]
+  }
+}

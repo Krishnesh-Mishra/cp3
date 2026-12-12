@@ -1,0 +1,6 @@
+{
+  "binding": "pointer_contracts",
+  "mode": "run",
+  "exitCode": 0,
+  "stdout": "false\n3 67 0 66\nnative byte result was null with a nonzero size\n"
+}

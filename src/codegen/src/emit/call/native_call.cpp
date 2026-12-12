@@ -188,6 +188,12 @@ std::string Generator::emitNativeCall(const CallExpr& c, const MemberExpr& m) {
         }
     } else {
         const Type receiver = effectiveType(*m.object);
+        if (isNativeCallbackSubscriptionType(receiver) && c.arguments.empty() &&
+            (m.property == "dispatch" || m.property == "close")) {
+            // The listener can release aliases to its subscription while it runs.
+            return "[&]() { const auto cp3_subscription = " + expr(*m.object) +
+                   "; return cp3_subscription->" + m.property + "(); }()";
+        }
         for (const NativeBinding& binding : options_.nativeBindings) {
             fn = findNativeMethod(binding.module, receiver, m.property);
             if (fn != nullptr) break;
@@ -210,6 +216,40 @@ std::string Generator::emitNativeCall(const CallExpr& c, const MemberExpr& m) {
         return "0.0";
     }
 
+    if (!fn->bufferRetentionGroup.empty()) {
+        if (module == nullptr || c.arguments.size() != 1 || !c.arguments.front()) return {};
+        const auto& param = fn->params.front();
+        const auto saved = expected_;
+        expected_ = param.type;
+        const auto expression = expr(*c.arguments.front());
+        expected_ = saved;
+        const auto group = cppStringLiteral(module->id + ":" + fn->bufferRetentionGroup);
+        const auto pointer = "reinterpret_cast<" + param.cppPointer + ">(cp3_buffer.nativeWritableData())";
+        const auto length = fn->releasesBuffer ? std::string() :
+            ", cp3_buffer.nativeSize<" + param.cppLength + ">()";
+        needsBuffer_ = true;
+        return "[&]() { auto cp3_buffer = " + expression +
+               "; ::cp3::runtime::buffer::withNativeBufferPin(" + group + ", cp3_buffer, " +
+               (fn->releasesBuffer ? "true" : "false") + ", [&]() { ::" + fn->cppName +
+               "(" + pointer + length + "); }); }()";
+    }
+
+    if (!fn->queuedCallbackStopCpp.empty()) {
+        if (c.arguments.size() != 1 || !c.arguments.front()) return {};
+        const auto saved = expected_;
+        expected_ = fn->params.front().type;
+        const auto thisUses = thisUses_;
+        const std::string callback = expr(*c.arguments.front());
+        expected_ = saved;
+        if (thisUses_ != thisUses) {
+            reportUnsupported(c, diagcode::kTypeMismatch,
+                              "a queued native callback cannot capture a borrowed 'this'");
+            return "0.0";
+        }
+        return "::cp3::runtime::startQueuedNativeCallback(&::" + fn->cppName +
+               ", &::" + fn->queuedCallbackStopCpp + ", " + callback + ")";
+    }
+
     const bool generic = fn->functionTemplate || fn->macroOperator;
     const Type concrete = generic ? effectiveType(c) : Type::unknown();
     const std::string concreteCpp = generic ? classify(concrete).cpp : std::string();
@@ -223,6 +263,34 @@ std::string Generator::emitNativeCall(const CallExpr& c, const MemberExpr& m) {
                 ? c.arguments[i - static_cast<std::size_t>(method)].get() : nullptr;
         if (arg == nullptr) return {};
         const auto saved = expected_;
+        if (param.kind == NativeParamKind::BufferRecord) {
+            if (arg->kind != NodeKind::ObjectLiteral) return {};
+            const auto& literal = static_cast<const ObjectLiteral&>(*arg);
+            const std::string record = nativeTempName(i) + "_record";
+            const std::string buffer = nativeTempName(i) + "_buffer";
+            prologue += "::" + param.recordType + " " + record + "{}; ";
+            for (const auto& prop : literal.properties) {
+                if (!prop || !prop->value) continue;
+                const auto name = nativePropertyName(*prop);
+                const auto field = std::find_if(param.recordFields.begin(), param.recordFields.end(),
+                    [&](const NativeField& field) { return field.name == name; });
+                if (field == param.recordFields.end()) continue;
+                expected_ = field->type;
+                const std::string expression = expr(*prop->value);
+                if (name == "data") {
+                    prologue += "auto " + buffer + " = " + expression + "; " +
+                                record + ".data = reinterpret_cast<" + field->cppType +
+                                ">(" + buffer + ".nativeWritableData()); " + record +
+                                ".size = " + buffer + ".nativeSize<" + param.cppLength + ">(); ";
+                } else {
+                    prologue += record + "." + field->cppName + " = " + expression + "; ";
+                }
+            }
+            expected_ = saved;
+            needsBuffer_ = true;
+            args.push_back("&" + record);
+            continue;
+        }
         const Type actual = effectiveType(*arg);
         const bool int32View = param.kind == NativeParamKind::MutableInt32Array &&
                                actual.kind == TypeKind::Class && actual.name == "Int32Array";
@@ -296,7 +364,8 @@ std::string Generator::emitNativeCall(const CallExpr& c, const MemberExpr& m) {
         }
         args.push_back(std::move(value));
     }
-    if (fn->scalarOutput || fn->handleOutputZeroSuccess || !fn->unionOutput.empty()) {
+    if (fn->scalarOutput || fn->handleOutputZeroSuccess || fn->handleOutputVoid ||
+        fn->copiesByteResult || !fn->unionOutput.empty()) {
         args.push_back("&cp3_native_out");
     }
     if (fn->variadic) {
@@ -329,6 +398,12 @@ std::string Generator::emitNativeCall(const CallExpr& c, const MemberExpr& m) {
     if (fn->functionTemplate) qualified += "<" + concreteCpp + ">";
     const std::string call = qualified + "(" + joinStrings(args, ", ") + ")";
     if (generic) return "[&]() -> " + concreteCpp + " { " + prologue + "return " + call + "; }()";
+    if (fn->copiesByteResult) {
+        needsBuffer_ = true;
+        return "[&]() { " + prologue + "std::size_t cp3_native_out{}; auto cp3_bytes = " +
+               call + "; " + callbackChecks +
+               "return ::cp3::runtime::buffer::Buffer::copyNative(cp3_bytes, cp3_native_out); }()";
+    }
     if (!fn->unionOutput.empty()) {
         needsUnion_ = true;
         const std::string resultType = classify(fn->returnType).cpp;
@@ -343,9 +418,16 @@ std::string Generator::emitNativeCall(const CallExpr& c, const MemberExpr& m) {
         return "[&]() -> " + resultType + " { " + prologue + body + "}()";
     }
     if (fn->scalarOutput) {
-        return "[&]() { " + prologue + "int cp3_native_out{}; " + call +
-               "; " + callbackChecks + "return static_cast<" + classify(fn->returnType).cpp +
-               ">(cp3_native_out); }()";
+        const std::string storage = fn->scalarOutputType.empty() ? "int" : fn->scalarOutputType;
+        std::string body = prologue + storage + " cp3_native_out{}; ";
+        if (fn->scalarOutputZeroSuccess) body += "const int cp3_status = ";
+        body += call + "; " + callbackChecks;
+        if (fn->scalarOutputZeroSuccess) {
+            body += "if (cp3_status != 0) throw ::cp3::TypeError("
+                    "std::string(\"native scalar output call failed with status \") + "
+                    "std::to_string(cp3_status)); ";
+        }
+        return "[&]() { " + body + "return " + nativeResultText(*fn, "cp3_native_out") + "; }()";
     }
     if (fn->handleOutputZeroSuccess) {
         return "[&]() { " + prologue + classify(fn->returnType).cpp +
@@ -354,6 +436,11 @@ std::string Generator::emitNativeCall(const CallExpr& c, const MemberExpr& m) {
                "if (cp3_status != 0) throw ::cp3::TypeError("
                "std::string(\"native output handle call failed with status \") + "
                "std::to_string(cp3_status)); return cp3_native_out; }()";
+    }
+    if (fn->handleOutputVoid) {
+        return "[&]() { " + prologue + classify(fn->returnType).cpp +
+               " cp3_native_out = nullptr; " + call + "; " + callbackChecks +
+               "return cp3_native_out; }()";
     }
     if (!callbackChecks.empty()) {
         if (fn->returnType.isVoid()) return "[&]() { " + prologue + call + "; " + callbackChecks + "}()";

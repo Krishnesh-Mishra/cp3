@@ -1,0 +1,3 @@
+import native "expression_macros" as sdk;
+
+sdk.fixture_unsupported(2);

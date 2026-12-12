@@ -75,6 +75,8 @@ bool parseOptions(const std::vector<std::string>& args, NativeOptions& out,
             out.json = true;
         } else if (token == "--verbose") {
             out.verbose = true;
+        } else if (token == "--long-double-as-f64") {
+            out.longDoubleAsF64 = true;
         } else if (token == "--help" || token == "-h") {
             out.help = true;
         } else if (token == "--") {
@@ -120,6 +122,7 @@ void printNativeInstallUsage(std::FILE* out) {
         "  --dry-run              print the plan without writing files\n"
         "  --json                 stable machine-readable output\n"
         "  --verbose              show discovery details\n"
+        "  --long-double-as-f64   convert scalar C long double values through CP3 f64\n"
         "  --help, -h             show this help\n"
         "\n"
         "exit codes:\n"

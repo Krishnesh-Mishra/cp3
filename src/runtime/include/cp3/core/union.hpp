@@ -27,16 +27,22 @@
 #include <limits>
 #include <string>
 #include <type_traits>
+#include <utility>
 #include <variant>
 
 #include "cp3/core/value.hpp"
 
 namespace cp3::runtime::unions {
 
+template <class T>
+inline constexpr bool numericAlternative =
+    std::is_arithmetic_v<T> && !std::is_same_v<T, bool>;
+
 // ToNumber: a double is itself, a boolean is 1/0, a string goes through the
 // trimmed strtod parse above.
 inline double toNumber(double v) { return v; }
-inline double toNumber(std::int32_t v) { return v; }
+template <class T> requires numericAlternative<T>
+inline double toNumber(T v) { return static_cast<double>(v); }
 inline double toNumber(bool v) { return v ? 1.0 : 0.0; }
 
 inline double toNumber(const std::string& raw) {
@@ -57,14 +63,20 @@ inline double toNumber(const std::string& raw) {
 // `typeof` of a union value: report the held alternative.
 template <class... Ts>
 inline std::string typeOf(const std::variant<Ts...>& v) {
-    return std::visit(
-        [](const auto& held) { return ::cp3::runtime::typeOf(held); }, v);
+    return std::visit([](const auto& held) -> std::string {
+        if constexpr (numericAlternative<std::decay_t<decltype(held)>>) {
+            return "number";
+        } else {
+            return ::cp3::runtime::typeOf(held);
+        }
+    }, v);
 }
 
 // Rendering of one alternative: the generated object-shape renderer visits the
 // variant with this and each alternative renders through its own formatter.
 inline std::string textOf(double v) { return ::cp3::runtime::toString(v); }
-inline std::string textOf(std::int32_t v) { return ::cp3::runtime::toString(v); }
+template <class T> requires numericAlternative<T>
+inline std::string textOf(T v) { return ::cp3::runtime::toString(v); }
 inline std::string textOf(const std::string& v) {
     return ::cp3::runtime::toString(v);
 }
@@ -80,7 +92,11 @@ inline auto textOf(const Ref<T>& v) -> decltype(v->cp3ToText()) {
 inline bool jsTruthy(double v) { return v != 0.0 && !std::isnan(v); }
 inline bool jsTruthy(const std::string& v) { return !v.empty(); }
 inline bool jsTruthy(bool v) { return v; }
-inline bool jsTruthy(std::int32_t v) { return v != 0; }
+template <class T> requires numericAlternative<T>
+inline bool jsTruthy(T v) {
+    if constexpr (std::is_floating_point_v<T>) return v != 0 && !std::isnan(v);
+    return v != 0;
+}
 
 template <class... Ts>
 inline bool truthy(const std::variant<Ts...>& v) {
@@ -89,10 +105,21 @@ inline bool truthy(const std::variant<Ts...>& v) {
 
 // The supported native numeric union carries its exact width, while both
 // alternatives participate in equality as numbers.
+template <class Integer, class Float>
+inline bool integerEqualsFloat(Integer integer, Float floating) {
+    const Float upper = std::ldexp(Float{1}, std::numeric_limits<Integer>::digits);
+    const Float lower = std::is_signed_v<Integer> ? -upper : Float{0};
+    return floating >= lower && floating < upper && std::trunc(floating) == floating &&
+           integer == static_cast<Integer>(floating);
+}
+
 template <class A, class B>
-inline constexpr bool nativeNumericPair =
-    (std::is_same_v<A, std::int32_t> && std::is_same_v<B, double>) ||
-    (std::is_same_v<A, double> && std::is_same_v<B, std::int32_t>);
+inline bool numericEqual(A a, B b) {
+    if constexpr (std::is_integral_v<A> && std::is_integral_v<B>) return std::cmp_equal(a, b);
+    else if constexpr (std::is_integral_v<A>) return integerEqualsFloat(a, b);
+    else if constexpr (std::is_integral_v<B>) return integerEqualsFloat(b, a);
+    else return a == b;
+}
 
 // `===`: the alternatives must match; comparing a double against a string is
 // false even when the string spells the same numeral.
@@ -101,8 +128,9 @@ inline bool strictEq(const std::variant<Ts...>& v, const T& other) {
     return std::visit(
         [&other](const auto& held) -> bool {
             using Held = std::decay_t<decltype(held)>;
-            if constexpr (std::is_same_v<Held, std::decay_t<T>> ||
-                          nativeNumericPair<Held, std::decay_t<T>>) {
+            if constexpr (numericAlternative<Held> && numericAlternative<std::decay_t<T>>) {
+                return numericEqual(held, other);
+            } else if constexpr (std::is_same_v<Held, std::decay_t<T>>) {
                 return held == other;
             } else {
                 return false;
@@ -119,7 +147,9 @@ inline bool looseEq(const std::variant<Ts...>& v, const T& other) {
     return std::visit(
         [&other](const auto& held) -> bool {
             using Held = std::decay_t<decltype(held)>;
-            if constexpr (std::is_same_v<Held, std::decay_t<T>>) {
+            if constexpr (numericAlternative<Held> && numericAlternative<std::decay_t<T>>) {
+                return numericEqual(held, other);
+            } else if constexpr (std::is_same_v<Held, std::decay_t<T>>) {
                 return held == other;
             } else {
                 return toNumber(held) == toNumber(other);
@@ -144,7 +174,9 @@ inline bool variantEq(const std::variant<Ts...>& a, const std::variant<Us...>& b
                 [&x, strict](const auto& y) -> bool {
                     using X = std::decay_t<decltype(x)>;
                     using Y = std::decay_t<decltype(y)>;
-                    if constexpr (std::is_same_v<X, Y> || nativeNumericPair<X, Y>) {
+                    if constexpr (numericAlternative<X> && numericAlternative<Y>) {
+                        return numericEqual(x, y);
+                    } else if constexpr (std::is_same_v<X, Y>) {
                         return x == y;
                     } else if (strict) {
                         return false;

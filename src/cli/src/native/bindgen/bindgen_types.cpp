@@ -223,6 +223,10 @@ MappedType Binder::mapPointer(CXType type, bool parameter) const {
                         "' needs ownership metadata that beta one does not have";
         return mapped;
     }
+    if (canonical.kind == CXType_LongDouble) {
+        mapped.reason = "long double pointers require a conversion wrapper";
+        return mapped;
+    }
     if (!parameter) {
         mapped.reason = "returned pointer type '" + spelling +
                         "' has no classified ownership shape";
@@ -343,6 +347,12 @@ MappedType Binder::mapRecord(CXType type) const {
 MappedType Binder::mapBuiltin(CXType type) const {
     MappedType mapped;
     const CXType canonical = lib_.clang_getCanonicalType(type);
+    if (canonical.kind == CXType_LongDouble && request_.longDoubleAsF64) {
+        mapped.ok = true;
+        mapped.type = Type::number();
+        mapped.cppType = "long double";
+        return mapped;
+    }
     const std::string spelling = typeSpelling(type);
     // v0.3.0 §4: `long`/`unsigned long` follow the binding's target triple.
     const bool longIs64 = lib_.clang_Type_getSizeOf(canonical) == 8;
@@ -382,6 +392,7 @@ Type mappedTypeOf(const MappedType& mapped) {
 }
 
 std::string cp3TypeText(const NativeModule& module, const Type& type) {
+    if (isNativeCallbackSubscriptionType(type)) return "NativeCallbackSubscription";
     switch (type.kind) {
         case TypeKind::Number: return "f64";
         case TypeKind::String: return "string";

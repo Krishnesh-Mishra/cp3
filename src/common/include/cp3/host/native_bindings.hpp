@@ -44,6 +44,14 @@ enum class NativeParamKind {
     Callback,
     NumberArray,  // (const T*, size_t) -> cp3 number[]
     MutableInt32Array,
+    BufferRecord,
+};
+
+struct NativeField {
+    std::string name;     // cp3 name
+    std::string cppName;  // the real C++ member spelling
+    Type type;
+    std::string cppType;
 };
 
 struct NativeParam {
@@ -57,6 +65,10 @@ struct NativeParam {
     std::string cppLength;
     // Number of C++ arguments this one cp3 parameter expands to (1 or 2).
     std::size_t cppArgCount = 1;
+    // A call-scoped C record with a Buffer-backed data field. Its size
+    // member is filled from the view and is not part of the CP3 literal.
+    std::string recordType;
+    std::vector<NativeField> recordFields;
 };
 
 struct NativeUnionCase {
@@ -72,21 +84,24 @@ struct NativeFunction {
     Type returnType;
     bool returnsCStr = false;
     bool scalarOutput = false;
+    // C storage type for the hidden scalar output. Older bindings imply int.
+    std::string scalarOutputType;
+    bool scalarOutputZeroSuccess = false;
     bool handleOutputZeroSuccess = false;
+    bool handleOutputVoid = false;
+    // A borrowed native byte pointer plus a hidden size_t output. The call
+    // copies the bytes before the source can expire.
+    bool copiesByteResult = false;
+    std::string bufferRetentionGroup;
+    bool releasesBuffer = false;
     bool variadic = false;
+    std::string queuedCallbackStopCpp;
     // The bounded generic surface is one type parameter, used by all inputs and the result.
     bool functionTemplate = false;
     char macroOperator = '\0';
     std::string unionOutput;
     std::vector<NativeUnionCase> unionCases;
     bool isStatic = false;  // class method callable without a receiver
-};
-
-struct NativeField {
-    std::string name;     // cp3 name
-    std::string cppName;  // the real C++ member spelling
-    Type type;
-    std::string cppType;
 };
 
 struct NativeGlobal {
@@ -153,6 +168,12 @@ Type nativeRecordType(const std::string& id, const std::string& cpp);
 Type nativeHandleType(const std::string& id, const std::string& cpp);
 bool isNativeRecordType(const Type& t);
 bool isNativeHandleType(const Type& t);
+inline constexpr const char* kNativeCallbackSubscriptionCppName =
+    "cp3::runtime::NativeCallbackSubscription";
+inline bool isNativeCallbackSubscriptionType(const Type& t) {
+    return isNativeRecordType(t) &&
+           nativeTypeCpp(t.name, kNativeRecordTypePrefix) == kNativeCallbackSubscriptionCppName;
+}
 bool acceptsNativeHandle(const NativeParam& param, const Type& actual);
 bool isNativeVariadicArgument(const Type& type);
 bool isNativeClassType(const Type& t);

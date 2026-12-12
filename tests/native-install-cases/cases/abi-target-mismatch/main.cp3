@@ -1,0 +1,4 @@
+import native "bare" as sdk;
+
+const input: i32 = 41;
+sdk.bare_c_increment(input);

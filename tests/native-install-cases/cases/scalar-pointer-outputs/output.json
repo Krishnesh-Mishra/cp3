@@ -1,0 +1,6 @@
+{
+  "binding": "pointer_contracts",
+  "mode": "run",
+  "exitCode": 0,
+  "stdout": "1.75\n-17\nnative scalar output call failed with status 7\n"
+}

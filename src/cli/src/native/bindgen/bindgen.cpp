@@ -14,6 +14,7 @@
 #include <fstream>
 #include <iterator>
 #include <string>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -528,7 +529,7 @@ void Binder::collectClass(CXCursor cursor, const std::vector<std::string>& ns) {
                 const auto type = binder.mapType(field, false);
                 record.hasField = true;
                 if (binder.cursorSpelling(child).empty() ||
-                    binder.lib_.clang_Cursor_isBitField(child) ||
+                    field.kind == CXType_LongDouble ||
                     binder.lib_.clang_isConstQualifiedType(field) ||
                     (access != CX_CXXPublic && access != CX_CXXInvalidAccessSpecifier) ||
                     !type.ok || !(type.type.isNative() || type.type.isNumber() ||
@@ -746,6 +747,27 @@ BindResult bindHeaders(const LibClang& lib, const BindRequest& request) {
 
     Binder binder(lib, request, result.module);
     if (!binder.run(result.error)) return result;
+    if (result.module.cHeaders && !prepareCHeader(lib, request, result)) return result;
+
+    struct BufferPair {
+        unsigned retain = 0;
+        unsigned release = 0;
+    };
+    std::unordered_map<std::string, BufferPair> bufferPairs;
+    for (const auto& fn : result.module.functions) {
+        if (fn.bufferRetentionGroup.empty()) continue;
+        auto& pair = bufferPairs[fn.bufferRetentionGroup];
+        if (fn.releasesBuffer) ++pair.release;
+        else ++pair.retain;
+    }
+    std::erase_if(result.module.functions, [&](const NativeFunction& fn) {
+        if (fn.bufferRetentionGroup.empty()) return false;
+        const auto& pair = bufferPairs.at(fn.bufferRetentionGroup);
+        if (pair.retain == 1 && pair.release == 1) return false;
+        result.module.rejected.push_back("function '" + fn.cppName + "': buffer retention group '" +
+            fn.bufferRetentionGroup + "' needs one retain and one release declaration");
+        return true;
+    });
     result.ok = true;
     return result;
 }

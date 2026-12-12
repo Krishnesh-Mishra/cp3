@@ -1,0 +1,6 @@
+{
+  "binding": "pointer_contracts",
+  "mode": "run",
+  "exitCode": 0,
+  "stdout": "1 AZCD\nthe Buffer has no active native registration in this group\n0\n"
+}

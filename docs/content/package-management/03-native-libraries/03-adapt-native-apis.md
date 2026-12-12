@@ -12,7 +12,7 @@ Suppose a C library writes a count into a caller-provided integer.
 void job_count(int *out);
 ```
 
-A `void` function whose last parameter is a writable `int*` named `out` or beginning with `out_` is exposed as an `i32`-returning function. CP3 supplies an integer slot and reads the result when the call returns. Use it for C APIs that write one integer during the call. An adapter still helps when the C signature has a different shape or returns a status code.
+A `void` function whose last parameter is a writable scalar pointer named `out` or beginning with `out_` is exposed as a function returning that scalar. CP3 supplies a slot of the original C type and reads the result when the call returns. For an `int` status where zero means success, annotate the function with `@cp3 scalar_output_zero_success`. CP3 checks the status before using the output.
 
 ```cpp
 #pragma once
@@ -33,7 +33,7 @@ import native "jobs" as jobs;
 const count: i32 = jobs.count();
 ```
 
-The same approach can hide an output pointer and a status code. The adapter checks the status before using the output. For a C struct, an adapter can construct the actual C value from scalars, call the library, and expose the fields it needs as supported results.
+For example, `void measure(double *out_value)` becomes a call returning an `f64`. For a function that writes multiple outputs, provide an adapter for the result your package needs.
 
 ## Pass a plain struct
 
@@ -45,7 +45,7 @@ geometry.move(point, 10.0, 20.0);
 const x = point.x;
 ```
 
-CP3 stores a real C `Point`. If `move` receives a `Point*`, it works on the same storage that CP3 reads. A call taking `Point` by value receives a separate C value. Keep the CP3 owner alive for as long as C uses its address.
+CP3 stores a real C `Point`. If `move` receives a `Point*`, it works on the same storage that CP3 reads. A call taking `Point` by value receives a separate C value. Keep the CP3 owner alive for as long as C uses its address. When the header is usable from C++, supported records can also have packed scalar fields and named scalar bit-fields. The native compiler applies the layout from the header.
 
 ## Manage a native connection or buffer
 
@@ -60,7 +60,55 @@ if (!conn.isNull()) {
 
 In this example the binding shortens the shared `db_` prefix. The original C function names are still callable on the import. Closing is explicit. Follow the SDK's ownership rules and stop using all aliases after closing the handle.
 
-For a library that returns memory, inspect whether the caller owns it, which release function it requires, and whether the next call can invalidate it. Read or copy the data while it remains valid. Close each owned resource once. A borrowed value follows the library's lifetime rule. A buffer used after the initiating call needs an owner that stays alive until the library has finished with it.
+For a writable, final handle output such as `Db **out`, use `@cp3 handle_output_zero_success` when the function returns an `int` status and zero means success. Use `@cp3 handle_output_void` when the function returns `void`. CP3 supplies the pointer slot and returns its value. It starts null so a documented no-result path can be checked with `isNull()`.
+
+### Copy bytes returned by a library
+
+Use `@cp3 copy_buffer` when a function returns a borrowed byte address and writes its length to a final `size_t*` parameter. The bytes must remain readable immediately after the function returns. CP3 copies them into a new `Buffer` before returning to the caller.
+
+```c
+/** @cp3 copy_buffer */
+const unsigned char *image_pixels(Image *image, size_t *length);
+```
+
+```ts
+const pixels = sdk.image_pixels(image);
+sdk.image_close(image);
+console.log(pixels.length);
+```
+
+The library still owns the source allocation. For allocations that must be freed by the caller, use an adapter that follows the library's release rule.
+
+### Borrow a buffer through a C record
+
+Use `@cp3 buffer_record` on a function that borrows a C struct pointer for the duration of the call. The struct must have a byte pointer named `data`, a `size_t size` field, and supported scalar fields. Pass an inline CP3 object literal containing a `Buffer` for `data` and values for the other fields. The binding fills the C struct and derives `size` from the supplied view.
+
+```c
+/**
+ * @cp3 buffer_record
+ * @cp3 copy_buffer
+ */
+const unsigned char *image_crop(const Image *image, size_t *length);
+```
+
+```ts
+const cropped = sdk.image_crop({ data: pixels, width: 32, height: 32 });
+```
+
+The C record lives through the call and any immediate result copy. C must finish with the record and its data address by then.
+
+### Keep a buffer registered with C
+
+Pair `@cp3 retain_buffer group_name` on a `void` function accepting a byte pointer and length with `@cp3 release_buffer group_name` on a matching `void` function accepting the byte pointer alone. The lengths describe bytes. The declaration names and calling pattern follow the SDK.
+
+```ts
+const window = bytes.subarray(0, 128);
+sdk.register_bytes(window);
+sdk.write_samples();
+sdk.unregister_bytes(window);
+```
+
+CP3 keeps the backing storage alive from registration until unregister returns. Pass the same view address to unregister and follow the SDK's synchronization rules while it can access the bytes. The unregister call must wait for outstanding native uses to stop. Keep a reachable view so you can unregister it.
 
 ## Understand which side calls a callback
 
@@ -85,24 +133,31 @@ const result = sdk.apply(input, x => x * factor);
 
 The binding keeps the CP3 function alive for the call and rethrows a callback error after C returns. The callback can take and return supported scalars, or return `void`. The pointer belongs to that call and thread. Calls cannot nest a second active bridge of the same signature on that thread. Use this feature only when the library promises that it never saves the callback, uses it on another thread, or invokes it after returning.
 
-For retained or cross-thread callbacks, a native handler can enqueue events for CP3 to receive later. Check the library's threading and unregister rules before releasing the queue. If the library exposes a socket and progress API, a CP3 loop can wait with [std/io](./04-socket-readiness.md). If reading events blocks, put the blocking read on a [worker](./05-blocking-libraries-and-workers.md).
+For a callback that the library retains or invokes on another thread, use `@cp3 queued_callback` followed by the exact C name of the unregister function. The callback takes scalar arguments followed by its `void *` context and returns `void`. Unregister must prevent future invocations and wait for any native calls already in progress.
 
-For example, if the adapter exports `int next_event(void)` and documents `-1` as an empty queue, the package can use an ordinary CP3 callback.
+```c
+/** @cp3 queued_callback stop_events */
+void start_events(void (*handler)(int code, void *context), void *context);
+void stop_events(void *context);
+```
 
 ```ts
 import native "events" as events;
 
-function dispatchNext(listener: (code: i32) => void): void {
-  const code: i32 = events.next_event();
-  if (code !== -1) listener(code);
-}
+const subscription = events.start_events((code: i32): void => {
+  console.log(code);
+});
+subscription.dispatch();
+subscription.close();
 ```
 
-Callbacks passed to `io.pollUntilDone()` or `thread.on()` are invoked by the CP3 runtime and need no native callback bridge.
+Native threads enqueue values, and `dispatch()` runs the listener on the CP3 thread that registered it. It returns the number of calls delivered. Call it whenever your application is ready to process events, then call `close()` on that same thread. The queue holds up to 1,024 pending events. Dispatch reports overflow or a listener error, and close discards pending events. A library that needs a synchronous decision from a foreign thread needs a native adapter.
+
+If the library exposes a socket and progress API, a CP3 loop can wait with [std/io](./04-socket-readiness.md). If reading events blocks, put the blocking read on a [worker](./05-blocking-libraries-and-workers.md). Callbacks passed to `io.pollUntilDone()` or `thread.on()` are invoked by the CP3 runtime.
 
 ## Return a tagged C union
 
-Mark an enum-returning function whose last C argument writes a union. This form supports one C `int` field and one `double` field. Name the enum cases after the fields, optionally with an underscore-delimited prefix.
+Mark an enum-returning function whose last C argument writes a union. It can have two or more supported numeric or boolean alternatives, each with a distinct mapped CP3 type. Name the enum cases after the fields, optionally with an underscore-delimited prefix.
 
 ```c
 union Value { int i32; double f64; };
@@ -127,17 +182,28 @@ const before: i32 = sdk.debugLevel;
 sdk.debugLevel = 2;
 ```
 
-A two-argument macro of the form `#define ADD(a, b) ((a) + (b))` can be imported as `sdk.add`. CP3 evaluates each argument once before invoking the macro. The supported form also accepts subtraction, multiplication, and division on numbers. It excludes macros that expand into statements or declarations, evaluate an argument several times, or use token pasting.
+A two-argument macro of the form `#define ADD(a, b) ((a) + (b))` can be imported as `sdk.add`. CP3 evaluates each argument once before invoking the macro. Supported scalar expressions can also use numeric literals, arithmetic, comparisons, logical operators, and conditional expressions. Macros that expand into statements or declarations, call other functions, or use token pasting need an adapter.
 
 A C++ function template such as `template<class T> T add(T a, T b) { return a + b; }` has one public name. The arguments and result use the same type parameter. Use `sdk.add<i32>(2, 3)` to choose a mapped type, or supply arguments from which CP3 can infer it. The template definition must be available to the C++ compiler, and that compiler checks whether the specialization works for the chosen type.
+
+## Call functions with `...`
+
+CP3 passes the extra arguments as ordinary arguments. A C function declared with `...` receives C's default promotions, for example `f32` becomes `double` and `i8` becomes `int`.
+
+```ts
+const value: i32 = 42;
+sdk.printf("value = %d\n", value);
+```
+
+Supply the extra arguments in the order and types specified by the SDK. For `printf`, the format string determines those types. The binding checks whether a value can be passed through `...`.
 
 ## Adapt API shapes the binder skips
 
 | SDK surface | Wrapper approach |
 | --- | --- |
-| Retained output buffer | Own the writable storage in native code until the library releases it, then expose the data through a supported interface. |
-| Other unions or flexible arrays | Use the SDK's tag and length to expose the field or byte range the caller needs. |
-| Variadic call | Provide a fixed function for the argument types your package uses. |
+| Retained buffer without a compatible unregister function | Own the storage in native code until the library releases it, then expose the data through a supported interface. |
+| Untagged unions and flexible array members | Use the SDK's rules to select the union field. For a flexible array, use the SDK's allocation and copy functions through an opaque handle. |
+| Variadic arguments needing custom conversion | Provide a fixed function for the argument types your package uses. |
 | Other macros, globals, templates, or C++ methods | Expose the operation as a free function with supported parameter and result types. |
 
 Document the wrapper's ownership, status, and thread rules in the package's public API. Consumers need the rules that affect how they use the package, such as when to close a connection or whether they can call an operation concurrently.

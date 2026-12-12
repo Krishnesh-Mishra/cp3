@@ -12,7 +12,9 @@
 #include <utility>
 #include <vector>
 
-#include "native/bindgen/bindgen_internal.hpp"
+#include "native/bindgen/macro_expression.hpp"
+#include "cp3/host/native_types.hpp"
+#include "native/bindgen/bindgen_callbacks.hpp"
 
 namespace cp3::cli::native {
 
@@ -23,6 +25,16 @@ bool isLengthName(std::string_view name) {
            name == "count" || name == "len" || name.ends_with("_size") ||
            name.ends_with("_length") || name.ends_with("_capacity") ||
            name.ends_with("_count");
+}
+
+std::string annotationGroup(const std::string& comment, std::string_view annotation) {
+    const auto pos = comment.find(annotation);
+    if (pos == std::string::npos) return {};
+    const auto begin = comment.find_first_not_of(" \t", pos + annotation.size());
+    if (begin == std::string::npos) return {};
+    const auto end = comment.find_first_not_of(
+        "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_", begin);
+    return comment.substr(begin, end - begin);
 }
 
 }  // namespace
@@ -87,7 +99,15 @@ void Binder::collectFunction(CXCursor cursor,
     fn.name = cp3SafeIdent(name);
     fn.cppName = qualifiedName(cursor);
     fn.variadic = variadic;
-    if (!collectSignature(cursor, fn)) return;
+    const std::string comment = cursorComment(cursor);
+    constexpr std::string_view queuedMarker = "@cp3 queued_callback";
+    const auto queued = comment.find(queuedMarker);
+    if (queued != std::string::npos) {
+        if (!collectQueuedCallback(cursor,
+                std::string_view(comment).substr(queued + queuedMarker.size()), fn)) return;
+    } else if (!collectSignature(cursor, fn)) {
+        return;
+    }
     if (usedNames_.count(fn.name) != 0) {
         std::string flattened;
         for (const std::string& part : ns) flattened += part + "_";
@@ -192,13 +212,31 @@ void Binder::collectMacro(CXCursor cursor) {
         lib_.clang_disposeString(value);
     }
     if (tokens != nullptr) lib_.clang_disposeTokens(translationUnit_, tokens, count);
-    if (spellings.size() < 9 || spellings[1] != "(" || spellings[3] != "," ||
-        spellings[5] != ")" || spellings[2] == spellings[4]) return;
-    const auto outer = std::span(spellings).subspan(6);
-    if (outer.size() != 9 || outer[0] != "(" || outer[1] != "(" ||
-        outer[2] != spellings[2] || outer[3] != ")" || outer[5] != "(" ||
-        outer[6] != spellings[4] || outer[7] != ")" || outer[8] != ")" ||
-        outer[4].size() != 1 || std::string_view("+-*/").find(outer[4][0]) == std::string_view::npos) return;
+    if (spellings.size() < 5 || spellings[1] != "(") return;
+    std::vector<std::string> parameters;
+    std::size_t position = 2;
+    while (position + 1 < spellings.size()) {
+        const auto& name = spellings[position++];
+        const auto identifier = [](unsigned char c) { return std::isalpha(c) || c == '_'; };
+        if (name.empty() || !identifier(name.front()) ||
+            !std::all_of(name.begin(), name.end(), [&](unsigned char c) {
+                return identifier(c) || std::isdigit(c);
+            }) || std::find(parameters.begin(), parameters.end(), name) != parameters.end()) return;
+        parameters.push_back(name);
+        const auto& separator = spellings[position++];
+        if (separator == ")") break;
+        if (separator != ",") return;
+    }
+    if (parameters.empty() || spellings[position - 1] != ")" || position >= spellings.size()) return;
+    const auto expression = std::span<const std::string>(spellings).subspan(position);
+    if (!ScalarMacroExpression(expression, parameters).valid()) return;
+
+    // Preserve the existing string-compatible binary-plus case. Other
+    // expressions use only scalar numeric arguments and a numeric result.
+    const bool simplePlus = parameters.size() == 2 && expression.size() == 9 &&
+        expression[0] == "(" && expression[1] == "(" && expression[2] == parameters[0] &&
+        expression[3] == ")" && expression[4] == "+" && expression[5] == "(" &&
+        expression[6] == parameters[1] && expression[7] == ")" && expression[8] == ")";
     NativeFunction fn;
     fn.cppName = spellings.front();
     if (std::any_of(module_.functions.begin(), module_.functions.end(),
@@ -208,11 +246,11 @@ void Binder::collectMacro(CXCursor cursor) {
         return static_cast<char>(std::tolower(c));
     });
     fn.name = uniqueName(cp3SafeIdent(name), "macro");
-    fn.macroOperator = outer[4][0];
+    fn.macroOperator = simplePlus ? '+' : 'e';
     fn.returnType = Type::named(TypeKind::TypeParam, "T");
-    for (const auto index : {2, 4}) {
+    for (const auto& name : parameters) {
         NativeParam param;
-        param.name = cp3SafeIdent(spellings[index]);
+        param.name = cp3SafeIdent(name);
         param.type = fn.returnType;
         fn.params.push_back(std::move(param));
     }
@@ -344,16 +382,34 @@ bool Binder::collectSignature(CXCursor cursor, NativeFunction& out) {
     const bool taggedUnion = comment.find("@cp3 tagged_union") != std::string::npos;
     const bool byteBuffer = comment.find("@cp3 byte_buffer") != std::string::npos;
     const bool handleOutput = comment.find("@cp3 handle_output_zero_success") != std::string::npos;
+    const bool handleOutputVoid = comment.find("@cp3 handle_output_void") != std::string::npos;
+    const bool scalarOutput = comment.find("@cp3 scalar_output_zero_success") != std::string::npos;
+    const bool copyBytes = comment.find("@cp3 copy_buffer") != std::string::npos;
+    const bool bufferRecord = comment.find("@cp3 buffer_record") != std::string::npos;
+    const bool retainBuffer = comment.find("@cp3 retain_buffer") != std::string::npos;
+    const bool releaseBuffer = comment.find("@cp3 release_buffer") != std::string::npos;
     bool hasCallback = false;
     bool hasVoidBuffer = false;
-    if (!ret.ok || ret.rawPointer) {
+    bool hasBufferRecord = false;
+    const CXType canonicalResult = lib_.clang_getCanonicalType(resultType);
+    const bool intStatus = canonicalResult.kind == CXType_Int && ret.type.isNative() &&
+                           ret.type.name == "i32";
+    if (copyBytes) {
+        if (!isBytePointer(canonicalResult)) {
+            rejectCursor(cursor, "function '" + qualifiedName(cursor) + "'",
+                         "copy_buffer needs a returned byte pointer");
+            return false;
+        }
+        out.returnType = Type::named(TypeKind::Class, "Buffer");
+    } else if (!ret.ok || ret.rawPointer) {
         rejectCursor(cursor, "function '" + qualifiedName(cursor) + "'",
                      ret.ok ? "returned pointers are not supported"
                             : ret.reason);
         return false;
+    } else {
+        out.returnType = mappedTypeOf(ret);
+        out.returnsCStr = ret.returnsCStr;
     }
-    out.returnType = mappedTypeOf(ret);
-    out.returnsCStr = ret.returnsCStr;
 
     const CXType signature = lib_.clang_getCursorType(cursor);
     const int count = lib_.clang_getNumArgTypes(signature);
@@ -361,6 +417,28 @@ bool Binder::collectSignature(CXCursor cursor, NativeFunction& out) {
         const CXCursor argument = lib_.clang_Cursor_getArgument(cursor, index);
         return lib_.clang_Cursor_isNull(argument) ? std::string() : cursorSpelling(argument);
     };
+    if (retainBuffer || releaseBuffer) {
+        const auto group = annotationGroup(comment, retainBuffer ? "@cp3 retain_buffer" : "@cp3 release_buffer");
+        if (group.empty() || retainBuffer == releaseBuffer || out.variadic ||
+            !ret.type.isVoid() || count != (retainBuffer ? 2 : 1) ||
+            !isBytePointer(lib_.clang_getCanonicalType(lib_.clang_getArgType(signature, 0))) ||
+            (retainBuffer && (!isLengthName(argumentName(1)) ||
+                             !isIntegral(lib_.clang_getArgType(signature, 1))))) {
+            rejectCursor(cursor, "function '" + qualifiedName(cursor) + "'",
+                         "buffer retention needs a named group, void return, byte pointer, and a length only for retain");
+            return false;
+        }
+        NativeParam param;
+        const auto arg = argumentName(0);
+        param.name = arg.empty() ? "buffer" : cp3SafeIdent(arg);
+        param.type = Type::named(TypeKind::Class, "Buffer");
+        param.cppPointer = typeSpelling(lib_.clang_getArgType(signature, 0));
+        if (retainBuffer) param.cppLength = typeSpelling(lib_.clang_getArgType(signature, 1));
+        out.params.push_back(std::move(param));
+        out.bufferRetentionGroup = group;
+        out.releasesBuffer = releaseBuffer;
+        return true;
+    }
     for (int i = 0; i < count; ++i) {
         const CXType type = lib_.clang_getArgType(signature, i);
         NativeParam param;
@@ -371,25 +449,37 @@ bool Binder::collectSignature(CXCursor cursor, NativeFunction& out) {
         const CXType canonical = lib_.clang_getCanonicalType(type);
         const bool finalOutput = i + 1 == count && canonical.kind == CXType_Pointer &&
                                  (argName == "out" || argName.starts_with("out_"));
-        if (handleOutput && finalOutput && ret.type.isNative() && ret.type.name == "i32" &&
-            lib_.clang_getCanonicalType(resultType).kind == CXType_Int) {
+        if (copyBytes && i + 1 == count && canonical.kind == CXType_Pointer) {
+            const CXType length = lib_.clang_getPointeeType(type.kind == CXType_Pointer ? type : canonical);
+            const std::string spelling = typeSpelling(length);
+            if (spelling == "size_t" || spelling == "std::size_t") {
+                out.copiesByteResult = true;
+                continue;
+            }
+        }
+        if (finalOutput && ((handleOutput && intStatus) ||
+                            (handleOutputVoid && ret.type.kind == TypeKind::Void))) {
             const CXType slot = lib_.clang_getCanonicalType(lib_.clang_getPointeeType(canonical));
             if (slot.kind == CXType_Pointer && !lib_.clang_isConstQualifiedType(slot)) {
                 const MappedType handle = mapPointer(slot, false);
                 if (handle.ok && isNativeHandleType(handle.type)) {
                     out.returnType = handle.type;
-                    out.handleOutputZeroSuccess = true;
+                    out.handleOutputZeroSuccess = handleOutput;
+                    out.handleOutputVoid = handleOutputVoid;
                     continue;
                 }
             }
         }
-        if (ret.type.kind == TypeKind::Void && i + 1 == count &&
-            (argName == "out" || argName.starts_with("out_")) &&
-            canonical.kind == CXType_Pointer) {
-            const CXType target = lib_.clang_getCanonicalType(lib_.clang_getPointeeType(canonical));
-            if (target.kind == CXType_Int && !lib_.clang_isConstQualifiedType(target)) {
-                out.returnType = Type::native("i32");
+        if (finalOutput && (ret.type.kind == TypeKind::Void || (scalarOutput && intStatus))) {
+            const CXType target = lib_.clang_getPointeeType(type.kind == CXType_Pointer ? type : canonical);
+            const auto value = mapType(target, false);
+            if (!lib_.clang_isConstQualifiedType(lib_.clang_getCanonicalType(target)) &&
+                value.ok && (value.type.isNative() || value.type.isNumber() ||
+                             value.type.kind == TypeKind::Boolean)) {
+                out.returnType = value.type;
                 out.scalarOutput = true;
+                out.scalarOutputType = value.cppType;
+                out.scalarOutputZeroSuccess = scalarOutput;
                 continue;
             }
         }
@@ -399,6 +489,12 @@ bool Binder::collectSignature(CXCursor cursor, NativeFunction& out) {
             rejectCursor(cursor, "function '" + qualifiedName(cursor) + "'",
                          "tagged union needs matching enum tags and scalar output fields");
             return false;
+        }
+        if (bufferRecord && canonical.kind == CXType_Pointer &&
+            collectBufferRecord(canonical, param)) {
+            hasBufferRecord = true;
+            out.params.push_back(std::move(param));
+            continue;
         }
         MappedType mapped = mapType(type, true);
         const bool hasNamedLength = i + 1 < count && isLengthName(argumentName(i + 1));
@@ -471,6 +567,88 @@ bool Binder::collectSignature(CXCursor cursor, NativeFunction& out) {
                      "handle_output_zero_success needs int status and a final writable handle pointer named out");
         return false;
     }
+    if ((handleOutputVoid && !out.handleOutputVoid) ||
+        (scalarOutput && !out.scalarOutputZeroSuccess) ||
+        (copyBytes && !out.copiesByteResult)) {
+        rejectCursor(cursor, "function '" + qualifiedName(cursor) + "'",
+                     "output annotation requires a matching final output pointer and return type");
+        return false;
+    }
+    if (bufferRecord && (!hasBufferRecord || (canonicalResult.kind == CXType_Pointer && !copyBytes))) {
+        rejectCursor(cursor, "function '" + qualifiedName(cursor) + "'",
+                     "buffer_record needs a C record with byte data and size fields and no borrowed pointer result");
+        return false;
+    }
+    return true;
+}
+
+bool Binder::isBytePointer(CXType pointer) const {
+    if (pointer.kind != CXType_Pointer) return false;
+    const auto pointee = lib_.clang_getCanonicalType(lib_.clang_getPointeeType(pointer));
+    return pointee.kind == CXType_UChar || pointee.kind == CXType_SChar ||
+           pointee.kind == CXType_Char_U || pointee.kind == CXType_Char_S ||
+           pointee.kind == CXType_Void;
+}
+
+bool Binder::collectBufferRecord(CXType pointer, NativeParam& param) {
+    const CXType record = lib_.clang_getCanonicalType(lib_.clang_getPointeeType(pointer));
+    if (record.kind != CXType_Record) return false;
+    const CXCursor decl = lib_.clang_getTypeDeclaration(record);
+    if (lib_.clang_getCursorKind(decl) != CXCursor_StructDecl) return false;
+    const std::string cpp = qualifiedName(decl);
+    if (cpp.empty()) return false;
+    struct Fields {
+        Binder& binder;
+        std::vector<NativeField> values;
+        std::string sizeType;
+        bool hasData = false;
+        bool valid = true;
+    } fields{*this, {}, {}, false, true};
+    lib_.clang_visitChildren(decl, [](CXCursor child, CXCursor, CXClientData ctx) {
+        auto& fields = *static_cast<Fields*>(ctx);
+        const auto& binder = fields.binder;
+        const auto kind = binder.lib_.clang_getCursorKind(child);
+        if (kind != CXCursor_FieldDecl) {
+            if (kind != CXCursor_UnexposedAttr && kind != CXCursor_PackedAttr) fields.valid = false;
+            return CXChildVisit_Continue;
+        }
+        const std::string name = binder.cursorSpelling(child);
+        const CXType type = binder.lib_.clang_getCursorType(child);
+        const CXType canonical = binder.lib_.clang_getCanonicalType(type);
+        const auto access = binder.lib_.clang_getCXXAccessSpecifier(child);
+        if (name.empty() || binder.lib_.clang_Cursor_isBitField(child) ||
+            binder.lib_.clang_isConstQualifiedType(canonical) ||
+            (access != CX_CXXPublic && access != CX_CXXInvalidAccessSpecifier)) {
+            fields.valid = false;
+        } else if (name == "size") {
+            const std::string cppType = binder.typeSpelling(type);
+            if (cppType != "size_t" && cppType != "std::size_t") fields.valid = false;
+            else fields.sizeType = "std::size_t";
+        } else if (name == "data") {
+            if (!binder.isBytePointer(canonical)) {
+                fields.valid = false;
+            } else {
+                fields.hasData = true;
+                fields.values.push_back({name, name, Type::named(TypeKind::Class, "Buffer"),
+                                         binder.typeSpelling(type)});
+            }
+        } else {
+            const auto value = binder.mapType(type, false);
+            if (value.ok && (value.type.isNative() || value.type.isNumber() ||
+                            value.type.kind == TypeKind::Boolean)) {
+                fields.values.push_back({cp3SafeIdent(name), name, value.type, value.cppType});
+            } else {
+                fields.valid = false;
+            }
+        }
+        return CXChildVisit_Continue;
+    }, &fields);
+    if (!fields.valid || !fields.hasData || fields.sizeType.empty()) return false;
+    param.kind = NativeParamKind::BufferRecord;
+    param.type = Type::unknown();
+    param.recordType = cpp;
+    param.cppLength = std::move(fields.sizeType);
+    param.recordFields = std::move(fields.values);
     return true;
 }
 
@@ -499,7 +677,7 @@ bool Binder::collectUnionOutput(CXType output, CXType result, NativeFunction& fn
             auto& binder = *fields.binder;
             const auto type = binder.mapType(binder.lib_.clang_getCursorType(child), false).type;
             const auto name = binder.cursorSpelling(child);
-            if (name.empty() || !(type.isNumber() || (type.isNative() && type.name == "i32"))) {
+            if (name.empty() || !isNativeTaggedUnionMember(type)) {
                 fields.valid = false;
             } else {
                 fields.values.push_back({{}, name, type});
@@ -519,10 +697,10 @@ bool Binder::collectUnionOutput(CXType output, CXType result, NativeFunction& fn
         }
         return CXChildVisit_Continue;
     }, &values);
-    if (values.values.size() != 2) return false;
-    if (!fields.valid || fields.values.size() != 2 || tags.size() != 2 ||
-        fields.values[0].type.kind == fields.values[1].type.kind) return false;
+    if (!fields.valid || fields.values.size() < 2 || fields.values.size() != tags.size() ||
+        values.values.size() != tags.size()) return false;
     std::vector<NativeUnionCase> cases;
+    std::vector<Type> alternatives;
     for (auto field : fields.values) {
         std::string suffix = field.field;
         std::transform(suffix.begin(), suffix.end(), suffix.begin(), [](unsigned char c) {
@@ -534,10 +712,15 @@ bool Binder::collectUnionOutput(CXType output, CXType result, NativeFunction& fn
                 field.tag = tagName + "::" + member.cppName;
             }
         }
-        if (field.tag.empty() || (!cases.empty() && cases.front().tag == field.tag)) return false;
+        if (field.tag.empty() || std::any_of(cases.begin(), cases.end(), [&](const auto& previous) {
+                return previous.tag == field.tag;
+            })) return false;
+        alternatives.push_back(field.type);
         cases.push_back(std::move(field));
     }
-    fn.returnType = Type::unionOf({Type::native("i32"), Type::number()});
+    Type type = Type::unionOf(std::move(alternatives));
+    if (!type.isUnion()) return false;
+    fn.returnType = std::move(type);
     fn.unionOutput = cpp;
     fn.unionCases = std::move(cases);
     return true;

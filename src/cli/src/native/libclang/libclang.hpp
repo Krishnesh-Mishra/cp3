@@ -36,6 +36,9 @@ namespace cp3::cli::native {
     X(clang_getTranslationUnitCursor)                   \
     X(clang_visitChildren)                              \
     X(clang_isConstQualifiedType)                       \
+    X(clang_isVolatileQualifiedType)                    \
+    X(clang_Cursor_hasAttrs)                            \
+    X(clang_Cursor_isFunctionInlined)                   \
     X(clang_Cursor_isBitField)                          \
     X(clang_getCursorLinkage)                            \
     X(clang_Cursor_getRawCommentText)                    \

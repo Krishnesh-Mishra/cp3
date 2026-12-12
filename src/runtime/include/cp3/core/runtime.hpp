@@ -506,3 +506,4 @@ std::string version();
 // builds on the `Undefined` value and `toString` declarations above. Additive
 // to the frozen surface (no existing signature changed).
 #include "cp3/core/maybe.hpp"
+#include "cp3/core/native_callback.hpp"

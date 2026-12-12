@@ -1,0 +1,78 @@
+#include "native_cases/pointer_contracts.h"
+
+#include <stdlib.h>
+
+void fixture_pointer_image_open(FixtureImage **out) {
+    FixtureImage *image = malloc(sizeof(*image));
+    if (image == NULL) {
+        *out = NULL;
+        return;
+    }
+    image->size = 3;
+    image->width = 3;
+    image->height = 1;
+    image->data = malloc(image->size);
+    if (image->data == NULL) {
+        free(image);
+        *out = NULL;
+        return;
+    }
+    image->data[0] = 'C';
+    image->data[1] = 0;
+    image->data[2] = 'B';
+    *out = image;
+}
+
+void fixture_pointer_image_close(FixtureImage *image) {
+    free(image->data);
+    free(image);
+}
+
+const unsigned char *fixture_pointer_image_pixels(FixtureImage *image, size_t *length) {
+    *length = image->size;
+    return image->data;
+}
+
+const unsigned char *fixture_pointer_image_crop(const FixtureImage *image, size_t *length) {
+    if (image->width <= 0 || image->height != 1 || (size_t)image->width > image->size) {
+        *length = 0;
+        return NULL;
+    }
+    *length = (size_t)image->width;
+    return image->data;
+}
+
+const unsigned char *fixture_pointer_invalid_pixels(size_t *length) {
+    *length = 3;
+    return NULL;
+}
+
+void fixture_pointer_double(double start, double *out_value) {
+    *out_value = start + 0.25;
+}
+
+int fixture_pointer_short(int status, short *out_value) {
+    if (status == 0) *out_value = -17;
+    return status;
+}
+
+static unsigned char *registered_buffer;
+static size_t registered_length;
+
+void fixture_pointer_register(unsigned char *data, size_t size) {
+    registered_buffer = data;
+    registered_length = size;
+}
+
+void fixture_pointer_unregister(unsigned char *data) {
+    if (registered_buffer == data) {
+        registered_buffer = NULL;
+        registered_length = 0;
+    }
+}
+
+int fixture_pointer_store(int offset, int byte) {
+    if (offset < 0 || (size_t)offset >= registered_length) return 0;
+    registered_buffer[offset] = (unsigned char)byte;
+    return 1;
+}

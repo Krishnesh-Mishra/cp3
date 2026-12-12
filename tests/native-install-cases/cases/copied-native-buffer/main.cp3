@@ -1,0 +1,14 @@
+import native "pointer_contracts" as sdk;
+import console from "std/console";
+import { Buffer } from "std/data";
+
+const image = sdk.fixture_pointer_image_open();
+console.log(image.isNull());
+const copied: Buffer = sdk.fixture_pointer_image_pixels(image);
+sdk.fixture_pointer_image_close(image);
+console.log(copied.length, copied[0], copied[1], copied[2]);
+try {
+    sdk.fixture_pointer_invalid_pixels();
+} catch (e) {
+    console.log(e.message);
+}

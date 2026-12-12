@@ -1,0 +1,6 @@
+{
+  "binding": "queued_callbacks",
+  "mode": "run",
+  "exitCode": 0,
+  "stdout": "1\n0\n2\n7\n0\n1\n0\nqueued callback failed\n"
+}

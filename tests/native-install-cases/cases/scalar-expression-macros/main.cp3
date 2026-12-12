@@ -1,0 +1,12 @@
+import native "expression_macros" as sdk;
+import console from "std/console";
+
+let calls: i32 = 0;
+function next(): i32 {
+    calls += 1;
+    return 15;
+}
+
+const clamped = sdk.fixture_clamp<i32>(next(), 2, 10);
+console.log(clamped, calls);
+console.log(sdk.fixture_abs<i32>(-7));

@@ -1,0 +1,23 @@
+import native "layout" as sdk;
+import console from "std/console";
+import { Buffer } from "std/data";
+
+const tag: u8 = 4;
+const value: i32 = 31;
+const packed = sdk.FixturePacked({tag: tag, value: value});
+console.log(sdk.fixture_layout_packed_offset(), sdk.fixture_layout_read_packed(packed), packed.value);
+
+const mode: u32 = 5;
+const flags: u32 = 9;
+const bits = sdk.FixtureBits({mode: mode, flags: flags});
+console.log(sdk.fixture_layout_read_bits(bits), bits.mode);
+const nextMode: u32 = 4;
+bits.mode = nextMode;
+console.log(bits.mode, sdk.fixture_layout_read_bits(bits));
+
+const packet = sdk.fixture_layout_make_packet(Buffer.from("packet"));
+const output = Buffer.alloc(6);
+console.log(sdk.fixture_layout_copy_packet(packet, output), output.toString());
+sdk.fixture_layout_close_packet(packet);
+
+console.log(sdk.fixture_layout_extended(1.25));

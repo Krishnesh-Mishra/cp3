@@ -65,6 +65,7 @@ NativeParamKind paramKindFrom(const std::string& name) {
     if (name == "recordPointer") return NativeParamKind::RecordPointer;
     if (name == "numberArray") return NativeParamKind::NumberArray;
     if (name == "mutableInt32Array") return NativeParamKind::MutableInt32Array;
+    if (name == "bufferRecord") return NativeParamKind::BufferRecord;
     return NativeParamKind::Value;
 }
 
@@ -147,6 +148,22 @@ bool readNativeType(const JsonValue& node, const std::string& id, Type& out,
     return false;
 }
 
+bool readNativeField(const JsonValue& node, const std::string& id,
+                     NativeField& out, FieldError& err) {
+    if (!stringField(node, "name", out.name) ||
+        !stringField(node, "cppName", out.cppName)) {
+        err.message = "a native record has a malformed field";
+        return false;
+    }
+    const JsonValue* type = node.find("type");
+    if (type == nullptr || !readNativeType(*type, id, out.type, err)) {
+        err.message = "a native record has a field without a type";
+        return false;
+    }
+    stringField(node, "cppType", out.cppType);
+    return true;
+}
+
 bool readNativeParam(const JsonValue& node, const std::string& id,
                      NativeParam& out, FieldError& err) {
     if (!node.isObject()) {
@@ -190,6 +207,32 @@ bool readNativeParam(const JsonValue& node, const std::string& id,
     stringField(node, "cppType", out.cppType);
     stringField(node, "cppPointer", out.cppPointer);
     stringField(node, "cppLength", out.cppLength);
+    if (out.kind == NativeParamKind::BufferRecord) {
+        const auto* fields = node.find("recordFields");
+        if (!stringField(node, "recordType", out.recordType) || out.recordType.empty() ||
+            out.cppLength.empty() || fields == nullptr || !fields->isArray()) {
+            err.message = "a native Buffer record parameter is missing its layout";
+            return false;
+        }
+        bool foundData = false;
+        for (const auto& item : fields->items) {
+            NativeField field;
+            if (!readNativeField(item, id, field, err)) return false;
+            if (field.name == "data") {
+                if (foundData || field.type.kind != TypeKind::Class ||
+                    field.type.name != "Buffer" || field.cppType.empty()) {
+                    err.message = "a native Buffer record needs exactly one data pointer";
+                    return false;
+                }
+                foundData = true;
+            }
+            out.recordFields.push_back(std::move(field));
+        }
+        if (!foundData) {
+            err.message = "a native Buffer record has no data pointer";
+            return false;
+        }
+    }
     return true;
 }
 
@@ -217,17 +260,33 @@ bool readNativeFunction(const JsonValue& node, const std::string& id,
     boolFlag(node, "returnsCStr", out.returnsCStr);
     boolFlag(node, "isStatic", out.isStatic);
     boolFlag(node, "scalarOutput", out.scalarOutput);
+    stringField(node, "scalarOutputType", out.scalarOutputType);
+    boolFlag(node, "scalarOutputZeroSuccess", out.scalarOutputZeroSuccess);
     boolFlag(node, "handleOutputZeroSuccess", out.handleOutputZeroSuccess);
+    boolFlag(node, "handleOutputVoid", out.handleOutputVoid);
+    boolFlag(node, "copiesByteResult", out.copiesByteResult);
+    stringField(node, "bufferRetentionGroup", out.bufferRetentionGroup);
+    boolFlag(node, "releasesBuffer", out.releasesBuffer);
     boolFlag(node, "variadic", out.variadic);
-    if (out.handleOutputZeroSuccess &&
+    stringField(node, "queuedCallbackStopCpp", out.queuedCallbackStopCpp);
+    if ((out.handleOutputZeroSuccess || out.handleOutputVoid) &&
         (out.scalarOutput || out.returnsCStr || !isNativeHandleType(out.returnType))) {
         err.message = "a native handle output has inconsistent return metadata";
+        return false;
+    }
+    if ((out.scalarOutputZeroSuccess && (!out.scalarOutput || out.scalarOutputType.empty())) ||
+        (out.handleOutputZeroSuccess && out.handleOutputVoid) ||
+        (out.copiesByteResult && (out.scalarOutput || out.handleOutputZeroSuccess ||
+                                  out.handleOutputVoid || out.returnsCStr ||
+                                  out.returnType.kind != TypeKind::Class ||
+                                  out.returnType.name != "Buffer"))) {
+        err.message = "a native function has inconsistent output metadata";
         return false;
     }
     boolFlag(node, "functionTemplate", out.functionTemplate);
     std::string op;
     if (stringField(node, "macroOperator", op) &&
-        op.size() == 1 && std::string_view("+-*/").find(op.front()) != std::string_view::npos) {
+        op.size() == 1 && std::string_view("+-*/e").find(op.front()) != std::string_view::npos) {
         out.macroOperator = op.front();
     }
     if (stringField(node, "unionOutput", out.unionOutput) && !out.unionOutput.empty()) {
@@ -259,6 +318,22 @@ bool readNativeFunction(const JsonValue& node, const std::string& id,
             out.params.push_back(std::move(param));
         }
     }
+    if (!out.bufferRetentionGroup.empty() &&
+        (!out.returnType.isVoid() || out.variadic || out.params.size() != 1 ||
+         out.params.front().type.kind != TypeKind::Class ||
+         out.params.front().type.name != "Buffer" || out.params.front().cppPointer.empty() ||
+         (out.releasesBuffer == !out.params.front().cppLength.empty()))) {
+        err.message = "a native Buffer retention binding has inconsistent parameters";
+        return false;
+    }
+    if (isNativeCallbackSubscriptionType(out.returnType) != !out.queuedCallbackStopCpp.empty() ||
+        (!out.queuedCallbackStopCpp.empty() &&
+         (out.variadic || out.params.size() != 1 || out.params.front().kind != NativeParamKind::Callback ||
+          out.params.front().type.kind != TypeKind::Function ||
+          out.params.front().type.parts.empty() || !out.params.front().type.parts.back().isVoid()))) {
+        err.message = "a queued native callback has inconsistent metadata";
+        return false;
+    }
     return true;
 }
 
@@ -281,17 +356,7 @@ bool readNativeClass(const JsonValue& node, const std::string& id,
     if (fields != nullptr && fields->isArray()) {
         for (const JsonValue& item : fields->items) {
             NativeField field;
-            if (!stringField(item, "name", field.name) ||
-                !stringField(item, "cppName", field.cppName)) {
-                err.message = "class '" + out.name + "' has a malformed field";
-                return false;
-            }
-            const JsonValue* type = item.find("type");
-            if (type == nullptr || !readNativeType(*type, id, field.type, err)) {
-                err.message = "class '" + out.name + "' has a field without a type";
-                return false;
-            }
-            stringField(item, "cppType", field.cppType);
+            if (!readNativeField(item, id, field, err)) return false;
             out.fields.push_back(std::move(field));
         }
     }

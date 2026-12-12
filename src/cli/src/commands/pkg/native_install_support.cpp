@@ -107,6 +107,7 @@ struct InstallContext {
 
 struct PreparedBinding {
     native::BindResult result;
+    fs::path portableHeaderPath;
     std::string metadataText;
     std::string libPath;
     std::string libVersion;
@@ -148,6 +149,7 @@ bool resolveContext(const NativeOptions& options, InstallContext& out) {
 }
 
 bool prepareBinding(const InstallContext& ctx,
+                    const NativeOptions& options,
                     const native::SdkResolution& sdk,
                     const native::LibClang& lib, PreparedBinding& out) {
     native::BindRequest bind;
@@ -158,6 +160,7 @@ bool prepareBinding(const InstallContext& ctx,
     bind.moduleId = ctx.id;
     bind.source = sdk.source;
     bind.clangArgs = sdk.clangArgs;
+    bind.longDoubleAsF64 = options.longDoubleAsF64;
 
     out.result = native::bindHeaders(lib, bind);
     if (!out.result.ok) {
@@ -179,9 +182,16 @@ bool prepareBinding(const InstallContext& ctx,
     }
 
     NativeModule& module = out.result.module;
-    module.includeDirs = sdk.includeDirs;
     module.defines = sdk.defines;
-    module.headers = relativeHeaders(sdk.headers, sdk.includeDirs);
+    if (out.result.portableHeader.empty()) {
+        module.includeDirs = sdk.includeDirs;
+        module.headers = relativeHeaders(sdk.headers, sdk.includeDirs);
+    } else {
+        const std::string header = "cp3-native-" + ctx.id + ".hpp";
+        out.portableHeaderPath = ctx.target / "generated" / header;
+        module.includeDirs = {out.portableHeaderPath.parent_path().generic_string()};
+        module.headers = {header};
+    }
     module.libDirs = sdk.libDirs;
     module.linkNames = sdk.linkNames;
     module.staticLibraries = sdk.staticLibraries;
@@ -272,6 +282,11 @@ bool checkOverwrite(const NativeOptions& options, InstallContext& ctx,
     ctx.identical = hasIndex && hasMetadata &&
                     existingIndex == prepared.result.indexText &&
                     existingMetadata == prepared.metadataText;
+    if (ctx.identical && !prepared.portableHeaderPath.empty()) {
+        std::string existingHeader;
+        ctx.identical = readIfExists(prepared.portableHeaderPath, existingHeader) &&
+                        existingHeader == prepared.result.portableHeader;
+    }
     if (options.dryRun || !exists || ctx.identical || options.force) return true;
     std::fprintf(stderr,
                  "cp3c: native binding '%s' already exists at '%s'.\n"
@@ -281,6 +296,12 @@ bool checkOverwrite(const NativeOptions& options, InstallContext& ctx,
 }
 
 bool writeBinding(const InstallContext& ctx, const PreparedBinding& prepared) {
+    if (!prepared.portableHeaderPath.empty() &&
+        !writeTextFile(prepared.portableHeaderPath, prepared.result.portableHeader)) {
+        std::fprintf(stderr, "cp3c: cannot write '%s'\n",
+                     prepared.portableHeaderPath.string().c_str());
+        return false;
+    }
     if (!writeTextFile(ctx.indexPath, prepared.result.indexText)) {
         std::fprintf(stderr, "cp3c: cannot write '%s'\n",
                      ctx.indexPath.string().c_str());
@@ -344,7 +365,7 @@ int runNativeInstall(const NativeOptions& options) {
     }
 
     PreparedBinding prepared;
-    if (!prepareBinding(ctx, sdk, lib, prepared)) return kExitCompileError;
+    if (!prepareBinding(ctx, options, sdk, lib, prepared)) return kExitCompileError;
     if (!checkOverwrite(options, ctx, prepared)) return kExitUsageError;
 
     reportInstall(options, sdk, prepared, ctx);

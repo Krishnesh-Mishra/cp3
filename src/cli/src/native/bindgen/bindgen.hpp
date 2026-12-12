@@ -25,12 +25,14 @@ struct BindRequest {
     std::vector<std::string> clangArgs;    // parse-only: target, standard include dirs
     std::string moduleId;
     std::string source;
+    bool longDoubleAsF64 = false;
 };
 
 struct BindResult {
     bool ok = false;
     NativeModule module;
     std::string indexText;
+    std::string portableHeader;  // Generated replacement for a C-only header set.
     std::string error;  // parse failure, with the libclang diagnostics
 };
 
@@ -39,6 +41,10 @@ struct BindResult {
 // returned in `error`; unsupported declarations become `module.rejected` notes
 // (the binding still succeeds when at least one declaration was bound).
 BindResult bindHeaders(const LibClang& lib, const BindRequest& request);
+
+// For C headers used by the C++ backend, either keep the original includes or
+// synthesize a facade for the subset with an unambiguous scalar/pointer ABI.
+bool prepareCHeader(const LibClang& lib, const BindRequest& request, BindResult& result);
 
 // Renders the generated `.cp3/native/<id>/index.cp3` documentation module.
 std::string renderIndexModule(const NativeModule& module);

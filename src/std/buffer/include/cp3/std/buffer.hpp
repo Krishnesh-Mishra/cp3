@@ -64,7 +64,9 @@
 #include <cstring>
 #include <functional>
 #include <limits>
+#include <map>
 #include <memory>
+#include <mutex>
 #include <new>
 #include <optional>
 #include <stdexcept>
@@ -842,6 +844,12 @@ public:
               std::move(bytes))),
           length_(owner_->size()) {}
 
+    static Buffer copyNative(const void* data, std::size_t size) {
+        if (size == 0) return {};
+        if (data == nullptr) detail::fail("native byte result was null with a nonzero size");
+        return Buffer(detail::BufferString(static_cast<const char*>(data), size));
+    }
+
     std::string_view view() const noexcept {
         if (!owner_ || length_ == 0) return std::string_view();
         return std::string_view(owner_->data() + offset_, length_);
@@ -1371,6 +1379,61 @@ private:
     std::size_t offset_ = 0;
     std::size_t length_ = 0;
 };
+
+namespace detail {
+
+struct NativeBufferPins {
+    struct Pin {
+        Buffer owner;
+        bool pending = true;
+    };
+    std::mutex mutex;
+    std::map<std::pair<std::string_view, std::uintptr_t>, Pin> pins;
+};
+
+inline NativeBufferPins& nativeBufferPins() {
+    // Abandoned registrations may outlive CP3's module globals. The process
+    // reclaims their memory at exit unless the caller unregisters them first.
+    static auto* pins = new NativeBufferPins;
+    return *pins;
+}
+
+}  // namespace detail
+
+template <class Call>
+void withNativeBufferPin(std::string_view group, const Buffer& buffer, bool release, Call call) {
+    const auto address = reinterpret_cast<std::uintptr_t>(buffer.nativeWritableData());
+    if (address == 0) detail::fail("a retained native Buffer must not be empty");
+    auto& registry = detail::nativeBufferPins();
+    const auto key = std::pair{group, address};
+    {
+        const std::lock_guard lock(registry.mutex);
+        if (release) {
+            const auto found = registry.pins.find(key);
+            if (found == registry.pins.end() || found->second.pending) {
+                detail::fail("the Buffer has no active native registration in this group");
+            }
+            found->second.pending = true;
+        } else if (!registry.pins.try_emplace(key, detail::NativeBufferPins::Pin{buffer}).second) {
+            detail::fail("the Buffer already has a native registration in this group");
+        }
+    }
+    const auto settle = [&](bool succeeded) {
+        const std::lock_guard lock(registry.mutex);
+        const auto found = registry.pins.find(key);
+        if (release == succeeded) registry.pins.erase(found);
+        else found->second.pending = false;
+    };
+    try {
+        // A synchronous native callback can re-enter this binding.
+        // Never hold the registry lock while executing native code.
+        call();
+    } catch (...) {
+        settle(false);
+        throw;
+    }
+    settle(true);
+}
 
 // =============================================================================
 // Blob / File / BlobStream (the Web `Blob` family, in the buffer family)

@@ -20,6 +20,8 @@
 
 #include "detail/cache/cache.hpp"
 
+namespace cp3::cli { struct Toolchain; }
+
 namespace cp3::cli::detail {
 
 // The flags a native backend contributes to one build (DECISIONS D68).
@@ -34,6 +36,7 @@ struct NativeBuildFlags {
 // "bundleNativeDlls" to false). Link flags use the GNU driver spelling
 // (-L and -l). Returns false after reporting a problem.
 bool applyNativeBindings(const std::vector<NativeBinding>& bindings,
-                         BuildLayout& layout, NativeBuildFlags& flags);
+                         const Toolchain& toolchain, BuildLayout& layout,
+                         NativeBuildFlags& flags);
 
 }  // namespace cp3::cli::detail

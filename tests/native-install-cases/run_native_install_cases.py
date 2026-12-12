@@ -20,8 +20,18 @@ from run_tests import _decode, _find_compiler, _run_bounded
 
 
 LIBRARY = "cp3_native_install_fixture"
-HEADERS = {"guarded": "guarded.h", "bare": "bare.h", "extensions": "extensions.h",
-           "templates": "templates.hpp"}
+HEADERS = {
+    "bare": "bare.h",
+    "c_only": "c_only.h",
+    "extensions": "extensions.h",
+    "expression_macros": "expression_macros.h",
+    "general_union": "general_union.h",
+    "guarded": "guarded.h",
+    "layout": "layout.h",
+    "pointer_contracts": "pointer_contracts.h",
+    "queued_callbacks": "queued_callbacks.h",
+    "templates": "templates.hpp",
+}
 MANIFEST = {"name": "native-install-consumer", "version": "0.1.0", "main": "main.cp3",
             "typeSystem": "native"}
 
@@ -77,8 +87,11 @@ def verify_case(case: Path, cp3c: str, sdk: Path, root: Path,
     argv = [cp3c, "native-install", str(header), "--name", binding]
     if binding != "templates":
         argv += ["--lib-dir", str(sdk / "lib"), "--link", LIBRARY]
-    if target:
-        argv += ["--target", target]
+    if spec.get("longDoubleAsF64"):
+        argv += ["--long-double-as-f64"]
+    install_target = spec.get("installTarget", target)
+    if install_target:
+        argv += ["--target", install_target]
     install_out, install_err = command(argv, work, timeout, "native-install")
 
     # Verify that the installer produced a real binding to this build of the SDK.
@@ -87,8 +100,12 @@ def verify_case(case: Path, cp3c: str, sdk: Path, root: Path,
     if not (binding_dir / "index.cp3").is_file():
         raise CaseFailure(f"native-install did not write index.cp3\n{install_out}{install_err}")
     metadata = json.loads((binding_dir / "native.json").read_text(encoding="utf-8"))
-    if bool(metadata.get("cHeaders")) != (binding == "bare"):
+    if bool(metadata.get("cHeaders")) != (binding in ("bare", "c_only")):
         raise CaseFailure(f"native-install selected the wrong header mode for {header.name}")
+    if binding == "c_only":
+        facade = "cp3-native-c_only.hpp"
+        if metadata.get("headers") != [facade] or not (binding_dir / "generated" / facade).is_file():
+            raise CaseFailure("native-install did not use the generated C-only facade")
     if binding != "templates" and LIBRARY not in metadata.get("linkNames", []):
         raise CaseFailure("native-install did not register the compiled C archive")
 

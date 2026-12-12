@@ -11,6 +11,7 @@
 
 #include <cstddef>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -69,12 +70,15 @@ private:
     void collectTemplate(CXCursor cursor);
     void collectMacro(CXCursor cursor);
     bool collectUnionOutput(CXType output, CXType result, NativeFunction& fn);
+    bool collectBufferRecord(CXType pointer, NativeParam& param);
+    bool isBytePointer(CXType pointer) const;
     MappedType mapCallback(CXType type) const;
     std::string cursorComment(CXCursor cursor) const;
     void collectClassMembers(ClassDecl& decl);
     void collectField(ClassDecl& decl, CXCursor cursor);
     void collectMethod(ClassDecl& decl, CXCursor cursor, int overloads);
     bool collectSignature(CXCursor cursor, NativeFunction& out);
+    bool collectQueuedCallback(CXCursor cursor, std::string_view annotation, NativeFunction& fn);
 
     // Type mapping (bindgen_types.cpp).
     MappedType mapType(CXType type, bool parameter) const;

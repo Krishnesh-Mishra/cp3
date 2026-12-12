@@ -1,0 +1,12 @@
+import native "general_union" as sdk;
+import console from "std/console";
+
+function emit(choice: i32): void {
+    const value: u64 | bool | i16 | f32 = sdk.fixture_read_value(choice);
+    console.log(value, typeof value);
+}
+
+emit(0);
+emit(1);
+emit(2);
+emit(3);

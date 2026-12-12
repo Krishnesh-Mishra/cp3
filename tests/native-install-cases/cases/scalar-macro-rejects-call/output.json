@@ -1,0 +1,8 @@
+{
+  "binding": "expression_macros",
+  "mode": "check",
+  "exitCode": 1,
+  "error": {
+    "contains": ["has no declaration named 'fixture_unsupported'"]
+  }
+}

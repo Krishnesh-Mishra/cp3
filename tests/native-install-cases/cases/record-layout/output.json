@@ -1,0 +1,7 @@
+{
+  "binding": "layout",
+  "mode": "run",
+  "longDoubleAsF64": true,
+  "exitCode": 0,
+  "stdout": "1 35 31\n59 5\n4 49\n6 packet\n2.625\n"
+}

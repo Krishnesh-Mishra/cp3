@@ -15,20 +15,104 @@
 // =============================================================================
 #include "detail/native/native_build.hpp"
 
+#include <algorithm>
 #include <cstdio>
 #include <filesystem>
 #include <string>
+#include <string_view>
 #include <system_error>
 #include <vector>
 
 #include "detail/core/util.hpp"
 #include "detail/pkg/package_json.hpp"
+#include "detail/toolchain/toolchain.hpp"
 
 namespace cp3::cli::detail {
 
 namespace fs = std::filesystem;
 
 namespace {
+
+struct TargetAbi {
+    std::string_view arch;
+    std::string_view platform;
+    std::string_view environment;
+};
+
+TargetAbi targetAbi(std::string_view triple) {
+    TargetAbi result;
+    result.arch = triple.substr(0, triple.find('-'));
+    if (result.arch == "amd64") result.arch = "x86_64";
+    if (result.arch == "arm64") result.arch = "aarch64";
+    if (result.arch == "i386" || result.arch == "i486" ||
+        result.arch == "i586" || result.arch == "i686") result.arch = "x86";
+
+    if (triple.contains("windows") || triple.contains("mingw") ||
+        triple.contains("win32") || triple.contains("msvc")) {
+        result.platform = "windows";
+        if (triple.contains("msvc")) result.environment = "msvc";
+        else if (triple.contains("mingw") || triple.contains("windows-gnu"))
+            result.environment = "gnu";
+    } else if (triple.contains("android")) {
+        result.platform = "android";
+    } else if (triple.contains("linux")) {
+        result.platform = "linux";
+        if (triple.contains("musleabihf")) result.environment = "musleabihf";
+        else if (triple.contains("musleabi")) result.environment = "musleabi";
+        else if (triple.contains("musl")) result.environment = "musl";
+        else if (triple.contains("gnueabihf")) result.environment = "gnueabihf";
+        else if (triple.contains("gnueabi")) result.environment = "gnueabi";
+        else if (triple.contains("gnu")) result.environment = "gnu";
+    } else if (triple.contains("darwin") || triple.contains("macos")) {
+        result.platform = "macos";
+    } else if (triple.contains("ios")) {
+        result.platform = "ios";
+    } else if (triple.contains("freebsd")) {
+        result.platform = "freebsd";
+    } else if (result.arch.starts_with("wasm")) {
+        result.platform = "wasm";
+    }
+    return result;
+}
+
+std::string compilerTarget(const Toolchain& toolchain) {
+    for (auto it = toolchain.targetFlags.rbegin(); it != toolchain.targetFlags.rend(); ++it) {
+        if (it->starts_with("--target=")) return it->substr(9);
+    }
+    std::vector<std::string> command{toolchain.program};
+    command.insert(command.end(), toolchain.targetFlags.begin(), toolchain.targetFlags.end());
+    command.push_back("-print-target-triple");
+    std::string output;
+    if (runProcessCapture(command, output) != 0) return {};
+    const auto begin = output.find_first_not_of(" \t\r\n");
+    if (begin == std::string::npos) return {};
+    return output.substr(begin, output.find_first_of(" \t\r\n", begin) - begin);
+}
+
+bool checkTargetAbis(const std::vector<NativeBinding>& bindings, const Toolchain& toolchain) {
+    if (std::none_of(bindings.begin(), bindings.end(), [](const auto& binding) {
+            return !binding.module.target.empty();
+        })) return true;
+    const std::string target = compilerTarget(toolchain);
+    if (target.empty()) return true;
+    const TargetAbi actual = targetAbi(target);
+    const auto differs = [](std::string_view left, std::string_view right) {
+        return !left.empty() && !right.empty() && left != right;
+    };
+    for (const NativeBinding& binding : bindings) {
+        if (binding.module.target.empty()) continue;
+        const TargetAbi expected = targetAbi(binding.module.target);
+        if (!differs(expected.arch, actual.arch) &&
+            !differs(expected.platform, actual.platform) &&
+            !differs(expected.environment, actual.environment)) continue;
+        std::fprintf(stderr,
+                     "cp3c: native binding '%s' targets '%s', which is incompatible "
+                     "with compiler target '%s'; regenerate the binding for this target\n",
+                     binding.id.c_str(), binding.module.target.c_str(), target.c_str());
+        return false;
+    }
+    return true;
+}
 
 // Copies one recorded runtime library next to the executable.
 bool copyRuntimeDll(const std::string& id, const std::string& recorded,
@@ -74,8 +158,10 @@ bool copyRuntimeDlls(const std::vector<NativeBinding>& bindings,
 }  // namespace
 
 bool applyNativeBindings(const std::vector<NativeBinding>& bindings,
-                         BuildLayout& layout, NativeBuildFlags& flags) {
+                         const Toolchain& toolchain, BuildLayout& layout,
+                         NativeBuildFlags& flags) {
     if (bindings.empty()) return true;
+    if (!checkTargetAbis(bindings, toolchain)) return false;
     std::error_code ec;
     for (const NativeBinding& binding : bindings) {
         for (const std::string& dir : binding.module.includeDirs) {

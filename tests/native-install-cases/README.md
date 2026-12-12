@@ -40,5 +40,15 @@ Failed runs are retained under `build/scratch/native-install-cases/`. Use `--kee
 | `writable-void-buffer` | An annotated `void *` byte buffer writes into a CP3 buffer view and accepts an empty buffer. |
 | `output-handle` | An annotated `Db **out` receives a handle on success and throws on a nonzero C status. |
 | `writable-integer-arrays` | A native writable `int *` updates both an `Int32Array` view and a regular `i32[]`. |
+| `c-only-header` | An external C function links through the generated header when the original header contains C-only syntax. |
+| `record-layout` | Packed and bit-field access, an opaque flexible-array allocation, and opt-in `long double` conversion. |
+| `scalar-pointer-outputs` | Exact native scalar output slots and explicit cleanup of a handle from a `void` function. |
+| `copied-native-buffer` | Borrowed native bytes are copied into an owned CP3 buffer. |
+| `borrowed-image-record` | An inline CP3 object supplies a buffer view and scalar fields to a native record. |
+| `retained-native-buffer` | C can write through a saved view and CP3 releases its pin after unregister. |
+| `queued-callback` | A C thread enqueues a scalar, and CP3 dispatches it, reports listener errors, and unregisters. |
+| `general-tagged-union` | A four-way scalar union, including an exact unsigned 64-bit value. |
+| `scalar-expression-macros`, `scalar-macro-rejects-call` | Supported scalar expressions and rejection of a macro that calls a function. |
+| `abi-target-mismatch` | The build rejects a binding installed for an incompatible target. |
 
 These fixtures measure the covered behavior. They do not establish a percentage of compatibility across C libraries.

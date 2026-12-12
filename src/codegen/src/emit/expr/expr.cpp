@@ -468,6 +468,10 @@ std::string Generator::emitMemberRead(const MemberExpr& m) {
     // A native binding's own member (`dm.Color`, `dm.Color.Red`): the
     // binding's recorded C++ names are the source of truth.
     if (std::string native = emitNativeMember(m); !native.empty()) {
+        if (m.object && isNativeRecordType(effectiveType(*m.object))) {
+            // Packed fields and bit-fields cannot bind to forwarding references.
+            return "static_cast<" + classify(effectiveType(m)).cpp + ">(" + native + ")";
+        }
         return native;
     }
     // An imported enum is linked as a type-only export (no C++ binding), but

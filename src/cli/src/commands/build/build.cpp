@@ -1265,10 +1265,11 @@ std::optional<NativeBuildFlags> resolveNativeFlags(
 
 // The native bindings the program imports: their include roots, defines,
 // libraries and runtime DLLs join the build (detail/native_build.hpp).
-bool applyRequestNativeBindings(const BuildRequest& request, BuildLayout& layout,
+bool applyRequestNativeBindings(const BuildRequest& request, const Toolchain& toolchain,
+                                 BuildLayout& layout,
                                  NativeBuildFlags& flags) {
-    return applyNativeBindings(request.opt->compile.nativeBindings, layout,
-                                flags);
+    return applyNativeBindings(request.opt->compile.nativeBindings, toolchain,
+                                layout, flags);
 }
 
 }  // namespace
@@ -1343,7 +1344,7 @@ int buildWithToolchain(const BuildRequest& request) {
 
     // The native bindings the program imports: their include roots, defines,
     // libraries and runtime DLLs join the build (detail/native_build.hpp).
-    if (!applyRequestNativeBindings(request, layout, *nativeFlags)) {
+    if (!applyRequestNativeBindings(request, tc, layout, *nativeFlags)) {
         return kExitCompileError;
     }
 

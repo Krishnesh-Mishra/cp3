@@ -1,0 +1,6 @@
+{
+  "binding": "general_union",
+  "mode": "run",
+  "exitCode": 0,
+  "stdout": "-17 number\n9007199254740993 number\n1.25 number\ntrue boolean\n"
+}

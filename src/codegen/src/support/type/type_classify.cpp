@@ -6,6 +6,7 @@
 // shapes and the class families. `type_map.cpp` owns the AST side
 // (`typeFromTypeNode`) and the shared helpers.
 // =============================================================================
+#include <algorithm>
 #include <string>
 #include <utility>
 #include <vector>
@@ -220,10 +221,18 @@ CppInfo classify(const Type& raw) {
             classifyNullable(t, info);
             return info;
         case TypeKind::Union:
-            if (t.parts.size() == 2 &&
-                ((t.parts[0].isNumber() && t.parts[1].isNative() && t.parts[1].name == "i32") ||
-                 (t.parts[1].isNumber() && t.parts[0].isNative() && t.parts[0].name == "i32"))) {
-                return {Shape::Union, true, "std::variant<std::int32_t, double>", t};
+            if (t.parts.size() > 1 &&
+                std::all_of(t.parts.begin(), t.parts.end(), isNativeTaggedUnionMember) &&
+                std::any_of(t.parts.begin(), t.parts.end(), [](const Type& part) {
+                    return part.isNative();
+                })) {
+                std::vector<std::string> members;
+                for (const Type& part : t.parts) members.push_back(classify(part).cpp);
+                std::sort(members.begin(), members.end());
+                // Preserve the existing std::variant<std::int32_t, double> spelling.
+                const auto number = std::find(members.begin(), members.end(), "double");
+                if (number != members.end()) std::rotate(number, number + 1, members.end());
+                return {Shape::Union, true, "std::variant<" + joinStrings(members, ", ") + ">", t};
             }
             classifyValueUnion(t, info);
             if (!info.representable) classifyNullishUnion(t, info);

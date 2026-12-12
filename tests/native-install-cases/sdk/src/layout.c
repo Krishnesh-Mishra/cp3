@@ -1,0 +1,56 @@
+#include "native_cases/layout.h"
+
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+
+int fixture_layout_read_packed(struct FixturePacked value) {
+    return value.tag + value.value;
+}
+
+int fixture_layout_packed_offset(void) {
+    return offsetof(struct FixturePacked, value);
+}
+
+unsigned int fixture_layout_read_bits(const struct FixtureBits *value) {
+    return value->mode * 10U + value->flags;
+}
+
+struct FixturePacket {
+    size_t size;
+    unsigned char bytes[];
+};
+
+struct FixturePacket *fixture_layout_make_packet(const unsigned char *data, size_t size) {
+    if (size > SIZE_MAX - sizeof(struct FixturePacket)) {
+        return NULL;
+    }
+    struct FixturePacket *packet = malloc(sizeof(*packet) + size);
+    if (packet != NULL) {
+        packet->size = size;
+        if (size != 0) {
+            memcpy(packet->bytes, data, size);
+        }
+    }
+    return packet;
+}
+
+size_t fixture_layout_copy_packet(const struct FixturePacket *packet,
+                                 unsigned char *dst, size_t capacity) {
+    if (packet == NULL) {
+        return 0;
+    }
+    const size_t count = capacity < packet->size ? capacity : packet->size;
+    if (count != 0) {
+        memcpy(dst, packet->bytes, count);
+    }
+    return count;
+}
+
+void fixture_layout_close_packet(struct FixturePacket *packet) {
+    free(packet);
+}
+
+long double fixture_layout_extended(long double input) {
+    return input * 2.0L + 0.125L;
+}

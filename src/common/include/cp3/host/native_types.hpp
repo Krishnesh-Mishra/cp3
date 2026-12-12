@@ -61,6 +61,14 @@ bool isNativeType(const Type& t) noexcept;
 bool isNativeInteger(const Type& t) noexcept;
 bool isNativeFloat(const Type& t) noexcept;
 
+// Platform-sized aliases can denote the same C++ type as a fixed-width field.
+inline bool isNativeTaggedUnionMember(const Type& type) noexcept {
+    if (type.isNumber() || type.kind == TypeKind::Boolean) return true;
+    if (!type.isNative() || type.name == "isize" || type.name == "usize") return false;
+    const NativeTypeInfo* native = nativeById(type.name);
+    return native != nullptr && native->bits <= 64;
+}
+
 // v0.3.0: the `r_'`/`c_'`/`ts_'` prefixes were removed. Kept only so the
 // parser/sema can emit the removal diagnostic; it always fails.
 NativeNameResult resolveNativeTypeName(const std::string& prefix,

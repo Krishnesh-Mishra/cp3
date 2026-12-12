@@ -1,0 +1,14 @@
+import native "c_only" as sdk;
+import console from "std/console";
+import { Buffer } from "std/data";
+
+const left: i32 = 10;
+const right: i32 = 15;
+console.log(sdk.fixture_c_only_add(left, right));
+
+const bytes = Buffer.alloc(2);
+console.log(sdk.fixture_c_only_copy(bytes), bytes.toString());
+
+const handle = sdk.fixture_c_only_open(right);
+console.log(sdk.fixture_c_only_read(handle));
+sdk.fixture_c_only_close(handle);

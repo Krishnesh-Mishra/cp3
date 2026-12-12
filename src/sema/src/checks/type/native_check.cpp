@@ -13,6 +13,7 @@
 // =============================================================================
 #include "detail/analyzer.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <string>
 #include <string_view>
@@ -199,6 +200,42 @@ void Analyzer::checkNativeCall(const CallExpr& call, const NativeFunction& fn, s
                    "a native call cannot take a spread argument: pass each argument explicitly");
             continue;
         }
+        if (i < expected && fn.params[i + skip].kind == NativeParamKind::BufferRecord) {
+            const auto& param = fn.params[i + skip];
+            if (arg->kind != NodeKind::ObjectLiteral) {
+                inferExpr(*arg);
+                report(diagcode::kNativeArgumentType, arg->span,
+                       "a native Buffer record needs an object literal");
+                continue;
+            }
+            const auto& literal = static_cast<const ObjectLiteral&>(*arg);
+            std::unordered_set<std::string> seen;
+            for (const auto& prop : literal.properties) {
+                if (!prop) continue;
+                const auto name = nativePropertyName(*prop);
+                const auto field = std::find_if(param.recordFields.begin(), param.recordFields.end(),
+                    [&](const NativeField& field) { return field.name == name; });
+                if (field == param.recordFields.end() || !prop->value || !seen.insert(name).second) {
+                    report(diagcode::kNativeArgumentType, prop->span,
+                           "unexpected or duplicate field of a native Buffer record");
+                    if (prop->value) inferExpr(*prop->value);
+                    continue;
+                }
+                const auto type = inferExpr(*prop->value);
+                if (!wouldAccept(type, field->type, false)) {
+                    report(diagcode::kNativeArgumentType, prop->span,
+                           "native Buffer record field '" + name + "' expects '" +
+                           pretty(field->type) + "'");
+                }
+            }
+            for (const NativeField& field : param.recordFields) {
+                if (!seen.contains(field.name)) {
+                    report(diagcode::kNativeArgumentType, arg->span,
+                           "missing native Buffer record field '" + field.name + "'");
+                }
+            }
+            continue;
+        }
         const bool arrow = i < expected && fn.params[i + skip].kind == NativeParamKind::Callback &&
                            arg->kind == NodeKind::ArrowFunction && arg->nodeId != 0;
         if (arrow) contextualArrowTypes_[arg->nodeId] = fn.params[i + skip].type;
@@ -226,6 +263,17 @@ bool Analyzer::tryInferNativeCall(CallExpr& call, MemberExpr& m, Type& out) {
     if (!lookup(id.name, receiver, false)) return false;
     const NativeModule* module = receiver.isAmbient ? nativeModuleFor(id.name) : nullptr;
     if (module == nullptr) {
+        if (isNativeCallbackSubscriptionType(receiver.type) &&
+            (m.property == "dispatch" || m.property == "close")) {
+            inferExpr(*m.object);
+            if (!call.arguments.empty()) {
+                inferArgs(call);
+                report(diagcode::kArityMismatch, m.span,
+                       "native callback subscription methods take no arguments");
+            }
+            out = withType(call, m.property == "dispatch" ? Type::native("usize") : Type::voidType());
+            return true;
+        }
         if (!isNativeHandleType(receiver.type)) return false;
         for (const NativeBinding& binding : options_.nativeBindings) {
             const auto* method = findNativeMethod(binding.module, receiver.type, m.property);
