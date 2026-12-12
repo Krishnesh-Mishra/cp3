@@ -1807,8 +1807,13 @@ def run_server_repeated(language: str, task: str, reps: int, latency_count: int,
 
     # Preserve the last diagnostic when nothing ran; otherwise use the first
     # successful trial as the template for static fields such as the variant.
+    # A partial-open trial (keepalive_load could not open every socket,
+    # e.g. ephemeral-port exhaustion) has a boot time and an rps, but its
+    # rps counts only the connections that opened over a shorter elapsed
+    # window, so it must not enter the median as a good run.
     good = [trial for trial in trials
-            if trial["boot_ms"] is not None and trial["rps"] is not None]
+            if trial["boot_ms"] is not None and trial["rps"] is not None
+            and "open failures:" not in trial.get("note", "")]
     row = dict(good[0] if good else trials[-1])
     row["attempts"] = len(trials)
     row["successful_runs"] = len(good)
@@ -1833,7 +1838,9 @@ def run_server_repeated(language: str, task: str, reps: int, latency_count: int,
         row["note"] = (f"{prefix}, " if prefix else "") + run_detail
         if len(good) != len(trials):
             failure = next((trial["note"] for trial in trials
-                            if trial["boot_ms"] is None), "trial failed")
+                            if trial["boot_ms"] is None
+                            or "open failures:" in trial.get("note", "")),
+                           "trial failed")
             row["note"] += f"; {len(trials) - len(good)} failed attempt(s): {failure}"
     return row
 
