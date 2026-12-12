@@ -412,8 +412,16 @@ inline bool integerIndexInRange(I index, std::size_t length) {
 
 // v0.3.0 §3.5: an out-of-range array index throws a catchable Error naming
 // the index and the length, e.g. "index -1 out of range for length 3".
+// [[gnu::cold]] on the always-throwing helper: its body leaves the hot path
+// (mirrors the CP3_NOINLINE guard shape in cp3/core/arith.hpp).
+#if defined(__GNUC__) || defined(__clang__)
+#define CP3_ARRAY_NORETURN_COLD [[noreturn, gnu::cold]]
+#else
+#define CP3_ARRAY_NORETURN_COLD [[noreturn]]
+#endif
+
 template <class I>
-[[noreturn]] inline void arrayIndexPanic(I index, std::size_t length) {
+CP3_ARRAY_NORETURN_COLD inline void arrayIndexPanic(I index, std::size_t length) {
     const std::string message = "index " + ::cp3::runtime::toString(index) +
                                 " out of range for length " +
                                 std::to_string(length);
@@ -449,15 +457,15 @@ decltype(auto) arrayAt(const Array<E>& a, I index) {
     // the original slow path unchanged (D99 adjustment, then the panic
     // naming the original index and length).
     if constexpr (std::is_same_v<std::remove_cv_t<I>, bool>) {
-        if (static_cast<std::size_t>(index) < size) {
+        if (static_cast<std::size_t>(index) < size) [[likely]] {
             return std::as_const(*a)[static_cast<std::size_t>(index)];
         }
     } else if constexpr (std::is_signed_v<I>) {
-        if (index >= 0 && static_cast<std::make_unsigned_t<I>>(index) < size) {
+        if (index >= 0 && static_cast<std::make_unsigned_t<I>>(index) < size) [[likely]] {
             return std::as_const(*a)[static_cast<std::size_t>(index)];
         }
     } else {
-        if (static_cast<std::make_unsigned_t<I>>(index) < size) {
+        if (static_cast<std::make_unsigned_t<I>>(index) < size) [[likely]] {
             return std::as_const(*a)[static_cast<std::size_t>(index)];
         }
     }
@@ -466,11 +474,11 @@ decltype(auto) arrayAt(const Array<E>& a, I index) {
         if (i < 0) {
             using Unsigned = std::make_unsigned_t<I>;
             const Unsigned mag = static_cast<Unsigned>(-(i + 1)) + 1;
-            if (mag > size) arrayIndexPanic(index, size);
+            if (mag > size) [[unlikely]] arrayIndexPanic(index, size);
             i = static_cast<I>(size - mag);
         }
     }
-    if (!integerIndexInRange(i, size)) arrayIndexPanic(index, size);
+    if (!integerIndexInRange(i, size)) [[unlikely]] arrayIndexPanic(index, size);
     return std::as_const(*a)[static_cast<std::size_t>(i)];
 }
 
@@ -491,15 +499,15 @@ decltype(auto) arrayAt(const std::vector<E>* a, I index) {
     // Fast path as in the Array<E> form above: non-negative in-range
     // indices read directly; everything else takes the slow path below.
     if constexpr (std::is_same_v<std::remove_cv_t<I>, bool>) {
-        if (static_cast<std::size_t>(index) < size) {
+        if (static_cast<std::size_t>(index) < size) [[likely]] {
             return (*a)[static_cast<std::size_t>(index)];
         }
     } else if constexpr (std::is_signed_v<I>) {
-        if (index >= 0 && static_cast<std::make_unsigned_t<I>>(index) < size) {
+        if (index >= 0 && static_cast<std::make_unsigned_t<I>>(index) < size) [[likely]] {
             return (*a)[static_cast<std::size_t>(index)];
         }
     } else {
-        if (static_cast<std::make_unsigned_t<I>>(index) < size) {
+        if (static_cast<std::make_unsigned_t<I>>(index) < size) [[likely]] {
             return (*a)[static_cast<std::size_t>(index)];
         }
     }
@@ -508,11 +516,11 @@ decltype(auto) arrayAt(const std::vector<E>* a, I index) {
         if (i < 0) {
             using Unsigned = std::make_unsigned_t<I>;
             const Unsigned mag = static_cast<Unsigned>(-(i + 1)) + 1;
-            if (mag > size) arrayIndexPanic(index, size);
+            if (mag > size) [[unlikely]] arrayIndexPanic(index, size);
             i = static_cast<I>(size - mag);
         }
     }
-    if (!integerIndexInRange(i, size)) arrayIndexPanic(index, size);
+    if (!integerIndexInRange(i, size)) [[unlikely]] arrayIndexPanic(index, size);
     return (*a)[static_cast<std::size_t>(i)];
 }
 
@@ -622,17 +630,17 @@ void arrayWriteAt(const Array<E>& a, I index, const E& value) {
     // Fast path as in integral arrayAt above: non-negative in-range
     // indices write directly; everything else takes the slow path below.
     if constexpr (std::is_same_v<std::remove_cv_t<I>, bool>) {
-        if (static_cast<std::size_t>(index) < size) {
+        if (static_cast<std::size_t>(index) < size) [[likely]] {
             (*a)[static_cast<std::size_t>(index)] = value;
             return;
         }
     } else if constexpr (std::is_signed_v<I>) {
-        if (index >= 0 && static_cast<std::make_unsigned_t<I>>(index) < size) {
+        if (index >= 0 && static_cast<std::make_unsigned_t<I>>(index) < size) [[likely]] {
             (*a)[static_cast<std::size_t>(index)] = value;
             return;
         }
     } else {
-        if (static_cast<std::make_unsigned_t<I>>(index) < size) {
+        if (static_cast<std::make_unsigned_t<I>>(index) < size) [[likely]] {
             (*a)[static_cast<std::size_t>(index)] = value;
             return;
         }
@@ -642,11 +650,11 @@ void arrayWriteAt(const Array<E>& a, I index, const E& value) {
         if (i < 0) {
             using Unsigned = std::make_unsigned_t<I>;
             const Unsigned mag = static_cast<Unsigned>(-(i + 1)) + 1;
-            if (mag > size) arrayIndexPanic(index, size);
+            if (mag > size) [[unlikely]] arrayIndexPanic(index, size);
             i = static_cast<I>(size - mag);
         }
     }
-    if (!integerIndexInRange(i, size)) arrayIndexPanic(index, size);
+    if (!integerIndexInRange(i, size)) [[unlikely]] arrayIndexPanic(index, size);
     (*a)[static_cast<std::size_t>(i)] = value;
 }
 
@@ -668,15 +676,15 @@ decltype(auto) arrayWriteAtValue(const Array<E>& a, I index,
                                  const E& value) {
     const std::size_t size = a->size();
     if constexpr (std::is_same_v<std::remove_cv_t<I>, bool>) {
-        if (static_cast<std::size_t>(index) < size) {
+        if (static_cast<std::size_t>(index) < size) [[likely]] {
             return (*a)[static_cast<std::size_t>(index)] = value;
         }
     } else if constexpr (std::is_signed_v<I>) {
-        if (index >= 0 && static_cast<std::make_unsigned_t<I>>(index) < size) {
+        if (index >= 0 && static_cast<std::make_unsigned_t<I>>(index) < size) [[likely]] {
             return (*a)[static_cast<std::size_t>(index)] = value;
         }
     } else {
-        if (static_cast<std::make_unsigned_t<I>>(index) < size) {
+        if (static_cast<std::make_unsigned_t<I>>(index) < size) [[likely]] {
             return (*a)[static_cast<std::size_t>(index)] = value;
         }
     }
@@ -685,11 +693,11 @@ decltype(auto) arrayWriteAtValue(const Array<E>& a, I index,
         if (i < 0) {
             using Unsigned = std::make_unsigned_t<I>;
             const Unsigned mag = static_cast<Unsigned>(-(i + 1)) + 1;
-            if (mag > size) arrayIndexPanic(index, size);
+            if (mag > size) [[unlikely]] arrayIndexPanic(index, size);
             i = static_cast<I>(size - mag);
         }
     }
-    if (!integerIndexInRange(i, size)) arrayIndexPanic(index, size);
+    if (!integerIndexInRange(i, size)) [[unlikely]] arrayIndexPanic(index, size);
     return (*a)[static_cast<std::size_t>(i)] = value;
 }
 

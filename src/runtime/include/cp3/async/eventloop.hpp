@@ -326,9 +326,22 @@ private:
     //     `setTimeout(_, 0)`), by far the common case. They are due on the next
     //     turn, and their deadlines are nondecreasing in insertion order (the
     //     clock only moves forward), so a plain FIFO queue is exactly the
-    //     (deadline, id) order the heap below would produce. A contiguous
-    //     vector with a head index avoids the per-block allocations a deque
-    //     pays for a burst of timers.
+    //     (deadline, id) order the heap below would produce. A growable
+    //     circular buffer (ring, like `microtasks_` below) avoids the
+    //     per-block allocations a deque pays for a burst of timers, and -
+    //     unlike the vector-plus-head-index form it replaced - reuses
+    //     consumed slots modulo the capacity. That form only reset when a
+    //     pop transiently emptied the queue: enough for a lone
+    //     self-rescheduling zero-delay timer (its pop cleared the vector
+    //     before its callback ran), but an episode in which the queue never
+    //     transiently empties - e.g. two zero-delay timers each
+    //     rescheduling themselves, steady-state live == 2 - advanced the
+    //     head and grew the vector by every firing in the episode, retaining
+    //     capacity for the episode total. The ring bounds retained storage
+    //     by the peak number of simultaneously live ready timers: its
+    //     capacity (0, or a power of two; `readyTimers_.size()`) only grows
+    //     by doubling in `readyPush` and never shrinks, and the live entries
+    //     are slots `[readyHead_, readyHead_ + readyLive_)` modulo it.
     //   * `timers_` - a binary min-heap for every other timer (future delays
     //     and overdue repeating-timer catch-ups, whose past deadline must sort
     //     by true deadline). Contiguous storage: no per-timer tree node.
@@ -336,17 +349,22 @@ private:
     // observable firing order is unchanged.
     std::vector<TimerEntry> readyTimers_;
     std::size_t readyHead_ = 0;
+    std::size_t readyLive_ = 0;
     std::vector<TimerEntry> timers_;
     struct TimerIndex;
     std::unique_ptr<TimerIndex> timerIndex_;
     unsigned largeTimerCancellations_ = 0;
 
-    bool readyEmpty() const noexcept { return readyHead_ >= readyTimers_.size(); }
-    void readyPush(TimerEntry entry) { readyTimers_.push_back(std::move(entry)); }
+    bool readyEmpty() const noexcept { return readyLive_ == 0; }
+    void readyPush(TimerEntry entry);
+    // The caller has already moved the front task out (`popNextDue`), so the
+    // front slot holds no closure; clear it (no stale id/deadline can be
+    // scanned) and advance the head modulo the power-of-two capacity.
+    // Only called when the queue is non-empty, so the capacity is non-zero.
     void readyPopFront() noexcept {
-        ++readyHead_;
-        if (readyHead_ >= readyTimers_.size()) {
-            readyTimers_.clear();
+        readyTimers_[readyHead_] = TimerEntry{};
+        readyHead_ = (readyHead_ + 1) & (readyTimers_.size() - 1);
+        if (--readyLive_ == 0) {
             readyHead_ = 0;
         }
     }

@@ -114,9 +114,9 @@ inline unsigned __int128 integerLimitBits(int bits, bool isSigned) noexcept {
 template <typename T>
 T narrow(double value, const char* target) {
     if constexpr (std::is_integral_v<T>) {
-        if (!detail::fitsInteger<T>(value)) detail::outOfRange(value, target);
+        if (!detail::fitsInteger<T>(value)) [[unlikely]] detail::outOfRange(value, target);
     } else if constexpr (sizeof(T) < sizeof(double)) {
-        if (std::isfinite(value) && static_cast<double>(static_cast<T>(value)) != value) {
+        if (std::isfinite(value) && static_cast<double>(static_cast<T>(value)) != value) [[unlikely]] {
             detail::outOfRange(value, target);
         }
     }
@@ -129,7 +129,15 @@ T narrow(double value, const char* target) {
 // result type (no promotions - `u8 + u8` is checked as `u8`).
 // ---------------------------------------------------------------------------
 
-[[noreturn]] inline void overflow(const char* op) {
+// [[gnu::cold]] on the always-throwing helper: its body leaves the hot path
+// (mirrors the CP3_NOINLINE guard shape in cp3/core/arith.hpp).
+#if defined(__GNUC__) || defined(__clang__)
+#define CP3_CHECKED_NORETURN_COLD [[noreturn, gnu::cold]]
+#else
+#define CP3_CHECKED_NORETURN_COLD [[noreturn]]
+#endif
+
+CP3_CHECKED_NORETURN_COLD inline void overflow(const char* op) {
     throw Thrown::make(std::string("integer overflow in '") + op + "'");
 }
 
@@ -143,16 +151,16 @@ T add(A a, B b) {
     const T y = static_cast<T>(b);
 #if defined(__GNUC__) || defined(__clang__)
     T result;
-    if (__builtin_add_overflow(x, y, &result)) overflow("+");
+    if (__builtin_add_overflow(x, y, &result)) [[unlikely]] overflow("+");
     return result;
 #else
     if constexpr (std::is_signed_v<T>) {
         if ((y > 0 && x > std::numeric_limits<T>::max() - y) ||
-            (y < 0 && x < std::numeric_limits<T>::min() - y)) {
+            (y < 0 && x < std::numeric_limits<T>::min() - y)) [[unlikely]] {
             overflow("+");
         }
     } else {
-        if (x > std::numeric_limits<T>::max() - y) overflow("+");
+        if (x > std::numeric_limits<T>::max() - y) [[unlikely]] overflow("+");
     }
     return static_cast<T>(x + y);
 #endif
@@ -164,16 +172,16 @@ T sub(A a, B b) {
     const T y = static_cast<T>(b);
 #if defined(__GNUC__) || defined(__clang__)
     T result;
-    if (__builtin_sub_overflow(x, y, &result)) overflow("-");
+    if (__builtin_sub_overflow(x, y, &result)) [[unlikely]] overflow("-");
     return result;
 #else
     if constexpr (std::is_signed_v<T>) {
         if ((y < 0 && x > std::numeric_limits<T>::max() + y) ||
-            (y > 0 && x < std::numeric_limits<T>::min() + y)) {
+            (y > 0 && x < std::numeric_limits<T>::min() + y)) [[unlikely]] {
             overflow("-");
         }
     } else {
-        if (x < y) overflow("-");
+        if (x < y) [[unlikely]] overflow("-");
     }
     return static_cast<T>(x - y);
 #endif
@@ -185,28 +193,28 @@ T mul(A a, B b) {
     const T y = static_cast<T>(b);
 #if defined(__GNUC__) || defined(__clang__)
     T result;
-    if (__builtin_mul_overflow(x, y, &result)) overflow("*");
+    if (__builtin_mul_overflow(x, y, &result)) [[unlikely]] overflow("*");
     return result;
 #else
     if (x == 0 || y == 0) return 0;
     if constexpr (std::is_signed_v<T>) {
         if ((x == -1 && y == std::numeric_limits<T>::min()) ||
-            (y == -1 && x == std::numeric_limits<T>::min())) {
+            (y == -1 && x == std::numeric_limits<T>::min())) [[unlikely]] {
             overflow("*");
         }
         if (y > 0) {
             if (x > std::numeric_limits<T>::max() / y ||
-                x < std::numeric_limits<T>::min() / y) {
+                x < std::numeric_limits<T>::min() / y) [[unlikely]] {
                 overflow("*");
             }
         } else {
             if (x > std::numeric_limits<T>::min() / y ||
-                x < std::numeric_limits<T>::max() / y) {
+                x < std::numeric_limits<T>::max() / y) [[unlikely]] {
                 overflow("*");
             }
         }
     } else {
-        if (x > std::numeric_limits<T>::max() / y) overflow("*");
+        if (x > std::numeric_limits<T>::max() / y) [[unlikely]] overflow("*");
     }
     return static_cast<T>(x * y);
 #endif
@@ -216,9 +224,9 @@ template <typename T, typename A, typename B>
 T div(A a, B b) {
     const T x = static_cast<T>(a);
     const T y = static_cast<T>(b);
-    if (y == 0) divideByZero();
+    if (y == 0) [[unlikely]] divideByZero();
     if constexpr (std::is_signed_v<T>) {
-        if (x == std::numeric_limits<T>::min() && y == -1) overflow("/");
+        if (x == std::numeric_limits<T>::min() && y == -1) [[unlikely]] overflow("/");
     }
     return static_cast<T>(x / y);
 }
@@ -227,7 +235,7 @@ template <typename T, typename A, typename B>
 T mod(A a, B b) {
     const T x = static_cast<T>(a);
     const T y = static_cast<T>(b);
-    if (y == 0) divideByZero();
+    if (y == 0) [[unlikely]] divideByZero();
     if constexpr (std::is_signed_v<T>) {
         if (x == std::numeric_limits<T>::min() && y == -1) return 0;
     }
@@ -265,9 +273,9 @@ template <typename T, typename A>
 T neg(A a) {
     const T x = static_cast<T>(a);
     if constexpr (std::is_signed_v<T>) {
-        if (x == std::numeric_limits<T>::min()) overflow("unary -");
+        if (x == std::numeric_limits<T>::min()) [[unlikely]] overflow("unary -");
     } else {
-        if (x != 0) overflow("unary -");
+        if (x != 0) [[unlikely]] overflow("unary -");
     }
     return static_cast<T>(-x);
 }
@@ -299,7 +307,7 @@ T narrow(A value, const char* target) {
             // cast back to A. This also works for u128 where long double
             // can round.
             if (!detail::fitsInteger<A>(static_cast<double>(converted)) ||
-                static_cast<A>(converted) != value) {
+                static_cast<A>(converted) != value) [[unlikely]] {
                 detail::outOfRange(::cp3::runtime::toString(value), target);
             }
             return converted;
@@ -341,12 +349,12 @@ T narrow(A value, const char* target) {
             if constexpr (tSigned) {
                 const __int128 limit =
                     static_cast<__int128>(1) << (tBits - 1);
-                if (v < -limit || v >= limit) {
+                if (v < -limit || v >= limit) [[unlikely]] {
                     detail::outOfRange(::cp3::runtime::toString(value), target);
                 }
             } else {
                 const __int128 limit = static_cast<__int128>(1) << tBits;
-                if (v < 0 || v >= limit) {
+                if (v < 0 || v >= limit) [[unlikely]] {
                     detail::outOfRange(::cp3::runtime::toString(value), target);
                 }
             }

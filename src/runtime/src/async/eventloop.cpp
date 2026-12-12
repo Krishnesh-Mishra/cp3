@@ -97,6 +97,33 @@ void EventLoop::postFromThread(Task task) {
     }
 }
 
+void EventLoop::readyPush(TimerEntry entry) {
+    if (readyLive_ == readyTimers_.size()) {
+        // Ring full (live == capacity, including the first push at capacity
+        // 0): grow by doubling, re-linearizing the live entries to the front
+        // of the new buffer in FIFO order (dead slots outside the live range
+        // hold empty Tasks and cost nothing to drop). Capacity is a power of
+        // two so slot arithmetic in `readyPush`/`readyPopFront`/`cancelTimer`
+        // is a mask, and it never shrinks - retained storage is bounded by
+        // the peak live count, not by pushes during one pump episode.
+        const std::size_t newCapacity =
+            readyTimers_.empty() ? 64 : readyTimers_.size() * 2;
+        std::vector<TimerEntry> grown(newCapacity);
+        if (readyLive_ != 0) {
+            const std::size_t mask = readyTimers_.size() - 1;
+            for (std::size_t i = 0; i < readyLive_; ++i) {
+                grown[i] = std::move(readyTimers_[(readyHead_ + i) & mask]);
+            }
+        }
+        readyTimers_ = std::move(grown);
+        readyHead_ = 0;
+    }
+    const std::size_t tail =
+        (readyHead_ + readyLive_) & (readyTimers_.size() - 1);
+    readyTimers_[tail] = std::move(entry);
+    ++readyLive_;
+}
+
 EventLoop::TimerId EventLoop::addTimer(std::int64_t delayMs, Task task) {
     const TimerId id = nextTimerId_++;
     if (delayMs == 0) {
@@ -117,11 +144,30 @@ EventLoop::TimerId EventLoop::addTimer(std::int64_t delayMs, Task task) {
 }
 
 bool EventLoop::cancelTimer(TimerId id) {
-    for (std::size_t index = readyHead_; index < readyTimers_.size(); ++index) {
-        if (readyTimers_[index].id == id) {
-            readyTimers_.erase(readyTimers_.begin() + static_cast<std::ptrdiff_t>(index));
-            if (readyHead_ >= readyTimers_.size()) {
-                readyTimers_.clear();
+    if (readyLive_ != 0) {
+        // Scan the live range only (dead slots hold empty, reset entries):
+        // O(live), exactly as the vector scan was. Erasure is physical, not
+        // a tombstone: successors in the live range shift one slot toward
+        // the head - the same O(live - offset) moves `vector::erase` did -
+        // and the vacated tail slot is reset. A tombstone would instead
+        // split "slots spanned" from "timers live", forcing every front
+        // peek (`nextDueIsReady`, const) and pop to skip dead slots while
+        // keeping the count/capacity arithmetic separate, for no saving:
+        // cancels are already O(live) by the scan. The cancelled closure is
+        // destroyed by the first shift assignment (or the tail reset when
+        // cancelling the last live entry), as `vector::erase` destroyed it.
+        const std::size_t mask = readyTimers_.size() - 1;
+        for (std::size_t offset = 0; offset < readyLive_; ++offset) {
+            if (readyTimers_[(readyHead_ + offset) & mask].id != id) {
+                continue;
+            }
+            for (std::size_t j = offset; j + 1 < readyLive_; ++j) {
+                const std::size_t dst = (readyHead_ + j) & mask;
+                const std::size_t src = (readyHead_ + j + 1) & mask;
+                readyTimers_[dst] = std::move(readyTimers_[src]);
+            }
+            readyTimers_[(readyHead_ + readyLive_ - 1) & mask] = TimerEntry{};
+            if (--readyLive_ == 0) {
                 readyHead_ = 0;
             }
             return true;
@@ -397,8 +443,8 @@ std::size_t EventLoop::pending() const noexcept {
         std::lock_guard<std::mutex> lock(mutex_);
         queued += external_;
     }
-    return microtaskLive_ + readyTasks_.size() +
-           (readyTimers_.size() - readyHead_) + timers_.size() + queued;
+    return microtaskLive_ + readyTasks_.size() + readyLive_ + timers_.size() +
+           queued;
 }
 
 std::size_t EventLoop::microtaskCount() const noexcept {
