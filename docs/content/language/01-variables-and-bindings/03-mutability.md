@@ -94,7 +94,7 @@ Expected output:
 5
 ```
 
-Give mutable shared state a clear owner like this. Capturing does **not** make the state thread-safe: the [Async and concurrency](/internal-engineering/04-async-non-blocking-io) pages explain what sharing across event-loop turns and worker threads does and does not guarantee. `const` on a name pointing at mutable contents establishes no synchronization at all.
+Give mutable shared state a clear owner like this. Capturing does **not** make the state thread-safe: the [Async and concurrency](/internal-engineering/06-optimization-inventory/02-async-and-promises) pages explain what sharing across event-loop turns and worker threads does and does not guarantee. `const` on a name pointing at mutable contents establishes no synchronization at all.
 
 ## Choosing the declaration, honestly
 

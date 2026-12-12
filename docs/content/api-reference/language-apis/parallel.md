@@ -27,5 +27,5 @@ Closures given to `parallel.*` are synchronous by contract — the checker enfor
 ## Related pages
 
 - [Timers, events, and parallel](/language/99-global-builtins/03-timers-events-and-parallel.md) — worked examples
-- [Async guide](/internal-engineering/04-async-non-blocking-io) — how waiting (async) differs from parallel threads
+- [Async guide](/internal-engineering/06-optimization-inventory/02-async-and-promises) — how waiting (async) differs from parallel threads
 - [Error codes](../error-codes/00-overview.md) — concurrency codes `CP3901`–`CP3913`

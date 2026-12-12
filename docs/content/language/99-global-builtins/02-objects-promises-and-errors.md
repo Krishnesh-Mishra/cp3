@@ -67,7 +67,7 @@ true false
 | `Promise.allSettled` | `allSettled(list): Promise<{ ok: boolean, value: V, reason: Error }[]>` | Always fulfills; per input, a record whose `ok` flag distinguishes fulfilment from rejection |
 | `Promise.withResolvers` | `withResolvers<T>(): { promise, resolve, reject }` | Returns the resolver pair beside the promise, for bridging callbacks into async code; always supply `<T>` — omitting it leaves the carried kind unresolved |
 
-Creating promises by hand is the constructor with an executor: `new Promise<number>((resolve, reject) => { ... })` (pinned by the suite, rejections included). The promise instance surface (`.then`, `.catch`, `.finally`) and ordering rules are taught with async functions; see [Async functions](../02-functions/01-functions-and-closures/05-async-functions.md) and [Async and concurrency](/internal-engineering/04-async-non-blocking-io).
+Creating promises by hand is the constructor with an executor: `new Promise<number>((resolve, reject) => { ... })` (pinned by the suite, rejections included). The promise instance surface (`.then`, `.catch`, `.finally`) and ordering rules are taught with async functions; see [Async functions](../02-functions/01-functions-and-closures/05-async-functions.md) and [Async and concurrency](/internal-engineering/06-optimization-inventory/02-async-and-promises).
 
 ## The `Error` family
 

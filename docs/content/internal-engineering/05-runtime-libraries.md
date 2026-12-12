@@ -16,7 +16,7 @@ This chapter lists the libraries used by CP3, the libraries deliberately not use
 
 | Library | Pinned version | License | What it powers |
 | --- | --- | --- | --- |
-| **libuv** | v1.53.0 | MIT | The I/O reactor. Backing the loop for `std/io` (fd readiness), `std/network` (TCP/UDP/DNS/fetch transport, timers via the shared loop), `std/fs`, `std/os`, `std/process`, `std/readline`, and `std/json`'s file API. One per-thread loop, subordinate to CP3's own `EventLoop` — see [Async non-blocking I/O](./04-async-non-blocking-io.md). |
+| **libuv** | v1.53.0 | MIT | The I/O reactor. Backing the loop for `std/io` (fd readiness), `std/network` (TCP/UDP/DNS/fetch transport, timers via the shared loop), `std/fs`, `std/os`, `std/process`, `std/readline`, and `std/json`'s file API. One per-thread loop, subordinate to CP3's own `EventLoop` — see [Async non-blocking I/O](./06-optimization-inventory/02-async-and-promises.md). |
 | **uWebSockets + uSockets** | v20.80.0 | Apache-2.0 | HTTP/1.1 serving and WebSocket handshakes and framing on libuv. TLS uses `uWS::SSLApp` with OpenSSL. `UWS_NO_ZLIB` disables WebSocket per-message compression. HTTP response compression uses a separate middleware. |
 | **OpenSSL** | 3.5.5 | Apache-2.0 | TLS everywhere: `https://` fetch, `wss://` WebSockets, `createServer({ tls })`, `createTlsServer`. Wired as a **memory-BIO** engine — libuv owns the socket, ciphertext flows between the two, OpenSSL never sees an fd. Includes an embedded Mozilla CA bundle (no runtime file lookup), SNI, hostname verification, TLS 1.2 floor, ALPN, handshake timeouts, and a per-server handshake rate limiter. uWS's TLS path uses the same vendored OpenSSL build. |
 | **PCRE2** | 10.49 | BSD-3-Clause | The `RegExp` backend and regex routing in the webserver. A repeatedly used `RegExp` prepares SLJIT code at its 32nd match attempt. The interpreter handles cold patterns and remains available as a fallback. |
@@ -71,7 +71,7 @@ Three caveats apply: `fast_float` is pinned to a `master` commit rather than a t
 
 ## Related pages
 
-- [Async non-blocking I/O](./04-async-non-blocking-io.md) — the loop these libraries ride on
-- [No garbage collector](./02-no-garbage-collector.md) — lifetimes in the runtime these libraries inhabit
+- [Async non-blocking I/O](./06-optimization-inventory/02-async-and-promises.md) — the loop these libraries ride on
+- [Ownership and garbage collection](./06-optimization-inventory/03-ownership-and-garbage-collection.md) — lifetimes in the runtime these libraries inhabit
 - [Compiler design](./01-compiler-design.md) — where the link step sits in the pipeline
 - [Native interop](/package-management/03-native-libraries/) — the foreign-function boundary, for when you need one more library

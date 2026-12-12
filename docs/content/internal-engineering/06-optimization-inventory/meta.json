@@ -1,0 +1,13 @@
+{
+  "title": "Optimization Inventory",
+  "defaultOpen": false,
+  "pagesIndex": "index",
+  "pages": [
+    "index",
+    "01-escape-analysis",
+    "02-async-and-promises",
+    "03-ownership-and-garbage-collection",
+    "04-numeric-fast-paths",
+    "05-collections-and-text"
+  ]
+}

@@ -3,7 +3,7 @@ title: Promise
 ---
 A `Promise<T>` represents a value of type `T` that is not yet available. Asynchronous operations (file access, waiting, network requests) deliver results as promises so that execution can continue while the operation is in progress.
 
-There is one event loop per thread. Asynchronous execution is eager: calling an `async` function begins execution immediately, and `await` always suspends to a queued microtask. No import is required. The full treatment is in the [async functions chapter](/language/02-functions/01-functions-and-closures/05-async-functions.md), the [async guide](/internal-engineering/04-async-non-blocking-io) and the [global builtins chapter](/language/99-global-builtins); this page is a lookup table.
+There is one event loop per thread. Asynchronous execution is eager: calling an `async` function begins execution immediately, and `await` always suspends to a queued microtask. No import is required. The full treatment is in the [async functions chapter](/language/02-functions/01-functions-and-closures/05-async-functions.md), the [async guide](/internal-engineering/06-optimization-inventory/02-async-and-promises) and the [global builtins chapter](/language/99-global-builtins); this page is a lookup table.
 
 ## Instance members
 
@@ -41,6 +41,6 @@ A promise that fails with no handler attached is **fatal**: when the event loop 
 
 ## Related pages
 
-- [Async guide](/internal-engineering/04-async-non-blocking-io) — the event loop, microtasks and how waiting works
+- [Async guide](/internal-engineering/06-optimization-inventory/02-async-and-promises) — the event loop, microtasks and how waiting works
 - [Global functions](./global-functions.md) — `sleep`, `setTimeout`, `queueMicrotask`
 - [Errors](/language/06-modules-and-errors/02-errors)

@@ -144,7 +144,7 @@ Closures are ordinary function values everywhere else in the language:
 - **Stored**: in variables, object fields (`{ inc: ..., get: ... }` above), and lists (`fns.push(() => i)`).
 - **Returned**: counters, adders, and memo-style helpers are all manufactured this way — each call to the factory creates fresh captured state.
 
-Storing a closure keeps its captures alive as long as the closure is reachable. That is a feature (state survives) and a responsibility (large captured values stay resident while the closure lives). Storage/lifetime machinery is the runtime's business — see [Closure storage](/internal-engineering/02-no-garbage-collector); the language-level rule is only: *reachable closure ⇒ live captures*.
+Storing a closure keeps its captures alive as long as the closure is reachable. That is a feature (state survives) and a responsibility (large captured values stay resident while the closure lives). Storage/lifetime machinery is the runtime's business — see [Closure storage](/internal-engineering/06-optimization-inventory/03-ownership-and-garbage-collection); the language-level rule is only: *reachable closure ⇒ live captures*.
 
 ## Mutating captured objects
 

@@ -115,7 +115,7 @@ function makeCounter(): () => number {
 }
 ```
 
-The returned function outlives `makeCounter`, so `count` must survive too. Never infer "stack-allocated" or "freed at `}`" from scope alone — storage and lifetime are the compiler's business (see [Closure storage](/internal-engineering/02-no-garbage-collector) for the honest machinery).
+The returned function outlives `makeCounter`, so `count` must survive too. Never infer "stack-allocated" or "freed at `}`" from scope alone — storage and lifetime are the compiler's business (see [Closure storage](/internal-engineering/06-optimization-inventory/03-ownership-and-garbage-collection) for the honest machinery).
 
 ## Common mistakes
 

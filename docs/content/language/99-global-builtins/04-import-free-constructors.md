@@ -96,7 +96,7 @@ Importing explicitly also works and is how projects usually spell it: `import Da
 const w = new Worker("./worker_echo_impl.cp3");
 ```
 
-The entry must be annotated (`(thread: Thread<number, number>) => { ... }` for inline form), payloads are deep-copied across the boundary, and the checker enforces the whole contract with its own diagnostic family (`CP3905`–`CP3916`: missing annotation, payload not copyable, enclosing-capture refusal, async entry refusal, and more). This page teaches only that the names are import-free; the worker model, message shapes, and termination rules are in [Async and concurrency](/internal-engineering/04-async-non-blocking-io) and the concurrency test corpus. Do not start a worker without reading those rules — an unannotated inline entry, a computed (non-literal) path, or a function payload are all refused at check time by design.
+The entry must be annotated (`(thread: Thread<number, number>) => { ... }` for inline form), payloads are deep-copied across the boundary, and the checker enforces the whole contract with its own diagnostic family (`CP3905`–`CP3916`: missing annotation, payload not copyable, enclosing-capture refusal, async entry refusal, and more). This page teaches only that the names are import-free; the worker model, message shapes, and termination rules are in [Async and concurrency](/internal-engineering/06-optimization-inventory/02-async-and-promises) and the concurrency test corpus. Do not start a worker without reading those rules — an unannotated inline entry, a computed (non-literal) path, or a function payload are all refused at check time by design.
 
 ## Type-only standard-library names
 

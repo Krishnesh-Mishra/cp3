@@ -42,5 +42,5 @@ If a statement about generic *language* behaviour appears to conflict with this 
 - [Generics, in the language guide](/language/05-generics/01-generics)
 - [Compiler design](./01-compiler-design.md)
 - [Generating C++](./08-compilation-pipeline/04-generating-cpp.md) — the translation step at which templates are emitted
-- [Optimization pipeline](./09-optimization-pipeline.md) — the proofs applied during translation
+- [Optimization pipeline](./06-optimization-inventory/index.md) — the proofs applied during translation
 - [CLI commands](/cli-and-compiler/01-cli-commands/)

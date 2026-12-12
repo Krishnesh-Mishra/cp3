@@ -38,7 +38,7 @@ Names and spellings change between versions; follow expressions to their call ta
 
 ## Verification of optimization
 
-An optimisation is effective only if it appears in the generated code. Inspect the relevant code for the expected *change*: a removed allocation, one `reserve` before the loop instead of growth calls inside it, a direct local instead of a handle, or eliminated helper calls. If the original form remains, the optimisation did not reach that use. Which optimisations CP3 may apply, and under what conditions, is described in [Compiler optimization and guarantees](/internal-engineering/09-optimization-pipeline/).
+An optimisation is effective only if it appears in the generated code. Inspect the relevant code for the expected *change*: a removed allocation, one `reserve` before the loop instead of growth calls inside it, a direct local instead of a handle, or eliminated helper calls. If the original form remains, the optimisation did not reach that use. Which optimisations CP3 may apply, and under what conditions, is described in [Compiler optimization and guarantees](/internal-engineering/06-optimization-inventory//).
 
 An optimisation report from the native compiler counts as evidence only when it refers to the same generated file, the same loop, and the same build. A report entry pointing into a runtime header or a support function is not evidence that the loop in question was optimised.
 
@@ -64,6 +64,6 @@ The inspection procedure is as follows: (1) state the claim ("this loop should r
 ## Related pages
 
 - [How a build flows](/internal-engineering/08-compilation-pipeline/)
-- [Compiler optimization and guarantees](/internal-engineering/09-optimization-pipeline/)
+- [Compiler optimization and guarantees](/internal-engineering/06-optimization-inventory//)
 - [Diagnostics](./06-diagnostics.md)
 - [Tests and verification](./08-tests-and-verification.md)

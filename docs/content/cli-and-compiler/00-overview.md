@@ -57,7 +57,7 @@ The following sections cover the language itself and the internal operation of t
 - [Standard library](/standard-library/00-overview) — the `std/*` modules available to programs.
 - [Package Management](/package-management/00-overview) — installing and publishing packages and binding native libraries.
 - [How a build flows](/internal-engineering/08-compilation-pipeline/) — how compilation, type checking, and code generation proceed.
-- [Compiler optimization and guarantees](/internal-engineering/09-optimization-pipeline/) — the optimisations CP3 may apply and the conditions required for each.
+- [Compiler optimization and guarantees](/internal-engineering/06-optimization-inventory//) — the optimisations CP3 may apply and the conditions required for each.
 - [Generics and the build](/internal-engineering/10-generics-and-the-build/) — the consequences of generics for checking and building.
 - [Build cache and reuse](/internal-engineering/11-build-cache/) — how build output is stored under `.cp3/` and when cached output is reused.
 

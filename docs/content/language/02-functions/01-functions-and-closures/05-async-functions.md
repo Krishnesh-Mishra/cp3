@@ -3,7 +3,7 @@ title: Async functions
 ---
 ## What this lesson covers
 
-Some work cannot finish now: reading a line of input, waiting out a timer, answering a network request. An **async** function starts such work, hands back a **promise** ("a result is coming"), and pauses itself at each `await` until the awaited work settles — without freezing the rest of the program. This lesson teaches the foundations: what `async`/`await` mean, where `await` is legal, what it does to plain values, and the ordering behaviour pinned below. Promise combinators and timers are in [Global builtins](../../99-global-builtins/02-objects-promises-and-errors.md); the event-loop machinery is in [Async and concurrency](/internal-engineering/04-async-non-blocking-io).
+Some work cannot finish now: reading a line of input, waiting out a timer, answering a network request. An **async** function starts such work, hands back a **promise** ("a result is coming"), and pauses itself at each `await` until the awaited work settles — without freezing the rest of the program. This lesson teaches the foundations: what `async`/`await` mean, where `await` is legal, what it does to plain values, and the ordering behaviour pinned below. Promise combinators and timers are in [Global builtins](../../99-global-builtins/02-objects-promises-and-errors.md); the event-loop machinery is in [Async and concurrency](/internal-engineering/06-optimization-inventory/02-async-and-promises).
 
 ## The words in plain language
 
@@ -84,7 +84,7 @@ In other words: **`await` always yields**, even for already-settled promises. Th
 - **Timers as promises**: `await sleep(ms)` suspends the current async context for a duration — the [Timers page](../../99-global-builtins/03-timers-events-and-parallel.md) teaches `sleep`, `setTimeout`, and friends, and the examples program (timers demo) shows a countdown printing `tick 3`, `tick 2`, `tick 1`, `liftoff`.
 - **Combining promises**: `Promise.all` / `race` / `any` / `allSettled` / `withResolvers` — [Objects, promises, and errors](../../99-global-builtins/02-objects-promises-and-errors.md).
 - **Failures**: a throw after an `await` rejects the function's promise; `try`/`catch` around `await` catches rejections; unhandled rejections fail the program. Error handling itself is in [Errors](/language/06-modules-and-errors/02-errors).
-- **Workers and threads**: separate execution through the `Worker` constructor — see [Async and concurrency](/internal-engineering/04-async-non-blocking-io). Do not confuse "async" (one event loop, pausable functions) with "parallel" (several threads, synchronous calls).
+- **Workers and threads**: separate execution through the `Worker` constructor — see [Async and concurrency](/internal-engineering/06-optimization-inventory/02-async-and-promises). Do not confuse "async" (one event loop, pausable functions) with "parallel" (several threads, synchronous calls).
 
 ## Common pitfalls
 

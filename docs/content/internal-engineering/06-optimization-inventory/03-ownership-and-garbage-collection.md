@@ -1,5 +1,5 @@
 ---
-title: No garbage collector
+title: Ownership and garbage collection
 ---
 CP3 manages object lifetimes with deterministic reference counting for ordinary object graphs and localized trial deletion for eligible cycles. Runtime internals can also use non-owning handles.
 
@@ -30,7 +30,7 @@ Objects are allocated with `makeRef<T>(args...)`, which calls `std::allocate_sha
 
 `makeArray` creates shared, contiguous array storage. Eligible numeric arrays keep their first four elements in that storage object. Other arrays use a vector, and inline arrays allocate a backing buffer when they outgrow the inline slots. Aliases share the same storage and observe writes through either handle.
 
-- `push` on a counted, proven loop can reserve capacity once (see [Escape analysis](./03-escape-analysis.md#the-counted-push-reserve-hint)).
+- `push` on a counted, proven loop can reserve capacity once (see [Escape analysis](./01-escape-analysis.md#the-counted-push-reserve-hint)).
 - `reserve` is available when the required capacity is known in advance.
 - For hot paths over fixed-width data, typed arrays (including `Float64Array`, `DataView`, and `ArrayBuffer`) store raw binary with **no per-element references** — the lowest-overhead storage form CP3 provides when the data shape permits it.
 
@@ -43,6 +43,10 @@ The allocation holds a single `size_t` owner count next to the object, with any 
 The gate is deliberate and coarse (`analyzeEscapeAllocations`, `src/codegen/src/support/core/escape_analysis.cpp`): a compilation unit disqualifies itself entirely if it contains any worker/parallel boundary marker, any weak-reference use, any interface declaration, any exported value, or any inheritance. Eligible non-exported, non-generic classes in a clean unit use `LocalRef` instead of `Ref`; one disqualifying feature reverts all of them to atomic `Ref`. It is a compilation-unit decision, not a per-object escape proof — do not infer representation from syntax; inspect generated C++ (`makeRef` vs `makeLocalRef`, `Ref<` vs `LocalRef<`).
 
 When both an escape-analysis proof and a cycle-capable classification apply to one class, **`CycleRef` wins** over `LocalRef` in the generated spelling.
+
+The unit-wide gate was later refined so that shapes which provably never share — identity-preserving borrowing, where a handle is forwarded without copying ownership — no longer poison the whole unit by themselves. A genuinely sharing shape (an escape, a capture, a cross-thread handoff) still reverts every class in the unit to atomic `Ref`, and the decision remains unit-wide and fail-closed.
+
+Counted-handle optionals use a related representation: an optional over a proven counted handle can use the `OptionalHandle` spelling instead of a full shared-pointer optional, removing a control-block touch per copy. Nullish coalescing, destructuring, and truthiness keep their ordinary semantics; the spelling is visible only in generated C++.
 
 ## Closure captures and lifetime extension
 
@@ -69,16 +73,16 @@ If a suspect's last strong reference goes away between trials, the runtime remov
 
 - **Not tracing.** Nothing scans the heap. The collector does not use reachability from a source variable by itself; it uses reference counts and island proofs, and only for classified types.
 - **Not zero-cost reference counting.** Every handle copy is atomic work (or plain-count work, for `LocalRef`). Hot paths with heavy churn incur this cost; generated code should be inspected with `--show-runtime` and measured with benchmarks before performance problems are attributed to the model.
-- **Not escape analysis.** Escape analysis ([next chapter](./03-escape-analysis.md)) can remove the allocation entirely for proven-local objects. It is an optimization; the reference-counting semantics above are the contract.
+- **Not escape analysis.** Escape analysis ([next chapter](./01-escape-analysis.md)) can remove the allocation entirely for proven-local objects. It is an optimization; the reference-counting semantics above are the contract.
 - **Not destruction-order guarantees.** Sibling objects with no owning relation are not destroyed in a specified order. If cleanup order matters, say so with a scoped API or explicit cleanup.
-- **Not thread synchronization.** Atomic counts keep handles safe to copy; they do not make fields safe to mutate concurrently. Cross-thread sharing needs a protocol ([Async non-blocking I/O](./04-async-non-blocking-io.md), thread safety).
+- **Not thread synchronization.** Atomic counts keep handles safe to copy; they do not make fields safe to mutate concurrently. Cross-thread sharing needs a protocol ([Async non-blocking I/O](./02-async-and-promises.md), thread safety).
 
 ## Inspecting the model
 
 To verify a claim about a specific program:
 
 1. Compile with `--show-runtime` and read the generated C++: `Ref<` vs `LocalRef<` vs `CycleRef<` at construction sites tells you which path the compiler chose.
-2. Look for `stack_object_` locals — evidence escape analysis fired (see [Escape analysis](./03-escape-analysis.md)).
+2. Look for `stack_object_` locals — evidence escape analysis fired (see [Escape analysis](./01-escape-analysis.md)).
 3. Runtime unit tests pin the collector contract (`src/runtime/tests/cycle_test.cpp`): an unreachable island is freed, a reachable one is not, a weak read after collection is `undefined`, and a budgeted pass resumes where it stopped.
 
 ## Allocation and ownership performance
@@ -86,9 +90,10 @@ To verify a claim about a specific program:
 | Implemented | Eligibility and guarantees |
 | --- | --- |
 | mimalloc | Supported compiler and generated-program builds link the allocator. CP3 ownership and destructor rules still govern which values are released. |
-| `LocalRef` | Eligible classes in compilation units without excluded sharing or observation features use non-atomic counts. See [Escape analysis](./03-escape-analysis.md#thread-confined-localref) for the eligibility conditions. |
+| `LocalRef` | Eligible classes in compilation units without excluded sharing or observation features use non-atomic counts. See [Escape analysis](./01-escape-analysis.md#thread-confined-localref) for the eligibility conditions. |
 | Selective trial deletion | Compile-time cycle classification limits tracking to eligible cycle-capable types. Expired candidates unlink promptly outside a paused trial. A live island no longer blocks the collection of unrelated garbage in the same batch. |
 | Inline small arrays | Eligible numeric arrays keep up to four elements in the managed storage object, then grow a contiguous buffer. Aliases keep the same backing object. |
+| `OptionalHandle` spellings | Optionals over counted handles avoid full shared-pointer optionals; observable semantics are unchanged. |
 
 Open work includes finer-grained ownership proofs, bounded allocator-pool experiments, and closure-context consolidation. [Memory optimization candidates](https://github.com/Krishnesh-Mishra/cp3/blob/master/ROADMAP.md#memory-optimisation)
 
@@ -96,7 +101,7 @@ Ownership-layout proposals that were ruled out are recorded in the [decision log
 
 ## Related pages
 
-- [Escape analysis](./03-escape-analysis.md) — removing allocations the compiler can prove are local
-- [Async non-blocking I/O](./04-async-non-blocking-io.md) — one event loop per thread, and where the collector runs
-- [Classes and interfaces](../language/04-values-and-objects/02-classes-and-interfaces/index.md) — the source-level class rules
-- [Strong reference cycles in the language guide](../language/04-values-and-objects/02-classes-and-interfaces/index.md)
+- [Escape analysis](./01-escape-analysis.md) — removing allocations the compiler can prove are local
+- [Async non-blocking I/O](./02-async-and-promises.md) — one event loop per thread, and where the collector runs
+- [Classes and interfaces](../../language/04-values-and-objects/02-classes-and-interfaces/index.md) — the source-level class rules
+- [Strong reference cycles in the language guide](../../language/04-values-and-objects/02-classes-and-interfaces/index.md)

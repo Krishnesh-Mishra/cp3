@@ -152,7 +152,7 @@ console.log(`${acct.nickname}`); // everyday
 
 ## Reference cycles
 
-Two instances can reference each other strongly (a parent holding a child that points back), and CP3 reclaims such unreachable cycles automatically — you do not need weak references for ordinary bidirectional links. If a particular shape defeats the compiler's ownership analysis it reports `CP3401` and asks for a supported ownership shape; see [No garbage collector](/internal-engineering/02-no-garbage-collector).
+Two instances can reference each other strongly (a parent holding a child that points back), and CP3 reclaims such unreachable cycles automatically — you do not need weak references for ordinary bidirectional links. If a particular shape defeats the compiler's ownership analysis it reports `CP3401` and asks for a supported ownership shape; see [No garbage collector](/internal-engineering/06-optimization-inventory/03-ownership-and-garbage-collection).
 
 ## Recap
 

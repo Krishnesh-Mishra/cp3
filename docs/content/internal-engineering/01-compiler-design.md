@@ -138,4 +138,4 @@ Open work includes more comprehensive module invalidation, ThinLTO comparisons, 
 - [Native toolchains](/cli-and-compiler/05-native-toolchains) — toolchain resolution, pins, and the wizard
 - [Project settings and cache](/cli-and-compiler/09-project-settings-and-cache/) — manifest fields and user-facing settings
 - [Generated C++ inspection](/cli-and-compiler/10-generated-cpp-inspection) — reading the output this page produces
-- [No garbage collector](./02-no-garbage-collector.md) — what the generated C++ says about your objects
+- [Ownership and garbage collection](./06-optimization-inventory/03-ownership-and-garbage-collection.md) — what the generated C++ says about your objects

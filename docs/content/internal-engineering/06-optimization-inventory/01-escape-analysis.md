@@ -7,7 +7,7 @@ This chapter explains what the compiler recognizes today, what disqualifies a ca
 
 ## Rationale
 
-Allocation and reference-count traffic are two separate costs, and [No garbage collector](./02-no-garbage-collector.md) covers both. For object-heavy code (parsing, building intermediate records, loop-local temporaries), the principal optimization is removal of the allocation rather than a faster allocator. Escape analysis provides that optimization, and it is deliberately narrow so that observable behavior is never changed.
+Allocation and reference-count traffic are two separate costs, and [No garbage collector](./03-ownership-and-garbage-collection.md) covers both. For object-heavy code (parsing, building intermediate records, loop-local temporaries), the principal optimization is removal of the allocation rather than a faster allocator. Escape analysis provides that optimization, and it is deliberately narrow so that observable behavior is never changed.
 
 ## Proof procedure
 
@@ -76,6 +76,8 @@ The proof propagates through a chain of private synchronous functions that only 
 
 A private generic function with one parameter can also borrow when its body only returns a data field of that parameter or calls a verified getter with no arguments on it. The instantiated signature takes a reference to the class, such as `Box<T>&`. The existing stack-allocation proof can then accept a local `Box<i64>` passed to that function. Writes and returning the handle itself keep the owning signature. On `generics-mono`, 16 interleaved Windows release pairs with matching output moved from 235.48 to 38.10 ms median wall time and from 7.156 to 7.125 MiB median peak working set.
 
+Borrowing also covers read-only `string` and array parameters: when the safety scan proves the callee body never writes the parameter — including writes that flow through depth-1 locals, which the scan resolves to their source binding — the parameter is borrowed instead of copied. Identity-preserving forwarding borrows the same way. Any proven write keeps the owning signature.
+
 ## Disqualifying conditions
 
 Every one of these keeps the ordinary `Ref<T>` path:
@@ -93,7 +95,7 @@ An unsupported use such as a foreign call can send the candidate back to shared 
 
 ## Thread-confined `LocalRef`
 
-The same pass also chooses the class representation: classes in a compilation unit that shows **no worker/parallel boundary, no weak references, no interfaces, no inheritance, and nothing exported** may use the non-atomic `LocalRef<T>` instead of `Ref<T>` (see [No garbage collector](./02-no-garbage-collector.md#localref-non-atomic-counting)). That decision is unit-wide and coarse — it is *not* escape analysis and it does not stack-allocate anything; it removes atomic traffic for handles that would exist anyway. Stack storage and `LocalRef` compose: a stack candidate never allocates at all, and a non-stack candidate in a clean unit may still use `LocalRef`.
+The same pass also chooses the class representation: classes in a compilation unit that shows **no worker/parallel boundary, no weak references, no interfaces, no inheritance, and nothing exported** may use the non-atomic `LocalRef<T>` instead of `Ref<T>` (see [No garbage collector](./03-ownership-and-garbage-collection.md#localref-non-atomic-counting)). That decision is unit-wide and coarse — it is *not* escape analysis and it does not stack-allocate anything; it removes atomic traffic for handles that would exist anyway. Stack storage and `LocalRef` compose: a stack candidate never allocates at all, and a non-stack candidate in a clean unit may still use `LocalRef`.
 
 ## The counted-push reserve hint
 
@@ -106,6 +108,26 @@ A separate, equally narrow pass (`src/codegen/src/emit/misc/push_reserve.cpp`) r
 
 When all of that holds, it emits one `::cp3::runtime::arrayReservePush(arr, bound - i)` **before** the loop — the vector allocates its capacity once instead of growing geometrically. It reserves *capacity*, never *length*; a failed reservation is ignored; `length` semantics are untouched; and a 256 MiB cap applies. Do not generalize it to arbitrary loops — the fail-closed checks exist so that the reservation never precedes an observable effect that otherwise would not have occurred.
 
+## Snapshot gates and loop versioning
+
+Array and string loop snapshots take a raw data pointer before the loop so indexed access inside the body can skip per-access container work. When the snapshot's entry-range proof cannot be established by the loop header itself, each access additionally carries a gate test — a boolean computed once before the loop steps to the checked path.
+
+**Gate versioning** removes that per-access test from the hot loop. When one enclosing branch can establish every plan's gate, the loop is emitted twice: in the gate-proven copy, snapshots are registered as versioned and the dispatchers read the raw pointer directly; in the `else` copy, it is the ordinary gated emission, unchanged. Registration into the active-snapshot tables is deferred into per-branch lambdas with save/restore, so neither copy can leak snapshot state into the other or into surrounding code.
+
+Versioning is skipped where duplication is not sound or not worthwhile: fast/DataView scopes, rolling-row loops, int64-counter loops (which return through their own emission path), and large bodies (over 64 statements). Measured on `embedding-cosine-search`, the median fell from 37.6 ms to 29.1 ms; `spectral-norm` was verified firing in the generated C++ with oracle-exact output.
+
+## Rolling rows for dynamic-programming tables
+
+Dynamic-programming tables are often flat `H x W` arrays touched only through the current and previous rows. When the rolling-rows proof (`analyzeRollingRows`, same file) succeeds — a zero-push init loop that shrinks to `2 * W` pushes, nest accesses classified to rows `outer` and `outer - 1` only, post-loop reads of the final row only, and no unclassifiable use anywhere in the unit — the table keeps only two rows, and every classified index `row * W + col` is rewritten to `((row & 1) * W + col)` through the checked accessors on the shrunk buffer. Any use the proof cannot classify rejects the whole plan and the full table is kept.
+
+Column expressions of the form `inner - invariant` (the knapsack shape) need the invariant's sign proven. A dominating `invariant <= inner` guard covers the lower bound (`col >= 0`); the upper bound needs `invariant >= 0` proven, either by constant evaluation to a non-negative value that is kept unit-wide (the invariant is unwritten everywhere), or — for a plain load such as `const wi: i64 = weights[i - 1]` — by an **element-range proof**: the source array starts from a literal whose elements are all provably non-negative, and a whole-unit classification of every write finds only pushes and plain element assignments whose values are provably non-negative under a small interval evaluator (literals, const identifiers, native unsigned ranges, `length`, `+`, `-`, `*`, `%`, ternary, and `parseTo<T>` range intersection; a user `parseTo` shadowing the builtin rejects the proof outright). Reads are unrestricted; any other write shape, a rebinding of the array handle, or an escape of the array rejects. This admits the `dp-algorithms` Phase C knapsack, whose weights are filled with `1 + parseTo<i64>(r % 50)` in `[1, 50]`: median 42.5 ms to 22.2 ms, oracle-exact.
+
+## Fixed-size local arrays on the stack
+
+A proven fixed-size local array can use zero-allocation `std::array<E, N>` stack storage instead of a heap-backed array object, with the supported operations overloaded for that spelling; small-array inline capacity is budgeted by bytes rather than element count. The discipline is the same as for stack class objects — unproven shapes keep the ordinary array representation. On `template-format` this spelling halved the median, from 52 ms to 26 ms.
+
+Two related passes extend the same idea. **Multi-push reserve hints** handle loops that push to several parallel arrays in lockstep: every receiver reserves once, up front, instead of each growing independently. **Counted push-fill loops become resizes**: a bounded init loop that only pushes into a fresh array is emitted as one resize-and-fill, so the loop body carries no per-element growth check.
+
 ## Coverage and remaining work
 
 Eligible scoped values already use direct stack storage. The compiler emits fixed C++ structs for statically known class and record shapes, so a named field read can use a direct field access. A fixed layout can still need managed ownership when the value escapes. For a proved-local `Point`, release Clang reduced a two-field calculation to an `xor i32` and a return in optimized IR. Revisit scalar replacement when a measured hot path still materializes a local object after native optimization.
@@ -115,7 +137,9 @@ Eligible scoped values already use direct stack storage. The compiler emits fixe
 | Direct storage for proven local objects and arrays | Extend non-capture summaries beyond the call shapes this page describes. |
 | Borrowed call parameters, private forwarding chains, and read-only method receivers | Extend borrowing to general function bodies and cross-module calls. |
 | Contiguous class values, scalar snapshots, and small closed interface variants | Extend containment proofs to additional object graphs while preserving aliases, identity, and mutation. |
-| Counted reserve hints for proven append loops | Measure exact-fit trimming for long-lived arrays and preserve the current capacity cap. |
+| Counted reserve hints for proven append loops; multi-push reserves for parallel-array fills; counted push-fill loops emitted as resize-and-fill | Measure exact-fit trimming for long-lived arrays and preserve the current capacity cap. |
+| Snapshot gate versioning (gate-proven loop copies beside the gated copy) | Extend versioning to `for` loops and DataView scopes. |
+| Rolling DP rows with element-range invariant proofs | Widen the invariant proof to more proven load shapes. |
 
 Whole-program escape summaries and escape analysis through `await` are still candidates. [Escape-analysis candidates](https://github.com/Krishnesh-Mishra/cp3/blob/master/ROADMAP.md#escape-analysis-amplification)
 
@@ -137,6 +161,6 @@ Whole-program escape summaries and escape analysis through `await` are still can
 
 ## Related pages
 
-- [No garbage collector](./02-no-garbage-collector.md) — lifetimes, `Ref`, `LocalRef`, weak links, and the cycle collector
-- [Compiler design](./01-compiler-design.md) — where in the pipeline the analysis runs
-- [Arrays](../language/04-values-and-objects/04-arrays/index.md) and [Optimization pipeline](./09-optimization-pipeline.md) — the staged account of where this analysis runs
+- [No garbage collector](./03-ownership-and-garbage-collection.md) — lifetimes, `Ref`, `LocalRef`, weak links, and the cycle collector
+- [Compiler design](../01-compiler-design.md) — where in the pipeline the analysis runs
+- [Arrays](../../language/04-values-and-objects/04-arrays/index.md) and [Optimization pipeline](./index.md) — the staged account of where this analysis runs

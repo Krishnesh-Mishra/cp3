@@ -129,7 +129,7 @@ i=2
 | `parallel.reduce` | `reduce(range, initial, body: (acc, i) => U): U` | Folds the range into one value; `acc` starts at `initial`'s (widened) kind; the first argument must be a `start..end` range |
 | `parallel.run` | `run(...closures: (() => T)[]): T[]` | Runs each nullary closure and yields their results, in argument order |
 
-Prefer returning a reduction over mutating shared state, read captured `const`s without restriction (borrowing for the synchronous call is safe), and measure before assuming a speedup. The underlying machinery (capture analysis, pool behaviour) is covered in [Async and concurrency](/internal-engineering/04-async-non-blocking-io).
+Prefer returning a reduction over mutating shared state, read captured `const`s without restriction (borrowing for the synchronous call is safe), and measure before assuming a speedup. The underlying machinery (capture analysis, pool behaviour) is covered in [Async and concurrency](/internal-engineering/06-optimization-inventory/02-async-and-promises).
 
 ## Recap
 

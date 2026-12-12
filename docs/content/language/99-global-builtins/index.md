@@ -34,7 +34,7 @@ Two names exist in only one mode: `parseInt` and `parseFloat` are `"typescript"`
 The builtin table also declares `print`, `Symbol`, and `worker`. The compiler's name tables describe `print` as an output function and `Symbol`/`worker` as global constructs, but the test suite contains **no runnable call of any of them that this course could verify**, so this chapter deliberately teaches no example for them:
 
 - To print, import the console module: `import console from "std/console";` then `console.log(...)` — the idiom every test and example uses. (See [Console](/standard-library/01-console).)
-- For threads/workers, use the `Worker` constructor (taught in [Import-free constructors](./04-import-free-constructors.md) as a name, with depth in [Async and concurrency](/internal-engineering/04-async-non-blocking-io)).
+- For threads/workers, use the `Worker` constructor (taught in [Import-free constructors](./04-import-free-constructors.md) as a name, with depth in [Async and concurrency](/internal-engineering/06-optimization-inventory/02-async-and-promises)).
 
 Treat those three names as reserved-by-declaration: usable as identifiers today, undocumented as call surfaces until the compiler grows (and tests pin) their behaviour.
 

@@ -72,7 +72,7 @@ Two conclusions are significant: a successful `check` result proves steps 1–3 
 ## Related pages
 
 - [Compiler design](../01-compiler-design.md) — the design summary of the same path
-- [Optimization pipeline](../09-optimization-pipeline.md) — the proofs applied during translation and the boundary with Clang optimization
+- [Optimization pipeline](../06-optimization-inventory/index.md) — the proofs applied during translation and the boundary with Clang optimization
 - [Generics and the build](../10-generics-and-the-build.md) — the check-once and template-emission consequences at steps 3 and 4
 - [Build cache and reuse](../11-build-cache/index.md) — the storage and reuse mechanics behind step 5
 - [CLI commands](/cli-and-compiler/01-cli-commands/)

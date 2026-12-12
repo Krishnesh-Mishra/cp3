@@ -7,7 +7,7 @@ title: Collection and text performance
 | --- | --- |
 | Inline numeric array storage | The first four elements of eligible arrays fit in the managed storage object. Larger arrays spill into a growable contiguous buffer. |
 | Raw backing for typed arrays | `Uint8Array`, `Float64Array`, and other typed views use a contiguous `ArrayBuffer`. Element loads and stores use fixed-width copies, including views whose byte offset requires unaligned access. |
-| Capacity and representation proofs | Counted pushes can reserve a bounded capacity. Proven local arrays of eligible classes store values directly, with read-only specializations for some small closed interface sets. See [Escape analysis](./03-escape-analysis.md). |
+| Capacity and representation proofs | Counted pushes can reserve a bounded capacity. Proven local arrays of eligible classes store values directly, with read-only specializations for some small closed interface sets. See [Escape analysis](./01-escape-analysis.md). |
 | Sparse counted pushes | A native integer loop that pushes only when its counter is divisible by a literal reserves for those indices. The count widens both endpoints and handles signed counters, inclusive or exclusive bounds, and empty ranges. Other eligible loops keep the ordinary upper-bound reservation. |
 | Stable native sorting | Default ascending sort can use counting sort when a native integer range is narrow enough. Other shapes use the regular stable sort path. `parallelSort` uses the oneTBB backend for eligible work. |
 | Numeric callback fusion | An eligible `map`/`filter`/`reduce` sequence visits each source value without allocating the intermediate arrays. The compiler needs pure numeric callbacks and a seed that is safe to read early. Errors follow eager phase order. |
@@ -48,4 +48,4 @@ In ten paired Windows release runs, `closure-capture` fell from 86.9 to 47.1 ms 
 | Native JSON engines | simdjson parses, and glaze supports writing. Typed builders and JSON regression cases cover exact numeric values and record construction. |
 | Hot regex JIT | PCRE2 prepares JIT code after 32 match attempts. Cold patterns and cases that cannot use the JIT use the interpreter. |
 
-Open work includes direct-to-buffer number formatting and measured bulk hex, Unicode, and string-search improvements. Compare short inputs and bulk inputs separately before changing dispatch thresholds. See [Runtime libraries](./05-runtime-libraries.md) and the [library audit](https://github.com/Krishnesh-Mishra/cp3/blob/master/ROADMAP.md#library-potential-audit-vendored-but-underused).
+Open work includes direct-to-buffer number formatting and measured bulk hex, Unicode, and string-search improvements. Compare short inputs and bulk inputs separately before changing dispatch thresholds. See [Runtime libraries](../05-runtime-libraries.md) and the [library audit](https://github.com/Krishnesh-Mishra/cp3/blob/master/ROADMAP.md#library-potential-audit-vendored-but-underused).

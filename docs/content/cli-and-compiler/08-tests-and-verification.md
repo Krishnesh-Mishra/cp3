@@ -70,4 +70,4 @@ python benchmarks/runner/run_benchmark.py --only typed-array-sum --reps 7
 - [Test your programs](./01-cli-commands/06-test.md)
 - [Diagnostics](./06-diagnostics.md)
 - [Generated C++ inspection](./10-generated-cpp-inspection.md)
-- [Compiler optimization and guarantees](/internal-engineering/09-optimization-pipeline/)
+- [Compiler optimization and guarantees](/internal-engineering/06-optimization-inventory//)

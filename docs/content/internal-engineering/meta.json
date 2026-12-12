@@ -6,14 +6,9 @@
   "pages": [
     "00-overview",
     "01-compiler-design",
-    "02-no-garbage-collector",
-    "03-escape-analysis",
-    "04-async-non-blocking-io",
     "05-runtime-libraries",
     "06-optimization-inventory",
-    "07-collection-and-text-performance",
     "08-compilation-pipeline",
-    "09-optimization-pipeline",
     "10-generics-and-the-build",
     "11-build-cache",
     "12-native-bindings"
