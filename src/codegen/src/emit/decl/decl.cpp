@@ -4,7 +4,9 @@
 //
 // Top-level dispatch, exported declarations, and function emission: forward
 // declarations + definitions (default arguments live on the forward declaration
-// only) and the definition body. Parameter spelling and return-type resolution
+// only) and the definition body. A provably pure small leaf body additionally
+// carries the always-inline hint on its definition only (AlwaysInlineLeafScan
+// below). Parameter spelling and return-type resolution
 // live in emit/patterns.cpp and this unit; `async function` bodies lower to C++20
 // coroutines whose promise type is the runtime's `Promise<T>` (spec §14).
 // A form with no C++ spelling is a hard type error, never a skipped program.
@@ -15,9 +17,12 @@
 #include <functional>
 #include <optional>
 #include <string>
+#include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
+#include "detail/class/structural_walk.h"
 #include "detail/generator/cpp_writer.h"
 #include "detail/generator/family.h"
 #include "detail/generator/mangle.h"
@@ -57,6 +62,313 @@ bool admissibleArrayRefElement(const CppInfo& ec) {
            ec.cpp.rfind("::cp3::runtime::LocalRef<", 0) == 0 ||
            ec.cpp.rfind("::cp3::runtime::CycleRef<", 0) == 0;
 }
+
+// The generated-code spelling of the always-inline hint on a qualifying
+// definition (see addFunction): no CP3_ALWAYS_INLINE exists in the runtime
+// headers (only CP3_NOINLINE in cp3/core/arith.hpp and the third-party
+// JKJ_FORCEINLINE / RIGTORP_SPSCQUEUE_INLINE macros), so the definition
+// stream carries this guarded block once per TU - the same guard order as
+// CP3_NOINLINE (`_MSC_VER` first, then clang/GNU, then plain `inline`).
+// kAlwaysInlineMacroLine is one line of the block verbatim; searching the
+// accumulated defs for it finds the block on later functions (generated
+// string literals escape newlines, so a cp3 string in a body cannot forge
+// the marker line).
+constexpr const char* kAlwaysInlineMacroLine =
+    "#define CP3_ALWAYS_INLINE __attribute__((always_inline)) inline\n";
+constexpr const char* kAlwaysInlineMacroBlock =
+    "#ifndef CP3_ALWAYS_INLINE\n"
+    "#if defined(_MSC_VER)\n"
+    "#define CP3_ALWAYS_INLINE __forceinline\n"
+    "#elif defined(__clang__) || defined(__GNUC__)\n"
+    "#define CP3_ALWAYS_INLINE __attribute__((always_inline)) inline\n"
+    "#else\n"
+    "#define CP3_ALWAYS_INLINE inline\n"
+    "#endif\n"
+    "#endif  // CP3_ALWAYS_INLINE\n";
+
+// Size caps for the always-inline hint: inlining is unobservable except for
+// code size, and every admitted call site would carry a copy of the body, so
+// only bodies that are small by construction qualify. The node cap is the
+// finer-bounded proxy (a handful of large expressions counts here even when
+// the statement count is tiny); the walk stops at the first cap breach.
+constexpr std::size_t kAlwaysInlineMaxParams = 8;
+constexpr std::size_t kAlwaysInlineMaxStatements = 12;
+constexpr std::size_t kAlwaysInlineMaxNodes = 96;
+
+std::optional<std::uint32_t> alwaysInlineBindingOf(const SemaResult& sema,
+                                                   std::uint32_t nodeId) {
+    const auto binding = sema.resolvedBindings.find(nodeId);
+    if (binding == sema.resolvedBindings.end()) return std::nullopt;
+    return binding->second;
+}
+
+// Leaf-purity scan for the always-inline hint in addFunction, mirroring
+// PureLeafFunctionScan (emit/control/control.cpp, whose anon-namespace scan
+// is not callable from here): the body may only read its own parameters,
+// its own locals and numeric module consts (immutable, so their values
+// cannot change under the call); write only its parameters (never `ref`,
+// never with defaults, never rest or destructured) and its locals; touch no
+// member or index expression at all except an unbound `Math.*` call root;
+// nest no function, arrow, class or enum; and call nothing except unbound
+// `Math.*` members and the unshadowed `parseTo` scalar-conversion builtin
+// on a single numeric argument (the spectral-norm `A(i, j)` shape:
+// `const den = ...; return 1.0 / parseTo<f64>(den)`). Everything else - other
+// globals read or written, `this`, member/index reads, spreads, weak
+// handles, `throw`, `for-of`/`for-in` and `catch` bindings - rejects, as do
+// a `try` statement (an EH region need not force-inline) and any breach of
+// the size caps above. Parameter bindings are the `Parameter` node ids and
+// local bindings the declarator node ids, the declNodeId scheme sema
+// publishes in `resolvedBindings`. Async and generic functions reject up
+// front; virtual/override cannot occur (addFunction emits free functions
+// only - methods never reach it).
+class AlwaysInlineLeafScan final : public StructuralWalk {
+public:
+    AlwaysInlineLeafScan(
+        const FunctionDeclaration& decl, const SemaResult& sema,
+        const std::unordered_map<std::uint32_t, double>& numericConsts,
+        std::function<bool(const std::string&)> hasValueBinding,
+        std::function<bool(const std::string&)> unshadowedName)
+        : sema_(sema),
+          numericConsts_(numericConsts),
+          hasValueBinding_(std::move(hasValueBinding)),
+          unshadowedName_(std::move(unshadowedName)) {
+        if (decl.isAsync || decl.isExported || !decl.body ||
+            !decl.typeParams.empty() ||
+            decl.params.size() > kAlwaysInlineMaxParams) {
+            reject = true;
+            return;
+        }
+        for (const auto& param : decl.params) {
+            if (!param || param->isRef || param->isRest ||
+                param->defaultValue || !param->name ||
+                param->name->kind != NodeKind::Identifier) {
+                reject = true;
+                return;
+            }
+            paramBindings_.insert(param->nodeId);
+        }
+    }
+
+    bool reject = false;
+
+    void run(const FunctionDeclaration& decl) {
+        if (!reject && decl.body) walk(*decl.body);
+    }
+
+protected:
+    bool onNode(const Node& node) override {
+        if (reject) return true;
+        if (++nodes_ > kAlwaysInlineMaxNodes) {
+            reject = true;
+            return true;
+        }
+        switch (node.kind) {
+            case NodeKind::expressionstatement:
+            case NodeKind::BlockStatement:
+            case NodeKind::EmptyStatement:
+            case NodeKind::VariableDeclaration:
+            case NodeKind::IfStatement:
+            case NodeKind::WhileStatement:
+            case NodeKind::DoWhileStatement:
+            case NodeKind::ForStatement:
+            case NodeKind::ForOfStatement:
+            case NodeKind::ForInStatement:
+            case NodeKind::SwitchStatement:
+            case NodeKind::BreakStatement:
+            case NodeKind::ContinueStatement:
+            case NodeKind::ReturnStatement:
+            case NodeKind::ThrowStatement:
+            case NodeKind::TryStatement:
+            case NodeKind::LabeledStatement:
+                if (++statements_ > kAlwaysInlineMaxStatements) {
+                    reject = true;
+                    return true;
+                }
+                break;
+            default:
+                break;
+        }
+        switch (node.kind) {
+            case NodeKind::ArrowFunction:
+            case NodeKind::FunctionDeclaration:
+            case NodeKind::ClassDeclaration:
+            case NodeKind::EnumDeclaration:
+            case NodeKind::AwaitExpr:
+            case NodeKind::NewExpr:
+            case NodeKind::TemplateLiteral:
+            case NodeKind::AsExpr:
+            case NodeKind::NonNullExpr:
+            case NodeKind::ArrayPattern:
+            case NodeKind::ObjectPattern:
+            case NodeKind::ThisExpr:
+            case NodeKind::IndexExpr:
+            case NodeKind::ThrowStatement:
+            case NodeKind::TryStatement:
+            case NodeKind::ForOfStatement:
+            case NodeKind::ForInStatement:
+            case NodeKind::SpreadElement:
+            case NodeKind::WeakExpr:
+                reject = true;
+                return true;
+            case NodeKind::UnaryExpr:
+                if (static_cast<const UnaryExpr&>(node).op ==
+                    UnaryOp::Delete) {
+                    reject = true;
+                    return true;
+                }
+                break;
+            case NodeKind::MemberExpr: {
+                const auto& member = static_cast<const MemberExpr&>(node);
+                if (member.optional || !isMathRoot(member.object.get())) {
+                    reject = true;
+                    return true;
+                }
+                break;
+            }
+            case NodeKind::CallExpr: {
+                const auto& call = static_cast<const CallExpr&>(node);
+                if (!mathCallAllowed(call) && !parseToAllowed(call)) {
+                    reject = true;
+                    return true;
+                }
+                break;
+            }
+            case NodeKind::AssignmentExpr: {
+                const auto& assignment =
+                    static_cast<const AssignmentExpr&>(node);
+                if (!assignment.target ||
+                    assignment.target->kind != NodeKind::Identifier) {
+                    reject = true;
+                    return true;
+                }
+                break;
+            }
+            case NodeKind::UpdateExpr: {
+                const auto& update = static_cast<const UpdateExpr&>(node);
+                if (!update.operand ||
+                    update.operand->kind != NodeKind::Identifier) {
+                    reject = true;
+                    return true;
+                }
+                break;
+            }
+            default:
+                break;
+        }
+        return false;
+    }
+
+    void readIdentifier(const Identifier& id) override {
+        if (reject) return;
+        const auto binding = alwaysInlineBindingOf(sema_, id.nodeId);
+        if (!binding) {
+            // Only the two admitted call roots read unbound: the `Math`
+            // namespace and the `parseTo` builtin (admission itself is
+            // decided at the CallExpr node).
+            if ((id.name == "Math" && isMathRoot(&id)) ||
+                (id.name == "parseTo" && unshadowedName_ &&
+                 unshadowedName_("parseTo"))) {
+                return;
+            }
+            reject = true;
+            return;
+        }
+        if (paramBindings_.count(*binding) != 0 ||
+            localBindings_.count(*binding) != 0 ||
+            numericConsts_.count(*binding) != 0) {
+            return;
+        }
+        reject = true;
+    }
+
+    void writeIdentifier(const Identifier& id) override {
+        if (reject) return;
+        const auto binding = alwaysInlineBindingOf(sema_, id.nodeId);
+        if (!binding || (paramBindings_.count(*binding) == 0 &&
+                         localBindings_.count(*binding) == 0)) {
+            reject = true;
+        }
+    }
+
+    void boundDeclarator(const VariableDeclarator& declaration) override {
+        if (reject) return;
+        if (!declaration.id ||
+            declaration.id->kind != NodeKind::Identifier) {
+            reject = true;
+            return;
+        }
+        localBindings_.insert(declaration.nodeId);
+        localNames_.insert(
+            static_cast<const Identifier&>(*declaration.id).name);
+    }
+
+    void bindNames(const std::vector<std::string>& names, bool) override {
+        // Declarator and for-header names arrive here after their
+        // boundDeclarator recorded them; anything else (a catch binding)
+        // is outside the admitted subset. Actual uses are binding-checked
+        // in read/writeIdentifier either way.
+        for (const std::string& name : names) {
+            if (localNames_.count(name) == 0) reject = true;
+        }
+    }
+
+    void enterFrame(const Node&, const ParamList*) override {
+        reject = true;
+    }
+    void leaveFrame() override {}
+
+private:
+    bool isMathRoot(const Expr* e) const {
+        if (!e || e->kind != NodeKind::Identifier) return false;
+        const auto& id = static_cast<const Identifier&>(*e);
+        return id.name == "Math" &&
+               !alwaysInlineBindingOf(sema_, id.nodeId) &&
+               (!hasValueBinding_ || !hasValueBinding_("Math"));
+    }
+
+    bool mathCallAllowed(const CallExpr& call) const {
+        if (call.optional || !call.callee ||
+            call.callee->kind != NodeKind::MemberExpr) {
+            return false;
+        }
+        const auto& member = static_cast<const MemberExpr&>(*call.callee);
+        return !member.optional && isMathRoot(member.object.get());
+    }
+
+    // The unshadowed `parseTo` builtin on one numeric argument: the
+    // scalar-conversion call the spectral-norm kernel uses
+    // (`1.0 / parseTo<f64>(den)`).
+    bool parseToAllowed(const CallExpr& call) const {
+        if (call.optional || !call.callee ||
+            call.callee->kind != NodeKind::Identifier ||
+            call.arguments.size() != 1 || !call.arguments.front() ||
+            call.arguments.front()->kind == NodeKind::SpreadElement) {
+            return false;
+        }
+        const auto& id = static_cast<const Identifier&>(*call.callee);
+        if (id.name != "parseTo" ||
+            alwaysInlineBindingOf(sema_, id.nodeId) ||
+            (unshadowedName_ && !unshadowedName_("parseTo"))) {
+            return false;
+        }
+        const Type* argType = sema_.typeOf(call.arguments.front()->nodeId);
+        if (argType == nullptr) return false;
+        Type base = *argType;
+        if (base.isLiteral()) base = base.literalBaseType();
+        return base.kind == TypeKind::Number ||
+               base.kind == TypeKind::Native;
+    }
+
+    const SemaResult& sema_;
+    const std::unordered_map<std::uint32_t, double>& numericConsts_;
+    std::function<bool(const std::string&)> hasValueBinding_;
+    std::function<bool(const std::string&)> unshadowedName_;
+    std::unordered_set<std::uint32_t> paramBindings_;
+    std::unordered_set<std::uint32_t> localBindings_;
+    std::unordered_set<std::string> localNames_;
+    std::size_t nodes_ = 0;
+    std::size_t statements_ = 0;
+};
 
 }  // namespace
 
@@ -571,6 +883,34 @@ void Generator::addFunction(const FunctionDeclaration& fd, std::string& decls,
         return stmtOk(*fd.body, locals);
     }();
 
+    // Proved always-inline: AlwaysInlineLeafScan (the anonymous namespace
+    // above) mirrors PureLeafFunctionScan's leaf-purity rules and adds the
+    // size caps, so a qualifying body is small and calls at most the pure
+    // `Math.*` / `parseTo` leaves - big, recursive-by-call, async, generic
+    // and impure (global-writing) bodies keep the ordinary spelling. The
+    // hint rides on the definition only: the forward declaration is shared
+    // with the generated header, and marking it `inline` there would change
+    // the function's linkage in every TU that merely declares it (an
+    // ill-formed-no-diagnostic-required shape when the body is not visible
+    // there), while the body is visible exactly where the definition lands.
+    // Computed here, once per emission of this declaration; `functions_` /
+    // `importBindings_` / `numericConstBindings_` are settled before the
+    // emit walk, so the verdict cannot drift between the two spellings.
+    const bool alwaysInlineProved = [&]() -> bool {
+        AlwaysInlineLeafScan scan(fd, sema_, numericConstBindings_,
+                                  [this](const std::string& name) {
+                                      return hasValueBinding(name);
+                                  },
+                                  [this](const std::string& name) {
+                                      return functions_.count(name) == 0 &&
+                                             importBindings_.count(name) == 0 &&
+                                             !hasValueBinding(name);
+                                  });
+        if (scan.reject) return false;
+        scan.run(fd);
+        return !scan.reject;
+    }();
+
     // int64 fast path (D64, int_mode.cpp): attempt the body once with every
     // `number` lowered to a guarded std::int64_t. A discarded attempt leaves
     // the ordinary double body below as the only lowering; a kept one is
@@ -601,8 +941,19 @@ void Generator::addFunction(const FunctionDeclaration& fd, std::string& decls,
     // unit's TU; the unit TU emits no matching definition (the header's copy
     // is identical). Non-generic functions keep the unit-TU definition.
     std::string& bodyDecls = fd.typeParams.empty() ? defs : decls;
+    // A qualifying function is never generic, so bodyDecls is defs here and
+    // the macro block lands once per TU (searched for, not assumed absent:
+    // defs is the accumulated definition stream of this unit). The block
+    // precedes the line directive so `#line` still pins the signature - and
+    // the body after it - to the function line.
+    if (alwaysInlineProved &&
+        bodyDecls.find(kAlwaysInlineMacroLine) == std::string::npos) {
+        bodyDecls += kAlwaysInlineMacroBlock;
+    }
     emitLineDirective(fd, bodyDecls);
-    bodyDecls += signatureDef + " {\n";
+    bodyDecls += (alwaysInlineProved ? "CP3_ALWAYS_INLINE " + signatureDef
+                                     : signatureDef) +
+                 " {\n";
     // The prologue is structural: pin its lines to the function line so the
     // wrapper's argument stores cannot pose as statements of their own (the
     // source line counter would otherwise drift one line per statement).

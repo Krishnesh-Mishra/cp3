@@ -57,11 +57,21 @@
 //     never match), generic callees (the view would deduce a template
 //     parameter), and every unclassified context - reject the candidate
 //     and keep the owning spelling;
-//   * a chained slice over another admitted borrowed binding is dropped
-//     (fixpoint): `sliceView` takes `const std::string&`, so borrowing
-//     from a view would point into the converting temporary, dead at the
-//     end of the declaration. The emission guard in emit/decl/decl.cpp
-//     re-checks this and every spelling fact.
+//   * a chained slice over another admitted borrowed binding
+//     (`const t2 = t1.slice(...)` with `t1` itself borrowed) is admitted
+//     when the intermediate survives: its own whole-unit root-owner proof
+//     is inherited transitively, and this candidate rechecks the
+//     intermediate as its owner (never written, frame-local reads,
+//     approved consumer shapes - a slice receiver is one). Chained
+//     members are recognised by the fixpoint below but NOT published to
+//     `stringRefDecls_` yet: the only `sliceView`/`substringView`
+//     overloads take `const std::string&`, so a view over a view would
+//     bind a converting temporary dead at declaration end (and the
+//     emission guard in emit/decl/decl.cpp rejects borrowed receivers).
+//     Publishing awaits `string_view` overloads in std/string.hpp plus
+//     that guard's relaxation; see the publish site. (Composing offsets
+//     into the root owner instead would be unsound: clamped/truncated
+//     runtime indices do not compose.)
 //
 // A construct the structural walk does not descend into (a class body, an
 // `as`/`!` assertion, an enum initializer, an object-literal method, a
@@ -941,7 +951,10 @@ void Generator::analyzeStringRefs(const Program& program) {
 
     struct Survivor {
         std::uint32_t tail = 0;
+        // Receiver binding: the root owner at chain depth 1, an
+        // intermediate borrowed tail deeper in a chain.
         std::uint32_t owner = 0;
+        bool chained = false;  // receiver is itself a survivor tail
     };
     std::vector<Survivor> survivors;
     for (const Candidate& cand : scan.candidates) {
@@ -1041,25 +1054,49 @@ void Generator::analyzeStringRefs(const Program& program) {
         survivors.push_back({tailBinding, ownerBinding});
     }
 
-    // Chained borrows: a candidate whose owner is itself borrowed would
-    // point into a converting temporary. Drop such candidates to a
-    // fixpoint (the dropped owner then spells as an owning string, which
-    // is the safe form for whatever remains); cycles drop entirely.
-    bool changed = true;
-    while (changed) {
-        changed = false;
-        std::unordered_set<std::uint32_t> tails;
-        for (const Survivor& s : survivors) tails.insert(s.tail);
-        const std::size_t before = survivors.size();
+    // Chained borrows: a survivor may receive from another survivor.
+    // Seed survivors whose receiver is not a survivor tail - that
+    // receiver spells as an owning string at emission (a plain owner, or
+    // a slice declarator this proof rejected), so a direct view into it
+    // is exactly the depth-1 proof above. Propagate acceptance along
+    // receiver links: each intermediate is itself a survivor, so the
+    // root owner's whole-unit proof is inherited transitively (and the
+    // candidate loop already rechecked the intermediate as an owner:
+    // never written, frame-local reads, approved shapes). Cycles are
+    // never seeded and drop entirely.
+    {
+        std::unordered_set<std::uint32_t> survivorTails;
+        for (const Survivor& s : survivors) survivorTails.insert(s.tail);
+        std::unordered_set<std::uint32_t> accepted;
+        bool changed = true;
+        while (changed) {
+            changed = false;
+            for (Survivor& s : survivors) {
+                if (accepted.count(s.tail) != 0) continue;
+                if (survivorTails.count(s.owner) == 0) {
+                    accepted.insert(s.tail);
+                    changed = true;
+                } else if (accepted.count(s.owner) != 0) {
+                    s.chained = true;
+                    accepted.insert(s.tail);
+                    changed = true;
+                }
+            }
+        }
         survivors.erase(
             std::remove_if(survivors.begin(), survivors.end(),
                            [&](const Survivor& s) {
-                               return tails.count(s.owner) != 0;
+                               return accepted.count(s.tail) == 0;
                            }),
             survivors.end());
-        changed = survivors.size() != before;
     }
     for (const Survivor& s : survivors) {
+        // Gate (see the file header): chained members stay unpublished
+        // until `string_view` sliceView/substringView overloads exist in
+        // std/string.hpp and stringRefDeclText (emit/decl/decl.cpp)
+        // admits a borrowed receiver; then lift this one line. The
+        // decl.cpp guard is a second belt, not the gate to rely on.
+        if (s.chained) continue;
         stringRefDecls_.insert(s.tail);
     }
 }

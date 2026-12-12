@@ -120,7 +120,39 @@ struct GeneratorState {
         std::int64_t maxOffset = 0;
     };
 
+    // DP rolling-rows plan (#30, escape_analysis.cpp `analyzeRollingRows`):
+    // a flat `H x W` i64/numeric table whose only uses are a zero-push init
+    // loop, classified reads/writes inside one outer/inner nest (rows
+    // `outer` and `outer - 1` only), and post-reads of row
+    // `outerBound - 1`. The init loop shrinks to `2 * W` pushes, so the
+    // nest keeps only the current and previous rows: every classified
+    // index `row * W + col` is rewritten to `((row & 1) * W + col)` through
+    // the checked accessors on the shrunk buffer. Fail-closed: any use
+    // the proof cannot classify rejects the whole plan.
+    struct RollingPlan {
+        std::uint32_t binding = 0;       // candidate declarator (sema binding)
+        std::uint32_t wBinding = 0;      // the column-count const binding
+        const Identifier* wId = nullptr;  // a W identifier node (text source)
+        const Identifier* outerId = nullptr;  // outer counter identifier node
+        std::uint32_t outerWhileNode = 0;
+        std::uint32_t initWhileNode = 0;
+        const Expr* initBoundExpr = nullptr;  // the `H * W` multiply node
+        std::uint32_t initPushMemberNode = 0;
+        std::uint32_t initPushCallNode = 0;
+        std::int64_t outerBoundValue = 0;  // proven outer-bound value (>= 1)
+        std::int64_t wValue = 0;           // proven W value (>= 1)
+        // IndexExpr node ids classified inside the nest (reads + writes).
+        std::unordered_set<std::uint32_t> nestIndexNodes;
+        // Post-nest read IndexExpr node ids (row == outerBoundValue - 1).
+        std::unordered_set<std::uint32_t> postReadNodes;
+    };
+
 protected:
+    // DP rolling-rows plan pass (#30): runs from runUnit after
+    // analyzeEscapeAllocations (code_generator.cpp) and fills
+    // `rollingPlans_`. Defined in support/core/escape_analysis.cpp.
+    void analyzeRollingRows(const Program& program);
+
     // The int64 fast-path state (D64); see `struct IntMode` above.
     std::unique_ptr<IntMode> intMode_;
 
@@ -405,6 +437,15 @@ bool needsJsonFile_ = false;   // JSON parseFile/stringifyToFile -> cp3/std/json
     // [minOffset, maxOffset] may use the pointer (typed-arrays
     // codegen_methods.cpp); every other site keeps the checked accessors.
     std::unordered_map<std::uint32_t, ArraySnapshot> activeArraySnapshots_;
+    // DP rolling-rows plans by candidate binding (analyzeRollingRows);
+    // `activeRollingPlans_` is the save/restore stack emitWhile pushes
+    // while emitting a proven outer nest (mirrors activeArraySnapshots_),
+    // and `rollingShrunkBindings_` records the bindings whose init loop
+    // was actually emitted shrunk (post-read rewriting keys off it, so a
+    // nest whose init loop took an unshrunk path can never rewrite).
+    std::unordered_map<std::uint32_t, RollingPlan> rollingPlans_;
+    std::vector<const RollingPlan*> activeRollingPlans_;
+    std::unordered_set<std::uint32_t> rollingShrunkBindings_;
     std::unordered_set<std::uint32_t> reported_;
 };
 

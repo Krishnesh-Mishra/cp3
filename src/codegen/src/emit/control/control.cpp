@@ -398,6 +398,36 @@ bool snapshotBaseAdmitted(
     }
 }
 
+// Every identifier name in an admitted base subtree. Sema records no
+// binding for plain assignment/update targets, so the unwritten-base
+// checks also need this name-based fallback (it over-rejects same-name
+// shadows - fail-closed, never unsound).
+void snapshotBaseNames(const Expr* e,
+                       std::unordered_set<std::string>& names) {
+    if (!e) return;
+    switch (e->kind) {
+        case NodeKind::Identifier:
+            names.insert(static_cast<const Identifier&>(*e).name);
+            break;
+        case NodeKind::UnaryExpr:
+            snapshotBaseNames(
+                static_cast<const UnaryExpr&>(*e).operand.get(), names);
+            break;
+        case NodeKind::BinaryExpr: {
+            const auto& b = static_cast<const BinaryExpr&>(*e);
+            snapshotBaseNames(b.left.get(), names);
+            snapshotBaseNames(b.right.get(), names);
+            break;
+        }
+        case NodeKind::MemberExpr:
+            snapshotBaseNames(
+                static_cast<const MemberExpr&>(*e).object.get(), names);
+            break;
+        default:
+            break;
+    }
+}
+
 // The counter identifier inside an affine counter expression (the condition
 // side), with its offset from the plain counter.
 const Identifier* snapshotCounterIn(
@@ -806,6 +836,12 @@ struct ArraySnapshotPlan {
     // plus the whole-program exact-contents proof (see
     // snapshotExactReductionProven) - only ever set with both in hand.
     bool exactReduction = false;
+    // Intrinsics eligibility (#30): a literal/const trip bound and the
+    // counter spelling, for the guarded prefetch/unroll spellings at the
+    // loop emission sites.
+    bool literalBound = false;
+    std::int64_t boundValue = 0;
+    std::string counterText;
 };
 
 // The loop-body scan behind the snapshot proof. Rejects (fail-closed) on:
@@ -867,6 +903,10 @@ public:
     // Every binding written through a plain identifier (assignment/update
     // target, or an existing-variable for-of/for-in left) in the body.
     std::unordered_set<std::uint32_t> writtenBindings;
+    // Names of identifier writes whose binding sema did not record (plain
+    // assignment/update targets are unrecorded): the name-based fallback
+    // for the invariant-base unwritten check.
+    std::unordered_set<std::string> writtenNames;
 
 protected:
     bool onNode(const Node& node) override {
@@ -972,7 +1012,11 @@ protected:
                         static_cast<const Identifier&>(*left);
                     const auto binding =
                         snapshotBindingOf(sema_, id.nodeId);
-                    if (binding) writtenBindings.insert(*binding);
+                    if (binding) {
+                        writtenBindings.insert(*binding);
+                    } else {
+                        writtenNames.insert(id.name);
+                    }
                     if ((binding && *binding == receiverBinding_) ||
                         (!binding && id.name == receiverName_)) {
                         reject = true;
@@ -1035,10 +1079,15 @@ protected:
             writtenBindings.insert(*binding);
             if (*binding == receiverBinding_) reject = true;
             else if (*binding == counterBinding_) ++counterWrites;
-        } else if (id.name == receiverName_) {
-            reject = true;
-        } else if (id.name == counterName_) {
-            ++counterWrites;
+        } else {
+            // Unrecorded target (sema publishes no binding for plain
+            // writes): track by name for the base-unwritten check.
+            writtenNames.insert(id.name);
+            if (id.name == receiverName_) {
+                reject = true;
+            } else if (id.name == counterName_) {
+                ++counterWrites;
+            }
         }
     }
 
@@ -2007,6 +2056,7 @@ std::string Generator::emitWhile(const WhileStatement& w,
             // evaluations never reached. Its bindings must also be
             // unwritten in the body (checked against the scan below).
             std::vector<std::uint32_t> baseBindings;
+            std::unordered_set<std::string> baseNames;
             if (receiver.hasBase) {
                 const std::unordered_set<std::uint32_t> noForbidden;
                 if (intOn() ||
@@ -2016,6 +2066,7 @@ std::string Generator::emitWhile(const WhileStatement& w,
                                           baseBindings)) {
                     continue;
                 }
+                snapshotBaseNames(receiver.base, baseNames);
                 Type baseType = effectiveType(*receiver.base);
                 if (baseType.isLiteral()) {
                     baseType = baseType.literalBaseType();
@@ -2061,6 +2112,15 @@ std::string Generator::emitWhile(const WhileStatement& w,
                 if (scan.writtenBindings.count(binding) != 0) {
                     baseWritten = true;
                     break;
+                }
+            }
+            if (!baseWritten) {
+                // Name fallback: plain writes carry no recorded binding.
+                for (const std::string& name : baseNames) {
+                    if (scan.writtenNames.count(name) != 0) {
+                        baseWritten = true;
+                        break;
+                    }
                 }
             }
             if (baseWritten) continue;
@@ -2158,15 +2218,21 @@ std::string Generator::emitWhile(const WhileStatement& w,
             plan.maxOffset = condition->condOffset;
             plan.hasWrite = scan.hasMatchingWrite;
             plan.exactReduction = exactReduction;
+            plan.literalBound = condition->literalBound;
+            plan.boundValue = condition->boundValue;
+            plan.counterText = counterText;
             plans.push_back(std::move(plan));
         }
         return plans;
     }();
     const bool snapshotScope = !snapshotPlans.empty();
-    bool snapshotExactReduction = false;
+    // The reassociate pragma is loop-scoped, so it may fire only when
+    // EVERY plan's receiver is proven exact; one unproven receiver's
+    // accumulation would otherwise be reassociated too.
+    bool snapshotExactReduction = !snapshotPlans.empty();
     for (const ArraySnapshotPlan& plan : snapshotPlans) {
         snapshotExactReduction =
-            snapshotExactReduction || plan.exactReduction;
+            snapshotExactReduction && plan.exactReduction;
     }
     std::vector<std::pair<std::uint32_t, std::optional<ArraySnapshot>>>
         previousSnapshots;
@@ -2249,21 +2315,52 @@ std::string Generator::emitWhile(const WhileStatement& w,
                 line(out, indent,
                      "const bool " + snapshotPlan.gateName + " = " +
                          snapshotPlan.gateText + ";");
-                line(out, indent,
-                     std::string(snapshotPlan.hasWrite ? "" : "const ") +
-                         snapshotPlan.elemCpp + "* const " +
-                         snapshotPlan.dataName + " = " +
-                         snapshotPlan.gateName + " ? (*" +
-                         snapshotPlan.receiverText +
-                         ").data() + static_cast<std::size_t>((" +
-                         snapshotPlan.baseText + ")) : (*" +
-                         snapshotPlan.receiverText + ").data();");
+                {
+                    // `__restrict__` (#30): the snapshot proof admitted
+                    // no call that could alias the buffer, so the raw
+                    // pointer may carry the qualifier on the clang/GNU
+                    // lanes cp3 targets; MSVC has no `__restrict__`
+                    // spelling, so it keeps the plain declaration.
+                    const std::string plainDecl =
+                        std::string(snapshotPlan.hasWrite ? "" : "const ") +
+                        snapshotPlan.elemCpp + "* const " +
+                        snapshotPlan.dataName + " = " +
+                        snapshotPlan.gateName + " ? (*" +
+                        snapshotPlan.receiverText +
+                        ").data() + static_cast<std::size_t>((" +
+                        snapshotPlan.baseText + ")) : (*" +
+                        snapshotPlan.receiverText + ").data();";
+                    const std::string restrictDecl =
+                        std::string(snapshotPlan.hasWrite ? "" : "const ") +
+                        snapshotPlan.elemCpp + "* __restrict__ const " +
+                        snapshotPlan.dataName + " = " +
+                        snapshotPlan.gateName + " ? (*" +
+                        snapshotPlan.receiverText +
+                        ").data() + static_cast<std::size_t>((" +
+                        snapshotPlan.baseText + ")) : (*" +
+                        snapshotPlan.receiverText + ").data();";
+                    line(out, indent, "#if defined(_MSC_VER)");
+                    line(out, indent, plainDecl);
+                    line(out, indent, "#else");
+                    line(out, indent, restrictDecl);
+                    line(out, indent, "#endif");
+                }
             } else {
-                line(out, indent,
-                     std::string(snapshotPlan.hasWrite ? "" : "const ") +
-                         snapshotPlan.elemCpp + "* const " +
-                         snapshotPlan.dataName + " = (*" +
-                         snapshotPlan.receiverText + ").data();");
+                const std::string plainDecl =
+                    std::string(snapshotPlan.hasWrite ? "" : "const ") +
+                    snapshotPlan.elemCpp + "* const " +
+                    snapshotPlan.dataName + " = (*" +
+                    snapshotPlan.receiverText + ").data();";
+                const std::string restrictDecl =
+                    std::string(snapshotPlan.hasWrite ? "" : "const ") +
+                    snapshotPlan.elemCpp + "* __restrict__ const " +
+                    snapshotPlan.dataName + " = (*" +
+                    snapshotPlan.receiverText + ").data();";
+                line(out, indent, "#if defined(_MSC_VER)");
+                line(out, indent, plainDecl);
+                line(out, indent, "#else");
+                line(out, indent, restrictDecl);
+                line(out, indent, "#endif");
                 line(out, indent,
                      "const bool " + snapshotPlan.gateName + " = " +
                          snapshotPlan.gateText + ";");
@@ -2282,6 +2379,35 @@ std::string Generator::emitWhile(const WhileStatement& w,
                               snapshotPlan.minOffset,
                               snapshotPlan.maxOffset};
         }
+    }
+    // DP rolling-rows plans (#30): the init loop shrinks to 2*W pushes
+    // (one checked evaluation of the original H*W bound first, so an
+    // overflowing H*W still traps before the first push exactly as the
+    // original condition's checked multiply did), and the outer nest
+    // pushes its plan for the dispatch in typed-arrays/codegen_methods.
+    const RollingPlan* rollingOuterPlan = nullptr;
+    const RollingPlan* rollingInitPlan = nullptr;
+    for (const auto& planEntry : rollingPlans_) {
+        if (planEntry.second.outerWhileNode == w.nodeId) {
+            rollingOuterPlan = &planEntry.second;
+        }
+        if (planEntry.second.initWhileNode == w.nodeId) {
+            rollingInitPlan = &planEntry.second;
+        }
+    }
+    const std::string rollingHwName =
+        "cp3_roll_hw_" + std::to_string(w.nodeId);
+    if (rollingInitPlan != nullptr && !intOn() &&
+        int64Loops_.count(w.nodeId) == 0 && w.condition &&
+        rollingInitPlan->initBoundExpr != nullptr &&
+        rollingInitPlan->wId != nullptr) {
+        line(out, indent,
+             "// rolling-rows init (#30): min(H*W, 2*W), one checked H*W");
+        line(out, indent, "const auto " + rollingHwName + " = (" +
+                              expr(*rollingInitPlan->initBoundExpr) + ");");
+        rollingShrunkBindings_.insert(rollingInitPlan->binding);
+    } else {
+        rollingInitPlan = nullptr;
     }
     const auto finishFastLoop = [&]() {
         if (!fastScope && !snapshotScope) return;
@@ -2304,6 +2430,15 @@ std::string Generator::emitWhile(const WhileStatement& w,
     };
     // A counted push loop reserves its remaining pushes once (emit/push_reserve.cpp).
     emitPushReserveHint(w, out, indent);
+    // Rolling-rows nest context (#30): pushed only when the init loop
+    // was actually emitted shrunk above, so a nest whose init took the
+    // int64-loop path can never rewrite against a full buffer.
+    bool rollingPushed = false;
+    if (rollingOuterPlan != nullptr && !intOn() &&
+        rollingShrunkBindings_.count(rollingOuterPlan->binding) != 0) {
+        activeRollingPlans_.push_back(rollingOuterPlan);
+        rollingPushed = true;
+    }
     const std::string breakLabel = freshLabel("while_end_");
     const std::string continueLabel = freshLabel("while_next_");
     pushFlowFrame(true, breakLabel, continueLabel, jsLabel);
@@ -2327,9 +2462,21 @@ std::string Generator::emitWhile(const WhileStatement& w,
         popFlowFrame();
         line(out, indent, breakLabel + ": ;");
         finishFastLoop();
+        if (rollingPushed) activeRollingPlans_.pop_back();
         return continueLabel;
     }
-    const std::string condition = w.condition ? condCondition(*w.condition) : "false";
+    std::string condition = w.condition ? condCondition(*w.condition) : "false";
+    if (rollingInitPlan != nullptr && w.condition) {
+        const auto& condExpr =
+            static_cast<const BinaryExpr&>(*w.condition);
+        const std::string counterText = expr(*condExpr.left);
+        const std::string wText = expr(*rollingInitPlan->wId);
+        condition = counterText +
+                    " < ((static_cast<std::int64_t>(" + rollingHwName +
+                    ") < static_cast<std::int64_t>(2 * (" + wText +
+                    "))) ? static_cast<std::int64_t>(" + rollingHwName +
+                    ") : static_cast<std::int64_t>(2 * (" + wText + ")))";
+    }
     if (fastLoop && fast->second.exactReduction) {
         line(out, indent, "#if defined(__clang__)");
         line(out, indent, "#pragma clang loop vectorize(enable)");
@@ -2340,12 +2487,52 @@ std::string Generator::emitWhile(const WhileStatement& w,
         line(out, indent, "#pragma clang loop vectorize(enable)");
         line(out, indent, "#endif");
     }
+    {
+        // Snapshot-loop unroll (#30): a proven literal trip bound of at
+        // most 32 may fully unroll; spelling mirrors the vectorize
+        // pragma above (clang-only, guarded).
+        bool unroll = false;
+        for (const ArraySnapshotPlan& plan : snapshotPlans) {
+            unroll = unroll || (plan.literalBound && plan.boundValue > 0 &&
+                                plan.boundValue <= 32);
+        }
+        if (unroll) {
+            line(out, indent, "#if defined(__clang__)");
+            line(out, indent, "#pragma clang loop unroll(full)");
+            line(out, indent, "#endif");
+        }
+    }
     line(out, indent, "while (" + condition + ") {");
     if (w.body) {
         // The body is one scope deeper than the continue label: a `goto` to
         // that label must not jump over an initialized declaration in the
         // loop body's own block.
         line(out, indent + 1, "{");
+        // Snapshot-loop intrinsics (#30), at the top of the body:
+        // a guarded prefetch 8 elements ahead on long literal trips
+        // (hint only, no semantics), and a guarded assume of the entry
+        // gate on gated plans (sound form: the branch is taken only
+        // when the gate holds, so the checked fallback keeps its
+        // exact behaviour when it does not).
+        for (const ArraySnapshotPlan& plan : snapshotPlans) {
+            if (plan.literalBound && plan.boundValue >= 64 &&
+                !plan.dataName.empty() && !plan.counterText.empty()) {
+                line(out, indent + 2, "#if defined(__clang__) || defined(__GNUC__)");
+                line(out, indent + 2,
+                     "__builtin_prefetch(" + plan.dataName +
+                         " + static_cast<std::size_t>(" + plan.counterText +
+                         ") + 8, 0, 1);");
+                line(out, indent + 2, "#endif");
+            }
+            if (!plan.gateName.empty()) {
+                line(out, indent + 2,
+                     "#if defined(__clang__) && __clang_major__ >= 19");
+                line(out, indent + 2,
+                     "if (" + plan.gateName + ") __builtin_assume(" +
+                         plan.gateName + ");");
+                line(out, indent + 2, "#endif");
+            }
+        }
         emitBranch(*w.body, out, indent + 2);
         line(out, indent + 1, "}");
     }
@@ -2354,6 +2541,7 @@ std::string Generator::emitWhile(const WhileStatement& w,
     popFlowFrame();
     line(out, indent, breakLabel + ": ;");
     finishFastLoop();
+    if (rollingPushed) activeRollingPlans_.pop_back();
     return continueLabel;
 }
 
@@ -2387,6 +2575,9 @@ class ForInitWriteScan final : public StructuralWalk {
 public:
     explicit ForInitWriteScan(const SemaResult& sema) : sema_(sema) {}
     std::unordered_set<std::uint32_t> written;
+    // Names of writes sema did not record a binding for (plain targets):
+    // the name-based fallback for the base-unwritten check.
+    std::unordered_set<std::string> writtenNames;
 
 protected:
     bool onNode(const Node& node) override {
@@ -2398,7 +2589,12 @@ protected:
         }
         if (target != nullptr && target->kind == NodeKind::Identifier) {
             const auto binding = snapshotBindingOf(sema_, target->nodeId);
-            if (binding) written.insert(*binding);
+            if (binding) {
+                written.insert(*binding);
+            } else {
+                writtenNames.insert(
+                    static_cast<const Identifier&>(*target).name);
+            }
         }
         return false;
     }
@@ -2407,6 +2603,8 @@ protected:
         written.insert(declaration.nodeId);
         if (declaration.id &&
             declaration.id->kind == NodeKind::Identifier) {
+            writtenNames.insert(
+                static_cast<const Identifier&>(*declaration.id).name);
             if (const auto binding =
                     snapshotBindingOf(sema_, declaration.id->nodeId)) {
                 written.insert(*binding);
@@ -2490,6 +2688,7 @@ std::string Generator::emitFor(const ForStatement& f,
         // the snapshot block below: a base over any of them would read the
         // pre-init value there, so invariant-base admission forbids them.
         std::unordered_set<std::uint32_t> initBindings;
+        std::unordered_set<std::string> initWrittenNames;
         if (f.init && f.init->kind == NodeKind::VariableDeclaration) {
             const auto& vd = static_cast<const VariableDeclaration&>(*f.init);
             for (const auto& declaration : vd.declarations) {
@@ -2527,6 +2726,7 @@ std::string Generator::emitFor(const ForStatement& f,
             initWrites.walk(*f.init);
             initBindings.insert(initWrites.written.begin(),
                                 initWrites.written.end());
+            initWrittenNames = initWrites.writtenNames;
         }
         // Receivers: v1 names one in the condition (the `.length` bound);
         // v2 (literal bound) discovers candidates from the body's matching
@@ -2586,6 +2786,7 @@ std::string Generator::emitFor(const ForStatement& f,
             // (the snapshot block precedes the header), and no body writes
             // to a base binding (checked against the scan below).
             std::vector<std::uint32_t> baseBindings;
+            std::unordered_set<std::string> baseNames;
             if (receiver.hasBase) {
                 if (intOn() ||
                     !snapshotBaseAdmitted(receiver.base, sema_,
@@ -2594,6 +2795,7 @@ std::string Generator::emitFor(const ForStatement& f,
                                           baseBindings)) {
                     continue;
                 }
+                snapshotBaseNames(receiver.base, baseNames);
                 Type baseType = effectiveType(*receiver.base);
                 if (baseType.isLiteral()) {
                     baseType = baseType.literalBaseType();
@@ -2638,6 +2840,17 @@ std::string Generator::emitFor(const ForStatement& f,
                 if (scan.writtenBindings.count(binding) != 0) {
                     baseWritten = true;
                     break;
+                }
+            }
+            if (!baseWritten) {
+                // Name fallbacks: plain writes carry no recorded binding,
+                // in the body scan and in the for-init write scan alike.
+                for (const std::string& name : baseNames) {
+                    if (scan.writtenNames.count(name) != 0 ||
+                        initWrittenNames.count(name) != 0) {
+                        baseWritten = true;
+                        break;
+                    }
                 }
             }
             if (baseWritten) continue;
@@ -2726,14 +2939,20 @@ std::string Generator::emitFor(const ForStatement& f,
             plan.maxOffset = condition->condOffset;
             plan.hasWrite = scan.hasMatchingWrite;
             plan.exactReduction = exactReduction;
+            plan.literalBound = condition->literalBound;
+            plan.boundValue = condition->boundValue;
+            plan.counterText = expr(*condition->counter);
             plans.push_back(std::move(plan));
         }
         return plans;
     }();
-    bool snapshotExactReduction = false;
+    // The reassociate pragma is loop-scoped, so it may fire only when
+    // EVERY plan's receiver is proven exact; one unproven receiver's
+    // accumulation would otherwise be reassociated too.
+    bool snapshotExactReduction = !snapshotPlans.empty();
     for (const ArraySnapshotPlan& plan : snapshotPlans) {
         snapshotExactReduction =
-            snapshotExactReduction || plan.exactReduction;
+            snapshotExactReduction && plan.exactReduction;
     }
     std::vector<std::pair<std::uint32_t, std::optional<ArraySnapshot>>>
         previousSnapshots;
@@ -2796,21 +3015,52 @@ std::string Generator::emitFor(const ForStatement& f,
                 // and guards forming the offset pointer in the ternary.
                 line(out, indent, "const bool " + snapshotPlan.gateName +
                                       " = " + snapshotPlan.gateText + ";");
-                line(out, indent,
-                     std::string(snapshotPlan.hasWrite ? "" : "const ") +
-                         snapshotPlan.elemCpp + "* const " +
-                         snapshotPlan.dataName + " = " +
-                         snapshotPlan.gateName + " ? (*" +
-                         snapshotPlan.receiverText +
-                         ").data() + static_cast<std::size_t>((" +
-                         snapshotPlan.baseText + ")) : (*" +
-                         snapshotPlan.receiverText + ").data();");
+                {
+                    // `__restrict__` (#30): the snapshot proof admitted
+                    // no call that could alias the buffer, so the raw
+                    // pointer may carry the qualifier on the clang/GNU
+                    // lanes cp3 targets; MSVC has no `__restrict__`
+                    // spelling, so it keeps the plain declaration.
+                    const std::string plainDecl =
+                        std::string(snapshotPlan.hasWrite ? "" : "const ") +
+                        snapshotPlan.elemCpp + "* const " +
+                        snapshotPlan.dataName + " = " +
+                        snapshotPlan.gateName + " ? (*" +
+                        snapshotPlan.receiverText +
+                        ").data() + static_cast<std::size_t>((" +
+                        snapshotPlan.baseText + ")) : (*" +
+                        snapshotPlan.receiverText + ").data();";
+                    const std::string restrictDecl =
+                        std::string(snapshotPlan.hasWrite ? "" : "const ") +
+                        snapshotPlan.elemCpp + "* __restrict__ const " +
+                        snapshotPlan.dataName + " = " +
+                        snapshotPlan.gateName + " ? (*" +
+                        snapshotPlan.receiverText +
+                        ").data() + static_cast<std::size_t>((" +
+                        snapshotPlan.baseText + ")) : (*" +
+                        snapshotPlan.receiverText + ").data();";
+                    line(out, indent, "#if defined(_MSC_VER)");
+                    line(out, indent, plainDecl);
+                    line(out, indent, "#else");
+                    line(out, indent, restrictDecl);
+                    line(out, indent, "#endif");
+                }
             } else {
-                line(out, indent,
-                     std::string(snapshotPlan.hasWrite ? "" : "const ") +
-                         snapshotPlan.elemCpp + "* const " +
-                         snapshotPlan.dataName + " = (*" +
-                         snapshotPlan.receiverText + ").data();");
+                const std::string plainDecl =
+                    std::string(snapshotPlan.hasWrite ? "" : "const ") +
+                    snapshotPlan.elemCpp + "* const " +
+                    snapshotPlan.dataName + " = (*" +
+                    snapshotPlan.receiverText + ").data();";
+                const std::string restrictDecl =
+                    std::string(snapshotPlan.hasWrite ? "" : "const ") +
+                    snapshotPlan.elemCpp + "* __restrict__ const " +
+                    snapshotPlan.dataName + " = (*" +
+                    snapshotPlan.receiverText + ").data();";
+                line(out, indent, "#if defined(_MSC_VER)");
+                line(out, indent, plainDecl);
+                line(out, indent, "#else");
+                line(out, indent, restrictDecl);
+                line(out, indent, "#endif");
                 if (!snapshotPlan.gateName.empty()) {
                     // Literal bound (v2): the start is already proven by
                     // the init, so the gate is the bound check alone,
@@ -2840,9 +3090,42 @@ std::string Generator::emitFor(const ForStatement& f,
         line(out, indent, "#pragma clang loop vectorize(enable)");
         line(out, indent, "#endif");
     }
+    {
+        // Snapshot-loop unroll (#30): see the emitWhile twin.
+        bool unroll = false;
+        for (const ArraySnapshotPlan& plan : snapshotPlans) {
+            unroll = unroll || (plan.literalBound && plan.boundValue > 0 &&
+                                plan.boundValue <= 32);
+        }
+        if (unroll) {
+            line(out, indent, "#if defined(__clang__)");
+            line(out, indent, "#pragma clang loop unroll(full)");
+            line(out, indent, "#endif");
+        }
+    }
     line(out, indent, "for (" + init + "; " + condition + "; " + update + ") {");
     if (f.body) {
         line(out, indent + 1, "{");
+        // Snapshot-loop intrinsics (#30): see the emitWhile twin.
+        for (const ArraySnapshotPlan& plan : snapshotPlans) {
+            if (plan.literalBound && plan.boundValue >= 64 &&
+                !plan.dataName.empty() && !plan.counterText.empty()) {
+                line(out, indent + 2, "#if defined(__clang__) || defined(__GNUC__)");
+                line(out, indent + 2,
+                     "__builtin_prefetch(" + plan.dataName +
+                         " + static_cast<std::size_t>(" + plan.counterText +
+                         ") + 8, 0, 1);");
+                line(out, indent + 2, "#endif");
+            }
+            if (!plan.gateName.empty()) {
+                line(out, indent + 2,
+                     "#if defined(__clang__) && __clang_major__ >= 19");
+                line(out, indent + 2,
+                     "if (" + plan.gateName + ") __builtin_assume(" +
+                         plan.gateName + ");");
+                line(out, indent + 2, "#endif");
+            }
+        }
         emitBranch(*f.body, out, indent + 2);
         line(out, indent + 1, "}");
     }

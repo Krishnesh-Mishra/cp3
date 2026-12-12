@@ -13,6 +13,8 @@
 #include <cstddef>
 #include <optional>
 #include <string>
+#include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -300,6 +302,308 @@ std::string applyLastUseMoves(
     return text;
 }
 
+// Declaration sinking in async bodies (#44 subset). A `let`/`const` local
+// declared before an `await` and first read after it occupies a coroutine
+// frame slot for the whole suspension. When the initializer is pure, its
+// inputs are provably unchanged across the window, and nothing in the
+// window can observe the binding or run user code, the declaration can
+// move to just before its first read: the initializer then evaluates
+// after the suspension with the same value, and the slot is not live
+// across it. Every condition fails closed (any doubt keeps the original
+// point); the caller additionally gates on `inAsyncBody_`, the block
+// statement shape, a single plain declarator, a scalar binding type, and
+// the absence of every special declarator spelling. The helpers below
+// collect the purity proof and scan one candidate window statement; the
+// block loop in `stmt()` computes and applies the decisions.
+
+// The bindings a pure initializer reads, by sema binding id and by name
+// (write targets are not recorded in `resolvedBindings`, so the window
+// scan matches writes by name as well as by id -- see writeIdentifier).
+struct SinkPureInputs {
+    std::unordered_set<std::uint32_t> bindings;
+    std::unordered_set<std::string> names;
+};
+
+// Whether `e` is a pure initializer expression: literals, read-only
+// identifiers, and arithmetic/logical combinations of those. Calls,
+// constructions, member/index reads (getters), awaits, conditionals,
+// assignments, updates and every other shape reject. Division, modulo,
+// power, shifts and `in`/`instanceof` reject too: their C++ forms can
+// trap, are undefined on some operands, or call runtime helpers, so
+// moving them across a suspension could move an exception point. Every
+// identifier must resolve through sema (an unresolved read cannot be
+// tracked), must not be the declared binding itself, and must not resolve
+// to a function binding.
+bool sinkPureExpr(const Expr& e, const SemaResult& sema,
+                  std::uint32_t targetBinding, SinkPureInputs& inputs) {
+    switch (e.kind) {
+        case NodeKind::NumberLiteral:
+        case NodeKind::StringLiteral:
+        case NodeKind::BoolLiteral:
+        case NodeKind::NullLiteral:
+        case NodeKind::UndefinedLiteral:
+            return true;
+        case NodeKind::Identifier: {
+            const auto& id = static_cast<const Identifier&>(e);
+            const auto resolved = sema.resolvedBindings.find(id.nodeId);
+            if (resolved == sema.resolvedBindings.end()) return false;
+            if (resolved->second == targetBinding) return false;
+            const auto symbol = sema.symbols.find(resolved->second);
+            if (symbol != sema.symbols.end() && symbol->second.isFunction) {
+                return false;
+            }
+            inputs.bindings.insert(resolved->second);
+            inputs.names.insert(id.name);
+            return true;
+        }
+        case NodeKind::UnaryExpr: {
+            const auto& u = static_cast<const UnaryExpr&>(e);
+            if (u.op != UnaryOp::Negate && u.op != UnaryOp::Not &&
+                u.op != UnaryOp::Plus && u.op != UnaryOp::BitNot) {
+                return false;
+            }
+            return u.operand &&
+                   sinkPureExpr(*u.operand, sema, targetBinding, inputs);
+        }
+        case NodeKind::BinaryExpr: {
+            const auto& b = static_cast<const BinaryExpr&>(e);
+            switch (b.op) {
+                case BinaryOp::Add:
+                case BinaryOp::Subtract:
+                case BinaryOp::Multiply:
+                case BinaryOp::Equal:
+                case BinaryOp::NotEqual:
+                case BinaryOp::StrictEqual:
+                case BinaryOp::StrictNotEqual:
+                case BinaryOp::LessThan:
+                case BinaryOp::GreaterThan:
+                case BinaryOp::LessThanEqual:
+                case BinaryOp::GreaterThanEqual:
+                case BinaryOp::BitAnd:
+                case BinaryOp::BitOr:
+                case BinaryOp::BitXor:
+                    break;
+                default:
+                    return false;
+            }
+            return b.left && b.right &&
+                   sinkPureExpr(*b.left, sema, targetBinding, inputs) &&
+                   sinkPureExpr(*b.right, sema, targetBinding, inputs);
+        }
+        case NodeKind::LogicalExpr: {
+            const auto& l = static_cast<const LogicalExpr&>(e);
+            return l.left && l.right &&
+                   sinkPureExpr(*l.left, sema, targetBinding, inputs) &&
+                   sinkPureExpr(*l.right, sema, targetBinding, inputs);
+        }
+        default:
+            return false;
+    }
+}
+
+// One window statement scanned for a sinking candidate. Reads are
+// classified by frame depth relative to the block: a read of the target
+// binding in the block's own frame marks this statement as the sink
+// target; a read inside a nested frame (an arrow or local function
+// capturing the binding) before any own-frame read rejects the candidate
+// outright. The caller rejects the candidate for a window statement with
+// any call or construction anywhere in its subtree (the callee could
+// mutate an initializer input through a reference, a capture or a
+// global; arrow bodies count too, fail closed), any write of the target
+// or an input binding, any new binding of a watched name (a shadow would
+// change what later name-keyed lookups in this block resolve to), or any
+// node kind the structural walk does not descend into (its subtree is
+// unscanned). Parameter defaults are visited by the walk in the
+// enclosing frame, so a non-plain parameter (a destructuring pattern,
+// whose own defaults the walk never visits) rejects, mirroring
+// CatchBindingUseScan above.
+class DeclSinkScan final : public detail::StructuralWalk {
+public:
+    DeclSinkScan(const SemaResult& sema, std::uint32_t targetBinding,
+                 std::string targetName,
+                 const std::unordered_set<std::uint32_t>& inputBindings,
+                 const std::unordered_set<std::string>& inputNames)
+        : sema_(sema),
+          targetBinding_(targetBinding),
+          targetName_(std::move(targetName)),
+          inputBindings_(inputBindings),
+          inputNames_(inputNames) {}
+
+    bool shallowTargetRead = false;
+    bool deepTargetRead = false;
+    bool writesTarget = false;
+    bool writesInput = false;
+    bool hasCallOrNew = false;
+    bool bindsWatched = false;
+    bool opaque = false;
+
+protected:
+    bool onNode(const Node& n) override {
+        switch (n.kind) {
+            case NodeKind::CallExpr:
+                hasCallOrNew = true;
+                break;
+            case NodeKind::NewExpr:
+                hasCallOrNew = true;
+                break;
+            // Kinds the structural walk descends into.
+            case NodeKind::Identifier:
+            case NodeKind::FunctionDeclaration:
+            case NodeKind::ArrowFunction:
+            case NodeKind::TemplateLiteral:
+            case NodeKind::ArrayLiteral:
+            case NodeKind::ObjectLiteral:
+            case NodeKind::SpreadElement:
+            case NodeKind::WeakExpr:
+            case NodeKind::MemberExpr:
+            case NodeKind::IndexExpr:
+            case NodeKind::UnaryExpr:
+            case NodeKind::UpdateExpr:
+            case NodeKind::BinaryExpr:
+            case NodeKind::LogicalExpr:
+            case NodeKind::AwaitExpr:
+            case NodeKind::RangeExpr:
+            case NodeKind::ConditionalExpr:
+            case NodeKind::AssignmentExpr:
+            case NodeKind::expressionstatement:
+            case NodeKind::BlockStatement:
+            case NodeKind::VariableDeclaration:
+            case NodeKind::IfStatement:
+            case NodeKind::SwitchStatement:
+            case NodeKind::ReturnStatement:
+            case NodeKind::ThrowStatement:
+            case NodeKind::LabeledStatement:
+            case NodeKind::ExportDeclaration:
+            case NodeKind::WhileStatement:
+            case NodeKind::DoWhileStatement:
+            case NodeKind::ForStatement:
+            case NodeKind::ForOfStatement:
+            case NodeKind::ForInStatement:
+            case NodeKind::TryStatement:
+            // Binding-pattern nodes (reached via `visitPattern`).
+            case NodeKind::ArrayPattern:
+            case NodeKind::ObjectPattern:
+            case NodeKind::AssignmentPattern:
+            case NodeKind::RestElement:
+            // Leaves with no child nodes to scan.
+            case NodeKind::NumberLiteral:
+            case NodeKind::StringLiteral:
+            case NodeKind::BoolLiteral:
+            case NodeKind::NullLiteral:
+            case NodeKind::UndefinedLiteral:
+            case NodeKind::RegExpLiteral:
+            case NodeKind::ThisExpr:
+            case NodeKind::EmptyStatement:
+            case NodeKind::BreakStatement:
+            case NodeKind::ContinueStatement:
+                break;
+            default:
+                // Not descended into by the walk (or entirely unknown):
+                // its subtree could read or write a watched binding unseen.
+                opaque = true;
+                return true;
+        }
+        if (n.kind == NodeKind::ArrowFunction ||
+            n.kind == NodeKind::FunctionDeclaration) {
+            const ParamList& params =
+                n.kind == NodeKind::ArrowFunction
+                    ? static_cast<const ArrowFunction&>(n).params
+                    : static_cast<const FunctionDeclaration&>(n).params;
+            for (const auto& p : params) {
+                if (!plainParamName(p.get())) {
+                    opaque = true;
+                    return true;
+                }
+            }
+        } else if (n.kind == NodeKind::TryStatement) {
+            const auto& ts = static_cast<const TryStatement&>(n);
+            if (ts.handler && ts.handler->param &&
+                ts.handler->param->kind != NodeKind::Identifier) {
+                opaque = true;
+                return true;
+            }
+        } else if (n.kind == NodeKind::ObjectLiteral) {
+            for (const auto& prop :
+                 static_cast<const ObjectLiteral&>(n).properties) {
+                // A shorthand/method property with no value node could
+                // read a watched name as the binding; the walk would not
+                // see it.
+                if (!prop || !prop->value) {
+                    opaque = true;
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    void readIdentifier(const Identifier& id) override {
+        const auto resolved = sema_.resolvedBindings.find(id.nodeId);
+        const bool mine =
+            (resolved != sema_.resolvedBindings.end() &&
+             resolved->second == targetBinding_) ||
+            (resolved == sema_.resolvedBindings.end() &&
+             id.name == targetName_);
+        if (!mine) return;
+        if (frameDepth_ == 0) {
+            shallowTargetRead = true;
+        } else {
+            deepTargetRead = true;
+        }
+    }
+
+    void writeIdentifier(const Identifier& id) override {
+        // Sema publishes `resolvedBindings` only for reads; assignment
+        // and update targets are normally unrecorded, so a write is
+        // matched by name as well as by any recorded binding (a shadow
+        // write of the same spelling over-rejects, never under-rejects).
+        if (id.name == targetName_) writesTarget = true;
+        if (inputNames_.count(id.name) != 0) writesInput = true;
+        const auto resolved = sema_.resolvedBindings.find(id.nodeId);
+        if (resolved != sema_.resolvedBindings.end()) {
+            if (resolved->second == targetBinding_) writesTarget = true;
+            if (inputBindings_.count(resolved->second) != 0) {
+                writesInput = true;
+            }
+        }
+    }
+
+    void bindNames(const std::vector<std::string>& names, bool) override {
+        for (const std::string& name : names) {
+            if (name == targetName_ || inputNames_.count(name) != 0) {
+                bindsWatched = true;
+            }
+        }
+    }
+
+    void enterFrame(const Node&, const ParamList*) override {
+        ++frameDepth_;
+    }
+
+    void leaveFrame() override { --frameDepth_; }
+
+private:
+    // A parameter name the walk fully accounts for: a plain identifier, or
+    // a rest element wrapping one (mirrors CatchBindingUseScan).
+    static bool plainParamName(const Parameter* p) {
+        if (p == nullptr || !p->name) return false;
+        if (p->name->kind == NodeKind::Identifier) return true;
+        if (p->name->kind == NodeKind::RestElement) {
+            const auto& rest = static_cast<const RestElement&>(*p->name);
+            return rest.argument &&
+                   rest.argument->kind == NodeKind::Identifier;
+        }
+        return false;
+    }
+
+    const SemaResult& sema_;
+    std::uint32_t targetBinding_;
+    std::string targetName_;
+    const std::unordered_set<std::uint32_t>& inputBindings_;
+    const std::unordered_set<std::string>& inputNames_;
+    int frameDepth_ = 0;
+};
+
 }  // namespace
 
 void Generator::stmt(const Stmt& s, std::string& out, int indent) {
@@ -405,9 +709,166 @@ void Generator::stmt(const Stmt& s, std::string& out, int indent) {
             for (const LocalFunction& fn : localFunctions) {
                 declareLocalFunction(fn, out, indent + 1);
             }
+            // Declaration sinking (#44 subset, async bodies only): decide
+            // which single-declarator pure-initializer declarations move
+            // to just before their first own-frame read, so the local is
+            // not live in the coroutine frame across the intervening
+            // suspension(s). A candidate must be a `let`/`const` with one
+            // plain declarator, a scalar binding type, no special
+            // declarator spelling (stack/value-array/narrowed/int64-owned
+            // and last-use-move declarations keep their point: their
+            // spellings are keyed to those proofs), and neither the
+            // binding nor any initializer input a shared cell (a cell's
+            // value can be written by a capturing closure the textual
+            // window cannot see, including during a suspension). The
+            // window between the declaration and its target is scanned
+            // statement by statement (DeclSinkScan): any call or
+            // construction, any write of the binding or an input, any
+            // capture of the binding, any shadow binding of a watched
+            // name, or any unscannable node rejects the candidate. The
+            // target is the first subsequent statement with an own-frame
+            // read, so a read inside another declaration's initializer
+            // pins the source declaration at or before that statement --
+            // emission order therefore always declares an initializer's
+            // inputs before the sunk declaration that reads them. A
+            // target the fused map update could consume as its second
+            // statement (previous statement a `??` declaration whose
+            // left side is a call) rejects: the fused form would skip
+            // this loop's iteration for the target and the sunk
+            // declaration would never emit. Sinking never crosses a
+            // statement the int64 path owns.
+            std::unordered_map<std::size_t, std::vector<std::size_t>>
+                sinkBefore;
+            std::unordered_set<std::size_t> sunkDecls;
+            if (inAsyncBody_ && !intOn()) {
+                for (std::size_t i = 0; i < block.body.size(); ++i) {
+                    const Stmt* child = block.body[i].get();
+                    if (child == nullptr ||
+                        child->kind != NodeKind::VariableDeclaration) {
+                        continue;
+                    }
+                    const auto& vd =
+                        static_cast<const VariableDeclaration&>(*child);
+                    if (vd.kind == VarKind::Var ||
+                        vd.declarations.size() != 1) {
+                        continue;
+                    }
+                    const VariableDeclarator* d =
+                        vd.declarations.front().get();
+                    if (d == nullptr || !d->id ||
+                        d->id->kind != NodeKind::Identifier || !d->init) {
+                        continue;
+                    }
+                    const std::string& name =
+                        static_cast<const Identifier&>(*d->id).name;
+                    if (isCell(name) ||
+                        stackAllocDecls_.count(d->nodeId) != 0 ||
+                        stackAliasDecls_.count(d->nodeId) != 0 ||
+                        stackValueArrayDecls_.count(d->nodeId) != 0 ||
+                        valueArrayIndexBindings_.count(d->nodeId) != 0 ||
+                        narrowU8ArrayDecls_.count(d->nodeId) != 0 ||
+                        lastUseMoveDecls_.count(d->nodeId) != 0 ||
+                        int64SkipStmts_.count(child->nodeId) != 0) {
+                        continue;
+                    }
+                    const Type* bindingType = sema_.typeOf(d->nodeId);
+                    if (bindingType == nullptr) continue;
+                    switch (bindingType->kind) {
+                        case TypeKind::Number:
+                        case TypeKind::String:
+                        case TypeKind::Boolean:
+                        case TypeKind::Literal:
+                        case TypeKind::Enum:
+                        case TypeKind::Native:
+                            break;
+                        default:
+                            continue;
+                    }
+                    SinkPureInputs inputs;
+                    if (!sinkPureExpr(*d->init, sema_, d->nodeId, inputs)) {
+                        continue;
+                    }
+                    bool inputIsCell = false;
+                    for (const std::string& inputName : inputs.names) {
+                        if (isCell(inputName)) inputIsCell = true;
+                    }
+                    if (inputIsCell) continue;
+                    std::size_t target = block.body.size();
+                    bool reject = false;
+                    for (std::size_t j = i + 1; j < block.body.size(); ++j) {
+                        const Stmt* stmtAt = block.body[j].get();
+                        if (stmtAt == nullptr) continue;
+                        if (int64SkipStmts_.count(stmtAt->nodeId) != 0) {
+                            reject = true;
+                            break;
+                        }
+                        DeclSinkScan scan(sema_, d->nodeId, name,
+                                           inputs.bindings, inputs.names);
+                        scan.walk(*stmtAt);
+                        if (scan.shallowTargetRead) {
+                            target = j;
+                            break;
+                        }
+                        if (scan.deepTargetRead || scan.writesTarget ||
+                            scan.writesInput || scan.hasCallOrNew ||
+                            scan.bindsWatched || scan.opaque) {
+                            reject = true;
+                            break;
+                        }
+                    }
+                    if (reject || target >= block.body.size()) continue;
+                    if (target > 0) {
+                        const Stmt* prev = block.body[target - 1].get();
+                        if (prev != nullptr &&
+                            prev->kind == NodeKind::VariableDeclaration) {
+                            const auto& prevDecl =
+                                static_cast<const VariableDeclaration&>(
+                                    *prev);
+                            if (prevDecl.declarations.size() == 1 &&
+                                prevDecl.declarations.front() &&
+                                prevDecl.declarations.front()->init &&
+                                prevDecl.declarations.front()->init->kind ==
+                                    NodeKind::LogicalExpr) {
+                                const auto& logical =
+                                    static_cast<const LogicalExpr&>(
+                                        *prevDecl.declarations.front()->init);
+                                if (logical.left &&
+                                    logical.left->kind ==
+                                        NodeKind::CallExpr) {
+                                    continue;
+                                }
+                            }
+                        }
+                    }
+                    sunkDecls.insert(i);
+                    sinkBefore[target].push_back(i);
+                }
+            }
             for (std::size_t i = 0; i < block.body.size(); ++i) {
                 const Stmt* child = block.body[i].get();
                 if (!child) continue;
+                // Sunk declarations targeting this statement emit
+                // immediately before it (in declaration order, so a
+                // sunk initializer that reads an earlier sunk binding
+                // still sees it declared); a sunk declaration's own
+                // statement then emits nothing at its original point.
+                // This precedes the function/int64/fused handling below:
+                // the fused form can consume this statement as its
+                // second half only when the sunk set is empty for it
+                // (the `??`-call lookahead above rejects those targets),
+                // and a sunk declaration can never be a fused second
+                // statement (that shape is an expression statement).
+                const auto sinkIt = sinkBefore.find(i);
+                if (sinkIt != sinkBefore.end()) {
+                    for (const std::size_t declIndex : sinkIt->second) {
+                        const Stmt* declStmt =
+                            block.body[declIndex].get();
+                        if (declStmt != nullptr) {
+                            stmt(*declStmt, out, indent + 1);
+                        }
+                    }
+                }
+                if (sunkDecls.count(i) != 0) continue;
                 if (child->kind == NodeKind::FunctionDeclaration) {
                     for (const LocalFunction& fn : localFunctions) {
                         if (fn.fd == child) {

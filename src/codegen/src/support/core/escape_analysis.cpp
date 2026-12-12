@@ -4653,6 +4653,1769 @@ void Generator::analyzeDataViewLoops(const Program& program) {
     analyzeList(program.body, analyzeList, zeroIndices, constants);
 }
 
+// -----------------------------------------------------------------------------
+// DP rolling-rows plans (#30): a flat `H x W` numeric table declared `[]`,
+// zero-filled by a `while (z < H * W) push(0)` loop directly after the
+// declaration, driven by one outer/inner nest whose only candidate sites
+// are `row * W + col` with row `outer` (written) or `outer - 1` (read;
+// current-row reads only at `col == inner - 1` before the current-row
+// write on their path), plus post-reads of row `bound - 1`. The whole
+// proof is fail-closed: the whole-binding use scan below classifies every
+// use of the candidate in the unit (init push, nest sites, post-reads) and
+// rejects anything else - alias, call argument, return, capture (a use in
+// another frame), export, `.length`, any other method, spread, for-of, or
+// a compound/update write - before the plan is recorded. Nest v1 admits
+// no calls at all (the dp-algorithms nest has none), no break/continue/
+// return/throw, and no loop below the inner one.
+// -----------------------------------------------------------------------------
+
+namespace {
+
+std::optional<std::uint32_t> rollingBindingOf(const SemaResult& sema,
+                                              std::uint32_t nodeId) {
+    const auto found = sema.resolvedBindings.find(nodeId);
+    if (found == sema.resolvedBindings.end()) return std::nullopt;
+    return found->second;
+}
+
+const Identifier* rollingIdentifier(const Expr* e) {
+    return e != nullptr && e->kind == NodeKind::Identifier
+        ? &static_cast<const Identifier&>(*e)
+        : nullptr;
+}
+
+std::optional<std::int64_t> rollingLitInt(const Expr* e) {
+    if (e == nullptr) return std::nullopt;
+    double value = 0.0;
+    if (e->kind == NodeKind::NumberLiteral) {
+        value = static_cast<const NumberLiteral&>(*e).value;
+    } else if (e->kind == NodeKind::UnaryExpr) {
+        const auto& unary = static_cast<const UnaryExpr&>(*e);
+        if (unary.op != UnaryOp::Negate || unary.operand == nullptr ||
+            unary.operand->kind != NodeKind::NumberLiteral) {
+            return std::nullopt;
+        }
+        value = -static_cast<const NumberLiteral&>(*unary.operand).value;
+    } else {
+        return std::nullopt;
+    }
+    if (!std::isfinite(value) || std::trunc(value) != value ||
+        value < -1000000000.0 || value > 1000000000.0) {
+        return std::nullopt;
+    }
+    return static_cast<std::int64_t>(value);
+}
+
+// Local constant environment: `collectNumericConstants` only sees
+// top-level const declarators, so block-local widths (`const WA = 701`
+// inside a phase block) need this whole-unit evaluator. Single-purpose:
+// literal/identifier/+-* expressions over const declarators, values kept
+// inside +-4e12 so the int64 arithmetic below cannot overflow.
+class RollingConstEnv final : public detail::StructuralWalk {
+public:
+    explicit RollingConstEnv(const SemaResult& sema) : sema_(sema) {}
+
+    std::unordered_map<std::uint32_t, const VariableDeclarator*> byBinding;
+    std::unordered_map<std::uint32_t, VarKind> kindByBinding;
+
+    void collect(const Program& program) {
+        for (const StmtPtr& statement : program.body) {
+            if (statement) walk(*statement);
+        }
+    }
+
+    bool eval(const Expr* e, std::int64_t& out, int depth = 0) const {
+        if (e == nullptr || depth > 8) return false;
+        if (const auto lit = rollingLitInt(e)) {
+            out = *lit;
+            return true;
+        }
+        if (e->kind == NodeKind::Identifier) {
+            const auto binding =
+                rollingBindingOf(sema_, e->nodeId);
+            if (!binding) return false;
+            const auto decl = byBinding.find(*binding);
+            if (decl == byBinding.end() || decl->second == nullptr ||
+                !decl->second->init) {
+                return false;
+            }
+            return eval(decl->second->init.get(), out, depth + 1);
+        }
+        if (e->kind != NodeKind::BinaryExpr) return false;
+        const auto& binary = static_cast<const BinaryExpr&>(*e);
+        if (binary.op != BinaryOp::Add && binary.op != BinaryOp::Subtract &&
+            binary.op != BinaryOp::Multiply) {
+            return false;
+        }
+        std::int64_t left = 0;
+        std::int64_t right = 0;
+        if (!eval(binary.left.get(), left, depth + 1) ||
+            !eval(binary.right.get(), right, depth + 1)) {
+            return false;
+        }
+        const std::int64_t lim = 4000000000000LL;
+        if (binary.op == BinaryOp::Multiply) {
+            if (left != 0 && (right > lim / (left < 0 ? -left : left) ||
+                              right < -lim / (left < 0 ? -left : left))) {
+                return false;
+            }
+            out = left * right;
+        } else {
+            if (left > lim || left < -lim || right > lim || right < -lim) {
+                return false;
+            }
+            out = binary.op == BinaryOp::Add ? left + right : left - right;
+        }
+        return out <= lim && out >= -lim;
+    }
+
+protected:
+    bool onNode(const Node& node) override {
+        if (node.kind == NodeKind::VariableDeclaration) {
+            const auto& declaration =
+                static_cast<const VariableDeclaration&>(node);
+            for (const VariableDeclaratorPtr& item :
+                 declaration.declarations) {
+                if (!item) continue;
+                byBinding[item->nodeId] = item.get();
+                kindByBinding[item->nodeId] = declaration.kind;
+            }
+        }
+        return false;
+    }
+
+private:
+    const SemaResult& sema_;
+};
+
+// Every binding written in a subtree (assignment/update identifier
+// targets and declarator bindings), by sema binding id.
+class RollingWriteScan final : public detail::StructuralWalk {
+public:
+    explicit RollingWriteScan(const SemaResult& sema) : sema_(sema) {}
+
+    std::unordered_set<std::uint32_t> written;
+    // Assignment/update identifier targets only (declarators excluded):
+    // the W-unwritten check must not count W's own declaration.
+    std::unordered_set<std::uint32_t> assignedWritten;
+    std::unordered_map<std::uint32_t, std::uint32_t> targetIdByBinding;
+    // Sema publishes no binding for write targets (snapshot scans fall
+    // back to the name, fail-closed): unresolved writes are kept by
+    // name and by target node so queries stay exact for the shapes
+    // that matter and over-approximate only toward rejection.
+    std::unordered_set<std::string> writtenNames;
+    std::unordered_set<std::string> assignedWrittenNames;
+    std::unordered_map<std::string, std::uint32_t> targetIdByName;
+
+    bool writesBinding(std::uint32_t binding, const std::string& name) const {
+        return written.count(binding) != 0 ||
+               writtenNames.count(name) != 0;
+    }
+    bool assignsBinding(std::uint32_t binding,
+                        const std::string& name) const {
+        return assignedWritten.count(binding) != 0 ||
+               assignedWrittenNames.count(name) != 0;
+    }
+
+    void run(const Node& node) { walk(node); }
+
+protected:
+    void writeIdentifier(const Identifier& id) override {
+        record(id);
+    }
+
+    void boundDeclarator(const VariableDeclarator& declaration) override {
+        written.insert(declaration.nodeId);
+        targetIdByBinding[declaration.nodeId] = declaration.nodeId;
+    }
+
+    bool onNode(const Node& node) override {
+        const Expr* target = nullptr;
+        if (node.kind == NodeKind::AssignmentExpr) {
+            target = static_cast<const AssignmentExpr&>(node).target.get();
+        } else if (node.kind == NodeKind::UpdateExpr) {
+            target = static_cast<const UpdateExpr&>(node).operand.get();
+        }
+        if (target != nullptr &&
+            target->kind == NodeKind::Identifier) {
+            record(static_cast<const Identifier&>(*target));
+        }
+        return false;
+    }
+
+private:
+    void record(const Identifier& id) {
+        if (const auto binding = rollingBindingOf(sema_, id.nodeId)) {
+            written.insert(*binding);
+            assignedWritten.insert(*binding);
+            targetIdByBinding[*binding] = id.nodeId;
+        } else {
+            writtenNames.insert(id.name);
+            assignedWrittenNames.insert(id.name);
+            targetIdByName[id.name] = id.nodeId;
+        }
+    }
+
+    const SemaResult& sema_;
+};
+
+// Candidate index/member/call events and plain identifier reads/writes in
+// a subtree, frame-tagged like EscapeScan (enterFrame ++).
+class RollingUseScan final : public detail::StructuralWalk {
+public:
+    RollingUseScan(const SemaResult& sema, std::uint32_t binding,
+                   std::string candidateName)
+        : sema_(sema), binding_(binding),
+          candidateName_(std::move(candidateName)) {}
+
+    struct ReadUse {
+        std::uint32_t idNode = 0;
+        int frame = 0;
+    };
+    struct IndexUse {
+        std::uint32_t indexNode = 0;
+        std::uint32_t receiverId = 0;
+        int frame = 0;
+    };
+    struct MemberUse {
+        std::uint32_t memberNode = 0;
+        std::uint32_t receiverId = 0;
+        int frame = 0;
+    };
+    struct CallUse {
+        std::uint32_t callNode = 0;
+        std::uint32_t memberNode = 0;
+    };
+
+    std::vector<ReadUse> reads;
+    std::vector<std::uint32_t> writeIdNodes;
+    std::vector<IndexUse> indexUses;
+    std::vector<std::uint32_t> indexWriteNodes;
+    std::vector<MemberUse> memberUses;
+    std::vector<CallUse> callUses;
+
+protected:
+    bool onNode(const Node& node) override {
+        switch (node.kind) {
+            case NodeKind::IndexExpr: {
+                const auto& index = static_cast<const IndexExpr&>(node);
+                if (const Identifier* id = rollingIdentifier(
+                        index.object.get());
+                    id != nullptr && isCandidate(*id)) {
+                    indexUses.push_back({index.nodeId, id->nodeId, frame_});
+                }
+                break;
+            }
+            case NodeKind::MemberExpr: {
+                const auto& member = static_cast<const MemberExpr&>(node);
+                if (const Identifier* id = rollingIdentifier(
+                        member.object.get());
+                    id != nullptr && isCandidate(*id)) {
+                    memberUses.push_back(
+                        {member.nodeId, id->nodeId, frame_});
+                }
+                break;
+            }
+            case NodeKind::CallExpr: {
+                const auto& call = static_cast<const CallExpr&>(node);
+                if (call.callee != nullptr &&
+                    call.callee->kind == NodeKind::MemberExpr) {
+                    const auto& member =
+                        static_cast<const MemberExpr&>(*call.callee);
+                    if (const Identifier* id = rollingIdentifier(
+                            member.object.get());
+                        id != nullptr && isCandidate(*id)) {
+                        callUses.push_back({call.nodeId, member.nodeId});
+                    }
+                }
+                break;
+            }
+            case NodeKind::AssignmentExpr: {
+                const auto& assignment =
+                    static_cast<const AssignmentExpr&>(node);
+                if (assignment.target != nullptr &&
+                    assignment.target->kind == NodeKind::IndexExpr) {
+                    const auto& index =
+                        static_cast<const IndexExpr&>(*assignment.target);
+                    if (const Identifier* id = rollingIdentifier(
+                            index.object.get());
+                        id != nullptr && isCandidate(*id)) {
+                        indexWriteNodes.push_back(index.nodeId);
+                    }
+                }
+                break;
+            }
+            case NodeKind::UpdateExpr: {
+                const auto& update = static_cast<const UpdateExpr&>(node);
+                if (update.operand != nullptr &&
+                    update.operand->kind == NodeKind::IndexExpr) {
+                    const auto& index =
+                        static_cast<const IndexExpr&>(*update.operand);
+                    if (const Identifier* id = rollingIdentifier(
+                            index.object.get());
+                        id != nullptr && isCandidate(*id)) {
+                        indexWriteNodes.push_back(index.nodeId);
+                    }
+                }
+                break;
+            }
+            default:
+                break;
+        }
+        return false;
+    }
+
+    void readIdentifier(const Identifier& id) override {
+        if (isCandidate(id)) reads.push_back({id.nodeId, frame_});
+    }
+
+    void writeIdentifier(const Identifier& id) override {
+        // Write targets carry no sema binding: an unresolved target
+        // spelled like the candidate is a candidate write (reject).
+        const auto binding = rollingBindingOf(sema_, id.nodeId);
+        if ((binding.has_value() && *binding == binding_) ||
+            (!binding.has_value() && id.name == candidateName_)) {
+            writeIdNodes.push_back(id.nodeId);
+        }
+    }
+
+    void enterFrame(const Node&, const ParamList*) override { ++frame_; }
+    void leaveFrame() override { --frame_; }
+
+private:
+    bool isCandidate(const Identifier& id) const {
+        const auto binding = rollingBindingOf(sema_, id.nodeId);
+        return binding.has_value() && *binding == binding_;
+    }
+
+    const SemaResult& sema_;
+    std::uint32_t binding_ = 0;
+    std::string candidateName_;
+    int frame_ = 0;
+};
+
+// Statement lists (blocks) in the unit, with each declarator's frame.
+class RollingBlockScan final : public detail::StructuralWalk {
+public:
+    std::vector<const StmtList*> blocks;
+    std::unordered_map<std::uint32_t, int> declFrame;
+
+protected:
+    bool onNode(const Node& node) override {
+        if (node.kind == NodeKind::BlockStatement) {
+            blocks.push_back(
+                &static_cast<const BlockStatement&>(node).body);
+        }
+        return false;
+    }
+
+    void boundDeclarator(const VariableDeclarator& declaration) override {
+        declFrame[declaration.nodeId] = frame_;
+    }
+
+    void enterFrame(const Node&, const ParamList*) override { ++frame_; }
+    void leaveFrame() override { --frame_; }
+
+private:
+    int frame_ = 0;
+};
+
+// Candidate index events inside one expression subtree, in preorder;
+// assignment targets are recorded separately so statement-level writes
+// can be ordered after their value reads.
+struct RollingIndexEvent {
+    const IndexExpr* expr = nullptr;
+    std::uint32_t receiverId = 0;
+};
+class RollingIndexScan final : public detail::StructuralWalk {
+public:
+    RollingIndexScan(const SemaResult& sema, std::uint32_t binding)
+        : sema_(sema), binding_(binding) {}
+
+    std::vector<RollingIndexEvent> events;
+    std::unordered_set<std::uint32_t> writeIndexNodes;
+    bool sawCompoundWrite = false;
+
+    void run(const Expr* e) {
+        if (e != nullptr) walk(*e);
+    }
+
+protected:
+    bool onNode(const Node& node) override {
+        if (node.kind == NodeKind::IndexExpr) {
+            const auto& index = static_cast<const IndexExpr&>(node);
+            if (const Identifier* id =
+                    rollingIdentifier(index.object.get())) {
+                const auto binding =
+                    rollingBindingOf(sema_, id->nodeId);
+                if (binding.has_value() && *binding == binding_) {
+                    events.push_back({&index, id->nodeId});
+                }
+            }
+        } else if (node.kind == NodeKind::AssignmentExpr) {
+            const auto& assignment =
+                static_cast<const AssignmentExpr&>(node);
+            if (assignment.target != nullptr &&
+                assignment.target->kind == NodeKind::IndexExpr &&
+                assignment.target->nodeId != 0) {
+                const auto& index =
+                    static_cast<const IndexExpr&>(*assignment.target);
+                if (const Identifier* id = rollingIdentifier(
+                        index.object.get())) {
+                    const auto binding =
+                        rollingBindingOf(sema_, id->nodeId);
+                    if (binding.has_value() && *binding == binding_) {
+                        writeIndexNodes.insert(index.nodeId);
+                        if (assignment.op != AssignOp::Assign) {
+                            sawCompoundWrite = true;
+                        }
+                    }
+                }
+            }
+        } else if (node.kind == NodeKind::UpdateExpr) {
+            const auto& update = static_cast<const UpdateExpr&>(node);
+            if (update.operand != nullptr &&
+                update.operand->kind == NodeKind::IndexExpr) {
+                const auto& index =
+                    static_cast<const IndexExpr&>(*update.operand);
+                if (const Identifier* id =
+                        rollingIdentifier(index.object.get())) {
+                    const auto binding =
+                        rollingBindingOf(sema_, id->nodeId);
+                    if (binding.has_value() && *binding == binding_) {
+                        writeIndexNodes.insert(index.nodeId);
+                        sawCompoundWrite = true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+private:
+    const SemaResult& sema_;
+    std::uint32_t binding_ = 0;
+};
+
+struct RollingNestInfo {
+    std::uint32_t outerBinding = 0;
+    const Identifier* outerId = nullptr;
+    std::uint32_t innerBinding = 0;
+    std::int64_t innerInit = 0;
+    std::uint32_t wBinding = 0;
+    const Identifier* wId = nullptr;
+    std::int64_t boundValue = 0;
+    std::int64_t outerStart = 0;
+    const WhileStatement* innerWhile = nullptr;
+    std::unordered_set<std::uint32_t> nestIndexNodes;
+    std::unordered_set<std::uint32_t> nestWriteNodes;
+    std::unordered_set<std::uint32_t> nestReceiverIds;
+};
+
+bool rollingIsIncrement(const Expr* e, const SemaResult& sema,
+                        std::uint32_t binding,
+                        const std::string& bindingName) {
+    if (e == nullptr || e->kind != NodeKind::AssignmentExpr) return false;
+    const auto& assignment = static_cast<const AssignmentExpr&>(*e);
+    if (assignment.op != AssignOp::Assign || !assignment.target ||
+        !assignment.value) {
+        return false;
+    }
+    // Write targets carry no sema binding (see RollingWriteScan): an
+    // unresolved target spelled `bindingName` counts, fail-closed.
+    const auto onBinding = [&sema, binding, &bindingName](
+                               const Identifier* id) {
+        if (id == nullptr) return false;
+        const auto b = rollingBindingOf(sema, id->nodeId);
+        return (b.has_value() && *b == binding) ||
+               (!b.has_value() && id->name == bindingName);
+    };
+    const Identifier* target = rollingIdentifier(assignment.target.get());
+    if (!onBinding(target)) return false;
+    if (assignment.value->kind != NodeKind::BinaryExpr) return false;
+    const auto& binary =
+        static_cast<const BinaryExpr&>(*assignment.value);
+    if (binary.op != BinaryOp::Add) return false;
+    const Identifier* lhs = rollingIdentifier(binary.left.get());
+    return onBinding(lhs) &&
+           rollingLitInt(binary.right.get()).value_or(-1) == 1;
+}
+
+// The nearest preceding statement in `list` (before `beforeIdx`) that
+// writes `binding`, or nullptr. Scans backwards statement by statement.
+const Stmt* rollingLastWriteStmt(const StmtList& list, std::size_t beforeIdx,
+                                 const SemaResult& sema,
+                                 std::uint32_t binding,
+                                 const std::string& bindingName) {
+    for (std::size_t i = beforeIdx; i > 0; --i) {
+        const Stmt* stmt = list[i - 1].get();
+        if (stmt == nullptr) continue;
+        RollingWriteScan scan(sema);
+        scan.run(*stmt);
+        if (scan.writesBinding(binding, bindingName)) return stmt;
+    }
+    return nullptr;
+}
+
+}  // namespace
+
+void GeneratorState::analyzeRollingRows(const Program& program) {
+    rollingPlans_.clear();
+    rollingShrunkBindings_.clear();
+    activeRollingPlans_.clear();
+
+    RollingConstEnv constEnv(sema_);
+    constEnv.collect(program);
+
+    RollingBlockScan blockScan;
+    for (const StmtPtr& statement : program.body) {
+        if (statement) blockScan.walk(*statement);
+    }
+
+    // Exported bindings (named exports by frame-0 name, declaration
+    // exports by declarator id): any export rejects the candidate.
+    std::unordered_set<std::uint32_t> exportedBindings;
+    std::unordered_set<std::string> exportedNames;
+    for (const StmtPtr& statement : program.body) {
+        if (!statement ||
+            statement->kind != NodeKind::ExportDeclaration) {
+            continue;
+        }
+        const auto& exported =
+            static_cast<const ExportDeclaration&>(*statement);
+        for (const ExportSpecifierPtr& specifier : exported.specifiers) {
+            if (specifier) exportedNames.insert(specifier->local);
+        }
+        if (exported.declaration != nullptr &&
+            exported.declaration->kind ==
+                NodeKind::VariableDeclaration) {
+            const auto& declaration =
+                static_cast<const VariableDeclaration&>(*exported.declaration);
+            for (const VariableDeclaratorPtr& item :
+                 declaration.declarations) {
+                if (item) exportedBindings.insert(item->nodeId);
+            }
+        }
+    }
+
+    const auto numericElemArray = [this](const VariableDeclarator& decl) {
+        const std::uint32_t keys[] = {decl.nodeId,
+                                      decl.id ? decl.id->nodeId : 0,
+                                      decl.init ? decl.init->nodeId : 0};
+        for (const std::uint32_t key : keys) {
+            if (key == 0) continue;
+            const auto found = sema_.nodeTypes.find(key);
+            if (found == sema_.nodeTypes.end()) continue;
+            const Type& type = found->second;
+            if (type.kind != TypeKind::Array || type.isUnion() ||
+                type.isNullable() || type.parts.size() != 1) {
+                return false;
+            }
+            const Type& elem = type.parts.front();
+            return elem.kind == TypeKind::Number ||
+                   (elem.kind == TypeKind::Native &&
+                    isNativeInteger(elem));
+        }
+        return false;
+    };
+
+    for (const StmtList* listPtr : blockScan.blocks) {
+        const StmtList& list = *listPtr;
+        for (std::size_t declIdx = 0; declIdx < list.size(); ++declIdx) {
+            const Stmt* stmt = list[declIdx].get();
+            if (stmt == nullptr ||
+                stmt->kind != NodeKind::VariableDeclaration) {
+                continue;
+            }
+            const auto& varDecl =
+                static_cast<const VariableDeclaration&>(*stmt);
+            for (const VariableDeclaratorPtr& declPtr :
+                 varDecl.declarations) {
+                if (!declPtr || !declPtr->id || !declPtr->init ||
+                    declPtr->id->kind != NodeKind::Identifier ||
+                    declPtr->init->kind != NodeKind::ArrayLiteral ||
+                    !static_cast<const ArrayLiteral&>(*declPtr->init)
+                         .elements.empty()) {
+                    continue;
+                }
+                const VariableDeclarator& decl = *declPtr;
+                const std::uint32_t candidate = decl.nodeId;
+                if (narrowU8ArrayDecls_.count(candidate) != 0 ||
+                    stackValueArrayDecls_.count(candidate) != 0 ||
+                    exportedBindings.count(candidate) != 0 ||
+                    constEnv.kindByBinding.count(candidate) == 0) {
+                    continue;
+                }
+                {
+                    const auto declFrame =
+                        blockScan.declFrame.find(candidate);
+                    if (declFrame == blockScan.declFrame.end()) continue;
+                    if (declFrame->second == 0 &&
+                        exportedNames.count(
+                            static_cast<const Identifier&>(*decl.id)
+                                .name) != 0) {
+                        continue;
+                    }
+                }
+                if (!numericElemArray(decl)) continue;
+
+                // --- init push loop immediately after the declaration:
+                // at most the counter's `let z = 0` between them. ---
+                std::uint32_t zBinding = 0;
+                std::string zName;
+                std::size_t initIdx = list.size();
+                bool initShape = true;
+                for (std::size_t j = declIdx + 1; j < list.size(); ++j) {
+                    const Stmt* next = list[j].get();
+                    if (next == nullptr) {
+                        initShape = false;
+                        break;
+                    }
+                    if (next->kind == NodeKind::WhileStatement) {
+                        initIdx = j;
+                        break;
+                    }
+                    if (next->kind != NodeKind::VariableDeclaration ||
+                        zBinding != 0) {
+                        initShape = false;
+                        break;
+                    }
+                    const auto& counterDecl =
+                        static_cast<const VariableDeclaration&>(*next);
+                    if (counterDecl.declarations.size() != 1 ||
+                        !counterDecl.declarations.front() ||
+                        !counterDecl.declarations.front()->id ||
+                        counterDecl.declarations.front()->id->kind !=
+                            NodeKind::Identifier ||
+                        !counterDecl.declarations.front()->init ||
+                        rollingLitInt(counterDecl.declarations.front()
+                                          ->init.get())
+                                .value_or(-1) != 0) {
+                        initShape = false;
+                        break;
+                    }
+                    zBinding =
+                        counterDecl.declarations.front()->nodeId;
+                    zName = static_cast<const Identifier&>(
+                                *counterDecl.declarations.front()->id)
+                                .name;
+                }
+                if (!initShape || zBinding == 0 ||
+                    initIdx >= list.size()) {
+                    continue;
+                }
+                const auto* initWhile =
+                    static_cast<const WhileStatement*>(list[initIdx].get());
+                std::uint32_t wBinding = 0;
+                const Identifier* wId = nullptr;
+                const Expr* initBoundExpr = nullptr;
+                std::uint32_t pushMemberNode = 0;
+                std::uint32_t pushCallNode = 0;
+                std::uint32_t pushReceiverId = 0;
+                bool initOk = false;
+                {
+                    const Expr* condition = initWhile->condition.get();
+                    const Stmt* body = initWhile->body.get();
+                    if (condition != nullptr &&
+                        condition->kind == NodeKind::BinaryExpr &&
+                        body != nullptr &&
+                        body->kind == NodeKind::BlockStatement) {
+                        const auto& cond =
+                            static_cast<const BinaryExpr&>(*condition);
+                        const Identifier* counterId =
+                            rollingIdentifier(cond.left.get());
+                        const auto counterBinding = counterId
+                            ? rollingBindingOf(sema_, counterId->nodeId)
+                            : std::nullopt;
+                        if (cond.op == BinaryOp::LessThan &&
+                            counterBinding.has_value() &&
+                            *counterBinding == zBinding &&
+                            cond.right != nullptr &&
+                            cond.right->kind == NodeKind::BinaryExpr) {
+                            const auto& bound =
+                                static_cast<const BinaryExpr&>(*cond.right);
+                            if (bound.op == BinaryOp::Multiply) {
+                                // Either order: one side W, the other H.
+                                const Expr* sides[2] = {bound.left.get(),
+                                                        bound.right.get()};
+                                for (int side = 0; side < 2 && !initOk;
+                                     ++side) {
+                                    const Identifier* maybeW =
+                                        rollingIdentifier(sides[side]);
+                                    const auto maybeWBinding = maybeW
+                                        ? rollingBindingOf(
+                                              sema_, maybeW->nodeId)
+                                        : std::nullopt;
+                                    if (!maybeWBinding) continue;
+                                    const auto kind =
+                                        constEnv.kindByBinding.find(
+                                            *maybeWBinding);
+                                    if (kind == constEnv.kindByBinding.end() ||
+                                        kind->second != VarKind::Const) {
+                                        continue;
+                                    }
+                                    std::int64_t wValue = 0;
+                                    std::int64_t hValue = 0;
+                                    if (!constEnv.eval(sides[side],
+                                                       wValue) ||
+                                        wValue < 1 ||
+                                        !constEnv.eval(sides[1 - side],
+                                                       hValue) ||
+                                        hValue < 1) {
+                                        continue;
+                                    }
+                                    // W must be unwritten unit-wide
+                                    // (assignment targets only; its own
+                                    // const declaration does not count).
+                                    RollingWriteScan wWrites(sema_);
+                                    for (const StmtPtr& top :
+                                         program.body) {
+                                        if (top) wWrites.run(*top);
+                                    }
+                                    if (wWrites.assignsBinding(
+                                            *maybeWBinding,
+                                            maybeW->name)) {
+                                        continue;
+                                    }
+                                    wBinding = *maybeWBinding;
+                                    wId = maybeW;
+                                    initBoundExpr = cond.right.get();
+                                    initOk = true;
+                                }
+                            }
+                        }
+                    }
+                    if (initOk && body != nullptr) {
+                        const auto& block =
+                            static_cast<const BlockStatement&>(*body);
+                        if (block.body.size() == 2 &&
+                            block.body[0] != nullptr &&
+                            block.body[0]->kind ==
+                                NodeKind::expressionstatement &&
+                            block.body[1] != nullptr &&
+                            block.body[1]->kind ==
+                                NodeKind::expressionstatement) {
+                            const auto& pushStmt =
+                                static_cast<const expressionstatement&>(
+                                    *block.body[0]);
+                            const auto& incStmt =
+                                static_cast<const expressionstatement&>(
+                                    *block.body[1]);
+                            const Expr* callExpr =
+                                pushStmt.expression.get();
+                            if (callExpr != nullptr &&
+                                callExpr->kind == NodeKind::CallExpr) {
+                                const auto& call =
+                                    static_cast<const CallExpr&>(*callExpr);
+                                if (!call.optional &&
+                                    call.callee != nullptr &&
+                                    call.callee->kind ==
+                                        NodeKind::MemberExpr &&
+                                    call.arguments.size() == 1 &&
+                                    call.arguments.front() != nullptr &&
+                                    call.arguments.front()->kind ==
+                                        NodeKind::NumberLiteral &&
+                                    static_cast<const NumberLiteral&>(
+                                        *call.arguments.front())
+                                            .value == 0.0) {
+                                    const auto& member =
+                                        static_cast<const MemberExpr&>(
+                                            *call.callee);
+                                    const Identifier* receiver =
+                                        rollingIdentifier(
+                                            member.object.get());
+                                    const auto receiverBinding = receiver
+                                        ? rollingBindingOf(
+                                              sema_, receiver->nodeId)
+                                        : std::nullopt;
+                                    if (!member.optional &&
+                                        member.property == "push" &&
+                                        receiverBinding.has_value() &&
+                                        *receiverBinding == candidate) {
+                                        pushMemberNode = member.nodeId;
+                                        pushCallNode = call.nodeId;
+                                        pushReceiverId = receiver->nodeId;
+                                    }
+                                }
+                            }
+                            if (pushMemberNode == 0 ||
+                                !rollingIsIncrement(
+                                    incStmt.expression.get(), sema_,
+                                    zBinding, zName)) {
+                                initOk = false;
+                            }
+                        } else {
+                            initOk = false;
+                        }
+                    } else {
+                        initOk = false;
+                    }
+                }
+                if (!initOk) continue;
+
+                // --- outer nest search: first later While in this block
+                // whose nest proof passes. ---
+                std::optional<RollingPlan> plan;
+                for (std::size_t outerIdx = initIdx + 1;
+                     outerIdx < list.size() && !plan.has_value();
+                     ++outerIdx) {
+                    const Stmt* outerStmt = list[outerIdx].get();
+                    if (outerStmt == nullptr ||
+                        outerStmt->kind != NodeKind::WhileStatement) {
+                        continue;
+                    }
+                    const auto* outerWhile =
+                        static_cast<const WhileStatement*>(outerStmt);
+                    RollingNestInfo nest;
+                    bool nestOk = true;
+                    const Expr* oCond = outerWhile->condition.get();
+                    const Identifier* outerId =
+                        oCond != nullptr &&
+                                oCond->kind == NodeKind::BinaryExpr
+                            ? rollingIdentifier(
+                                  static_cast<const BinaryExpr&>(*oCond)
+                                      .left.get())
+                            : nullptr;
+                    const auto outerBinding = outerId
+                        ? rollingBindingOf(sema_, outerId->nodeId)
+                        : std::nullopt;
+                    std::int64_t boundValue = 0;
+                    if (oCond == nullptr ||
+                        oCond->kind != NodeKind::BinaryExpr ||
+                        !outerBinding.has_value()) {
+                        continue;
+                    }
+                    {
+                        const auto& cond =
+                            static_cast<const BinaryExpr&>(*oCond);
+                        if (cond.op != BinaryOp::LessThan ||
+                            !constEnv.eval(cond.right.get(),
+                                           boundValue) ||
+                            boundValue < 1) {
+                            continue;
+                        }
+                    }
+                    nest.outerBinding = *outerBinding;
+                    nest.outerId = outerId;
+                    nest.boundValue = boundValue;
+                    nest.wBinding = wBinding;
+                    nest.wId = wId;
+                    // Preceding assignment: nearest preceding write of
+                    // the outer binding in this block is a literal >= 1.
+                    {
+                        const Stmt* prev = rollingLastWriteStmt(
+                            list, outerIdx, sema_, *outerBinding,
+                            outerId->name);
+                        std::int64_t start = -1;
+                        if (prev != nullptr &&
+                            prev->kind ==
+                                NodeKind::expressionstatement) {
+                            const Expr* e =
+                                static_cast<const expressionstatement&>(
+                                    *prev)
+                                    .expression.get();
+                            if (e != nullptr &&
+                                e->kind == NodeKind::AssignmentExpr) {
+                                const auto& assign =
+                                    static_cast<const AssignmentExpr&>(*e);
+                                const Identifier* target =
+                                    rollingIdentifier(
+                                        assign.target.get());
+                                const auto targetBinding = target
+                                    ? rollingBindingOf(
+                                          sema_, target->nodeId)
+                                    : std::nullopt;
+                                if (assign.op == AssignOp::Assign &&
+                                    ((targetBinding.has_value() &&
+                                      *targetBinding == *outerBinding) ||
+                                     (!targetBinding.has_value() &&
+                                      target != nullptr &&
+                                      target->name == outerId->name))) {
+                                    start = rollingLitInt(
+                                                assign.value.get())
+                                                .value_or(-1);
+                                }
+                            }
+                        }
+                        if (start < 1) continue;
+                        nest.outerStart = start;
+                    }
+                    if (outerWhile->body == nullptr ||
+                        outerWhile->body->kind !=
+                            NodeKind::BlockStatement) {
+                        continue;
+                    }
+                    const auto& outerBody =
+                        static_cast<const BlockStatement&>(
+                            *outerWhile->body);
+                    if (outerBody.body.empty()) continue;
+                    // Designated +1 increment must be the last statement
+                    // and the sole outer write in the body.
+                    {
+                        const Stmt* last =
+                            outerBody.body.back().get();
+                        if (last == nullptr ||
+                            last->kind !=
+                                NodeKind::expressionstatement ||
+                            !rollingIsIncrement(
+                                static_cast<const expressionstatement&>(
+                                    *last)
+                                    .expression.get(),
+                                sema_, *outerBinding, outerId->name)) {
+                            continue;
+                        }
+                        const Identifier* incTarget = nullptr;
+                        {
+                            const Expr* e =
+                                static_cast<const expressionstatement&>(
+                                    *last)
+                                    .expression.get();
+                            const auto& assign =
+                                static_cast<const AssignmentExpr&>(*e);
+                            incTarget = rollingIdentifier(
+                                assign.target.get());
+                        }
+                        if (incTarget == nullptr) continue;
+                        // Sole outer write: count write targets on the
+                        // binding (name fallback for unresolved write
+                        // targets, as in RollingWriteScan).
+                        struct OuterWriteCount final
+                            : detail::StructuralWalk {
+                            const SemaResult& sema;
+                            std::uint32_t binding = 0;
+                            std::string bindingName;
+                            int count = 0;
+                            std::uint32_t onlyNode = 0;
+                            explicit OuterWriteCount(
+                                const SemaResult& s)
+                                : sema(s) {}
+                            void writeIdentifier(
+                                const Identifier& id) override {
+                                const auto b = rollingBindingOf(
+                                    sema, id.nodeId);
+                                if ((b.has_value() && *b == binding) ||
+                                    (!b.has_value() &&
+                                     id.name == bindingName)) {
+                                    ++count;
+                                    onlyNode = id.nodeId;
+                                }
+                            }
+                        };
+                        OuterWriteCount counter(sema_);
+                        counter.binding = *outerBinding;
+                        counter.bindingName = outerId->name;
+                        counter.walk(*outerWhile->body);
+                        if (counter.count != 1 ||
+                            counter.onlyNode != incTarget->nodeId) {
+                            continue;
+                        }
+                    }
+                    // Exactly one inner While, a direct outer-body
+                    // statement; inner init is its nearest preceding
+                    // write of the inner binding.
+                    const WhileStatement* innerWhile = nullptr;
+                    std::size_t innerIdx = outerBody.body.size();
+                    for (std::size_t k = 0; k < outerBody.body.size();
+                         ++k) {
+                        const Stmt* innerStmt = outerBody.body[k].get();
+                        if (innerStmt != nullptr &&
+                            innerStmt->kind ==
+                                NodeKind::WhileStatement) {
+                            if (innerWhile != nullptr) {
+                                nestOk = false;
+                                break;
+                            }
+                            innerWhile =
+                                static_cast<const WhileStatement*>(
+                                    innerStmt);
+                            innerIdx = k;
+                        }
+                    }
+                    if (!nestOk || innerWhile == nullptr) continue;
+                    {
+                        struct LoopCount final : detail::StructuralWalk {
+                            int whiles = 0;
+                            bool onNode(const Node& node) override {
+                                switch (node.kind) {
+                                    case NodeKind::WhileStatement:
+                                    case NodeKind::DoWhileStatement:
+                                    case NodeKind::ForStatement:
+                                    case NodeKind::ForOfStatement:
+                                    case NodeKind::ForInStatement:
+                                        ++whiles;
+                                        break;
+                                    default:
+                                        break;
+                                }
+                                return false;
+                            }
+                        };
+                        LoopCount loops;
+                        loops.walk(*outerWhile->body);
+                        if (loops.whiles != 1) continue;
+                    }
+                    // Inner init + condition.
+                    std::uint32_t innerBinding = 0;
+                    std::string innerName;
+                    std::int64_t innerInit = -1;
+                    {
+                        // Find the inner binding from the inner
+                        // condition first, then its init.
+                        const Expr* iCond =
+                            innerWhile->condition.get();
+                        const Identifier* innerId =
+                            iCond != nullptr &&
+                                    iCond->kind ==
+                                        NodeKind::BinaryExpr
+                                ? rollingIdentifier(
+                                      static_cast<const BinaryExpr&>(
+                                          *iCond)
+                                          .left.get())
+                                : nullptr;
+                        const auto innerB = innerId
+                            ? rollingBindingOf(sema_, innerId->nodeId)
+                            : std::nullopt;
+                        if (!innerB.has_value()) continue;
+                        innerBinding = *innerB;
+                        innerName = innerId->name;
+                        const Stmt* prev = rollingLastWriteStmt(
+                            outerBody.body, innerIdx, sema_,
+                            innerBinding, innerId->name);
+                        if (prev == nullptr) continue;
+                        if (prev->kind ==
+                            NodeKind::VariableDeclaration) {
+                            const auto& vd =
+                                static_cast<const VariableDeclaration&>(
+                                    *prev);
+                            for (const VariableDeclaratorPtr& item :
+                                 vd.declarations) {
+                                if (item && item->nodeId == innerBinding &&
+                                    item->init) {
+                                    innerInit = rollingLitInt(
+                                                    item->init.get())
+                                                    .value_or(-1);
+                                }
+                            }
+                        } else if (prev->kind ==
+                                   NodeKind::expressionstatement) {
+                            const Expr* e =
+                                static_cast<const expressionstatement&>(
+                                    *prev)
+                                    .expression.get();
+                            if (e != nullptr &&
+                                e->kind == NodeKind::AssignmentExpr) {
+                                const auto& assign =
+                                    static_cast<const AssignmentExpr&>(
+                                        *e);
+                                innerInit = rollingLitInt(
+                                                assign.value.get())
+                                                .value_or(-1);
+                            }
+                        }
+                        if (innerInit < 0) continue;
+                        // Inner condition: inner < W (same W binding).
+                        if (iCond == nullptr ||
+                            iCond->kind != NodeKind::BinaryExpr) {
+                            continue;
+                        }
+                        const auto& cond =
+                            static_cast<const BinaryExpr&>(*iCond);
+                        const Identifier* wSide =
+                            rollingIdentifier(cond.right.get());
+                        const auto wSideBinding = wSide
+                            ? rollingBindingOf(sema_, wSide->nodeId)
+                            : std::nullopt;
+                        if (cond.op != BinaryOp::LessThan ||
+                            !wSideBinding.has_value() ||
+                            *wSideBinding != wBinding) {
+                            continue;
+                        }
+                    }
+                    nest.innerBinding = innerBinding;
+                    nest.innerInit = innerInit;
+                    nest.innerWhile = innerWhile;
+                    if (innerWhile->body == nullptr ||
+                        innerWhile->body->kind !=
+                            NodeKind::BlockStatement) {
+                        continue;
+                    }
+                    const auto& innerBody =
+                        static_cast<const BlockStatement&>(
+                            *innerWhile->body);
+                    if (innerBody.body.empty()) continue;
+                    {
+                        const Stmt* last =
+                            innerBody.body.back().get();
+                        if (last == nullptr ||
+                            last->kind !=
+                                NodeKind::expressionstatement ||
+                            !rollingIsIncrement(
+                                static_cast<const expressionstatement&>(
+                                    *last)
+                                    .expression.get(),
+                                sema_, innerBinding, innerName)) {
+                            continue;
+                        }
+                    }
+                    // Forbidden constructs in the nest (v1: no calls).
+                    {
+                        struct Forbidden final : detail::StructuralWalk {
+                            bool bad = false;
+                            std::uint32_t outerNode = 0;
+                            std::uint32_t innerNode = 0;
+                            bool onNode(const Node& node) override {
+                                switch (node.kind) {
+                                    case NodeKind::BreakStatement:
+                                    case NodeKind::ContinueStatement:
+                                    case NodeKind::ReturnStatement:
+                                    case NodeKind::ThrowStatement:
+                                    case NodeKind::DoWhileStatement:
+                                    case NodeKind::ForStatement:
+                                    case NodeKind::ForOfStatement:
+                                    case NodeKind::ForInStatement:
+                                    case NodeKind::ArrowFunction:
+                                    case NodeKind::FunctionDeclaration:
+                                    case NodeKind::ClassDeclaration:
+                                    case NodeKind::NewExpr:
+                                    case NodeKind::AwaitExpr:
+                                    case NodeKind::TemplateLiteral:
+                                    case NodeKind::AsExpr:
+                                    case NodeKind::NonNullExpr:
+                                    case NodeKind::CallExpr:
+                                    case NodeKind::UpdateExpr:
+                                    case NodeKind::SpreadElement:
+                                        bad = true;
+                                        return true;
+                                    case NodeKind::WhileStatement:
+                                        if (node.nodeId != outerNode &&
+                                            node.nodeId != innerNode) {
+                                            bad = true;
+                                            return true;
+                                        }
+                                        break;
+                                    case NodeKind::AssignmentExpr: {
+                                        const auto& assign =
+                                            static_cast<
+                                                const AssignmentExpr&>(
+                                                node);
+                                        if (assign.op !=
+                                            AssignOp::Assign) {
+                                            bad = true;
+                                            return true;
+                                        }
+                                        break;
+                                    }
+                                    case NodeKind::UnaryExpr: {
+                                        const auto& unary =
+                                            static_cast<const UnaryExpr&>(
+                                                node);
+                                        if (unary.op ==
+                                            UnaryOp::Delete) {
+                                            bad = true;
+                                            return true;
+                                        }
+                                        break;
+                                    }
+                                    default:
+                                        break;
+                                }
+                                return false;
+                            }
+                        };
+                        Forbidden forbidden;
+                        forbidden.outerNode = outerWhile->nodeId;
+                        forbidden.innerNode = innerWhile->nodeId;
+                        forbidden.walk(*outerWhile);
+                        if (forbidden.bad) continue;
+                    }
+                    // Inner-body bindings written anywhere (for the
+                    // invariant-col guard check).
+                    RollingWriteScan innerWriteScan(sema_);
+                    innerWriteScan.run(*innerWhile->body);
+                    // Branch-aware classified site scan of the inner
+                    // body. `currWritten` threads sequential blocks;
+                    // if-branches fork it and merge with AND, so a
+                    // write in one branch never taints a read in its
+                    // sibling (the LCS if/else shape).
+                    const auto decompose = [&](const Expr* index,
+                                               int& rowKind,
+                                               const Expr*& colExpr) {
+                        // rowKind: 0 curr, 1 prev. Returns false when
+                        // the index is not `row * W + col` with the
+                        // plan's W and a curr/prev row.
+                        rowKind = -1;
+                        colExpr = nullptr;
+                        if (index == nullptr ||
+                            index->kind != NodeKind::BinaryExpr) {
+                            return false;
+                        }
+                        const auto& add =
+                            static_cast<const BinaryExpr&>(*index);
+                        if (add.op != BinaryOp::Add) return false;
+                        const Expr* sides[2] = {add.left.get(),
+                                                add.right.get()};
+                        for (int side = 0; side < 2; ++side) {
+                            const Expr* mulExpr = sides[side];
+                            if (mulExpr == nullptr ||
+                                mulExpr->kind !=
+                                    NodeKind::BinaryExpr) {
+                                continue;
+                            }
+                            const auto& mul =
+                                static_cast<const BinaryExpr&>(*mulExpr);
+                            if (mul.op != BinaryOp::Multiply) continue;
+                            const Expr* rowSides[2] = {mul.left.get(),
+                                                       mul.right.get()};
+                            for (int r = 0; r < 2; ++r) {
+                                const Identifier* maybeW =
+                                    rollingIdentifier(rowSides[r]);
+                                const auto maybeWBinding = maybeW
+                                    ? rollingBindingOf(
+                                          sema_, maybeW->nodeId)
+                                    : std::nullopt;
+                                if (!maybeWBinding.has_value() ||
+                                    *maybeWBinding != wBinding) {
+                                    continue;
+                                }
+                                const Expr* rowExpr = rowSides[1 - r];
+                                const Identifier* rowId =
+                                    rollingIdentifier(rowExpr);
+                                const auto rowBinding = rowId
+                                    ? rollingBindingOf(
+                                          sema_, rowId->nodeId)
+                                    : std::nullopt;
+                                if (rowBinding.has_value() &&
+                                    *rowBinding == *outerBinding) {
+                                    rowKind = 0;
+                                } else if (rowExpr != nullptr &&
+                                           rowExpr->kind ==
+                                               NodeKind::BinaryExpr) {
+                                    const auto& sub =
+                                        static_cast<const BinaryExpr&>(
+                                            *rowExpr);
+                                    const Identifier* subId =
+                                        rollingIdentifier(
+                                            sub.left.get());
+                                    const auto subBinding = subId
+                                        ? rollingBindingOf(
+                                              sema_, subId->nodeId)
+                                        : std::nullopt;
+                                    if (sub.op ==
+                                            BinaryOp::Subtract &&
+                                        subBinding.has_value() &&
+                                        *subBinding == *outerBinding &&
+                                        rollingLitInt(sub.right.get())
+                                                .value_or(-1) == 1) {
+                                        rowKind = 1;
+                                    }
+                                }
+                                if (rowKind >= 0) {
+                                    colExpr = sides[1 - side];
+                                    return colExpr != nullptr;
+                                }
+                            }
+                        }
+                        return false;
+                    };
+                    struct ColVerdict {
+                        bool ok = false;
+                        bool innerMinusOne = false;
+                    };
+                    const auto classifyCol =
+                        [&](const Expr* col,
+                            const std::unordered_set<std::uint32_t>&
+                                guards) {
+                            ColVerdict verdict;
+                            if (col == nullptr) return verdict;
+                            if (const auto lit = rollingLitInt(col)) {
+                                verdict.ok = *lit >= 0;
+                                return verdict;
+                            }
+                            const Identifier* id =
+                                rollingIdentifier(col);
+                            if (id != nullptr) {
+                                const auto b = rollingBindingOf(
+                                    sema_, id->nodeId);
+                                verdict.ok = b.has_value() &&
+                                             *b == innerBinding;
+                                return verdict;
+                            }
+                            if (col->kind != NodeKind::BinaryExpr) {
+                                return verdict;
+                            }
+                            const auto& binary =
+                                static_cast<const BinaryExpr&>(*col);
+                            const auto innerSide =
+                                [&](const Expr* e) {
+                                    const Identifier* sideId =
+                                        rollingIdentifier(e);
+                                    const auto b = sideId
+                                        ? rollingBindingOf(
+                                              sema_, sideId->nodeId)
+                                        : std::nullopt;
+                                    return b.has_value() &&
+                                           *b == innerBinding;
+                                };
+                            if (binary.op == BinaryOp::Add) {
+                                if (innerSide(binary.left.get())) {
+                                    const auto k = rollingLitInt(
+                                        binary.right.get());
+                                    verdict.ok = k.has_value() &&
+                                                 innerInit + *k >= 0;
+                                    return verdict;
+                                }
+                                if (innerSide(binary.right.get())) {
+                                    const auto k = rollingLitInt(
+                                        binary.left.get());
+                                    verdict.ok = k.has_value() &&
+                                                 innerInit + *k >= 0;
+                                    return verdict;
+                                }
+                                return verdict;
+                            }
+                            if (binary.op == BinaryOp::Subtract) {
+                                if (innerSide(binary.left.get())) {
+                                    if (const auto k = rollingLitInt(
+                                            binary.right.get())) {
+                                        verdict.ok = innerInit - *k >= 0;
+                                        verdict.innerMinusOne =
+                                            *k == 1;
+                                        return verdict;
+                                    }
+                                    const Identifier* invId =
+                                        rollingIdentifier(
+                                            binary.right.get());
+                                    const auto inv = invId
+                                        ? rollingBindingOf(
+                                              sema_, invId->nodeId)
+                                        : std::nullopt;
+                                    // inner - invariant under a
+                                    // dominating `invariant <= inner`
+                                    // guard, invariant unwritten in
+                                    // the inner body. Column >= 0
+                                    // follows from the guard; the
+                                    // upper bound (invariant >= 0)
+                                    // is the documented obligation.
+                                    verdict.ok =
+                                        inv.has_value() &&
+                                        *inv != innerBinding &&
+                                        *inv != *outerBinding &&
+                                        *inv != wBinding &&
+                                        *inv != candidate &&
+                                        !innerWriteScan.writesBinding(
+                                            *inv, invId->name) &&
+                                        guards.count(*inv) != 0;
+                                    return verdict;
+                                }
+                            }
+                            return verdict;
+                        };
+                    bool sitesOk = true;
+                    std::unordered_set<std::uint32_t> nestIndexNodes;
+                    std::unordered_set<std::uint32_t> nestWriteNodes;
+                    std::unordered_set<std::uint32_t> nestReceiverIds;
+                    const auto classifyWriteEvent =
+                        [&](const IndexExpr& ev,
+                            const std::unordered_set<std::uint32_t>& guards) {
+                            int rowKind = -1;
+                            const Expr* colExpr = nullptr;
+                            if (ev.optional ||
+                                !decompose(ev.index.get(), rowKind,
+                                           colExpr) ||
+                                rowKind != 0) {
+                                return false;
+                            }
+                            return classifyCol(colExpr, guards).ok;
+                        };
+                    // Classify every candidate read in `e` (no writes
+                    // allowed): decomposer + column verdict, with a
+                    // current-row read legal only at col == inner - 1
+                    // before any current-row write on this path.
+                    const auto classifyReadsIn =
+                        [&](const Expr* e, bool currWrittenNow,
+                            const std::unordered_set<std::uint32_t>& guards) {
+                            if (e == nullptr) return true;
+                            RollingIndexScan scan(sema_, candidate);
+                            scan.run(e);
+                            if (scan.sawCompoundWrite ||
+                                !scan.writeIndexNodes.empty()) {
+                                return false;
+                            }
+                            for (const RollingIndexEvent& ev : scan.events) {
+                                if (ev.expr == nullptr || ev.expr->optional) {
+                                    return false;
+                                }
+                                int rowKind = -1;
+                                const Expr* colExpr = nullptr;
+                                if (!decompose(ev.expr->index.get(), rowKind,
+                                               colExpr)) {
+                                    return false;
+                                }
+                                const ColVerdict col =
+                                    classifyCol(colExpr, guards);
+                                if (!col.ok) return false;
+                                if (rowKind == 0 &&
+                                    !(col.innerMinusOne && !currWrittenNow)) {
+                                    return false;
+                                }
+                                nestIndexNodes.insert(ev.expr->nodeId);
+                                nestReceiverIds.insert(ev.receiverId);
+                            }
+                            return true;
+                        };
+                    std::function<void(const Stmt*, bool&,
+                                       std::unordered_set<std::uint32_t>)>
+                        scanStmt;
+                    scanStmt = [&](const Stmt* stmt, bool& currWritten,
+                                   std::unordered_set<std::uint32_t> guards) {
+                        if (!sitesOk || stmt == nullptr) return;
+                        switch (stmt->kind) {
+                            case NodeKind::BlockStatement: {
+                                const auto& block =
+                                    static_cast<const BlockStatement&>(*stmt);
+                                for (const StmtPtr& inner : block.body) {
+                                    scanStmt(inner.get(), currWritten,
+                                             guards);
+                                    if (!sitesOk) return;
+                                }
+                                return;
+                            }
+                            case NodeKind::expressionstatement: {
+                                const Expr* expr =
+                                    static_cast<const expressionstatement&>(
+                                        *stmt)
+                                        .expression.get();
+                                if (expr == nullptr) return;
+                                if (expr->kind ==
+                                    NodeKind::AssignmentExpr) {
+                                    const auto& assign =
+                                        static_cast<const AssignmentExpr&>(
+                                            *expr);
+                                    if (assign.target != nullptr &&
+                                        assign.target->kind ==
+                                            NodeKind::IndexExpr) {
+                                        const auto& targetIndex =
+                                            static_cast<const IndexExpr&>(
+                                                *assign.target);
+                                        const Identifier* targetId =
+                                            rollingIdentifier(
+                                                targetIndex.object.get());
+                                        const auto targetBinding = targetId
+                                            ? rollingBindingOf(
+                                                  sema_, targetId->nodeId)
+                                            : std::nullopt;
+                                        if (targetBinding.has_value() &&
+                                            *targetBinding == candidate) {
+                                            if (assign.op !=
+                                                    AssignOp::Assign ||
+                                                targetIndex.optional ||
+                                                !classifyReadsIn(
+                                                    assign.value.get(),
+                                                    currWritten, guards) ||
+                                                !classifyReadsIn(
+                                                    targetIndex.index.get(),
+                                                    currWritten, guards) ||
+                                                !classifyWriteEvent(
+                                                    targetIndex, guards)) {
+                                                sitesOk = false;
+                                                return;
+                                            }
+                                            nestIndexNodes.insert(
+                                                targetIndex.nodeId);
+                                            nestWriteNodes.insert(
+                                                targetIndex.nodeId);
+                                            nestReceiverIds.insert(
+                                                targetId->nodeId);
+                                            currWritten = true;
+                                            return;
+                                        }
+                                    }
+                                }
+                                if (!classifyReadsIn(expr, currWritten,
+                                                     guards)) {
+                                    sitesOk = false;
+                                }
+                                return;
+                            }
+                            case NodeKind::VariableDeclaration: {
+                                const auto& varDecl =
+                                    static_cast<const VariableDeclaration&>(
+                                        *stmt);
+                                for (const VariableDeclaratorPtr& item :
+                                     varDecl.declarations) {
+                                    if (item && item->init &&
+                                        !classifyReadsIn(item->init.get(),
+                                                         currWritten,
+                                                         guards)) {
+                                        sitesOk = false;
+                                        return;
+                                    }
+                                }
+                                return;
+                            }
+                            case NodeKind::IfStatement: {
+                                const auto& ifStmt =
+                                    static_cast<const IfStatement&>(*stmt);
+                                if (!classifyReadsIn(ifStmt.condition.get(),
+                                                     currWritten, guards)) {
+                                    sitesOk = false;
+                                    return;
+                                }
+                                std::unordered_set<std::uint32_t> thenGuards =
+                                    guards;
+                                const Expr* cond =
+                                    ifStmt.condition.get();
+                                if (cond != nullptr &&
+                                    cond->kind == NodeKind::BinaryExpr) {
+                                    const auto& binary =
+                                        static_cast<const BinaryExpr&>(
+                                            *cond);
+                                    const Identifier* invId =
+                                        rollingIdentifier(
+                                            binary.left.get());
+                                    const Identifier* innerSide =
+                                        rollingIdentifier(
+                                            binary.right.get());
+                                    const auto inv = invId
+                                        ? rollingBindingOf(
+                                              sema_, invId->nodeId)
+                                        : std::nullopt;
+                                    const auto innerSideBinding = innerSide
+                                        ? rollingBindingOf(
+                                              sema_, innerSide->nodeId)
+                                        : std::nullopt;
+                                    if (binary.op ==
+                                            BinaryOp::LessThanEqual &&
+                                        inv.has_value() &&
+                                        innerSideBinding.has_value() &&
+                                        *innerSideBinding == innerBinding) {
+                                        thenGuards.insert(*inv);
+                                    }
+                                }
+                                bool thenWritten = currWritten;
+                                bool elseWritten = currWritten;
+                                scanStmt(ifStmt.thenBranch.get(),
+                                         thenWritten, thenGuards);
+                                if (!sitesOk) return;
+                                if (ifStmt.elseBranch != nullptr) {
+                                    scanStmt(ifStmt.elseBranch.get(),
+                                             elseWritten, guards);
+                                    if (!sitesOk) return;
+                                }
+                                currWritten = thenWritten && elseWritten;
+                                return;
+                            }
+                            default: {
+                                // Any other statement shape (switch,
+                                // try, ...) is admitted only when it
+                                // contains no candidate site at all.
+                                RollingIndexScan scan(sema_, candidate);
+                                scan.walk(*stmt);
+                                if (!scan.events.empty() ||
+                                    !scan.writeIndexNodes.empty()) {
+                                    sitesOk = false;
+                                }
+                                return;
+                            }
+                        }
+                    };
+                    {
+                        bool innerCurrWritten = false;
+                        scanStmt(innerWhile->body.get(), innerCurrWritten,
+                                 std::unordered_set<std::uint32_t>{});
+                    }
+                    if (!sitesOk) continue;
+                    nest.nestIndexNodes = std::move(nestIndexNodes);
+                    nest.nestWriteNodes = std::move(nestWriteNodes);
+                    nest.nestReceiverIds = std::move(nestReceiverIds);
+                    // Post-reads: statements after the outer loop in
+                    // this block. Each candidate read must decompose
+                    // with row literal == boundValue - 1 and an
+                    // evaluable column in [0, W).
+                    std::unordered_set<std::uint32_t> postReadNodes;
+                    std::unordered_set<std::uint32_t> postReceiverIds;
+                    bool postOk = true;
+                    std::int64_t wValueNow = 0;
+                    if (!constEnv.eval(wId != nullptr
+                                           ? static_cast<const Expr*>(wId)
+                                           : nullptr,
+                                       wValueNow) ||
+                        wValueNow < 1) {
+                        postOk = false;
+                    }
+                    for (std::size_t postIdx = outerIdx + 1;
+                         postOk && postIdx < list.size(); ++postIdx) {
+                        const Stmt* postStmt = list[postIdx].get();
+                        if (postStmt == nullptr) continue;
+                        RollingIndexScan scan(sema_, candidate);
+                        scan.walk(*postStmt);
+                        if (!scan.writeIndexNodes.empty() ||
+                            scan.sawCompoundWrite) {
+                            postOk = false;
+                            break;
+                        }
+                        for (const RollingIndexEvent& ev : scan.events) {
+                            if (ev.expr == nullptr || ev.expr->optional) {
+                                postOk = false;
+                                break;
+                            }
+                            const Expr* indexExpr = ev.expr->index.get();
+                            if (indexExpr == nullptr ||
+                                indexExpr->kind !=
+                                    NodeKind::BinaryExpr) {
+                                postOk = false;
+                                break;
+                            }
+                            const auto& add =
+                                static_cast<const BinaryExpr&>(*indexExpr);
+                            if (add.op != BinaryOp::Add) {
+                                postOk = false;
+                                break;
+                            }
+                            const Expr* sides[2] = {add.left.get(),
+                                                    add.right.get()};
+                            bool siteOk = false;
+                            for (int side = 0; side < 2 && !siteOk; ++side) {
+                                const Expr* mulExpr = sides[side];
+                                if (mulExpr == nullptr ||
+                                    mulExpr->kind !=
+                                        NodeKind::BinaryExpr) {
+                                    continue;
+                                }
+                                const auto& mul =
+                                    static_cast<const BinaryExpr&>(
+                                        *mulExpr);
+                                if (mul.op != BinaryOp::Multiply) {
+                                    continue;
+                                }
+                                const Expr* rowSides[2] = {mul.left.get(),
+                                                           mul.right.get()};
+                                for (int r = 0; r < 2 && !siteOk; ++r) {
+                                    const Identifier* maybeW =
+                                        rollingIdentifier(rowSides[r]);
+                                    const auto maybeWBinding = maybeW
+                                        ? rollingBindingOf(
+                                              sema_, maybeW->nodeId)
+                                        : std::nullopt;
+                                    if (!maybeWBinding.has_value() ||
+                                        *maybeWBinding != wBinding) {
+                                        continue;
+                                    }
+                                    const auto rowLit = rollingLitInt(
+                                        rowSides[1 - r]);
+                                    std::int64_t colValue = 0;
+                                    siteOk =
+                                        rowLit.has_value() &&
+                                        *rowLit == boundValue - 1 &&
+                                        constEnv.eval(sides[1 - side],
+                                                    colValue) &&
+                                        colValue >= 0 &&
+                                        colValue < wValueNow;
+                                }
+                            }
+                            if (!siteOk) {
+                                postOk = false;
+                                break;
+                            }
+                            postReadNodes.insert(ev.expr->nodeId);
+                            postReceiverIds.insert(ev.receiverId);
+                        }
+                    }
+                    if (!postOk) continue;
+                    // Whole-binding classification: every use in the
+                    // unit must be the init push, a classified nest
+                    // site, or a classified post-read, in the
+                    // declaration frame, with no binding writes.
+                    {
+                        RollingUseScan useScan(
+                            sema_, candidate,
+                            static_cast<const Identifier&>(*decl.id).name);
+                        for (const StmtPtr& top : program.body) {
+                            if (top) useScan.walk(*top);
+                        }
+                        const auto declFrameIt =
+                            blockScan.declFrame.find(candidate);
+                        const int declFrame =
+                            declFrameIt == blockScan.declFrame.end()
+                                ? -1
+                                : declFrameIt->second;
+                        std::unordered_set<std::uint32_t> allowedReceivers =
+                            nest.nestReceiverIds;
+                        allowedReceivers.insert(postReceiverIds.begin(),
+                                                postReceiverIds.end());
+                        allowedReceivers.insert(pushReceiverId);
+                        bool useOk = declFrame >= 0 &&
+                                     useScan.writeIdNodes.empty();
+                        for (const auto& read : useScan.reads) {
+                            if (read.frame != declFrame ||
+                                allowedReceivers.count(read.idNode) == 0) {
+                                useOk = false;
+                                break;
+                            }
+                        }
+                        for (const auto& indexUse : useScan.indexUses) {
+                            if (indexUse.frame != declFrame ||
+                                (nest.nestIndexNodes.count(
+                                     indexUse.indexNode) == 0 &&
+                                 postReadNodes.count(indexUse.indexNode) ==
+                                     0)) {
+                                useOk = false;
+                                break;
+                            }
+                        }
+                        for (const std::uint32_t writeNode :
+                             useScan.indexWriteNodes) {
+                            if (nest.nestWriteNodes.count(writeNode) == 0) {
+                                useOk = false;
+                                break;
+                            }
+                        }
+                        for (const auto& memberUse : useScan.memberUses) {
+                            if (memberUse.frame != declFrame ||
+                                memberUse.memberNode != pushMemberNode) {
+                                useOk = false;
+                                break;
+                            }
+                        }
+                        for (const auto& callUse : useScan.callUses) {
+                            if (callUse.callNode != pushCallNode) {
+                                useOk = false;
+                                break;
+                            }
+                        }
+                        if (!useOk) continue;
+                    }
+                    RollingPlan newPlan;
+                    newPlan.binding = candidate;
+                    newPlan.wBinding = wBinding;
+                    newPlan.wId = wId;
+                    newPlan.outerId = outerId;
+                    newPlan.outerWhileNode = outerWhile->nodeId;
+                    newPlan.initWhileNode = initWhile->nodeId;
+                    newPlan.initBoundExpr = initBoundExpr;
+                    newPlan.initPushMemberNode = pushMemberNode;
+                    newPlan.initPushCallNode = pushCallNode;
+                    newPlan.outerBoundValue = boundValue;
+                    {
+                        std::int64_t wVal = 0;
+                        newPlan.wValue =
+                            wId != nullptr &&
+                                    constEnv.eval(
+                                        static_cast<const Expr*>(wId), wVal)
+                                ? wVal
+                                : 0;
+                    }
+                    newPlan.nestIndexNodes = nest.nestIndexNodes;
+                    newPlan.postReadNodes = std::move(postReadNodes);
+                    plan = std::move(newPlan);
+                }
+                if (!plan.has_value()) continue;
+                rollingPlans_[candidate] = std::move(*plan);
+            }
+        }
+    }
+}
+
 namespace detail {
 
 // Exact-reduction proof for one f64 array receiver, exported for the
@@ -4717,6 +6480,40 @@ bool proveExactF64ArrayReduction(const Program& program,
             static_cast<const VariableDeclaration&>(*exported.declaration);
         for (const VariableDeclaratorPtr& item : exportedDecl.declarations) {
             if (item && item->nodeId == receiverBinding) return false;
+        }
+    }
+    // Specifier/default exports of the receiver (`export { arr }`,
+    // `export default arr`, `export default [arr]`): an importer could
+    // write arbitrary values through them, unseen by the fill scan.
+    {
+        std::string receiverName;
+        if (declaration->id &&
+            declaration->id->kind == NodeKind::Identifier) {
+            receiverName =
+                static_cast<const Identifier&>(*declaration->id).name;
+        }
+        for (const StmtPtr& statement : program.body) {
+            if (!statement ||
+                statement->kind != NodeKind::ExportDeclaration) {
+                continue;
+            }
+            const auto& exported =
+                static_cast<const ExportDeclaration&>(*statement);
+            for (const auto& spec : exported.specifiers) {
+                if (!spec) continue;
+                const std::string& local =
+                    spec->local.empty() ? spec->exported : spec->local;
+                if (!receiverName.empty() && local == receiverName) {
+                    return false;
+                }
+            }
+            if (exported.defaultExpr) {
+                ExactIdentifierBindingScan collector(sema);
+                collector.walk(*exported.defaultExpr);
+                for (const std::uint32_t binding : collector.bindings) {
+                    if (binding == receiverBinding) return false;
+                }
+            }
         }
     }
     const Type* receiverType = sema.typeOf(declaration->nodeId);
@@ -4829,6 +6626,15 @@ bool proveExactF64ArrayReduction(const Program& program,
             const auto found = topDeclaratorByName.find(id.name);
             if (found != topDeclaratorByName.end()) {
                 exportedTopLevel.insert(found->second);
+            }
+        }
+        if (ex.defaultExpr) {
+            // `export default [arr]` / `{x: arr}`: every identifier read
+            // inside the expression is exported, not only a bare one.
+            ExactIdentifierBindingScan collector(sema);
+            collector.walk(*ex.defaultExpr);
+            for (const std::uint32_t binding : collector.bindings) {
+                exportedTopLevel.insert(binding);
             }
         }
     }

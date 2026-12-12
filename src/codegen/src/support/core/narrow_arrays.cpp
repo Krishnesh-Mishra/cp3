@@ -575,6 +575,17 @@ void recordArgSites(const ExprList& args, const CallExpr* call, bool isNew,
             spread = true;
             inner = static_cast<const SpreadElement&>(*arg).argument.get();
         }
+        // `as` / `!` wrappers emit the bare identifier, so a wrapped arg
+        // reaches a `ref` parameter exactly like a direct one; unwrap
+        // before the identifier test or the site is never recorded.
+        while (inner != nullptr &&
+               (inner->kind == NodeKind::AsExpr ||
+                inner->kind == NodeKind::NonNullExpr)) {
+            inner = inner->kind == NodeKind::AsExpr
+                        ? static_cast<const AsExpr&>(*inner).expression.get()
+                        : static_cast<const NonNullExpr&>(*inner)
+                              .expression.get();
+        }
         if (inner == nullptr || inner->kind != NodeKind::Identifier) continue;
         const auto& id = static_cast<const Identifier&>(*inner);
         const std::uint32_t raw = rawBindingOf(f, id);

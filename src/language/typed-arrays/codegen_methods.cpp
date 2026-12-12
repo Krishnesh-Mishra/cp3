@@ -221,9 +221,9 @@ bool snapshotBasePure(const Expr* e, const SemaResult& sema,
 // counter twice) so a dispatch site can never raw-fire outside the proven
 // range. The base itself is folded into the snapshot data pointer by
 // control.cpp, so dispatch subscripts the counter part only.
-std::optional<std::pair<std::int64_t, const Expr*>> snapshotDecompose(
+std::optional<std::pair<std::int64_t, const Expr*>> snapshotDecomposeInner(
     const Expr* e, const SemaResult& sema, std::uint32_t counterBinding,
-    std::uint32_t receiverBinding) {
+    std::uint32_t receiverBinding, bool& usedBase) {
     if (!e) return std::nullopt;
     if (e->kind == NodeKind::Identifier) {
         const auto binding = sema.resolvedBindings.find(e->nodeId);
@@ -236,46 +236,69 @@ std::optional<std::pair<std::int64_t, const Expr*>> snapshotDecompose(
     if (e->kind != NodeKind::BinaryExpr) return std::nullopt;
     const auto& binary = static_cast<const BinaryExpr&>(*e);
     if (binary.op == BinaryOp::Add) {
-        if (const auto left = snapshotDecompose(binary.left.get(), sema,
-                                                counterBinding,
-                                                receiverBinding)) {
+        // At most ONE invariant-base chunk is admitted (control's
+        // snapshotIndexForm rejects a second): `usedBase` tracks whether
+        // the decomposed side already consumed one, and a second pure
+        // chunk must reject here exactly as the proof rejects it -
+        // otherwise dispatch would silently drop the extra base.
+        bool leftUsed = usedBase;
+        if (const auto left = snapshotDecomposeInner(
+                binary.left.get(), sema, counterBinding, receiverBinding,
+                leftUsed)) {
             if (const auto right = snapshotConstInt(binary.right.get())) {
+                usedBase = leftUsed;
                 return std::pair<std::int64_t, const Expr*>{left->first + *right,
                                                             left->second};
             }
             // counter side + invariant base (base must be pure and must not
             // mention the counter — mirror of control-side base admission)
-            if (!snapshotContainsCounter(binary.right.get(), sema,
+            if (!leftUsed &&
+                !snapshotContainsCounter(binary.right.get(), sema,
                                          counterBinding) &&
                 snapshotBasePure(binary.right.get(), sema, receiverBinding)) {
+                usedBase = true;
                 return left;
             }
         }
-        if (const auto right = snapshotDecompose(binary.right.get(), sema,
-                                                 counterBinding,
-                                                 receiverBinding)) {
+        bool rightUsed = usedBase;
+        if (const auto right = snapshotDecomposeInner(
+                binary.right.get(), sema, counterBinding, receiverBinding,
+                rightUsed)) {
             if (const auto left = snapshotConstInt(binary.left.get())) {
+                usedBase = rightUsed;
                 return std::pair<std::int64_t, const Expr*>{right->first + *left,
                                                             right->second};
             }
-            if (!snapshotContainsCounter(binary.left.get(), sema,
+            if (!rightUsed &&
+                !snapshotContainsCounter(binary.left.get(), sema,
                                          counterBinding) &&
                 snapshotBasePure(binary.left.get(), sema, receiverBinding)) {
+                usedBase = true;
                 return right;
             }
         }
         return std::nullopt;
     }
     if (binary.op == BinaryOp::Subtract) {
-        const auto left = snapshotDecompose(binary.left.get(), sema,
-                                            counterBinding, receiverBinding);
+        bool leftUsed = usedBase;
+        const auto left = snapshotDecomposeInner(
+            binary.left.get(), sema, counterBinding, receiverBinding, leftUsed);
         const auto right = snapshotConstInt(binary.right.get());
         if (left && right) {
+            usedBase = leftUsed;
             return std::pair<std::int64_t, const Expr*>{left->first - *right,
                                                         left->second};
         }
     }
     return std::nullopt;
+}
+
+std::optional<std::pair<std::int64_t, const Expr*>> snapshotDecompose(
+    const Expr* e, const SemaResult& sema, std::uint32_t counterBinding,
+    std::uint32_t receiverBinding) {
+    bool usedBase = false;
+    return snapshotDecomposeInner(e, sema, counterBinding, receiverBinding,
+                                  usedBase);
 }
 
 // The active loop snapshot for this exact receiver binding + index shape, or
@@ -302,6 +325,122 @@ const GeneratorState::ArraySnapshot* snapshotForSite(
     if (offsetOut) *offsetOut = decomposed->first;
     if (counterOut) *counterOut = decomposed->second;
     return &activeIt->second;
+}
+
+// DP rolling-rows dispatch (#30): decomposition mirror of the plan
+// proof in escape_analysis.cpp. An index decomposes as
+// `Add(Mul(row, W), col)` (either Mul order, W the plan's binding);
+// rowKind is 0 (row == outer), 1 (row == outer - 1) or 2 (post-read
+// literal row == outerBoundValue - 1). The dispatch fires only for
+// IndexExpr node ids the plan classified (nest sites while the plan's
+// context is active, post-reads once the init loop was emitted shrunk),
+// never under checked-int mode, and always through the checked
+// accessors on the shrunk 2*W buffer - the column range proof is the
+// plan's obligation (see escape_analysis.cpp).
+struct RollingSiteInfo {
+    int rowKind = -1;
+    const Expr* col = nullptr;
+    const GeneratorState::RollingPlan* plan = nullptr;
+};
+
+std::optional<RollingSiteInfo> rollingSiteFor(
+    const SemaResult& sema,
+    const std::unordered_map<std::uint32_t, GeneratorState::RollingPlan>&
+        plans,
+    const std::vector<const GeneratorState::RollingPlan*>& active,
+    const std::unordered_set<std::uint32_t>& shrunk,
+    const IndexExpr& ix, bool intOnNow) {
+    if (intOnNow || ix.optional || !ix.object || !ix.index ||
+        ix.object->kind != NodeKind::Identifier) {
+        return std::nullopt;
+    }
+    const auto binding = sema.resolvedBindings.find(ix.object->nodeId);
+    if (binding == sema.resolvedBindings.end()) return std::nullopt;
+    const auto planIt = plans.find(binding->second);
+    if (planIt == plans.end()) return std::nullopt;
+    const GeneratorState::RollingPlan& plan = planIt->second;
+    const bool isNest = plan.nestIndexNodes.count(ix.nodeId) != 0;
+    const bool isPost = plan.postReadNodes.count(ix.nodeId) != 0;
+    if (!isNest && !isPost) return std::nullopt;
+    if (isNest) {
+        bool live = false;
+        for (const GeneratorState::RollingPlan* activePlan : active) {
+            if (activePlan == &plan) live = true;
+        }
+        if (!live) return std::nullopt;
+    } else if (shrunk.count(binding->second) == 0) {
+        return std::nullopt;
+    }
+    const auto outerBinding =
+        plan.outerId != nullptr
+            ? sema.resolvedBindings.find(plan.outerId->nodeId)
+            : sema.resolvedBindings.end();
+    const Expr& index = *ix.index;
+    if (index.kind != NodeKind::BinaryExpr) return std::nullopt;
+    const auto& add = static_cast<const BinaryExpr&>(index);
+    if (add.op != BinaryOp::Add) return std::nullopt;
+    const Expr* sides[2] = {add.left.get(), add.right.get()};
+    for (int side = 0; side < 2; ++side) {
+        const Expr* mulExpr = sides[side];
+        if (mulExpr == nullptr || mulExpr->kind != NodeKind::BinaryExpr) {
+            continue;
+        }
+        const auto& mul = static_cast<const BinaryExpr&>(*mulExpr);
+        if (mul.op != BinaryOp::Multiply) continue;
+        const Expr* rowSides[2] = {mul.left.get(), mul.right.get()};
+        for (int r = 0; r < 2; ++r) {
+            const Expr* wCandidate = rowSides[r];
+            if (wCandidate == nullptr ||
+                wCandidate->kind != NodeKind::Identifier) {
+                continue;
+            }
+            const auto wBinding =
+                sema.resolvedBindings.find(wCandidate->nodeId);
+            if (wBinding == sema.resolvedBindings.end() ||
+                wBinding->second != plan.wBinding) {
+                continue;
+            }
+            const Expr* rowExpr = rowSides[1 - r];
+            int rowKind = -1;
+            if (rowExpr != nullptr &&
+                rowExpr->kind == NodeKind::Identifier &&
+                outerBinding != sema.resolvedBindings.end()) {
+                const auto rowBinding =
+                    sema.resolvedBindings.find(rowExpr->nodeId);
+                if (rowBinding != sema.resolvedBindings.end() &&
+                    rowBinding->second == outerBinding->second) {
+                    rowKind = 0;
+                }
+            } else if (rowExpr != nullptr &&
+                       rowExpr->kind == NodeKind::BinaryExpr &&
+                       outerBinding != sema.resolvedBindings.end()) {
+                const auto& sub = static_cast<const BinaryExpr&>(*rowExpr);
+                const Expr* subLeft = sub.left.get();
+                if (sub.op == BinaryOp::Subtract && subLeft != nullptr &&
+                    subLeft->kind == NodeKind::Identifier &&
+                    snapshotConstInt(sub.right.get()).value_or(-2) == 1) {
+                    const auto rowBinding =
+                        sema.resolvedBindings.find(subLeft->nodeId);
+                    if (rowBinding != sema.resolvedBindings.end() &&
+                        rowBinding->second == outerBinding->second) {
+                        rowKind = 1;
+                    }
+                }
+            }
+            if (rowKind < 0 && isPost && rowExpr != nullptr) {
+                if (snapshotConstInt(rowExpr).value_or(-2) ==
+                    plan.outerBoundValue - 1) {
+                    rowKind = 2;
+                }
+            }
+            if (rowKind < 0) continue;
+            if (isNest && rowKind == 2) continue;
+            if (isPost && rowKind != 2) continue;
+            if (sides[1 - side] == nullptr) return std::nullopt;
+            return RollingSiteInfo{rowKind, sides[1 - side], &plan};
+        }
+    }
+    return std::nullopt;
 }
 
 }  // namespace
@@ -789,6 +928,32 @@ std::string Generator::emitFamilyIndexRead(const IndexExpr& ix) {
                    ">(::cp3::runtime::arrayAt<std::uint8_t>(" +
                    expr(*ix.object) + ", " + idxText + "))";
         }
+        // DP rolling-rows dispatch (#30), BEFORE the snapshot check:
+        // a classified nest/post site on a proven plan rewrites to
+        // `((row & 1) * W + col)` through the checked accessor on the
+        // shrunk buffer (outer proven >= 1, so `& 1` is the parity).
+        if (!intOn()) {
+            if (const auto site = rollingSiteFor(
+                    sema_, rollingPlans_, activeRollingPlans_,
+                    rollingShrunkBindings_, ix, intOn())) {
+                const std::string outerText = expr(*site->plan->outerId);
+                const std::string wText = expr(*site->plan->wId);
+                const std::string colText =
+                    indexOperandText(*site->col);
+                const std::string parity =
+                    site->rowKind == 0
+                        ? "(static_cast<std::int64_t>(" + outerText +
+                              ") & 1)"
+                        : "((static_cast<std::int64_t>(" + outerText +
+                              ") - 1) & 1)";
+                const std::string rollingIdx =
+                    "(" + parity + " * static_cast<std::int64_t>(" +
+                    wText + ") + static_cast<std::int64_t>(" + colText +
+                    "))";
+                return "::cp3::runtime::arrayAt<" + ec.cpp + ">(" +
+                       expr(*ix.object) + ", " + rollingIdx + ")";
+            }
+        }
         // A proven loop snapshot (control.cpp): the raw element pointer,
         // gated on the entry flag when the counter start was not proven in
         // the loop header, so a negative/fractional start keeps the checked
@@ -953,6 +1118,31 @@ std::string Generator::familyIndexWriteText(const IndexExpr& ix,
                        expr(*ix.object) + ", " + idxText +
                        ", ::cp3::runtime::checked::narrow<std::uint8_t>(" +
                        value + ", \"u8\")))";
+            }
+        }
+        // DP rolling-rows dispatch (#30), BEFORE the snapshot check:
+        // see the read twin in emitFamilyIndexRead.
+        if (!intOn()) {
+            if (const auto site = rollingSiteFor(
+                    sema_, rollingPlans_, activeRollingPlans_,
+                    rollingShrunkBindings_, ix, intOn())) {
+                const std::string outerText = expr(*site->plan->outerId);
+                const std::string wText = expr(*site->plan->wId);
+                const std::string colText =
+                    indexOperandText(*site->col);
+                const std::string parity =
+                    site->rowKind == 0
+                        ? "(static_cast<std::int64_t>(" + outerText +
+                              ") & 1)"
+                        : "((static_cast<std::int64_t>(" + outerText +
+                              ") - 1) & 1)";
+                const std::string rollingIdx =
+                    "(" + parity + " * static_cast<std::int64_t>(" +
+                    wText + ") + static_cast<std::int64_t>(" + colText +
+                    "))";
+                return "::cp3::runtime::arrayWriteAtValue<" + ec.cpp +
+                       ">(" + expr(*ix.object) + ", " + rollingIdx +
+                       ", " + value + ")";
             }
         }
         // A proven loop snapshot (control.cpp): the raw element store. The

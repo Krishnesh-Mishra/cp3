@@ -107,6 +107,32 @@ protected:
                 }
                 frames_.push_back(FrameSpan{n.span.file, n.span.begin.offset,
                                             n.span.end.offset});
+                // Destructured/rest parameters: the walk visits only
+                // plain (non-pattern) defaults, never pattern defaults
+                // or computed keys, so a top-level read hiding there
+                // would be invisible and the binding would wrongly
+                // demote. Fail closed on any non-identifier parameter.
+                const ParamList& params =
+                    n.kind == NodeKind::ArrowFunction
+                        ? static_cast<const ArrowFunction&>(n).params
+                        : static_cast<const FunctionDeclaration&>(n).params;
+                for (const auto& p : params) {
+                    if (p && p->name &&
+                        p->name->kind != NodeKind::Identifier) {
+                        bad_ = true;
+                    }
+                }
+                break;
+            }
+            case NodeKind::TryStatement: {
+                const auto& ts = static_cast<const TryStatement&>(n);
+                // The walk collects only the handler param's bound names,
+                // never its pattern defaults/computed keys: same poison
+                // as destructured parameters above.
+                if (ts.handler && ts.handler->param &&
+                    ts.handler->param->kind != NodeKind::Identifier) {
+                    bad_ = true;
+                }
                 break;
             }
             case NodeKind::ClassDeclaration:
@@ -549,6 +575,10 @@ void Generator::runUnit(const Program& program, std::string& decls,
     detail::ModelRegistry::get().setNamespace(namesp_);
     collectModels(program);
     analyzeEscapeAllocations(program);
+    // DP rolling-rows plans (#30): after escape analysis (its
+    // narrow/stack-value decl sets are exclusion inputs) and after
+    // collectNumericConstants/captures above. Fills rollingPlans_.
+    analyzeRollingRows(program);
     analyzeDataViewLoops(program);
 
     emitTopLevelStatements(program, decls, defs, mainBody);

@@ -474,25 +474,52 @@ std::string Generator::workerSendText(const CallExpr& c, const std::string& recv
                                 }
                             }
                             const ConstructorDeclaration* ctor = nullptr;
+                            int ctorCount = 0;
                             for (const auto& member : cur->members) {
                                 const ConstructorDeclaration* candidate =
                                     member.ctor;
                                 if (candidate == nullptr) continue;
-                                if (derived &&
-                                    candidate->params.size() !=
-                                        ne.arguments.size()) {
-                                    continue;
+                                ++ctorCount;
+                                // Derived: the invoked ctor matches the
+                                // `new` arity exactly. Base: an implicit
+                                // super() passes no arguments, so only a
+                                // zero-parameter ctor is provably invoked.
+                                // Two candidates at the invoked arity make
+                                // the invoked ctor ambiguous -> clone path.
+                                const std::size_t invokedArity =
+                                    derived ? ne.arguments.size() : 0;
+                                if (candidate->params.size() == invokedArity) {
+                                    if (ctor != nullptr) return false;
+                                    ctor = candidate;
                                 }
-                                ctor = candidate;
-                                break;
+                            }
+                            if (ctorCount > 1) return false;
+                            if (ctor == nullptr && ctorCount > 0) {
+                                // A declared ctor exists but the invoked
+                                // arity matches none (a zero-arg `new`
+                                // against an all-defaults ctor, or an
+                                // implicit super() against a defaulted
+                                // base ctor): its defaults/body would run
+                                // unscanned. Clone path.
+                                return false;
                             }
                             if (derived && ctor == nullptr &&
+                                ctorCount == 0 &&
                                 !ne.arguments.empty()) {
                                 return false;
                             }
                             if (ctor != nullptr) {
                                 for (const auto& param : ctor->params) {
                                     if (!param) continue;
+                                    // A default runs at construction: it
+                                    // must be pure under the parameters
+                                    // declared before it (later params are
+                                    // not yet bound when it evaluates, and
+                                    // globals alias sender state).
+                                    if (param->defaultValue &&
+                                        !pureValue(*param->defaultValue)) {
+                                        return false;
+                                    }
                                     pureParams.insert(param->nodeId);
                                     if (param->name &&
                                         param->name->kind ==
@@ -543,6 +570,14 @@ std::string Generator::workerSendText(const CallExpr& c, const std::string& recv
                                     if (target.optional || !target.object ||
                                         target.object->kind !=
                                             NodeKind::ThisExpr) {
+                                        return false;
+                                    }
+                                    // `this.field = v` through an accessor
+                                    // setter runs user code that can stash
+                                    // `this` globally; only plain data
+                                    // fields keep the steal.
+                                    if (findClassAccessor(*cur, target.property,
+                                                          false) != nullptr) {
                                         return false;
                                     }
                                     if (!pureValue(*assign.value)) {
