@@ -242,25 +242,20 @@ gate: BIG WARN (fix this): actor-ping-pong: cp3 863 ms is 1.17x java (740 ms), t
 
 <!-- test:async-cancellation:start -->
 ### async-cancellation
-_Updated 2026-12-12T16:00:10 by `python benchmarks/runner/run_benchmark.py --only async-cancellation --reps 1`._
+_Updated 2026-12-12T17:22:24 by `python benchmarks/runner/run_benchmark.py --only async-cancellation --reps 5`._
 
 ```text
   * async-cancellation  expected = fired_sum=625000000
 cancelled=25000
 finally=50000 | cross-language checksum | median/best/p9..
-  lang    median ms  best ms  p95 ms  CV%        vs cp3  RSS MiB  bin KiB
-  -----------------------------------------------------------------------
-  go          835.9    835.9   835.9    -  2.40x faster    465.9     1900
-  js          865.1    865.1   865.1    -  2.31x faster    302.2        -
-  python     1035.8   1035.8  1035.8    -  1.93x faster    112.5        -
-  java       1571.7   1571.7  1571.7    -  1.27x faster    225.2        3
-  cp3        2002.1   2002.1  2002.1    -      baseline    101.2     7546
+  lang    median ms  best ms  p95 ms   CV%        vs cp3  RSS MiB  bin KiB
+  ------------------------------------------------------------------------
+  cp3         646.1    637.9  1641.7  48.3      baseline    108.2     7549
+  go          800.4    789.8  1090.3  15.3  1.24x slower    466.0     1900
+  js          817.4    799.1   849.0   2.3  1.27x slower    302.2        -
+  python      997.2    987.9  1081.7   3.9  1.54x slower    113.2        -
+  java       1637.9   1481.7  1786.8   6.9  2.53x slower    246.2        3
     +  output verified: 5/5 match oracle 'fired_sum=625000000\ncancelled=25000\nfinally=50000'
-
-gate: BIG WARN (fix this): async-cancellation: cp3 2002 ms is 2.40x go (836 ms), tripwire 1.00x
-gate: BIG WARN (fix this): async-cancellation: cp3 2002 ms is 2.31x js (865 ms), tripwire 1.00x
-gate: BIG WARN (fix this): async-cancellation: cp3 2002 ms is 1.93x python (1036 ms), tripwire 1.00x
-gate: BIG WARN (fix this): async-cancellation: cp3 2002 ms is 1.27x java (1572 ms), tripwire 1.00x
 ```
 <!-- test:async-cancellation:end -->
 
