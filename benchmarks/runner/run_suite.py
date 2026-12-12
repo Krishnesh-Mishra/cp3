@@ -260,8 +260,6 @@ def main() -> int:
         return 2
 
     churn_iterations, churn_label = bl.resolve_churn_scale(args.churn_scale)
-    full_run = not args.only.strip() and not args.skip.strip()
-    capture = io.StringIO() if full_run and churn_label == "default" else None
 
     # Per-run cache under benchmarks/runner/.cache/<run-id>/, seeded from the
     # previous run dir so unchanged build artifacts are reused.
@@ -301,9 +299,7 @@ def main() -> int:
         ]
         (results_dir / "meta.txt").write_text("\n".join(meta) + "\n", encoding="utf-8")
         results_log = open(results_dir / "run.txt", "w", encoding="utf-8", newline="")
-        sys.stdout = bl.Tee(original_stdout, results_log, *([capture] if capture else []))
-    elif capture is not None:
-        sys.stdout = bl.Tee(original_stdout, capture)
+        sys.stdout = bl.Tee(original_stdout, results_log)
 
     completed = False
     CASE_CACHE_ROOT = run_dir / "cases"
@@ -375,9 +371,8 @@ def main() -> int:
         completed = True
     finally:
         bl.live_clear()
-        if results_log is not None or capture is not None:
-            sys.stdout = original_stdout
         if results_log is not None:
+            sys.stdout = original_stdout
             results_log.close()
         # Prune run dirs older than the seed source (keep current + seed).
         keep = {run_dir.name, seed_dir.name} if seed_dir else {run_dir.name}
@@ -390,12 +385,6 @@ def main() -> int:
                 bl.write_task_sections(bl.TASK_SECTIONS, sys.argv)
             except Exception as exc:
                 print(f"[runner] results.md sections not updated: {exc}", file=original_stdout)
-        if capture is not None and completed:
-            try:
-                bl.write_latest_results(capture.getvalue(), sys.argv)
-            except Exception as exc:  # a results-file write must not fail the run
-                print(f"[runner] results.md not updated: {exc}", file=original_stdout)
-
     if bl.GATE_BLOCKERS:
         return 1
     if args.strict and bl.GATE_WARNINGS:
