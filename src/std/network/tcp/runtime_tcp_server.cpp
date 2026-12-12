@@ -67,6 +67,9 @@ void tcpServerAccept(uv_stream_t* listener, int /*status*/) {
         finishSocket(impl);
         return;
     }
+    // Re-assert TCP_NODELAY post-accept (makeSocketImpl sets it pre-accept;
+    // libuv may substitute the accepted fd, which would drop the option).
+    (void)uv_tcp_nodelay(&impl->tcp, 1);
     impl->connected = true;
     refreshAddresses(*impl);
     serverSocketRegistry()[impl.get()] = server;
@@ -212,7 +215,7 @@ void TcpServer::listen(double port, const std::string& host,
             listener.tcp.data = nullptr;
             continue;
         }
-        rc = uv_listen(reinterpret_cast<uv_stream_t*>(&listener.tcp), 128,
+        rc = uv_listen(reinterpret_cast<uv_stream_t*>(&listener.tcp), 4096,
                        &detail::tcpServerAccept);
         if (rc != 0) {
             if (!boundAny) {

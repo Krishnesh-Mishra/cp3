@@ -530,6 +530,23 @@ public:
                            const OptionalHandle& a) noexcept {
         return a.has_value();
     }
+    // Comparison against a plain handle (std::optional parity): engaged
+    // and handle-equal. Needed by generated equality/addition emission
+    // once the spelling switch lands (optional-handle === plain handle).
+    friend bool operator==(const OptionalHandle& a, const H& other) noexcept {
+        return a.has_value() && a.handle_ == other;
+    }
+    friend bool operator==(const H& other,
+                           const OptionalHandle& a) noexcept {
+        return a.has_value() && a.handle_ == other;
+    }
+    friend bool operator!=(const OptionalHandle& a, const H& other) noexcept {
+        return !(a == other);
+    }
+    friend bool operator!=(const H& other,
+                           const OptionalHandle& a) noexcept {
+        return !(a == other);
+    }
 
 private:
     H handle_;

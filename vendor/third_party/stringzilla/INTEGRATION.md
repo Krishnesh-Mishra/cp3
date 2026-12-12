@@ -6,6 +6,15 @@ Nothing was compiled and no benchmark was run (per task rules; CPU busy).
 The follow-up that builds archives + benchmarks + wires `std/string`
 is a separate step — §5 is its exact recipe sketch.
 
+**Update (follow-up lanes landed after this evaluation):** the
+windows-x64 find-only archive is built and wired behind
+`-DCP3_STRING_STRINGZILLA` in the `std/string` native row, selected
+today only by an explicit `import "std/string"`; §4.4 records the
+reproducible build, the promoted prune, and the content-selection spec
+for the always-on path. The evaluation text below is preserved as the
+pre-build record; other triples remain unbuilt (empty no-op platform
+rows in the native package).
+
 ---
 
 ## 1. Corrections to the task brief's premises (verified)
@@ -192,7 +201,7 @@ on `svcntb() > 16` anyway; NEON is the arm64 workhorse).
 - `vendor/third_party/MANIFEST.md`: Pins row, Licenses row (§7), delivered-
   artifacts rows with bytes+SHA-256 per archive (measure at build time).
 
-### 4.3 Prune phase (only after the benchmark gate in §6 passes)
+### 4.3 Prune phase (PROMOTED for windows-x64 — see §4.4)
 
 Phase 1 builds all 17 TUs verbatim. If adopted, phase 2 shrinks it:
 trim `runtime.c`'s `sz_dispatch_table_update_implementation_` to call
@@ -206,6 +215,119 @@ points (`string.hpp` would call only the find family). This edit makes
 record it in `MANIFEST.md` (Apache-2.0 §4(b) modified-files notice).
 Expected saving: most of the archive (cipher/hash/utf8 backends are the
 bulk of the instantiated code).
+
+**As promoted:** the prune landed as a NEW CP3 translation unit,
+`src/stringzilla/runtime_find.c`, instead of an edit to `runtime.c` —
+the vendored `runtime.c` stays byte-for-byte and is simply excluded
+from this build (cleaner §4(b) story: upstream files unmodified, the
+new TU carries the modification notice). The windows-x64 archive
+builds only `find.c` + `runtime_find.c`; the other 15 domain TUs and
+`runtime.c` are not compiled or referenced, `compare`/`memory` are not
+linked (`string.hpp` declares only `sz_find`/`sz_rfind`/`sz_rfind_byte`,
+§5.3), and the non-find dispatch slots stay zeroed. §4.4 is the exact
+recipe and verification.
+
+### 4.4 windows-x64 archive as built (reproducible)
+
+`lib/windows-x64/libstringzilla.a` (81,004 bytes, SHA-256
+`7F574E6E9085A6C310E3314B02A58E9C00D477A15469C4301D3E8AF5133DBD02`)
+contains exactly two members, `find.o` + `runtime_find.o`, built from
+repo sources with MinGW-W64 x86_64-ucrt-posix-seh GCC 16.1.0 (WinLibs)
++ GNU ar. The first build's objects came from a temp copy of the prune
+TU (`%TEMP%\opencode\sz-build\runtime_find.c`); that TU is now promoted
+as `src/stringzilla/runtime_find.c` (Apache-2.0 §4(b) notice in-file)
+and the archive below was rebuilt from it — the rebuilt objects are
+byte-identical to the first build's (`find.o` 77,612 B, SHA-256
+`63D06EF1…2181`; `runtime_find.o` 2,990 B, `4F998F93…B362B`), and the
+rebuilt archive differs from the first (`90AA9AB1…F7A`) in exactly 10
+bytes: the ar symbol-index timestamp zeroed by `rcsD`. Rebuild, from
+the repo root (the `-ffunction-sections -fdata-sections` pair is
+load-bearing — without it both objects shrink and no longer match):
+
+```sh
+gcc -O3 -std=c11 -march=ivybridge -ffunction-sections -fdata-sections \
+  -DSZ_USE_WESTMERE=1 -DSZ_USE_HASWELL=1 -DSZ_USE_SKYLAKE=1 -DSZ_USE_ICELAKE=1 \
+  -DSZ_OVERRIDE_LIBC=0 -DSZ_AVOID_LIBC=0 -DSZ_DYNAMIC_DISPATCH=1 \
+  -fno-builtin-memcmp -fno-builtin-memchr -fno-builtin-memcpy -fno-builtin-memset \
+  -I vendor/third_party/stringzilla/include \
+  -c vendor/third_party/stringzilla/src/stringzilla/find.c -o find.o
+gcc -O3 -std=c11 -march=ivybridge -ffunction-sections -fdata-sections \
+  -DSZ_USE_WESTMERE=1 -DSZ_USE_HASWELL=1 -DSZ_USE_SKYLAKE=1 -DSZ_USE_ICELAKE=1 \
+  -DSZ_OVERRIDE_LIBC=0 -DSZ_AVOID_LIBC=0 -DSZ_DYNAMIC_DISPATCH=1 \
+  -fno-builtin-memcmp -fno-builtin-memchr -fno-builtin-memcpy -fno-builtin-memset \
+  -I vendor/third_party/stringzilla/include \
+  -c vendor/third_party/stringzilla/src/stringzilla/runtime_find.c -o runtime_find.o
+ar rcsD vendor/third_party/stringzilla/lib/windows-x64/libstringzilla.a find.o runtime_find.o
+```
+
+(The `SZ_DYNAMIC_DISPATCH=1` stamp is redundant — `dispatch.h` resets
+it to 1 — but is recorded as built. The PE target emits (and ignores)
+a `visibility attribute not supported` warning for the dispatch
+symbols; harmless here, noted so a rebuild's stderr is not mistaken
+for a failure. `build.ps1`/`build-linux.sh` rows (§4.2) are still
+TODO — this archive is rebuilt by the commands above until the script
+lane lands.)
+
+`runtime_find.c` semantics vs vendored `runtime.c`: it owns
+`sz_dispatch_table` (64-byte aligned, `SZ_DISPATCH_INTERNAL`), computes
+caps exactly as upstream `sz_capabilities()` (comptime ∧ runtime),
+calls ONLY `sz_dispatch_find_update_(caps)` — the single find-domain
+updater in `find.c`, which fills `find`/`rfind`/`find_byte`/
+`rfind_byte`/`find_byteset`/`rfind_byteset` — exposes the public
+`sz_dispatch_table_init()` re-init entry, and initializes via a
+GCC/Clang `__attribute__((constructor))`. Omitted vs upstream: the
+other 15 updaters, the `sz_version_*`/`sz_capabilities*` exports, and
+the MSVC `.CRT$XCS`/`DllMain` path (GCC/Clang lane only). Verified with
+`nm`: `T sz_find sz_rfind sz_find_byte sz_rfind_byte sz_find_byteset
+sz_rfind_byteset sz_dispatch_find_update_ sz_dispatch_table_init`,
+`D sz_dispatch_table`, constructor `sz_dispatch_init_on_load_`, and
+**no** defined `memchr`/`memmem`/`memrchr` (`SZ_OVERRIDE_LIBC=0`
+compiles `find.c`'s override block out). Prior-lane harnesses rebuilt
+against the new archive all pass: the direct-shape oracle
+(`sz-build/test.cpp`, 47 cases vs `string_view::find`/`rfind`, incl.
+the 40-byte-needle-in-300-byte dispatch-init smoke) and the
+production-shape harness (`sz_harness.cpp` over the real
+`string.hpp`: `-DCP3_STRING_STRINGZILLA` ON 63 checks 0 failures, OFF
+63/0 with no archive linked — the fallback path), plus the native-row
+shape check. A trim-only probe (header included, macro on, archive on
+the link line) pulls zero archive members (no `sz_*` symbols in the
+exe), while a search probe pulls both members and runs correctly —
+linkage is reference-driven, so an unneeded link dep costs no bytes.
+
+**Suggested `vendor/third_party/MANIFEST.md` rows (not yet applied —
+text for the MANIFEST lane; do not edit them in from here):**
+
+```markdown
+| StringZilla | https://github.com/ashvardanian/StringZilla.git | v5.3.2 | 3cd0f9bcab97912dd36ca4ca4253f1f46b33ef8e |
+| stringzilla/lib/windows-x64/libstringzilla.a | 81004 | 7F574E6E9085A6C310E3314B02A58E9C00D477A15469C4301D3E8AF5133DBD02 |
+| stringzilla/LICENSE | Apache-2.0 |
+```
+
+Plus, next to the simdutf Ledger-F row: StringZilla as compiled static
+(Apache-2.0; CP3-modified `runtime_find.c`, §4(b) notice in-file),
+internal hot path `std/string` `ByteSearcher` forward/reverse search,
+status VENDORED (windows-x64 `.a` only; other triples are empty no-op
+platform rows). Pin row format follows the existing Pins table;
+consumer flags need no `-I` (the row declares no include root by
+design, §5.2) — the artifacts row above is the normative one.
+
+**Selection status:** today `kStringNativePackage` is selected only by
+explicit `import "std/string"` (`selectNativePackages`, import list
+only; the row's own header says so). Programs that merely use string
+methods (the D72 always-on include path) get neither the define nor
+the archive and keep the pre-StringZilla paths. The content-trigger
+spec for `applyNativePackages` in `src/cli/src/commands/build/build.cpp`
+(mirroring the buffer/text header triggers at lines ~917-968, but
+keyed on the generated `::cp3::runtime::strings::` search spellings —
+`includes`/`includesView`, `indexOf`/`indexOfView`,
+`lastIndexOf`/`lastIndexOfView`, `replace`, `replaceAll`, `split` —
+rather than the bare `cp3/std/string.hpp` include, which any string
+method sets) is delivered with the follow-up lane that can edit
+`build.cpp`; it was pre-modified by parallel native work at spec time,
+so no edit was made there. Activation shapes to keep in mind: forward
+`sz_find` fires only for needle ≥ 2 over a ≥ 256-byte suffix
+(`string.hpp` ByteSearcher gate); reverse `sz_rfind`/`sz_rfind_byte`
+fire for every non-empty needle when the macro is on.
 
 ## 5. Exact CP3 wiring steps (follow-up; no code changed here)
 

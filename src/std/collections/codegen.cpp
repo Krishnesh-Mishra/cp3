@@ -810,6 +810,21 @@ struct MapOrderScanner {
                     }
                     visit(*e.declaration, MapOrderCtx::Normal);
                 }
+                // Specifier/default exports (`export { m }`,
+                // `export default m`) escape identically: an importer may
+                // iterate the map. Match specifier locals against sema
+                // symbols by name (their bindings may not be declarator
+                // ids in this walk's tables).
+                for (const auto& spec : e.specifiers) {
+                    if (!spec) continue;
+                    const std::string& local =
+                        spec->local.empty() ? spec->exported : spec->local;
+                    for (const auto& [bid, sym] : sema.symbols) {
+                        (void)bid;
+                        if (sym.name == local) markObserved(sym.type);
+                    }
+                }
+                if (e.defaultExpr) markObserved(typeOf(*e.defaultExpr));
                 break;
             }
             case NodeKind::TemplateLiteral:

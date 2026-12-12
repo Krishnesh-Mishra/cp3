@@ -310,6 +310,15 @@ std::shared_ptr<TcpSocketImpl> makeSocketImpl(double maxWriteBuffer, double idle
     retainNetwork();
     impl->retained = true;
     uv_tcp_init(loop, &impl->tcp);
+    // TCP_NODELAY from birth (client sockets connect on this handle and
+    // accepted sockets start here): one-shot small writes must not wait
+    // out Nagle + delayed ACK. Flush coalescing in the outbox already
+    // batches queued bytes into one uv_write, so bulk sends are
+    // unaffected beyond normal MSS segmentation; only packetization
+    // timing changes, never the byte stream. Accepted sockets re-apply
+    // this after uv_accept (runtime_tcp_server.cpp) in case libuv
+    // replaces the fd on accept.
+    (void)uv_tcp_nodelay(&impl->tcp, 1);
     attachImpl(reinterpret_cast<uv_handle_t*>(&impl->tcp), impl);
     impl->tcpReady = true;
     if (idleTimeoutMs > 0.0) {

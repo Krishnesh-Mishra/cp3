@@ -112,6 +112,9 @@ template <class E, class A>
 struct StealablePayload<std::vector<E, A>> : StealablePayload<E> {};
 template <class E>
 struct StealablePayload<std::optional<E>> : StealablePayload<E> {};
+template <class E>
+struct StealablePayload<::cp3::runtime::OptionalHandle<E>>
+    : StealablePayload<E> {};
 template <class... Ts>
 struct StealablePayload<std::variant<Ts...>>
     : std::bool_constant<(StealablePayload<Ts>::value && ...)> {};
