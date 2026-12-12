@@ -161,76 +161,68 @@ _Updated 2026-12-09T16:04:13 by `python benchmarks/runner/run_benchmark.py --onl
 
 <!-- test:actor-broadcast:start -->
 ### actor-broadcast
-_Updated 2026-12-10T09:33:31 by `python benchmarks/runner/run_benchmark.py --only sse-stream-parser,json-stream-incremental,http-client-concurrent,prompt-context-builder,tokenizer-bpe,json-schema-validation,tool-dispatch,context-deduplication,embedding-cosine-search,binary-serialization,async-task-density,async-task-churn,state-hibernate-resume,actor-mailbox,actor-ping-pong,actor-broadcast,recursive-task-spawn,dag-scheduler,worker-transfer,durable-checkpoint,subprocess-streaming,runtime-soak,promise-chain,async-frame-capture,refcount-churn,cyclic-object-graph,zero-copy-buffer-slice,bounded-async-queue,async-cancellation,timer-density --reps 1`._
+_Updated 2026-12-12T21:41:36 by `python benchmarks/runner/run_benchmark.py --only actor-broadcast --reps 5`._
 
 ```text
   * actor-broadcast  expected = 30000
 540893951 | cross-language checksum | median/best/p95 ms; CV = variation %
-  lang    median ms  best ms  p95 ms  CV%        vs cp3  RSS MiB  bin KiB
-  -----------------------------------------------------------------------
-  go          407.1    407.1   407.1    -  1.06x faster      7.5     1754
-  cp3         431.3    431.3   431.3    -      baseline     10.9      580
-  js          557.9    557.9   557.9    -  1.29x slower     43.7        -
-  goose       558.4    558.4   558.4    -  1.29x slower      4.4       58
-  java        575.7    575.7   575.7    -  1.33x slower     63.3        3
-  python     3124.0   3124.0  3124.0    -  7.24x slower     23.1        -
+  lang    median ms  best ms  p95 ms   CV%         vs cp3  RSS MiB  bin KiB
+  -------------------------------------------------------------------------
+  cp3         136.4    132.6   444.2  60.9       baseline      6.9      573
+  go          213.3    206.6   499.3  47.4   1.56x slower      7.7     1754
+  goose       389.8    305.8   431.6  12.4   2.86x slower      4.5       58
+  java        520.1    514.9   526.1   0.9   3.81x slower     64.7        3
+  js          521.3    513.6   538.4   2.0   3.82x slower     54.8        -
+  python     2828.4   2800.4  2945.6   2.1  20.74x slower     23.2        -
     +  output verified: 6/6 match oracle '30000\n540893951'
-
-gate: BIG WARN (fix this): actor-broadcast: cp3 431 ms is 1.06x go (407 ms), tripwire 1.00x
 ```
 <!-- test:actor-broadcast:end -->
 
 <!-- test:actor-mailbox:start -->
 ### actor-mailbox
-_Updated 2026-12-10T09:32:37 by `python benchmarks/runner/run_benchmark.py --only sse-stream-parser,json-stream-incremental,http-client-concurrent,prompt-context-builder,tokenizer-bpe,json-schema-validation,tool-dispatch,context-deduplication,embedding-cosine-search,binary-serialization,async-task-density,async-task-churn,state-hibernate-resume,actor-mailbox,actor-ping-pong,actor-broadcast,recursive-task-spawn,dag-scheduler,worker-transfer,durable-checkpoint,subprocess-streaming,runtime-soak,promise-chain,async-frame-capture,refcount-churn,cyclic-object-graph,zero-copy-buffer-slice,bounded-async-queue,async-cancellation,timer-density --reps 1`._
+_Updated 2026-12-12T22:16:47 by `python benchmarks/runner/run_benchmark.py --only actor-mailbox --reps 5`._
 
 ```text
   * actor-mailbox  expected = 256000
 1280214994
 2744000 | cross-language checksum | median/best/p95 ms; CV = variation %
-  lang    median ms  best ms  p95 ms  CV%        vs cp3  RSS MiB  bin KiB
-  -----------------------------------------------------------------------
-  cpp         64.67    64.67   64.67    -  5.63x faster      7.8       21
-  goose       86.16    86.16   86.16    -  4.23x faster      6.3       57
-  rust        116.7    116.7   116.7    -  3.12x faster      3.6      840
-  java        149.9    149.9   149.9    -  2.43x faster     48.8        1
-  js          180.3    180.3   180.3    -  2.02x faster     60.7        -
-  go          210.1    210.1   210.1    -  1.73x faster      8.1     1755
-  cp3         364.0    364.0   364.0    -      baseline      9.9      563
-  python     1978.8   1978.8  1978.8    -  5.44x slower     33.5        -
+  lang    median ms  best ms  p95 ms    CV%         vs cp3  RSS MiB  bin KiB
+  --------------------------------------------------------------------------
+  go          22.71    22.26   40.83   32.1   1.36x faster      7.9     1755
+  rust        24.76    22.14   88.33   79.1   1.25x faster      8.0      840
+  goose       28.31    23.44   41.85   24.6   1.09x faster      6.4       57
+  cp3         30.98    28.41   354.5  114.0       baseline     10.0      578
+  cpp         32.46    28.63   41.55   17.7   1.05x slower      7.5       21
+  java        125.6    122.8   130.9    2.4   4.05x slower     48.9        1
+  js          169.0    155.9   171.3    4.5   5.45x slower     72.0        -
+  python     1630.6   1609.3  1634.3    0.7  52.63x slower     34.0        -
     +  output verified: 8/8 match oracle '256000\n1280214994\n2744000'
 
-gate: BIG WARN (fix this): actor-mailbox: cp3 364 ms is 5.63x cpp (65 ms), tripwire 1.20x
-gate: BIG WARN (fix this): actor-mailbox: cp3 364 ms is 3.12x rust (117 ms), tripwire 1.20x
-gate: BIG WARN (fix this): actor-mailbox: cp3 364 ms is 1.73x go (210 ms), tripwire 1.00x
-gate: BIG WARN (fix this): actor-mailbox: cp3 364 ms is 2.02x js (180 ms), tripwire 1.00x
-gate: BIG WARN (fix this): actor-mailbox: cp3 364 ms is 2.43x java (150 ms), tripwire 1.00x
+gate: BIG WARN (fix this): actor-mailbox: cp3 31 ms is 1.25x rust (25 ms), tripwire 1.20x
+gate: BIG WARN (fix this): actor-mailbox: cp3 31 ms is 1.36x go (23 ms), tripwire 1.00x
 ```
 <!-- test:actor-mailbox:end -->
 
 <!-- test:actor-ping-pong:start -->
 ### actor-ping-pong
-_Updated 2026-12-10T09:33:12 by `python benchmarks/runner/run_benchmark.py --only sse-stream-parser,json-stream-incremental,http-client-concurrent,prompt-context-builder,tokenizer-bpe,json-schema-validation,tool-dispatch,context-deduplication,embedding-cosine-search,binary-serialization,async-task-density,async-task-churn,state-hibernate-resume,actor-mailbox,actor-ping-pong,actor-broadcast,recursive-task-spawn,dag-scheduler,worker-transfer,durable-checkpoint,subprocess-streaming,runtime-soak,promise-chain,async-frame-capture,refcount-churn,cyclic-object-graph,zero-copy-buffer-slice,bounded-async-queue,async-cancellation,timer-density --reps 1`._
+_Updated 2026-12-12T22:18:55 by `python benchmarks/runner/run_benchmark.py --only actor-ping-pong --reps 5`._
 
 ```text
   * actor-ping-pong  expected = 250373033
 750000 | cross-language checksum | median/best/p95 ms; CV = variation %
-  lang    median ms  best ms  p95 ms  CV%         vs cp3  RSS MiB  bin KiB
-  ------------------------------------------------------------------------
-  js          260.7    260.7   260.7    -   3.31x faster     43.3        -
-  rust        667.3    667.3   667.3    -   1.29x faster      4.7      849
-  go          674.2    674.2   674.2    -   1.28x faster      5.9     1751
-  goose       696.1    696.1   696.1    -   1.24x faster      4.3       57
-  java        740.4    740.4   740.4    -   1.17x faster    104.3        2
-  cp3         863.5    863.5   863.5    -       baseline    103.2      566
-  cpp        8169.6   8169.6  8169.6    -   9.46x slower      5.1       22
-  python     9343.6   9343.6  9343.6    -  10.82x slower     22.5        -
+  lang    median ms  best ms  p95 ms   CV%         vs cp3  RSS MiB  bin KiB
+  -------------------------------------------------------------------------
+  js          235.8    224.0   283.1   9.7   1.53x faster     54.6        -
+  cp3         360.4    354.7   659.8  30.4       baseline      6.8      578
+  rust        437.7    311.8   645.7  31.3   1.21x slower      4.8      849
+  go          506.6    489.9   888.0  30.1   1.41x slower      6.1     1751
+  goose       515.9    497.1   615.2   8.9   1.43x slower      4.4       57
+  java        734.7    721.8   768.8   2.7   2.04x slower    110.1        2
+  python     7227.3   7139.0  7426.2   1.7  20.06x slower     22.6        -
+  cpp        7743.4   7547.2  8385.6   4.1  21.49x slower      5.1       22
     +  output verified: 8/8 match oracle '250373033\n750000'
 
-gate: BIG WARN (fix this): actor-ping-pong: cp3 863 ms is 1.29x rust (667 ms), tripwire 1.20x
-gate: BIG WARN (fix this): actor-ping-pong: cp3 863 ms is 1.28x go (674 ms), tripwire 1.00x
-gate: BIG WARN (fix this): actor-ping-pong: cp3 863 ms is 3.31x js (261 ms), tripwire 1.00x
-gate: BIG WARN (fix this): actor-ping-pong: cp3 863 ms is 1.17x java (740 ms), tripwire 1.00x
+gate: BIG WARN (fix this): actor-ping-pong: cp3 360 ms is 1.53x js (236 ms), tripwire 1.00x
 ```
 <!-- test:actor-ping-pong:end -->
 

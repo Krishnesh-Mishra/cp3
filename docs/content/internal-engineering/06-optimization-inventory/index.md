@@ -38,7 +38,7 @@ Profile selection: routine editing uses the default incremental profile (`cp3c r
 
 | Mechanism | Current scope | Where to start |
 | --- | --- | --- |
-| Direct stack storage and borrowed calls | Proven-local classes and arrays can use direct storage. Supported read-only uses and borrowed call parameters avoid temporary ownership handles. Unsupported aliases, captures, dispatch, or escapes use managed references. | `src/codegen/src/support/core/escape_analysis.cpp` |
+| Direct stack storage and borrowed calls | Proven-local classes and arrays can use direct storage. Supported read-only uses and borrowed call parameters avoid temporary ownership handles. Array-element reads can bind by reference under a whole-unit or region-scoped proof, avoiding handle copies for nested-array elements. Unsupported aliases, captures, dispatch, or escapes use managed references. | `src/codegen/src/support/core/escape_analysis.cpp`, `src/codegen/src/support/core/array_refs.cpp` |
 | Snapshot gate versioning | When one branch establishes every snapshot gate, the loop is emitted twice: a gate-proven copy whose snapshot reads are raw, and the ordinary gated copy unchanged. Skipped for fast/DataView scopes, rolling loops, int64-counter loops, and large bodies. | [Escape analysis](./01-escape-analysis.md#snapshot-gates-and-loop-versioning) |
 | Rolling DP rows | Proven `H x W` DP tables shrink to two rows with checked-accessor index rewrites; invariant signs are proven by constant evaluation or a whole-unit element-range proof. Unclassifiable uses reject the plan. | [Escape analysis](./01-escape-analysis.md#rolling-rows-for-dynamic-programming-tables) |
 | Fixed-size stack arrays | Proven fixed-size locals use `std::array<E, N>` stack storage with byte-budgeted inline capacity instead of a heap-backed array object. | [Escape analysis](./01-escape-analysis.md#fixed-size-local-arrays-on-the-stack) |
@@ -90,6 +90,7 @@ Selected Windows release comparisons from ten interleaved runs per configuration
 | `async-cancellation` | O(1) unhandled-rejection clearing (`17bf4002`) | 2002 ms | 646 ms |
 | `hash-string-int` | Const-index appends, reserves, borrowing (`fa6708f1` et seq.) | 143 ms | ~65 ms |
 | `promise-chain` | Side-boxed rejection reason (`d84a0892`) | 469 MiB peak RSS | 408 MiB peak RSS |
+| `actor-mailbox` | Region-scoped borrowed element reads (`array_refs.cpp`) | 160 ms | 31 ms |
 
 The checked arithmetic comparison also measured `compute-multi` at 53.9 ms before and 58.7 ms after on this host. The dedicated single-core fixture showed a larger change than the parallel fixture.
 

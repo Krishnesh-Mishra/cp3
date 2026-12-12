@@ -42,6 +42,20 @@
 // so a class-handle element qualifies in practice only when its class is
 // declared in another unit (and its model is already registered).
 //
+// A second, region-scoped admission covers nested-array handles in loop
+// bodies (`const queue = queues[target]` followed by `queue.push(v)`):
+// the whole-unit proof rejects those twice (the container is mutated
+// during its fill phase; the binding is root-written by the push). For
+// `Array<E>` elements neither matters — pushing through the binding
+// mutates the shared inner storage identically under a copy or a
+// reference. What must hold instead is region-local, checked by
+// RegionBorrowScan below: from the declarator to the end of its
+// enclosing block nothing writes the container or the slot, the only
+// calls are allowlisted non-callback methods on the binding itself (any
+// other call could reach the container through a module-scope alias),
+// and nothing awaits (another task could write the slot meanwhile).
+// Scalars and class handles keep the whole-unit proof only.
+//
 // The emitted read uses `arrayAtRef` (same bounds check and panic as
 // `arrayAt`), documented in cp3/array_extras.hpp.
 // =============================================================================
@@ -55,6 +69,7 @@
 #include <utility>
 #include <vector>
 
+#include "detail/class/structural_walk.h"
 #include "detail/generator/family.h"
 
 namespace cp3 {
@@ -913,6 +928,260 @@ bool candidateTypeSafe(const Type& arrType) {
     return isScalarElement(ec.shape) || isHandleElement(ec);
 }
 
+// The region scan for the region-scoped admission: walks the statements
+// after the candidate declarator in its enclosing block and rejects on
+// anything that could write the container slot, reach the container
+// through an alias, or suspend while the reference is live. Binding
+// identity (not names) decides every check, so shadowing cannot smuggle
+// a write past it.
+class RegionBorrowScan final : public detail::StructuralWalk {
+public:
+    RegionBorrowScan(const SemaResult& sema, std::uint32_t container,
+                     std::uint32_t candidate)
+        : sema_(sema), container_(container), candidate_(candidate) {}
+
+    bool ok = true;
+
+protected:
+    std::optional<std::uint32_t> bindingOf(const Identifier& id) const {
+        const auto it = sema_.resolvedBindings.find(id.nodeId);
+        return it == sema_.resolvedBindings.end()
+                   ? std::nullopt
+                   : std::optional<std::uint32_t>(it->second);
+    }
+
+    bool reject() {
+        ok = false;
+        return true;  // true stops the whole walk
+    }
+
+    // Only non-callback mutators may run on the candidate binding: a
+    // callback-taking method (map/forEach/sort-with-comparator/...) could
+    // write the container from user code while the reference is live.
+    static bool allowedCandidateMethod(const std::string& property) {
+        static const std::unordered_set<std::string> kAllowed = {
+            "push", "pop", "shift", "unshift", "splice", "fill", "reverse",
+            "copyWithin"};
+        return kAllowed.count(property) != 0;
+    }
+
+    bool onNode(const Node& node) override {
+        if (!ok) return true;
+        switch (node.kind) {
+            case NodeKind::IndexExpr: {
+                const auto& ix = static_cast<const IndexExpr&>(node);
+                if (ix.object && ix.object->kind == NodeKind::Identifier &&
+                    bindingOf(static_cast<const Identifier&>(*ix.object)) ==
+                        container_) {
+                    containerReadOk_ = true;
+                }
+                return false;
+            }
+            case NodeKind::CallExpr: {
+                const auto& c = static_cast<const CallExpr&>(node);
+                if (!c.optional && c.callee &&
+                    c.callee->kind == NodeKind::MemberExpr) {
+                    const auto& m =
+                        static_cast<const MemberExpr&>(*c.callee);
+                    if (!m.optional && m.object &&
+                        m.object->kind == NodeKind::Identifier &&
+                        bindingOf(static_cast<const Identifier&>(*m.object)) ==
+                            candidate_ &&
+                        allowedCandidateMethod(m.property)) {
+                        return false;
+                    }
+                }
+                return reject();
+            }
+            case NodeKind::NewExpr:
+            case NodeKind::AwaitExpr:
+            case NodeKind::ArrowFunction:
+            case NodeKind::FunctionDeclaration:
+                return reject();
+            case NodeKind::AssignmentExpr: {
+                const auto& a = static_cast<const AssignmentExpr&>(node);
+                if (a.target) {
+                    if (const Identifier* root = rootIdentifier(*a.target);
+                        root && bindingOf(*root) == container_) {
+                        return reject();
+                    }
+                }
+                return false;
+            }
+            case NodeKind::UpdateExpr: {
+                const auto& u = static_cast<const UpdateExpr&>(node);
+                if (u.operand) {
+                    if (const Identifier* root = rootIdentifier(*u.operand);
+                        root && bindingOf(*root) == container_) {
+                        return reject();
+                    }
+                }
+                return false;
+            }
+            case NodeKind::UnaryExpr: {
+                const auto& u = static_cast<const UnaryExpr&>(node);
+                if (u.op == UnaryOp::Delete && u.operand) {
+                    if (const Identifier* root = rootIdentifier(*u.operand);
+                        root && bindingOf(*root) == container_) {
+                        return reject();
+                    }
+                }
+                return false;
+            }
+            default:
+                return false;
+        }
+    }
+
+    // A read of the container is admitted only as the object of an index
+    // expression (the slot read itself, armed by onNode above); any other
+    // read hands the container value to the reader and is rejected.
+    void readIdentifier(const Identifier& id) override {
+        if (bindingOf(id) == container_) {
+            if (containerReadOk_) {
+                containerReadOk_ = false;
+                return;
+            }
+            ok = false;
+        }
+    }
+
+    void writeIdentifier(const Identifier& id) override {
+        const auto binding = bindingOf(id);
+        if (binding &&
+            (*binding == container_ || *binding == candidate_)) {
+            ok = false;
+        }
+    }
+
+private:
+    const SemaResult& sema_;
+    std::uint32_t container_;
+    std::uint32_t candidate_;
+    bool containerReadOk_ = false;
+};
+
+// Region-scoped facts for the second admission: the container is declared
+// once and outlives the reference (namespace global, or same frame as the
+// candidate), and the region scan finds no disqualifying construct after
+// the declarator in its enclosing block.
+bool regionFactsSafe(const Candidate& c, const Facts& facts,
+                     const SemaResult& sema, const BlockStatement& block,
+                     std::size_t index) {
+    const auto arrDecl = facts.decls.find(c.arr);
+    if (arrDecl == facts.decls.end() || arrDecl->second != 1) return false;
+    if (facts.globals.count(c.arr) == 0) {
+        const auto arrFrame = facts.declFrame.find(c.arr);
+        if (arrFrame == facts.declFrame.end() || arrFrame->second != c.depth) {
+            return false;
+        }
+    }
+    const auto containerBinding =
+        sema.resolvedBindings.find(c.ix->object->nodeId);
+    if (containerBinding == sema.resolvedBindings.end()) {
+        return false;
+    }
+    RegionBorrowScan scan(sema, containerBinding->second, c.d->nodeId);
+    for (std::size_t i = index + 1; i < block.body.size(); ++i) {
+        if (block.body[i]) scan.walk(*block.body[i]);
+        if (!scan.ok) return false;
+    }
+    return scan.ok;
+}
+
+// Shape-only finder for the region-scoped admission. Unlike
+// `findCandidate`, qualification is keyed by binding identity, not by
+// name: two loop bodies may each declare `const queue` (the mailbox
+// shape), and the name-based facts would conflate them. The candidate
+// binding's plain writes and read frame range are recorded separately
+// by BindingUseScan below; the container keeps the name-uniqueness
+// requirement in regionFactsSafe, which is precise when the name is
+// unique unit-wide.
+std::optional<Candidate> findRegionCandidate(const BlockStatement& block,
+                                             std::size_t index,
+                                             const SemaResult& sema,
+                                             int depth) {
+    const Stmt* stmt = block.body[index].get();
+    if (!stmt || stmt->kind != NodeKind::VariableDeclaration) {
+        return std::nullopt;
+    }
+    const auto& vd = static_cast<const VariableDeclaration&>(*stmt);
+    if (vd.kind != VarKind::Const || vd.declarations.size() != 1) {
+        return std::nullopt;
+    }
+    const auto& d = vd.declarations.front();
+    if (!d || !d->id || d->id->kind != NodeKind::Identifier || !d->init ||
+        d->init->kind != NodeKind::IndexExpr) {
+        return std::nullopt;
+    }
+    const auto& ix = static_cast<const IndexExpr&>(*d->init);
+    if (ix.optional || !ix.object ||
+        ix.object->kind != NodeKind::Identifier || !ix.index) {
+        return std::nullopt;
+    }
+    // The candidate's binding id is its declarator node id (the same
+    // keying RollingConstEnv uses); the container's comes from the use
+    // site's resolved binding.
+    const auto contBinding = sema.resolvedBindings.find(ix.object->nodeId);
+    if (contBinding == sema.resolvedBindings.end() ||
+        d->nodeId == contBinding->second) {
+        return std::nullopt;
+    }
+    Candidate c;
+    c.d = d.get();
+    c.ix = &ix;
+    c.arr = static_cast<const Identifier&>(*ix.object).name;
+    c.name = static_cast<const Identifier&>(*d->id).name;
+    c.depth = depth;
+    return c;
+}
+
+// Whole-unit use facts for region candidates, by binding identity:
+// plain writes (rebinding) and the frame range reads occur in. Root
+// writes (`queue.push(...)`, `queue[0] = ...`) are deliberately not
+// recorded: for handle elements they mutate the shared inner storage
+// identically under a copy or a reference, and RegionBorrowScan bounds
+// which of them may occur inside the region.
+class BindingUseScan final : public detail::StructuralWalk {
+public:
+    BindingUseScan(const SemaResult& sema,
+                   std::unordered_set<std::uint32_t> tracked)
+        : sema_(sema), tracked_(std::move(tracked)) {}
+
+    std::unordered_set<std::uint32_t> writtenPlain;
+    std::unordered_map<std::uint32_t, FrameRange> reads;
+
+protected:
+    void enterFrame(const Node&, const ParamList*) override { ++depth_; }
+    void leaveFrame() override { --depth_; }
+
+    void readIdentifier(const Identifier& id) override {
+        if (const auto b = bindingOf(id);
+            b && tracked_.count(*b) != 0) {
+            reads[*b].add(depth_);
+        }
+    }
+
+    void writeIdentifier(const Identifier& id) override {
+        if (const auto b = bindingOf(id);
+            b && tracked_.count(*b) != 0) {
+            writtenPlain.insert(*b);
+        }
+    }
+
+private:
+    std::optional<std::uint32_t> bindingOf(const Identifier& id) const {
+        const auto it = sema_.resolvedBindings.find(id.nodeId);
+        return it == sema_.resolvedBindings.end()
+                   ? std::nullopt
+                   : std::optional<std::uint32_t>(it->second);
+    }
+
+    const SemaResult& sema_;
+    std::unordered_set<std::uint32_t> tracked_;
+    int depth_ = 0;
+};
+
 }  // namespace
 
 void Generator::analyzeArrayRefs(const Program& program) {
@@ -955,17 +1224,66 @@ void Generator::analyzeArrayRefs(const Program& program) {
         return *announced == elem;
     };
 
+    // Region-path use facts, keyed by binding identity (see
+    // findRegionCandidate): collect the shape-qualified candidate
+    // bindings, then record their plain writes and read frame ranges in
+    // one walk.
+    std::unordered_set<std::uint32_t> regionTracked;
+    for (std::size_t b = 0; b < facts.blocks.size(); ++b) {
+        const BlockStatement* block = facts.blocks[b];
+        for (std::size_t i = 0; i < block->body.size(); ++i) {
+            if (const auto cand = findRegionCandidate(
+                    *block, i, sema_, facts.blockFrames[b])) {
+                regionTracked.insert(cand->d->nodeId);
+            }
+        }
+    }
+    BindingUseScan useScan(sema_, regionTracked);
+    for (const auto& stmt : program.body) {
+        if (stmt) useScan.walk(*stmt);
+    }
+
     // Every block the walk saw, with the frame it sits in.
     for (std::size_t b = 0; b < facts.blocks.size(); ++b) {
         const BlockStatement* block = facts.blocks[b];
         for (std::size_t i = 0; i < block->body.size(); ++i) {
-            const auto cand = findCandidate(*block, i, facts, facts.blockFrames[b]);
-            if (!cand) continue;
-            if (!candidateFactsSafe(*cand, facts)) continue;
-            const Type arrType = arrayType(*cand);
-            if (candidateTypeSafe(arrType) &&
-                declaredTypeExact(*cand, arrayElemOf(arrType))) {
-                arrayRefDecls_.insert(cand->d->nodeId);
+            if (const auto cand =
+                    findCandidate(*block, i, facts, facts.blockFrames[b]);
+                cand && candidateFactsSafe(*cand, facts)) {
+                const Type arrType = arrayType(*cand);
+                if (candidateTypeSafe(arrType) &&
+                    declaredTypeExact(*cand, arrayElemOf(arrType))) {
+                    arrayRefDecls_.insert(cand->d->nodeId);
+                    continue;
+                }
+            }
+            // Region-scoped admission (nested-array handles only): the
+            // shape above failed on whole-unit facts, but the borrow may
+            // still be sound within the enclosing block. Root writes
+            // through the binding (push) are admitted by the identity
+            // facts above; the region scan bounds everything else. See
+            // the header note and RegionBorrowScan.
+            if (const auto cand = findRegionCandidate(
+                    *block, i, sema_, facts.blockFrames[b])) {
+                const Type arrType = arrayType(*cand);
+                CppInfo ec;
+                const std::uint32_t candBinding = cand->d->nodeId;
+                bool framesOk = useScan.writtenPlain.count(candBinding) == 0;
+                if (framesOk) {
+                    const auto rangeIt = useScan.reads.find(candBinding);
+                    if (rangeIt != useScan.reads.end() &&
+                        (rangeIt->second.min != cand->depth ||
+                         rangeIt->second.max != cand->depth)) {
+                        framesOk = false;
+                    }
+                }
+                if (framesOk && arrType.kind == TypeKind::Array &&
+                    arrayElementInfo(arrayElemOf(arrType), ec) &&
+                    ec.representable && ec.shape == Shape::Array &&
+                    declaredTypeExact(*cand, arrayElemOf(arrType)) &&
+                    regionFactsSafe(*cand, facts, sema_, *block, i)) {
+                    arrayRefDecls_.insert(cand->d->nodeId);
+                }
             }
         }
     }

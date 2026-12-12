@@ -78,6 +78,10 @@ A private generic function with one parameter can also borrow when its body only
 
 Borrowing also covers read-only `string` and array parameters: when the safety scan proves the callee body never writes the parameter — including writes that flow through depth-1 locals, which the scan resolves to their source binding — the parameter is borrowed instead of copied. Identity-preserving forwarding borrows the same way. Any proven write keeps the owning signature.
 
+## Borrowed array-element reads
+
+`const queue = queues[target]` ordinarily copies the element handle (an atomic increment/decrement pair for counted handles). When the proof in `support/core/array_refs.cpp` admits the declarator, the binding instead holds a `const` reference to the slot, emitted through `arrayAtRef` with the identical bounds check. Two admissions exist. The **whole-unit** admission requires the container to be a fresh literal that is never mutated, written, or escaped anywhere in the unit, with the binding read only in its declaring frame. The **region-scoped** admission covers nested-array handles in loop bodies (`const queue = queues[target]` … `queue.push(v)`): the container may be filled before the loop, but from the declarator to the end of its enclosing block the scan must find no container write, no call except allowlisted non-callback methods on the binding itself (any other call could reach the container through a module-scope alias), and no `await` (another task could write the slot meanwhile). Qualification is by binding identity, so same-named bindings in sibling loops do not conflate. Pushing through a borrowed nested-array binding mutates the shared inner storage identically under a copy or a reference, so root writes through the binding are admitted; scalars and class handles keep the whole-unit admission only. On `actor-mailbox` this took the median from 160 ms to 31 ms.
+
 ## Disqualifying conditions
 
 Every one of these keeps the ordinary `Ref<T>` path:
