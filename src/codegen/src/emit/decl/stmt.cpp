@@ -319,9 +319,12 @@ std::string applyLastUseMoves(
 // The bindings a pure initializer reads, by sema binding id and by name
 // (write targets are not recorded in `resolvedBindings`, so the window
 // scan matches writes by name as well as by id -- see writeIdentifier).
+// `resolved` keeps the (binding, name) pairing the sets lose: the caller
+// needs it to tell a module-scope input from a same-spelled local.
 struct SinkPureInputs {
     std::unordered_set<std::uint32_t> bindings;
     std::unordered_set<std::string> names;
+    std::vector<std::pair<std::uint32_t, std::string>> resolved;
 };
 
 // Whether `e` is a pure initializer expression: literals, read-only
@@ -333,7 +336,10 @@ struct SinkPureInputs {
 // moving them across a suspension could move an exception point. Every
 // identifier must resolve through sema (an unresolved read cannot be
 // tracked), must not be the declared binding itself, and must not resolve
-// to a function binding.
+// to a function binding. Module-scope inputs are subtracted by the caller
+// (this free helper has no Generator program/env to judge them by): a
+// `let`/`var` global can be rewritten by another coroutine while this one
+// is suspended, invisibly to any textual window scan.
 bool sinkPureExpr(const Expr& e, const SemaResult& sema,
                   std::uint32_t targetBinding, SinkPureInputs& inputs) {
     switch (e.kind) {
@@ -354,6 +360,7 @@ bool sinkPureExpr(const Expr& e, const SemaResult& sema,
             }
             inputs.bindings.insert(resolved->second);
             inputs.names.insert(id.name);
+            inputs.resolved.emplace_back(resolved->second, id.name);
             return true;
         }
         case NodeKind::UnaryExpr: {
@@ -416,7 +423,11 @@ bool sinkPureExpr(const Expr& e, const SemaResult& sema,
 // unscanned). Parameter defaults are visited by the walk in the
 // enclosing frame, so a non-plain parameter (a destructuring pattern,
 // whose own defaults the walk never visits) rejects, mirroring
-// CatchBindingUseScan above.
+// CatchBindingUseScan above. A `for...of`/`for...in` left that names an
+// existing binding is a WRITE of it on every iteration, not a read: the
+// walk visits such a left as a read, so `onNode` classifies it (and the
+// root of a member/index left) as a write and suppresses the read visit
+// (which would otherwise pose as this statement's sink target).
 class DeclSinkScan final : public detail::StructuralWalk {
 public:
     DeclSinkScan(const SemaResult& sema, std::uint32_t targetBinding,
@@ -534,10 +545,22 @@ protected:
                 }
             }
         }
+        if (n.kind == NodeKind::ForOfStatement ||
+            n.kind == NodeKind::ForInStatement) {
+            const Node* left =
+                n.kind == NodeKind::ForOfStatement
+                    ? static_cast<const ForOfStatement&>(n).left.get()
+                    : static_cast<const ForInStatement&>(n).left.get();
+            scanIterationLeft(left);
+        }
         return false;
     }
 
     void readIdentifier(const Identifier& id) override {
+        // An iteration-left identifier: classified as a write by
+        // `onNode`; the walk's read visit must not count (in particular
+        // not as a shallow read of the target binding).
+        if (iterationWriteReads_.count(id.nodeId) != 0) return;
         const auto resolved = sema_.resolvedBindings.find(id.nodeId);
         const bool mine =
             (resolved != sema_.resolvedBindings.end() &&
@@ -596,11 +619,101 @@ private:
         return false;
     }
 
+    // Record an existing binding an iteration left writes: suppress the
+    // walk's read visit of this identifier node, then run the ordinary
+    // write matching (name, plus any recorded binding).
+    void noteIterationWrite(const Identifier& id) {
+        iterationWriteReads_.insert(id.nodeId);
+        writeIdentifier(id);
+    }
+
+    // The root identifier of a member/index chain (`a.b[0].c` -> `a`), or
+    // nullptr when the chain bottoms out at a non-identifier.
+    static const Identifier* iterationRoot(const Node& target) {
+        const Node* cur = &target;
+        while (cur->kind == NodeKind::MemberExpr ||
+               cur->kind == NodeKind::IndexExpr) {
+            const ExprPtr& object =
+                cur->kind == NodeKind::MemberExpr
+                    ? static_cast<const MemberExpr&>(*cur).object
+                    : static_cast<const IndexExpr&>(*cur).object;
+            if (!object) return nullptr;
+            cur = object.get();
+        }
+        return cur->kind == NodeKind::Identifier
+                   ? static_cast<const Identifier*>(cur)
+                   : nullptr;
+    }
+
+    // Classify a `for...of`/`for...in` left before the walk descends:
+    // a plain identifier or a member/index root is written each
+    // iteration; pattern elements recurse (their identifier writes are
+    // also reported by the walk's pattern visit, redundantly and
+    // harmlessly); a declaration left introduces new bindings, which
+    // the walk's `bindNames` already matches against the watched names.
+    // Any other shape is opaque.
+    void scanIterationLeft(const Node* left) {
+        if (left == nullptr) {
+            opaque = true;
+            return;
+        }
+        switch (left->kind) {
+            case NodeKind::Identifier:
+                noteIterationWrite(static_cast<const Identifier&>(*left));
+                return;
+            case NodeKind::MemberExpr:
+            case NodeKind::IndexExpr: {
+                const Identifier* root = iterationRoot(*left);
+                if (root != nullptr) {
+                    noteIterationWrite(*root);
+                } else {
+                    opaque = true;
+                }
+                return;
+            }
+            case NodeKind::VariableDeclaration:
+                return;
+            case NodeKind::ArrayPattern: {
+                const auto& pat = static_cast<const ArrayPattern&>(*left);
+                for (const auto& el : pat.elements) {
+                    if (el) scanIterationLeft(el.get());
+                }
+                if (pat.rest) scanIterationLeft(pat.rest.get());
+                return;
+            }
+            case NodeKind::ObjectPattern: {
+                const auto& pat = static_cast<const ObjectPattern&>(*left);
+                for (const auto& prop : pat.properties) {
+                    if (prop && prop->value) {
+                        scanIterationLeft(prop->value.get());
+                    }
+                }
+                if (pat.rest) scanIterationLeft(pat.rest.get());
+                return;
+            }
+            case NodeKind::AssignmentPattern: {
+                const auto& pat =
+                    static_cast<const AssignmentPattern&>(*left);
+                if (pat.left) scanIterationLeft(pat.left.get());
+                return;
+            }
+            case NodeKind::RestElement: {
+                const auto& rest = static_cast<const RestElement&>(*left);
+                if (rest.argument) scanIterationLeft(rest.argument.get());
+                return;
+            }
+            default:
+                opaque = true;
+                return;
+        }
+    }
+
     const SemaResult& sema_;
     std::uint32_t targetBinding_;
     std::string targetName_;
     const std::unordered_set<std::uint32_t>& inputBindings_;
     const std::unordered_set<std::string>& inputNames_;
+    std::unordered_set<std::uint32_t> iterationWriteReads_;
     int frameDepth_ = 0;
 };
 
@@ -720,7 +833,11 @@ void Generator::stmt(const Stmt& s, std::string& out, int indent) {
             // spellings are keyed to those proofs), and neither the
             // binding nor any initializer input a shared cell (a cell's
             // value can be written by a capturing closure the textual
-            // window cannot see, including during a suspension). The
+            // window cannot see, including during a suspension), nor any
+            // initializer input a module-level `let`/`var` or import
+            // binding (another coroutine can rewrite it across the
+            // suspension; a module `const` input is admitted only as a
+            // proven immutable scalar -- F4a). The
             // window between the declaration and its target is scanned
             // statement by statement (DeclSinkScan): any call or
             // construction, any write of the binding or an input, any
@@ -741,6 +858,56 @@ void Generator::stmt(const Stmt& s, std::string& out, int indent) {
                 sinkBefore;
             std::unordered_set<std::size_t> sunkDecls;
             if (inAsyncBody_ && !intOn()) {
+                // F4a module-scope table, by declarator/binding id (sema's
+                // `resolvedBindings` values are declarator node ids, so
+                // this is exact and order-independent -- unlike an env
+                // probe, it also sees a global declared after this
+                // function, whose frame still names it). `moduleBindings`
+                // holds every top-level declarator (export-wrapped
+                // included; pattern elements share their declarator's
+                // id); `moduleMutableBindings` holds the `let`/`var`
+                // subset plus this program's import bindings (their
+                // source constness is not visible in this unit, so they
+                // fail closed as mutable). When the current program is
+                // unknown (a worker-module walk), no table can be built
+                // and input-bearing candidates are rejected below.
+                const bool moduleScopeKnown = currentProgram_ != nullptr;
+                std::unordered_set<std::uint32_t> moduleBindings;
+                std::unordered_set<std::uint32_t> moduleMutableBindings;
+                if (moduleScopeKnown) {
+                    for (const StmtPtr& topPtr : currentProgram_->body) {
+                        const Stmt* top = topPtr.get();
+                        if (top != nullptr &&
+                            top->kind == NodeKind::ExportDeclaration) {
+                            top = static_cast<const ExportDeclaration&>(*top)
+                                      .declaration.get();
+                        }
+                        if (top == nullptr) continue;
+                        if (top->kind == NodeKind::ImportDeclaration) {
+                            const auto& imp =
+                                static_cast<const ImportDeclaration&>(*top);
+                            moduleMutableBindings.insert(imp.nodeId);
+                            for (const auto& spec : imp.specifiers) {
+                                if (spec) {
+                                    moduleMutableBindings.insert(spec->nodeId);
+                                }
+                            }
+                            continue;
+                        }
+                        if (top->kind != NodeKind::VariableDeclaration) {
+                            continue;
+                        }
+                        const auto& topDecl =
+                            static_cast<const VariableDeclaration&>(*top);
+                        for (const auto& decl : topDecl.declarations) {
+                            if (!decl) continue;
+                            moduleBindings.insert(decl->nodeId);
+                            if (topDecl.kind != VarKind::Const) {
+                                moduleMutableBindings.insert(decl->nodeId);
+                            }
+                        }
+                    }
+                }
                 for (std::size_t i = 0; i < block.body.size(); ++i) {
                     const Stmt* child = block.body[i].get();
                     if (child == nullptr ||
@@ -793,6 +960,57 @@ void Generator::stmt(const Stmt& s, std::string& out, int indent) {
                         if (isCell(inputName)) inputIsCell = true;
                     }
                     if (inputIsCell) continue;
+                    // F4a: a module-level `let`/`var` (or import) input
+                    // can be rewritten by another coroutine while this
+                    // one is suspended -- the window scan below only sees
+                    // this frame's statements, and `isCell` above only
+                    // consults this frame's cells, so globals slipped
+                    // through. Reject by binding id against the module
+                    // table; belt-and-braces, also reject a non-const
+                    // input the env marks `global`. A module `const`
+                    // input survives only as a proven immutable scalar
+                    // (published const symbol, not a function, scalar
+                    // type -- contents of a const object/array could
+                    // still be mutated across the suspension).
+                    if (!moduleScopeKnown && !inputs.resolved.empty()) {
+                        continue;
+                    }
+                    bool inputRejected = false;
+                    for (const auto& input : inputs.resolved) {
+                        const std::uint32_t binding = input.first;
+                        if (moduleMutableBindings.count(binding) != 0) {
+                            inputRejected = true;
+                            break;
+                        }
+                        const bool moduleConst =
+                            moduleBindings.count(binding) != 0;
+                        bool globalEnv = false;
+                        if (const auto envBinding = lookup(input.second)) {
+                            globalEnv = envBinding->global;
+                        }
+                        if (!moduleConst && !globalEnv) continue;
+                        const auto symbol = sema_.symbols.find(binding);
+                        if (symbol == sema_.symbols.end() ||
+                            !symbol->second.isConst ||
+                            symbol->second.isFunction) {
+                            inputRejected = true;
+                            break;
+                        }
+                        switch (symbol->second.type.kind) {
+                            case TypeKind::Number:
+                            case TypeKind::String:
+                            case TypeKind::Boolean:
+                            case TypeKind::Literal:
+                            case TypeKind::Enum:
+                            case TypeKind::Native:
+                                break;
+                            default:
+                                inputRejected = true;
+                                break;
+                        }
+                        if (inputRejected) break;
+                    }
+                    if (inputRejected) continue;
                     std::size_t target = block.body.size();
                     bool reject = false;
                     for (std::size_t j = i + 1; j < block.body.size(); ++j) {
@@ -1002,6 +1220,139 @@ void Generator::stmt(const Stmt& s, std::string& out, int indent) {
                                         return;
                                     }
                                 }
+                            }
+                        }
+                    }
+                }
+            }
+            // A proven fixed-size scalar literal element write (`arr[i] = v`
+            // as a whole statement): the escape proof (escape_analysis.cpp)
+            // admits only plain assignments of this exact shape on scalar
+            // arrays it placed in `stackValueArrayDecls_`, so the generic
+            // element write -- `arrayWriteAtValue<E>(arr, ...)` over the
+            // `Array<E>` handle -- must never reach the proven-local vector
+            // pointer those bindings spell. Rewrite the statement as a
+            // generic-lambda checked write mirroring `arrayWriteAtValue`
+            // exactly (integral fast path, D99 negative adjustment, and the
+            // same `arrayIndexPanic` messages for both index domains); the
+            // generic lambda keeps the discarded branch uninstantiated for
+            // each index type. The index is evaluated once into the lambda
+            // parameter and the right-hand side once after it, before the
+            // store, so reads in either observe the pre-store element.
+            // Int64 attempts and async bodies keep the ordinary spelling
+            // (their declarator spelling is the Array handle there, which
+            // the generic write serves), as do cells, narrowed byte arrays,
+            // and the class/interface value lanes.
+            if (!intOn() && !inAsyncBody_ &&
+                es.expression->kind == NodeKind::AssignmentExpr) {
+                const auto& assignment =
+                    static_cast<const AssignmentExpr&>(*es.expression);
+                if (assignment.op == AssignOp::Assign &&
+                    assignment.value && assignment.target &&
+                    assignment.target->kind == NodeKind::IndexExpr) {
+                    const auto& ix =
+                        static_cast<const IndexExpr&>(*assignment.target);
+                    if (!ix.optional && ix.object && ix.index &&
+                        ix.object->kind == NodeKind::Identifier) {
+                        const auto& id =
+                            static_cast<const Identifier&>(*ix.object);
+                        const auto resolved =
+                            sema_.resolvedBindings.find(id.nodeId);
+                        if (resolved != sema_.resolvedBindings.end() &&
+                            stackValueArrayDecls_.contains(
+                                resolved->second) &&
+                            scalarArrayFields_.count(resolved->second) ==
+                                0 &&
+                            interfaceValueArrayTypes_.count(
+                                resolved->second) == 0 &&
+                            narrowU8ArrayDecls_.count(resolved->second) ==
+                                0 &&
+                            !isCell(id.name)) {
+                            const Type arrayType =
+                                effectiveType(*ix.object);
+                            Type elemType =
+                                arrayType.kind == TypeKind::Array &&
+                                        !arrayType.parts.empty()
+                                    ? arrayType.parts.front()
+                                    : Type::unknown();
+                            if (elemType.isLiteral()) {
+                                elemType = elemType.literalBaseType();
+                            }
+                            const CppInfo elemInfo = classify(elemType);
+                            const bool scalarShape =
+                                elemInfo.representable &&
+                                ((elemType.kind == TypeKind::Number &&
+                                  elemInfo.shape == Shape::Number) ||
+                                 (elemType.kind == TypeKind::Native &&
+                                  elemInfo.shape == Shape::Native) ||
+                                 (elemType.kind == TypeKind::String &&
+                                  elemInfo.shape == Shape::String) ||
+                                 (elemType.kind == TypeKind::Enum &&
+                                  elemInfo.shape == Shape::Enum));
+                            if (scalarShape) {
+                                needsTypedArray_ = true;
+                                const std::string recv = expr(*ix.object);
+                                const std::string recvParen =
+                                    "(" + recv + ")";
+                                const std::string idxName =
+                                    freshLabel("cp3_stack_idx_");
+                                const std::string valName =
+                                    freshLabel("cp3_stack_val_");
+                                const std::string iName =
+                                    freshLabel("cp3_stack_i_");
+                                const std::string sizeName =
+                                    freshLabel("cp3_stack_size_");
+                                const std::string magName =
+                                    freshLabel("cp3_stack_mag_");
+                                line(out, indent,
+                                     "([&](auto " + idxName + ") { " +
+                                         elemInfo.cpp + " " + valName +
+                                         " = " + expr(*assignment.value) +
+                                         "; if constexpr (std::is_integral_v<decltype(" +
+                                         idxName +
+                                         ")>) { const std::size_t " +
+                                         sizeName + " = " + recvParen +
+                                         "->size(); auto " + iName + " = " +
+                                         idxName +
+                                         "; if constexpr (std::is_signed_v<decltype(" +
+                                         iName +
+                                         ")>) { if (" + iName +
+                                         " < 0) { const std::size_t " +
+                                         magName +
+                                         " = static_cast<std::size_t>(-(" +
+                                         iName + " + 1)) + 1; if (" +
+                                         magName + " > " + sizeName +
+                                         ") ::cp3::runtime::arrayIndexPanic(" +
+                                         idxName + ", " + sizeName +
+                                         "); " + iName +
+                                         " = static_cast<decltype(" + iName +
+                                         ")>(" + sizeName + " - " + magName +
+                                         "); } } if (!::cp3::runtime::integerIndexInRange(" +
+                                         iName + ", " + sizeName +
+                                         ")) ::cp3::runtime::arrayIndexPanic(" +
+                                         idxName + ", " + sizeName +
+                                         "); (*" + recvParen +
+                                         ")[static_cast<std::size_t>(" +
+                                         iName + ")] = " + valName +
+                                         "; } else { double " + iName +
+                                         " = static_cast<double>(" + idxName +
+                                         "); if (std::trunc(" + iName +
+                                         ") == " + iName +
+                                         " && " + iName +
+                                         " < 0.0) " + iName +
+                                         " += static_cast<double>(" +
+                                         recvParen +
+                                         "->size()); if (!::cp3::runtime::indexInRange(" +
+                                         iName + ", " + recvParen +
+                                         "->size())) ::cp3::runtime::arrayIndexPanic(" +
+                                         idxName + ", " + recvParen +
+                                         "->size()); (*" + recvParen +
+                                         ")[static_cast<std::size_t>(" +
+                                         iName + ")] = " + valName +
+                                         "; } }(" +
+                                         indexOperandText(*ix.index) +
+                                         "));");
+                                return;
                             }
                         }
                     }
@@ -1238,6 +1589,100 @@ void Generator::emitDeclaratorStmt(const VariableDeclarator& d, VarKind kind,
         line(out, indent, "auto* const " + name + " = " + expr(*d.init) + ";");
         declareBinding(d);
         return;
+    }
+    // A fixed-size scalar literal array proven local by escape analysis
+    // (escape_analysis.cpp, scalar literal lane in stackValueArrayDecls_):
+    // spell the storage as a stack std::vector and bind the cp3 name to a
+    // raw pointer alias, the same pointer-alias shape stack class objects
+    // use below. The pointer receiver is exactly what the runtime's
+    // proven-local `arrayAt(const std::vector<E>*)` reads and the
+    // `(recv)->size()` length spelling accept, and the snapshot/fused
+    // dispatches already skip stack-value receivers. Every guard here
+    // re-derives the analysis verdict at the declaration site and fails
+    // closed to the ordinary Array spelling (declaratorText): int64
+    // attempts and async bodies keep their points, cells and narrowed
+    // byte arrays keep their own spellings, and the class/interface/
+    // scalar-field value lanes (empty-literal proven) never reach here.
+    // The for-header path spells through declaratorText instead (one
+    // declaration text); the ordinary Array handle it emits satisfies the
+    // same read/length dispatches, and the statement-top element-write
+    // rewrite below accepts both receiver shapes (`->size()` and
+    // `(*recv)[i]` exist on the handle and on the vector pointer alike).
+    if (stackValueArrayDecls_.count(d.nodeId) != 0 && d.init &&
+        d.init->kind == NodeKind::ArrayLiteral && d.id &&
+        d.id->kind == NodeKind::Identifier && !intOn() && !inAsyncBody_ &&
+        narrowU8ArrayDecls_.count(d.nodeId) == 0 &&
+        scalarArrayFields_.count(d.nodeId) == 0 &&
+        interfaceValueArrayTypes_.count(d.nodeId) == 0) {
+        const std::string& rawName =
+            static_cast<const Identifier&>(*d.id).name;
+        const Type* bindingType = sema_.typeOf(d.nodeId);
+        Type arrayType =
+            bindingType ? *bindingType : effectiveType(*d.init);
+        Type elemType = arrayType.kind == TypeKind::Array &&
+                !arrayType.parts.empty()
+            ? arrayType.parts.front()
+            : Type::unknown();
+        if (elemType.isLiteral()) elemType = elemType.literalBaseType();
+        const CppInfo elemInfo = classify(elemType);
+        const auto& literal = static_cast<const ArrayLiteral&>(*d.init);
+        bool elemsOk =
+            elemInfo.representable &&
+            ((elemType.kind == TypeKind::Number &&
+              elemInfo.shape == Shape::Number) ||
+             (elemType.kind == TypeKind::Native &&
+              elemInfo.shape == Shape::Native) ||
+             (elemType.kind == TypeKind::String &&
+              elemInfo.shape == Shape::String) ||
+             (elemType.kind == TypeKind::Enum &&
+              elemInfo.shape == Shape::Enum)) &&
+            !literal.elements.empty() && literal.elements.size() <= 16 &&
+            !isCell(rawName);
+        std::string elems;
+        if (elemsOk) {
+            for (std::size_t i = 0; i < literal.elements.size(); ++i) {
+                const Expr* element = literal.elements[i].get();
+                if (element == nullptr ||
+                    element->kind == NodeKind::SpreadElement) {
+                    elemsOk = false;
+                    break;
+                }
+                if (i != 0) elems += ", ";
+                const std::optional<Type> savedExpected = expected_;
+                expected_ = elemType;
+                std::string value = expr(*element);
+                expected_ = savedExpected;
+                // Mirror arrayLiteralText: a native integer literal keeps
+                // its exact token through a static_cast, which also
+                // permits decimal/exponent forms in the braced list.
+                const auto* unary = element->kind == NodeKind::UnaryExpr
+                    ? &static_cast<const UnaryExpr&>(*element)
+                    : nullptr;
+                const bool numberToken =
+                    element->kind == NodeKind::NumberLiteral ||
+                    (unary &&
+                     (unary->op == UnaryOp::Negate ||
+                      unary->op == UnaryOp::Plus) &&
+                     unary->operand != nullptr &&
+                     unary->operand->kind == NodeKind::NumberLiteral);
+                if (elemType.kind == TypeKind::Native && numberToken) {
+                    value = "static_cast<" + elemInfo.cpp + ">(" + value + ")";
+                }
+                elems += value;
+            }
+        }
+        if (elemsOk) {
+            needsTypedArray_ = true;
+            const std::string storage = freshLabel("stack_array_storage_");
+            line(out, indent,
+                 "std::vector<" + elemInfo.cpp + "> " + storage + "{" +
+                     elems + "};");
+            line(out, indent,
+                 "auto* const " + mapIdent(rawName) + " = &" + storage +
+                     ";");
+            declareBinding(d);
+            return;
+        }
     }
     if (stackAllocDecls_.count(d.nodeId) != 0 && d.init && d.id &&
         d.id->kind == NodeKind::Identifier) {
@@ -1564,6 +2009,20 @@ std::string Generator::narrowU8InitText(const VariableDeclarator& d) {
 }
 
 void Generator::emitReturn(const ReturnStatement& r, std::string& out, int indent) {
+    // `[[clang::musttail]]` (verify-first item 18): NO-GO, deliberately
+    // not emitted. A census of the benchmark + test cp3 corpus (1,799
+    // files, 234 `return NAME(` sites) found 8 named-function self-call
+    // returns and zero in the only shape provable from here (whole
+    // return expression is a direct self call, by-value
+    // trivially-destructible scalar parameters and return, zero locals
+    // declared anywhere in the body, no try): the sites carry
+    // `Node | null`/`BST | null` Ref handles, declare body locals, or
+    // are not tail calls at all (`return fib(n - 1) + fib(n - 2)`; the
+    // tree-walk/deep-recursion benchmarks add after the recursive
+    // call). musttail on an unproven shape (live argument temporaries,
+    // parameter/local cleanup) is a clang frontend error, so the plain
+    // spelling stays until a site in the proven shape exists.
+    //
     // Inside an `async function` body the generated C++ is a coroutine
     // (spec §14), so cp3 `return` lowers to `co_return`.
     const std::string keyword = inAsyncBody_ ? "co_return" : "return";

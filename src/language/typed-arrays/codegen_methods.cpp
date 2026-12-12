@@ -17,6 +17,7 @@
 #include <optional>
 #include <string>
 #include <unordered_map>
+#include <vector>
 
 #include "cp3/host/native_types.hpp"
 #include "detail/generator/family.h"
@@ -325,6 +326,75 @@ const GeneratorState::ArraySnapshot* snapshotForSite(
     if (offsetOut) *offsetOut = decomposed->first;
     if (counterOut) *counterOut = decomposed->second;
     return &activeIt->second;
+}
+
+// String loop-snapshot dispatch mirror (control.cpp plans): plain
+// `counter ± const` only - invariant-base forms reject here even though the
+// array mirror above accepts them, because no base is folded into a string
+// snapshot's data pointer.
+std::optional<std::pair<std::int64_t, const Expr*>> stringSnapPlainDecompose(
+    const Expr* e, const SemaResult& sema, std::uint32_t counterBinding) {
+    if (!e) return std::nullopt;
+    if (e->kind == NodeKind::Identifier) {
+        const auto binding = sema.resolvedBindings.find(e->nodeId);
+        if (binding != sema.resolvedBindings.end() &&
+            binding->second == counterBinding) {
+            return std::pair<std::int64_t, const Expr*>{0, e};
+        }
+        return std::nullopt;
+    }
+    if (e->kind != NodeKind::BinaryExpr) return std::nullopt;
+    const auto& binary = static_cast<const BinaryExpr&>(*e);
+    if (binary.op == BinaryOp::Add) {
+        if (const auto left =
+                stringSnapPlainDecompose(binary.left.get(), sema, counterBinding)) {
+            if (const auto k = snapshotConstInt(binary.right.get())) {
+                return std::pair<std::int64_t, const Expr*>{left->first + *k,
+                                                            left->second};
+            }
+        }
+        if (const auto right = stringSnapPlainDecompose(binary.right.get(),
+                                                         sema, counterBinding)) {
+            if (const auto k = snapshotConstInt(binary.left.get())) {
+                return std::pair<std::int64_t, const Expr*>{right->first + *k,
+                                                            right->second};
+            }
+        }
+        return std::nullopt;
+    }
+    if (binary.op == BinaryOp::Subtract) {
+        if (const auto left =
+                stringSnapPlainDecompose(binary.left.get(), sema, counterBinding)) {
+            if (const auto k = snapshotConstInt(binary.right.get())) {
+                return std::pair<std::int64_t, const Expr*>{left->first - *k,
+                                                            left->second};
+            }
+        }
+    }
+    return std::nullopt;
+}
+
+std::optional<std::string> stringSnapshotKeyOfTyped(const SemaResult& sema,
+                                                    const Expr& receiver) {
+    std::vector<std::string> path;
+    const Expr* current = &receiver;
+    while (current != nullptr && current->kind == NodeKind::MemberExpr) {
+        const auto& member = static_cast<const MemberExpr&>(*current);
+        if (member.optional || !member.object) return std::nullopt;
+        path.push_back(member.property);
+        current = member.object.get();
+    }
+    if (current == nullptr || current->kind != NodeKind::Identifier) {
+        return std::nullopt;
+    }
+    const auto binding = sema.resolvedBindings.find(current->nodeId);
+    if (binding == sema.resolvedBindings.end()) return std::nullopt;
+    std::string key = std::to_string(binding->second);
+    for (auto it = path.rbegin(); it != path.rend(); ++it) {
+        key += ".";
+        key += *it;
+    }
+    return key;
 }
 
 // DP rolling-rows dispatch (#30): decomposition mirror of the plan
@@ -990,6 +1060,33 @@ std::string Generator::emitFamilyIndexRead(const IndexExpr& ix) {
         // Bracket indexing presents a UTF-8 byte as a number in both modes.
         // Keep the widening here so numeric expressions use double arithmetic.
         needsString_ = true;
+        // A proven string loop snapshot (control.cpp): the raw data read,
+        // gated on the entry flag; a false gate keeps the checked `byteAt`
+        // (D99 wrap-around included) bit-for-bit.
+        if (const auto key = stringSnapshotKeyOfTyped(sema_, *ix.object)) {
+            const auto snap = activeStringSnapshots_.find(*key);
+            if (snap != activeStringSnapshots_.end()) {
+                if (const auto decomposed = stringSnapPlainDecompose(
+                        ix.index.get(), sema_, snap->second.counterBinding);
+                    decomposed && decomposed->first >= snap->second.minOffset &&
+                    decomposed->first <= snap->second.maxOffset) {
+                    std::string counterPart = expr(*decomposed->second);
+                    if (decomposed->first > 0) {
+                        counterPart += " + " + std::to_string(decomposed->first);
+                    } else if (decomposed->first < 0) {
+                        counterPart += " - " + std::to_string(-decomposed->first);
+                    }
+                    const std::string raw =
+                        "static_cast<double>(static_cast<unsigned char>(" +
+                        snap->second.data +
+                        "[static_cast<std::size_t>(" + counterPart + ")]))";
+                    if (snap->second.gate.empty()) return raw;
+                    return "(" + snap->second.gate + " ? " + raw +
+                           " : static_cast<double>(::cp3::runtime::strings::byteAt(" +
+                           expr(*ix.object) + ", " + idxText + ")))";
+                }
+            }
+        }
         const std::string read = "::cp3::runtime::strings::byteAt(" +
                                  expr(*ix.object) + ", " + idxText + ")";
         return "static_cast<double>(" + read + ")";

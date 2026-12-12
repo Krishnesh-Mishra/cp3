@@ -38,8 +38,16 @@
 //     is the header update and the body writes `x` not at all;
 //   * `x` is not referenced inside a nested arrow/function in the body, no
 //     tracked name is shadow-declared in the body, `B` is never written in
-//     the body, and neither `x` nor `B` is passed as a call/`new` argument
-//     (a callee could write through a `ref` parameter);
+//     the body, and neither `x` nor `B` reaches a callee through a `ref`
+//     parameter. `B` is not passed as a call/`new` argument at all. Sole
+//     refinement, for the counter only: `x` may appear as a bare argument
+//     to a direct call of a single same-unit `function` declaration
+//     (identifier callee resolving via sema to that declaration - not
+//     shadowed, imported, overloaded, generic, async, rest-parameterised,
+//     a method, or a `new` target) whose corresponding parameter is
+//     by-value and of the counter's own plain native-integer type (see
+//     the .cpp; cp3 locals have no address-of channel other than `ref`
+//     parameters, and a by-value native integer is a copy);
 //   * `do { ... } while` never proves: the body runs before the first test.
 // Any unmodelled construct rejects (returns `nullopt`) rather than guessing.
 //

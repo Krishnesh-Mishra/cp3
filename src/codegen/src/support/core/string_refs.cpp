@@ -1091,12 +1091,11 @@ void Generator::analyzeStringRefs(const Program& program) {
             survivors.end());
     }
     for (const Survivor& s : survivors) {
-        // Gate (see the file header): chained members stay unpublished
-        // until `string_view` sliceView/substringView overloads exist in
-        // std/string.hpp and stringRefDeclText (emit/decl/decl.cpp)
-        // admits a borrowed receiver; then lift this one line. The
-        // decl.cpp guard is a second belt, not the gate to rely on.
-        if (s.chained) continue;
+        // Chained members publish too: emission spells the
+        // `*FromView` helpers over the intermediate view binding
+        // (emitBorrowedStringRange in std/string/codegen.cpp), and
+        // stringRefDeclText admits borrowed receivers. The root-owner
+        // proof is inherited transitively through survivor membership.
         stringRefDecls_.insert(s.tail);
     }
 }

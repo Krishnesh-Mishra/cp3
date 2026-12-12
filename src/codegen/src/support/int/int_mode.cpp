@@ -41,6 +41,7 @@
 // =============================================================================
 #include "detail/generator/generator.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -482,6 +483,891 @@ std::string Generator::intWrapperPrologue(const FunctionDeclaration& fd) const {
     if (!guards.empty()) line(out, indent - 1, "}");
     line(out, 1, "}");
     return out;
+}
+
+// -----------------------------------------------------------------------------
+// Loop-local int64 promotion analysis (worker-transfer fix 4)
+// -----------------------------------------------------------------------------
+//
+// The whole-function fast path above bails on any call, string or array in
+// the body, so a hot counted loop inside an otherwise double function (the
+// worker-transfer build/fold loops) never promotes. This analysis proves ONE
+// loop at a time, fail-closed:
+//
+//   * counter: a `for` integral-literal init (or a `while` counter gated at
+//     entry by `toInt64Exact`), a plain `counter < bound` / `<=` (or mirror)
+//     test, and exactly one unit step (the `for` update, resp. the `while`
+//     body's last statement); the counter is a plain `number`, never
+//     captured (the whitelisted body holds no closure), and bound /
+//     accumulator / invariant identifiers are never written in the body.
+//   * body: only whitelisted statements - a string append
+//     `s += String.fromCharCode(affine)` (or its `s = s + ...` twin), or an
+//     accumulator `acc += <snapshot byte site>` over one shared string
+//     receiver - never both. The affine grammar is literals, the counter,
+//     bound/invariant identifiers and numeric consts under `+`/`-`,
+//     `*`-by-constant, `%`-by-constant, and one root conditional whose test
+//     mentions neither the counter nor the accumulator.
+//   * ranges: every linear form (each `%` operand and each affine root /
+//     conditional branch) becomes a runtime constraint
+//     `|a| * counterAbs + Σ|b_k| * |inv_k| + |c| + Σ|mod| <= 2^53`, so the
+//     int64 spelling of each intermediate is the exact double result; the
+//     accumulator gate additionally bounds `trips * 255 + |acc0| <= 2^53`.
+//     A fractional init / bound / invariant fails its `toInt64Exact` gate at
+//     runtime and the loop takes the ordinary double emission unchanged.
+// -----------------------------------------------------------------------------
+
+namespace {
+
+constexpr std::int64_t kLoopIntLimit = std::int64_t{1} << 53;
+
+std::optional<std::uint32_t> loopBindingOf(const SemaResult& sema,
+                                           std::uint32_t nodeId) {
+    const auto it = sema.resolvedBindings.find(nodeId);
+    if (it == sema.resolvedBindings.end()) return std::nullopt;
+    return it->second;
+}
+
+Type loopBaseType(Type t) {
+    if (t.isLiteral()) t = t.literalBaseType();
+    return t;
+}
+
+// An integral literal (optionally negated) within ±2^53, rejecting -0.
+std::optional<std::int64_t> loopIntegralLiteral(const Expr* e) {
+    if (!e) return std::nullopt;
+    double value = 0.0;
+    if (e->kind == NodeKind::NumberLiteral) {
+        value = static_cast<const NumberLiteral&>(*e).value;
+    } else if (e->kind == NodeKind::UnaryExpr) {
+        const auto& unary = static_cast<const UnaryExpr&>(*e);
+        if (unary.op != UnaryOp::Negate || !unary.operand ||
+            unary.operand->kind != NodeKind::NumberLiteral) {
+            return std::nullopt;
+        }
+        value = -static_cast<const NumberLiteral&>(*unary.operand).value;
+    } else {
+        return std::nullopt;
+    }
+    if (value == 0.0 && std::signbit(value)) return std::nullopt;
+    if (!std::isfinite(value) || std::trunc(value) != value ||
+        value < -static_cast<double>(kLoopIntLimit) ||
+        value > static_cast<double>(kLoopIntLimit)) {
+        return std::nullopt;
+    }
+    return static_cast<std::int64_t>(value);
+}
+
+std::optional<std::int64_t> loopNumericConst(
+    const SemaResult& sema,
+    const std::unordered_map<std::uint32_t, double>& consts,
+    std::uint32_t nodeId) {
+    const auto binding = loopBindingOf(sema, nodeId);
+    if (!binding) return std::nullopt;
+    const auto value = consts.find(*binding);
+    if (value == consts.end() || value->second == 0.0 ||
+        !std::isfinite(value->second) ||
+        std::trunc(value->second) != value->second ||
+        value->second < -static_cast<double>(kLoopIntLimit) ||
+        value->second > static_cast<double>(kLoopIntLimit)) {
+        // A zero const is fine as a value; only the divisor use rejects it.
+        if (value != consts.end() && value->second == 0.0) {
+            return std::int64_t(0);
+        }
+        return std::nullopt;
+    }
+    return static_cast<std::int64_t>(value->second);
+}
+
+bool loopFitsLimit(__int128 v) {
+    return v >= -static_cast<__int128>(kLoopIntLimit) &&
+           v <= static_cast<__int128>(kLoopIntLimit);
+}
+
+struct LoopLinForm {
+    std::int64_t counterCoeff = 0;
+    std::unordered_map<std::uint32_t, std::int64_t> inv;
+    std::int64_t constTerm = 0;
+    std::int64_t modAbs = 0;
+    bool hasTerms() const { return counterCoeff != 0 || !inv.empty(); }
+    bool pureConst() const { return !hasTerms() && modAbs == 0; }
+    __int128 constAbsTotal() const {
+        __int128 total = constTerm >= 0 ? constTerm : -static_cast<__int128>(constTerm);
+        return total + modAbs;
+    }
+};
+
+struct LoopAffineCtx {
+    const SemaResult* sema = nullptr;
+    const std::unordered_map<std::uint32_t, double>* consts = nullptr;
+    std::function<Type(const Expr&)> eff;
+    std::uint32_t counterBinding = 0;
+    std::uint32_t boundBinding = 0;
+    std::string counterName;
+    std::string accumulatorName;
+    std::string stringTargetName;
+    std::unordered_map<std::uint32_t, LoopInt64Plan::Invariant> invariants;
+};
+
+std::optional<LoopLinForm> loopScaleForm(const LoopLinForm& form,
+                                         std::int64_t k) {
+    LoopLinForm out;
+    const __int128 counter = static_cast<__int128>(form.counterCoeff) * k;
+    const __int128 constant = static_cast<__int128>(form.constTerm) * k;
+    const __int128 modAbs = static_cast<__int128>(form.modAbs) *
+                            (k >= 0 ? k : -static_cast<__int128>(k));
+    if (!loopFitsLimit(counter) || !loopFitsLimit(constant) ||
+        !loopFitsLimit(modAbs)) {
+        return std::nullopt;
+    }
+    out.counterCoeff = static_cast<std::int64_t>(counter);
+    out.constTerm = static_cast<std::int64_t>(constant);
+    out.modAbs = static_cast<std::int64_t>(modAbs);
+    for (const auto& [binding, coeff] : form.inv) {
+        const __int128 scaled = static_cast<__int128>(coeff) * k;
+        if (!loopFitsLimit(scaled)) return std::nullopt;
+        if (scaled != 0) {
+            out.inv[binding] = static_cast<std::int64_t>(scaled);
+        }
+    }
+    return out;
+}
+
+std::optional<LoopLinForm> loopCombineForms(const LoopLinForm& left,
+                                            const LoopLinForm& right,
+                                            bool subtract) {
+    LoopLinForm out = left;
+    const auto rightScaled =
+        subtract ? loopScaleForm(right, -1) : std::optional<LoopLinForm>(right);
+    if (!rightScaled) return std::nullopt;
+    const __int128 constant =
+        static_cast<__int128>(left.constTerm) + rightScaled->constTerm;
+    const __int128 counter =
+        static_cast<__int128>(left.counterCoeff) + rightScaled->counterCoeff;
+    const __int128 modAbs =
+        static_cast<__int128>(left.modAbs) + rightScaled->modAbs;
+    if (!loopFitsLimit(constant) || !loopFitsLimit(counter) ||
+        !loopFitsLimit(modAbs)) {
+        return std::nullopt;
+    }
+    out.constTerm = static_cast<std::int64_t>(constant);
+    out.counterCoeff = static_cast<std::int64_t>(counter);
+    out.modAbs = static_cast<std::int64_t>(modAbs);
+    for (const auto& [binding, coeff] : rightScaled->inv) {
+        const __int128 total =
+            static_cast<__int128>(out.inv[binding]) + coeff;
+        if (!loopFitsLimit(total)) return std::nullopt;
+        if (total == 0) out.inv.erase(binding);
+        else out.inv[binding] = static_cast<std::int64_t>(total);
+    }
+    return out;
+}
+
+LoopInt64Plan::AffineConstraint loopFormConstraint(const LoopLinForm& form) {
+    LoopInt64Plan::AffineConstraint out;
+    out.counterCoeff = form.counterCoeff;
+    const __int128 total = form.constAbsTotal();
+    out.constAbs = total > kLoopIntLimit
+                       ? kLoopIntLimit
+                       : static_cast<std::int64_t>(total);
+    for (const auto& [binding, coeff] : form.inv) {
+        if (coeff != 0) out.invCoeffs.push_back({binding, coeff});
+    }
+    return out;
+}
+
+std::optional<LoopLinForm> loopDecompose(
+    const Expr& e, LoopAffineCtx& ctx,
+    std::vector<LoopInt64Plan::AffineConstraint>& constraints);
+
+bool loopConditionClean(const Expr* e, const LoopAffineCtx& ctx) {
+    if (!e) return false;
+    switch (e->kind) {
+        case NodeKind::Identifier: {
+            const auto& id = static_cast<const Identifier&>(*e);
+            const auto binding = loopBindingOf(*ctx.sema, e->nodeId);
+            if (binding && *binding == ctx.counterBinding) return false;
+            if (!binding && id.name == ctx.counterName) return false;
+            if (!ctx.accumulatorName.empty() && id.name == ctx.accumulatorName) {
+                return false;
+            }
+            return true;
+        }
+        case NodeKind::NumberLiteral:
+        case NodeKind::StringLiteral:
+        case NodeKind::BoolLiteral:
+        case NodeKind::NullLiteral:
+        case NodeKind::UndefinedLiteral:
+            return true;
+        case NodeKind::BinaryExpr: {
+            const auto& b = static_cast<const BinaryExpr&>(*e);
+            return loopConditionClean(b.left.get(), ctx) &&
+                   loopConditionClean(b.right.get(), ctx);
+        }
+        case NodeKind::LogicalExpr: {
+            const auto& l = static_cast<const LogicalExpr&>(*e);
+            return loopConditionClean(l.left.get(), ctx) &&
+                   loopConditionClean(l.right.get(), ctx);
+        }
+        case NodeKind::UnaryExpr: {
+            const auto& u = static_cast<const UnaryExpr&>(*e);
+            return u.op != UnaryOp::Delete &&
+                   loopConditionClean(u.operand.get(), ctx);
+        }
+        case NodeKind::ConditionalExpr: {
+            const auto& c = static_cast<const ConditionalExpr&>(*e);
+            return loopConditionClean(c.condition.get(), ctx) &&
+                   loopConditionClean(c.whenTrue.get(), ctx) &&
+                   loopConditionClean(c.whenFalse.get(), ctx);
+        }
+        case NodeKind::MemberExpr:
+        case NodeKind::IndexExpr:
+            // Getter-capable reads can mutate the snapshotted bound or
+            // invariants between entry-gate evaluation and per-iteration
+            // test evaluation (the test re-reads the original doubles).
+            return false;
+        case NodeKind::CallExpr:
+            // A call in the conditional test can mutate a global/cell
+            // bound or invariant the entry gate already snapshotted.
+            return false;
+        case NodeKind::TemplateLiteral: {
+            const auto& t = static_cast<const TemplateLiteral&>(*e);
+            for (const auto& part : t.expressions) {
+                if (!part || !loopConditionClean(part.get(), ctx)) return false;
+            }
+            return true;
+        }
+        default:
+            return false;
+    }
+}
+
+std::optional<LoopLinForm> loopDecompose(
+    const Expr& e, LoopAffineCtx& ctx,
+    std::vector<LoopInt64Plan::AffineConstraint>& constraints) {
+    switch (e.kind) {
+        case NodeKind::NumberLiteral: {
+            const auto v = loopIntegralLiteral(&e);
+            if (!v) return std::nullopt;
+            LoopLinForm form;
+            form.constTerm = *v;
+            return form;
+        }
+        case NodeKind::Identifier: {
+            const auto& id = static_cast<const Identifier&>(e);
+            const auto binding = loopBindingOf(*ctx.sema, e.nodeId);
+            if (binding && *binding == ctx.counterBinding) {
+                LoopLinForm form;
+                form.counterCoeff = 1;
+                return form;
+            }
+            if (binding && ctx.boundBinding != 0 &&
+                *binding == ctx.boundBinding) {
+                LoopLinForm form;
+                form.inv[*binding] = 1;
+                return form;
+            }
+            if (const auto constant =
+                    loopNumericConst(*ctx.sema, *ctx.consts, e.nodeId)) {
+                LoopLinForm form;
+                form.constTerm = *constant;
+                return form;
+            }
+            if (!binding || id.name == ctx.accumulatorName ||
+                id.name == ctx.stringTargetName) {
+                return std::nullopt;
+            }
+            if (loopBaseType(ctx.eff(e)).kind != TypeKind::Number) {
+                return std::nullopt;
+            }
+            if (ctx.invariants.count(*binding) == 0) {
+                ctx.invariants[*binding] =
+                    LoopInt64Plan::Invariant{id.name, *binding, &id};
+            }
+            LoopLinForm form;
+            form.inv[*binding] = 1;
+            return form;
+        }
+        case NodeKind::UnaryExpr: {
+            const auto& unary = static_cast<const UnaryExpr&>(e);
+            if (!unary.operand ||
+                (unary.op != UnaryOp::Negate && unary.op != UnaryOp::Plus)) {
+                return std::nullopt;
+            }
+            const auto inner = loopDecompose(*unary.operand, ctx, constraints);
+            if (!inner) return std::nullopt;
+            if (unary.op == UnaryOp::Plus) return inner;
+            return loopScaleForm(*inner, -1);
+        }
+        case NodeKind::BinaryExpr: {
+            const auto& binary = static_cast<const BinaryExpr&>(e);
+            if (!binary.left || !binary.right) return std::nullopt;
+            if (binary.op == BinaryOp::Add ||
+                binary.op == BinaryOp::Subtract) {
+                const auto left = loopDecompose(*binary.left, ctx, constraints);
+                const auto right =
+                    loopDecompose(*binary.right, ctx, constraints);
+                if (!left || !right) return std::nullopt;
+                return loopCombineForms(*left, *right,
+                                        binary.op == BinaryOp::Subtract);
+            }
+            if (binary.op == BinaryOp::Multiply) {
+                const auto left = loopDecompose(*binary.left, ctx, constraints);
+                const auto right =
+                    loopDecompose(*binary.right, ctx, constraints);
+                if (!left || !right) return std::nullopt;
+                if (left->pureConst()) {
+                    return loopScaleForm(*right, left->constTerm);
+                }
+                if (right->pureConst()) {
+                    return loopScaleForm(*left, right->constTerm);
+                }
+                return std::nullopt;
+            }
+            if (binary.op == BinaryOp::Modulo) {
+                std::optional<std::int64_t> divisor =
+                    loopIntegralLiteral(binary.right.get());
+                if (!divisor && binary.right->kind == NodeKind::Identifier) {
+                    divisor = loopNumericConst(*ctx.sema, *ctx.consts,
+                                               binary.right->nodeId);
+                }
+                if (!divisor || *divisor == 0) return std::nullopt;
+                const auto inner = loopDecompose(*binary.left, ctx, constraints);
+                if (!inner) return std::nullopt;
+                if (inner->hasTerms()) {
+                    constraints.push_back(loopFormConstraint(*inner));
+                } else if (inner->constAbsTotal() > kLoopIntLimit) {
+                    return std::nullopt;
+                }
+                LoopLinForm form;
+                form.modAbs = *divisor >= 0 ? *divisor : -*divisor;
+                return form;
+            }
+            return std::nullopt;
+        }
+        default:
+            return std::nullopt;
+    }
+}
+
+bool loopDecomposeArg(
+    const Expr& arg, LoopAffineCtx& ctx,
+    std::vector<LoopInt64Plan::AffineConstraint>& constraints) {
+    if (arg.kind == NodeKind::ConditionalExpr) {
+        const auto& cond = static_cast<const ConditionalExpr&>(arg);
+        if (!cond.condition || !cond.whenTrue || !cond.whenFalse ||
+            !loopConditionClean(cond.condition.get(), ctx)) {
+            return false;
+        }
+        for (const Expr* branch : {cond.whenTrue.get(), cond.whenFalse.get()}) {
+            const auto form = loopDecompose(*branch, ctx, constraints);
+            if (!form) return false;
+            if (form->hasTerms()) {
+                constraints.push_back(loopFormConstraint(*form));
+            } else if (form->constAbsTotal() > kLoopIntLimit) {
+                return false;
+            }
+        }
+        return true;
+    }
+    const auto form = loopDecompose(arg, ctx, constraints);
+    if (!form) return false;
+    if (form->hasTerms()) {
+        constraints.push_back(loopFormConstraint(*form));
+    } else if (form->constAbsTotal() > kLoopIntLimit) {
+        return false;
+    }
+    return true;
+}
+
+std::optional<std::int64_t> loopPlainCounterOffset(
+    const Expr& e, const SemaResult& sema, std::uint32_t counterBinding) {
+    if (e.kind == NodeKind::Identifier) {
+        const auto binding = loopBindingOf(sema, e.nodeId);
+        if (binding && *binding == counterBinding) return std::int64_t(0);
+        return std::nullopt;
+    }
+    if (e.kind != NodeKind::BinaryExpr) return std::nullopt;
+    const auto& binary = static_cast<const BinaryExpr&>(e);
+    if (!binary.left || !binary.right) return std::nullopt;
+    if (binary.op == BinaryOp::Add) {
+        if (const auto left =
+                loopPlainCounterOffset(*binary.left, sema, counterBinding)) {
+            if (const auto k = loopIntegralLiteral(binary.right.get())) {
+                return *left + *k;
+            }
+        }
+        if (const auto right =
+                loopPlainCounterOffset(*binary.right, sema, counterBinding)) {
+            if (const auto k = loopIntegralLiteral(binary.left.get())) {
+                return *right + *k;
+            }
+        }
+        return std::nullopt;
+    }
+    if (binary.op == BinaryOp::Subtract) {
+        if (const auto left =
+                loopPlainCounterOffset(*binary.left, sema, counterBinding)) {
+            if (const auto k = loopIntegralLiteral(binary.right.get())) {
+                return *left - *k;
+            }
+        }
+    }
+    return std::nullopt;
+}
+
+bool loopIsUnitStep(const Expr& e, const std::string& counterName) {
+    if (e.kind == NodeKind::UpdateExpr) {
+        const auto& update = static_cast<const UpdateExpr&>(e);
+        return update.op == UpdateOp::Increment && update.operand &&
+               update.operand->kind == NodeKind::Identifier &&
+               static_cast<const Identifier&>(*update.operand).name ==
+                   counterName;
+    }
+    if (e.kind != NodeKind::AssignmentExpr) return false;
+    const auto& a = static_cast<const AssignmentExpr&>(e);
+    if (!a.target || a.target->kind != NodeKind::Identifier ||
+        static_cast<const Identifier&>(*a.target).name != counterName) {
+        return false;
+    }
+    if (a.op == AssignOp::Add) {
+        return a.value && a.value->kind == NodeKind::NumberLiteral &&
+               static_cast<const NumberLiteral&>(*a.value).value == 1.0;
+    }
+    if (a.op != AssignOp::Assign || !a.value ||
+        a.value->kind != NodeKind::BinaryExpr) {
+        return false;
+    }
+    const auto& add = static_cast<const BinaryExpr&>(*a.value);
+    if (add.op != BinaryOp::Add) return false;
+    const auto isCounter = [&](const Expr* side) {
+        return side && side->kind == NodeKind::Identifier &&
+               static_cast<const Identifier&>(*side).name == counterName;
+    };
+    const auto isOne = [&](const Expr* side) {
+        return side && side->kind == NodeKind::NumberLiteral &&
+               static_cast<const NumberLiteral&>(*side).value == 1.0;
+    };
+    return (isCounter(add.left.get()) && isOne(add.right.get())) ||
+           (isOne(add.left.get()) && isCounter(add.right.get()));
+}
+
+const Identifier* loopReceiverRoot(const Expr* e, const SemaResult& sema,
+                                   std::uint32_t& rootBinding) {
+    const Expr* current = e;
+    while (current && current->kind == NodeKind::MemberExpr) {
+        const auto& member = static_cast<const MemberExpr&>(*current);
+        if (member.optional || !member.object) return nullptr;
+        current = member.object.get();
+    }
+    if (!current || current->kind != NodeKind::Identifier) return nullptr;
+    const auto binding = loopBindingOf(sema, current->nodeId);
+    if (!binding) return nullptr;
+    rootBinding = *binding;
+    return &static_cast<const Identifier&>(*current);
+}
+
+bool loopSameReceiver(const Expr* a, const Expr* b, const SemaResult& sema) {
+    if (!a || !b || a->kind != b->kind) return false;
+    if (a->kind == NodeKind::Identifier) {
+        const auto left = loopBindingOf(sema, a->nodeId);
+        const auto right = loopBindingOf(sema, b->nodeId);
+        return left && right && *left == *right;
+    }
+    if (a->kind == NodeKind::MemberExpr) {
+        const auto& left = static_cast<const MemberExpr&>(*a);
+        const auto& right = static_cast<const MemberExpr&>(*b);
+        return left.optional == right.optional &&
+               left.property == right.property &&
+               loopSameReceiver(left.object.get(), right.object.get(), sema);
+    }
+    return false;
+}
+
+// Every member link of the receiver chain must be a plain data field (the
+// ArraySnapshotScan memberAllowed bar): evaluating the receiver once for
+// the snapshot reference must not run a getter or a method.
+bool loopReceiverChainPlain(const Expr* e, const SemaResult& sema) {
+    const Expr* current = e;
+    while (current && current->kind == NodeKind::MemberExpr) {
+        const auto& member = static_cast<const MemberExpr&>(*current);
+        if (member.optional || !member.object) return false;
+        const Type* objectType = sema.typeOf(member.object->nodeId);
+        if (objectType == nullptr) return false;
+        Type base = loopBaseType(*objectType);
+        if (base.isUnknown() || base.isError() || base.isNullish() ||
+            base.isNullable() || base.isUnion()) {
+            return false;
+        }
+        base = detail::stripNullish(base);
+        if (base.isNullable() || base.isUnion()) return false;
+        bool plain = false;
+        if (const detail::ClassModel* cm = detail::classModelOf(base)) {
+            if (!detail::findClassAccessor(*cm, member.property, true) &&
+                !detail::findClassAccessor(*cm, member.property, false)) {
+                const detail::ClassMemberModel* field =
+                    detail::findClassMemberChain(*cm, member.property, nullptr);
+                plain = field != nullptr && !field->isMethod &&
+                        !field->isStatic && !field->isWeak &&
+                        !field->isGetter && !field->accessor;
+            }
+        } else if (const detail::ObjectModel* om =
+                       detail::objectModelOf(base)) {
+            // No `objectModelUsed` requirement: structural-shape fields
+            // are plain data by construction (see the stringReceiverChainPlain
+            // twin in emit/control/control.cpp).
+            if (!om->isInterface &&
+                detail::ModelRegistry::get().objectUsable(om->label)) {
+                const detail::ObjectFieldModel* field =
+                    detail::findObjectField(*om, member.property);
+                plain = field != nullptr && !field->isMethod &&
+                        !field->optional;
+            }
+        }
+        if (!plain) return false;
+        current = member.object.get();
+    }
+    return current && current->kind == NodeKind::Identifier;
+}
+
+bool loopIsFromCharCodeCall(const Expr* e,
+                            const std::function<bool(const std::string&)>&
+                                hasValueBinding) {
+    if (!e || e->kind != NodeKind::CallExpr) return false;
+    const auto& call = static_cast<const CallExpr&>(*e);
+    if (call.optional || !call.callee ||
+        call.callee->kind != NodeKind::MemberExpr ||
+        call.arguments.size() != 1 || !call.arguments.front() ||
+        call.arguments.front()->kind == NodeKind::SpreadElement) {
+        return false;
+    }
+    const auto& member = static_cast<const MemberExpr&>(*call.callee);
+    return !member.optional && member.property == "fromCharCode" &&
+           member.object && member.object->kind == NodeKind::Identifier &&
+           static_cast<const Identifier&>(*member.object).name == "String" &&
+           !hasValueBinding("String");
+}
+
+}  // namespace
+
+std::optional<LoopInt64Plan> analyzeLoopInt64Promotion(
+    const SemaResult& sema,
+    const std::unordered_map<std::uint32_t, double>& numericConsts,
+    const ForStatement* forLoop, const WhileStatement* whileLoop,
+    const std::function<std::optional<detail::Binding>(const std::string&)>&
+        lookupBinding,
+    const std::function<Type(const Expr&)>& effectiveTypeOf,
+    const std::function<bool(const std::string&)>& hasValueBinding) {
+    if ((forLoop == nullptr) == (whileLoop == nullptr)) return std::nullopt;
+    const Stmt* body = forLoop ? forLoop->body.get() : whileLoop->body.get();
+    const Expr* condition = forLoop ? forLoop->condition.get()
+                                    : whileLoop->condition.get();
+    if (!body || !condition ||
+        condition->kind != NodeKind::BinaryExpr) {
+        return std::nullopt;
+    }
+    // A `for` body may be one unbraced statement (the fold loop's shape);
+    // a `while` body must be a block (its last statement is the step).
+    if (!forLoop && body->kind != NodeKind::BlockStatement) {
+        return std::nullopt;
+    }
+    // Head: plain counter test against an identifier/literal bound.
+    const auto& head = static_cast<const BinaryExpr&>(*condition);
+    const Expr* counterSide = nullptr;
+    const Expr* boundSide = nullptr;
+    bool inclusive = false;
+    if (head.op == BinaryOp::LessThan) {
+        counterSide = head.left.get();
+        boundSide = head.right.get();
+    } else if (head.op == BinaryOp::LessThanEqual) {
+        counterSide = head.left.get();
+        boundSide = head.right.get();
+        inclusive = true;
+    } else if (head.op == BinaryOp::GreaterThan) {
+        boundSide = head.left.get();
+        counterSide = head.right.get();
+    } else if (head.op == BinaryOp::GreaterThanEqual) {
+        boundSide = head.left.get();
+        counterSide = head.right.get();
+        inclusive = true;
+    } else {
+        return std::nullopt;
+    }
+    if (!counterSide || counterSide->kind != NodeKind::Identifier ||
+        !boundSide) {
+        return std::nullopt;
+    }
+    const auto& counterId = static_cast<const Identifier&>(*counterSide);
+    const auto counterBinding = loopBindingOf(sema, counterId.nodeId);
+    if (!counterBinding ||
+        loopBaseType(effectiveTypeOf(counterId)).kind != TypeKind::Number) {
+        return std::nullopt;
+    }
+    LoopInt64Plan plan;
+    plan.loopNode = (forLoop ? forLoop->nodeId : whileLoop->nodeId);
+    plan.counterName = counterId.name;
+    plan.counterBinding = *counterBinding;
+    plan.counterRep = &counterId;
+    plan.boundInclusive = inclusive;
+    if (boundSide->kind == NodeKind::Identifier) {
+        const auto& boundId = static_cast<const Identifier&>(*boundSide);
+        const auto binding = loopBindingOf(sema, boundId.nodeId);
+        if (!binding || *binding == *counterBinding ||
+            loopBaseType(effectiveTypeOf(boundId)).kind !=
+                TypeKind::Number) {
+            return std::nullopt;
+        }
+        const auto env = lookupBinding(boundId.name);
+        if (!env || env->cell) return std::nullopt;
+        plan.boundLiteral = false;
+        plan.boundName = boundId.name;
+        plan.boundBinding = *binding;
+        plan.boundRep = &boundId;
+    } else if (const auto literal = loopIntegralLiteral(boundSide)) {
+        plan.boundLiteral = true;
+        plan.boundValue = *literal;
+    } else {
+        return std::nullopt;
+    }
+    // Counter start / step.
+    const BlockStatement* block =
+        body->kind == NodeKind::BlockStatement
+            ? &static_cast<const BlockStatement&>(*body)
+            : nullptr;
+    std::vector<const Stmt*> sites;
+    if (forLoop) {
+        if (!forLoop->init || !forLoop->update ||
+            forLoop->init->kind != NodeKind::VariableDeclaration) {
+            return std::nullopt;
+        }
+        const auto& vd =
+            static_cast<const VariableDeclaration&>(*forLoop->init);
+        if (vd.declarations.size() != 1) return std::nullopt;
+        const auto& decl = vd.declarations.front();
+        if (!decl || !decl->id || decl->id->kind != NodeKind::Identifier ||
+            static_cast<const Identifier&>(*decl->id).name !=
+                plan.counterName) {
+            return std::nullopt;
+        }
+        const auto& declId = static_cast<const Identifier&>(*decl->id);
+        const auto declBinding = loopBindingOf(sema, declId.nodeId);
+        if (decl->nodeId != *counterBinding &&
+            (!declBinding || *declBinding != *counterBinding)) {
+            return std::nullopt;
+        }
+        const auto start = loopIntegralLiteral(decl->init.get());
+        if (!start) return std::nullopt;
+        plan.counterStart = *start;
+        if (!loopIsUnitStep(*forLoop->update, plan.counterName)) {
+            return std::nullopt;
+        }
+        if (block != nullptr) {
+            for (const auto& stmt : block->body) {
+                if (stmt) sites.push_back(stmt.get());
+            }
+        } else {
+            sites.push_back(body);
+        }
+    } else {
+        if (block == nullptr || block->body.size() < 2) return std::nullopt;
+        const Stmt* last = block->body.back().get();
+        if (!last || last->kind != NodeKind::expressionstatement) {
+            return std::nullopt;
+        }
+        const auto& lastExpr =
+            static_cast<const expressionstatement&>(*last).expression;
+        if (!lastExpr || !loopIsUnitStep(*lastExpr, plan.counterName)) {
+            return std::nullopt;
+        }
+        const auto env = lookupBinding(plan.counterName);
+        if (!env || env->cell || env->global) return std::nullopt;
+        for (std::size_t i = 0; i + 1 < block->body.size(); ++i) {
+            if (block->body[i]) sites.push_back(block->body[i].get());
+        }
+    }
+    if (sites.empty()) return std::nullopt;
+    LoopAffineCtx ctx;
+    ctx.sema = &sema;
+    ctx.consts = &numericConsts;
+    ctx.eff = effectiveTypeOf;
+    ctx.counterBinding = *counterBinding;
+    ctx.boundBinding = plan.boundLiteral ? 0 : plan.boundBinding;
+    ctx.counterName = plan.counterName;
+    const std::int64_t maxGoodOffset = inclusive ? -1 : 0;
+    for (const Stmt* stmt : sites) {
+        if (stmt->kind == NodeKind::EmptyStatement) continue;
+        if (stmt->kind != NodeKind::expressionstatement) return std::nullopt;
+        const auto& es = static_cast<const expressionstatement&>(*stmt);
+        if (!es.expression || es.expression->kind != NodeKind::AssignmentExpr) {
+            return std::nullopt;
+        }
+        const auto& assignment =
+            static_cast<const AssignmentExpr&>(*es.expression);
+        if (!assignment.target ||
+            assignment.target->kind != NodeKind::Identifier || !assignment.value) {
+            return std::nullopt;
+        }
+        const auto& targetId =
+            static_cast<const Identifier&>(*assignment.target);
+        const Type targetType = loopBaseType(effectiveTypeOf(targetId));
+        if (targetId.name == plan.counterName ||
+            (!plan.boundLiteral && targetId.name == plan.boundName)) {
+            return std::nullopt;
+        }
+        // Append candidate: `s += fromCharCode(arg)` / `s = s + fromCharCode(arg)`.
+        const Expr* appendCall = nullptr;
+        if (assignment.op == AssignOp::Add) {
+            appendCall = assignment.value.get();
+        } else if (assignment.op == AssignOp::Assign &&
+                   assignment.value->kind == NodeKind::BinaryExpr) {
+            const auto& add =
+                static_cast<const BinaryExpr&>(*assignment.value);
+            if (add.op == BinaryOp::Add && add.left && add.right) {
+                const auto isTarget = [&](const Expr* side) {
+                    return side->kind == NodeKind::Identifier &&
+                           static_cast<const Identifier&>(*side).name ==
+                               targetId.name;
+                };
+                if (isTarget(add.left.get())) appendCall = add.right.get();
+                else if (isTarget(add.right.get())) appendCall = add.left.get();
+            }
+        }
+        // Append sites promote only in a `for` loop: a `while` counter is
+        // written back after the loop, and a throwing `push_back` caught
+        // outside it would leave the double counter stale. (A `for`
+        // counter is loop-scoped, and the string target is updated in
+        // place either way, so a throw observes identical state.)
+        if (appendCall &&
+            loopIsFromCharCodeCall(appendCall, hasValueBinding) &&
+            targetType.kind == TypeKind::String) {
+            if (!forLoop) return std::nullopt;
+            if (!plan.stringTargetName.empty() &&
+                plan.stringTargetName != targetId.name) {
+                return std::nullopt;
+            }
+            if (!plan.accumulatorName.empty()) return std::nullopt;
+            const auto& call =
+                static_cast<const CallExpr&>(*appendCall);
+            const Expr* arg = call.arguments.front().get();
+            const Shape argShape =
+                detail::classify(effectiveTypeOf(*arg)).shape;
+            if (argShape != Shape::Number && argShape != Shape::Native &&
+                argShape != Shape::Bool) {
+                return std::nullopt;
+            }
+            plan.stringTargetName = targetId.name;
+            ctx.stringTargetName = targetId.name;
+            ctx.accumulatorName = plan.accumulatorName;
+            const std::size_t before = ctx.invariants.size();
+            (void)before;
+            if (!loopDecomposeArg(*arg, ctx, plan.affineConstraints)) {
+                return std::nullopt;
+            }
+            plan.appendNodes.insert(assignment.nodeId);
+            continue;
+        }
+        // Accumulate candidate: `acc += site` / `acc = acc + site`.
+        if (targetType.kind != TypeKind::Number) return std::nullopt;
+        if (!plan.accumulatorName.empty() &&
+            plan.accumulatorName != targetId.name) {
+            return std::nullopt;
+        }
+        if (!plan.stringTargetName.empty()) return std::nullopt;
+        const Expr* siteExpr = nullptr;
+        if (assignment.op == AssignOp::Add) {
+            siteExpr = assignment.value.get();
+        } else if (assignment.op == AssignOp::Assign &&
+                   assignment.value->kind == NodeKind::BinaryExpr) {
+            const auto& add =
+                static_cast<const BinaryExpr&>(*assignment.value);
+            if (add.op == BinaryOp::Add && add.left && add.right) {
+                const auto isAcc = [&](const Expr* side) {
+                    return side->kind == NodeKind::Identifier &&
+                           static_cast<const Identifier&>(*side).name ==
+                               targetId.name;
+                };
+                if (isAcc(add.left.get())) siteExpr = add.right.get();
+                else if (isAcc(add.right.get())) siteExpr = add.left.get();
+            }
+        }
+        if (!siteExpr) return std::nullopt;
+        const Expr* receiver = nullptr;
+        const Expr* index = nullptr;
+        if (siteExpr->kind == NodeKind::CallExpr) {
+            const auto& call = static_cast<const CallExpr&>(*siteExpr);
+            if (call.optional || !call.callee ||
+                call.callee->kind != NodeKind::MemberExpr ||
+                call.arguments.size() != 1 || !call.arguments.front()) {
+                return std::nullopt;
+            }
+            const auto& member = static_cast<const MemberExpr&>(*call.callee);
+            if (member.optional || member.property != "charCodeAt" ||
+                !member.object) {
+                return std::nullopt;
+            }
+            receiver = member.object.get();
+            index = call.arguments.front().get();
+        } else if (siteExpr->kind == NodeKind::IndexExpr) {
+            const auto& bracket = static_cast<const IndexExpr&>(*siteExpr);
+            if (bracket.optional || !bracket.object || !bracket.index) {
+                return std::nullopt;
+            }
+            receiver = bracket.object.get();
+            index = bracket.index.get();
+        } else {
+            return std::nullopt;
+        }
+        std::uint32_t rootBinding = 0;
+        if (!loopReceiverRoot(receiver, sema, rootBinding) ||
+            !loopReceiverChainPlain(receiver, sema) ||
+            loopBaseType(effectiveTypeOf(*receiver)).kind !=
+                TypeKind::String) {
+            return std::nullopt;
+        }
+        const auto offset =
+            loopPlainCounterOffset(*index, sema, *counterBinding);
+        if (!offset || *offset > maxGoodOffset) return std::nullopt;
+        if (forLoop && *offset < -plan.counterStart) return std::nullopt;
+        if (plan.siteReceiver == nullptr) {
+            plan.siteReceiver = receiver;
+        } else if (!loopSameReceiver(plan.siteReceiver, receiver, sema)) {
+            return std::nullopt;
+        }
+        if (plan.accumulatorName.empty()) {
+            plan.accumulatorName = targetId.name;
+            plan.accumulatorRep = &targetId;
+            ctx.accumulatorName = targetId.name;
+        }
+        plan.minSiteOffset = std::min(plan.minSiteOffset, *offset);
+        plan.accumulateNodes[assignment.nodeId] = *offset;
+    }
+    if (plan.appendNodes.empty() && plan.accumulateNodes.empty()) {
+        return std::nullopt;
+    }
+    if (!plan.stringTargetName.empty()) {
+        const auto env = lookupBinding(plan.stringTargetName);
+        if (!env || env->cell) return std::nullopt;
+    }
+    if (!plan.accumulatorName.empty()) {
+        const auto env = lookupBinding(plan.accumulatorName);
+        if (!env || env->cell || env->global) return std::nullopt;
+        const auto binding =
+            plan.accumulatorRep
+                ? loopBindingOf(sema, plan.accumulatorRep->nodeId)
+                : std::nullopt;
+        plan.accumulatorBinding = binding.value_or(0);
+    }
+    std::vector<LoopInt64Plan::Invariant> invariants;
+    for (const auto& [binding, record] : ctx.invariants) {
+        if (!plan.boundLiteral && binding == plan.boundBinding) continue;
+        invariants.push_back(record);
+    }
+    std::sort(invariants.begin(), invariants.end(),
+              [](const LoopInt64Plan::Invariant& a,
+                 const LoopInt64Plan::Invariant& b) {
+                  return a.binding < b.binding;
+              });
+    plan.invariants = std::move(invariants);
+    return plan;
 }
 
 }  // namespace cp3

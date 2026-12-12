@@ -13,6 +13,7 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -33,6 +34,91 @@
 #include "detail/generator/type_map.h"
 
 namespace cp3 {
+
+class Generator;
+
+// Loop-local int64 promotion plan (support/int/int_mode.cpp analysis,
+// emit/control/control.cpp emission): one counted loop whose counter (and
+// optionally one accumulator) is re-emitted as std::int64_t behind entry
+// gates (`toInt64Exact` on the counter start / bound / invariants /
+// accumulator plus affine range constraints). A false gate emits the
+// ordinary double loop unchanged, so every field here is a proof input the
+// emission gates on, never a compile-time assumption.
+struct LoopInt64Plan {
+    std::uint32_t loopNode = 0;
+    std::string counterName;
+    std::uint32_t counterBinding = 0;
+    const Identifier* counterRep = nullptr;  // a counter read node (gate text)
+    std::int64_t counterStart = 0;           // for-let literal start (while: unused)
+    bool boundLiteral = false;
+    std::int64_t boundValue = 0;
+    std::string boundName;                   // identifier bound (when !boundLiteral)
+    std::uint32_t boundBinding = 0;
+    const Identifier* boundRep = nullptr;
+    bool boundInclusive = false;             // `<=` (otherwise `<`)
+    std::string accumulatorName;             // empty: no accumulator
+    std::uint32_t accumulatorBinding = 0;
+    const Identifier* accumulatorRep = nullptr;
+    std::string stringTargetName;            // empty: no string append site
+    const Expr* siteReceiver = nullptr;      // shared accumulate-site receiver
+    struct Invariant {
+        std::string name;
+        std::uint32_t binding = 0;
+        const Identifier* rep = nullptr;     // a read node (gate text)
+    };
+    std::vector<Invariant> invariants;       // the bound binding is not listed
+    struct AffineConstraint {
+        std::int64_t counterCoeff = 0;
+        std::int64_t constAbs = 0;
+        // (invariant or bound binding, coefficient) pairs.
+        std::vector<std::pair<std::uint32_t, std::int64_t>> invCoeffs;
+    };
+    std::vector<AffineConstraint> affineConstraints;
+    std::unordered_set<std::uint32_t> appendNodes;
+    // Accumulate assignment node -> snapshot site counter offset.
+    std::unordered_map<std::uint32_t, std::int64_t> accumulateNodes;
+    std::int64_t minSiteOffset = 0;
+};
+
+// The loop-local int64 promotion in force while its int64 loop body is being
+// emitted (emit/control/assignment.cpp consults it for the whitelisted
+// append/accumulate statements). `failed` is set by an intercept that could
+// not spell its site; the control emission then discards the buffered int64
+// loop and emits the ordinary double loop instead.
+struct ActiveLoopInt64 {
+    bool active = false;
+    bool failed = false;
+    std::uint32_t loopNode = 0;
+    // Sema binding -> int64 alias (counter, bound, invariants, accumulator).
+    std::unordered_map<std::uint32_t, std::string> aliases;
+    std::unordered_set<std::uint32_t> appendNodes;
+    std::unordered_map<std::uint32_t, std::int64_t> accumulateNodes;
+    std::uint32_t counterBinding = 0;
+    std::string counterAlias;
+    std::uint32_t accumulatorBinding = 0;
+    std::string accumulatorAlias;  // empty: no accumulator
+    std::string snapshotData;  // accumulate receiver data pointer, if any
+};
+
+// Fail-closed loop-local int64 promotion analysis (support/int/int_mode.cpp).
+// Exactly one of `forLoop` / `whileLoop` is non-null. Returns a plan only for
+// the whitelisted body shapes (string append of one `String.fromCharCode`
+// affine argument, or accumulator `+=` of one snapshot byte site); every
+// other shape returns nullopt and the loop keeps its ordinary emission.
+std::optional<LoopInt64Plan> analyzeLoopInt64Promotion(
+    const SemaResult& sema,
+    const std::unordered_map<std::uint32_t, double>& numericConsts,
+    const ForStatement* forLoop, const WhileStatement* whileLoop,
+    const std::function<std::optional<detail::Binding>(const std::string&)>&
+        lookupBinding,
+    const std::function<Type(const Expr&)>& effectiveTypeOf,
+    const std::function<bool(const std::string&)>& hasValueBinding);
+
+// Counted `for` string-append reserve hint (emit/misc/push_reserve.cpp):
+// emits `strings::reserveAppendHint` before the loop when the body appends
+// exactly once per iteration to a plain string identifier.
+void emitForStringAppendReserveHint(Generator& g, const ForStatement& f,
+                                    std::string& out, int indent);
 
 // The int64 fast-path state (D64): non-null exactly while a function's fast
 // body is being attempted (`Generator::intMode_`). `failed` means the attempt
@@ -113,6 +199,18 @@ struct GeneratorState {
                    const std::string& moduleName, bool lineMapping,
                    const CodegenOptions& options);
     struct ArraySnapshot {
+        std::string data;
+        std::string gate;
+        std::uint32_t counterBinding = 0;
+        std::int64_t minOffset = 0;
+        std::int64_t maxOffset = 0;
+    };
+
+    // One active string loop snapshot (emit/control/control.cpp): the raw
+    // `char` data pointer of a std::string receiver taken before the loop,
+    // keyed by root binding + member path. Mirrors ArraySnapshot; `gate` is
+    // empty when the entry range is proven by the loop header itself.
+    struct StringSnapshot {
         std::string data;
         std::string gate;
         std::uint32_t counterBinding = 0;
@@ -437,6 +535,16 @@ bool needsJsonFile_ = false;   // JSON parseFile/stringifyToFile -> cp3/std/json
     // [minOffset, maxOffset] may use the pointer (typed-arrays
     // codegen_methods.cpp); every other site keeps the checked accessors.
     std::unordered_map<std::uint32_t, ArraySnapshot> activeArraySnapshots_;
+    // String-receiver loop snapshots (emit/control/control.cpp), keyed by
+    // root sema binding + member path; dispatched in src/std/string/codegen.cpp
+    // (`charCodeAt`) and the typed-arrays `byteAt` bracket arm.
+    std::unordered_map<std::string, StringSnapshot> activeStringSnapshots_;
+    // Loop-local int64 promotion (support/int/int_mode.cpp analysis,
+    // emit/control/control.cpp emission): the plan in force while an int64
+    // loop body is emitted, and the recursion guard that keeps the double
+    // fallback emission from re-planning the same loop.
+    ActiveLoopInt64 activeLoopInt64_;
+    int loopInt64Suppress_ = 0;
     // DP rolling-rows plans by candidate binding (analyzeRollingRows);
     // `activeRollingPlans_` is the save/restore stack emitWhile pushes
     // while emitting a proven outer nest (mirrors activeArraySnapshots_),

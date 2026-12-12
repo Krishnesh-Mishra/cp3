@@ -577,6 +577,173 @@ std::optional<SnapshotCondition> parseSnapshotCondition(
     return std::nullopt;
 }
 
+// The receiver identity key shared with the dispatch mirrors
+// (src/std/string/codegen.cpp, typed-arrays/codegen_methods.cpp): root sema
+// binding + member path. A chain through anything but plain non-optional
+// members over an identifier root has no key and never matches.
+std::optional<std::string> stringSnapshotKeyOf(const SemaResult& sema,
+                                               const Expr& receiver) {
+    std::vector<std::string> path;
+    const Expr* current = &receiver;
+    while (current != nullptr && current->kind == NodeKind::MemberExpr) {
+        const auto& member = static_cast<const MemberExpr&>(*current);
+        if (member.optional || !member.object) return std::nullopt;
+        path.push_back(member.property);
+        current = member.object.get();
+    }
+    if (current == nullptr || current->kind != NodeKind::Identifier) {
+        return std::nullopt;
+    }
+    const auto binding = snapshotBindingOf(sema, current->nodeId);
+    if (!binding) return std::nullopt;
+    std::string key = std::to_string(*binding);
+    for (auto it = path.rbegin(); it != path.rend(); ++it) {
+        key += ".";
+        key += *it;
+    }
+    return key;
+}
+
+// Every member link of a string receiver chain must be a plain data field
+// (the memberAllowed bar): binding the receiver once as a reference must
+// not run a getter, and the field must be the storage the data pointer
+// will name for the whole loop.
+bool stringReceiverChainPlain(const Expr* e, const SemaResult& sema) {
+    const Expr* current = e;
+    while (current && current->kind == NodeKind::MemberExpr) {
+        const auto& member = static_cast<const MemberExpr&>(*current);
+        if (member.optional || !member.object) return false;
+        const Type* objectType = sema.typeOf(member.object->nodeId);
+        if (objectType == nullptr) return false;
+        Type base = *objectType;
+        if (base.isLiteral()) base = base.literalBaseType();
+        if (base.isUnknown() || base.isError() || base.isNullish() ||
+            base.isNullable() || base.isUnion()) {
+            return false;
+        }
+        base = detail::stripNullish(base);
+        if (base.isNullable() || base.isUnion()) return false;
+        bool plain = false;
+        if (const detail::ClassModel* cm = detail::classModelOf(base)) {
+            if (!detail::findClassAccessor(*cm, member.property, true) &&
+                !detail::findClassAccessor(*cm, member.property, false)) {
+                const detail::ClassMemberModel* field =
+                    detail::findClassMemberChain(*cm, member.property, nullptr);
+                plain = field != nullptr && !field->isMethod &&
+                        !field->isStatic && !field->isWeak &&
+                        !field->isGetter && !field->accessor;
+            }
+        } else if (const detail::ObjectModel* om =
+                       detail::objectModelOf(base)) {
+            // No `objectModelUsed` requirement here (unlike the snapshot
+            // scan's general member bar): a structural object shape's
+            // fields are plain data by construction - no accessor or
+            // method can exist on the shape - so reading this link once
+            // for the snapshot reference is the same direct field access
+            // the per-iteration read spells. The scan below still rejects
+            // every write through the root and every non-whitelisted call.
+            if (!om->isInterface &&
+                detail::ModelRegistry::get().objectUsable(om->label)) {
+                const detail::ObjectFieldModel* field =
+                    detail::findObjectField(*om, member.property);
+                plain = field != nullptr && !field->isMethod &&
+                        !field->optional;
+            }
+        }
+        if (!plain) return false;
+        current = member.object.get();
+    }
+    return current && current->kind == NodeKind::Identifier;
+}
+
+struct StringSnapshotCondition {
+    const Identifier* counter = nullptr;
+    std::uint32_t counterBinding = 0;
+    std::int64_t condOffset = 0;
+    enum class BoundKind { ReceiverLength, IdentifierBound, LiteralBound };
+    BoundKind boundKind = BoundKind::ReceiverLength;
+    const Expr* receiver = nullptr;    // ReceiverLength: bound receiver expr
+    const Expr* boundExpr = nullptr;   // IdentifierBound / const-literal node
+    std::uint32_t boundBinding = 0;    // IdentifierBound
+    std::int64_t boundValue = 0;       // LiteralBound
+};
+
+// The string analogue of parseSnapshotCondition: `counter [+ const] < bound`
+// (or the mirrored strict form) where the bound is the receiver's own
+// `.length` (any plain member path), a plain identifier (admitted behind
+// the entry gate `bound == (double)receiver.size()`), or an exact integer
+// literal / numeric const (admitted behind `bound <= size`). Inclusive
+// tests and every other bound shape never prove the range here.
+std::optional<StringSnapshotCondition> parseStringSnapshotCondition(
+    const Expr* condition, const SemaResult& sema,
+    const std::unordered_map<std::uint32_t, double>& numericConstBindings) {
+    if (!condition || condition->kind != NodeKind::BinaryExpr) {
+        return std::nullopt;
+    }
+    const auto& binary = static_cast<const BinaryExpr&>(*condition);
+    const Expr* counterSide = nullptr;
+    const Expr* boundSide = nullptr;
+    if (binary.op == BinaryOp::LessThan) {
+        counterSide = binary.left.get();
+        boundSide = binary.right.get();
+    } else if (binary.op == BinaryOp::GreaterThan) {
+        boundSide = binary.left.get();
+        counterSide = binary.right.get();
+    } else {
+        return std::nullopt;
+    }
+    if (!boundSide) return std::nullopt;
+    StringSnapshotCondition out;
+    out.counter = snapshotCounterIn(counterSide, out.condOffset);
+    if (!out.counter) return std::nullopt;
+    const auto counterBinding = snapshotBindingOf(sema, out.counter->nodeId);
+    if (!counterBinding) return std::nullopt;
+    out.counterBinding = *counterBinding;
+    if (boundSide->kind == NodeKind::MemberExpr) {
+        const auto& length = static_cast<const MemberExpr&>(*boundSide);
+        if (length.optional || length.property != "length" || !length.object) {
+            return std::nullopt;
+        }
+        std::uint32_t rootBinding = 0;
+        const Identifier* root = snapshotRootIdentifier(length.object.get());
+        if (root == nullptr ||
+            !snapshotBindingOf(sema, root->nodeId).has_value() ||
+            !stringSnapshotKeyOf(sema, *length.object.get()).has_value()) {
+            return std::nullopt;
+        }
+        (void)rootBinding;
+        out.boundKind = StringSnapshotCondition::BoundKind::ReceiverLength;
+        out.receiver = length.object.get();
+        return out;
+    }
+    if (const auto bound = snapshotConstInt(boundSide)) {
+        out.boundKind = StringSnapshotCondition::BoundKind::LiteralBound;
+        out.boundValue = *bound;
+        return out;
+    }
+    if (boundSide->kind == NodeKind::Identifier) {
+        const auto& boundId = static_cast<const Identifier&>(*boundSide);
+        const auto boundBinding = snapshotBindingOf(sema, boundId.nodeId);
+        if (!boundBinding) return std::nullopt;
+        const auto value = numericConstBindings.find(*boundBinding);
+        if (value != numericConstBindings.end() &&
+            std::isfinite(value->second) &&
+            std::trunc(value->second) == value->second &&
+            value->second >= -1000000000.0 &&
+            value->second <= 1000000000.0) {
+            out.boundKind = StringSnapshotCondition::BoundKind::LiteralBound;
+            out.boundValue = static_cast<std::int64_t>(value->second);
+            out.boundExpr = boundSide;
+            return out;
+        }
+        out.boundKind = StringSnapshotCondition::BoundKind::IdentifierBound;
+        out.boundExpr = boundSide;
+        out.boundBinding = *boundBinding;
+        return out;
+    }
+    return std::nullopt;
+}
+
 // Leaf-purity scan for the identifier-call admission in ArraySnapshotScan
 // below (the spectral-norm `A(j, i)` shape): a unit function whose body
 // passes this scan cannot resize or rebind the snapshot receiver, write
@@ -844,6 +1011,25 @@ struct ArraySnapshotPlan {
     std::string counterText;
 };
 
+// One string-receiver loop snapshot plan (worker-transfer fix 1): the
+// receiver is evaluated once into `recvName` (a `const std::string&`) and
+// `dataName` is its `data()` pointer, taken before the loop. `gateText` is
+// empty when the loop header itself proves the range (receiver `.length`
+// bound with a proven start); otherwise the entry gate also proves the
+// identifier/literal bound against the receiver size.
+struct StringSnapshotPlan {
+    std::string dataName;
+    std::string gateName;
+    std::string gateText;
+    std::string recvName;
+    std::string receiverText;
+    std::string key;
+    std::uint32_t rootBinding = 0;
+    std::uint32_t counterBinding = 0;
+    std::int64_t minOffset = 0;
+    std::int64_t maxOffset = 0;
+};
+
 // The loop-body scan behind the snapshot proof. Rejects (fail-closed) on:
 // any call except a `Math.*` member call rooted at the unbound `Math`
 // namespace or an identifier call the pure-leaf predicate admits (a unit
@@ -881,7 +1067,10 @@ public:
                       std::uint32_t designatedNode,
                       std::function<bool(const std::string&)> hasValueBinding,
                       std::function<bool(const Identifier&)> pureIdentifierCall,
-                      const Expr* planBase, bool planHasBase)
+                      const Expr* planBase, bool planHasBase,
+                      const Expr* stringReceiver = nullptr,
+                      std::uint32_t boundBinding = 0,
+                      const std::string& boundName = std::string())
         : sema_(sema),
           receiverBinding_(receiverBinding),
           receiverName_(receiverName),
@@ -893,7 +1082,10 @@ public:
           hasValueBinding_(std::move(hasValueBinding)),
           pureIdentifierCall_(std::move(pureIdentifierCall)),
           planBase_(planBase),
-          planHasBase_(planHasBase) {}
+          planHasBase_(planHasBase),
+          stringReceiver_(stringReceiver),
+          boundBinding_(boundBinding),
+          boundName_(boundName) {}
 
     bool reject = false;
     int counterWrites = 0;
@@ -941,6 +1133,12 @@ protected:
                 }
                 break;
             case NodeKind::CallExpr:
+                if (const auto offset = stringCharCodeOffset(
+                        static_cast<const CallExpr&>(node));
+                    offset && *offset >= minOffset_ &&
+                    *offset <= maxOffset_) {
+                    hasMatchingRead = true;
+                }
                 if (!callAllowed(static_cast<const CallExpr&>(node))) {
                     reject = true;
                     return true;
@@ -1074,6 +1272,7 @@ protected:
     }
 
     void writeIdentifier(const Identifier& id) override {
+        rejectBoundWrite(id);
         const auto binding = snapshotBindingOf(sema_, id.nodeId);
         if (binding) {
             writtenBindings.insert(*binding);
@@ -1106,12 +1305,16 @@ protected:
         }
         const auto& name =
             static_cast<const Identifier&>(*declaration.id).name;
-        if (name == receiverName_ || name == counterName_) reject = true;
+        if (name == receiverName_ || name == counterName_ ||
+            (!boundName_.empty() && name == boundName_)) {
+            reject = true;
+        }
     }
 
     void bindNames(const std::vector<std::string>& names, bool) override {
         for (const std::string& name : names) {
-            if (name == receiverName_ || name == counterName_) {
+            if (name == receiverName_ || name == counterName_ ||
+                (!boundName_.empty() && name == boundName_)) {
                 reject = true;
             }
         }
@@ -1215,6 +1418,15 @@ private:
     // those lowerings can run user code that resizes the receiver.
     bool memberAllowed(const MemberExpr& member) const {
         if (member.optional || !member.object) return false;
+        // String-receiver mode: `<receiver>.length` reads and the
+        // `charCodeAt` callee member are the only receiver members beyond
+        // the plain data-field chain below.
+        if (stringReceiver_ != nullptr &&
+            (member.property == "length" ||
+             member.property == "charCodeAt") &&
+            isStringReceiver(member.object.get())) {
+            return true;
+        }
         if (member.property == "length" &&
             member.object->kind == NodeKind::Identifier) {
             const auto& id =
@@ -1260,8 +1472,17 @@ private:
         if (const detail::ObjectModel* om =
                 detail::objectModelOf(base)) {
             if (om->isInterface) return false;
+            // String mode only: a link of the snapshot receiver chain
+            // itself may be a plain structural-shape field even when the
+            // shape materializes as a generated struct
+            // (`!objectModelUsed`): structural fields are data by
+            // construction, and the entry reference evaluates the chain
+            // exactly as a per-iteration read would. Every other member
+            // keeps the `objectModelUsed` bar.
+            const bool receiverLink =
+                isStringReceiverPrefix(&member);
             if (!detail::ModelRegistry::get().objectUsable(om->label) ||
-                !detail::objectModelUsed(*om)) {
+                (!detail::objectModelUsed(*om) && !receiverLink)) {
                 return false;
             }
             const detail::ObjectFieldModel* field =
@@ -1276,6 +1497,10 @@ private:
 
     bool callAllowed(const CallExpr& call) const {
         if (!call.callee || call.optional) return false;
+        // String-receiver mode: a plain-form `charCodeAt` on the snapshot
+        // receiver is the one whitelisted receiver call (the entry gate /
+        // range decides raw vs checked at dispatch).
+        if (stringCharCodeOffset(call).has_value()) return true;
         if (call.callee->kind == NodeKind::Identifier) {
             // (a): a plain identifier call is admitted only when the
             // predicate (the Generator-side PureLeafFunctionScan gate)
@@ -1318,6 +1543,12 @@ private:
         }
         if (target->kind == NodeKind::IndexExpr) {
             const auto& index = static_cast<const IndexExpr&>(*target);
+            // String mode: an element write through the snapshot receiver
+            // would move the buffer the data pointer names - reject.
+            if (isStringReceiver(index.object.get())) {
+                reject = true;
+                return true;
+            }
             const Identifier* object =
                 index.object &&
                         index.object->kind == NodeKind::Identifier
@@ -1335,6 +1566,13 @@ private:
             return false;
         }
         if (target->kind == NodeKind::MemberExpr) {
+            // String mode: ANY member write may alias the receiver object
+            // (through another binding) and rebind the field whose buffer
+            // the snapshot data pointer names - stale pointer (UB).
+            if (stringReceiver_ != nullptr) {
+                reject = true;
+                return true;
+            }
             const Identifier* root = snapshotRootIdentifier(target);
             const auto binding =
                 root ? snapshotBindingOf(sema_, root->nodeId) : std::nullopt;
@@ -1373,6 +1611,10 @@ private:
             return false;
         }
         if (operand->kind == NodeKind::MemberExpr) {
+            if (stringReceiver_ != nullptr) {
+                reject = true;
+                return true;
+            }
             const Identifier* root = snapshotRootIdentifier(operand);
             const auto binding =
                 root ? snapshotBindingOf(sema_, root->nodeId) : std::nullopt;
@@ -1392,6 +1634,21 @@ private:
 
     bool indexRead(const IndexExpr& index) {
         if (writeTargets_.count(index.nodeId) != 0) return false;
+        // String mode: a bracket byte read on the snapshot receiver. A
+        // plain in-range form records the matching read; every other form
+        // keeps the checked `byteAt` at dispatch (plain-only mirror there).
+        if (isStringReceiver(index.object.get())) {
+            if (!index.optional && index.index) {
+                const auto form = snapshotIndexForm(index.index.get(), sema_,
+                                                    counterBinding_);
+                if (form && !form->hasBase &&
+                    form->offset >= minOffset_ &&
+                    form->offset <= maxOffset_) {
+                    hasMatchingRead = true;
+                }
+            }
+            return false;
+        }
         const Identifier* object =
             index.object && index.object->kind == NodeKind::Identifier
                 ? &static_cast<const Identifier&>(*index.object)
@@ -1427,7 +1684,66 @@ private:
     std::function<bool(const Identifier&)> pureIdentifierCall_;
     const Expr* planBase_;
     bool planHasBase_;
+    // String-receiver mode (worker-transfer fix 1): non-null only for a
+    // std::string snapshot plan. `receiverBinding_`/`receiverName_` then
+    // name the receiver's ROOT binding; the receiver expression itself is
+    // matched structurally (snapshotExprEqual). `boundBinding_`/`boundName_`
+    // name the identifier bound whose entry gate admits the plan (0/""
+    // when the bound is the receiver's own `.length` or a literal).
+    const Expr* stringReceiver_;
+    std::uint32_t boundBinding_;
+    std::string boundName_;
     std::unordered_set<std::uint32_t> writeTargets_;
+
+    bool isStringReceiver(const Expr* e) const {
+        return stringReceiver_ != nullptr && e != nullptr &&
+               snapshotExprEqual(e, stringReceiver_, sema_);
+    }
+
+    // True when `e` is a prefix link of the string receiver chain itself
+    // (root binding + a leading subsequence of its member path).
+    bool isStringReceiverPrefix(const Expr* e) const {
+        if (stringReceiver_ == nullptr || e == nullptr) return false;
+        const auto own = stringSnapshotKeyOf(sema_, *e);
+        const auto full = stringSnapshotKeyOf(sema_, *stringReceiver_);
+        if (!own || !full) return false;
+        return *full == *own ||
+               (full->size() > own->size() &&
+                full->compare(0, own->size(), *own) == 0 &&
+                (*full)[own->size()] == '.');
+    }
+
+    // The plain counter offset of a `charCodeAt` call on the string
+    // receiver, or nullopt when the call is not that shape (any other
+    // offset/base form keeps the checked accessor - or rejects via
+    // callAllowed when it is not even plain).
+    std::optional<std::int64_t> stringCharCodeOffset(
+        const CallExpr& call) const {
+        if (stringReceiver_ == nullptr) return std::nullopt;
+        if (call.optional || !call.callee ||
+            call.callee->kind != NodeKind::MemberExpr ||
+            call.arguments.size() != 1 || !call.arguments.front() ||
+            call.arguments.front()->kind == NodeKind::SpreadElement) {
+            return std::nullopt;
+        }
+        const auto& member = static_cast<const MemberExpr&>(*call.callee);
+        if (member.optional || member.property != "charCodeAt" ||
+            !isStringReceiver(member.object.get())) {
+            return std::nullopt;
+        }
+        const auto form = snapshotIndexForm(call.arguments.front().get(),
+                                            sema_, counterBinding_);
+        if (!form || form->hasBase) return std::nullopt;
+        return form->offset;
+    }
+
+    void rejectBoundWrite(const Identifier& id) {
+        const auto binding = snapshotBindingOf(sema_, id.nodeId);
+        if ((binding && boundBinding_ != 0 && *binding == boundBinding_) ||
+            (!binding && !boundName_.empty() && id.name == boundName_)) {
+            reject = true;
+        }
+    }
 };
 
 // The identifier-call gate for ArraySnapshotScan: `callee` must resolve
@@ -1515,6 +1831,90 @@ protected:
         }
         candidates.push_back(Candidate{&id, *binding, form->base,
                                        form->hasBase});
+        return false;
+    }
+
+private:
+    const SemaResult& sema_;
+    std::uint32_t counterBinding_;
+    std::int64_t minOffset_;
+    std::int64_t maxOffset_;
+};
+
+// Candidate string receivers for a snapshot: every `charCodeAt(counter)`
+// call and string bracket read in the body whose receiver is a plain
+// identifier/member chain and whose index is a plain in-range counter form,
+// in first-seen order, deduplicated structurally. Each candidate then faces
+// the full body scan; one that fails keeps its checked accessors.
+class StringSnapshotReceiverScan final : public StructuralWalk {
+public:
+    struct Candidate {
+        const Expr* receiver = nullptr;
+        const Identifier* rootId = nullptr;
+        std::uint32_t rootBinding = 0;
+        std::string key;
+    };
+
+    StringSnapshotReceiverScan(const SemaResult& sema,
+                              std::uint32_t counterBinding,
+                              std::int64_t minOffset, std::int64_t maxOffset)
+        : sema_(sema),
+          counterBinding_(counterBinding),
+          minOffset_(minOffset),
+          maxOffset_(maxOffset) {}
+
+    std::vector<Candidate> candidates;
+
+protected:
+    bool onNode(const Node& node) override {
+        const Expr* receiver = nullptr;
+        const Expr* index = nullptr;
+        if (node.kind == NodeKind::CallExpr) {
+            const auto& call = static_cast<const CallExpr&>(node);
+            if (call.optional || !call.callee ||
+                call.callee->kind != NodeKind::MemberExpr ||
+                call.arguments.size() != 1 || !call.arguments.front()) {
+                return false;
+            }
+            const auto& member = static_cast<const MemberExpr&>(*call.callee);
+            if (member.optional || member.property != "charCodeAt" ||
+                !member.object) {
+                return false;
+            }
+            receiver = member.object.get();
+            index = call.arguments.front().get();
+        } else if (node.kind == NodeKind::IndexExpr) {
+            const auto& bracket = static_cast<const IndexExpr&>(node);
+            if (bracket.optional || !bracket.object || !bracket.index) {
+                return false;
+            }
+            const Type* objectType = sema_.typeOf(bracket.object->nodeId);
+            if (objectType == nullptr) return false;
+            Type base = *objectType;
+            if (base.isLiteral()) base = base.literalBaseType();
+            if (base.kind != TypeKind::String) return false;
+            receiver = bracket.object.get();
+            index = bracket.index.get();
+        } else {
+            return false;
+        }
+        const auto key = stringSnapshotKeyOf(sema_, *receiver);
+        if (!key) return false;
+        const auto form = snapshotIndexForm(index, sema_, counterBinding_);
+        if (!form || form->hasBase || form->offset < minOffset_ ||
+            form->offset > maxOffset_) {
+            return false;
+        }
+        for (const Candidate& candidate : candidates) {
+            if (snapshotExprEqual(candidate.receiver, receiver, sema_)) {
+                return false;
+            }
+        }
+        const Identifier* root = snapshotRootIdentifier(receiver);
+        if (root == nullptr) return false;
+        const auto binding = snapshotBindingOf(sema_, root->nodeId);
+        if (!binding) return false;
+        candidates.push_back(Candidate{receiver, root, *binding, *key});
         return false;
     }
 
@@ -1926,6 +2326,229 @@ std::string Generator::emitWhile(const WhileStatement& w,
     const bool fastWriteLoop = fastWrites != fastTypedArrayLoops_.end() &&
                                !fastWrites->second.writes.empty();
     const bool fastScope = fastLoop || fastWriteLoop;
+    // Loop-local int64 promotion (worker-transfer fix 4): a whitelisted
+    // counted while loop is re-emitted on int64 aliases behind entry gates
+    // (`toInt64Exact` on counter/bound/invariants/accumulator plus affine
+    // range constraints, proven in support/int/int_mode.cpp). A false gate
+    // - or a buffered spelling failure - emits the ordinary double loop by
+    // recursion with promotion suppressed, bit-identical to the unpromoted
+    // emission below (snapshot/reserve optimizations included).
+    if (loopInt64Suppress_ == 0 && !intOn() && !activeLoopInt64_.active &&
+        int64Loops_.count(w.nodeId) == 0 && !fastScope) {
+        if (const auto plan = analyzeLoopInt64Promotion(
+                sema_, numericConstBindings_, nullptr, &w,
+                [this](const std::string& name) { return lookup(name); },
+                [this](const Expr& e) { return effectiveType(e); },
+                [this](const std::string& name) {
+                    return hasValueBinding(name);
+                })) {
+            const std::string tag = "_" + std::to_string(uniqueCounter_++);
+            const auto freshAlias = [&](const char* what) {
+                return "cp3_l64_" + std::string(what) + tag;
+            };
+            const std::string counterAlias = freshAlias("i");
+            const std::string boundAlias =
+                plan->boundLiteral ? std::string() : freshAlias("bound");
+            const std::string accAlias =
+                plan->accumulatorName.empty() ? std::string()
+                                              : freshAlias("acc");
+            const std::string okName = freshAlias("ok");
+            const std::string recvName =
+                plan->siteReceiver ? freshAlias("recv") : std::string();
+            const std::string dataName =
+                plan->siteReceiver ? freshAlias("data") : std::string();
+            std::unordered_map<std::uint32_t, std::string> planAliases;
+            planAliases[plan->counterBinding] = counterAlias;
+            if (!plan->boundLiteral) {
+                planAliases[plan->boundBinding] = boundAlias;
+            }
+            for (const auto& inv : plan->invariants) {
+                planAliases[inv.binding] = freshAlias("inv");
+            }
+            const auto abs128 = [](const std::string& a) {
+                return "((" + a + " >= 0) ? (__int128)(" + a +
+                       ") : -(__int128)(" + a + "))";
+            };
+            const auto ullAbs = [](std::int64_t v) {
+                return std::to_string(
+                    v >= 0 ? static_cast<unsigned long long>(v)
+                           : static_cast<unsigned long long>(-(v + 1)) + 1);
+            };
+            const std::string boundAbs128 =
+                plan->boundLiteral ? "(__int128)" + ullAbs(plan->boundValue)
+                                   : abs128(boundAlias);
+            const std::string boundIntText =
+                plan->boundLiteral ? std::to_string(plan->boundValue)
+                                   : boundAlias;
+            const std::string counterAbs128 =
+                "(" + abs128(counterAlias) + " > " + boundAbs128 +
+                " ? " + abs128(counterAlias) + " : " + boundAbs128 + ")";
+            std::vector<std::string> terms;
+            terms.push_back("::cp3::runtime::arith::toInt64Exact((" +
+                            expr(*plan->counterRep) + "), " + counterAlias +
+                            ")");
+            if (!plan->boundLiteral) {
+                terms.push_back("::cp3::runtime::arith::toInt64Exact((" +
+                                expr(*plan->boundRep) + "), " + boundAlias +
+                                ")");
+            }
+            for (const auto& inv : plan->invariants) {
+                terms.push_back("::cp3::runtime::arith::toInt64Exact((" +
+                                expr(*inv.rep) + "), " +
+                                planAliases[inv.binding] + ")");
+            }
+            if (!accAlias.empty()) {
+                terms.push_back("::cp3::runtime::arith::toInt64Exact((" +
+                                expr(*plan->accumulatorRep) + "), " +
+                                accAlias + ")");
+            }
+            for (const auto& constraint : plan->affineConstraints) {
+                std::string term = "(";
+                bool first = true;
+                const auto addPart = [&](const std::string& part) {
+                    if (!first) term += " + ";
+                    first = false;
+                    term += part;
+                };
+                if (constraint.counterCoeff != 0) {
+                    addPart("(__int128)" + ullAbs(constraint.counterCoeff) +
+                            " * " + counterAbs128);
+                }
+                for (const auto& [binding, coeff] : constraint.invCoeffs) {
+                    const auto alias = planAliases.find(binding);
+                    if (alias == planAliases.end() || coeff == 0) continue;
+                    addPart("(__int128)" + ullAbs(coeff) + " * " +
+                            abs128(alias->second));
+                }
+                addPart("(__int128)" +
+                        std::to_string(constraint.constAbs));
+                term += " <= (__int128)9007199254740992)";
+                terms.push_back(term);
+            }
+            if (!accAlias.empty()) {
+                const std::string trips =
+                    "((__int128)" + boundIntText + " - (__int128)" +
+                    counterAlias + ")";
+                terms.push_back("(((" + trips + ") > 0 ? (" + trips +
+                                ") : (__int128)0) * (__int128)255 + " +
+                                abs128(accAlias) +
+                                " <= (__int128)9007199254740992)");
+            }
+            if (plan->siteReceiver) {
+                terms.push_back(
+                    plan->boundLiteral
+                        ? "(" + std::to_string(plan->boundValue) +
+                              " <= static_cast<double>(" + recvName +
+                              ".size()))"
+                        : "((" + expr(*plan->boundRep) +
+                              ") == static_cast<double>(" + recvName +
+                              ".size()))");
+            }
+            if (plan->minSiteOffset < 0) {
+                terms.push_back(counterAlias + " >= std::int64_t(" +
+                                std::to_string(-plan->minSiteOffset) + ")");
+            }
+            std::string okText;
+            for (const std::string& term : terms) {
+                if (!okText.empty()) okText += " && ";
+                okText += term;
+            }
+            if (okText.empty()) okText = "true";
+            needsArith_ = true;
+            std::string tb;
+            line(tb, indent, "{");
+            if (plan->siteReceiver) {
+                line(tb, indent + 1,
+                     "const std::string& " + recvName + " = (" +
+                         expr(*plan->siteReceiver) + ");");
+                line(tb, indent + 1,
+                     "const char* const " + dataName + " = " + recvName +
+                         ".data();");
+            }
+            line(tb, indent + 1,
+                 "std::int64_t " + counterAlias + " = 0;");
+            if (!plan->boundLiteral) {
+                line(tb, indent + 1,
+                     "std::int64_t " + boundAlias + " = 0;");
+            }
+            for (const auto& inv : plan->invariants) {
+                line(tb, indent + 1,
+                     "std::int64_t " + planAliases[inv.binding] + " = 0;");
+            }
+            if (!accAlias.empty()) {
+                line(tb, indent + 1, "std::int64_t " + accAlias + " = 0;");
+            }
+            line(tb, indent + 1,
+                 "const bool " + okName + " = " + okText + ";");
+            line(tb, indent + 1, "if (" + okName + ") {");
+            emitPushReserveHint(w, tb, indent + 2);
+            const std::string breakLabel = freshLabel("l64_while_end_");
+            const std::string continueLabel = freshLabel("l64_while_next_");
+            line(tb, indent + 2,
+                 "while (" + counterAlias +
+                     (plan->boundInclusive ? " <= " : " < ") + boundIntText +
+                     ") {");
+            pushFlowFrame(true, breakLabel, continueLabel, jsLabel);
+            line(tb, indent + 3, "{");
+            pushScope();
+            const ActiveLoopInt64 savedActive = activeLoopInt64_;
+            {
+                ActiveLoopInt64 active;
+                active.active = true;
+                active.loopNode = plan->loopNode;
+                active.aliases = planAliases;
+                active.appendNodes = plan->appendNodes;
+                active.accumulateNodes = plan->accumulateNodes;
+                active.counterBinding = plan->counterBinding;
+                active.counterAlias = counterAlias;
+                active.accumulatorBinding = plan->accumulatorBinding;
+                active.accumulatorAlias = accAlias;
+                active.snapshotData = dataName;
+                activeLoopInt64_ = active;
+            }
+            {
+                const auto& block =
+                    static_cast<const BlockStatement&>(*w.body);
+                for (std::size_t i = 0; i + 1 < block.body.size(); ++i) {
+                    if (block.body[i]) {
+                        stmt(*block.body[i], tb, indent + 4);
+                    }
+                }
+            }
+            const bool failed = activeLoopInt64_.failed;
+            activeLoopInt64_ = savedActive;
+            popScope();
+            line(tb, indent + 3, "}");
+            line(tb, indent + 3, counterAlias + " += 1;");
+            line(tb, indent + 3, continueLabel + ": ;");
+            popFlowFrame();
+            line(tb, indent + 2, "}");
+            line(tb, indent + 2, breakLabel + ": ;");
+            line(tb, indent + 2,
+                 "(" + expr(*plan->counterRep) +
+                     " = static_cast<double>(" + counterAlias + "));");
+            if (!accAlias.empty()) {
+                line(tb, indent + 2,
+                     "(" + expr(*plan->accumulatorRep) +
+                         " = static_cast<double>(" + accAlias + "));");
+            }
+            line(tb, indent + 1, "}");
+            if (!failed) {
+                out += tb;
+                line(out, indent + 1, "else {");
+                ++loopInt64Suppress_;
+                emitWhile(w, jsLabel, out, indent + 2);
+                --loopInt64Suppress_;
+                line(out, indent + 1, "}");
+                line(out, indent, "}");
+            } else {
+                ++loopInt64Suppress_;
+                emitWhile(w, jsLabel, out, indent);
+                --loopInt64Suppress_;
+            }
+            return continueLabel;
+        }
+    }
     // Regular-array loop snapshot (proof above): a `while` carries no init
     // in its own node, so the start cannot be proven here - the entry flag
     // re-checks `counter >= 0` (and integrality for a `number` counter) at
@@ -2225,7 +2848,162 @@ std::string Generator::emitWhile(const WhileStatement& w,
         }
         return plans;
     }();
-    const bool snapshotScope = !snapshotPlans.empty();
+    // String-receiver loop snapshot (worker-transfer fix 1): the while
+    // twin of the array proof above. The entry gate re-checks the counter
+    // start (this node carries no init) and, for an identifier/literal
+    // bound, the bound against the receiver size; a false gate keeps the
+    // checked `charCodeAt`/`byteAt` bit-for-bit at dispatch.
+    const std::vector<StringSnapshotPlan> stringSnapshotPlans = [&]() {
+        if (int64Loops_.count(w.nodeId) != 0 || intOn() || !w.condition ||
+            !w.body || w.body->kind != NodeKind::BlockStatement) {
+            return std::vector<StringSnapshotPlan>{};
+        }
+        const auto& block = static_cast<const BlockStatement&>(*w.body);
+        if (block.body.empty() || !block.body.back() ||
+            block.body.back()->kind != NodeKind::expressionstatement) {
+            return std::vector<StringSnapshotPlan>{};
+        }
+        const auto condition = parseStringSnapshotCondition(
+            w.condition.get(), sema_, numericConstBindings_);
+        if (!condition) return std::vector<StringSnapshotPlan>{};
+        const auto& incrementStmt =
+            static_cast<const expressionstatement&>(*block.body.back());
+        const Expr* increment = incrementStmt.expression.get();
+        if (!snapshotIncrementTarget(increment, sema_,
+                                     condition->counterBinding,
+                                     condition->counter->name)) {
+            return std::vector<StringSnapshotPlan>{};
+        }
+        Type counterType = effectiveType(*condition->counter);
+        if (counterType.isLiteral()) counterType = counterType.literalBaseType();
+        const bool counterNumber = counterType.kind == TypeKind::Number;
+        const bool counterNativeInt =
+            counterType.kind == TypeKind::Native &&
+            isNativeInteger(counterType);
+        if (!counterNumber && !counterNativeInt) {
+            return std::vector<StringSnapshotPlan>{};
+        }
+        std::vector<StringSnapshotReceiverScan::Candidate> receivers;
+        {
+            StringSnapshotReceiverScan receiverScan(
+                sema_, condition->counterBinding, 0, condition->condOffset);
+            receiverScan.walk(*w.body);
+            if (condition->boundKind ==
+                StringSnapshotCondition::BoundKind::ReceiverLength) {
+                for (const auto& candidate : receiverScan.candidates) {
+                    if (snapshotExprEqual(candidate.receiver,
+                                          condition->receiver, sema_)) {
+                        receivers.push_back(candidate);
+                    }
+                }
+            } else {
+                receivers = std::move(receiverScan.candidates);
+            }
+        }
+        const std::string boundName =
+            condition->boundKind ==
+                    StringSnapshotCondition::BoundKind::IdentifierBound &&
+                condition->boundExpr
+                ? static_cast<const Identifier&>(*condition->boundExpr).name
+                : std::string();
+        const std::uint32_t scanBoundBinding =
+            condition->boundKind ==
+                    StringSnapshotCondition::BoundKind::IdentifierBound
+                ? condition->boundBinding
+                : 0;
+        std::vector<StringSnapshotPlan> plans;
+        for (const auto& receiver : receivers) {
+            Type receiverType = effectiveType(*receiver.receiver);
+            if (receiverType.isLiteral()) {
+                receiverType = receiverType.literalBaseType();
+            }
+            if (receiverType.kind != TypeKind::String ||
+                receiverType.isUnion() || receiverType.isNullable()) {
+                continue;
+            }
+            const auto receiverEnv = lookup(receiver.rootId->name);
+            if (receiverEnv && receiverEnv->cell) continue;
+            if (receiver.rootBinding == condition->counterBinding ||
+                (scanBoundBinding != 0 &&
+                 receiver.rootBinding == scanBoundBinding)) {
+                continue;
+            }
+            if (!stringReceiverChainPlain(receiver.receiver, sema_)) continue;
+            std::unordered_map<std::uint32_t, bool> pureLeafCache;
+            ArraySnapshotScan scan(
+                sema_, receiver.rootBinding, receiver.rootId->name,
+                condition->counterBinding, condition->counter->name, 0,
+                condition->condOffset, increment->nodeId,
+                [this](const std::string& name) {
+                    return hasValueBinding(name);
+                },
+                [this, &pureLeafCache,
+                 receiverBinding = receiver.rootBinding,
+                 counterBinding = condition->counterBinding](
+                    const Identifier& callee) {
+                    return snapshotPureLeafCallee(
+                        callee, sema_, functionDecls_, numericConstBindings_,
+                        [this](const std::string& name) {
+                            return hasValueBinding(name);
+                        },
+                        [this](const std::string& name) {
+                            return functions_.count(name) == 0 &&
+                                   importBindings_.count(name) == 0 &&
+                                   !hasValueBinding(name);
+                        },
+                        receiverBinding, counterBinding, pureLeafCache);
+                },
+                nullptr, false, receiver.receiver, scanBoundBinding,
+                boundName);
+            scan.walk(*w.body);
+            if (scan.reject || scan.counterWrites != 1 ||
+                !scan.designatedSeen || !scan.hasMatchingRead) {
+                continue;
+            }
+            StringSnapshotPlan plan;
+            const std::string planSuffix =
+                plans.empty()
+                    ? std::string()
+                    : "_" + std::to_string(plans.size());
+            plan.dataName =
+                "cp3_str_data_" + std::to_string(w.nodeId) + planSuffix;
+            plan.gateName =
+                "cp3_str_snap_ok_" + std::to_string(w.nodeId) + planSuffix;
+            plan.recvName =
+                "cp3_str_recv_" + std::to_string(w.nodeId) + planSuffix;
+            plan.receiverText = expr(*receiver.receiver);
+            plan.key = receiver.key;
+            plan.rootBinding = receiver.rootBinding;
+            plan.counterBinding = condition->counterBinding;
+            plan.minOffset = 0;
+            plan.maxOffset = condition->condOffset;
+            const std::string counterText = expr(*condition->counter);
+            std::string gateText = counterNumber
+                ? "(" + counterText + " >= 0.0 && " + counterText +
+                      " == std::trunc(" + counterText + "))"
+                : "(" + counterText + " >= 0)";
+            if (condition->boundKind ==
+                StringSnapshotCondition::BoundKind::IdentifierBound) {
+                gateText += " && (" + expr(*condition->boundExpr) +
+                            " == static_cast<double>(" + plan.recvName +
+                            ".size()))";
+            } else if (condition->boundKind ==
+                       StringSnapshotCondition::BoundKind::LiteralBound) {
+                const std::string boundText =
+                    condition->boundExpr != nullptr
+                        ? expr(*condition->boundExpr)
+                        : std::to_string(condition->boundValue);
+                gateText += " && (" + boundText +
+                            " <= static_cast<double>(" + plan.recvName +
+                            ".size()))";
+            }
+            plan.gateText = gateText;
+            plans.push_back(std::move(plan));
+        }
+        return plans;
+    }();
+    const bool snapshotScope =
+        !snapshotPlans.empty() || !stringSnapshotPlans.empty();
     // The reassociate pragma is loop-scoped, so it may fire only when
     // EVERY plan's receiver is proven exact; one unproven receiver's
     // accumulation would otherwise be reassociated too.
@@ -2236,6 +3014,8 @@ std::string Generator::emitWhile(const WhileStatement& w,
     }
     std::vector<std::pair<std::uint32_t, std::optional<ArraySnapshot>>>
         previousSnapshots;
+    std::vector<std::pair<std::string, std::optional<StringSnapshot>>>
+        previousStringSnapshots;
     std::string fastRawName;
     std::string fastReceiverText;
     std::optional<std::string> previousRaw;
@@ -2291,7 +3071,7 @@ std::string Generator::emitWhile(const WhileStatement& w,
             activeFastTypedArrays_[write.receiverBinding] = rawName;
         }
     }
-    if (!snapshotPlans.empty()) {
+    if (!snapshotPlans.empty() || !stringSnapshotPlans.empty()) {
         // The `.length` bound is re-read by the loop condition every
         // iteration; the literal bound is checked once here, into the same
         // entry gate. The proof admitted no resize either way, so a
@@ -2316,11 +3096,10 @@ std::string Generator::emitWhile(const WhileStatement& w,
                      "const bool " + snapshotPlan.gateName + " = " +
                          snapshotPlan.gateText + ";");
                 {
-                    // `__restrict__` (#30): the snapshot proof admitted
-                    // no call that could alias the buffer, so the raw
-                    // pointer may carry the qualifier on the clang/GNU
-                    // lanes cp3 targets; MSVC has no `__restrict__`
-                    // spelling, so it keeps the plain declaration.
+                    // Plain pointer, no `__restrict__`: the proof admits
+                    // element writes and non-matching receiver reads
+                    // through the vector's own pointer, which a restrict
+                    // promise would contradict.
                     const std::string plainDecl =
                         std::string(snapshotPlan.hasWrite ? "" : "const ") +
                         snapshotPlan.elemCpp + "* const " +
@@ -2330,20 +3109,7 @@ std::string Generator::emitWhile(const WhileStatement& w,
                         ").data() + static_cast<std::size_t>((" +
                         snapshotPlan.baseText + ")) : (*" +
                         snapshotPlan.receiverText + ").data();";
-                    const std::string restrictDecl =
-                        std::string(snapshotPlan.hasWrite ? "" : "const ") +
-                        snapshotPlan.elemCpp + "* __restrict__ const " +
-                        snapshotPlan.dataName + " = " +
-                        snapshotPlan.gateName + " ? (*" +
-                        snapshotPlan.receiverText +
-                        ").data() + static_cast<std::size_t>((" +
-                        snapshotPlan.baseText + ")) : (*" +
-                        snapshotPlan.receiverText + ").data();";
-                    line(out, indent, "#if defined(_MSC_VER)");
                     line(out, indent, plainDecl);
-                    line(out, indent, "#else");
-                    line(out, indent, restrictDecl);
-                    line(out, indent, "#endif");
                 }
             } else {
                 const std::string plainDecl =
@@ -2351,16 +3117,7 @@ std::string Generator::emitWhile(const WhileStatement& w,
                     snapshotPlan.elemCpp + "* const " +
                     snapshotPlan.dataName + " = (*" +
                     snapshotPlan.receiverText + ").data();";
-                const std::string restrictDecl =
-                    std::string(snapshotPlan.hasWrite ? "" : "const ") +
-                    snapshotPlan.elemCpp + "* __restrict__ const " +
-                    snapshotPlan.dataName + " = (*" +
-                    snapshotPlan.receiverText + ").data();";
-                line(out, indent, "#if defined(_MSC_VER)");
                 line(out, indent, plainDecl);
-                line(out, indent, "#else");
-                line(out, indent, restrictDecl);
-                line(out, indent, "#endif");
                 line(out, indent,
                      "const bool " + snapshotPlan.gateName + " = " +
                          snapshotPlan.gateText + ";");
@@ -2378,6 +3135,37 @@ std::string Generator::emitWhile(const WhileStatement& w,
                               snapshotPlan.counterBinding,
                               snapshotPlan.minOffset,
                               snapshotPlan.maxOffset};
+        }
+        // String snapshots: the receiver is evaluated once into a
+        // reference and its data pointer taken before the loop; the gate
+        // (when present) is computed once and only selects the spelling.
+        for (const StringSnapshotPlan& stringPlan : stringSnapshotPlans) {
+            needsString_ = true;
+            line(out, indent,
+                 "const std::string& " + stringPlan.recvName + " = (" +
+                     stringPlan.receiverText + ");");
+            line(out, indent,
+                 "const char* const " + stringPlan.dataName + " = " +
+                     stringPlan.recvName + ".data();");
+            if (!stringPlan.gateText.empty()) {
+                line(out, indent,
+                     "const bool " + stringPlan.gateName + " = " +
+                         stringPlan.gateText + ";");
+            }
+            std::optional<StringSnapshot> previous;
+            const auto found =
+                activeStringSnapshots_.find(stringPlan.key);
+            if (found != activeStringSnapshots_.end()) {
+                previous = found->second;
+            }
+            previousStringSnapshots.push_back({stringPlan.key, previous});
+            activeStringSnapshots_[stringPlan.key] =
+                StringSnapshot{stringPlan.dataName,
+                               stringPlan.gateText.empty()
+                                   ? std::string()
+                                   : stringPlan.gateName,
+                               stringPlan.counterBinding,
+                               stringPlan.minOffset, stringPlan.maxOffset};
         }
     }
     // DP rolling-rows plans (#30): the init loop shrinks to 2*W pushes
@@ -2424,6 +3212,11 @@ std::string Generator::emitWhile(const WhileStatement& w,
              it != previousSnapshots.rend(); ++it) {
             if (it->second) activeArraySnapshots_[it->first] = *it->second;
             else activeArraySnapshots_.erase(it->first);
+        }
+        for (auto it = previousStringSnapshots.rbegin();
+             it != previousStringSnapshots.rend(); ++it) {
+            if (it->second) activeStringSnapshots_[it->first] = *it->second;
+            else activeStringSnapshots_.erase(it->first);
         }
         --indent;
         line(out, indent, "}");
@@ -2473,9 +3266,9 @@ std::string Generator::emitWhile(const WhileStatement& w,
         const std::string wText = expr(*rollingInitPlan->wId);
         condition = counterText +
                     " < ((static_cast<std::int64_t>(" + rollingHwName +
-                    ") < static_cast<std::int64_t>(2 * (" + wText +
+                    ") < (2 * static_cast<std::int64_t>(" + wText +
                     "))) ? static_cast<std::int64_t>(" + rollingHwName +
-                    ") : static_cast<std::int64_t>(2 * (" + wText + ")))";
+                    ") : (2 * static_cast<std::int64_t>(" + wText + ")))";
     }
     if (fastLoop && fast->second.exactReduction) {
         line(out, indent, "#if defined(__clang__)");
@@ -2483,9 +3276,24 @@ std::string Generator::emitWhile(const WhileStatement& w,
         line(out, indent, "#endif");
     }
     if (snapshotExactReduction) {
-        line(out, indent, "#if defined(__clang__)");
-        line(out, indent, "#pragma clang loop vectorize(enable)");
-        line(out, indent, "#endif");
+        // Exact-reduction vectorize extension (probe-verified clang 23):
+        // width 4 is the conservative double width. Exact plans already
+        // require double elements; the all-plans check keeps any mixed
+        // plan set on the plain spelling. Hint-only either way.
+        bool allDouble = !snapshotPlans.empty();
+        for (const ArraySnapshotPlan& plan : snapshotPlans) {
+            allDouble = allDouble && plan.elemCpp == "double";
+        }
+        if (allDouble) {
+            line(out, indent, "#if defined(__clang__) && __clang_major__ >= 19");
+            line(out, indent,
+                 "#pragma clang loop vectorize(enable) vectorize_width(4) interleave(enable) interleave_count(2) vectorize_predicate(enable)");
+            line(out, indent, "#endif");
+        } else {
+            line(out, indent, "#if defined(__clang__)");
+            line(out, indent, "#pragma clang loop vectorize(enable)");
+            line(out, indent, "#endif");
+        }
     }
     {
         // Snapshot-loop unroll (#30): a proven literal trip bound of at
@@ -2501,6 +3309,23 @@ std::string Generator::emitWhile(const WhileStatement& w,
             line(out, indent, "#pragma clang loop unroll(full)");
             line(out, indent, "#endif");
         }
+        // Partial unroll (probe-verified clang 23): long literal trips on
+        // non-exact plans unroll by 4 (exact-reduction loops are already
+        // vectorized; unrolling them further only bloats). `boundValue`
+        // is the condition bound - a proxy for the trip count (on this
+        // while twin the start is unproven, so trips may be fewer).
+        // Hint-only, clang-guarded like the full unroll above.
+        bool partialUnroll = false;
+        for (const ArraySnapshotPlan& plan : snapshotPlans) {
+            partialUnroll = partialUnroll ||
+                            (plan.literalBound && plan.boundValue >= 64 &&
+                             !plan.exactReduction);
+        }
+        if (partialUnroll) {
+            line(out, indent, "#if defined(__clang__) && __clang_major__ >= 19");
+            line(out, indent, "#pragma clang loop unroll_count(4)");
+            line(out, indent, "#endif");
+        }
     }
     line(out, indent, "while (" + condition + ") {");
     if (w.body) {
@@ -2508,22 +3333,14 @@ std::string Generator::emitWhile(const WhileStatement& w,
         // that label must not jump over an initialized declaration in the
         // loop body's own block.
         line(out, indent + 1, "{");
-        // Snapshot-loop intrinsics (#30), at the top of the body:
-        // a guarded prefetch 8 elements ahead on long literal trips
-        // (hint only, no semantics), and a guarded assume of the entry
-        // gate on gated plans (sound form: the branch is taken only
-        // when the gate holds, so the checked fallback keeps its
-        // exact behaviour when it does not).
+        // Snapshot-loop intrinsics (#30), at the top of the body: a
+        // guarded assume of the entry gate on gated plans (sound form:
+        // the branch is taken only when the gate holds, so the checked
+        // fallback keeps its exact behaviour when it does not). No
+        // prefetch here: a `while` counter start is unproven, so forming
+        // `data + counter + 8` could be UB even for a hint. The `for`
+        // twin keeps its prefetch (literal start proven by the header).
         for (const ArraySnapshotPlan& plan : snapshotPlans) {
-            if (plan.literalBound && plan.boundValue >= 64 &&
-                !plan.dataName.empty() && !plan.counterText.empty()) {
-                line(out, indent + 2, "#if defined(__clang__) || defined(__GNUC__)");
-                line(out, indent + 2,
-                     "__builtin_prefetch(" + plan.dataName +
-                         " + static_cast<std::size_t>(" + plan.counterText +
-                         ") + 8, 0, 1);");
-                line(out, indent + 2, "#endif");
-            }
             if (!plan.gateName.empty()) {
                 line(out, indent + 2,
                      "#if defined(__clang__) && __clang_major__ >= 19");
@@ -2620,6 +3437,213 @@ private:
 std::string Generator::emitFor(const ForStatement& f,
                                const std::string& jsLabel, std::string& out,
                                int indent) {
+    // Loop-local int64 promotion (worker-transfer fix 4): the `for` twin
+    // of the emitWhile gate above. The literal start is proven by the
+    // header, so the entry gates cover the bound, the affine invariants
+    // and the accumulator; a false gate (or a failed buffered spelling)
+    // emits the ordinary double loop by recursion with promotion
+    // suppressed.
+    if (loopInt64Suppress_ == 0 && !intOn() && !activeLoopInt64_.active &&
+        int64Loops_.count(f.nodeId) == 0) {
+        if (const auto plan = analyzeLoopInt64Promotion(
+                sema_, numericConstBindings_, &f, nullptr,
+                [this](const std::string& name) { return lookup(name); },
+                [this](const Expr& e) { return effectiveType(e); },
+                [this](const std::string& name) {
+                    return hasValueBinding(name);
+                })) {
+            const std::string tag = "_" + std::to_string(uniqueCounter_++);
+            const auto freshAlias = [&](const char* what) {
+                return "cp3_l64_" + std::string(what) + tag;
+            };
+            const std::string counterAlias = freshAlias("i");
+            const std::string boundAlias =
+                plan->boundLiteral ? std::string() : freshAlias("bound");
+            const std::string accAlias =
+                plan->accumulatorName.empty() ? std::string()
+                                              : freshAlias("acc");
+            const std::string okName = freshAlias("ok");
+            const std::string recvName =
+                plan->siteReceiver ? freshAlias("recv") : std::string();
+            const std::string dataName =
+                plan->siteReceiver ? freshAlias("data") : std::string();
+            std::unordered_map<std::uint32_t, std::string> planAliases;
+            planAliases[plan->counterBinding] = counterAlias;
+            if (!plan->boundLiteral) {
+                planAliases[plan->boundBinding] = boundAlias;
+            }
+            for (const auto& inv : plan->invariants) {
+                planAliases[inv.binding] = freshAlias("inv");
+            }
+            const auto abs128 = [](const std::string& a) {
+                return "((" + a + " >= 0) ? (__int128)(" + a +
+                       ") : -(__int128)(" + a + "))";
+            };
+            const auto ullAbs = [](std::int64_t v) {
+                return std::to_string(
+                    v >= 0 ? static_cast<unsigned long long>(v)
+                           : static_cast<unsigned long long>(-(v + 1)) + 1);
+            };
+            const std::string boundAbs128 =
+                plan->boundLiteral ? "(__int128)" + ullAbs(plan->boundValue)
+                                   : abs128(boundAlias);
+            const std::string boundIntText =
+                plan->boundLiteral ? std::to_string(plan->boundValue)
+                                   : boundAlias;
+            const std::string startAbs128 =
+                "(__int128)" + ullAbs(plan->counterStart);
+            const std::string counterAbs128 =
+                "(" + boundAbs128 + " > " + startAbs128 +
+                " ? " + boundAbs128 + " : " + startAbs128 + ")";
+            std::vector<std::string> terms;
+            if (!plan->boundLiteral) {
+                terms.push_back("::cp3::runtime::arith::toInt64Exact((" +
+                                expr(*plan->boundRep) + "), " + boundAlias +
+                                ")");
+            }
+            for (const auto& inv : plan->invariants) {
+                terms.push_back("::cp3::runtime::arith::toInt64Exact((" +
+                                expr(*inv.rep) + "), " +
+                                planAliases[inv.binding] + ")");
+            }
+            if (!accAlias.empty()) {
+                terms.push_back("::cp3::runtime::arith::toInt64Exact((" +
+                                expr(*plan->accumulatorRep) + "), " +
+                                accAlias + ")");
+            }
+            for (const auto& constraint : plan->affineConstraints) {
+                std::string term = "(";
+                bool first = true;
+                const auto addPart = [&](const std::string& part) {
+                    if (!first) term += " + ";
+                    first = false;
+                    term += part;
+                };
+                if (constraint.counterCoeff != 0) {
+                    addPart("(__int128)" + ullAbs(constraint.counterCoeff) +
+                            " * " + counterAbs128);
+                }
+                for (const auto& [binding, coeff] : constraint.invCoeffs) {
+                    const auto alias = planAliases.find(binding);
+                    if (alias == planAliases.end() || coeff == 0) continue;
+                    addPart("(__int128)" + ullAbs(coeff) + " * " +
+                            abs128(alias->second));
+                }
+                addPart("(__int128)" +
+                        std::to_string(constraint.constAbs));
+                term += " <= (__int128)9007199254740992)";
+                terms.push_back(term);
+            }
+            if (!accAlias.empty()) {
+                const std::string trips =
+                    "((__int128)" + boundIntText + " - (__int128)(" +
+                    std::to_string(plan->counterStart) + "))";
+                terms.push_back("(((" + trips + ") > 0 ? (" + trips +
+                                ") : (__int128)0) * (__int128)255 + " +
+                                abs128(accAlias) +
+                                " <= (__int128)9007199254740992)");
+            }
+            if (plan->siteReceiver) {
+                terms.push_back(
+                    plan->boundLiteral
+                        ? "(" + std::to_string(plan->boundValue) +
+                              " <= static_cast<double>(" + recvName +
+                              ".size()))"
+                        : "((" + expr(*plan->boundRep) +
+                              ") == static_cast<double>(" + recvName +
+                              ".size()))");
+            }
+            std::string okText;
+            for (const std::string& term : terms) {
+                if (!okText.empty()) okText += " && ";
+                okText += term;
+            }
+            if (okText.empty()) okText = "true";
+            needsArith_ = true;
+            std::string tb;
+            line(tb, indent, "{");
+            if (plan->siteReceiver) {
+                line(tb, indent + 1,
+                     "const std::string& " + recvName + " = (" +
+                         expr(*plan->siteReceiver) + ");");
+                line(tb, indent + 1,
+                     "const char* const " + dataName + " = " + recvName +
+                         ".data();");
+            }
+            if (!plan->boundLiteral) {
+                line(tb, indent + 1,
+                     "std::int64_t " + boundAlias + " = 0;");
+            }
+            for (const auto& inv : plan->invariants) {
+                line(tb, indent + 1,
+                     "std::int64_t " + planAliases[inv.binding] + " = 0;");
+            }
+            if (!accAlias.empty()) {
+                line(tb, indent + 1, "std::int64_t " + accAlias + " = 0;");
+            }
+            line(tb, indent + 1,
+                 "const bool " + okName + " = " + okText + ";");
+            line(tb, indent + 1, "if (" + okName + ") {");
+            emitForStringAppendReserveHint(*this, f, tb, indent + 2);
+            const std::string breakLabel = freshLabel("l64_for_end_");
+            const std::string continueLabel = freshLabel("l64_for_next_");
+            line(tb, indent + 2,
+                 "for (std::int64_t " + counterAlias + " = " +
+                     std::to_string(plan->counterStart) + "; " +
+                     counterAlias +
+                     (plan->boundInclusive ? " <= " : " < ") + boundIntText +
+                     "; " + counterAlias + " += 1) {");
+            pushFlowFrame(true, breakLabel, continueLabel, jsLabel);
+            line(tb, indent + 3, "{");
+            const ActiveLoopInt64 savedActive = activeLoopInt64_;
+            {
+                ActiveLoopInt64 active;
+                active.active = true;
+                active.loopNode = plan->loopNode;
+                active.aliases = planAliases;
+                active.appendNodes = plan->appendNodes;
+                active.accumulateNodes = plan->accumulateNodes;
+                active.counterBinding = plan->counterBinding;
+                active.counterAlias = counterAlias;
+                active.accumulatorBinding = plan->accumulatorBinding;
+                active.accumulatorAlias = accAlias;
+                active.snapshotData = dataName;
+                activeLoopInt64_ = active;
+            }
+            if (f.body) {
+                line(tb, indent + 4, "{");
+                emitBranch(*f.body, tb, indent + 5);
+                line(tb, indent + 4, "}");
+            }
+            const bool failed = activeLoopInt64_.failed;
+            activeLoopInt64_ = savedActive;
+            popFlowFrame();
+            line(tb, indent + 3, "}");
+            line(tb, indent + 3, continueLabel + ": ;");
+            line(tb, indent + 2, "}");
+            line(tb, indent + 2, breakLabel + ": ;");
+            if (!accAlias.empty()) {
+                line(tb, indent + 2,
+                     "(" + expr(*plan->accumulatorRep) +
+                         " = static_cast<double>(" + accAlias + "));");
+            }
+            line(tb, indent + 1, "}");
+            if (!failed) {
+                out += tb;
+                line(out, indent + 1, "else {");
+                ++loopInt64Suppress_;
+                emitFor(f, jsLabel, out, indent + 2);
+                --loopInt64Suppress_;
+                line(out, indent + 1, "}");
+                line(out, indent, "}");
+            } else {
+                ++loopInt64Suppress_;
+                emitFor(f, jsLabel, out, indent);
+                --loopInt64Suppress_;
+            }
+            return continueLabel;
+        }
+    }
     // Regular-array loop snapshot (proof above): unlike `while`, a `for`
     // header proves the start syntactically - an integral literal init of
     // the counter - so no entry gate is needed and matching sites emit the
@@ -2954,8 +3978,235 @@ std::string Generator::emitFor(const ForStatement& f,
         snapshotExactReduction =
             snapshotExactReduction && plan.exactReduction;
     }
+    // String-receiver loop snapshot (worker-transfer fix 1): the `for`
+    // twin of the emitWhile proof above. The literal start is proven by
+    // the header, so a receiver-`.length` bound needs no gate; an
+    // identifier bound is gated on `bound == (double)receiver.size()` and
+    // a literal bound on `bound <= size`, computed once before the loop.
+    const std::vector<StringSnapshotPlan> stringSnapshotPlans = [&]() {
+        if (intOn() || !f.condition || !f.body || !f.update) {
+            return std::vector<StringSnapshotPlan>{};
+        }
+        const auto condition = parseStringSnapshotCondition(
+            f.condition.get(), sema_, numericConstBindings_);
+        if (!condition) return std::vector<StringSnapshotPlan>{};
+        std::optional<std::int64_t> start;
+        if (f.init && f.init->kind == NodeKind::VariableDeclaration) {
+            const auto& vd = static_cast<const VariableDeclaration&>(*f.init);
+            for (const auto& declaration : vd.declarations) {
+                if (!declaration || !declaration->id ||
+                    declaration->id->kind != NodeKind::Identifier) {
+                    continue;
+                }
+                const auto& id =
+                    static_cast<const Identifier&>(*declaration->id);
+                const auto binding = snapshotBindingOf(sema_, id.nodeId);
+                if (id.name != condition->counter->name ||
+                    (declaration->nodeId != condition->counterBinding &&
+                     (!binding || *binding != condition->counterBinding))) {
+                    continue;
+                }
+                start = snapshotConstInt(declaration->init.get());
+                break;
+            }
+        } else if (f.init) {
+            const Expr* initExpr = dynamic_cast<const Expr*>(f.init.get());
+            if (initExpr &&
+                initExpr->kind == NodeKind::AssignmentExpr) {
+                const auto& assignment =
+                    static_cast<const AssignmentExpr&>(*initExpr);
+                const auto binding =
+                    assignment.target &&
+                            assignment.target->kind == NodeKind::Identifier
+                        ? snapshotBindingOf(sema_, assignment.target->nodeId)
+                        : std::nullopt;
+                if (assignment.op == AssignOp::Assign && binding &&
+                    *binding == condition->counterBinding) {
+                    start = snapshotConstInt(assignment.value.get());
+                }
+            }
+        }
+        if (!start || *start < 0) return std::vector<StringSnapshotPlan>{};
+        if (!snapshotIncrementTarget(f.update.get(), sema_,
+                                     condition->counterBinding,
+                                     condition->counter->name)) {
+            return std::vector<StringSnapshotPlan>{};
+        }
+        Type counterType = effectiveType(*condition->counter);
+        if (counterType.isLiteral()) counterType = counterType.literalBaseType();
+        const bool counterNumber = counterType.kind == TypeKind::Number;
+        const bool counterNativeInt =
+            counterType.kind == TypeKind::Native &&
+            isNativeInteger(counterType);
+        if (!counterNumber && !counterNativeInt) {
+            return std::vector<StringSnapshotPlan>{};
+        }
+        // The snapshot block precedes the header: a receiver root or bound
+        // declared/written by the init would read its pre-init value there.
+        std::unordered_set<std::uint32_t> initBindings;
+        std::unordered_set<std::string> initWrittenNames;
+        if (f.init && f.init->kind == NodeKind::VariableDeclaration) {
+            const auto& vd = static_cast<const VariableDeclaration&>(*f.init);
+            for (const auto& declaration : vd.declarations) {
+                if (!declaration) continue;
+                initBindings.insert(declaration->nodeId);
+                if (declaration->id &&
+                    declaration->id->kind == NodeKind::Identifier) {
+                    if (const auto binding = snapshotBindingOf(
+                            sema_, declaration->id->nodeId)) {
+                        initBindings.insert(*binding);
+                    }
+                }
+            }
+        } else if (f.init) {
+            const Expr* initExpr = dynamic_cast<const Expr*>(f.init.get());
+            if (initExpr &&
+                initExpr->kind == NodeKind::AssignmentExpr) {
+                const auto& assignment =
+                    static_cast<const AssignmentExpr&>(*initExpr);
+                if (assignment.target &&
+                    assignment.target->kind == NodeKind::Identifier) {
+                    if (const auto binding = snapshotBindingOf(
+                            sema_, assignment.target->nodeId)) {
+                        initBindings.insert(*binding);
+                    }
+                }
+            }
+        }
+        if (f.init) {
+            ForInitWriteScan initWrites(sema_);
+            initWrites.walk(*f.init);
+            initBindings.insert(initWrites.written.begin(),
+                                initWrites.written.end());
+            initWrittenNames = initWrites.writtenNames;
+        }
+        std::vector<StringSnapshotReceiverScan::Candidate> receivers;
+        {
+            StringSnapshotReceiverScan receiverScan(
+                sema_, condition->counterBinding, -*start,
+                condition->condOffset);
+            receiverScan.walk(*f.body);
+            if (condition->boundKind ==
+                StringSnapshotCondition::BoundKind::ReceiverLength) {
+                for (const auto& candidate : receiverScan.candidates) {
+                    if (snapshotExprEqual(candidate.receiver,
+                                          condition->receiver, sema_)) {
+                        receivers.push_back(candidate);
+                    }
+                }
+            } else {
+                receivers = std::move(receiverScan.candidates);
+            }
+        }
+        const std::string boundName =
+            condition->boundKind ==
+                    StringSnapshotCondition::BoundKind::IdentifierBound &&
+                condition->boundExpr
+                ? static_cast<const Identifier&>(*condition->boundExpr).name
+                : std::string();
+        const std::uint32_t scanBoundBinding =
+            condition->boundKind ==
+                    StringSnapshotCondition::BoundKind::IdentifierBound
+                ? condition->boundBinding
+                : 0;
+        std::vector<StringSnapshotPlan> plans;
+        for (const auto& receiver : receivers) {
+            Type receiverType = effectiveType(*receiver.receiver);
+            if (receiverType.isLiteral()) {
+                receiverType = receiverType.literalBaseType();
+            }
+            if (receiverType.kind != TypeKind::String ||
+                receiverType.isUnion() || receiverType.isNullable()) {
+                continue;
+            }
+            const auto receiverEnv = lookup(receiver.rootId->name);
+            if (receiverEnv && receiverEnv->cell) continue;
+            if (receiver.rootBinding == condition->counterBinding ||
+                (scanBoundBinding != 0 &&
+                 receiver.rootBinding == scanBoundBinding) ||
+                initBindings.count(receiver.rootBinding) != 0 ||
+                initWrittenNames.count(receiver.rootId->name) != 0 ||
+                (scanBoundBinding != 0 &&
+                 (initBindings.count(scanBoundBinding) != 0 ||
+                  initWrittenNames.count(boundName) != 0))) {
+                continue;
+            }
+            if (!stringReceiverChainPlain(receiver.receiver, sema_)) continue;
+            std::unordered_map<std::uint32_t, bool> pureLeafCache;
+            ArraySnapshotScan scan(
+                sema_, receiver.rootBinding, receiver.rootId->name,
+                condition->counterBinding, condition->counter->name, -*start,
+                condition->condOffset, 0,
+                [this](const std::string& name) {
+                    return hasValueBinding(name);
+                },
+                [this, &pureLeafCache,
+                 receiverBinding = receiver.rootBinding,
+                 counterBinding = condition->counterBinding](
+                    const Identifier& callee) {
+                    return snapshotPureLeafCallee(
+                        callee, sema_, functionDecls_, numericConstBindings_,
+                        [this](const std::string& name) {
+                            return hasValueBinding(name);
+                        },
+                        [this](const std::string& name) {
+                            return functions_.count(name) == 0 &&
+                                   importBindings_.count(name) == 0 &&
+                                   !hasValueBinding(name);
+                        },
+                        receiverBinding, counterBinding, pureLeafCache);
+                },
+                nullptr, false, receiver.receiver, scanBoundBinding,
+                boundName);
+            scan.walk(*f.body);
+            if (scan.reject || scan.counterWrites != 0 ||
+                !scan.hasMatchingRead) {
+                continue;
+            }
+            StringSnapshotPlan plan;
+            const std::string planSuffix =
+                plans.empty()
+                    ? std::string()
+                    : "_" + std::to_string(plans.size());
+            plan.dataName =
+                "cp3_str_data_" + std::to_string(f.nodeId) + planSuffix;
+            plan.recvName =
+                "cp3_str_recv_" + std::to_string(f.nodeId) + planSuffix;
+            plan.receiverText = expr(*receiver.receiver);
+            plan.key = receiver.key;
+            plan.rootBinding = receiver.rootBinding;
+            plan.counterBinding = condition->counterBinding;
+            plan.minOffset = -*start;
+            plan.maxOffset = condition->condOffset;
+            if (condition->boundKind ==
+                StringSnapshotCondition::BoundKind::IdentifierBound) {
+                plan.gateName =
+                    "cp3_str_snap_ok_" + std::to_string(f.nodeId) + planSuffix;
+                plan.gateText = "(" + expr(*condition->boundExpr) +
+                                " == static_cast<double>(" + plan.recvName +
+                                ".size()))";
+            } else if (condition->boundKind ==
+                       StringSnapshotCondition::BoundKind::LiteralBound) {
+                plan.gateName =
+                    "cp3_str_snap_ok_" + std::to_string(f.nodeId) + planSuffix;
+                const std::string boundText =
+                    condition->boundExpr != nullptr
+                        ? expr(*condition->boundExpr)
+                        : std::to_string(condition->boundValue);
+                plan.gateText =
+                    "(" + boundText +
+                    " <= static_cast<double>(" + plan.recvName + ".size()))";
+            }
+            plans.push_back(std::move(plan));
+        }
+        return plans;
+    }();
     std::vector<std::pair<std::uint32_t, std::optional<ArraySnapshot>>>
         previousSnapshots;
+    std::vector<std::pair<std::string, std::optional<StringSnapshot>>>
+        previousStringSnapshots;
+    const bool anySnapshotPlans =
+        !snapshotPlans.empty() || !stringSnapshotPlans.empty();
     const std::string breakLabel = freshLabel("for_end_");
     const std::string continueLabel = freshLabel("for_next_");
     pushFlowFrame(true, breakLabel, continueLabel, jsLabel);
@@ -2998,7 +4249,7 @@ std::string Generator::emitFor(const ForStatement& f,
     }
     const std::string condition = f.condition ? condCondition(*f.condition) : "";
     const std::string update = f.update ? expr(*f.update) : "";
-    if (!snapshotPlans.empty()) {
+    if (anySnapshotPlans) {
         needsTypedArray_ = true;
         line(out, indent, "{");
         ++indent;
@@ -3016,11 +4267,10 @@ std::string Generator::emitFor(const ForStatement& f,
                 line(out, indent, "const bool " + snapshotPlan.gateName +
                                       " = " + snapshotPlan.gateText + ";");
                 {
-                    // `__restrict__` (#30): the snapshot proof admitted
-                    // no call that could alias the buffer, so the raw
-                    // pointer may carry the qualifier on the clang/GNU
-                    // lanes cp3 targets; MSVC has no `__restrict__`
-                    // spelling, so it keeps the plain declaration.
+                    // Plain pointer, no `__restrict__`: the proof admits
+                    // element writes and non-matching receiver reads
+                    // through the vector's own pointer, which a restrict
+                    // promise would contradict.
                     const std::string plainDecl =
                         std::string(snapshotPlan.hasWrite ? "" : "const ") +
                         snapshotPlan.elemCpp + "* const " +
@@ -3030,20 +4280,7 @@ std::string Generator::emitFor(const ForStatement& f,
                         ").data() + static_cast<std::size_t>((" +
                         snapshotPlan.baseText + ")) : (*" +
                         snapshotPlan.receiverText + ").data();";
-                    const std::string restrictDecl =
-                        std::string(snapshotPlan.hasWrite ? "" : "const ") +
-                        snapshotPlan.elemCpp + "* __restrict__ const " +
-                        snapshotPlan.dataName + " = " +
-                        snapshotPlan.gateName + " ? (*" +
-                        snapshotPlan.receiverText +
-                        ").data() + static_cast<std::size_t>((" +
-                        snapshotPlan.baseText + ")) : (*" +
-                        snapshotPlan.receiverText + ").data();";
-                    line(out, indent, "#if defined(_MSC_VER)");
                     line(out, indent, plainDecl);
-                    line(out, indent, "#else");
-                    line(out, indent, restrictDecl);
-                    line(out, indent, "#endif");
                 }
             } else {
                 const std::string plainDecl =
@@ -3051,16 +4288,7 @@ std::string Generator::emitFor(const ForStatement& f,
                     snapshotPlan.elemCpp + "* const " +
                     snapshotPlan.dataName + " = (*" +
                     snapshotPlan.receiverText + ").data();";
-                const std::string restrictDecl =
-                    std::string(snapshotPlan.hasWrite ? "" : "const ") +
-                    snapshotPlan.elemCpp + "* __restrict__ const " +
-                    snapshotPlan.dataName + " = (*" +
-                    snapshotPlan.receiverText + ").data();";
-                line(out, indent, "#if defined(_MSC_VER)");
                 line(out, indent, plainDecl);
-                line(out, indent, "#else");
-                line(out, indent, restrictDecl);
-                line(out, indent, "#endif");
                 if (!snapshotPlan.gateName.empty()) {
                     // Literal bound (v2): the start is already proven by
                     // the init, so the gate is the bound check alone,
@@ -3084,14 +4312,60 @@ std::string Generator::emitFor(const ForStatement& f,
                               snapshotPlan.minOffset,
                               snapshotPlan.maxOffset};
         }
+        // String snapshots (see the emitWhile twin): receiver reference
+        // and data pointer taken once, before the loop header runs.
+        for (const StringSnapshotPlan& stringPlan : stringSnapshotPlans) {
+            needsString_ = true;
+            line(out, indent,
+                 "const std::string& " + stringPlan.recvName + " = (" +
+                     stringPlan.receiverText + ");");
+            line(out, indent,
+                 "const char* const " + stringPlan.dataName + " = " +
+                     stringPlan.recvName + ".data();");
+            if (!stringPlan.gateText.empty()) {
+                line(out, indent,
+                     "const bool " + stringPlan.gateName + " = " +
+                         stringPlan.gateText + ";");
+            }
+            std::optional<StringSnapshot> previous;
+            const auto found =
+                activeStringSnapshots_.find(stringPlan.key);
+            if (found != activeStringSnapshots_.end()) {
+                previous = found->second;
+            }
+            previousStringSnapshots.push_back({stringPlan.key, previous});
+            activeStringSnapshots_[stringPlan.key] =
+                StringSnapshot{stringPlan.dataName,
+                               stringPlan.gateText.empty()
+                                   ? std::string()
+                                   : stringPlan.gateName,
+                               stringPlan.counterBinding,
+                               stringPlan.minOffset, stringPlan.maxOffset};
+        }
     }
     if (snapshotExactReduction) {
-        line(out, indent, "#if defined(__clang__)");
-        line(out, indent, "#pragma clang loop vectorize(enable)");
-        line(out, indent, "#endif");
+        // Exact-reduction vectorize extension (probe-verified clang 23):
+        // width 4 is the conservative double width. Exact plans already
+        // require double elements; the all-plans check keeps any mixed
+        // plan set on the plain spelling. Hint-only either way.
+        bool allDouble = !snapshotPlans.empty();
+        for (const ArraySnapshotPlan& plan : snapshotPlans) {
+            allDouble = allDouble && plan.elemCpp == "double";
+        }
+        if (allDouble) {
+            line(out, indent, "#if defined(__clang__) && __clang_major__ >= 19");
+            line(out, indent,
+                 "#pragma clang loop vectorize(enable) vectorize_width(4) interleave(enable) interleave_count(2) vectorize_predicate(enable)");
+            line(out, indent, "#endif");
+        } else {
+            line(out, indent, "#if defined(__clang__)");
+            line(out, indent, "#pragma clang loop vectorize(enable)");
+            line(out, indent, "#endif");
+        }
     }
     {
-        // Snapshot-loop unroll (#30): see the emitWhile twin.
+        // Snapshot-loop unroll (#30): see the emitWhile twin (the
+        // boundValue proxy and the exact-reduction exclusion included).
         bool unroll = false;
         for (const ArraySnapshotPlan& plan : snapshotPlans) {
             unroll = unroll || (plan.literalBound && plan.boundValue > 0 &&
@@ -3102,11 +4376,27 @@ std::string Generator::emitFor(const ForStatement& f,
             line(out, indent, "#pragma clang loop unroll(full)");
             line(out, indent, "#endif");
         }
+        bool partialUnroll = false;
+        for (const ArraySnapshotPlan& plan : snapshotPlans) {
+            partialUnroll = partialUnroll ||
+                            (plan.literalBound && plan.boundValue >= 64 &&
+                             !plan.exactReduction);
+        }
+        if (partialUnroll) {
+            line(out, indent, "#if defined(__clang__) && __clang_major__ >= 19");
+            line(out, indent, "#pragma clang loop unroll_count(4)");
+            line(out, indent, "#endif");
+        }
     }
+    // Counted string-append reserve (emit/misc/push_reserve.cpp): one
+    // capacity hint before the loop for a single-append-per-iteration body.
+    emitForStringAppendReserveHint(*this, f, out, indent);
     line(out, indent, "for (" + init + "; " + condition + "; " + update + ") {");
     if (f.body) {
         line(out, indent + 1, "{");
-        // Snapshot-loop intrinsics (#30): see the emitWhile twin.
+        // Snapshot-loop intrinsics (#30): the guarded prefetch stays here
+        // (the literal start is proven by the header, unlike the `while`
+        // twin where it was removed), plus the guarded gate assume.
         for (const ArraySnapshotPlan& plan : snapshotPlans) {
             if (plan.literalBound && plan.boundValue >= 64 &&
                 !plan.dataName.empty() && !plan.counterText.empty()) {
@@ -3133,11 +4423,16 @@ std::string Generator::emitFor(const ForStatement& f,
     line(out, indent, "}");
     popScope();
     popFlowFrame();
-    if (!snapshotPlans.empty()) {
+    if (anySnapshotPlans) {
         for (auto it = previousSnapshots.rbegin();
              it != previousSnapshots.rend(); ++it) {
             if (it->second) activeArraySnapshots_[it->first] = *it->second;
             else activeArraySnapshots_.erase(it->first);
+        }
+        for (auto it = previousStringSnapshots.rbegin();
+             it != previousStringSnapshots.rend(); ++it) {
+            if (it->second) activeStringSnapshots_[it->first] = *it->second;
+            else activeStringSnapshots_.erase(it->first);
         }
         --indent;
         line(out, indent, "}");

@@ -86,6 +86,22 @@ struct IndexedFieldWrite {
     bool statementTop = false;
 };
 
+// One element write through an index (`arr[i] = v` / `arr[i] += v` /
+// `arr[i]++`): the fixed-size scalar literal lane in
+// analyzeEscapeAllocations admits a write only when it is a plain `=`
+// assignment that is the direct expression of an expression statement --
+// the one shape the statement emitter (emit/decl/stmt.cpp) rewrites to a
+// checked write against the proven-local vector. Every other element
+// write (compound/update/nested, optional index, cross-frame) keeps the
+// owning-handle lowering (fail closed).
+struct IndexedElementWrite {
+    const AssignmentExpr* assignment = nullptr;
+    const UpdateExpr* update = nullptr;
+    const IndexExpr* index = nullptr;
+    int frame = 0;
+    bool statementTop = false;
+};
+
 struct AllocationCandidate {
     const VariableDeclarator* declaration = nullptr;
     const NewExpr* construction = nullptr;
@@ -136,6 +152,18 @@ public:
     std::unordered_set<std::string> indexedElementWrites;
     std::unordered_map<std::string, std::vector<IndexedFieldWrite>>
         indexedFieldWrites;
+    // Per-write detail behind `indexedElementWrites` (binding key -> writes)
+    // for the fixed-size scalar literal lane's write classification.
+    std::unordered_map<std::string, std::vector<IndexedElementWrite>>
+        indexedElementWriteList;
+    // Bindings named inside a destructuring-assignment target or under
+    // `delete` on an index: writes the plain target walk cannot classify
+    // (fail closed for the fixed-size literal lane). A pattern target
+    // anywhere also sets `sawPatternWrite`, which rejects the lane
+    // unit-wide: the collector cannot prove it saw every index a pattern
+    // target writes through.
+    std::unordered_set<std::string> opaqueIndexedWrites;
+    bool sawPatternWrite = false;
     std::unordered_set<std::uint32_t> statementTopExprs;
     std::unordered_set<std::uint32_t> loopReadIds;
 
@@ -225,6 +253,18 @@ protected:
         } else if (node.kind == NodeKind::UpdateExpr) {
             const auto& update = static_cast<const UpdateExpr&>(node);
             markMemberWrite(update.operand.get(), nullptr, &update);
+        } else if (node.kind == NodeKind::UnaryExpr) {
+            const auto& unary = static_cast<const UnaryExpr&>(node);
+            if (unary.op == UnaryOp::Delete && unary.operand &&
+                unary.operand->kind == NodeKind::IndexExpr) {
+                const auto& index =
+                    static_cast<const IndexExpr&>(*unary.operand);
+                if (index.object &&
+                    index.object->kind == NodeKind::Identifier) {
+                    opaqueIndexedWrites.insert(
+                        key(static_cast<const Identifier&>(*index.object)));
+                }
+            }
         } else if (node.kind == NodeKind::ReturnStatement) {
             const auto& ret = static_cast<const ReturnStatement&>(node);
             if (ret.argument && ret.argument->kind == NodeKind::Identifier) {
@@ -256,9 +296,12 @@ protected:
             const auto& construction =
                 static_cast<const NewExpr&>(*declaration.init);
             candidates[binding] = {&declaration, &construction, false, frame_};
-        } else if (declaration.init->kind == NodeKind::ArrayLiteral &&
-                   static_cast<const ArrayLiteral&>(*declaration.init)
-                       .elements.empty()) {
+        } else if (declaration.init->kind == NodeKind::ArrayLiteral) {
+            // Empty and fixed-size literal arrays are both candidates: the
+            // empty form feeds the stackAlloc/push lanes below, a non-empty
+            // scalar form the fixed-size literal lane. Element count and
+            // shape are rechecked at admission (fail closed); the existing
+            // class/interface value lanes stay gated on the empty form.
             candidates[binding] = {&declaration, nullptr, true, frame_};
         } else if (declaration.init->kind == NodeKind::Identifier) {
             const auto& source = static_cast<const Identifier&>(*declaration.init);
@@ -287,6 +330,22 @@ private:
     void markMemberWrite(const Node* target,
                          const AssignmentExpr* assignment,
                          const UpdateExpr* update) {
+        if (target && (target->kind == NodeKind::ArrayPattern ||
+                       target->kind == NodeKind::ObjectPattern)) {
+            // A destructuring assignment target can write elements through
+            // index expressions the plain target walk does not classify.
+            sawPatternWrite = true;
+            IdentifierNodeCollector collector;
+            collector.walk(*target);
+            for (const std::uint32_t id : collector.identifiers) {
+                const auto binding = sema_.resolvedBindings.find(id);
+                if (binding != sema_.resolvedBindings.end()) {
+                    opaqueIndexedWrites.insert(
+                        std::to_string(binding->second));
+                }
+            }
+            return;
+        }
         if (target && target->kind == NodeKind::IndexExpr) {
             const auto& index = static_cast<const IndexExpr&>(*target);
             if (index.object && index.object->kind == NodeKind::Identifier) {
@@ -294,6 +353,12 @@ private:
                     key(static_cast<const Identifier&>(*index.object));
                 indexedMemberWrites.insert(binding);
                 indexedElementWrites.insert(binding);
+                const std::uint32_t writeNode =
+                    assignment != nullptr ? assignment->nodeId
+                                          : update->nodeId;
+                indexedElementWriteList[binding].push_back(
+                    {assignment, update, &index, frame_,
+                     statementTopExprs.count(writeNode) != 0});
             }
             return;
         }
@@ -1273,6 +1338,22 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
             (frame == 0 && binding.id && binding.id->kind == NodeKind::Identifier &&
              namedExports.count(static_cast<const Identifier&>(*binding.id).name) != 0);
     };
+    // Direct module-scope declarators: emitModuleVar (not the statement
+    // declarator path) spells these, so the fixed-size scalar literal lane
+    // never admits them -- a nested declaration inside top-level statements
+    // (the template-format loop locals) is not in this set and stays
+    // eligible.
+    std::unordered_set<std::uint32_t> moduleBindingIds;
+    for (const StmtPtr& statement : program.body) {
+        if (!statement || statement->kind != NodeKind::VariableDeclaration) {
+            continue;
+        }
+        const auto& moduleDecl =
+            static_cast<const VariableDeclaration&>(*statement);
+        for (const auto& binding : moduleDecl.declarations) {
+            if (binding) moduleBindingIds.insert(binding->nodeId);
+        }
+    }
     EscapeScan scan(sema_);
     for (const StmtPtr& statement : program.body) {
         if (statement) scan.walk(*statement);
@@ -2227,6 +2308,20 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
                 // (`arr[i] = v`), compound/update writes, and nested writes
                 // keep rejecting here (fail closed to the handle form).
                 const Type& elementType = arrayType->parts.front();
+                // The class/interface value lanes below were proven for the
+                // empty-literal-plus-push shape only (their declarator
+                // spelling is the empty makeArray plus value pushes); a
+                // non-empty literal keeps the ordinary spelling in those
+                // lanes. The fixed-size scalar lane after them owns the
+                // non-empty form.
+                const bool literalEmpty =
+                    candidate.declaration->init != nullptr &&
+                    candidate.declaration->init->kind ==
+                        NodeKind::ArrayLiteral &&
+                    static_cast<const ArrayLiteral&>(
+                        *candidate.declaration->init)
+                        .elements.empty();
+                if (literalEmpty) {
                 if (const auto* model = detail::objectModelOf(elementType)) {
                     std::string cpp =
                         proveInterfaceValueArray(scan, sema_, *model, name, candidate.frame);
@@ -2236,7 +2331,9 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
                         stackValueArrayDecls_.insert(candidate.declaration->nodeId);
                     }
                 }
-                if (elementType.kind == TypeKind::Class &&
+                }
+                if (literalEmpty &&
+                    elementType.kind == TypeKind::Class &&
                     scan.indexedElementWrites.count(name) == 0) {
                     const detail::ClassModel* elementModel =
                         detail::ModelRegistry::get().classByName(elementType.name);
@@ -2445,6 +2542,149 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
                             scalarArrayFields_.emplace(candidate.declaration->nodeId,
                                                        ScalarArrayField{field->name, field->type});
                         }
+                    }
+                }
+                // Fixed-size scalar literal lane: a non-empty ArrayLiteral
+                // of 1..16 plain scalar elements (number/native/string/
+                // enum), never written as a binding, never a module-scope
+                // declarator, and observed in its declaring frame only
+                // through non-optional index reads, `.length` reads, and
+                // statement-top plain element writes. The complete use
+                // check above (`safe`) already confines every read to
+                // member/index receivers in this frame, so a return, call
+                // argument, store, capture, alias, spread or bare use of
+                // the binding rejects here. The statement/declarator
+                // emitters (emit/decl/stmt.cpp) spell an admitted binding
+                // as a stack `std::vector<E>` plus a raw pointer alias --
+                // the exact receiver shape the runtime's proven-local
+                // `arrayAt(const std::vector<E>*)` forms and the existing
+                // stack-value index-read dispatch accept -- and rewrite
+                // statement-top element writes to a checked write with
+                // identical bounds/panic semantics. Push/pop and every
+                // other method keep rejecting: the fixed size is the
+                // proof's invariant, not a vector capacity hint.
+                if (!literalEmpty && !scan.sawPatternWrite) {
+                    const ArrayLiteral& literal =
+                        static_cast<const ArrayLiteral&>(
+                            *candidate.declaration->init);
+                    Type elemType = elementType;
+                    if (elemType.isLiteral()) {
+                        elemType = elemType.literalBaseType();
+                    }
+                    const detail::CppInfo elemInfo = detail::classify(elemType);
+                    bool scalarSafe =
+                        elemInfo.representable &&
+                        ((elemType.kind == TypeKind::Number &&
+                          elemInfo.shape == detail::Shape::Number) ||
+                         (elemType.kind == TypeKind::Native &&
+                          elemInfo.shape == detail::Shape::Native) ||
+                         (elemType.kind == TypeKind::String &&
+                          elemInfo.shape == detail::Shape::String) ||
+                         (elemType.kind == TypeKind::Enum &&
+                          elemInfo.shape == detail::Shape::Enum)) &&
+                        literal.elements.size() <= 16 &&
+                        moduleBindingIds.count(
+                            candidate.declaration->nodeId) == 0 &&
+                        narrowU8ArrayDecls_.count(
+                            candidate.declaration->nodeId) == 0 &&
+                        scan.opaqueIndexedWrites.count(name) == 0;
+                    if (scalarSafe) {
+                        for (const auto& element : literal.elements) {
+                            if (!element ||
+                                element->kind == NodeKind::SpreadElement) {
+                                scalarSafe = false;
+                                break;
+                            }
+                        }
+                    }
+                    if (scalarSafe) {
+                        const auto methods = scan.methodUses.find(name);
+                        if (methods != scan.methodUses.end() &&
+                            !methods->second.empty()) {
+                            scalarSafe = false;
+                        }
+                        const auto indexedMembers =
+                            scan.indexedMemberUses.find(name);
+                        if (indexedMembers != scan.indexedMemberUses.end() &&
+                            !indexedMembers->second.empty()) {
+                            scalarSafe = false;
+                        }
+                        const auto indexedFields =
+                            scan.indexedFieldWrites.find(name);
+                        if (indexedFields != scan.indexedFieldWrites.end() &&
+                            !indexedFields->second.empty()) {
+                            scalarSafe = false;
+                        }
+                    }
+                    if (scalarSafe &&
+                        memberUses != scan.memberUses.end()) {
+                        for (const ObjectUse& use : memberUses->second) {
+                            if (use.member == nullptr ||
+                                use.member->optional ||
+                                use.member->property != "length") {
+                                scalarSafe = false;
+                                break;
+                            }
+                        }
+                    }
+                    if (scalarSafe &&
+                        indexUses != scan.indexUses.end()) {
+                        for (const IndexUse& use : indexUses->second) {
+                            if (use.optional) {
+                                scalarSafe = false;
+                                break;
+                            }
+                        }
+                    }
+                    if (scalarSafe) {
+                        const auto writes =
+                            scan.indexedElementWriteList.find(name);
+                        if (writes != scan.indexedElementWriteList.end()) {
+                            for (const IndexedElementWrite& write :
+                                 writes->second) {
+                                if (!write.statementTop ||
+                                    write.update != nullptr ||
+                                    write.assignment == nullptr ||
+                                    write.assignment->op !=
+                                        AssignOp::Assign ||
+                                    write.assignment->value == nullptr ||
+                                    write.frame != candidate.frame ||
+                                    write.index == nullptr ||
+                                    write.index->optional ||
+                                    write.index->index == nullptr) {
+                                    scalarSafe = false;
+                                    break;
+                                }
+                                const Type* indexType = sema_.typeOf(
+                                    write.index->index->nodeId);
+                                if (indexType == nullptr) {
+                                    scalarSafe = false;
+                                    break;
+                                }
+                                Type idxType = *indexType;
+                                if (idxType.isLiteral()) {
+                                    idxType = idxType.literalBaseType();
+                                }
+                                // The statement rewrite computes the
+                                // negative-index magnitude in std::size_t,
+                                // so a 128-bit index (whose magnitude can
+                                // exceed it) keeps the handle form.
+                                if ((idxType.kind != TypeKind::Number &&
+                                     idxType.kind != TypeKind::Native &&
+                                     idxType.kind != TypeKind::Boolean &&
+                                     idxType.kind != TypeKind::Enum) ||
+                                    (idxType.kind == TypeKind::Native &&
+                                     (idxType.name == "i128" ||
+                                      idxType.name == "u128"))) {
+                                    scalarSafe = false;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                    if (scalarSafe) {
+                        stackValueArrayDecls_.insert(
+                            candidate.declaration->nodeId);
                     }
                 }
             }
@@ -2792,6 +3032,20 @@ std::string Generator::valueArrayElementCpp(const Type& element, std::uint32_t b
         return detail::classify(field->second.type).cpp;
     }
     if (stackValueArrayDecls_.count(binding) == 0) return {};
+    // The fixed-size scalar literal lane stores plain scalar elements: the
+    // element spelling is the scalar's own, with no handle to strip.
+    {
+        Type elemBase = element;
+        if (elemBase.isLiteral()) elemBase = elemBase.literalBaseType();
+        const detail::CppInfo scalarCi = detail::classify(elemBase);
+        if (scalarCi.representable &&
+            (scalarCi.shape == detail::Shape::Number ||
+             scalarCi.shape == detail::Shape::Native ||
+             scalarCi.shape == detail::Shape::String ||
+             scalarCi.shape == detail::Shape::Enum)) {
+            return scalarCi.cpp;
+        }
+    }
     const auto cpp = detail::classify(element).cpp;
     for (std::string_view prefix : {"::cp3::runtime::Ref<", "::cp3::runtime::LocalRef<"}) {
         if (cpp.starts_with(prefix) && cpp.ends_with('>')) {
@@ -4717,6 +4971,12 @@ public:
 
     std::unordered_map<std::uint32_t, const VariableDeclarator*> byBinding;
     std::unordered_map<std::uint32_t, VarKind> kindByBinding;
+    // Unit-wide write accounting owned by analyzeRollingRows (RollingWriteScan
+    // is defined below): eval only trusts const bindings never written
+    // anywhere in the unit - a mutable `let` read through its initializer
+    // would go stale before the loop runs.
+    const std::unordered_set<std::uint32_t>* writtenBindings = nullptr;
+    const std::unordered_set<std::string>* writtenNames = nullptr;
 
     void collect(const Program& program) {
         for (const StmtPtr& statement : program.body) {
@@ -4734,6 +4994,19 @@ public:
             const auto binding =
                 rollingBindingOf(sema_, e->nodeId);
             if (!binding) return false;
+            const auto kind = kindByBinding.find(*binding);
+            if (kind == kindByBinding.end() || kind->second != VarKind::Const) {
+                return false;
+            }
+            if (writtenBindings != nullptr &&
+                writtenBindings->count(*binding) != 0) {
+                return false;
+            }
+            if (writtenNames != nullptr &&
+                writtenNames->count(
+                    static_cast<const Identifier&>(*e).name) != 0) {
+                return false;
+            }
             const auto decl = byBinding.find(*binding);
             if (decl == byBinding.end() || decl->second == nullptr ||
                 !decl->second->init) {
@@ -5166,6 +5439,15 @@ void GeneratorState::analyzeRollingRows(const Program& program) {
 
     RollingConstEnv constEnv(sema_);
     constEnv.collect(program);
+    // Unit-wide write accounting for const-eval staleness: eval trusts
+    // only const bindings never written anywhere (finding: mutable `let`
+    // bounds/H/post columns went stale).
+    RollingWriteScan unitWriteScan(sema_);
+    for (const StmtPtr& statement : program.body) {
+        if (statement) unitWriteScan.run(*statement);
+    }
+    constEnv.writtenBindings = &unitWriteScan.assignedWritten;
+    constEnv.writtenNames = &unitWriteScan.assignedWrittenNames;
 
     RollingBlockScan blockScan;
     for (const StmtPtr& statement : program.body) {
@@ -5494,12 +5776,98 @@ void GeneratorState::analyzeRollingRows(const Program& program) {
                             boundValue < 1) {
                             continue;
                         }
+                        // A single-identifier bound must be a const,
+                        // unwritten binding (mirrors the W check): a
+                        // `let` bound could change between the proof
+                        // here and delivery. Literal/const-expr bounds
+                        // are already pinned by the eval above.
+                        if (const Identifier* boundId =
+                                rollingIdentifier(cond.right.get())) {
+                            const auto boundBinding = rollingBindingOf(
+                                sema_, boundId->nodeId);
+                            const auto boundKind =
+                                boundBinding.has_value()
+                                    ? constEnv.kindByBinding.find(
+                                          *boundBinding)
+                                    : constEnv.kindByBinding.end();
+                            if (!boundBinding.has_value() ||
+                                boundKind ==
+                                    constEnv.kindByBinding.end() ||
+                                boundKind->second != VarKind::Const) {
+                                continue;
+                            }
+                            RollingWriteScan boundWrites(sema_);
+                            for (const StmtPtr& top : program.body) {
+                                if (top) boundWrites.run(*top);
+                            }
+                            if (boundWrites.assignsBinding(
+                                    *boundBinding, boundId->name)) {
+                                continue;
+                            }
+                        }
                     }
                     nest.outerBinding = *outerBinding;
                     nest.outerId = outerId;
                     nest.boundValue = boundValue;
                     nest.wBinding = wBinding;
                     nest.wId = wId;
+                    // H (the init bound's other factor) must cover the
+                    // outer bound: the table has only H rows, so
+                    // boundValue rows must exist within it. A
+                    // single-identifier H must be const and unwritten
+                    // unit-wide, like W and the bound above.
+                    {
+                        const Expr* hExpr = nullptr;
+                        if (initBoundExpr != nullptr &&
+                            initBoundExpr->kind ==
+                                NodeKind::BinaryExpr) {
+                            const auto& initBound =
+                                static_cast<const BinaryExpr&>(
+                                    *initBoundExpr);
+                            if (initBound.op == BinaryOp::Multiply) {
+                                const Expr* hSides[2] = {
+                                    initBound.left.get(),
+                                    initBound.right.get()};
+                                for (int side = 0; side < 2; ++side) {
+                                    if (hSides[side] !=
+                                        static_cast<const Expr*>(wId)) {
+                                        hExpr = hSides[side];
+                                    }
+                                }
+                            }
+                        }
+                        std::int64_t hValue = 0;
+                        bool hOk = wId != nullptr && hExpr != nullptr &&
+                                   constEnv.eval(hExpr, hValue) &&
+                                   hValue >= boundValue;
+                        if (hOk) {
+                            if (const Identifier* hId =
+                                    rollingIdentifier(hExpr)) {
+                                const auto hBinding = rollingBindingOf(
+                                    sema_, hId->nodeId);
+                                const auto hKind =
+                                    hBinding.has_value()
+                                        ? constEnv.kindByBinding.find(
+                                              *hBinding)
+                                        : constEnv.kindByBinding.end();
+                                if (!hBinding.has_value() ||
+                                    hKind ==
+                                        constEnv.kindByBinding.end() ||
+                                    hKind->second != VarKind::Const) {
+                                    hOk = false;
+                                } else {
+                                    RollingWriteScan hWrites(sema_);
+                                    for (const StmtPtr& top :
+                                         program.body) {
+                                        if (top) hWrites.run(*top);
+                                    }
+                                    hOk = !hWrites.assignsBinding(
+                                        *hBinding, hId->name);
+                                }
+                            }
+                        }
+                        if (!hOk) continue;
+                    }
                     // Preceding assignment: nearest preceding write of
                     // the outer binding in this block is a literal >= 1.
                     {
@@ -5687,13 +6055,19 @@ void GeneratorState::analyzeRollingRows(const Program& program) {
                             const auto& vd =
                                 static_cast<const VariableDeclaration&>(
                                     *prev);
-                            for (const VariableDeclaratorPtr& item :
-                                 vd.declarations) {
-                                if (item && item->nodeId == innerBinding &&
-                                    item->init) {
-                                    innerInit = rollingLitInt(
-                                                    item->init.get())
-                                                    .value_or(-1);
+                            // Single-declarator only: a sibling initializer
+                            // (`let j = 0, q = (j = -999)`) would rewrite
+                            // the counter before the loop (init range proof).
+                            if (vd.declarations.size() == 1) {
+                                for (const VariableDeclaratorPtr& item :
+                                     vd.declarations) {
+                                    if (item &&
+                                        item->nodeId == innerBinding &&
+                                        item->init) {
+                                        innerInit = rollingLitInt(
+                                                        item->init.get())
+                                                        .value_or(-1);
+                                    }
                                 }
                             }
                         } else if (prev->kind ==
@@ -5754,6 +6128,81 @@ void GeneratorState::analyzeRollingRows(const Program& program) {
                                     *last)
                                     .expression.get(),
                                 sema_, innerBinding, innerName)) {
+                            continue;
+                        }
+                        // Sole inner write: the designated increment
+                        // must be the ONLY write of the inner binding
+                        // in the body. Binding-resolved, with name
+                        // fallback for unrecorded write targets;
+                        // pattern targets and sibling-declarator inits
+                        // (`let q = (j = 999)`) reach writeIdentifier
+                        // via StructuralWalk, and declarator/catch
+                        // shadows are counted by name. Any other write
+                        // breaks the [innerInit, W) range proof.
+                        const Identifier* incTarget = nullptr;
+                        {
+                            const Expr* e =
+                                static_cast<const expressionstatement&>(
+                                    *last)
+                                    .expression.get();
+                            const auto& assign =
+                                static_cast<const AssignmentExpr&>(*e);
+                            incTarget = rollingIdentifier(
+                                assign.target.get());
+                        }
+                        if (incTarget == nullptr) continue;
+                        struct InnerWriteCount final
+                            : detail::StructuralWalk {
+                            const SemaResult& sema;
+                            std::uint32_t binding = 0;
+                            std::string bindingName;
+                            int count = 0;
+                            std::uint32_t onlyNode = 0;
+                            explicit InnerWriteCount(
+                                const SemaResult& s)
+                                : sema(s) {}
+                            void writeIdentifier(
+                                const Identifier& id) override {
+                                const auto b = rollingBindingOf(
+                                    sema, id.nodeId);
+                                if ((b.has_value() && *b == binding) ||
+                                    (!b.has_value() &&
+                                     id.name == bindingName)) {
+                                    ++count;
+                                    onlyNode = id.nodeId;
+                                }
+                            }
+                            void boundDeclarator(
+                                const VariableDeclarator&
+                                    declaration) override {
+                                if (!declaration.id) return;
+                                std::vector<std::string> names;
+                                detail::collectPatternNames(
+                                    *declaration.id, names);
+                                for (const std::string& name : names) {
+                                    if (name == bindingName) {
+                                        ++count;
+                                        onlyNode = declaration.nodeId;
+                                    }
+                                }
+                            }
+                            void bindNames(
+                                const std::vector<std::string>& names,
+                                bool) override {
+                                for (const std::string& name : names) {
+                                    if (name == bindingName) {
+                                        ++count;
+                                        onlyNode = 0;
+                                    }
+                                }
+                            }
+                        };
+                        InnerWriteCount counter(sema_);
+                        counter.binding = innerBinding;
+                        counter.bindingName = innerName;
+                        counter.walk(*innerWhile->body);
+                        if (counter.count != 1 ||
+                            counter.onlyNode != incTarget->nodeId) {
                             continue;
                         }
                     }
@@ -5832,6 +6281,21 @@ void GeneratorState::analyzeRollingRows(const Program& program) {
                     // invariant-col guard check).
                     RollingWriteScan innerWriteScan(sema_);
                     innerWriteScan.run(*innerWhile->body);
+                    // Unit-wide write scan for the invariant-column
+                    // proof below: an invariant pinned only by its
+                    // declarator init must actually keep that value.
+                    RollingWriteScan unitWriteScan(sema_);
+                    for (const StmtPtr& top : program.body) {
+                        if (top) unitWriteScan.run(*top);
+                    }
+                    // W's proven value, for literal-column upper
+                    // bounds in classifyCol.
+                    std::int64_t wValueForCols = 0;
+                    const bool wValueKnown =
+                        wId != nullptr &&
+                        constEnv.eval(static_cast<const Expr*>(wId),
+                                      wValueForCols) &&
+                        wValueForCols >= 1;
                     // Branch-aware classified site scan of the inner
                     // body. `currWritten` threads sequential blocks;
                     // if-branches fork it and merge with AND, so a
@@ -5928,7 +6392,8 @@ void GeneratorState::analyzeRollingRows(const Program& program) {
                             ColVerdict verdict;
                             if (col == nullptr) return verdict;
                             if (const auto lit = rollingLitInt(col)) {
-                                verdict.ok = *lit >= 0;
+                                verdict.ok = *lit >= 0 && wValueKnown &&
+                                             *lit < wValueForCols;
                                 return verdict;
                             }
                             const Identifier* id =
@@ -5936,8 +6401,13 @@ void GeneratorState::analyzeRollingRows(const Program& program) {
                             if (id != nullptr) {
                                 const auto b = rollingBindingOf(
                                     sema_, id->nodeId);
+                                // Range [innerInit, W): the loop
+                                // condition (inner < W) and F1's sole
+                                // write bound the top; the init pins
+                                // the bottom.
                                 verdict.ok = b.has_value() &&
-                                             *b == innerBinding;
+                                             *b == innerBinding &&
+                                             innerInit >= 0;
                                 return verdict;
                             }
                             if (col->kind != NodeKind::BinaryExpr) {
@@ -5961,6 +6431,7 @@ void GeneratorState::analyzeRollingRows(const Program& program) {
                                     const auto k = rollingLitInt(
                                         binary.right.get());
                                     verdict.ok = k.has_value() &&
+                                                 *k <= 0 &&
                                                  innerInit + *k >= 0;
                                     return verdict;
                                 }
@@ -5968,6 +6439,7 @@ void GeneratorState::analyzeRollingRows(const Program& program) {
                                     const auto k = rollingLitInt(
                                         binary.left.get());
                                     verdict.ok = k.has_value() &&
+                                                 *k <= 0 &&
                                                  innerInit + *k >= 0;
                                     return verdict;
                                 }
@@ -5977,7 +6449,8 @@ void GeneratorState::analyzeRollingRows(const Program& program) {
                                 if (innerSide(binary.left.get())) {
                                     if (const auto k = rollingLitInt(
                                             binary.right.get())) {
-                                        verdict.ok = innerInit - *k >= 0;
+                                        verdict.ok = *k >= 0 &&
+                                                     innerInit - *k >= 0;
                                         verdict.innerMinusOne =
                                             *k == 1;
                                         return verdict;
@@ -5993,9 +6466,16 @@ void GeneratorState::analyzeRollingRows(const Program& program) {
                                     // dominating `invariant <= inner`
                                     // guard, invariant unwritten in
                                     // the inner body. Column >= 0
-                                    // follows from the guard; the
-                                    // upper bound (invariant >= 0)
-                                    // is the documented obligation.
+                                    // follows from the guard. The
+                                    // upper bound needs invariant
+                                    // >= 0 PROVEN: the invariant must
+                                    // const-evaluate (RollingConstEnv)
+                                    // to a non-negative value and
+                                    // keep it (unwritten unit-wide),
+                                    // so runtime-loaded invariants
+                                    // (e.g. `wi` from array data)
+                                    // reject the plan.
+                                    std::int64_t invValue = 0;
                                     verdict.ok =
                                         inv.has_value() &&
                                         *inv != innerBinding &&
@@ -6004,7 +6484,12 @@ void GeneratorState::analyzeRollingRows(const Program& program) {
                                         *inv != candidate &&
                                         !innerWriteScan.writesBinding(
                                             *inv, invId->name) &&
-                                        guards.count(*inv) != 0;
+                                        guards.count(*inv) != 0 &&
+                                        constEnv.eval(
+                                            binary.right.get(), invValue) &&
+                                        invValue >= 0 &&
+                                        !unitWriteScan.assignsBinding(
+                                            *inv, invId->name);
                                     return verdict;
                                 }
                             }
@@ -6247,6 +6732,72 @@ void GeneratorState::analyzeRollingRows(const Program& program) {
                          postOk && postIdx < list.size(); ++postIdx) {
                         const Stmt* postStmt = list[postIdx].get();
                         if (postStmt == nullptr) continue;
+                        // Any write to the outer binding after the
+                        // nest in this block (binding-resolved, name
+                        // fallback for unrecorded targets; pattern
+                        // targets and sibling-declarator inits reach
+                        // writeIdentifier via StructuralWalk, and
+                        // declarator/catch shadows are caught by
+                        // name) rejects the plan: the post-read
+                        // proofs assume the outer binding is untouched
+                        // once the nest completes. This over-rejects
+                        // reuse-after-reads, which is acceptable.
+                        {
+                            struct OuterPostWriteScan final
+                                : detail::StructuralWalk {
+                                const SemaResult& sema;
+                                std::uint32_t binding = 0;
+                                std::string bindingName;
+                                bool bad = false;
+                                explicit OuterPostWriteScan(
+                                    const SemaResult& s)
+                                    : sema(s) {}
+                                void writeIdentifier(
+                                    const Identifier& id) override {
+                                    const auto b = rollingBindingOf(
+                                        sema, id.nodeId);
+                                    if ((b.has_value() &&
+                                         *b == binding) ||
+                                        (!b.has_value() &&
+                                         id.name == bindingName)) {
+                                        bad = true;
+                                    }
+                                }
+                                void boundDeclarator(
+                                    const VariableDeclarator&
+                                        declaration) override {
+                                    if (!declaration.id) return;
+                                    std::vector<std::string> names;
+                                    detail::collectPatternNames(
+                                        *declaration.id, names);
+                                    for (const std::string& name :
+                                         names) {
+                                        if (name == bindingName) {
+                                            bad = true;
+                                        }
+                                    }
+                                }
+                                void bindNames(
+                                    const std::vector<std::string>&
+                                        names,
+                                    bool) override {
+                                    for (const std::string& name :
+                                         names) {
+                                        if (name == bindingName) {
+                                            bad = true;
+                                        }
+                                    }
+                                }
+                            };
+                            OuterPostWriteScan postWrites(sema_);
+                            postWrites.binding = *outerBinding;
+                            postWrites.bindingName = outerId->name;
+                            postWrites.walk(*postStmt);
+                            if (postWrites.bad) {
+                                postOk = false;
+                                break;
+                            }
+                        }
                         RollingIndexScan scan(sema_, candidate);
                         scan.walk(*postStmt);
                         if (!scan.writeIndexNodes.empty() ||

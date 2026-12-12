@@ -38,6 +38,7 @@
 // =============================================================================
 #include "detail/generator/generator.h"
 
+#include <cmath>
 #include <cstdint>
 #include <limits>
 #include <optional>
@@ -47,6 +48,7 @@
 #include "detail/generator/cpp_writer.h"
 #include "detail/generator/type_map.h"
 #include "detail/class/class_model.h"
+#include "detail/int/builtin_tables.h"
 #include "cp3/host/native_types.hpp"
 
 namespace cp3 {
@@ -648,6 +650,7 @@ struct CountedPush {
     std::string receiver;
     std::string count;
     bool collection = false;
+    bool stringAppend = false;
 };
 
 struct PushReserveEmitter {
@@ -661,7 +664,28 @@ struct PushReserveEmitter {
     bool matchCollectionFill(const WhileStatement& ws, const BinaryExpr& condition,
                              const Identifier& counter, CountedPush& found,
                              bool parseToIsBuiltin);
+    // String-append reserve (worker-transfer fix 3): exactly one
+    // `s += String.fromCharCode(...)` (or its `s = s + ...` twin) per
+    // iteration to a plain string identifier, tracked by the same
+    // no-write-to-counter/bound/target scanners as the push body.
+    bool isStringAppendStatement(const Stmt& s, const Identifier*& target,
+                                 const std::string& counter,
+                                 const std::string& bound);
+    bool matchStringBody(const Stmt& body, const std::string& counter,
+                         const std::string& bound, const Identifier*& target,
+                         bool allowIncrement, bool parseToIsBuiltin);
+    bool runForStringAppend(const ForStatement& f, CountedPush& found,
+                            bool parseToIsBuiltin);
+    bool parseToBuiltin();
+    void emitForStringReserveHint(const ForStatement& f, std::string& out,
+                                  int indent);
 };
+
+bool PushReserveEmitter::parseToBuiltin() {
+    return !g.hasValueBinding("parseTo") &&
+           g.functions_.find("parseTo") == g.functions_.end() &&
+           g.importBindings_.find("parseTo") == g.importBindings_.end();
+}
 
 // The condition `counter < bound` (or `<=`) with an identifier or numeric
 // literal bound, or a plain `<array>.length` bound; other conditions have no
@@ -780,6 +804,226 @@ bool PushReserveEmitter::matchCollectionFill(const WhileStatement& ws,
     return true;
 }
 
+bool PushReserveEmitter::isStringAppendStatement(const Stmt& s,
+                                                 const Identifier*& target,
+                                                 const std::string& counter,
+                                                 const std::string& bound) {
+    target = nullptr;
+    if (s.kind != NodeKind::expressionstatement) return false;
+    const auto& es = static_cast<const expressionstatement&>(s);
+    if (!es.expression || es.expression->kind != NodeKind::AssignmentExpr) {
+        return false;
+    }
+    const auto& a = static_cast<const AssignmentExpr&>(*es.expression);
+    const Expr* callExpr = nullptr;
+    const Identifier* id = asIdentifier(a.target.get());
+    if (!id) return false;
+    if (a.op == AssignOp::Add) {
+        callExpr = a.value.get();
+    } else if (a.op == AssignOp::Assign && a.value &&
+               a.value->kind == NodeKind::BinaryExpr) {
+        const auto& add = static_cast<const BinaryExpr&>(*a.value);
+        if (add.op != BinaryOp::Add || !add.left || !add.right) return false;
+        const auto isId = [&](const Expr* e) {
+            const Identifier* other = asIdentifier(e);
+            return other && other->name == id->name;
+        };
+        if (isId(add.left.get())) callExpr = add.right.get();
+        else if (isId(add.right.get())) callExpr = add.left.get();
+        else return false;
+    } else {
+        return false;
+    }
+    if (!callExpr || callExpr->kind != NodeKind::CallExpr) return false;
+    const auto& call = static_cast<const CallExpr&>(*callExpr);
+    if (call.optional || !call.callee ||
+        call.callee->kind != NodeKind::MemberExpr || call.arguments.empty()) {
+        return false;
+    }
+    const auto& member = static_cast<const MemberExpr&>(*call.callee);
+    if (member.optional || member.property != "fromCharCode" ||
+        !isNamespaceObject(member.object.get(), "String") ||
+        g.hasValueBinding("String")) {
+        return false;
+    }
+    for (const ExprPtr& arg : call.arguments) {
+        if (!arg || arg->kind == NodeKind::SpreadElement ||
+            !pushValueHasNoTrackedWrite(*arg, counter, id->name, bound)) {
+            return false;
+        }
+    }
+    target = id;
+    return true;
+}
+
+bool PushReserveEmitter::matchStringBody(const Stmt& body,
+                                         const std::string& counter,
+                                         const std::string& bound,
+                                         const Identifier*& target,
+                                         bool allowIncrement,
+                                         bool parseToIsBuiltin) {
+    target = nullptr;
+    if (body.kind != NodeKind::BlockStatement) return false;
+    const auto& block = static_cast<const BlockStatement&>(body);
+    const Identifier* appended = nullptr;
+    unsigned appendSites = 0;
+    bool sawIncrement = false;
+    std::vector<const Expr*> extras;
+    std::vector<std::string> declaredNames;
+    for (const auto& stmt : block.body) {
+        if (!stmt) return false;
+        if (stmt->kind == NodeKind::EmptyStatement) continue;
+        if (stmt->kind == NodeKind::expressionstatement) {
+            const Identifier* receiver = nullptr;
+            if (isStringAppendStatement(*stmt, receiver, counter, bound)) {
+                if ((appended && appended->name != receiver->name) ||
+                    ++appendSites > 1) {
+                    return false;
+                }
+                appended = receiver;
+                continue;
+            }
+            if (allowIncrement && isIncrementStatement(*stmt, counter)) {
+                if (sawIncrement) return false;
+                sawIncrement = true;
+                continue;
+            }
+            const auto& es = static_cast<const expressionstatement&>(*stmt);
+            if (!es.expression) return false;
+            extras.push_back(es.expression.get());
+            continue;
+        }
+        if (stmt->kind == NodeKind::VariableDeclaration) {
+            const auto& declaration =
+                static_cast<const VariableDeclaration&>(*stmt);
+            if (declaration.declarations.empty()) return false;
+            for (const VariableDeclaratorPtr& item : declaration.declarations) {
+                if (!item || !item->id || item->id->kind != NodeKind::Identifier ||
+                    !item->init) {
+                    return false;
+                }
+                const std::string& name =
+                    static_cast<const Identifier&>(*item->id).name;
+                if (name == counter || name == bound ||
+                    (!isSimpleValue(*item->init, true, parseToIsBuiltin) &&
+                     !isSafeNew(*item->init, parseToIsBuiltin))) {
+                    return false;
+                }
+                declaredNames.push_back(name);
+            }
+            continue;
+        }
+        return false;
+    }
+    if (appendSites != 1 || !appended ||
+        (allowIncrement && !sawIncrement)) {
+        return false;
+    }
+    if (appended->name == counter || appended->name == bound) return false;
+    for (const Expr* extra : extras) {
+        if (!extra ||
+            !isAllowedExtraStatement(*extra, counter, appended->name, bound,
+                                     parseToIsBuiltin)) {
+            return false;
+        }
+    }
+    for (const std::string& name : declaredNames) {
+        if (name == appended->name) return false;
+    }
+    target = appended;
+    return true;
+}
+
+namespace {
+
+std::optional<std::int64_t> countedLiteralInt(const Expr* e) {
+    if (!e) return std::nullopt;
+    double value = 0.0;
+    if (e->kind == NodeKind::NumberLiteral) {
+        value = static_cast<const NumberLiteral&>(*e).value;
+    } else if (e->kind == NodeKind::UnaryExpr) {
+        const auto& unary = static_cast<const UnaryExpr&>(*e);
+        if (unary.op != UnaryOp::Negate || !unary.operand ||
+            unary.operand->kind != NodeKind::NumberLiteral) {
+            return std::nullopt;
+        }
+        value = -static_cast<const NumberLiteral&>(*unary.operand).value;
+    } else {
+        return std::nullopt;
+    }
+    if (!std::isfinite(value) || std::trunc(value) != value ||
+        value < -9007199254740991.0 || value > 9007199254740991.0) {
+        return std::nullopt;
+    }
+    return static_cast<std::int64_t>(value);
+}
+
+bool isUnitUpdate(const Expr& e, const std::string& counter) {
+    if (isUnitIncrement(e, counter)) return true;
+    if (e.kind != NodeKind::AssignmentExpr) return false;
+    const auto& a = static_cast<const AssignmentExpr&>(e);
+    const Identifier* target = asIdentifier(a.target.get());
+    return a.op == AssignOp::Add && target && target->name == counter &&
+           a.value && a.value->kind == NodeKind::NumberLiteral &&
+           static_cast<const NumberLiteral&>(*a.value).value == 1.0;
+}
+
+}  // namespace
+
+bool PushReserveEmitter::runForStringAppend(const ForStatement& f,
+                                            CountedPush& found,
+                                            bool parseToIsBuiltin) {
+    if (!f.condition || f.condition->kind != NodeKind::BinaryExpr || !f.body ||
+        !f.update || !f.init ||
+        f.init->kind != NodeKind::VariableDeclaration) {
+        return false;
+    }
+    const auto& vd = static_cast<const VariableDeclaration&>(*f.init);
+    if (vd.declarations.size() != 1) return false;
+    const auto& decl = vd.declarations.front();
+    if (!decl || !decl->id || decl->id->kind != NodeKind::Identifier) {
+        return false;
+    }
+    const std::string counter =
+        static_cast<const Identifier&>(*decl->id).name;
+    const auto start = countedLiteralInt(decl->init.get());
+    if (!start) return false;
+    const auto& b = static_cast<const BinaryExpr&>(*f.condition);
+    if (b.op != BinaryOp::LessThan && b.op != BinaryOp::LessThanEqual) {
+        return false;
+    }
+    const Identifier* lhs = asIdentifier(b.left.get());
+    if (!lhs || lhs->name != counter || !b.right) return false;
+    std::string bound;
+    if (b.right->kind == NodeKind::Identifier) {
+        bound = static_cast<const Identifier&>(*b.right).name;
+        if (bound == counter) return false;
+        const auto boundBinding = g.lookup(bound);
+        if (!boundBinding || boundBinding->cell) return false;
+    } else if (b.right->kind != NodeKind::NumberLiteral) {
+        return false;
+    }
+    if (!isUnitUpdate(*f.update, counter)) return false;
+    const Identifier* target = nullptr;
+    if (!matchStringBody(*f.body, counter, bound, target, false,
+                         parseToIsBuiltin) ||
+        !target) {
+        return false;
+    }
+    const auto recv = g.lookup(target->name);
+    if (!recv || recv->cell || classify(recv->type).shape != Shape::String) {
+        return false;
+    }
+    const std::string boundText = g.expr(*b.right);
+    if (boundText.empty()) return false;
+    found.receiver = g.expr(*target);
+    found.count = "(static_cast<double>(" + boundText +
+                  ") - static_cast<double>(" + std::to_string(*start) + ")" +
+                  (b.op == BinaryOp::LessThanEqual ? " + 1.0" : "") + ")";
+    found.stringAppend = true;
+    return true;
+}
+
 bool PushReserveEmitter::run(const WhileStatement& ws, CountedPush& found) {
     if (!ws.condition || ws.condition->kind != NodeKind::BinaryExpr) return false;
     const auto& b = static_cast<const BinaryExpr&>(*ws.condition);
@@ -801,6 +1045,23 @@ bool PushReserveEmitter::run(const WhileStatement& ws, CountedPush& found) {
     const BinaryExpr* sparseTest = nullptr;
     if (!matchBody(ws, counter->name, bound, array, sparseTest, parseToIsBuiltin) ||
         !array) {
+        // Worker-transfer fix 3: a counted string-append loop reserves its
+        // remaining appends once, exactly like a counted push loop.
+        const Identifier* stringTarget = nullptr;
+        if (ws.body &&
+            matchStringBody(*ws.body, counter->name, bound, stringTarget,
+                            true, parseToIsBuiltin) &&
+            stringTarget) {
+            const auto recv = g.lookup(stringTarget->name);
+            if (recv && !recv->cell &&
+                classify(recv->type).shape == Shape::String &&
+                g.lookup(counter->name)) {
+                found.receiver = g.expr(*stringTarget);
+                found.count = count;
+                found.stringAppend = true;
+                return true;
+            }
+        }
         return matchCollectionFill(ws, b, *counter, found, parseToIsBuiltin);
     }
     if (array->name == counter->name) return false;
@@ -844,8 +1105,36 @@ void Generator::emitPushReserveHint(const WhileStatement& ws, std::string& out,
         line(out, indent, found.receiver + "->reserveForCountedFill(" + found.count + ");");
         return;
     }
+    if (found.stringAppend) {
+        needsString_ = true;
+        line(out, indent,
+             "::cp3::runtime::strings::reserveAppendHint(" + found.receiver +
+                 ", ((" + found.count +
+                 ") > 0.0 && (" + found.count +
+                 ") < 9007199254740992.0) ? static_cast<std::size_t>(" +
+                 found.count + ") : std::size_t(0));");
+        return;
+    }
     line(out, indent, "::cp3::runtime::arrayReservePush(" + found.receiver + ", " +
                           found.count + ");");
+}
+
+void detail::PushReserveEmitter::emitForStringReserveHint(
+    const ForStatement& f, std::string& out, int indent) {
+    CountedPush found;
+    if (!runForStringAppend(f, found, parseToBuiltin())) return;
+    g.needsString_ = true;
+    line(out, indent,
+         "::cp3::runtime::strings::reserveAppendHint(" + found.receiver +
+               ", ((" + found.count +
+               ") > 0.0 && (" + found.count +
+               ") < 9007199254740992.0) ? static_cast<std::size_t>(" + found.count +
+               ") : std::size_t(0));");
+}
+
+void emitForStringAppendReserveHint(Generator& g, const ForStatement& f,
+                                    std::string& out, int indent) {
+    detail::PushReserveEmitter(g).emitForStringReserveHint(f, out, indent);
 }
 
 }  // namespace cp3

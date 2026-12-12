@@ -200,6 +200,26 @@ struct AssignEmitter {
     std::string identifier(const AssignmentExpr& a, const Identifier& id);
     std::string stringSelfAppend(const AssignmentExpr& a, const Identifier& id,
                                  const std::string& target);
+    // `String.fromCharCode(...)` append inline (worker-transfer fix 2): the
+    // byte(s) are evaluated once before `push_back`, so the temporary SSO
+    // string and its append disappear. Empty unless the call is the unbound
+    // `String` namespace form with every argument a safe append operand.
+    bool recognizeFromCharCode(const Expr* value,
+                               std::vector<const Expr*>& args);
+    std::string fromCharCodeAppend(const CallExpr& call,
+                                   const std::string& target,
+                                   const std::string& targetName);
+    // Loop-local int64 sites (support/int/int_mode.cpp plan, consulted via
+    // `activeLoopInt64_`): the append/accumulate statements of a promoted
+    // loop, spelled on the int64 aliases. A spelling failure sets the
+    // active plan's `failed` flag so control.cpp discards the int64 loop.
+    std::string loopInt64Append(const AssignmentExpr& a, const Identifier& id,
+                                const std::string& target);
+    std::string loopInt64Accumulate(const AssignmentExpr& a,
+                                    const Identifier& id);
+    std::optional<std::string> loopInt64Affine(const Expr& e, bool root);
+    std::optional<std::int64_t> constAffineValue(const Expr& e);
+    std::optional<std::int64_t> plainCounterOffset(const Expr& e);
     bool safeAppendOperand(const Expr& operand);
     bool referencesName(const Expr& operand, const std::string& name);
     // The one proven R2 write, in the int64 register (empty when this
@@ -617,6 +637,360 @@ bool AssignEmitter::referencesName(const Expr& operand, const std::string& name)
     }
 }
 
+// The unbound `String.fromCharCode` call shape both append forms share:
+// a non-optional namespace member call whose arguments are all safe append
+// operands (the stringSelfAppend precedent) of number/native/bool shape
+// (`scalar::byteOf` has double and integral spellings for exactly those).
+bool AssignEmitter::recognizeFromCharCode(
+    const Expr* value, std::vector<const Expr*>& args) {
+    if (!value || value->kind != NodeKind::CallExpr) return false;
+    const auto& call = static_cast<const CallExpr&>(*value);
+    if (call.optional || !call.callee ||
+        call.callee->kind != NodeKind::MemberExpr || call.arguments.empty()) {
+        return false;
+    }
+    const auto& member = static_cast<const MemberExpr&>(*call.callee);
+    if (member.optional || member.property != "fromCharCode" ||
+        !isNamespaceObject(member.object.get(), "String") ||
+        g.hasValueBinding("String")) {
+        return false;
+    }
+    args.clear();
+    for (const ExprPtr& arg : call.arguments) {
+        if (!arg || arg->kind == NodeKind::SpreadElement ||
+            !safeAppendOperand(*arg)) {
+            return false;
+        }
+        const Shape shape = g.info(*arg).shape;
+        if (shape != Shape::Number && shape != Shape::Native &&
+            shape != Shape::Bool) {
+            return false;
+        }
+        args.push_back(arg.get());
+    }
+    return !args.empty();
+}
+
+// `s += String.fromCharCode(e)` (and the `s = s + ...` twin): one
+// `push_back` of the byte `scalar::byteOf` computes from `e`, evaluated as
+// the call argument before the push. The lambda keeps the assignment
+// expression's value (the target string, as the append form returns).
+// Multi-argument lists materialize every byte first, and only when no
+// argument reads the target itself.
+std::string AssignEmitter::fromCharCodeAppend(const CallExpr& call,
+                                              const std::string& target,
+                                              const std::string& targetName) {
+    std::vector<const Expr*> args;
+    if (!recognizeFromCharCode(&call, args)) return std::string();
+    if (args.size() > 1) {
+        for (const Expr* arg : args) {
+            if (referencesName(*arg, targetName)) return std::string();
+        }
+    }
+    g.needsString_ = true;
+    const std::optional<Type> savedExpected = g.expected_;
+    g.expected_ = Type::number();
+    std::vector<std::string> texts;
+    for (const Expr* arg : args) texts.push_back(g.expr(*arg));
+    g.expected_ = savedExpected;
+    if (texts.size() == 1) {
+        // `auto&`, not decltype(auto): decltype(auto) on the target
+        // variable deduces its declared type BY VALUE here, copying the
+        // whole string on every append.
+        return "([&]() -> auto& { " + target +
+               ".push_back(static_cast<char>(::cp3::runtime::scalar::byteOf(" +
+               texts.front() + "))); return " + target + "; }())";
+    }
+    std::string lambda = "([&]() -> auto& { ";
+    for (std::size_t i = 0; i < texts.size(); ++i) {
+        lambda += "const auto cp3_fcc" + std::to_string(i) +
+                  " = ::cp3::runtime::scalar::byteOf(" + texts[i] + "); ";
+    }
+    for (std::size_t i = 0; i < texts.size(); ++i) {
+        lambda += target + ".push_back(static_cast<char>(cp3_fcc" +
+                  std::to_string(i) + ")); ";
+    }
+    lambda += "return " + target + "; }())";
+    return lambda;
+}
+
+// A compile-time constant of the affine grammar (literal or numeric const,
+// `+`/`-`/`*` over those), or nullopt. `%` is deliberately absent: a
+// remainder is a bounded atom in the analysis, never a plain multiplier.
+std::optional<std::int64_t> AssignEmitter::constAffineValue(const Expr& e) {
+    if (const auto k = integralLiteralValue(e)) return k;
+    if (e.kind == NodeKind::Identifier) {
+        const auto binding = g.sema_.resolvedBindings.find(e.nodeId);
+        if (binding == g.sema_.resolvedBindings.end()) return std::nullopt;
+        const auto value = g.numericConstBindings_.find(binding->second);
+        if (value == g.numericConstBindings_.end() ||
+            !std::isfinite(value->second) ||
+            std::floor(value->second) != value->second ||
+            value->second < -9007199254740991.0 ||
+            value->second > 9007199254740991.0) {
+            return std::nullopt;
+        }
+        return static_cast<std::int64_t>(value->second);
+    }
+    if (e.kind == NodeKind::UnaryExpr) {
+        const auto& unary = static_cast<const UnaryExpr&>(e);
+        if (!unary.operand) return std::nullopt;
+        const auto inner = constAffineValue(*unary.operand);
+        if (!inner) return std::nullopt;
+        if (unary.op == UnaryOp::Negate) {
+            const __int128 v = -static_cast<__int128>(*inner);
+            if (v < -9007199254740991LL || v > 9007199254740991LL) {
+                return std::nullopt;
+            }
+            return static_cast<std::int64_t>(v);
+        }
+        if (unary.op == UnaryOp::Plus) return inner;
+        return std::nullopt;
+    }
+    if (e.kind == NodeKind::BinaryExpr) {
+        const auto& binary = static_cast<const BinaryExpr&>(e);
+        if (!binary.left || !binary.right ||
+            (binary.op != BinaryOp::Add && binary.op != BinaryOp::Subtract &&
+             binary.op != BinaryOp::Multiply)) {
+            return std::nullopt;
+        }
+        const auto left = constAffineValue(*binary.left);
+        const auto right = constAffineValue(*binary.right);
+        if (!left || !right) return std::nullopt;
+        __int128 v = 0;
+        if (binary.op == BinaryOp::Add) {
+            v = static_cast<__int128>(*left) + *right;
+        } else if (binary.op == BinaryOp::Subtract) {
+            v = static_cast<__int128>(*left) - *right;
+        } else {
+            v = static_cast<__int128>(*left) * *right;
+        }
+        if (v < -9007199254740991LL || v > 9007199254740991LL) {
+            return std::nullopt;
+        }
+        return static_cast<std::int64_t>(v);
+    }
+    return std::nullopt;
+}
+
+// The affine spelling of a promoted-loop argument: int64 literals, aliases
+// for the counter/bound/invariants, `+`/`-`/`*`-by-constant and `%`-by-
+// constant in the integer domain, and one root conditional (its test keeps
+// the ordinary double spelling - the analysis rejected counter/accumulator
+// roots there, and every other read still names its double original).
+std::optional<std::string> AssignEmitter::loopInt64Affine(const Expr& e,
+                                                          bool root) {
+    switch (e.kind) {
+        case NodeKind::NumberLiteral: {
+            if (const auto k = integralLiteralValue(e)) {
+                return "std::int64_t(" + std::to_string(*k) + ")";
+            }
+            return std::nullopt;
+        }
+        case NodeKind::Identifier: {
+            const auto binding = g.sema_.resolvedBindings.find(e.nodeId);
+            if (binding != g.sema_.resolvedBindings.end()) {
+                const auto alias =
+                    g.activeLoopInt64_.aliases.find(binding->second);
+                if (alias != g.activeLoopInt64_.aliases.end()) {
+                    return alias->second;
+                }
+            }
+            if (const auto k = constAffineValue(e)) {
+                return "std::int64_t(" + std::to_string(*k) + ")";
+            }
+            return std::nullopt;
+        }
+        case NodeKind::UnaryExpr: {
+            const auto& unary = static_cast<const UnaryExpr&>(e);
+            if (!unary.operand) return std::nullopt;
+            const auto inner = loopInt64Affine(*unary.operand, false);
+            if (!inner) return std::nullopt;
+            if (unary.op == UnaryOp::Negate) return "(-(" + *inner + "))";
+            if (unary.op == UnaryOp::Plus) return inner;
+            return std::nullopt;
+        }
+        case NodeKind::BinaryExpr: {
+            const auto& binary = static_cast<const BinaryExpr&>(e);
+            if (!binary.left || !binary.right) return std::nullopt;
+            if (binary.op == BinaryOp::Add || binary.op == BinaryOp::Subtract) {
+                const auto left = loopInt64Affine(*binary.left, false);
+                const auto right = loopInt64Affine(*binary.right, false);
+                if (!left || !right) return std::nullopt;
+                return "(" + *left +
+                       (binary.op == BinaryOp::Add ? " + " : " - ") + *right +
+                       ")";
+            }
+            if (binary.op == BinaryOp::Multiply) {
+                if (const auto k = constAffineValue(*binary.left)) {
+                    const auto right = loopInt64Affine(*binary.right, false);
+                    if (!right) return std::nullopt;
+                    return "(std::int64_t(" + std::to_string(*k) + ") * " +
+                           *right + ")";
+                }
+                if (const auto k = constAffineValue(*binary.right)) {
+                    const auto left = loopInt64Affine(*binary.left, false);
+                    if (!left) return std::nullopt;
+                    return "(" + *left + " * std::int64_t(" +
+                           std::to_string(*k) + "))";
+                }
+                return std::nullopt;
+            }
+            if (binary.op == BinaryOp::Modulo) {
+                const auto divisor = constAffineValue(*binary.right);
+                if (!divisor || *divisor == 0) return std::nullopt;
+                const auto left = loopInt64Affine(*binary.left, false);
+                if (!left) return std::nullopt;
+                return "(" + *left + " % std::int64_t(" +
+                       std::to_string(*divisor) + "))";
+            }
+            return std::nullopt;
+        }
+        case NodeKind::ConditionalExpr: {
+            if (!root) return std::nullopt;
+            const auto& cond = static_cast<const ConditionalExpr&>(e);
+            if (!cond.condition || !cond.whenTrue || !cond.whenFalse) {
+                return std::nullopt;
+            }
+            const auto whenTrue = loopInt64Affine(*cond.whenTrue, false);
+            const auto whenFalse = loopInt64Affine(*cond.whenFalse, false);
+            if (!whenTrue || !whenFalse) return std::nullopt;
+            return "(" + g.cond(*cond.condition) + " ? " + *whenTrue +
+                   " : " + *whenFalse + ")";
+        }
+        default:
+            return std::nullopt;
+    }
+}
+
+// `counter`, `counter + const`, `const + counter`, `counter - const` with
+// integral literals only (the plain snapshot index forms), by binding.
+std::optional<std::int64_t> AssignEmitter::plainCounterOffset(const Expr& e) {
+    if (e.kind == NodeKind::Identifier) {
+        const auto binding = g.sema_.resolvedBindings.find(e.nodeId);
+        if (binding != g.sema_.resolvedBindings.end() &&
+            binding->second == g.activeLoopInt64_.counterBinding) {
+            return std::int64_t(0);
+        }
+        return std::nullopt;
+    }
+    if (e.kind != NodeKind::BinaryExpr) return std::nullopt;
+    const auto& binary = static_cast<const BinaryExpr&>(e);
+    if (!binary.left || !binary.right) return std::nullopt;
+    if (binary.op == BinaryOp::Add) {
+        if (const auto left = plainCounterOffset(*binary.left)) {
+            if (const auto k = integralLiteralValue(*binary.right)) {
+                return *left + *k;
+            }
+        }
+        if (const auto right = plainCounterOffset(*binary.right)) {
+            if (const auto k = integralLiteralValue(*binary.left)) {
+                return *right + *k;
+            }
+        }
+        return std::nullopt;
+    }
+    if (binary.op == BinaryOp::Subtract) {
+        if (const auto left = plainCounterOffset(*binary.left)) {
+            if (const auto k = integralLiteralValue(*binary.right)) {
+                return *left - *k;
+            }
+        }
+    }
+    return std::nullopt;
+}
+
+std::string AssignEmitter::loopInt64Append(const AssignmentExpr& a,
+                                           const Identifier& id,
+                                           const std::string& target) {
+    const Expr* callExpr = nullptr;
+    if (a.op == AssignOp::Add) {
+        callExpr = a.value.get();
+    } else if (a.op == AssignOp::Assign && a.value &&
+               a.value->kind == NodeKind::BinaryExpr) {
+        const auto& add = static_cast<const BinaryExpr&>(*a.value);
+        if (add.op == BinaryOp::Add && add.left && add.right) {
+            const auto isTarget = [&](const Expr* e) {
+                return e->kind == NodeKind::Identifier &&
+                       static_cast<const Identifier&>(*e).name == id.name;
+            };
+            if (isTarget(add.left.get())) callExpr = add.right.get();
+            else if (isTarget(add.right.get())) callExpr = add.left.get();
+        }
+    }
+    std::vector<const Expr*> args;
+    std::optional<std::string> affine;
+    if (callExpr && recognizeFromCharCode(callExpr, args) &&
+        args.size() == 1) {
+        affine = loopInt64Affine(*args.front(), true);
+    }
+    if (!affine) {
+        g.activeLoopInt64_.failed = true;
+        return "(" + target + ")";
+    }
+    g.needsString_ = true;
+    return "([&]() -> auto& { " + target +
+           ".push_back(static_cast<char>(::cp3::runtime::scalar::byteOf(" +
+           *affine + "))); return " + target + "; }())";
+}
+
+std::string AssignEmitter::loopInt64Accumulate(const AssignmentExpr& a,
+                                               const Identifier& id) {
+    (void)id;
+    const Expr* site = nullptr;
+    if (a.op == AssignOp::Add) {
+        site = a.value.get();
+    } else if (a.op == AssignOp::Assign && a.value &&
+               a.value->kind == NodeKind::BinaryExpr) {
+        const auto& add = static_cast<const BinaryExpr&>(*a.value);
+        if (add.op == BinaryOp::Add && add.left && add.right) {
+            const auto isAcc = [&](const Expr* e) {
+                return e->kind == NodeKind::Identifier &&
+                       static_cast<const Identifier&>(*e).name == id.name;
+            };
+            if (isAcc(add.left.get())) site = add.right.get();
+            else if (isAcc(add.right.get())) site = add.left.get();
+        }
+    }
+    const Expr* index = nullptr;
+    if (site && site->kind == NodeKind::CallExpr) {
+        const auto& call = static_cast<const CallExpr&>(*site);
+        if (!call.optional && call.callee &&
+            call.callee->kind == NodeKind::MemberExpr &&
+            call.arguments.size() == 1 && call.arguments.front()) {
+            const auto& member =
+                static_cast<const MemberExpr&>(*call.callee);
+            if (!member.optional && member.property == "charCodeAt") {
+                index = call.arguments.front().get();
+            }
+        }
+    } else if (site && site->kind == NodeKind::IndexExpr) {
+        const auto& bracket = static_cast<const IndexExpr&>(*site);
+        if (!bracket.optional) index = bracket.index.get();
+    }
+    const auto& active = g.activeLoopInt64_;
+    const auto expected = active.accumulateNodes.find(a.nodeId);
+    const std::optional<std::int64_t> offset =
+        index ? plainCounterOffset(*index) : std::nullopt;
+    if (!offset || expected == active.accumulateNodes.end() ||
+        *offset != expected->second || active.snapshotData.empty() ||
+        active.accumulatorAlias.empty()) {
+        g.activeLoopInt64_.failed = true;
+        return "0.0";
+    }
+    std::string subscript = active.counterAlias;
+    if (*offset > 0) {
+        subscript += " + " + std::to_string(*offset);
+    } else if (*offset < 0) {
+        subscript += " - " + std::to_string(-*offset);
+    }
+    const std::string byte = "static_cast<std::int64_t>(static_cast<unsigned char>(" +
+                             active.snapshotData +
+                             "[static_cast<std::size_t>(" + subscript + ")]))";
+    return "([&]() -> decltype(auto) { return static_cast<double>(" +
+           active.accumulatorAlias + " += " + byte + "); }())";
+}
+
 std::string AssignEmitter::stringSelfAppend(const AssignmentExpr& a, const Identifier& id,
                                             const std::string& target) {
     if (a.op != AssignOp::Assign) return {};
@@ -637,6 +1011,16 @@ std::string AssignEmitter::stringSelfAppend(const AssignmentExpr& a, const Ident
         static_cast<const Identifier&>(*first).name != id.name) return {};
     if (tail.size() == 1) {
         const Expr* only = tail.front();
+        // `s = s + String.fromCharCode(e)`: the inline push_back form (the
+        // byte is evaluated before the push, and the safe-operand proof
+        // above rules out a mutation of the target in between).
+        if (only->kind == NodeKind::CallExpr) {
+            if (std::string t = fromCharCodeAppend(
+                    static_cast<const CallExpr&>(*only), target, id.name);
+                !t.empty()) {
+                return t;
+            }
+        }
         if (referencesName(*only, id.name)) {
             // The suffix reads the destination itself (`s = s + s`): copy it
             // out first -- concatViews builds a fresh string before append
@@ -674,7 +1058,28 @@ std::string AssignEmitter::identifier(const AssignmentExpr& a,
         (binding && binding->type.kind != TypeKind::Error)
             ? classify(binding->type)
             : g.info(*a.target);
+    // Loop-local int64 promotion sites (plan-proven in int_mode.cpp): the
+    // whitelisted append/accumulate statements of a promoted loop spell on
+    // the int64 aliases instead of the double originals.
+    if (g.activeLoopInt64_.active) {
+        if (g.activeLoopInt64_.appendNodes.count(a.nodeId) != 0) {
+            return loopInt64Append(a, id, target);
+        }
+        if (g.activeLoopInt64_.accumulateNodes.count(a.nodeId) != 0) {
+            return loopInt64Accumulate(a, id);
+        }
+    }
     if (binding && !binding->cell && T.shape == Shape::String) {
+        // `s += String.fromCharCode(e)`: push the byte directly instead of
+        // materializing a one-char temporary string and appending it.
+        if (a.op == AssignOp::Add && a.value &&
+            a.value->kind == NodeKind::CallExpr) {
+            if (std::string t = fromCharCodeAppend(
+                    static_cast<const CallExpr&>(*a.value), target, id.name);
+                !t.empty()) {
+                return t;
+            }
+        }
         if (std::string append = stringSelfAppend(a, id, target); !append.empty()) return append;
     }
     // The assigned value is emitted against the target's type (an object

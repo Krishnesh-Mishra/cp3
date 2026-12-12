@@ -6,7 +6,9 @@
 // declarations + definitions (default arguments live on the forward declaration
 // only) and the definition body. A provably pure small leaf body additionally
 // carries the always-inline hint on its definition only (AlwaysInlineLeafScan
-// below). Parameter spelling and return-type resolution
+// below), and a provably effect-free, non-trapping leaf body carries the pure
+// hint there too (the same scan in pure mode - see addFunction). Parameter
+// spelling and return-type resolution
 // live in emit/patterns.cpp and this unit; `async function` bodies lower to C++20
 // coroutines whose promise type is the runtime's `Promise<T>` (spec §14).
 // A form with no C++ spelling is a hard type error, never a skipped program.
@@ -86,6 +88,26 @@ constexpr const char* kAlwaysInlineMacroBlock =
     "#endif\n"
     "#endif  // CP3_ALWAYS_INLINE\n";
 
+// The generated-code spelling of the pure hint on a qualifying definition
+// (see addFunction): no CP3_PURE exists in the runtime headers, so the
+// definition stream carries this guarded block once per TU, with the same
+// `_MSC_VER`-first guard order as CP3_ALWAYS_INLINE above. MSVC has no pure
+// function declaration specifier, so the hint is empty there (the attribute
+// is an optimization hint only, never a semantics carrier). The marker line
+// is searched for in the accumulated defs exactly as for always-inline.
+constexpr const char* kPureMacroLine =
+    "#define CP3_PURE __attribute__((pure))\n";
+constexpr const char* kPureMacroBlock =
+    "#ifndef CP3_PURE\n"
+    "#if defined(_MSC_VER)\n"
+    "#define CP3_PURE\n"
+    "#elif defined(__clang__) || defined(__GNUC__)\n"
+    "#define CP3_PURE __attribute__((pure))\n"
+    "#else\n"
+    "#define CP3_PURE\n"
+    "#endif\n"
+    "#endif  // CP3_PURE\n";
+
 // Size caps for the always-inline hint: inlining is unobservable except for
 // code size, and every admitted call site would carry a copy of the body, so
 // only bodies that are small by construction qualify. The node cap is the
@@ -121,20 +143,39 @@ std::optional<std::uint32_t> alwaysInlineBindingOf(const SemaResult& sema,
 // publishes in `resolvedBindings`. Async and generic functions reject up
 // front; virtual/override cannot occur (addFunction emits free functions
 // only - methods never reach it).
+//
+// Pure mode (pureMode = true, the CP3_PURE verdict in addFunction) reuses
+// this walk without the size caps - purity is a property of the body's
+// effects, not its size, and the attribute's value is precisely for leaf
+// bodies too large to always-inline - and adds the fail-closed extras a
+// wrong pure attribute needs: no loops (termination is unproved, and a
+// deletable/hoistable pure call must not silently drop a diverging loop),
+// no string/null/regexp/array/object/range literals (allocation or
+// non-numeric values), and every read, write and operator operand/result
+// typed `number`/`boolean`/`f64` by sema - the spellings whose lowering is
+// a direct double/bool operation or a verified-pure runtime helper, with
+// no checked-integer, allocation or coercion throw in reach. `Math.*`
+// calls narrow to the whitelist in pureMathProperty (the leaf scan's
+// any-member admission includes `Math.random`, whose thread-local RNG
+// state in std/math makes it impure), and `parseTo` narrows to the
+// identity conversions (number/f64 source into a number/f64/bool target);
+// the checked narrowings reject on their operand/result types.
 class AlwaysInlineLeafScan final : public StructuralWalk {
 public:
     AlwaysInlineLeafScan(
         const FunctionDeclaration& decl, const SemaResult& sema,
         const std::unordered_map<std::uint32_t, double>& numericConsts,
         std::function<bool(const std::string&)> hasValueBinding,
-        std::function<bool(const std::string&)> unshadowedName)
+        std::function<bool(const std::string&)> unshadowedName,
+        bool pureMode = false)
         : sema_(sema),
           numericConsts_(numericConsts),
           hasValueBinding_(std::move(hasValueBinding)),
-          unshadowedName_(std::move(unshadowedName)) {
+          unshadowedName_(std::move(unshadowedName)),
+          pureMode_(pureMode) {
         if (decl.isAsync || decl.isExported || !decl.body ||
             !decl.typeParams.empty() ||
-            decl.params.size() > kAlwaysInlineMaxParams) {
+            (!pureMode && decl.params.size() > kAlwaysInlineMaxParams)) {
             reject = true;
             return;
         }
@@ -158,7 +199,7 @@ public:
 protected:
     bool onNode(const Node& node) override {
         if (reject) return true;
-        if (++nodes_ > kAlwaysInlineMaxNodes) {
+        if (!pureMode_ && ++nodes_ > kAlwaysInlineMaxNodes) {
             reject = true;
             return true;
         }
@@ -180,7 +221,7 @@ protected:
             case NodeKind::ThrowStatement:
             case NodeKind::TryStatement:
             case NodeKind::LabeledStatement:
-                if (++statements_ > kAlwaysInlineMaxStatements) {
+                if (!pureMode_ && ++statements_ > kAlwaysInlineMaxStatements) {
                     reject = true;
                     return true;
                 }
@@ -210,16 +251,47 @@ protected:
             case NodeKind::WeakExpr:
                 reject = true;
                 return true;
-            case NodeKind::UnaryExpr:
-                if (static_cast<const UnaryExpr&>(node).op ==
-                    UnaryOp::Delete) {
+            case NodeKind::StringLiteral:
+            case NodeKind::NullLiteral:
+            case NodeKind::UndefinedLiteral:
+            case NodeKind::RegExpLiteral:
+            case NodeKind::ArrayLiteral:
+            case NodeKind::ObjectLiteral:
+            case NodeKind::RangeExpr:
+            case NodeKind::WhileStatement:
+            case NodeKind::DoWhileStatement:
+            case NodeKind::ForStatement:
+                // Pure mode only: allocating/non-numeric literals and loops
+                // (termination unproved - see the class comment). The
+                // always-inline verdict keeps admitting them.
+                if (pureMode_) {
                     reject = true;
                     return true;
                 }
                 break;
+            case NodeKind::UnaryExpr: {
+                const auto& unary = static_cast<const UnaryExpr&>(node);
+                if (unary.op == UnaryOp::Delete) {
+                    reject = true;
+                    return true;
+                }
+                if (pureMode_ &&
+                    ((unary.op != UnaryOp::Negate && unary.op != UnaryOp::Plus &&
+                      unary.op != UnaryOp::Not && unary.op != UnaryOp::BitNot) ||
+                     !pureNodeOk(node) || !pureOperandOk(unary.operand.get()))) {
+                    reject = true;
+                    return true;
+                }
+                break;
+            }
             case NodeKind::MemberExpr: {
                 const auto& member = static_cast<const MemberExpr&>(node);
                 if (member.optional || !isMathRoot(member.object.get())) {
+                    reject = true;
+                    return true;
+                }
+                if (pureMode_ && (!pureMathProperty(member.property) ||
+                                  !pureNodeOk(node))) {
                     reject = true;
                     return true;
                 }
@@ -227,7 +299,48 @@ protected:
             }
             case NodeKind::CallExpr: {
                 const auto& call = static_cast<const CallExpr&>(node);
-                if (!mathCallAllowed(call) && !parseToAllowed(call)) {
+                const bool mathCall = mathCallAllowed(call);
+                if (!mathCall && !parseToAllowed(call)) {
+                    reject = true;
+                    return true;
+                }
+                if (pureMode_ && !pureCallOk(call, mathCall)) {
+                    reject = true;
+                    return true;
+                }
+                break;
+            }
+            case NodeKind::BinaryExpr: {
+                const auto& binary = static_cast<const BinaryExpr&>(node);
+                if (pureMode_ &&
+                    (binary.op == BinaryOp::In ||
+                     binary.op == BinaryOp::Instanceof || !pureNodeOk(node) ||
+                     !pureOperandOk(binary.left.get()) ||
+                     !pureOperandOk(binary.right.get()))) {
+                    reject = true;
+                    return true;
+                }
+                break;
+            }
+            case NodeKind::LogicalExpr: {
+                const auto& logical = static_cast<const LogicalExpr&>(node);
+                if (pureMode_ &&
+                    (logical.op == LogicalOp::Nullish || !pureNodeOk(node) ||
+                     !pureOperandOk(logical.left.get()) ||
+                     !pureOperandOk(logical.right.get()))) {
+                    reject = true;
+                    return true;
+                }
+                break;
+            }
+            case NodeKind::ConditionalExpr: {
+                const auto& conditional =
+                    static_cast<const ConditionalExpr&>(node);
+                if (pureMode_ &&
+                    (!pureNodeOk(node) ||
+                     !pureOperandOk(conditional.condition.get()) ||
+                     !pureOperandOk(conditional.whenTrue.get()) ||
+                     !pureOperandOk(conditional.whenFalse.get()))) {
                     reject = true;
                     return true;
                 }
@@ -241,12 +354,22 @@ protected:
                     reject = true;
                     return true;
                 }
+                // The target's own type is binding-checked in
+                // writeIdentifier; the value must be numeric/bool here.
+                if (pureMode_ && !pureOperandOk(assignment.value.get())) {
+                    reject = true;
+                    return true;
+                }
                 break;
             }
             case NodeKind::UpdateExpr: {
                 const auto& update = static_cast<const UpdateExpr&>(node);
                 if (!update.operand ||
                     update.operand->kind != NodeKind::Identifier) {
+                    reject = true;
+                    return true;
+                }
+                if (pureMode_ && !pureOperandOk(update.operand.get())) {
                     reject = true;
                     return true;
                 }
@@ -276,6 +399,9 @@ protected:
         if (paramBindings_.count(*binding) != 0 ||
             localBindings_.count(*binding) != 0 ||
             numericConsts_.count(*binding) != 0) {
+            if (pureMode_ && !pureOperandOk(&id)) {
+                reject = true;
+            }
             return;
         }
         reject = true;
@@ -286,6 +412,10 @@ protected:
         const auto binding = alwaysInlineBindingOf(sema_, id.nodeId);
         if (!binding || (paramBindings_.count(*binding) == 0 &&
                          localBindings_.count(*binding) == 0)) {
+            reject = true;
+            return;
+        }
+        if (pureMode_ && !pureOperandOk(&id)) {
             reject = true;
         }
     }
@@ -359,10 +489,89 @@ private:
                base.kind == TypeKind::Native;
     }
 
+    // Pure-mode type gate: `number`/`boolean`/`f64` only - the spellings
+    // whose every operator lowering in this body is a direct double/bool
+    // operation (or a verified-pure helper, see pureCallOk), never a
+    // checked-integer helper, an allocation, or a coercion that can throw.
+    bool pureTypeOk(const Type& t) const {
+        const Type base = t.isLiteral() ? t.literalBaseType() : t;
+        return base.kind == TypeKind::Number ||
+               base.kind == TypeKind::Boolean ||
+               (base.kind == TypeKind::Native && base.name == "f64");
+    }
+
+    bool pureNodeOk(const Node& node) const {
+        const Type* t = sema_.typeOf(node.nodeId);
+        return t != nullptr && pureTypeOk(*t);
+    }
+
+    // The binding's declared type (sema's symbol table, keyed by the same
+    // declNodeId scheme as resolvedBindings): the fallback proof for a use
+    // node sema did not type (a write target, say).
+    bool pureBindingOk(std::uint32_t binding) const {
+        const auto it = sema_.symbols.find(binding);
+        return it != sema_.symbols.end() && pureTypeOk(it->second.type);
+    }
+
+    bool pureOperandOk(const Expr* e) const {
+        if (!e) return false;
+        if (pureNodeOk(*e)) return true;
+        if (e->kind == NodeKind::Identifier) {
+            const auto binding = alwaysInlineBindingOf(sema_, e->nodeId);
+            return binding && pureBindingOk(*binding);
+        }
+        return false;
+    }
+
+    // The Math surface with a pure runtime backing (std/math): every
+    // `Math.<fn>` lowering in src/std/math/codegen.cpp except `random`,
+    // whose thread-local xoshiro state (cp3/std/math.hpp) reads and writes
+    // memory across calls. The constants are `inline constexpr` reads.
+    bool pureMathProperty(const std::string& property) const {
+        static const char* const kPureMath[] = {
+            "sqrt", "abs", "floor", "ceil", "round", "trunc", "cbrt",
+            "log", "log2", "log10", "sin", "cos", "tan", "asin", "acos",
+            "atan", "sinh", "cosh", "tanh", "asinh", "acosh", "atanh",
+            "exp", "log1p", "sign", "pow", "min", "max", "gcd", "lcm",
+            "clamp", "lerp", "atan2", "hypot", "PI", "E", "LN2", "LN10",
+            "LOG2E", "LOG10E", "SQRT1_2", "SQRT2"};
+        for (const char* name : kPureMath) {
+            if (property == name) return true;
+        }
+        return false;
+    }
+
+    // Pure-mode call admission: a whitelisted Math call on numeric/bool
+    // arguments with a numeric/bool result, or the identity `parseTo`
+    // conversions only - a `number`/`f64` source into a
+    // number/`boolean`/`f64` result, whose lowering is `toNumber` on a
+    // double plus a cast (emit/call/call.cpp, `toNumber(double)` is the
+    // identity). Every checked narrowing (native-integer source or
+    // target) can throw and rejects on its operand/result types.
+    bool pureCallOk(const CallExpr& call, bool mathCall) const {
+        if (!pureNodeOk(call)) return false;
+        if (mathCall) {
+            const auto& member = static_cast<const MemberExpr&>(*call.callee);
+            if (!pureMathProperty(member.property)) return false;
+            for (const auto& arg : call.arguments) {
+                if (!arg || !pureOperandOk(arg.get())) return false;
+            }
+            return true;
+        }
+        const Type* argType =
+            sema_.typeOf(call.arguments.front()->nodeId);
+        if (argType == nullptr) return false;
+        const Type base =
+            argType->isLiteral() ? argType->literalBaseType() : *argType;
+        return base.kind == TypeKind::Number ||
+               (base.kind == TypeKind::Native && base.name == "f64");
+    }
+
     const SemaResult& sema_;
     const std::unordered_map<std::uint32_t, double>& numericConsts_;
     std::function<bool(const std::string&)> hasValueBinding_;
     std::function<bool(const std::string&)> unshadowedName_;
+    bool pureMode_ = false;
     std::unordered_set<std::uint32_t> paramBindings_;
     std::unordered_set<std::uint32_t> localBindings_;
     std::unordered_set<std::string> localNames_;
@@ -482,11 +691,11 @@ std::string Generator::arrayRefDeclText(const VariableDeclarator& d,
 // keeps the runtime normalization (negative indices, clamping, argument
 // order) identical to the owning `slice`/`substring` result. Every check
 // here is a guard that fails closed to the owning spelling: a receiver
-// that is not a plain identifier, a chained slice over another borrowed
-// binding (its owner would be a temporary `std::string` the view
-// conversion materializes, dead at the end of the declaration), a cell
-// spelling on either binding, or a declared type other than exactly
-// `string`.
+// that is not a plain identifier, a cell spelling on either binding, or
+// a declared type other than exactly `string`. A chained slice over
+// another borrowed binding forms its view directly over that
+// view-typed binding (`sliceViewFromView`), inheriting the root-owner
+// proof transitively.
 std::string Generator::stringRefDeclText(const VariableDeclarator& d,
                                          const std::string& name) {
     if (stringRefDecls_.count(d.nodeId) == 0) return std::string();
@@ -502,13 +711,12 @@ std::string Generator::stringRefDeclText(const VariableDeclarator& d,
         (method.property != "slice" && method.property != "substring")) {
         return std::string();
     }
-    // A slice over another borrowed binding would form its view into the
-    // temporary `std::string` converting that binding to the runtime's
-    // `const std::string&` parameter -- dead after this declaration.
+    // A slice over another borrowed binding is admitted: the receiver
+    // binding is view-typed and the borrowed-range emission spells the
+    // `*FromView` helpers over it directly (no converting temporary).
     const auto& recvId = static_cast<const Identifier&>(*method.object);
     const auto ownerBinding = sema_.resolvedBindings.find(recvId.nodeId);
-    if (ownerBinding == sema_.resolvedBindings.end() ||
-        stringRefDecls_.count(ownerBinding->second) != 0) {
+    if (ownerBinding == sema_.resolvedBindings.end()) {
         return std::string();
     }
     // A declared type is admitted only when it is exactly `string` (the
@@ -920,6 +1128,45 @@ void Generator::addFunction(const FunctionDeclaration& fd, std::string& decls,
     std::string fastBody;
     bool fastKept = false;
     if (tryFast) fastBody = intBody(fd, fastKept);
+
+    // Proved pure: AlwaysInlineLeafScan in pure mode (the class comment
+    // above) - the leaf rules with the size caps lifted, no loops, and
+    // every operand/result typed number/boolean/f64, so the body can
+    // neither write outside its own frame, allocate, nor throw: the only
+    // calls are whitelisted Math leaves and identity parseTo conversions.
+    // Numeric module consts may be read (they are immutable at the cp3
+    // level, and pure - unlike const - permits reading globals), which is
+    // also why no `const` hint is emitted anywhere: it would additionally
+    // promise zero memory reads (Math constants, initializer-list
+    // arguments and libm errno make that proof strictly harder) for a
+    // marginal CSE gain over pure. Two further gates fail closed: the
+    // return spelling must be double/bool (a pure signature over a
+    // string/handle return would drag allocation/refcount copies into the
+    // promise), and a kept int64 fast path excludes the hint (the ordinary
+    // definition then dispatches into the checked fast body, whose effects
+    // are not this scan's). The hint rides on the definition only, like
+    // always-inline: `pure` reads no ABI, so the header declaration every
+    // TU shares needs no matching spelling. Sema's FunctionEffects summary
+    // is deliberately not consulted: its builtin whitelist omits parseTo
+    // and it marks every Math call mayTrap (the same documented reason
+    // PureLeafFunctionScan re-derives purity instead).
+    const bool pureProved = [&]() -> bool {
+        if (fastKept || (ret != "double" && ret != "bool")) return false;
+        AlwaysInlineLeafScan scan(fd, sema_, numericConstBindings_,
+                                  [this](const std::string& name) {
+                                      return hasValueBinding(name);
+                                  },
+                                  [this](const std::string& name) {
+                                      return functions_.count(name) == 0 &&
+                                             importBindings_.count(name) == 0 &&
+                                             !hasValueBinding(name);
+                                  },
+                                  /*pureMode=*/true);
+        if (scan.reject) return false;
+        scan.run(fd);
+        return !scan.reject;
+    }();
+
     // The proved spec rides on both ordinary spellings (the forward
     // declaration and the definition are emitted from here, so they agree);
     // a kept int64 fast body has its own signature and stays unspecified.
@@ -950,10 +1197,12 @@ void Generator::addFunction(const FunctionDeclaration& fd, std::string& decls,
         bodyDecls.find(kAlwaysInlineMacroLine) == std::string::npos) {
         bodyDecls += kAlwaysInlineMacroBlock;
     }
+    if (pureProved && bodyDecls.find(kPureMacroLine) == std::string::npos) {
+        bodyDecls += kPureMacroBlock;
+    }
     emitLineDirective(fd, bodyDecls);
-    bodyDecls += (alwaysInlineProved ? "CP3_ALWAYS_INLINE " + signatureDef
-                                     : signatureDef) +
-                 " {\n";
+    bodyDecls += std::string(alwaysInlineProved ? "CP3_ALWAYS_INLINE " : "") +
+                 (pureProved ? "CP3_PURE " : "") + signatureDef + " {\n";
     // The prologue is structural: pin its lines to the function line so the
     // wrapper's argument stores cannot pose as statements of their own (the
     // source line counter would otherwise drift one line per statement).

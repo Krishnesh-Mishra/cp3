@@ -16,8 +16,9 @@
 //     outright (a call in the body could reach any of them; parameters are
 //     excluded wholesale in v1 because they are not cellified, so a
 //     pre-loop closure could capture and write a parameter counter while
-//     `cell == false`), and neither name is passed as a call argument (a
-//     callee could write through a `ref` parameter);
+//     `cell == false`), and neither name reaches a callee through a `ref`
+//     parameter (the counter alone is admitted as a bare by-value argument
+//     to a qualifying direct `function` call - see `checkCallArgs`);
 //   * so when the step executes, `x < B` still holds and `x + 1 <= B <= MAX`
 //     for every `B` of the type - the checked add cannot trap, at any width
 //     (i8..i128/u8..u128/usize/isize alike). The inclusive form `x <= B`
@@ -47,6 +48,7 @@
 // =============================================================================
 #include "support/int/loop_proof.h"
 
+#include <cstddef>
 #include <string>
 #include <utility>
 #include <vector>
@@ -218,12 +220,14 @@ class BodyWalk {
 public:
     BodyWalk(const SemaResult& sema, std::uint32_t counterBinding,
              std::string counterName, std::uint32_t boundBinding,
-             std::string boundName, int dir, bool expectIncrement)
+             std::string boundName, Type counterType, int dir,
+             bool expectIncrement)
         : sema_(sema),
           counterBinding_(counterBinding),
           counterName_(std::move(counterName)),
           boundBinding_(boundBinding),
           boundName_(std::move(boundName)),
+          counterType_(std::move(counterType)),
           dir_(dir),
           expectIncrement_(expectIncrement) {}
 
@@ -439,7 +443,7 @@ public:
             }
             case NodeKind::CallExpr: {
                 const auto& c = static_cast<const CallExpr&>(*e);
-                checkCallArgs(c.arguments);
+                checkCallArgs(c.arguments, c.callee.get());
                 walkExpr(c.callee.get());
                 for (const auto& arg : c.arguments) {
                     walkExpr(arg.get());
@@ -449,7 +453,10 @@ public:
             }
             case NodeKind::NewExpr: {
                 const auto& n = static_cast<const NewExpr&>(*e);
-                checkCallArgs(n.arguments);
+                // A `new` target never qualifies for the by-value
+                // refinement (nullptr callee): constructors/setters are
+                // exactly the aliasing surface it excludes.
+                checkCallArgs(n.arguments, nullptr);
                 walkExpr(n.callee.get());
                 for (const auto& arg : n.arguments) {
                     walkExpr(arg.get());
@@ -666,24 +673,162 @@ private:
         reject_ = true;
     }
 
-    // Neither tracked binding may be handed to a callee: a `ref` parameter
-    // would write it between the head test and the step. (Fail-closed in v1;
-    // a `FunctionEffects` refinement could admit provably non-mutating
-    // callees later.)
-    void checkCallArgs(const ExprList& args) {
-        for (const auto& arg : args) {
-            const Expr* a = arg.get();
+    // The one admitted hand-off of the counter: a bare argument at
+    // `argIndex` to a direct call of a single same-unit `function`
+    // declaration whose corresponding parameter is by-value and plain.
+    // All facts come from the sema side tables (this scan's signature
+    // carries no `Program`, and the hookup is unchanged):
+    //   * the callee is an identifier whose `resolvedBindings` entry names
+    //     the declaration, whose `symbols` entry is that function
+    //     (`isFunction`, name and decl id agreeing) and whose callee type
+    //     is a function type. An arrow variable, a function-typed
+    //     parameter/local (shadowed name) or a class binding fails here:
+    //     its decl is a declarator/parameter id with `isFunction == false`
+    //     and no `functions` entry under that id (arrows publish theirs
+    //     under the arrow node's id). An imported function fails here
+    //     too: `declareImported` never publishes a `FunctionInfo`.
+    //   * exactly one `functions` entry carries the callee name. Same-name
+    //     declarations are overload sets, and `resolvedBindings` names the
+    //     binding, not the chosen overload (the exclusion sema's own
+    //     effects pass applies), so an overload set - or any same-name
+    //     collision - rejects the whole name.
+    //   * the entry is non-generic and rest-free, and `argIndex` lands on
+    //     a declared parameter (no rest-element mapping to guess at).
+    //   * `FunctionEffects` for the declaration exists, is not async, and
+    //     reports no `ref` parameter. Sema derives `hasRefParam` from
+    //     `Parameter::isRef` over the whole parameter list and publishes
+    //     no per-parameter ref bit (`FunctionInfo` carries none), so any
+    //     `ref` parameter anywhere rejects every position - a fail-closed
+    //     subset of the corresponding-parameter rule. A `kMayMutate`
+    //     effect at this position likewise rejects.
+    //   * the parameter type is a plain copy shape (native numeric, bool
+    //     or enum - never a class/object/array/function/union type whose
+    //     setters or destructor could observe the hand-off) and equals
+    //     the counter's own type. Equality is the well-typed native shape
+    //     (native mode has no implicit conversions), and `proveCore` has
+    //     already established the counter type is a native integer, so
+    //     the admitted parameter is exactly that native integer.
+    // Soundness: cp3 has no address-of for locals; a `ref` parameter is
+    // the only channel aliasing a caller's binding, and it is rejected
+    // above. A by-value native integer is a copy the callee may local-
+    // assign without touching the caller's binding, whatever else the
+    // callee does (throw, write globals, recurse). A named declaration
+    // captures nothing itself; a nested declaration that captured and
+    // reassigned the counter would cellify it, which the candidate facts
+    // already reject, and references from frames nested in the body
+    // reject in `recordRead` regardless of this admission.
+    bool calleeAdmitsCounterByValue(const Expr* callee,
+                                     std::size_t argIndex) const {
+        if (!callee || callee->kind != NodeKind::Identifier) return false;
+        const auto& calleeId = static_cast<const Identifier&>(*callee);
+        const auto decl = bindingOf(sema_, calleeId.nodeId);
+        if (!decl || *decl == 0) return false;
+        int sameName = 0;
+        for (const auto& entry : sema_.functions) {
+            if (entry.second.name == calleeId.name) ++sameName;
+        }
+        if (sameName != 1) return false;
+        const auto symIt = sema_.symbols.find(*decl);
+        if (symIt == sema_.symbols.end() || !symIt->second.isFunction ||
+            symIt->second.name != calleeId.name ||
+            symIt->second.declNodeId != *decl) {
+            return false;
+        }
+        const Type* calleeType = sema_.typeOf(calleeId.nodeId);
+        if (!calleeType || calleeType->kind != TypeKind::Function) {
+            return false;
+        }
+        const auto fnIt = sema_.functions.find(*decl);
+        if (fnIt == sema_.functions.end()) return false;
+        const FunctionInfo& fn = fnIt->second;
+        if (fn.name != calleeId.name || fn.declNodeId != *decl ||
+            fn.hasRest || !fn.typeParams.empty()) {
+            return false;
+        }
+        if (argIndex >= fn.paramTypes.size()) return false;
+        const FunctionEffects* effects = sema_.effectsOf(*decl);
+        if (!effects || effects->hasRefParam || effects->isAsync) {
+            return false;
+        }
+        if (!effects->paramEffects.empty()) {
+            if (effects->paramEffects.size() != fn.paramTypes.size()) {
+                return false;
+            }
+            if (effects->paramEffects[argIndex] &
+                ParamEffect::kMayMutate) {
+                return false;
+            }
+        }
+        Type paramType = fn.paramTypes[argIndex];
+        if (paramType.isLiteral()) paramType = paramType.literalBaseType();
+        if (paramType.isUnknown() || paramType.isError()) return false;
+        const bool plainShape = isNativeInteger(paramType) ||
+                                isNativeFloat(paramType) ||
+                                paramType.kind == TypeKind::Boolean ||
+                                paramType.kind == TypeKind::Enum;
+        if (!plainShape || paramType != counterType_) return false;
+        return nativeById(paramType.name) != nullptr &&
+               isNativeInteger(paramType);
+    }
+
+    // Neither tracked binding may be handed to a callee through a `ref`
+    // parameter: it would write the binding between the head test and the
+    // step. The bound binding rejects as a bare argument unconditionally
+    // (the refinement here is the counter's alone, so the existing
+    // disjointness behaviour for every non-counter binding is unchanged);
+    // the counter rejects unless `calleeAdmitsCounterByValue` admits this
+    // exact position. Spread arguments never admit (their parameter
+    // position is not the written one), a `new` target arrives with a
+    // null callee and never admits, and a tracked binding as the root of
+    // a member/index callee chain (method call on the counter) rejects.
+    void checkCallArgs(const ExprList& args, const Expr* callee) {
+        if (callee) {
+            if (const Identifier* root = rootIdentifier(callee)) {
+                const auto rootBinding = bindingOf(sema_, root->nodeId);
+                if ((rootBinding &&
+                     (*rootBinding == counterBinding_ ||
+                      (boundBinding_ != 0 &&
+                       *rootBinding == boundBinding_))) ||
+                    (!rootBinding && trackedName(root->name))) {
+                    reject_ = true;
+                    return;
+                }
+            }
+        }
+        for (std::size_t i = 0; i < args.size(); ++i) {
+            const Expr* a = args[i].get();
             if (!a) continue;
             if (a->kind == NodeKind::SpreadElement) {
-                a = static_cast<const SpreadElement&>(*a).argument.get();
+                const Expr* inner =
+                    static_cast<const SpreadElement&>(*a).argument.get();
+                if (!inner || inner->kind != NodeKind::Identifier) continue;
+                const auto& id = static_cast<const Identifier&>(*inner);
+                const auto binding = bindingOf(sema_, id.nodeId);
+                if ((binding && (*binding == counterBinding_ ||
+                                 (boundBinding_ != 0 &&
+                                  *binding == boundBinding_))) ||
+                    (!binding && trackedName(id.name))) {
+                    reject_ = true;
+                    return;
+                }
+                continue;
             }
-            if (!a || a->kind != NodeKind::Identifier) continue;
+            if (a->kind != NodeKind::Identifier) continue;
             const auto& id = static_cast<const Identifier&>(*a);
             const auto binding = bindingOf(sema_, id.nodeId);
-            if ((binding && (*binding == counterBinding_ ||
-                             (boundBinding_ != 0 &&
-                              *binding == boundBinding_))) ||
-                (!binding && trackedName(id.name))) {
+            if (binding && boundBinding_ != 0 &&
+                *binding == boundBinding_) {
+                reject_ = true;
+                return;
+            }
+            if (binding && *binding == counterBinding_) {
+                if (!calleeAdmitsCounterByValue(callee, i)) {
+                    reject_ = true;
+                    return;
+                }
+                continue;
+            }
+            if (!binding && trackedName(id.name)) {
                 reject_ = true;
                 return;
             }
@@ -795,6 +940,7 @@ private:
     std::string counterName_;
     std::uint32_t boundBinding_ = 0;  // 0: literal bound (nothing to write)
     std::string boundName_;
+    Type counterType_;  // proven native-integer counter type (proveCore)
     int dir_ = 1;
     bool expectIncrement_ = true;
     bool reject_ = false;
@@ -916,7 +1062,8 @@ std::optional<LoopOverflowProof> proveCore(const Expr* condition,
         }
 
         BodyWalk walk(sema, *counterBinding, counterId.name, boundBinding,
-                      boundName, orient.dir, /*expectIncrement=*/!isFor);
+                      boundName, *counterType, orient.dir,
+                      /*expectIncrement=*/!isFor);
         walk.walkStmt(body);
         if (walk.reject()) continue;
         if (isFor) {
