@@ -5,8 +5,9 @@
 // concern declared in detail/loader.h.
 //
 // `import native "id" as alias` resolves to
-// `<project>/.cp3/native/<id>/native.json` (the metadata `cp3c
-// native-install` wrote) and to its sibling `index.cp3`. The binding is read
+// `.cp3/native/<id>/native.json` (the metadata `cp3c native-install` wrote)
+// and its sibling `index.cp3`. Installed package assets can also live at the
+// consuming project root. The binding is read
 // and validated here, so a missing, malformed or stale binding is reported at
 // the import site - not as an opaque C++ error three stages later.
 //
@@ -62,6 +63,11 @@ void ProgramLoader::resolveNativePaths(NativeModule& module,
     for (std::string& dir : module.libDirs) {
         resolveRecordedPath(dir, projectRoot);
     }
+    for (auto* libraries : {&module.staticLibraries, &module.sharedLibraries, &module.runtimeDlls}) {
+        for (auto& path : *libraries) {
+            resolveRecordedPath(path, projectRoot);
+        }
+    }
 }
 
 // The diagnostic a failed binding load reports, and its remedy.
@@ -108,8 +114,20 @@ bool ProgramLoader::loadNativeBinding(const CompilationUnit& unit,
                    "import native \"<id>\" as <alias>");
         return false;
     }
-    const fs::path dir = unit.packageRoot / ".cp3" / "native" / fs::path(id);
-    const NativeReadResult result = readNativeBinding(dir);
+    const fs::path relative = fs::path(".cp3") / "native" / id;
+    fs::path root = unit.packageRoot;
+    fs::path dir = root / relative;
+    NativeReadResult result = readNativeBinding(dir);
+    if (result.status == NativeReadStatus::Missing && root != projectRoot_) {
+        // Package and companion assets are installed into the consumer.
+        const auto installed = projectRoot_ / relative;
+        auto installedResult = readNativeBinding(installed);
+        if (installedResult.status != NativeReadStatus::Missing) {
+            root = projectRoot_;
+            dir = installed;
+            result = std::move(installedResult);
+        }
+    }
     if (result.status != NativeReadStatus::Ok) {
         reportNativeFailure(id, dir, result, decl.span);
         return false;
@@ -118,8 +136,9 @@ bool ProgramLoader::loadNativeBinding(const CompilationUnit& unit,
     binding.id = id;
     binding.alias = decl.alias.empty() ? id : decl.alias;
     binding.dir = dir.generic_string();
-    binding.module = result.module;
-    resolveNativePaths(binding.module, unit.packageRoot);
+    binding.module = std::move(result.module);
+    binding.packageRoots.push_back(unit.packageRoot.generic_string());
+    resolveNativePaths(binding.module, root);
     graph_->addNativeBinding(std::move(binding));
     return true;
 }

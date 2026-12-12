@@ -2,7 +2,7 @@
 title: Adapt pointers, handles, and callbacks
 ---
 
-A header describes the types in a call. The library's documentation describes what those values mean and how long they are valid. A pointer may be one value, a buffer, an object the caller must release, or an object the library owns. A CP3 package can put the necessary adaptation in a native wrapper and expose ordinary functions to consumers.
+A header describes the types in a call. The library's documentation tells you how to use the values and how long they are valid. A pointer may refer to one value, a buffer, or a library object you must close. Check those rules when you design the CP3 API for your package. Some SDK calls can be exposed directly, while others need a small adapter function.
 
 ## Make a pointer result into a value
 
@@ -12,25 +12,12 @@ Suppose a C library writes a count into a caller-provided integer.
 void job_count(int *out);
 ```
 
-A `void` function whose last parameter is a writable scalar pointer named `out` or beginning with `out_` is exposed as a function returning that scalar. CP3 supplies a slot of the original C type and reads the result when the call returns. For an `int` status where zero means success, annotate the function with `@cp3 scalar_output_zero_success`. CP3 checks the status before using the output.
-
-```cpp
-#pragma once
-#include "job_sdk.h"
-
-namespace jobs {
-inline int count() {
-    int value = 0;
-    job_count(&value);
-    return value;
-}
-}
-```
+A `void` function whose last parameter is a writable scalar pointer named `out` or beginning with `out_` is exposed as a function returning that scalar. For an `int` status where zero means success, annotate the function with `@cp3 scalar_output_zero_success` to have the binding check the status before returning the value.
 
 ```ts
 import native "jobs" as jobs;
 
-const count: i32 = jobs.count();
+const count: i32 = jobs.job_count();
 ```
 
 For example, `void measure(double *out_value)` becomes a call returning an `f64`. For a function that writes multiple outputs, provide an adapter for the result your package needs.
@@ -46,6 +33,46 @@ const x = point.x;
 ```
 
 CP3 stores a real C `Point`. If `move` receives a `Point*`, it works on the same storage that CP3 reads. A call taking `Point` by value receives a separate C value. Keep the CP3 owner alive for as long as C uses its address. When the header is usable from C++, supported records can also have packed scalar fields and named scalar bit-fields. The native compiler applies the layout from the header.
+
+## Work with an object returned by C++
+
+When a binding exposes a return type from a C++ class, keep the returned value in a CP3 variable and call the methods listed in the binding. For example, these SDK declarations provide a `Value` that can be read, changed, and passed to another SDK function.
+
+```cpp
+class Value {
+public:
+    ~Value();
+    int read() const;
+    void write(int amount);
+};
+
+Value make_value(int amount);
+int read_value(const Value& value);
+```
+
+```ts
+import native "demo" as sdk;
+
+const value = sdk.make_value(12);
+value.write(30);
+const amount: i32 = sdk.read_value(value);
+```
+
+CP3 manages the lifetime of the returned object. This form applies to complete classes that can be destroyed from outside the class. Use public, non-overloaded instance methods and pass the object to functions that accept its type. Passing by value still requires the copy operation the C++ declaration calls for. Borrowed C++ reference results, constructors, and static methods need an adapter. A C handle with an explicit close function follows the SDK's own release rules, described in the next section.
+
+Some C++ APIs accept a parameter type that the SDK can construct from the object you already have. For example, if `Input` has a public implicit constructor from `const Value&`, an imported `read_input(const Input&)` can accept `sdk.read_input(value)` directly. This conversion applies when the parameter takes `Input` by value or by const reference. Check the generated signature for the accepted input types.
+
+If an imported C++ call throws a standard C++ exception, use `try` and `catch` to handle it. SDK calls that report failure through a status value still follow the SDK's status rules.
+
+```ts
+import console from "std/console";
+
+try {
+  sdk.may_fail(-1);
+} catch (error) {
+  console.log(error.message);
+}
+```
 
 ## Manage a native connection or buffer
 
@@ -196,6 +223,32 @@ sdk.printf("value = %d\n", value);
 ```
 
 Supply the extra arguments in the order and types specified by the SDK. For `printf`, the format string determines those types. The binding checks whether a value can be passed through `...`.
+
+## Pass a list of typed arguments
+
+Some SDK functions accept a `void **` argument list. The SDK's documentation tells you the order and exact type of each entry. For example, suppose `check_args` reads an `int` followed by a `float`.
+
+```c
+int check_args(void **args);
+```
+
+Enable the conversion when installing the binding. Use the exact function and parameter names from the header.
+
+```sh
+cp3c native-install ./sdk/include/demo.h --name demo --lib-dir ./sdk/lib --link demo --pointer-args check_args:args
+```
+
+Pass the list directly in the call. Use typed CP3 values for scalar arguments, and match the order in the SDK's example. Supported imported enum and handle values can also be entries.
+
+```ts
+import native "demo" as sdk;
+
+const count: i32 = 128;
+const scale: f32 = 0.5;
+const status = sdk.check_args([count, scale]);
+```
+
+Use `null` for an absent list if the SDK accepts it. Use this option for an argument list that the SDK uses only during the call. Changes to those argument values in native code do not update the original CP3 variables. CP3 checks the kinds of values it can pass, and the SDK contract still determines which kinds and how many values a particular call requires.
 
 ## Adapt API shapes the binder skips
 

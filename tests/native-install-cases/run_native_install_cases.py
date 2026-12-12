@@ -21,8 +21,10 @@ from run_tests import _decode, _find_compiler, _run_bounded
 
 LIBRARY = "cp3_native_install_fixture"
 HEADERS = {
+    "argument_lists": "argument_lists.h",
     "bare": "bare.h",
     "c_only": "c_only.h",
+    "cpp_values": "cpp_values.hpp",
     "extensions": "extensions.h",
     "expression_macros": "expression_macros.h",
     "general_union": "general_union.h",
@@ -32,6 +34,7 @@ HEADERS = {
     "queued_callbacks": "queued_callbacks.h",
     "templates": "templates.hpp",
 }
+HEADER_ONLY_BINDINGS = {"cpp_values", "templates"}
 MANIFEST = {"name": "native-install-consumer", "version": "0.1.0", "main": "main.cp3",
             "typeSystem": "native"}
 
@@ -82,13 +85,19 @@ def verify_case(case: Path, cp3c: str, sdk: Path, root: Path,
     work = root / case.name
     work.mkdir()
     shutil.copy2(case / "main.cp3", work / "main.cp3")
-    (work / "package.json").write_text(json.dumps(MANIFEST), encoding="utf-8")
+    consumer_source = case / "consumer.cp3"
+    manifest = dict(MANIFEST)
+    if consumer_source.is_file():
+        manifest.update(name=case.name, type="package", version="1.0.0")
+    (work / "package.json").write_text(json.dumps(manifest), encoding="utf-8")
     header = sdk / "include" / "native_cases" / HEADERS[binding]
     argv = [cp3c, "native-install", str(header), "--name", binding]
-    if binding != "templates":
+    if binding not in HEADER_ONLY_BINDINGS:
         argv += ["--lib-dir", str(sdk / "lib"), "--link", LIBRARY]
     if spec.get("longDoubleAsF64"):
         argv += ["--long-double-as-f64"]
+    for pointer_args in spec.get("pointerArgs", []):
+        argv += ["--pointer-args", pointer_args]
     install_target = spec.get("installTarget", target)
     if install_target:
         argv += ["--target", install_target]
@@ -106,8 +115,18 @@ def verify_case(case: Path, cp3c: str, sdk: Path, root: Path,
         facade = "cp3-native-c_only.hpp"
         if metadata.get("headers") != [facade] or not (binding_dir / "generated" / facade).is_file():
             raise CaseFailure("native-install did not use the generated C-only facade")
-    if binding != "templates" and LIBRARY not in metadata.get("linkNames", []):
+    if binding not in HEADER_ONLY_BINDINGS and LIBRARY not in metadata.get("linkNames", []):
         raise CaseFailure("native-install did not register the compiled C archive")
+
+    if consumer_source.is_file():
+        archive = root / f"{case.name}.cp3pak"
+        command([cp3c, "publish", "--out", str(archive)], work, timeout, "publish native package")
+        work = root / f"{case.name}-consumer"
+        work.mkdir()
+        consumer_manifest = dict(MANIFEST, typeSystem="typescript")
+        (work / "package.json").write_text(json.dumps(consumer_manifest), encoding="utf-8")
+        shutil.copy2(consumer_source, work / "main.cp3")
+        command([cp3c, "install", str(archive)], work, timeout, "install native package")
 
     out, err = command([cp3c, spec["mode"], "main.cp3"], work, timeout,
                        f"CP3 {spec['mode']}", spec["exitCode"])

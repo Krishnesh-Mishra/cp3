@@ -1,0 +1,7 @@
+import native "cpp_values" as sdk;
+import console from "std/console";
+
+const value = sdk.make_value(23);
+console.log(sdk.read_input(value));
+value.write(31);
+console.log(sdk.read_input(value));

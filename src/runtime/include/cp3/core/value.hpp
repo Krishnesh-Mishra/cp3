@@ -187,6 +187,19 @@ Ref<T> makeRef(Args&&... args) {
                                    std::forward<Args>(args)...);
 }
 
+// Construct a native return value directly in its final storage. This also
+// supports objects whose factory returns a value with no copy/move constructor.
+template <class T, class Factory>
+Ref<T> makeNativeRef(Factory&& factory) {
+    struct Owner {
+        explicit Owner(Factory& make) : value(make()) {}
+        T value;
+    };
+    auto owner = makeRef<Owner>(factory);
+    auto* value = std::addressof(owner->value);
+    return Ref<T>(std::move(owner), value);
+}
+
 // The allocation used for a user class instance: the class hierarchy carries
 // one runtime type stamp, and `instanceof` compares it with the ids of the
 // target class and its statically known descendants.

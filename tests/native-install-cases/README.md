@@ -3,9 +3,9 @@
 This suite verifies the native SDK boundary with real compiler and linker inputs. It uses the CP3 CLI harness's separation of exit codes, output, and diagnostics, plus the main runner's bounded subprocess handling.
 
 1. Compile the C sources in `sdk/src/` as C11 and archive them as `libcp3_native_install_fixture.a`. Headers and implementations are separate.
-2. For each case, create a fresh native-mode CP3 project, run `cp3c native-install` against the selected SDK header, then use the generated binding through `import native`. Run cases compare exact output after normalizing line endings. The read-only global case checks for the specific compiler diagnostic.
+2. For each case, create a fresh native-mode CP3 project, run `cp3c native-install` against the selected SDK header, then use the generated binding through `import native`. The package case publishes an archive and installs it in a separate consumer. Run cases compare exact output after normalizing line endings. Rejection cases check for the expected compiler diagnostic.
 
-The C++ template case uses a separate header-only SDK. The C archive supplies all symbols used by the C bindings. The cases make no network calls.
+The C++ cases use separate header-only SDKs. The C archive supplies all symbols used by the C bindings. The cases make no network calls and require no vendor SDK or GPU.
 
 ## Running
 
@@ -50,5 +50,11 @@ Failed runs are retained under `build/scratch/native-install-cases/`. Use `--kee
 | `general-tagged-union` | A four-way scalar union, including an exact unsigned 64-bit value. |
 | `scalar-expression-macros`, `scalar-macro-rejects-call` | Supported scalar expressions and rejection of a macro that calls a function. |
 | `abi-target-mismatch` | The build rejects a binding installed for an incompatible target. |
+| `c-string-arrays` | C receives the strings in order through `const char *const *`, including an empty string, and accepts a zero-length list. |
+| `typed-native-argument-slots`, `native-argument-slots-reject-untyped` | C reads exact `u64`, `i32`, and `f32` values through one opted-in `void **` argument and receives null through another. CP3 rejects literals without an explicit native type. |
+| `cpp-owned-value` | C++ returns a class by value. CP3 aliases share the object, method calls and reference arguments see its current value, and its destructor releases it at the end of the scope. |
+| `cpp-input-conversion` | C++ constructs a temporary input adapter from an imported object for a function call. |
+| `native-package-consumer` | A fresh TypeScript-mode application installs a `.cp3pak` and calls a named native-mode export that creates and passes a C++ object. |
+| `cpp-exception` | A C++ exception reaches a CP3 catch block as an error with the native message. A subsequent call succeeds. |
 
 These fixtures measure the covered behavior. They do not establish a percentage of compatibility across C libraries.

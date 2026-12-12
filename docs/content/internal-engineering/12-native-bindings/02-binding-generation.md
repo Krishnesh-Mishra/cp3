@@ -8,7 +8,11 @@ title: Binding generation
 
 The first walk indexes candidate functions, records, enums, and their names. The second, implemented in `src/cli/src/native/bindgen/bindgen_members.cpp`, gathers function signatures and recorded fields and methods. The binder traverses namespaces and linkage blocks and filters declarations against the binding's public roots. If a header parsed as C cannot be included in C++, `c_header.cpp` reconstructs supported external prototypes in a generated header. It preserves the target data model through size and signedness assertions and forward-declares struct tags used behind pointers.
 
-`src/cli/src/native/bindgen/bindgen_types.cpp` maps canonical Clang types into CP3 types. The scalar table preserves widths and signedness for mapped types. Pointer rules recognize `const char*` as a string and group supported numeric or byte pointers with a following integral length. The grouping uses the argument types. It does not infer whether a pointer is retained or how the library interprets the length. Plain records have a separate typed representation from manual opaque handles. Other recorded native class shapes remain descriptive.
+`src/cli/src/native/bindgen/bindgen_types.cpp` maps canonical Clang types into CP3 types. The scalar table preserves widths and signedness for mapped types. Pointer rules recognize `const char*` as a string and `const char *const *` parameters as string arrays. Supported numeric or byte pointers can be grouped with a following integral length. Plain records, opaque handles, and owned C++ class values have distinct types.
+
+`--pointer-args FUNCTION:PARAM` selects a writable `void **` parameter by its original qualified function name and parameter name. The binder records which parameters use typed argument slots. It rejects a selector that does not identify a supported declaration. The header supplies the pointer type, and the SDK contract determines the slot count and types.
+
+For a complete C++ class with an accessible destructor, the binder can expose an owned result and collect public, non-overloaded instance methods. For supported parameters passed by value or const reference, it records the source object types accepted by public, single-argument converting constructors. Sema can then accept those objects in native calls.
 
 ## Emit the index and metadata
 

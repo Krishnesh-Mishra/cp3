@@ -137,7 +137,7 @@ MappedType Binder::mapType(CXType type, bool parameter) const {
             return mapPointer(type, parameter);
         case CXType_LValueReference:
         case CXType_RValueReference:
-            return mapReference(type);
+            return mapReference(type, parameter);
         case CXType_Record:
         case CXType_Enum:
             return mapRecord(type);
@@ -179,6 +179,19 @@ MappedType Binder::mapPointer(CXType type, bool parameter) const {
     }
     const CXType canonical = lib_.clang_getCanonicalType(pointee);
     const bool readOnly = lib_.clang_isConstQualifiedType(canonical) != 0;
+    if (parameter && canonical.kind == CXType_Pointer && readOnly &&
+        !lib_.clang_isVolatileQualifiedType(canonical)) {
+        const auto character = lib_.clang_getCanonicalType(lib_.clang_getPointeeType(canonical));
+        if ((character.kind == CXType_Char_S || character.kind == CXType_Char_U) &&
+            lib_.clang_isConstQualifiedType(character) &&
+            !lib_.clang_isVolatileQualifiedType(character)) {
+            mapped.ok = true;
+            mapped.kind = NativeParamKind::StringArray;
+            mapped.type = Type::array(Type::string());
+            mapped.cppType = spelling;
+            return mapped;
+        }
+    }
     if (canonical.kind == CXType_Void) {
         mapped.ok = true;
         mapped.type = nativeHandleType(module_.id, readOnly ? "void const" : "void");
@@ -288,13 +301,18 @@ MappedType Binder::mapCallback(CXType pointer) const {
     return out;
 }
 
-MappedType Binder::mapReference(CXType type) const {
+MappedType Binder::mapReference(CXType type, bool parameter) const {
     MappedType mapped;
     const std::string spelling = typeSpelling(type);
     const CXType pointee = lib_.clang_getPointeeType(type);
     if (!isStdString(pointee)) {
+        const auto target = lib_.clang_getCanonicalType(pointee);
+        if (parameter && type.kind == CXType_LValueReference && target.kind == CXType_Record &&
+            !lib_.clang_isVolatileQualifiedType(target)) {
+            return mapRecord(target);
+        }
         mapped.reason = "reference type '" + spelling +
-                        "' is not supported; pass values or const std::string&";
+                        "' has no supported native lifetime";
         return mapped;
     }
     if (!isConstSpelling(spelling)) {
@@ -325,6 +343,10 @@ MappedType Binder::mapRecord(CXType type) const {
                             "' was rejected (see the binding's rejected list)";
             return mapped;
         }
+        if (!candidate.model.plainRecord && !candidate.canOwn) {
+            mapped.reason = "type '" + spelling + "' is incomplete or has an inaccessible destructor";
+            return mapped;
+        }
         mapped.ok = true;
         mapped.type = candidate.model.plainRecord ? nativeRecordType(module_.id, cpp)
                                                   : nativeClassType(module_.id, cpp);
@@ -342,6 +364,52 @@ MappedType Binder::mapRecord(CXType type) const {
                     "' is outside the beta-one native map (beta one supports "
                     "simple classes, enums and primitives)";
     return mapped;
+}
+
+std::vector<Type> Binder::convertingObjectTypes(CXType type) const {
+    const auto canonical = lib_.clang_getCanonicalType(type);
+    auto target = canonical;
+    if (canonical.kind == CXType_LValueReference) {
+        target = lib_.clang_getCanonicalType(lib_.clang_getPointeeType(canonical));
+        if (!lib_.clang_isConstQualifiedType(target)) return {};
+    }
+    if (target.kind != CXType_Record) return {};
+    const auto decl = lib_.clang_getTypeDeclaration(target);
+    struct Conversions {
+        const Binder& binder;
+        std::string target;
+        std::vector<Type> types;
+    } conversions{*this, qualifiedName(decl), {}};
+    lib_.clang_visitChildren(decl, [](CXCursor child, CXCursor, CXClientData data) {
+        auto& result = *static_cast<Conversions*>(data);
+        const auto& binder = result.binder;
+        const auto& lib = binder.lib_;
+        if (lib.clang_getCursorKind(child) != CXCursor_Constructor ||
+            lib.clang_getCXXAccessSpecifier(child) != CX_CXXPublic ||
+            !lib.clang_CXXConstructor_isConvertingConstructor(child) ||
+            (lib.clang_CXXMethod_isDeleted && lib.clang_CXXMethod_isDeleted(child))) {
+            return CXChildVisit_Continue;
+        }
+        const auto signature = lib.clang_getCursorType(child);
+        if (lib.clang_getNumArgTypes(signature) != 1) return CXChildVisit_Continue;
+        auto source = lib.clang_getCanonicalType(lib.clang_getArgType(signature, 0));
+        if (source.kind == CXType_LValueReference) {
+            source = lib.clang_getCanonicalType(lib.clang_getPointeeType(source));
+        }
+        if (source.kind != CXType_Record || lib.clang_isVolatileQualifiedType(source)) {
+            return CXChildVisit_Continue;
+        }
+        if (binder.qualifiedName(lib.clang_getTypeDeclaration(source)) == result.target) {
+            return CXChildVisit_Continue;
+        }
+        auto mapped = binder.mapRecord(source);
+        if (mapped.ok && (isNativeClassType(mapped.type) || isNativeRecordType(mapped.type)) &&
+            std::find(result.types.begin(), result.types.end(), mapped.type) == result.types.end()) {
+            result.types.push_back(std::move(mapped.type));
+        }
+        return CXChildVisit_Continue;
+    }, &conversions);
+    return conversions.types;
 }
 
 MappedType Binder::mapBuiltin(CXType type) const {

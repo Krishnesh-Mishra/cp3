@@ -57,6 +57,25 @@ bool moduleUsesBuffer(const NativeModule& module) {
     return false;
 }
 
+std::string parameterText(const NativeModule& module, const NativeParam& param) {
+    std::string out;
+    if (param.kind == NativeParamKind::BufferRecord) {
+        out = "{ ";
+        for (const auto& field : param.recordFields) {
+            out += field.name + ": " + cp3TypeText(module, field.type) + "; ";
+        }
+        out += "}";
+    } else {
+        out = cp3TypeText(module, param.type);
+    }
+    if (param.kind == NativeParamKind::MutableInt32Array) out += " | Int32Array";
+    if (param.kind == NativeParamKind::PointerArguments) out += " | null";
+    for (const auto& source : param.implicitFrom) {
+        if (source != param.type) out += " | " + cp3TypeText(module, source);
+    }
+    return out;
+}
+
 }  // namespace
 
 std::string renderIndexModule(const NativeModule& module) {
@@ -121,7 +140,7 @@ std::string renderIndexModule(const NativeModule& module) {
             for (std::size_t i = 0; i < method.params.size(); ++i) {
                 if (i != 0) line += ", ";
                 line += method.params[i].name + ": " +
-                        cp3TypeText(module, method.params[i].type);
+                        parameterText(module, method.params[i]);
             }
             line += "): " + cp3TypeText(module, method.returnType) + ";\n";
             out += line;
@@ -139,17 +158,7 @@ std::string renderIndexModule(const NativeModule& module) {
         for (std::size_t i = 0; i < fn.params.size(); ++i) {
             if (i != 0) out += ", ";
             const auto& param = fn.params[i];
-            out += param.name + ": ";
-            if (param.kind == NativeParamKind::BufferRecord) {
-                out += "{ ";
-                for (const auto& field : param.recordFields) {
-                    out += field.name + ": " + cp3TypeText(module, field.type) + "; ";
-                }
-                out += "}";
-            } else {
-                out += cp3TypeText(module, param.type);
-            }
-            if (param.kind == NativeParamKind::MutableInt32Array) out += " | Int32Array";
+            out += param.name + ": " + parameterText(module, param);
         }
         if (fn.variadic) out += fn.params.empty() ? "...args: unknown[]" : ", ...args: unknown[]";
         out += "): " + cp3TypeText(module, fn.returnType) + ";\n";

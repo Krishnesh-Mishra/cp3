@@ -1,0 +1,12 @@
+{
+  "binding": "argument_lists",
+  "mode": "check",
+  "exitCode": 1,
+  "pointerArgs": ["fixture_check_slots:args", "fixture_check_slots:extra"],
+  "error": {
+    "contains": [
+      "CP3610",
+      "typed scalar, enum, or native handle"
+    ]
+  }
+}

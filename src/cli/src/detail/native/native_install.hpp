@@ -22,6 +22,7 @@ struct NativeOptions {
     std::vector<std::string> defines;
     std::vector<std::filesystem::path> libDirs;
     std::vector<std::string> links;
+    std::vector<std::string> pointerArguments;
     bool force = false;
     bool dryRun = false;
     bool json = false;

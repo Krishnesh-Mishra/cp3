@@ -1,0 +1,3 @@
+import native "argument_lists" as sdk;
+
+sdk.fixture_check_slots([1, 2], null);

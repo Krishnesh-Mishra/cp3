@@ -72,10 +72,30 @@ bool isNativeVariadicArgument(const Type& type) {
            isNativeHandleType(value) || isNativeEnumType(value);
 }
 
+bool isNativePointerArgument(const Type& type) {
+    // A numeric literal by itself does not specify the ABI width of its slot.
+    return type.isNative() || (type.isNumber() && !type.isLiteral()) ||
+           type.literalBaseType().kind == TypeKind::Boolean ||
+           isNativeHandleType(type) || isNativeEnumType(type);
+}
+
 std::string nativeTypeModule(const Type& t) {
-    if (!isNativeRecordType(t) && !isNativeHandleType(t)) return {};
+    if (!isNativeRecordType(t) && !isNativeHandleType(t) && !isNativeClassType(t)) return {};
     const std::size_t begin = t.name.find(':') + 1;
     return t.name.substr(begin, t.name.find(':', begin) - begin);
+}
+
+const NativeFunction* findNativeClassMethod(const NativeModule& module, const Type& receiver,
+                                           const std::string& name) {
+    if (!isNativeClassType(receiver) || nativeTypeModule(receiver) != module.id) return nullptr;
+    const auto cpp = nativeTypeCpp(receiver.name, kNativeClassTypePrefix);
+    for (const auto& cls : module.classes) {
+        if (cls.cppQualified != cpp) continue;
+        const auto* method = cls.findMethod(name);
+        if (method && !method->isStatic) return method;
+        break;
+    }
+    return nullptr;
 }
 
 bool acceptsNativeHandle(const NativeParam& param, const Type& actual) {

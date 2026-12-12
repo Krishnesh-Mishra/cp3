@@ -1,0 +1,13 @@
+import native "cpp_values" as sdk;
+import console from "std/console";
+
+function useValue(): undefined {
+    const value = sdk.make_value(12);
+    const alias = value;
+    console.log(sdk.live_values(), value.read());
+    alias.write(30);
+    console.log(value.read(), sdk.read_value(alias));
+}
+
+useValue();
+console.log(sdk.live_values());

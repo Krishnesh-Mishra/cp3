@@ -738,9 +738,10 @@ void Generator::emitProgramUnit(const ProgramLink& link,
     CodegenOptions options = unit.isEntry ? options_ : CodegenOptions{};
     options.typeSystem = unit.typeSystem.value_or(options_.typeSystem);
     options.nativeBindings = options_.nativeBindings;
+    const std::string packageRoot = unit.packageRoot.generic_string();
     std::erase_if(options.nativeBindings, [&](const NativeBinding& binding) {
-        return std::filesystem::path(binding.dir).parent_path() !=
-               unit.packageRoot / ".cp3" / "native";
+        return std::find(binding.packageRoots.begin(), binding.packageRoots.end(), packageRoot) ==
+               binding.packageRoots.end();
     });
     Generator inner(sink_, *semaIt->second, unit.moduleName, lineMapping_,
                     options);

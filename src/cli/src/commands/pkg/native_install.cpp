@@ -54,6 +54,15 @@ bool parseOptions(const std::vector<std::string>& args, NativeOptions& out,
         } else if (matches(token, "--link")) {
             if (!takeValue(args, i, value, error)) return false;
             out.links.push_back(value);
+        } else if (matches(token, "--pointer-args")) {
+            if (!takeValue(args, i, value, error)) return false;
+            const auto separator = value.rfind(':');
+            if (separator == std::string::npos || separator == 0 ||
+                separator + 1 == value.size() || value[separator - 1] == ':') {
+                error = "option '--pointer-args' expects FUNCTION:PARAM";
+                return false;
+            }
+            out.pointerArguments.push_back(value);
         } else if (matches(token, "--name")) {
             if (!takeValue(args, i, value, error)) return false;
             out.name = value;
@@ -114,6 +123,8 @@ void printNativeInstallUsage(std::FILE* out) {
         "  --define <name[=val]>  preprocessor definition (repeatable)\n"
         "  --lib-dir <dir>        library search directory (repeatable)\n"
         "  --link <name>          link library (repeatable)\n"
+        "  --pointer-args FUNCTION:PARAM\n"
+        "                         bind a typed argument list to a void** parameter (repeatable)\n"
         "  --name <id>            binding id (default: package.json name)\n"
         "  --out <dir>            binding root (default: .cp3/native)\n"
         "  --target <triple>      target triple for header parsing\n"

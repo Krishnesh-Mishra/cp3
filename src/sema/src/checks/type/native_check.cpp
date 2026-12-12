@@ -169,6 +169,8 @@ void Analyzer::checkNativeArgument(const NativeFunction& fn,
     }
     if (param.kind == NativeParamKind::MutableInt32Array &&
         site.type.kind == TypeKind::Class && site.type.name == "Int32Array") return;
+    if (std::find(param.implicitFrom.begin(), param.implicitFrom.end(), site.type) !=
+        param.implicitFrom.end()) return;
     if (wouldAccept(site.type, param.type, false)) return;
     if (acceptsNativeHandle(param, site.type)) return;
     report(diagcode::kNativeArgumentType, site.span,
@@ -198,6 +200,31 @@ void Analyzer::checkNativeCall(const CallExpr& call, const NativeFunction& fn, s
             inferArg(arg);
             report(diagcode::kArityMismatch, arg->span,
                    "a native call cannot take a spread argument: pass each argument explicitly");
+            continue;
+        }
+        if (i < expected && fn.params[i + skip].kind == NativeParamKind::PointerArguments) {
+            if (arg->kind != NodeKind::ArrayLiteral) {
+                const Type type = inferExpr(*arg);
+                if (type.kind != TypeKind::Null && !type.isError()) {
+                    report(diagcode::kNativeArgumentType, arg->span,
+                           "native pointer arguments require an inline array or null");
+                }
+                continue;
+            }
+            const auto& list = static_cast<const ArrayLiteral&>(*arg);
+            for (const auto& element : list.elements) {
+                if (!element || element->kind == NodeKind::SpreadElement) {
+                    if (element) inferArg(element.get());
+                    report(diagcode::kNativeArgumentType, arg->span,
+                           "native pointer arguments cannot contain holes or spreads");
+                    continue;
+                }
+                const Type type = inferExpr(*element);
+                if (!type.isError() && !isNativePointerArgument(type)) {
+                    report(diagcode::kNativeArgumentType, element->span,
+                           "each native pointer argument needs a typed scalar, enum, or native handle");
+                }
+            }
             continue;
         }
         if (i < expected && fn.params[i + skip].kind == NativeParamKind::BufferRecord) {
@@ -257,7 +284,19 @@ void Analyzer::checkNativeCall(const CallExpr& call, const NativeFunction& fn, s
 
 // The member-call hook: `alias.f(...)` is a call into the binding.
 bool Analyzer::tryInferNativeCall(CallExpr& call, MemberExpr& m, Type& out) {
-    if (!m.object || m.object->kind != NodeKind::Identifier) return false;
+    if (!m.object) return false;
+    const auto receiverType = out_.nodeTypes.find(m.object->nodeId);
+    if (receiverType != out_.nodeTypes.end() && isNativeClassType(receiverType->second)) {
+        for (const auto& binding : options_.nativeBindings) {
+            const auto* method = findNativeClassMethod(binding.module, receiverType->second, m.property);
+            if (!method) continue;
+            checkNativeCall(call, *method);
+            out = withType(call, method->returnType);
+            return true;
+        }
+        return false;
+    }
+    if (m.object->kind != NodeKind::Identifier) return false;
     const auto& id = static_cast<const Identifier&>(*m.object);
     Binding receiver;
     if (!lookup(id.name, receiver, false)) return false;

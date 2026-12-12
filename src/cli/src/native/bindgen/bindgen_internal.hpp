@@ -28,6 +28,7 @@ struct ClassDecl {
     CXCursor cursor{};
     NativeBoundClass model;
     bool rejected = false;
+    bool canOwn = false;
 };
 
 struct EnumDecl {
@@ -83,7 +84,7 @@ private:
     // Type mapping (bindgen_types.cpp).
     MappedType mapType(CXType type, bool parameter) const;
     MappedType mapPointer(CXType type, bool parameter) const;
-    MappedType mapReference(CXType type) const;
+    MappedType mapReference(CXType type, bool parameter) const;
     MappedType mapRecord(CXType type) const;
     MappedType mapBuiltin(CXType type) const;
     bool isIntegral(CXType type) const;
@@ -94,6 +95,7 @@ private:
     std::string cursorFile(CXCursor cursor) const;
     bool inBoundHeader(CXCursor cursor) const;
     bool isStdString(CXType type) const;
+    std::vector<Type> convertingObjectTypes(CXType type) const;
 
     std::string uniqueName(const std::string& preferred, const std::string& kind);
     void noteSkipped();

@@ -248,6 +248,17 @@ Type Analyzer::eventEmitterMember(const std::string& prop,
 // genuinely missing property on a fixed-shape object.
 Type Analyzer::memberOfProbe(const Type& ot, const std::string& prop,
                              const SourceSpan& span) {
+    if (isNativeClassType(ot)) {
+        for (const auto& binding : options_.nativeBindings) {
+            if (const auto* method = findNativeClassMethod(binding.module, ot, prop)) {
+                std::vector<Type> params;
+                for (const auto& param : method->params) params.push_back(param.type);
+                return Type::function(std::move(params), method->returnType);
+            }
+        }
+        report(diagcode::kMemberNotFound, span, "native object has no method '" + prop + "'");
+        return Type::unknown();
+    }
     if (isNativeCallbackSubscriptionType(ot)) {
         if (prop == "dispatch") return Type::function({}, Type::native("usize"));
         if (prop == "close") return Type::function({}, Type::voidType());

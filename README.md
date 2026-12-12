@@ -85,7 +85,7 @@ Write classes, arrays, and closures without managing allocations by hand. CP3 co
 
 ### Bring your C and C++ libraries
 
-Already have a database driver, graphics library, or hardware SDK? CP3 can read supported C and C++ declarations, generate typed bindings, and link the library into your application.
+Use supported C and C++ APIs from a native-mode CP3 project. Bring the SDK headers and compatible libraries, then use `native-install` to create the binding for your project.
 
 For example, given a compiled C library that exports `int demo_add(int, int)`, install its header and library in a native-mode project.
 
@@ -103,9 +103,9 @@ const right: i32 = 22;
 const sum: i32 = sdk.demo_add(left, right);
 ```
 
-You can wrap the binding in a CP3 package so other developers can use it through a regular import.
+Publish a `.cp3pak` with a CP3 API so other developers can use the SDK through a regular import. The package can carry the binding and SDK assets. Document any libraries or drivers users need to install separately.
 
-[Native library guide](./docs/content/package-management/03-native-libraries/01-install-and-call.md) · [PostgreSQL application](./examples/servers/postgres-registration)
+[Native library guide](./docs/content/package-management/03-native-libraries/index.md) · [Package a native binding](./docs/content/package-management/02-authoring-packages/01-create-a-package.md#wrap-a-native-binding) · [PostgreSQL application](./examples/servers/postgres-registration)
 
 ### Batteries included
 

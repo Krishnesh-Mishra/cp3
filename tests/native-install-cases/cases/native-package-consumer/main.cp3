@@ -1,0 +1,6 @@
+import native "cpp_values" as sdk;
+
+export function nativeAnswer(): i32 {
+    const value = sdk.make_value(42);
+    return sdk.read_input(value);
+}

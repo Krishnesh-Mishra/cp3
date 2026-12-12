@@ -11,11 +11,29 @@ Start with the signature in the generated binding. The same number in CP3 source
 | `float` and `double` | `f32` and `f64`. In native mode `number` is also the floating-point kind used for `double`. |
 | `bool`, `void`, and named enums | `bool`, no result, or the binding's named enum. |
 | `const char*` | A C string passed from CP3 text. A returned string is copied and a null result becomes an empty string. |
+| `const char *const *` | A `string[]` passed as a list of read-only C strings for the duration of the call. |
 | `std::string` and the supported `const std::string&` form | CP3 `string`. |
 | `const unsigned char*` followed by a length | One `Buffer` from `std/data`. |
 | Supported read-only numeric pointer followed by a length | One array of the mapped element type, for example `f64[]` for `const double*`. Use the exact type in the generated declaration. |
 
 Use `--long-double-as-f64` when the SDK takes or returns a scalar `long double` and `f64` precision is enough for your application. Exact `long double` values and `__int128` declarations require an adapter. See [Adapt pointers, handles, and callbacks](./03-adapt-native-apis.md) for plain structs, manual handles, and pointer contracts.
+
+## Pass a list of strings
+
+For example, an SDK takes a list of names and a separate element count.
+
+```c
+int set_names(const char *const *names, size_t count);
+```
+
+```ts
+import native "demo" as sdk;
+
+const names: string[] = ["red", "blue"];
+const status: i32 = sdk.set_names(names, names.length);
+```
+
+Pass the element count when the binding asks for it. Each entry follows the usual C string rules, so use text without embedded zero characters. This mapping is for an SDK that finishes reading the list before the call returns. For an SDK that keeps any of those addresses, follow its lifetime rules through an adapter.
 
 ## Pass a byte buffer
 

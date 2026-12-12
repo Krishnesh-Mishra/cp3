@@ -501,6 +501,21 @@ void Binder::collectClass(CXCursor cursor, const std::vector<std::string>& ns) {
     decl.model.name = existing == classIndex_.end() ? uniqueName(cp3SafeIdent(name), "class")
                                                     : classes_[existing->second].model.name;
     decl.model.cppQualified = cpp;
+    if (lib_.clang_getCursorKind(cursor) != CXCursor_UnionDecl &&
+        lib_.clang_isCursorDefinition(cursor)) {
+        struct DestructorCheck {
+            const LibClang& lib;
+            bool accessible = true;
+        } check{lib_};
+        lib_.clang_visitChildren(cursor, [](CXCursor child, CXCursor, CXClientData data) {
+            auto& check = *static_cast<DestructorCheck*>(data);
+            if (check.lib.clang_getCursorKind(child) != CXCursor_Destructor) return CXChildVisit_Continue;
+            check.accessible = check.lib.clang_getCXXAccessSpecifier(child) == CX_CXXPublic &&
+                (!check.lib.clang_CXXMethod_isDeleted || !check.lib.clang_CXXMethod_isDeleted(child));
+            return CXChildVisit_Break;
+        }, &check);
+        decl.canOwn = check.accessible;
+    }
     if (lib_.clang_getCursorKind(cursor) == CXCursor_StructDecl &&
         lib_.clang_isCursorDefinition(cursor)) {
         struct RecordCheck {
@@ -768,6 +783,29 @@ BindResult bindHeaders(const LibClang& lib, const BindRequest& request) {
             fn.bufferRetentionGroup + "' needs one retain and one release declaration");
         return true;
     });
+    for (const auto& selection : request.pointerArguments) {
+        const auto split = selection.rfind(':');
+        const auto functionName = selection.substr(0, split);
+        const auto parameterName = cp3SafeIdent(selection.substr(split + 1));
+        const bool bound = std::any_of(result.module.functions.begin(), result.module.functions.end(),
+            [&](const NativeFunction& fn) {
+                return fn.cppName == functionName &&
+                    std::any_of(fn.params.begin(), fn.params.end(), [&](const NativeParam& param) {
+                        return param.kind == NativeParamKind::PointerArguments &&
+                               param.name == parameterName;
+                    });
+            });
+        if (!bound) {
+            result.error = "--pointer-args " + selection +
+                           " does not name a bound free function's writable void ** parameter";
+            for (const auto& rejected : result.module.rejected) {
+                if (rejected.starts_with("function '" + functionName + "': ")) {
+                    result.error += "\n" + rejected;
+                }
+            }
+            return result;
+        }
+    }
     result.ok = true;
     return result;
 }

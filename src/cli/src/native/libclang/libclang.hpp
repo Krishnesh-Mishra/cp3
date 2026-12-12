@@ -62,6 +62,7 @@ namespace cp3::cli::native {
     X(clang_equalCursors)                               \
     X(clang_Cursor_isNull)                              \
     X(clang_getCXXAccessSpecifier)                      \
+    X(clang_CXXConstructor_isConvertingConstructor)      \
     X(clang_CXXMethod_isStatic)                         \
     X(clang_CXXMethod_isConst)                          \
     X(clang_CXXMethod_isVirtual)                        \
@@ -104,6 +105,7 @@ struct LibClang {
 #define CP3_DECLARE_FN(name) decltype(&::name) name = nullptr;
     CP3_LIBCLANG_FUNCTIONS(CP3_DECLARE_FN)
 #undef CP3_DECLARE_FN
+    decltype(&::clang_CXXMethod_isDeleted) clang_CXXMethod_isDeleted = nullptr;
 
     // Discovers and loads libclang. On failure returns a default instance and
     // fills `error` with the searched locations and the platform install

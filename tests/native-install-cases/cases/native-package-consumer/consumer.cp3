@@ -1,0 +1,4 @@
+import console from "std/console";
+import { nativeAnswer } from "native-package-consumer";
+
+console.log(nativeAnswer());

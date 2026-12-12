@@ -137,6 +137,11 @@ std::string Generator::nativeTempName(std::size_t index) {
 // `const char*` result is the empty string for a null pointer.
 std::string Generator::nativeResultText(const NativeFunction& fn,
                                          const std::string& call) {
+    if (isNativeClassType(fn.returnType)) {
+        const auto cpp = nativeTypeCpp(fn.returnType.name, kNativeClassTypePrefix);
+        return "::cp3::runtime::makeNativeRef<::" + cpp +
+               ">([&]() -> ::" + cpp + " { return " + call + "; })";
+    }
     if (isNativeRecordType(fn.returnType)) {
         return "::cp3::runtime::makeRef<::" +
             nativeTypeCpp(fn.returnType.name, kNativeRecordTypePrefix) + ">(" + call + ")";
@@ -156,6 +161,7 @@ std::string Generator::emitNativeCall(const CallExpr& c, const MemberExpr& m) {
     const NativeModule* module = nativeModuleFor(*m.object);
     const NativeFunction* fn = nullptr;
     bool method = false;
+    bool classMethod = false;
     if (module != nullptr) {
         fn = findNativeFunction(*module, m.property);
         if (fn == nullptr) {
@@ -187,7 +193,15 @@ std::string Generator::emitNativeCall(const CallExpr& c, const MemberExpr& m) {
         }
         for (const NativeBinding& binding : options_.nativeBindings) {
             fn = findNativeMethod(binding.module, receiver, m.property);
-            if (fn != nullptr) break;
+            if (fn != nullptr) {
+                method = true;
+                break;
+            }
+            fn = findNativeClassMethod(binding.module, receiver, m.property);
+            if (fn != nullptr) {
+                classMethod = true;
+                break;
+            }
         }
         if (fn == nullptr) {
             if (isNativeHandleType(receiver) && m.property == "isNull" && c.arguments.empty()) {
@@ -195,16 +209,6 @@ std::string Generator::emitNativeCall(const CallExpr& c, const MemberExpr& m) {
             }
             return {};
         }
-        method = true;
-    }
-
-    if (isNativeClassType(fn->returnType) ||
-        std::any_of(fn->params.begin(), fn->params.end(), [](const NativeParam& param) {
-            return isNativeClassType(param.type);
-        })) {
-        reportUnsupported(c, diagcode::kTypeMismatch,
-                          "native call '" + fn->name + "' uses a class without a CP3 value model");
-        return "0.0";
     }
 
     if (!fn->bufferRetentionGroup.empty()) {
@@ -245,6 +249,7 @@ std::string Generator::emitNativeCall(const CallExpr& c, const MemberExpr& m) {
     const Type concrete = generic ? effectiveType(c) : Type::unknown();
     const std::string concreteCpp = generic ? classify(concrete).cpp : std::string();
     std::string prologue;
+    if (classMethod) prologue = "auto cp3_native_receiver = " + expr(*m.object) + "; ";
     std::string callbackChecks;
     std::vector<std::string> args;
     for (std::size_t i = 0; i < fn->params.size(); ++i) {
@@ -254,6 +259,32 @@ std::string Generator::emitNativeCall(const CallExpr& c, const MemberExpr& m) {
                 ? c.arguments[i - static_cast<std::size_t>(method)].get() : nullptr;
         if (arg == nullptr) return {};
         const auto saved = expected_;
+        if (param.kind == NativeParamKind::PointerArguments) {
+            if (arg->kind != NodeKind::ArrayLiteral) {
+                if (effectiveType(*arg).kind != TypeKind::Null) return {};
+                args.push_back("nullptr");
+                continue;
+            }
+            const auto& list = static_cast<const ArrayLiteral&>(*arg);
+            std::vector<std::string> slots;
+            const auto listName = nativeTempName(i);
+            for (const auto& element : list.elements) {
+                if (!element) return {};
+                const Type type = effectiveType(*element);
+                if (!isNativePointerArgument(type)) return {};
+                const auto slot = listName + "_slot" + std::to_string(slots.size());
+                expected_ = type.literalBaseType();
+                const std::string value = expr(*element);
+                expected_ = saved;
+                prologue += classify(type.literalBaseType()).cpp + " " + slot + " = " + value + "; ";
+                slots.push_back("&" + slot);
+            }
+            if (!slots.empty()) {
+                prologue += "void* " + listName + "[] = {" + joinStrings(slots, ", ") + "}; ";
+            }
+            args.push_back(slots.empty() ? "nullptr" : listName);
+            continue;
+        }
         if (param.kind == NativeParamKind::BufferRecord) {
             if (arg->kind != NodeKind::ObjectLiteral) return {};
             const auto& literal = static_cast<const ObjectLiteral&>(*arg);
@@ -283,9 +314,11 @@ std::string Generator::emitNativeCall(const CallExpr& c, const MemberExpr& m) {
             continue;
         }
         const Type actual = effectiveType(*arg);
+        const bool convertsObject = std::find(param.implicitFrom.begin(), param.implicitFrom.end(),
+                                              actual) != param.implicitFrom.end();
         const bool int32View = param.kind == NativeParamKind::MutableInt32Array &&
                                actual.kind == TypeKind::Class && actual.name == "Int32Array";
-        expected_ = generic ? concrete : int32View ? actual : param.type;
+        expected_ = generic ? concrete : (int32View || convertsObject) ? actual : param.type;
         std::string value = expr(*arg);
         expected_ = saved;
         if (fn->variadic) {
@@ -315,6 +348,19 @@ std::string Generator::emitNativeCall(const CallExpr& c, const MemberExpr& m) {
             case NativeParamKind::CStr:
                 if (takesCharPointer(param.cppType)) value = "(" + value + ").c_str()";
                 break;
+            case NativeParamKind::StringArray: {
+                const auto strings = nativeTempName(i) + "_strings";
+                const auto pointers = nativeTempName(i) + "_pointers";
+                // Another argument expression can mutate the CP3 array. Own
+                // the argument's text independently until the C call returns.
+                prologue += "const auto " + strings + " = *(" + value + "); " +
+                            "std::vector<const char*> " + pointers + "; " +
+                            pointers + ".reserve(" + strings + ".size()); " +
+                            "for (const auto& cp3_string : " + strings + ") " +
+                            pointers + ".push_back(cp3_string.c_str()); ";
+                value = pointers + ".data()";
+                break;
+            }
             case NativeParamKind::ByteBuffer:
             case NativeParamKind::MutableByteBuffer: {
                 const bool writable = param.kind == NativeParamKind::MutableByteBuffer;
@@ -350,7 +396,9 @@ std::string Generator::emitNativeCall(const CallExpr& c, const MemberExpr& m) {
                 if (isNativeRecordType(effectiveType(*arg))) value = "(" + value + ").get()";
                 break;
             default:
-                if (isNativeRecordType(param.type)) value = "*(" + value + ")";
+                if (isNativeRecordType(param.type) || isNativeClassType(param.type)) {
+                    value = "*(" + value + ")";
+                }
                 break;
         }
         args.push_back(std::move(value));
@@ -385,7 +433,8 @@ std::string Generator::emitNativeCall(const CallExpr& c, const MemberExpr& m) {
         }
     }
     std::string qualified = fn->cppName;
-    if (!fn->macroOperator && !qualified.starts_with("::")) qualified = "::" + qualified;
+    if (classMethod) qualified = "cp3_native_receiver->" + qualified;
+    else if (!fn->macroOperator && !qualified.starts_with("::")) qualified = "::" + qualified;
     if (fn->functionTemplate) qualified += "<" + concreteCpp + ">";
     const std::string call = qualified + "(" + joinStrings(args, ", ") + ")";
     if (generic) return "[&]() -> " + concreteCpp + " { " + prologue + "return " + call + "; }()";
@@ -476,6 +525,11 @@ std::string Generator::emitNativeMember(const MemberExpr& m) {
     if (isNativeHandleType(receiver)) {
         reportUnsupported(m, diagcode::kTypeMismatch,
                           "native handle methods must be called on their receiver");
+        return "0.0";
+    }
+    if (isNativeClassType(receiver)) {
+        reportUnsupported(m, diagcode::kTypeMismatch,
+                          "native object methods must be called on their receiver");
         return "0.0";
     }
     const auto* module = nativeModuleFor(*m.object);

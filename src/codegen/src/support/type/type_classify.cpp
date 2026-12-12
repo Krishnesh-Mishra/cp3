@@ -335,6 +335,10 @@ CppInfo classify(const Type& raw) {
             return classifyObjectValue(t);
         }
         case TypeKind::Class:
+            if (isNativeClassType(t)) {
+                return {Shape::ClassRef, true, "::cp3::runtime::Ref<::" +
+                    nativeTypeCpp(t.name, kNativeClassTypePrefix) + ">", t};
+            }
             if (isNativeRecordType(t)) {
                 return {Shape::ClassRef, true, "::cp3::runtime::Ref<::" +
                     nativeTypeCpp(t.name, kNativeRecordTypePrefix) + ">", t};

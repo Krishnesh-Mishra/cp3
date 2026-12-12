@@ -1,0 +1,10 @@
+import native "cpp_values" as sdk;
+import console from "std/console";
+
+try {
+    sdk.may_fail(-1);
+} catch (error) {
+    console.log(error.message);
+}
+
+console.log(sdk.may_fail(17));

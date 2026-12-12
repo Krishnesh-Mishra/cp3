@@ -198,6 +198,8 @@ LibClang LibClang::load(std::string& error) {
     }
         CP3_LIBCLANG_FUNCTIONS(CP3_LOAD_FN)
 #undef CP3_LOAD_FN
+        lib.clang_CXXMethod_isDeleted = reinterpret_cast<decltype(lib.clang_CXXMethod_isDeleted)>(
+            findSymbol(handle, "clang_CXXMethod_isDeleted"));
         if (!complete) {
             lastError = "'" + candidate + "' is missing symbol " + missing;
             continue;

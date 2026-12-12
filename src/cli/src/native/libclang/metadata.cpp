@@ -91,6 +91,8 @@ std::string paramKindName(NativeParamKind kind) {
         case NativeParamKind::NumberArray: return "numberArray";
         case NativeParamKind::MutableInt32Array: return "mutableInt32Array";
         case NativeParamKind::BufferRecord: return "bufferRecord";
+        case NativeParamKind::StringArray: return "stringArray";
+        case NativeParamKind::PointerArguments: return "pointerArguments";
         default: return "value";
     }
 }
@@ -153,6 +155,14 @@ std::string functionJson(const NativeFunction& fn, const std::string& indent) {
                    ", \"cppPointer\": " + jsonQuote(p.cppPointer) +
                    ", \"cppArgCount\": " + std::to_string(p.cppArgCount);
             if (!p.cppLength.empty()) out += ", \"cppLength\": " + jsonQuote(p.cppLength);
+            if (!p.implicitFrom.empty()) {
+                out += ", \"implicitFrom\": [";
+                for (std::size_t j = 0; j < p.implicitFrom.size(); ++j) {
+                    if (j != 0) out += ", ";
+                    out += typeJson(p.implicitFrom[j]);
+                }
+                out += "]";
+            }
             if (!p.recordType.empty()) {
                 out += ", \"recordType\": " + jsonQuote(p.recordType) + ", \"recordFields\": [";
                 for (std::size_t field = 0; field < p.recordFields.size(); ++field) {

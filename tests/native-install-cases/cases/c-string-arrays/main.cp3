@@ -1,0 +1,8 @@
+import native "argument_lists" as sdk;
+import console from "std/console";
+
+const names: string[] = ["red", "", "green\nblue"];
+console.log(sdk.fixture_check_names(names, 3));
+
+const empty: string[] = [];
+console.log(sdk.fixture_check_names(empty, 0));

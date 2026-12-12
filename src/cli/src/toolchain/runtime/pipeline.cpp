@@ -1006,9 +1006,10 @@ void analyzeProgramGraph(ModuleGraph& graph, SemaResult& entrySema,
         SemaResult& out = unit->isEntry ? entrySema : unitSemas[unit->id];
         CompileOptions options = compile;
         options.typeSystem = *unit->typeSystem;
+        const std::string packageRoot = unit->packageRoot.generic_string();
         std::erase_if(options.nativeBindings, [&](const NativeBinding& binding) {
-            return std::filesystem::path(binding.dir).parent_path() !=
-                   unit->packageRoot / ".cp3" / "native";
+            return std::find(binding.packageRoots.begin(), binding.packageRoots.end(), packageRoot) ==
+                   binding.packageRoots.end();
         });
         analyzeProgram(*unit->ast, out, sink, options,
                        imports.empty() ? nullptr : &imports);

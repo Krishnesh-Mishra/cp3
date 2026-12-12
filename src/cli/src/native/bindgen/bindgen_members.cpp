@@ -351,6 +351,7 @@ void Binder::collectMethod(ClassDecl& decl, CXCursor cursor, int overloads) {
     const CX_CXXAccessSpecifier access =
         lib_.clang_getCXXAccessSpecifier(cursor);
     if (access != CX_CXXPublic && access != CX_CXXInvalidAccessSpecifier) return;
+    if (lib_.clang_CXXMethod_isDeleted && lib_.clang_CXXMethod_isDeleted(cursor)) return;
     if (overloads > 1) {
         rejectCursor(cursor, "method '" + decl.model.cppQualified + "::" + name + "'",
                      "overload sets are not supported in beta one");
@@ -447,6 +448,25 @@ bool Binder::collectSignature(CXCursor cursor, NativeFunction& out) {
             argName.empty() ? "arg" + std::to_string(i) : cp3SafeIdent(argName);
         param.cppType = typeSpelling(type);
         const CXType canonical = lib_.clang_getCanonicalType(type);
+        if (!request_.pointerArguments.empty() &&
+            lib_.clang_getCursorKind(cursor) == CXCursor_FunctionDecl &&
+            std::find(request_.pointerArguments.begin(), request_.pointerArguments.end(),
+                      out.cppName + ":" + argName) != request_.pointerArguments.end()) {
+            const auto slot = lib_.clang_getCanonicalType(lib_.clang_getPointeeType(canonical));
+            const auto pointee = lib_.clang_getCanonicalType(lib_.clang_getPointeeType(slot));
+            if (canonical.kind != CXType_Pointer || slot.kind != CXType_Pointer ||
+                pointee.kind != CXType_Void || lib_.clang_isConstQualifiedType(slot) ||
+                lib_.clang_isVolatileQualifiedType(slot) || lib_.clang_isConstQualifiedType(pointee) ||
+                lib_.clang_isVolatileQualifiedType(pointee)) {
+                rejectCursor(cursor, "function '" + qualifiedName(cursor) + "'",
+                             "pointer-args requires a void ** parameter");
+                return false;
+            }
+            param.kind = NativeParamKind::PointerArguments;
+            param.type = Type::array(Type::unknown());
+            out.params.push_back(std::move(param));
+            continue;
+        }
         const bool finalOutput = i + 1 == count && canonical.kind == CXType_Pointer &&
                                  (argName == "out" || argName.starts_with("out_"));
         if (copyBytes && i + 1 == count && canonical.kind == CXType_Pointer) {
@@ -550,6 +570,9 @@ bool Binder::collectSignature(CXCursor cursor, NativeFunction& out) {
         param.type = mapped.type;
         param.cppPointer = mapped.cppPointer;
         if (mapped.kind == NativeParamKind::CStr) param.cppType = mapped.cppType;
+        if (isNativeClassType(param.type) || isNativeRecordType(param.type)) {
+            param.implicitFrom = convertingObjectTypes(type);
+        }
         out.params.push_back(std::move(param));
     }
     if (taggedUnion && out.unionOutput.empty()) {

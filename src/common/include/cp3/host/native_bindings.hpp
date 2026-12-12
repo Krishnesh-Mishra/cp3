@@ -45,6 +45,8 @@ enum class NativeParamKind {
     NumberArray,  // (const T*, size_t) -> cp3 number[]
     MutableInt32Array,
     BufferRecord,
+    StringArray,
+    PointerArguments,
 };
 
 struct NativeField {
@@ -69,6 +71,8 @@ struct NativeParam {
     // member is filled from the view and is not part of the CP3 literal.
     std::string recordType;
     std::vector<NativeField> recordFields;
+    // Source objects accepted by a public one-argument converting constructor.
+    std::vector<Type> implicitFrom;
 };
 
 struct NativeUnionCase {
@@ -176,10 +180,13 @@ inline bool isNativeCallbackSubscriptionType(const Type& t) {
 }
 bool acceptsNativeHandle(const NativeParam& param, const Type& actual);
 bool isNativeVariadicArgument(const Type& type);
+bool isNativePointerArgument(const Type& type);
 bool isNativeClassType(const Type& t);
 std::string nativeTypeModule(const Type& t);
 const NativeFunction* findNativeMethod(const NativeModule& module, const Type& receiver,
                                        const std::string& name);
+const NativeFunction* findNativeClassMethod(const NativeModule& module, const Type& receiver,
+                                           const std::string& name);
 const NativeField* findNativeField(const NativeModule& module, const Type& receiver,
                                    const std::string& name);
 std::string nativePropertyName(const ObjectProperty& property);
@@ -244,6 +251,7 @@ struct NativeBinding {
     std::string alias;    // the local alias ("dm")
     std::string dir;      // the binding directory
     NativeModule module;  // the parsed binding
+    std::vector<std::string> packageRoots;  // packages that imported this binding
 };
 
 }  // namespace cp3

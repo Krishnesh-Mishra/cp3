@@ -59,10 +59,15 @@ void ModuleGraph::addDependency(ModuleDependency dep) {
 }
 
 void ModuleGraph::addNativeBinding(NativeBinding binding) {
-    // Binding ids are local to a package.
+    // Multiple packages can import the same installed binding.
     for (NativeBinding& existing : nativeBindings_) {
         if (existing.dir == binding.dir) {
-            existing = std::move(binding);
+            for (auto& root : binding.packageRoots) {
+                if (std::find(existing.packageRoots.begin(), existing.packageRoots.end(), root) ==
+                    existing.packageRoots.end()) {
+                    existing.packageRoots.push_back(std::move(root));
+                }
+            }
             return;
         }
     }

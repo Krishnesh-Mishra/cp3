@@ -66,6 +66,8 @@ NativeParamKind paramKindFrom(const std::string& name) {
     if (name == "numberArray") return NativeParamKind::NumberArray;
     if (name == "mutableInt32Array") return NativeParamKind::MutableInt32Array;
     if (name == "bufferRecord") return NativeParamKind::BufferRecord;
+    if (name == "stringArray") return NativeParamKind::StringArray;
+    if (name == "pointerArguments") return NativeParamKind::PointerArguments;
     return NativeParamKind::Value;
 }
 
@@ -208,6 +210,21 @@ bool readNativeParam(const JsonValue& node, const std::string& id,
     stringField(node, "cppType", out.cppType);
     stringField(node, "cppPointer", out.cppPointer);
     stringField(node, "cppLength", out.cppLength);
+    if (const auto* conversions = node.find("implicitFrom")) {
+        if (!conversions->isArray() || !(isNativeClassType(out.type) || isNativeRecordType(out.type))) {
+            err.message = "native object conversions require an object parameter and a type list";
+            return false;
+        }
+        for (const auto& item : conversions->items) {
+            Type from;
+            if (!readNativeType(item, id, from, err) ||
+                !(isNativeClassType(from) || isNativeRecordType(from))) {
+                err.message = "a native object conversion needs a source object type";
+                return false;
+            }
+            out.implicitFrom.push_back(std::move(from));
+        }
+    }
     if (out.kind == NativeParamKind::BufferRecord) {
         const auto* fields = node.find("recordFields");
         if (!stringField(node, "recordType", out.recordType) || out.recordType.empty() ||
