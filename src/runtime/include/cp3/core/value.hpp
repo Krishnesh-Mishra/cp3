@@ -349,9 +349,13 @@ class OptionalHandle {
                 typename H::element_type;
                 requires std::is_convertible_v<decltype(static_cast<bool>(h)),
                                                 bool>;
-                requires bool(h == nullptr);
-                requires bool(nullptr == h);
-                requires bool(h == h);
+                // Unevaluated decltype checks, not value-requires: a
+                // handle's operator== need not be constexpr-evaluable
+                // (CycleRef's is not), and `requires bool(h == nullptr)`
+                // would fail substitution for such handles.
+                requires std::is_convertible_v<decltype(h == nullptr), bool>;
+                requires std::is_convertible_v<decltype(nullptr == h), bool>;
+                requires std::is_convertible_v<decltype(h == h), bool>;
             },
         "OptionalHandle<H>: H must be a ref-like handle (Ref<T>, "
         "LocalRef<T> or CycleRef<T>: element_type, explicit bool, "

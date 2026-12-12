@@ -132,7 +132,23 @@ std::string Generator::emitEquality(const BinaryExpr& b, const CppInfo& L,
         return maybeNullishCompare(rhs, L.shape, isEqual, isStrict);
     }
 
-    // optional vs optional, or optional vs T: compare the unwrapped value.
+    // optional vs optional: compare the unwrapped values, both engaged.
+    // (The heterogeneous `*opt == opt2` form this replaces relied on the
+    // other side's optional comparison; unwrapping both spellings -
+    // `std::optional<H>` and `OptionalHandle<H>` alike - keeps one rule.
+    // The `!=` form preserves the previous truth table exactly: an empty
+    // left side is never unequal, an engaged left side against an empty
+    // right side always is.)
+    if (L.shape == Shape::Optional && R.shape == Shape::Optional) {
+        if (isEqual) {
+            return "((" + lhs + ".has_value() && " + rhs +
+                   ".has_value()) && (*" + lhs + " == *" + rhs + "))";
+        }
+        return "((" + lhs + ".has_value()) && (!" + rhs +
+               ".has_value() || (*" + lhs + " != *" + rhs + ")))";
+    }
+
+    // optional vs T: compare the unwrapped value.
     if (L.shape == Shape::Optional || R.shape == Shape::Optional) {
         const std::string opt = (L.shape == Shape::Optional) ? lhs : rhs;
         const std::string val = (L.shape == Shape::Optional) ? rhs : lhs;

@@ -71,6 +71,26 @@ template <class T>
 inline std::string cp3_ts(const std::optional<T>& v) {
     return v.has_value() ? cp3_ts(*v) : std::string("undefined");
 }
+// Forward declarations: the Ref/LocalRef/CycleRef/Array cp3_ts overloads are
+// defined in the family blocks emitted later in the TU; they must be visible
+// before the OptionalHandle template below instantiates cp3_ts(*v) for a
+// handle T (the cp3_truthy forward declarations further down take the same
+// approach for the std::optional template).
+template <class T>
+inline auto cp3_ts(const ::cp3::runtime::Ref<T>& v)
+    -> decltype(v->cp3ToText());
+template <class T>
+inline auto cp3_ts(const ::cp3::runtime::LocalRef<T>& v)
+    -> decltype(v->cp3ToText());
+template <class T>
+inline auto cp3_ts(const ::cp3::runtime::CycleRef<T>& v)
+    -> decltype(v->cp3ToText());
+template <class E>
+inline std::string cp3_ts(const ::cp3::runtime::Array<E>&);
+template <class T>
+inline std::string cp3_ts(const ::cp3::runtime::OptionalHandle<T>& v) {
+    return v.has_value() ? cp3_ts(*v) : std::string("undefined");
+}
 // A `T | null` optional: its empty case is `null`, not `undefined`.
 inline std::string cp3_ts_null(const std::optional<double>& v) {
     return v.has_value() ? cp3::runtime::toString(*v) : std::string("null");
@@ -83,6 +103,10 @@ inline std::string cp3_ts_null(const std::optional<bool>& v) {
 }
 template <class T>
 inline std::string cp3_ts_null(const std::optional<T>& v) {
+    return v.has_value() ? cp3_ts(*v) : std::string("null");
+}
+template <class T>
+inline std::string cp3_ts_null(const ::cp3::runtime::OptionalHandle<T>& v) {
     return v.has_value() ? cp3_ts(*v) : std::string("null");
 }
 // A three-way nullable (`T | null | undefined`): Maybe stores the flavor, so
@@ -141,6 +165,10 @@ inline bool cp3_truthy(const std::optional<T>& v) {
     return v.has_value() && cp3_truthy(*v);
 }
 template <class T>
+inline bool cp3_truthy(const ::cp3::runtime::OptionalHandle<T>& v) {
+    return v.has_value() && cp3_truthy(*v);
+}
+template <class T>
 inline bool cp3_truthy(const cp3::runtime::Maybe<T>& v) {
     return v.hasValue() && cp3_truthy(v.value());
 }
@@ -158,6 +186,9 @@ inline bool cp3_error_instanceof(const ::cp3::runtime::Ref<Value>& v) {
 template <class Target, class Value>
 inline bool cp3_error_instanceof(const std::optional<Value>& v);
 template <class Target, class Value>
+inline bool cp3_error_instanceof(
+    const ::cp3::runtime::OptionalHandle<Value>& v);
+template <class Target, class Value>
 inline bool cp3_error_instanceof(const ::cp3::runtime::Maybe<Value>& v);
 template <class Target, class... Values>
 inline bool cp3_error_instanceof(const std::variant<Values...>& v) {
@@ -165,6 +196,11 @@ inline bool cp3_error_instanceof(const std::variant<Values...>& v) {
 }
 template <class Target, class Value>
 inline bool cp3_error_instanceof(const std::optional<Value>& v) {
+    return v.has_value() && cp3_error_instanceof<Target>(*v);
+}
+template <class Target, class Value>
+inline bool cp3_error_instanceof(
+    const ::cp3::runtime::OptionalHandle<Value>& v) {
     return v.has_value() && cp3_error_instanceof<Target>(*v);
 }
 template <class Target, class Value>
@@ -367,6 +403,8 @@ template <class T>
 inline bool cp3_truthy(const ::cp3::runtime::Ref<T>&) { return true; }
 template <class T>
 inline bool cp3_truthy(const ::cp3::runtime::LocalRef<T>&) { return true; }
+template <class T>
+inline bool cp3_truthy(const ::cp3::runtime::CycleRef<T>&) { return true; }
 // A generated object value shape is formatted by its pointee; without this,
 // `console.log(obj)` binds a `Ref<T>` to `cp3_ts(bool)` through the pointer
 // conversion. SFINAE keeps it out of the overload set for handles without a

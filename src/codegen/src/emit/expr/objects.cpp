@@ -83,7 +83,9 @@ std::string Generator::objectLiteralForType(const ObjectLiteral& lit,
         if (value == nullptr) {
             // An optional field may be absent: the empty optional is the
             // cp3 `undefined` a pattern default fills.
-            if (field.cpp.rfind("std::optional<", 0) == 0) {
+            if (field.cpp.rfind("std::optional<", 0) == 0 ||
+                field.cpp.rfind("::cp3::runtime::OptionalHandle<", 0) == 0 ||
+                field.cpp.rfind("cp3::runtime::OptionalHandle<", 0) == 0) {
                 values.push_back("std::nullopt");
                 continue;
             }
@@ -239,7 +241,14 @@ std::string Generator::emitMemberAssign(const AssignmentExpr& a,
     expected_ = savedExpected;
     switch (a.op) {
         case AssignOp::Assign:
-            if (field.rfind("std::optional<", 0) == 0 &&
+            // A nullish-literal store into either optional spelling folds to
+            // `std::nullopt`: both wrappers assign from `std::nullopt`,
+            // while the bare `cp3::runtime::undefined` spelling the value
+            // emission falls back to (no expected type reaching it) converts
+            // to neither.
+            if ((field.rfind("std::optional<", 0) == 0 ||
+                 field.rfind("::cp3::runtime::OptionalHandle<", 0) == 0 ||
+                 field.rfind("cp3::runtime::OptionalHandle<", 0) == 0) &&
                 isNullishLiteral(*a.value)) {
                 return "(" + target + " = std::nullopt)";
             }

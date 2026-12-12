@@ -624,12 +624,21 @@ CallBuilder::CallArgs CallBuilder::callArgs(
                     pc.representable && pc.shape == Shape::Optional &&
                     !pt.parts.empty() &&
                     classify(pt.parts.front()).representable;
+                // Mint the wrapper the parameter itself spells: a counted
+                // handle wraps in `OptionalHandle<H>`, everything else in
+                // `std::optional<H>` (either converts to the parameter, but
+                // the matching mint keeps the ternary's common type exact
+                // and an engaged-null wrap collapses to empty).
+                const std::string wrapPrefix =
+                    pc.cpp.rfind("::cp3::runtime::OptionalHandle<", 0) == 0
+                        ? "::cp3::runtime::OptionalHandle<"
+                        : "std::optional<";
                 std::string text;
                 if (optional) {
                     if (optionalType) {
                         const CppInfo inner = classify(pt.parts.front());
                         text = p->defaultValue
-                                   ? "std::optional<" + inner.cpp + ">(" +
+                                   ? wrapPrefix + inner.cpp + ">(" +
                                          g.expr(*p->defaultValue) + ")"
                                    : std::string("std::nullopt");
                     } else {
@@ -665,8 +674,7 @@ CallBuilder::CallArgs CallBuilder::callArgs(
                     }
                     if (optionalType) {
                         const CppInfo inner = classify(pt.parts.front());
-                        value = "std::optional<" + inner.cpp + ">(" + value +
-                                ")";
+                        value = wrapPrefix + inner.cpp + ">(" + value + ")";
                     }
                     const std::string cond =
                         "(" + std::to_string(j) + " >= " + starts[k] +

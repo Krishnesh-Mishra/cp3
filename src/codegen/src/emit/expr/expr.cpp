@@ -111,6 +111,15 @@ bool isStringKeyMap(const Type& t) {
            key.kind == TypeKind::TypeParam;
 }
 
+// True for either optional wrapper spelling: `std::optional<T>`, and the
+// counted-handle `::cp3::runtime::OptionalHandle<T>` the classify arms spell
+// for a nullable handle type (support/type/value_shapes.cpp,
+// support/type/type_classify.cpp).
+bool isOptionalSpelling(const std::string& cpp) {
+    return cpp.rfind("std::optional<", 0) == 0 ||
+           cpp.rfind("::cp3::runtime::OptionalHandle<", 0) == 0;
+}
+
 // The integer-domain spelling of a top-int64 register read: the read of a
 // proven entry-body binding spells `static_cast<double>(cp3_i64v_N)`, which
 // the native `%`/`/` shortcut (and the proven plain add/sub) in emitBinary
@@ -352,7 +361,7 @@ std::string Generator::emitExtendedExpr(const Expr& e) {
             const CppInfo ci = nonNull.expression ? info(*nonNull.expression) : CppInfo{};
             bool isOptional =
                 ci.shape == Shape::Optional || ci.shape == Shape::Maybe ||
-                ci.cpp.rfind("std::optional<", 0) == 0;
+                isOptionalSpelling(ci.cpp);
             // The narrowed expression type may already be the non-null
             // inner type (a guard narrowed it), while the variable's storage
             // is still `std::optional<...>`: decide from the declared
@@ -366,7 +375,7 @@ std::string Generator::emitExtendedExpr(const Expr& e) {
                     const CppInfo bi = classify(binding->type);
                     isOptional = bi.shape == Shape::Optional ||
                                  bi.shape == Shape::Maybe ||
-                                 bi.cpp.rfind("std::optional<", 0) == 0;
+                                 isOptionalSpelling(bi.cpp);
                 }
             }
             const std::string unwrap =

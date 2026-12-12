@@ -134,13 +134,15 @@ bool hasShapeField(const std::vector<ObjectField>& fields,
     return false;
 }
 
-// Is the field named `name` an optional one (an `std::optional<T>` member, so
-// the field may be absent)?
+// Is the field named `name` an optional one (an `std::optional<T>` or
+// counted-handle `OptionalHandle<T>` member, so the field may be absent)?
 bool optionalShapeField(const std::vector<ObjectField>& fields,
                          const std::string& name) {
     for (const ObjectField& field : fields) {
         if (field.name == name) {
-            return field.cpp.rfind("std::optional<", 0) == 0;
+            return field.cpp.rfind("std::optional<", 0) == 0 ||
+                   field.cpp.rfind("::cp3::runtime::OptionalHandle<", 0) == 0 ||
+                   field.cpp.rfind("cp3::runtime::OptionalHandle<", 0) == 0;
         }
     }
     return false;
@@ -714,9 +716,14 @@ std::string Generator::parameterText(const Parameter& p, const FunctionDeclarati
     if (includeDefault) {
         if (p.defaultValue) {
             out += " = " + expr(*p.defaultValue);
-        } else if (p.optional && type.rfind("std::optional<", 0) == 0) {
-            // `name?: T` lowers to `std::optional<T> name = std::nullopt` so
-            // the argument may be omitted at the call site.
+        } else if (p.optional &&
+                   (type.rfind("std::optional<", 0) == 0 ||
+                    type.rfind("::cp3::runtime::OptionalHandle<", 0) == 0 ||
+                    type.rfind("cp3::runtime::OptionalHandle<", 0) == 0)) {
+            // `name?: T` lowers to an optional<T> spelling (the counted-handle
+            // `OptionalHandle<T>` for a handle T) defaulted to `std::nullopt`
+            // so the argument may be omitted at the call site. Both wrappers
+            // construct/assign from `std::nullopt`.
             out += " = std::nullopt";
         }
     }

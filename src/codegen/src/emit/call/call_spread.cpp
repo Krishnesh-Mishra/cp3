@@ -187,13 +187,20 @@ std::string CallBuilder::spreadOmittableArg(const Parameter* p, const Type& pt,
         // wrapped in it, and the empty case is the default or nullopt.
         const CppInfo inner = classify(pt.parts.front());
         if (inner.representable) {
+            // Mint the wrapper the parameter itself spells: a counted
+            // handle wraps in `OptionalHandle<H>`, everything else in
+            // `std::optional<H>` (either converts to the parameter, but
+            // the matching mint keeps the ternary's common type exact).
+            const std::string wrapper =
+                pc.cpp.rfind("::cp3::runtime::OptionalHandle<", 0) == 0
+                    ? "::cp3::runtime::OptionalHandle<" + inner.cpp + ">"
+                    : "std::optional<" + inner.cpp + ">";
             const std::string fallback =
                 (p != nullptr && p->defaultValue != nullptr)
-                    ? "std::optional<" + inner.cpp + ">(" +
-                          g.expr(*p->defaultValue) + ")"
+                    ? wrapper + "(" + g.expr(*p->defaultValue) + ")"
                     : std::string("std::nullopt");
-            return "(" + present + " ? std::optional<" + inner.cpp + ">(" +
-                   element + ") : " + fallback + ")";
+            return "(" + present + " ? " + wrapper + "(" + element +
+                   ") : " + fallback + ")";
         }
     }
     const std::string fallback = (p != nullptr && p->defaultValue != nullptr)

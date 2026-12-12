@@ -227,7 +227,9 @@ bool planInlineField(const std::string& name, const std::string& memberCpp,
     const bool maybe =
         memberCpp.rfind("cp3::runtime::Maybe<", 0) == 0 ||
         memberCpp.rfind("::cp3::runtime::Maybe<", 0) == 0;
-    if (optional && !maybe && memberCpp.rfind("std::optional<", 0) != 0) {
+    if (optional && !maybe && memberCpp.rfind("std::optional<", 0) != 0 &&
+        memberCpp.rfind("::cp3::runtime::OptionalHandle<", 0) != 0 &&
+        memberCpp.rfind("cp3::runtime::OptionalHandle<", 0) != 0) {
         // The struct's member would not carry the wrapper the builder assigns.
         return false;
     }
@@ -294,12 +296,18 @@ std::optional<std::string> emitInlineRecordBody(const InlineRecordPlan& plan,
                                                 int depth, bool nativeNumeric);
 
 // The wrapper around a present payload's value: the member's optional
-// flavor decides between `std::optional` and `Maybe<>`.
+// flavor decides between `std::optional`, `Maybe<>` and the counted-handle
+// `OptionalHandle<>` its member spelling names.
 std::string wrapPresent(const InlineField& field, const std::string& value) {
-    return field.maybe ? "cp3::runtime::Maybe<" + field.innerCpp +
-                             ">(" + value + ")"
-                       : "std::optional<" + field.innerCpp +
-                             ">(" + value + ")";
+    if (field.maybe) {
+        return "cp3::runtime::Maybe<" + field.innerCpp + ">(" + value + ")";
+    }
+    if (field.memberCpp.rfind("::cp3::runtime::OptionalHandle<", 0) == 0 ||
+        field.memberCpp.rfind("cp3::runtime::OptionalHandle<", 0) == 0) {
+        return "::cp3::runtime::OptionalHandle<" + field.innerCpp +
+               ">(" + value + ")";
+    }
+    return "std::optional<" + field.innerCpp + ">(" + value + ")";
 }
 
 // The empty state a `null` fills for a null-flavored optional member.

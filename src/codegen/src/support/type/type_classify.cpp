@@ -94,9 +94,30 @@ CppInfo classifyPromiseValue(const Type& t) {
     return info;
 }
 
+// A counted handle: the nullable-handle spelling whose empty state is the
+// null handle itself (`OptionalHandle<H>`: no engaged-null state), as opposed
+// to `std::optional<H>` for primitives, value structs, type parameters and
+// raw native pointers (never counted: their spelling has no handle prefix).
+// Mirrors `countedHandleShape` in support/type/value_shapes.cpp (the
+// nullish-union arm spells the same way). Array and typed-array handles are
+// the runtime's Ref-shaped aliases, collections handles are `Ref<Data>`
+// aliases, and a ClassRef counts only behind a `Ref<` / `LocalRef<` /
+// `CycleRef<` spelling prefix.
+static bool countedHandleShape(const CppInfo& inner) {
+    if (inner.shape == Shape::Array || inner.shape == Shape::TypedArray ||
+        inner.shape == Shape::Collections) {
+        return true;
+    }
+    if (inner.shape != Shape::ClassRef) return false;
+    return inner.cpp.rfind("::cp3::runtime::Ref<", 0) == 0 ||
+           inner.cpp.rfind("::cp3::runtime::LocalRef<", 0) == 0 ||
+           inner.cpp.rfind("::cp3::runtime::CycleRef<", 0) == 0;
+}
+
 // The single-member nullable over a primitive or a class/object handle:
-// `T | null`, `T | undefined` and the `T?` shorthand all lower to
-// `std::optional<T>` (the flavor is kept in `emptyKind`). Implementation
+// `T | null`, `T | undefined` and the `T?` shorthand all lower to an
+// optional<T> spelling (`std::optional<T>`, or `OptionalHandle<T>` for a
+// counted handle; the flavor is kept in `emptyKind`). Implementation
 // detail of `classify`.
 static void classifyNullable(const Type& t, CppInfo& info) {
     if (t.parts.size() != 1) return;
@@ -110,7 +131,11 @@ static void classifyNullable(const Type& t, CppInfo& info) {
     }
     info.shape = Shape::Optional;
     info.representable = true;
-    info.cpp = "std::optional<" + inner.cpp + ">";
+    // A counted handle spells `OptionalHandle<H>` (empty == null handle);
+    // everything else keeps `std::optional<H>`.
+    info.cpp = countedHandleShape(inner)
+                   ? "::cp3::runtime::OptionalHandle<" + inner.cpp + ">"
+                   : "std::optional<" + inner.cpp + ">";
     info.emptyKind = NullishKind::Mixed;
 }
 

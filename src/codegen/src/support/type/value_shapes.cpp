@@ -513,10 +513,30 @@ void classifyValueUnion(const Type& t, CppInfo& info) {
     info.cpp = std::move(cpp);
 }
 
+// A counted handle: the nullable-handle spelling whose empty state is the
+// null handle itself (`OptionalHandle<H>`: no engaged-null state), as opposed
+// to `std::optional<H>` for primitives, value structs, type parameters and
+// raw native pointers (never counted: their spelling has no handle prefix).
+// Array and typed-array handles are the runtime's Ref-shaped aliases
+// (`Array<E>` is a shared_ptr), collections handles are `Ref<Data>`
+// aliases, and a ClassRef counts only behind a `Ref<` / `LocalRef<` /
+// `CycleRef<` spelling prefix.
+static bool countedHandleShape(const CppInfo& inner) {
+    if (inner.shape == Shape::Array || inner.shape == Shape::TypedArray ||
+        inner.shape == Shape::Collections) {
+        return true;
+    }
+    if (inner.shape != Shape::ClassRef) return false;
+    return inner.cpp.rfind("::cp3::runtime::Ref<", 0) == 0 ||
+           inner.cpp.rfind("::cp3::runtime::LocalRef<", 0) == 0 ||
+           inner.cpp.rfind("::cp3::runtime::CycleRef<", 0) == 0;
+}
+
 // `T | null` / `T | undefined` / `T?` over a primitive or an object value
-// shape -> `std::optional<T>`; the two-flavor `T | null | undefined` keeps
-// the flavored `Maybe<T>` (primitives only: a value struct has no JS
-// `null`/`undefined` distinction to preserve).
+// shape -> an optional spelling (`std::optional<T>`, or
+// `OptionalHandle<T>` for a counted handle); the two-flavor
+// `T | null | undefined` keeps the flavored `Maybe<T>` (primitives only: a
+// value struct has no JS `null`/`undefined` distinction to preserve).
 // Number-backed enums erase to `long long` at the source level, so they are
 // trivial to represent once a declaration exists. Accepting Shape::Enum as a
 // valid inner shape for `T | null` / `T | undefined` lets Optional<Enum> /
@@ -554,7 +574,11 @@ void classifyNullishUnion(const Type& t, CppInfo& info) {
         info.cpp = "cp3::runtime::Maybe<" + inner.cpp + ">";
     } else {
         info.shape = Shape::Optional;
-        info.cpp = "std::optional<" + inner.cpp + ">";
+        // A counted handle spells `OptionalHandle<H>` (empty == null
+        // handle); everything else keeps `std::optional<H>`.
+        info.cpp = countedHandleShape(inner)
+                       ? "::cp3::runtime::OptionalHandle<" + inner.cpp + ">"
+                       : "std::optional<" + inner.cpp + ">";
     }
     info.emptyKind = kind;
     info.representable = true;

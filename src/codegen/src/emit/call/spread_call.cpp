@@ -72,10 +72,15 @@ std::string joinArgs(const std::vector<std::string>& args) {
 bool elementFits(const SpreadCall& call, std::size_t index) {
     const std::string& param = call.params[index].type;
     if (param == call.elementType) return true;
-    const std::string prefix = "std::optional<";
-    if (param.rfind(prefix, 0) == 0 && param.back() == '>') {
-        return param.substr(prefix.size(), param.size() - prefix.size() - 1) ==
-               call.elementType;
+    const char* prefixes[] = {"std::optional<",
+                              "::cp3::runtime::OptionalHandle<",
+                              "cp3::runtime::OptionalHandle<"};
+    for (const char* prefix : prefixes) {
+        const std::size_t size = std::string(prefix).size();
+        if (param.rfind(prefix, 0) == 0 && param.back() == '>') {
+            return param.substr(size, param.size() - size - 1) ==
+                   call.elementType;
+        }
     }
     return false;
 }
