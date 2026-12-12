@@ -74,35 +74,6 @@ std::string_view trimView(std::string_view text) {
     return text.substr(first, last - first + 1);
 }
 
-/// Case-insensitive substring test (`needleLower` is already lower case):
-/// scans the view, allocates nothing.
-bool containsLower(std::string_view haystack, std::string_view needleLower) {
-    if (needleLower.empty()) return true;
-    if (haystack.size() < needleLower.size()) return false;
-    const auto lower = [](char c) {
-        return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
-    };
-    for (std::size_t i = 0; i + needleLower.size() <= haystack.size(); ++i) {
-        std::size_t j = 0;
-        while (j < needleLower.size() && lower(haystack[i + j]) == needleLower[j]) ++j;
-        if (j == needleLower.size()) return true;
-    }
-    return false;
-}
-
-/// Case-insensitive equality against an ASCII literal/keyword, in place over
-/// the view: no lower-cased copy of the probed text is materialised.
-bool equalsIgnoreCase(std::string_view text, std::string_view other) {
-    if (text.size() != other.size()) return false;
-    const auto lower = [](char c) {
-        return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
-    };
-    for (std::size_t i = 0; i < text.size(); ++i) {
-        if (lower(text[i]) != lower(other[i])) return false;
-    }
-    return true;
-}
-
 std::string upperAscii(const std::string& text) {
     std::string out = text;
     for (char& c : out) {
@@ -607,6 +578,16 @@ void succeedOp(const std::shared_ptr<FetchOp>& op) {
     }
     if (!op->delivered) deliverFinal(op);
     if (op->bodyState) op->bodyState->finishComplete();
+    // Pool the connection for reuse when the response framing was fully
+    // consumed and neither side asked to close (plain http only: TLS ops
+    // have no conn). Leftover bytes past this response carry over.
+    if (op->conn && op->framingComplete && !op->respConnectionClose &&
+        !op->dontPool) {
+        op->returnToPool = true;
+        const std::size_t consumed = op->cursor + op->fedRaw;
+        op->conn->leftover =
+            consumed < op->raw.size() ? op->raw.substr(consumed) : std::string();
+    }
     releaseOp(op);
 }
 
@@ -627,6 +608,7 @@ bool parseHead(FetchOp& op, std::size_t headEnd) {
     op.statusText =
         firstEnd > 13 ? std::string(text.substr(13, firstEnd - 13)) : std::string();
     op.contentLength = -1;
+    op.respConnectionClose = false;
     op.responseHeaders.clear();
     if (op.responseHeaders.capacity() < 8) op.responseHeaders.reserve(8);
     bool chunked = false;
@@ -650,6 +632,8 @@ bool parseHead(FetchOp& op, std::size_t headEnd) {
         const bool isContentLength = key == "content-length";
         const bool isTransferEncoding =
             key == "transfer-encoding" && containsLower(valueView, "chunked");
+        const bool isConnectionClose =
+            key == "connection" && containsLower(valueView, "close");
         long long parsedLength = -1;
         if (isContentLength && !parseContentLength(valueView, parsedLength)) return false;
         // Every header is kept (duplicates included) for the Headers object;
@@ -659,6 +643,8 @@ bool parseHead(FetchOp& op, std::size_t headEnd) {
             op.contentLength = parsedLength;
         } else if (isTransferEncoding) {
             chunked = true;
+        } else if (isConnectionClose) {
+            op.respConnectionClose = true;
         }
     }
     op.cursor = headEnd + 4;
@@ -715,6 +701,7 @@ void parseChunkedBody(const std::shared_ptr<FetchOp>& op) {
             const bool emptyLine = end == op->cursor;
             op->cursor = end + 2;
             if (emptyLine) {
+                op->framingComplete = true;
                 succeedOp(op);
                 return;
             }
@@ -757,8 +744,13 @@ void releaseOp(const std::shared_ptr<FetchOp>& op) {
         uv_timer_stop(&op->timeout);
         closeOpHandle(reinterpret_cast<uv_handle_t*>(&op->timeout));
     }
-    if (op->tcpReady) {
-        closeOpHandle(reinterpret_cast<uv_handle_t*>(&op->tcp));
+    if (op->conn) {
+        if (op->returnToPool) {
+            releaseConnToPool(op->authority, op->conn);
+        } else {
+            closeOpHandle(reinterpret_cast<uv_handle_t*>(&op->conn->tcp));
+        }
+        op->conn.reset();
     }
 }
 
@@ -932,7 +924,10 @@ std::string buildRequest(const FetchOp& op) {
     append(op.url.target);
     append(" HTTP/1.1\r\nHost: ");
     append(op.authority);
-    append("\r\nAccept: */*\r\nConnection: close\r\n");
+    // No Connection header: HTTP/1.1 persistent by default, so the
+    // connection can return to the origin pool for reuse (a user
+    // Connection header is framing-owned and skipped below either way).
+    append("\r\nAccept: */*\r\n");
     bool userAcceptEncoding = false;
     if (op.init.headers) {
         op.init.headers->forEach([&](const std::string& value, const std::string& name) {
@@ -987,6 +982,7 @@ void consume(const std::shared_ptr<FetchOp>& op) {
         decideHead(op);
         if (op->done) return;
         if (noBodyResponse(*op)) {
+            op->framingComplete = true;
             succeedOp(op);
             return;
         }
@@ -1010,6 +1006,7 @@ void consume(const std::shared_ptr<FetchOp>& op) {
         }
         if (op->phase == ResponsePhase::Length &&
             op->fedRaw >= static_cast<std::size_t>(op->contentLength)) {
+            op->framingComplete = true;
             succeedOp(op);
         }
         return;
@@ -1026,6 +1023,9 @@ void consume(const std::shared_ptr<FetchOp>& op) {
 void finishOnEof(const std::shared_ptr<FetchOp>& op) {
     if (op->done) return;
     if (op->phase == ResponsePhase::Head) {
+        // A pooled connection the peer closed while idle surfaces here;
+        // retry idempotent requests once on a fresh connection.
+        if (retryStaleConn(op)) return;
         failOp(op, "std/network: connection closed before the response head");
         return;
     }
