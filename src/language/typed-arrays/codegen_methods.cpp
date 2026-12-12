@@ -771,15 +771,15 @@ std::string Generator::familyIndexWriteText(const IndexExpr& ix,
             const auto active = activeFastTypedArrays_.find(binding->second);
             if (active != activeFastTypedArrays_.end() &&
                 fast->second.width != 0 && fast->second.index) {
-                const std::string offset = "static_cast<std::size_t>(" +
-                    expr(*fast->second.index) + ") * " +
-                    std::to_string(fast->second.width);
-                return "([&]() { const double cp3_rhs = static_cast<double>(" +
+                return "([&]() { const auto cp3_idx = (" +
+                       expr(*fast->second.index) +
+                       "); const double cp3_rhs = static_cast<double>(" +
                        value +
                        "); const auto cp3_fast_stored = " +
                        "::cp3::runtime::" + fast->second.tag +
                        "::write(cp3_rhs); std::memcpy(" + active->second +
-                       " + (" + offset +
+                       " + (static_cast<std::size_t>(cp3_idx) * " +
+                       std::to_string(fast->second.width) +
                        "), &cp3_fast_stored, sizeof(cp3_fast_stored)); "
                        "return cp3_rhs; }())";
             }
@@ -787,9 +787,10 @@ std::string Generator::familyIndexWriteText(const IndexExpr& ix,
         // `typedArrayWriteAt` returns void; an assignment expression used
         // as a value needs the RHS number back (JS semantics), evaluated
         // exactly once.
-        return "([&]() { const double cp3_tv = static_cast<double>(" + value +
+        return "([&]() { const auto cp3_idx = (" + idxText +
+               "); const double cp3_tv = static_cast<double>(" + value +
                "); ::cp3::runtime::typedArrayWriteAt<::cp3::runtime::" +
-               std::string(tag) + ">(" + expr(*ix.object) + ", " + idxText +
+               std::string(tag) + ">(" + expr(*ix.object) + ", cp3_idx" +
                ", cp3_tv); return cp3_tv; }())";
     }
     if (ot.kind == TypeKind::Array) {

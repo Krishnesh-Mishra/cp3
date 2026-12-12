@@ -42,10 +42,24 @@ struct FrameSpan {
     std::uint32_t end = 0;
 };
 
+bool spanContains(const FrameSpan& outer, const FrameSpan& inner) {
+    return outer.file == inner.file && inner.begin >= outer.begin &&
+           inner.end <= outer.end;
+}
+
+// One use of a top-level binding: its span and the declarator id of the
+// binding it resolves to (the key the per-binding demoted set is spelled
+// with in `GeneratorState::demotedModuleBindings_`).
+struct BindingUse {
+    FrameSpan span;
+    std::uint32_t binding = 0;
+};
+
 // The demotion scan behind `decideModuleScope`: records every function /
 // arrow frame span in the unit and every use (read or write - the walk
 // forwards writes to `readIdentifier`) that sema resolves to a top-level
-// binding. A use counts as a frame reference when its span lies inside a
+// binding, tagged with that binding's declarator id. A use counts as a frame
+// reference when its span lies inside a
 // frame span - span containment, not walk depth, so parameter defaults are
 // frame references too (the structural walk visits defaults in the
 // enclosing frame, but a default evaluates at call time against module
@@ -55,14 +69,17 @@ struct FrameSpan {
 // a top-level binding.
 class ModuleFrameScan final : public StructuralWalk {
 public:
+    // `bindingOf` maps each top-level identifier binding's sema ids (its
+    // declarator id and its identifier id - sema keys `resolvedBindings` by
+    // one or the other depending on the binding kind) to the declarator id.
     ModuleFrameScan(const SemaResult& sema,
-                    const std::unordered_set<std::uint32_t>& topIds,
+                    const std::unordered_map<std::uint32_t, std::uint32_t>& bindingOf,
                     const std::unordered_set<std::string>& topNames)
-        : sema_(sema), topIds_(topIds), topNames_(topNames) {}
+        : sema_(sema), bindingOf_(bindingOf), topNames_(topNames) {}
 
     bool bad() const { return bad_; }
     const std::vector<FrameSpan>& frames() const { return frames_; }
-    const std::vector<FrameSpan>& uses() const { return uses_; }
+    const std::vector<BindingUse>& uses() const { return uses_; }
 
 protected:
     bool onNode(const Node& n) override {
@@ -79,6 +96,13 @@ protected:
             }
             case NodeKind::ClassDeclaration:
             case NodeKind::ExportDeclaration:
+            // The structural walk does not descend into assertions, so a
+            // frame reference hidden under `as`/`!` would be invisible and
+            // the binding would wrongly demote (the namespace-scope function
+            // then names a main-local that does not exist). Fail closed.
+            case NodeKind::AsExpr:
+            case NodeKind::NonNullExpr:
+            case NodeKind::EnumDeclaration:
                 bad_ = true;
                 break;
             default:
@@ -93,73 +117,145 @@ protected:
             if (topNames_.count(id.name) != 0) bad_ = true;
             return;
         }
-        if (topIds_.count(binding->second) == 0) return;
+        const auto decl = bindingOf_.find(binding->second);
+        if (decl == bindingOf_.end()) return;
         if (!id.span.valid() || !id.span.file) {
             bad_ = true;
             return;
         }
-        uses_.push_back(FrameSpan{id.span.file, id.span.begin.offset,
-                                  id.span.end.offset});
+        uses_.push_back(BindingUse{{id.span.file, id.span.begin.offset,
+                                    id.span.end.offset},
+                                   decl->second});
     }
 
 private:
     const SemaResult& sema_;
-    const std::unordered_set<std::uint32_t>& topIds_;
+    const std::unordered_map<std::uint32_t, std::uint32_t>& bindingOf_;
     const std::unordered_set<std::string>& topNames_;
     std::vector<FrameSpan> frames_;
-    std::vector<FrameSpan> uses_;
+    std::vector<BindingUse> uses_;
     bool bad_ = false;
 };
 
-// True when no function/arrow frame in the unit references any top-level
-// binding, so the bindings may demote to `main` locals even though declared
-// functions exist (the functions then name only their own locals - emission
-// of a namespace-scope function body cannot see `main` locals, and the scan
-// proves no body tries). Fail-closed on exports, classes, destructuring
-// top-level declarators (their element bindings are not modelled here), and
-// every ambiguity `ModuleFrameScan` flags. Unit-wide only: the emission
-// switch (`moduleNeedsGlobals_`, emit/decl/module_var.cpp) chooses the
-// global vs entry-local spelling per binding from the one flag, so a
-// per-binding demotion is not supported by the current lowering.
-bool moduleBindingsUnreferencedByFrames(const Program& program,
-                                        const SemaResult& sema) {
-    std::unordered_set<std::uint32_t> topIds;
+// The per-binding demotion proof behind `decideModuleScope`. A top-level
+// identifier binding may demote to a `main` local when no function/arrow
+// frame in the unit references it (emission of a namespace-scope function
+// body cannot see `main` locals, and the scan proves no body tries), no
+// frame-0 use precedes its declaration (namespace scope hoists, a local
+// does not), and no kept-global binding's initializer references it -
+// transitively. The last condition is the init-order crux: a kept global's
+// initializer is namespace-initialized (a static `const`) or assigned from
+// a namespace declaration, never from a `main` local, so a binding it reads
+// at frame 0 must itself stay global or the read would name a local that
+// does not exist yet at that point. Edges are initializer reads at frame 0:
+// a use inside the declarator's initializer span and outside every frame
+// span (an arrow in an initializer evaluates its body later, and the frame
+// rule already keeps its captures). Seeds are frame-referenced bindings,
+// bindings used before their declaration, and destructuring declarators
+// (never demoted - fail-closed as before); the closure propagates along
+// edges from every kept binding. Fail-closed (`complete == false`, demote
+// nothing) on exports, classes, a declarator with no binding name, an
+// unplaceable declaration/initializer span, and every ambiguity
+// `ModuleFrameScan` flags. `topDeclarators` counts identifier and pattern
+// declarators alike, so the caller derives the unit-wide flag: it is false
+// exactly when every top declarator demoted.
+struct DemotableBindings {
+    bool complete = false;
+    std::unordered_set<std::uint32_t> demotable;
+    std::size_t topDeclarators = 0;
+};
+
+DemotableBindings demotableModuleBindings(const Program& program,
+                                          const SemaResult& sema) {
+    DemotableBindings result;
+    std::unordered_map<std::uint32_t, std::uint32_t> bindingOf;
     std::unordered_set<std::string> topNames;
+    std::unordered_set<std::uint32_t> identifierDecls;
+    std::unordered_set<std::uint32_t> patternDecls;
+    std::unordered_map<std::uint32_t, FrameSpan> declSpans;
+    std::unordered_map<std::uint32_t, FrameSpan> initSpans;
     for (const auto& stmtPtr : program.body) {
         if (!stmtPtr) continue;
         if (stmtPtr->kind == NodeKind::ExportDeclaration ||
             stmtPtr->kind == NodeKind::ClassDeclaration) {
-            return false;
+            return result;
         }
         if (stmtPtr->kind != NodeKind::VariableDeclaration) continue;
         const auto& vd = static_cast<const VariableDeclaration&>(*stmtPtr);
         for (const auto& d : vd.declarations) {
-            if (!d || !d->id || d->id->kind != NodeKind::Identifier) {
-                return false;
+            if (!d || !d->id) return result;
+            ++result.topDeclarators;
+            if (d->init) {
+                if (!d->init->span.valid() || !d->init->span.file) {
+                    return result;
+                }
+                initSpans[d->nodeId] = FrameSpan{d->init->span.file,
+                                                 d->init->span.begin.offset,
+                                                 d->init->span.end.offset};
+            }
+            if (d->id->kind != NodeKind::Identifier) {
+                patternDecls.insert(d->nodeId);
+                continue;
             }
             const auto& id = static_cast<const Identifier&>(*d->id);
-            // Both declaration-level ids: sema keys `resolvedBindings` by
-            // the declarator or its identifier depending on the binding
-            // kind; collecting both can only over-approximate references.
-            topIds.insert(d->nodeId);
-            topIds.insert(id.nodeId);
+            if (!id.span.valid() || !id.span.file) return result;
+            // Both declaration-level ids map to the declarator: sema keys
+            // `resolvedBindings` by one or the other depending on the
+            // binding kind; collecting both can only over-approximate
+            // references.
+            bindingOf[d->nodeId] = d->nodeId;
+            bindingOf[id.nodeId] = d->nodeId;
+            identifierDecls.insert(d->nodeId);
+            declSpans[d->nodeId] = FrameSpan{id.span.file,
+                                             id.span.begin.offset,
+                                             id.span.end.offset};
             topNames.insert(id.name);
         }
     }
-    ModuleFrameScan scan(sema, topIds, topNames);
+    ModuleFrameScan scan(sema, bindingOf, topNames);
     for (const auto& stmtPtr : program.body) {
         if (stmtPtr) scan.walk(*stmtPtr);
     }
-    if (scan.bad()) return false;
-    for (const FrameSpan& use : scan.uses()) {
+    if (scan.bad()) return result;
+    const auto inFrame = [&scan](const FrameSpan& span) {
         for (const FrameSpan& frame : scan.frames()) {
-            if (use.file == frame.file && use.begin >= frame.begin &&
-                use.end <= frame.end) {
-                return false;
+            if (spanContains(frame, span)) return true;
+        }
+        return false;
+    };
+    std::unordered_set<std::uint32_t> kept(patternDecls.begin(),
+                                           patternDecls.end());
+    std::unordered_map<std::uint32_t, std::unordered_set<std::uint32_t>> edges;
+    for (const BindingUse& use : scan.uses()) {
+        if (inFrame(use.span)) {
+            kept.insert(use.binding);
+            continue;
+        }
+        const FrameSpan& declSpan = declSpans[use.binding];
+        if (use.span.file != declSpan.file ||
+            use.span.begin < declSpan.begin) {
+            kept.insert(use.binding);
+            continue;
+        }
+        for (const auto& [src, initSpan] : initSpans) {
+            if (spanContains(initSpan, use.span)) {
+                edges[src].insert(use.binding);
             }
         }
     }
-    return true;
+    std::vector<std::uint32_t> worklist(kept.begin(), kept.end());
+    while (!worklist.empty()) {
+        const std::uint32_t current = worklist.back();
+        worklist.pop_back();
+        for (const std::uint32_t dep : edges[current]) {
+            if (kept.insert(dep).second) worklist.push_back(dep);
+        }
+    }
+    for (const std::uint32_t decl : identifierDecls) {
+        if (kept.count(decl) == 0) result.demotable.insert(decl);
+    }
+    result.complete = true;
+    return result;
 }
 
 }  // namespace
@@ -251,12 +347,18 @@ GeneratedModule Generator::run(const Program& program) {
 // includes from the emitted spellings.
 // Whether the module bindings must stay at namespace scope, and the entry-body
 // int64 proof when they need not. Declared functions used to force globals
-// sight-unseen; they now demote when the whole-unit scan proves no frame in
-// the unit names a top-level binding (moduleBindingsUnreferencedByFrames).
-// Program/scale/worker mode, exports and classes still force globals, as
-// does a reference preceding its declaration (namespace scope hoists, a
-// `main` local does not).
+// sight-unseen; they now demote per binding when the scan proves no frame in
+// the unit names that binding, no frame-0 use precedes it, and no kept
+// global's initializer reaches it (demotableModuleBindings). In a mixed unit
+// `moduleNeedsGlobals_` stays true - kept siblings remain namespace globals
+// and the unit-wide consumers (the int64 proof, escape analysis) stay
+// conservative - while `demotedModuleBindings_` carries exactly the
+// declarators module_var emits as entry locals. Program/scale/worker mode,
+// exports and classes still force globals for the whole unit, and a unit
+// where every declarator demotes keeps the whole-unit use-before-declaration
+// check below (and the int64 proof) exactly as before.
 void Generator::decideModuleScope(const Program& program) {
+    demotedModuleBindings_.clear();
     const bool forcedGlobals = programMode_ || scaleMode_ ||
                                !workerSites_.empty() || !options_.workers.empty();
     bool hasExportOrClass = false;
@@ -273,12 +375,33 @@ void Generator::decideModuleScope(const Program& program) {
         moduleNeedsGlobals_ = true;
     } else if (functions_.empty()) {
         moduleNeedsGlobals_ = false;
+        for (const auto& stmtPtr : program.body) {
+            if (!stmtPtr ||
+                stmtPtr->kind != NodeKind::VariableDeclaration) {
+                continue;
+            }
+            const auto& vd =
+                static_cast<const VariableDeclaration&>(*stmtPtr);
+            for (const auto& d : vd.declarations) {
+                if (d && d->id && d->id->kind == NodeKind::Identifier) {
+                    demotedModuleBindings_.insert(d->nodeId);
+                }
+            }
+        }
     } else {
-        moduleNeedsGlobals_ =
-            !moduleBindingsUnreferencedByFrames(program, sema_);
+        const DemotableBindings result =
+            demotableModuleBindings(program, sema_);
+        if (!result.complete) {
+            moduleNeedsGlobals_ = true;
+        } else {
+            demotedModuleBindings_ = result.demotable;
+            moduleNeedsGlobals_ =
+                demotedModuleBindings_.size() != result.topDeclarators;
+        }
     }
     if (!moduleNeedsGlobals_) {
         moduleNeedsGlobals_ = moduleUsesBeforeDecl(program);
+        if (moduleNeedsGlobals_) demotedModuleBindings_.clear();
     }
     if (!moduleNeedsGlobals_) analyzeTopInt64(program);
 }

@@ -201,6 +201,7 @@ struct AssignEmitter {
     std::string stringSelfAppend(const AssignmentExpr& a, const Identifier& id,
                                  const std::string& target);
     bool safeAppendOperand(const Expr& operand);
+    bool referencesName(const Expr& operand, const std::string& name);
     // The one proven R2 write, in the int64 register (empty when this
     // assignment is not it).
     std::string int64WriteText(const AssignmentExpr& a);
@@ -442,14 +443,38 @@ std::string AssignEmitter::int64WriteText(const AssignmentExpr& a) {
 }
 
 // String self-appends can reuse the destination buffer if computing the suffix
-// cannot write through the binding or call user code.
+// cannot write through the binding or call user code. Member/index reads and
+// logical operands are admitted exactly as in push_reserve.cpp's
+// `isSimpleValue` (reads only, no calls beyond the pure builtins below);
+// assignments, updates, general calls, awaits and template literals are not,
+// so those keep the temporary-and-assign lowering.
 bool AssignEmitter::safeAppendOperand(const Expr& operand) {
     switch (operand.kind) {
         case NodeKind::NumberLiteral:
         case NodeKind::StringLiteral:
         case NodeKind::BoolLiteral:
+        case NodeKind::NullLiteral:
+        case NodeKind::UndefinedLiteral:
+        case NodeKind::ThisExpr:
         case NodeKind::Identifier:
             return true;
+        case NodeKind::MemberExpr: {
+            const auto& member = static_cast<const MemberExpr&>(operand);
+            return !member.optional && member.object &&
+                   safeAppendOperand(*member.object);
+        }
+        case NodeKind::IndexExpr: {
+            const auto& index = static_cast<const IndexExpr&>(operand);
+            return index.object && index.index &&
+                   safeAppendOperand(*index.object) &&
+                   safeAppendOperand(*index.index);
+        }
+        case NodeKind::LogicalExpr: {
+            const auto& logical = static_cast<const LogicalExpr&>(operand);
+            return logical.left && logical.right &&
+                   safeAppendOperand(*logical.left) &&
+                   safeAppendOperand(*logical.right);
+        }
         case NodeKind::UnaryExpr: {
             const auto& unary = static_cast<const UnaryExpr&>(operand);
             return unary.op != UnaryOp::Delete && unary.operand &&
@@ -473,11 +498,14 @@ bool AssignEmitter::safeAppendOperand(const Expr& operand) {
             if (call.callee->kind == NodeKind::Identifier) {
                 const auto& name = static_cast<const Identifier&>(*call.callee).name;
                 builtin = name == "parseTo" && !g.hasValueBinding(name) &&
-                          !g.functions_.contains(name);
+                          !g.functions_.contains(name) &&
+                          g.importBindings_.find(name) == g.importBindings_.end();
             } else if (call.callee->kind == NodeKind::MemberExpr) {
                 const auto& member = static_cast<const MemberExpr&>(*call.callee);
                 if (!member.object || member.optional) return false;
-                builtin = (member.property == "charAt" &&
+                builtin = ((member.property == "charAt" ||
+                            member.property == "slice" ||
+                            member.property == "substring") &&
                            g.info(*member.object).shape == Shape::String &&
                            safeAppendOperand(*member.object)) ||
                           (member.property == "fromCharCode" &&
@@ -486,6 +514,57 @@ bool AssignEmitter::safeAppendOperand(const Expr& operand) {
             }
             return builtin && std::all_of(call.arguments.begin(), call.arguments.end(),
                 [&](const ExprPtr& arg) { return arg && safeAppendOperand(*arg); });
+        }
+        default:
+            return false;
+    }
+}
+
+// True when `operand` mentions `name` anywhere (the assignment target's
+// source name). A suffix that mentions the target is materialized through
+// concatViews before the append, so reading the destination -- directly,
+// through a ternary branch, a charAt/slice view of it, or a member/index
+// rooted at it -- never races the buffer growth.
+bool AssignEmitter::referencesName(const Expr& operand, const std::string& name) {
+    switch (operand.kind) {
+        case NodeKind::Identifier:
+            return static_cast<const Identifier&>(operand).name == name;
+        case NodeKind::UnaryExpr: {
+            const auto& unary = static_cast<const UnaryExpr&>(operand);
+            return unary.operand && referencesName(*unary.operand, name);
+        }
+        case NodeKind::BinaryExpr: {
+            const auto& binary = static_cast<const BinaryExpr&>(operand);
+            return (binary.left && referencesName(*binary.left, name)) ||
+                   (binary.right && referencesName(*binary.right, name));
+        }
+        case NodeKind::LogicalExpr: {
+            const auto& logical = static_cast<const LogicalExpr&>(operand);
+            return (logical.left && referencesName(*logical.left, name)) ||
+                   (logical.right && referencesName(*logical.right, name));
+        }
+        case NodeKind::ConditionalExpr: {
+            const auto& branch = static_cast<const ConditionalExpr&>(operand);
+            return (branch.condition && referencesName(*branch.condition, name)) ||
+                   (branch.whenTrue && referencesName(*branch.whenTrue, name)) ||
+                   (branch.whenFalse && referencesName(*branch.whenFalse, name));
+        }
+        case NodeKind::MemberExpr: {
+            const auto& member = static_cast<const MemberExpr&>(operand);
+            return member.object && referencesName(*member.object, name);
+        }
+        case NodeKind::IndexExpr: {
+            const auto& index = static_cast<const IndexExpr&>(operand);
+            return (index.object && referencesName(*index.object, name)) ||
+                   (index.index && referencesName(*index.index, name));
+        }
+        case NodeKind::CallExpr: {
+            const auto& call = static_cast<const CallExpr&>(operand);
+            if (call.callee && referencesName(*call.callee, name)) return true;
+            for (const auto& arg : call.arguments) {
+                if (arg && referencesName(*arg, name)) return true;
+            }
+            return false;
         }
         default:
             return false;
@@ -510,7 +589,19 @@ std::string AssignEmitter::stringSelfAppend(const AssignmentExpr& a, const Ident
     // operators between the assignment and the leftmost operand.
     if (tail.empty() || !first || first->kind != NodeKind::Identifier ||
         static_cast<const Identifier&>(*first).name != id.name) return {};
-    if (tail.size() == 1) return target + ".append(" + g.expr(*tail.front()) + ")";
+    if (tail.size() == 1) {
+        const Expr* only = tail.front();
+        if (referencesName(*only, id.name)) {
+            // The suffix reads the destination itself (`s = s + s`): copy it
+            // out first -- concatViews builds a fresh string before append
+            // can grow (or move) the destination buffer.
+            g.needsString_ = true;
+            return "(" + target +
+                   ".append(::cp3::runtime::strings::concatViews({" +
+                   g.expr(*only) + "})))";
+        }
+        return "(" + target + ".append(" + g.expr(*only) + "))";
+    }
     // Materialize the suffix before modifying the destination. Braced
     // initialization sequences operands and keeps their string temporaries
     // alive through concatViews, including views of the destination itself.
@@ -520,7 +611,7 @@ std::string AssignEmitter::stringSelfAppend(const AssignmentExpr& a, const Ident
         if (it != tail.rbegin()) call += ", ";
         call += g.expr(**it);
     }
-    return call + "}))";
+    return "(" + call + "})))";
 }
 
 std::string AssignEmitter::identifier(const AssignmentExpr& a,

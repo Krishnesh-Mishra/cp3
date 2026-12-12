@@ -34,6 +34,18 @@ namespace cp3 {
 using namespace detail;
 
 namespace detail {
+
+// Listener payload predicates, mirroring the emit()-path twins in
+// emit/call/call.cpp (`eventValueShape` there covers the check; the int64
+// cast decision is shared logic — keep the two in sync). Native integers
+// that fit EventValue's exact int64 kind: signed ≤64 bits, unsigned ≤32.
+inline bool listenerEventInt64Payload(const CppInfo& ec) {
+    if (ec.shape != Shape::Native || !isNativeInteger(ec.type)) return false;
+    const NativeTypeInfo* row = nativeById(ec.type.name);
+    if (row == nullptr) return false;
+    return row->isSigned ? row->bits <= 64 : row->bits <= 32;
+}
+
 // default expression, or is declared optional (`a?: T` lowers to
 // `std::optional<T> = std::nullopt`).
 bool optionalParamAt(const ParamList& params, std::size_t i) {
@@ -742,8 +754,22 @@ std::string CallBuilder::emitFunctionCall(const CallExpr& c,
         if (c.arguments.empty()) return text + ".invoke()";
         if (c.arguments.size() == 1 && c.arguments.front() &&
             c.arguments.front()->kind != NodeKind::SpreadElement) {
-            return text + ".invoke(::cp3::runtime::EventValue(" +
-                   g.expr(*c.arguments.front()) + "))";
+            // Explicit casts keep overload resolution unambiguous now that
+            // EventValue has both double and int64 constructors (an
+            // integral or bool argument would otherwise be ambiguous).
+            const CppInfo ec =
+                classify(g.effectiveType(*c.arguments.front()));
+            const std::string argText = g.expr(*c.arguments.front());
+            if (listenerEventInt64Payload(ec)) {
+                return text + ".invoke(::cp3::runtime::EventValue(" +
+                       "static_cast<std::int64_t>(" + argText + ")))";
+            }
+            if (ec.shape == Shape::Bool) {
+                return text + ".invoke(::cp3::runtime::EventValue(" +
+                       "static_cast<double>(" + argText + ")))";
+            }
+            return text + ".invoke(::cp3::runtime::EventValue(" + argText +
+                   "))";
         }
         // A listener takes a list of erased values (up to kMaxListenerArgs):
         // pass every argument, with a spread's elements spliced in. A value
@@ -757,7 +783,9 @@ std::string CallBuilder::emitFunctionCall(const CallExpr& c,
             // wall of errors).
             if (arg->kind != NodeKind::SpreadElement) {
                 const CppInfo ec = classify(g.effectiveType(*arg));
-                if (!ec.representable || !eventValueShape(ec.shape)) {
+                if (!ec.representable ||
+                    (!eventValueShape(ec.shape) &&
+                     !listenerEventInt64Payload(ec))) {
                     g.reportTypeError(
                         *arg,
                         "type mismatch: a listener argument must be a "
@@ -774,7 +802,9 @@ std::string CallBuilder::emitFunctionCall(const CallExpr& c,
                     at.kind == TypeKind::Array && !at.parts.empty()
                         ? classify(at.parts.front())
                         : CppInfo{};
-                if (!ec.representable || !eventValueShape(ec.shape)) {
+                if (!ec.representable ||
+                    (!eventValueShape(ec.shape) &&
+                     !listenerEventInt64Payload(ec))) {
                     g.reportTypeError(
                         *arg,
                         "type mismatch: a listener argument must be a "
@@ -784,11 +814,26 @@ std::string CallBuilder::emitFunctionCall(const CallExpr& c,
                 }
                 body += " { const auto& cp3_s = " + g.expr(*spread.argument) +
                         "; for (const auto& cp3_e : *cp3_s) cp3_vals.push_back("
-                        "::cp3::runtime::EventValue(cp3_e)); }";
+                        "::cp3::runtime::EventValue(" +
+                        std::string(listenerEventInt64Payload(ec)
+                                        ? "static_cast<std::int64_t>(cp3_e)"
+                                        : ec.shape == Shape::Bool
+                                            ? "static_cast<double>(cp3_e)"
+                                            : "cp3_e") +
+                        ")); }";
                 continue;
             }
-            body += " cp3_vals.push_back(::cp3::runtime::EventValue(" +
-                    g.expr(*arg) + "));";
+            {
+                const CppInfo ec = classify(g.effectiveType(*arg));
+                const std::string argText = g.expr(*arg);
+                body += " cp3_vals.push_back(::cp3::runtime::EventValue(" +
+                        std::string(listenerEventInt64Payload(ec)
+                                        ? "static_cast<std::int64_t>(" + argText + ")"
+                                        : ec.shape == Shape::Bool
+                                            ? "static_cast<double>(" + argText + ")"
+                                            : argText) +
+                        "));";
+            }
         }
         return "[&]{ " + body + " return " + text +
                ".invoke(cp3_vals.data(), cp3_vals.size()); }()";

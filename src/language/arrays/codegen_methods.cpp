@@ -199,6 +199,329 @@ bool pureMapFilterReduce(const SemaResult& sema,
            numericValueType(accumulator) && numericValueType(initial);
 }
 
+// -----------------------------------------------------------------------------
+// Conservative purity scan for the generic fused chains below. This is a
+// fail-closed whitelist over the arrow body (expression body, or a block
+// holding the single `return <expr>;`): literals, parameters and const
+// bindings, pure operators, reads through non-class values, object/array/
+// template construction from pure parts, and calls to the pure `Math.*`
+// surface only (src/std/math/codegen.cpp's list minus `random`). Anything
+// else - assignments or updates anywhere (captured state included), any
+// other call, `new`, `await`, nested arrows, `this`, member/index reads on
+// class-typed values (accessors could run user code), spread, weak links -
+// rejects the callback, so the chain keeps today's unfused emission.
+// Reads are limited to the arrow's parameters, numeric const bindings,
+// folded static initializers, enum namespaces and `const` symbols: a
+// callback therefore cannot read (let alone write) the receiver array or
+// any other mutable state, which is what makes the fused one-pass callback
+// order unobservable. A sema FunctionEffects entry, when present, is an
+// additional veto (`!pure` rejects) on top of this scan.
+// -----------------------------------------------------------------------------
+bool fusePureMathFn(const std::string& name) {
+    static const char* const kPureMath[] = {
+        "sqrt", "abs", "floor", "ceil", "round", "trunc", "cbrt", "log",
+        "log2", "log10", "sin", "cos", "tan", "asin", "acos", "atan", "sinh",
+        "cosh", "tanh", "asinh", "acosh", "atanh", "exp", "log1p", "sign",
+        "pow", "min", "max", "gcd", "lcm", "clamp", "lerp", "atan2", "hypot"};
+    return isOneOf(name, kPureMath);
+}
+
+bool fuseReadableObjectType(const Type* type) {
+    if (!type) return false;
+    switch (type->kind) {
+        case TypeKind::Array:
+        case TypeKind::Boolean:
+        case TypeKind::Enum:
+        case TypeKind::Literal:
+        case TypeKind::Native:
+        case TypeKind::Number:
+        case TypeKind::Nullable:
+        case TypeKind::Object:
+        case TypeKind::String:
+        case TypeKind::TypeParam:
+        case TypeKind::Union:
+            return true;
+        default:
+            return false;
+    }
+}
+
+bool fusePureExpr(const SemaResult& sema,
+                  const std::unordered_map<std::uint32_t, double>& constants,
+                  const Expr& expr,
+                  const std::unordered_set<std::uint32_t>& parameters) {
+    switch (expr.kind) {
+        case NodeKind::NumberLiteral:
+        case NodeKind::StringLiteral:
+        case NodeKind::BoolLiteral:
+        case NodeKind::NullLiteral:
+        case NodeKind::UndefinedLiteral:
+        case NodeKind::RegExpLiteral:
+            return true;
+        case NodeKind::Identifier: {
+            const auto binding = sema.resolvedBindings.find(expr.nodeId);
+            if (binding == sema.resolvedBindings.end()) return false;
+            const std::uint32_t decl = binding->second;
+            if (parameters.contains(decl) || constants.contains(decl) ||
+                sema.staticInitializers.contains(decl) ||
+                sema.constEnums.contains(decl))
+                return true;
+            const auto sym = sema.symbols.find(decl);
+            return sym != sema.symbols.end() && sym->second.isConst;
+        }
+        case NodeKind::MemberExpr: {
+            const auto& member = static_cast<const MemberExpr&>(expr);
+            if (member.optional || !member.object) return false;
+            if (member.object->kind == NodeKind::Identifier &&
+                static_cast<const Identifier&>(*member.object).name == "Math")
+                return true;  // Math const reads (calls are checked below)
+            if (!fuseReadableObjectType(sema.typeOf(member.object->nodeId)))
+                return false;
+            return fusePureExpr(sema, constants, *member.object, parameters);
+        }
+        case NodeKind::IndexExpr: {
+            const auto& index = static_cast<const IndexExpr&>(expr);
+            if (index.optional || !index.object || !index.index) return false;
+            if (!fuseReadableObjectType(sema.typeOf(index.object->nodeId)))
+                return false;
+            return fusePureExpr(sema, constants, *index.object, parameters) &&
+                   fusePureExpr(sema, constants, *index.index, parameters);
+        }
+        case NodeKind::CallExpr: {
+            const auto& call = static_cast<const CallExpr&>(expr);
+            if (call.optional || !call.callee || !call.typeArgs.empty() ||
+                call.callee->kind != NodeKind::MemberExpr)
+                return false;
+            const auto& member = static_cast<const MemberExpr&>(*call.callee);
+            if (member.optional || !member.object ||
+                member.object->kind != NodeKind::Identifier ||
+                static_cast<const Identifier&>(*member.object).name != "Math" ||
+                !fusePureMathFn(member.property))
+                return false;
+            for (const auto& arg : call.arguments) {
+                if (!arg || arg->kind == NodeKind::SpreadElement ||
+                    !fusePureExpr(sema, constants, *arg, parameters))
+                    return false;
+            }
+            return true;
+        }
+        case NodeKind::UnaryExpr: {
+            const auto& unary = static_cast<const UnaryExpr&>(expr);
+            return unary.op != UnaryOp::Delete && unary.operand &&
+                   fusePureExpr(sema, constants, *unary.operand, parameters);
+        }
+        case NodeKind::BinaryExpr: {
+            const auto& binary = static_cast<const BinaryExpr&>(expr);
+            return binary.left && binary.right &&
+                   fusePureExpr(sema, constants, *binary.left, parameters) &&
+                   fusePureExpr(sema, constants, *binary.right, parameters);
+        }
+        case NodeKind::LogicalExpr: {
+            const auto& logical = static_cast<const LogicalExpr&>(expr);
+            return logical.left && logical.right &&
+                   fusePureExpr(sema, constants, *logical.left, parameters) &&
+                   fusePureExpr(sema, constants, *logical.right, parameters);
+        }
+        case NodeKind::ConditionalExpr: {
+            const auto& cond = static_cast<const ConditionalExpr&>(expr);
+            return cond.condition && cond.whenTrue && cond.whenFalse &&
+                   fusePureExpr(sema, constants, *cond.condition, parameters) &&
+                   fusePureExpr(sema, constants, *cond.whenTrue, parameters) &&
+                   fusePureExpr(sema, constants, *cond.whenFalse, parameters);
+        }
+        case NodeKind::TemplateLiteral: {
+            const auto& tpl = static_cast<const TemplateLiteral&>(expr);
+            for (const auto& part : tpl.expressions) {
+                if (!part) return false;
+                const Type* partType = sema.typeOf(part->nodeId);
+                if (!partType || partType->kind == TypeKind::Class ||
+                    partType->kind == TypeKind::Function)
+                    return false;
+                if (!fusePureExpr(sema, constants, *part, parameters))
+                    return false;
+            }
+            return true;
+        }
+        case NodeKind::ArrayLiteral: {
+            const auto& array = static_cast<const ArrayLiteral&>(expr);
+            for (const auto& element : array.elements) {
+                if (!element || element->kind == NodeKind::SpreadElement ||
+                    !fusePureExpr(sema, constants, *element, parameters))
+                    return false;
+            }
+            return true;
+        }
+        case NodeKind::ObjectLiteral: {
+            const auto& object = static_cast<const ObjectLiteral&>(expr);
+            for (const auto& prop : object.properties) {
+                if (!prop || prop->isMethod || !prop->value) return false;
+                if (prop->computed &&
+                    (!prop->key ||
+                     !fusePureExpr(sema, constants, *prop->key, parameters)))
+                    return false;
+                if (!fusePureExpr(sema, constants, *prop->value, parameters))
+                    return false;
+            }
+            return true;
+        }
+        case NodeKind::AsExpr: {
+            const auto& cast = static_cast<const AsExpr&>(expr);
+            return cast.expression &&
+                   fusePureExpr(sema, constants, *cast.expression, parameters);
+        }
+        case NodeKind::NonNullExpr: {
+            const auto& nonNull = static_cast<const NonNullExpr&>(expr);
+            return nonNull.expression &&
+                   fusePureExpr(sema, constants, *nonNull.expression, parameters);
+        }
+        default:
+            return false;
+    }
+}
+
+bool fusePureArrow(const SemaResult& sema,
+                   const std::unordered_map<std::uint32_t, double>& constants,
+                   const ArrowFunction& arrow, std::size_t minParams,
+                   std::size_t maxParams) {
+    if (arrow.isAsync || !arrow.body || !arrow.typeParams.empty()) return false;
+    if (arrow.params.size() < minParams || arrow.params.size() > maxParams)
+        return false;
+    if (const FunctionEffects* effects = sema.effectsOf(arrow.nodeId);
+        effects && !effects->pure)
+        return false;
+    std::unordered_set<std::uint32_t> parameters;
+    for (const auto& param : arrow.params) {
+        if (!param || param->isRest || param->optional || param->defaultValue ||
+            param->isRef || !param->name ||
+            param->name->kind != NodeKind::Identifier)
+            return false;
+        parameters.insert(param->nodeId);
+    }
+    const Expr* result = nullptr;
+    if (arrow.expressionBody) {
+        if (arrow.body->kind == NodeKind::BlockStatement) return false;
+        result = static_cast<const Expr*>(arrow.body.get());
+    } else {
+        if (arrow.body->kind != NodeKind::BlockStatement) return false;
+        const auto& block = static_cast<const BlockStatement&>(*arrow.body);
+        if (block.body.size() != 1 || !block.body.front() ||
+            block.body.front()->kind != NodeKind::ReturnStatement)
+            return false;
+        const auto& ret =
+            static_cast<const ReturnStatement&>(*block.body.front());
+        if (!ret.argument) return false;
+        result = ret.argument.get();
+    }
+    return result && fusePureExpr(sema, constants, *result, parameters);
+}
+
+// One pre-final chain link (a `map` or `filter` call) after fusion checks.
+struct FusedStage {
+    const CallExpr* call = nullptr;
+    const MemberExpr* member = nullptr;
+    const ArrowFunction* fn = nullptr;
+    bool filter = false;
+};
+
+// The `prop(...)` call at `e`, or null (including any optional link).
+const CallExpr* fusedChainCall(const Expr* e, const char* prop,
+                               const MemberExpr*& member) {
+    member = nullptr;
+    if (!e || e->kind != NodeKind::CallExpr) return nullptr;
+    const auto& call = static_cast<const CallExpr&>(*e);
+    if (call.optional || !call.callee ||
+        call.callee->kind != NodeKind::MemberExpr)
+        return nullptr;
+    const auto& mem = static_cast<const MemberExpr&>(*call.callee);
+    if (mem.optional || mem.property != prop || !mem.object) return nullptr;
+    member = &mem;
+    return &call;
+}
+
+// A `map`/`filter` stage whose callback passes the purity scan. The
+// callback may declare at most (value, index): an array parameter would
+// observe the intermediate array, which fusion does not materialize.
+bool fusedStage(const SemaResult& sema,
+                const std::unordered_map<std::uint32_t, double>& constants,
+                const Expr* e, const char* prop, FusedStage& stage) {
+    const MemberExpr* member = nullptr;
+    const CallExpr* call = fusedChainCall(e, prop, member);
+    if (!call || call->arguments.size() != 1) return false;
+    const ArrowFunction* fn = arrowArg(*call, 0);
+    if (!fn || !fusePureArrow(sema, constants, *fn, 0, 2)) return false;
+    stage.call = call;
+    stage.member = member;
+    stage.fn = fn;
+    stage.filter = std::string(prop) == "filter";
+    return true;
+}
+
+// A fused-loop seed must evaluate without effects of its own: a literal or
+// a plain identifier read (pure callbacks cannot write a captured seed
+// binding, so reading it before the loop is unobservable either way).
+bool fuseSeedExpr(const Expr& seed) {
+    switch (seed.kind) {
+        case NodeKind::NumberLiteral:
+        case NodeKind::StringLiteral:
+        case NodeKind::BoolLiteral:
+        case NodeKind::NullLiteral:
+        case NodeKind::UndefinedLiteral:
+        case NodeKind::Identifier:
+            return true;
+        default:
+            return false;
+    }
+}
+
+struct FusedReduceChain {
+    const Expr* source = nullptr;
+    std::vector<FusedStage> pre;
+    const ArrowFunction* reduceFn = nullptr;
+    const Expr* seed = nullptr;
+};
+
+// `src.map(f).reduce(g, seed)` / `src.filter(p).reduce(g, seed)` /
+// `src.map(f).filter(p).reduce(g, seed)`. A receiver link that does not
+// itself fuse (an impure inner map/filter) simply stays the `source`
+// expression: it is emitted unfused, once, and the fused tail runs over
+// its elements. The reduce callback may declare (acc, value) or
+// (acc, value, index); an array parameter rejects, as above. A reduce
+// without an initial value never matches (its empty-input throw lives in
+// the unfused runtime helper).
+bool fusedReduceChain(const SemaResult& sema,
+                      const std::unordered_map<std::uint32_t, double>& constants,
+                      const CallExpr& c, const MemberExpr& m,
+                      FusedReduceChain& out) {
+    if (m.property != "reduce" || m.optional || c.optional ||
+        c.arguments.size() != 2 || !c.arguments[1] || !m.object ||
+        !fuseSeedExpr(*c.arguments[1]))
+        return false;
+    const ArrowFunction* reduceFn = arrowArg(c, 0);
+    if (!reduceFn || !fusePureArrow(sema, constants, *reduceFn, 2, 3))
+        return false;
+    out.reduceFn = reduceFn;
+    out.seed = c.arguments[1].get();
+    FusedStage nearest;
+    if (fusedStage(sema, constants, m.object.get(), "filter", nearest)) {
+        FusedStage inner;
+        if (fusedStage(sema, constants, nearest.member->object.get(), "map",
+                       inner)) {
+            out.pre = {inner, nearest};
+            out.source = inner.member->object.get();
+        } else {
+            out.pre = {nearest};
+            out.source = nearest.member->object.get();
+        }
+        return out.source != nullptr;
+    }
+    if (fusedStage(sema, constants, m.object.get(), "map", nearest)) {
+        out.pre = {nearest};
+        out.source = nearest.member->object.get();
+        return out.source != nullptr;
+    }
+    return false;
+}
+
 const VariableDeclarator* singleBinding(const Stmt* statement, VarKind kind) {
     if (!statement || statement->kind != NodeKind::VariableDeclaration) return nullptr;
     const auto& declaration = static_cast<const VariableDeclaration&>(*statement);
@@ -488,6 +811,314 @@ std::string detail::ArrayEmitter::methodCall(Generator& g, const CallExpr& c,
             }
             return "::cp3::runtime::arrayMapFilterReduce<" + accInfo.cpp + ">(" +
                    source + ", " + arguments;
+        }
+    }
+    // Generic fused chains beyond the pure-numeric path above:
+    // `src.map(f).reduce(g, seed)`, `src.filter(p).reduce(g, seed)`,
+    // `src.map(f).filter(p).reduce(g, seed)` (broader purity/types),
+    // `src.map(f).filter(p)` and `src.filter(p).map(f)` (one materialized
+    // result). Intermediate CallExpr nodes occur only as the next link's
+    // receiver, so no intermediate array is ever assigned, stored,
+    // returned or escaped; fusion emits no intermediate materialization
+    // and the final result keeps the unfused type/spelling. The whole
+    // chain is admitted only when every callback is a simple arrow passing
+    // fusePureArrow (no writes, no non-Math calls, no receiver access, no
+    // array parameter), no link is optional, and the reduce seed is a
+    // literal/identifier - anything else is NO-GO and falls through to the
+    // unfused runtime helpers unchanged.
+    //
+    // Callback order: the fused one-pass loop interleaves stages, which
+    // is observable only through side effects - excluded by the scan
+    // (pure bodies cannot write captured state or the receiver, and read
+    // only parameters/consts). Exception precedence still matches the
+    // eager passes: a first-stage throw propagates at once, and a
+    // later-stage throw first finishes the remaining first-stage calls
+    // (results discarded) before rethrowing - the same deferred order the
+    // runtime helper implements, inlined here for the indexed-callback
+    // and materialized shapes it does not cover. Exact-arity reduce
+    // chains reuse that helper directly (identity callback for the
+    // missing stage). Callback invocation for a stage passes a prefix of
+    // (value, index[, stage index after a filter]) matching the declared
+    // parameter count, exactly as the runtime callbacks adapters do.
+    //
+    // Reserve: reduce-final chains build no output array. The
+    // materialized results keep today's filter behavior (geometric
+    // growth, no reserve): reserving the input length would over-allocate
+    // for sparse filters, and the exact kept count is not known here.
+    if (!g.streamedPipelineRange_) {
+        auto fuseValueCall = [](const std::string& fnVar, const ArrowFunction* fn,
+                                const std::string& value, const std::string& index) {
+            std::string text = fnVar + "(";
+            if (!fn->params.empty()) text += value;
+            if (fn->params.size() > 1) text += ", " + index;
+            return text + ")";
+        };
+        auto fuseReduceCall = [](const std::string& fnVar, const ArrowFunction* fn,
+                                 const std::string& accVar, const std::string& value,
+                                 const std::string& index) {
+            std::string text = fnVar + "(";
+            if (!fn->params.empty()) text += accVar;
+            if (fn->params.size() > 1) text += ", " + value;
+            if (fn->params.size() > 2) text += ", " + index;
+            return text + ")";
+        };
+        auto fuseFinish = [&](const std::string& fnVar, const ArrowFunction* fn,
+                              const std::string& srcVar, const std::string& iVar) {
+            const std::string jVar = g.freshLabel("fuse_j_");
+            return "for (std::size_t " + jVar + " = " + iVar + " + 1; " + jVar +
+                   " < " + srcVar + "->size(); ++" + jVar + ") { (void)" +
+                   fuseValueCall(fnVar, fn, "(*" + srcVar + ")[" + jVar + "]",
+                                 "static_cast<double>(" + jVar + ")") +
+                   "; }";
+        };
+        auto fuseStageContext = [](const CppInfo& in) {
+            return std::vector<std::string>{
+                in.cpp, "double", "::cp3::runtime::Array<" + in.cpp + ">"};
+        };
+
+        if (prop == "reduce") {
+            FusedReduceChain chain;
+            if (fusedReduceChain(g.sema_, g.numericConstBindings_, c, m, chain)) {
+                const Type sourceType = g.effectiveType(*chain.source);
+                const Type sourceElem = arrayElemOf(sourceType);
+                CppInfo sourceInfo;
+                const CppInfo accInfo = classify(g.effectiveType(c));
+                bool ok = sourceType.kind == TypeKind::Array &&
+                          !g.isStackValueArray(*chain.source) &&
+                          !detail::isParallelRunType(sourceType) &&
+                          arrayElementInfo(sourceElem, sourceInfo) &&
+                          accInfo.representable && accInfo.shape != Shape::Void;
+                CppInfo stageInInfo[2];
+                CppInfo stageOutInfo[2];
+                if (ok) {
+                    stageInInfo[0] = sourceInfo;
+                    for (std::size_t s = 0; s < chain.pre.size(); ++s) {
+                        const Type callType =
+                            g.effectiveType(*chain.pre[s].call);
+                        if (callType.kind != TypeKind::Array ||
+                            !arrayElementInfo(arrayElemOf(callType),
+                                               stageOutInfo[s])) {
+                            ok = false;
+                            break;
+                        }
+                        if (s + 1 < chain.pre.size())
+                            stageInInfo[s + 1] = stageOutInfo[s];
+                    }
+                }
+                if (ok) {
+                    const CppInfo& lastOut =
+                        stageOutInfo[chain.pre.size() - 1];
+                    g.needsTypedArray_ = true;
+                    const std::string source = g.familyReceiverText(
+                        *chain.source, sourceElem, c);
+                    bool exact = chain.reduceFn->params.size() == 2;
+                    for (const FusedStage& stage : chain.pre)
+                        exact = exact && stage.fn->params.size() == 1;
+                    if (exact) {
+                        std::string mapText =
+                            "[](const auto& cp3_fuse_v) { return cp3_fuse_v; }";
+                        std::string predText =
+                            "[](const auto& cp3_fuse_v) { return true; }";
+                        for (std::size_t s = 0; s < chain.pre.size(); ++s) {
+                            const FusedStage& stage = chain.pre[s];
+                            if (stage.filter) {
+                                predText = g.emitArrow(
+                                    *stage.fn, {stageInInfo[s].cpp});
+                            } else {
+                                mapText = g.emitArrow(
+                                    *stage.fn, {stageInInfo[s].cpp});
+                            }
+                        }
+                        const std::string reduceText = g.emitArrow(
+                            *chain.reduceFn, {accInfo.cpp, lastOut.cpp});
+                        return "::cp3::runtime::arrayMapFilterReduce<" +
+                               accInfo.cpp + ">(" + source + ", " + mapText +
+                               ", " + predText + ", " + reduceText + ", " +
+                               g.expr(*chain.seed) + ")";
+                    }
+                    if (chain.pre.size() == 1) {
+                        const FusedStage& stage = chain.pre.front();
+                        const std::string srcVar = g.freshLabel("fuse_src_");
+                        const std::string iVar = g.freshLabel("fuse_i_");
+                        const std::string accVar = g.freshLabel("fuse_acc_");
+                        const std::string stageFnVar = stage.filter
+                            ? g.freshLabel("fuse_pred_")
+                            : g.freshLabel("fuse_map_");
+                        const std::string reduceFnVar =
+                            g.freshLabel("fuse_reduce_");
+                        const std::string elemText =
+                            "(*" + srcVar + ")[" + iVar + "]";
+                        const std::string iIdx =
+                            "static_cast<double>(" + iVar + ")";
+                        std::string keepDecl;
+                        std::string body;
+                        if (stage.filter) {
+                            const std::string kfVar = g.freshLabel("fuse_kf_");
+                            const std::string keepVar =
+                                g.freshLabel("fuse_keep_");
+                            const std::string keepIdx =
+                                "static_cast<double>(" + keepVar + ")";
+                            keepDecl = "std::size_t " + keepVar + " = 0; ";
+                            body = "bool " + kfVar + " = static_cast<bool>(" +
+                                   fuseValueCall(stageFnVar, stage.fn,
+                                                 elemText, iIdx) +
+                                   ")" +
+                                   "; if (" + kfVar + ") { try { " + accVar +
+                                   " = " +
+                                   fuseReduceCall(reduceFnVar, chain.reduceFn,
+                                                  accVar, elemText, keepIdx) +
+                                   "; } catch (...) { " +
+                                   fuseFinish(stageFnVar, stage.fn, srcVar,
+                                              iVar) +
+                                   " throw; } ++" + keepVar + "; }";
+                        } else {
+                            const std::string mvVar = g.freshLabel("fuse_mv_");
+                            body = "auto " + mvVar + " = " +
+                                   fuseValueCall(stageFnVar, stage.fn,
+                                                 elemText, iIdx) +
+                                   "; try { " + accVar + " = " +
+                                   fuseReduceCall(reduceFnVar, chain.reduceFn,
+                                                  accVar, mvVar, iIdx) +
+                                   "; } catch (...) { " +
+                                   fuseFinish(stageFnVar, stage.fn, srcVar,
+                                              iVar) +
+                                   " throw; }";
+                        }
+                        const std::vector<std::string> reduceCtx = {
+                            accInfo.cpp, lastOut.cpp, "double",
+                            "::cp3::runtime::Array<" + lastOut.cpp + ">"};
+                        return "([&]{ auto " + srcVar + " = " + source + "; " +
+                               accInfo.cpp + " " + accVar + " = " +
+                               g.expr(*chain.seed) + "; auto " + stageFnVar +
+                               " = " +
+                               g.emitArrow(*stage.fn,
+                                           fuseStageContext(stageInInfo[0])) +
+                               "; auto " + reduceFnVar + " = " +
+                               g.emitArrow(*chain.reduceFn, reduceCtx) + "; " +
+                               keepDecl + "for (std::size_t " + iVar +
+                               " = 0; " + iVar + " < " + srcVar +
+                               "->size(); ++" + iVar + ") { " + body +
+                               " } return " + accVar + "; }())";
+                    }
+                }
+            }
+        }
+
+        if (prop == "filter" && !c.optional && !m.optional &&
+            c.arguments.size() == 1) {
+            FusedStage mapStage;
+            const ArrowFunction* predFn = arrowArg(c, 0);
+            if (predFn &&
+                fusePureArrow(g.sema_, g.numericConstBindings_, *predFn, 0, 2) &&
+                fusedStage(g.sema_, g.numericConstBindings_, m.object.get(),
+                           "map", mapStage)) {
+                const Expr* source = mapStage.member->object.get();
+                const Type sourceType = g.effectiveType(*source);
+                const Type sourceElem = arrayElemOf(sourceType);
+                const Type mappedType = g.effectiveType(*mapStage.call);
+                const Type mappedElem = arrayElemOf(mappedType);
+                CppInfo sourceInfo;
+                CppInfo mappedInfo;
+                if (sourceType.kind == TypeKind::Array &&
+                    mappedType.kind == TypeKind::Array &&
+                    !g.isStackValueArray(*source) &&
+                    !detail::isParallelRunType(sourceType) &&
+                    arrayElementInfo(sourceElem, sourceInfo) &&
+                    arrayElementInfo(mappedElem, mappedInfo)) {
+                    g.needsTypedArray_ = true;
+                    const std::string srcVar = g.freshLabel("fuse_src_");
+                    const std::string outVar = g.freshLabel("fuse_out_");
+                    const std::string iVar = g.freshLabel("fuse_i_");
+                    const std::string mapFnVar = g.freshLabel("fuse_map_");
+                    const std::string predFnVar = g.freshLabel("fuse_pred_");
+                    const std::string mvVar = g.freshLabel("fuse_mv_");
+                    const std::string kfVar = g.freshLabel("fuse_kf_");
+                    const std::string elemText =
+                        "(*" + srcVar + ")[" + iVar + "]";
+                    const std::string iIdx = "static_cast<double>(" + iVar + ")";
+                    const std::string body =
+                        "auto " + mvVar + " = " +
+                        fuseValueCall(mapFnVar, mapStage.fn, elemText, iIdx) +
+                        "; bool " + kfVar + " = false; try { " + kfVar +
+                        " = static_cast<bool>(" +
+                        fuseValueCall(predFnVar, predFn, mvVar, iIdx) + ")" +
+                        "; } catch (...) { " +
+                        fuseFinish(mapFnVar, mapStage.fn, srcVar, iVar) +
+                        " throw; } if (" + kfVar + ") " + outVar +
+                        "->push_back(" + mvVar + ");";
+                    return "([&]{ auto " + srcVar + " = " +
+                           g.familyReceiverText(*source, sourceElem, c) +
+                           "; auto " + outVar +
+                           " = ::cp3::runtime::makeArray<" + mappedInfo.cpp +
+                           ">(); auto " + mapFnVar + " = " +
+                           g.emitArrow(*mapStage.fn,
+                                       fuseStageContext(sourceInfo)) +
+                           "; auto " + predFnVar + " = " +
+                           g.emitArrow(*predFn, fuseStageContext(mappedInfo)) +
+                           "; for (std::size_t " + iVar + " = 0; " + iVar +
+                           " < " + srcVar + "->size(); ++" + iVar + ") { " +
+                           body + " } return " + outVar + "; }())";
+                }
+            }
+        }
+
+        if (prop == "map" && !c.optional && !m.optional &&
+            c.arguments.size() == 1) {
+            FusedStage predStage;
+            const ArrowFunction* mapFn = arrowArg(c, 0);
+            if (mapFn &&
+                fusePureArrow(g.sema_, g.numericConstBindings_, *mapFn, 0, 2) &&
+                fusedStage(g.sema_, g.numericConstBindings_, m.object.get(),
+                           "filter", predStage)) {
+                const Expr* source = predStage.member->object.get();
+                const Type sourceType = g.effectiveType(*source);
+                const Type sourceElem = arrayElemOf(sourceType);
+                const Type mappedElem = arrayElemOf(g.effectiveType(c));
+                CppInfo sourceInfo;
+                CppInfo mappedInfo;
+                if (sourceType.kind == TypeKind::Array &&
+                    !g.isStackValueArray(*source) &&
+                    !detail::isParallelRunType(sourceType) &&
+                    arrayElementInfo(sourceElem, sourceInfo) &&
+                    arrayElementInfo(mappedElem, mappedInfo)) {
+                    g.needsTypedArray_ = true;
+                    const std::string srcVar = g.freshLabel("fuse_src_");
+                    const std::string outVar = g.freshLabel("fuse_out_");
+                    const std::string iVar = g.freshLabel("fuse_i_");
+                    const std::string predFnVar = g.freshLabel("fuse_pred_");
+                    const std::string mapFnVar = g.freshLabel("fuse_map_");
+                    const std::string kfVar = g.freshLabel("fuse_kf_");
+                    const std::string keepVar = g.freshLabel("fuse_keep_");
+                    const std::string elemText =
+                        "(*" + srcVar + ")[" + iVar + "]";
+                    const std::string iIdx = "static_cast<double>(" + iVar + ")";
+                    const std::string keepIdx =
+                        "static_cast<double>(" + keepVar + ")";
+                    const std::string body =
+                        "bool " + kfVar + " = static_cast<bool>(" +
+                        fuseValueCall(predFnVar, predStage.fn, elemText, iIdx) +
+                        ")" +
+                        "; if (" + kfVar + ") { try { " + outVar +
+                        "->push_back(" +
+                        fuseValueCall(mapFnVar, mapFn, elemText, keepIdx) +
+                        "); } catch (...) { " +
+                        fuseFinish(predFnVar, predStage.fn, srcVar, iVar) +
+                        " throw; } ++" + keepVar + "; }";
+                    return "([&]{ auto " + srcVar + " = " +
+                           g.familyReceiverText(*source, sourceElem, c) +
+                           "; auto " + outVar +
+                           " = ::cp3::runtime::makeArray<" + mappedInfo.cpp +
+                           ">(); std::size_t " + keepVar + " = 0; auto " +
+                           predFnVar + " = " +
+                           g.emitArrow(*predStage.fn,
+                                       fuseStageContext(sourceInfo)) +
+                           "; auto " + mapFnVar + " = " +
+                           g.emitArrow(*mapFn, fuseStageContext(sourceInfo)) +
+                           "; for (std::size_t " + iVar + " = 0; " + iVar +
+                           " < " + srcVar + "->size(); ++" + iVar + ") { " +
+                           body + " } return " + outVar + "; }())";
+                }
+            }
         }
     }
     const bool callback = isOneOf(prop, kCallbacks);

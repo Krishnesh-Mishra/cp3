@@ -284,6 +284,245 @@ std::optional<SnapshotCondition> parseSnapshotCondition(
     return std::nullopt;
 }
 
+// Leaf-purity scan for the identifier-call admission in ArraySnapshotScan
+// below (the spectral-norm `A(j, i)` shape): a unit function whose body
+// passes this scan cannot resize or rebind the snapshot receiver, write
+// the loop counter, or otherwise move the buffer the snapshot pointer
+// names, so a call to it inside a snapshot loop keeps the raw-pointer
+// proof. The scan is deliberately stricter than the snapshot proof needs
+// (fail-closed): the body may only read its own parameters, its own
+// locals and numeric module consts (immutable, so their values cannot
+// change under the call); write only its parameters (never `ref`, never
+// with defaults, never rest or destructured) and its locals; touch no
+// member or index expression at all except an unbound `Math.*` call root;
+// nest no function, arrow, class or enum; and call nothing except unbound
+// `Math.*` members and the unshadowed `parseTo` scalar-conversion builtin
+// on a single numeric argument (the conversion the spectral-norm kernel
+// applies to its integer denominator - a pure runtime cast that cannot
+// observe or mutate the receiver, and whose object-coercion forms stay
+// out because the argument must be numeric-typed). Everything else -
+// other globals read or written, `this`, member/index reads (getters,
+// `.length`, element reads), spreads, weak handles, `throw`,
+// `for-of`/`for-in` and `catch` bindings - rejects. Parameter bindings
+// are the `Parameter` node ids and local bindings the declarator node
+// ids, the declNodeId scheme sema publishes in `resolvedBindings` (the
+// same scheme the snapshot scan reads). Sema's own `FunctionEffects`
+// purity summary is not reused here: its builtin whitelist omits
+// `parseTo`, so it already rejects the motivating kernel.
+class PureLeafFunctionScan final : public StructuralWalk {
+public:
+    PureLeafFunctionScan(
+        const FunctionDeclaration& decl, const SemaResult& sema,
+        const std::unordered_map<std::uint32_t, double>& numericConsts,
+        std::function<bool(const std::string&)> hasValueBinding,
+        std::function<bool(const std::string&)> unshadowedName)
+        : sema_(sema),
+          numericConsts_(numericConsts),
+          hasValueBinding_(std::move(hasValueBinding)),
+          unshadowedName_(std::move(unshadowedName)) {
+        if (decl.isAsync || !decl.body || !decl.typeParams.empty()) {
+            reject = true;
+            return;
+        }
+        for (const auto& param : decl.params) {
+            if (!param || param->isRef || param->isRest ||
+                param->defaultValue || !param->name ||
+                param->name->kind != NodeKind::Identifier) {
+                reject = true;
+                return;
+            }
+            paramBindings_.insert(param->nodeId);
+        }
+    }
+
+    bool reject = false;
+
+    void run(const FunctionDeclaration& decl) {
+        if (!reject && decl.body) walk(*decl.body);
+    }
+
+protected:
+    bool onNode(const Node& node) override {
+        if (reject) return true;
+        switch (node.kind) {
+            case NodeKind::ArrowFunction:
+            case NodeKind::FunctionDeclaration:
+            case NodeKind::ClassDeclaration:
+            case NodeKind::EnumDeclaration:
+            case NodeKind::AwaitExpr:
+            case NodeKind::NewExpr:
+            case NodeKind::TemplateLiteral:
+            case NodeKind::AsExpr:
+            case NodeKind::NonNullExpr:
+            case NodeKind::ArrayPattern:
+            case NodeKind::ObjectPattern:
+            case NodeKind::ThisExpr:
+            case NodeKind::IndexExpr:
+            case NodeKind::ThrowStatement:
+            case NodeKind::ForOfStatement:
+            case NodeKind::ForInStatement:
+            case NodeKind::SpreadElement:
+            case NodeKind::WeakExpr:
+                reject = true;
+                return true;
+            case NodeKind::UnaryExpr:
+                if (static_cast<const UnaryExpr&>(node).op ==
+                    UnaryOp::Delete) {
+                    reject = true;
+                    return true;
+                }
+                break;
+            case NodeKind::MemberExpr: {
+                const auto& member = static_cast<const MemberExpr&>(node);
+                if (member.optional || !isMathRoot(member.object.get())) {
+                    reject = true;
+                    return true;
+                }
+                break;
+            }
+            case NodeKind::CallExpr: {
+                const auto& call = static_cast<const CallExpr&>(node);
+                if (!mathCallAllowed(call) && !parseToAllowed(call)) {
+                    reject = true;
+                    return true;
+                }
+                break;
+            }
+            case NodeKind::AssignmentExpr: {
+                const auto& assignment =
+                    static_cast<const AssignmentExpr&>(node);
+                if (!assignment.target ||
+                    assignment.target->kind != NodeKind::Identifier) {
+                    reject = true;
+                    return true;
+                }
+                break;
+            }
+            case NodeKind::UpdateExpr: {
+                const auto& update = static_cast<const UpdateExpr&>(node);
+                if (!update.operand ||
+                    update.operand->kind != NodeKind::Identifier) {
+                    reject = true;
+                    return true;
+                }
+                break;
+            }
+            default:
+                break;
+        }
+        return false;
+    }
+
+    void readIdentifier(const Identifier& id) override {
+        if (reject) return;
+        const auto binding = snapshotBindingOf(sema_, id.nodeId);
+        if (!binding) {
+            // Only the two admitted call roots read unbound: the `Math`
+            // namespace and the `parseTo` builtin (admission itself is
+            // decided at the CallExpr node).
+            if ((id.name == "Math" && isMathRoot(&id)) ||
+                (id.name == "parseTo" && unshadowedName_ &&
+                 unshadowedName_("parseTo"))) {
+                return;
+            }
+            reject = true;
+            return;
+        }
+        if (paramBindings_.count(*binding) != 0 ||
+            localBindings_.count(*binding) != 0 ||
+            numericConsts_.count(*binding) != 0) {
+            return;
+        }
+        reject = true;
+    }
+
+    void writeIdentifier(const Identifier& id) override {
+        if (reject) return;
+        const auto binding = snapshotBindingOf(sema_, id.nodeId);
+        if (!binding || (paramBindings_.count(*binding) == 0 &&
+                         localBindings_.count(*binding) == 0)) {
+            reject = true;
+        }
+    }
+
+    void boundDeclarator(const VariableDeclarator& declaration) override {
+        if (reject) return;
+        if (!declaration.id ||
+            declaration.id->kind != NodeKind::Identifier) {
+            reject = true;
+            return;
+        }
+        localBindings_.insert(declaration.nodeId);
+        localNames_.insert(
+            static_cast<const Identifier&>(*declaration.id).name);
+    }
+
+    void bindNames(const std::vector<std::string>& names, bool) override {
+        // Declarator and for-header names arrive here after their
+        // boundDeclarator recorded them; anything else (a catch binding)
+        // is outside the admitted subset. Actual uses are binding-checked
+        // in read/writeIdentifier either way.
+        for (const std::string& name : names) {
+            if (localNames_.count(name) == 0) reject = true;
+        }
+    }
+
+    void enterFrame(const Node&, const ParamList*) override {
+        reject = true;
+    }
+    void leaveFrame() override {}
+
+private:
+    bool isMathRoot(const Expr* e) const {
+        if (!e || e->kind != NodeKind::Identifier) return false;
+        const auto& id = static_cast<const Identifier&>(*e);
+        return id.name == "Math" &&
+               !snapshotBindingOf(sema_, id.nodeId) &&
+               (!hasValueBinding_ || !hasValueBinding_("Math"));
+    }
+
+    bool mathCallAllowed(const CallExpr& call) const {
+        if (call.optional || !call.callee ||
+            call.callee->kind != NodeKind::MemberExpr) {
+            return false;
+        }
+        const auto& member = static_cast<const MemberExpr&>(*call.callee);
+        return !member.optional && isMathRoot(member.object.get());
+    }
+
+    // The unshadowed `parseTo` builtin on one numeric argument: the
+    // scalar-conversion call the spectral-norm kernel uses
+    // (`1.0 / parseTo<f64>(den)`).
+    bool parseToAllowed(const CallExpr& call) const {
+        if (call.optional || !call.callee ||
+            call.callee->kind != NodeKind::Identifier ||
+            call.arguments.size() != 1 || !call.arguments.front() ||
+            call.arguments.front()->kind == NodeKind::SpreadElement) {
+            return false;
+        }
+        const auto& id = static_cast<const Identifier&>(*call.callee);
+        if (id.name != "parseTo" ||
+            snapshotBindingOf(sema_, id.nodeId) ||
+            (unshadowedName_ && !unshadowedName_("parseTo"))) {
+            return false;
+        }
+        const Type* argType = sema_.typeOf(call.arguments.front()->nodeId);
+        if (argType == nullptr) return false;
+        Type base = *argType;
+        if (base.isLiteral()) base = base.literalBaseType();
+        return base.kind == TypeKind::Number ||
+               base.kind == TypeKind::Native;
+    }
+
+    const SemaResult& sema_;
+    const std::unordered_map<std::uint32_t, double>& numericConsts_;
+    std::function<bool(const std::string&)> hasValueBinding_;
+    std::function<bool(const std::string&)> unshadowedName_;
+    std::unordered_set<std::uint32_t> paramBindings_;
+    std::unordered_set<std::uint32_t> localBindings_;
+    std::unordered_set<std::string> localNames_;
+};
+
 struct ArraySnapshotPlan {
     std::string dataName;
     std::string gateName;   // empty: start proven (for-init literal)
@@ -299,7 +538,9 @@ struct ArraySnapshotPlan {
 
 // The loop-body scan behind the snapshot proof. Rejects (fail-closed) on:
 // any call except a `Math.*` member call rooted at the unbound `Math`
-// namespace (identifier calls, receiver-rooted calls and calls on declared
+// namespace or an identifier call the pure-leaf predicate admits (a unit
+// function proven by PureLeafFunctionScan above to write neither the
+// receiver nor the counter; receiver-rooted calls and calls on declared
 // values could resize or alias the receiver); any `new`, `await`, closure
 // or class declaration (a capture could alias the receiver); any `delete`;
 // any member read/write that is not `<receiver>.length`, an unbound `Math`
@@ -324,7 +565,8 @@ public:
                       const std::string& counterName,
                       std::int64_t minOffset, std::int64_t maxOffset,
                       std::uint32_t designatedNode,
-                      std::function<bool(const std::string&)> hasValueBinding)
+                      std::function<bool(const std::string&)> hasValueBinding,
+                      std::function<bool(const Identifier&)> pureIdentifierCall)
         : sema_(sema),
           receiverBinding_(receiverBinding),
           receiverName_(receiverName),
@@ -333,7 +575,8 @@ public:
           minOffset_(minOffset),
           maxOffset_(maxOffset),
           designatedNode_(designatedNode),
-          hasValueBinding_(std::move(hasValueBinding)) {}
+          hasValueBinding_(std::move(hasValueBinding)),
+          pureIdentifierCall_(std::move(pureIdentifierCall)) {}
 
     bool reject = false;
     int counterWrites = 0;
@@ -682,10 +925,17 @@ private:
     }
 
     bool callAllowed(const CallExpr& call) const {
-        if (!call.callee ||
-            call.callee->kind != NodeKind::MemberExpr || call.optional) {
-            return false;
+        if (!call.callee || call.optional) return false;
+        if (call.callee->kind == NodeKind::Identifier) {
+            // (a): a plain identifier call is admitted only when the
+            // predicate (the Generator-side PureLeafFunctionScan gate)
+            // proves the unit function it resolves to cannot write the
+            // receiver or the counter - see snapshotPureLeafCallee.
+            return pureIdentifierCall_ &&
+                   pureIdentifierCall_(
+                       static_cast<const Identifier&>(*call.callee));
         }
+        if (call.callee->kind != NodeKind::MemberExpr) return false;
         const auto& member = static_cast<const MemberExpr&>(*call.callee);
         if (member.optional) return false;
         const Identifier* root = snapshotRootIdentifier(call.callee.get());
@@ -820,8 +1070,45 @@ private:
     std::int64_t maxOffset_;
     std::uint32_t designatedNode_;
     std::function<bool(const std::string&)> hasValueBinding_;
+    std::function<bool(const Identifier&)> pureIdentifierCall_;
     std::unordered_set<std::uint32_t> writeTargets_;
 };
+
+// The identifier-call gate for ArraySnapshotScan: `callee` must resolve
+// (by binding, so a shadowed same-name local never qualifies) to a
+// FunctionDeclaration of this unit - the same `functionDecls_` table the
+// call lowering resolves by name, cross-checked against the binding -
+// and that declaration's body must pass PureLeafFunctionScan. The
+// receiver/counter bindings are excluded first, and results are cached
+// per callee binding for the scan that owns the cache.
+bool snapshotPureLeafCallee(
+    const Identifier& callee, const SemaResult& sema,
+    const std::unordered_map<std::string, const FunctionDeclaration*>&
+        declsByName,
+    const std::unordered_map<std::uint32_t, double>& numericConsts,
+    const std::function<bool(const std::string&)>& hasValueBinding,
+    const std::function<bool(const std::string&)>& unshadowedName,
+    std::uint32_t receiverBinding, std::uint32_t counterBinding,
+    std::unordered_map<std::uint32_t, bool>& cache) {
+    const auto binding = snapshotBindingOf(sema, callee.nodeId);
+    if (!binding || *binding == receiverBinding ||
+        *binding == counterBinding) {
+        return false;
+    }
+    const auto cached = cache.find(*binding);
+    if (cached != cache.end()) return cached->second;
+    bool admitted = false;
+    const auto decl = declsByName.find(callee.name);
+    if (decl != declsByName.end() && decl->second != nullptr &&
+        decl->second->nodeId == *binding) {
+        PureLeafFunctionScan scan(*decl->second, sema, numericConsts,
+                                 hasValueBinding, unshadowedName);
+        scan.run(*decl->second);
+        admitted = !scan.reject;
+    }
+    cache[*binding] = admitted;
+    return admitted;
+}
 
 // Candidate receivers for a literal-bound (v2) snapshot: the condition
 // names no receiver, so the body's matching index sites choose it - every
@@ -968,8 +1255,13 @@ std::string Generator::emitWhile(const WhileStatement& w,
                     if (const auto binding = lookup(name)) {
                         facts.found = true;
                         facts.global = binding->global;
+                        // `isCell` only sees the CURRENT frame's cells;
+                        // inside a nested arrow an outer-frame cellified
+                        // counter would read cell=false. The binding's own
+                        // cell flag is frame-accurate.
+                        facts.cell = binding->cell;
                     }
-                    facts.cell = isCell(name);
+                    facts.cell = facts.cell || isCell(name);
                     facts.refParam =
                         refParamBindings_.count(declId) != 0;
                     facts.isParam =
@@ -1048,12 +1340,28 @@ std::string Generator::emitWhile(const WhileStatement& w,
             }
             const auto receiverEnv = lookup(receiver.id->name);
             if (receiverEnv && receiverEnv->cell) continue;
+            std::unordered_map<std::uint32_t, bool> pureLeafCache;
             ArraySnapshotScan scan(
                 sema_, receiver.binding, receiver.id->name,
                 condition->counterBinding, condition->counter->name, 0,
                 condition->condOffset, increment->nodeId,
                 [this](const std::string& name) {
                     return hasValueBinding(name);
+                },
+                [this, &pureLeafCache, receiverBinding = receiver.binding,
+                 counterBinding = condition->counterBinding](
+                    const Identifier& callee) {
+                    return snapshotPureLeafCallee(
+                        callee, sema_, functionDecls_, numericConstBindings_,
+                        [this](const std::string& name) {
+                            return hasValueBinding(name);
+                        },
+                        [this](const std::string& name) {
+                            return functions_.count(name) == 0 &&
+                                   importBindings_.count(name) == 0 &&
+                                   !hasValueBinding(name);
+                        },
+                        receiverBinding, counterBinding, pureLeafCache);
                 });
             scan.walk(*w.body);
             if (scan.reject || scan.counterWrites != 1 ||
@@ -1379,12 +1687,28 @@ std::string Generator::emitFor(const ForStatement& f,
             }
             const auto receiverEnv = lookup(receiver.id->name);
             if (receiverEnv && receiverEnv->cell) continue;
+            std::unordered_map<std::uint32_t, bool> pureLeafCache;
             ArraySnapshotScan scan(
                 sema_, receiver.binding, receiver.id->name,
                 condition->counterBinding, condition->counter->name, -*start,
                 condition->condOffset, 0,
                 [this](const std::string& name) {
                     return hasValueBinding(name);
+                },
+                [this, &pureLeafCache, receiverBinding = receiver.binding,
+                 counterBinding = condition->counterBinding](
+                    const Identifier& callee) {
+                    return snapshotPureLeafCallee(
+                        callee, sema_, functionDecls_, numericConstBindings_,
+                        [this](const std::string& name) {
+                            return hasValueBinding(name);
+                        },
+                        [this](const std::string& name) {
+                            return functions_.count(name) == 0 &&
+                                   importBindings_.count(name) == 0 &&
+                                   !hasValueBinding(name);
+                        },
+                        receiverBinding, counterBinding, pureLeafCache);
                 });
             scan.walk(*f.body);
             if (scan.reject || scan.counterWrites != 0 ||
@@ -1452,8 +1776,11 @@ std::string Generator::emitFor(const ForStatement& f,
                     if (const auto binding = lookup(name)) {
                         facts.found = true;
                         facts.global = binding->global;
+                        // See the while-site twin: `isCell` is current-frame
+                        // only; the binding flag covers outer-frame cells.
+                        facts.cell = binding->cell;
                     }
-                    facts.cell = isCell(name);
+                    facts.cell = facts.cell || isCell(name);
                     facts.refParam =
                         refParamBindings_.count(declId) != 0;
                     facts.isParam =

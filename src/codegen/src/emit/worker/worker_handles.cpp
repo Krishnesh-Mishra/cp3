@@ -15,14 +15,20 @@
 // direction (a void direction gets a nullary lambda: the dead parameter is
 // declared inside the body so references keep compiling). Sending checks the
 // destination direction (CP3906 when void) and the payload (CP3907/CP3908);
-// the payload spelling is the same one the worker TU's signature uses.
+// the payload spelling is the same one the worker TU's signature uses. A
+// provably-fresh whole-graph temporary in the direct spelling branch moves
+// into the channel instead of cloning (`postMessageFresh`/`requestFresh`;
+// see `isProvablyFreshPayload` in `workerSendText`).
 // =============================================================================
 #include "detail/generator/generator.h"
 
+#include <functional>
 #include <string>
+#include <unordered_set>
 #include <vector>
 
 #include "cp3/diag/diagnostic_codes.hpp"
+#include "detail/class/class_model.h"
 #include "detail/generator/cpp_writer.h"
 #include "detail/generator/mangle.h"
 #include "detail/generator/type_map.h"
@@ -31,6 +37,132 @@
 namespace cp3 {
 
 using namespace detail;
+
+namespace {
+
+// -----------------------------------------------------------------------------
+// Move-steal type gate: true when a payload of type `t` must take the cloning
+// send even if its expression is provably fresh. A `weak` field is severed by
+// `clone` deliberately (value.hpp's Cloner<WeakRef>), so stealing one would
+// smuggle a cross-thread weak link into sender-side state; `LocalRef` and
+// `CycleRef` handles carry plain (non-atomic) counts - the cycle collector is
+// thread-local with no locks (cp3/core/cycle.hpp) - and pooled LocalRef blocks
+// must not cross threads either. The walk is cycle-safe (a class may reference
+// itself) and fail-closed: anything it cannot prove clean (an unregistered
+// class or base, a type parameter, an unknown shape) is excluded. The
+// runtime `StealablePayload` trait in worker_channel.hpp is the backstop.
+// -----------------------------------------------------------------------------
+
+bool workerPayloadTypeExcluded(const Type& t,
+                               std::unordered_set<std::string>& visited);
+
+bool workerClassTypeExcluded(const ClassModel& cm, const Type& t,
+                             std::unordered_set<std::string>& visited) {
+    if (cm.localRef || cm.cycleCollector) return true;
+    for (const ClassMemberModel& m : cm.members) {
+        // Methods, constructors, accessors and statics are not stored
+        // instance state, so they are not part of the transferred graph.
+        if (m.isMethod || m.isStatic || m.method || m.accessor || m.ctor) {
+            continue;
+        }
+        if (m.isWeak) return true;  // clone severs weak links on purpose
+        Type fieldType = m.type;
+        if (!cm.typeParams.empty() && cm.typeParams.size() == t.parts.size()) {
+            fieldType = substituteTypeArgs(m.type, cm.typeParams, t.parts);
+        }
+        if (workerPayloadTypeExcluded(fieldType, visited)) return true;
+    }
+    if (!cm.baseName.empty()) {
+        const ClassModel* base = ModelRegistry::get().classByName(cm.baseName);
+        if (base == nullptr || base->name == cm.name) {
+            return true;  // unprovable (or invalid) base graph: clone
+        }
+        if (workerClassTypeExcluded(
+                *base, Type::named(TypeKind::Class, cm.baseName), visited)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool workerPayloadTypeExcluded(const Type& t,
+                               std::unordered_set<std::string>& visited) {
+    const Type norm = t.isLiteral() ? t.literalBaseType() : t;
+    switch (norm.kind) {
+        case TypeKind::Number:
+        case TypeKind::String:
+        case TypeKind::Boolean:
+        case TypeKind::Undefined:
+        case TypeKind::Null:
+        case TypeKind::Void:
+        case TypeKind::Enum:
+        case TypeKind::Native:
+            return false;
+        case TypeKind::Array:
+        case TypeKind::Union:
+        case TypeKind::Nullable: {
+            if (norm.parts.empty()) return true;
+            for (const Type& part : norm.parts) {
+                if (workerPayloadTypeExcluded(part, visited)) return true;
+            }
+            return false;
+        }
+        case TypeKind::Object: {
+            // Record-shaped graph: guard the walk against self-reference.
+            if (!visited.insert(describe(norm)).second) return false;
+            std::string structName;
+            std::vector<ObjectField> fields;
+            if (objectShapeOf(norm, structName, fields)) {
+                for (const ObjectField& field : fields) {
+                    if (workerPayloadTypeExcluded(field.type, visited)) {
+                        return true;
+                    }
+                }
+                return false;
+            }
+            if (const ObjectModel* om = objectModelOf(norm)) {
+                for (const ObjectFieldModel& field : om->fields) {
+                    if (workerPayloadTypeExcluded(field.type, visited)) {
+                        return true;
+                    }
+                }
+                return om->hasIndex &&
+                       workerPayloadTypeExcluded(om->indexType, visited);
+            }
+            return true;  // unknown shape: clone
+        }
+        case TypeKind::Class: {
+            if (norm.name == "WeakRef" || norm.name == "CycleWeakRef" ||
+                norm.name == "LocalRef" || norm.name == "CycleRef") {
+                return true;
+            }
+            const CppInfo ci = classify(norm);
+            if (ci.cpp.find("LocalRef<") != std::string::npos ||
+                ci.cpp.find("WeakRef<") != std::string::npos ||
+                ci.cpp.find("CycleWeakRef<") != std::string::npos ||
+                ci.cpp.find("CycleRef<") != std::string::npos) {
+                return true;
+            }
+            if (!visited.insert(describe(norm)).second) return false;
+            const ClassModel* cm = classModelOf(norm);
+            if (cm == nullptr) return true;  // unregistered class graph: clone
+            if (workerClassTypeExcluded(*cm, norm, visited)) return true;
+            for (const Type& part : norm.parts) {
+                if (workerPayloadTypeExcluded(part, visited)) return true;
+            }
+            return false;
+        }
+        default:  // Function, TypeParam, Unknown, Error: unprovable -> clone
+            return true;
+    }
+}
+
+bool workerPayloadTypeExcluded(const Type& t) {
+    std::unordered_set<std::string> visited;
+    return workerPayloadTypeExcluded(t, visited);
+}
+
+}  // namespace
 
 // -----------------------------------------------------------------------------
 // The handle member surface: `w.*` / `thread.*`
@@ -161,13 +293,92 @@ std::string Generator::workerSendText(const CallExpr& c, const std::string& recv
                              " type (the Thread<In, Out> annotation)");
         return "0.0";
     }
+    // Move-steal freshness, applied ONLY in the direct branch below (the
+    // spelling of the actual payload is the channel's own, and `expr(arg)`
+    // is evaluated exactly once into `text`): the argument is a whole-graph
+    // temporary - every value it reads is created by the expression itself -
+    // so the send may move it into the queue slot instead of deep-copying.
+    // The sender holds only references into that fresh graph, and the move
+    // nulls the temporary's handles, so its destruction frees nothing that
+    // was transferred. Anything that reads pre-existing state stays on the
+    // cloning path: an identifier, a member/index read, a call result, a
+    // spread, a shorthand or computed property, a conditional, a template
+    // interpolation. The conversion branches are excluded in v1: they
+    // rebuild fields from (or wrap) the source value rather than emitting
+    // the fresh temporary itself. The type gate above additionally rejects
+    // payloads carrying weak links or thread-confined handles.
+    const std::function<bool(const Expr&)> isProvablyFreshPayload =
+        [&](const Expr& e) -> bool {
+            switch (e.kind) {
+                case NodeKind::NumberLiteral:
+                case NodeKind::StringLiteral:
+                case NodeKind::BoolLiteral:
+                case NodeKind::NullLiteral:
+                case NodeKind::UndefinedLiteral:
+                    return true;
+                case NodeKind::ObjectLiteral: {
+                    const auto& lit = static_cast<const ObjectLiteral&>(e);
+                    for (const auto& prop : lit.properties) {
+                        // No spread (its value is a SpreadElement, recursion
+                        // below rejects it too; a null key rejects it here),
+                        // no computed keys, no methods, and no shorthand:
+                        // `{ a }` reads the variable `a`, by definition not
+                        // fresh even though its value node is an Identifier
+                        // copy the recursion would reject anyway.
+                        if (!prop || prop->computed || prop->shorthand ||
+                            prop->isMethod || !prop->key || !prop->value) {
+                            return false;
+                        }
+                        if (!isProvablyFreshPayload(*prop->value)) return false;
+                    }
+                    return true;
+                }
+                case NodeKind::ArrayLiteral: {
+                    const auto& lit = static_cast<const ArrayLiteral&>(e);
+                    for (const auto& element : lit.elements) {
+                        if (!element ||
+                            element->kind == NodeKind::SpreadElement ||
+                            !isProvablyFreshPayload(*element)) {
+                            return false;
+                        }
+                    }
+                    return true;
+                }
+                case NodeKind::NewExpr: {
+                    const auto& ne = static_cast<const NewExpr&>(e);
+                    if (!ne.callee ||
+                        (ne.callee->kind != NodeKind::Identifier &&
+                         ne.callee->kind != NodeKind::MemberExpr)) {
+                        return false;
+                    }
+                    // `new Worker(...)` builds a channel handle, not a
+                    // payload - by its result type, and by name where sema
+                    // has not resolved it.
+                    if (isChannelHandleType(effectiveType(e))) return false;
+                    if (ne.callee->kind == NodeKind::Identifier &&
+                        static_cast<const Identifier&>(*ne.callee).name ==
+                            "Worker") {
+                        return false;
+                    }
+                    for (const auto& arg : ne.arguments) {
+                        if (!arg || !isProvablyFreshPayload(*arg)) return false;
+                    }
+                    return true;
+                }
+                default:
+                    return false;
+            }
+        };
     std::string text;
     Type expectedObject;
     Type actualObject;
     bool expectedOptional = false;
     bool actualOptional = false;
+    bool steal = false;
     if (expected == workerPayloadText(*actualType, namesp_)) {
         text = expr(arg);
+        steal = isProvablyFreshPayload(arg) &&
+                !workerPayloadTypeExcluded(*actualType);
     } else if (objectReceiver(direction, expectedObject, expectedOptional) &&
                objectReceiver(*actualType, actualObject, actualOptional) &&
                expectedOptional == actualOptional) {
@@ -179,7 +390,7 @@ std::string Generator::workerSendText(const CallExpr& c, const std::string& recv
     } else {
         text = workerPayloadConversion(direction, expected, *actualType, expr(arg));
     }
-    return "(" + recv + ")." + method + "(" + text + ")";
+    return "(" + recv + ")." + method + (steal ? "Fresh" : "") + "(" + text + ")";
 }
 
 std::string Generator::workerTerminateText(const CallExpr& c,

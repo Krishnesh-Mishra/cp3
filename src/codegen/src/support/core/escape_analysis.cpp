@@ -69,6 +69,21 @@ struct IndexedMemberUse {
     int frame = 0;
 };
 
+// One field write through an index (`arr[i].field = v` / `arr[i].field++`):
+// the depth-1 member target rooted at an index expression. Element writes
+// (`arr[i] = v`) are tracked separately (`indexedElementWrites` below) and
+// keep rejecting the value-array lowering outright. `statementTop` marks a
+// write that is the direct expression of an expression statement -- the
+// only shape the statement-level writeback in emit/decl/stmt.cpp rewrites;
+// a nested write keeps the owning-handle lowering (fail closed).
+struct IndexedFieldWrite {
+    const MemberExpr* member = nullptr;
+    const AssignmentExpr* assignment = nullptr;
+    const UpdateExpr* update = nullptr;
+    int frame = 0;
+    bool statementTop = false;
+};
+
 struct AllocationCandidate {
     const VariableDeclarator* declaration = nullptr;
     const NewExpr* construction = nullptr;
@@ -116,6 +131,10 @@ public:
     std::unordered_map<std::uint32_t, const VariableDeclarator*> indexBindings;
     std::unordered_set<std::uint32_t> directCalleeUses;
     std::unordered_set<std::string> indexedMemberWrites;
+    std::unordered_set<std::string> indexedElementWrites;
+    std::unordered_map<std::string, std::vector<IndexedFieldWrite>>
+        indexedFieldWrites;
+    std::unordered_set<std::uint32_t> statementTopExprs;
     std::unordered_set<std::uint32_t> loopReadIds;
 
 protected:
@@ -187,12 +206,23 @@ protected:
                     indexedCalls.emplace(member.nodeId, &call);
                 }
             }
+        } else if (node.kind == NodeKind::expressionstatement) {
+            // `onNode` runs before the descent, so recording the direct
+            // expression here lets the assignment/update arm below classify
+            // its target as statement-top when the arm fires moments later.
+            const auto& es =
+                static_cast<const expressionstatement&>(node);
+            if (es.expression &&
+                (es.expression->kind == NodeKind::AssignmentExpr ||
+                 es.expression->kind == NodeKind::UpdateExpr)) {
+                statementTopExprs.insert(es.expression->nodeId);
+            }
         } else if (node.kind == NodeKind::AssignmentExpr) {
             const auto& assignment = static_cast<const AssignmentExpr&>(node);
-            markMemberWrite(assignment.target.get());
+            markMemberWrite(assignment.target.get(), &assignment, nullptr);
         } else if (node.kind == NodeKind::UpdateExpr) {
             const auto& update = static_cast<const UpdateExpr&>(node);
-            markMemberWrite(update.operand.get());
+            markMemberWrite(update.operand.get(), nullptr, &update);
         } else if (node.kind == NodeKind::ReturnStatement) {
             const auto& ret = static_cast<const ReturnStatement&>(node);
             if (ret.argument && ret.argument->kind == NodeKind::Identifier) {
@@ -252,11 +282,16 @@ private:
         return std::to_string(resolved->second);
     }
 
-    void markMemberWrite(const Node* target) {
+    void markMemberWrite(const Node* target,
+                         const AssignmentExpr* assignment,
+                         const UpdateExpr* update) {
         if (target && target->kind == NodeKind::IndexExpr) {
             const auto& index = static_cast<const IndexExpr&>(*target);
             if (index.object && index.object->kind == NodeKind::Identifier) {
-                indexedMemberWrites.insert(key(static_cast<const Identifier&>(*index.object)));
+                const std::string binding =
+                    key(static_cast<const Identifier&>(*index.object));
+                indexedMemberWrites.insert(binding);
+                indexedElementWrites.insert(binding);
             }
             return;
         }
@@ -269,8 +304,15 @@ private:
         } else if (member.object->kind == NodeKind::IndexExpr) {
             const auto& index = static_cast<const IndexExpr&>(*member.object);
             if (index.object && index.object->kind == NodeKind::Identifier) {
-                indexedMemberWrites.insert(
-                    key(static_cast<const Identifier&>(*index.object)));
+                const std::string binding =
+                    key(static_cast<const Identifier&>(*index.object));
+                indexedMemberWrites.insert(binding);
+                const std::uint32_t writeNode =
+                    assignment != nullptr ? assignment->nodeId
+                                          : update->nodeId;
+                indexedFieldWrites[binding].push_back(
+                    {&member, assignment, update, frame_,
+                     statementTopExprs.count(writeNode) != 0});
             }
         }
     }
@@ -415,6 +457,61 @@ protected:
     bool onNode(const Node& node) override {
         if (node.kind == NodeKind::CallExpr) {
             calls.push_back(static_cast<const CallExpr*>(&node));
+        } else if (node.kind == NodeKind::AsExpr ||
+                   node.kind == NodeKind::NonNullExpr) {
+            // The walk does not descend into assertions, so a call inside
+            // an operand (e.g. `(run(stackArr) as number)`) would be missed
+            // entirely. Walk the operand manually.
+            const Expr* operand = nullptr;
+            if (node.kind == NodeKind::AsExpr) {
+                operand =
+                    static_cast<const AsExpr&>(node).expression.get();
+            } else {
+                operand =
+                    static_cast<const NonNullExpr&>(node).expression.get();
+            }
+            if (operand) walk(*operand);
+        } else if (node.kind == NodeKind::ClassDeclaration) {
+            // The walk does not descend class bodies; a method passing a
+            // stack value array to a borrowed-param callee would be missed.
+            for (const auto& member :
+                 static_cast<const ClassDeclaration&>(node).members) {
+                if (!member) continue;
+                switch (member->kind) {
+                    case NodeKind::MethodDeclaration: {
+                        const auto& m =
+                            static_cast<const MethodDeclaration&>(*member);
+                        if (m.body) walk(*m.body);
+                        break;
+                    }
+                    case NodeKind::ConstructorDeclaration: {
+                        const auto& m =
+                            static_cast<const ConstructorDeclaration&>(*member);
+                        if (m.body) walk(*m.body);
+                        break;
+                    }
+                    case NodeKind::AccessorDeclaration: {
+                        const auto& m =
+                            static_cast<const AccessorDeclaration&>(*member);
+                        if (m.body) walk(*m.body);
+                        break;
+                    }
+                    case NodeKind::PropertyDeclaration: {
+                        const auto& m =
+                            static_cast<const PropertyDeclaration&>(*member);
+                        if (m.initializer) walk(*m.initializer);
+                        break;
+                    }
+                    case NodeKind::StaticBlock: {
+                        const auto& m =
+                            static_cast<const StaticBlock&>(*member);
+                        if (m.body) walk(*m.body);
+                        break;
+                    }
+                    default:
+                        break;
+                }
+            }
         }
         return false;
     }
@@ -2064,7 +2161,13 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
                 // not to escape by the complete use check above. This removes
                 // both the per-element shared_ptr control block and its
                 // reference-count traffic while retaining value semantics for
-                // every observable operation.
+                // every observable operation. Statement-top plain field
+                // writes (`arr[i].field = v`, scalar fields only) are also
+                // admitted: the statement emitter rewrites them to a
+                // copy-modify-writeback through the contained element, which
+                // is exactly where the handle form stores. Element writes
+                // (`arr[i] = v`), compound/update writes, and nested writes
+                // keep rejecting here (fail closed to the handle form).
                 const Type& elementType = arrayType->parts.front();
                 if (const auto* model = detail::objectModelOf(elementType)) {
                     std::string cpp =
@@ -2076,7 +2179,7 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
                     }
                 }
                 if (elementType.kind == TypeKind::Class &&
-                    scan.indexedMemberWrites.count(name) == 0) {
+                    scan.indexedElementWrites.count(name) == 0) {
                     const detail::ClassModel* elementModel =
                         detail::ModelRegistry::get().classByName(elementType.name);
                     const auto indexedMembers = scan.indexedMemberUses.find(name);
@@ -2090,6 +2193,11 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
                     std::unordered_set<std::uint32_t> memberIndices;
                     std::vector<std::uint32_t> indexBindings;
                     bool hasElementCall = false;
+                    const auto indexedWrites =
+                        scan.indexedFieldWrites.find(name);
+                    const bool hasIndexedFieldWrites =
+                        indexedWrites != scan.indexedFieldWrites.end() &&
+                        !indexedWrites->second.empty();
                     if (valueSafe && indexedMembers != scan.indexedMemberUses.end()) {
                         for (const IndexedMemberUse& use : indexedMembers->second) {
                             if (use.member == nullptr ||
@@ -2123,6 +2231,62 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
                             memberIndices.insert(use.index);
                         }
                     }
+                    // The write extension proper. Every indexed field write
+                    // on this array must be a plain `=` assignment that is
+                    // the direct expression of an expression statement, in
+                    // the candidate frame, through a non-optional index to
+                    // a non-static scalar data field -- the one shape the
+                    // statement emitter (emit/decl/stmt.cpp) rewrites to a
+                    // copy-modify-writeback. The element must also copy
+                    // soundly as a whole (the writeback copy-assigns the
+                    // contained struct), so every field must satisfy the
+                    // same containment rule the snapshot path uses below.
+                    // Anything else (compound/update/nested writes, weak or
+                    // static or accessor targets, non-scalar fields) keeps
+                    // the owning-handle representation.
+                    if (valueSafe && hasIndexedFieldWrites) {
+                        const bool copySound = std::all_of(
+                            elementModel->members.begin(),
+                            elementModel->members.end(),
+                            [](const detail::ClassMemberModel& member) {
+                                return !member.field || member.isStatic ||
+                                       (!member.isWeak &&
+                                        containmentFieldType(member.type));
+                            });
+                        for (const IndexedFieldWrite& write :
+                             indexedWrites->second) {
+                            const IndexExpr* index =
+                                write.member && write.member->object &&
+                                        write.member->object->kind ==
+                                            NodeKind::IndexExpr
+                                    ? &static_cast<const IndexExpr&>(
+                                          *write.member->object)
+                                    : nullptr;
+                            const Type* writeType =
+                                write.member ? sema_.typeOf(write.member->nodeId)
+                                             : nullptr;
+                            const detail::ClassMemberModel* field =
+                                write.member
+                                    ? dataField(*elementModel,
+                                                write.member->property)
+                                    : nullptr;
+                            if (!copySound || write.member == nullptr ||
+                                write.assignment == nullptr ||
+                                write.update != nullptr ||
+                                !write.statementTop ||
+                                write.frame != candidate.frame ||
+                                write.assignment->op != AssignOp::Assign ||
+                                write.assignment->value == nullptr ||
+                                write.member->optional || index == nullptr ||
+                                index->optional || field == nullptr ||
+                                field->isStatic || field->isWeak ||
+                                writeType == nullptr ||
+                                !scalarFieldType(*writeType)) {
+                                valueSafe = false;
+                                break;
+                            }
+                        }
+                    }
                     if (valueSafe) {
                         for (const IndexUse& use : indexUses->second) {
                             if (memberIndices.contains(use.expression)) continue;
@@ -2154,6 +2318,17 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
                             }
                             indexBindings.push_back(binding.nodeId);
                         }
+                    }
+                    // An index binding snapshots the element by copy
+                    // (`const auto b = arr[i]`), so a direct field write
+                    // anywhere in the frame could stale its later reads --
+                    // the scan records no program order, and dynamic
+                    // indices alias unknown slots. Direct writes and index
+                    // bindings therefore never coexist on one array here;
+                    // either shape alone keeps its existing semantics.
+                    if (valueSafe && hasIndexedFieldWrites &&
+                        !indexBindings.empty()) {
+                        valueSafe = false;
                     }
                     if (valueSafe) {
                         for (const MethodUse& method : methods->second) {
@@ -2198,7 +2373,11 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
                             }
                             field = &member;
                         }
-                        if (!hasElementCall && indexBindings.empty() && field &&
+                        // The scalar-field array stores only the field, not
+                        // the contained struct the writeback copies, so a
+                        // proven field write keeps the full struct element.
+                        if (!hasElementCall && !hasIndexedFieldWrites &&
+                            indexBindings.empty() && field &&
                             trivialScalarField(field->type) &&
                             indexedMembers != scan.indexedMemberUses.end() &&
                             std::all_of(indexedMembers->second.begin(), indexedMembers->second.end(),

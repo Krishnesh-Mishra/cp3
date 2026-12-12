@@ -138,6 +138,11 @@ protected:
     // the entry function is the only reader and they become `main` locals
     // (with an int64 rewrite proof).
     bool moduleNeedsGlobals_ = false;
+    // Per-binding demotion (decideModuleScope scan): declarator ids of
+    // top-level bindings proven unreferenced by any frame, spelled as
+    // `main` locals even in a unit that keeps other bindings global.
+    // Empty = unit-wide behavior only. Populated by decideModuleScope.
+    std::unordered_set<std::uint32_t> demotedModuleBindings_;
     bool lineMapping_ = false;     // --debug: emit `#line` into generated code
     bool consoleStderr_ = false;   // console.warn/.error used (stderr output)
     bool needsConsoleAbi_ = false; // console async/misc members -> family header

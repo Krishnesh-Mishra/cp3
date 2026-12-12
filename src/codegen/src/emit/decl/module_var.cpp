@@ -224,7 +224,12 @@ void ModuleVarEmitter::binding(const VariableDeclarator& d, VarKind kind,
         mapIdent(static_cast<const Identifier&>(*d.id).name);
     const std::string& rawName = static_cast<const Identifier&>(*d.id).name;
     reportType(d);
-    if (!g.moduleNeedsGlobals_) {
+    // Per-binding demotion (decideModuleScope): a binding the scan proved
+    // frame-unreferenced and init-order-safe demotes even when kept siblings
+    // force `moduleNeedsGlobals_`; the set is empty in every forced-global
+    // unit, so the consult is behavior-neutral there.
+    if (!g.moduleNeedsGlobals_ ||
+        g.demotedModuleBindings_.count(d.nodeId) != 0) {
         entryLocal(d, kind, mainBody);
         return;
     }

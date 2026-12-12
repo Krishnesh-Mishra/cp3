@@ -452,6 +452,99 @@ void Generator::stmt(const Stmt& s, std::string& out, int indent) {
                     return;
                 }
             }
+            // A proven value-array field write (`arr[i].field = v` as a
+            // whole statement): the escape proof (escape_analysis.cpp)
+            // admits only plain assignments of this exact shape on arrays
+            // it placed in `stackValueArrayDecls_`, so the generic member
+            // write spelling -- `(arrayAt(arr, i))->field`, a `->` on the
+            // const contained value -- must never reach those bindings.
+            // Rewrite the statement as a copy-modify-writeback: bind the
+            // index once, evaluate the right-hand side once (before the
+            // element is read, so its reads and mutations observe the
+            // pre-store contained element exactly as the handle form's
+            // store would leave them), copy the contained element, store
+            // the scalar field, and write the element back through the
+            // bounds-checked `arrayWriteAtValue`. Push-only use of the
+            // array is part of the proof, so no resize can move the slot
+            // between the read and the writeback. Every other shape --
+            // compound/update/nested writes, scalar-field arrays (which
+            // store no struct to copy back), interface value arrays, and
+            // unproven bindings -- falls through to the generic path.
+            if (es.expression->kind == NodeKind::AssignmentExpr) {
+                const auto& assignment =
+                    static_cast<const AssignmentExpr&>(*es.expression);
+                if (assignment.op == AssignOp::Assign &&
+                    assignment.value && assignment.target &&
+                    assignment.target->kind == NodeKind::MemberExpr) {
+                    const auto& member =
+                        static_cast<const MemberExpr&>(*assignment.target);
+                    if (!member.optional && member.object &&
+                        member.object->kind == NodeKind::IndexExpr) {
+                        const auto& ix =
+                            static_cast<const IndexExpr&>(*member.object);
+                        if (!ix.optional && ix.object && ix.index &&
+                            ix.object->kind == NodeKind::Identifier) {
+                            const auto& id =
+                                static_cast<const Identifier&>(*ix.object);
+                            const auto resolved =
+                                sema_.resolvedBindings.find(id.nodeId);
+                            if (resolved != sema_.resolvedBindings.end() &&
+                                stackValueArrayDecls_.contains(
+                                    resolved->second) &&
+                                scalarArrayFields_.count(resolved->second) ==
+                                    0 &&
+                                interfaceValueArrayType(*member.object) ==
+                                    nullptr) {
+                                if (intOn()) {
+                                    // The int64 attempt cannot spell this
+                                    // writeback; fail it and let the plain
+                                    // body re-emit (this text is discarded).
+                                    intFail();
+                                } else {
+                                    const Type arrayType =
+                                        effectiveType(*ix.object);
+                                    const std::string elementCpp =
+                                        arrayType.kind == TypeKind::Array &&
+                                                !arrayType.parts.empty()
+                                            ? valueArrayElementCpp(
+                                                  arrayType.parts.front(),
+                                                  resolved->second)
+                                            : std::string();
+                                    if (!elementCpp.empty()) {
+                                        needsTypedArray_ = true;
+                                        const std::string recv =
+                                            expr(*ix.object);
+                                        const std::string idx =
+                                            freshLabel("cp3_value_idx_");
+                                        const std::string val =
+                                            freshLabel("cp3_value_field_");
+                                        const std::string elem =
+                                            freshLabel("cp3_value_elem_");
+                                        line(out, indent,
+                                             "([&]{ const double " + idx +
+                                                 " = " +
+                                                 indexOperandText(*ix.index) +
+                                                 "; auto " + val + " = " +
+                                                 expr(*assignment.value) +
+                                                 "; auto " + elem +
+                                                 " = ::cp3::runtime::arrayAt(" +
+                                                 recv + ", " + idx +
+                                                 "); " + elem + "." +
+                                                 mapIdent(member.property) +
+                                                 " = " + val +
+                                                 "; ::cp3::runtime::"
+                                                 "arrayWriteAtValue<" +
+                                                 elementCpp + ">(" + recv +
+                                                 ", " + idx + ", " + elem +
+                                                 "); }());");
+                                        return;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             // A statement's expression may defer its bound check (intAssignText).
             const bool wasStmt = intOn() && intMode_->stmtExpr;
             if (intOn()) intMode_->stmtExpr = true;

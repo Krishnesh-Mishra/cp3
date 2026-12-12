@@ -958,18 +958,42 @@ protected:
              static_cast<const ClassDeclaration&>(n).members) {
             if (!member) continue;
             switch (member->kind) {
-                case NodeKind::MethodDeclaration:
-                    noteParams(&static_cast<const MethodDeclaration&>(*member)
-                                    .params);
+                case NodeKind::MethodDeclaration: {
+                    const auto& m =
+                        static_cast<const MethodDeclaration&>(*member);
+                    noteParams(&m.params);
+                    // Arrows nested in method bodies carry parameters the
+                    // outer walk never reaches (it does not descend class
+                    // bodies); walk the body so their params are noted too.
+                    if (m.body) walk(*m.body);
                     break;
-                case NodeKind::ConstructorDeclaration:
-                    noteParams(&static_cast<const ConstructorDeclaration&>(*member)
-                                    .params);
+                }
+                case NodeKind::ConstructorDeclaration: {
+                    const auto& m =
+                        static_cast<const ConstructorDeclaration&>(*member);
+                    noteParams(&m.params);
+                    if (m.body) walk(*m.body);
                     break;
-                case NodeKind::AccessorDeclaration:
-                    noteParams(&static_cast<const AccessorDeclaration&>(*member)
-                                    .params);
+                }
+                case NodeKind::AccessorDeclaration: {
+                    const auto& m =
+                        static_cast<const AccessorDeclaration&>(*member);
+                    noteParams(&m.params);
+                    if (m.body) walk(*m.body);
                     break;
+                }
+                case NodeKind::PropertyDeclaration: {
+                    const auto& m =
+                        static_cast<const PropertyDeclaration&>(*member);
+                    if (m.initializer) walk(*m.initializer);
+                    break;
+                }
+                case NodeKind::StaticBlock: {
+                    const auto& m =
+                        static_cast<const StaticBlock&>(*member);
+                    if (m.body) walk(*m.body);
+                    break;
+                }
                 default:
                     break;
             }

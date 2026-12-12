@@ -21,7 +21,20 @@
 // loop and capacity is unobservable, so such a call can only over- or
 // under-reserve (the runtime caps the hint). Those positions must still
 // contain no direct write to the counter, bound, or array, and the push
-// argument no member call on the array.
+// argument no member call on the array. The same call relaxation applies to
+// a conditional push's branch condition (an if/else whose both arms push the
+// same array still counts exactly one push per iteration), checked with the
+// same tracked-write scanner once the pushed array is known. The bound may
+// also be `<array>.length` for a plain array identifier other than the one
+// being pushed: the remaining count is then that length minus the counter,
+// evaluated once before the loop, and the array's root is tracked exactly
+// like an identifier bound (no write or member call on it in the body). A
+// self-growing loop bounded by the pushed array's own length is rejected:
+// its trip count is not the pre-loop length. The reserve runs before the
+// loop, so its allocation attempt can precede the first push (or an early
+// throw in a push argument); `arrayReservePush` caps the hint at 256 MiB,
+// allocates nothing at all above the cap, and swallows any failure, so the
+// earlier attempt is unobservable apart from possibly wasted allocation.
 // =============================================================================
 #include "detail/generator/generator.h"
 
@@ -348,8 +361,13 @@ bool pushValueHasNoTrackedWrite(const Expr& e, const std::string& counter,
                 // Fail closed when the receiver is not a plain
                 // identifier-rooted chain (`f().m()`, `this.m()`, a literal):
                 // its root is unmodelled, so a tracked alias cannot be ruled
-                // out. Tracked-array receivers are rejected as before.
-                if (!receiverRoot || receiverRoot->name == array) return false;
+                // out. Tracked-array receivers are rejected as before, as is
+                // a tracked-bound receiver (`src.pop()` when the bound is
+                // `src.length`): it could resize the counted source.
+                if (!receiverRoot || receiverRoot->name == array ||
+                    (!bound.empty() && receiverRoot->name == bound)) {
+                    return false;
+                }
             }
             if (!pushValueHasNoTrackedWrite(*call.callee, counter, array, bound)) {
                 return false;
@@ -445,17 +463,30 @@ bool isSinglePushBranch(const Stmt* statement, const Identifier*& array,
     if (statement->kind == NodeKind::IfStatement) {
         const auto& branch = static_cast<const IfStatement&>(*statement);
         if (!branch.condition ||
-            !isSimpleValue(*branch.condition, true, parseToIsBuiltin) ||
             !isSinglePushBranch(branch.thenBranch.get(), array, counter, bound,
                                 parseToIsBuiltin) ||
             !array) {
             return false;
         }
-        if (!branch.elseBranch) return true;
-        const Identifier* alternate = nullptr;
-        return isSinglePushBranch(branch.elseBranch.get(), alternate, counter, bound,
-                                  parseToIsBuiltin) &&
-               alternate && alternate->name == array->name;
+        if (branch.elseBranch) {
+            const Identifier* alternate = nullptr;
+            if (!isSinglePushBranch(branch.elseBranch.get(), alternate, counter,
+                                    bound, parseToIsBuiltin) ||
+                !alternate || alternate->name != array->name) {
+                return false;
+            }
+        }
+        // The condition may carry calls under the same relaxation as the push
+        // argument (see the header): the reserve count is computed once
+        // before the loop, the condition itself is still evaluated per
+        // iteration by the loop, and capacity is unobservable, so a call
+        // there can only over- or under-reserve. It is validated only now,
+        // with the pushed array known, against the tracked-write scanner:
+        // no direct write to the counter, bound, or array, and no member
+        // call on the array or the bound source.
+        return isSimpleValue(*branch.condition, true, parseToIsBuiltin) ||
+               pushValueHasNoTrackedWrite(*branch.condition, counter, array->name,
+                                          bound);
     }
     if (statement->kind != NodeKind::BlockStatement) return false;
     const auto& block = static_cast<const BlockStatement&>(*statement);
@@ -633,7 +664,13 @@ struct PushReserveEmitter {
 };
 
 // The condition `counter < bound` (or `<=`) with an identifier or numeric
-// literal bound; other conditions have no simple remaining count.
+// literal bound, or a plain `<array>.length` bound; other conditions have no
+// simple remaining count. For a `.length` bound the array root is reported
+// as `bound`, so the body scanners reject every write or member call on it
+// and `matchBody` rejects the pushed array itself (the self-growing loop,
+// whose trip count is not the pre-loop length). The length text is the same
+// `g.expr` spelling the condition emitter uses, evaluated once here for the
+// hint and again per iteration by the loop; it is a pure size read.
 bool PushReserveEmitter::condition(const WhileStatement& ws,
                                    const std::string& counter,
                                    std::string& count, std::string& bound) {
@@ -644,15 +681,27 @@ bool PushReserveEmitter::condition(const WhileStatement& ws,
     }
     const Identifier* lhs = asIdentifier(b.left.get());
     if (!lhs || lhs->name != counter || !b.right) return false;
-    if (b.right->kind != NodeKind::Identifier &&
-        b.right->kind != NodeKind::NumberLiteral) {
-        return false;
-    }
     bound.clear();
     if (b.right->kind == NodeKind::Identifier) {
         bound = static_cast<const Identifier&>(*b.right).name;
+    } else if (b.right->kind == NodeKind::MemberExpr) {
+        const auto& length = static_cast<const MemberExpr&>(*b.right);
+        const Identifier* source =
+            !length.optional && length.property == "length" && length.object
+                ? asIdentifier(length.object.get())
+                : nullptr;
+        if (!source || source->name == counter) return false;
+        const auto sourceBinding = g.lookup(source->name);
+        if (!sourceBinding || sourceBinding->cell ||
+            classify(sourceBinding->type).shape != Shape::Array) {
+            return false;
+        }
+        bound = source->name;
+    } else if (b.right->kind != NodeKind::NumberLiteral) {
+        return false;
     }
     const std::string boundText = g.expr(*b.right);
+    if (boundText.empty()) return false;
     const std::string current = g.expr(*b.left);
     // Reserve is a capped hint in double. Widen the operands before
     // subtracting so an inactive native loop cannot overflow here.
