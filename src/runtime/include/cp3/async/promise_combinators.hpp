@@ -434,25 +434,61 @@ inline Promise<void> anyVoidImpl(std::vector<Promise<void>> promises) {
 
 }  // namespace detail
 
-/// `Promise.withResolvers()` — the resolver pair exposed alongside the promise.
-/// `resolve` adopts nothing: it settles with the value it receives. The cp3
-/// source spells the return value as the `$withResolvers` marker (typed via
-/// `Promise.withResolvers<T>()`); codegen emits this struct directly. Each
-/// copyable resolver holds one state handle that fits in Function2's buffer.
+/// The `Promise.withResolvers()` resolver pair. `resolve` adopts nothing:
+/// it settles with the value it receives. The cp3 source spells the return
+/// value as the `$withResolvers` marker (typed via
+/// `Promise.withResolvers<T>()`); codegen emits this struct directly.
+///
+/// Each resolver is a plain callable holding one state handle — NOT a
+/// type-erased `fu2::function`: resolvers are constructed, copied (every
+/// call site copies the callable), assigned, and destroyed on hot paths
+/// (a ping-pong round constructs and destroys a pair per direction), and
+/// the type-erased copy/call/destroy traffic dominated that cost. A
+/// `{shared_ptr<PromiseState<T>>}` struct copies with one atomic
+/// increment and calls with a direct, inlinable `operator()`; stored into
+/// a cp3 function-typed binding it converts to `fu2::function` through
+/// the usual callable conversion, exactly as a lambda would.
+template <class T>
+struct PromiseResolver {
+    std::shared_ptr<detail::PromiseState<T>> state;
+    void operator()(T value) const {
+        detail::settleFulfilled(state, std::move(value));
+    }
+};
+
+template <class T>
+struct PromiseRejecter {
+    std::shared_ptr<detail::PromiseState<T>> state;
+    void operator()(Ref<::cp3::Error> reason) const {
+        if (!detail::isSettled(state)) {
+            detail::settleRejected(state, Thrown::makeError(std::move(reason)));
+        }
+    }
+};
+
+template <>
+struct PromiseResolver<void> {
+    std::shared_ptr<detail::PromiseState<void>> state;
+    void operator()() const { detail::settleFulfilled(state); }
+};
+
+template <>
+struct PromiseRejecter<void> {
+    std::shared_ptr<detail::PromiseState<void>> state;
+    void operator()(Ref<::cp3::Error> reason) const {
+        if (!detail::isSettled(state)) {
+            detail::settleRejected(state, Thrown::makeError(std::move(reason)));
+        }
+    }
+};
+
 template <class T>
 struct WithResolvers {
     WithResolvers() = default;
 
     Promise<T> promise = Promise<T>::pending();
-    fu2::function<void(T) const> resolve = [state = promise.sharedState()](T value) {
-        detail::settleFulfilled(state, std::move(value));
-    };
-    fu2::function<void(Ref<::cp3::Error>) const> reject =
-        [state = promise.sharedState()](Ref<::cp3::Error> reason) {
-            if (!detail::isSettled(state)) {
-                detail::settleRejected(state, Thrown::makeError(std::move(reason)));
-            }
-        };
+    PromiseResolver<T> resolve{promise.sharedState()};
+    PromiseRejecter<T> reject{promise.sharedState()};
 };
 
 template <>
@@ -460,15 +496,8 @@ struct WithResolvers<void> {
     WithResolvers() = default;
 
     Promise<void> promise = Promise<void>::pending();
-    fu2::function<void() const> resolve = [state = promise.sharedState()] {
-        detail::settleFulfilled(state);
-    };
-    fu2::function<void(Ref<::cp3::Error>) const> reject =
-        [state = promise.sharedState()](Ref<::cp3::Error> reason) {
-            if (!detail::isSettled(state)) {
-                detail::settleRejected(state, Thrown::makeError(std::move(reason)));
-            }
-        };
+    PromiseResolver<void> resolve{promise.sharedState()};
+    PromiseRejecter<void> reject{promise.sharedState()};
 };
 
 /// `Promise.withResolvers()`.

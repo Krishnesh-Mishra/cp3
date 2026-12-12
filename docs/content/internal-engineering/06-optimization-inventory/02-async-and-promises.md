@@ -64,7 +64,7 @@ The base HTTP dispatcher skips mismatched methods before copying handlers. It co
 | --- | --- |
 | Indexed timer cancellation | The timer heap builds a timer-ID index when repeated cancellation scans warrant it. The ordinary heap path remains available for small timer sets. |
 | Listener snapshot reuse | `EventEmitter` reuses listeners between edits and preserves the current emission order when a callback changes registrations. Console's synchronous listener dispatch skips unused promises. |
-| Inline promise resolvers | Function2 stores the promise-state handle in the callable returned by `Promise.withResolvers()`. |
+| Inline promise resolvers | `Promise.withResolvers()` returns plain callable structs holding the promise-state handle — no type-erased dispatch: construction and copy are one shared-pointer copy each, and the call settles inline. (Stored into a function-typed binding they convert to `fu2::function` as any callable would.) Measured head-to-head on `actor-ping-pong`: ~5% median improvement. |
 | Worker message queue | A Rigtorp SPSC ring handles the fast path. FIFO overflow storage keeps order when the ring fills. |
 | HTTP and WebSocket copies | Eligible HTTP response chunks borrow the payload. Fetch reuses receive storage for response bodies. WebSocket sends borrow bytes and can mask directly into frames. |
 | HTTP response compression | `compression()` links streaming encoders when used. Responses negotiate encoding with the client. |

@@ -205,24 +205,24 @@ gate: BIG WARN (fix this): actor-mailbox: cp3 31 ms is 1.36x go (23 ms), tripwir
 
 <!-- test:actor-ping-pong:start -->
 ### actor-ping-pong
-_Updated 2026-12-12T22:18:55 by `python benchmarks/runner/run_benchmark.py --only actor-ping-pong --reps 5`._
+_Updated 2026-12-12T23:01:27 by `python benchmarks/runner/run_benchmark.py --only actor-ping-pong --reps 5`._
 
 ```text
   * actor-ping-pong  expected = 250373033
 750000 | cross-language checksum | median/best/p95 ms; CV = variation %
   lang    median ms  best ms  p95 ms   CV%         vs cp3  RSS MiB  bin KiB
   -------------------------------------------------------------------------
-  js          235.8    224.0   283.1   9.7   1.53x faster     54.6        -
-  cp3         360.4    354.7   659.8  30.4       baseline      6.8      578
-  rust        437.7    311.8   645.7  31.3   1.21x slower      4.8      849
-  go          506.6    489.9   888.0  30.1   1.41x slower      6.1     1751
-  goose       515.9    497.1   615.2   8.9   1.43x slower      4.4       57
-  java        734.7    721.8   768.8   2.7   2.04x slower    110.1        2
-  python     7227.3   7139.0  7426.2   1.7  20.06x slower     22.6        -
-  cpp        7743.4   7547.2  8385.6   4.1  21.49x slower      5.1       22
+  js          222.6    212.3   241.7   5.0   1.53x faster     54.7        -
+  cp3         339.8    330.8   613.9  29.5       baseline      6.8      572
+  rust        402.0    318.0   428.9  11.3   1.18x slower      4.8      849
+  go          479.7    457.0   488.6   2.5   1.41x slower      6.0     1751
+  goose       561.3    509.3   580.5   6.0   1.65x slower      4.5       57
+  java        725.1    708.2   777.8   4.0   2.13x slower    107.0        2
+  python     7219.8   6804.8  7636.2   4.4  21.25x slower     22.6        -
+  cpp        7943.2   7777.5  8728.3   4.7  23.38x slower      5.2       22
     +  output verified: 8/8 match oracle '250373033\n750000'
 
-gate: BIG WARN (fix this): actor-ping-pong: cp3 360 ms is 1.53x js (236 ms), tripwire 1.00x
+gate: BIG WARN (fix this): actor-ping-pong: cp3 340 ms is 1.53x js (223 ms), tripwire 1.00x
 ```
 <!-- test:actor-ping-pong:end -->
 
