@@ -693,7 +693,9 @@ std::optional<double> evalNumericConstant(
 
 void Generator::collectNumericConstants(const Program& program) {
     numericConstBindings_.clear();
+    constStringLiterals_.clear();
     std::unordered_map<std::string, double> values;
+    std::unordered_map<std::string, std::string> stringValues;
     for (const StmtPtr& statement : program.body) {
         if (!statement || statement->kind != NodeKind::VariableDeclaration) {
             continue;
@@ -706,10 +708,41 @@ void Generator::collectNumericConstants(const Program& program) {
                 !item->init) {
                 continue;
             }
-            const auto value = evalNumericConstant(*item->init, values);
-            if (!value) continue;
             const std::string& name =
                 static_cast<const Identifier&>(*item->id).name;
+            // ASCII string literals (and consts chained from them) feed
+            // the append(charAt(...)) byte transform: byte index equals
+            // code-point index only when every byte is ASCII.
+            {
+                const Expr* lit = item->init.get();
+                std::string litValue;
+                bool isLit = false;
+                if (lit->kind == NodeKind::StringLiteral) {
+                    litValue =
+                        static_cast<const StringLiteral&>(*lit).value;
+                    isLit = true;
+                } else if (lit->kind == NodeKind::Identifier) {
+                    const auto it = stringValues.find(
+                        static_cast<const Identifier&>(*lit).name);
+                    if (it != stringValues.end()) {
+                        litValue = it->second;
+                        isLit = true;
+                    }
+                }
+                if (isLit) {
+                    bool ascii = true;
+                    for (const unsigned char ch : litValue) {
+                        if (ch >= 0x80) ascii = false;
+                    }
+                    if (ascii) {
+                        stringValues[name] = litValue;
+                        constStringLiterals_[item->nodeId] = litValue;
+                        continue;
+                    }
+                }
+            }
+            const auto value = evalNumericConstant(*item->init, values);
+            if (!value) continue;
             values[name] = *value;
             numericConstBindings_[item->nodeId] = *value;
         }

@@ -1520,27 +1520,26 @@ gate: BIG WARN (fix this): graph-big-traversal: cp3 505 ms is 1.05x java (480 ms
 
 <!-- test:hash-string-int:start -->
 ### hash-string-int
-_Updated 2026-12-12T14:34:20 by `python benchmarks/runner/run_benchmark.py --only hash-string-int --reps 5`._
+_Updated 2026-12-12T17:48:35 by `python benchmarks/runner/run_benchmark.py --only hash-string-int --reps 5`._
 
 ```text
   * hash-string-int  expected = 181169
 34992 | cross-language checksum | median/best/p95 ms; CV = variation %
   lang    median ms  best ms  p95 ms    CV%         vs cp3  RSS MiB  bin KiB
   --------------------------------------------------------------------------
-  goose       45.91    40.11   139.4   69.2   3.11x faster     20.9       60
-  cpp         50.87    48.44   125.7   51.7   2.81x faster     33.2       22
-  rust        66.01    63.93   235.7   75.9   2.17x faster     30.8      842
-  go          79.00    66.07   375.2  101.2   1.81x faster     27.6     1755
-  cp3         143.0    100.0  1425.2  111.2       baseline     47.6      538
-  js          593.0    566.6   605.4    2.5   4.15x slower     76.7        -
-  python     1696.5   1689.3  1737.6    1.2  11.86x slower     61.5        -
-  java            -        -       -      -              -     74.7        3
-    x java  run failed: [runner] command timed out after 900s and was killed
-    +  output verified: 7/7 match oracle '181169\n34992'
+  goose       39.53    38.10   94.94   48.9   2.47x faster     20.9       60
+  cpp         49.22    48.01   121.2   50.5   1.99x faster     33.2       22
+  go          64.13    54.82   395.8  116.6   1.52x faster     27.6     1755
+  rust        65.31    62.11   223.7   73.8   1.50x faster     30.9      842
+  cp3         97.73    94.74   377.4   72.2       baseline     47.4      538
+  java        153.6    134.8   183.3   11.6   1.57x slower     75.9        3
+  js          597.5    583.0   617.1    2.5   6.11x slower     76.6        -
+  python     1716.7   1678.3  1773.6    2.2  17.57x slower     61.4        -
+    +  output verified: 8/8 match oracle '181169\n34992'
 
-gate: BIG WARN (fix this): hash-string-int: cp3 143 ms is 2.81x cpp (51 ms), tripwire 1.20x
-gate: BIG WARN (fix this): hash-string-int: cp3 143 ms is 2.17x rust (66 ms), tripwire 1.20x
-gate: BIG WARN (fix this): hash-string-int: cp3 143 ms is 1.81x go (79 ms), tripwire 1.00x
+gate: BIG WARN (fix this): hash-string-int: cp3 98 ms is 1.99x cpp (49 ms), tripwire 1.20x
+gate: BIG WARN (fix this): hash-string-int: cp3 98 ms is 1.50x rust (65 ms), tripwire 1.20x
+gate: BIG WARN (fix this): hash-string-int: cp3 98 ms is 1.52x go (64 ms), tripwire 1.00x
 ```
 <!-- test:hash-string-int:end -->
 

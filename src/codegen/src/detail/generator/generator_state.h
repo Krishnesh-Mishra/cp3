@@ -444,6 +444,11 @@ bool needsJsonFile_ = false;   // JSON parseFile/stringifyToFile -> cp3/std/json
     // Compile-time numeric module consts, keyed by sema's declaration binding.
     // Used by value-preserving lowering such as constant-divisor remainder.
     std::unordered_map<std::uint32_t, double> numericConstBindings_;
+    // Top-level `const` string bindings whose initializer is a compile-time
+    // ASCII string literal (CodeGenerator::collectNumericConstants): feeds
+    // the `append(charAt(CONST, i))` byte-append transform in
+    // std/string/codegen.cpp (byte index == code-point index needs ASCII).
+    std::unordered_map<std::uint32_t, std::string> constStringLiterals_;
     const BinaryExpr* streamedPipelineRange_ = nullptr;
     std::unordered_set<std::string> asyncFunctions_;   // `async function` names
     std::vector<std::string> thrownBindings_;          // active `catch (e)` names

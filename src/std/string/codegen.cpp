@@ -348,6 +348,75 @@ std::string Generator::emitStringMethodCall(const CallExpr& c, const MemberExpr&
                std::string(m.property == "search" ? "search" : "matchString") +
                "(" + expr(*m.object) + ")";
     }
+    // `s.append(CONST.charAt(i))` on a plain (non-cell) identifier
+    // receiver: when CONST is a compile-time ASCII string (a literal or
+    // a top-level const collected in constStringLiterals_), byte index
+    // equals code-point index, so an in-range append is a direct
+    // push_back of the literal byte -- no code-point scan, no substr
+    // temporary. The index is evaluated exactly once; every other shape
+    // (non-ASCII, unknown source, cell receiver, runtime out-of-range)
+    // keeps the generic charAt append bit-for-bit via the fallback.
+    if (m.property == "append" && !c.optional && !m.optional &&
+        c.arguments.size() == 1 && c.arguments.front() &&
+        c.arguments.front()->kind != NodeKind::SpreadElement && m.object &&
+        m.object->kind == NodeKind::Identifier) {
+        const Expr* arg = c.arguments.front().get();
+        const auto& recvId = static_cast<const Identifier&>(*m.object);
+        const auto recvBinding = lookup(recvId.name);
+        if (arg->kind == NodeKind::CallExpr && recvBinding &&
+            !recvBinding->cell) {
+            const auto& inner = static_cast<const CallExpr&>(*arg);
+            if (!inner.optional && inner.callee &&
+                inner.callee->kind == NodeKind::MemberExpr &&
+                inner.arguments.size() == 1 && inner.arguments.front() &&
+                inner.arguments.front()->kind !=
+                    NodeKind::SpreadElement) {
+                const auto& cm =
+                    static_cast<const MemberExpr&>(*inner.callee);
+                if (!cm.optional && cm.property == "charAt" && cm.object) {
+                    std::string literal;
+                    bool known = false;
+                    if (cm.object->kind == NodeKind::StringLiteral) {
+                        literal = static_cast<const StringLiteral&>(*cm.object)
+                                      .value;
+                        known = true;
+                        for (const unsigned char ch : literal) {
+                            if (ch >= 0x80) known = false;
+                        }
+                    } else if (cm.object->kind == NodeKind::Identifier) {
+                        const auto& srcId =
+                            static_cast<const Identifier&>(*cm.object);
+                        if (const auto b = sema_.resolvedBindings.find(
+                                srcId.nodeId);
+                            b != sema_.resolvedBindings.end()) {
+                            if (auto it = constStringLiterals_.find(b->second);
+                                it != constStringLiterals_.end()) {
+                                literal = it->second;
+                                known = true;
+                            }
+                        }
+                    }
+                    if (known) {
+                        needsString_ = true;
+                        const std::string recv = expr(*m.object);
+                        const std::string src = expr(*cm.object);
+                        const std::string idx =
+                            expr(*inner.arguments.front());
+                        return "([&]() -> std::string& { const auto cp3_idx = (" +
+                               idx + "); if (cp3_idx >= 0 && cp3_idx < " +
+                               std::to_string(literal.size()) + ") " + recv +
+                               ".push_back(" + cppStringLiteral(literal) +
+                               "[static_cast<std::size_t>(cp3_idx)]); else " +
+                               recv +
+                               ".append(::cp3::runtime::strings::charAt(" +
+                               src + ", cp3_idx)); return " + recv +
+                               "; }())";
+                    }
+                }
+            }
+        }
+        return std::string();  // fall through to the generic append call
+    }
     if (!fn) return std::string();
     needsString_ = true;
     std::vector<std::string> args;
