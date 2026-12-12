@@ -21,6 +21,23 @@
 // every lambda without capture, and a captured-but-never-reassigned binding
 // keeps the cheap copy (spec §10).
 //
+// Demotion (item #24): a binding that meets the cell rule above stays a
+// plain local when every arrow capturing it is snapshot-equivalent to
+// its by-value emission -- synchronously invoked arrows only, namely an
+// immediately invoked arrow with no write to the binding in its
+// arguments, or a block-direct `let f = (...) => ...` whose every use is
+// a same-frame direct call inside that block after the declarator, with
+// no same-frame write to the binding after the creation. Async arrows,
+// function-declaration capturers, deeper-than-one captures, nested or
+// member writes, a by-reference-shaped pass of the binding (direct
+// argument or receiver root), parameter-default references and
+// unmodelled constructs (`as`/`!`, class/enum bodies, destructuring
+// parameters, value-less object shorthand) all keep the cell. The plain
+// local is itself the storage, so catch/finally reads after a throw
+// observe the same value either way; the only divergence demotion must
+// exclude is a closure observing an intermediate value. The predicate
+// lives in support/core/captures.cpp (`demotable`/`boundArrowOk`).
+//
 // `arrowOf` records `let f = (...) => ...` bindings so a call through `f` can
 // still see the arrow's parameter defaults (C++ lambdas cannot carry them).
 // =============================================================================

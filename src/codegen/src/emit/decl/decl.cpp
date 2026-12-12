@@ -104,6 +104,19 @@ std::string Generator::arrayRefDeclText(const VariableDeclarator& d,
     if (!d.init || d.init->kind != NodeKind::IndexExpr) return std::string();
     const auto& ix = static_cast<const IndexExpr&>(*d.init);
     if (!ix.object || !ix.index) return std::string();
+    // A narrowed-to-u8 receiver stores Array<std::uint8_t>; the element
+    // reference would spell the cp3 element type (double/i64) against
+    // arrayAtRef<E> over uint8 storage - a template mismatch. The narrow
+    // arms in the index emitters already widen reads; keep the copying
+    // spelling here (fail closed).
+    if (ix.object->kind == NodeKind::Identifier) {
+        const auto& recvId = static_cast<const Identifier&>(*ix.object);
+        const auto binding = sema_.resolvedBindings.find(recvId.nodeId);
+        if (binding != sema_.resolvedBindings.end() &&
+            narrowU8ArrayDecls_.count(binding->second) != 0) {
+            return std::string();
+        }
+    }
     const Type arr = effectiveType(*ix.object);
     CppInfo ec;
     if (arr.kind != TypeKind::Array ||
@@ -142,6 +155,79 @@ std::string Generator::arrayRefDeclText(const VariableDeclarator& d,
     return "const " + ec.cpp + "& " + name +
            " = ::cp3::runtime::arrayAtRef<" + ec.cpp + ">(" +
            expr(*ix.object) + ", " + indexOperandText(*ix.index) + ")";
+}
+
+// The borrowed-view spelling for a proven slice/substring binding
+// (support/core/string_refs.cpp). The proof is per declarator: the owner
+// string cannot be mutated, ref-aliased, captured or exported anywhere in
+// the unit, and every read of this binding sits in a consumer shape a
+// `std::string_view` value satisfies; the binding type the emitter records
+// stays cp3 `string`, so consumer classification is unchanged.
+//
+// The initializer text is exactly the borrowed-range spelling the inline
+// slice forms already emit (`emitBorrowedStringRange` ->
+// `strings::sliceView`/`substringView` over the owner identifier), which
+// keeps the runtime normalization (negative indices, clamping, argument
+// order) identical to the owning `slice`/`substring` result. Every check
+// here is a guard that fails closed to the owning spelling: a receiver
+// that is not a plain identifier, a chained slice over another borrowed
+// binding (its owner would be a temporary `std::string` the view
+// conversion materializes, dead at the end of the declaration), a cell
+// spelling on either binding, or a declared type other than exactly
+// `string`.
+std::string Generator::stringRefDeclText(const VariableDeclarator& d,
+                                         const std::string& name) {
+    if (stringRefDecls_.count(d.nodeId) == 0) return std::string();
+    if (!d.init || d.init->kind != NodeKind::CallExpr) return std::string();
+    const auto& call = static_cast<const CallExpr&>(*d.init);
+    if (call.optional || !call.callee ||
+        call.callee->kind != NodeKind::MemberExpr) {
+        return std::string();
+    }
+    const auto& method = static_cast<const MemberExpr&>(*call.callee);
+    if (method.optional || !method.object ||
+        method.object->kind != NodeKind::Identifier ||
+        (method.property != "slice" && method.property != "substring")) {
+        return std::string();
+    }
+    // A slice over another borrowed binding would form its view into the
+    // temporary `std::string` converting that binding to the runtime's
+    // `const std::string&` parameter -- dead after this declaration.
+    const auto& recvId = static_cast<const Identifier&>(*method.object);
+    const auto ownerBinding = sema_.resolvedBindings.find(recvId.nodeId);
+    if (ownerBinding == sema_.resolvedBindings.end() ||
+        stringRefDecls_.count(ownerBinding->second) != 0) {
+        return std::string();
+    }
+    // A declared type is admitted only when it is exactly `string` (the
+    // array-ref rule): only then does the annotation spell identically to
+    // the inferred binding, so the view spelling matches the owning one.
+    if (d.type) {
+        std::optional<Type> announced = typeOfNode(*d.type);
+        if (!announced) announced = resolvedBindingType(d);
+        if (!announced || announced->kind != TypeKind::String ||
+            announced->isLiteral() || !announced->name.empty()) {
+            return std::string();
+        }
+    }
+    // The binding's own type must be plain `string`: a binding the
+    // ordinary lowering spells differently (an optional, a cell) keeps
+    // the owning form.
+    const CppInfo ci = bindingCpp(d);
+    if (!ci.representable || ci.shape != Shape::String ||
+        ci.cpp != "std::string") {
+        return std::string();
+    }
+    // A shared cell is read through `get()`; a view binding is neither a
+    // cell nor a view into a cell's possibly-reseated storage.
+    if (isCell(name)) return std::string();
+    if (const auto owner = lookup(recvId.name);
+        owner && owner->cell) {
+        return std::string();
+    }
+    const std::string range = emitBorrowedStringRange(*d.init);
+    if (range.empty()) return std::string();
+    return "const std::string_view " + name + " = " + range;
 }
 
 void Generator::emitTopLevel(const Stmt& s, std::string& decls, std::string& defs,

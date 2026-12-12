@@ -324,6 +324,10 @@ bool needsJsonFile_ = false;   // JSON parseFile/stringifyToFile -> cp3/std/json
     // Declarators whose array index read is a proven-safe const reference
     // (support/array_refs.cpp).
     std::unordered_set<std::uint32_t> arrayRefDecls_;
+    // Declarators whose slice/substring result is proven to observe an
+    // owner string that no code in the unit can mutate while the view is
+    // alive, spelled `const std::string_view` (support/core/string_refs.cpp).
+    std::unordered_set<std::uint32_t> stringRefDecls_;
     // Declarators proven private byte-valued arrays (support/core/
     // narrow_arrays.cpp): the cp3 type is `i64[]`/`number[]` but the
     // storage spells `Array<std::uint8_t>`, with checked narrowing on

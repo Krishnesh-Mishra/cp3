@@ -92,14 +92,169 @@ inline auto arrayElementText(const ::cp3::runtime::Ref<T>& v)
     return v->cp3ToText();
 }
 
+// -----------------------------------------------------------------------------
+// Fused join appends: `appendElementText` writes one element's text straight
+// into the join builder instead of materializing a temporary std::string
+// per element (the old `out += arrayElementText(el)` path copied a string
+// element into a temp and then into `out`, and a nested array's whole text
+// into a temp before appending it). The overload set mirrors
+// `arrayElementText` above category-for-category - same spellings (the bool
+// literal is `toString(bool)`'s own), same left-to-right conversion order,
+// nested arrays recursed with "," exactly as `arrayJoin(inner, ",")` did.
+// A throwing element conversion (`cp3ToText()`) propagates at the same
+// point: earlier elements are already in the builder, but the builder is a
+// local only observable when `arrayJoin` returns it by value, so a partial
+// builder on throw is invisible, exactly like the old partial temp.
+// Internal (`cp3::runtime::detail`): generated code keeps calling
+// `arrayJoin`, so no codegen surface changes.
+// -----------------------------------------------------------------------------
+namespace detail {
+
+// Forward declarations: the variant / nested-array overloads recurse into
+// each other, so every template must be visible at each definition point.
+template <class E>
+void appendElementText(std::string& out, const Array<E>& a);
+template <class E, std::size_t N>
+void appendElementText(std::string& out, const std::array<E, N>& a);
+template <class... Ts>
+void appendElementText(std::string& out, const std::variant<Ts...>& v);
+
+inline void appendElementText(std::string& out, double v) {
+    out.append(toString(v));
+}
+inline void appendElementText(std::string& out, const std::string& v) {
+    out.append(v);
+}
+inline void appendElementText(std::string& out, bool v) {
+    // Exactly `toString(bool)`'s spelling, appended as a literal.
+    if (v) {
+        out.append("true", 4);
+    } else {
+        out.append("false", 5);
+    }
+}
+template <class T>
+    requires (std::is_integral_v<T> || std::is_same_v<T, float> ||
+              std::is_same_v<T, __int128> ||
+              std::is_same_v<T, unsigned __int128>)
+void appendElementText(std::string& out, T v) {
+    out.append(toString(v));
+}
+template <class T>
+auto appendElementText(std::string& out, const ::cp3::runtime::Ref<T>& v)
+    -> decltype(v->cp3ToText(), void()) {
+    out += v->cp3ToText();
+}
+template <class... Ts>
+void appendElementText(std::string& out, const std::variant<Ts...>& v) {
+    std::visit([&out](const auto& x) { appendElementText(out, x); }, v);
+}
+
+inline std::size_t saturatingAdd(std::size_t a, std::size_t b) {
+    return a > std::numeric_limits<std::size_t>::max() - b
+               ? std::numeric_limits<std::size_t>::max()
+               : a + b;
+}
+
+// Reserve estimate for a join builder: the exact byte count for string
+// elements (their text is themselves), otherwise a `count * 16` heuristic
+// (a typical shortest number spelling) plus the separator bytes, capped at
+// 256 MiB like `arrayReservePush`. The heuristic is skipped at or below 256
+// bytes: reserving there would force a heap allocation for tiny results
+// that today stay in the string's small-string buffer, while the growth
+// copies it avoids are bounded by those 256 bytes. Returns 0 when no
+// reservation is worth making.
+inline std::size_t joinReserveEstimate(std::size_t count, std::size_t sepSize,
+                                       bool exact, std::size_t exactBytes) {
+    if (count == 0) return 0;
+    constexpr std::size_t kCapBytes = 268435456;  // 256 MiB
+    std::size_t sepBytes = 0;
+    if (count > 1 && sepSize != 0) {
+        sepBytes = (count - 1) >
+                           std::numeric_limits<std::size_t>::max() / sepSize
+                       ? std::numeric_limits<std::size_t>::max()
+                       : (count - 1) * sepSize;
+    }
+    if (exact) return saturatingAdd(exactBytes, sepBytes);
+    const std::size_t heuristic =
+        count > kCapBytes / 16 ? kCapBytes : count * 16;
+    const std::size_t estimate =
+        std::min(kCapBytes, saturatingAdd(heuristic, sepBytes));
+    return estimate > 256 ? estimate : 0;
+}
+
+// `std::string::reserve` can throw `std::bad_alloc` / `std::length_error`;
+// swallow it like `arrayReservePush` does. The reservation is only a hint:
+// appends grow the builder normally afterwards, so a failed reserve still
+// surfaces the same allocation failure from the append that needs the room
+// (and on any throw `arrayJoin` never returns the partial builder).
+inline void reserveJoinBuilder(std::string& out, std::size_t estimate) {
+    if (estimate <= out.capacity()) return;
+    try {
+        out.reserve(estimate);
+    } catch (...) {
+    }
+}
+
+// The exact element byte total when every element's text is the element
+// itself (string elements), saturating on overflow; `hasExact` is false for
+// every other element type, whose text lengths are not known in advance.
+template <class E, class At>
+std::size_t joinExactStringBytes(std::size_t count, At&& at, bool& hasExact) {
+    if constexpr (!std::is_same_v<std::remove_cvref_t<E>, std::string>) {
+        hasExact = false;
+        return 0;
+    } else {
+        hasExact = true;
+        std::size_t total = 0;
+        for (std::size_t i = 0; i < count; ++i)
+            total = saturatingAdd(total, at(i).size());
+        return total;
+    }
+}
+
+template <class E>
+void appendElementText(std::string& out, const Array<E>& a) {
+    bool exact = false;
+    const std::size_t bytes = joinExactStringBytes<E>(
+        a->size(), [&](std::size_t i) -> const E& { return (*a)[i]; }, exact);
+    reserveJoinBuilder(
+        out, saturatingAdd(out.size(),
+                           joinReserveEstimate(a->size(), 1, exact, bytes)));
+    for (std::size_t i = 0; i < a->size(); ++i) {
+        if (i != 0) out.append(",");
+        appendElementText(out, (*a)[i]);
+    }
+}
+template <class E, std::size_t N>
+void appendElementText(std::string& out, const std::array<E, N>& a) {
+    bool exact = false;
+    const std::size_t bytes = joinExactStringBytes<E>(
+        N, [&](std::size_t i) -> const E& { return a[i]; }, exact);
+    reserveJoinBuilder(out, saturatingAdd(
+                                out.size(),
+                                joinReserveEstimate(N, 1, exact, bytes)));
+    for (std::size_t i = 0; i < N; ++i) {
+        if (i != 0) out.append(",");
+        appendElementText(out, a[i]);
+    }
+}
+
+}  // namespace detail
+
 // `a.join(sep)`: JS join (separator defaults to ','); the element text
 // matches what String(x) prints for that element.
 template <class E>
 std::string arrayJoin(const Array<E>& a, const std::string& sep) {
     std::string out;
+    bool exact = false;
+    const std::size_t bytes = detail::joinExactStringBytes<E>(
+        a->size(), [&](std::size_t i) -> const E& { return (*a)[i]; }, exact);
+    detail::reserveJoinBuilder(
+        out, detail::joinReserveEstimate(a->size(), sep.size(), exact, bytes));
     for (std::size_t i = 0; i < a->size(); ++i) {
-        if (i != 0) out += sep;
-        out += arrayElementText((*a)[i]);
+        if (i != 0) out.append(sep);
+        detail::appendElementText(out, (*a)[i]);
     }
     return out;
 }
@@ -109,9 +264,14 @@ std::string arrayJoin(const Array<E>& a, const std::string& sep) {
 template <class E, std::size_t N>
 std::string arrayJoin(const std::array<E, N>& a, const std::string& sep) {
     std::string out;
+    bool exact = false;
+    const std::size_t bytes = detail::joinExactStringBytes<E>(
+        N, [&](std::size_t i) -> const E& { return a[i]; }, exact);
+    detail::reserveJoinBuilder(
+        out, detail::joinReserveEstimate(N, sep.size(), exact, bytes));
     for (std::size_t i = 0; i < N; ++i) {
-        if (i != 0) out += sep;
-        out += arrayElementText(a[i]);
+        if (i != 0) out.append(sep);
+        detail::appendElementText(out, a[i]);
     }
     return out;
 }

@@ -1006,6 +1006,10 @@ Type asyncValueType(const MethodDeclaration& md) const;
     // the declarator was not proven (support/array_refs.cpp).
     std::string arrayRefDeclText(const VariableDeclarator& d,
                                  const std::string& name);
+    // The borrowed-view spelling for a proven slice/substring binding, or ""
+    // when the declarator was not proven (support/core/string_refs.cpp).
+    std::string stringRefDeclText(const VariableDeclarator& d,
+                                  const std::string& name);
     void emitPushReserveHint(const WhileStatement& ws, std::string& out,
                              int indent);
     void emitReturn(const ReturnStatement& r, std::string& out, int indent);
@@ -1074,6 +1078,12 @@ Type asyncValueType(const MethodDeclaration& md) const;
     // const reference for the whole unit, or mark none when the proof cannot
     // see the whole unit.
     void analyzeArrayRefs(const Program& program);
+    // Borrowed string views (support/core/string_refs.cpp): mark every
+    // `const` declarator whose slice/substring result is proven to keep
+    // observing an owner string no code in the unit can mutate or alias
+    // while the binding is alive, or mark none when the proof cannot see
+    // the whole unit.
+    void analyzeStringRefs(const Program& program);
     // Private byte-valued arrays (support/core/narrow_arrays.cpp): mark
     // every `i64[]`/`number[]` declarator whose whole-unit uses are only
     // widened index reads, checked-narrowed index writes and single-arg

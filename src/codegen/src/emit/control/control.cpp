@@ -1783,11 +1783,33 @@ private:
     std::unordered_set<std::uint32_t> approved_;
 };
 
+// Whether `id` denotes the counter binding. Sema publishes a
+// `resolvedBindings` entry only for identifier READS (`inferIdentifier`);
+// assignment/update targets are looked up for typing but never recorded
+// (sema targetTypeOf/checkAssignToTarget/inferUpdate write only the type
+// table), so a designated increment's target normally has no entry at all
+// and a binding-only test rejects every `counter = counter + 1` /
+// `counter++` loop. An unrecorded target matches by NAME instead: sound
+// only in harness with the body scan, which rejects every shadow
+// declaration of the counter name (declarator, catch/for binding, nested
+// frame) and counts name-matched writes as counter writes - a same-name
+// target in a body the scan accepts can only be the counter binding. A
+// recorded binding must still be exactly the counter's (a resolved target
+// naming another binding rejects).
+bool snapshotIsCounter(const Identifier& id, const SemaResult& sema,
+                       std::uint32_t counterBinding,
+                       const std::string& counterName) {
+    const auto binding = snapshotBindingOf(sema, id.nodeId);
+    if (binding) return *binding == counterBinding;
+    return id.name == counterName;
+}
+
 // The designated `counter = counter + 1` / `counter += 1` / `counter++`
 // shape. Returns the written identifier, or nullptr.
 const Identifier* snapshotIncrementTarget(const Expr* e,
                                           const SemaResult& sema,
-                                          std::uint32_t counterBinding) {
+                                          std::uint32_t counterBinding,
+                                          const std::string& counterName) {
     if (!e) return nullptr;
     const Identifier* target = nullptr;
     if (e->kind == NodeKind::AssignmentExpr) {
@@ -1797,8 +1819,9 @@ const Identifier* snapshotIncrementTarget(const Expr* e,
             return nullptr;
         }
         target = &static_cast<const Identifier&>(*assignment.target);
-        const auto binding = snapshotBindingOf(sema, target->nodeId);
-        if (!binding || *binding != counterBinding) return nullptr;
+        if (!snapshotIsCounter(*target, sema, counterBinding, counterName)) {
+            return nullptr;
+        }
         const bool plusOne =
             assignment.value &&
             assignment.value->kind == NodeKind::NumberLiteral &&
@@ -1815,12 +1838,12 @@ const Identifier* snapshotIncrementTarget(const Expr* e,
             add.left->kind != NodeKind::Identifier) {
             return nullptr;
         }
-        const auto leftBinding =
-            snapshotBindingOf(sema, add.left->nodeId);
+        const auto& left = static_cast<const Identifier&>(*add.left);
         const bool rightOne =
             add.right && add.right->kind == NodeKind::NumberLiteral &&
             static_cast<const NumberLiteral&>(*add.right).value == 1.0;
-        if (!leftBinding || *leftBinding != counterBinding || !rightOne) {
+        if (!snapshotIsCounter(left, sema, counterBinding, counterName) ||
+            !rightOne) {
             return nullptr;
         }
         return target;
@@ -1832,8 +1855,9 @@ const Identifier* snapshotIncrementTarget(const Expr* e,
             return nullptr;
         }
         target = &static_cast<const Identifier&>(*update.operand);
-        const auto binding = snapshotBindingOf(sema, target->nodeId);
-        if (!binding || *binding != counterBinding) return nullptr;
+        if (!snapshotIsCounter(*target, sema, counterBinding, counterName)) {
+            return nullptr;
+        }
         return target;
     }
     return nullptr;
@@ -1908,7 +1932,8 @@ std::string Generator::emitWhile(const WhileStatement& w,
             static_cast<const expressionstatement&>(*block.body.back());
         const Expr* increment = incrementStmt.expression.get();
         if (!snapshotIncrementTarget(increment, sema_,
-                                     condition->counterBinding)) {
+                                     condition->counterBinding,
+                                     condition->counter->name)) {
             return std::vector<ArraySnapshotPlan>{};
         }
         Type counterType = effectiveType(*condition->counter);
@@ -2056,9 +2081,14 @@ std::string Generator::emitWhile(const WhileStatement& w,
                     exactScan.readNode != 0 &&
                     exactScan.readNode == exactScan.sumReadNode &&
                     condition->boundValue > 0) {
+                    // Trip count for a while loop is boundValue - start, and
+                    // the start is not provable here (no init in the node;
+                    // a negative start makes trips exceed boundValue while
+                    // the compile-time pragma would still reassociate).
+                    // Pass 0 (wrapper rejects) until a start proof exists;
+                    // the for-loop twin below subtracts its proven start.
                     exactReduction = snapshotExactReductionProven(
-                        currentProgram_, sema_, receiver.binding,
-                        condition->boundValue);
+                        currentProgram_, sema_, receiver.binding, 0);
                 }
             }
             ArraySnapshotPlan plan;
@@ -2347,6 +2377,48 @@ std::string Generator::emitDoWhile(const DoWhileStatement& d,
     return continueLabel;
 }
 
+namespace {
+// Every binding written anywhere inside a `for` header init (declarator
+// targets and assignment/update targets nested in sibling initializers,
+// e.g. `for (let i = 0, j = (b = 3); ...)`): the snapshot block folds base
+// expressions before the header runs, so a base binding written during
+// init evaluation would read its pre-init value there.
+class ForInitWriteScan final : public StructuralWalk {
+public:
+    explicit ForInitWriteScan(const SemaResult& sema) : sema_(sema) {}
+    std::unordered_set<std::uint32_t> written;
+
+protected:
+    bool onNode(const Node& node) override {
+        const Expr* target = nullptr;
+        if (node.kind == NodeKind::AssignmentExpr) {
+            target = static_cast<const AssignmentExpr&>(node).target.get();
+        } else if (node.kind == NodeKind::UpdateExpr) {
+            target = static_cast<const UpdateExpr&>(node).operand.get();
+        }
+        if (target != nullptr && target->kind == NodeKind::Identifier) {
+            const auto binding = snapshotBindingOf(sema_, target->nodeId);
+            if (binding) written.insert(*binding);
+        }
+        return false;
+    }
+
+    void boundDeclarator(const VariableDeclarator& declaration) override {
+        written.insert(declaration.nodeId);
+        if (declaration.id &&
+            declaration.id->kind == NodeKind::Identifier) {
+            if (const auto binding =
+                    snapshotBindingOf(sema_, declaration.id->nodeId)) {
+                written.insert(*binding);
+            }
+        }
+    }
+
+private:
+    const SemaResult& sema_;
+};
+}  // namespace
+
 std::string Generator::emitFor(const ForStatement& f,
                                const std::string& jsLabel, std::string& out,
                                int indent) {
@@ -2401,7 +2473,8 @@ std::string Generator::emitFor(const ForStatement& f,
         }
         if (!start || *start < 0) return std::vector<ArraySnapshotPlan>{};
         if (!snapshotIncrementTarget(f.update.get(), sema_,
-                                     condition->counterBinding)) {
+                                     condition->counterBinding,
+                                     condition->counter->name)) {
             return std::vector<ArraySnapshotPlan>{};
         }
         Type counterType = effectiveType(*condition->counter);
@@ -2444,6 +2517,16 @@ std::string Generator::emitFor(const ForStatement& f,
                     }
                 }
             }
+        }
+        if (f.init) {
+            // Sibling initializers can write base bindings too
+            // (`for (let i = 0, j = (b = 3); ...)`): the snapshot block
+            // folds bases before the header runs, so any binding written
+            // anywhere in the init subtree is forbidden as a base.
+            ForInitWriteScan initWrites(sema_);
+            initWrites.walk(*f.init);
+            initBindings.insert(initWrites.written.begin(),
+                                initWrites.written.end());
         }
         // Receivers: v1 names one in the condition (the `.length` bound);
         // v2 (literal bound) discovers candidates from the body's matching

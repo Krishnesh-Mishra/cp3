@@ -37,6 +37,7 @@ set(cp3_codegen_sources
     src/support/int/int_mode_body.cpp
     src/support/int/int_reads.cpp
     src/support/core/array_refs.cpp
+    src/support/core/string_refs.cpp
     src/support/core/narrow_arrays.cpp
     src/support/core/escape_analysis.cpp
     src/support/int/top_int64.cpp

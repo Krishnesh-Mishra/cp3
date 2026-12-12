@@ -880,6 +880,13 @@ std::string Generator::declaratorText(const VariableDeclarator& d, VarKind kind)
     if (!intOn()) {
         const std::string ref = arrayRefDeclText(d, name);
         if (!ref.empty()) return ref;
+        // A proven slice/substring result binds a borrowed view into its
+        // owner string instead of copying the range (string_refs.cpp).
+        // The binding type recorded in the environment stays cp3 `string`,
+        // so every consumer keeps its ordinary classification; the proof
+        // admits only consumer shapes a `std::string_view` satisfies.
+        const std::string sref = stringRefDeclText(d, name);
+        if (!sref.empty()) return sref;
         // A proven private byte array (support/core/narrow_arrays.cpp):
         // the cp3 type is `i64[]`/`number[]` but the storage spells
         // `Array<std::uint8_t>`, with checked narrowing on every store

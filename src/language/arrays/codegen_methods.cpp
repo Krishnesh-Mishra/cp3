@@ -1166,7 +1166,8 @@ std::string detail::ArrayEmitter::methodCall(Generator& g, const CallExpr& c,
         // the pushed value narrows checked into the uint8_t storage.
         // `unshift` never reaches here for a narrowed receiver (the
         // proof admits single-arg `push` only).
-        if (prop == "push" && m.object->kind == NodeKind::Identifier) {
+        if (prop == "push" && !g.intOn() &&
+            m.object->kind == NodeKind::Identifier) {
             const auto& recvId = static_cast<const Identifier&>(*m.object);
             const auto binding = g.sema_.resolvedBindings.find(recvId.nodeId);
             if (binding != g.sema_.resolvedBindings.end() &&

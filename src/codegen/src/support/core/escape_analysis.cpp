@@ -18,6 +18,8 @@
 #include <unordered_set>
 #include <vector>
 
+#include "cp3/host/native_types.hpp"
+
 #include "detail/class/class_model.h"
 #include "detail/class/structural_walk.h"
 #include "detail/generator/family.h"
@@ -1496,13 +1498,15 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
     //  * Class parameters with field writes: depth-1 member writes to
     //    data fields (`p.field = v`) mutate the pointee exactly as the
     //    by-value handle copy would. The write emitters address a handle
-    //    with `->` unconditionally while the read emitters address a
-    //    borrowed `T&` receiver with `.`, so a parameter written at
-    //    depth 1 (and never read/method-called/passed directly) borrows
-    //    as `const Handle&` (identityBorrowParamDecls_) instead of `T&`;
-    //    writes through local aliases take either spelling. Read-modify-
-    //    write on the parameter itself fits neither spelling today and
-    //    stays owning.
+    //    with `->` unconditionally, and the read emitters address an
+    //    identity-borrowed receiver with `->` too (class_expr.cpp), so a
+    //    parameter written at depth 1 -- with depth-1 data-field reads
+    //    and spellable bare call arguments beside the writes (a graph
+    //    walk: read `p.next`, write `p.visited`, recurse) -- borrows as
+    //    `const Handle&` (identityBorrowParamDecls_) instead of `T&`;
+    //    writes through local aliases take either spelling. Getter/method
+    //    calls on the parameter itself and deeper write chains still fit
+    //    neither spelling and stay owning (fail closed).
     //  * String parameters (`string`): a value type, so every frame-1
     //    read is accounted (reads copy or bind the borrow for one
     //    expression/call); writes, method calls, captures, and async or
@@ -1553,9 +1557,10 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
         // StructuralWalk does not descend into AsExpr/NonNullExpr operands,
         // so any use wrapped in `as`/`!` is invisible to the use maps and
         // to FunctionBodySafetyScan: a `(p.field as number)` read would not
-        // set paramDirectUseBeyondIdentity (admitting a `const Handle&`
-        // spelling whose `.`-receiver read then fails to compile), and a
-        // mutating call inside `as` would evade the safety scan entirely
+        // set paramDirectDataReadSeen/paramDirectUseBeyondIdentity (admitting
+        // a borrowed spelling whose receiver form the wrapped read may not
+        // fit), and a mutating call inside `as` would evade the safety scan
+        // entirely
         // (including the pure-Math admission's neighbourhood). Fail closed:
         // any As/NonNull anywhere in the body rejects the borrow. This
         // loses borrows for bodies with unrelated casts; acceptable.
@@ -1580,20 +1585,38 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
             resolvedReturn.has_value() && *resolvedReturn == paramType;
         bool identityReturnSeen = false;
         // Set when the parameter binding itself (not an alias) has an
-        // accounted member/method/call-arg use. Identity params are spelled
-        // `const Handle&` (see below), under which the emitter's borrowed-
-        // receiver `.` and bare-`T&` argument passing do not apply to the
-        // parameter itself; aliases stay ordinary handle locals and are
-        // unaffected. Any such direct use therefore disqualifies the
-        // identity spelling and the parameter stays owning (fail closed).
+        // accounted direct use that the identity spelling cannot emit:
+        // a getter/method call, or (array/string modes) any direct
+        // member/call-arg use. Identity params are spelled
+        // `const Handle&` (see below); depth-1 data-field reads on the
+        // parameter itself and bare call arguments at spellable
+        // positions (the same position in a self-recursive call, or an
+        // ordinary borrowed `T&` position) are forked into
+        // paramDirectDataReadSeen / no flag respectively below, because
+        // the read emitters address an identity receiver with `->`
+        // (class_expr.cpp) and the call emitters pass `(*param)` to an
+        // ordinary `T&` callee and the handle itself to an identity
+        // callee (call_args.cpp). Aliases stay ordinary handle locals
+        // and are unaffected. Any remaining direct use therefore
+        // disqualifies the identity spelling and the parameter stays
+        // owning (fail closed).
         bool paramDirectUseBeyondIdentity = false;
         // Class mode only: the parameter itself is the root of a depth-1
         // member write (`p.field = v`, `p.field++`). Such a body needs the
         // `const Handle&` spelling (the field-write emitters address the
-        // handle with `->` unconditionally), which in turn forbids direct
-        // reads/method calls/call arguments on the parameter itself -- see
-        // the gate at the end of this proof.
+        // handle with `->` unconditionally) -- see the gate at the end of
+        // this proof.
         bool paramDirectWrites = false;
+        // Class mode only: the parameter itself is the object of a
+        // depth-1 data-field read (`p.field`, not a getter, not a write
+        // target). Such reads fit the `const Handle&` spelling (the read
+        // emitters address an identity receiver with `->`, exactly like
+        // an owning handle), so they no longer disqualify it: combined
+        // with a depth-1 write or an identity return this admits
+        // read-write graph traversals (`walk(node)`) as identity borrows
+        // instead of rejecting them to the owning spelling. A read-only
+        // body keeps the ordinary `T&` spelling (and its `.` receiver).
+        bool paramDirectDataReadSeen = false;
         std::unordered_set<std::uint32_t> tracked{parameter.nodeId};
         std::unordered_map<std::uint32_t, const AliasCandidate*> aliasOf;
         for (bool grew = true; grew;) {
@@ -1755,13 +1778,21 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
                     if (!getter && !fieldRead) return false;
                     // A depth-1 member write on the parameter itself is not
                     // a direct read use: it is what selects the
-                    // `const Handle&` spelling below. Every other member
-                    // use (a read, a getter, a deeper write chain's inner
-                    // member read) disqualifies that spelling.
+                    // `const Handle&` spelling below. A depth-1 data-field
+                    // read (non-getter, verified `fieldRead` above) fits
+                    // that spelling too -- its receiver emits `->` -- so it
+                    // forks into paramDirectDataReadSeen instead of
+                    // disqualifying it. Every other member use (a getter,
+                    // a deeper write chain's inner member read) still
+                    // disqualifies that spelling.
                     if (binding == parameter.nodeId &&
                         writeTargets.chainMembers.count(use.member->nodeId) ==
                             0) {
-                        paramDirectUseBeyondIdentity = true;
+                        if (!getter && fieldRead) {
+                            paramDirectDataReadSeen = true;
+                        } else {
+                            paramDirectUseBeyondIdentity = true;
+                        }
                     }
                     allowedIds.insert(use.identifier);
                 }
@@ -1837,7 +1868,18 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
                     if (!selfPosition && !borrowedPosition) {
                         return false;
                     }
-                    if (binding == parameter.nodeId) {
+                    // Class mode: reaching here means the position is
+                    // spellable from an identity-spelled parameter --
+                    // a self-recursive position passes the handle itself
+                    // (`const Handle&` callee, no dereference wrap), and
+                    // an ordinary borrowed `T&` position (borrowedPosition
+                    // excludes identity callees by construction) takes
+                    // `(*param)` (call_args.cpp). Neither disqualifies
+                    // the identity spelling. Array/string modes keep
+                    // setting the flag (unused by their gates, fail
+                    // closed if that changes).
+                    if (binding == parameter.nodeId &&
+                        (isArrayParam || isStringParam)) {
                         paramDirectUseBeyondIdentity = true;
                     }
                     allowedIds.insert(call.identifier);
@@ -1857,27 +1899,41 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
                 }
             }
         }
+        // Identity-spelling candidate (class mode): a depth-1 write or an
+        // identity return needs the `const Handle&` spelling, and depth-1
+        // data-field reads on the parameter itself (paramDirectDataReadSeen)
+        // now fit it too. Reads alone do not select it (they keep the
+        // ordinary `T&` spelling, which also keeps borrowed-position
+        // chains open); they only fail closed here when the handle has no
+        // Ref<T>/LocalRef<T> spelling at all.
+        const bool needsIdentitySpelling =
+            identityReturnSeen || paramDirectWrites;
         if (!isArrayParam && !isStringParam &&
-            (identityReturnSeen || paramDirectWrites)) {
+            (needsIdentitySpelling || paramDirectDataReadSeen)) {
             // The const-Handle& spelling (patterns.cpp/call_args.cpp) exists
             // only for Ref<T>/LocalRef<T> class handles, and only when the
-            // parameter itself has no direct read/method/call-arg use: the
-            // read emitters address a borrowed receiver with `.` (the
-            // ordinary borrowed `T&` receiver), while the write emitters
-            // address it with `->`. An identity return needs the handle
+            // parameter itself has no direct use beyond identity (a
+            // getter/method call): the read emitters address an identity
+            // receiver with `->` and an ordinary borrowed receiver with `.`
+            // (class_expr.cpp), while the write emitters address a handle
+            // with `->` unconditionally. An identity return needs the handle
             // spelling to copy-construct its result; a depth-1 field write
             // on the parameter needs it because `(p)->field` is the only
-            // write form. A parameter with both reads and writes, or with
-            // a deeper/index write chain rooted at itself (whose inner
-            // member reads the handle spelling cannot emit), fits neither
-            // spelling and stays owning (fail closed).
+            // write form; a depth-1 data-field read beside either is
+            // admitted under it. A parameter needing the identity spelling
+            // but with a getter/method use, or with a deeper/index write
+            // chain rooted at itself (whose inner member reads the handle
+            // spelling cannot emit), fits neither spelling and stays owning
+            // (fail closed).
             const auto ci = detail::classify(paramType);
             const bool refSpelling =
                 ci.representable && ci.shape == detail::Shape::ClassRef &&
                 (ci.cpp.rfind("::cp3::runtime::Ref<", 0) == 0 ||
                  ci.cpp.rfind("::cp3::runtime::LocalRef<", 0) == 0);
-            if (!refSpelling || paramDirectUseBeyondIdentity ||
-                writeTargets.paramBadDepth) {
+            if (!refSpelling ||
+                (needsIdentitySpelling &&
+                 (paramDirectUseBeyondIdentity ||
+                  writeTargets.paramBadDepth))) {
                 return false;
             }
         }
@@ -1920,10 +1976,12 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
             /*allowAnyDirectCall=*/isStringParam);
         safety.walk(*function.body);
         if (safety.safe && !isArrayParam && !isStringParam &&
-            (identityReturnSeen || paramDirectWrites)) {
+            needsIdentitySpelling) {
             // `const Handle&` spelling: identity returns copy-construct
-            // from it, and depth-1 writes on the parameter address it with
-            // `->` like any owning handle (see the gate above).
+            // from it, and depth-1 writes and data-field reads on the
+            // parameter address it with `->` like any owning handle (see
+            // the gate above). The driver then also records the parameter
+            // in nonOwningParamDecls_ (unchanged).
             identityBorrowParamDecls_.insert(parameter.nodeId);
         }
         return safety.safe;
@@ -3889,6 +3947,470 @@ private:
     std::unordered_set<std::uint32_t> allowedCounterWrites_;
 };
 
+// --- Wrapper-local range evaluation for embedding-style fills --------------
+// exactexpressionRange above is shared with the DataView exact-reduction
+// proof (proveExactArrayFill) and is deliberately type-blind: its signature
+// carries no sema, so it cannot distinguish native integer division
+// (truncating, checked::div) from Number division (real), nor a builtin
+// `parseTo<f64>` conversion from a user function of the same name. Widening
+// it would widen the DataView proof by the same amount, so the rules below
+// live here instead, used only by proveExactF64ArrayReduction as a fallback
+// after the shared evaluator fails. Fail-closed throughout: any shape not
+// listed returns std::nullopt and the wrapper keeps today's rejection.
+
+bool exactParseToBuiltinShape(const SemaResult& sema, const CallExpr& call,
+                              bool shadowed) {
+    if (shadowed || call.optional || !call.callee ||
+        call.callee->kind != NodeKind::Identifier ||
+        call.typeArgs.size() != 1 || !call.typeArgs.front() ||
+        call.arguments.size() != 1 || !call.arguments.front() ||
+        call.arguments.front()->kind == NodeKind::SpreadElement) {
+        return false;
+    }
+    const auto& id = static_cast<const Identifier&>(*call.callee);
+    // The builtin callee is unbound; a resolved callee is a user binding
+    // (the same test parallel_safety's exactIntegerConversion applies).
+    return id.name == "parseTo" &&
+           sema.resolvedBindings.count(id.nodeId) == 0;
+}
+
+// True when any binding in the unit shadows the `parseTo` builtin. The
+// per-call resolvedBindings test above is the primary guard; this scan is
+// the belt for declaration forms sema may not record at a given call site
+// (imports, parameters, pattern bindings).
+class ExactParseToShadowScan final : public detail::StructuralWalk {
+public:
+    bool shadowed = false;
+
+protected:
+    bool onNode(const Node& node) override {
+        switch (node.kind) {
+            case NodeKind::FunctionDeclaration:
+                if (static_cast<const FunctionDeclaration&>(node).name ==
+                    "parseTo") {
+                    shadowed = true;
+                }
+                break;
+            case NodeKind::ClassDeclaration:
+                if (static_cast<const ClassDeclaration&>(node).name ==
+                    "parseTo") {
+                    shadowed = true;
+                }
+                break;
+            case NodeKind::Parameter: {
+                const auto& param = static_cast<const Parameter&>(node);
+                if (param.name &&
+                    param.name->kind == NodeKind::Identifier &&
+                    static_cast<const Identifier&>(*param.name).name ==
+                        "parseTo") {
+                    shadowed = true;
+                }
+                break;
+            }
+            case NodeKind::ImportDeclaration: {
+                const auto& import =
+                    static_cast<const ImportDeclaration&>(node);
+                if (import.defaultBinding == "parseTo" ||
+                    import.namespaceBinding == "parseTo" ||
+                    import.alias == "parseTo") {
+                    shadowed = true;
+                }
+                for (const auto& specifier : import.specifiers) {
+                    if (specifier && specifier->local == "parseTo") {
+                        shadowed = true;
+                    }
+                }
+                break;
+            }
+            default:
+                break;
+        }
+        return false;
+    }
+
+    void bindNames(const std::vector<std::string>& names, bool) override {
+        for (const std::string& name : names) {
+            if (name == "parseTo") shadowed = true;
+        }
+    }
+
+    void boundDeclarator(const VariableDeclarator& declaration) override {
+        if (declaration.id &&
+            declaration.id->kind == NodeKind::Identifier &&
+            static_cast<const Identifier&>(*declaration.id).name ==
+                "parseTo") {
+            shadowed = true;
+        }
+    }
+};
+
+// Type-aware twin of exactexpressionRange for the wrapper only. It mirrors
+// the shared Add/Subtract/Multiply interval rules and adds:
+//   * Divide by a proven singleton positive integer, only when the sema
+//     result type is a native integer (so the emitter's truncating
+//     checked::div semantics apply, never real division);
+//   * Modulo with a proven singleton positive integer divisor for a
+//     dividend of either sign (truncating remainder: magnitude < divisor,
+//     sign of the dividend -- the hull is sound for both the native
+//     checked::mod and the Number fmod spellings);
+//   * `parseTo<f64>(x)` of an integer-valued proven range (the builtin
+//     conversion is exact on values with |v| * 2^0 <= 2^53, call.cpp);
+//   * identifiers by resolved binding: the loop induction binding, numeric
+//     const bindings, and `variableRanges` -- ranges for ordinary variables
+//     proven separately by the wrapper (see ExactBindingWriteScan below).
+class ExactLocalRangeEvaluator final {
+public:
+    ExactLocalRangeEvaluator(
+        const SemaResult& sema, long double inductionMaximum,
+        std::uint32_t inductionBinding,
+        const std::unordered_map<std::string, double>& constantValues,
+        const std::unordered_map<std::string, std::uint32_t>& constantBindings,
+        const std::unordered_map<std::uint32_t, ExactRange>& variableRanges,
+        bool parseToShadowed)
+        : sema_(sema),
+          inductionMaximum_(inductionMaximum),
+          inductionBinding_(inductionBinding),
+          constantValues_(constantValues),
+          constantBindings_(constantBindings),
+          variableRanges_(variableRanges),
+          parseToShadowed_(parseToShadowed) {}
+
+    std::optional<ExactRange> evaluate(const Expr& expression) {
+        return rangeOf(expression);
+    }
+
+private:
+    static bool singletonPositiveInteger(const ExactRange& range) {
+        return range.fractionalBits == 0 &&
+               range.minimum == range.maximum && range.minimum > 0.0L &&
+               std::trunc(range.minimum) == range.minimum &&
+               exactAtRange(range);
+    }
+
+    std::optional<ExactRange> rangeOf(const Expr& expression) {
+        if (expression.kind == NodeKind::NumberLiteral) {
+            const double value =
+                static_cast<const NumberLiteral&>(expression).value;
+            const auto bits = exactFractionalBits(value);
+            if (!bits) return std::nullopt;
+            return ExactRange{value, value, *bits};
+        }
+        if (expression.kind == NodeKind::Identifier) {
+            const auto& id = static_cast<const Identifier&>(expression);
+            const auto binding = exactResolvedBinding(sema_, id.nodeId);
+            if (!binding) return std::nullopt;
+            if (inductionBinding_ != 0 &&
+                *binding == inductionBinding_) {
+                return ExactRange{0.0L, inductionMaximum_, 0};
+            }
+            const auto variable = variableRanges_.find(*binding);
+            if (variable != variableRanges_.end()) {
+                if (!exactAtRange(variable->second)) return std::nullopt;
+                return variable->second;
+            }
+            const auto constant = constantBindings_.find(id.name);
+            if (constant != constantBindings_.end() &&
+                constant->second == *binding) {
+                const auto value = constantValues_.find(id.name);
+                if (value == constantValues_.end()) return std::nullopt;
+                const auto bits = exactFractionalBits(value->second);
+                if (!bits) return std::nullopt;
+                return ExactRange{value->second, value->second, *bits};
+            }
+            return std::nullopt;
+        }
+        if (expression.kind == NodeKind::CallExpr) {
+            const auto& call = static_cast<const CallExpr&>(expression);
+            if (!exactParseToBuiltinShape(sema_, call, parseToShadowed_)) {
+                return std::nullopt;
+            }
+            const Type* targetType = sema_.typeOf(call.nodeId);
+            if (targetType == nullptr) return std::nullopt;
+            const Type target = targetType->literalBaseType();
+            if (target.kind != TypeKind::Native || target.name != "f64") {
+                return std::nullopt;
+            }
+            const auto argument = rangeOf(*call.arguments.front());
+            if (!argument || argument->fractionalBits != 0 ||
+                !exactAtRange(*argument)) {
+                return std::nullopt;
+            }
+            return argument;
+        }
+        if (expression.kind != NodeKind::BinaryExpr) return std::nullopt;
+        const auto& binary = static_cast<const BinaryExpr&>(expression);
+        if (!binary.left || !binary.right) return std::nullopt;
+        const auto left = rangeOf(*binary.left);
+        const auto right = rangeOf(*binary.right);
+        if (!left || !right) return std::nullopt;
+        ExactRange result;
+        if (binary.op == BinaryOp::Add) {
+            result.minimum = left->minimum + right->minimum;
+            result.maximum = left->maximum + right->maximum;
+            result.fractionalBits =
+                std::max(left->fractionalBits, right->fractionalBits);
+        } else if (binary.op == BinaryOp::Subtract) {
+            result.minimum = left->minimum - right->maximum;
+            result.maximum = left->maximum - right->minimum;
+            result.fractionalBits =
+                std::max(left->fractionalBits, right->fractionalBits);
+        } else if (binary.op == BinaryOp::Multiply) {
+            const long double products[] = {
+                left->minimum * right->minimum,
+                left->minimum * right->maximum,
+                left->maximum * right->minimum,
+                left->maximum * right->maximum};
+            result.minimum =
+                *std::min_element(std::begin(products), std::end(products));
+            result.maximum =
+                *std::max_element(std::begin(products), std::end(products));
+            result.fractionalBits =
+                left->fractionalBits + right->fractionalBits;
+        } else if (binary.op == BinaryOp::Divide) {
+            // Integer division only. The sema result type distinguishes it
+            // from real Number division (the shared evaluator cannot), so
+            // a missing/non-native-integer result type rejects. Truncating
+            // division by a positive divisor is monotone, and both sides
+            // are exact integers (frac 0, |v| <= 2^53 by exactAtRange at
+            // every node), so int64 division computes the endpoints
+            // exactly.
+            const Type* resultType = sema_.typeOf(expression.nodeId);
+            if (resultType == nullptr) return std::nullopt;
+            const Type resultBase = resultType->literalBaseType();
+            if (resultBase.kind != TypeKind::Native ||
+                !isNativeInteger(resultBase)) {
+                return std::nullopt;
+            }
+            if (left->fractionalBits != 0 ||
+                std::trunc(left->minimum) != left->minimum ||
+                std::trunc(left->maximum) != left->maximum ||
+                !singletonPositiveInteger(*right)) {
+                return std::nullopt;
+            }
+            const long long divisor =
+                static_cast<long long>(right->minimum);
+            result.minimum = static_cast<long double>(
+                static_cast<long long>(left->minimum) / divisor);
+            result.maximum = static_cast<long double>(
+                static_cast<long long>(left->maximum) / divisor);
+            result.fractionalBits = 0;
+        } else if (binary.op == BinaryOp::Modulo &&
+                   left->fractionalBits == 0 &&
+                   singletonPositiveInteger(*right)) {
+            const long double divisor = right->minimum;
+            if (left->minimum >= 0.0L) {
+                result.minimum = 0.0L;
+                result.maximum =
+                    std::min(left->maximum, divisor - 1.0L);
+            } else {
+                result.minimum =
+                    std::max(left->minimum, -(divisor - 1.0L));
+                result.maximum =
+                    std::min(left->maximum, divisor - 1.0L);
+                if (result.minimum > result.maximum) {
+                    // Divisor 1 with a strictly negative dividend: the
+                    // true remainder is 0, outside this hull; reject
+                    // rather than clamp.
+                    return std::nullopt;
+                }
+            }
+            result.fractionalBits = 0;
+        } else {
+            return std::nullopt;
+        }
+        if (!exactAtRange(result)) return std::nullopt;
+        return result;
+    }
+
+    const SemaResult& sema_;
+    long double inductionMaximum_;
+    std::uint32_t inductionBinding_;
+    const std::unordered_map<std::string, double>& constantValues_;
+    const std::unordered_map<std::string, std::uint32_t>& constantBindings_;
+    const std::unordered_map<std::uint32_t, ExactRange>& variableRanges_;
+    bool parseToShadowed_;
+};
+
+// Collects the resolved bindings of every identifier in a subtree (writes
+// count too: the walk's default writeIdentifier forwards to readIdentifier).
+// Used to find which variables a fill value transitively depends on.
+class ExactIdentifierBindingScan final : public detail::StructuralWalk {
+public:
+    explicit ExactIdentifierBindingScan(const SemaResult& sema) : sema_(sema) {}
+
+    std::vector<std::uint32_t> bindings;
+
+protected:
+    void readIdentifier(const Identifier& id) override {
+        if (const auto binding = exactResolvedBinding(sema_, id.nodeId)) {
+            bindings.push_back(*binding);
+        }
+    }
+
+private:
+    const SemaResult& sema_;
+};
+
+// Every write to one binding in the whole unit, for the variable-range
+// lemmas in the wrapper. A write is accounted only as the declarator
+// initializer or a plain `=` assignment to the bare identifier; anything
+// else -- a compound/update write, a member/index/pattern write rooted at
+// the binding, a for-of/for-in head, passing the bare binding to any call
+// except the builtin `parseTo` (a `ref` parameter could write it), calling
+// it or using it as a method receiver, or any occurrence inside a nested
+// function/arrow/class (captures execute outside this scan's ordering) --
+// marks the binding unaccounted and no lemma is attempted for it.
+struct ExactBindingWrites {
+    bool unaccounted = false;
+    bool hasInit = false;
+    const Expr* init = nullptr;
+    std::vector<const Expr*> assignValues;
+};
+
+class ExactBindingWriteScan final : public detail::StructuralWalk {
+public:
+    ExactBindingWriteScan(const SemaResult& sema, std::uint32_t binding,
+                          bool parseToShadowed)
+        : sema_(sema), binding_(binding), parseToShadowed_(parseToShadowed) {}
+
+    ExactBindingWrites writes;
+
+protected:
+    bool onNode(const Node& node) override {
+        switch (node.kind) {
+            case NodeKind::AssignmentExpr: {
+                const auto& assignment =
+                    static_cast<const AssignmentExpr&>(node);
+                const Expr* target = assignment.target.get();
+                if (target != nullptr &&
+                    target->kind == NodeKind::Identifier) {
+                    if (resolvesToBinding(
+                            static_cast<const Identifier*>(target))) {
+                        if (assignment.op == AssignOp::Assign &&
+                            assignment.value) {
+                            writes.assignValues.push_back(
+                                assignment.value.get());
+                        } else {
+                            writes.unaccounted = true;
+                        }
+                    }
+                    break;
+                }
+                if (target != nullptr &&
+                    (target->kind == NodeKind::ArrayPattern ||
+                     target->kind == NodeKind::ObjectPattern)) {
+                    const std::unordered_set<std::uint32_t> trackedSet{
+                        binding_};
+                    TrackedIdentifierScan tracked(sema_, trackedSet);
+                    tracked.walk(*target);
+                    if (!tracked.identifiers.empty()) {
+                        writes.unaccounted = true;
+                    }
+                    break;
+                }
+                if (resolvesToBinding(exactRootIdentifier(target))) {
+                    writes.unaccounted = true;
+                }
+                break;
+            }
+            case NodeKind::UpdateExpr: {
+                const auto& update = static_cast<const UpdateExpr&>(node);
+                const Expr* operand = update.operand.get();
+                if (resolvesToBinding(identifier(operand)) ||
+                    resolvesToBinding(exactRootIdentifier(operand))) {
+                    writes.unaccounted = true;
+                }
+                break;
+            }
+            case NodeKind::CallExpr: {
+                const auto& call = static_cast<const CallExpr&>(node);
+                if (resolvesToBinding(identifier(call.callee.get()))) {
+                    writes.unaccounted = true;
+                }
+                if (call.callee &&
+                    call.callee->kind == NodeKind::MemberExpr &&
+                    resolvesToBinding(
+                        exactRootIdentifier(call.callee.get()))) {
+                    writes.unaccounted = true;
+                }
+                for (const ExprPtr& argument : call.arguments) {
+                    const Expr* unwrapped =
+                        argument &&
+                                argument->kind ==
+                                    NodeKind::SpreadElement
+                            ? static_cast<const SpreadElement&>(*argument)
+                                  .argument.get()
+                            : argument.get();
+                    if (resolvesToBinding(identifier(unwrapped)) &&
+                        !exactParseToBuiltinShape(sema_, call,
+                                                  parseToShadowed_)) {
+                        writes.unaccounted = true;
+                    }
+                }
+                break;
+            }
+            case NodeKind::ForOfStatement:
+            case NodeKind::ForInStatement: {
+                const Node* left =
+                    node.kind == NodeKind::ForOfStatement
+                        ? static_cast<const ForOfStatement&>(node)
+                              .left.get()
+                        : static_cast<const ForInStatement&>(node)
+                              .left.get();
+                if (left != nullptr) {
+                    const std::unordered_set<std::uint32_t> trackedSet{
+                        binding_};
+                    TrackedIdentifierScan tracked(sema_, trackedSet);
+                    tracked.walk(*left);
+                    if (!tracked.identifiers.empty()) {
+                        writes.unaccounted = true;
+                    }
+                }
+                break;
+            }
+            case NodeKind::ArrowFunction:
+            case NodeKind::FunctionDeclaration: {
+                const std::unordered_set<std::uint32_t> trackedSet{binding_};
+                TrackedIdentifierScan tracked(sema_, trackedSet);
+                tracked.walk(node);
+                if (!tracked.identifiers.empty()) {
+                    writes.unaccounted = true;
+                }
+                break;
+            }
+            case NodeKind::ClassDeclaration:
+                // The walk does not descend class bodies, so a write
+                // inside a method would be missed; fail closed.
+                writes.unaccounted = true;
+                break;
+            default:
+                break;
+        }
+        return false;
+    }
+
+    void boundDeclarator(const VariableDeclarator& declaration) override {
+        if (declaration.nodeId != binding_) return;
+        writes.init = declaration.init.get();
+        writes.hasInit = writes.init != nullptr;
+        if (!declaration.id ||
+            declaration.id->kind != NodeKind::Identifier) {
+            writes.unaccounted = true;
+        }
+    }
+
+private:
+    bool resolvesToBinding(const Identifier* id) const {
+        if (id == nullptr) return false;
+        const auto binding = exactResolvedBinding(sema_, id->nodeId);
+        return binding && *binding == binding_;
+    }
+
+    const SemaResult& sema_;
+    std::uint32_t binding_;
+    bool parseToShadowed_;
+};
+
 }  // namespace
 
 void Generator::analyzeDataViewLoops(const Program& program) {
@@ -4141,8 +4663,13 @@ namespace detail {
 //        expression (ExactRange with fractionalBits == 0, evaluated by
 //        exactexpressionRange over numeric consts and, for writes
 //        lexically inside a proven `while (i < bound)` body, that loop's
-//        counter in [0, bound)), and records B = max |value| over them in
-//        `elementBoundOut`; and
+//        counter in [0, bound); failing that, by the wrapper-local
+//        type-aware evaluator over identifiers with proven variable
+//        ranges -- a builtin `parseTo<f64>` of a proven integer range,
+//        native-integer division/modulo by a proven positive literal
+//        divisor, and mod-invariant/derived variable lemmas such as the
+//        embedding LCG state in [0, 2^32) with components in [-16, 15]),
+//        and records B = max |value| over them in `elementBoundOut`; and
 //   (ii) maxTrips * B <= 2^53, so a sequential sum of at most `maxTrips`
 //        receiver elements (each an exact integer with |v| <= B) stays
 //        exactly representable under any reassociation.
@@ -4206,6 +4733,303 @@ bool proveExactF64ArrayReduction(const Program& program,
         constantValues[entry.first] = entry.second.first;
         constantBindings[entry.first] = entry.second.second;
     }
+    // Variable ranges for the wrapper-local evaluator, proven for the
+    // variables the fill values transitively reference. Two lemmas, both
+    // requiring complete write accounting (ExactBindingWriteScan), a
+    // top-level non-exported declarator, and no read of the binding in an
+    // earlier top-level statement:
+    //   * mod invariant: every write is `... % M` for one proven positive
+    //     integer M and the initializer lies in H = [0, M) (or, failing
+    //     that, H = (-M, M)); every write re-evaluated under the hypothesis
+    //     that the binding already lies in H lands back in H -- the usual
+    //     fixpoint step, sound by induction over the execution-ordered
+    //     writes (a trapping dividend stores nothing). This is the LCG
+    //     state shape: `state = (1664525 * state + 1013904223) % 4294967296`
+    //     with init 424242: under [0, 2^32) the dividend lies in
+    //     [1013904223, ~7.15e15], hence is non-negative and the remainder
+    //     in [0, 2^32).
+    //   * derived: the initializer and every write value evaluate (under
+    //     already-proven ranges of *other* bindings, never the binding
+    //     itself) to ranges whose hull is the binding's range. This is the
+    //     component shape: `c = ((state / 134217728) % 32) - 16` over the
+    //     proven state range gives [0, 31] % 32 = [0, 31], minus 16 gives
+    //     exactly [-16, 15].
+    // A fixpoint over dependency order closes the (acyclic, apart from the
+    // mod self-reference) graph; anything unproven simply never enters the
+    // map and the local evaluator rejects reads of it.
+    bool parseToShadowed = false;
+    for (const auto& entry : sema.functions) {
+        if (entry.second.name == "parseTo") parseToShadowed = true;
+    }
+    {
+        ExactParseToShadowScan shadowScan;
+        for (const StmtPtr& statement : program.body) {
+            if (statement) shadowScan.walk(*statement);
+            if (shadowScan.shadowed) parseToShadowed = true;
+        }
+    }
+    std::unordered_map<std::uint32_t, std::size_t> topLevelDeclarators;
+    std::unordered_map<std::string, std::uint32_t> topDeclaratorByName;
+    std::unordered_set<std::uint32_t> exportedTopLevel;
+    for (std::size_t i = 0; i < program.body.size(); ++i) {
+        const StmtPtr& statement = program.body[i];
+        if (!statement) continue;
+        const VariableDeclaration* topDeclaration = nullptr;
+        bool exported = false;
+        if (statement->kind == NodeKind::VariableDeclaration) {
+            topDeclaration =
+                &static_cast<const VariableDeclaration&>(*statement);
+        } else if (statement->kind == NodeKind::ExportDeclaration) {
+            const auto& exportStatement =
+                static_cast<const ExportDeclaration&>(*statement);
+            if (exportStatement.declaration &&
+                exportStatement.declaration->kind ==
+                    NodeKind::VariableDeclaration) {
+                topDeclaration = &static_cast<const VariableDeclaration&>(
+                    *exportStatement.declaration);
+                exported = true;
+            }
+        }
+        if (topDeclaration == nullptr) continue;
+        for (const VariableDeclaratorPtr& item :
+             topDeclaration->declarations) {
+            if (!item) continue;
+            topLevelDeclarators[item->nodeId] = i;
+            if (item->id && item->id->kind == NodeKind::Identifier) {
+                topDeclaratorByName
+                    .emplace(static_cast<const Identifier&>(*item->id).name,
+                             item->nodeId);
+            }
+            if (exported) exportedTopLevel.insert(item->nodeId);
+        }
+    }
+    // Specifier/default exports (`export { arr }`, `export default arr`)
+    // carry no declaration: match them by local name against the top-level
+    // declarators collected above (an importing unit could push arbitrary
+    // values through them, unseen by the fill scan).
+    for (const StmtPtr& statement : program.body) {
+        if (!statement || statement->kind != NodeKind::ExportDeclaration) {
+            continue;
+        }
+        const auto& ex = static_cast<const ExportDeclaration&>(*statement);
+        if (ex.declaration) continue;
+        for (const auto& spec : ex.specifiers) {
+            if (!spec) continue;
+            const std::string& local =
+                spec->local.empty() ? spec->exported : spec->local;
+            const auto found = topDeclaratorByName.find(local);
+            if (found != topDeclaratorByName.end()) {
+                exportedTopLevel.insert(found->second);
+            }
+        }
+        if (ex.defaultExpr &&
+            ex.defaultExpr->kind == NodeKind::Identifier) {
+            const auto& id =
+                static_cast<const Identifier&>(*ex.defaultExpr);
+            const auto found = topDeclaratorByName.find(id.name);
+            if (found != topDeclaratorByName.end()) {
+                exportedTopLevel.insert(found->second);
+            }
+        }
+    }
+    std::unordered_map<std::uint32_t, ExactBindingWrites> bindingWrites;
+    std::unordered_set<std::uint32_t> wantedVariables;
+    {
+        std::vector<std::uint32_t> queue;
+        const auto enqueueExpression = [&](const Expr* expression) {
+            if (expression == nullptr) return;
+            ExactIdentifierBindingScan collector(sema);
+            collector.walk(*expression);
+            for (const std::uint32_t binding : collector.bindings) {
+                if (binding != receiverBinding &&
+                    scan.declarators.count(binding) != 0 &&
+                    wantedVariables.count(binding) == 0) {
+                    queue.push_back(binding);
+                }
+            }
+        };
+        for (const Expr* value : scan.writes) enqueueExpression(value);
+        for (std::size_t next = 0; next < queue.size(); ++next) {
+            const std::uint32_t binding = queue[next];
+            if (!wantedVariables.insert(binding).second) continue;
+            ExactBindingWriteScan writeScan(sema, binding, parseToShadowed);
+            for (const StmtPtr& statement : program.body) {
+                if (statement) writeScan.walk(*statement);
+            }
+            bindingWrites[binding] = writeScan.writes;
+            enqueueExpression(writeScan.writes.init);
+            for (const Expr* assigned : writeScan.writes.assignValues) {
+                enqueueExpression(assigned);
+            }
+        }
+    }
+    std::unordered_map<std::uint32_t, ExactRange> provenVariableRanges;
+    const auto evaluateWithRanges =
+        [&](const Expr& expression, long double inductionMaximum,
+            std::uint32_t inductionBinding,
+            const std::unordered_map<std::uint32_t, ExactRange>& ranges)
+        -> std::optional<ExactRange> {
+        ExactLocalRangeEvaluator evaluator(
+            sema, inductionMaximum, inductionBinding, constantValues,
+            constantBindings, ranges, parseToShadowed);
+        return evaluator.evaluate(expression);
+    };
+    const auto variableEligible = [&](std::uint32_t binding) -> bool {
+        const auto declaratorEntry = scan.declarators.find(binding);
+        if (declaratorEntry == scan.declarators.end() ||
+            declaratorEntry->second == nullptr) {
+            return false;
+        }
+        const VariableDeclarator* declarator = declaratorEntry->second;
+        if (!declarator->id ||
+            declarator->id->kind != NodeKind::Identifier ||
+            declarator->init == nullptr) {
+            return false;
+        }
+        const Type* declaredType = sema.typeOf(declarator->nodeId);
+        if (declaredType == nullptr) return false;
+        const Type baseType = declaredType->literalBaseType();
+        const bool numericType =
+            baseType.kind == TypeKind::Number ||
+            (baseType.kind == TypeKind::Native &&
+             (isNativeInteger(baseType) || baseType.name == "f32" ||
+              baseType.name == "f64"));
+        if (!numericType) return false;
+        const auto topEntry = topLevelDeclarators.find(binding);
+        if (topEntry == topLevelDeclarators.end() ||
+            exportedTopLevel.count(binding) != 0) {
+            return false;
+        }
+        // A sole declarator in its statement (the exported case returned
+        // above, so the statement is a plain VariableDeclaration): with
+        // siblings, an earlier sibling initializer in the same statement
+        // could read this binding before it ran, which the scan below --
+        // over strictly earlier statements -- would not see.
+        const auto& topDeclaration = static_cast<const VariableDeclaration&>(
+            *program.body[topEntry->second]);
+        if (topDeclaration.declarations.size() != 1) return false;
+        const auto writesEntry = bindingWrites.find(binding);
+        if (writesEntry == bindingWrites.end() ||
+            writesEntry->second.unaccounted ||
+            !writesEntry->second.hasInit) {
+            return false;
+        }
+        // A read in an earlier top-level statement would observe the
+        // binding before its initializer ran; the lemmas only cover
+        // reads at or after the declarator statement.
+        const std::unordered_set<std::uint32_t> trackedSet{binding};
+        for (std::size_t i = 0; i < topEntry->second; ++i) {
+            if (!program.body[i]) continue;
+            TrackedIdentifierScan tracked(sema, trackedSet);
+            tracked.walk(*program.body[i]);
+            if (!tracked.identifiers.empty()) return false;
+        }
+        return true;
+    };
+    const auto tryModInvariant =
+        [&](std::uint32_t binding, const ExactBindingWrites& writes)
+        -> std::optional<ExactRange> {
+        if (writes.assignValues.empty()) return std::nullopt;
+        std::optional<long double> modulus;
+        for (const Expr* value : writes.assignValues) {
+            if (value == nullptr ||
+                value->kind != NodeKind::BinaryExpr) {
+                return std::nullopt;
+            }
+            const auto& modulo = static_cast<const BinaryExpr&>(*value);
+            if (modulo.op != BinaryOp::Modulo || !modulo.left ||
+                !modulo.right) {
+                return std::nullopt;
+            }
+            const auto divisor = evaluateWithRanges(
+                *modulo.right, 0.0L, 0, provenVariableRanges);
+            if (!divisor || divisor->fractionalBits != 0 ||
+                divisor->minimum != divisor->maximum ||
+                !(divisor->minimum > 0.0L) ||
+                std::trunc(divisor->minimum) != divisor->minimum) {
+                return std::nullopt;
+            }
+            if (!modulus) {
+                modulus = divisor->minimum;
+            } else if (*modulus != divisor->minimum) {
+                return std::nullopt;
+            }
+        }
+        const ExactRange hypotheses[] = {
+            ExactRange{0.0L, *modulus - 1.0L, 0},
+            ExactRange{-(*modulus - 1.0L), *modulus - 1.0L, 0}};
+        for (const ExactRange& hypothesis : hypotheses) {
+            if (!exactAtRange(hypothesis)) continue;
+            const auto initial = evaluateWithRanges(
+                *writes.init, 0.0L, 0, provenVariableRanges);
+            if (!initial || initial->fractionalBits != 0 ||
+                initial->minimum < hypothesis.minimum ||
+                initial->maximum > hypothesis.maximum) {
+                continue;
+            }
+            std::unordered_map<std::uint32_t, ExactRange> assumed =
+                provenVariableRanges;
+            assumed[binding] = hypothesis;
+            bool holds = true;
+            for (const Expr* value : writes.assignValues) {
+                const auto assigned =
+                    evaluateWithRanges(*value, 0.0L, 0, assumed);
+                if (!assigned || assigned->fractionalBits != 0 ||
+                    assigned->minimum < hypothesis.minimum ||
+                    assigned->maximum > hypothesis.maximum) {
+                    holds = false;
+                    break;
+                }
+            }
+            if (holds) return hypothesis;
+        }
+        return std::nullopt;
+    };
+    const auto tryDerivedRange =
+        [&](const ExactBindingWrites& writes)
+        -> std::optional<ExactRange> {
+        const auto initial = evaluateWithRanges(
+            *writes.init, 0.0L, 0, provenVariableRanges);
+        if (!initial) return std::nullopt;
+        ExactRange hull = *initial;
+        for (const Expr* value : writes.assignValues) {
+            const auto assigned = evaluateWithRanges(
+                *value, 0.0L, 0, provenVariableRanges);
+            if (!assigned) return std::nullopt;
+            hull.minimum = std::min(hull.minimum, assigned->minimum);
+            hull.maximum = std::max(hull.maximum, assigned->maximum);
+            hull.fractionalBits =
+                std::max(hull.fractionalBits, assigned->fractionalBits);
+        }
+        if (!exactAtRange(hull)) return std::nullopt;
+        return hull;
+    };
+    // Eligibility does not depend on proven ranges, so compute it once
+    // instead of rescanning earlier statements on every fixpoint pass.
+    std::unordered_set<std::uint32_t> eligibleVariables;
+    for (const std::uint32_t binding : wantedVariables) {
+        if (variableEligible(binding)) eligibleVariables.insert(binding);
+    }
+    for (std::size_t pass = 0; pass <= wantedVariables.size(); ++pass) {
+        bool progress = false;
+        for (const std::uint32_t binding : wantedVariables) {
+            if (provenVariableRanges.count(binding) != 0 ||
+                eligibleVariables.count(binding) == 0) {
+                continue;
+            }
+            const ExactBindingWrites& writes = bindingWrites.at(binding);
+            if (const auto invariant = tryModInvariant(binding, writes)) {
+                provenVariableRanges[binding] = *invariant;
+                progress = true;
+                continue;
+            }
+            if (const auto derived = tryDerivedRange(writes)) {
+                provenVariableRanges[binding] = *derived;
+                progress = true;
+            }
+        }
+        if (!progress) break;
+    }
     long double maxAbs = 0.0L;
     const auto evaluate = [&](const Expr& expression,
                               const std::string& induction,
@@ -4218,11 +5042,27 @@ bool proveExactF64ArrayReduction(const Program& program,
         if (!guard.ok) return false;
         const auto evaluated = exactexpressionRange(
             expression, induction, inductionMaximum, constantValues);
-        if (!evaluated || evaluated->fractionalBits != 0 ||
-            !exactAtRange(*evaluated)) {
+        if (evaluated && evaluated->fractionalBits == 0 &&
+            exactAtRange(*evaluated)) {
+            range = *evaluated;
+            return true;
+        }
+        // Wrapper-local fallback (shared evaluator untouched, so every
+        // verdict it already produced -- literal fills, induction fills,
+        // the DataView proof -- is preserved bit-for-bit above): only the
+        // shapes it cannot express are retried here, namely a builtin
+        // `parseTo<f64>` of a proven integer range, native-integer
+        // division by a literal, and identifiers with lemma-proven
+        // variable ranges (the LCG state/component shape).
+        ExactLocalRangeEvaluator localEvaluator(
+            sema, inductionMaximum, inductionBinding, constantValues,
+            constantBindings, provenVariableRanges, parseToShadowed);
+        const auto localEvaluated = localEvaluator.evaluate(expression);
+        if (!localEvaluated || localEvaluated->fractionalBits != 0 ||
+            !exactAtRange(*localEvaluated)) {
             return false;
         }
-        range = *evaluated;
+        range = *localEvaluated;
         return true;
     };
     // A name no identifier can carry: the const-only evaluation context.

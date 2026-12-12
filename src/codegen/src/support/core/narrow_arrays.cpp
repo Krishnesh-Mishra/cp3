@@ -709,6 +709,7 @@ void scanUpdateExpr(const UpdateExpr& u, Facts& f) {
         const std::uint32_t raw = rawBindingOf(f, id);
         if (raw != 0) {
             noteUse(f, raw);
+            noteReadEdge(f, raw);
             CanonFacts& cf = f.byRaw[raw];
             cf.bindingWritten = true;
             cf.scalarWrites.push_back(ScalarWrite{
@@ -1410,6 +1411,10 @@ void Generator::analyzeNarrowU8Arrays(const Program& program) {
                 if (!u.operand) return std::nullopt;
                 const OptInterval cur = rangeOf(*u.operand);
                 if (!cur) return std::nullopt;
+                // Postfix yields the OLD value (unshifted interval);
+                // prefix yields the new one. Returning the shifted range
+                // for postfix would mis-range `arr.push(i--)` by one.
+                if (!u.prefix) return cur;
                 return intervalShift(
                     *cur, u.op == UpdateOp::Increment ? __int128(1) : __int128(-1));
             }

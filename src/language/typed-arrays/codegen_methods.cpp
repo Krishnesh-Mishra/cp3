@@ -164,6 +164,53 @@ bool snapshotContainsCounter(const Expr* e, const SemaResult& sema,
     }
 }
 
+// Base-subtree purity mirror (control.cpp snapshotBaseAdmitted): the mirror
+// dispatch must never raw-fire on a base shape the proof rejected. A base
+// is admissible only if it is built from literals, bound identifiers,
+// negation, and `+`/`-`/`*` — any other node kind (call, index, member
+// other than receiver `.length`, assignment, conditional, ...) rejects.
+// The receiver binding is passed for the `.length` allowance.
+bool snapshotBasePure(const Expr* e, const SemaResult& sema,
+                      std::uint32_t receiverBinding) {
+    if (!e) return false;
+    switch (e->kind) {
+        case NodeKind::NumberLiteral:
+        case NodeKind::StringLiteral:
+        case NodeKind::BoolLiteral:
+        case NodeKind::NullLiteral:
+        case NodeKind::UndefinedLiteral:
+        case NodeKind::Identifier:
+            return true;
+        case NodeKind::MemberExpr: {
+            const auto& m = static_cast<const MemberExpr&>(*e);
+            if (m.optional || m.property != "length" || !m.object ||
+                m.object->kind != NodeKind::Identifier) {
+                return false;
+            }
+            const auto binding =
+                sema.resolvedBindings.find(m.object->nodeId);
+            return binding != sema.resolvedBindings.end() &&
+                   binding->second == receiverBinding;
+        }
+        case NodeKind::BinaryExpr: {
+            const auto& b = static_cast<const BinaryExpr&>(*e);
+            if (b.op != BinaryOp::Add && b.op != BinaryOp::Subtract &&
+                b.op != BinaryOp::Multiply) {
+                return false;
+            }
+            return snapshotBasePure(b.left.get(), sema, receiverBinding) &&
+                   snapshotBasePure(b.right.get(), sema, receiverBinding);
+        }
+        case NodeKind::UnaryExpr: {
+            const auto& u = static_cast<const UnaryExpr&>(*e);
+            return u.op == UnaryOp::Negate && u.operand &&
+                   snapshotBasePure(u.operand.get(), sema, receiverBinding);
+        }
+        default:
+            return false;
+    }
+}
+
 // Decomposition mirror of control.cpp's snapshotIndexForm: accepts
 // `counter`, `counter ± const`, `const + counter`, and invariant-base forms
 // `base + counter` / `counter + base` (additive consts may ride on the
@@ -175,7 +222,8 @@ bool snapshotContainsCounter(const Expr* e, const SemaResult& sema,
 // range. The base itself is folded into the snapshot data pointer by
 // control.cpp, so dispatch subscripts the counter part only.
 std::optional<std::pair<std::int64_t, const Expr*>> snapshotDecompose(
-    const Expr* e, const SemaResult& sema, std::uint32_t counterBinding) {
+    const Expr* e, const SemaResult& sema, std::uint32_t counterBinding,
+    std::uint32_t receiverBinding) {
     if (!e) return std::nullopt;
     if (e->kind == NodeKind::Identifier) {
         const auto binding = sema.resolvedBindings.find(e->nodeId);
@@ -189,25 +237,30 @@ std::optional<std::pair<std::int64_t, const Expr*>> snapshotDecompose(
     const auto& binary = static_cast<const BinaryExpr&>(*e);
     if (binary.op == BinaryOp::Add) {
         if (const auto left = snapshotDecompose(binary.left.get(), sema,
-                                                counterBinding)) {
+                                                counterBinding,
+                                                receiverBinding)) {
             if (const auto right = snapshotConstInt(binary.right.get())) {
                 return std::pair<std::int64_t, const Expr*>{left->first + *right,
                                                             left->second};
             }
-            // counter side + invariant base (base must not mention counter)
+            // counter side + invariant base (base must be pure and must not
+            // mention the counter — mirror of control-side base admission)
             if (!snapshotContainsCounter(binary.right.get(), sema,
-                                         counterBinding)) {
+                                         counterBinding) &&
+                snapshotBasePure(binary.right.get(), sema, receiverBinding)) {
                 return left;
             }
         }
         if (const auto right = snapshotDecompose(binary.right.get(), sema,
-                                                 counterBinding)) {
+                                                 counterBinding,
+                                                 receiverBinding)) {
             if (const auto left = snapshotConstInt(binary.left.get())) {
                 return std::pair<std::int64_t, const Expr*>{right->first + *left,
                                                             right->second};
             }
             if (!snapshotContainsCounter(binary.left.get(), sema,
-                                         counterBinding)) {
+                                         counterBinding) &&
+                snapshotBasePure(binary.left.get(), sema, receiverBinding)) {
                 return right;
             }
         }
@@ -215,7 +268,7 @@ std::optional<std::pair<std::int64_t, const Expr*>> snapshotDecompose(
     }
     if (binary.op == BinaryOp::Subtract) {
         const auto left = snapshotDecompose(binary.left.get(), sema,
-                                            counterBinding);
+                                            counterBinding, receiverBinding);
         const auto right = snapshotConstInt(binary.right.get());
         if (left && right) {
             return std::pair<std::int64_t, const Expr*>{left->first - *right,
@@ -241,7 +294,7 @@ const GeneratorState::ArraySnapshot* snapshotForSite(
     const auto activeIt = active.find(binding->second);
     if (activeIt == active.end()) return nullptr;
     const auto decomposed = snapshotDecompose(
-        &index, sema, activeIt->second.counterBinding);
+        &index, sema, activeIt->second.counterBinding, binding->second);
     if (!decomposed || decomposed->first < activeIt->second.minOffset ||
         decomposed->first > activeIt->second.maxOffset) {
         return nullptr;
@@ -724,7 +777,7 @@ std::string Generator::emitFamilyIndexRead(const IndexExpr& ix) {
         // narrowed receiver (control.cpp must likewise skip it when
         // planning snapshots; see the report to the main agent).
         const bool narrowedRead =
-            ix.object->kind == NodeKind::Identifier &&
+            !intOn() && ix.object->kind == NodeKind::Identifier &&
             [&]() {
                 const auto& id = static_cast<const Identifier&>(*ix.object);
                 const auto binding = sema_.resolvedBindings.find(id.nodeId);
@@ -890,7 +943,7 @@ std::string Generator::familyIndexWriteText(const IndexExpr& ix,
         // assignment expression yields the widened stored element, like
         // the checked `arrayWriteAtValue` form below. The loop-snapshot
         // fast path must not serve a narrowed receiver (see the read arm).
-        if (ix.object->kind == NodeKind::Identifier) {
+        if (!intOn() && ix.object->kind == NodeKind::Identifier) {
             const auto& recvId = static_cast<const Identifier&>(*ix.object);
             const auto binding = sema_.resolvedBindings.find(recvId.nodeId);
             if (binding != sema_.resolvedBindings.end() &&

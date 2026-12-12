@@ -501,7 +501,14 @@ std::optional<NarrowedModelReceiver> Generator::narrowedModelReceiver(
     if (m.object->kind == NodeKind::Identifier) {
         const auto& id = static_cast<const Identifier&>(*m.object);
         const auto resolved = sema_.resolvedBindings.find(id.nodeId);
+        // Identity-borrowed parameters spell `const Handle&` (a subset of
+        // nonOwningParamDecls_), not `T&`: exclude them so member reads
+        // and method calls on the parameter itself emit `->` on the
+        // handle, exactly like an owning handle (the pointee stays
+        // mutable through the handle). This decision is the single
+        // source for both emitModelMember and emitModelCall.
         nonOwningReceiver = resolved != sema_.resolvedBindings.end() &&
+            !identityBorrowParamDecls_.contains(resolved->second) &&
             (nonOwningParamDecls_.contains(resolved->second) ||
              valueArrayIndexBindings_.contains(resolved->second));
     } else if (m.object->kind == NodeKind::IndexExpr) {

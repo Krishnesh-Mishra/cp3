@@ -377,6 +377,13 @@ std::string Generator::workerSendText(const CallExpr& c, const std::string& recv
                     const detail::ClassModel* model =
                         detail::classModelOf(resultType);
                     if (model == nullptr) return false;
+                    // Identifiers are pure only when they resolve to a
+                    // parameter of the constructor currently being scanned
+                    // (`pureParams`, swapped per constructor): a global or
+                    // captured read could alias sender state into the graph
+                    // or run a getter. Member/index reads are rejected
+                    // outright for the same reason.
+                    std::unordered_set<std::uint32_t> pureParams;
                     const std::function<bool(const Expr&)> pureValue =
                         [&](const Expr& v) -> bool {
                         switch (v.kind) {
@@ -385,8 +392,13 @@ std::string Generator::workerSendText(const CallExpr& c, const std::string& recv
                             case NodeKind::BoolLiteral:
                             case NodeKind::NullLiteral:
                             case NodeKind::UndefinedLiteral:
-                            case NodeKind::Identifier:
                                 return true;
+                            case NodeKind::Identifier: {
+                                const auto binding =
+                                    sema_.resolvedBindings.find(v.nodeId);
+                                return binding != sema_.resolvedBindings.end() &&
+                                       pureParams.count(binding->second) != 0;
+                            }
                             case NodeKind::ObjectLiteral: {
                                 const auto& lit =
                                     static_cast<const ObjectLiteral&>(v);
@@ -410,19 +422,11 @@ std::string Generator::workerSendText(const CallExpr& c, const std::string& recv
                                 }
                                 return true;
                             }
-                            case NodeKind::MemberExpr: {
-                                const auto& m =
-                                    static_cast<const MemberExpr&>(v);
-                                return !m.optional && m.object &&
-                                       pureValue(*m.object);
-                            }
-                            case NodeKind::IndexExpr: {
-                                const auto& ix =
-                                    static_cast<const IndexExpr&>(v);
-                                return ix.object && ix.index &&
-                                       pureValue(*ix.object) &&
-                                       pureValue(*ix.index);
-                            }
+                            case NodeKind::MemberExpr:
+                            case NodeKind::IndexExpr:
+                                // Reads through objects can run getters or
+                                // alias sender state; clone path keeps them.
+                                return false;
                             case NodeKind::BinaryExpr: {
                                 const auto& b =
                                     static_cast<const BinaryExpr&>(v);
@@ -447,61 +451,111 @@ std::string Generator::workerSendText(const CallExpr& c, const std::string& recv
                                 return false;
                         }
                     };
-                    for (const auto& member : model->members) {
-                        if (!member.field || !member.field->initializer) {
-                            continue;
+                    // Walk the constructor chain: derived ctor (arity must
+                    // match the `new` arguments; implicit default only when
+                    // there are none) and every base ctor reachable via
+                    // `baseName`. Field initializers run with no parameters
+                    // in scope (identifiers there reject). A super(...) call
+                    // statement fails the this.field-only scan below, which
+                    // is the conservative outcome for explicit base calls.
+                    {
+                        std::unordered_set<const detail::ClassModel*> visited;
+                        const detail::ClassModel* cur = model;
+                        bool derived = true;
+                        while (cur != nullptr) {
+                            if (!visited.insert(cur).second) return false;
+                            pureParams.clear();
+                            for (const auto& member : cur->members) {
+                                if (!member.field || !member.field->initializer) {
+                                    continue;
+                                }
+                                if (!pureValue(*member.field->initializer)) {
+                                    return false;
+                                }
+                            }
+                            const ConstructorDeclaration* ctor = nullptr;
+                            for (const auto& member : cur->members) {
+                                const ConstructorDeclaration* candidate =
+                                    member.ctor;
+                                if (candidate == nullptr) continue;
+                                if (derived &&
+                                    candidate->params.size() !=
+                                        ne.arguments.size()) {
+                                    continue;
+                                }
+                                ctor = candidate;
+                                break;
+                            }
+                            if (derived && ctor == nullptr &&
+                                !ne.arguments.empty()) {
+                                return false;
+                            }
+                            if (ctor != nullptr) {
+                                for (const auto& param : ctor->params) {
+                                    if (!param) continue;
+                                    pureParams.insert(param->nodeId);
+                                    if (param->name &&
+                                        param->name->kind ==
+                                            NodeKind::Identifier) {
+                                        const auto binding =
+                                            sema_.resolvedBindings.find(
+                                                param->name->nodeId);
+                                        if (binding !=
+                                            sema_.resolvedBindings.end()) {
+                                            pureParams.insert(binding->second);
+                                        }
+                                    }
+                                }
+                                if (!ctor->body ||
+                                    ctor->body->kind !=
+                                        NodeKind::BlockStatement) {
+                                    return false;
+                                }
+                                for (const auto& stmtPtr :
+                                     static_cast<const BlockStatement&>(
+                                         *ctor->body)
+                                         .body) {
+                                    if (!stmtPtr ||
+                                        stmtPtr->kind !=
+                                            NodeKind::expressionstatement) {
+                                        return false;
+                                    }
+                                    const auto& exprStmt =
+                                        static_cast<const expressionstatement&>(
+                                            *stmtPtr);
+                                    if (!exprStmt.expression ||
+                                        exprStmt.expression->kind !=
+                                            NodeKind::AssignmentExpr) {
+                                        return false;
+                                    }
+                                    const auto& assign =
+                                        static_cast<const AssignmentExpr&>(
+                                            *exprStmt.expression);
+                                    if (assign.op != AssignOp::Assign ||
+                                        !assign.target || !assign.value ||
+                                        assign.target->kind !=
+                                            NodeKind::MemberExpr) {
+                                        return false;
+                                    }
+                                    const auto& target =
+                                        static_cast<const MemberExpr&>(
+                                            *assign.target);
+                                    if (target.optional || !target.object ||
+                                        target.object->kind !=
+                                            NodeKind::ThisExpr) {
+                                        return false;
+                                    }
+                                    if (!pureValue(*assign.value)) {
+                                        return false;
+                                    }
+                                }
+                            }
+                            derived = false;
+                            if (cur->baseName.empty()) break;
+                            cur = detail::ModelRegistry::get().classByName(
+                                cur->baseName);
+                            if (cur == nullptr) return false;
                         }
-                        if (!pureValue(*member.field->initializer)) {
-                            return false;
-                        }
-                    }
-                    const ConstructorDeclaration* ctor = nullptr;
-                    for (const auto& member : model->members) {
-                        const ConstructorDeclaration* candidate = member.ctor;
-                        if (candidate != nullptr &&
-                            candidate->params.size() == ne.arguments.size()) {
-                            ctor = candidate;
-                            break;
-                        }
-                    }
-                    if (ctor == nullptr) {
-                        // No matching explicit constructor: only the
-                        // implicit default constructor (no arguments) is
-                        // provably escape-free, and the pure field
-                        // initializers above are its whole body.
-                        return ne.arguments.empty();
-                    }
-                    if (!ctor->body ||
-                        ctor->body->kind != NodeKind::BlockStatement) {
-                        return false;
-                    }
-                    for (const auto& stmtPtr :
-                         static_cast<const BlockStatement&>(*ctor->body).body) {
-                        if (!stmtPtr ||
-                            stmtPtr->kind != NodeKind::expressionstatement) {
-                            return false;
-                        }
-                        const auto& exprStmt =
-                            static_cast<const expressionstatement&>(*stmtPtr);
-                        if (!exprStmt.expression ||
-                            exprStmt.expression->kind !=
-                                NodeKind::AssignmentExpr) {
-                            return false;
-                        }
-                        const auto& assign =
-                            static_cast<const AssignmentExpr&>(*exprStmt.expression);
-                        if (assign.op != AssignOp::Assign || !assign.target ||
-                            !assign.value ||
-                            assign.target->kind != NodeKind::MemberExpr) {
-                            return false;
-                        }
-                        const auto& target =
-                            static_cast<const MemberExpr&>(*assign.target);
-                        if (target.optional || !target.object ||
-                            target.object->kind != NodeKind::ThisExpr) {
-                            return false;
-                        }
-                        if (!pureValue(*assign.value)) return false;
                     }
                     return true;
                 }

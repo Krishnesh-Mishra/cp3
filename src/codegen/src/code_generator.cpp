@@ -56,26 +56,41 @@ struct BindingUse {
 };
 
 // The demotion scan behind `decideModuleScope`: records every function /
-// arrow frame span in the unit and every use (read or write - the walk
-// forwards writes to `readIdentifier`) that sema resolves to a top-level
-// binding, tagged with that binding's declarator id. A use counts as a frame
-// reference when its span lies inside a
+// arrow frame span in the unit and every use (read or write) that sema
+// resolves to a top-level binding, tagged with that binding's declarator
+// id. A use counts as a frame reference when its span lies inside a
 // frame span - span containment, not walk depth, so parameter defaults are
 // frame references too (the structural walk visits defaults in the
 // enclosing frame, but a default evaluates at call time against module
 // scope). Fail-closed (`bad`): a class or export anywhere (the walk does
 // not descend class bodies, so method uses would be invisible), a frame or
-// tracked use with no valid span, or an unresolved identifier spelled like
-// a top-level binding.
+// tracked use with no valid span, or an unresolved READ identifier spelled
+// like a top-level binding. Write targets are the exception: sema
+// publishes `resolvedBindings` only for reads (its assignment/update
+// target paths record types, never bindings), so routing writes through
+// the read path flagged every top-level assignment/update target as an
+// unresolved top name and poisoned the whole scan. `writeIdentifier`
+// below instead matches an unrecorded write target by name against the
+// top declarators: a shadow write spelled like a top binding is recorded
+// as a use of that binding (over-approximate - it can only keep the
+// binding global, never demote it wrongly), and a write no top declarator
+// spells is a local/parameter write by construction.
 class ModuleFrameScan final : public StructuralWalk {
 public:
     // `bindingOf` maps each top-level identifier binding's sema ids (its
     // declarator id and its identifier id - sema keys `resolvedBindings` by
     // one or the other depending on the binding kind) to the declarator id.
+    // `topWriteDecls` maps each top-level identifier name to its
+    // declarator ids (several for a repeated `var`), for write targets.
     ModuleFrameScan(const SemaResult& sema,
                     const std::unordered_map<std::uint32_t, std::uint32_t>& bindingOf,
-                    const std::unordered_set<std::string>& topNames)
-        : sema_(sema), bindingOf_(bindingOf), topNames_(topNames) {}
+                    const std::unordered_set<std::string>& topNames,
+                    const std::unordered_map<std::string,
+                                             std::vector<std::uint32_t>>& topWriteDecls)
+        : sema_(sema),
+          bindingOf_(bindingOf),
+          topNames_(topNames),
+          topWriteDecls_(topWriteDecls) {}
 
     bool bad() const { return bad_; }
     const std::vector<FrameSpan>& frames() const { return frames_; }
@@ -117,7 +132,35 @@ protected:
             if (topNames_.count(id.name) != 0) bad_ = true;
             return;
         }
-        const auto decl = bindingOf_.find(binding->second);
+        recordUse(id, binding->second);
+    }
+
+    void writeIdentifier(const Identifier& id) override {
+        const auto binding = sema_.resolvedBindings.find(id.nodeId);
+        if (binding != sema_.resolvedBindings.end()) {
+            recordUse(id, binding->second);
+            return;
+        }
+        // Unrecorded write target (the normal case - see the class
+        // comment): match by name against the top declarators. Recording
+        // a shadow write as a top use over-approximates toward keeping
+        // the binding global, which is the fail-closed direction.
+        const auto decls = topWriteDecls_.find(id.name);
+        if (decls == topWriteDecls_.end()) return;
+        if (!id.span.valid() || !id.span.file) {
+            bad_ = true;
+            return;
+        }
+        for (const std::uint32_t decl : decls->second) {
+            uses_.push_back(BindingUse{{id.span.file, id.span.begin.offset,
+                                        id.span.end.offset},
+                                       decl});
+        }
+    }
+
+private:
+    void recordUse(const Identifier& id, std::uint32_t bindingId) {
+        const auto decl = bindingOf_.find(bindingId);
         if (decl == bindingOf_.end()) return;
         if (!id.span.valid() || !id.span.file) {
             bad_ = true;
@@ -128,10 +171,11 @@ protected:
                                    decl->second});
     }
 
-private:
     const SemaResult& sema_;
     const std::unordered_map<std::uint32_t, std::uint32_t>& bindingOf_;
     const std::unordered_set<std::string>& topNames_;
+    const std::unordered_map<std::string, std::vector<std::uint32_t>>&
+        topWriteDecls_;
     std::vector<FrameSpan> frames_;
     std::vector<BindingUse> uses_;
     bool bad_ = false;
@@ -170,6 +214,7 @@ DemotableBindings demotableModuleBindings(const Program& program,
     DemotableBindings result;
     std::unordered_map<std::uint32_t, std::uint32_t> bindingOf;
     std::unordered_set<std::string> topNames;
+    std::unordered_map<std::string, std::vector<std::uint32_t>> topWriteDecls;
     std::unordered_set<std::uint32_t> identifierDecls;
     std::unordered_set<std::uint32_t> patternDecls;
     std::unordered_map<std::uint32_t, FrameSpan> declSpans;
@@ -210,9 +255,10 @@ DemotableBindings demotableModuleBindings(const Program& program,
                                              id.span.begin.offset,
                                              id.span.end.offset};
             topNames.insert(id.name);
+            topWriteDecls[id.name].push_back(d->nodeId);
         }
     }
-    ModuleFrameScan scan(sema, bindingOf, topNames);
+    ModuleFrameScan scan(sema, bindingOf, topNames, topWriteDecls);
     for (const auto& stmtPtr : program.body) {
         if (stmtPtr) scan.walk(*stmtPtr);
     }
@@ -367,11 +413,19 @@ GeneratedModule Generator::run(const Program& program) {
 // and the unit-wide consumers (the int64 proof, escape analysis) stay
 // conservative - while `demotedModuleBindings_` carries exactly the
 // declarators module_var emits as entry locals. Program/scale/worker mode,
-// exports and classes still force globals for the whole unit, and a unit
-// where every declarator demotes keeps the whole-unit use-before-declaration
-// check below (and the int64 proof) exactly as before.
+// exports and classes still force globals for the whole unit. A unit where
+// every declarator demotes keeps the whole-unit use-before-declaration
+// check below - unless the binding-accurate demotable scan completed, whose
+// kept-seeding already covers use-before-declaration per binding (a frame-0
+// use preceding its declaration keeps that binding) and whose recorded
+// uses resolve by binding, not by name: the name-keyed check misreads a
+// function parameter spelled like a later top-level declaration (the
+// spectral-norm `A(i, j)` params against the top-level `let i`/`let j`) as
+// a use before declaration and would clear a proven demotion set. The
+// int64 proof below keeps its own per-binding name guards either way.
 void Generator::decideModuleScope(const Program& program) {
     demotedModuleBindings_.clear();
+    bool demotionProven = false;
     const bool forcedGlobals = programMode_ || scaleMode_ ||
                                !workerSites_.empty() || !options_.workers.empty();
     bool hasExportOrClass = false;
@@ -407,12 +461,13 @@ void Generator::decideModuleScope(const Program& program) {
         if (!result.complete) {
             moduleNeedsGlobals_ = true;
         } else {
+            demotionProven = true;
             demotedModuleBindings_ = result.demotable;
             moduleNeedsGlobals_ =
                 demotedModuleBindings_.size() != result.topDeclarators;
         }
     }
-    if (!moduleNeedsGlobals_) {
+    if (!moduleNeedsGlobals_ && !demotionProven) {
         moduleNeedsGlobals_ = moduleUsesBeforeDecl(program);
         if (moduleNeedsGlobals_) demotedModuleBindings_.clear();
     }

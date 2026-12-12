@@ -1433,17 +1433,65 @@ def server_contract_probe(task: str, port: int) -> tuple[int, str]:
 def keepalive_load(port: int, count: int = 10000):
     """Open `count` simultaneous keep-alive connections, sample /count while
     all are open, then read the first response on each. Returns
-    (ok, err, max_count_observed, elapsed_seconds)."""
+    (ok, err, max_count_observed, elapsed_seconds, note).
+
+    `elapsed_seconds` covers the open+probe+read phase only. Before opening,
+    if the Windows TIME_WAIT count is congested (>= 2000), wait bounded (30s,
+    polling time_wait_count()) for ephemeral ports to drain: earlier
+    languages' 10k-connection phases leave ~10k client sockets in TIME_WAIT
+    for 120s, so opening immediately can fail with WSAEADDRINUSE (10048)
+    through no fault of the server under test. On timeout, proceed anyway
+    (partial results) and say so in `note`.
+
+    If opening fails partway (OSError from create_connection/sendall), the
+    already-opened sockets are still probed and read and counted; the
+    never-opened remainder counts in `err` and is reported separately in
+    `note` ("" when everything opened)."""
     socks: list[socket.socket] = []
     ok = err = 0
     max_count = 0
+    open_failure: OSError | None = None
+    notes: list[str] = []
+
+    # Bounded TIME_WAIT drain wait (Windows only; time_wait_count() is None
+    # elsewhere). The wait itself is harness setup, not load, so the timer
+    # starts after it.
+    tw = time_wait_count()
+    if tw is not None and tw >= 2000:
+        wait_start = time.perf_counter()
+        first_tw = tw
+        while tw is not None and tw >= 2000 and time.perf_counter() - wait_start < 30.0:
+            time.sleep(2.0)
+            tw = time_wait_count()
+        waited_s = time.perf_counter() - wait_start
+        drained = tw is not None and tw < 2000
+        msg = (f"waited for TIME_WAIT drain before opening {count} conns: "
+               f"{first_tw} -> {tw} in {waited_s:.1f}s"
+               + ("" if drained else " (bounded wait exhausted; proceeding anyway)"))
+        print(f"[runner] keepalive_load: {msg}", flush=True)
+        notes.append(msg)
+
     start = time.perf_counter()
     try:
         for _ in range(count):
-            sock = socket.create_connection(("127.0.0.1", port), timeout=15.0)
-            sock.settimeout(20.0)
-            sock.sendall(b"GET /healthz HTTP/1.1\r\nHost: 127.0.0.1\r\n"
-                         b"Connection: keep-alive\r\n\r\n")
+            sock: socket.socket | None = None
+            try:
+                sock = socket.create_connection(("127.0.0.1", port), timeout=15.0)
+                sock.settimeout(20.0)
+                sock.sendall(b"GET /healthz HTTP/1.1\r\nHost: 127.0.0.1\r\n"
+                             b"Connection: keep-alive\r\n\r\n")
+            except OSError as exc:
+                # Partial open: stop opening (remaining attempts would each
+                # risk a long timeout against an exhausted port pool), but
+                # keep and read back the sockets already opened below.
+                if open_failure is None:
+                    open_failure = exc
+                if sock is not None:
+                    try:
+                        sock.close()
+                    except OSError:
+                        pass
+                break
             socks.append(sock)
         try:
             status, body, _ms = http_get(port, "/count", timeout=15.0)
@@ -1469,16 +1517,17 @@ def keepalive_load(port: int, count: int = 10000):
                     err += 1
             except (OSError, ValueError):
                 err += 1
-    except OSError:
-        err += 1
     finally:
         for sock in socks:
             try:
                 sock.close()
             except OSError:
                 pass
-    err += max(0, count - len(socks))
-    return ok, err, max_count, time.perf_counter() - start
+    unopened = max(0, count - len(socks))
+    err += unopened
+    if unopened:
+        notes.append(f"open failures: {unopened} ({open_failure!r})")
+    return ok, err, max_count, time.perf_counter() - start, "; ".join(notes)
 
 
 def _process_memory_mb(pid: int):
@@ -1694,13 +1743,15 @@ def run_server_trial(language: str, task: str, latency_count: int, warmup: int,
                 row["p95"] = percentile(latencies, 95)
 
                 if task == "keepalive-connections":
-                    k_ok, k_err, k_max, k_elapsed = keepalive_load(port, 10000)
+                    k_ok, k_err, k_max, k_elapsed, k_note = keepalive_load(port, 10000)
                     row["requests"] = k_ok
                     row["errors"] = probe_errors + errors + k_err
                     row["rps"] = k_ok / k_elapsed if k_elapsed > 0 else float("nan")
                     details = (f"probe errors={probe_errors} ({probe_detail}); warmup {warmup}, "
                                f"{len(latencies)} latency reqs, keepalive 10000 conns "
                                f"maxCount={k_max} in {k_elapsed:.1f}s")
+                    if k_note:
+                        details += f"; {k_note}"
                     row["note"] = f"{row['note']}, {details}" if row["note"] else details
                 else:
                     if task.endswith("-multi"):

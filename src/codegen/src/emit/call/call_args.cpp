@@ -343,8 +343,16 @@ CallBuilder::ArgTexts CallBuilder::callArgTexts(
             if (arg == nullptr || arg->kind == NodeKind::SpreadElement) continue;
             if (arg->kind == NodeKind::Identifier) {
                 const auto binding = g.sema_.resolvedBindings.find(arg->nodeId);
+                // An identity-borrowed source spells `const Handle&`, not
+                // `T&`: skip the dereference-skip only for ordinary
+                // non-owning sources. An identity source to this ordinary
+                // `T&` callee therefore falls through to `(*param)` below;
+                // an identity callee was already handled above (continue
+                // at the identityBorrowParamDecls_ check), so the handle
+                // itself passes there.
                 if (binding != g.sema_.resolvedBindings.end() &&
-                    g.nonOwningParamDecls_.contains(binding->second)) continue;
+                    g.nonOwningParamDecls_.contains(binding->second) &&
+                    !g.identityBorrowParamDecls_.contains(binding->second)) continue;
             }
             texts.value[i] = "(*(" + texts.value[i] + "))";
         }
