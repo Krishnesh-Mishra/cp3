@@ -3,7 +3,7 @@ title: Buffer, Blob and File
 ---
 A `Buffer` is a mutable sequence of raw bytes. Unlike a `string`, which is always valid UTF-8 text, a buffer preserves arbitrary bytes (for example image data, network packets and compressed data) without interpretation. `Blob` and `File` are read-only byte bundles; a `File` additionally carries a name and a modification time.
 
-The public module is **`std/data`**; the former name `std/buffer` has been retired and now produces an error directing users here. This page retains the file name `buffer.md` so that existing links remain valid:
+The public module is **`std/data`**; the older spelling of this module name has been retired. This page retains the file name `buffer.md` so that existing links remain valid:
 
 ```ts
 import { Buffer, Blob, File } from "std/data";
@@ -15,7 +15,7 @@ Principal behaviours:
 
 - `length` counts **bytes**, not characters.
 - A `Buffer` is mutable and shared: `slice`/`subarray` look through the same bytes, assignment copies the handle (both names see the same bytes), and `Buffer.from(someBuffer)` is the copying form. Two buffers compare by their byte contents.
-- Encodings (how bytes become text and back): `"utf8"`/`"utf-8"` (default), `"hex"`, `"base64"`, `"base64url"` (`"base64Url"` also accepted), `"ascii"`, `"latin1"`/`"binary"`, `"utf16le"`/`"ucs2"`. An unknown encoding *written in source* is a compile-time error; one that only shows up at run time is validated then and throws a catchable error.
+- Encodings (how bytes become text and back): `"utf8"`/`"utf-8"` (default), `"hex"`, `"base64"`, `"base64url"` (`"base64Url"` also accepted), `"ascii"`, `"latin1"`/`"binary"`, `"utf16le"`/`"ucs2"`/`"utf-16le"`. An unknown encoding *written in source* is a compile-time error; one that only shows up at run time is validated then and throws a catchable error.
 - Widths: in a `"native"` project `Buffer.length` is `usize`, indexes are `isize`, and single-byte reads are `u8`; `"typescript"` projects keep `number`.
 
 ## Making buffers (`Buffer.` statics)
@@ -26,6 +26,8 @@ Principal behaviours:
 | `Buffer.from` (copy) | `Buffer.from(buffer: Buffer): Buffer` | Another buffer | `Buffer` | A **copy** — later changes to either side are invisible to the other. This is the copying form. |
 | `Buffer.from` (bytes) | `Buffer.from(bytes: number[]): Buffer` | A list of numbers | `Buffer` | One byte per number (fractions drop, values wrap into 0–255). |
 | `Buffer.from` (blob) | `Buffer.from(blob: Blob \| File): Buffer` | A `Blob` or `File` | `Buffer` | A copy of the blob's bytes. |
+| `Buffer.from` (array buffer) | `Buffer.from(arrayBuffer, byteOffset?, length?): Buffer` | An `ArrayBuffer` (a language builtin, see [Typed arrays](./typed-arrays.md)), with an optional byte offset and length | `Buffer` | A copy of the (sub-)range of bytes. Offset/length are plain numbers, clamped like `slice`. |
+| `Buffer.from` (typed view) | `Buffer.from(typedArray \| DataView): Buffer` | A typed array or a `DataView` | `Buffer` | A copy of the viewed bytes, exactly as seen through the view (one argument only). |
 | `Buffer.alloc` | `Buffer.alloc(size: number): Buffer` | How many bytes (a whole number from 0 to 2,147,483,647) | `Buffer` | A zero-filled buffer of that size. A negative literal is rejected while compiling; other bad sizes throw. |
 | `Buffer.allocUnsafe` | `Buffer.allocUnsafe(size: number): Buffer` | How many bytes | `Buffer` | Same as `alloc` in CP3 — a deliberate deviation: it is zero-filled too, never leftover memory. |
 | `Buffer.concat` | `Buffer.concat(list: Buffer[], totalLength?: number): Buffer` | A list of buffers; optionally the exact output size | `Buffer` | Glues buffers end to end. A `totalLength` below the sum cuts the result short; above it, the gap is zero-padded. |
@@ -41,7 +43,7 @@ Principal behaviours:
 | `buffer.length` | `length: number` | — | `number` | How many bytes (`usize` in `"native"` projects). |
 | `buffer[i]` | read: `number` | A byte position | `number` | The byte value there (0–255). Outside the buffer the result is `NaN` (a CP3 deviation from Node's `undefined`). |
 | `buffer.toString` | `toString(encoding?: string): string` | Optional encoding (default `"utf8"`) | `string` | Renders the bytes as text: `hex` gives lowercase hex, `base64` padded base64, `base64url` unpadded, and so on. (See the encoding table below.) |
-| `buffer.slice` | `slice(start?: number, end?: number): Buffer` | Optional start/end byte positions (negatives count from the end; fractions drop; out-of-range clamps) | `Buffer` | A **shared-storage window** onto that stretch — writing through it changes the original. |
+| `buffer.slice` | `slice(start: number, end?: number): Buffer` | A required start byte position and an optional end (negatives count from the end; fractions drop; out-of-range clamps) | `Buffer` | A **shared-storage window** onto that stretch — writing through it changes the original. (Only `subarray` allows omitting the start.) |
 | `buffer.subarray` | `subarray(start?: number, end?: number): Buffer` | Same as `slice` | `Buffer` | The same shared-window behaviour, under the other familiar name. |
 | `buffer.equals` | `equals(other: Buffer): boolean` | Another buffer | `boolean` | Yes if the byte contents are identical. |
 | `buffer.compare` | `compare(other: Buffer): number` | Another buffer | `number` | Byte-by-byte order (`-1`/`0`/`1`), like the static form. |
@@ -80,7 +82,7 @@ Principal behaviours:
 | `base64url` | Decodes unpadded URL-safe base64; `=` only allowed at the very end; `+` and `/` rejected | Unpadded URL-safe base64 text |
 | `ascii` | The low byte of each character (`code & 0xFF`) | Each byte masked with `& 0x7F` (top bit dropped) |
 | `latin1` / `binary` | Low byte of each character | Each byte becomes the character with that same number |
-| `utf16le` / `ucs2` | UTF-16 little-endian bytes, surrogate pairs included | UTF-16LE decoded; lone surrogates become the replacement character (U+FFFD) |
+| `utf16le` / `ucs2` / `utf-16le` | UTF-16 little-endian bytes, surrogate pairs included | UTF-16LE decoded; lone surrogates become the replacement character (U+FFFD) |
 
 ## `Blob` — a read-only byte bundle
 
@@ -116,7 +118,7 @@ const file = new File(["body"], "notes.txt", { type: "text/plain", lastModified:
 ## Notes
 
 - Mutations through any alias (a `slice`/`subarray` window, a copied name) are visible through every other alias — there is no immutable buffer. `Buffer.from(buffer)` is the copying form.
-- `allocUnsafe` is zero-filled (never leftover memory); `Buffer.from(typedArray)` and typed-array blob parts are not supported; `toBase64` options must be written as an object literal in the code; `Blob.stream()` delivery is synchronous.
+- `allocUnsafe` is zero-filled (never leftover memory); `Buffer.from` accepts an `ArrayBuffer`, a typed array, or a `DataView` (copies of the viewed bytes), but typed-array or number-list values are still refused as `Blob` parts; `toBase64` options must be written as an object literal in the code; `Blob.stream()` delivery is synchronous.
 - For cryptographic random bytes, see [Cryptography](./crypto.md) (`randomBytes`).
 
 Behavior details: [buffer guide](/standard-library/11-buffer/)

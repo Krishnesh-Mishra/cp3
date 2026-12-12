@@ -35,7 +35,7 @@ The returned value (`FetchResponse`) has the following members:
 
 | Name | Signature | Parameters | Returns | What it does |
 | --- | --- | --- | --- | --- |
-| `text()` | `text(): Promise<string>` | — | `Promise<string>` | The whole body as text (buffered before the fetch resolved). |
+| `text()` | `text(): Promise<string>` | — | `Promise<string>` | The whole body as text. The fetch promise resolves at the response head (status and headers); readers wait for the body to complete. One body, one reader: a second read rejects with "body already used" (use `clone()` first for two reads). |
 | `json<T>()` | `json<T>(): Promise<T>` | — | `Promise<T>` | The body parsed as JSON and checked against shape `T`. |
 | `arrayBuffer()` | `arrayBuffer(): Promise<Buffer>` | — | `Promise<Buffer>` | The body as raw bytes in a `Buffer`. |
 | `blob()` | `blob(): Promise<Blob>` | — | `Promise<Blob>` | The body as a `Blob` (see [`std/data`](./buffer.md)). |
@@ -88,7 +88,11 @@ These four classes model the components of an HTTP message. They are constructed
 | `FormData.values` | `values(): (string \| Buffer \| Blob \| File)[]` | — | `(string \| Buffer \| Blob \| File)[]` | The field values in order. |
 | `FormData.forEach` | `forEach(callback: (name: string, value: string \| Buffer \| Blob \| File) => void): void` | A function | `void` | Runs the function per entry — name first, then value. |
 | `Request` fields | `url`, `method`, `headers`, `signal`, `mode`, `credentials`, `cache`, `redirect`, `referrer`, `integrity`, `keepalive`, `bodyUsed`, `body` | — | `string` / `Headers` / `AbortSignal` / `boolean` / `FetchBodyStream` | What the request carries: its address and method, its headers and cancel signal, the fetch options it was built with (the six string ones), whether it may outlive the page (`keepalive`), whether its body was already read (`bodyUsed`), and the streaming body handle. Body readers `text()`/`json<T>()`/`arrayBuffer()`/`blob()`/`bytes()`/`formData()` and `clone()` work as on `Response`. |
-| `Response` fields | `ok`, `status`, `statusText`, `headers`, `url`, `redirected`, `type`, `body` | — | — | Same shape as the fetch result table above — a fetched answer *is* a `Response`. |
+| `Response` fields | `ok`, `status`, `statusText`, `headers`, `url`, `redirected`, `type`, `body` | — | — | Same shape as the fetch result table above — a fetched answer *is* a `Response`. (There is no `bodyUsed` on a fetch `Response`; `bodyUsed` exists on `Request`.) |
+| `new Response` | `new Response(body?, init?): Response` | An optional body text and an optional `{ status?, headers? }` object (headers as a `Headers` or a `Map`) | `Response` | Builds a response value locally (fallbacks and test doubles); never touches the network. Default status 200, `type` `"default"`. |
+| `Response.json` | `Response.json(data, init?): Response` | Any JSON-model value; optional `{ status?, headers? }` | `Response` | A JSON response value (status 200 by default). |
+| `Response.error` | `Response.error(): Response` | — | `Response` | The canonical failure value: status `0`, `ok` false, `type` `"error"`, empty body. |
+| `Response.redirect` | `Response.redirect(url: string, status?): Response` | A target address; optional status (302 by default) | `Response` | A redirect response value with that `Location`. |
 
 ## TLS trust and certificates (https / wss)
 
@@ -138,14 +142,14 @@ Each accepted connection is a normal `WebSocket` handle (same members and announ
 
 `createServer(options?)` builds an HTTP server ("app"). All options are optional: `threads` (worker count, at least 1), `tls` (secure mode — see above), `cors` settings, `static` (a folder to serve files from), `bodyLimit` (maximum request-body size in bytes), `trustProxy` (honour `X-Forwarded-Proto`), `views` (template folder for `res.render`), and `onError(err, req, res)` (custom error page-maker). The `webserver()` factory builds the same kind of app with webserver-style settings (see its table).
 
-Route handlers are functions `(req, res)` — synchronous, or returning `Promise<undefined>`. Routes and middleware run in registration order; if no handler responds, the client receives a 404; bodies over `bodyLimit` are rejected with 413.
+Route handlers are functions `(req, res)` — synchronous, or returning `Promise<undefined>`. Routes and middleware run in registration order; if no handler responds, the client receives a 404; bodies over `bodyLimit` are rejected with 413. The config keys `maxConnections`, `idleTimeout`, `maxWriteBuffer`, `timeout`, `json`, `urlencoded` and `timeouts` are accepted and validated but currently inert — they install nothing (use `app.use(json())` and friends for body parsers).
 
 | Name | Signature | Parameters | Returns | What it does |
 | --- | --- | --- | --- | --- |
 | `get` / `post` / `put` / `delete` / `patch` / `head` / `options` | `(path: string \| string[], handler \| handler[]): void` | A route (or list of routes) and handler function(s) | `void` | Answers requests with that method and path. Lists of paths register once per path; lists of handlers run in order. With one text argument (`app.get("name")`) it instead reads a setting — see `set` below. |
 | `any` | `(path: string \| string[], handler \| handler[]): void` | A route and handler(s) | `void` | Answers every method on that route. |
 | `all` | `(path: string \| string[], handler \| handler[]): void` | A route and handler(s) | `void` | Another name for "every method" — registers the handler for all of them. |
-| `use` | `use(middleware)` / `use(prefix: string, middleware)` / `use(router: Router)` / `use(prefix: string, router: Router)` / `use(subApp: HttpServer)` / `use(prefix: string, subApp: HttpServer)` | Middleware, a router, or a sub-app; optionally under a path prefix | `void` | Mounts extra behaviour: middleware runs for matching requests; routers/sub-apps have their routes copied in with the prefix prepended. |
+| `use` | `use(middleware)` / `use(prefix: string, middleware)` / `use(router: Router)` / `use(prefix: string, router: Router)` / `use(subApp: HttpServer)` / `use(prefix: string, subApp: HttpServer)` | Middleware, a router, or a sub-app; optionally under a path prefix | `void` | Mounts extra behaviour. A mounted **Router** stays live (routes added later still work; while it runs `req.path` is stripped of the mount prefix and `req.baseUrl` carries it). A mounted **sub-app** is copied at mount time: its currently registered routes enter the parent with the prefix prepended, and routes added afterwards are not picked up. |
 | `enable` / `disable` | `(name: string) => HttpServer` | A setting name | The app | Turns a named boolean setting on/off (chainable). `webserver()` reads its routing switches this way (`"strict routing"`, `"case sensitive routing"`). |
 | `enabled` / `disabled` | `(name: string) => boolean` | A setting name | `boolean` | Reads a boolean setting (routing defaults are `false`). |
 | `set` | `set(name: string, value) => HttpServer` | A name and a scalar (or list of text) value | The app | Stores an app setting — for example `"secret"` (the cookie-signing secret), `"trust proxy"`, `"view engine"`, `"views"`. Function values are rejected. |
@@ -155,7 +159,8 @@ Route handlers are functions `(req, res)` — synchronous, or returning `Promise
 | `render` | `render(view: string, options?): string` | A view name and optional values | `string` | Renders a template through this app's engines/locals and returns the HTML text. |
 | `route` | `route(path: string): RouteChain` | A path | `RouteChain` | A chainable route builder: `app.route("/x").get(h).post(h)`, each step returning the chain. |
 | `param` | `param(name: string, handler: (req, res, next, value) => void): void` | A parameter name and a hook | `void` | Runs the hook before every route whose pattern contains `:name`, handing it that segment's value. |
-| `onError` | `onError((err, req, res) => void): void` | An error handler | `void` | Registers the handler used when a route or middleware blows up. |
+| `onError` | `onError((err, req, res) => void): void` | An error handler | `void` | Registers the handler used when a route or middleware blows up. There is one error slot: a second registration (or a 4-argument `use` error helper, or the `onError` config key) replaces the first. A throw after the response was sent cannot rewrite it; with no catcher the server answers 500 `internal server error` for that request only. |
+| `httpError` (namespace) | `network.httpError(status: number, message: string): HttpError` | A status code and a message | `HttpError` | Builds a typed error value to throw: readable `status`/`statusCode`, `expose` (true below 500), `message`, `code`, `stack`. Throwing it does not by itself set the response status — the catcher above decides the answer. (Spelled on the default-import namespace; see the import note at the top of the page.) |
 | `listen` | `listen(port: number, callback?: () => void): void` · `listen(port, host: string, callback?)` · `listen(port, host: string, backlog: number, callback?)` | A port (0 = pick a free one), optional host, optional backlog (accepted for parity; currently without effect), optional "ready" callback | `void` | Starts accepting connections. Ports are `u16` in `"native"` projects, `number` in `"typescript"` ones. |
 | `addressPort` | `addressPort(): number` | — | `number` | The actually-bound port after a successful listen (0 before listen, or on failure). |
 | `on` | `on("listening", cb)` / `on("error", (message: string) => void)` | An announcement name and a function | `void` | Listen lifecycle announcements. Without an `"error"` listener, a failed bind throws. |
@@ -163,7 +168,7 @@ Route handlers are functions `(req, res)` — synchronous, or returning `Promise
 | `mountpath` | `mountpath: string` | — | `string` | The prefix this app was mounted at (set by `app.use(prefix, subApp)`). |
 | `close` | `close(callback?: () => void): void` | An optional callback | `void` | Graceful shutdown: closes the listen socket first (no new connections), allows in-flight requests to finish, then closes the remaining connections and runs the callback once (asynchronously, after drained responses reach their clients). With no callback it drains silently; a second call while draining forces immediate closure. Multi-loop servers (`threads > 1`) stop all loops together instead of draining per connection. |
 | `closeIdleConnections` | `closeIdleConnections(): void` | — | `void` | Closes tracked keep-alive sockets that have no in-flight request (best effort). |
-| `webserver()` (factory) | `webserver(options?): HttpServer` | Webserver-style options/settings | `HttpServer` | Builds the settings-driven app variant: `set(name, value)` chainable settings (`"secret"`, routing switches), `listen(port, callback?)`, `close()`, and the same verbs, `use`, `param`, `route` (chainable `Route`), plus router-style `handle(req, res, next)`, `handler()`, and `mountMiddleware(path)`. |
+| `webserver()` (factory) | `webserver(options?): webserverApp` | Webserver-style options/settings | a webserver app value | Builds the router-backed app variant: `set(name, value)` chainable settings (`"secret"`, routing switches), `engine`/`locals`/`settings`/`render`, `enable`/`disable`/`enabled`, `listen(port, callback?)`, `close()`, and the same verbs, `use`, `param`, `route` chains, delegating to an internal `Router` installed on first `listen`. Mounting a `webserver()` app as a sub-app is not supported. |
 
 ### The incoming request (`HttpRequest`)
 
@@ -177,8 +182,15 @@ Route handlers are functions `(req, res)` — synchronous, or returning `Promise
 | `signedCookies` | `Map<string, string>` | The verified signed subset of the cookies (`s:` values checked against the `secret`'); tampered ones are quietly omitted. Empty when no secret is set. |
 | `baseUrl` / `originalUrl` | `string` | The mount-prefix chain so far (`""` before any router matches), and the full path as received (no query string). |
 | `ip` / `protocol` | `string` | Who connected, and `"http"` — or the forwarded protocol when `trustProxy` sees `X-Forwarded-Proto`. |
-| `get(name)` / `header(name)` | `(name: string) => string` | A header's value, or `""` when absent. |
-| `host` | `string` | The hostname part of the `Host` header (no port) — a second name for `hostname`. |
+| `get(name)` / `header(name)` | `(name: string) => string` | A header's value, or `""` when absent (case-insensitive; unlike the `headers` Map, whose names arrive lower-cased). |
+| `host` / `hostname` | `string` | The hostname part of the `Host` header (no port, IPv6 brackets removed); `""` when no `Host` header is present. |
+| `secure` | `boolean` | Yes when the request arrived over TLS (`protocol` resolved to `"https"`, including a trusted forwarded proto). |
+| `subdomains` | `string[]` | Hostname labels left of the last two (`"a.b.example.com"` → `["a", "b"]`); the offset is fixed at 2. |
+| `xhr` | `boolean` | Yes when `X-Requested-With` is `"XMLHttpRequest"` (case-insensitive). |
+| `fresh` / `stale` | `boolean` | Conditional-request reads (GET/HEAD only). Current limitation: in a handler the response side of the comparison is empty, so `fresh` answers `false` and `stale` `true` regardless of headers — compare `If-None-Match`/`If-Modified-Since` against your own validators instead. |
+| `is(...types)` | `(...types: string) => string` | The first offered content type or extension (`"json"`, `"text/*"`) matching the request `Content-Type`, or `""` when none match. |
+| `accepts(...types)` | `(...types: string) => string` | The best offered type for the `Accept` header (`q` values honoured), or `""` when the client accepts none. No `Accept` header means the first offered type wins. |
+| `acceptsEncodings(...encodings)` / `acceptsCharsets(...charsets)` | `(...values: string) => string` | The best offered encoding for `Accept-Encoding` / charset for `Accept-Charset`, or `""` when none is acceptable. |
 | `ips` | `string[]` | The trust-proxy-resolved address chain, client first (just `[ip]` without trust proxy). |
 | `url` | `string` | `baseUrl` + path + query string, assembled. |
 | `route` | `string` | The matched route pattern itself (for example `/users/:id`). |
@@ -198,7 +210,7 @@ Resembles a one-way door: the **first** finishing operation wins, and later atte
 | --- | --- | --- | --- | --- |
 | `status` | `status(code: number): HttpResponse` | A status code | The response | Sets the status code. Chainable with `header` and friends. |
 | `header` | `header(name: string, value: string): HttpResponse` | A header name and value | The response | Sets a response header. Chainable. |
-| `cookie` | `cookie(name: string, value: string, options?): HttpResponse` | A cookie name/value; options `maxAge?` (seconds), `path?`, `domain?`, `secure?`, `httpOnly?`, `signed?`, `sameSite?` | The response | Appends a `Set-Cookie` header. Chainable. |
+| `cookie` | `cookie(name: string, value: string, options?): HttpResponse` | A cookie name/value; options `maxAge?` (seconds), `expires?` (epoch milliseconds as a number, or a date string passed through), `path?`, `domain?`, `secure?`, `httpOnly?`, `signed?`, `sameSite?` (a string literal `"strict"`/`"lax"`/`"none"` only) | The response | Appends a `Set-Cookie` header. Chainable. Values are percent-encoded; invalid names throw. `signed: true` requires a registered secret and throws synchronously without one. |
 | `clearCookie` | `clearCookie(name: string, options?): HttpResponse` | A cookie name; optional cookie options | The response | Appends an *expired* cookie for that name (past expiry, `Max-Age=0`, `Path=/` by default) — the standard "delete this cookie" move. |
 | `redirect` | `redirect(url: string, status?: number): void` | Where to send them; optional status (302 default) | `void` | Answers with a redirect and the `Location` header. Terminal. |
 | `text` | `text(text: string, status?: number): void` | The body text; optional status | `void` | Sends a plain-text response. Terminal. |
@@ -223,10 +235,11 @@ Resembles a one-way door: the **first** finishing operation wins, and later atte
 | `location` | `location(url): HttpResponse` | A URL | The response | Sets the `Location` header. Chainable. |
 | `vary` | `vary(field): HttpResponse` | A field name (or `"*"`) | The response | Appends to the `Vary` header (duplicates ignored). Chainable. |
 | `headersSent` | `headersSent: boolean` | — | `boolean` | Yes once the response head has been written (a finishing operation happened). |
+| `locals` | `locals: object` (open bag) | — | the bag | Per-request template locals: a fresh bag for every request (`res.locals.user = ...`). Any property may be written/read; render merging is `app.locals` under `res.locals` under the render options. |
 
 ## `Router` and middleware
 
-`new Router(options?)` is a mountable bundle of routes with the same verbs as the app — `get`/`post`/`put`/`delete`/`patch`/`head`/`options`/`all` — plus `use`/`use(prefix, …)`, `param(...)`, `route(path)` chains, and the mounting helpers `handle(req, res, next)`, `handler()`, and `mountMiddleware(path)`. Mount one with `app.use("/prefix", router)`. Patterns follow the familiar web-framework style: `:name` captures one segment, `:name?` makes it optional, `*name` and `*` are wildcards, `:name(regex)` constrains a segment with a pattern, and `strict`/`caseSensitive` options tighten matching. A router also exposes `handle` (runs its stack against one request, calling `next()` when exhausted without an answer), `handler()` (the `app.use(router)` form, mounted at `"/"`), and `mountMiddleware(path)` (the `app.use("/api", router)` form).
+`new Router(options?)` is a mountable bundle of routes with the same verbs as the app — `get`/`post`/`put`/`delete`/`patch`/`head`/`options`/`all` — plus `use`/`use(prefix, …)`, `param(...)`, `route(path)` chains, and the mounting helpers `handle(req, res, next)`, `handler()`, and `mountMiddleware(path)`. Mount one with `app.use("/prefix", router)`, `app.use(router)`, or the middleware spellings `router.mountMiddleware("/prefix")` / `router.handler()`. Patterns follow the familiar web-framework style: `:name` captures one segment, `:name?` makes it optional, `*name` and `*` are wildcards, `:name(regex)` constrains a segment with a pattern, and `strict`/`caseSensitive` options tighten matching. A router also exposes `handle` (runs its stack against one request, calling `next()` when exhausted without an answer), `handler()` (the `app.use(router)` form, mounted at `"/"`), and `mountMiddleware(path)` (the `app.use("/api", router)` form). `router.route(path)` returns a chain whose verbs return the same `Route` object; `app.route(path)` returns a `RouteChain` instead — both chain one path's verbs fluently.
 
 Provided middleware (install with `app.use(...)`; each runs before route handlers):
 
@@ -236,7 +249,7 @@ Provided middleware (install with `app.use(...)`; each runs before route handler
 | `cors` | `cors(options?)` | Optional settings (`origin?`, `methods?`, `headers?`, `credentials?`, `maxAge?`) | Middleware | Stamps cross-origin permissions on responses and answers `OPTIONS` preflight requests by itself. |
 | `bodyLimit` | `bodyLimit(n: number)` | Maximum body size in bytes | Middleware | Rejects requests whose body exceeds the limit with 413, enforced during accumulation (the refusal lands mid-upload; buffered readers fail after it). |
 | `cookieParser` | `cookieParser(secret?)` | An optional signing secret | Middleware | Fills `req.cookies`; with a secret, also verifies signed cookies into `req.signedCookies`. |
-| `compression` | `compression(options?)` | Optional settings | Middleware | Negotiates `br`, `gzip` or `deflate` encoding for eligible responses (see Compressing responses below). |
+| `compression` | `compression(options?)` | Optional settings: `threshold` (minimum known body size; byte count or size string like `"1kb"`, default 1024), `chunkSize` (encoder scratch bytes, default 16384, minimum 64), `level` (gzip/deflate effort −1…9, default −1), `memLevel` (1…9, default 8), `strategy` (0…4, default 0), `windowBits` (8…15, default 15), `enforceEncoding` (`"identity"`/`"gzip"`/`"deflate"`/`"br"`, default `"identity"`; applies when the request sent no `Accept-Encoding`), `filter` (a synchronous `(req, res) => boolean` gate replacing the default content-kind check), `brotli: { params }` (Brotli encoder parameter numbers; key `1` is quality, default 4) | Middleware | Negotiates `br`, `gzip` or `deflate` encoding for eligible responses (see Compressing responses below). Invalid option values throw at setup. There is no `compression.filter` export. |
 | `json` (body parser) | `json(options?: { limit?, strict?, type? })` | Optional settings: size limit, `strict` (default true), content-type override | Middleware | Reads a JSON request body and puts the parsed value where downstream code reads it. Only for `application/json` (and any `*+json`) content types. |
 | `urlencoded` | `urlencoded(options?: { limit?, extended?, type? })` | Optional settings: size limit, `extended` (default true), content-type override | Middleware | Reads a form-encoded (`name=value&…`) body and parses it for downstream code. |
 | `text` | `text(options?: { limit?, type? })` | Optional settings: size limit, content-type override (default `text/plain`) | Middleware | Leaves the body as raw text for downstream readers. |
@@ -274,7 +287,7 @@ The raw-socket layer supports custom protocols without HTTP framing: bytes are t
 | `TcpServer.listening` | `listening(): boolean` | — | `boolean` | Yes while bound. |
 | `TcpServer.addressPort` | `addressPort(): u16` | — | `number` | The bound port (resolves a `listen(0)`). |
 | `TcpServer.connectionCount` | `connectionCount(): number` | — | `number` | Live accepted connections right now. |
-| `connectTcp` | `connectTcp(options)` / `connectTcp(host, port, timeout?)` | A host + port, or an options object; `timeout` defaults to 10000 ms (`0` = the OS default) | `TcpSocket` (**not** a promise) | Starts connecting and returns the socket at once. Port 0 is rejected; DNS is IPv4-only and IPv6 literals are rejected. |
+| `connectTcp` | `connectTcp(options)` / `connectTcp(host, port, timeout?)` | A host + port, or an options object `{ host, port, timeout?, idleTimeout?, maxWriteBuffer? }`; `timeout` (the connect deadline) defaults to 10000 ms (`0` = the OS default) | `TcpSocket` (**not** a promise) | Starts connecting and returns the socket at once; outcomes arrive as events. Port 0 is rejected. Hosts may be IPv4/IPv6 literals (fast path) or hostnames (resolved via DNS, first result wins); invalid host/port values throw synchronously. |
 | `new TcpSocket` | `new TcpSocket(host, port, timeout?)` | Host, port, optional timeout | `TcpSocket` | The constructor spelling of `connectTcp`. |
 | `TcpSocket` announcements | `on("data" \| "end" \| "close" \| "drain" \| "connect" \| "error", listener)` | The name and a function | `void` | `"data"` delivers raw segments (text or `Buffer`, no framing), `"connect"` after connecting; `"error"` carries an `Error` whose message starts with a Node-style code. |
 | `TcpSocket.write` | `write(chunk: string \| Buffer): boolean` | Text or bytes | `boolean` | Queues bytes to send. Answers `false` when queued bytes reach `maxWriteBuffer` (they are still queued — `false` means "slow down"), or when the socket is closed/ended (then nothing is queued). |
@@ -282,6 +295,7 @@ The raw-socket layer supports custom protocols without HTTP framing: bytes are t
 | `TcpSocket.close` | `close(): void` | — | `void` | Closes the socket. |
 | `TcpSocket.pause` / `resume` | `pause(): void` / `resume(): void` | — | `void` | Stops/starts `"data"` announcements (flow control). |
 | `TcpSocket.isPaused` / `isClosed` / `isConnected` | `(): boolean` | — | `boolean` | The three state questions. |
+| `TcpSocket.setNoDelay` | `setNoDelay(enabled: boolean): void` | Whether Nagle's algorithm is disabled | `void` | Turns TCP_NODELAY on (`true`) or off (`false`) for this socket. |
 | `TcpSocket.bufferedBytes` | `bufferedBytes(): number` | — | `number` | Bytes queued but not yet written. |
 | `TcpSocket.remoteAddress` / `localAddress` | `(): string` | — | `string` | `"ip:port"` for each end, or `""` before connecting. |
 | `TcpSocket.remotePort` / `localPort` | `(): number` | — | `number` | The port numbers (`0` when not connected). |

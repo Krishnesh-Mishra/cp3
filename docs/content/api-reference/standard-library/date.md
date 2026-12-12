@@ -11,22 +11,25 @@ import Date from "std/date";
 const started = Date.now();
 ```
 
-There is no `new Date(...)` constructor form; values are created with `Date.now()` or `Date.fromISOString(s)`. `Date.parse(s)` returns a raw millisecond *count*, not a `Date`. The instance methods fall into two families with opposite effects:
+Values are created with the constructors `new Date()` (the current instant) and `new Date(ms)` (a millisecond count since the epoch; at most one argument), or with the statics `Date.now()` and `Date.fromISOString(s)`. `Date.parse(s)` returns a raw millisecond *count*, not a `Date`. The instance methods fall into two families with opposite effects:
 
 - `set*` **changes the date itself** and hands back the new millisecond count.
 - `add*` **leaves the date alone** and hands back a brand-new `Date` moved by the amount.
 
-Widths: in a `"native"` project, millisecond counts (`getTime`, `setTime`, `parse`, `diffMs`, and what setters return) are `i64`, and calendar pieces (year, month, …) are `i32`; in a `"typescript"` project they are all `number`. The tables below use the `i64` spelling for millisecond counts. Learn the details in the [date guide](/standard-library/08-date/); use this page as a quick lookup afterwards. `"std/date/types"` publishes the `Date` name for type positions.
+Widths: in a `"native"` project, millisecond counts (`getTime`, `setTime`, `parse`, `diffMs`, and what setters return) are `i64`, and calendar pieces (year, month, …, the calendar setter parameters and the `add*` steps) are `i32`; in a `"typescript"` project they are all `number`. The tables below use the `i64` spelling for millisecond counts. Learn the details in the [date guide](/standard-library/08-date/); use this page as a quick lookup afterwards. `"std/date/types"` publishes the `Date` name for type positions.
 
 ## Making dates (static members)
 
 | Name | Signature | Parameters | Returns | What it does |
 | --- | --- | --- | --- | --- |
+| `new Date()` / `new Date(ms)` | `new Date(): Date` · `new Date(ms: number): Date` | No argument (current instant), or one millisecond count since the epoch | `Date` | Constructing a `Date` directly: no argument gives the current instant, one argument gives that instant. More than one argument is an arity error. |
 | `now` | `now(): Date` | — | `Date` | The current date and time, right now. |
-| `fromISOString` | `fromISOString(s: string): Date` | An ISO-8601 text like `"2026-01-15T10:30:00Z"` | `Date` | Parses the text into a `Date`. Unparseable text is **not** a soft failure — handle the parse error yourself. |
-| `parse` | `parse(s: string): i64` | An ISO-8601 text | `i64` | Parses the text into a raw millisecond count since the epoch (a plain number, *not* a `Date`). |
+| `fromISOString` | `fromISOString(s: string): Date` | An ISO-8601 text like `"2026-01-15T10:30:00Z"` | `Date` | Parses the text into a `Date`. Text outside the accepted ISO-8601 subset (a missing offset means UTC) yields the epoch (`1970-01-01T00:00:00Z`) — parsing never throws and never produces an invalid date, so validate untrusted text yourself if silent epoch dates are unacceptable. |
+| `parse` | `parse(s: string): i64` | An ISO-8601 text | `i64` | Parses the text into a raw millisecond count since the epoch (a plain number, *not* a `Date`). Unparseable text yields `0`, by the same rule as `fromISOString`. |
 
 ## Reading a date (instance getters)
+
+The zero-argument getters below may also be read as properties without calling them (`d.getTime` and `d.getTime()` give the same value); in a `"native"` project the calendar getters then read as `i32`.
 
 | Name | Signature | Parameters | Returns | What it does |
 | --- | --- | --- | --- | --- |
@@ -56,7 +59,11 @@ Each of these rewrites the date itself and returns the new millisecond count (`n
 | `setMinutes` | `setMinutes(minute: number): i64` | The minute (0–59) | `i64` | Changes the minute (UTC). |
 | `setSeconds` | `setSeconds(second: number): i64` | The second (0–59) | `i64` | Changes the second (UTC). |
 
+There are no separate `setUTC*` setters (`setUTCFullYear`, `setUTCMonth`, `setUTCDate`, `setUTCHours`, `setUTCMinutes`, `setUTCSeconds`): the plain setters above already operate in UTC, because every `Date` is UTC.
+
 ## Moving and comparing (the `add*` family — original untouched)
+
+Each step may be negative; fractional steps (in a `"typescript"` project) are rounded to the nearest millisecond. A day is exactly 86,400,000 ms — there is no daylight-saving adjustment anywhere in this module.
 
 | Name | Signature | Parameters | Returns | What it does |
 | --- | --- | --- | --- | --- |

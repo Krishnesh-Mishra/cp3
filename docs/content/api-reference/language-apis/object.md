@@ -10,10 +10,10 @@ No import is required; the namespace is always available. The full treatment is 
 | Name | Signature | Parameters | Returns | What it does |
 | --- | --- | --- | --- | --- |
 | `Object.keys` | `Object.keys(object: object): string[]` | An object whose fields are known in advance | `string[]` | The field names, in the order they were written. |
-| `Object.values` | `Object.values(object: object): V[]` | An object with known fields | `V[]` | The field values, in field order (`V` is the kind all the values share). |
+| `Object.values` | `Object.values(object: object): V[]` | An object with known fields | `V[]` | The field values, in field order (`V` is the unified kind of the fields; an optional field contributes its `\| undefined`). |
 | `Object.entries` | `Object.entries(object: object): [string, V][]` | An object with known fields | `[string, V][]` | Field name and value pairs, in field order. |
-| `Object.fromEntries` | `Object.fromEntries(entries: [string, V][]): Map<string, V>` | A list of name/value pairs | `Map<string, V>` | Builds a lookup table (`Map`) out of the pairs. Keys must be text. This is also what the type `Record<string, V>` means. |
-| `Object.groupBy` | `Object.groupBy(list: T[], callback: (item: T, index: number) => string): Map<string, T[]>` | A list, and a function picking a text label for each item | `Map<string, T[]>` | Sorts the items into labelled piles and returns a lookup table of piles: one pile per label. For non-text labels use `Map.groupBy` — see [collections](./collections.md). |
+| `Object.fromEntries` | `Object.fromEntries(entries: [string, V][]): Map<string, V>` | A list of name/value pairs | `Map<string, V>` | Builds a lookup table (`Map`) out of the pairs. Keys must be text, and each entry must be a pair. An empty entries literal cannot infer the value kind and is an error — use a typed entries variable. This is also what the type `Record<string, V>` means. |
+| `Object.groupBy` | `Object.groupBy(list: T[], callback: (item: T, index: number, array: T[]) => string): Map<string, T[]>` | A list, and a function picking a text label for each item (it may declare the item, its index, and/or the whole list) | `Map<string, T[]>` | Sorts the items into labelled piles and returns a lookup table of piles: one pile per label. For non-text labels use `Map.groupBy` — see [collections](./collections.md). |
 
 ## Copying and merging
 
@@ -36,7 +36,7 @@ Marking an object frozen (next section) only truly guards the direct spelling `O
 
 ## Restricting modification
 
-These three are flags that the checker records for the object passed as argument; they are **not** deep: nested values remain unfrozen and changeable.
+These three are flags that the checker records for the value passed as argument (on a primitive, the value is returned unchanged); they are **not** deep: nested values remain unfrozen and changeable.
 
 | Name | Signature | Parameters | Returns | What it does |
 | --- | --- | --- | --- | --- |

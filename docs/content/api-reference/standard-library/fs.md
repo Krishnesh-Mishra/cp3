@@ -14,8 +14,9 @@ Most operations exist in two forms: a synchronous form (name suffixed `Sync`) th
 General rules:
 
 - Reading functions hand back text (`string`). The `encoding` argument on read calls is accepted for familiarity but ignored.
+- In a `"native"` project, byte lengths (`truncate` `len`, stream `chunkSize`, `FileHandle` read/truncate lengths) are `usize` and file sizes and volume counts are `u64`; in a `"typescript"` project they are `number`.
 - `unlink` removes files only; `rmdir`/`rm` remove folders.
-- There is no `fs.promises` namespace and no callback style anywhere — the promise API is right here on the default import.
+- There is no `fs.promises` namespace and no callback form of the file operations — the promise API is right here on the default import (the one callback-shaped member is `watch`, below).
 - A `FileHandle`'s `readFile()` is the exception to "text": it returns raw bytes (`Buffer` from [`std/data`](./buffer.md)).
 
 ## Synchronous operations
@@ -26,8 +27,8 @@ General rules:
 | `writeFileSync` | `writeFileSync(path: string, data: string): void` | A path and the text to write | `void` | Writes the text, replacing any existing file. |
 | `appendFileSync` | `appendFileSync(path: string, data: string): void` | A path and the text to add | `void` | Adds text to the end of the file (creating it if needed). |
 | `existsSync` | `existsSync(path: string): boolean` | A path | `boolean` | Yes if a file or folder exists there. |
-| `mkdirSync` | `mkdirSync(path: string, recursive?: boolean): void` | A folder path; `recursive: true` also creates missing parents | `void` | Creates the folder. |
-| `readdirSync` | `readdirSync(path: string, options?: { withFileTypes?: boolean } \| string): string[] \| Dirent[]` | A folder path; optionally `{ withFileTypes: true }` | `string[] \| Dirent[]` | The names inside a folder — or, with `withFileTypes`, richer `Dirent` records describing each entry (see below). |
+| `mkdirSync` | `mkdirSync(path: string, recursive?: boolean): void` | A folder path; `recursive: true` also creates missing parents | `void` | Creates the folder. Without `recursive`, an existing folder is an error; with `recursive: true`, missing parents are created and an existing folder is accepted. |
+| `readdirSync` | `readdirSync(path: string, options?: { withFileTypes?: boolean } \| string): string[] \| Dirent[]` | A folder path; optionally `{ withFileTypes: true }` | `string[]` normally, `Dirent[]` with a literal `{ withFileTypes: true }`, otherwise the union `string[] \| Dirent[]` | The names inside a folder — or, with a literal `withFileTypes: true`, richer `Dirent` records describing each entry (see below). A literal `false`, no options, or an encoding string types as `string[]`; a variable options object or a non-literal `withFileTypes` value falls back to the union. |
 | `statSync` | `statSync(path: string): FileStats` | A path | `FileStats` | Facts about the file/folder at that moment (size, kind, times — see below). |
 | `unlinkSync` | `unlinkSync(path: string): void` | A file path | `void` | Deletes the file (files only — folders need `rmdirSync`/`rmSync`). |
 | `renameSync` | `renameSync(oldPath: string, newPath: string): void` | Current and new paths | `void` | Renames or moves a file or folder. |
@@ -40,13 +41,13 @@ General rules:
 | `realpathSync` | `realpathSync(path: string): string` | A path | `string` | The canonical absolute path, with links and detours settled. |
 | `mkdtempSync` | `mkdtempSync(prefix: string): string` | A name prefix | `string` | Creates a uniquely-named folder beginning with that prefix and returns its path. |
 | `copyFileSync` | `copyFileSync(src: string, dest: string, mode?: number): void` | Source, destination, optional copy mode bits | `void` | Copies one file. |
-| `cpSync` | `cpSync(src: string, dest: string, options?: { recursive?: boolean, force?: boolean, dereference?: boolean, verbatimSymlinks?: boolean }): void` | Source, destination, and options (`recursive` copies whole trees) | `void` | Copies a file, or a whole folder tree with `recursive: true`. `force` allows overwriting, `dereference` follows links instead of copying them. |
+| `cpSync` | `cpSync(src: string, dest: string, options?: { recursive?: boolean, force?: boolean, dereference?: boolean, verbatimSymlinks?: boolean }): void` | Source, destination, and options (`recursive` copies whole trees) | `void` | Copies a file, or a whole folder tree with `recursive: true`. `force` allows overwriting, `dereference` follows links instead of copying them, and `verbatimSymlinks` keeps relative link targets exactly as written. |
 | `rmSync` | `rmSync(path: string, options?: { recursive?: boolean, force?: boolean }): void` | A path; `recursive` for whole trees, `force` to ignore a missing path | `void` | Deletes a file or (with `recursive`) a whole tree. A missing path is an error unless `force` is set. |
 | `rmdirSync` | `rmdirSync(path: string): void` | An (empty) folder path | `void` | Removes an empty folder. |
 | `accessSync` | `accessSync(path: string, mode?: number): void` | A path; optional permission check (default: existence) | `void` | Throws unless the path passes the check. Returns nothing on success. |
 | `lstatSync` | `lstatSync(path: string): FileStats` | A path | `FileStats` | Like `statSync`, but describes the entry itself — a link is described as a link, not followed. |
 | `statfsSync` | `statfsSync(path: string): Statfs` | Any path on the filesystem | `Statfs` | Facts about the whole volume holding that path (space, file counts — see below). |
-| `globSync` | `globSync(patterns: string \| string[], options?: { cwd?: string }): string[]` | One pattern or a list (like `"src/*.ts"`); optional starting folder | `string[]` | All paths matching the pattern(s), sorted. |
+| `globSync` | `globSync(patterns: string \| string[], options?: { cwd?: string }): string[]` | One pattern or a list (like `"src/*.ts"`); optional starting folder | `string[]` | All paths matching the pattern(s), sorted and de-duplicated. |
 | `fsyncSync` | `fsyncSync(path: string): void` | A file path | `void` | Opens the file, flushes it to stable storage, and closes it — for "this must survive a crash" moments. |
 | `fdatasyncSync` | `fdatasyncSync(path: string): void` | A file path | `void` | Like `fsyncSync`, but only the file's data (not its metadata) is flushed. |
 | `openSync` | `openSync(path: string, flags?: string \| number, mode?: number): FileHandle` | A path; how to open it (a flag word like `"r"`/`"w"`, or a numeric `O_*` value); optional creation mode | `FileHandle` | Opens a file directly and gives you a handle for fine-grained reading and writing (see below). |
@@ -61,8 +62,8 @@ Same operations, same arguments — they hand back a `Promise` instead of throwi
 | `readFile` | `readFile(path: string, encoding?: string): Promise<string>` | A file path; optional ignored `encoding` | `Promise<string>` | Reads the whole file as text. |
 | `writeFile` | `writeFile(path: string, data: string): Promise<void>` | A path and the text to write | `Promise<void>` | Writes, replacing any existing file. |
 | `appendFile` | `appendFile(path: string, data: string): Promise<void>` | A path and the text to add | `Promise<void>` | Adds text to the end of the file. |
-| `mkdir` | `mkdir(path: string, recursive?: boolean): Promise<void>` | A folder path; `recursive` also creates parents | `Promise<void>` | Creates the folder. |
-| `readdir` | `readdir(path: string, options?: { withFileTypes?: boolean } \| string): Promise<string[] \| Dirent[]>` | A folder path; optionally `{ withFileTypes: true }` | `Promise<string[] \| Dirent[]>` | Entry names, or `Dirent` records with `withFileTypes`. |
+| `mkdir` | `mkdir(path: string, recursive?: boolean): Promise<void>` | A folder path; `recursive` also creates parents | `Promise<void>` | Creates the folder (existing folder is an error unless `recursive: true`). |
+| `readdir` | `readdir(path: string, options?: { withFileTypes?: boolean } \| string): Promise<string[] \| Dirent[]>` | A folder path; optionally `{ withFileTypes: true }` | `Promise<string[]>` normally, `Promise<Dirent[]>` with a literal `{ withFileTypes: true }`, otherwise `Promise<string[] \| Dirent[]>` | Entry names, or `Dirent` records with a literal `withFileTypes: true` (call-site typing as for `readdirSync`). |
 | `stat` | `stat(path: string): Promise<FileStats>` | A path | `Promise<FileStats>` | Facts about the file/folder (links followed). |
 | `unlink` | `unlink(path: string): Promise<void>` | A file path | `Promise<void>` | Deletes the file (files only). |
 | `rename` | `rename(oldPath: string, newPath: string): Promise<void>` | Current and new paths | `Promise<void>` | Renames or moves a file or folder. |
@@ -81,7 +82,7 @@ Same operations, same arguments — they hand back a `Promise` instead of throwi
 | `access` | `access(path: string, mode?: number): Promise<void>` | A path; optional permission check | `Promise<void>` | Rejects unless the path passes the check. |
 | `lstat` | `lstat(path: string): Promise<FileStats>` | A path | `Promise<FileStats>` | Facts about the entry itself (links not followed). |
 | `statfs` | `statfs(path: string): Promise<Statfs>` | Any path on the filesystem | `Promise<Statfs>` | Volume facts (space, counts). |
-| `glob` | `glob(patterns: string \| string[], options?: { cwd?: string }): Promise<string[]>` | Pattern(s); optional starting folder | `Promise<string[]>` | All matching paths, sorted. |
+| `glob` | `glob(patterns: string \| string[], options?: { cwd?: string }): Promise<string[]>` | Pattern(s); optional starting folder | `Promise<string[]>` | All matching paths, sorted and de-duplicated. |
 | `fsync` | `fsync(path: string): Promise<void>` | A file path | `Promise<void>` | Flushes the file to stable storage. |
 | `fdatasync` | `fdatasync(path: string): Promise<void>` | A file path | `Promise<void>` | Flushes only the file's data. |
 | `open` | `open(path: string, flags?: string \| number, mode?: number): Promise<FileHandle>` | A path; opening flags; optional creation mode | `Promise<FileHandle>` | Opens a file and gives you a handle. |
@@ -116,11 +117,11 @@ For large files, data can be processed in chunks. The following helpers return s
 
 ## `FileHandle` and `Dir` (opened files and folders)
 
-`openSync`/`open` return a `FileHandle`; every method on it is promise-based.
+`openSync`/`open` return a `FileHandle`; its methods are promise-based, apart from the synchronous `writeSync`/`fsyncSync`/`datasyncSync`/`closeSync` forms, which return plain values on the calling thread.
 
 | Name | Signature | Parameters | Returns | What it does |
 | --- | --- | --- | --- | --- |
-| `FileHandle.read` | `read(len?: number, position?: number): Promise<Buffer>` | Optional byte count (default 65536) and optional starting position | `Promise<Buffer>` | Reads up to that many bytes. Giving a position reads there and leaves the handle's own pointer where it was. |
+| `FileHandle.read` | `read(len: number, position?: number): Promise<Buffer>` | A byte count and an optional starting position | `Promise<Buffer>` | Reads up to that many bytes (a negative length reads to the end of the file). Giving a position reads there and leaves the handle's own pointer where it was. |
 | `FileHandle.write` | `write(data: string \| Buffer, position?: number): Promise<number>` | Text or bytes, optional position | `Promise<number>` | Writes the data (at the position if given) and resolves with how many bytes were written. |
 | `FileHandle.readFile` | `readFile(): Promise<Buffer>` | — | `Promise<Buffer>` | Reads from the current position to the end — no rewinding. |
 | `FileHandle.writeFile` | `writeFile(data: string \| Buffer): Promise<void>` | Text or bytes | `Promise<void>` | Writes at the current position, without truncating the rest of the file. |
@@ -129,6 +130,10 @@ For large files, data can be processed in chunks. The following helpers return s
 | `FileHandle.datasync` | `datasync(): Promise<void>` | — | `Promise<void>` | Flushes only the file's data. |
 | `FileHandle.stat` | `stat(): Promise<FileStats>` | — | `Promise<FileStats>` | Facts about the open file. |
 | `FileHandle.close` | `close(): Promise<void>` | — | `Promise<void>` | Closes the file. Safe to call twice; later operations reject. |
+| `FileHandle.writeSync` | `writeSync(data: string \| Buffer, position?: number): number` | Text or bytes, optional position | `number` | Synchronous `write` on the calling thread; returns the byte count written directly (same position rule as `write`). |
+| `FileHandle.fsyncSync` | `fsyncSync(): void` | — | `void` | Synchronous `sync` on the calling thread. |
+| `FileHandle.datasyncSync` | `datasyncSync(): void` | — | `void` | Synchronous `datasync` on the calling thread. |
+| `FileHandle.closeSync` | `closeSync(): void` | — | `void` | Synchronous `close` on the calling thread. |
 | `FileHandle.createReadStream` | `createReadStream(): ReadStream` | — | `ReadStream` | A reading stream sharing this handle's position. |
 | `FileHandle.createWriteStream` | `createWriteStream(): WriteStream` | — | `WriteStream` | A writing stream sharing this handle's position. |
 | `Dir.read` | `read(): Promise<Dirent[]>` | — | `Promise<Dirent[]>` | The folder's remaining entries (all of them, sorted, on the first call; empty lists after that). |

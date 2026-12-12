@@ -9,7 +9,7 @@ Import it as a default import; the binding name is `process`:
 import process from "std/process";
 ```
 
-The namespace is closed: an unsupported member is a compile-time diagnostic. The full treatment is in the [process guide](/standard-library/03-process/); this page is a lookup table. Numeric widths: in a `"typescript"` project numbers are `number`; in a `"native"` project the widths on this page become exact (`pid`/`ppid` are `u32`, exit codes and the `"exit"` payload are `i32`, `uptime()` is `f64`, `hrtime()` is `[i64, i64]`).
+The namespace is closed: an unsupported member is a compile-time diagnostic. The full treatment is in the [process guide](/standard-library/03-process/); this page is a lookup table. Numeric widths: in a `"typescript"` project numbers are `number`; in a `"native"` project the widths on this page become exact (`pid`/`ppid` are `u32`, exit codes — including `ExecResult.exitCode` and the `"exit"` payload — are `i32`, `memoryUsage()` fields are `u64`, `uptime()` is `f64`, `hrtime()` is `[i64, i64]`).
 
 ## The program at a glance
 
@@ -31,6 +31,7 @@ The namespace is closed: an unsupported member is a compile-time diagnostic. The
 | `process.version` | `process.version: string` | — | `string` | The CP3 runtime version string. |
 | `process.nextTick` | `process.nextTick(callback: () => void): void` | A function taking no arguments | `void` | Queues the callback to run before timers and promise continuations, in order. The earliest "run this soon" available. |
 | `process.onShutdown` | `process.onShutdown(listener: (code: number) => void): void` | A function taking the exit code | `void` | Shorthand for listening to `"exit"` once: runs exactly once, in registration order, when the program is ending. |
+| `process.on` | `process.on(event: "SIGINT" \| "SIGTERM" \| "exit" \| "unhandledRejection", listener: (value: string) => void): void` | An event name (string literal) and a listener | `void` | Registers a lifecycle listener (payloads in the table below). Listeners run synchronously, in registration order; a listener may also take no parameter. |
 
 ## Running other programs (child processes)
 
@@ -66,8 +67,8 @@ Listeners run synchronously, in registration order. When a listener takes a payl
 
 | Name | Signature | Parameters | Returns | What it does |
 | --- | --- | --- | --- | --- |
-| `process.stdout` | `process.stdout.write(text: string): void` | Text without a line break | `void` | Writes text to the normal output and flushes it straight away. |
-| `process.stderr` | `process.stderr.write(text: string): void` | Text without a line break | `void` | Same, to the error output. |
+| `process.stdout` | `process.stdout.write(text: string): void` | A string (`string` only; no newline is appended) | `void` | Writes the text exactly as given to the normal output and flushes it straight away. |
+| `process.stderr` | `process.stderr.write(text: string): void` | A string (`string` only; no newline is appended) | `void` | Same, to the error output. |
 | `process.stdin` | `process.stdin: StdinStream` | — | `StdinStream` | The keyboard/pipe input side — members below. |
 
 `process.stdin` members (all of them settle normally at end-of-input; none ever reject):

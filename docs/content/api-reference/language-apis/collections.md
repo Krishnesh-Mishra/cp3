@@ -21,7 +21,7 @@ All of these types are available without an import, following TypeScript practic
 | `values` | `values(): V[]` | — | `V[]` | All values as a fresh list, same order. |
 | `entries` | `entries(): [K, V][]` | — | `[K, V][]` | All `[key, value]` pairs as a fresh list — handy for loops and spreading. |
 | `forEach` | `forEach(callback: (value: V, key: K) => void): void` | A function to run per entry | `void` | Runs the callback for every entry. Argument order: the **value comes first**, then the key. |
-| `Map.groupBy` | `Map.groupBy(list: T[], callback: (item: T, index: number) => K): Map<K, T[]>` | A list, and a function picking a label (any kind) per item | `Map<K, T[]>` | Sorts items into piles by label and returns a table of piles. Label order is first-seen; items keep their input order inside each pile. For text labels only, `Object.groupBy` builds the record form (see [Object](./object.md)). |
+| `Map.groupBy` | `Map.groupBy(list: T[], callback: (item: T, index: number, array: T[]) => K): Map<K, T[]>` | A list, and a function picking a label (any kind) per item (it may declare the item, its index, and/or the whole list) | `Map<K, T[]>` | Sorts items into piles by label and returns a table of piles. Label order is first-seen; items keep their input order inside each pile. For text labels only, `Object.groupBy` builds the record form (see [Object](./object.md)). |
 | `map[key]` | read → `V \| undefined`; write → `V` | A text key | `V \| undefined` / `V` | The `Record<string, V>` spelling: `map["name"]` reads like `get("name")` (missing reads `undefined`), writing stores. Text keys only. |
 
 ```ts
@@ -36,17 +36,22 @@ counts.get("apples"); // 3, or undefined when missing
 | --- | --- | --- | --- | --- |
 | `new Set()` | `new Set<T>(): Set<T>` | The item kind in `<>` is required | `Set<T>` | An empty set. |
 | `new Set(elements)` | `new Set<T>(elements: T[]): Set<T>` | A list of items | `Set<T>` | A set pre-filled from the list (duplicates merge into one). |
-| `add` | `add(value: T): void` | An item | `void` | Puts the item in the set if it is not already there. |
+| `add` | `add(value: T): Set<T>` | An item | `Set<T>` | Puts the item in the set if it is not already there (a duplicate keeps its first position) and returns the set itself, so calls chain (`s.add(1).add(2)`). |
 | `has` | `has(value: T): boolean` | An item | `boolean` | Yes if the item is in the set. |
 | `delete` | `delete(value: T): boolean` | An item | `boolean` | Removes the item; answers yes if it was there. |
 | `clear` | `clear(): void` | — | `void` | Empties the set. |
 | `size` | `size: number` | — | `number` | How many items are in the set. Read-only. |
 | `values` | `values(): T[]` | — | `T[]` | All items as a fresh list, in the order they were first added. |
+| `keys` | `keys(): T[]` | — | `T[]` | Same as `values()` (the JavaScript alias): all items as a fresh list, in insertion order. |
+| `entries` | `entries(): [T, T][]` | — | `[T, T][]` | All `[value, value]` pairs as a fresh list, in insertion order. |
 | `forEach` | `forEach(callback: (value: T) => void): void` | A function to run per item | `void` | Runs the callback once per item, in insertion order. |
 | `union` | `union(other: Set<T>): Set<T>` | Another set | `Set<T>` | A **new** set: everything in this set, then anything new from the other. Originals unchanged. |
 | `intersection` | `intersection(other: Set<T>): Set<T>` | Another set | `Set<T>` | A new set with only the items present in both. |
 | `difference` | `difference(other: Set<T>): Set<T>` | Another set | `Set<T>` | A new set with items that are in this set but not the other. |
+| `symmetricDifference` | `symmetricDifference(other: Set<T>): Set<T>` | Another set | `Set<T>` | A new set with the items present in exactly one of the two sets: this set's items first, then the other's, each in insertion order. Originals unchanged. |
 | `isSubsetOf` | `isSubsetOf(other: Set<T>): boolean` | Another set | `boolean` | Yes if every item here is also in the other set. |
+| `isSupersetOf` | `isSupersetOf(other: Set<T>): boolean` | Another set | `boolean` | Yes if every item of the other set is also in this set. |
+| `isDisjointFrom` | `isDisjointFrom(other: Set<T>): boolean` | Another set | `boolean` | Yes if the two sets share no items. |
 
 ## Looking through collections
 
@@ -54,7 +59,7 @@ counts.get("apples"); // 3, or undefined when missing
 - `for...of` walks lists and text directly — **not** a bare map or set. Loop over the snapshot lists instead: `for (const v of set.values())`, `for (const [k, v] of map.entries())`.
 - Order is insertion order. Deleting then re-adding a key moves it to the end; changing a value does not move its key. For value-based order, sort a copied list.
 - The type `Record<string, V>` (a plain text-keyed record) is really a `Map<string, V>` underneath — `Object.fromEntries` builds one, `Object.groupBy` groups into one. See [Object](./object.md).
-- Keys are compared by content for plain values (text, numbers, …) and by identity for objects. Avoid objects as keys when they might change; prefer a stable text or number key.
+- Map keys must be simple hashable values: numbers, strings, or booleans (in `"native"` projects, the exact-width integer kinds count too); object-valued keys are refused at the type level — derive a primitive key (such as an id string) instead. Keys compare by SameValueZero: `NaN` matches itself as a key, and `+0`/`-0` are the same key. Set elements are more permissive: objects and class instances may be elements, held by identity (the same reference counts once; two look-alike distinct references count twice), while primitive elements compare by value under the same SameValueZero rule.
 
 ## The extended family (also no import needed)
 
@@ -67,9 +72,9 @@ counts.get("apples"); // 3, or undefined when missing
 | `RingBuffer` | `new RingBuffer<T>(capacity: number): RingBuffer<T>` | The fixed capacity | `RingBuffer<T>` | A circular buffer of exactly `capacity` slots: `push(value: T): void` overwrites the oldest item when full, `pop(): T \| undefined` takes the oldest, `peek(): T \| undefined` looks at the oldest, `clear(): void`, read-only `size`, `capacity`, `isFull`. |
 | `BitSet` | `new BitSet(): BitSet` / `new BitSet(size: number): BitSet` | Optional starting size (in bits) | `BitSet` | A set of bits addressed by numeric index: `set(index): void` switches on (growing as needed), `clear(index): void` switches off, `get(index): boolean` reads one, `count(): number` counts the on-switches, and `and(other)`, `or(other)`, `xor(other)` combine two sets into fresh ones. No type arguments; positions are plain numbers. |
 | `MultiMap` | `new MultiMap<K, V>(): MultiMap<K, V>` | Key and value kinds | `MultiMap<K, V>` | A lookup table where each key holds a *list* of values: `add(key, value): void`, `get(key): V[]` (empty list when absent), `has(key): boolean`, `delete(key): boolean` (removes the key and its list), `clear(): void`, read-only `size` (number of distinct keys). |
-| `ConcurrentMap` | `new ConcurrentMap<K, V>(): ConcurrentMap<K, V>` | Key and value kinds | `ConcurrentMap<K, V>` | A lookup table that several threads may use at once: each single operation (`set`, `get`, `has`, `delete`, `size`) is atomic, but a `has` followed by a `get` is two operations and another thread can slip in between. No ordering guarantee across threads. |
+| `ConcurrentMap` | `new ConcurrentMap<K, V>(): ConcurrentMap<K, V>` | Key and value kinds | `ConcurrentMap<K, V>` | A lookup table that several threads may use at once: each single operation (`set`, `get`, `has`, `delete`, `size`) is atomic, but a `has` followed by a `get` is two operations and another thread can slip in between. No ordering guarantee across threads. Its surface is deliberately only those five members — there is no `clear`, `keys`/`values`/`entries`, or `forEach`. |
 
-Sizes (`size`, `capacity`) are exact `usize` counts in `"native"` projects and plain `number` in `"typescript"` projects.
+Sizes (`size`, `capacity`, and `BitSet` indexes/counts) are exact `usize` counts in `"native"` projects and plain `number` in `"typescript"` projects.
 
 ## Related pages
 

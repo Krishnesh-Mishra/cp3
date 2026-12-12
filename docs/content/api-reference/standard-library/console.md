@@ -9,7 +9,7 @@ Import it as a default import; the binding name is `console`:
 import console from "std/console";
 ```
 
-The surface is closed: a member outside the table is a compile-time error. Console methods are complete calls, not writable stream objects. The full treatment is in the [console guide](/standard-library/01-console/); this page is a lookup table.
+The surface is closed: a member outside the table is a compile-time error (there is no `debug` member; use `log`/`info`). Console methods are complete calls, not writable stream objects. The full treatment is in the [console guide](/standard-library/01-console/); this page is a lookup table.
 
 ## Printing things
 
@@ -19,8 +19,8 @@ The surface is closed: a member outside the table is a compile-time error. Conso
 | `info` | `info(...args): void` | Anything printable | `void` | Prints exactly like `log`; an alternative name for the same operation. |
 | `warn` | `warn(...args): void` | Anything printable | `void` | Prints to the error output (the channel used for problems), with a line break. |
 | `error` | `error(...args): void` | Anything printable | `void` | Prints to the error output, with a line break. |
-| `assert` | `assert(condition, ...args): void` | A condition, and a message to show when it fails | `void` | Shows the message **only when the condition is false** — "this should never happen, and if it does, say so". Never stops the program; it is not control flow. |
-| `dir` | `dir(value): void` | One value | `void` | Prints the value laid out readably, like `log` (fancy depth options are ignored in this version). |
+| `assert` | `assert(condition: boolean, ...args): void` | A condition, and a message to show when it fails | `void` | Shows the message **only when the condition is false** — "this should never happen, and if it does, say so". Never stops the program; it is not control flow. |
+| `dir` | `dir(value: unknown): void` | One value | `void` | Prints the value laid out readably, like `log` (fancy depth options are ignored in this version). |
 | `trace` | `trace(...args): void` | Anything printable | `void` | Prints a `Trace:` line followed by the arguments (no stack trace in this version). |
 | `group` | `group(...args): void` | Optional heading values | `void` | Prints the values, then indents everything printed afterwards by two spaces — handy for nesting related output. |
 | `groupEnd` | `groupEnd(): void` | — | `void` | Ends the innermost group (un-indents). Stops at zero indent. |
@@ -32,10 +32,12 @@ Values print using the runtime's printable rules; a class can control its own ap
 
 | Name | Signature | Parameters | Returns | What it does |
 | --- | --- | --- | --- | --- |
-| `input` | `input(prompt?: string): Promise<string>` | An optional prompt to show first | `Promise<string>` | Waits for a line to be typed and submitted, then resolves to that line. Shows the prompt before waiting. At the end of input it gives `""` instead of hanging. |
-| `readKey` | `readKey(): Promise<string>` | — | `Promise<string>` | Waits for a single keypress. Ordinary keys answer with the character; special keys answer with names like `"Enter"` or `"ArrowUp"`. |
+| `input` | `input(prompt?: string): Promise<string>` | An optional prompt to show first | `Promise<string>` | Waits for a line to be typed and submitted, then resolves to that line. Shows the prompt before waiting. At the end of input it resolves with `""` instead of rejecting. |
+| `readKey` | `readKey(): Promise<string>` | — | `Promise<string>` | Waits for a single keypress. Ordinary keys answer with the character; special keys answer with names like `"Enter"` or `"ArrowUp"`. At the end of input it resolves with `""`; it never rejects. |
 | `on` | `on(event: "keypress" \| "line" \| "close", listener: (value: string) => void): void` | Which announcement, and the function to call | `void` | Registers the function for typed-input announcements: every keypress (`"keypress"`), every finished line (`"line"`, line ending removed), or the end of input once (`"close"`, with `""`). |
 | `off` | `off(event: "keypress" \| "line" \| "close", listener): void` | Which announcement, and the exact function to remove | `void` | Removes a listener. The function must be the same function object that was registered. |
+
+The event argument of `on`/`off` must be a string literal naming one of the three events; any other literal, or a computed (non-literal) event, is `CP3419` (invalid argument value) at code generation.
 
 ## Counting and timing
 

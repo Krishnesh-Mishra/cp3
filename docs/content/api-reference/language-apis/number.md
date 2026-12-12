@@ -3,7 +3,7 @@ title: Number
 ---
 The `number` type is a 64-bit floating-point value. It supports decimal, fractional, exponent (`1e3`), hexadecimal (`0xFF`), binary and octal literals, with optional `_` separators such as `1_000_000`.
 
-A `number` represents whole numbers exactly only in the range -(2^53 - 1) to 2^53 - 1 (about nine quadrillion). Larger integers require the native fixed-width types (`i32`, `u64`, and so on); see the [type guide](/language/01-variables-and-bindings/02-types/). No import is required for anything on this page; this page is a lookup table following the [types guide](/language/01-variables-and-bindings/02-types/).
+A `number` represents whole numbers exactly only in the range -(2^53 - 1) to 2^53 - 1 (about nine quadrillion). Larger integers require the native fixed-width types (`i32`, `u64`, and so on); see the [number type guide](/language/01-variables-and-bindings/02-types/01-primitive-types/01-number.md). No import is required for anything on this page; this page is a lookup table following the [types guide](/language/01-variables-and-bindings/02-types/).
 
 ## Parsing and conversion
 
@@ -37,8 +37,8 @@ const text = parseTo(port, string);  // and back to text
 | `Number.isSafeInteger` | `Number.isSafeInteger(value: number): boolean` | A number | `boolean` | Yes if it is a whole number in the range a `number` counts exactly, −(2^53 − 1) to 2^53 − 1. |
 | `Number.isFinite` | `Number.isFinite(value: number): boolean` | A number | `boolean` | Yes if it is an ordinary finite number — not `NaN` and not an infinity. |
 | `Number.isNaN` | `Number.isNaN(value: number): boolean` | A number | `boolean` | Yes if it is `NaN` ("not a number", the result of failed loose parsing). |
-| `Number.parseInt` | `Number.parseInt(text: string): number` | Text to read | `number` | Same loose reader as the global `parseInt`. |
-| `Number.parseFloat` | `Number.parseFloat(text: string): number` | Text to read | `number` | Same loose reader as the global `parseFloat`. |
+| `Number.parseInt` | `Number.parseInt(text: string): number` | Text to read | `number` | Same loose reader as the global `parseInt`. It always returns a CP3 `number`, regardless of the project type mode — prefer `parseTo<T>` when an exact native width is needed. |
+| `Number.parseFloat` | `Number.parseFloat(text: string): number` | Text to read | `number` | Same loose reader as the global `parseFloat`, with the same always-`number` rule. |
 | `Number.MAX_SAFE_INTEGER` | `Number.MAX_SAFE_INTEGER: number` | — | `number` | 9007199254740991 — the largest whole number a `number` counts exactly. |
 | `Number.MIN_SAFE_INTEGER` | `Number.MIN_SAFE_INTEGER: number` | — | `number` | The negative of that: −9007199254740991. |
 | `Number.EPSILON` | `Number.EPSILON: number` | — | `number` | The tiniest step `number` can make near 1. |
@@ -56,6 +56,7 @@ const text = parseTo(port, string);  // and back to text
 | `toPrecision` | `toPrecision(precision?: number): string` | How many significant digits in total | `string` | Writes the number using that many meaningful digits, switching to scientific notation when that fits better. |
 | `toExponential` | `toExponential(digits?: number): string` | Digits after the point | `string` | Writes the number in scientific form, like `"1.23e3"`. |
 | `toString` | `toString(radix?: number): string` | Optional base (default 10) | `string` | Writes the number as text. With base 16 the result is hexadecimal text. |
+| `toLocaleString` | `toLocaleString(locale?: string, options?: unknown): string` | Optional locale name and options | `string` | Writes the decimal spelling with thousands grouping in the integer part. CP3 carries no locale data, so the locale/options arguments are accepted and ignored. |
 
 `Number(x)` is the converting function: `Number(value): number` turns most values into a number the loose way. See [global functions](./global-functions.md).
 

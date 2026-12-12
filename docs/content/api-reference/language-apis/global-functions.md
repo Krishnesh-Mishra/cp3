@@ -30,7 +30,7 @@ The two loose readers return `NaN` for unreadable text and never throw. In a `"n
 | `String` | `String(value): string` | Anything | `string` | Turns the value into its text form. |
 | `Boolean` | `Boolean(value): boolean` | Anything | `boolean` | Turns the value into true/false the JavaScript way (0, `""`, `null`, `undefined` and `NaN` count as false). |
 
-Extra arguments to these four are ignored, and a spread (`...`) contributes its first element — old JavaScript habits are kept here.
+Extra arguments to `Number`, `String`, and `Boolean` are ignored, and a spread (`...`) contributes its first element — old JavaScript habits are kept here. `String()` with no argument converts `undefined` (it prints as `undefined`); `Number("")` is `0` and `Number("abc")` is `NaN` (it never throws). The length constructor `Array(n)` is covered on the [Array page](./array.md): it needs an element kind from a `<>` type argument, a binding annotation, or an immediate `.fill(...)` chain — a bare `Array(3)` with none of those is rejected (`CP3401`).
 
 Two number constants are available as plain global names:
 
@@ -43,7 +43,7 @@ Two number constants are available as plain global names:
 
 | Name | Signature | Parameters | Returns | What it does |
 | --- | --- | --- | --- | --- |
-| `structuredClone` | `structuredClone(value): <same type>` | Any supported value (numbers, text, lists, records, class instances built from those) | The same kind | A deep copy: a brand-new value that looks exactly like the original, so changing the copy never touches the original. The copy keeps the original's type. |
+| `structuredClone` | `structuredClone(value): <same type>` | Exactly one supported value (numbers, text, lists, records, class instances built from those) | The same kind | A deep copy: a brand-new value that looks exactly like the original, so changing the copy never touches the original. The copy keeps the original's type. |
 | `atob` | `atob(text: string): string` | Base64 text | `string` | Decodes base64 back into byte-text. Malformed input is a catchable error. |
 | `btoa` | `btoa(text: string): string` | Byte-text | `string` | Encodes text as base64 (the letters-and-numbers code used in links and pasted data). |
 
@@ -67,13 +67,40 @@ A *timer* waits for time to pass, then runs a callback (a function taking no arg
 
 ## Dates, without importing
 
-`Date` is also a global name: `Date.now()` returns the current date and time. The full date module is [`std/date`](../standard-library/date.md).
+`Date` is also a global name, usable with `new` and as an annotation spelling with no import (`import Date from "std/date"` declares the same construct and shadows the ambient one):
+
+| Name | Signature | Parameters | Returns | What it does |
+| --- | --- | --- | --- | --- |
+| `new Date` | `new Date(0)` | Milliseconds since the epoch (the full constructor surface lives in `std/date`) | `Date` | The instant that many milliseconds after the epoch; `new Date(0)` is the epoch instant itself. |
+| `Date.now` | `Date.now(): number` | — | `number` | The current date and time, as epoch milliseconds. |
+| `Date.parse` | `Date.parse(text: string): number` | An ISO date/time text | `number` (an exact `i64` timestamp in `"native"` projects) | Epoch milliseconds for that instant. |
+| `Date.fromISOString` | `Date.fromISOString(text: string): Date` | An ISO date/time text | `Date` | The instant named by the text, as a `Date` value. |
+
+The full date module (getters, setters, formatting) is [`std/date`](../standard-library/date.md).
+
+## Cancelling work, without importing
+
+`AbortController` and `AbortSignal` are ambient names too (the same names are importable from `std/network`). The full surface — carrying a signal into `fetch`, timeout composition, listener rules — is in the [network errors and timeouts chapter](/standard-library/13-network/01-fetch/05-errors-and-timeouts.md); the ambient spellings are:
+
+| Name | Signature | Parameters | Returns | What it does |
+| --- | --- | --- | --- | --- |
+| `new AbortController` | `new AbortController(): AbortController` | — | `AbortController` | A controller holding one signal: `controller.signal`. |
+| `controller.abort` | `abort(reason?: string): undefined` | An optional reason text | `undefined` | Fires the signal once: `signal.aborted` becomes true and `signal.reason` carries the reason. |
+| `signal.aborted` / `signal.reason` | `aborted: boolean` / `reason: string` | — | `boolean` / `string` | Whether the signal has fired, and the reason it was aborted with (empty when none). |
+| `signal.throwIfAborted` | `throwIfAborted(): undefined` | — | `undefined` | Throws an `AbortError` when aborted; does nothing otherwise. |
+| `signal.addEventListener` | `addEventListener("abort", callback): undefined` | The `"abort"` event name and a callback | `undefined` | Registers a one-time listener that fires when the abort lands (never, if the signal had already aborted). |
+| `AbortSignal.timeout` | `AbortSignal.timeout(ms: number): AbortSignal` | A deadline in milliseconds (the clock starts when the signal is created) | `AbortSignal` | A self-pressing signal that aborts itself once the deadline passes. |
+| `AbortSignal.any` | `AbortSignal.any(signals: AbortSignal[]): AbortSignal` | A list of signals | `AbortSignal` | A combined signal that aborts, with that signal's reason, the moment any ingredient aborts. |
 
 ## Fixing up an error's stack trace
 
 | Name | Signature | Parameters | Returns | What it does |
 | --- | --- | --- | --- | --- |
 | `Error.captureStackTrace` | `Error.captureStackTrace(error, fn?): undefined` | An `Error` value; optionally a function to name in the trace | `undefined` | Refreshes the error's `stack` text (which starts as `name: message`) so it reflects where things stand now; with `fn` given, the captured text gains an `at <fn>` line. See [Errors](/language/06-modules-and-errors/02-errors). |
+
+## Declared names with no documented call surface
+
+The compiler's builtin table also declares `print`, `Symbol`, and `worker`, but no runnable call surface for them is verified or taught: to print, import `console` from [`std/console`](../standard-library/console.md); for threads, use the `Worker` constructor (see [Import-free constructors](/language/99-global-builtins/04-import-free-constructors.md)). Treat those three names as reserved by declaration — this page deliberately gives them no signatures.
 
 ## Related pages
 

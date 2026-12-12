@@ -3,7 +3,7 @@ title: EventEmitter
 ---
 An `EventEmitter` is a publish-subscribe object. Listeners register for named events with `on`; `emit` invokes the listeners registered for an event with the supplied values. The untyped form `new EventEmitter()` accepts any event name and any payload. The typed form `new EventEmitter<Events>()` restricts event names and payloads to those declared in the interface `Events`.
 
-No import is required. The checked-surface rules are treated in the [global builtins chapter](/language/99-global-builtins); this page is a lookup table. Payloads are checked only on the typed form.
+No import is required. The checked-surface rules are treated in [Timers, events, and parallel](/language/99-global-builtins/03-timers-events-and-parallel.md); this page is a lookup table. Payloads are checked only on the typed form.
 
 ## Untyped form: `new EventEmitter()`
 
@@ -50,5 +50,5 @@ The rules are as follows:
 
 ## Related pages
 
-- [Global builtins chapter](/language/99-global-builtins) — the checked-board rules in full
+- [Timers, events, and parallel](/language/99-global-builtins/03-timers-events-and-parallel.md) — the checked-board rules in full
 - [Errors](/language/06-modules-and-errors/02-errors)

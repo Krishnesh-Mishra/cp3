@@ -3,7 +3,7 @@ title: Promise
 ---
 A `Promise<T>` represents a value of type `T` that is not yet available. Asynchronous operations (file access, waiting, network requests) deliver results as promises so that execution can continue while the operation is in progress.
 
-There is one event loop per thread. Asynchronous execution is eager: calling an `async` function begins execution immediately, and `await` always suspends to a queued microtask. No import is required. The full treatment is in the [async guide](/internal-engineering/04-async-non-blocking-io) and the [global builtins chapter](/language/99-global-builtins); this page is a lookup table.
+There is one event loop per thread. Asynchronous execution is eager: calling an `async` function begins execution immediately, and `await` always suspends to a queued microtask. No import is required. The full treatment is in the [async functions chapter](/language/02-functions/01-functions-and-closures/05-async-functions.md), the [async guide](/internal-engineering/04-async-non-blocking-io) and the [global builtins chapter](/language/99-global-builtins); this page is a lookup table.
 
 ## Instance members
 
@@ -19,13 +19,13 @@ Handler functions are checked against the value type of the promise.
 
 | Name | Signature | Parameters | Returns | What it does |
 | --- | --- | --- | --- | --- |
-| `Promise.resolve` | `Promise.resolve(value): Promise<V>` | Any value (or an existing promise) | `Promise<V>` | A promise that is already settled, carrying the given value. Passing an existing promise returns that same promise. |
-| `Promise.reject` | `Promise.reject(reason): Promise<undefined>` | An `Error` describing the failure | `Promise<undefined>` | A promise that has already failed. Pass an `Error` as the reason. |
+| `Promise.resolve` | `Promise.resolve(value?): Promise<V>` | Any value (or an existing promise); the argument may be omitted | `Promise<V>` | A promise that is already settled, carrying the given value (`undefined` when no argument is given). Passing an existing promise returns that same promise unchanged. |
+| `Promise.reject` | `Promise.reject(reason?): Promise<undefined>` | An `Error` describing the failure | `Promise<undefined>` | A promise that has already failed. Pass an `Error` as the reason. |
 | `Promise.all` | `Promise.all(array: Promise<V>[]): Promise<V[]>` | A list of promises (plain values count as already-done promises too) | `Promise<V[]>` | Waits for **all** of them; the answers arrive in the order you listed them. The first failure fails the whole thing. |
 | `Promise.race` | `Promise.race(array: Promise<V>[]): Promise<V>` | A list of promises or plain values | `Promise<V>` | Like a race: whichever settles first — success or failure — decides the result. |
 | `Promise.any` | `Promise.any(array: Promise<V>[]): Promise<V>` | A list of promises or plain values | `Promise<V>` | The first **success** wins. If every one fails (or the list is empty), the result is a failed promise holding an `AggregateError` (a bundle of all the failures). |
 | `Promise.allSettled` | `Promise.allSettled(array: Promise<V>[]): Promise<{ ok: boolean, value: V, reason: Error }[]>` | A list of promises or plain values | `Promise<…[]>` | Waits for all of them and always succeeds: you get one small record per input saying whether it worked (`ok`), its value, or its failure reason. |
-| `Promise.withResolvers` | `Promise.withResolvers<T>(): { promise: Promise<T>, resolve: (value: T) => undefined, reject: (reason: Error) => undefined }` | Nothing (the `<T>` kind is required) | An object with a promise and its two controllers | Bridges callback-style code into promise-style code. Always write the `<T>`, or the value kind stays unknown. |
+| `Promise.withResolvers` | `Promise.withResolvers<T>(): { promise: Promise<T>, resolve: (value: T) => undefined, reject: (reason: Error) => undefined }` | Nothing; supply `<T>` to name the carried value kind | An object with a promise and its two controllers | Bridges callback-style code into promise-style code. Omitting `<T>` leaves the carried kind unresolved (`unknown`) rather than failing. |
 | `new Promise<T>(executor)` | `new Promise<T>(executor): Promise<T>` | A function that runs right away and receives `resolve` and `reject` functions | `Promise<T>` | Builds a promise by hand: call `resolve(value)` when the work finishes, `reject(error)` when it fails. For a promise carrying nothing, `resolve` takes no argument. |
 
 Mixed lists are accepted: `[1, Promise.resolve(2), 3]` treats the plain numbers as already-settled promises. `await` on a non-promise yields that value unchanged.

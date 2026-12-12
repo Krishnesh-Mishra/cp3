@@ -15,7 +15,7 @@ The step-by-step treatment is in the [Language guide](/language/00-overview) and
 | [Object](./object.md) | Named boxes of data: listing their fields, copying and merging them. |
 | [Typed arrays](./typed-arrays.md) | Lists of numbers with a fixed size each, for working with raw bytes. |
 | [Promise](./promise.md) | "I will finish later" values: waiting for results without freezing the program. |
-| [Collections](./collections.md) | Lookup tables (`Map`), no-duplicates sets (`Set`), and queue-like helpers. |
+| [Collections](./collections.md) | Lookup tables (`Map`), no-duplicates sets (`Set`), and the extended family (`LRUCache`, `Queue`, `Stack`, `PriorityQueue`, `RingBuffer`, `BitSet`, `MultiMap`, `ConcurrentMap`). |
 | [EventEmitter](./event-emitter.md) | A notice board: when something happens, everyone who signed up hears about it. |
 | [parallel.*](./parallel.md) | Splitting heavy number work across several worker threads at once. |
 | [Global functions](./global-functions.md) | Handy functions that are always in reach: timers, cloning, base64, and conversions. |

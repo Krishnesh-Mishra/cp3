@@ -3,7 +3,7 @@ title: Collections
 ---
 The collection types store values with key-based or membership-based access. `Map<K, V>` associates keys with values for lookup by key. `Set<T>` contains each element at most once and supports membership tests and set operations. The extended classes provide bounded caches, queues, stacks, heaps, ring buffers, bit sets, multi-valued maps and a concurrent map.
 
-In CP3 these types are available without an import, following TypeScript practice, and `import { Map, Set } from "std/collections"` remains valid and equivalent. There are no per-type submodules and no `std/collections/types` facade. Collections are reference values: assigning a binding shares the collection. Except for `ConcurrentMap`, collections are not thread-safe synchronization primitives.
+`Map` and `Set` are available without an import, following TypeScript practice, and `import { Map, Set } from "std/collections"` remains valid and equivalent. The other types (`LRUCache`, `Queue`, `Stack`, `PriorityQueue`, `RingBuffer`, `BitSet`, `MultiMap`, `ConcurrentMap`) are reached only through the one named-import door `std/collections`. There are no per-type submodules and no `std/collections/types` facade. Collections are reference values: assigning a binding shares the collection. Except for `ConcurrentMap`, collections are not thread-safe synchronization primitives.
 
 The full treatment is in the [collections guide](/standard-library/12-collections); this page is a lookup table. The [language collections page](../language-apis/collections.md) lists the same surface; this page adds the import note and the full member tables in one place.
 
@@ -33,16 +33,21 @@ Number widths: a `"typescript"` project keeps `number`; a `"native"` project use
 | --- | --- | --- | --- | --- |
 | `new Set()` | `new Set<T>(): Set<T>` | The item kind in `<>` is required | `Set<T>` | An empty set. |
 | `new Set(elements)` | `new Set<T>(elements: T[]): Set<T>` | A list of items | `Set<T>` | A set pre-filled from the list (duplicates merge). |
-| `add` | `add(value: T): void` | An item | `void` | Puts the item in if it is not already there. |
+| `add` | `add(value: T): Set<T>` | An item | `Set<T>` (itself) | Puts the item in if it is not already there (a duplicate keeps its first position) and returns the set, so calls chain (`s.add(1).add(2)`). |
 | `has` | `has(value: T): boolean` | An item | `boolean` | Yes if the item is in the set. |
 | `delete` | `delete(value: T): boolean` | An item | `boolean` | Removes the item; answers yes if it was there. |
 | `clear` | `clear(): void` | — | `void` | Empties the set. |
 | `values` | `values(): T[]` | — | `T[]` | All items as a fresh list, in insertion order. |
+| `keys` | `keys(): T[]` | — | `T[]` | Same list as `values()` (an alias, as in JS). |
+| `entries` | `entries(): [T, T][]` | — | `[T, T][]` | `[value, value]` pairs as a fresh list, in insertion order. |
 | `forEach` | `forEach(callback: (value: T) => void): void` | A function to run per item | `void` | Runs the callback once per item, in insertion order. |
 | `union` | `union(other: Set<T>): Set<T>` | Another set | `Set<T>` | A **new** set: this set's items, then anything new from the other. Originals unchanged. |
 | `intersection` | `intersection(other: Set<T>): Set<T>` | Another set | `Set<T>` | A new set with only the items present in both. |
 | `difference` | `difference(other: Set<T>): Set<T>` | Another set | `Set<T>` | A new set with this set's items that are not in the other. |
+| `symmetricDifference` | `symmetricDifference(other: Set<T>): Set<T>` | Another set | `Set<T>` | A new set with the items present in exactly one of the two sets: this set's items first, then the other's, each in insertion order. |
 | `isSubsetOf` | `isSubsetOf(other: Set<T>): boolean` | Another set | `boolean` | Yes if every item here is also in the other set. |
+| `isSupersetOf` | `isSupersetOf(other: Set<T>): boolean` | Another set | `boolean` | Yes if every item of the other set is also here. |
+| `isDisjointFrom` | `isDisjointFrom(other: Set<T>): boolean` | Another set | `boolean` | Yes if the two sets share no items. |
 | `size` | `size: number` | — | `number` | How many items the set holds. Read-only. |
 
 `for...of` walks lists and text, not bare collections — loop over `values()`/`entries()` instead. The type `Record<string, V>` is a `Map<string, V>` underneath (see [Object](../language-apis/object.md)); order is insertion order everywhere, and replacing a map value does not move its key.

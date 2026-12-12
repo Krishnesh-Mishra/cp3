@@ -16,10 +16,10 @@ The full treatment is in the [hash guide](/standard-library/23-hash); this page 
 | Name | Signature | Parameters | Returns | What it does |
 | --- | --- | --- | --- | --- |
 | `crc32` | `crc32(input: string \| Buffer): u32` | Text or bytes | `u32` (`number` in `"typescript"` projects) | The standard CRC-32 checksum (IEEE 802.3), as used in zip files. |
-| `crc32c` | `crc32c(input: string \| Buffer): u32` | Text or bytes | `u32` | The Castagnoli variant of CRC-32, as used by filesystems. |
-| `fnv1a32` | `fnv1a32(input: string \| Buffer): u32` | Text or bytes | `u32` | The 32-bit FNV-1a hash, a small fast hash function. |
-| `fnv1a64` | `fnv1a64(input: string \| Buffer): u64` | Text or bytes | `u64` | The 64-bit FNV-1a hash. In `"typescript"` projects the answer is a `number`, which loses precision past 2^53 — compare values for equality rather than expecting exact text. |
-| `xxhash64` | `xxhash64(input: string \| Buffer): u64` | Text or bytes | `u64` | The XXH64 hash with its seed fixed at 0, so results are identical in every run and safe to persist as cache keys (same `number` precision note as `fnv1a64`). Streaming is not supported; each call hashes one complete input. |
+| `crc32c` | `crc32c(input: string \| Buffer): u32` | Text or bytes | `u32` (`number` in `"typescript"` projects) | The Castagnoli variant of CRC-32, as used by filesystems. |
+| `fnv1a32` | `fnv1a32(input: string \| Buffer): u32` | Text or bytes | `u32` (`number` in `"typescript"` projects) | The 32-bit FNV-1a hash, a small fast hash function. |
+| `fnv1a64` | `fnv1a64(input: string \| Buffer): u64` | Text or bytes | `u64` (`number` in `"typescript"` projects) | The 64-bit FNV-1a hash. In `"typescript"` projects the answer is a `number`, which loses precision past 2^53 — compare values for equality rather than expecting exact text. |
+| `xxhash64` | `xxhash64(input: string \| Buffer): u64` | Text or bytes | `u64` (`number` in `"typescript"` projects) | The XXH64 hash with its seed fixed at 0, so results are identical in every run and safe to persist as cache keys (same `number` precision note as `fnv1a64`). Streaming is not supported; each call hashes one complete input. |
 
 All five functions are deterministic and stateless: the same bytes give the same fingerprint in every process. `Buffer` inputs are hashed as their raw bytes; CP3 strings are UTF-8.
 

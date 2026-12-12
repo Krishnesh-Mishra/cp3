@@ -9,7 +9,7 @@ Import it as a named import; the binding name is `env`:
 import { env } from "std/env";
 ```
 
-This module is distinct from the `process.env` map (see [Process](./process.md)); the two lookups are related but separate. `env.get<T>` converts text to the requested type; it does not validate ranges or formats, which remain the caller's responsibility. The supported members are exactly `get`, `has` and `load`; any other member is a compile-time diagnostic. The full treatment is in the [env guide](/standard-library/02-env); this page is a lookup table.
+This module is distinct from the `process.env` map (see [Process](./process.md)); the two lookups are related but separate. `env.get<T>` converts text to the requested type; it does not validate ranges or formats, which remain the caller's responsibility. Only `string`, `number` and `boolean` are supported as `T` (`boolean` reads `"false"`, `"0"` and `""` as false and everything else as true). The supported members are exactly `get`, `has` and `load`; any other member is a compile-time diagnostic. The full treatment is in the [env guide](/standard-library/02-env); this page is a lookup table.
 
 ## Members
 
@@ -18,7 +18,7 @@ This module is distinct from the `process.env` map (see [Process](./process.md))
 | `env.get` | `env.get<T>(key: string): T` | The setting's name | `T` | Reads a setting as the type named in `<>` (text when `<>` is omitted). Throws if the setting is missing and no default was given. |
 | `env.get` (with default) | `env.get<T>(key: string, options: { default: T }): T` | The name, and a fallback object | `T` | Reads the setting, or hands back `options.default` when it is missing. When `<T>` is omitted, the type is inferred from the default value. |
 | `env.has` | `env.has(key: string): boolean` | The setting's name | `boolean` | Yes if the setting is present (see the empty-value rule below). |
-| `env.load` | `env.load(path: string): void` | A file path (relative to the working directory unless absolute) | `void` | Reads a `.env`-style file into this process's settings, so later `env.get`/`has` can see them. Throws if the file cannot be opened. Does not touch the parent shell or the file itself. |
+| `env.load` | `env.load(path: string): void` | A file path (relative to the working directory unless absolute) | `void` | Reads a `.env`-style file into this process's settings (`process.env`), so later `env.get`/`has` can see them. Throws if the file cannot be opened. Does not touch the parent shell or the file itself, and child processes inherit only the operating-system environment, not values loaded here. |
 
 ## When a setting is missing or empty
 
@@ -26,6 +26,7 @@ This module is distinct from the `process.env` map (see [Process](./process.md))
 | --- | --- |
 | `env.get<T>(key)` with no default | Throws when the setting is absent. |
 | `env.get<T>(key, { default })` | Returns the default instead. |
+| `env.get<T>(key, { default })` with the key present but its text not convertible to `T` | Throws anyway — a default covers a missing key only, never a present-but-unconvertible value. |
 | `env.has(key)` | Answers `false` when the key is missing — and also when the operating system supplied it empty (`KEY=` with nothing after the `=`). Values written in by `env.load` (or `process.env.set`) count as present even when empty. |
 | `env.load(path)` | Throws if the file cannot be read. |
 

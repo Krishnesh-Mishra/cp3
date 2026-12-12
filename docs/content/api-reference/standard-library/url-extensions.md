@@ -1,7 +1,7 @@
 ---
 title: URL extensions
 ---
-This page documents the detailed behaviour of [`std/url`](./url.md): RFC 3986 base resolution, normalization, IPv6 and userinfo handling, `application/x-www-form-urlencoded` serialization, and permissive percent-decoding. The import forms and signatures are those of the core page:
+This page documents the detailed behaviour of [`std/url`](./url.md): RFC 3986 base resolution, normalization, IPv6 and userinfo handling, `application/x-www-form-urlencoded` serialization, and permissive percent-decoding. There are **no additional exported helpers** on this page: resolution and normalization are behaviour of the `URL` constructor (`new URL(input, base)`), not separate functions, and the table below restates the core surface so the rules can be read alongside the signatures. The import forms and signatures are those of the core page:
 
 ```ts
 import { URL, URLSearchParams } from "std/url";

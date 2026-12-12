@@ -27,8 +27,9 @@ Every slot reads back as a plain CP3 `number`. The two "Big…" arrays store 64-
 
 | Name | Signature | Parameters | Returns | What it does |
 | --- | --- | --- | --- | --- |
-| Length form | `new Float64Array(3): Float64Array` | How many slots to make | A new typed array | Fresh storage, every slot zero. Same pattern for all eleven families. |
+| Length form | `new Float64Array(3): Float64Array` | How many slots to make (no argument makes an empty view) | A new typed array | Fresh storage, every slot zero. Same pattern for all eleven families. |
 | From values | `new Uint8Array([65, 66, 67]): Uint8Array` | A list of numbers | A new typed array | Fresh storage filled with the given values, converted to the slot kind. |
+| From a typed array | `new Uint8Array(source): Uint8Array` | Another typed array | A new typed array | Fresh storage holding the source view's values, converted to this family's slot kind. |
 | View form | `new Uint32Array(buffer, byteOffset?, length?): Uint32Array` | An `ArrayBuffer` (or shared buffer), optional byte offset, optional slot count | A view | Views the existing bytes using this family's element type. The offset must line up with the slot size (a multiple of 2, 4 or 8 bytes for wider kinds), and the length must fit in the bytes that remain — otherwise a `RangeError` stops the program. |
 
 `new ArrayBuffer(byteLength)` makes a plain bag of that many zero bytes; `new SharedArrayBuffer(byteLength)` makes one that several threads can share — sharing does **not** make reads and writes safe, so coordinate access yourself. `DataView` is covered at the end of this page.
@@ -44,16 +45,17 @@ Writing converts the value into the slot's kind first:
 
 | Name | Signature | Parameters | Returns | What it does |
 | --- | --- | --- | --- | --- |
-| `ta[i]` read | `ta[i]` | A slot position | `number \| undefined` | The slot's number. Outside the list (negative, fractional, or past the end) the result is `undefined`. |
-| `ta[i]` write | `ta[i] = value` | A slot position and a number | — | Stores the converted value. Writing outside the list is silently ignored. |
-| `subarray` | `subarray(begin?, end?): this` | Optional first and last positions (end not included) | A view | A second window onto the **same** bytes. Writing through either window changes what the other sees. |
-| `slice` | `slice(begin?, end?): this` | Optional first and last positions | A new typed array | An independent copy with its own storage. |
-| `set` | `set(source, offset?): undefined` | Values to copy in, optional starting slot | `undefined` | Copies values into the slots without resizing. If they do not fit, a `RangeError` stops the program. |
-| `fill` | `fill(value, start?, end?): this` | The value, optional range | The typed array | Writes the converted value into every slot in the range. |
-| `copyWithin` | `copyWithin(target, start?, end?): this` | Copy destination, source start, optional source end | The typed array | Copies a stretch of slots onto another stretch of the same list. |
+| `ta[i]` read | `ta[i]` | A slot position; a negative integer counts back from the last slot (D99) | `number \| undefined` | The slot's number. A fractional/`NaN` position, or one still out of range after the D99 adjustment, gives `undefined`. |
+| `ta[i]` write | `ta[i] = value` | A slot position and a number | — | Stores the converted value. Writing outside the list (including at a negative position — writes do not wrap) is silently ignored. |
+| `at` | `at(index: number): number \| undefined` | A slot position; negative counts back from the end (D99) | `number \| undefined` | The slot's number, or `undefined` when the position is outside the list after adjustment. Never throws for a missing slot. |
+| `subarray` | `subarray(begin?, end?): this` | Optional first and last positions (end not included; negative positions count from the end) | A view | A second window onto the **same** bytes. Writing through either window changes what the other sees. |
+| `slice` | `slice(begin?, end?): this` | Optional first and last positions (negative positions count from the end) | A new typed array | An independent copy with its own storage. |
+| `set` | `set(source, offset?): undefined` | Values to copy in, optional starting slot | `undefined` | Copies values into the slots without resizing. If they do not fit — or the offset is negative — a `RangeError` stops the program. |
+| `fill` | `fill(value, start?, end?): this` | The value, optional range (negative positions count from the end) | The typed array | Writes the converted value into every slot in the range. |
+| `copyWithin` | `copyWithin(target, start?, end?): this` | Copy destination, source start, optional source end (negative positions count from the end) | The typed array | Copies a stretch of slots onto another stretch of the same list. |
 | `reverse` | `reverse(): this` | — | The typed array | Flips the slots around, in place. |
-| `indexOf` | `indexOf(value, fromIndex?): number` | A number to find, optional starting slot | `number` | First matching slot position, or `-1`. |
-| `includes` | `includes(value, fromIndex?): boolean` | A number to find, optional starting slot | `boolean` | Yes if the number is in there. |
+| `indexOf` | `indexOf(value, fromIndex?): number` | A number to find, optional starting slot (negative counts from the end) | `number` | First matching slot position, or `-1`. |
+| `includes` | `includes(value, fromIndex?): boolean` | A number to find, optional starting slot (negative counts from the end) | `boolean` | Yes if the number is in there. |
 | `join` | `join(separator?): string` | Optional separator text | `string` | All slot values glued into one text. |
 | `length` | `length: number` | — | `number` | How many slots the view has. |
 | `byteLength` | `byteLength: number` | — | `number` | How many bytes the view covers. |
@@ -63,15 +65,18 @@ Writing converts the value into the slot's kind first:
 
 Views that do not fit their buffer, and `set` copies that overflow, fail with a `RangeError` that exits the program (this one cannot be caught).
 
+In a `"native"` project these properties and positions carry exact widths (`length`/`byteLength`/`byteOffset` are `usize`, relative indexes are `isize`, and `BYTES_PER_ELEMENT` is `u8`); in a `"typescript"` project they stay plain `number`. The slot values themselves always read back as `number`.
+
 ## `ArrayBuffer` and `SharedArrayBuffer`
 
 | Name | Signature | Parameters | Returns | What it does |
 | --- | --- | --- | --- | --- |
 | `new ArrayBuffer` | `new ArrayBuffer(byteLength): ArrayBuffer` | How many bytes | `ArrayBuffer` | A fixed-length bag of zero bytes. |
-| `byteLength` | `byteLength: number` | — | `number` | How many bytes it holds. |
-| `slice` | `slice(begin?, end?): ArrayBuffer` | Optional start and end byte positions | `ArrayBuffer` | A new, separate bag copied from that stretch of bytes. |
+| `new SharedArrayBuffer` | `new SharedArrayBuffer(byteLength): SharedArrayBuffer` | How many bytes | `SharedArrayBuffer` | The shared-storage sibling: several workers can hold windows onto the same bytes. Sharing storage does not make reads and writes safe. |
+| `byteLength` | `byteLength: number` | — | `number` | How many bytes it holds (both kinds). |
+| `slice` | `slice(begin?, end?): this` | Optional start and end byte positions (negative positions count from the end) | `ArrayBuffer` / `SharedArrayBuffer` | A new, separate bag copied from that stretch of bytes, of the same kind as the receiver. |
 
-`SharedArrayBuffer` takes the same constructor. Neither kind locks or synchronises anything; where threads can touch the same bytes, access must be coordinated explicitly.
+Neither kind locks or synchronises anything; where threads can touch the same bytes, access must be coordinated explicitly.
 
 ## `DataView`
 
