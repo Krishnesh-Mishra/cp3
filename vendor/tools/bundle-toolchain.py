@@ -85,6 +85,50 @@ GLIBC_LIBRARIES = re.compile(
     r"^(?:ld-linux.*|lib(?:c|m|mvec|pthread|dl|rt|util|resolv|anl)\.so(?:\..*)?)$"
 )
 
+GLIBC_REQUIREMENT = re.compile(r"GLIBC_(\d+)\.(\d+)")
+
+
+def glibc_floor(text):
+    """Highest GLIBC_x.y version requirement in `readelf -V` output."""
+    floor = None
+    for major, minor in GLIBC_REQUIREMENT.findall(text):
+        version = (int(major), int(minor))
+        if floor is None or version > floor:
+            floor = version
+    return floor
+
+
+def record_glibc_floor(root):
+    """Record the oldest glibc the bundled binaries/libraries can run on.
+
+    The shared libraries copied by copy_shared_dependencies come from
+    this build host, so they may require GLIBC versions newer than a
+    user's host provides (Debian 13 ships glibc 2.41; a libedit.so.2
+    built against GLIBC_2.42 then fails to load with "version
+    GLIBC_2.42 not found"). `cp3 doctor` compares this floor against
+    the host glibc and flags the mismatch before it bites mid-build.
+    """
+    floor = None
+    candidates = [root / "bin" / name for name in ("clang++", "ld.lld")]
+    candidates += sorted((root / "lib").glob("*.so*"))
+    for candidate in candidates:
+        if not candidate.is_file():
+            continue
+        try:
+            text = output("readelf", "-V", str(candidate))
+        except (OSError, subprocess.CalledProcessError):
+            continue
+        version = glibc_floor(text)
+        if version is not None and (floor is None or version > floor):
+            floor = version
+    if floor is None:
+        raise ValueError(
+            "no GLIBC version requirements found in bundled binaries "
+            "(is readelf available on this host?)"
+        )
+    (root / "glibc-min.txt").write_text(f"{floor[0]}.{floor[1]}\n", encoding="ascii")
+    print(f"Bundled binaries require glibc >= {floor[0]}.{floor[1]}")
+
 
 def copy_shared_dependencies(binaries, root, patchelf):
     libraries = root / "lib"
@@ -135,6 +179,7 @@ def bundle_linux(args, root):
     copy(linker, root / "bin" / "ld.lld")
     copy(libclang, root / "lib" / "libclang.so")
     copy_shared_dependencies((driver, linker, libclang), root, args.patchelf)
+    record_glibc_floor(root)
     copy_resources(driver, root, architecture)
 
     sysroot = root / "sysroot"
