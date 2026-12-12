@@ -112,17 +112,6 @@ One direct build+run per language (benchlib build commands, single
 run, spawn-inclusive wall time on the authoring machine). All eight
 printed exactly `1000000\n499999500000`:
 
-| language | wall time |
-| --- | --- |
-| cpp | 2288 ms |
-| rust | 1264 ms |
-| go | 822 ms |
-| java | 1287 ms |
-| js | 334 ms |
-| python | 2674 ms |
-| cp3 | 642 ms |
-| goose | 794 ms |
-
 All runs are in the target band at the constants above, so no constant
 adjustment was needed.
 

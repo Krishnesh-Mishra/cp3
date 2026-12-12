@@ -158,17 +158,6 @@ lands at 3.5-4.4k req/s through the Python client), so these latencies
 are a sanity signal, not a server ranking; the 120 s protocol's runner
 client is what makes the real numbers.
 
-| lang | port | requests | req/s | p50 ms | p95 ms | **p99 ms** | **p99.9 ms** | max ms | RSS start MB | RSS median MB | RSS end MB |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `cp3` | 18181 | 88258 | 4412.9 | 0.763 | 1.984 | 3.121 | 5.870 | 18.002 | 10.29 | 10.30 | 10.30 |
-| `cpp` | 18182 | 80869 | 4043.4 | 0.408 | 4.041 | 7.029 | 11.009 | 45.184 | 5.16 | 5.24 | 5.18 |
-| `rust` | 18183 | 80528 | 4026.4 | 0.280 | 5.618 | 8.124 | 13.028 | 26.386 | 4.90 | 4.99 | 4.93 |
-| `go` | 18184 | 81923 | 4096.1 | 0.729 | 2.107 | 5.958 | 21.216 | 33.816 | 8.67 | 17.23 | 17.86 |
-| `java` | 18185 | 82182 | 4109.1 | 0.718 | 2.306 | 4.147 | 17.149 | 37.524 | 56.80 | 285.78 | 282.97 |
-| `js` | 18186 | 75159 | 3757.9 | 0.872 | 2.945 | 5.247 | 8.589 | 110.859 | 47.77 | 55.04 | 55.00 |
-| `python` | 18187 | 69737 | 3486.8 | 0.760 | 3.115 | 7.665 | 24.629 | 52.064 | 22.46 | 22.95 | 22.44 |
-| `goose` | 18188 | - | - | - | - | - | - | - | - | - | FAILED (below) |
-
 Reading the RSS column at this scale: the hand-rolled servers (`cpp`,
 `rust`) are flat within noise; `cp3` plateaus immediately; `go` roughly
 doubles to ~18 MB (heap goal under load); `java`'s working set grows to

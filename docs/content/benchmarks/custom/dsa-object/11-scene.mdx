@@ -1,0 +1,30 @@
+---
+title: "scene"
+description: "Tree depth 4, 1..4 kids, 16 frames animate + update. Emit count, total. Run: python benchmarks/runner/runbenchmark.py --only scene"
+---
+import { CaseResults } from "@/components/benchmark-case-results";
+
+Tree depth 4, 1..4 kids, 16 frames animate + update. Emit count, total.
+Run: `python benchmarks/runner/run_benchmark.py --only scene`
+
+## Results
+
+<CaseResults data={[{"lang":"goose","kind":"faster","x":1.37,"medianMs":10.43,"bestMs":9.97,"p95Ms":86.96,"cv":127.8,"rss":4.3,"binKiB":60},{"lang":"cpp","kind":"faster","x":1.01,"medianMs":14.17,"bestMs":9.96,"p95Ms":102.7,"cv":120.3,"rss":4.7,"binKiB":54},{"lang":"cp3","kind":"baseline","x":null,"medianMs":14.34,"bestMs":11.97,"p95Ms":212,"cv":153.5,"rss":5.2,"binKiB":532},{"lang":"rust","kind":"slower","x":1.13,"medianMs":16.26,"bestMs":12.19,"p95Ms":245.8,"cv":187.5,"rss":3.7,"binKiB":842},{"lang":"go","kind":"slower","x":1.3,"medianMs":18.62,"bestMs":13.97,"p95Ms":287.6,"cv":189.4,"rss":5.4,"binKiB":1752},{"lang":"python","kind":"slower","x":2.83,"medianMs":40.52,"bestMs":33,"p95Ms":76.26,"cv":29.2,"rss":11.1},{"lang":"js","kind":"slower","x":4.29,"medianMs":61.45,"bestMs":58.4,"p95Ms":79.94,"cv":11.1,"rss":35.5},{"lang":"java","kind":"slower","x":5.1,"medianMs":73.05,"bestMs":65.62,"p95Ms":98.47,"cv":15.6,"rss":38.9,"binKiB":2}]} />
+
+_Updated 2026-12-03T23:52:08 by `python benchmarks/runner/run_benchmark.py --reps 10 --seconds 10`._
+
+```text
+  ◆ scene  expected = 23
+4747 | cross-language checksum | median/best/p95 ms; CV = variation %
+  lang    median ms  best ms  p95 ms    CV%        vs cp3  RSS MiB  bin KiB
+  ─────────────────────────────────────────────────────────────────────────
+  goose       10.43     9.97   86.96  127.8  1.37x faster      4.3       60
+  cpp         14.17     9.96   102.7  120.3  1.01x faster      4.7       54
+  cp3         14.34    11.97   212.0  153.5      baseline      5.2      532
+  rust        16.26    12.19   245.8  187.5  1.13x slower      3.7      842
+  go          18.62    13.97   287.6  189.4  1.30x slower      5.4     1752
+  python      40.52    33.00   76.26   29.2  2.83x slower     11.1        -
+  js          61.45    58.40   79.94   11.1  4.29x slower     35.5        -
+  java        73.05    65.62   98.47   15.6  5.10x slower     38.9        2
+    ✓  output verified: 8/8 match oracle '23\n4747'
+```

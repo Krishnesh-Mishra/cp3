@@ -1,5 +1,6 @@
 import { source } from '@/lib/source';
 import { DocsShell } from '@/components/docs-shell';
+import { WheelForward } from '@/components/wheel-forward';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { ReactNode } from 'react';
@@ -24,6 +25,7 @@ const version = (() => {
 export default function Layout({ children }: { children: ReactNode }) {
   return (
     <DocsShell tree={source.getPageTree()} version={version}>
+      <WheelForward />
       {children}
     </DocsShell>
   );

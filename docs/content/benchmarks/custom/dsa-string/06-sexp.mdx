@@ -1,0 +1,33 @@
+---
+title: "sexp"
+description: "Generate 100 s-expr texts depth 4 (seed 12345, xorshift64). Emit text length and FNV-1a hash of concatenated text."
+---
+import { CaseResults } from "@/components/benchmark-case-results";
+
+Generate 100 s-expr texts depth 4 (seed 12345, xorshift64). Emit text length and FNV-1a hash of concatenated text.
+
+Run: `python benchmarks/runner/run_benchmark.py --only sexp`
+
+## Results
+
+<CaseResults data={[{"lang":"go","kind":"faster","x":6.09,"medianMs":11.89,"bestMs":11.03,"p95Ms":283.2,"cv":217.3,"rss":6.2,"binKiB":1754},{"lang":"cpp","kind":"faster","x":5.5,"medianMs":13.18,"bestMs":10.4,"p95Ms":75.45,"cv":101,"rss":4.7,"binKiB":56},{"lang":"rust","kind":"faster","x":4.74,"medianMs":15.28,"bestMs":11.03,"p95Ms":224.2,"cv":180,"rss":4.7,"binKiB":841},{"lang":"cp3","kind":"baseline","x":null,"medianMs":72.43,"bestMs":70.88,"p95Ms":276.2,"cv":70.6,"rss":7.1,"binKiB":532},{"lang":"java","kind":"slower","x":1.09,"medianMs":79.18,"bestMs":71.64,"p95Ms":125.7,"cv":19.9,"rss":39.8,"binKiB":1},{"lang":"js","kind":"slower","x":1.1,"medianMs":79.97,"bestMs":73.15,"p95Ms":115.1,"cv":14.6,"rss":44.1},{"lang":"python","kind":"slower","x":1.53,"medianMs":110.5,"bestMs":101.4,"p95Ms":137.6,"cv":11.2,"rss":11.8}]} />
+
+_Updated 2026-12-03T23:52:19 by `python benchmarks/runner/run_benchmark.py --reps 10 --seconds 10`._
+
+```text
+  ◆ sexp  cross-check only (no oracle yet) | sexp | median/best/p95 ms; CV = variation %
+  lang    median ms  best ms  p95 ms    CV%        vs cp3  RSS MiB  bin KiB
+  ─────────────────────────────────────────────────────────────────────────
+  go          11.89    11.03   283.2  217.3  6.09x faster      6.2     1754
+  cpp         13.18    10.40   75.45  101.0  5.50x faster      4.7       56
+  rust        15.28    11.03   224.2  180.0  4.74x faster      4.7      841
+  cp3         72.43    70.88   276.2   70.6      baseline      7.1      532
+  java        79.18    71.64   125.7   19.9  1.09x slower     39.8        1
+  js          79.97    73.15   115.1   14.6  1.10x slower     44.1        -
+  python      110.5    101.4   137.6   11.2  1.53x slower     11.8        -
+    ✗  rust output '122590\n6764934848165057546'; expected '56938\n13287444230854067034'
+
+gate: BIG WARN (fix this): sexp: cp3 72 ms is 5.50x cpp (13 ms), tripwire 1.20x
+gate: BIG WARN (fix this): sexp: cp3 72 ms is 4.74x rust (15 ms), tripwire 1.20x
+gate: BIG WARN (fix this): sexp: cp3 72 ms is 6.09x go (12 ms), tripwire 1.00x
+```

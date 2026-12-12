@@ -1,0 +1,27 @@
+---
+title: "interp"
+description: "Expr tree depth 4, eval 8 passes with pass index at leaves. Emit count, total. Run: python benchmarks/runner/runbenchmark.py --only interp"
+---
+import { CaseResults } from "@/components/benchmark-case-results";
+
+Expr tree depth 4, eval 8 passes with pass index at leaves. Emit count, total.
+Run: `python benchmarks/runner/run_benchmark.py --only interp`
+
+## Results
+
+<CaseResults data={[{"lang":"cpp","kind":"faster","x":1.04,"medianMs":15.56,"bestMs":13.43,"p95Ms":85.14,"cv":95.2,"rss":3.3,"binKiB":51},{"lang":"cp3","kind":"baseline","x":null,"medianMs":16.14,"bestMs":14.65,"p95Ms":207.7,"cv":142.5,"rss":6.1,"binKiB":518},{"lang":"python","kind":"slower","x":2.54,"medianMs":41.04,"bestMs":37.2,"p95Ms":69.24,"cv":24.2,"rss":11.1},{"lang":"js","kind":"slower","x":4.35,"medianMs":70.29,"bestMs":61.66,"p95Ms":82.26,"cv":10.7,"rss":35.4},{"lang":"java","kind":"slower","x":4.47,"medianMs":72.15,"bestMs":67.4,"p95Ms":87.76,"cv":7.8,"rss":38.8,"binKiB":1}]} />
+
+_Updated 2026-12-03T23:50:45 by `python benchmarks/runner/run_benchmark.py --reps 10 --seconds 10`._
+
+```text
+  ◆ interp  expected = 24
+914237 | cross-language checksum | median/best/p95 ms; CV = variation %
+  lang    median ms  best ms  p95 ms    CV%        vs cp3  RSS MiB  bin KiB
+  ─────────────────────────────────────────────────────────────────────────
+  cpp         15.56    13.43   85.14   95.2  1.04x faster      3.3       51
+  cp3         16.14    14.65   207.7  142.5      baseline      6.1      518
+  python      41.04    37.20   69.24   24.2  2.54x slower     11.1        -
+  js          70.29    61.66   82.26   10.7  4.35x slower     35.4        -
+  java        72.15    67.40   87.76    7.8  4.47x slower     38.8        1
+    ✓  output verified: 5/5 match oracle '24\n914237'
+```

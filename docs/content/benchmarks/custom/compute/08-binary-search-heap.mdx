@@ -1,0 +1,90 @@
+---
+title: "binary-search-heap"
+description: "Three phases folded into one running total total, starting at 0. Every fold is total = (total 31 + x) % 65521, so the total only matches if all three phases run in the same..."
+---
+import { CaseResults } from "@/components/benchmark-case-results";
+
+Three phases folded into one running total `total`, starting at 0. Every
+fold is `total = (total * 31 + x) % 65521`, so the total only matches if
+all three phases run in the same order with the same stream consumption.
+The stream is xorshift64 (`y ^= y << 13; y ^= y >> 7; y ^= y << 17`,
+64-bit unsigned), advanced once per generated value.
+
+Phase 1 - binary search: build the ascending array `arr[i] = i * 2` for
+`i` in `0..499999` (even keys `0..999998`). Then run 200000 searches over
+a stream seeded with 777: `target = next % 1000000`, followed by a hand
+binary search (`lo = 0`, `hi = N - 1`; while `lo <= hi`:
+`mid = (lo + hi) / 2` rounded down; equal sets `found = mid` and stops,
+`arr[mid] < target` sets `lo = mid + 1`, otherwise `hi = mid - 1`; a miss
+leaves `found = -1`). Fold `found + 1` per search, so a miss folds 0.
+
+Phase 2 - max-heap: continuing the same phase-1 stream, push 200000
+values `next % 1000000` into a hand-written 0-indexed max-heap (parent
+`(i - 1) / 2`, children `2i + 1` and `2i + 2`; sift up on push, sift down
+on pop choosing the larger child, the left child on a tie). Then pop all
+200000 values in descending order, folding `v % 65521` per pop.
+
+Phase 3 - Dijkstra: a directed graph on 20000 nodes, stored as arrays of
+vectors (parallel target and weight lists per node; duplicates kept, no
+`j == i` case arises at this size, so every node has out-degree 4 and
+there are 80000 edges). Construction, `i` in `0..19999`, for each `j` in
+`[(i+1)%V, (i*7+3)%V, (i*13+29)%V, (i*31+101)%V]` with `j != i`: advance
+a fresh stream seeded with 4242 and append edge `(j, w)` with
+`w = 1 + (next % 97)`, in construction order. Dijkstra from node 0:
+`dist` init `1000000000` with `dist[0] = 0`, driven by a hand-written
+min-heap of `(dist, node)` pairs (two parallel arrays, compared by dist
+then node id, same sift shape choosing the smaller child, left on a tie).
+Pop the minimum; skip the entry if its dist is greater than `dist[node]`
+or the node is already visited; otherwise mark visited, fold
+`d % 65521`, and relax the outgoing edges in adjacency order, pushing
+`(nd, v)` on every strict `nd < dist[v]` improvement. Every node is
+finalised. A* is not included; Dijkstra via the hand min-heap is the
+priority-queue phase.
+
+Constants: `SORTED_N = 500000`, `SEARCHES = 200000`, `HEAP_N = 200000`,
+`V = 20000`, `MOD = 65521`, `INF = 1000000000`, search/heap stream seed
+`777`, graph stream seed `4242`.
+
+Rules: the binary search and both heaps are hand-written in every entry;
+the standard library is used only for plain arrays/vectors and IO. No
+library search, sorting, or heap types and no external packages.
+
+Expected stdout (2 lines): `20000` then `28904`.
+Run: `python benchmarks/runner/run_benchmark.py --only binary-search-heap`
+
+Deviations: only return-plumbing for the popped `(dist, node)` pair
+differs by language (tuple or multiple returns, a small entry
+object, a pair array, or globals in Goose); the sift comparisons and
+update order are identical. Go's slice helpers return the slice because
+appending can reallocate it. Java holds the unsigned 64-bit stream in a
+signed `long`, so it uses the logical right shift and unsigned remainder;
+the bit pattern and values are the same. JavaScript keeps the stream in
+`BigInt` with an explicit 64-bit mask. Goose has no references, so graph
+nodes live in a pool struct array and `adjTo`/`adjW` hold pool indices
+(`i64[..4]`, the maximum out-degree); all operations are otherwise
+identical.
+
+## Results
+
+<CaseResults data={[{"lang":"goose","kind":"faster","x":1.37,"medianMs":72.3,"bestMs":70.51,"p95Ms":154.1,"cv":41.7,"rss":11.1,"binKiB":61},{"lang":"cpp","kind":"faster","x":1.34,"medianMs":74.01,"bestMs":71.47,"p95Ms":113.3,"cv":22.1,"rss":13.2,"binKiB":25},{"lang":"rust","kind":"faster","x":1.32,"medianMs":75.36,"bestMs":74.38,"p95Ms":233.8,"cv":63.2,"rss":13.4,"binKiB":845},{"lang":"cp3","kind":"baseline","x":null,"medianMs":99.32,"bestMs":97.5,"p95Ms":402.6,"cv":71.8,"rss":16.9,"binKiB":545},{"lang":"go","kind":"slower","x":1.63,"medianMs":162.2,"bestMs":118,"p95Ms":604.9,"cv":87.3,"rss":16.4,"binKiB":1756},{"lang":"js","kind":"slower","x":3.14,"medianMs":311.9,"bestMs":211.6,"p95Ms":321.2,"cv":20.1,"rss":77.6},{"lang":"java","kind":"slower","x":3.25,"medianMs":323.1,"bestMs":305.5,"p95Ms":330.8,"cv":3.1,"rss":119.1,"binKiB":5},{"lang":"python","kind":"slower","x":16.88,"medianMs":1676.2,"bestMs":1577.6,"p95Ms":2860.4,"cv":28.5,"rss":39.9}]} />
+
+_Updated 2026-12-12T23:10:58 by `python benchmarks/runner/run_benchmark.py --only binary-search-heap --reps 5`._
+
+```text
+  * binary-search-heap  expected = 20000
+28904 | cross-language checksum | median/best/p95 ms; CV = variation %
+  lang    median ms  best ms  p95 ms   CV%         vs cp3  RSS MiB  bin KiB
+  -------------------------------------------------------------------------
+  goose       72.30    70.51   154.1  41.7   1.37x faster     11.1       61
+  cpp         74.01    71.47   113.3  22.1   1.34x faster     13.2       25
+  rust        75.36    74.38   233.8  63.2   1.32x faster     13.4      845
+  cp3         99.32    97.50   402.6  71.8       baseline     16.9      545
+  go          162.2    118.0   604.9  87.3   1.63x slower     16.4     1756
+  js          311.9    211.6   321.2  20.1   3.14x slower     77.6        -
+  java        323.1    305.5   330.8   3.1   3.25x slower    119.1        5
+  python     1676.2   1577.6  2860.4  28.5  16.88x slower     39.9        -
+    +  output verified: 8/8 match oracle '20000\n28904'
+
+gate: BIG WARN (fix this): binary-search-heap: cp3 99 ms is 1.34x cpp (74 ms), tripwire 1.20x
+gate: BIG WARN (fix this): binary-search-heap: cp3 99 ms is 1.32x rust (75 ms), tripwire 1.20x
+```

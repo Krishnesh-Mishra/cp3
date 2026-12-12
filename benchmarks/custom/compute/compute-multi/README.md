@@ -45,14 +45,6 @@ cpp, rust, go, js and python were built and run: all printed `131434424`.
 Wall-clock best-of-2 from the labeled run in `../results.md`
 (`runner/results/2026-10-18T0803-local/`, process startup included):
 
-| language | best wall time | vs its single-thread run |
-| --- | --- | --- |
-| rust | 19 ms | ~6.8x faster |
-| cpp | 23 ms | ~6.6x faster |
-| go | 30 ms | ~6.4x faster |
-| js (node) | 261 ms | ~4.1x faster |
-| python | 1343 ms | ~7.2x faster |
-
 (The speedup column is computed from the two tables of that run; absolute
 numbers are machine-specific.)
 

@@ -4,17 +4,17 @@
   "pagesIndex": "index",
   "pages": [
     "index",
-    "01-graph-adj-list.md",
-    "02-graph-bfs.md",
-    "03-graph-big-traversal.md",
-    "04-hash-string-int.md",
-    "05-map-churn.md",
-    "06-ordered-map-churn.md",
-    "07-ordered-set-churn.md",
-    "08-push.md",
-    "09-set-growth.md",
-    "10-skip-list.md",
-    "11-small-map-churn.md",
-    "12-union-find-objects.md"
+    "01-graph-adj-list.mdx",
+    "02-graph-bfs.mdx",
+    "03-graph-big-traversal.mdx",
+    "04-hash-string-int.mdx",
+    "05-map-churn.mdx",
+    "06-ordered-map-churn.mdx",
+    "07-ordered-set-churn.mdx",
+    "08-push.mdx",
+    "09-set-growth.mdx",
+    "10-skip-list.mdx",
+    "11-small-map-churn.mdx",
+    "12-union-find-objects.mdx"
   ]
 }

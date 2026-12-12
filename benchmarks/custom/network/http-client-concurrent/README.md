@@ -233,17 +233,6 @@ Historical record at the previous REQUESTS=5000 (superseded by the
 2500 adjustment above; the suite rerun at 2500 is what results.md
 records):
 
-| language | stdout | match | wall (1 rep) | build |
-| --- | --- | --- | --- | --- |
-| cpp | `5000\nfold=387457500` | yes | 59797 ms | 5360 ms |
-| rust | `5000\nfold=387457500` | yes | 27067 ms | 1160 ms |
-| go | `5000\nfold=387457500` | yes | 2563 ms | 79940 ms |
-| js | `5000\nfold=387457500` | yes | 2227 ms | - |
-| python | `5000\nfold=387457500` | yes | 5921 ms | - |
-| java | `5000\nfold=387457500` | yes | 5043 ms | 1744 ms |
-| cp3 | `5000\nfold=387457500` | yes | 5377 ms | 46820 ms |
-| goose | omitted (no client in vendored stdlib) | - | - | - |
-
 Caveats, honestly scoped: this machine was concurrently running
 other benchmark lanes during verification, so wall times (and the
 isolated cp3/java diagnostics described above) are load-dependent -

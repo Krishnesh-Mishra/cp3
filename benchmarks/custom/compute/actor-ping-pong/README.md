@@ -97,17 +97,6 @@ One direct build+run per language (benchlib build commands, single
 run, spawn-inclusive wall time on the authoring machine). All eight
 printed exactly `250373033\n750000`:
 
-| language | wall time |
-| --- | --- |
-| cpp | 8008 ms |
-| rust | 623 ms |
-| go | 1234 ms |
-| java | 795 ms |
-| js | 254 ms |
-| python | 8241 ms |
-| cp3 | 630 ms |
-| goose | 806 ms |
-
 Slowest here is ~8.2 s and fastest ~0.25 s, inside the target band at
 `ROUNDS = 750000`, so no constant adjustment was needed. (The C++
 entry's MinGW `condition_variable` park/wake is the expensive

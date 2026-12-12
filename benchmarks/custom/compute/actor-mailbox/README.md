@@ -125,17 +125,6 @@ run, spawn-inclusive wall time on the authoring machine). All eight
 printed exactly `256000\n1280214994\n2744000` (line endings normalised
 for the comparison):
 
-| language | wall time |
-| --- | --- |
-| cpp | 252 ms |
-| rust | 292 ms |
-| go | 224 ms |
-| java | 415 ms |
-| js | 467 ms |
-| python | 3936 ms |
-| cp3 | 470 ms |
-| goose | 263 ms |
-
 All runs are in the target band at the constants above (slowest Python
 well under ~20 s/run, fastest well over 100 ms), so no constant
 adjustment was needed. Rust was built with benchlib's GNU-target

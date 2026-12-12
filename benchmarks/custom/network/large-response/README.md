@@ -82,17 +82,6 @@ Each server was built, started on its own port (18151-18157), waited on until
 process id. The client computed the model body and its fold in-script
 (`fold = 18807`) and asserted byte-for-byte equality.
 
-| lang | port | `/healthz` | `/big` headers | `/big` body | keep-alive x3 on one connection | `/nope` |
-| --- | --- | --- | --- | --- | --- | --- |
-| cp3 | 18151 | PASS | PASS | PASS (fold 18807) | PASS [18807, 18807, 18807] | PASS |
-| cpp | 18152 | PASS | PASS | PASS (fold 18807) | PASS [18807, 18807, 18807] | PASS |
-| rust | 18153 | PASS | PASS | PASS (fold 18807) | PASS [18807, 18807, 18807] | PASS |
-| go | 18154 | PASS | PASS | PASS (fold 18807) | PASS [18807, 18807, 18807] | PASS |
-| java | 18155 | PASS | PASS | PASS (fold 18807) | PASS [18807, 18807, 18807] | PASS |
-| js | 18156 | PASS | PASS | PASS (fold 18807) | PASS [18807, 18807, 18807] | PASS |
-| python | 18157 | PASS | PASS | PASS (fold 18807) | PASS [18807, 18807, 18807] | PASS |
-| goose | 18158 | FAILED | FAILED | FAILED | FAILED | FAILED |
-
 `/big` header checks: status 200, `Content-Type: application/octet-stream`,
 `Content-Length: 1048576`, and no chunked `Transfer-Encoding`.
 

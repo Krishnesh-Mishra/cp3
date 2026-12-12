@@ -1,0 +1,32 @@
+---
+title: "particles"
+description: "N=5000 particles, STEPS=50, dt=0.0625, g=8.0 (all binary32). Emit count and quantized checksum. Run: python benchmarks/runner/runbenchmark.py --only particles"
+---
+import { CaseResults } from "@/components/benchmark-case-results";
+
+N=5000 particles, STEPS=50, dt=0.0625, g=8.0 (all binary32). Emit count and quantized checksum.
+Run: `python benchmarks/runner/run_benchmark.py --only particles`
+
+## Results
+
+<CaseResults data={[{"lang":"rust","kind":"faster","x":1.17,"medianMs":12.84,"bestMs":11.48,"p95Ms":237.8,"cv":188.4,"rss":4.6,"binKiB":840},{"lang":"goose","kind":"faster","x":1.14,"medianMs":13.14,"bestMs":10.52,"p95Ms":103.9,"cv":129.7,"rss":4.4,"binKiB":61},{"lang":"cpp","kind":"faster","x":1.01,"medianMs":14.78,"bestMs":12.19,"p95Ms":94.1,"cv":107.2,"rss":3.6,"binKiB":49},{"lang":"cp3","kind":"baseline","x":null,"medianMs":14.98,"bestMs":14.05,"p95Ms":232.2,"cv":152.2,"rss":5.4,"binKiB":562},{"lang":"go","kind":"slower","x":1.17,"medianMs":17.54,"bestMs":10.54,"p95Ms":368.8,"cv":208.6,"rss":6,"binKiB":1751},{"lang":"js","kind":"slower","x":5.91,"medianMs":88.49,"bestMs":75.5,"p95Ms":112.2,"cv":13.5,"rss":41},{"lang":"java","kind":"slower","x":7.17,"medianMs":107.3,"bestMs":97.4,"p95Ms":129.5,"cv":9.8,"rss":38.3,"binKiB":1},{"lang":"python","kind":"slower","x":30.84,"medianMs":461.9,"bestMs":438.4,"p95Ms":488.4,"cv":4.1,"rss":12.1}]} />
+
+_Updated 2026-12-03T23:51:25 by `python benchmarks/runner/run_benchmark.py --reps 10 --seconds 10`._
+
+```text
+  ◆ particles  expected = 5000
+28315536 | cross-language checksum | median/best/p95 ms; CV = variation %
+  lang    median ms  best ms  p95 ms    CV%         vs cp3  RSS MiB  bin KiB
+  ──────────────────────────────────────────────────────────────────────────
+  rust        12.84    11.48   237.8  188.4   1.17x faster      4.6      840
+  goose       13.14    10.52   103.9  129.7   1.14x faster      4.4       61
+  cpp         14.78    12.19   94.10  107.2   1.01x faster      3.6       49
+  cp3         14.98    14.05   232.2  152.2       baseline      5.4      562
+  go          17.54    10.54   368.8  208.6   1.17x slower      6.0     1751
+  js          88.49    75.50   112.2   13.5   5.91x slower     41.0        -
+  java        107.3    97.40   129.5    9.8   7.17x slower     38.3        1
+  python      461.9    438.4   488.4    4.1  30.84x slower     12.1        -
+    ✓  output verified: 8/8 match oracle '5000\n28315536'
+
+gate: WARN particles: cp3 15 ms is 1.17x rust (13 ms), watch 1.05x
+```

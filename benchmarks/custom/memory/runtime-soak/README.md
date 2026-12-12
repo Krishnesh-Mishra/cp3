@@ -152,17 +152,6 @@ All eight printed exactly `417395\n1`, and no temp file remained
 afterward (OS-temp file checked for the seven temp-dir entries,
 the goose working-directory file for goose):
 
-| language | wall time |
-| --- | --- |
-| js | 159 ms |
-| java | 224 ms |
-| rust | 1185 ms |
-| goose | 1751 ms |
-| python | 1816 ms |
-| cpp | 2289 ms |
-| cp3 | 2621 ms |
-| go | 3451 ms |
-
 Slowest is go at ~3.5 s — far under the ~20 s/run rescale
 threshold, so `SESSIONS`/`ROUNDS` are unchanged. (js/java are
 spawn-dominated at this scale; the natural Python/cp3 values

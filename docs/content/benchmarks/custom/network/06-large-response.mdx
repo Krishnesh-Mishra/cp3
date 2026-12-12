@@ -1,0 +1,150 @@
+---
+title: "large-response"
+description: "A large-body response: an HTTP server that generates a fixed 1 MiB payload at startup and streams the identical bytes on every GET /big. This is the task where response framing..."
+---
+import { CaseResults } from "@/components/benchmark-case-results";
+
+A large-body response: an HTTP server that generates a fixed 1 MiB payload at
+startup and streams the identical bytes on every `GET /big`. This is the task
+where response framing (Content-Length vs chunked), full-write behaviour, and
+keep-alive actually mean something.
+
+Contract, identical in every language:
+
+| request | response |
+| --- | --- |
+| `GET /healthz` | `200` text/plain `ok` |
+| `GET /big` | `200` application/octet-stream, `Content-Length: 1048576`, body below |
+| anything else | `404` text/plain `not found` |
+
+Body formula: `b[i] = (i * 31 + 7) % 256` for `i` in `0..1048575`, generated
+once at startup (or equivalently per request) so every response is
+byte-identical. First 16 bytes: `07 26 45 64 83 a2 c1 e0 ff 1e 3d 5c 7b 9a b9 d8`.
+
+Expected body fold (rolling `total = (total * 31 + b) % 65521` over the body):
+**18807**.
+
+Every entry listens on `127.0.0.1` only, takes the port as `argv[1]`
+(default 8080), speaks HTTP/1.1 with a correct `Content-Length`, and writes
+the body fully. All entries are standard-library only: `node:http`,
+`net/http`, `http.server`, the JDK `com.sun.net.httpserver`, `std`
+`TcpListener`, hand-rolled sockets, and cp3 `std/network`. No external
+frameworks or packages anywhere.
+
+## Entries
+
+| row | entry | source |
+| --- | --- | --- |
+| `cp3` | `std/network` | `cp3/src/index.cp3`, `cp3/package.json` |
+| `cpp` | hand-rolled sockets (Winsock2) | `cpp/main.cpp` |
+| `rust` | `std::net` TcpListener | `rust/main.rs` |
+| `go` | `net/http` | `go/main.go` |
+| `java` | JDK `com.sun.net.httpserver` | `java/Main.java` |
+| `js` | `node:http` | `js/main.mjs` |
+| `python` | `http.server` (threaded) | `python/main.py` |
+| `goose` | FAILED - see below | `goose/main.goose` |
+
+Hand-rolled servers (C++, Rust) run one thread per connection with an
+HTTP/1.1 keep-alive loop and a send-until-done loop; the framework-backed
+entries rely on their stack's keep-alive. Paths are matched with the query
+string stripped.
+
+## Run one by hand
+
+```bash
+# cpp
+g++ -std=c++20 -O3 -o large-response.exe benchmarks/cases/network/large-response/cpp/main.cpp -lws2_32
+benchmarks/.cache/large-response-build/large-response.exe 18152
+
+# rust (gnu target: the MSVC linker, link.exe, is not required)
+rustc -O --edition 2021 --target x86_64-pc-windows-gnu \
+      -o large-response-rust.exe benchmarks/cases/network/large-response/rust/main.rs
+
+# go
+go build -o large-response-go.exe benchmarks/cases/network/large-response/go/main.go
+
+# java
+javac -d <classes-dir> benchmarks/cases/network/large-response/java/Main.java
+java -cp <classes-dir> Main 18155
+
+# js
+node benchmarks/cases/network/large-response/js/main.mjs 18156
+
+# python
+python benchmarks/cases/network/large-response/python/main.py 18157
+
+# cp3 - build first, then run the binary (from cp3/)
+cp3c build src/index.cp3
+benchmarks/cases/network/large-response/cp3/.cp3/out/index.exe 18151
+```
+
+## Verification record (standalone, not the suite runner)
+
+Each server was built, started on its own port (18151-18157), waited on until
+`GET /healthz` answered, and exercised with a Python client
+(`http.client` plus a raw-socket keep-alive probe), then stopped by exact
+process id. The client computed the model body and its fold in-script
+(`fold = 18807`) and asserted byte-for-byte equality.
+
+`/big` header checks: status 200, `Content-Type: application/octet-stream`,
+`Content-Length: 1048576`, and no chunked `Transfer-Encoding`.
+
+cp3 note: `res.write()` is cp3's chunked-streaming terminal and ignores a
+preset `Content-Length` (body bytes were still exact when tried), so the
+entry uses `res.header("Content-Type", ...)` + `res.text(payload)` - the
+terminal that frames with Content-Length - for both routes, which is also
+what keeps `/healthz` and the 404 at bare `text/plain` instead of
+`res.text`'s default `text/plain; charset=utf-8`. cp3 strings carry bytes
+raw (`String.fromCharCode(200)` is the single byte `0xC8`; NULs survive), so
+the generated text payload is the byte-exact body. Built with cp3c 0.3.1
+(the installed compiler; `build/bin/cp3c.exe` 0.2.0 rejects the native
+`u16`/`i64` types with `CP3302`).
+
+## FAILED: goose
+
+The Goose standard library has no networking module (stdlib ships base64,
+binary, csv, dictionary, exception, json, math, os, regex, std, vec), so
+`goose/main.goose` is the natural attempt: the socket calls declared as
+`extern` C functions in the stdlib's own FFI style, driven from Goose code.
+The attempt typechecks (`goose check`: ok), but the Winsock symbols are not
+linked into either execution path:
+
+* `goose main.goose -- 18158` (JIT):
+  `tcc: error: unresolved reference to 'WSAStartup'` (and likewise
+  `socket`, `bind`, `listen`, `accept`, `recv`, `send`, `closesocket`),
+  exit 1.
+* `goose build main.goose`:
+  `ld.exe: main.c:(.text.startup+0x584): undefined reference to 'send'`
+  (and likewise for the other Winsock symbols; `ws2_32` is not on the
+  link), exit 1.
+
+Kept as-is pending a Goose networking surface; no other goose entry was
+attempted because there is no stdlib networking to build on.
+
+## Results
+
+<CaseResults data={[{"lang":"python","kind":"faster","x":1.81,"p50Ms":1.43,"p95Ms":1.68,"bootMs":241.8,"okRun":"1/1","reqPerSec":3389,"errors":0,"rss":25.1},{"lang":"go","kind":"faster","x":1.81,"p50Ms":0.79,"p95Ms":7.59,"bootMs":1034.2,"okRun":"1/1","reqPerSec":3387,"errors":0,"rss":58.2,"binKiB":6162},{"lang":"rust","kind":"faster","x":1.7,"p50Ms":0.85,"p95Ms":1.15,"bootMs":215.4,"okRun":"1/1","reqPerSec":3185,"errors":0,"rss":6.7,"binKiB":854},{"lang":"java","kind":"faster","x":1.32,"p50Ms":1.51,"p95Ms":8.12,"bootMs":307.7,"okRun":"1/1","reqPerSec":2467,"errors":0,"rss":348.3,"binKiB":4},{"lang":"cpp","kind":"faster","x":1.22,"p50Ms":0.58,"p95Ms":0.65,"bootMs":99.2,"okRun":"1/1","reqPerSec":2283,"errors":0,"rss":7.2,"binKiB":55},{"lang":"js","kind":"faster","x":1.07,"p50Ms":1.69,"p95Ms":2.03,"bootMs":136.5,"okRun":"1/1","reqPerSec":1996,"errors":0,"rss":69.1},{"lang":"cp3","kind":"baseline","x":null,"p50Ms":1.1,"p95Ms":1.31,"bootMs":904.7,"okRun":"1/1","reqPerSec":1871,"errors":0,"rss":19.7,"binKiB":8083},{"lang":"goose","kind":"none","x":null,"note":"build failed: collect2.exe: error: ld returned 1 exit status","okRun":"0/0","errors":0}]} />
+
+_Updated 2026-12-12T21:28:41 by `python benchmarks/runner/run_benchmark.py --only large-response --reps 1`._
+
+```text
+  * large-response  median boot/req/s; pooled latency p50/p95; CV = run-to-run variation %
+  lang    ok/run  boot ms  p50 ms  p95 ms   req/s  RPS CV%  errors        vs cp3  RSS MiB  bin KiB
+  ------------------------------------------------------------------------------------------------
+  python     1/1    241.8    1.43    1.68   3,389        -       0  1.81x faster     25.1        -
+  go         1/1   1034.2    0.79    7.59   3,387        -       0  1.81x faster     58.2     6162
+  rust       1/1    215.4    0.85    1.15   3,185        -       0  1.70x faster      6.7      854
+  java       1/1    307.7    1.51    8.12   2,467        -       0  1.32x faster    348.3        4
+  cpp        1/1     99.2    0.58    0.65   2,283        -       0  1.22x faster      7.2       55
+  js         1/1    136.5    1.69    2.03   1,996        -       0  1.07x faster     69.1        -
+  cp3        1/1    904.7    1.10    1.31   1,871        -       0      baseline     19.7     8083
+  goose      0/0        -       -       -  no run        -       0             -        -        -
+    x goose  build failed: collect2.exe: error: ld returned 1 exit status
+
+gate: BIG WARN (fix this): large-response: cp3 1871 req/s is 1.22x slower than cpp (2283 req/s), tripwire 1.20x
+gate: BIG WARN (fix this): large-response: cp3 1871 req/s is 1.70x slower than rust (3185 req/s), tripwire 1.20x
+gate: BIG WARN (fix this): large-response: cp3 1871 req/s is 1.81x slower than go (3387 req/s), tripwire 1.00x
+gate: BIG WARN (fix this): large-response: cp3 1871 req/s is 1.07x slower than js (1996 req/s), tripwire 1.00x
+gate: BIG WARN (fix this): large-response: cp3 1871 req/s is 1.81x slower than python (3389 req/s), tripwire 1.00x
+gate: BIG WARN (fix this): large-response: cp3 1871 req/s is 1.32x slower than java (2467 req/s), tripwire 1.00x
+```

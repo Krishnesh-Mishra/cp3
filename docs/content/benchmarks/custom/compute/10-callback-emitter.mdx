@@ -1,0 +1,91 @@
+---
+title: "callback-emitter"
+description: "Register 20,000 listeners on a hand-written emitter, then emit 1,000 rounds of events through it. Every entry has the same structure: an Emitter holding lists, an array of 4..."
+---
+import { CaseResults } from "@/components/benchmark-case-results";
+
+Register 20,000 listeners on a hand-written emitter, then emit 1,000
+rounds of events through it. Every entry has the same structure: an
+`Emitter` holding `lists`, an array of 4 listener arrays indexed by
+event code `0..3`; `on(code, fn)` appends a listener to `lists[code]`;
+`emit(code, payload)` invokes that code's listeners synchronously in
+registration order. No event library is used anywhere - the emitter is
+written out in each entry, and the standard library is used only for
+basic arrays/lists and I/O.
+
+Workload, identical in every entry:
+
+- Constants: `LISTENERS = 20000`, `ROUNDS = 1000`, modulus `65521`.
+- Registration: for `k` in `0..19999`, in order, register
+  `makeListener(k)` on code `k % 4`. `makeListener(k)` is a factory
+  returning a real callback/closure that captures its own `k` and folds
+  into the one shared mutable `total`:
+  `total = (total * 31 + (payload + k)) % 65521`.
+- Emit rounds: for `r` in `0..999`, for `code` in `0..3`, in order,
+  `emit(code, r)`.
+
+Because the fold is sequential, the final total only matches if the
+registration order, the per-code listener order and the emit order are
+all correct. Each code ends up with 5,000 listeners.
+
+Expected stdout (2 lines): `20000` then `30895`.
+Run: `python benchmarks/runner/run_benchmark.py --only callback-emitter`
+
+## Deviations and language notes
+
+The emitter shape, registration order, emit rounds, callback semantics,
+fold and output are identical in all 8 entries. Only the spelling of
+"a closure capturing `k` and a shared mutable `total`" differs by
+language:
+
+- Goose (forced deviation): Goose has no closures, so there are no
+  callback values to register. Each registration stores a `Listener`
+  struct `{code, k}` - `k` is the would-be captured sequence number -
+  in the per-event array for its code (`list0`..`list3`), and the
+  single `emit(code, payload)` select function picks the array for
+  `code` and folds each struct's `k` in registration order with the
+  same body. Semantics and order are unchanged.
+- Rust: listeners are `Vec<Box<dyn FnMut(i64)>>` per event. The shared
+  total is an `Rc<Cell<i64>>`; `make_listener(k, total)` moves `k` into
+  the boxed closure and captures a clone of the `Rc`, folding through
+  `Cell::get`/`Cell::set`.
+- C++: listeners are `std::function<void(long long)>`; the factory
+  lambda captures `k` by value and `total` by reference (`[k, &total]`).
+- Go: the factory closure captures `k` by value and the total through
+  an `*int64` pointing at `main`'s `total` variable.
+- Java: listeners are lambdas implementing the `Listener` functional
+  interface. Lambdas capture only effectively-final values, so the
+  shared total is a `Cell` object and each lambda captures the same
+  `Cell` reference plus its own `k`.
+- cp3: mirrors the closure-capture entry - typed `i64` counters and
+  the shared `total` is a module-level `let` mutated by the factory
+  closures, with a length-bounded `usize` walk in `emit`.
+- JavaScript and Python capture the shared variable directly (Python
+  via `nonlocal total` in the nested listener).
+
+## Results
+
+<CaseResults data={[{"lang":"goose","kind":"faster","x":2.74,"medianMs":118.9,"bestMs":114.8,"p95Ms":227,"cv":34.6,"rss":4.9,"binKiB":57},{"lang":"cpp","kind":"faster","x":2.64,"medianMs":123.6,"bestMs":115.2,"p95Ms":172.7,"cv":17.9,"rss":5.9,"binKiB":21},{"lang":"rust","kind":"faster","x":2.06,"medianMs":158.4,"bestMs":146,"p95Ms":267.2,"cv":28,"rss":5.9,"binKiB":841},{"lang":"go","kind":"faster","x":1.85,"medianMs":176,"bestMs":147.2,"p95Ms":382,"cv":45.3,"rss":7.2,"binKiB":1752},{"lang":"java","kind":"faster","x":1.4,"medianMs":232.5,"bestMs":220.1,"p95Ms":240.2,"cv":3.8,"rss":40.4,"binKiB":2},{"lang":"cp3","kind":"baseline","x":null,"medianMs":325.9,"bestMs":308.3,"p95Ms":591.8,"cv":30.5,"rss":9,"binKiB":530},{"lang":"js","kind":"slower","x":1.12,"medianMs":364.5,"bestMs":352.6,"p95Ms":389.1,"cv":4.2,"rss":61.7},{"lang":"python","kind":"slower","x":8.5,"medianMs":2769.2,"bestMs":2482.4,"p95Ms":3481.3,"cv":13.9,"rss":17.4}]} />
+
+_Updated 2026-12-12T23:13:32 by `python benchmarks/runner/run_benchmark.py --only callback-emitter --reps 5`._
+
+```text
+  * callback-emitter  expected = 20000
+30895 | cross-language checksum | median/best/p95 ms; CV = variation %
+  lang    median ms  best ms  p95 ms   CV%        vs cp3  RSS MiB  bin KiB
+  ------------------------------------------------------------------------
+  goose       118.9    114.8   227.0  34.6  2.74x faster      4.9       57
+  cpp         123.6    115.2   172.7  17.9  2.64x faster      5.9       21
+  rust        158.4    146.0   267.2  28.0  2.06x faster      5.9      841
+  go          176.0    147.2   382.0  45.3  1.85x faster      7.2     1752
+  java        232.5    220.1   240.2   3.8  1.40x faster     40.4        2
+  cp3         325.9    308.3   591.8  30.5      baseline      9.0      530
+  js          364.5    352.6   389.1   4.2  1.12x slower     61.7        -
+  python     2769.2   2482.4  3481.3  13.9  8.50x slower     17.4        -
+    +  output verified: 8/8 match oracle '20000\n30895'
+
+gate: BIG WARN (fix this): callback-emitter: cp3 326 ms is 2.64x cpp (124 ms), tripwire 1.20x
+gate: BIG WARN (fix this): callback-emitter: cp3 326 ms is 2.06x rust (158 ms), tripwire 1.20x
+gate: BIG WARN (fix this): callback-emitter: cp3 326 ms is 1.85x go (176 ms), tripwire 1.00x
+gate: BIG WARN (fix this): callback-emitter: cp3 326 ms is 1.40x java (232 ms), tripwire 1.00x
+```

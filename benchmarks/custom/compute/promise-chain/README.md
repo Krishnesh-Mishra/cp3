@@ -36,15 +36,6 @@ per present language, at the full 2,000,000 (wall and peak RSS below are
 from that single verification run, sampled with the runner's
 `run_measured` peak-working-set sampler; they are not suite medians):
 
-| language | wall | peak RSS | exact stdout match |
-| --- | --- | --- | --- |
-| java | 0.51 s | 101 MB | yes |
-| go | 0.76 s | 192 MB | yes |
-| rust | 0.81 s | 372 MB | yes |
-| js | 0.92 s | 433 MB | yes |
-| cpp | 1.05 s | 254 MB | yes |
-| python | 8.35 s | 502 MB | yes |
-
 No language overflowed, OOMed, or exceeded 20 s, so no common-scale
 reduction was needed: the same `CHAIN = 2000000` is in every entry. The
 predicted risks did materialise as *memory*, not failure: the hand-rolled

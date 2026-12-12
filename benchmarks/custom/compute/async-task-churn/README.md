@@ -169,14 +169,6 @@ pass), so the Python and Java walls are load-inflated and are not
 quiet-machine medians; the cp3/JS/Go walls show the same inflation in
 miniature. Build walls are separate from run walls.
 
-| language | build wall | run wall | exact stdout |
-| --- | --- | --- | --- |
-| js | - (script) | 1.03 s | yes (`242898696`) |
-| go | 2.01 s | 1.65 s | yes (`242898696`) |
-| cp3 | 6.83 s | 1.19 s | yes (`242898696`) |
-| java | 1.12 s (`javac`) | 41.31 s | yes (`242898696`) |
-| python | - (script) | 53.69 s | yes (`242898696`) |
-
 ## Run one by hand
 
 From each language's folder:

@@ -114,14 +114,6 @@ suite). Wall times are single-run process wall times including interpreter /
 runtime startup; they are evidence the row is correctly sized, not suite
 medians.
 
-| language | build | stdout | wall |
-| --- | --- | --- | --- |
-| cp3 | `cp3c build src/index.cp3` ok | `fired=133333 sum=13333266667` | 851 ms |
-| js | `node main.mjs` | `fired=133333 sum=13333266667` | 1265 ms |
-| java | `javac` ok | `fired=133333 sum=13333266667` | 1476 ms |
-| go | `go build` ok | `fired=133333 sum=13333266667` | 3905 ms |
-| python | `python main.py` | `fired=133333 sum=13333266667` | 4446 ms |
-
 All five match the expected line exactly; `N = 200,000` needed no adjustment.
 
 ## Run one by hand

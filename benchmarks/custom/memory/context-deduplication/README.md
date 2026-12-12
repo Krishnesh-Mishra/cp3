@@ -131,17 +131,6 @@ MSVC link step has no `link.exe` here). Every entry printed exactly
 sampling pass on a shared, loaded machine (informational only; the
 suite takes medians):
 
-| Language | Wall (ms) | Peak RSS (MiB) | Side |
-| --- | --- | --- | --- |
-| goose | ~74 | ~7 | shares |
-| js | ~112 | ~50 | shares |
-| java | ~159 | ~44 | shares |
-| go | ~199 | ~9 | shares |
-| rust | ~240 | ~259 | copies |
-| cp3 | ~258 | ~290 | copies |
-| python | ~430 | ~15 | shares |
-| cpp | ~189 | ~259 | copies |
-
 No language approached RAM limits at the final constants: the copying
 side peaks at the expected ~256 MiB of materialized prompts plus
 runtime baseline. (An earlier first-run Go wall spiked to ~4.3 s under

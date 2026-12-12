@@ -114,17 +114,6 @@ during the run, deleted after) that, per server:
 Servers were stopped by exact PID (`taskkill /PID <pid> /F /T`); no
 listener remained on 18171–18178 afterwards.
 
-| row | port | result |
-| --- | --- | --- |
-| `cp3` | 18171 | **FAILED** — `/healthz` ok, but `/ws` handshake answered `HTTP/1.1 404 Not Found` (see below) |
-| `cpp` | 18172 | PASS (all six checks, both connections) |
-| `rust` | 18173 | PASS |
-| `go` | 18174 | PASS |
-| `java` | 18175 | PASS |
-| `js` | 18176 | PASS |
-| `python` | 18177 | PASS |
-| `goose` | 18178 | **FAILED** — build error (see below) |
-
 ### cp3 — FAILED (cannot serve HTTP + WebSocket on one port)
 
 The entry is written the natural cp3 way: `createServer()` for

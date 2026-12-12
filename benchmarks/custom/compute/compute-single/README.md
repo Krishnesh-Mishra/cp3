@@ -53,15 +53,6 @@ Wall-clock timings from the labeled run in `../results.md`
 (`runner/results/2026-10-18T0803-local/`, best of 2 runs each, process startup
 included):
 
-| language | best wall time |
-| --- | --- |
-| rust | 130 ms |
-| cpp | 151 ms |
-| go | 193 ms |
-| js (node) | 1081 ms |
-| cp3 | 162 ms |
-| python | 9622 ms |
-
 The cp3 row: close behind the native pack after the P1 wave (1.08x C++ and
 1.25x Rust), 6.7x faster than V8 and ≈59x faster than CPython. The remaining
 native ratio is what the performance gate flags as `BIG WARN (fix this)`

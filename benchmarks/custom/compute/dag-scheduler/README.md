@@ -133,14 +133,6 @@ One direct build+run per language, single run, spawn-inclusive run wall
 time on the authoring machine. All five printed exactly
 `884640088\n276470458`:
 
-| language | run wall time |
-| --- | --- |
-| js | 681 ms |
-| go | 1,794 ms |
-| java | 2,057 ms |
-| cp3 | 3,717 ms |
-| python | 7,731 ms |
-
 Builds are excluded from the table: the Go build took 2.3 s, the Java
 compile 1.2 s, and the first cp3 build in the case folder about 70 s.
 The slowest run (Python, 7.7 s - one `asyncio.gather` task creation per

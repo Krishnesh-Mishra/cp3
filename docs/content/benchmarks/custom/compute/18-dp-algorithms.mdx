@@ -1,0 +1,86 @@
+---
+title: "dp-algorithms"
+description: "Four hand-written dynamic-programming phases share one running total, folded with total = (total 31 + value) % 65521 (MOD = 65521) after each phase (and, in phase D, for each..."
+---
+import { CaseResults } from "@/components/benchmark-case-results";
+
+Four hand-written dynamic-programming phases share one running total,
+folded with `total = (total * 31 + value) % 65521` (`MOD = 65521`) after
+each phase (and, in phase D, for each folded element). Each phase
+regenerates its input fresh from an xorshift64 stream seeded with
+`555` (`y ^= y << 13; y ^= y >> 7; y ^= y << 17`, taken as
+`r = xs_next(r)` then `code = r % m`). Every entry uses the same stream
+regeneration, generation order, full flat DP tables indexed `i * W + j`,
+loop orders, explicit comparisons, folds and output; no library
+DP/edit-distance code is used, only basic arrays and I/O.
+
+Phase A (LCS): strings `s`, `t` of length 700 each, codes `next % 20`
+(`s` drawn first, then `t`). Full table 701 x 701: for `i` in 1..700,
+`j` in 1..700, `dp[i][j] = dp[i-1][j-1] + 1` if `s[i-1] == t[j-1]`, else
+the larger of `dp[i-1][j]` and `dp[i][j-1]` (compared explicitly).
+Fold `dp[700][700]` (= 246).
+
+Phase B (edit distance): strings `a`, `b` of length 400 each, codes
+`next % 26` (`a` first, then `b`). Full table 401 x 401 with
+`dp[i][0] = i` and `dp[0][j] = j`; `cost` is 0 if `a[i-1] == b[j-1]`
+else 1, and the minimum of `dp[i-1][j] + 1`, `dp[i][j-1] + 1`,
+`dp[i-1][j-1] + cost` is computed by explicit comparisons in that
+order. Fold `dp[400][400]` (= 360).
+
+Phase C (knapsack): `n = 300` items drawn per item in order,
+`w = 1 + (next % 50)` then `v = 1 + (next % 100)`, weights and values
+stored in arrays; capacity `W = 3000`. Full table 301 x 3001: for
+`i` in 1..300, `cap` in 0..3000, if `w_i <= cap` take the larger of
+`dp[i-1][cap]` and `dp[i-1][cap - w_i] + v_i` (compared explicitly),
+else `dp[i-1][cap]`. Fold `dp[300][3000]` (= 10663).
+
+Phase D (Floyd-Warshall): `N = 110`, flat `N x N` table initialised to
+`INF = 1000000000` with diagonal 0. Edges are drawn for `i` in 0..N-1
+over targets `[(i+1) % N, (i*7+3) % N, (i*13+29) % N]` in that listed
+order: if `j != i`, draw `w = 1 + (next % 97)` from the continuing
+stream and keep it if smaller than `dist[i*N+j]`. Relaxation loops
+`k`, `i`, `j` in that order, updating `dist[i*N+j]` when
+`dist[i*N+k] + dist[k*N+j]` (computed in `i64`) is smaller. Fold is
+over row 0 only: for `i` in 0..N-1,
+`total = (total * 31 + (dist[i] % 65521)) % 65521`.
+
+Forced syntax/representation differences only, no algorithmic
+deviations: cp3 uses flat `i64[]` tables filled with `push(0)` /
+`push(INF)`, typed `i64` counters and widths, and converts each `u64`
+stream code with `parseTo<i64>`; Goose uses flat `i64[>..]` arrays with
+the same computed strides (push-filled, inline `while` loops with
+`i64` counters) and unrolls the three Floyd target formulas in the
+listed order instead of looping over a 3-element array; Java
+reproduces the `u64` bit pattern with signed `long`, `>>>` and
+`Long.remainderUnsigned`; JavaScript reproduces the `u64` stream with
+`BigInt` masked to 64 bits (codes and DP values, all small, are plain
+Numbers); Python masks the xorshift explicitly to 64 bits; Rust uses
+`usize` counters for indexing with `i64` table values.
+
+Expected stdout (2 lines): `4` then `22759`.
+Run: `python benchmarks/runner/run_benchmark.py --only dp-algorithms`
+
+## Results
+
+<CaseResults data={[{"lang":"rust","kind":"faster","x":1.41,"medianMs":15.71,"bestMs":13.11,"p95Ms":121.2,"cv":132.4,"rss":3.8,"binKiB":843},{"lang":"goose","kind":"faster","x":1.14,"medianMs":19.49,"bestMs":18.93,"p95Ms":89.98,"cv":86.5,"rss":11.1,"binKiB":59},{"lang":"cpp","kind":"faster","x":1.08,"medianMs":20.52,"bestMs":20.1,"p95Ms":50.11,"cv":50.4,"rss":11.6,"binKiB":22},{"lang":"cp3","kind":"baseline","x":null,"medianMs":22.18,"bestMs":20.5,"p95Ms":212.3,"cv":108.4,"rss":10.6,"binKiB":543},{"lang":"go","kind":"slower","x":6.31,"medianMs":140,"bestMs":76.83,"p95Ms":1622.2,"cv":157.2,"rss":19.2,"binKiB":1752},{"lang":"java","kind":"slower","x":7.77,"medianMs":172.4,"bestMs":160.4,"p95Ms":316.8,"cv":33.7,"rss":52.8,"binKiB":3},{"lang":"js","kind":"slower","x":12.58,"medianMs":279,"bestMs":157.3,"p95Ms":407.4,"cv":32.6,"rss":65.5},{"lang":"python","kind":"slower","x":28.37,"medianMs":629.4,"bestMs":606.8,"p95Ms":781.6,"cv":10.5,"rss":41.3}]} />
+
+_Updated 2026-12-12T20:46:17 by `python benchmarks/runner/run_benchmark.py --only dp-algorithms --reps 5`._
+
+```text
+  * dp-algorithms  expected = 4
+22759 | cross-language checksum | median/best/p95 ms; CV = variation %
+  lang    median ms  best ms  p95 ms    CV%         vs cp3  RSS MiB  bin KiB
+  --------------------------------------------------------------------------
+  rust        15.71    13.11   121.2  132.4   1.41x faster      3.8      843
+  goose       19.49    18.93   89.98   86.5   1.14x faster     11.1       59
+  cpp         20.52    20.10   50.11   50.4   1.08x faster     11.6       22
+  cp3         22.18    20.50   212.3  108.4       baseline     10.6      543
+  go          140.0    76.83  1622.2  157.2   6.31x slower     19.2     1752
+  java        172.4    160.4   316.8   33.7   7.77x slower     52.8        3
+  js          279.0    157.3   407.4   32.6  12.58x slower     65.5        -
+  python      629.4    606.8   781.6   10.5  28.37x slower     41.3        -
+    +  output verified: 8/8 match oracle '4\n22759'
+
+gate: WARN dp-algorithms: cp3 22 ms is 1.08x cpp (21 ms), watch 1.05x
+gate: BIG WARN (fix this): dp-algorithms: cp3 22 ms is 1.41x rust (16 ms), tripwire 1.20x
+```

@@ -4,12 +4,12 @@
   "pagesIndex": "index",
   "pages": [
     "index",
-    "01-async-frame-capture.md",
-    "02-async-task-density.md",
-    "03-context-deduplication.md",
-    "04-cyclic-object-graph.md",
-    "05-refcount-churn.md",
-    "06-runtime-soak.md",
-    "07-zero-copy-buffer-slice.md"
+    "01-async-frame-capture.mdx",
+    "02-async-task-density.mdx",
+    "03-context-deduplication.mdx",
+    "04-cyclic-object-graph.mdx",
+    "05-refcount-churn.mdx",
+    "06-runtime-soak.mdx",
+    "07-zero-copy-buffer-slice.mdx"
   ]
 }

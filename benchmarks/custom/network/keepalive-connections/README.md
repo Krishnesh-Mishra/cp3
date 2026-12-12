@@ -104,17 +104,6 @@ keep-alive`) on each and read the reply, then send a second request
 `GET /count` on the same connection and record every reading; close
 all, wait 1s, read `/count` once more on a fresh connection.
 
-| row | port | healthz ok | `/count` min while all open | `/count` max | `/count` after close (fresh conn) | verdict |
-| --- | --- | --- | --- | --- | --- | --- |
-| `cpp` | 18142 | 2000/2000 | 2000 | 2000 | 1 | PASS |
-| `rust` | 18143 | 2000/2000 | 2000 | 2000 | 1 | PASS |
-| `go` | 18144 | 2000/2000 | 2000 | 2000 | 1 | PASS |
-| `java` | 18145 | 2000/2000 | 2000 | 2000 | 1 | PASS |
-| `js` | 18146 | 2000/2000 | 2000 | 2000 | 1 | PASS |
-| `python` | 18147 | 2000/2000 | 2000 | 2000 | 1 | PASS |
-| `cp3` | 18141 | - | - | - | - | FAILED (build/link, below) |
-| `goose` | 18148 | - | - | - | - | FAILED (build, below) |
-
 Opening the 2000 client sockets was the slow phase (roughly 6-12s of
 client/accept drain depending on row); there were zero open failures,
 zero phase failures, and every `/count` reading while all connections

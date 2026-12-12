@@ -4,14 +4,14 @@
   "pagesIndex": "index",
   "pages": [
     "index",
-    "01-health-server.md",
-    "02-health-server-multi.md",
-    "03-http-client-concurrent.md",
-    "04-json-post-route.md",
-    "05-keepalive-connections.md",
-    "06-large-response.md",
-    "07-latency-rss.md",
-    "08-static-files.md",
-    "09-websocket-echo.md"
+    "01-health-server.mdx",
+    "02-health-server-multi.mdx",
+    "03-http-client-concurrent.mdx",
+    "04-json-post-route.mdx",
+    "05-keepalive-connections.mdx",
+    "06-large-response.mdx",
+    "07-latency-rss.mdx",
+    "08-static-files.mdx",
+    "09-websocket-echo.mdx"
   ]
 }

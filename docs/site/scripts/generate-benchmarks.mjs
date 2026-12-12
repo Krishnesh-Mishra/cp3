@@ -52,6 +52,30 @@ function escapeMdx(seg) {
   ).join('');
 }
 
+// In MDX/GFM tables a pipe inside a backtick span still splits the cell,
+// which breaks the span and can turn `{...}` inside it into a JS expression
+// (e.g. `format!("{prompt}|suffix-{id}")`). Escape pipes inside code spans
+// on table rows; already-escaped pipes are left alone.
+function escapeTablePipes(seg) {
+  return seg.split('\n').map((line) => {
+    if (!/^\s*\|/.test(line)) return line;
+    let out = '';
+    let inCode = false;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (ch === '`') {
+        inCode = !inCode;
+        out += ch;
+      } else if (inCode && ch === '|' && line[i - 1] !== '\\') {
+        out += '\\|';
+      } else {
+        out += ch;
+      }
+    }
+    return out;
+  }).join('\n');
+}
+
 function sanitize(md) {
   let fixed = md.replace(/^(\s*)```cp3(\s*)$/gm, '$1```ts$2');
   // excluded internal cases must never appear anywhere, including inside
@@ -62,7 +86,7 @@ function sanitize(md) {
   fixed = fixed.split('\n').map((l) => (l.includes('_Updated') ? l.replace(/ {2,}/g, ' ') : l)).join('\n');
   return fixed
     .split(/(```[\s\S]*?```)/g)
-    .map((seg, i) => (i % 2 === 1 ? seg : escapeMdx(rewriteLinks(seg))))
+    .map((seg, i) => (i % 2 === 1 ? seg : escapeTablePipes(escapeMdx(rewriteLinks(seg)))))
     .join('');
 }
 
@@ -142,10 +166,38 @@ function parseCaseRows(sec) {
     };
     // "RSS MiB" is a two-word column: values right-align to the end of "MiB"
     const rssVal = (line) => colVal(line, 'RSS', cols.some((c) => c.word === 'MiB') ? 'MiB' : 'RSS') ?? rssOf(line);
+    // two-word timing columns ("median ms", "p95 ms", …): the end word must be
+    // the first occurrence at/after the start word, or "best ms" would reuse
+    // the earlier "median ms" column edge
+    const colAfter = (line, word, endWord) => {
+      const i = cols.findIndex((c) => c.word === word);
+      if (i < 0) return null;
+      const j = cols.findIndex((c, k) => k >= i && c.word === endWord);
+      if (j < 0) return null;
+      const from = i > 0 ? cols[i - 1].end : 0;
+      const nums = line.slice(from, cols[j].end).match(/-?\d[\d,]*(?:\.\d+)?/g);
+      if (!nums) return null;
+      const v = Number(nums[nums.length - 1].replace(/,/g, ''));
+      return Number.isFinite(v) ? v : null;
+    };
+    const okRunOf = (line) => {
+      const i = cols.findIndex((c) => c.word === 'ok/run');
+      if (i < 0) return null;
+      const from = i > 0 ? cols[i - 1].end : 0;
+      const m = line.slice(from, cols[i].end).match(/(\d+)\s*\/\s*(\d+)/);
+      return m ? `${m[1]}/${m[2]}` : null;
+    };
+    const isNet = cols.some((c) => c.word === 'req/s');
+    const failed = [];
     for (const line of lines.slice(start + 1)) {
       const trimmed = line.trim();
       if (trimmed.startsWith('gate:')) break;
       if (!trimmed) continue;
+      const fx = trimmed.match(/^x\s+([a-z][a-z0-9-]*)\s+(.*)$/);
+      if (fx) {
+        failed.push({ lang: fx[1], kind: 'failed', x: null, note: fx[2].trim(), rss: null, reqPerSec: null });
+        continue;
+      }
       const m = line.match(/^\s*([a-z][a-z0-9-]*)\s+(.*)$/);
       if (!m || m[1] === 'x') continue;
       const vs = line.match(/(\d+(?:\.\d+)?)x\s+(faster|slower)/);
@@ -157,7 +209,24 @@ function parseCaseRows(sec) {
         x: vs ? Number(vs[1]) : null,
         rss: rssVal(line),
         reqPerSec: colVal(line, 'req/s'),
+        medianMs: colAfter(line, 'median', 'ms'),
+        bestMs: colAfter(line, 'best', 'ms'),
+        p50Ms: colAfter(line, 'p50', 'ms'),
+        p95Ms: colAfter(line, 'p95', 'ms'),
+        bootMs: colAfter(line, 'boot', 'ms'),
+        okRun: okRunOf(line),
+        errors: colVal(line, 'errors'),
+        binKiB: colAfter(line, 'bin', 'KiB'),
+        ...(isNet ? { rpsCv: colAfter(line, 'RPS', 'CV%') } : { cv: colAfter(line, 'CV%', 'CV%') }),
       });
+    }
+    // build-failed notes trail the table; merge into the language's own row
+    // when it has one (keeps one row per language), else append after the
+    // ranked rows so ranks (index-based) are unaffected
+    for (const f of failed) {
+      const existing = rows.find((r) => r.lang === f.lang);
+      if (existing) existing.note = f.note;
+      else rows.push(f);
     }
     if (rows.length) break;
   }
@@ -250,7 +319,9 @@ export function generateBenchmarks() {
     const listing = [];
     caseDirs.forEach((caseName, idx) => {
       if (EXCLUDED_CASES.has(caseName)) return;
-      const fname = `${String(idx + 1).padStart(2, '0')}-${caseName}.md`;
+      // case pages are .mdx (not .md) so the injected <CaseResults> component
+      // and its import are compiled as MDX; plain .md would render them as text
+      const fname = `${String(idx + 1).padStart(2, '0')}-${caseName}.mdx`;
       caseFiles.push(fname);
       listing.push(`- [${caseName}](./${fname})`);
       caseCount++;
@@ -276,7 +347,7 @@ export function generateBenchmarks() {
       catCases.push({
         name: caseName,
         category: cat,
-        url: `/benchmarks/custom/${cat}/${fname.slice(0, -3)}/`,
+        url: `/benchmarks/custom/${cat}/${fname.replace(/\.mdx$/, '')}/`,
         hasSection: sections.has(caseName),
         rank,
         margin: rank === 1 && rows[1] && rows[1].kind === 'slower' ? rows[1].x : null,
@@ -288,8 +359,21 @@ export function generateBenchmarks() {
         cp3IsLowestRss: cp3Rss != null && minOtherRss != null && cp3Rss <= minOtherRss,
         rssRatio: cp3Rss != null && minOtherRss != null && minOtherRss > 0 ? Math.round((cp3Rss / minOtherRss) * 100) / 100 : null,
       });
+      const displayRows = rows.map((r) => {
+        const o = { lang: r.lang, kind: r.kind, x: r.x };
+        for (const k of ['note', 'medianMs', 'bestMs', 'p50Ms', 'p95Ms', 'bootMs', 'okRun', 'reqPerSec', 'cv', 'rpsCv', 'errors', 'rss', 'binKiB']) {
+          if (r[k] != null) o[k] = r[k];
+        }
+        return o;
+      });
+      const resultsImport = displayRows.length
+        ? 'import { CaseResults } from "@/components/benchmark-case-results";\n\n'
+        : '';
+      const resultsComponent = displayRows.length
+        ? `<CaseResults data={${JSON.stringify(displayRows)}} />\n\n`
+        : '';
       put(path.join('custom', cat, fname),
-        frontmatter(caseName, desc || null) + body + '\n\n## Results\n\n' + resultsBody(caseName, sections) + '\n');
+        frontmatter(caseName, desc || null) + resultsImport + body + '\n\n## Results\n\n' + resultsComponent + resultsBody(caseName, sections) + '\n');
     });
     const catTitle = CAT_TITLES[cat] || cat.replace(/-/g, ' ').replace(/^./, (c) => c.toUpperCase());
     const catReadme = findReadme(catDir);

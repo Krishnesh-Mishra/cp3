@@ -140,15 +140,6 @@ compiled entries, single run, spawn-inclusive run wall time on the
 authoring machine; build time excluded). All six printed exactly
 `30000\n540893951`:
 
-| language | run wall time |
-| --- | --- |
-| python | 10459 ms |
-| cp3 | 3455 ms |
-| go | 1058 ms |
-| java | 834 ms |
-| js | 546 ms |
-| goose | 447 ms |
-
 ## Run one by hand
 
 From each language's folder:

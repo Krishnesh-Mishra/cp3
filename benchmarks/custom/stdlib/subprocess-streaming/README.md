@@ -173,13 +173,3 @@ exact stdout match against the expected line, exit 0, and no orphan
 `ping.exe` afterwards (`tasklist` checked after every run; the machine
 runs other unrelated processes, which were left untouched):
 
-| language | result | wall |
-|---|---|---|
-| cpp | exact match | 3279 ms |
-| rust | exact match | 3692 ms |
-| go | exact match | 11194 ms (14.4 s on a rerun under parallel load) |
-| js | exact match | 5486 ms |
-| python | exact match | 1960 ms |
-| java | exact match | 4242 ms |
-| cp3 | exact match (after the split-argv fix above; the quoted-compound form hung - see findings) | 2452 ms |
-| goose | omitted (no process module - probe error above) | - |

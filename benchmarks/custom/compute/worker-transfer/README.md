@@ -147,17 +147,6 @@ One direct build+run per language (spawn-inclusive run wall time;
 worker startup included). All eight printed exactly
 `3200\n117037`:
 
-| language | run wall time |
-| --- | --- |
-| cpp | 299 ms |
-| rust | 424 ms |
-| go | 2687 ms |
-| js | 1586 ms |
-| python | 1491 ms |
-| java | 1280 ms |
-| cp3 | 1616 ms |
-| goose | 1534 ms |
-
 Notes: rustc on this machine has no MSVC `link.exe`, so the rust
 entry was built with `--target x86_64-pc-windows-gnu` (the same
 fallback `benchlib.rust_target_args()` selects). cp3 was built with

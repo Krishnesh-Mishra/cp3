@@ -150,17 +150,6 @@ then one full all-language runner invocation whose RESULT was fed to
 
 First standalone `runs_ms` (write+kill+recover, whole run):
 
-| language | runs_ms | output |
-| --- | --- | --- |
-| python | 9964 | `20000\n993378` |
-| js | 9638 | `20000\n993378` |
-| go | 15823 | `20000\n993378` |
-| rust | 9112 | `20000\n993378` |
-| cpp | 8564 | `20000\n993378` |
-| java | 9499 | `20000\n993378` |
-| goose | 4760 | `20000\n993378` |
-| cp3 | - (build fails) | CP3305 above |
-
 All fsync-per-record runs stay well under ~20 s, so the common
 constants keep the designed `TOTAL=20000` / `COMMIT_FIRST=10000` in
 every language; no proportional reduction was needed.

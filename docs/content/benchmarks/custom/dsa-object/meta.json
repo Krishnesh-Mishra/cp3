@@ -4,17 +4,17 @@
   "pagesIndex": "index",
   "pages": [
     "index",
-    "01-ast-interp.md",
-    "02-avl-tree.md",
-    "03-binary-trees.md",
-    "04-borrow-chain.md",
-    "05-bst-ops.md",
-    "06-interp.md",
-    "07-linked-list.md",
-    "08-object-churn.md",
-    "09-parent-tree.md",
-    "10-records.md",
-    "11-scene.md",
-    "12-tree-walk.md"
+    "01-ast-interp.mdx",
+    "02-avl-tree.mdx",
+    "03-binary-trees.mdx",
+    "04-borrow-chain.mdx",
+    "05-bst-ops.mdx",
+    "06-interp.mdx",
+    "07-linked-list.mdx",
+    "08-object-churn.mdx",
+    "09-parent-tree.mdx",
+    "10-records.mdx",
+    "11-scene.mdx",
+    "12-tree-walk.mdx"
   ]
 }
