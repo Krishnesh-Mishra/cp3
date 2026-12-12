@@ -172,6 +172,17 @@ inline auto arrayElementText(const ::cp3::runtime::Ref<T>& v)
     -> decltype(v->cp3ToText()) {
     return v->cp3ToText();
 }
+// The non-atomic and cycle-collector handle spellings render identically.
+template <class T>
+inline auto arrayElementText(const ::cp3::runtime::LocalRef<T>& v)
+    -> decltype(v->cp3ToText()) {
+    return v->cp3ToText();
+}
+template <class T>
+inline auto arrayElementText(const ::cp3::runtime::CycleRef<T>& v)
+    -> decltype(v->cp3ToText()) {
+    return v->cp3ToText();
+}
 
 // -----------------------------------------------------------------------------
 // Fused join appends: `appendElementText` writes one element's text straight
@@ -223,6 +234,16 @@ void appendElementText(std::string& out, T v) {
 }
 template <class T>
 auto appendElementText(std::string& out, const ::cp3::runtime::Ref<T>& v)
+    -> decltype(v->cp3ToText(), void()) {
+    out += v->cp3ToText();
+}
+template <class T>
+auto appendElementText(std::string& out, const ::cp3::runtime::LocalRef<T>& v)
+    -> decltype(v->cp3ToText(), void()) {
+    out += v->cp3ToText();
+}
+template <class T>
+auto appendElementText(std::string& out, const ::cp3::runtime::CycleRef<T>& v)
     -> decltype(v->cp3ToText(), void()) {
     out += v->cp3ToText();
 }
@@ -414,6 +435,16 @@ std::string arrayToStringElementText(const std::array<E, N>& a) {
 // same SFINAE shape `arrayElementText` uses.
 template <class T>
 inline auto arrayToStringElementText(const ::cp3::runtime::Ref<T>& v)
+    -> decltype(v->cp3ToText()) {
+    return v->cp3ToText();
+}
+template <class T>
+inline auto arrayToStringElementText(const ::cp3::runtime::LocalRef<T>& v)
+    -> decltype(v->cp3ToText()) {
+    return v->cp3ToText();
+}
+template <class T>
+inline auto arrayToStringElementText(const ::cp3::runtime::CycleRef<T>& v)
     -> decltype(v->cp3ToText()) {
     return v->cp3ToText();
 }
@@ -805,6 +836,48 @@ void arrayWriteAt(const Array<E>& a, I index, const E& value) {
     (*a)[static_cast<std::size_t>(i)] = value;
 }
 
+// The fixed-extent stack spelling (`std::array<E, N>*`, the proven-local
+// array form) writes through the same checked paths with size N.
+template <class E, std::size_t N>
+void arrayWriteAt(std::array<E, N>* a, double index, const E& value) {
+    double i = index;
+    if (std::trunc(i) == i && i < 0.0) i += static_cast<double>(N);
+    if (!indexInRange(i, N)) arrayIndexPanic(index, N);
+    (*a)[static_cast<std::size_t>(i)] = value;
+}
+
+template <class E, std::size_t N, class I,
+          std::enable_if_t<std::is_integral_v<I>, int> = 0>
+void arrayWriteAt(std::array<E, N>* a, I index, const E& value) {
+    if constexpr (std::is_same_v<std::remove_cv_t<I>, bool>) {
+        if (static_cast<std::size_t>(index) < N) [[likely]] {
+            (*a)[static_cast<std::size_t>(index)] = value;
+            return;
+        }
+    } else if constexpr (std::is_signed_v<I>) {
+        if (index >= 0 && static_cast<std::make_unsigned_t<I>>(index) < N) [[likely]] {
+            (*a)[static_cast<std::size_t>(index)] = value;
+            return;
+        }
+    } else {
+        if (static_cast<std::make_unsigned_t<I>>(index) < N) [[likely]] {
+            (*a)[static_cast<std::size_t>(index)] = value;
+            return;
+        }
+    }
+    I i = index;
+    if constexpr (std::is_signed_v<I>) {
+        if (i < 0) {
+            using Unsigned = std::make_unsigned_t<I>;
+            const Unsigned mag = static_cast<Unsigned>(-(i + 1)) + 1;
+            if (mag > N) [[unlikely]] arrayIndexPanic(index, N);
+            i = static_cast<I>(N - mag);
+        }
+    }
+    if (!integerIndexInRange(i, N)) [[unlikely]] arrayIndexPanic(index, N);
+    (*a)[static_cast<std::size_t>(i)] = value;
+}
+
 // The value-returning form of `arrayWriteAt`: an assignment expression used
 // as a value (`y = arr[i] = v`) must yield the stored element, exactly like
 // C++ `arr[i] = v`. Same index adjustment, bounds check and panic as the
@@ -845,6 +918,45 @@ decltype(auto) arrayWriteAtValue(const Array<E>& a, I index,
         }
     }
     if (!integerIndexInRange(i, size)) [[unlikely]] arrayIndexPanic(index, size);
+    return (*a)[static_cast<std::size_t>(i)] = value;
+}
+
+template <class E, std::size_t N>
+decltype(auto) arrayWriteAtValue(std::array<E, N>* a, double index,
+                                 const E& value) {
+    double i = index;
+    if (std::trunc(i) == i && i < 0.0) i += static_cast<double>(N);
+    if (!indexInRange(i, N)) arrayIndexPanic(index, N);
+    return (*a)[static_cast<std::size_t>(i)] = value;
+}
+
+template <class E, std::size_t N, class I,
+          std::enable_if_t<std::is_integral_v<I>, int> = 0>
+decltype(auto) arrayWriteAtValue(std::array<E, N>* a, I index,
+                                 const E& value) {
+    if constexpr (std::is_same_v<std::remove_cv_t<I>, bool>) {
+        if (static_cast<std::size_t>(index) < N) [[likely]] {
+            return (*a)[static_cast<std::size_t>(index)] = value;
+        }
+    } else if constexpr (std::is_signed_v<I>) {
+        if (index >= 0 && static_cast<std::make_unsigned_t<I>>(index) < N) [[likely]] {
+            return (*a)[static_cast<std::size_t>(index)] = value;
+        }
+    } else {
+        if (static_cast<std::make_unsigned_t<I>>(index) < N) [[likely]] {
+            return (*a)[static_cast<std::size_t>(index)] = value;
+        }
+    }
+    I i = index;
+    if constexpr (std::is_signed_v<I>) {
+        if (i < 0) {
+            using Unsigned = std::make_unsigned_t<I>;
+            const Unsigned mag = static_cast<Unsigned>(-(i + 1)) + 1;
+            if (mag > N) [[unlikely]] arrayIndexPanic(index, N);
+            i = static_cast<I>(N - mag);
+        }
+    }
+    if (!integerIndexInRange(i, N)) [[unlikely]] arrayIndexPanic(index, N);
     return (*a)[static_cast<std::size_t>(i)] = value;
 }
 
