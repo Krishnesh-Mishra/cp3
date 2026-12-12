@@ -24,6 +24,7 @@
 #include <vector>
 
 #include "cp3/diag/diagnostic_codes.hpp"
+#include "detail/generator/cpp_writer.h"
 #include "cp3/host/native_types.hpp"
 #include "detail/generator/mangle.h"
 #include "detail/generator/type_map.h"
@@ -209,6 +210,12 @@ struct AssignEmitter {
     std::string fromCharCodeAppend(const CallExpr& call,
                                    const std::string& target,
                                    const std::string& targetName);
+    // `s += CONST.charAt(i)` / `s = s + CONST.charAt(i)` byte fast path
+    // (hash-string-int): a compile-time ASCII source makes byte index ==
+    // code-point index, so an in-range append is a direct push_back of
+    // the literal byte. Empty unless the call is exactly that shape.
+    std::string constCharAtAppend(const CallExpr& call,
+                                  const std::string& target);
     // Loop-local int64 sites (support/int/int_mode.cpp plan, consulted via
     // `activeLoopInt64_`): the append/accumulate statements of a promoted
     // loop, spelled on the int64 aliases. A spelling failure sets the
@@ -714,6 +721,59 @@ std::string AssignEmitter::fromCharCodeAppend(const CallExpr& call,
     return lambda;
 }
 
+// `target += CONST.charAt(i)` byte fast path: CONST is a compile-time
+// ASCII string (literal or top-level const from constStringLiterals_),
+// so byte index == code-point index and an in-range append pushes the
+// literal byte directly -- no code-point scan, no substr temporary. The
+// index is evaluated once into cp3_idx before the push; out-of-range
+// (and every unrecognized shape) falls back to the generic charAt
+// append with identical semantics (negative/NaN indices included).
+std::string AssignEmitter::constCharAtAppend(const CallExpr& call,
+                                             const std::string& target) {
+    if (call.optional || !call.callee ||
+        call.callee->kind != NodeKind::MemberExpr ||
+        call.arguments.size() != 1 || !call.arguments.front() ||
+        call.arguments.front()->kind == NodeKind::SpreadElement) {
+        return std::string();
+    }
+    const auto& method = static_cast<const MemberExpr&>(*call.callee);
+    if (method.optional || !method.object || method.property != "charAt") {
+        return std::string();
+    }
+    std::string literal;
+    if (method.object->kind == NodeKind::StringLiteral) {
+        literal = static_cast<const StringLiteral&>(*method.object).value;
+        for (const unsigned char ch : literal) {
+            if (ch >= 0x80) return std::string();
+        }
+    } else if (method.object->kind == NodeKind::Identifier) {
+        const auto& srcId = static_cast<const Identifier&>(*method.object);
+        const auto b = g.sema_.resolvedBindings.find(srcId.nodeId);
+        if (b == g.sema_.resolvedBindings.end()) return std::string();
+        const auto it = g.constStringLiterals_.find(b->second);
+        if (it == g.constStringLiterals_.end()) return std::string();
+        literal = it->second;
+    } else {
+        return std::string();
+    }
+    g.needsString_ = true;
+    const std::optional<Type> savedExpected = g.expected_;
+    g.expected_ = Type::number();
+    const std::string idx = g.expr(*call.arguments.front());
+    const std::string src = g.expr(*method.object);
+    g.expected_ = savedExpected;
+    // `auto&`, not decltype(auto): decltype(auto) on the target variable
+    // deduces its declared type BY VALUE here, copying the whole string
+    // on every append (see fromCharCodeAppend).
+    return "([&]() -> auto& { const auto cp3_idx = (" + idx +
+           "); if (cp3_idx >= 0 && cp3_idx < " +
+           std::to_string(literal.size()) + ") " + target +
+           ".push_back(" + cppStringLiteral(literal) +
+           "[static_cast<std::size_t>(cp3_idx)]); else " + target +
+           ".append(::cp3::runtime::strings::charAt(" + src +
+           ", cp3_idx)); return " + target + "; }())";
+}
+
 // A compile-time constant of the affine grammar (literal or numeric const,
 // `+`/`-`/`*` over those), or nullopt. `%` is deliberately absent: a
 // remainder is a bounded atom in the analysis, never a plain multiplier.
@@ -1015,6 +1075,11 @@ std::string AssignEmitter::stringSelfAppend(const AssignmentExpr& a, const Ident
         // byte is evaluated before the push, and the safe-operand proof
         // above rules out a mutation of the target in between).
         if (only->kind == NodeKind::CallExpr) {
+            if (std::string t = constCharAtAppend(
+                    static_cast<const CallExpr&>(*only), target);
+                !t.empty()) {
+                return t;
+            }
             if (std::string t = fromCharCodeAppend(
                     static_cast<const CallExpr&>(*only), target, id.name);
                 !t.empty()) {
@@ -1074,6 +1139,11 @@ std::string AssignEmitter::identifier(const AssignmentExpr& a,
         // materializing a one-char temporary string and appending it.
         if (a.op == AssignOp::Add && a.value &&
             a.value->kind == NodeKind::CallExpr) {
+            if (std::string t = constCharAtAppend(
+                    static_cast<const CallExpr&>(*a.value), target);
+                !t.empty()) {
+                return t;
+            }
             if (std::string t = fromCharCodeAppend(
                     static_cast<const CallExpr&>(*a.value), target, id.name);
                 !t.empty()) {
