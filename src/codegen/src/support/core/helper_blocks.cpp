@@ -153,13 +153,17 @@ inline bool cp3_truthy(const std::optional<std::string>& v) {
 inline bool cp3_truthy(const std::optional<bool>& v) {
     return v.has_value() && cp3_truthy(*v);
 }
-// Forward declarations: the Ref/LocalRef overloads are defined in the Ref
-// helper block below; they must be visible before the optional<T> template
-// instantiates cp3_truthy(*v) for T = Ref<U>.
+// Forward declarations: the Ref/LocalRef/CycleRef overloads are defined in
+// the Ref helper block below; they must be visible before the optional<T>
+// and OptionalHandle<T> templates instantiate cp3_truthy(*v) for a handle
+// T (mirrors the cp3_ts forward declarations above, which already declare
+// all three handle families).
 template <class T>
 inline bool cp3_truthy(const ::cp3::runtime::Ref<T>&);
 template <class T>
 inline bool cp3_truthy(const ::cp3::runtime::LocalRef<T>&);
+template <class T>
+inline bool cp3_truthy(const ::cp3::runtime::CycleRef<T>&);
 template <class T>
 inline bool cp3_truthy(const std::optional<T>& v) {
     return v.has_value() && cp3_truthy(*v);

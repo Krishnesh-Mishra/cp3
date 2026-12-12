@@ -331,14 +331,98 @@ std::string Generator::emitExtendedExpr(const Expr& e) {
             const std::string value =
                 castArray ? *castArray : expr(*asExpr.expression);
             const CppInfo targetInfo = classify(targetType);
+            const CppInfo sourceInfo = info(*asExpr.expression);
             if (targetInfo.shape == Shape::ClassRef) {
                 const std::string element = targetInfo.cpp.substr(
                     targetInfo.cpp.find('<') + 1, targetInfo.cpp.rfind('>') -
                     targetInfo.cpp.find('<') - 1);
-                return "std::static_pointer_cast<" + element + ">(" +
-                       value + ")";
+                // `x as Node` from a `Node | null` source: the source value
+                // is the whole optional wrapper (`std::optional<H>` or
+                // `OptionalHandle<H>`), never a plain handle, so a direct
+                // static_pointer_cast on it cannot compile. `as` is a JS
+                // assertion (a null source stays null), so unwrap the
+                // engaged handle and yield a null plain handle when empty.
+                bool sourceOptional =
+                    sourceInfo.shape == Shape::Optional ||
+                    sourceInfo.shape == Shape::Maybe ||
+                    isOptionalSpelling(sourceInfo.cpp);
+                bool sourceMaybe = sourceInfo.shape == Shape::Maybe;
+                std::string sourceHandleCpp = sourceInfo.cpp;
+                if (isOptionalSpelling(sourceInfo.cpp) ||
+                    sourceInfo.cpp.rfind("cp3::runtime::Maybe<", 0) == 0) {
+                    const std::size_t b = sourceInfo.cpp.find('<');
+                    const std::size_t e = sourceInfo.cpp.rfind('>');
+                    if (b != std::string::npos && e > b) {
+                        sourceHandleCpp =
+                            sourceInfo.cpp.substr(b + 1, e - b - 1);
+                    }
+                }
+                if (!sourceOptional &&
+                    asExpr.expression->kind == NodeKind::Identifier) {
+                    // A narrowed identifier's sema type is the inner handle
+                    // while its storage is still the optional wrapper (the
+                    // NonNullExpr identifier fallback below). Class handles
+                    // are never unwrapped by emitIdentifier, so the emitted
+                    // value here is still wrapper-shaped.
+                    const auto& idNode =
+                        static_cast<const Identifier&>(*asExpr.expression);
+                    if (const auto binding = lookup(idNode.name)) {
+                        const CppInfo bi = classify(binding->type);
+                        if (bi.shape == Shape::Optional ||
+                            bi.shape == Shape::Maybe ||
+                            isOptionalSpelling(bi.cpp)) {
+                            sourceOptional = true;
+                            sourceMaybe = bi.shape == Shape::Maybe;
+                            sourceHandleCpp = bi.cpp;
+                            const std::size_t b = bi.cpp.find('<');
+                            const std::size_t e = bi.cpp.rfind('>');
+                            if ((isOptionalSpelling(bi.cpp) ||
+                                 bi.cpp.rfind("cp3::runtime::Maybe<", 0) == 0) &&
+                                b != std::string::npos && e > b) {
+                                sourceHandleCpp =
+                                    bi.cpp.substr(b + 1, e - b - 1);
+                            }
+                        }
+                    }
+                }
+                if (!sourceOptional &&
+                    (value.rfind("([&]() -> std::optional<", 0) == 0 ||
+                     value.rfind("([&]() -> ::cp3::runtime::OptionalHandle<", 0) == 0 ||
+                     value.rfind("([&]() -> cp3::runtime::OptionalHandle<", 0) == 0)) {
+                    // An optional-chained (`?.`) source mints an
+                    // optional-returning lambda (emitMemberRead): the value
+                    // text itself is wrapper-shaped.
+                    sourceOptional = true;
+                }
+                // One plain-handle cast. A CycleRef is a counted control
+                // pointer, not a shared_ptr, so static_pointer_cast cannot
+                // name it even for a plain source; rebuild the target handle
+                // from the shared control block instead. A LocalRef identity
+                // cast needs no cast at all (LocalRef classes admit no
+                // inheritance, so no related-type cast exists for them).
+                const auto castHandle = [&](const std::string& handle) {
+                    if (targetInfo.cpp.rfind("::cp3::runtime::CycleRef<", 0) == 0) {
+                        return targetInfo.cpp + "(" + handle + ".control())";
+                    }
+                    if (targetInfo.cpp.rfind("::cp3::runtime::LocalRef<", 0) == 0 &&
+                        sourceHandleCpp == targetInfo.cpp) {
+                        return "(" + handle + ")";
+                    }
+                    return "std::static_pointer_cast<" + element + ">(" +
+                           handle + ")";
+                };
+                if (sourceOptional) {
+                    const std::string has =
+                        sourceMaybe ? "hasValue()" : "has_value()";
+                    const std::string held =
+                        sourceMaybe ? "cp3_v.value()" : "(*cp3_v)";
+                    return "([&]{ auto cp3_v = (" + value +
+                           "); return cp3_v." + has + " ? " +
+                           castHandle(held) + " : " + targetInfo.cpp +
+                           "{}; }())";
+                }
+                return castHandle(value);
             }
-            const CppInfo sourceInfo = info(*asExpr.expression);
             // A native target is an explicit, checked narrowing (widening
             // passes through the same helper). A native source targeting
             // `number` is the one explicit precision-losing direction.
@@ -377,6 +461,16 @@ std::string Generator::emitExtendedExpr(const Expr& e) {
                                  bi.shape == Shape::Maybe ||
                                  isOptionalSpelling(bi.cpp);
                 }
+            }
+            if (!isOptional &&
+                (value.rfind("([&]() -> std::optional<", 0) == 0 ||
+                 value.rfind("([&]() -> ::cp3::runtime::OptionalHandle<", 0) == 0 ||
+                 value.rfind("([&]() -> cp3::runtime::OptionalHandle<", 0) == 0)) {
+                // An optional-chained operand (`x?.y!`): emitMemberRead
+                // mints an optional-returning lambda while sema types the
+                // operand as the inner value, so the emitted text itself is
+                // the only wrapper-shaped evidence.
+                isOptional = true;
             }
             const std::string unwrap =
                 isOptional ? "cp3_v.value()" : "cp3_v";
@@ -1277,6 +1371,59 @@ std::string Generator::emitNullish(const LogicalExpr& l) {
     if (L.shape == Shape::Maybe) {
         return "([&]{ auto cp3_l = (" + lhs +
                "); return cp3_l.hasValue() ? cp3_l.value() : (" + rhs + "); }())";
+    }
+    // A narrowed left whose sema type is the inner value while the emitted
+    // text is still wrapper-shaped: dropping the fallback would hand the
+    // whole wrapper to a plain slot (or compare an empty optional against
+    // the fallback type). Two narrowed shapes reach here:
+    //  - an identifier binding declared optional whose narrowed inner type
+    //    is a handle (emitIdentifier unwraps only primitives, so a handle
+    //    read is still the storage wrapper), and
+    //  - an optional-chained member (`x?.y ?? z`) that emitMemberRead
+    //    lowered to its optional-returning lambda (a flow-collapsed chain
+    //    lowers to a plain read instead and keeps the drop, correctly,
+    //    because the receiver is proven non-null there).
+    bool storageOptional = false;
+    bool storageMaybe = false;
+    if (l.left->kind == NodeKind::Identifier) {
+        const auto& idNode = static_cast<const Identifier&>(*l.left);
+        if (const auto binding = lookup(idNode.name)) {
+            const CppInfo bi = classify(binding->type);
+            const bool biOptional = bi.shape == Shape::Optional ||
+                                    bi.shape == Shape::Maybe ||
+                                    isOptionalSpelling(bi.cpp);
+            bool primitiveNarrowed = false;
+            if (const Type* nt = sema_.typeOf(l.left->nodeId);
+                nt && !nt->isUnknown() && !nt->isError() && !nt->isNullish() &&
+                !nt->isNullable() && !nt->isUnion()) {
+                const CppInfo ni = classify(*nt);
+                primitiveNarrowed = isPrimitiveShape(ni.shape) ||
+                                    ni.shape == Shape::Enum;
+            }
+            if (biOptional && !primitiveNarrowed) {
+                storageOptional = true;
+                storageMaybe = bi.shape == Shape::Maybe;
+            }
+        }
+    } else if (l.left->kind == NodeKind::MemberExpr &&
+               static_cast<const MemberExpr&>(*l.left).optional) {
+        if (lhs.rfind("([&]() -> std::optional<", 0) == 0 ||
+            lhs.rfind("([&]() -> ::cp3::runtime::OptionalHandle<", 0) == 0 ||
+            lhs.rfind("([&]() -> cp3::runtime::OptionalHandle<", 0) == 0) {
+            storageOptional = true;
+        } else if (lhs.rfind("([&]() -> cp3::runtime::Maybe<", 0) == 0) {
+            storageOptional = true;
+            storageMaybe = true;
+        }
+    }
+    if (storageOptional) {
+        return storageMaybe
+                   ? "([&]{ auto cp3_l = (" + lhs +
+                         "); return cp3_l.hasValue() ? cp3_l.value() : (" +
+                         rhs + "); }())"
+                   : "([&]{ auto cp3_l = (" + lhs +
+                         "); return cp3_l.has_value() ? *cp3_l : (" + rhs +
+                         "); }())";
     }
     return "(" + lhs + ")";
 }

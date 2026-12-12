@@ -33,17 +33,15 @@ namespace {
 
 bool readsHeldClass(const Type& storage, const Type* narrowed) {
     if (!narrowed || narrowed->kind != TypeKind::Class) return false;
-    // A cycle-collector class's nullable field is stored as a CycleRef
-    // handle (itself the null representation), not std::optional<Ref>: there
-    // is no `.value()` unwrap to apply, and emitting one fails to compile.
-    const Type inner = stripNullish(storage);
-    if (inner.kind == TypeKind::Class) {
-        if (const detail::ClassModel* cm =
-                detail::ModelRegistry::get().classByName(inner.name);
-            cm != nullptr && cm->cycleCollector) {
-            return false;
-        }
-    }
+    // The storage shape decides whether a narrowed read unwraps. A plain
+    // CycleRef field (shape ClassRef, the handle itself is the null
+    // representation) reads bare, but a nullable field over a cycle class
+    // is wrap-shaped: `Shape::Optional` spelling either `std::optional<H>`
+    // or the counted `OptionalHandle<H>` (both expose `.value()`), so a
+    // narrowed read must unwrap it exactly like a Ref/LocalRef field.
+    // (The earlier cycle-collector exclusion returned bare storage for the
+    // wrapped case too, which assigned the whole wrapper into a plain
+    // handle slot.)
     const CppInfo slot = classify(storage);
     return (slot.shape == Shape::Optional || slot.shape == Shape::Maybe) &&
            stripNullish(storage) == *narrowed;

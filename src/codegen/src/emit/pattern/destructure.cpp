@@ -352,7 +352,7 @@ void PatternEmitter::walkObjectPattern(const ObjectPattern& op, const Site& site
             if (m == nullptr || m->isMethod || m->ctor != nullptr) {
                 return std::nullopt;
             }
-            return m->type;
+            return g.memberStorageType(*m);
         }
         if (plainShape) {
             for (const ObjectField& f : shapeFields) {

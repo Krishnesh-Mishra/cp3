@@ -911,6 +911,21 @@ void Generator::unpackObjectPattern(const ObjectPattern& p,
             const ObjectFieldModel* f = findObjectField(*om, name);
             return f != nullptr && f->optional;
         }
+        if (cm != nullptr) {
+            // A class field's storage shape, not the raw model type: a
+            // `next?: Leaf` field (and a `next: Leaf | null` field over a
+            // counted handle) is stored as an optional wrapper
+            // (`std::optional<H>` / `OptionalHandle<H>`), so the field may
+            // be empty even though the model type alone reads as the plain
+            // handle. memberStorageType spells exactly the stored type.
+            const ClassMemberModel* m = findClassMember(*cm, name);
+            if (m == nullptr || m->isMethod || m->ctor != nullptr) return false;
+            const CppInfo ci = classify(memberStorageType(*m));
+            return ci.shape == Shape::Optional || ci.shape == Shape::Maybe ||
+                   ci.cpp.rfind("std::optional<", 0) == 0 ||
+                   ci.cpp.rfind("::cp3::runtime::OptionalHandle<", 0) == 0 ||
+                   ci.cpp.rfind("cp3::runtime::OptionalHandle<", 0) == 0;
+        }
         return optionalShapeField(shapeFields, name);
     };
     // The field's own cp3 type: a nested pattern reads the field with the
@@ -926,7 +941,11 @@ void Generator::unpackObjectPattern(const ObjectPattern& p,
             if (m == nullptr || m->isMethod || m->ctor != nullptr) {
                 return Type::unknown();
             }
-            return m->type;
+            // The stored type (a `?` field is nullable storage), matching
+            // the optional() test above: with a pattern default the caller
+            // strips the nullish member back off, without one the binding
+            // keeps the wrapper type the field read actually produces.
+            return memberStorageType(*m);
         }
         if (plainShape) {
             for (const ObjectField& f : shapeFields) {
@@ -963,9 +982,19 @@ void Generator::unpackObjectPattern(const ObjectPattern& p,
         std::string valueText = access(name);
         if (fallback != nullptr) {
             if (optional(name)) {
-                // `{ age = 18 }`: the default fills the empty optional.
-                valueText = "((" + valueText + ").has_value() ? *(" + valueText +
-                            ") : (" + expr(*fallback->right) + "))";
+                // `{ age = 18 }`: the default fills the empty optional. The
+                // wrapper engaged test matches the storage spelling:
+                // `has_value()`/`*` for `std::optional<H>`/`OptionalHandle<H>`
+                // alike, `hasValue()`/`value()` for a Maybe storage.
+                if (classify(fieldType(name)).shape == Shape::Maybe) {
+                    valueText = "((" + valueText +
+                                ").hasValue() ? (" + valueText +
+                                ").value() : (" + expr(*fallback->right) + "))";
+                } else {
+                    valueText = "((" + valueText +
+                                ").has_value() ? *(" + valueText +
+                                ") : (" + expr(*fallback->right) + "))";
+                }
             }
             // A field that is always present never misses: the default has
             // nothing to fire on, and the field value is the binding.
@@ -973,9 +1002,10 @@ void Generator::unpackObjectPattern(const ObjectPattern& p,
         }
         if (!target) continue;
         Type valueType = fieldType(name);
-        if (fallback != nullptr && optional(name) && valueType.isNullable()) {
+        if (fallback != nullptr && optional(name)) {
             // The default already filled the empty case, so the binding sees
-            // the field's value type.
+            // the field's value type. (A union-spelled storage is not
+            // `isNullable()`, so strip unconditionally once optional.)
             valueType = stripNullish(valueType);
         }
         bindPatternTarget(*target,
