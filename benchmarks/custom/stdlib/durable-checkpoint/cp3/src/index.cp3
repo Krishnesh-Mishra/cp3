@@ -47,24 +47,23 @@ function initLog() {
   fs.renameSync(TMP, LOG);
 }
 
-// One commit: append the record line, then fsync the log.
-function commit(seq: i64) {
-  fs.appendFileSync(LOG, recordLine(seq));
-  fs.fsyncSync(LOG);
-}
-
-function doWrite() {
+// One commit: append the record line through the held-open handle, then
+// sync it. (The path-based fsyncSync reopens the file per commit and
+// costs ~10ms a call on Windows; the held fd syncs in place.)
+async function doWrite() {
   initLog();
+  const h = fs.openSync(LOG, "a");
   let seq: i64 = 0;
   while (seq < COMMIT_FIRST) {
-    commit(seq);
+    await h.write(recordLine(seq));
+    await h.sync();
     seq = seq + 1;
   }
   console.log(`READY ${COMMIT_FIRST}`);
   setInterval(() => {}, 3600000);
 }
 
-function doRecover() {
+async function doRecover() {
   let fold: i64 = 0;
   let count: i64 = 0;
   if (fs.existsSync(LOG)) {
@@ -101,12 +100,15 @@ function doRecover() {
     console.error(`log has ${count} records, more than TOTAL=${TOTAL}`);
     process.exit(1);
   }
+  const h = fs.openSync(LOG, "a");
   let seq: i64 = count;
   while (seq < TOTAL) {
-    commit(seq);
+    await h.write(recordLine(seq));
+    await h.sync();
     fold = (fold + recordValue(seq)) % PRIME;
     seq = seq + 1;
   }
+  await h.close();
   console.log(TOTAL);
   console.log(fold);
 }
@@ -116,7 +118,7 @@ if (process.argv.length < 2 || (process.argv[1] !== "write" && process.argv[1] !
   process.exit(2);
 }
 if (process.argv[1] === "write") {
-  doWrite();
+  await doWrite();
 } else {
-  doRecover();
+  await doRecover();
 }
