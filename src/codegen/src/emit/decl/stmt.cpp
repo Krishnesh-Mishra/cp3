@@ -1592,10 +1592,11 @@ void Generator::emitDeclaratorStmt(const VariableDeclarator& d, VarKind kind,
     }
     // A fixed-size scalar literal array proven local by escape analysis
     // (escape_analysis.cpp, scalar literal lane in stackValueArrayDecls_):
-    // spell the storage as a stack std::vector and bind the cp3 name to a
-    // raw pointer alias, the same pointer-alias shape stack class objects
-    // use below. The pointer receiver is exactly what the runtime's
-    // proven-local `arrayAt(const std::vector<E>*)` reads and the
+    // spell the storage as a stack std::array<E, N> (zero allocation) and
+    // bind the cp3 name to a raw pointer alias, the same pointer-alias
+    // shape stack class objects use below. The pointer receiver is
+    // exactly what the runtime's proven-local
+    // `arrayAt(const std::array<E, N>*)` reads and the
     // `(recv)->size()` length spelling accept, and the snapshot/fused
     // dispatches already skip stack-value receivers. Every guard here
     // re-derives the analysis verdict at the declaration site and fails
@@ -1674,9 +1675,14 @@ void Generator::emitDeclaratorStmt(const VariableDeclarator& d, VarKind kind,
         if (elemsOk) {
             needsTypedArray_ = true;
             const std::string storage = freshLabel("stack_array_storage_");
+            // Zero-allocation storage: std::array<E, N> on the stack (the
+            // fixed literal count is the extent). Reads bind the
+            // std::array overloads of arrayAt/arrayAtRef above with the
+            // same bounds checks; the pointer-alias shape is unchanged.
             line(out, indent,
-                 "std::vector<" + elemInfo.cpp + "> " + storage + "{" +
-                     elems + "};");
+                 "std::array<" + elemInfo.cpp + ", " +
+                     std::to_string(literal.elements.size()) + "> " + storage +
+                     "{" + elems + "};");
             line(out, indent,
                  "auto* const " + mapIdent(rawName) + " = &" + storage +
                      ";");

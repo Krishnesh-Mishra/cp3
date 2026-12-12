@@ -605,6 +605,72 @@ decltype(auto) arrayAt(const std::vector<E>* a, I index) {
     return (*a)[static_cast<std::size_t>(i)];
 }
 
+// The std::array<E, N> forms of the proven-local vector reads above: the
+// zero-allocation storage spelling for compiler-proven fixed-size local
+// arrays (stmt.cpp's scalar literal lane). Same bounds checks and D99
+// semantics; the size is a compile-time constant, so the checks fold
+// whenever the index range is statically known.
+template <class E, std::size_t N>
+decltype(auto) arrayAt(const std::array<E, N>* a, double index) {
+    double i = index;
+    if (std::trunc(i) == i && i < 0.0) i += static_cast<double>(a->size());
+    if (!indexInRange(i, a->size())) arrayIndexPanic(index, a->size());
+    return (*a)[static_cast<std::size_t>(i)];
+}
+
+template <class E, std::size_t N, class I,
+          std::enable_if_t<std::is_integral_v<I>, int> = 0>
+decltype(auto) arrayAt(const std::array<E, N>* a, I index) {
+    const std::size_t size = a->size();
+    if constexpr (std::is_same_v<std::remove_cv_t<I>, bool>) {
+        if (static_cast<std::size_t>(index) < size) [[likely]] {
+            return (*a)[static_cast<std::size_t>(index)];
+        }
+    } else if constexpr (std::is_signed_v<I>) {
+        if (index >= 0 && static_cast<std::make_unsigned_t<I>>(index) < size) [[likely]] {
+            return (*a)[static_cast<std::size_t>(index)];
+        }
+    } else {
+        if (static_cast<std::make_unsigned_t<I>>(index) < size) [[likely]] {
+            return (*a)[static_cast<std::size_t>(index)];
+        }
+    }
+    I i = index;
+    if constexpr (std::is_signed_v<I>) {
+        if (i < 0) {
+            using Unsigned = std::make_unsigned_t<I>;
+            const Unsigned mag = static_cast<Unsigned>(-(i + 1)) + 1;
+            if (mag > size) [[unlikely]] arrayIndexPanic(index, size);
+            i = static_cast<I>(size - mag);
+        }
+    }
+    if (!integerIndexInRange(i, size)) [[unlikely]] arrayIndexPanic(index, size);
+    return (*a)[static_cast<std::size_t>(i)];
+}
+
+template <class E, std::size_t N>
+decltype(auto) arrayAtRef(const std::array<E, N>* a, double index) {
+    return arrayAt(a, index);
+}
+
+template <class E, std::size_t N, class I,
+          std::enable_if_t<std::is_integral_v<I>, int> = 0>
+decltype(auto) arrayAtRef(const std::array<E, N>* a, I index) {
+    return arrayAt(a, index);
+}
+
+template <class E, std::size_t N>
+decltype(auto) arrayAtUnchecked(const std::array<E, N>* a, std::size_t index) {
+    return (*a).data()[index];
+}
+
+template <class E, std::size_t N>
+decltype(auto) arrayWriteAtUnchecked(const std::array<E, N>* a,
+                                     std::size_t index, const E& value) {
+    (*a).data()[index] = value;
+    return (*a).data()[index];
+}
+
 // The element at `index`, or `fallback` when the array is shorter. A binding
 // pattern's default (`[a = 1]`) reads the element or the default, so a short
 // array fills the missing slot instead of running off its end.

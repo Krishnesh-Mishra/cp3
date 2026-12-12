@@ -2159,26 +2159,26 @@ gate: BIG WARN (fix this): strlist: cp3 70 ms is 2.34x go (30 ms), tripwire 1.00
 
 <!-- test:template-format:start -->
 ### template-format
-_Updated 2026-12-12T13:57:59 by `python benchmarks/runner/run_benchmark.py --only template-format --reps 5`._
+_Updated 2026-12-12T19:43:40 by `python benchmarks/runner/run_benchmark.py --only template-format --reps 5`._
 
 ```text
   * template-format  expected = 20000
 28308 | cross-language checksum | median/best/p95 ms; CV = variation %
-  lang    median ms  best ms  p95 ms    CV%        vs cp3  RSS MiB  bin KiB
-  -------------------------------------------------------------------------
-  cpp         19.51    19.00   111.0  107.6  2.65x faster      4.2       24
-  rust        20.17    17.22   191.5  143.0  2.56x faster      5.2      844
-  go          23.72    19.66   282.5  156.9  2.18x faster      5.8     1756
-  goose       36.03    21.61   87.78   60.5  1.43x faster      4.3       61
-  cp3         51.60    50.08   318.6   90.8      baseline      6.7      542
-  js          131.0    110.1   147.4   12.9  2.54x slower     57.7        -
-  java        156.9    106.6   178.2   23.2  3.04x slower     56.8        3
-  python      422.5    421.2   487.7    6.7  8.19x slower     11.7        -
+  lang    median ms  best ms  p95 ms    CV%         vs cp3  RSS MiB  bin KiB
+  --------------------------------------------------------------------------
+  rust        18.51    18.18   30.98   26.3   1.40x faster      4.7      844
+  go          19.42    19.19   31.30   24.0   1.33x faster      6.0     1756
+  goose       19.79    19.48   33.54   27.6   1.31x faster      4.4       61
+  cpp         23.01    21.60   32.04   17.9   1.12x faster      4.2       24
+  cp3         25.88    25.06   242.9  112.0       baseline      6.7      539
+  js          115.4    113.2   129.3    5.6   4.46x slower     63.3        -
+  java        138.4    124.8   155.0    8.5   5.35x slower     52.8        3
+  python      444.0    429.4   495.7    5.6  17.15x slower     11.7        -
     +  output verified: 8/8 match oracle '20000\n28308'
 
-gate: BIG WARN (fix this): template-format: cp3 52 ms is 2.65x cpp (20 ms), tripwire 1.20x
-gate: BIG WARN (fix this): template-format: cp3 52 ms is 2.56x rust (20 ms), tripwire 1.20x
-gate: BIG WARN (fix this): template-format: cp3 52 ms is 2.18x go (24 ms), tripwire 1.00x
+gate: WARN template-format: cp3 26 ms is 1.12x cpp (23 ms), watch 1.05x
+gate: BIG WARN (fix this): template-format: cp3 26 ms is 1.40x rust (19 ms), tripwire 1.20x
+gate: BIG WARN (fix this): template-format: cp3 26 ms is 1.33x go (19 ms), tripwire 1.00x
 ```
 <!-- test:template-format:end -->
 

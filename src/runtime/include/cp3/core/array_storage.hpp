@@ -87,8 +87,12 @@ struct IsInlineHandle
 
 template <class E>
 struct InlineArrayMemory {
-    // Match the capacity reached by ordinary doubling before arrays spill.
-    static constexpr std::size_t capacity = 4;
+    // Inline capacity: a ~32-byte storage budget (at least 4 elements),
+    // so narrow-element arrays (u8/i16/i32) stay inline-resident instead
+    // of spilling to a second allocation at 5+ elements, at no extra
+    // bytes per allocation for 8-byte elements.
+    static constexpr std::size_t capacity =
+        (32 / sizeof(E) < 4) ? 4 : (32 / sizeof(E));
     // Raw storage, NOT E elements[capacity]: the owning vector
     // placement-constructs elements in [0, size) and destroys exactly
     // those. A live E array here would be destroyed a second time by
