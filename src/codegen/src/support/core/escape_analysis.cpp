@@ -676,9 +676,13 @@ public:
           allowLocalMemberWrites_(allowLocalMemberWrites),
           allowTrackedMemberWrites_(allowTrackedMemberWrites),
           allowAnyDirectCall_(allowAnyDirectCall) {
-        // Tracked parameter names, for the string-mode write-target name
-        // fallback in localTarget (sema records no binding for plain
-        // write targets, so name is the only key available there).
+        // Name sets for the write-target name fallback in localTarget
+        // (sema records no binding for plain write targets, so name is
+        // the only key available there): tracked parameter names, and
+        // the names declared directly in the function body's outermost
+        // block. Depth-1 only: an assignment to a depth-1 local name
+        // refers to that local unless an inner block shadows it (still
+        // a local write), and a global can never be mistaken for one.
         if (auto fnIt = functionsById_.find(function_);
             fnIt != functionsById_.end() && fnIt->second != nullptr) {
             for (const auto& param : fnIt->second->params) {
@@ -689,6 +693,27 @@ public:
                 std::vector<std::string> names;
                 detail::collectPatternNames(*param->name, names);
                 for (const std::string& n : names) trackedNames_.insert(n);
+            }
+            if (fnIt->second->body &&
+                fnIt->second->body->kind == NodeKind::BlockStatement) {
+                for (const auto& stmt :
+                     static_cast<const BlockStatement&>(*fnIt->second->body)
+                         .body) {
+                    if (!stmt ||
+                        stmt->kind != NodeKind::VariableDeclaration) {
+                        continue;
+                    }
+                    for (const auto& decl :
+                         static_cast<const VariableDeclaration&>(*stmt)
+                             .declarations) {
+                        if (!decl || !decl->id) continue;
+                        std::vector<std::string> names;
+                        detail::collectPatternNames(*decl->id, names);
+                        for (const std::string& n : names) {
+                            localNames_.insert(n);
+                        }
+                    }
+                }
             }
         }
     }
@@ -831,14 +856,6 @@ protected:
     }
 
 private:
-    void boundDeclarator(const VariableDeclarator& declaration) override {
-        if (declaration.id) {
-            std::vector<std::string> names;
-            detail::collectPatternNames(*declaration.id, names);
-            for (const std::string& n : names) localNames_.insert(n);
-        }
-    }
-
     bool localTarget(const Node* target) const {
         if (target == nullptr || target->kind != NodeKind::Identifier) {
             return false;
@@ -848,13 +865,11 @@ private:
             return localBindings_.count(binding->second) != 0 &&
                    trackedBindings_.count(binding->second) == 0;
         }
-        // String-borrow mode only: sema records no binding for plain
-        // write targets, so resolve by name -- a write to a declared
-        // local that is not a tracked parameter writes the function's
-        // own copy (the tracked string is a value type; the caller-side
-        // proof has accounted every read, and storing a copy anywhere
-        // cannot retain the caller's binding).
-        if (!allowAnyDirectCall_) return false;
+        // Sema records no binding for plain write targets, so resolve by
+        // name: a write to a depth-1 local (or an inner shadow of one)
+        // that is not a tracked parameter writes the function's own
+        // copy/binding and can neither drop nor retain a tracked handle.
+        // Depth-1 restriction keeps globals unreachable by construction.
         const std::string& name =
             static_cast<const Identifier&>(*target).name;
         return localNames_.count(name) != 0 &&
@@ -1014,10 +1029,8 @@ private:
     bool allowLocalMemberWrites_ = false;
     bool allowTrackedMemberWrites_ = false;
     bool allowAnyDirectCall_ = false;
-    // String-mode write-target resolution by name (see localTarget):
-    // declarator names seen so far in the walk, and tracked parameter
-    // names seeded in the constructor. Only consulted when
-    // allowAnyDirectCall_ (the string-borrow mode).
+    // Write-target resolution by name (see localTarget): depth-1 local
+    // names and tracked parameter names seeded in the constructor.
     std::unordered_set<std::string> localNames_;
     std::unordered_set<std::string> trackedNames_;
 };
