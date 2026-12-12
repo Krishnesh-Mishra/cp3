@@ -32,7 +32,7 @@ EventLoop::~EventLoop() = default;
 
 // --- scheduling -------------------------------------------------------------
 
-void EventLoop::post(Task task) {
+Task& EventLoop::postAtTail() {
     if (microtaskLive_ == microtasks_.size()) {
         // Ring full (live == capacity, including the first post at capacity
         // 0): grow by doubling. Live tasks are re-linearized to the front of
@@ -53,9 +53,11 @@ void EventLoop::post(Task task) {
     }
     const std::size_t tail =
         (microtaskHead_ + microtaskLive_) & (microtasks_.size() - 1);
-    microtasks_[tail] = std::move(task);
     ++microtaskLive_;
+    return microtasks_[tail];
 }
+
+void EventLoop::post(Task task) { postAtTail() = std::move(task); }
 
 void EventLoop::postFromThread(Task task) {
     // Count before the element is linkable (see the header note): a
@@ -634,3 +636,4 @@ void runEventLoop() { currentLoop().run(); }
 // `clearInterval`) live in timers.cpp.
 
 }  // namespace cp3::runtime
+

@@ -297,7 +297,9 @@ private:
             fulfilled ? entry.kind != ContinuationKind::Rejected
                       : entry.kind != ContinuationKind::Fulfilled;
         if (observes) {
-            loop.post(std::move(entry.task));
+            // Assign straight into the reserved ring slot: one Task move
+            // instead of parameter-then-slot (see EventLoop::postAtTail).
+            loop.postAtTail() = std::move(entry.task);
         } else {
             // Dropped: destroy the capture now instead of leaving it in the
             // abandoned inline slot until the state itself is destroyed.
@@ -337,8 +339,20 @@ struct PromiseState {
     bool unhandled = false;
 
     ValueSlot<T> slot;                 // valid iff Fulfilled
-    Thrown reason;                     // valid iff Rejected
-    ContinuationList continuations;    // both settlement paths, tagged
+    // The rejection reason is side-boxed: most states never reject, and
+    // an inline 48-byte Thrown in every state dominates the size of a
+    // long pending chain (176B -> 144B). Allocated only by the rejecting
+    // settle; read through reasonRef() (empty Thrown when unset).
+    std::shared_ptr<Thrown> reasonBox;  // valid iff Rejected
+    ContinuationList continuations;     // both settlement paths, tagged
+
+    const Thrown& reasonRef() const {
+        static const Thrown empty;
+        return reasonBox ? *reasonBox : empty;
+    }
+    void setReason(Thrown&& reason) {
+        reasonBox = std::make_shared<Thrown>(std::move(reason));
+    }
 };
 
 /// True when `T` is a `Promise<...>` specialization.
@@ -481,7 +495,8 @@ void installUnhandledRejectionHook(EventLoop& loop);
 /// rejection time, when no rejection observer is registered.
 template <class T>
 void trackUnhandledState(const std::shared_ptr<PromiseState<T>>& state) {
-    trackUnhandled(std::shared_ptr<void>(state), &state->unhandled, state->reason);
+    trackUnhandled(std::shared_ptr<void>(state), &state->unhandled,
+                   state->reasonRef());
 }
 
 /// Record that `state` has been observed by a rejection handler / `await`, so
@@ -654,7 +669,7 @@ public:
     }
 
     /// The rejection reason. Precondition: `rejected()` (always shared).
-    const Thrown& reason() const { return state_->reason; }
+    const Thrown& reason() const { return state_->reasonRef(); }
 
     /// The fulfilment value. Precondition: `fulfilled()` and `!is_void_v<T>`.
     /// Reads the inline slot without promoting, so `await`/`value()` on a

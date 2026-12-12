@@ -217,6 +217,13 @@ public:
     // (Calling this from another thread is a data race; use `postFromThread`.)
     void post(Task task);
 
+    // Reserve the ring slot the next post() would fill (growing exactly
+    // like post) and return it for direct assignment, skipping the
+    // by-value post parameter move. The slot is counted live on return,
+    // so the caller MUST assign into it immediately and never hold the
+    // reference across another post/postAtTail (a grow re-linearizes).
+    Task& postAtTail();
+
     // Queue a task from *any* thread. Thread-safe and lock-free on the
     // enqueue path; wakes the loop if it is blocked waiting for a timer,
     // with redundant wakes coalesced while a wake is already pending. This

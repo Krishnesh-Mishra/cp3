@@ -242,7 +242,7 @@ gate: BIG WARN (fix this): actor-ping-pong: cp3 863 ms is 1.17x java (740 ms), t
 
 <!-- test:async-cancellation:start -->
 ### async-cancellation
-_Updated 2026-12-12T17:22:24 by `python benchmarks/runner/run_benchmark.py --only async-cancellation --reps 5`._
+_Updated 2026-12-12T19:58:19 by `python benchmarks/runner/run_benchmark.py --only async-cancellation --reps 5`._
 
 ```text
   * async-cancellation  expected = fired_sum=625000000
@@ -250,11 +250,11 @@ cancelled=25000
 finally=50000 | cross-language checksum | median/best/p9..
   lang    median ms  best ms  p95 ms   CV%        vs cp3  RSS MiB  bin KiB
   ------------------------------------------------------------------------
-  cp3         646.1    637.9  1641.7  48.3      baseline    108.2     7549
-  go          800.4    789.8  1090.3  15.3  1.24x slower    466.0     1900
-  js          817.4    799.1   849.0   2.3  1.27x slower    302.2        -
-  python      997.2    987.9  1081.7   3.9  1.54x slower    113.2        -
-  java       1637.9   1481.7  1786.8   6.9  2.53x slower    246.2        3
+  cp3         643.6    622.2  1306.8  38.8      baseline    103.2     7552
+  js          801.9    763.9   906.5   6.7  1.25x slower    307.4        -
+  go          821.4    818.1  1128.1  15.5  1.28x slower    467.3     1900
+  python     1032.0   1014.6  1147.3   5.2  1.60x slower    113.7        -
+  java       1637.7   1596.1  1754.4   4.2  2.54x slower    245.5        3
     +  output verified: 5/5 match oracle 'fired_sum=625000000\ncancelled=25000\nfinally=50000'
 ```
 <!-- test:async-cancellation:end -->
@@ -969,26 +969,26 @@ gate: BIG WARN (fix this): nbody: cp3 409 ms is 4.42x java (93 ms), tripwire 1.0
 
 <!-- test:promise-chain:start -->
 ### promise-chain
-_Updated 2026-12-12T13:41:46 by `python benchmarks/runner/run_benchmark.py --only promise-chain --reps 5`._
+_Updated 2026-12-12T19:57:24 by `python benchmarks/runner/run_benchmark.py --only promise-chain --reps 5`._
 
 ```text
   * promise-chain  expected = final=2000000
 side=2000000 | cross-language checksum | median/best/p95 ms; CV = variation %
   lang    median ms  best ms  p95 ms   CV%        vs cp3  RSS MiB  bin KiB
   ------------------------------------------------------------------------
-  java        141.3    137.4   148.3   3.1  4.90x faster    103.3        2
-  go          431.4    397.3   447.0   5.1  1.61x faster    221.0     1762
-  rust        438.4    435.9   461.9   2.4  1.58x faster    372.3      844
-  js          556.3    551.6   561.4   0.7  1.25x faster    443.7        -
-  cp3         693.2    683.2   870.7  11.9      baseline    469.3      562
-  cpp         736.2    697.2   757.6   4.0  1.06x slower    254.5       47
-  python     2362.2   2321.4  2401.7   1.4  3.41x slower    501.8        -
+  java        137.7    132.0   146.4   4.6  5.13x faster     98.7        2
+  go          432.3    386.0   443.3   6.2  1.63x faster    220.7     1762
+  rust        441.2    425.5   455.3   2.4  1.60x faster    372.3      844
+  js          555.3    537.0   584.9   3.2  1.27x faster    449.3        -
+  cpp         683.8    677.9   716.9   2.2  1.03x faster    254.5       47
+  cp3         706.2    671.1   999.6  17.9      baseline    407.8      566
+  python     2417.4   2342.7  2489.0   2.4  3.42x slower    501.8        -
     +  output verified: 7/7 match oracle 'final=2000000\nside=2000000'
 
-gate: BIG WARN (fix this): promise-chain: cp3 693 ms is 1.58x rust (438 ms), tripwire 1.20x
-gate: BIG WARN (fix this): promise-chain: cp3 693 ms is 1.61x go (431 ms), tripwire 1.00x
-gate: BIG WARN (fix this): promise-chain: cp3 693 ms is 1.25x js (556 ms), tripwire 1.00x
-gate: BIG WARN (fix this): promise-chain: cp3 693 ms is 4.90x java (141 ms), tripwire 1.00x
+gate: BIG WARN (fix this): promise-chain: cp3 706 ms is 1.60x rust (441 ms), tripwire 1.20x
+gate: BIG WARN (fix this): promise-chain: cp3 706 ms is 1.63x go (432 ms), tripwire 1.00x
+gate: BIG WARN (fix this): promise-chain: cp3 706 ms is 1.27x js (555 ms), tripwire 1.00x
+gate: BIG WARN (fix this): promise-chain: cp3 706 ms is 5.13x java (138 ms), tripwire 1.00x
 ```
 <!-- test:promise-chain:end -->
 

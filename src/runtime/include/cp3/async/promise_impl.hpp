@@ -53,7 +53,7 @@ void settleRejected(const std::shared_ptr<PromiseState<T>>& state, Thrown reason
         return;
     }
     state->status = PromiseStatus::Rejected;
-    state->reason = std::move(reason);
+    state->setReason(std::move(reason));
 
     if (!state->continuations.hasRejectedObserver()) {
         // Fulfilment-only continuations can no longer run. Drop them now, as the
@@ -177,7 +177,7 @@ void adopt(Promise<D> inner, const std::shared_ptr<PromiseState<D>>& dst) {
         if (st->status == PromiseStatus::Fulfilled) {
             passThrough<D>(st, dst);
         } else {
-            rejectWith<D>(dst, st->reason);
+            rejectWith<D>(dst, st->reasonRef());
         }
     });
 }
@@ -284,7 +284,7 @@ Task makeThenStep(const std::shared_ptr<PromiseState<T>>& st,
                 rejectFromCurrentException<D>(dst);
             }
         } else {
-            rejectWith<D>(dst, st->reason);
+            rejectWith<D>(dst, st->reasonRef());
         }
     };
 }
@@ -303,7 +303,7 @@ Task makeThenBothStep(const std::shared_ptr<PromiseState<T>>& st,
             }
         } else {
             try {
-                invokeRejected<D, R>(dst, st->reason, onRejected);
+                invokeRejected<D, R>(dst, st->reasonRef(), onRejected);
             } catch (...) {
                 rejectFromCurrentException<D>(dst);
             }
@@ -319,7 +319,7 @@ Task makeCatchStep(const std::shared_ptr<PromiseState<T>>& st,
             passThrough<T>(st, dst);
         } else {
             try {
-                invokeRejected<T, R>(dst, st->reason, onRejected);
+                invokeRejected<T, R>(dst, st->reasonRef(), onRejected);
             } catch (...) {
                 rejectFromCurrentException<T>(dst);
             }
@@ -382,7 +382,7 @@ void runFinallyFulfilled(const std::shared_ptr<PromiseState<T>>& st,
             if (cst->status == PromiseStatus::Fulfilled) {
                 passThrough<T>(st, dst);
             } else {
-                rejectWith<T>(dst, cst->reason);
+                rejectWith<T>(dst, cst->reasonRef());
             }
         });
     } else {
@@ -404,14 +404,14 @@ void runFinallyRejected(const std::shared_ptr<PromiseState<T>>& st,
         // (48-byte capture: heap-allocated, as above.)
         addSettledContinuation<CU>(cst, [st, cst, dst]() mutable {
             if (cst->status == PromiseStatus::Fulfilled) {
-                rejectWith<T>(dst, st->reason);
+                rejectWith<T>(dst, st->reasonRef());
             } else {
-                rejectWith<T>(dst, cst->reason);
+                rejectWith<T>(dst, cst->reasonRef());
             }
         });
     } else {
         onFinally();
-        rejectWith<T>(dst, st->reason);
+        rejectWith<T>(dst, st->reasonRef());
     }
 }
 
