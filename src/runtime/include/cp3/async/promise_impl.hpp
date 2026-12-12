@@ -131,63 +131,67 @@ void addContinuation(Promise<T>& promise, Task fn, ContinuationKind kind) {
 // --- settling a derived promise --------------------------------------------
 
 template <class D>
-void resolveVoid(Promise<D> derived) {
+void resolveVoid(const std::shared_ptr<PromiseState<D>>& dst) {
     static_assert(std::is_void_v<D>, "resolveVoid is for Promise<void>");
-    derived.fulfill();
+    settleFulfilled(dst);
 }
 
 template <class D>
-void passThrough(const std::shared_ptr<PromiseState<D>>& state, Promise<D> derived) {
+void passThrough(const std::shared_ptr<PromiseState<D>>& state,
+                 const std::shared_ptr<PromiseState<D>>& dst) {
     if constexpr (std::is_void_v<D>) {
         (void)state;
-        derived.fulfill();
+        settleFulfilled(dst);
     } else {
-        derived.fulfill(state->slot.value);
+        settleFulfilled(dst, state->slot.value);
     }
 }
 
 template <class D, class R>
-void resolveWith(Promise<D> derived, R&& value) {
+void resolveWith(const std::shared_ptr<PromiseState<D>>& dst, R&& value) {
     using Raw = std::remove_cvref_t<R>;
     if constexpr (is_promise_v<Raw>) {
-        adopt<D>(static_cast<Promise<D>>(std::forward<R>(value)), derived);
+        adopt<D>(static_cast<Promise<D>>(std::forward<R>(value)), dst);
     } else if constexpr (std::is_void_v<D>) {
         (void)value;
-        derived.fulfill();
+        settleFulfilled(dst);
     } else {
-        derived.fulfill(std::forward<R>(value));
+        settleFulfilled(dst, std::forward<R>(value));
     }
 }
 
 template <class D>
-void rejectWith(Promise<D> derived, const Thrown& reason) {
-    derived.rejectWith(reason);
+void rejectWith(const std::shared_ptr<PromiseState<D>>& dst, const Thrown& reason) {
+    settleRejected(dst, reason);
 }
 
 template <class D>
-void adopt(Promise<D> inner, Promise<D> derived) {
+void adopt(Promise<D> inner, const std::shared_ptr<PromiseState<D>>& dst) {
     const std::shared_ptr<PromiseState<D>> st = inner.sharedState();
     // One Both continuation instead of a fulfilled/rejected pair: the task
     // only ever runs after settlement, so it branches on the final status.
-    addSettledContinuation<D>(st, [st, derived]() mutable {
+    // Two `shared_ptr` captures (32 bytes) instead of a `Promise<D>`
+    // handle capture (48 bytes): smaller heap block either way (steps
+    // exceed `Task`'s 24-byte inline capacity; see eventloop.hpp).
+    addSettledContinuation<D>(st, [st, dst]() mutable {
         if (st->status == PromiseStatus::Fulfilled) {
-            passThrough<D>(st, derived);
+            passThrough<D>(st, dst);
         } else {
-            derived.rejectWith(st->reason);
+            rejectWith<D>(dst, st->reason);
         }
     });
 }
 
 template <class D>
-void rejectFromCurrentException(Promise<D> derived) noexcept {
+void rejectFromCurrentException(const std::shared_ptr<PromiseState<D>>& dst) noexcept {
     try {
         throw;
     } catch (const Thrown& thrown) {
-        derived.rejectWith(thrown);
+        settleRejected(dst, thrown);
     } catch (const std::exception& ex) {
-        derived.rejectWith(Thrown::make(std::string(ex.what())));
+        settleRejected(dst, Thrown::make(std::string(ex.what())));
     } catch (...) {
-        derived.rejectWith(Thrown::fromCurrentException());
+        settleRejected(dst, Thrown::fromCurrentException());
     }
 }
 
@@ -197,27 +201,28 @@ void rejectFromCurrentException(Promise<D> derived) noexcept {
 // `detail::handler_result_t` in cp3/async/promise.hpp.
 
 template <class T, class R, class D, class F>
-void invokeFulfilled(const std::shared_ptr<PromiseState<T>>& st, Promise<D> derived,
-                     F& onFulfilled) {
+void invokeFulfilled(const std::shared_ptr<PromiseState<T>>& st,
+                     const std::shared_ptr<PromiseState<D>>& dst, F& onFulfilled) {
     if constexpr (std::is_void_v<T>) {
         if constexpr (std::is_void_v<R>) {
             onFulfilled();
-            resolveVoid<D>(derived);
+            resolveVoid<D>(dst);
         } else {
-            resolveWith<D>(derived, onFulfilled());
+            resolveWith<D>(dst, onFulfilled());
         }
     } else {
         if constexpr (std::is_void_v<R>) {
             (void)invokeHandler(onFulfilled, st->slot.value);
-            resolveVoid<D>(derived);
+            resolveVoid<D>(dst);
         } else {
-            resolveWith<D>(derived, invokeHandler(onFulfilled, st->slot.value));
+            resolveWith<D>(dst, invokeHandler(onFulfilled, st->slot.value));
         }
     }
 }
 
 template <class D, class F>
-void invokeRejected(Promise<D> derived, const Thrown& reason, F& onRejected) {
+void invokeRejected(const std::shared_ptr<PromiseState<D>>& dst, const Thrown& reason,
+                    F& onRejected) {
     using RR = handler_result_t<Thrown, F>;
     // A handler that yields no value (C++ `void`, or cp3 `Undefined` - the
     // spelling codegen gives an arrow with no return) fulfills the derived
@@ -228,17 +233,17 @@ void invokeRejected(Promise<D> derived, const Thrown& reason, F& onRejected) {
                   std::is_same_v<std::remove_cvref_t<RR>, Undefined>) {
         (void)invokeHandler(onRejected, reason);
         if constexpr (std::is_void_v<D>) {
-            derived.fulfill();
+            settleFulfilled(dst);
         } else {
-            derived.fulfill(D{});
+            settleFulfilled(dst, D{});
         }
     } else if constexpr (is_promise_v<RR>) {
-        resolveWith<D>(derived, invokeHandler(onRejected, reason));
+        resolveWith<D>(dst, invokeHandler(onRejected, reason));
     } else if constexpr (std::is_void_v<D>) {
         (void)invokeHandler(onRejected, reason);
-        derived.fulfill();
+        settleFulfilled(dst);
     } else {
-        derived.fulfill(invokeHandler(onRejected, reason));
+        settleFulfilled(dst, invokeHandler(onRejected, reason));
     }
 }
 
@@ -257,39 +262,50 @@ void invokeRejected(Promise<D> derived, const Thrown& reason, F& onRejected) {
 // their step tasks capture the shared state to read the settlement when they
 // run. The allocation-free shapes are the never-observed `resolve()` and the
 // direct-`await` path in awaiters.hpp, which bypasses these step tasks.
+//
+// Step closures capture both states as `shared_ptr`s (`st` + `dst`, 16 bytes
+// each) rather than capturing the derived `Promise<D>` handle (32 bytes for
+// `Promise<i64>`), shrinking the closure heap block (steps exceed `Task`'s
+// 24-byte inline capacity and heap-allocate either way - measured faster
+// than inlining them, see eventloop.hpp). The
+// derived `shared_ptr` is `derived.sharedState()` taken from a `pending()`
+// derived at registration time, so it keeps the state alive until the step
+// runs precisely as the old handle capture did (and never promotes: a
+// `pending()` derived is shared already).
 
 template <class T, class R, class D, class F>
 Task makeThenStep(const std::shared_ptr<PromiseState<T>>& st,
-                  Promise<D> derived, F onFulfilled) {
-    return [st, derived, onFulfilled = std::move(onFulfilled)]() mutable {
+                  const std::shared_ptr<PromiseState<D>>& dst, F onFulfilled) {
+    return [st, dst, onFulfilled = std::move(onFulfilled)]() mutable {
         if (st->status == PromiseStatus::Fulfilled) {
             try {
-                invokeFulfilled<T, R, D, F>(st, derived, onFulfilled);
+                invokeFulfilled<T, R, D, F>(st, dst, onFulfilled);
             } catch (...) {
-                rejectFromCurrentException<D>(derived);
+                rejectFromCurrentException<D>(dst);
             }
         } else {
-            rejectWith<D>(derived, st->reason);
+            rejectWith<D>(dst, st->reason);
         }
     };
 }
 
 template <class T, class FR, class D, class F, class R>
 Task makeThenBothStep(const std::shared_ptr<PromiseState<T>>& st,
-                      Promise<D> derived, F onFulfilled, R onRejected) {
-    return [st, derived, onFulfilled = std::move(onFulfilled),
+                      const std::shared_ptr<PromiseState<D>>& dst, F onFulfilled,
+                      R onRejected) {
+    return [st, dst, onFulfilled = std::move(onFulfilled),
             onRejected = std::move(onRejected)]() mutable {
         if (st->status == PromiseStatus::Fulfilled) {
             try {
-                invokeFulfilled<T, FR, D, F>(st, derived, onFulfilled);
+                invokeFulfilled<T, FR, D, F>(st, dst, onFulfilled);
             } catch (...) {
-                rejectFromCurrentException<D>(derived);
+                rejectFromCurrentException<D>(dst);
             }
         } else {
             try {
-                invokeRejected<D, R>(derived, st->reason, onRejected);
+                invokeRejected<D, R>(dst, st->reason, onRejected);
             } catch (...) {
-                rejectFromCurrentException<D>(derived);
+                rejectFromCurrentException<D>(dst);
             }
         }
     };
@@ -297,15 +313,15 @@ Task makeThenBothStep(const std::shared_ptr<PromiseState<T>>& st,
 
 template <class T, class R>
 Task makeCatchStep(const std::shared_ptr<PromiseState<T>>& st,
-                   Promise<T> derived, R onRejected) {
-    return [st, derived, onRejected = std::move(onRejected)]() mutable {
+                   const std::shared_ptr<PromiseState<T>>& dst, R onRejected) {
+    return [st, dst, onRejected = std::move(onRejected)]() mutable {
         if (st->status == PromiseStatus::Fulfilled) {
-            passThrough<T>(st, derived);
+            passThrough<T>(st, dst);
         } else {
             try {
-                invokeRejected<T, R>(derived, st->reason, onRejected);
+                invokeRejected<T, R>(dst, st->reason, onRejected);
             } catch (...) {
-                rejectFromCurrentException<T>(derived);
+                rejectFromCurrentException<T>(dst);
             }
         }
     };
@@ -321,7 +337,7 @@ auto thenImpl(const Promise<T>& self, F onFulfilled)
     Promise<D> derived = Promise<D>::pending();
     const std::shared_ptr<PromiseState<T>> st = self.sharedState();
     addSettledContinuation<T>(
-        st, makeThenStep<T, R, D, F>(st, derived, std::move(onFulfilled)));
+        st, makeThenStep<T, R, D, F>(st, derived.sharedState(), std::move(onFulfilled)));
     return derived;
 }
 
@@ -333,7 +349,7 @@ auto thenImpl(const Promise<T>& self, F onFulfilled, R onRejected)
     Promise<D> derived = Promise<D>::pending();
     const std::shared_ptr<PromiseState<T>> st = self.sharedState();
     addSettledContinuation<T>(st, makeThenBothStep<T, FR, D, F, R>(
-                                      st, derived, std::move(onFulfilled),
+                                      st, derived.sharedState(), std::move(onFulfilled),
                                       std::move(onRejected)));
     return derived;
 }
@@ -342,15 +358,16 @@ template <class T, class R>
 Promise<T> catchImpl(const Promise<T>& self, R onRejected) {
     Promise<T> derived = Promise<T>::pending();
     const std::shared_ptr<PromiseState<T>> st = self.sharedState();
-    addSettledContinuation<T>(st, makeCatchStep<T, R>(st, derived, std::move(onRejected)));
+    addSettledContinuation<T>(
+        st, makeCatchStep<T, R>(st, derived.sharedState(), std::move(onRejected)));
     return derived;
 }
 
 // --- finally ---------------------------------------------------------------
 
 template <class T, class F>
-void runFinallyFulfilled(const std::shared_ptr<PromiseState<T>>& st, Promise<T> derived,
-                         F& onFinally) {
+void runFinallyFulfilled(const std::shared_ptr<PromiseState<T>>& st,
+                         const std::shared_ptr<PromiseState<T>>& dst, F& onFinally) {
     using RR = std::invoke_result_t<F>;
     if constexpr (is_promise_v<RR>) {
         using CU = unwrap_t<RR>;
@@ -358,23 +375,25 @@ void runFinallyFulfilled(const std::shared_ptr<PromiseState<T>>& st, Promise<T> 
         const std::shared_ptr<PromiseState<CU>> cst = cleanup.sharedState();
         // One Both continuation on the cleanup promise: cleanup fulfilled ->
         // the original value passes through; cleanup rejected -> its reason
-        // replaces the outcome.
-        addSettledContinuation<CU>(cst, [st, cst, derived]() mutable {
+        // replaces the outcome. Three state captures are 48 bytes and this
+        // closure heap-allocates (a smaller block than the old handle
+        // capture).
+        addSettledContinuation<CU>(cst, [st, cst, dst]() mutable {
             if (cst->status == PromiseStatus::Fulfilled) {
-                passThrough<T>(st, derived);
+                passThrough<T>(st, dst);
             } else {
-                derived.rejectWith(cst->reason);
+                rejectWith<T>(dst, cst->reason);
             }
         });
     } else {
         onFinally();
-        passThrough<T>(st, derived);
+        passThrough<T>(st, dst);
     }
 }
 
 template <class T, class F>
-void runFinallyRejected(const std::shared_ptr<PromiseState<T>>& st, Promise<T> derived,
-                        F& onFinally) {
+void runFinallyRejected(const std::shared_ptr<PromiseState<T>>& st,
+                        const std::shared_ptr<PromiseState<T>>& dst, F& onFinally) {
     using RR = std::invoke_result_t<F>;
     if constexpr (is_promise_v<RR>) {
         using CU = unwrap_t<RR>;
@@ -382,31 +401,32 @@ void runFinallyRejected(const std::shared_ptr<PromiseState<T>>& st, Promise<T> d
         const std::shared_ptr<PromiseState<CU>> cst = cleanup.sharedState();
         // One Both continuation on the cleanup promise: cleanup fulfilled ->
         // the original rejection stands; cleanup rejected -> its reason wins.
-        addSettledContinuation<CU>(cst, [st, cst, derived]() mutable {
+        // (48-byte capture: heap-allocated, as above.)
+        addSettledContinuation<CU>(cst, [st, cst, dst]() mutable {
             if (cst->status == PromiseStatus::Fulfilled) {
-                derived.rejectWith(st->reason);
+                rejectWith<T>(dst, st->reason);
             } else {
-                derived.rejectWith(cst->reason);
+                rejectWith<T>(dst, cst->reason);
             }
         });
     } else {
         onFinally();
-        derived.rejectWith(st->reason);
+        rejectWith<T>(dst, st->reason);
     }
 }
 
 template <class T, class F>
 Task makeFinallyStep(const std::shared_ptr<PromiseState<T>>& st,
-                     Promise<T> derived, F onFinally) {
-    return [st, derived, onFinally = std::move(onFinally)]() mutable {
+                     const std::shared_ptr<PromiseState<T>>& dst, F onFinally) {
+    return [st, dst, onFinally = std::move(onFinally)]() mutable {
         try {
             if (st->status == PromiseStatus::Fulfilled) {
-                runFinallyFulfilled<T, F>(st, derived, onFinally);
+                runFinallyFulfilled<T, F>(st, dst, onFinally);
             } else {
-                runFinallyRejected<T, F>(st, derived, onFinally);
+                runFinallyRejected<T, F>(st, dst, onFinally);
             }
         } catch (...) {
-            rejectFromCurrentException<T>(derived);
+            rejectFromCurrentException<T>(dst);
         }
     };
 }
@@ -415,7 +435,8 @@ template <class T, class F>
 Promise<T> finallyImpl(const Promise<T>& self, F onFinally) {
     Promise<T> derived = Promise<T>::pending();
     const std::shared_ptr<PromiseState<T>> st = self.sharedState();
-    addSettledContinuation<T>(st, makeFinallyStep<T, F>(st, derived, std::move(onFinally)));
+    addSettledContinuation<T>(
+        st, makeFinallyStep<T, F>(st, derived.sharedState(), std::move(onFinally)));
     return derived;
 }
 

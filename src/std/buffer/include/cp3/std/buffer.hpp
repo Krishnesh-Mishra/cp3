@@ -77,6 +77,10 @@
 #include <utility>
 #include <vector>
 
+#if defined(_MSC_VER) && !defined(__clang__)
+#include <intrin.h>
+#endif
+
 #if defined(CP3_BUFFER_SIMDUTF)
 #include <simdutf.h>
 #endif
@@ -1259,8 +1263,16 @@ private:
         if (!owner_) return *this;
         char* bytes = mutableData();
         for (std::size_t i = 0; i + width <= length_; i += width) {
-            for (std::size_t k = 0; k < width / 2; ++k) {
-                std::swap(bytes[i + k], bytes[i + width - 1 - k]);
+            if (width == 2) {
+                storeU16(bytes + i, bswap16(loadU16(bytes + i, hostIsLittle())), hostIsLittle());
+            } else if (width == 4) {
+                storeU32(bytes + i, bswap32(loadU32(bytes + i, hostIsLittle())), hostIsLittle());
+            } else if (width == 8) {
+                storeU64(bytes + i, bswap64(loadU64(bytes + i, hostIsLittle())), hostIsLittle());
+            } else {
+                for (std::size_t k = 0; k < width / 2; ++k) {
+                    std::swap(bytes[i + k], bytes[i + width - 1 - k]);
+                }
             }
         }
         return *this;
@@ -1270,28 +1282,19 @@ private:
         const double v = detail::checkedInteger(value, 0, 65535, what);
         const std::size_t at = detail::checkedOffset(offset, 2, length_, what);
         const auto u = static_cast<std::uint16_t>(v);
-        mutableData()[at] = static_cast<char>(little ? (u & 0xffu) : ((u >> 8) & 0xffu));
-        mutableData()[at + 1] = static_cast<char>(little ? ((u >> 8) & 0xffu) : (u & 0xffu));
+        storeU16(mutableData() + at, u, little);
         return static_cast<double>(at + 2);
     }
     double writeU32(double value, double offset, bool little, const char* what) const {
         const double v = detail::checkedInteger(value, 0, 4294967295.0, what);
         const std::size_t at = detail::checkedOffset(offset, 4, length_, what);
         const auto u = static_cast<std::uint32_t>(v);
-        for (int k = 0; k < 4; ++k) {
-            const int shift = little ? 8 * k : 8 * (3 - k);
-            mutableData()[at + static_cast<std::size_t>(k)] =
-                static_cast<char>((u >> shift) & 0xffu);
-        }
+        storeU32(mutableData() + at, u, little);
         return static_cast<double>(at + 4);
     }
     double writeU64(std::uint64_t u, double offset, bool little, const char* what) const {
         const std::size_t at = detail::checkedOffset(offset, 8, length_, what);
-        for (int k = 0; k < 8; ++k) {
-            const int shift = little ? 8 * k : 8 * (7 - k);
-            mutableData()[at + static_cast<std::size_t>(k)] =
-                static_cast<char>((u >> shift) & 0xffu);
-        }
+        storeU64(mutableData() + at, u, little);
         return static_cast<double>(at + 8);
     }
     double writeFloat(double value, double offset, bool little, const char* what) const {
@@ -1299,12 +1302,7 @@ private:
         const float f = static_cast<float>(value);
         std::uint32_t bits = 0;
         std::memcpy(&bits, &f, sizeof(bits));
-        // Store through the u32 path in the requested byte order.
-        for (int k = 0; k < 4; ++k) {
-            const int shift = little ? 8 * k : 8 * (3 - k);
-            mutableData()[at + static_cast<std::size_t>(k)] =
-                static_cast<char>((bits >> shift) & 0xffu);
-        }
+        storeU32(mutableData() + at, bits, little);
         return static_cast<double>(at + 4);
     }
     double writeDouble(double value, double offset, bool little, const char* what) const {
@@ -1314,6 +1312,77 @@ private:
         std::uint64_t bits = 0;
         std::memcpy(&bits, &value, sizeof(bits));
         return bits;
+    }
+    // Fixed-width endian loads/stores: one memcpy + a hardware bswap
+    // when the requested order differs from host order (mirrors the
+    // DataView dvLoad/dvStore pattern). Bit-identical to the previous
+    // per-byte shift loops.
+    static bool hostIsLittle() {
+        return std::endian::native == std::endian::little;
+    }
+    static std::uint16_t bswap16(std::uint16_t v) {
+#if defined(__cpp_lib_byteswap) && __cpp_lib_byteswap >= 202207L
+        return std::byteswap(v);
+#elif defined(_MSC_VER)
+        return _byteswap_ushort(v);
+#elif defined(__GNUC__) || defined(__clang__)
+        return __builtin_bswap16(v);
+#else
+        return static_cast<std::uint16_t>(((v >> 8) & 0xffu) | ((v << 8) & 0xff00u));
+#endif
+    }
+    static std::uint32_t bswap32(std::uint32_t v) {
+#if defined(__cpp_lib_byteswap) && __cpp_lib_byteswap >= 202207L
+        return std::byteswap(v);
+#elif defined(_MSC_VER)
+        return _byteswap_ulong(v);
+#elif defined(__GNUC__) || defined(__clang__)
+        return __builtin_bswap32(v);
+#else
+        return ((v & 0xffu) << 24) | ((v & 0xff00u) << 8) | ((v >> 8) & 0xff00u) |
+               ((v >> 24) & 0xffu);
+#endif
+    }
+    static std::uint64_t bswap64(std::uint64_t v) {
+#if defined(__cpp_lib_byteswap) && __cpp_lib_byteswap >= 202207L
+        return std::byteswap(v);
+#elif defined(_MSC_VER)
+        return _byteswap_uint64(v);
+#elif defined(__GNUC__) || defined(__clang__)
+        return __builtin_bswap64(v);
+#else
+        return ((v & 0xffull) << 56) | ((v & 0xff00ull) << 40) |
+               ((v & 0xff0000ull) << 24) | ((v & 0xff000000ull) << 8) |
+               ((v >> 8) & 0xff000000ull) | ((v >> 24) & 0xff0000ull) |
+               ((v >> 40) & 0xff00ull) | ((v >> 56) & 0xffull);
+#endif
+    }
+    static std::uint16_t loadU16(const char* p, bool little) {
+        std::uint16_t v = 0;
+        std::memcpy(&v, p, sizeof(v));
+        return little == hostIsLittle() ? v : bswap16(v);
+    }
+    static std::uint32_t loadU32(const char* p, bool little) {
+        std::uint32_t v = 0;
+        std::memcpy(&v, p, sizeof(v));
+        return little == hostIsLittle() ? v : bswap32(v);
+    }
+    static std::uint64_t loadU64(const char* p, bool little) {
+        std::uint64_t v = 0;
+        std::memcpy(&v, p, sizeof(v));
+        return little == hostIsLittle() ? v : bswap64(v);
+    }
+    static void storeU16(char* p, std::uint16_t v, bool little) {
+        if (little != hostIsLittle()) v = bswap16(v);
+        std::memcpy(p, &v, sizeof(v));
+    }
+    static void storeU32(char* p, std::uint32_t v, bool little) {
+        if (little != hostIsLittle()) v = bswap32(v);
+        std::memcpy(p, &v, sizeof(v));
+    }
+    static void storeU64(char* p, std::uint64_t v, bool little) {
+        if (little != hostIsLittle()) v = bswap64(v);
+        std::memcpy(p, &v, sizeof(v));
     }
     double writeUIntBytes(double value, double offset, double byteLength, bool little,
                           const char* what) const {
@@ -1339,28 +1408,15 @@ private:
 
     std::uint16_t readU16(double offset, bool little, const char* what) const {
         const std::size_t at = detail::checkedOffset(offset, 2, length_, what);
-        const auto b0 = static_cast<unsigned char>(data()[at]);
-        const auto b1 = static_cast<unsigned char>(data()[at + 1]);
-        return little ? static_cast<std::uint16_t>(b0 | (b1 << 8))
-                      : static_cast<std::uint16_t>((b0 << 8) | b1);
+        return loadU16(data() + at, little);
     }
     std::uint32_t readU32(double offset, bool little, const char* what) const {
         const std::size_t at = detail::checkedOffset(offset, 4, length_, what);
-        std::uint32_t u = 0;
-        for (int k = 0; k < 4; ++k) {
-            const int shift = little ? 8 * k : 8 * (3 - k);
-            u |= static_cast<std::uint32_t>(static_cast<unsigned char>(data()[at + static_cast<std::size_t>(k)])) << shift;
-        }
-        return u;
+        return loadU32(data() + at, little);
     }
     std::uint64_t readU64(double offset, bool little, const char* what) const {
         const std::size_t at = detail::checkedOffset(offset, 8, length_, what);
-        std::uint64_t u = 0;
-        for (int k = 0; k < 8; ++k) {
-            const int shift = little ? 8 * k : 8 * (7 - k);
-            u |= static_cast<std::uint64_t>(static_cast<unsigned char>(data()[at + static_cast<std::size_t>(k)])) << shift;
-        }
-        return u;
+        return loadU64(data() + at, little);
     }
     double readFloat(double offset, bool little, const char* what) const {
         const std::uint32_t bits = readU32(offset, little, what);

@@ -32,6 +32,12 @@
 //   * crc32 is IEEE 802.3 CRC-32 (reflected poly 0xEDB88320), crc32c is
 //     Castagnoli CRC-32C (reflected poly 0x82F63B78). Both use init/xorout
 //     0xFFFFFFFF and are table-driven (256-entry tables built constexpr).
+//     crc32c additionally dispatches to the SSE4.2 `crc32` instruction
+//     (`_mm_crc32_u64`/`_mm_crc32_u8`) at runtime when the CPU supports it
+//     and the input is at least 8 bytes: that instruction computes ONLY
+//     the Castagnoli polynomial above, so it is used for crc32c and never
+//     for the IEEE crc32 (using it there would silently change the
+//     polynomial). Every other input keeps the exact table path below.
 //   * fnv1a32 / fnv1a64 are FNV-1a (offset basis, xor-then-multiply) at
 //     32 and 64 bits.
 //   * xxhash64 is the XXH64 checksum (vendor/third_party/xxhash, v0.8.3) with the
@@ -56,7 +62,28 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <string_view>
+
+// SSE4.2 hardware CRC32C is x86-64 only. GCC/Clang get the intrinsic via
+// <immintrin.h> plus a per-function target attribute (no global -msse4.2
+// needed, and none is assumed: generated programs build for the baseline
+// target); MSVC x64 gets it via <nmmintrin.h> (MSVC does not gate these
+// intrinsics by function). All other compilers/targets keep the table
+// path unconditionally - the feature test still runs at runtime either
+// way, because an intrinsic the CPU cannot execute faults instead of
+// degrading.
+#if (defined(__x86_64__) || defined(_M_X64)) && \
+    (defined(__GNUC__) || defined(__clang__) || defined(_MSC_VER))
+#define CP3_HASH_HAVE_X86_CRC32C 1
+#if defined(_MSC_VER) && !defined(__clang__)
+#include <intrin.h>      // __cpuid
+#include <nmmintrin.h>   // _mm_crc32_u64 / _mm_crc32_u8
+#else
+#include <cpuid.h>       // __get_cpuid, bit_SSE4_2
+#include <immintrin.h>   // _mm_crc32_u64 / _mm_crc32_u8, under target attr
+#endif
+#endif
 
 namespace cp3::runtime::hash {
 
@@ -95,6 +122,64 @@ inline std::uint32_t crcImpl(std::string_view data,
     return crc ^ 0xFFFFFFFFu;
 }
 
+#if defined(CP3_HASH_HAVE_X86_CRC32C)
+
+// --- SSE4.2 hardware CRC32C (Castagnoli only) ---------------------------------
+// The `crc32` instruction computes CRC-32C (reflected poly 0x82F63B78) with
+// the same init/xorout 0xFFFFFFFF convention as the table above, processing
+// the input low byte first, so a word-at-a-time loop over unaligned
+// little-endian loads plus a byte tail is bit-identical to crcImpl: the
+// known vector "123456789" -> 0xE3069283 holds for both paths (verified
+// against the table on random and unaligned inputs of every length).
+// It must NEVER be substituted for the IEEE crc32 above - the polynomials
+// differ and the instruction has no IEEE mode.
+inline bool cpuHasSse42() {
+#if defined(_MSC_VER) && !defined(__clang__)
+    int info[4] = {};
+    __cpuid(info, 1);
+    return (info[2] & (1 << 20)) != 0;  // ECX bit 20: SSE4.2 present
+#else
+    unsigned int eax = 0, ebx = 0, ecx = 0, edx = 0;
+    if (!__get_cpuid(1, &eax, &ebx, &ecx, &edx)) return false;
+    return (ecx & bit_SSE4_2) != 0;
+#endif
+}
+
+// Cached: CPUID is serializing and would cost more than it saves on the
+// short inputs that dominate checksum calls. A magic static runs the test
+// exactly once per process (thread-safe initialization).
+inline bool crc32cHwAvailable() {
+    static const bool available = cpuHasSse42();
+    return available;
+}
+
+#if defined(__GNUC__) || defined(__clang__)
+// noinline + target: keep the crc32 instruction out of baseline-target
+// callers even when this header is inlined into generated code. The runtime
+// check in crc32c() gates every call, so the instruction is unreachable on
+// a CPU without it.
+__attribute__((target("sse4.2"), noinline))
+#endif
+inline std::uint32_t crc32cHw(std::string_view data) {
+    std::uint32_t crc = 0xFFFFFFFFu;
+    const unsigned char* bytes =
+        reinterpret_cast<const unsigned char*>(data.data());
+    std::size_t i = 0;
+    for (; i + 8 <= data.size(); i += 8) {
+        std::uint64_t word = 0;
+        std::memcpy(&word, bytes + i, sizeof(word));  // unaligned-safe
+        crc = static_cast<std::uint32_t>(
+            _mm_crc32_u64(static_cast<unsigned long long>(crc),
+                          static_cast<unsigned long long>(word)));
+    }
+    for (; i < data.size(); ++i) {
+        crc = static_cast<std::uint32_t>(_mm_crc32_u8(crc, bytes[i]));
+    }
+    return crc ^ 0xFFFFFFFFu;
+}
+
+#endif  // CP3_HASH_HAVE_X86_CRC32C
+
 }  // namespace detail
 
 /// `hash.crc32(data)`: IEEE CRC-32 as an unsigned 32-bit value.
@@ -103,7 +188,17 @@ inline std::uint32_t crc32(std::string_view data) {
 }
 
 /// `hash.crc32c(data)`: Castagnoli CRC-32C as an unsigned 32-bit value.
+/// Uses the SSE4.2 hardware instruction on x86-64 CPUs that report it
+/// (inputs of 8+ bytes; shorter inputs stay on the table, where the call
+/// and dispatch would cost more than the bytes saved) and the table
+/// everywhere else. Both paths are the same function - same polynomial,
+/// same init/xorout - so the result never depends on the host CPU.
 inline std::uint32_t crc32c(std::string_view data) {
+#if defined(CP3_HASH_HAVE_X86_CRC32C)
+    if (data.size() >= 8 && detail::crc32cHwAvailable()) {
+        return detail::crc32cHw(data);
+    }
+#endif
     return detail::crcImpl(data, detail::kCrc32cTable);
 }
 
@@ -140,3 +235,7 @@ inline std::uint64_t fnv1a64(std::string_view data) {
 std::uint64_t xxhash64(std::string_view data);
 
 }  // namespace cp3::runtime::hash
+
+#if defined(CP3_HASH_HAVE_X86_CRC32C)
+#undef CP3_HASH_HAVE_X86_CRC32C
+#endif

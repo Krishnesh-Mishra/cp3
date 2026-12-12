@@ -1089,6 +1089,22 @@ std::optional<NativeBuildFlags> applyNativePackages(
     if (!targetPlatform.empty() && triple.find("msvc") == std::string::npos) {
         natives.push_back(&kAllocatorNativePackage);
     }
+    // The std/string row is also selected by content above (string searches
+    // need no import, D72), and its only archive is windows-x64. The
+    // derivation above yields just the four named platforms or "" for every
+    // other windows/linux arch (i686, armv7, ppc64le, ...): the toolchain
+    // arch is passed through from Clang's default triple with no whitelist,
+    // so that space is unbounded and platform rows named e.g.
+    // "windows-i686" could never match (targetPlatform is never such a
+    // string). A content-selected row therefore no-ops on an unenumerated
+    // triple (no define, no archive - the Horspool/string_view paths)
+    // instead of hard-erroring a program that never imported the backend.
+    // An explicitly imported std/string keeps the hard error exactly as
+    // before; importedStdModules is the same list the import selection at
+    // the top of this function matched the row's specifier against.
+    const bool stringImported =
+        std::find(importedStdModules.begin(), importedStdModules.end(),
+                  "std/string") != importedStdModules.end();
     for (const NativePackage* pkg : natives) {
         const NativePackagePlatform* platform = nullptr;
         for (const NativePackagePlatform& candidate : pkg->platforms) {
@@ -1097,8 +1113,19 @@ std::optional<NativeBuildFlags> applyNativePackages(
                 break;
             }
         }
-        if (!pkg->platforms.empty() && (targetIsLinux || targetIsWindows) &&
-            platform == nullptr) {
+        const bool contentSelectedString =
+            !stringImported && std::string(pkg->specifier) == "std/string";
+        if (contentSelectedString && platform == nullptr &&
+            (targetIsLinux || targetIsWindows) && opt.verbose) {
+            std::fprintf(stderr,
+                         "cp3c: std/string selected by content only: no "
+                         "StringZilla archive for target '%s', using the "
+                         "fallback search\n",
+                         targetPlatform.empty() ? triple.c_str()
+                                                : targetPlatform.c_str());
+        }
+        if (!contentSelectedString && !pkg->platforms.empty() &&
+            (targetIsLinux || targetIsWindows) && platform == nullptr) {
             std::fprintf(stderr,
                          "cp3c: native backend for '%s' has no vendor archives "
                          "for target '%s'\n",

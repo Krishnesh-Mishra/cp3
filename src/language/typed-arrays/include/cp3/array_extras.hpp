@@ -28,6 +28,10 @@
 #include <variant>
 #include <vector>
 
+#if defined(__AVX__) || defined(__SSE2__) || defined(_M_X64)
+#include <immintrin.h>
+#endif
+
 #include "cp3/core/error.hpp"
 #include "cp3/core/value.hpp"
 
@@ -46,13 +50,90 @@ Array<E> makeArrayDefault(double length) {
     return values;
 }
 
-// `a.fill(value, start?, end?)`: in place, returns the receiver.
+// Streaming-store census (this file only):
+// - Bulk clone/growth copies (`arrayPush` reallocations here, bulk copies in
+//   value.hpp) are memcpy-shaped, not pattern fills, so a non-temporal
+//   pattern store does not apply to them.
+// - `makeArrayDefault`'s `resize(len)` delegates value-initialization to
+//   `std::vector`; there is no uninitialized-resize spelling here, so routing
+//   it through streaming stores would touch every element ordinarily first
+//   and then again. Left unchanged.
+// - `_mm_stream_load_si128` (element 37): no load site in this file should
+//   bypass cache - the search/includes scans below re-read their elements.
+//   Census only, no-go.
+// - `_mm_cldemote` (39), `_mm_clflushopt` (40), `_mm_clwb` (41): regular
+//   arrays carry no persistence/flush durability contract, so cache-line
+//   management for a persistence domain would only cost performance (or
+//   imply a durability guarantee nothing here provides). No-go.
+//
+// `a.fill(value, start?, end?)`: in place, returns the receiver. This is the
+// one proven pattern-fill site in this file: for a large range (at or above
+// the 4 MiB threshold below, so fills likely to be re-read soon keep using
+// the cache) of trivially-copyable elements on a target proving SSE2/AVX,
+// the repeated value is broadcast into a vector register and stored
+// non-temporally (`_mm_stream_si128` / `_mm256_stream_si256`), followed by
+// an `sfence` so the streaming stores are ordered before later accesses.
+// Streaming stores require 16B (SSE) / 32B (AVX) destination alignment,
+// which a `double` buffer (8B element alignment, arbitrary fill offset)
+// does not guarantee: any misaligned range falls back to the scalar loop.
 template <class E>
 Array<E> arrayFill(const Array<E>& a, const E& value, double start = 0.0,
                    std::optional<double> end = std::nullopt) {
     const std::size_t from = startIndex(start, a->size());
     const std::size_t to = endIndex(end, a->size());
-    for (std::size_t i = from; i < to; ++i) (*a)[i] = value;
+    const std::size_t count = to > from ? to - from : 0;
+    if (count == 0) return a;
+    bool filled = false;
+#if defined(__AVX__)
+    constexpr std::size_t kVecBytes = 32;
+#elif defined(__SSE2__) || defined(_M_X64)
+    constexpr std::size_t kVecBytes = 16;
+#else
+    constexpr std::size_t kVecBytes = 0;
+#endif
+    // `bool` is excluded: `Array<bool>` wraps the bit-packed
+    // `std::vector<bool>` specialization, which has no `data()` pointer
+    // to stream through (and no contiguous elements to stream).
+    if constexpr (kVecBytes != 0 && !std::is_same_v<E, bool> &&
+                  std::is_trivially_copyable_v<E> &&
+                  std::is_trivially_copy_assignable_v<E> &&
+                  (kVecBytes % sizeof(E) == 0)) {
+        constexpr std::size_t kElemsPerVec =
+            (kVecBytes == 0 || sizeof(E) > kVecBytes)
+                ? 1
+                : kVecBytes / sizeof(E);
+        constexpr std::size_t kNtMinBytes = 4194304;  // 4 MiB
+        constexpr std::size_t kNtMinElems =
+            (kNtMinBytes + sizeof(E) - 1) / sizeof(E);
+        E* dst = (*a).data() + from;
+        if (count >= kNtMinElems &&
+            reinterpret_cast<std::uintptr_t>(dst) % kVecBytes == 0) {
+            E pattern[kElemsPerVec];
+            for (std::size_t i = 0; i < kElemsPerVec; ++i) pattern[i] = value;
+            std::size_t done = 0;
+#if defined(__AVX__)
+            const __m256i vec = _mm256_loadu_si256(
+                reinterpret_cast<const __m256i*>(pattern));
+            for (; done + kElemsPerVec <= count; done += kElemsPerVec) {
+                _mm256_stream_si256(reinterpret_cast<__m256i*>(dst + done),
+                                    vec);
+            }
+            _mm_sfence();
+#elif defined(__SSE2__) || defined(_M_X64)
+            const __m128i vec = _mm_loadu_si128(
+                reinterpret_cast<const __m128i*>(pattern));
+            for (; done + kElemsPerVec <= count; done += kElemsPerVec) {
+                _mm_stream_si128(reinterpret_cast<__m128i*>(dst + done), vec);
+            }
+            _mm_sfence();
+#endif
+            for (; done < count; ++done) dst[done] = value;
+            filled = true;
+        }
+    }
+    if (!filled) {
+        for (std::size_t i = from; i < to; ++i) (*a)[i] = value;
+    }
     return a;
 }
 
@@ -775,6 +856,17 @@ inline double countedPushMultiples(__int128 first, __int128 bound,
 // The reservation is capped at 256 MiB of element storage so an unrelated huge
 // loop bound cannot commit an unreasonable amount, and a failed reservation is
 // ignored because ordinary push growth is always correct.
+//
+// Over-reserve instead of exact-fitting `size + count`: codegen also emits
+// this hint inside nested push loops (once per outer row), and an exact-fit
+// reservation then reallocates and copies the whole prefix on every further
+// row (quadratic traffic; the embedding-generation shape measured ~32.8 GB
+// of copies). Doubling the current capacity makes growth geometric, so
+// reallocations are logarithmic in the final size and total copying is
+// O(final size) amortized. The 256 MiB cap still applies to the ASK count
+// exactly as before (an over-cap ask is ignored entirely); the headroom is
+// internal only and is clamped to the same count cap, never below the
+// exact ask.
 template <class E>
 void arrayReservePush(const Array<E>& a, double count) {
     if (!(count > 0.0) || !std::isfinite(count)) return;
@@ -785,10 +877,15 @@ void arrayReservePush(const Array<E>& a, double count) {
     if (count > cap - static_cast<double>(current)) return;
     const std::size_t add = static_cast<std::size_t>(count);
     if (add == 0) return;
-    const std::size_t total = current + add;
-    if (total <= a->capacity()) return;
+    const std::size_t total = detail::saturatingAdd(current, add);
+    const std::size_t capacity = a->capacity();
+    if (total <= capacity) return;
+    const std::size_t doubled = detail::saturatingAdd(capacity, capacity);
+    std::size_t target = std::max(total, doubled);
+    const std::size_t capCount = static_cast<std::size_t>(cap);
+    if (target > capCount) target = std::max(total, capCount);
     try {
-        a->reserve(total);
+        a->reserve(target);
     } catch (...) {
         // The hint is optional: pushes still grow the vector normally.
     }
@@ -804,10 +901,15 @@ void arrayReservePush(std::vector<E>* a, double count) {
     if (count > cap - static_cast<double>(current)) return;
     const std::size_t add = static_cast<std::size_t>(count);
     if (add == 0) return;
-    const std::size_t total = current + add;
-    if (total <= a->capacity()) return;
+    const std::size_t total = detail::saturatingAdd(current, add);
+    const std::size_t capacity = a->capacity();
+    if (total <= capacity) return;
+    const std::size_t doubled = detail::saturatingAdd(capacity, capacity);
+    std::size_t target = std::max(total, doubled);
+    const std::size_t capCount = static_cast<std::size_t>(cap);
+    if (target > capCount) target = std::max(total, capCount);
     try {
-        a->reserve(total);
+        a->reserve(target);
     } catch (...) {
     }
 }

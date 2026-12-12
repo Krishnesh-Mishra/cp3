@@ -39,6 +39,21 @@
 
 namespace cp3::runtime {
 
+// Attribute spellings for the proven-true cases below (guard shape mirrors
+// cp3/core/checked.hpp). GCC counts the implicit `this` as alloc_size
+// argument 1, so a member function's first declared parameter is argument
+// 2; Clang's member counting is not relied on, so alloc_size is GCC-only.
+#if defined(__GNUC__) || defined(__clang__)
+#define CP3_VALUE_RETURNS_NONNULL [[gnu::returns_nonnull]]
+#else
+#define CP3_VALUE_RETURNS_NONNULL
+#endif
+#if defined(__GNUC__) && !defined(__clang__)
+#define CP3_VALUE_ALLOC_COUNT [[gnu::alloc_size(2)]]
+#else
+#define CP3_VALUE_ALLOC_COUNT
+#endif
+
 // Reuse shared_ptr control-block storage after the last owner releases it.
 // `allocate_shared` still performs the standard atomic reference counting and
 // destroys the object at the right time; only the underlying block allocation
@@ -98,7 +113,16 @@ public:
     template <class U>
     RefPoolAllocator(const RefPoolAllocator<U>&) noexcept {}
 
-    [[nodiscard]] T* allocate(std::size_t count) {
+    // returns_nonnull + alloc_size(count): every return path is a pooled
+    // block (count == 1 only, a sizeof(T) block) or acquire() ->
+    // ::operator new, which returns non-null or throws; the overflow path
+    // throws bad_array_new_length before any return. The block is always
+    // at least count * sizeof(T) (a pooled block reused for count == 1 may
+    // be larger only if it was released with count == 1 under the allocator
+    // contract). NOT [[gnu::malloc]]: pooled blocks are reused and must be
+    // released through deallocate(), never free().
+    [[nodiscard]] CP3_VALUE_RETURNS_NONNULL CP3_VALUE_ALLOC_COUNT
+    T* allocate(std::size_t count) {
         if (count == 1) {
             if constexpr (poolable) {
                 Cache& local = cache();
@@ -748,7 +772,11 @@ public:
 
     T& operator*() noexcept { return *ptr_; }
     const T& operator*() const noexcept { return *ptr_; }
+    // ptr_ is made by makeRef in every constructor and never reset, so a
+    // Cell always holds a live value and operator-> is provably non-null.
+    CP3_VALUE_RETURNS_NONNULL
     T* operator->() noexcept { return ptr_.get(); }
+    CP3_VALUE_RETURNS_NONNULL
     const T* operator->() const noexcept { return ptr_.get(); }
 
     // The underlying handle (for tests/diagnostics and cross-cell aliasing).

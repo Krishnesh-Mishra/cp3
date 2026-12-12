@@ -191,12 +191,19 @@ enum class ContinuationKind : unsigned char {
 /// A promise state usually carries one continuation (a single `await`, or one
 /// link of a `then`/`catch`/`finally` chain - each link registers on its own
 /// derived promise), so a `std::vector` would allocate a heap block for nearly
-/// every promise. Four inline slots cover that case plus fan-out on one pending
-/// promise (`await` + `then` + `catch` + `finally` observing the same promise)
-/// with no allocation; the fifth and later continuations spill to a vector.
-/// The trade-off is 40 bytes per slot in every `PromiseState` (pooled, so idle
-/// retention stays capped by the pool), in exchange for no heap block for the
-/// three-to-four-observer shapes.
+/// every promise. Two inline slots cover that case plus the common fan-out on
+/// one pending promise (`then` + `catch` observing the same promise) with no
+/// allocation; the third and later continuations spill to a vector. The
+/// trade-off is 40 bytes per slot (a 32-byte `Task` plus the kind tag) in
+/// every `PromiseState`. That cost is real for simultaneously live states -
+/// a long pending chain holds one state per link, each paying for its slots -
+/// and pool reuse of *freed* blocks does not cap it (an earlier version of
+/// this comment claimed pooled retention capped the cost; pooling only
+/// reuses blocks after a state dies, it never shrinks a live chain). Two
+/// slots were chosen over one or four on exactly that basis: one slot covers
+/// the steady-state chain link, two keeps the `then`+`catch` fan-out
+/// spill-free, and wider fan-outs pay one spill-vector allocation instead of
+/// every state carrying unused slots.
 ///
 /// The two settlement paths share one list, each entry tagged with the kinds it
 /// runs for. A single registration can observe both paths (an `await`, or a
@@ -280,7 +287,7 @@ private:
         ContinuationKind kind = ContinuationKind::Fulfilled;
     };
 
-    static constexpr std::size_t kInline = 4;
+    static constexpr std::size_t kInline = 2;
     Continuation inline_[kInline];
     std::size_t size_ = 0;
     std::vector<Continuation> spill_;
@@ -314,10 +321,12 @@ private:
 /// frame (which is why `final_suspend` may destroy the frame immediately).
 template <class T>
 struct PromiseState {
+    // Member order is the size layout: `unhandled` sits beside `status` so
+    // the two small fields pack into the first word's tail padding instead
+    // of stranding a byte (plus its trailing padding) after the large
+    // members. No aggregate initialisation of this struct exists, so the
+    // reorder is invisible except through `sizeof`.
     PromiseStatus status = PromiseStatus::Pending;
-    ValueSlot<T> slot;                 // valid iff Fulfilled
-    Thrown reason;                     // valid iff Rejected
-    ContinuationList continuations;    // both settlement paths, tagged
 
     // True while this (rejected, unobserved) promise is tracked as an
     // unhandled rejection; cleared as soon as a rejection handler observes
@@ -326,6 +335,10 @@ struct PromiseState {
     // state alive until the loop drains, so the flag outlives dropped
     // promise handles exactly as the former separate `shared_ptr<bool>` did.
     bool unhandled = false;
+
+    ValueSlot<T> slot;                 // valid iff Fulfilled
+    Thrown reason;                     // valid iff Rejected
+    ContinuationList continuations;    // both settlement paths, tagged
 };
 
 /// True when `T` is a `Promise<...>` specialization.
@@ -496,25 +509,35 @@ Promise<T> catchImpl(const Promise<T>& self, R onRejected);
 template <class T, class F>
 Promise<T> finallyImpl(const Promise<T>& self, F onFinally);
 
-/// Resolve `derived` with `value`: flattens a returned Promise, else fulfils.
+/// Resolve the derived state `dst` with `value`: flattens a returned
+/// Promise, else fulfils. The destination travels as its `shared_ptr`
+/// state (16 bytes) rather than the `Promise<D>` handle (32 bytes for
+/// `Promise<i64>`), shrinking step closures (they still heap-allocate:
+/// steps exceed `Task`'s 24-byte inline capacity - measured faster that
+/// way, see `eventloop.hpp`); callers pass `derived.sharedState()` from
+/// a `pending()` derived, which is always shared already, so this never
+/// promotes and the captured `shared_ptr` keeps the state alive exactly
+/// as the old handle capture did.
 template <class D, class R>
-void resolveWith(Promise<D> derived, R&& value);
+void resolveWith(const std::shared_ptr<PromiseState<D>>& dst, R&& value);
 
 template <class D>
-void resolveVoid(Promise<D> derived);
+void resolveVoid(const std::shared_ptr<PromiseState<D>>& dst);
 
 template <class D>
-void passThrough(const std::shared_ptr<PromiseState<D>>& state, Promise<D> derived);
+void passThrough(const std::shared_ptr<PromiseState<D>>& state,
+                 const std::shared_ptr<PromiseState<D>>& dst);
 
 template <class D>
-void rejectWith(Promise<D> derived, const Thrown& reason);
+void rejectWith(const std::shared_ptr<PromiseState<D>>& dst, const Thrown& reason);
 
-/// Adopt `inner` into `derived` (same value type): forward both settlements.
+/// Adopt `inner` into the derived state `dst` (same value type): forward
+/// both settlements.
 template <class D>
-void adopt(Promise<D> inner, Promise<D> derived);
+void adopt(Promise<D> inner, const std::shared_ptr<PromiseState<D>>& dst);
 
 template <class D>
-void rejectFromCurrentException(Promise<D> derived) noexcept;
+void rejectFromCurrentException(const std::shared_ptr<PromiseState<D>>& dst) noexcept;
 
 }  // namespace detail
 

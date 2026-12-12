@@ -72,6 +72,7 @@
 #include <functional>
 #include <initializer_list>
 #include <limits>
+#include <new>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -371,7 +372,35 @@ inline void concatAppend(std::string& out, const char* s) {
 }
 inline void concatAppend(std::string& out, char c) { out.push_back(c); }
 
+// Append-reserve hint for loops that grow `out` by known amounts: reserve
+// size()+remaining, capped at 256 MiB, and swallow allocation failure.
+// A failed reserve changes only how much the following appends allocate,
+// never the bytes appended ('reserve' failure is perf, never semantics);
+// the cap also saturates instead of overflowing on absurd asks, and a
+// `length_error` from an over-max_size ask is swallowed the same way.
+inline constexpr std::size_t kReserveAppendHintCap =
+    std::size_t{256} * 1024 * 1024;
+
+inline void reserveAppendHint(std::string& s, std::size_t remaining) {
+    std::size_t target = kReserveAppendHintCap;
+    if (s.size() <= target && remaining <= target - s.size()) {
+        target = s.size() + remaining;
+    }
+    if (target <= s.capacity()) return;
+    try {
+        s.reserve(target);
+    } catch (const std::bad_alloc&) {
+    } catch (const std::length_error&) {
+    }
+}
+
 }  // namespace detail
+
+// Public spelling of the append-reserve hint above (generated code and
+// callers outside this header's detail helpers use this name).
+inline void reserveAppendHint(std::string& s, std::size_t remaining) {
+    detail::reserveAppendHint(s, remaining);
+}
 
 template <class... Parts>
 std::string concat(const Parts&... parts) {
@@ -959,7 +988,23 @@ class ByteSearcher {
   public:
     ByteSearcher(std::string_view haystack, std::string_view needle)
         : needle_(needle) {
-        if (useHorspoolSearch(haystack, needle)) {
+#if defined(CP3_STRING_STRINGZILLA)
+        // find() dispatches multi-byte searches over a >=256-byte suffix
+        // to sz_find before consulting searcher_ (see find() below), so
+        // for a search over this haystack from offset 0 -- suffix ==
+        // haystack -- the predicate below is exactly find()'s dispatch
+        // predicate and a Horspool table built here would never be used:
+        // skip it in that case. A later find() at a from-offset leaving
+        // a <256-byte suffix falls back to string_view::find, which
+        // returns the identical first-match byte offset (see the byte
+        // layer note above), so skipping changes only the algorithm,
+        // never the result. Whenever the predicate does not hold, build
+        // exactly as before (fail-safe: in doubt, build).
+        const bool willSzFind = needle.size() >= 2 && haystack.size() >= 256;
+#else
+        const bool willSzFind = false;
+#endif
+        if (!willSzFind && useHorspoolSearch(haystack, needle)) {
             searcher_.emplace(needle.begin(), needle.end());
         }
     }
@@ -1339,6 +1384,35 @@ inline std::string_view sliceView(
                                       static_cast<std::size_t>(stop - begin));
 }
 
+// Borrowing slice over an already-borrowed view (a chained slice whose
+// receiver is itself a published borrowed binding). Distinct name, NOT
+// a `sliceView(std::string_view, ...)` overload: with both overloads present
+// a `const char*`/literal argument is ambiguous (conversion to
+// `const std::string&` and to `std::string_view` are both user-defined;
+// verified by syntax probe), while `std::string` and `std::string_view`
+// arguments each prefer their identity overload. Codegen must therefore
+// spell this name when the receiver is borrowed: in
+// src/std/string/codegen.cpp, `emitStringMethodCall`/`emitBorrowedStringRange`
+// emit `sliceViewFromView`/`substringViewFromView` for a borrowed receiver
+// (`borrowSlice` with the receiver binding in `stringRefDecls_`) and
+// `sliceView`/`substringView` otherwise. Until that branch lands, the
+// emit/decl guard and the string_refs publish gate stay in place and
+// chained slices keep the owning spelling -- publishing them earlier
+// would bind a converting temporary that dies at declaration end.
+// Normalization replicates `sliceView` per layer on the view's size, so
+// negative/clamping chains produce byte-identical ranges to the owning
+// chain (offsets are not composed into the root owner).
+inline std::string_view sliceViewFromView(
+    std::string_view s, double start = std::numeric_limits<double>::quiet_NaN(),
+    double end = std::numeric_limits<double>::quiet_NaN()) {
+    const double length = static_cast<double>(s.size());
+    const double begin = detail::normalizeIndex(start, length, 0.0);
+    const double stop = detail::normalizeIndex(end, length, length);
+    if (!(stop > begin)) return {};
+    return s.substr(static_cast<std::size_t>(begin),
+                    static_cast<std::size_t>(stop - begin));
+}
+
 inline std::string slice(const std::string& s,
                          double start = std::numeric_limits<double>::quiet_NaN(),
                          double end = std::numeric_limits<double>::quiet_NaN()) {
@@ -1384,6 +1458,26 @@ inline std::string_view substringView(
     }
     return std::string_view(s).substr(static_cast<std::size_t>(begin),
                                       static_cast<std::size_t>(stop - begin));
+}
+
+// Borrowing substring over an already-borrowed view: the
+// `substringViewFromView` counterpart of `sliceViewFromView` above
+// (distinct name for the same overload-ambiguity reason; same codegen
+// receiver-is-borrowed branch spells it). Replicates `substringView`
+// per layer on the view's size, including the start/end swap.
+inline std::string_view substringViewFromView(
+    std::string_view s, double start,
+    double end = std::numeric_limits<double>::quiet_NaN()) {
+    const double length = static_cast<double>(s.size());
+    double begin = detail::normalizeIndex(start, length, 0.0);
+    double stop = detail::normalizeIndex(end, length, length);
+    if (begin > stop) {
+        const double tmp = begin;
+        begin = stop;
+        stop = tmp;
+    }
+    return s.substr(static_cast<std::size_t>(begin),
+                    static_cast<std::size_t>(stop - begin));
 }
 
 inline std::string substring(const std::string& s, double start,

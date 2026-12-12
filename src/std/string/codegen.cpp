@@ -8,7 +8,11 @@
 // =============================================================================
 #include "detail/generator/generator.h"
 
+#include <cmath>
+#include <cstdint>
+#include <optional>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 #include "detail/generator/cpp_writer.h"
@@ -49,6 +53,99 @@ const char* stringRuntimeFn(const std::string& method) {
         if (method == entry.js) return entry.fn;
     }
     return nullptr;
+}
+
+// String loop-snapshot dispatch mirror (emit/control/control.cpp plans,
+// generator_state.h `activeStringSnapshots_`): the receiver key is its root
+// sema binding plus the member path to it, and a site matches only when its
+// index is a plain `counter ± const` over the snapshot's counter binding.
+// Every other shape keeps the checked `strings::charCodeAt` (NaN/D99
+// semantics bit-for-bit), including the gated form's false branch.
+std::optional<std::int64_t> stringSnapConstInt(const Expr* e) {
+    if (!e) return std::nullopt;
+    double value = 0.0;
+    if (e->kind == NodeKind::NumberLiteral) {
+        value = static_cast<const NumberLiteral&>(*e).value;
+    } else if (e->kind == NodeKind::UnaryExpr) {
+        const auto& unary = static_cast<const UnaryExpr&>(*e);
+        if (unary.op != UnaryOp::Negate || !unary.operand ||
+            unary.operand->kind != NodeKind::NumberLiteral) {
+            return std::nullopt;
+        }
+        value = -static_cast<const NumberLiteral&>(*unary.operand).value;
+    } else {
+        return std::nullopt;
+    }
+    if (!std::isfinite(value) || std::trunc(value) != value ||
+        value < -1000000000.0 || value > 1000000000.0) {
+        return std::nullopt;
+    }
+    return static_cast<std::int64_t>(value);
+}
+
+std::optional<std::pair<std::int64_t, const Expr*>> stringSnapPlainDecompose(
+    const Expr* e, const SemaResult& sema, std::uint32_t counterBinding) {
+    if (!e) return std::nullopt;
+    if (e->kind == NodeKind::Identifier) {
+        const auto binding = sema.resolvedBindings.find(e->nodeId);
+        if (binding != sema.resolvedBindings.end() &&
+            binding->second == counterBinding) {
+            return std::pair<std::int64_t, const Expr*>{0, e};
+        }
+        return std::nullopt;
+    }
+    if (e->kind != NodeKind::BinaryExpr) return std::nullopt;
+    const auto& binary = static_cast<const BinaryExpr&>(*e);
+    if (binary.op == BinaryOp::Add) {
+        if (const auto left =
+                stringSnapPlainDecompose(binary.left.get(), sema, counterBinding)) {
+            if (const auto k = stringSnapConstInt(binary.right.get())) {
+                return std::pair<std::int64_t, const Expr*>{left->first + *k,
+                                                            left->second};
+            }
+        }
+        if (const auto right = stringSnapPlainDecompose(binary.right.get(),
+                                                         sema, counterBinding)) {
+            if (const auto k = stringSnapConstInt(binary.left.get())) {
+                return std::pair<std::int64_t, const Expr*>{right->first + *k,
+                                                            right->second};
+            }
+        }
+        return std::nullopt;
+    }
+    if (binary.op == BinaryOp::Subtract) {
+        if (const auto left =
+                stringSnapPlainDecompose(binary.left.get(), sema, counterBinding)) {
+            if (const auto k = stringSnapConstInt(binary.right.get())) {
+                return std::pair<std::int64_t, const Expr*>{left->first - *k,
+                                                            left->second};
+            }
+        }
+    }
+    return std::nullopt;
+}
+
+std::optional<std::string> stringSnapshotKeyOf(const SemaResult& sema,
+                                               const Expr& receiver) {
+    std::vector<std::string> path;
+    const Expr* current = &receiver;
+    while (current != nullptr && current->kind == NodeKind::MemberExpr) {
+        const auto& member = static_cast<const MemberExpr&>(*current);
+        if (member.optional || !member.object) return std::nullopt;
+        path.push_back(member.property);
+        current = member.object.get();
+    }
+    if (current == nullptr || current->kind != NodeKind::Identifier) {
+        return std::nullopt;
+    }
+    const auto binding = sema.resolvedBindings.find(current->nodeId);
+    if (binding == sema.resolvedBindings.end()) return std::nullopt;
+    std::string key = std::to_string(binding->second);
+    for (auto it = path.rbegin(); it != path.rend(); ++it) {
+        key += ".";
+        key += *it;
+    }
+    return key;
 }
 
 }  // namespace
@@ -134,6 +231,40 @@ std::string Generator::emitStringMethodCall(const CallExpr& c, const MemberExpr&
         }
         needsString_ = true;
         return "::cp3::runtime::strings::oneOf(" + expr(*arg) + ", {" + list + "})";
+    }
+    // A proven string loop snapshot (control.cpp): the raw data pointer
+    // read, gated on the entry flag. A false gate (or any non-matching
+    // shape) keeps the checked `strings::charCodeAt` bit-for-bit.
+    if (!borrowSlice && m.property == "charCodeAt" && !c.optional &&
+        !m.optional && m.object && c.arguments.size() == 1 &&
+        c.arguments.front() &&
+        c.arguments.front()->kind != NodeKind::SpreadElement) {
+        if (const auto key = stringSnapshotKeyOf(sema_, *m.object)) {
+            const auto snap = activeStringSnapshots_.find(*key);
+            if (snap != activeStringSnapshots_.end()) {
+                const Expr* indexExpr = c.arguments.front().get();
+                if (const auto decomposed = stringSnapPlainDecompose(
+                        indexExpr, sema_, snap->second.counterBinding);
+                    decomposed && decomposed->first >= snap->second.minOffset &&
+                    decomposed->first <= snap->second.maxOffset) {
+                    std::string counterPart = expr(*decomposed->second);
+                    if (decomposed->first > 0) {
+                        counterPart += " + " + std::to_string(decomposed->first);
+                    } else if (decomposed->first < 0) {
+                        counterPart += " - " + std::to_string(-decomposed->first);
+                    }
+                    const std::string raw =
+                        "static_cast<double>(static_cast<unsigned char>(" +
+                        snap->second.data +
+                        "[static_cast<std::size_t>(" + counterPart + ")]))";
+                    if (snap->second.gate.empty()) return raw;
+                    needsString_ = true;
+                    return "(" + snap->second.gate + " ? " + raw +
+                           " : ::cp3::runtime::strings::charCodeAt(" +
+                           expr(*m.object) + ", " + expr(*indexExpr) + "))";
+                }
+            }
+        }
     }
     const char* fn = stringRuntimeFn(m.property);
     if (m.property == "matchAll") {
@@ -384,10 +515,23 @@ std::string Generator::emitStringMethodCall(const CallExpr& c, const MemberExpr&
     } else {
         for (std::string& arg : emitPlainArgs(c)) args.push_back(std::move(arg));
     }
-    const std::string runtimeFn =
+    std::string runtimeFn =
         borrowSlice || borrowedReceiver || borrowedNeedle
             ? std::string(fn) + "View"
             : fn;
+    // Chained-slice lane: a borrowed `slice`/`substring` on a receiver that
+    // is itself a borrowed string view (its binding is in
+    // `stringRefDecls_`) spells the FromView runtime helper, which
+    // normalizes against the view's own size. The receiver text is
+    // unchanged; every other borrowed shape keeps sliceView/substringView.
+    if ((runtimeFn == "sliceView" || runtimeFn == "substringView") &&
+        m.object && m.object->kind == NodeKind::Identifier) {
+        const auto binding = sema_.resolvedBindings.find(m.object->nodeId);
+        if (binding != sema_.resolvedBindings.end() &&
+            stringRefDecls_.count(binding->second) != 0) {
+            runtimeFn += "FromView";
+        }
+    }
     const std::string call = "::cp3::runtime::strings::" + runtimeFn +
                              "(" + joinStrings(args, ", ") + ")";
     // `indexOf`/`lastIndexOf` return the exact std signed-index width

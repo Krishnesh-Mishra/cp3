@@ -50,10 +50,11 @@ class CycleCollector;
 /// `std::function` stores a closure inline only when it is trivially copyable
 /// and at most 16 bytes, so every `shared_ptr` capture (the shape of almost
 /// every async continuation and timer callback) costs a heap allocation. This
-/// type stores callables up to 24 bytes inline - one `shared_ptr` plus a
-/// `std::size_t` index, the largest capture the runtime's own callbacks use -
-/// and falls back to a heap allocation only for larger closures, such as user
-/// `.then` handlers that capture a lot.
+/// type stores callables up to 24 bytes inline and falls back to a heap
+/// allocation for larger closures (a promise step is two `shared_ptr`s plus
+/// a handler - over 24 bytes, so it heap-allocates; measured FASTER that way
+/// because heap moves steal by plain pointer memcpy while inline moves go
+/// through indirect Ops calls - see `kObjectSize` below).
 ///
 /// Layout: the vtable pointer lives in the first word of the storage, so the
 /// whole task is 32 bytes (the same role `std::function`'s pointer pair plays).
@@ -96,9 +97,13 @@ public:
     }
 
 private:
-    // 8 bytes of vtable pointer + 24 bytes of object: a `shared_ptr` plus a
-    // `std::size_t` index fit, which covers `Promise.all`'s per-element
-    // continuation (the element state itself is kept by `AllState`).
+    // 8 bytes of vtable pointer + 24 bytes of object. Raising this to 40
+    // so promise steps (two `shared_ptr`s + handler) inline was measured
+    // ~2.7x SLOWER on promise-chain (1892ms vs 693ms): the inline
+    // move/destroy path goes through indirect Ops calls on every Task
+    // move (~7/link), while heap closures steal by plain pointer memcpy.
+    // Keep 24: steps heap-allocate (56B, mimalloc-fast) and moves stay
+    // call-free.
     static constexpr std::size_t kObjectSize = 24;
     static constexpr std::size_t kStorageSize = 8 + kObjectSize;
 
