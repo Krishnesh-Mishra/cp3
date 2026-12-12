@@ -1,132 +1,219 @@
+<div align="center">
+
+# CP3
+
+### Write like TypeScript. Run native.
+
+A surface-level language for building high-performance applications.
+
+**Native executables · No tracing GC · C and C++ interoperability · Batteries included**
+
+[Get started](./docs/content/quick-start.md) · [Documentation](./docs/content/introduction.md) · [Benchmarks](./benchmarks/results.md) · [Examples](./examples) · [Download](https://github.com/Krishnesh-Mishra/cp3/releases/latest)
+
+</div>
+
 ## What is CP3?
 
-CP3 is a statically typed language that compiles your `.cp3` program ahead of time to a **native executable**. You write familiar TypeScript-shaped code; the compiler checks it, lowers it to C++, and hands it to Clang. What lands in your hands is a single machine binary — no VM, no bundled JavaScript runtime, no package to install before your program can run.
+CP3 is a statically typed programming language for building services, command-line tools, and native applications. Write familiar TypeScript-style code with interfaces, generics, closures, and `async/await`. CP3 compiles it ahead of time into a native executable.
 
-- **Familiar syntax** — `const`, `let`, typed parameters, classes, interfaces, modules, `async`/`await`.
-- **Static checking** — the compiler rejects invalid assignments and calls before any native code is produced.
-- **Managed lifetimes without a tracing GC** — reference counting plus compiler lifetime analysis. You never write `delete`.
-- **All-core serving** — one line (`threads: os.cpus()`) gives you an event loop per logical CPU.
-- **Very High Performance** — backed by libs like oneTBB, simdJSON, libuv, uWS, libsodium etc (may refer docs).
+You can hand someone your program and they can run it without installing CP3, a JavaScript engine, or a virtual machine.
 
-Note : One of the main thing what you should understand is CP3 is not a low level language like rust/cpp so you cant make a os with it or write HFT softwares. Its also not a high level language like JS/Python/C# etc. which make your application slow. This is a kind of Surface Level Language where you get most of the the things you use daily without paying extra cost. after this also for making a game engine you wiwll use cpp or for making scripts you may use python, it is never replacing that it is replacing application level code. For eg: A Api Server of a Eccomerce website or a cli application or a GUI File manager (yes i am also developping CPUI may be soon you will hear about it) etc. it wont replace cloudflare dns server because its not designed for that nither will it replace a simply python script not a Zed editor GPUI because certainly its purpose it not that, Yes it may rpelace Express.js or sping Boot or for TUIs like Claude Code/Opencode etc. it will be better then a JS based thing because it will give high performance and easy learning curve.
+## Why three pluses?
 
+There was C. Then came C++. And if you squint at the `#` in C#, you can see four plus signs stacked in a square. C# designer Anders Hejlsberg [once explained the wordplay](https://www.cse.sc.edu/~mgv/csce330f23/pres/az.pdf#page=15).
 
+**So what happened to C+++?**
 
-## What every other option makes you pay
+That's the spot we wanted. We wanted to make everyday application code easier to write than C++, while keeping native compilation and avoiding the tracing garbage collector familiar to C# developers.
 
-You would not be reading this if some language already had everything. Each mainstream choice asks you to accept a different pain:
+**C+++ → CP3.** One letter, three pluses.
 
-| Language | You get | You pay |
-| --- | --- | --- |
-| **C++** | Absolute control over the machine | Templates, smart pointers, header files, a build system, and decades of footguns — every abstraction is manual |
-| **Rust** | Real memory safety at compile time | Ownership and the borrow checker gate every data structure; a small web service is a systems programming project |
-| **Go** | Fast to write, fast to read | A tracing runtime behind every binary — pauses you do not control, in a language designed to make you forget the machine exists |
-| **JS / TS (Node)** | The fastest path from idea to running server | A single-threaded V8 tax on everything, no ahead-of-time binary, and coercion semantics that bite at the worst times |
-| **Python** | Ubiquitous and convenient | An interpreter tax on every hot path, a GIL, and a deployment story that means "install the right interpreter first" |
+We call CP3 a **surface-level language**. At the surface, you work with familiar objects, functions, and promises. When you need more control, you can specify the exact width of an integer, work with raw bytes, or call an existing C library from the same language.
 
-## Why CP3 exists
-
-CP3 is the refusal to choose between that table.
-
-You keep the code shape you already write — TypeScript-flavored app code, not systems code. The compiler keeps the checks — types are verified, not hinted. The backend keeps the metal — Clang emits machine code that a CPU actually executes. And the runtime keeps working for you — references clean themselves up, and a local escape analysis removes the work it can prove is unnecessary, so the common case never waits on a collector.
-
-In the recorded health-server benchmark (one Windows 11 x64 machine, October 2026; treat it as a snapshot, not a law), CP3 served **15,719 req/s** single-worker and **81,815 req/s** all-core — level with hand-written C++, ahead of Go and Node, and about **9× Python** in the same single-worker run. The same server source ran on one event loop or on every core, by changing one option.
-
-## What CP3 ships
-
-Not features you read about and never touch — the ones your code will actually stand on:
-
-- **CPU-heavy multithreading in one call.** Three heavy jobs, every core, no thread management:
-
-  ```ts
-  const [l, h, fib] = parallel.run(
-    () => lcm(a, b),
-    () => hcf(c, d),
-    () => fibonacci(n),
-  );
-  ```
-
-  `parallel.run` takes nullary closures and hands you their results in order. The checker rejects captured mutation and `async` closures, so the fast version is the safe version.
-
-- **Dynamic arrays that stay native-fast.** `const a: string[] = ["hello"]; a.push("world");` — growable, contiguous storage with C++ managing capacity growth, an automatic reserve hint on proven counted loops, and fixed-width typed arrays for hot binary workloads.
-
-- **An escape-analysis engine with teeth.** The compiler proves objects that never escape their frame, stores them directly, and skips the heap and reference counting entirely — the allocation simply does not happen. ([How it works →](./internal-engineering/03-escape-analysis.md))
-
-| Capability | What you get | Why it matters |
-| --- | --- | --- |
-| **Escape analysis** | Proven-local objects stored without allocation | The common case costs zero ownership traffic ([details](./internal-engineering/03-escape-analysis.md)) |
-| **`parallel.*`** | Checked reduction-style CPU parallelism | Spread heavy work across every core without data races by construction |
-| **Dynamic arrays** | `push`, `reserve`, contiguous storage, typed arrays | Ergonomics of JS with `std::vector` costs underneath |
-| **No tracing GC** | Reference counting + a non-tracing cycle collector | No stop-the-world pauses; deterministic lifetimes ([details](./internal-engineering/02-no-garbage-collector.md)) |
-| **All-core servers** | `createServer({ threads: os.cpus() })` | One event loop per logical CPU, same source |
-| **Static types** | Checked before anything is emitted | Type errors are compile-time facts, not editor hints |
-| **One binary** | AOT C++ backend, clang toolchain | Nothing to install on the machine that runs your program |
-| **Battle-tested substrate** | libuv, uWebSockets, OpenSSL, libsodium, PCRE2 | Entire classes of bugs live in code CP3 never wrote ([see the libraries](./internal-engineering/05-runtime-libraries.md)) |
-
-The deep reason CP3 can compete with C++ and Rust here is blunt: it does not invent its own slow paths. TLS is OpenSSL, HTTP and WebSocket serving is uWebSockets, the reactor is libuv, crypto is libsodium — the same native libraries the rest of the industry benchmarks on. CP3 spends its own code where it adds value (the language, the checker, the escape analysis) and links the fastest thing available everywhere else. **See the full list and the wiring: [Runtime libraries](./internal-engineering/05-runtime-libraries.md).**
-
-That is also the bug story: the genuinely hard parts of a networked language — TLS, HTTP parsing, regex, JSON numbers, crypto — are not reimplemented in CP3's runtime and then debugged into submission; they are inherited, pinned, and audited as they are. Fewer novel mechanisms, fewer novel failures.
-
-## Sixty seconds to your first CP3 server
-
-This is the whole program — a `/add` route that takes two numbers and returns their sum:
+## A native web server in a few lines
 
 ```ts
 import { createServer } from "std/network";
 import console from "std/console";
+import os from "std/os";
 
-const app = createServer();
+const app = createServer({ threads: os.cpus() });
 
-app.get("/add", (req, res) => {
-  const a = parseFloat(req.query.get("a") ?? "0");
-  const b = parseFloat(req.query.get("b") ?? "0");
-  res.json({ result: a + b });
+app.get("/hello/:name", (req, res) => {
+  const name = req.params.get("name");
+  res.json({ message: `Hello, ${name}!` });
 });
 
 app.listen(3000, () => {
-  console.log("listening on http://localhost:3000");
+  console.log("Listening on http://localhost:3000");
 });
 ```
 
-Run it:
+That's a multi-core HTTP server with routing and JSON responses, built entirely with the standard library.
 
-```powershell
-cp3c run add.cp3
+[Download CP3](https://github.com/Krishnesh-Mishra/cp3/releases/latest), save the example as `main.cp3`, and run it.
+
+```sh
+cp3c run main.cp3
 ```
 
-And from another terminal:
+Open [localhost:3000/hello/Ada](http://localhost:3000/hello/Ada) and you'll get `{"message":"Hello, Ada!"}`.
 
-```powershell
-curl "http://localhost:3000/add?a=19&b=23"
+Ready to ship? Stop the server and build a release executable.
+
+```sh
+cp3c build main.cp3
 ```
 
-```json
-{"result":42}
+You'll find it in `.cp3/out/`.
+
+**[Start your first project →](./docs/content/quick-start.md)**
+
+## Why use CP3?
+
+### Native performance
+
+CP3 compiles through C++ and Clang. Its compiler can apply escape analysis, loop fusion, and range streaming to everyday code. Release builds also support link-time and profile-guided optimization.
+
+[Inside the compiler →](./docs/content/internal-engineering/06-optimization-inventory.md)
+
+### Automatic memory management without a tracing GC
+
+Write classes, arrays, and closures without managing allocations by hand. CP3 combines reference counting, compiler-assisted lifetime analysis, and localized collection of supported reference cycles.
+
+[How CP3 manages memory →](./docs/content/internal-engineering/02-no-garbage-collector.md)
+
+### Bring your C and C++ libraries
+
+Already have a database driver, graphics library, or hardware SDK? CP3 can read supported C and C++ declarations, generate typed bindings, and link the library into your application.
+
+For example, given a compiled C library that exports `int demo_add(int, int)`, install its header and library in a native-mode project.
+
+```sh
+cp3c native-install ./sdk/include/demo.h --name demo_c --lib-dir ./sdk/lib --link demo
 ```
 
-Or build it once and hand it to someone who has never heard of CP3:
+Then call it from CP3.
 
-```powershell
-cp3c build add.cp3
-.cp3\out\add.exe
+```ts
+import native "demo_c" as sdk;
+
+const left: i32 = 20;
+const right: i32 = 22;
+const sum: i32 = sdk.demo_add(left, right);
 ```
 
-A native executable. No runtime to install, nothing else to ship. When you outgrow one core, change `createServer()` to `createServer({ threads: os.cpus() })` (import `os` from `std/os`) and the same source serves on every logical CPU.
+You can wrap the binding in a CP3 package so other developers can use it through a regular import.
 
-That is the pitch in one example: code you already know how to write, checks you already want, output a CPU actually runs.
+[Native library guide](./docs/content/package-management/03-native-libraries/01-install-and-call.md) · [PostgreSQL application](./examples/servers/postgres-registration)
 
-## What CP3 is not
+### Batteries included
 
-Being straight with you about the limits:
+Build an HTTPS API, stream a file, open a WebSocket, or compute a SHA-256 digest with the standard library. CP3 brings **uWebSockets, simdjson, Glaze, libuv, oneTBB, and libsodium** together behind familiar APIs.
 
-- **Not Node, and not TypeScript.** `std/*` modules are CP3's own; npm packages do not import into CP3.
-- **Automatic memory management.** Deterministic reference counting handles ordinary objects. A localized cycle collector reclaims cycles it can inspect. Unresolved cycles can produce `CP3401`. [Memory management](./docs/content/internal-engineering/02-no-garbage-collector.md)
-- **Not "the compiler will make it fast."** CP3 emits native code, but allocation, aliasing, and missed proof conditions still cost. The [optimization pipeline](./cli-and-compiler/03-optimization-pipeline.md) says what the compiler proves and what it does not.
-- **Not every allocation on the stack.** Escape analysis handles proven-local cases ([the proof rules](./internal-engineering/03-escape-analysis.md)); everything else keeps the managed path.
+For example, one line gives you SIMD-accelerated JSON parsing and runtime validation against your CP3 interface.
 
-## Where to go next
+```ts
+import JSON from "std/json";
 
-- [Quick start](./quick-start.md) — create, run, and build your first project.
-- [For JavaScript and TypeScript developers](./for-js-developers.md) — the migration map from TS to CP3.
-- [Internal Engineering](./internal-engineering/00-overview.md) — how CP3 is built, why there is no GC, and what the compiler proves for you.
-- [Compiler design](./internal-engineering/01-compiler-design.md) — what happens between your `.cp3` file and the executable.
+interface User {
+  name: string;
+  age: number;
+}
+
+const user = JSON.parse<User>(`{"name":"Ada","age":36}`);
+```
+
+[Standard library](./docs/content/api-reference/standard-library/00-overview.md) · [Native libraries under the hood](./docs/content/internal-engineering/05-runtime-libraries.md)
+
+### Use the whole machine
+
+Handle concurrent I/O with `async/await`, move CPU-intensive work to native worker threads, and serve HTTP requests across multiple cores in one process. The server above uses one event loop per logical CPU.
+
+### Ship a native executable
+
+Build for your target platform and distribute the executable with any external native libraries it needs. The full CP3 distribution includes its own Clang toolchain, so you can build offline after installation.
+
+## How fast is CP3?
+
+CP3 recorded higher throughput than Go, Node.js, Java, and Python on our multi-core HTTP benchmark. On the JSON workload below, it also recorded the lowest median time and peak memory use among the five implementations.
+
+**Multi-core HTTP · requests per second · higher is better**
+
+```text
+CP3       ████████████████████  69,962
+C++       ████████████████████  69,646
+Rust      █████████████████     59,953
+Go        ███████████████       53,039
+Python    ███████████           39,846
+Fastify   ███████████           37,153
+Node.js   █████████             30,963
+Java      ████████              28,846
+```
+
+**20,000 JSON round trips · lower is better**
+
+```text
+          Median time                  Peak memory
+CP3       ██████                78 ms    6.3 MiB
+Node.js   ████████             106 ms   40.8 MiB
+Go        ███████████          146 ms   14.0 MiB
+Java      ████████████████     227 ms  155.7 MiB
+Python    ████████████████████ 277 ms   12.7 MiB
+```
+
+*December 2026 snapshot. The HTTP test recorded one run per implementation, with 12 request errors for C++ and zero for the others. The JSON test used ten runs and verified matching output. Timings varied substantially between runs.*
+
+[Full results, including workloads where other languages lead](./benchmarks/results.md) · [Methodology](./benchmarks/README.md) · [Source](./benchmarks/custom)
+
+## Where does CP3 fit?
+
+If you've ever enjoyed writing TypeScript and then considered rewriting a service or CLI in a systems language for performance, CP3 was built for you.
+
+| Coming from | What CP3 offers |
+| --- | --- |
+| **JavaScript or TypeScript** | Familiar syntax, native executables, and multi-core HTTP serving in one process. |
+| **Python** | Ahead-of-time compilation for CPU-intensive application code and direct access to native SDKs. |
+| **Go** | Native deployment with classes, familiar async syntax, and automatic memory management without a tracing GC. |
+| **Java or C#** | Familiar object-oriented abstractions with native compilation and reference-counted lifetimes. |
+| **Rust or C++** | Native library access with automatic lifetime management and fewer ownership decisions in everyday application code. |
+
+CP3 is a young language with its own package ecosystem. TypeScript developers will recognize much of the syntax, though npm packages don't import directly. [See what's different →](./docs/content/for-js-developers/index.md)
+
+## As simple or as precise as you need
+
+Choose a numeric type mode for each project. Both compile to native code.
+
+**TypeScript mode** uses familiar types by default.
+
+```ts
+const price: number = 149.99;
+const quantity: number = 4;
+```
+
+**Native mode** gives you explicit widths and checked integer arithmetic.
+
+```ts
+const port: u16 = 8080;
+const population: u64 = 8000000000;
+```
+
+[Choosing a type mode →](./docs/content/language/07-native-types/00-overview.md)
+
+## One toolchain, from first edit to release
+
+CP3 includes a package manager, formatter, test runner, language server, debugger, and incremental build system.
+
+```sh
+cp3c init hello-world --yes
+cd hello-world
+cp3c dev
+```
+
+Save a file and CP3 rebuilds your application. If you introduce a compile error, the last successful build keeps running while you fix it.
+
+## Explore CP3
+
+**[Quick start](./docs/content/quick-start.md)** · [Language guide](./docs/content/language/00-overview.md) · [Standard library](./docs/content/api-reference/standard-library/00-overview.md) · [Examples](./examples) · [Internal engineering](./docs/content/internal-engineering/00-overview.md)
+
+CP3 is under active development. Feedback, contributions, and reproducible benchmarks are welcome.
