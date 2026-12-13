@@ -316,6 +316,11 @@ CallBuilder::ArgTexts CallBuilder::callArgTexts(
     // handle itself, unwrapped: an lvalue binds directly, and a temporary
     // handle's lifetime extends to the end of the full expression, which
     // covers the call (the callee proof bans storing the parameter).
+    // CycleRef identity parameters take the same handle-itself form
+    // (`const CycleRef<T>&`, or `const OptionalHandle<CycleRef<T>>&` for
+    // a nullable parameter): dereferencing for an ordinary `T&` CycleRef
+    // position goes through CycleRef's const `operator*`, which yields
+    // the mutable pointee exactly like the other handles.
     if (params != nullptr) {
         const std::size_t n = std::min(count, params->size());
         for (std::size_t i = 0; i < n; ++i) {

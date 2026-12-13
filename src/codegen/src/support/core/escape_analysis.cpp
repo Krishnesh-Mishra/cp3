@@ -439,11 +439,22 @@ private:
 // subexpressions of a target still count as reads and are not collected.
 class WriteTargetScan final : public detail::StructuralWalk {
 public:
-    WriteTargetScan(const SemaResult& sema, std::uint32_t paramBinding)
-        : sema_(sema), paramBinding_(paramBinding) {}
+    WriteTargetScan(const SemaResult& sema, std::uint32_t paramBinding,
+                    const std::unordered_set<std::uint32_t>* trackedBadDepthBindings =
+                        nullptr)
+        : sema_(sema),
+          paramBinding_(paramBinding),
+          trackedBadDepthBindings_(trackedBadDepthBindings) {}
 
     std::unordered_set<std::uint32_t> chainMembers;
     bool paramBadDepth = false;
+    // A write whose target chain is rooted at a tracked alias (not the
+    // parameter itself) at depth != 1. The class-borrow proof already
+    // rejects depth != 1 writes rooted at the parameter; the CycleRef
+    // admission additionally rejects alias-rooted ones, so a borrowed
+    // cycle handle can never be used to sever the very field storage a
+    // by-reference argument was read from (see paramBorrows).
+    bool trackedBadDepth = false;
 
 protected:
     bool onNode(const Node& node) override {
@@ -480,14 +491,69 @@ private:
             return;
         }
         const auto binding = sema_.resolvedBindings.find(root->nodeId);
-        if (binding != sema_.resolvedBindings.end() &&
-            binding->second == paramBinding_) {
+        if (binding == sema_.resolvedBindings.end()) return;
+        if (binding->second == paramBinding_) {
             paramBadDepth = true;
+        } else if (trackedBadDepthBindings_ != nullptr &&
+                   trackedBadDepthBindings_->count(binding->second) != 0) {
+            trackedBadDepth = true;
         }
     }
 
     const SemaResult& sema_;
     std::uint32_t paramBinding_;
+    const std::unordered_set<std::uint32_t>* trackedBadDepthBindings_ = nullptr;
+};
+
+// Collects the identifier reads of tracked bindings that appear as a direct
+// operand of an equality comparison against a null/undefined literal
+// (`p === null`, `undefined !== n`, ...). A nullable borrowed parameter's
+// null guard is the one bare read of the handle that is neither a member,
+// call-argument, return, nor alias-source use, so paramBorrows accounts
+// exactly these reads (and no others: truthiness forms stay unaccounted
+// and keep rejecting, fail closed). The guard reads the handle's
+// engagement only; it cannot retain or dereference it.
+class NullCheckScan final : public detail::StructuralWalk {
+public:
+    NullCheckScan(const SemaResult& sema,
+                  const std::unordered_set<std::uint32_t>& tracked)
+        : sema_(sema), tracked_(tracked) {}
+
+    std::unordered_set<std::uint32_t> identifiers;
+
+protected:
+    bool onNode(const Node& node) override {
+        if (node.kind == NodeKind::BinaryExpr) {
+            const auto& binary = static_cast<const BinaryExpr&>(node);
+            if (binary.op == BinaryOp::Equal ||
+                binary.op == BinaryOp::NotEqual ||
+                binary.op == BinaryOp::StrictEqual ||
+                binary.op == BinaryOp::StrictNotEqual) {
+                check(binary.left.get(), binary.right.get());
+                check(binary.right.get(), binary.left.get());
+            }
+        }
+        return false;
+    }
+
+private:
+    void check(const Expr* operand, const Expr* other) {
+        if (operand == nullptr || other == nullptr ||
+            operand->kind != NodeKind::Identifier ||
+            (other->kind != NodeKind::NullLiteral &&
+             other->kind != NodeKind::UndefinedLiteral)) {
+            return;
+        }
+        const auto binding =
+            sema_.resolvedBindings.find(operand->nodeId);
+        if (binding != sema_.resolvedBindings.end() &&
+            tracked_.count(binding->second) != 0) {
+            identifiers.insert(operand->nodeId);
+        }
+    }
+
+    const SemaResult& sema_;
+    const std::unordered_set<std::uint32_t>& tracked_;
 };
 
 // Detects any AsExpr/NonNullExpr in a subtree. StructuralWalk::visit calls
@@ -1752,7 +1818,14 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
     //    constructs the owning handle; that spelling is admitted only when
     //    the parameter itself has no direct member/method/call-arg use
     //    (those assume the ordinary borrowed `T&` receiver) and its handle
-    //    spelling is Ref<T>/LocalRef<T> -- otherwise it stays owning.
+    //    spelling is Ref<T>/LocalRef<T>/CycleRef<T> -- otherwise it stays
+    //    owning. CycleRef handles borrow under the same proof: the
+    //    outermost caller handle still owns the object for the call, the
+    //    proof excludes every store/escape of the parameter (below), and
+    //    field stores through the borrowed handle release their old
+    //    targets exactly as a by-value copy would (cycle.hpp suspects are
+    //    queued by those releases and by the eventual drop of the
+    //    outermost owner, never by the eliminated copy pair itself).
     //  * Array parameters (`Array<E>`): index-object reads, a `length`
     //    receiver read, indexed element field/getter reads, identity
     //    returns, and arguments at likewise-borrowed array positions are
@@ -1793,8 +1866,21 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
         const bool isArrayParam = paramType.kind == TypeKind::Array;
         const bool isStringParam = !isArrayParam &&
                                    paramType.kind == TypeKind::String;
+        // A nullable class parameter (`Node | null`, the `T?` shorthand)
+        // spells `OptionalHandle<Handle>`: it admits only the identity
+        // `const OptionalHandle<Handle>&` spelling below (there is no
+        // `T&` spelling for a possibly-null pointee), and -- fail closed
+        // -- only for CycleRef handles in this change. stripNullish
+        // collapses Nullable<T> and T|null|undefined unions to T; any
+        // other union keeps a non-Class stripped type and rejects here.
+        const Type strippedParamType = detail::stripNullish(paramType);
+        const bool isNullableClassParam =
+            !isArrayParam && !isStringParam &&
+            paramType.kind != TypeKind::Class &&
+            (paramType.isNullable() || paramType.isUnion()) &&
+            strippedParamType.kind == TypeKind::Class;
         if (!isArrayParam && !isStringParam &&
-            paramType.kind != TypeKind::Class) {
+            paramType.kind != TypeKind::Class && !isNullableClassParam) {
             return false;
         }
         const detail::ClassModel* model = nullptr;
@@ -1815,10 +1901,30 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
                     paramType.parts.front().name);
             }
         } else {
-            model = detail::ModelRegistry::get().classByName(paramType.name);
-            // CycleRef uses its own parameter ABI. Keep ownership and the
-            // call-site spelling consistent for cyclic class graphs.
-            if (model == nullptr || model->cycleCollector) return false;
+            model = detail::ModelRegistry::get().classByName(
+                strippedParamType.name);
+            if (model == nullptr) return false;
+            if (isNullableClassParam) {
+                // Nullable borrowing is admitted only where the identity
+                // optional spelling is proven spellable end to end:
+                // a cycle-collector class behind the
+                // `OptionalHandle<CycleRef<T>>` spelling (the collector
+                // argument in the header comment above applies to the
+                // optional exactly as to the bare handle: `value()` /
+                // `operator*` on a const OptionalHandle yield the const
+                // CycleRef&, whose const shallow accessors are the same
+                // mutable-pointee accessors Ref/LocalRef expose).
+                if (!model->cycleCollector) return false;
+                const auto nci = detail::classify(paramType);
+                if (!nci.representable ||
+                    nci.shape != detail::Shape::Optional ||
+                    nci.cpp.rfind(
+                        "::cp3::runtime::OptionalHandle<"
+                        "::cp3::runtime::CycleRef<",
+                        0) != 0) {
+                    return false;
+                }
+            }
         }
         // StructuralWalk does not descend into AsExpr/NonNullExpr operands,
         // so any use wrapped in `as`/`!` is invisible to the use maps and
@@ -1873,6 +1979,14 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
         // handle with `->` unconditionally) -- see the gate at the end of
         // this proof.
         bool paramDirectWrites = false;
+        // Class mode only: some tracked binding (the parameter or an
+        // alias) is the root of a depth-1 member write. Nullable mode
+        // rejects on this wholesale: the field-write emitters address
+        // the receiver with `->` on the plain identifier text, which an
+        // OptionalHandle cannot spell (its operator-> yields the held
+        // handle, not the pointee) -- writes through a nullable binding
+        // stay owning exactly as they are today.
+        bool trackedMemberWriteSeen = false;
         // Class mode only: the parameter itself is the object of a
         // depth-1 data-field read (`p.field`, not a getter, not a write
         // target). Such reads fit the `const Handle&` spelling (the read
@@ -1903,7 +2017,7 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
         // Write-target shapes for the class mode (depth-1 parameter writes
         // vs. reads through the parameter); empty in array/string modes,
         // whose write categories stay rejected wholesale below.
-        WriteTargetScan writeTargets(sema_, parameter.nodeId);
+        WriteTargetScan writeTargets(sema_, parameter.nodeId, &tracked);
         if (!isArrayParam && !isStringParam && function.body != nullptr) {
             writeTargets.walk(*function.body);
         }
@@ -1934,6 +2048,7 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
             if (isArrayParam || isStringParam) {
                 if (hasMemberWrites) return false;
             } else if (hasMemberWrites) {
+                trackedMemberWriteSeen = true;
                 const auto writes = scan.memberWrites.find(key);
                 for (const MemberWrite& write : writes->second) {
                     const Type* memberType =
@@ -2192,19 +2307,35 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
                 }
             }
         }
+        // Nullable mode: account the null-guard reads (`p === null` on
+        // the parameter or a tracked alias) so the final read accounting
+        // below admits them. Equality against a nullish literal reads
+        // only the handle's engagement; every other bare read shape
+        // (truthiness, handle equality against another handle, ...)
+        // stays unaccounted and rejects, fail closed.
+        if (isNullableClassParam && function.body != nullptr) {
+            NullCheckScan nullChecks(sema_, tracked);
+            nullChecks.walk(*function.body);
+            allowedIds.insert(nullChecks.identifiers.begin(),
+                              nullChecks.identifiers.end());
+        }
         // Identity-spelling candidate (class mode): a depth-1 write or an
         // identity return needs the `const Handle&` spelling, and depth-1
         // data-field reads on the parameter itself (paramDirectDataReadSeen)
         // now fit it too. Reads alone do not select it (they keep the
         // ordinary `T&` spelling, which also keeps borrowed-position
         // chains open); they only fail closed here when the handle has no
-        // Ref<T>/LocalRef<T> spelling at all.
+        // Ref<T>/LocalRef<T>/CycleRef<T> spelling at all (nullable mode
+        // spells `const OptionalHandle<CycleRef<T>>&` instead, admitted
+        // by the nullable gate below).
         const bool needsIdentitySpelling =
             identityReturnSeen || paramDirectWrites;
         if (!isArrayParam && !isStringParam &&
             (needsIdentitySpelling || paramDirectDataReadSeen)) {
             // The const-Handle& spelling (patterns.cpp/call_args.cpp) exists
-            // only for Ref<T>/LocalRef<T> class handles, and only when the
+            // only for Ref<T>/LocalRef<T>/CycleRef<T> class handles (and,
+            // in nullable mode, the OptionalHandle<CycleRef<T>> form),
+            // and only when the
             // parameter itself has no direct use beyond identity (a
             // getter/method call): the read emitters address an identity
             // receiver with `->` and an ordinary borrowed receiver with `.`
@@ -2220,9 +2351,16 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
             // (fail closed).
             const auto ci = detail::classify(paramType);
             const bool refSpelling =
-                ci.representable && ci.shape == detail::Shape::ClassRef &&
-                (ci.cpp.rfind("::cp3::runtime::Ref<", 0) == 0 ||
-                 ci.cpp.rfind("::cp3::runtime::LocalRef<", 0) == 0);
+                ci.representable &&
+                ((ci.shape == detail::Shape::ClassRef &&
+                  (ci.cpp.rfind("::cp3::runtime::Ref<", 0) == 0 ||
+                   ci.cpp.rfind("::cp3::runtime::LocalRef<", 0) == 0 ||
+                   ci.cpp.rfind("::cp3::runtime::CycleRef<", 0) == 0)) ||
+                 (isNullableClassParam &&
+                  ci.shape == detail::Shape::Optional &&
+                  ci.cpp.rfind("::cp3::runtime::OptionalHandle<"
+                               "::cp3::runtime::CycleRef<",
+                               0) == 0));
             if (!refSpelling ||
                 (needsIdentitySpelling &&
                  (paramDirectUseBeyondIdentity ||
@@ -2234,6 +2372,43 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
         // chain, an index chain through a member) is not spellable under
         // either borrowed receiver today: stay owning.
         if (!isArrayParam && !isStringParam && writeTargets.paramBadDepth) {
+            return false;
+        }
+        // Nullable mode always selects the identity optional spelling
+        // (`const OptionalHandle<CycleRef<T>>&`): there is no `T&` form
+        // for a possibly-null pointee. That spelling emits narrowed
+        // reads as `(*(p))->field` exactly like an owning optional
+        // (class_expr.cpp), but it cannot spell a field write through
+        // the optional (the write emitters never unwrap one) nor a
+        // getter/method call on the parameter itself (the identity
+        // receiver form the read emitters choose is the handle form,
+        // and the proof's beyond-identity accounting already rejects
+        // those uses under it). Writes through tracked aliases reject
+        // here too, for the same emitter reason.
+        if (!isArrayParam && !isStringParam && isNullableClassParam &&
+            (paramDirectUseBeyondIdentity || trackedMemberWriteSeen)) {
+            return false;
+        }
+        // Cycle handles only: a depth != 1 write rooted at a tracked
+        // alias could sever the field storage a by-reference argument
+        // was read from (`holder.next` passed as `const CycleRef&`),
+        // silently re-targeting the borrow mid-call. The by-value copy
+        // cannot observe that; reject alias-rooted deep writes for
+        // cycle-collector classes (Ref/LocalRef keep today's proof).
+        if (!isArrayParam && !isStringParam && model != nullptr &&
+            model->cycleCollector && writeTargets.trackedBadDepth) {
+            return false;
+        }
+        // Cycle handles under the ordinary `T&` spelling only: a local
+        // alias `const q = p` would initialize a handle-typed local
+        // (CycleRef<T> / OptionalHandle<CycleRef<T>>) from the pointee
+        // reference `p`, a conversion no emitter performs. Identity
+        // spelling aliases copy the handle itself and stay admitted;
+        // nullable parameters are always identity (above). Fail closed
+        // for cycle classes; Ref/LocalRef keep today's proof unchanged.
+        if (!isArrayParam && !isStringParam && !isNullableClassParam &&
+            model != nullptr && model->cycleCollector &&
+            !needsIdentitySpelling && !aliasOf.empty()) {
             return false;
         }
         if (!isStringParam && allowedIds.empty()) return false;
@@ -2269,11 +2444,13 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
             /*allowAnyDirectCall=*/isStringParam);
         safety.walk(*function.body);
         if (safety.safe && !isArrayParam && !isStringParam &&
-            needsIdentitySpelling) {
+            (needsIdentitySpelling || isNullableClassParam)) {
             // `const Handle&` spelling: identity returns copy-construct
             // from it, and depth-1 writes and data-field reads on the
             // parameter address it with `->` like any owning handle (see
-            // the gate above). The driver then also records the parameter
+            // the gate above). Nullable CycleRef parameters always take
+            // this spelling in their `const OptionalHandle<CycleRef<T>>&`
+            // form. The driver then also records the parameter
             // in nonOwningParamDecls_ (unchanged).
             identityBorrowParamDecls_.insert(parameter.nodeId);
         }

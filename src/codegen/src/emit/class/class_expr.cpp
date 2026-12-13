@@ -504,7 +504,12 @@ std::optional<NarrowedModelReceiver> Generator::narrowedModelReceiver(
         // and method calls on the parameter itself emit `->` on the
         // handle, exactly like an owning handle (the pointee stays
         // mutable through the handle). This decision is the single
-        // source for both emitModelMember and emitModelCall.
+        // source for both emitModelMember and emitModelCall. CycleRef
+        // identity parameters follow the same form, and a nullable
+        // CycleRef parameter (`const OptionalHandle<CycleRef<T>>&`,
+        // always identity) unwraps above to `(*(p))`, whose `->` is
+        // CycleRef's const shallow accessor -- identical to an owning
+        // optional's narrowed read.
         nonOwningReceiver = resolved != sema_.resolvedBindings.end() &&
             !identityBorrowParamDecls_.contains(resolved->second) &&
             (nonOwningParamDecls_.contains(resolved->second) ||

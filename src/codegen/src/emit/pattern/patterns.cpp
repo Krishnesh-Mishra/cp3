@@ -579,10 +579,19 @@ std::string Generator::parameterCppType(const Parameter& p,
     if (!pt) return std::string();
     const CppInfo ci = classify(*pt);
     if (ci.representable) {
-        const std::string refPrefix =
-            ci.cpp.rfind("::cp3::runtime::LocalRef<", 0) == 0
-                ? "::cp3::runtime::LocalRef<"
-                : "::cp3::runtime::Ref<";
+        std::string refPrefix = "::cp3::runtime::Ref<";
+        if (ci.cpp.rfind("::cp3::runtime::LocalRef<", 0) == 0) {
+            refPrefix = "::cp3::runtime::LocalRef<";
+        } else if (ci.cpp.rfind("::cp3::runtime::CycleRef<", 0) == 0) {
+            // CycleRef handles borrow under the same proof as
+            // Ref/LocalRef (escape_analysis.cpp admits them only with
+            // the full no-store/no-escape accounting): the ordinary
+            // spelling strips to the pointee type, the identity
+            // spelling keeps the handle. CycleRef's const shallow
+            // accessors return the mutable pointee exactly like the
+            // other handles (cycle.hpp), so both receiver forms apply.
+            refPrefix = "::cp3::runtime::CycleRef<";
+        }
         // Borrowed array/string parameters keep their whole value spelling
         // and add `const&`: `const ::cp3::runtime::Array<E>&` /
         // `const std::string&`. Checked on shape before the class-handle
@@ -595,11 +604,24 @@ std::string Generator::parameterCppType(const Parameter& p,
         }
         // Identity-return borrowed params spell the handle itself as a const
         // reference, so `return <param>` copy-constructs the owning handle
-        // result. The proof admits this spelling only for Ref<T>/LocalRef<T>
-        // handles with no direct member/method/call-arg use of the param.
+        // result. The proof admits this spelling only for
+        // Ref<T>/LocalRef<T>/CycleRef<T> handles with no direct
+        // member/method/call-arg use of the param. A nullable CycleRef
+        // parameter always takes the identity spelling in its optional
+        // form (`const OptionalHandle<CycleRef<T>>&`): escape_analysis
+        // admits it only behind this exact prefix, and the narrowed
+        // reads unwrap it like an owning optional (class_expr.cpp).
         if (nonOwningParamDecls_.count(p.nodeId) != 0 &&
             identityBorrowParamDecls_.count(p.nodeId) != 0 &&
             ci.shape == Shape::ClassRef && ci.cpp.rfind(refPrefix, 0) == 0) {
+            return "const " + ci.cpp + "&";
+        }
+        if (nonOwningParamDecls_.count(p.nodeId) != 0 &&
+            identityBorrowParamDecls_.count(p.nodeId) != 0 &&
+            ci.shape == Shape::Optional &&
+            ci.cpp.rfind("::cp3::runtime::OptionalHandle<"
+                         "::cp3::runtime::CycleRef<",
+                         0) == 0) {
             return "const " + ci.cpp + "&";
         }
         if (nonOwningParamDecls_.count(p.nodeId) != 0 &&

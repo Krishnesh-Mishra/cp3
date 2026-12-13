@@ -113,7 +113,7 @@
         "stdout": { "contains": ["2 4"] },
         "files": {
           ".cp3/build/src/index.cpp": {
-            "contains": ["count(::cp3::runtime::CycleRef<"]
+            "contains": ["count(::cp3_mod_src_index::Node& node)"]
           }
         }
       }
