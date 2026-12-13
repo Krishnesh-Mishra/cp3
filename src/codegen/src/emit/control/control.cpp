@@ -71,6 +71,17 @@ void Generator::popFlowFrame() {
 // the v1/v2 offset range. One loop may snapshot several receivers (the
 // embedding inner loop's corpus + queries), each with its own base; a
 // receiver whose eligible sites disagree on the base rejects its plan.
+// Invariant identifier bounds and two-counter conjunctions (v4, `while`
+// only for the conjunction): the bound may be a plain numeric identifier
+// proven unwritten in the body, behind the entry gate
+// `0 <= bound <= receiver size` (the `0 <=` half only for a signed bound;
+// see parseSnapshotCondition), and a `while` condition may conjoin two
+// strict counter tests for distinct counters, each with its sole
+// statement-level increment in the body (snapshotFindSoleIncrement) and
+// no matching access after that increment in walk order (the scan
+// rejects those). Dispatch registers one snapshot per receiver binding,
+// so a receiver indexed by both counters keeps the first counter's plan
+// and its other-counter sites keep the checked accessors.
 // -----------------------------------------------------------------------------
 
 namespace {
@@ -502,15 +513,25 @@ struct SnapshotCondition {
     bool literalBound = false;
     std::int64_t boundValue = 0;
     const Expr* boundExpr = nullptr;
+    // v4: the bound is a plain (non-const-resolution) identifier. The
+    // emit functions additionally require it numeric-typed, distinct
+    // from every counter and the plan's receiver, unwritten in the body
+    // (the scan's bound tracking plus the caller's written-set check),
+    // and gate it at loop entry (`bound <= receiver size`, plus
+    // `0 <= bound` for a signed bound) exactly like the v2 literal gate.
+    bool identifierBound = false;
+    std::uint32_t boundBinding = 0;
 };
 
 // `counter [+ const] < bound` (or the mirrored `>` form), where the bound is
-// either this receiver's own `.length` (v1) or an exact integer - an
+// either this receiver's own `.length` (v1), an exact integer - an
 // integral literal or a top-level const identifier with a known exact
-// integer value (v2, gated on `bound <= receiver size` at loop entry; see
-// the emit functions). Any other bound shape (a variable, a non-const
-// identifier, an inclusive `<=`) never proves the index range here, so
-// those loops keep checked reads.
+// integer value (v2, gated on `bound <= receiver size` at loop entry), or
+// a plain identifier (v4, gated the same way plus `0 <= bound` when the
+// bound type is signed; the emit functions require it numeric-typed and
+// proven unwritten in the loop body). Any other bound shape (a member
+// read, a call, an arithmetic expression, an inclusive `<=`) never proves
+// the index range here, so those loops keep checked reads.
 std::optional<SnapshotCondition> parseSnapshotCondition(
     const Expr* condition, const SemaResult& sema,
     const std::unordered_map<std::uint32_t, double>& numericConstBindings) {
@@ -560,21 +581,71 @@ std::optional<SnapshotCondition> parseSnapshotCondition(
         // exactness bar as `snapshotConstInt`.
         const auto& boundId = static_cast<const Identifier&>(*boundSide);
         const auto boundBinding = snapshotBindingOf(sema, boundId.nodeId);
-        if (!boundBinding) return std::nullopt;
-        const auto value = numericConstBindings.find(*boundBinding);
-        if (value == numericConstBindings.end() ||
-            !std::isfinite(value->second) ||
-            std::trunc(value->second) != value->second ||
-            value->second < -1000000000.0 ||
-            value->second > 1000000000.0) {
+        if (!boundBinding || *boundBinding == out.counterBinding) {
             return std::nullopt;
         }
-        out.literalBound = true;
-        out.boundValue = static_cast<std::int64_t>(value->second);
+        const auto value = numericConstBindings.find(*boundBinding);
+        if (value != numericConstBindings.end() &&
+            std::isfinite(value->second) &&
+            std::trunc(value->second) == value->second &&
+            value->second >= -1000000000.0 &&
+            value->second <= 1000000000.0) {
+            out.literalBound = true;
+            out.boundValue = static_cast<std::int64_t>(value->second);
+            out.boundExpr = boundSide;
+            return out;
+        }
+        // v4: a non-const-resolution identifier bound. The emit
+        // functions gate it (`bound <= receiver size`, `0 <= bound` when
+        // signed) and require it unwritten in the body - the parse alone
+        // proves nothing, so callers must not skip those checks.
+        out.identifierBound = true;
         out.boundExpr = boundSide;
+        out.boundBinding = *boundBinding;
         return out;
     }
     return std::nullopt;
+}
+
+// One snapshot condition, or a two-counter conjunction
+// `counterA < boundA && counterB < boundB` (v4, `while` merge loops):
+// exactly one `&&` over two strict tests for DISTINCT counters, each
+// parsed by parseSnapshotCondition above (so each bound is a `.length`,
+// an exact literal/const, or a v4 identifier bound). A nested or wider
+// conjunction, an `||`, the same counter twice, or an identifier bound
+// naming either counter rejects - fail-closed. The caller still proves
+// each counter's sole statement-level increment and each identifier
+// bound's invariance; this helper only splits the condition.
+std::optional<std::vector<SnapshotCondition>> parseSnapshotConditions(
+    const Expr* condition, const SemaResult& sema,
+    const std::unordered_map<std::uint32_t, double>& numericConstBindings) {
+    if (!condition) return std::nullopt;
+    if (condition->kind == NodeKind::LogicalExpr) {
+        const auto& logical = static_cast<const LogicalExpr&>(*condition);
+        if (logical.op != LogicalOp::And || !logical.left || !logical.right) {
+            return std::nullopt;
+        }
+        auto first = parseSnapshotCondition(logical.left.get(), sema,
+                                            numericConstBindings);
+        auto second = parseSnapshotCondition(logical.right.get(), sema,
+                                             numericConstBindings);
+        if (!first || !second) return std::nullopt;
+        if (first->counterBinding == second->counterBinding) {
+            return std::nullopt;
+        }
+        for (const SnapshotCondition* each : {&*first, &*second}) {
+            if (each->identifierBound &&
+                (each->boundBinding == first->counterBinding ||
+                 each->boundBinding == second->counterBinding)) {
+                return std::nullopt;
+            }
+        }
+        return std::vector<SnapshotCondition>{*first, *second};
+    }
+    auto single = parseSnapshotCondition(condition, sema,
+                                         numericConstBindings);
+    if (!single) return std::nullopt;
+    return std::vector<SnapshotCondition>{*single};
 }
 
 // The receiver identity key shared with the dispatch mirrors
@@ -1192,6 +1263,16 @@ protected:
                             reject = true;
                             return true;
                         }
+                        // A matching write after the designated increment
+                        // (walk order) sees the incremented counter, which
+                        // the loop condition no longer bounds - reject.
+                        // The v1/v2 last-statement increment makes this
+                        // unreachable there; it guards the v4 relaxed
+                        // increment placement.
+                        if (designatedNode_ != 0 && designatedSeen) {
+                            reject = true;
+                            return true;
+                        }
                         hasMatchingWrite = true;
                         writeTargets_.insert(index.nodeId);
                     }
@@ -1560,6 +1641,15 @@ private:
                     reject = true;
                     return true;
                 }
+                // Matching write after the designated increment (walk
+                // order): the incremented counter is no longer bounded
+                // by the condition that admitted this iteration - reject
+                // (v4 relaxed placement; unreachable for a last-statement
+                // increment, whose node the walk reaches last).
+                if (designatedNode_ != 0 && designatedSeen) {
+                    reject = true;
+                    return true;
+                }
                 hasMatchingWrite = true;
                 writeTargets_.insert(index.nodeId);
             }
@@ -1657,6 +1747,16 @@ private:
         const auto binding = snapshotBindingOf(sema_, object->nodeId);
         if (binding && *binding == receiverBinding_) {
             if (!index.optional && matchingOffset(index.index.get())) {
+                // Matching read after the designated increment (walk
+                // order): dispatch would raw-fire on the incremented
+                // counter, which the entry condition no longer bounds
+                // (it may equal the bound). Reject the plan instead;
+                // non-matching reads keep the checked accessors and are
+                // unaffected. Unreachable for a last-statement increment.
+                if (designatedNode_ != 0 && designatedSeen) {
+                    reject = true;
+                    return true;
+                }
                 hasMatchingRead = true;
             } else if (!index.optional &&
                        heteroOffset(index.index.get())) {
@@ -2312,6 +2412,91 @@ const Identifier* snapshotIncrementTarget(const Expr* e,
     return nullptr;
 }
 
+// The sole statement-level `counter = counter + 1` / `counter += 1` /
+// `counter++` expression statement for `counterBinding` in a `while`
+// body, or nullptr (v4 relaxed placement, for identifier-bound and
+// conjunction loops whose increments sit in branches ahead of a final
+// statement for another counter, e.g. the merge loops' trailing
+// `k = k + 1`). The search descends only through statement containers
+// that execute at most once per outer iteration in walk order - blocks,
+// `if` branches, labeled statements, try/catch/finally and switch cases
+// - and never into a nested loop, a nested function, or any expression
+// (an increment nested in an expression has no sequenced position
+// relative to a matching access, and one inside a nested loop could
+// repeat an access seen before it in walk order on a later inner
+// iteration without the outer condition rechecking). Two or more
+// candidate increments, or none, reject. Soundness for the admitted
+// placement still rests on ArraySnapshotScan: it counts every other
+// counter write and rejects any matching access after the designated
+// increment in walk order.
+const Expr* snapshotFindSoleIncrement(
+    const Stmt& body, const SemaResult& sema, std::uint32_t counterBinding,
+    const std::string& counterName) {
+    std::vector<const Expr*> found;
+    const std::function<void(const Stmt*)> visitStmt =
+        [&](const Stmt* stmt) {
+            if (stmt == nullptr) return;
+            switch (stmt->kind) {
+                case NodeKind::BlockStatement: {
+                    for (const StmtPtr& child :
+                         static_cast<const BlockStatement&>(*stmt).body) {
+                        visitStmt(child.get());
+                    }
+                    return;
+                }
+                case NodeKind::expressionstatement: {
+                    const auto& es =
+                        static_cast<const expressionstatement&>(*stmt);
+                    if (es.expression &&
+                        snapshotIncrementTarget(es.expression.get(), sema,
+                                                counterBinding, counterName)) {
+                        found.push_back(es.expression.get());
+                    }
+                    return;
+                }
+                case NodeKind::IfStatement: {
+                    const auto& ifStmt =
+                        static_cast<const IfStatement&>(*stmt);
+                    visitStmt(ifStmt.thenBranch.get());
+                    visitStmt(ifStmt.elseBranch.get());
+                    return;
+                }
+                case NodeKind::LabeledStatement: {
+                    visitStmt(
+                        static_cast<const LabeledStatement&>(*stmt).body.get());
+                    return;
+                }
+                case NodeKind::TryStatement: {
+                    const auto& tryStmt =
+                        static_cast<const TryStatement&>(*stmt);
+                    visitStmt(tryStmt.tryBlock.get());
+                    if (tryStmt.handler) {
+                        visitStmt(tryStmt.handler->body.get());
+                    }
+                    visitStmt(tryStmt.finallyBlock.get());
+                    return;
+                }
+                case NodeKind::SwitchStatement: {
+                    for (const SwitchCasePtr& casePtr :
+                         static_cast<const SwitchStatement&>(*stmt).cases) {
+                        if (casePtr == nullptr) continue;
+                        for (const StmtPtr& child : casePtr->statements) {
+                            visitStmt(child.get());
+                        }
+                    }
+                    return;
+                }
+                default:
+                    // Nested loops, declarations, returns, function/class
+                    // declarations and every other statement: increments
+                    // inside them are not counted (fail-closed).
+                    return;
+            }
+        };
+    visitStmt(&body);
+    return found.size() == 1 ? found.front() : nullptr;
+}
+
 }  // namespace
 
 // -----------------------------------------------------------------------------
@@ -2553,9 +2738,13 @@ std::string Generator::emitWhile(const WhileStatement& w,
     // in its own node, so the start cannot be proven here - the entry flag
     // re-checks `counter >= 0` (and integrality for a `number` counter) at
     // runtime and the sites fall back to the checked accessors, D99
-    // included, when it is false. The designated increment must be the
-    // body's last statement, the one counter write in the body, so every
-    // access in an iteration still sees the counter the condition tested.
+    // included, when it is false. For the pre-v4 shapes the designated
+    // increment must be the body's last statement, the one counter write
+    // in the body, so every access in an iteration still sees the counter
+    // the condition tested; the v4 identifier-bound and conjunction
+    // shapes instead require each counter's sole statement-level
+    // increment outside any nested loop, with the scan rejecting every
+    // matching access after it (see the plan lambda).
     // Counted-loop condition proof (support/int/loop_proof): when the head
     // test `x < B` (or mirror) proves the body's sole unit step cannot
     // overflow, record its checked node so the assignment/update/binary
@@ -2800,57 +2989,150 @@ std::string Generator::emitWhile(const WhileStatement& w,
             return std::vector<ArraySnapshotPlan>{};
         }
         const auto& block = static_cast<const BlockStatement&>(*w.body);
-        if (block.body.empty() || !block.body.back() ||
-            block.body.back()->kind != NodeKind::expressionstatement) {
-            return std::vector<ArraySnapshotPlan>{};
-        }
-        const auto condition = parseSnapshotCondition(
+        const auto conditions = parseSnapshotConditions(
             w.condition.get(), sema_, numericConstBindings_);
-        if (!condition) return std::vector<ArraySnapshotPlan>{};
-        const auto& incrementStmt =
-            static_cast<const expressionstatement&>(*block.body.back());
-        const Expr* increment = incrementStmt.expression.get();
-        if (!snapshotIncrementTarget(increment, sema_,
-                                     condition->counterBinding,
-                                     condition->counter->name)) {
-            return std::vector<ArraySnapshotPlan>{};
-        }
-        Type counterType = effectiveType(*condition->counter);
-        if (counterType.isLiteral()) counterType = counterType.literalBaseType();
-        const bool counterNumber = counterType.kind == TypeKind::Number;
-        const bool counterNativeInt =
-            counterType.kind == TypeKind::Native &&
-            isNativeInteger(counterType);
-        if (!counterNumber && !counterNativeInt) {
-            return std::vector<ArraySnapshotPlan>{};
-        }
-        // Receivers: v1 names one in the condition (the `.length` bound);
-        // v2 (literal bound) discovers candidates from the body's matching
-        // index sites, invariant-base sites included. Every candidate
-        // faces the same type checks and the full body scan; every
-        // candidate that proves takes a plan (multi-receiver - the
-        // embedding inner loop snapshots corpus and queries in one loop),
-        // the rest keep the checked accessors. A `.length`-bound loop
-        // stays single-receiver: the condition proves the range only for
-        // its own receiver.
-        std::vector<SnapshotReceiverScan::Candidate> receivers;
-        {
-            SnapshotReceiverScan receiverScan(sema_, condition->counterBinding,
-                                             0, condition->condOffset);
-            receiverScan.walk(*w.body);
-            if (condition->receiver != nullptr) {
-                for (const SnapshotReceiverScan::Candidate& candidate :
-                     receiverScan.candidates) {
-                    if (candidate.binding == condition->receiverBinding) {
-                        receivers.push_back(candidate);
-                    }
+        if (!conditions) return std::vector<ArraySnapshotPlan>{};
+        // The pre-v4 shapes (a single `.length`/literal-bound condition)
+        // keep the last-statement increment proof exactly as before.
+        // Identifier bounds and two-counter conjunctions use the relaxed
+        // placement: each counter's sole statement-level increment
+        // anywhere in the body outside a nested loop
+        // (snapshotFindSoleIncrement), with ArraySnapshotScan rejecting
+        // any matching access after that increment in walk order.
+        const bool useRelaxed =
+            conditions->size() > 1 || (*conditions)[0].identifierBound;
+        std::vector<const Expr*> increments;
+        if (!useRelaxed) {
+            if (block.body.empty() || !block.body.back() ||
+                block.body.back()->kind != NodeKind::expressionstatement) {
+                return std::vector<ArraySnapshotPlan>{};
+            }
+            const auto& incrementStmt =
+                static_cast<const expressionstatement&>(*block.body.back());
+            const Expr* increment = incrementStmt.expression.get();
+            if (!snapshotIncrementTarget(increment, sema_,
+                                         (*conditions)[0].counterBinding,
+                                         (*conditions)[0].counter->name)) {
+                return std::vector<ArraySnapshotPlan>{};
+            }
+            increments.push_back(increment);
+        } else {
+            std::unordered_set<std::uint32_t> incrementNodes;
+            for (const SnapshotCondition& each : *conditions) {
+                const Expr* increment = snapshotFindSoleIncrement(
+                    *w.body, sema_, each.counterBinding, each.counter->name);
+                if (increment == nullptr ||
+                    !incrementNodes.insert(increment->nodeId).second) {
+                    return std::vector<ArraySnapshotPlan>{};
                 }
-            } else {
-                receivers = std::move(receiverScan.candidates);
+                increments.push_back(increment);
             }
         }
+        // Per-condition counter/bound validation. Any failure rejects
+        // the whole collection (fail-closed).
+        std::vector<char> counterNumbers;
+        std::vector<char> boundSigned;    // identifier bound gates `>= 0`
+        std::vector<char> boundIsNumber;  // ... spelled `>= 0.0` for double
+        for (const SnapshotCondition& each : *conditions) {
+            Type counterType = effectiveType(*each.counter);
+            if (counterType.isLiteral()) {
+                counterType = counterType.literalBaseType();
+            }
+            const bool counterNumber = counterType.kind == TypeKind::Number;
+            const bool counterNativeInt =
+                counterType.kind == TypeKind::Native &&
+                isNativeInteger(counterType);
+            if (!counterNumber && !counterNativeInt) {
+                return std::vector<ArraySnapshotPlan>{};
+            }
+            counterNumbers.push_back(counterNumber ? 1 : 0);
+            bool signedBound = false;
+            bool numberBound = false;
+            if (each.identifierBound) {
+                if (each.boundExpr == nullptr || each.boundBinding == 0) {
+                    return std::vector<ArraySnapshotPlan>{};
+                }
+                for (const SnapshotCondition& other : *conditions) {
+                    if (each.boundBinding == other.counterBinding ||
+                        (other.receiver != nullptr &&
+                         each.boundBinding == other.receiverBinding)) {
+                        return std::vector<ArraySnapshotPlan>{};
+                    }
+                }
+                Type boundType = effectiveType(*each.boundExpr);
+                if (boundType.isLiteral()) {
+                    boundType = boundType.literalBaseType();
+                }
+                numberBound = boundType.kind == TypeKind::Number;
+                const auto* boundNative =
+                    boundType.kind == TypeKind::Native
+                        ? nativeById(boundType.name)
+                        : nullptr;
+                const bool nativeBoundInt =
+                    boundNative != nullptr && isNativeInteger(boundType);
+                if (!numberBound && !nativeBoundInt) {
+                    return std::vector<ArraySnapshotPlan>{};
+                }
+                signedBound =
+                    numberBound ||
+                    (boundNative != nullptr && boundNative->isSigned);
+            } else if (each.receiver != nullptr) {
+                for (const SnapshotCondition& other : *conditions) {
+                    if (each.receiverBinding == other.counterBinding) {
+                        return std::vector<ArraySnapshotPlan>{};
+                    }
+                }
+            }
+            boundSigned.push_back(signedBound ? 1 : 0);
+            boundIsNumber.push_back(numberBound ? 1 : 0);
+        }
+        // Receivers, per condition: v1 names one in the condition (the
+        // `.length` bound); v2/v4 (literal/identifier bound) discovers
+        // candidates from the body's matching index sites,
+        // invariant-base sites included. Every candidate faces the same
+        // type checks and the full body scan; every candidate that
+        // proves takes a plan (multi-receiver - the embedding inner
+        // loop snapshots corpus and queries in one loop), the rest keep
+        // the checked accessors. A `.length`-bound condition proves the
+        // range only for its own receiver, for that condition's counter.
+        // Dispatch registers one snapshot per receiver binding, so a
+        // receiver indexed by both conjunction counters keeps the first
+        // proving plan (in condition order) and its other-counter sites
+        // keep the checked accessors.
+        struct SnapshotCandidateItem {
+            std::size_t conditionIndex = 0;
+            SnapshotReceiverScan::Candidate candidate;
+        };
+        std::vector<SnapshotCandidateItem> items;
+        for (std::size_t condIdx = 0; condIdx < conditions->size();
+             ++condIdx) {
+            const SnapshotCondition& each = (*conditions)[condIdx];
+            SnapshotReceiverScan receiverScan(sema_, each.counterBinding, 0,
+                                             each.condOffset);
+            receiverScan.walk(*w.body);
+            for (const SnapshotReceiverScan::Candidate& candidate :
+                 receiverScan.candidates) {
+                if (each.receiver != nullptr &&
+                    candidate.binding != each.receiverBinding) {
+                    continue;
+                }
+                items.push_back(SnapshotCandidateItem{condIdx, candidate});
+            }
+        }
+        std::unordered_set<std::uint32_t> plannedReceivers;
         std::vector<ArraySnapshotPlan> plans;
-        for (const SnapshotReceiverScan::Candidate& receiver : receivers) {
+        for (const SnapshotCandidateItem& item : items) {
+            const SnapshotCondition* condition =
+                &(*conditions)[item.conditionIndex];
+            const Expr* increment = increments[item.conditionIndex];
+            const bool counterNumber =
+                counterNumbers[item.conditionIndex] != 0;
+            const SnapshotReceiverScan::Candidate& receiver = item.candidate;
+            if (plannedReceivers.count(receiver.binding) != 0) continue;
+            if (condition->identifierBound &&
+                condition->boundBinding == receiver.binding) {
+                continue;
+            }
             Type receiverType = effectiveType(*receiver.id);
             if (receiverType.isLiteral()) {
                 receiverType = receiverType.literalBaseType();
@@ -2907,6 +3189,11 @@ std::string Generator::emitWhile(const WhileStatement& w,
                     continue;
                 }
             }
+            const std::string boundName =
+                condition->identifierBound && condition->boundExpr != nullptr
+                    ? static_cast<const Identifier&>(*condition->boundExpr)
+                          .name
+                    : std::string();
             std::unordered_map<std::uint32_t, bool> pureLeafCache;
             ArraySnapshotScan scan(
                 sema_, receiver.binding, receiver.id->name,
@@ -2930,7 +3217,9 @@ std::string Generator::emitWhile(const WhileStatement& w,
                         },
                         receiverBinding, counterBinding, pureLeafCache);
                 },
-                receiver.base, receiver.hasBase);
+                receiver.base, receiver.hasBase, nullptr,
+                condition->identifierBound ? condition->boundBinding : 0,
+                boundName);
             scan.walk(*w.body);
             if (scan.reject || scan.counterWrites != 1 ||
                 !scan.designatedSeen ||
@@ -2954,13 +3243,24 @@ std::string Generator::emitWhile(const WhileStatement& w,
                 }
             }
             if (baseWritten) continue;
+            // v4 identifier-bound invariance: the scan's bound tracking
+            // rejects plain writes and shadow declarations, but a
+            // for-of/for-in left write is only recorded in the written
+            // sets - check them explicitly (binding + name fallback).
+            if (condition->identifierBound &&
+                (scan.writtenBindings.count(condition->boundBinding) != 0 ||
+                 scan.writtenNames.count(boundName) != 0)) {
+                continue;
+            }
             // Exact-reduction eligibility (#29b): f64 receiver, literal
             // bound (the trip cap), no writes through the snapshot, the
             // single-receiver sum shape above, and the whole-program
-            // exact-contents proof (snapshotExactReductionProven).
+            // exact-contents proof (snapshotExactReductionProven). Never
+            // on the v4 relaxed placement, whose shape this scan and the
+            // trip-cap argument above do not cover.
             bool exactReduction = false;
-            if (elementInfo.cpp == "double" && condition->literalBound &&
-                !scan.hasMatchingWrite) {
+            if (!useRelaxed && elementInfo.cpp == "double" &&
+                condition->literalBound && !scan.hasMatchingWrite) {
                 SnapshotExactSumScan exactScan(
                     sema_, receiver.binding, condition->counterBinding, 0,
                     condition->condOffset, receiver.base, receiver.hasBase,
@@ -3018,18 +3318,44 @@ std::string Generator::emitWhile(const WhileStatement& w,
                     "(" + plan.gateText + " && (" + boundText +
                     " <= static_cast<double>((*" + plan.receiverText +
                     ").size())))";
+            } else if (condition->identifierBound) {
+                // v4: `counter + K < bound <= size` gives
+                // `counter + K < size` for every admitted iteration - the
+                // v2 rule with the identifier bound (proven unwritten in
+                // the body above, so the entry value the gate checked is
+                // the value every iteration's condition tests). A signed
+                // bound additionally gates `0 <= bound`, spelled `>= 0.0`
+                // for a double bound. Computed once before the loop and
+                // part of this plan's gate, so gate versioning and the
+                // gated fallback treat it exactly like the v2 gate.
+                boundText = expr(*condition->boundExpr);
+                std::string boundCheck =
+                    "(" + boundText +
+                    " <= static_cast<double>((*" + plan.receiverText +
+                    ").size())";
+                if (boundSigned[item.conditionIndex] != 0) {
+                    boundCheck += " && " + boundText +
+                                  (boundIsNumber[item.conditionIndex] != 0
+                                       ? " >= 0.0)"
+                                       : " >= 0)");
+                } else {
+                    boundCheck += ")";
+                }
+                plan.gateText =
+                    "(" + plan.gateText + " && " + boundCheck + ")";
             }
             if (receiver.hasBase) {
                 // The folded pointer is in range for every admitted
                 // iteration iff `0 <= base` and `base + bound <= size`
-                // (bound = the literal bound, or the receiver's own size
-                // for the `.length` form, where only base == 0 passes):
+                // (bound = the literal/identifier bound, or the
+                // receiver's own size for the `.length` form, where only
+                // base == 0 passes):
                 // index == base + counter + offset <= base + bound - 1 and
                 // >= base. Compared in double (the v2 gate's spelling) so
                 // a huge native-int base cannot overflow the check; the
                 // gate also guards forming the offset pointer below.
                 const std::string boundDouble =
-                    condition->literalBound
+                    (condition->literalBound || condition->identifierBound)
                         ? "static_cast<double>(" + boundText + ")"
                         : "static_cast<double>((*" + plan.receiverText +
                               ").size())";
@@ -3052,6 +3378,7 @@ std::string Generator::emitWhile(const WhileStatement& w,
             plan.boundValue = condition->boundValue;
             plan.counterText = counterText;
             plans.push_back(std::move(plan));
+            plannedReceivers.insert(receiver.binding);
         }
         return plans;
     }();
@@ -3937,7 +4264,9 @@ std::string Generator::emitFor(const ForStatement& f,
     // the counter - so no entry gate is needed and matching sites emit the
     // raw pointer directly. The update must be the unit increment and the
     // body must not write the counter at all (the header step runs after
-    // the body, including on `continue`).
+    // the body, including on `continue`). A v4 identifier bound gates
+    // like the v2 literal bound; a conjunction condition keeps the
+    // checked accessors here (the header update steps one counter).
     const std::vector<ArraySnapshotPlan> snapshotPlans = [&]() {
         if (!f.condition || !f.body || !f.update) {
             return std::vector<ArraySnapshotPlan>{};
@@ -3996,6 +4325,38 @@ std::string Generator::emitFor(const ForStatement& f,
         if (!counterNumber && !counterNativeInt) {
             return std::vector<ArraySnapshotPlan>{};
         }
+        // v4 identifier bound: numeric-typed, distinct from the counter
+        // (the parse checks the latter); receiver-distinctness is
+        // per-receiver below and the for-init exclusion follows the
+        // initBindings computation.
+        bool boundSigned = false;
+        bool boundIsNumber = false;
+        const std::string boundName =
+            condition->identifierBound && condition->boundExpr != nullptr
+                ? static_cast<const Identifier&>(*condition->boundExpr).name
+                : std::string();
+        if (condition->identifierBound) {
+            if (condition->boundExpr == nullptr ||
+                condition->boundBinding == 0 ||
+                condition->boundBinding == condition->counterBinding) {
+                return std::vector<ArraySnapshotPlan>{};
+            }
+            Type boundType = effectiveType(*condition->boundExpr);
+            if (boundType.isLiteral()) boundType = boundType.literalBaseType();
+            boundIsNumber = boundType.kind == TypeKind::Number;
+            const auto* boundNative =
+                boundType.kind == TypeKind::Native
+                    ? nativeById(boundType.name)
+                    : nullptr;
+            const bool nativeBoundInt =
+                boundNative != nullptr && isNativeInteger(boundType);
+            if (!boundIsNumber && !nativeBoundInt) {
+                return std::vector<ArraySnapshotPlan>{};
+            }
+            boundSigned =
+                boundIsNumber ||
+                (boundNative != nullptr && boundNative->isSigned);
+        }
         // Bindings the init declares or assigns run in the header, after
         // the snapshot block below: a base over any of them would read the
         // pre-init value there, so invariant-base admission forbids them.
@@ -4040,13 +4401,22 @@ std::string Generator::emitFor(const ForStatement& f,
                                 initWrites.written.end());
             initWrittenNames = initWrites.writtenNames;
         }
+        // The snapshot block precedes the header, so an identifier bound
+        // the init declares or writes would read its pre-init value (or
+        // no value) in the gate - reject the collection, as for bases.
+        if (condition->identifierBound &&
+            (initBindings.count(condition->boundBinding) != 0 ||
+             initWrittenNames.count(boundName) != 0)) {
+            return std::vector<ArraySnapshotPlan>{};
+        }
         // Receivers: v1 names one in the condition (the `.length` bound);
-        // v2 (literal bound) discovers candidates from the body's matching
-        // index sites (range already narrowed by the proven start),
-        // invariant-base sites included. Every candidate faces the same
-        // type checks and the full body scan; every candidate that proves
-        // takes a plan (multi-receiver), the rest keep the checked
-        // accessors. A `.length`-bound loop stays single-receiver.
+        // v2/v4 (literal/identifier bound) discovers candidates from the
+        // body's matching index sites (range already narrowed by the
+        // proven start), invariant-base sites included. Every candidate
+        // faces the same type checks and the full body scan; every
+        // candidate that proves takes a plan (multi-receiver), the rest
+        // keep the checked accessors. A `.length`-bound loop stays
+        // single-receiver.
         std::vector<SnapshotReceiverScan::Candidate> receivers;
         {
             SnapshotReceiverScan receiverScan(sema_, condition->counterBinding,
@@ -4065,6 +4435,10 @@ std::string Generator::emitFor(const ForStatement& f,
         }
         std::vector<ArraySnapshotPlan> plans;
         for (const SnapshotReceiverScan::Candidate& receiver : receivers) {
+            if (condition->identifierBound &&
+                condition->boundBinding == receiver.binding) {
+                continue;
+            }
             Type receiverType = effectiveType(*receiver.id);
             if (receiverType.isLiteral()) {
                 receiverType = receiverType.literalBaseType();
@@ -4141,7 +4515,9 @@ std::string Generator::emitFor(const ForStatement& f,
                         },
                         receiverBinding, counterBinding, pureLeafCache);
                 },
-                receiver.base, receiver.hasBase);
+                receiver.base, receiver.hasBase, nullptr,
+                condition->identifierBound ? condition->boundBinding : 0,
+                boundName);
             scan.walk(*f.body);
             if (scan.reject || scan.counterWrites != 0 ||
                 (!scan.hasMatchingRead && !scan.hasMatchingWrite)) {
@@ -4166,6 +4542,14 @@ std::string Generator::emitFor(const ForStatement& f,
                 }
             }
             if (baseWritten) continue;
+            // v4 identifier-bound invariance (see the emitWhile twin):
+            // the scan's written sets cover for-of/for-in left writes
+            // that its plain-write bound tracking does not reject.
+            if (condition->identifierBound &&
+                (scan.writtenBindings.count(condition->boundBinding) != 0 ||
+                 scan.writtenNames.count(boundName) != 0)) {
+                continue;
+            }
             // Exact-reduction eligibility (#29b): see the emitWhile twin;
             // the trip cap is bound - start (the header step is outside
             // the body scan, so no designated subtree is approved).
@@ -4217,15 +4601,38 @@ std::string Generator::emitFor(const ForStatement& f,
                 plan.gateText = "(" + boundText +
                                 " <= static_cast<double>((*" +
                                 plan.receiverText + ").size()))";
+            } else if (condition->identifierBound) {
+                // v4 twin of the literal gate above: the proven start
+                // plus `counter + K < bound <= size` puts every matching
+                // index in range; a signed bound also gates `0 <= bound`
+                // (`>= 0.0` for a double bound). Computed once before
+                // the loop (after the for-init exclusion above proves
+                // the bound readable there); a false gate keeps the
+                // checked accessors, panics included.
+                boundText = expr(*condition->boundExpr);
+                plan.gateName = "cp3_arr_snap_ok_" +
+                                std::to_string(f.nodeId) + planSuffix;
+                std::string boundCheck =
+                    "(" + boundText +
+                    " <= static_cast<double>((*" + plan.receiverText +
+                    ").size())";
+                if (boundSigned) {
+                    boundCheck += " && " + boundText +
+                                  (boundIsNumber ? " >= 0.0)" : " >= 0)");
+                } else {
+                    boundCheck += ")";
+                }
+                plan.gateText = boundCheck;
             }
             if (receiver.hasBase) {
                 // As in emitWhile: `0 <= base && base + bound <= size`
-                // (bound = literal bound, or the receiver's own size for
-                // the `.length` form, where only base == 0 passes) puts
-                // every matching index in range and guards forming the
-                // offset pointer. A base plan always carries a gate.
+                // (bound = literal/identifier bound, or the receiver's
+                // own size for the `.length` form, where only base == 0
+                // passes) puts every matching index in range and guards
+                // forming the offset pointer. A base plan always carries
+                // a gate.
                 const std::string boundDouble =
-                    condition->literalBound
+                    (condition->literalBound || condition->identifierBound)
                         ? "static_cast<double>(" + boundText + ")"
                         : "static_cast<double>((*" + plan.receiverText +
                               ").size())";
