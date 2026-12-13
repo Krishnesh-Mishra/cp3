@@ -152,7 +152,7 @@ std::size_t CycleCollector::collectGarbage() {
     }
     for (CycleControl* x : gray_) {
         if (x->weak == 0) {
-            delete x;
+            x->destroyAndRelease();
         } else {
             // A weak observer still holds the block: the block survives until
             // the observer is gone, and its reads answer `undefined`.
@@ -196,7 +196,7 @@ std::size_t CycleCollector::collectBatch() {
             if (s->expired) {
                 // Plain reference counting already destroyed the object; the
                 // block only needs releasing now.
-                if (s->weak == 0) delete s;
+                if (s->weak == 0) s->destroyAndRelease();
                 s = next;
                 continue;
             }

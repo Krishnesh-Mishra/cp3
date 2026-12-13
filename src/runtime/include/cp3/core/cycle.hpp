@@ -24,6 +24,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <new>
 #include <optional>
 #include <utility>
 #include <vector>
@@ -67,6 +68,12 @@ struct CycleControl {
     // Destroys the object but keeps the block: a weak observer may still
     // hold it, and its read must answer `undefined`.
     virtual void destroyValue() = 0;
+
+    // Destroys the block (the contained object if still present, then the
+    // block itself) and returns its storage to the per-type pool. This is
+    // the pooled spelling of `delete` on a control block: every release
+    // path goes through here so the concrete type's pool is reused.
+    virtual void destroyAndRelease() noexcept = 0;
 };
 
 // The base of every cycle-capable class: it exposes the strong edges the
@@ -179,6 +186,117 @@ private:
     std::size_t maxMicros_ = kMaxMicrosPerTick;
 };
 
+namespace detail {
+
+// Pooled storage for control blocks, mirroring RefPoolAllocator in value.hpp:
+// each Block specialization owns a bounded thread-local free list, so repeated
+// allocate/destroy cycles reuse storage without a global lock. A block freed
+// on a thread is cached by that thread (deallocation may run on a different
+// thread than allocation), and the cache is keyed by the exact Block type, so
+// reuse is always size- and alignment-exact. Blocks beyond the bound are
+// returned to the OS. The pool reuses raw memory only: construction is a
+// placement new on take and the destructor runs on return, exactly as
+// `new`/`delete` did today.
+template <class Block>
+struct CycleControlPool {
+    struct FreeNode { FreeNode* next; };
+    static constexpr std::size_t kMaxCachedBytes = 2 * 1024 * 1024;
+    static constexpr std::size_t kMaxCachedBlocks =
+        sizeof(Block) >= kMaxCachedBytes ? 1 : kMaxCachedBytes / sizeof(Block);
+
+    struct Cache {
+        FreeNode* head = nullptr;
+        std::size_t size = 0;
+
+        ~Cache() {
+            while (head) {
+                FreeNode* node = head;
+                head = head->next;
+                releaseStorage(node);
+            }
+        }
+    };
+
+    static constexpr bool poolable =
+        sizeof(Block) >= sizeof(FreeNode) && alignof(Block) >= alignof(FreeNode);
+
+    static Cache& cache() {
+        thread_local Cache value;
+        return value;
+    }
+
+    static void* acquireStorage() {
+        if constexpr (alignof(Block) > __STDCPP_DEFAULT_NEW_ALIGNMENT__) {
+            return ::operator new(sizeof(Block), std::align_val_t{alignof(Block)});
+        } else {
+            return ::operator new(sizeof(Block));
+        }
+    }
+
+    static void releaseStorage(void* ptr) noexcept {
+        if constexpr (alignof(Block) > __STDCPP_DEFAULT_NEW_ALIGNMENT__) {
+            ::operator delete(ptr, std::align_val_t{alignof(Block)});
+        } else {
+            ::operator delete(ptr);
+        }
+    }
+
+public:
+    // Raw storage for one Block: a recycled block when the pool is warm,
+    // otherwise a fresh aligned allocation. Throws on exhaustion like `new`.
+    static void* allocate() {
+        if constexpr (poolable) {
+            Cache& local = cache();
+            if (local.head) {
+                FreeNode* node = local.head;
+                local.head = node->next;
+                --local.size;
+                return static_cast<void*>(node);
+            }
+        }
+        return acquireStorage();
+    }
+
+    // Returns raw storage (the Block destructor has already run) to the
+    // freeing thread's cache, or to the OS once the bound is reached.
+    static void deallocate(void* ptr) noexcept {
+        if (!ptr) return;
+        if constexpr (poolable) {
+            Cache& local = cache();
+            if (local.size < kMaxCachedBlocks) {
+                auto* node = ::new (static_cast<void*>(ptr)) FreeNode{local.head};
+                local.head = node;
+                ++local.size;
+                return;
+            }
+        }
+        releaseStorage(ptr);
+    }
+
+    // The pooled `new Block(args...)`: placement-constructs in pooled
+    // storage and returns the storage to the pool if construction throws.
+    template <class... Args>
+    static Block* create(Args&&... args) {
+        void* storage = allocate();
+        try {
+            return ::new (storage) Block(std::forward<Args>(args)...);
+        } catch (...) {
+            deallocate(storage);
+            throw;
+        }
+    }
+
+    // The pooled `delete`: runs the Block destructor, then recycles the
+    // storage on the current thread.
+    static void destroyAndRelease(Block* ptr) noexcept {
+        if (!ptr) return;
+        ptr->~Block();
+        deallocate(static_cast<void*>(ptr));
+    }
+};
+
+}  // namespace detail
+
 // The control block of a cycle-capable object, with the object inside it.
 // The object sits in an `optional` so the collector can destroy it while the
 // block survives for a weak observer (an explicit destructor call on a plain
@@ -203,6 +321,10 @@ struct CycleControlOf final : CycleControl {
         if (valueDestroyed) return;
         valueDestroyed = true;
         value.reset();
+    }
+
+    void destroyAndRelease() noexcept override {
+        detail::CycleControlPool<CycleControlOf>::destroyAndRelease(this);
     }
 
     ~CycleControlOf() override { destroyValue(); }
@@ -231,7 +353,8 @@ public:
     template <class... Args>
     static CycleRef make(std::uint32_t typeId, Args&&... args) {
         CycleRef ref;
-        ref.control_ = new CycleControlOf<T>(typeId, std::forward<Args>(args)...);
+        ref.control_ = detail::CycleControlPool<CycleControlOf<T>>::create(
+            typeId, std::forward<Args>(args)...);
         return ref;
     }
 
@@ -338,7 +461,7 @@ private:
             }
             if (c->buffered) CycleCollector::current().forgetExpired(c);
             if (c->weak == 0 && !c->buffered) {
-                delete c;
+                c->destroyAndRelease();
             }
             // A budgeted trial can defer unlinking until the next collection.
             return;
@@ -473,7 +596,7 @@ private:
                 // to the collector, even when its last observer goes away.
                 return;
             }
-            delete c;
+            c->destroyAndRelease();
         }
     }
 
