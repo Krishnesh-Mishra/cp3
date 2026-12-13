@@ -316,7 +316,11 @@ std::string Generator::emitParseToBuiltin(const CallExpr& c) {
             // NaN, past end) keeps the checked charCodeAt result bit-for-
             // bit through the fallback arm (NaN narrows to the same
             // RangeError). Restricting both operands to identifiers is
-            // what makes the repeated emission side-effect-free.
+            // what makes the repeated emission side-effect-free. When
+            // N's range covers every byte (every native integer except
+            // i8, whose 127 max must keep trapping on bytes above it),
+            // the in-range arm casts the byte directly and only the
+            // out-of-range arm keeps the checked narrow.
             const auto& call = static_cast<const CallExpr&>(arg);
             if (!call.optional && call.callee &&
                 call.callee->kind == NodeKind::MemberExpr &&
@@ -333,6 +337,24 @@ std::string Generator::emitParseToBuiltin(const CallExpr& c) {
                             .kind == TypeKind::String) {
                     const std::string recv = expr(*method.object);
                     const std::string idx = expr(*call.arguments.front());
+                    // [0,255] fits exactly when the unsigned max reaches
+                    // 255 (bits >= 8) or the signed max does (bits > 8);
+                    // every native integer target except i8 qualifies.
+                    const NativeTypeInfo* tgtRow = nativeById(target.name);
+                    const bool byteFitsTarget =
+                        tgtRow != nullptr &&
+                        tgtRow->cls == NativeClass::Integer &&
+                        (tgtRow->isSigned ? tgtRow->bits > 8
+                                          : tgtRow->bits >= 8);
+                    if (byteFitsTarget) {
+                        return "((" + idx + " >= 0 && " + idx + " < (" + recv +
+                               ").size()) ? static_cast<" + tc.cpp +
+                               ">(static_cast<unsigned char>((" + recv +
+                               ")[static_cast<std::size_t>(" + idx +
+                               ")])) : ::cp3::runtime::checked::narrow<" +
+                               tc.cpp + ">(::cp3::runtime::toNumber(" + value +
+                               "), \"" + target.name + "\"))";
+                    }
                     return "::cp3::runtime::checked::narrow<" + tc.cpp +
                            ">((" + idx + " >= 0 && " + idx + " < (" + recv +
                            ").size()) ? static_cast<double>(" +

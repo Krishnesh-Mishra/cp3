@@ -26,9 +26,11 @@
 #include "cp3/diag/diagnostic_codes.hpp"
 #include "detail/generator/cpp_writer.h"
 #include "cp3/host/native_types.hpp"
+#include "detail/generator/family.h"
 #include "detail/generator/mangle.h"
 #include "detail/generator/type_map.h"
 #include "detail/int/builtin_tables.h"
+#include "detail/parallel/parallel.h"
 
 namespace cp3 {
 
@@ -244,6 +246,14 @@ struct AssignEmitter {
     // compounds): `set` with a read-modify-write through `get`. Empty when
     // the target is not a string-keyed Map, so the family path keeps it.
     std::string mapIndexWrite(const AssignmentExpr& a);
+    // `a[i] = a[i] + c` (and the `-`/`*` twins): one checked slot instead
+    // of a checked read plus a checked write. Empty whenever any gate in
+    // the implementation cannot prove the fused form identical, so the
+    // family write keeps the site.
+    std::string sameIndexWrite(const AssignmentExpr& a);
+    // Structural equality of two pure slot subexpressions (see the
+    // implementation for the exact rules).
+    bool sameSlotExpr(const Expr& a, const Expr& b);
 };
 
 // A compound write to a shared cell: the cell's own value is read, combined
@@ -453,6 +463,241 @@ std::string AssignEmitter::mapIndexWrite(const AssignmentExpr& a) {
     }
     return head + "auto cp3_new = " + next +
            "; cp3_m->set(cp3_k, cp3_new); return cp3_new; }())";
+}
+
+// Structural equality of two pure slot subexpressions: same node kinds
+// and leaves throughout, identifiers resolved to the same binding when
+// sema recorded one, and no optional member/index anywhere (an optional
+// read yields a different value kind than the checked slot the fusion
+// binds). Anything else -- calls, assignments, arrows, templates -- is
+// not the same slot by this test and keeps the ordinary read/write form.
+bool AssignEmitter::sameSlotExpr(const Expr& a, const Expr& b) {
+    if (a.kind != b.kind) return false;
+    switch (a.kind) {
+        case NodeKind::Identifier: {
+            const auto& ia = static_cast<const Identifier&>(a);
+            const auto& ib = static_cast<const Identifier&>(b);
+            if (ia.name != ib.name) return false;
+            const auto ba = g.sema_.resolvedBindings.find(a.nodeId);
+            const auto bb = g.sema_.resolvedBindings.find(b.nodeId);
+            if ((ba == g.sema_.resolvedBindings.end()) !=
+                (bb == g.sema_.resolvedBindings.end())) {
+                return false;
+            }
+            return ba == g.sema_.resolvedBindings.end() ||
+                   ba->second == bb->second;
+        }
+        case NodeKind::NumberLiteral:
+            return static_cast<const NumberLiteral&>(a).value ==
+                   static_cast<const NumberLiteral&>(b).value;
+        case NodeKind::StringLiteral:
+            return static_cast<const StringLiteral&>(a).value ==
+                   static_cast<const StringLiteral&>(b).value;
+        case NodeKind::BoolLiteral:
+            return static_cast<const BoolLiteral&>(a).value ==
+                   static_cast<const BoolLiteral&>(b).value;
+        case NodeKind::NullLiteral:
+        case NodeKind::UndefinedLiteral:
+        case NodeKind::ThisExpr:
+            return true;
+        case NodeKind::MemberExpr: {
+            const auto& ma = static_cast<const MemberExpr&>(a);
+            const auto& mb = static_cast<const MemberExpr&>(b);
+            return !ma.optional && !mb.optional &&
+                   ma.property == mb.property && ma.object && mb.object &&
+                   sameSlotExpr(*ma.object, *mb.object);
+        }
+        case NodeKind::IndexExpr: {
+            const auto& ia = static_cast<const IndexExpr&>(a);
+            const auto& ib = static_cast<const IndexExpr&>(b);
+            return !ia.optional && !ib.optional && ia.object && ib.object &&
+                   ia.index && ib.index &&
+                   sameSlotExpr(*ia.object, *ib.object) &&
+                   sameSlotExpr(*ia.index, *ib.index);
+        }
+        case NodeKind::UnaryExpr: {
+            const auto& ua = static_cast<const UnaryExpr&>(a);
+            const auto& ub = static_cast<const UnaryExpr&>(b);
+            return ua.op == ub.op && ua.operand && ub.operand &&
+                   sameSlotExpr(*ua.operand, *ub.operand);
+        }
+        case NodeKind::BinaryExpr: {
+            const auto& ba = static_cast<const BinaryExpr&>(a);
+            const auto& bb = static_cast<const BinaryExpr&>(b);
+            return ba.op == bb.op && ba.left && ba.right && bb.left &&
+                   bb.right && sameSlotExpr(*ba.left, *bb.left) &&
+                   sameSlotExpr(*ba.right, *bb.right);
+        }
+        case NodeKind::LogicalExpr: {
+            const auto& la = static_cast<const LogicalExpr&>(a);
+            const auto& lb = static_cast<const LogicalExpr&>(b);
+            return la.op == lb.op && la.left && la.right && lb.left &&
+                   lb.right && sameSlotExpr(*la.left, *lb.left) &&
+                   sameSlotExpr(*la.right, *lb.right);
+        }
+        case NodeKind::ConditionalExpr: {
+            const auto& ca = static_cast<const ConditionalExpr&>(a);
+            const auto& cb = static_cast<const ConditionalExpr&>(b);
+            return ca.condition && ca.whenTrue && ca.whenFalse &&
+                   cb.condition && cb.whenTrue && cb.whenFalse &&
+                   sameSlotExpr(*ca.condition, *cb.condition) &&
+                   sameSlotExpr(*ca.whenTrue, *cb.whenTrue) &&
+                   sameSlotExpr(*ca.whenFalse, *cb.whenFalse);
+        }
+        default:
+            return false;
+    }
+}
+
+// `a[i] = a[i] + c` (and the `-`/`*` twins, either operand order): one
+// checked slot instead of a checked read plus a checked write.
+// Fail-closed throughout -- every gate below returns "" for the family
+// write:
+//   * plain assignment to a non-optional index whose value is a binary
+//     +,-,* with one operand structurally the same index (sameSlotExpr);
+//   * receiver, index and the other operand are safeAppendOperand-pure
+//     (no user calls, no writes: evaluating the other operand while the
+//     slot reference is live cannot move or mutate the slot);
+//   * no int64/int-mode plan is spelling this site, and the receiver's
+//     root binding is in no narrowed/snapshot/rolling/scalar-field plan
+//     (those rewrites change the slot or the index spelling);
+//   * the receiver is a plain (non-parallel) Array<number> or
+//     Array<native-integer> whose binary result is exactly the element
+//     type, so the fused operator is the one emitBinary would emit
+//     (plain double op, or checked::*<E>).
+// The bounds check and panic are arrayAtRef's -- the same check, panic
+// and D99 adjustment the read and the write each ran. The Array<E>
+// overloads return a const element reference over the owned mutable
+// storage (the class_expr.cpp precedent), hence the const_cast to the
+// element slot; vector*/std::array* receivers already return E& and the
+// cast is the identity there.
+std::string AssignEmitter::sameIndexWrite(const AssignmentExpr& a) {
+    if (a.op != AssignOp::Assign || !a.target || !a.value ||
+        a.target->kind != NodeKind::IndexExpr ||
+        a.value->kind != NodeKind::BinaryExpr) {
+        return {};
+    }
+    const auto& ix = static_cast<const IndexExpr&>(*a.target);
+    const auto& bin = static_cast<const BinaryExpr&>(*a.value);
+    if (ix.optional || !ix.object || !ix.index || !bin.left || !bin.right ||
+        (bin.op != BinaryOp::Add && bin.op != BinaryOp::Subtract &&
+         bin.op != BinaryOp::Multiply)) {
+        return {};
+    }
+    const bool leftSame = sameSlotExpr(*bin.left, *a.target);
+    const bool rightSame = sameSlotExpr(*bin.right, *a.target);
+    if (!leftSame && !rightSame) return {};
+    const Expr& other = leftSame ? *bin.right : *bin.left;
+    const bool bothSame = leftSame && rightSame;
+    if (!safeAppendOperand(*ix.object) || !safeAppendOperand(*ix.index) ||
+        !safeAppendOperand(other)) {
+        return {};
+    }
+    if (g.intOn() || g.activeLoopInt64_.active) return {};
+    const Expr* root = ix.object.get();
+    while (root && (root->kind == NodeKind::MemberExpr ||
+                    root->kind == NodeKind::IndexExpr)) {
+        root = root->kind == NodeKind::MemberExpr
+                   ? static_cast<const MemberExpr&>(*root).object.get()
+                   : static_cast<const IndexExpr&>(*root).object.get();
+    }
+    if (root && root->kind == NodeKind::Identifier) {
+        const auto& rootId = static_cast<const Identifier&>(*root);
+        if (g.isCell(rootId.name)) return {};
+        const auto binding = g.sema_.resolvedBindings.find(root->nodeId);
+        if (binding != g.sema_.resolvedBindings.end() &&
+            (g.narrowU8ArrayDecls_.count(binding->second) != 0 ||
+             g.activeArraySnapshots_.count(binding->second) != 0 ||
+             g.rollingPlans_.count(binding->second) != 0 ||
+             g.scalarArrayFields_.count(binding->second) != 0 ||
+             g.interfaceValueArrayTypes_.count(binding->second) != 0)) {
+            return {};
+        }
+    }
+    Type recvType = g.effectiveType(*ix.object);
+    if (recvType.isLiteral()) recvType = recvType.literalBaseType();
+    if (recvType.kind != TypeKind::Array || isParallelRunType(recvType)) {
+        return {};
+    }
+    Type elem = arrayElemOf(recvType);
+    if (elem.isLiteral()) elem = elem.literalBaseType();
+    CppInfo ec;
+    if (!arrayElementInfo(elem, ec) || !ec.representable) return {};
+    const bool numberElem =
+        elem.kind == TypeKind::Number && ec.shape == Shape::Number;
+    const bool nativeIntElem =
+        isNativeInteger(elem) && ec.shape == Shape::Native;
+    if (!numberElem && !nativeIntElem) return {};
+    Type resultType = g.effectiveType(bin);
+    if (resultType.isLiteral()) resultType = resultType.literalBaseType();
+    const CppInfo otherInfo = g.info(other);
+    if (!otherInfo.representable || otherInfo.shape == Shape::String ||
+        otherInfo.shape == Shape::Enum) {
+        return {};
+    }
+    std::optional<std::int64_t> literalToken;
+    if (numberElem) {
+        if (resultType.kind != TypeKind::Number ||
+            (otherInfo.shape != Shape::Number &&
+             otherInfo.shape != Shape::Native &&
+             otherInfo.shape != Shape::Bool)) {
+            return {};
+        }
+    } else {
+        // emitBinary checks at the usual-arithmetic result type; fused
+        // only when that is exactly the element type, so checked::<E>
+        // here is the call the operand would have emitted.
+        if (!isNativeInteger(resultType) || resultType.name != elem.name) {
+            return {};
+        }
+        if (!bothSame && otherInfo.shape != Shape::Native) {
+            // A native binary keeps an integral literal as an integer
+            // token (emitBinary); any other number-typed operand keeps
+            // the ordinary read/write path.
+            if (otherInfo.type.isNative()) return {};
+            const auto k = integralLiteralValue(other);
+            if (!k) return {};
+            literalToken = k;
+        }
+    }
+    g.needsTypedArray_ = true;
+    const std::string recvText = g.expr(*ix.object);
+    const std::string idxText = g.indexOperandText(*ix.index);
+    std::string otherText;
+    if (bothSame) {
+        otherText = "cp3_slot";
+    } else if (literalToken) {
+        otherText = std::to_string(*literalToken);
+    } else {
+        const std::optional<Type> savedExpected = g.expected_;
+        g.expected_ = elem;
+        otherText = g.expr(other);
+        g.expected_ = savedExpected;
+    }
+    otherText = "(" + otherText + ")";
+    std::string opText;
+    if (nativeIntElem) {
+        const char* fn = checkedCompoundName(
+            bin.op == BinaryOp::Add        ? AssignOp::Add
+            : bin.op == BinaryOp::Subtract ? AssignOp::Subtract
+                                           : AssignOp::Multiply);
+        opText = "::cp3::runtime::checked::" + std::string(fn) + "<" +
+                 ec.cpp + ">(" +
+                 (leftSame ? std::string("cp3_slot, ") + otherText
+                           : otherText + ", cp3_slot") +
+                 ")";
+    } else {
+        const char* op = bin.op == BinaryOp::Add    ? "+"
+                         : bin.op == BinaryOp::Subtract ? "-"
+                                                          : "*";
+        opText = leftSame ? "(cp3_slot " + std::string(op) + " " + otherText + ")"
+                          : "(" + otherText + " " + std::string(op) +
+                                " cp3_slot)";
+    }
+    return "([&]{ auto& cp3_slot = const_cast<" + ec.cpp +
+           "&>(::cp3::runtime::arrayAtRef<" + ec.cpp + ">(" + recvText +
+           ", " + idxText + ")); cp3_slot = " + opText +
+           "; return cp3_slot; }())";
 }
 
 std::string AssignEmitter::int64WriteText(const AssignmentExpr& a) {
@@ -1280,6 +1525,11 @@ std::string Generator::emitAssignment(const AssignmentExpr& a) {
                 return w;
             }
             if (std::string w = emitwebserverLocalsIndexWrite(a); !w.empty()) return w;
+            // `a[i] = a[i] + c`: one checked slot (see AssignEmitter).
+            if (std::string w = detail::AssignEmitter(*this).sameIndexWrite(a);
+                !w.empty()) {
+                return w;
+            }
             if (std::string w = emitFamilyIndexWrite(a); !w.empty()) return w;
             // A tuple slot (`t[0] = 2`): std::get<i> is the lvalue.
             const auto& ix = static_cast<const IndexExpr&>(*a.target);
