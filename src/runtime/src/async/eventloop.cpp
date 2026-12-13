@@ -3,8 +3,6 @@
 // =============================================================================
 #include "cp3/async/eventloop.hpp"
 
-#include <unordered_map>
-
 #include <concurrentqueue.h>  // vendored moodycamel; runtime-private include path
 
 #include <algorithm>
@@ -17,8 +15,186 @@
 
 namespace cp3::runtime {
 
+// Flat open-addressing map from TimerId to its position in `timers_`.
+// Power-of-two slot vector, linear probing, no tombstones: `erase` uses
+// backward-shift deletion, so a long run of pops/cancels cannot leave
+// tombstones behind to lengthen the probe chains every heap swap walks.
+// Growth past 70% load keeps expected probes at ~1. The table is sized by
+// the number of *live* heap timers, never by id value - ids are monotonic
+// and unbounded over a long-running loop's life, so an id-indexed dense
+// array would grow without bound. This replaces an
+// `unordered_map<TimerId, size_t>`, whose per-entry node allocation and
+// pointer chasing made every heap push/swap pay several cache misses.
+//
+// Invariants while installed (enforced by the call sites in eventloop.cpp):
+//   * exactly one slot per entry in `timers_`, so `live == timers_.size()`;
+//   * a slot's `position` is that entry's current heap index, rewritten by
+//     `update` on every indexed swap and by the move-to-hole in `heapErase`;
+//   * ids are unique (monotonic from 1, see `nextTimerId_`), so
+//     `insert`/`placeIn` may assume no duplicate is present.
+// The map is auxiliary only: nothing here may influence heap order or
+// firing order, and allocation failure is handled by discarding the whole
+// index and falling back to linear scans (as the unordered_map did).
 struct EventLoop::TimerIndex {
-    std::unordered_map<TimerId, std::size_t> positions;
+    struct Slot {
+        // 0 marks an empty slot. Real ids start at 1 (`nextTimerId_` in
+        // eventloop.hpp) and only increase, so 0 is never a live id.
+        TimerId id = 0;
+        std::size_t position = 0;
+    };
+
+    std::vector<Slot> slots;  // size 0, or a power of two
+    std::size_t live = 0;     // occupied slots
+
+    static constexpr std::size_t npos = static_cast<std::size_t>(-1);
+
+    // MurmurHash3's fmix64 finalizer. TimerIds are sequential, so the raw
+    // id must be avalanched before taking low bits as a slot index;
+    // otherwise ids a capacity apart would systematically collide.
+    static std::uint64_t hashId(TimerId id) noexcept {
+        std::uint64_t h = id;
+        h ^= h >> 33;
+        h *= 0xff51afd7ed558ccdULL;
+        h ^= h >> 33;
+        h *= 0xc4ceb9fe1a85ec53ULL;
+        h ^= h >> 33;
+        return h;
+    }
+
+    // Requires: `slots` non-empty.
+    std::size_t home(TimerId id) const noexcept {
+        return static_cast<std::size_t>(hashId(id)) & (slots.size() - 1);
+    }
+
+    // Insert into `table` assuming it is non-empty, has no entry for `id`,
+    // and has at least one empty slot.
+    static void placeIn(std::vector<Slot>& table, TimerId id,
+                        std::size_t position) noexcept {
+        const std::size_t mask = table.size() - 1;
+        std::size_t slot = static_cast<std::size_t>(hashId(id)) & mask;
+        while (table[slot].id != 0) {
+            slot = (slot + 1) & mask;
+        }
+        table[slot] = {id, position};
+    }
+
+    // Smallest power-of-two capacity (at least 64) holding `needed`
+    // entries at no more than 70% load.
+    static std::size_t capacityFor(std::size_t needed) noexcept {
+        std::size_t capacity = 64;
+        while (needed * 10 > capacity * 7) {
+            capacity <<= 1;
+        }
+        return capacity;
+    }
+
+    std::size_t findSlot(TimerId id) const noexcept {
+        if (slots.empty()) {
+            return npos;
+        }
+        const std::size_t mask = slots.size() - 1;
+        std::size_t slot = home(id);
+        while (slots[slot].id != 0) {
+            if (slots[slot].id == id) {
+                return slot;
+            }
+            slot = (slot + 1) & mask;
+        }
+        return npos;
+    }
+
+    bool find(TimerId id, std::size_t& position) const noexcept {
+        const std::size_t slot = findSlot(id);
+        if (slot == npos) {
+            return false;
+        }
+        position = slots[slot].position;
+        return true;
+    }
+
+    // Rewrite an existing entry's position; the hot path of every indexed
+    // heap swap. Never allocates, so `heapSwap` stays noexcept. A missing
+    // id would violate the invariant above (the unordered_map version
+    // dereferenced `end()` there); probing to an empty slot and doing
+    // nothing keeps that a wrong-but-contained cancellation miss rather
+    // than undefined behaviour.
+    void update(TimerId id, std::size_t position) noexcept {
+        const std::size_t slot = findSlot(id);
+        if (slot != npos) {
+            slots[slot].position = position;
+        }
+    }
+
+    // Backward-shift deletion (Knuth, TAOCP 6.4R): after clearing the
+    // hole, scan the rest of its probe cluster; an entry belongs in the
+    // hole iff probing from its home slot would have to cross the hole to
+    // reach it, i.e. its home is cyclically *not* in `(hole, j]` where `j`
+    // is its current slot. Moving exactly those entries (and repeating
+    // from each new hole) leaves every remaining key reachable from its
+    // home without passing an empty slot. Cost is O(cluster length), and
+    // there are no tombstones to clean up later.
+    void erase(TimerId id) noexcept {
+        std::size_t hole = findSlot(id);
+        if (hole == npos) {
+            return;
+        }
+        const std::size_t mask = slots.size() - 1;
+        slots[hole] = {};
+        --live;
+        std::size_t j = hole;
+        for (;;) {
+            j = (j + 1) & mask;
+            if (slots[j].id == 0) {
+                break;
+            }
+            const std::size_t homeSlot = home(slots[j].id);
+            // Cyclic distances from the hole (unsigned wrap then mask is
+            // exact modulo the power-of-two capacity). The home lies in
+            // `(hole, j]` iff its distance is in `1..dist(hole, j)`.
+            const std::size_t distToJ = (j - hole) & mask;
+            const std::size_t distToHome = (homeSlot - hole) & mask;
+            const bool homeInInterval =
+                distToHome != 0 && distToHome <= distToJ;
+            if (!homeInInterval) {
+                slots[hole] = slots[j];
+                slots[j] = {};
+                hole = j;
+            }
+        }
+    }
+
+    // Ensure room for `needed` live entries at <= 70% load, rehashing into
+    // a fresh slot vector when the current capacity is too small. Strong
+    // guarantee: the new vector is built completely before it replaces
+    // `slots`, and `placeIn` cannot throw, so bad_alloc leaves this index
+    // untouched (callers then discard it anyway - see `heapPush`).
+    void reserve(std::size_t needed) {
+        if (needed == 0) {
+            return;
+        }
+        const std::size_t newCapacity = capacityFor(needed);
+        if (newCapacity <= slots.size()) {
+            return;
+        }
+        std::vector<Slot> grown(newCapacity);
+        for (const Slot& slot : slots) {
+            if (slot.id != 0) {
+                placeIn(grown, slot.id, slot.position);
+            }
+        }
+        slots = std::move(grown);
+    }
+
+    // Insert a new id (the heapPush/build paths; ids are unique there).
+    // Grows before the load would exceed 70%. May throw bad_alloc from
+    // `reserve`; on throw, `live` and `slots` are unchanged.
+    void insert(TimerId id, std::size_t position) {
+        if ((live + 1) * 10 > slots.size() * 7) {
+            reserve(live + 1);
+        }
+        placeIn(slots, id, position);
+        ++live;
+    }
 };
 
 struct EventLoop::IncomingQueue {
@@ -183,8 +359,13 @@ bool EventLoop::cancelTimer(TimerId id) {
 void EventLoop::heapPush(TimerEntry entry) {
     timers_.push_back(std::move(entry));
     if (timerIndex_) {
+        // `insert` may allocate a grown slot vector; on bad_alloc drop the
+        // whole index and revert to linear-scan cancellation. The heap
+        // array itself is valid either way - the index is auxiliary - and
+        // the sift dispatch below re-reads `timerIndex_`, so a failed
+        // insert sifts unindexed, exactly as the unordered_map version did.
         try {
-            timerIndex_->positions.emplace(timers_.back().id, timers_.size() - 1);
+            timerIndex_->insert(timers_.back().id, timers_.size() - 1);
         } catch (const std::bad_alloc&) {
             timerIndex_.reset();
             largeTimerCancellations_ = 0;
@@ -201,9 +382,8 @@ template <bool Indexed>
 void EventLoop::heapSwap(std::size_t left, std::size_t right) noexcept {
     std::swap(timers_[left], timers_[right]);
     if constexpr (Indexed) {
-        auto& positions = timerIndex_->positions;
-        positions.find(timers_[left].id)->second = left;
-        positions.find(timers_[right].id)->second = right;
+        timerIndex_->update(timers_[left].id, left);
+        timerIndex_->update(timers_[right].id, right);
     }
 }
 
@@ -243,10 +423,10 @@ void EventLoop::heapSiftDown(std::size_t index) {
 template <bool Indexed>
 void EventLoop::heapErase(std::size_t index) {
     const std::size_t last = timers_.size() - 1;
-    if constexpr (Indexed) timerIndex_->positions.erase(timers_[index].id);
+    if constexpr (Indexed) timerIndex_->erase(timers_[index].id);
     if (index != last) {
         timers_[index] = std::move(timers_.back());
-        if constexpr (Indexed) timerIndex_->positions.find(timers_[index].id)->second = index;
+        if constexpr (Indexed) timerIndex_->update(timers_[index].id, index);
     }
     timers_.pop_back();
     if (timers_.empty()) {
@@ -270,9 +450,11 @@ bool EventLoop::cancelFromHeap(TimerId id) {
         largeTimerCancellations_ >= kCancellationsBeforeIndex) {
         try {
             auto index = std::make_unique<TimerIndex>();
-            index->positions.reserve(timers_.size());
+            // Sizes the flat table for the whole heap at <= 70% load in one
+            // allocation, so the inserts below never trigger a regrow.
+            index->reserve(timers_.size());
             for (std::size_t i = 0; i < timers_.size(); ++i) {
-                index->positions.emplace(timers_[i].id, i);
+                index->insert(timers_[i].id, i);
             }
             timerIndex_ = std::move(index);
         } catch (const std::bad_alloc&) {
@@ -280,9 +462,9 @@ bool EventLoop::cancelFromHeap(TimerId id) {
         }
     }
     if (timerIndex_) {
-        const auto position = timerIndex_->positions.find(id);
-        if (position == timerIndex_->positions.end()) return false;
-        heapErase<true>(position->second);
+        std::size_t position = 0;
+        if (!timerIndex_->find(id, position)) return false;
+        heapErase<true>(position);
         return true;
     }
     if (timers_.size() >= kIndexThreshold) ++largeTimerCancellations_;

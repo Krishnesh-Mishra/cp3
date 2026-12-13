@@ -363,6 +363,14 @@ private:
     std::size_t readyHead_ = 0;
     std::size_t readyLive_ = 0;
     std::vector<TimerEntry> timers_;
+    // Auxiliary TimerId -> `timers_` position index for cancellation,
+    // defined in eventloop.cpp as a flat open-addressing hash table
+    // (power-of-two slots, linear probing, backward-shift deletion, grows
+    // past 70% load). Null while cancellation uses a linear scan: it is
+    // built lazily only after repeated cancellations on a large heap (see
+    // `cancelFromHeap`), dropped when that heap empties or an allocation
+    // fails, and never affects heap order - pushes, swaps and erases keep
+    // it in sync when present.
     struct TimerIndex;
     std::unique_ptr<TimerIndex> timerIndex_;
     unsigned largeTimerCancellations_ = 0;
