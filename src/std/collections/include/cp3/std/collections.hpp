@@ -111,7 +111,14 @@ bool sameKey(const K& a, const K& b) {
 // like `+0` (a bitwise number hash would split both groups).
 //
 // INTERNAL BUCKET HASH ONLY (Roadmap E, docs/design/hash-placement.md):
-// wyhash with a per-process random seed from libsodium (HashDoS defense).
+// seeded hash with a per-process random seed from libsodium (HashDoS
+// defense). Extents of at most 16 bytes -- every fixed-width branch below
+// (1-byte bool, 8-byte number/integer/pointer words) and most string keys --
+// take the inlined splitmix64-style avalanche and inline seed read in
+// cp3/core/bucket_hash.hpp (bucketHashBytesFast / bucketHashString), so a
+// probe pays no cross-TU call; longer string keys keep the XXH3 path in
+// bucket_hash.cpp. Bucket values are internal-only, so changing the small
+// mix changes only bucket placement, never observable behavior.
 // Never exposed: no bucket value, seed, or family domain tag reaches cp3 user
 // code, and no wyhash/xxhash name exists under std/hash or std/crypto.
 // `std::hash` is deliberately NOT used: it is unseeded in libstdc++
@@ -144,9 +151,9 @@ using KeyTransparency =
 
 template <class K>
 struct KeyHash : KeyTransparency<K> {
-    // wyhash output is avalanching (every bit is mixed), so tell the dense
-    // table not to re-mix it; the per-process seed above is what keeps
-    // this HashDoS-safe.
+    // The seeded bucket-mix output is avalanching (every bit is mixed), so
+    // tell the dense table not to re-mix it; the per-process seed above is
+    // what keeps this HashDoS-safe.
     using is_avalanching = void;
 
     // The `string_view` probe overload, viable only for string keys (see
@@ -176,11 +183,11 @@ struct KeyHash : KeyTransparency<K> {
                 std::memcpy(&bits, &d, sizeof(bits));
             }
             return static_cast<std::size_t>(
-                detail::bucketHashBytes(&bits, sizeof(bits), 0x200000002ULL));
+                detail::bucketHashBytesFast(&bits, sizeof(bits), 0x200000002ULL));
         } else if constexpr (std::is_same_v<K, bool>) {
             const unsigned char b = key ? 1u : 0u;
             return static_cast<std::size_t>(
-                detail::bucketHashBytes(&b, sizeof(b), 0x400000004ULL));
+                detail::bucketHashBytesFast(&b, sizeof(b), 0x400000004ULL));
         } else if constexpr (std::is_integral_v<K>) {
             // Normalize to the uint64 value bits: int -1 and uint max are
             // distinct keys under == and must not share a canonical encoding.
@@ -192,7 +199,7 @@ struct KeyHash : KeyTransparency<K> {
                 v = static_cast<std::uint64_t>(key);
             }
             return static_cast<std::size_t>(
-                detail::bucketHashBytes(&v, sizeof(v), 0x300000003ULL));
+                detail::bucketHashBytesFast(&v, sizeof(v), 0x300000003ULL));
         } else if constexpr (std::is_same_v<K, std::string>) {
             return static_cast<std::size_t>(
                 detail::bucketHashString(key));
@@ -202,7 +209,7 @@ struct KeyHash : KeyTransparency<K> {
         } else if constexpr (std::is_same_v<K, std::nullptr_t>) {
             constexpr std::uint64_t tag = 0x600000006ULL;
             return static_cast<std::size_t>(
-                detail::bucketHashBytes(&tag, sizeof(tag), tag));
+                detail::bucketHashBytesFast(&tag, sizeof(tag), tag));
         } else {
             // Handles (Ref/Cell/Ref-wrapped objects, arrays) and any other
             // key the fallback can hold: salt std::hash's pointer/identity
@@ -211,7 +218,7 @@ struct KeyHash : KeyTransparency<K> {
             const auto h = std::hash<K>{}(key);
             std::uint64_t mixed = static_cast<std::uint64_t>(h);
             return static_cast<std::size_t>(
-                detail::bucketHashBytes(&mixed, sizeof(mixed), 0x500000005ULL));
+                detail::bucketHashBytesFast(&mixed, sizeof(mixed), 0x500000005ULL));
         }
     }
 };

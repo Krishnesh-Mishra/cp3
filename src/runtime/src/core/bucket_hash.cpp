@@ -1,5 +1,6 @@
 // =============================================================================
-// cp3/src/core/bucket_hash.cpp - per-process seed + XXH3 bucket mix.
+// cp3/src/core/bucket_hash.cpp - per-process seed + XXH3 bucket mix (large
+// keys; keys of at most 16 bytes hash inline in bucket_hash.hpp).
 //
 // See cp3/core/bucket_hash.hpp and docs/design/hash-placement.md. This TU is
 // the only place libsodium is touched for bucket hashing: sodium_init() +
@@ -8,8 +9,9 @@
 //
 // Backend: libsodium 1.0.22 static (vendor/third_party/libsodium, D70), the same
 // backend std/crypto uses, plus the vendored XXHash static archive
-// (vendor/third_party/xxhash, v0.8.3). The mix function is XXH3_64bits_withSeed
-// (XXH3, NOT the XXH64 that std/hash exposes as hash.xxhash64); XXH3 is the
+// (vendor/third_party/xxhash, v0.8.3). For extents longer than 16 bytes the
+// mix function is XXH3_64bits_withSeed (XXH3, NOT the XXH64 that std/hash
+// exposes as hash.xxhash64); XXH3 is the
 // faster of the two and its algorithmic instability across upstream minor
 // versions is safe here because bucket values are per-process only. The
 // generated-program link for any program that uses Map/Set/LRUCache must
@@ -94,7 +96,12 @@ std::uint64_t cachedSeed() noexcept {
 
 void ensureBucketSeed() noexcept { (void)cachedSeed(); }
 
-std::uint64_t bucketSeed() noexcept { return cachedSeed(); }
+// Slow path for the inline bucketSeed() accessor in bucket_hash.hpp: its
+// function-local static calls this exactly once per process, and cachedSeed()
+// above remains the canonical storage, so the seed generated here is the
+// same one ensureBucketSeed() initializes -- per-process uniqueness is
+// unchanged, only the read moved inline.
+std::uint64_t bucketSeedSlow() noexcept { return cachedSeed(); }
 
 std::uint64_t bucketHashBytes(const void* data, std::size_t len,
                               std::uint64_t domainTag) noexcept {
