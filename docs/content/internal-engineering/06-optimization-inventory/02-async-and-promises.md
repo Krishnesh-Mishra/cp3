@@ -62,7 +62,8 @@ The base HTTP dispatcher skips mismatched methods before copying handlers. It co
 
 | Implemented | Scope |
 | --- | --- |
-| Indexed timer cancellation | The timer heap builds a timer-ID index when repeated cancellation scans warrant it. The ordinary heap path remains available for small timer sets. |
+| Indexed timer cancellation | The timer heap builds a timer-ID index when repeated cancellation scans warrant it: a flat open-addressing table (backward-shift deletion, sized by live timers) replacing per-swap hash finds in a node-based map. The ordinary heap path remains available for small timer sets. `timer-density` fell from 786 ms to 579 ms, the fastest row in its table. |
+| Settled-path posting | Continuations registering on an already-settled promise (and the value/sleep awaiter posts) assign straight into the reserved microtask ring slot; settling a promise with no continuations skips the drain entirely. FIFO order is unchanged. |
 | Listener snapshot reuse | `EventEmitter` reuses listeners between edits and preserves the current emission order when a callback changes registrations. Console's synchronous listener dispatch skips unused promises. |
 | Inline promise resolvers | `Promise.withResolvers()` returns plain callable structs holding the promise-state handle — no type-erased dispatch: construction and copy are one shared-pointer copy each, and the call settles inline. (Stored into a function-typed binding they convert to `fu2::function` as any callable would.) Measured head-to-head on `actor-ping-pong`: ~5% median improvement. |
 | Worker message queue | A Rigtorp SPSC ring handles the fast path. FIFO overflow storage keeps order when the ring fills. |

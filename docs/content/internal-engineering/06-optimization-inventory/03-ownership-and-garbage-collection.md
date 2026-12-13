@@ -94,6 +94,7 @@ To verify a claim about a specific program:
 | Selective trial deletion | Compile-time cycle classification limits tracking to eligible cycle-capable types. Expired candidates unlink promptly outside a paused trial. A live island no longer blocks the collection of unrelated garbage in the same batch. |
 | Inline small arrays | Eligible numeric arrays keep up to four elements in the managed storage object, then grow a contiguous buffer. Aliases keep the same backing object. |
 | `OptionalHandle` spellings | Optionals over counted handles avoid full shared-pointer optionals; observable semantics are unchanged. |
+| Pooled cycle control blocks | `CycleControlOf<T>` allocations go through a thread-local bounded free list mirroring the `Ref` pool (placement-new on take, destructor on return, cross-thread adopt-on-free), instead of one malloc/free per node. |
 
 Open work includes finer-grained ownership proofs, bounded allocator-pool experiments, and closure-context consolidation. [Memory optimization candidates](https://github.com/Krishnesh-Mishra/cp3/blob/master/ROADMAP.md#memory-optimisation)
 
