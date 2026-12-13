@@ -32,7 +32,9 @@ void settleFulfilled(const std::shared_ptr<PromiseState<T>>& state) {
     state->unhandled = false;
     // The rejected-only entries the promise can no longer run are dropped by
     // the drain, after the fulfilment entries have been posted.
-    state->continuations.drainTo(currentLoop(), true);
+    if (!state->continuations.empty()) {
+        state->continuations.drainTo(currentLoop(), true);
+    }
 }
 
 template <class T, class V>
@@ -44,7 +46,9 @@ void settleFulfilled(const std::shared_ptr<PromiseState<T>>& state, V&& value) {
     state->status = PromiseStatus::Fulfilled;
     state->slot.value = std::forward<V>(value);
     state->unhandled = false;
-    state->continuations.drainTo(currentLoop(), true);
+    if (!state->continuations.empty()) {
+        state->continuations.drainTo(currentLoop(), true);
+    }
 }
 
 template <class T>
@@ -92,7 +96,7 @@ void addContinuation(const std::shared_ptr<PromiseState<T>>& state, Task fn,
     switch (state->status) {
         case PromiseStatus::Fulfilled:
             if (kind != ContinuationKind::Rejected) {
-                currentLoop().post(std::move(fn));
+                currentLoop().postAtTail() = std::move(fn);
             }
             break;
         case PromiseStatus::Pending:
@@ -101,7 +105,7 @@ void addContinuation(const std::shared_ptr<PromiseState<T>>& state, Task fn,
         case PromiseStatus::Rejected:
             if (kind != ContinuationKind::Fulfilled) {
                 markObserved(state);
-                currentLoop().post(std::move(fn));
+                currentLoop().postAtTail() = std::move(fn);
             }
             break;
     }
@@ -121,7 +125,7 @@ template <class T>
 void addContinuation(Promise<T>& promise, Task fn, ContinuationKind kind) {
     if (promise.inlineFulfilled()) {
         if (kind != ContinuationKind::Rejected) {
-            currentLoop().post(std::move(fn));
+            currentLoop().postAtTail() = std::move(fn);
         }
         return;
     }

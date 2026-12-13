@@ -89,7 +89,7 @@ struct ValueAwaiter {
 
     bool await_ready() const noexcept { return false; }
     void await_suspend(std::coroutine_handle<> handle) {
-        currentLoop().post(Task([handle]() { handle.resume(); }));
+        currentLoop().postAtTail() = Task([handle]() { handle.resume(); });
     }
     T await_resume() { return std::move(value); }
 };
@@ -116,7 +116,7 @@ struct SleepAwaiter {
     void await_suspend(std::coroutine_handle<> handle) {
         const double clamped = milliseconds < 0 ? 0.0 : milliseconds;
         currentLoop().addTimer(static_cast<std::int64_t>(clamped), Task([handle]() {
-            currentLoop().post(Task([handle]() { handle.resume(); }));
+            currentLoop().postAtTail() = Task([handle]() { handle.resume(); });
         }));
     }
     void await_resume() const noexcept {}
