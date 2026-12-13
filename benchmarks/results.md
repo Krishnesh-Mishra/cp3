@@ -2734,77 +2734,76 @@ _Updated 2026-12-03T23:38:39 by `python benchmarks/runner/run_benchmark.py --rep
 
 <!-- test:sse-stream-parser:start -->
 ### sse-stream-parser
-_Updated 2026-12-10T09:17:23 by `python benchmarks/runner/run_benchmark.py --only sse-stream-parser,json-stream-incremental,http-client-concurrent,prompt-context-builder,tokenizer-bpe,json-schema-validation,tool-dispatch,context-deduplication,embedding-cosine-search,binary-serialization,async-task-density,async-task-churn,state-hibernate-resume,actor-mailbox,actor-ping-pong,actor-broadcast,recursive-task-spawn,dag-scheduler,worker-transfer,durable-checkpoint,subprocess-streaming,runtime-soak,promise-chain,async-frame-capture,refcount-churn,cyclic-object-graph,zero-copy-buffer-slice,bounded-async-queue,async-cancellation,timer-density --reps 1`._
+_Updated 2026-12-13T10:22:24 by `python benchmarks/runner/run_benchmark.py --only sse-stream-parser --reps 5`._
 
 ```text
   * sse-stream-parser  expected = 300000
 150657 | cross-language checksum | median/best/p95 ms; CV = variation %
-  lang    median ms  best ms  p95 ms  CV%        vs cp3  RSS MiB  bin KiB
-  -----------------------------------------------------------------------
-  goose       193.2    193.2   193.2    -  4.67x faster     20.5       60
-  rust        209.2    209.2   209.2    -  4.31x faster     20.8      844
-  java        250.8    250.8   250.8    -  3.60x faster    109.3        2
-  cpp         258.5    258.5   258.5    -  3.49x faster     20.8       29
-  go          578.3    578.3   578.3    -  1.56x faster     49.3     2160
-  cp3         901.7    901.7   901.7    -      baseline     78.3      876
-  python     1040.7   1040.7  1040.7    -  1.15x slower     61.7        -
-  js         1139.4   1139.4  1139.4    -  1.26x slower    292.1        -
-    +  output verified: 8/8 match oracle '300000\n150657'
+  lang    median ms  best ms  p95 ms   CV%        vs cp3  RSS MiB  bin KiB
+  ------------------------------------------------------------------------
+  cpp         97.54    96.57   183.0  32.5  1.69x faster     21.0       29
+  goose       114.6    113.0   188.6  25.1  1.44x faster     20.5       60
+  rust        140.5    138.0   334.4  48.5  1.17x faster     20.9      844
+  cp3         164.7    163.2   281.7  27.9      baseline     57.3      938
+  go          382.0    355.5  1550.4  76.4  2.32x slower     60.8     2160
+  python     1004.4    997.7  1060.2   2.5  6.10x slower     63.5        -
+  js         1093.8   1066.6  1199.7   4.8  6.64x slower    292.8        -
+  java            -        -       -     -             -        -        2
+    x java  run failed: [runner] command timed out after 900s and was killed
+    +  output verified: 7/7 match oracle '300000\n150657'
 
-gate: BIG WARN (fix this): sse-stream-parser: cp3 902 ms is 3.49x cpp (259 ms), tripwire 1.20x
-gate: BIG WARN (fix this): sse-stream-parser: cp3 902 ms is 4.31x rust (209 ms), tripwire 1.20x
-gate: BIG WARN (fix this): sse-stream-parser: cp3 902 ms is 1.56x go (578 ms), tripwire 1.00x
-gate: BIG WARN (fix this): sse-stream-parser: cp3 902 ms is 3.60x java (251 ms), tripwire 1.00x
+gate: BIG WARN (fix this): sse-stream-parser: cp3 165 ms is 1.69x cpp (98 ms), tripwire 1.20x
+gate: WARN sse-stream-parser: cp3 165 ms is 1.17x rust (141 ms), watch 1.05x
 ```
 <!-- test:sse-stream-parser:end -->
 
 <!-- test:state-hibernate-resume:start -->
 ### state-hibernate-resume
-_Updated 2026-12-10T09:32:23 by `python benchmarks/runner/run_benchmark.py --only sse-stream-parser,json-stream-incremental,http-client-concurrent,prompt-context-builder,tokenizer-bpe,json-schema-validation,tool-dispatch,context-deduplication,embedding-cosine-search,binary-serialization,async-task-density,async-task-churn,state-hibernate-resume,actor-mailbox,actor-ping-pong,actor-broadcast,recursive-task-spawn,dag-scheduler,worker-transfer,durable-checkpoint,subprocess-streaming,runtime-soak,promise-chain,async-frame-capture,refcount-churn,cyclic-object-graph,zero-copy-buffer-slice,bounded-async-queue,async-cancellation,timer-density --reps 1`._
+_Updated 2026-12-13T10:23:12 by `python benchmarks/runner/run_benchmark.py --only state-hibernate-resume --reps 5`._
 
 ```text
   * state-hibernate-resume  expected = 91568022 | cross-language checksum | median/best/p95 ms; CV = variation %
-  lang    median ms  best ms  p95 ms  CV%        vs cp3  RSS MiB  bin KiB
-  -----------------------------------------------------------------------
-  goose       160.3    160.3   160.3    -  6.02x faster     34.7       60
-  cpp         352.4    352.4   352.4    -  2.74x faster     35.5       41
-  java        385.6    385.6   385.6    -  2.50x faster    154.4        4
-  rust        396.6    396.6   396.6    -  2.43x faster     34.7      849
-  js          420.6    420.6   420.6    -  2.30x faster    189.2        -
-  cp3         965.4    965.4   965.4    -      baseline    125.7     1740
-  go         1047.8   1047.8  1047.8    -  1.09x slower     67.6     2322
-  python     2156.1   2156.1  2156.1    -  2.23x slower     70.3        -
+  lang    median ms  best ms  p95 ms   CV%        vs cp3  RSS MiB  bin KiB
+  ------------------------------------------------------------------------
+  goose       127.0    119.6   206.7  25.2  4.28x faster     34.8       60
+  cpp         244.8    241.7   330.7  14.8  2.22x faster     36.8       41
+  rust        285.1    281.2   463.6  24.5  1.91x faster     34.8      849
+  java        327.2    313.7   337.9   2.8  1.66x faster    181.1        4
+  js          352.6    344.0   353.8   1.2  1.54x faster    188.5        -
+  cp3         543.5    510.5  1131.1  38.1      baseline    120.6     1792
+  go          797.1    779.9  1240.2  22.4  1.47x slower     70.2     2322
+  python     1348.7   1334.7  1387.0   1.5  2.48x slower     71.0        -
     +  output verified: 8/8 match oracle '91568022'
 
-gate: BIG WARN (fix this): state-hibernate-resume: cp3 965 ms is 2.74x cpp (352 ms), tripwire 1.20x
-gate: BIG WARN (fix this): state-hibernate-resume: cp3 965 ms is 2.43x rust (397 ms), tripwire 1.20x
-gate: BIG WARN (fix this): state-hibernate-resume: cp3 965 ms is 2.30x js (421 ms), tripwire 1.00x
-gate: BIG WARN (fix this): state-hibernate-resume: cp3 965 ms is 2.50x java (386 ms), tripwire 1.00x
+gate: BIG WARN (fix this): state-hibernate-resume: cp3 544 ms is 2.22x cpp (245 ms), tripwire 1.20x
+gate: BIG WARN (fix this): state-hibernate-resume: cp3 544 ms is 1.91x rust (285 ms), tripwire 1.20x
+gate: BIG WARN (fix this): state-hibernate-resume: cp3 544 ms is 1.54x js (353 ms), tripwire 1.00x
+gate: BIG WARN (fix this): state-hibernate-resume: cp3 544 ms is 1.66x java (327 ms), tripwire 1.00x
 ```
 <!-- test:state-hibernate-resume:end -->
 
 <!-- test:subprocess-streaming:start -->
 ### subprocess-streaming
-_Updated 2026-12-10T09:41:32 by `python benchmarks/runner/run_benchmark.py --only sse-stream-parser,json-stream-incremental,http-client-concurrent,prompt-context-builder,tokenizer-bpe,json-schema-validation,tool-dispatch,context-deduplication,embedding-cosine-search,binary-serialization,async-task-density,async-task-churn,state-hibernate-resume,actor-mailbox,actor-ping-pong,actor-broadcast,recursive-task-spawn,dag-scheduler,worker-transfer,durable-checkpoint,subprocess-streaming,runtime-soak,promise-chain,async-frame-capture,refcount-churn,cyclic-object-graph,zero-copy-buffer-slice,bounded-async-queue,async-cancellation,timer-density --reps 1`._
+_Updated 2026-12-13T10:25:05 by `python benchmarks/runner/run_benchmark.py --only subprocess-streaming --reps 5`._
 
 ```text
   * subprocess-streaming  expected = stdout_bytes=331 stderr_bytes=331 byte_fold=41634 exit3_count=48 killed_nonzero=1 | cross-..
-  lang    median ms  best ms   p95 ms  CV%        vs cp3  RSS MiB  bin KiB
-  ------------------------------------------------------------------------
-  js         1680.1   1680.1   1680.1    -  2.35x faster     45.7        -
-  cpp        1864.2   1864.2   1864.2    -  2.11x faster      5.6       28
-  rust       2552.8   2552.8   2552.8    -  1.54x faster      6.2      861
-  java       2807.4   2807.4   2807.4    -  1.40x faster     47.8        4
-  python     2922.8   2922.8   2922.8    -  1.35x faster     14.3        -
-  cp3        3940.1   3940.1   3940.1    -      baseline     14.5     1603
-  go        18664.6  18664.6  18664.6    -  4.74x slower     14.1     2140
+  lang    median ms  best ms  p95 ms  CV%        vs cp3  RSS MiB  bin KiB
+  -----------------------------------------------------------------------
+  js         1642.2   1611.1  1685.6  2.0  1.74x faster     45.1        -
+  rust       2430.5   2377.7  2679.9  4.9  1.18x faster      5.5      861
+  cpp        2486.9   2367.0  2546.4  2.7  1.15x faster      5.6       28
+  python     2575.8   2555.8  2780.2  3.5  1.11x faster     14.2        -
+  java       2615.1   2568.8  2696.5  1.8  1.09x faster     48.9        4
+  cp3        2857.1   2740.7  3274.0  7.1      baseline     16.2     1596
+  go         3194.0   3109.3  3634.2  6.3  1.12x slower     14.7     2140
     +  output verified: 7/7 match oracle 'stdout_bytes=331 stderr_bytes=331 byte_fold=41634 exit3_count=48 killed_nonzero=1'
 
-gate: BIG WARN (fix this): subprocess-streaming: cp3 3940 ms is 2.11x cpp (1864 ms), tripwire 1.20x
-gate: BIG WARN (fix this): subprocess-streaming: cp3 3940 ms is 1.54x rust (2553 ms), tripwire 1.20x
-gate: BIG WARN (fix this): subprocess-streaming: cp3 3940 ms is 2.35x js (1680 ms), tripwire 1.00x
-gate: BIG WARN (fix this): subprocess-streaming: cp3 3940 ms is 1.35x python (2923 ms), tripwire 1.00x
-gate: BIG WARN (fix this): subprocess-streaming: cp3 3940 ms is 1.40x java (2807 ms), tripwire 1.00x
+gate: WARN subprocess-streaming: cp3 2857 ms is 1.15x cpp (2487 ms), watch 1.05x
+gate: WARN subprocess-streaming: cp3 2857 ms is 1.18x rust (2430 ms), watch 1.05x
+gate: BIG WARN (fix this): subprocess-streaming: cp3 2857 ms is 1.74x js (1642 ms), tripwire 1.00x
+gate: BIG WARN (fix this): subprocess-streaming: cp3 2857 ms is 1.11x python (2576 ms), tripwire 1.00x
+gate: BIG WARN (fix this): subprocess-streaming: cp3 2857 ms is 1.09x java (2615 ms), tripwire 1.00x
 ```
 <!-- test:subprocess-streaming:end -->
 <!-- latest-by-test:end -->
