@@ -6,7 +6,7 @@ const defaultCombiner =
 const defaultClass =
     "export default class Widget {\n  render(): undefined {}\n}\n";
 const defaultConstArrow =
-    "const handler = (value: number): number => value + 1;\nexport default handler;\n";
+    "const handler = (value: i32): i32 => value + 1;\nexport default handler;\n";
 const defaultObject =
     "export default { retries: 3, timeout: 100 };\n";
 
@@ -16,14 +16,14 @@ autoImportCases("Auto-import: default imports", [
         source: "const joined = __CURSOR__\n",
         modules: [["util.cp3", defaultCombiner]],
         expectOffered: "combineWith",
-        expectImportInserted: "import",
+        expectImportInserted: "import combineWith from",
     },
     {
         name: "default-exported class is offered in value position",
         source: "const widget = __CURSOR__\n",
         modules: [["util.cp3", defaultClass]],
         expectOffered: "Widget",
-        expectImportInserted: "import",
+        expectImportInserted: "import Widget from",
     },
     {
         name: "default-exported const arrow is offered under its own name",
@@ -63,14 +63,14 @@ autoImportCases("Auto-import: default imports", [
     {
         name: "default export of an arrow function is offered in a call",
         source: "const ready = __CURSOR__\n",
-        modules: [["util.cp3", "export default (): number => 42;\n"]],
+        modules: [["util.cp3", "export default (): i32 => 42;\n"]],
         expectOffered: "default",
         expectNoItem: true,
     },
     {
         name: "default export of an interface is offered in type position",
         source: "const c: __CURSOR__\n",
-        modules: [["util.cp3", "export default interface Config { retries: number; }\n"]],
+        modules: [["util.cp3", "export default interface Config { retries: i32; }\n"]],
         expectOffered: "Config",
         expectImportInserted: "import",
     },

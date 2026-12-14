@@ -4,17 +4,17 @@ import { definitionCases } from "../../harness";
 definitionCases("Go to definition: interfaces", [
     {
         name: "an implements clause jumps to the interface",
-        source: "interface Sized {\n  size: number;\n}\nclass Box implements __CURSOR__Sized {\n  size: number = 1;\n}\n",
+        source: "interface Sized {\n  size: i32;\n}\nclass Box implements __CURSOR__Sized {\n  size: i32 = 1;\n}\n",
         expectLines: [0],
     },
     {
         name: "an interface-typed parameter jumps to the interface",
-        source: "interface Config {\n  retries: number;\n}\nfunction load(c: __CURSOR__Config): undefined {}\n",
+        source: "interface Config {\n  retries: i32;\n}\nfunction load(c: __CURSOR__Config): undefined {}\n",
         expectLines: [0],
     },
     {
         name: "an interface-typed const jumps to the interface",
-        source: "interface Pair {\n  left: number;\n  right: number;\n}\nconst p: __CURSOR__Pair = { left: 1, right: 2 };\n",
+        source: "interface Pair {\n  left: i32;\n  right: i32;\n}\nconst p: __CURSOR__Pair = { left: 1, right: 2 };\n",
         expectLines: [0],
     },
     {
@@ -30,12 +30,12 @@ definitionCases("Go to definition: interfaces", [
     },
     {
         name: "an interface member jumps to the member declaration",
-        source: "interface Sized {\n  size: number;\n}\nfunction inspect(s: Sized): number {\n  return s.__CURSOR__size;\n}\n",
+        source: "interface Sized {\n  size: i32;\n}\nfunction inspect(s: Sized): i32 {\n  return s.__CURSOR__size;\n}\n",
         expectLines: [1],
     },
     {
         name: "an interface extending another jumps to the parent interface",
-        source: "interface Base {\n  id: number;\n}\ninterface Derived extends __CURSOR__Base {\n  extra: string;\n}\n",
+        source: "interface Base {\n  id: i32;\n}\ninterface Derived extends __CURSOR__Base {\n  extra: string;\n}\n",
         expectLines: [0],
     },
     {

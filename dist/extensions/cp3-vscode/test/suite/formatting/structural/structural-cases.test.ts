@@ -4,18 +4,18 @@ import { formattingCases } from "../../harness";
 formattingCases("Document formatting: structural cases", [
     {
         name: "arrow function body normalizes to 2-space",
-        source: "const dbl = (n: number): number => {\n    return n * 2;\n}\n",
-        expectText: "const dbl = (n: number): number => {\n  return n * 2;\n}\n",
+        source: "const dbl = (n: i32): i32 => {\n    return n * 2;\n}\n",
+        expectText: "const dbl = (n: i32): i32 => {\n  return n * 2;\n}\n",
     },
     {
         name: "a blank line between functions is kept",
-        source: "function a(): number {\n  return 1;\n}\n\nfunction b(): number {\n  return 2;\n}\n",
-        expectText: "function a(): number {\n  return 1;\n}\n\nfunction b(): number {\n  return 2;\n}\n",
+        source: "function a(): i32 {\n  return 1;\n}\n\nfunction b(): i32 {\n  return 2;\n}\n",
+        expectText: "function a(): i32 {\n  return 1;\n}\n\nfunction b(): i32 {\n  return 2;\n}\n",
     },
     {
         name: "default parameter lists are left alone",
-        source: "function connect(host: string, port: number = 8080): undefined {\n}\n",
-        expectText: "function connect(host: string, port: number = 8080): undefined {\n}\n",
+        source: "function connect(host: string, port: i32 = 8080): undefined {\n}\n",
+        expectText: "function connect(host: string, port: i32 = 8080): undefined {\n}\n",
     },
     {
         name: "an empty function body does not gain content",
@@ -29,13 +29,13 @@ formattingCases("Document formatting: structural cases", [
     },
     {
         name: "an early return inside an if stays indented at two spaces",
-        source: "function f(n: number): number {\n  if (n > 10) {\n    return 1;\n  }\n  return 0;\n}\n",
-        expectText: "function f(n: number): number {\n  if (n > 10) {\n    return 1;\n  }\n  return 0;\n}\n",
+        source: "function f(n: i32): i32 {\n  if (n > 10) {\n    return 1;\n  }\n  return 0;\n}\n",
+        expectText: "function f(n: i32): i32 {\n  if (n > 10) {\n    return 1;\n  }\n  return 0;\n}\n",
     },
     {
         name: "a while loop body gets 2-space indentation",
-        source: "function f(): number {\n  let n = 3;\n  while (n > 0) {\n    n = n - 1;\n  }\n  return n;\n}\n",
-        expectText: "function f(): number {\n  let n = 3;\n  while (n > 0) {\n    n = n - 1;\n  }\n  return n;\n}\n",
+        source: "function f(): i32 {\n  let n = 3;\n  while (n > 0) {\n    n = n - 1;\n  }\n  return n;\n}\n",
+        expectText: "function f(): i32 {\n  let n = 3;\n  while (n > 0) {\n    n = n - 1;\n  }\n  return n;\n}\n",
     },
     {
         name: "import statements from different modules stay adjacent",

@@ -3,9 +3,9 @@ import { completionCases } from "../../harness";
 
 completionCases("Autocomplete: type completion", [
     {
-        name: "type annotation offers number",
+        name: "type annotation offers i32",
         source: "function f(n: __CURSOR__): undefined {}\n",
-        expectPresent: ["number"],
+        expectPresent: ["i32"],
     },
     {
         name: "type annotation offers string",
@@ -13,9 +13,9 @@ completionCases("Autocomplete: type completion", [
         expectPresent: ["string"],
     },
     {
-        name: "type annotation offers boolean",
+        name: "type annotation offers bool",
         source: "function f(n: __CURSOR__): undefined {}\n",
-        expectPresent: ["boolean"],
+        expectPresent: ["bool"],
     },
     {
         name: "type annotation offers undefined in return position",
@@ -24,7 +24,7 @@ completionCases("Autocomplete: type completion", [
     },
     {
         name: "type annotation offers the interface declared in the file",
-        source: "interface Config { retries: number; }\nfunction load(c: __CURSOR__): undefined {}\n",
+        source: "interface Config { retries: i32; }\nfunction load(c: __CURSOR__): undefined {}\n",
         expectPresent: ["Config"],
     },
     {
@@ -39,13 +39,13 @@ completionCases("Autocomplete: type completion", [
     },
     {
         name: "type annotation offers the type alias declared in the file",
-        source: "type Pixels = number;\nfunction paint(p: __CURSOR__): undefined {}\n",
+        source: "type Pixels = i32;\nfunction paint(p: __CURSOR__): undefined {}\n",
         expectPresent: ["Pixels"],
     },
     {
         name: "array element type annotation offers primitives",
         source: "function f(a: Array<__CURSOR__>): undefined {}\n",
-        expectPresent: ["number", "string"],
+        expectPresent: ["i32", "string"],
     },
     {
         name: "Promise type argument offers undefined",
@@ -53,14 +53,14 @@ completionCases("Autocomplete: type completion", [
         expectPresent: ["undefined"],
     },
     {
-        name: "Promise type argument offers number",
+        name: "Promise type argument offers i32",
         source: "async function f(): Promise<__CURSOR__> {\n  return 1;\n}\n",
-        expectPresent: ["number"],
+        expectPresent: ["i32"],
     },
     {
         name: "type position after let annotation offers primitives",
         source: "const count: __CURSOR__ = 1;\n",
-        expectPresent: ["number"],
+        expectPresent: ["i32"],
     },
     {
         name: "type position does not offer value-only builtins without a type meaning",

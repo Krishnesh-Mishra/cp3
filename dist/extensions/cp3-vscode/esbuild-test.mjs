@@ -1,4 +1,4 @@
-// esbuild-test.mjs - bundles test/suite/**/*.test.ts (plus the shared harness)
+// esbuild-test.mjs - compiles test/suite/**/*.test.ts (plus the shared harness)
 // into out/test/suite/**.test.js, preserving the folder layout. `vscode` is
 // provided by the extension host and stays external. Cases are discovered by
 // a recursive walk, so adding a new folder under test/suite is enough to wire
@@ -28,14 +28,14 @@ if (entries.length === 0) {
 }
 
 await esbuild.build({
-    entryPoints: entries,
+    entryPoints: [...entries, "test/suite/harness.ts"],
     outbase: "test/suite",
     outdir: "out/test/suite",
-    bundle: true,
+    // A single CommonJS module shares the server warm-up and grammar cache.
+    bundle: false,
     format: "cjs",
     platform: "node",
     target: "node20",
-    external: ["vscode"],
     sourcemap: false,
     logLevel: "info",
 });

@@ -4,12 +4,12 @@ import { documentSymbolCases } from "../../harness";
 documentSymbolCases("Document symbols: declarations", [
     {
         name: "symbol table lists a function",
-        source: "function helper(): number {\n  return 1;\n}\n",
+        source: "function helper(): i32 {\n  return 1;\n}\n",
         contains: ["helper"],
     },
     {
         name: "symbol table lists an exported function",
-        source: "export function exportedFn(): number {\n  return 1;\n}\n",
+        source: "export function exportedFn(): i32 {\n  return 1;\n}\n",
         contains: ["exportedFn"],
     },
     {
@@ -34,7 +34,7 @@ documentSymbolCases("Document symbols: declarations", [
     },
     {
         name: "symbol table lists an interface",
-        source: "interface Sized {\n  size(): number;\n}\n",
+        source: "interface Sized {\n  size(): i32;\n}\n",
         contains: ["Sized"],
     },
     {
@@ -44,7 +44,7 @@ documentSymbolCases("Document symbols: declarations", [
     },
     {
         name: "symbol table lists a type alias",
-        source: "type Radians = number;\n",
+        source: "type Radians = i32;\n",
         contains: ["Radians"],
     },
     {
@@ -54,7 +54,7 @@ documentSymbolCases("Document symbols: declarations", [
     },
     {
         name: "symbol table lists an async function",
-        source: "async function pending(): Promise<number> {\n  return 1;\n}\n",
+        source: "async function pending(): Promise<i32> {\n  return 1;\n}\n",
         contains: ["pending"],
     },
     {
@@ -64,7 +64,7 @@ documentSymbolCases("Document symbols: declarations", [
     },
     {
         name: "symbol table lists a default exported function",
-        source: "export default function helper(): number {\n  return 1;\n}\n",
+        source: "export default function helper(): i32 {\n  return 1;\n}\n",
         contains: ["helper"],
     },
     {
@@ -74,7 +74,7 @@ documentSymbolCases("Document symbols: declarations", [
     },
     {
         name: "symbol table lists a nested module-level arrow const",
-        source: "const dbl = (n: number): number => n * 2;\n",
+        source: "const dbl = (n: i32): i32 => n * 2;\n",
         contains: ["dbl"],
     },
 ]);

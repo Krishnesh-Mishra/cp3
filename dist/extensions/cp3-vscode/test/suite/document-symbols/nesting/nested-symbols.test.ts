@@ -9,12 +9,12 @@ documentSymbolCases("Document symbols: nesting", [
     },
     {
         name: "a class outlines its properties",
-        source: "class Machine {\n  speed: number = 0;\n  label: string = \"x\";\n}\n",
+        source: "class Machine {\n  speed: i32 = 0;\n  label: string = \"x\";\n}\n",
         contains: ["Machine", "speed", "label"],
     },
     {
         name: "an interface outlines its members",
-        source: "interface Sized {\n  size(): number;\n  capacity(): number;\n}\n",
+        source: "interface Sized {\n  size(): i32;\n  capacity(): i32;\n}\n",
         contains: ["Sized", "size", "capacity"],
     },
     {
@@ -34,7 +34,7 @@ documentSymbolCases("Document symbols: nesting", [
     },
     {
         name: "a class with a constructor outlines the constructor",
-        source: "class Point {\n  constructor(x: number, y: number) {}\n}\n",
+        source: "class Point {\n  constructor(x: i32, y: i32) {}\n}\n",
         contains: ["Point", "constructor"],
     },
     {
@@ -49,27 +49,27 @@ documentSymbolCases("Document symbols: nesting", [
     },
     {
         name: "an abstract class outlines its abstract members",
-        source: "abstract class Shape {\n  area(): number { return 0; }\n  abstract describe(): string;\n}\n",
+        source: "abstract class Shape {\n  area(): i32 { return 0; }\n  abstract describe(): string;\n}\n",
         contains: ["Shape", "area", "describe"],
     },
     {
         name: "a class accessor outlines its getter",
-        source: "class Box {\n  get value(): number { return 1; }\n}\n",
+        source: "class Box {\n  get value(): i32 { return 1; }\n}\n",
         contains: ["Box", "value"],
     },
     {
         name: "a default-exported interface outlines its members",
-        source: "export default interface Config {\n  retries: number;\n  timeout: number;\n}\n",
+        source: "export default interface Config {\n  retries: i32;\n  timeout: i32;\n}\n",
         contains: ["Config", "retries", "timeout"],
     },
     {
         name: "a module with many declarations outlines all of them",
-        source: "const alpha = 1;\nconst beta = 2;\nfunction gamma(): number { return alpha + beta; }\nclass Delta {}\ninterface Epsilon { ok: boolean; }\nenum Zeta { On, Off }\ntype Eta = number;\n",
+        source: "const alpha = 1;\nconst beta = 2;\nfunction gamma(): i32 { return alpha + beta; }\nclass Delta {}\ninterface Epsilon { ok: bool; }\nenum Zeta { On, Off }\ntype Eta = i32;\n",
         contains: ["alpha", "beta", "gamma", "Delta", "Epsilon", "Zeta", "Eta"],
     },
     {
         name: "exported and unexported symbols both appear in the outline",
-        source: "export function visible(): number { return 1; }\nfunction hidden(): number { return 2; }\n",
+        source: "export function visible(): i32 { return 1; }\nfunction hidden(): i32 { return 2; }\n",
         contains: ["visible", "hidden"],
     },
     {

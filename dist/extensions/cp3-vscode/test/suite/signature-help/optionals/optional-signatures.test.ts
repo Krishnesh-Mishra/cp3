@@ -15,7 +15,7 @@ signatureHelpCases("Signature help: optionals and generics", [
     },
     {
         name: "a call with a wrong later argument still shows the first parameter active",
-        source: "function add(a: number, b: number): number {\n  return a + b;\n}\nconst out = add(__CURSOR__\"one\", 2);\n",
+        source: "function add(a: i32, b: i32): i32 {\n  return a + b;\n}\nconst out = add(__CURSOR__\"one\", 2);\n",
         expectActiveParameter: 0,
         contains: ["add"],
     },
@@ -32,12 +32,12 @@ signatureHelpCases("Signature help: optionals and generics", [
     },
     {
         name: "a default-valued parameter is shown in the signature",
-        source: "function connect(host: string, port: number = 8080): undefined {}\nconnect(\"local\", __CURSOR__3000);\n",
+        source: "function connect(host: string, port: i32 = 8080): undefined {}\nconnect(\"local\", __CURSOR__3000);\n",
         contains: ["port"],
     },
     {
         name: "a default-valued parameter omitted still shows the signature",
-        source: "function connect(host: string, port: number = 8080): undefined {}\nconnect(__CURSOR__\"local\");\n",
+        source: "function connect(host: string, port: i32 = 8080): undefined {}\nconnect(__CURSOR__\"local\");\n",
         expectActiveParameter: 0,
         contains: ["host"],
     },
@@ -53,7 +53,7 @@ signatureHelpCases("Signature help: optionals and generics", [
     },
     {
         name: "a nested multi-argument call tracks the inner call",
-        source: "function add(a: number, b: number): number {\n  return a + b;\n}\nconst out = add(add(1, __CURSOR__2), 3);\n",
+        source: "function add(a: i32, b: i32): i32 {\n  return a + b;\n}\nconst out = add(add(1, __CURSOR__2), 3);\n",
         expectActiveParameter: 1,
         contains: ["add"],
     },

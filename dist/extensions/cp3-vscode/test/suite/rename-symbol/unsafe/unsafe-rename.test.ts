@@ -33,7 +33,7 @@ renameCases("Rename symbol: unsafe positions and invalid names", [
     },
     {
         name: "renaming a type alias to a primitive type name is allowed or rejected consistently",
-        source: "type Radians = number;\nconst value: __CURSOR__Radians = 1;\n",
+        source: "type Radians = i32;\nconst value: __CURSOR__Radians = 1;\n",
         newName: "Angle",
     },
     {

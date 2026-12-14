@@ -4,23 +4,23 @@ import { typeHierarchyCases } from "../../harness";
 typeHierarchyCases("Type hierarchy: interfaces", [
     {
         name: "the prepared hierarchy of an interface names the interface",
-        source: "interface Sized {\n  size(): number;\n}\nfunction inspect(s: __CURSOR__Sized): undefined {}\n",
+        source: "interface Sized {\n  size(): i32;\n}\nfunction inspect(s: __CURSOR__Sized): undefined {}\n",
         prepareContains: ["Sized"],
     },
     {
         name: "an interface extending another has the parent as supertype",
-        source: "interface Base {\n  id: number;\n}\ninterface Derived extends __CURSOR__Base {\n  extra: string;\n}\n",
+        source: "interface Base {\n  id: i32;\n}\ninterface Derived extends __CURSOR__Base {\n  extra: string;\n}\n",
         prepareContains: ["Base"],
     },
     {
         name: "an interface supertype of the extending interface",
-        source: "interface Base {\n  id: number;\n}\ninterface Derived extends Base {\n  extra: string;\n}\nconst impl = __CURSOR__new class implements Derived {\n  id: number = 1;\n  extra: string = \"e\";\n};\n",
+        source: "interface Base {\n  id: i32;\n}\ninterface Derived extends Base {\n  extra: string;\n}\nclass Impl implements __CURSOR__Derived {\n  id: i32 = 1;\n  extra: string = \"e\";\n};\n",
         prepareContains: ["Derived"],
         supertypesContains: ["Base"],
     },
     {
         name: "a class implementing an interface shows the interface as supertype",
-        source: "interface Sized {\n  size(): number;\n}\nclass Impl implements Sized {\n  size(): number { return 1; }\n}\nconst impl = new __CURSOR__Impl();\n",
+        source: "interface Sized {\n  size(): i32;\n}\nclass Impl implements Sized {\n  size(): i32 { return 1; }\n}\nconst impl = new __CURSOR__Impl();\n",
         prepareContains: ["Impl"],
         supertypesContains: ["Sized"],
     },
@@ -32,7 +32,7 @@ typeHierarchyCases("Type hierarchy: interfaces", [
     },
     {
         name: "subtypes of an interface include the implementing class",
-        source: "interface Sized {\n  size(): number;\n}\nclass Impl implements Sized {\n  size(): number { return 1; }\n}\ninterface SizedRef extends Sized {}\nconst ref: __CURSOR__Sized = new Impl();\n",
+        source: "interface Sized {\n  size(): i32;\n}\nclass Impl implements Sized {\n  size(): i32 { return 1; }\n}\ninterface SizedRef extends Sized {}\nconst ref: __CURSOR__Sized = new Impl();\n",
         prepareContains: ["Sized"],
         subtypesContains: ["Impl"],
     },
@@ -44,24 +44,24 @@ typeHierarchyCases("Type hierarchy: interfaces", [
     },
     {
         name: "a class hierarchy with a shared interface keeps the class subtypes",
-        source: "interface Sized {\n  size(): number;\n}\nclass Base implements Sized {\n  size(): number { return 1; }\n}\nclass Derived extends Base {}\nconst base = new __CURSOR__Base();\n",
+        source: "interface Sized {\n  size(): i32;\n}\nclass Base implements Sized {\n  size(): i32 { return 1; }\n}\nclass Derived extends Base {}\nconst base = new __CURSOR__Base();\n",
         prepareContains: ["Base"],
         subtypesContains: ["Derived"],
     },
     {
         name: "an interface extending a generic base keeps the parent supertype",
-        source: "interface Pair<A, B> {\n  first: A;\n}\ninterface NumberPair extends __CURSOR__Pair<number, string> {\n  second: string;\n}\n",
+        source: "interface Pair<A, B> {\n  first: A;\n}\ninterface NumberPair extends __CURSOR__Pair<i32, string> {\n  second: string;\n}\n",
         prepareContains: ["Pair"],
     },
     {
         name: "a class hierarchy under an interface shows all concrete implementations",
-        source: "interface Shape {\n  area(): number;\n}\nclass Square implements Shape {\n  area(): number { return 1; }\n}\nclass Circle implements Shape {\n  area(): number { return 2; }\n}\nconst shape: __CURSOR__Shape = new Square();\n",
+        source: "interface Shape {\n  area(): i32;\n}\nclass Square implements Shape {\n  area(): i32 { return 1; }\n}\nclass Circle implements Shape {\n  area(): i32 { return 2; }\n}\nconst shape: __CURSOR__Shape = new Square();\n",
         prepareContains: ["Shape"],
         subtypesContains: ["Square", "Circle"],
     },
     {
         name: "a subclass-vs-interface supertype relationship is reachable",
-        source: "interface Sized {\n  size(): number;\n}\nclass Base implements Sized {\n  size(): number { return 1; }\n}\nclass Derived extends Base {}\nconst derived = new __CURSOR__Derived();\n",
+        source: "interface Sized {\n  size(): i32;\n}\nclass Base implements Sized {\n  size(): i32 { return 1; }\n}\nclass Derived extends Base {}\nconst derived = new __CURSOR__Derived();\n",
         prepareContains: ["Derived"],
         supertypesContains: ["Base"],
     },
@@ -78,7 +78,7 @@ typeHierarchyCases("Type hierarchy: interfaces", [
     },
     {
         name: "a qualified interface supertype keeps its own name",
-        source: "interface Base {\n  id: number;\n}\ninterface Mid extends Base {\n  extra: string;\n}\ninterface Leaf extends Mid {\n  more: boolean;\n}\nconst leaf: __CURSOR__Leaf = { id: 1, extra: \"e\", more: true };\n",
+        source: "interface Base {\n  id: i32;\n}\ninterface Mid extends Base {\n  extra: string;\n}\ninterface Leaf extends Mid {\n  more: bool;\n}\nconst leaf: __CURSOR__Leaf = { id: 1, extra: \"e\", more: true };\n",
         prepareContains: ["Leaf"],
         supertypesContains: ["Mid"],
     },

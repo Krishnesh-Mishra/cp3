@@ -4,12 +4,12 @@ import { signatureHelpCases } from "../../harness";
 signatureHelpCases("Signature help: classes", [
     {
         name: "a constructor call shows the constructor signature",
-        source: "class Widget {\n  constructor(size: number) {\n  }\n}\nconst w = new Widget(__CURSOR__10);\n",
+        source: "class Widget {\n  constructor(size: i32) {\n  }\n}\nconst w = new Widget(__CURSOR__10);\n",
         contains: ["Widget", "size"],
     },
     {
         name: "a constructor with two parameters shows both",
-        source: "class Point {\n  constructor(x: number, y: number) {\n  }\n}\nconst p = new Point(1, __CURSOR__2);\n",
+        source: "class Point {\n  constructor(x: i32, y: i32) {\n  }\n}\nconst p = new Point(1, __CURSOR__2);\n",
         expectActiveParameter: 1,
         contains: ["x", "y"],
     },
@@ -20,29 +20,29 @@ signatureHelpCases("Signature help: classes", [
     },
     {
         name: "a class method signature shows the method parameters",
-        source: "class Machine {\n  move(dx: number, dy: number): undefined {}\n}\nconst m = new Machine();\nm.move(1, __CURSOR__2);\n",
+        source: "class Machine {\n  move(dx: i32, dy: i32): undefined {}\n}\nconst m = new Machine();\nm.move(1, __CURSOR__2);\n",
         expectActiveParameter: 1,
         contains: ["move", "dx", "dy"],
     },
     {
         name: "a class getter-style call shows no parameters",
-        source: "class Machine {\n  get speed(): number { return 1; }\n}\nconst m = new Machine();\nconst s = m.__CURSOR__speed;\n",
+        source: "class Machine {\n  get speed(): i32 { return 1; }\n}\nconst m = new Machine();\nconst s = m.__CURSOR__speed;\n",
         expectNone: true,
     },
     {
         name: "a method with a documented signature shows the method docs",
-        source: "class Counter {\n  /** Adds an amount to the counter. */\n  add(amount: number): undefined {}\n}\nconst c = new Counter();\nc.__CURSOR__add(3);\n",
+        source: "class Counter {\n  /** Adds an amount to the counter. */\n  add(amount: i32): undefined {}\n}\nconst c = new Counter();\nc.__CURSOR__add(3);\n",
         contains: ["add"],
     },
     {
         name: "a static constructor-style method shows the function signature",
-        source: "class Factory {\n  static make(size: number, label: string): undefined {}\n}\nFactory.__CURSOR__make(1, \"x\");\n",
+        source: "class Factory {\n  static make(size: i32, label: string): undefined {}\n}\nFactory.__CURSOR__make(1, \"x\");\n",
         expectActiveParameter: 0,
         contains: ["make", "size"],
     },
     {
         name: "a static method second parameter is active after the comma",
-        source: "class Factory {\n  static make(size: number, label: string): undefined {}\n}\nFactory.make(1, __CURSOR__\"x\");\n",
+        source: "class Factory {\n  static make(size: i32, label: string): undefined {}\n}\nFactory.make(1, __CURSOR__\"x\");\n",
         expectActiveParameter: 1,
         contains: ["label"],
     },

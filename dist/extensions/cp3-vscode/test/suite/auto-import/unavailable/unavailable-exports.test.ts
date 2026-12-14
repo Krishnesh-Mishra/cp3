@@ -5,7 +5,7 @@ autoImportCases("Auto-import: unavailable exports", [
     {
         name: "an export only used inside its own module is not offered",
         source: "const value = __CURSOR__\n",
-        modules: [["util.cp3", "const internalHelper = 42;\nexport function external(): number { return internalHelper; }\n"]],
+        modules: [["util.cp3", "const internalHelper = 42;\nexport function external(): i32 { return internalHelper; }\n"]],
         expectOffered: "internalHelper",
         expectNoItem: true,
     },

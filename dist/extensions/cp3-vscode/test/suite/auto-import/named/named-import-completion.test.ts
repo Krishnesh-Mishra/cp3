@@ -3,15 +3,15 @@ import { autoImportCases } from "../../harness";
 
 const util = "export function combine(a: string, b: string): string {\n  return a + b;\n}\n";
 const utilWithTwo =
-    "export function one(): number { return 1; }\nexport function two(): number { return 2; }\n";
+    "export function one(): i32 { return 1; }\nexport function two(): i32 { return 2; }\n";
 const utilWithList =
-    "function localHelper(): number { return 1; }\nconst LOCAL = \"s\";\nexport { localHelper, LOCAL };\n";
+    "function localHelper(): i32 { return 1; }\nconst LOCAL = \"s\";\nexport { localHelper, LOCAL };\n";
 const utilWithRename =
-    "function internalName(): number { return 1; }\nexport { internalName as publicName };\n";
+    "function internalName(): i32 { return 1; }\nexport { internalName as publicName };\n";
 const utilWithStar =
     "export * from \"./base.cp3\";\n";
 const utilStarBase =
-    "export function helper(): number { return 1; }\nexport const TOWER: string = \"up\";\n";
+    "export function helper(): i32 { return 1; }\nexport const TOWER: string = \"up\";\n";
 
 autoImportCases("Auto-import: named imports", [
     {
@@ -101,7 +101,7 @@ autoImportCases("Auto-import: named imports", [
     {
         name: "named import is offered after existing imports of other modules",
         source: "import { total } from \"./other.cp3\";\nconst value = __CURSOR__\n",
-        modules: [["util.cp3", util], ["other.cp3", "export function total(): number { return 0; }\n"]],
+        modules: [["util.cp3", util], ["other.cp3", "export function total(): i32 { return 0; }\n"]],
         expectOffered: "combine",
         expectImportInserted: "import { combine }",
     },
@@ -115,7 +115,7 @@ autoImportCases("Auto-import: named imports", [
     {
         name: "binding used but not exported stays unoffered",
         source: "const value = __CURSOR__\n",
-        modules: [["util.cp3", "const hidden = 1;\nexport default function show(): number { return hidden; }\n"]],
+        modules: [["util.cp3", "const hidden = 1;\nexport default function show(): i32 { return hidden; }\n"]],
         expectOffered: "hidden",
         expectNoItem: true,
     },

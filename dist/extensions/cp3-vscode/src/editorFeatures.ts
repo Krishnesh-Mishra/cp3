@@ -13,17 +13,15 @@ interface ExportedSymbol {
     // barrel is the module's public surface, so importing through it wins a
     // tie against the base file.
     readonly reExport?: boolean;
+    readonly isDefault?: boolean;
 }
 
 let exportIndex: ExportedSymbol[] = [];
+const indexedFiles = new Map<string, { uri: vscode.Uri; parsed: ExportedSymbol[]; barrels: string[] }>();
+const pendingFiles = new Map<string, vscode.Uri>();
 let indexBuild: Promise<void> | undefined;
-// Set when a rebuild is requested while another one is running; the running
-// build chains one more pass instead of dropping the request.
-let rebuildRequested = false;
 let rebuildTimer: ReturnType<typeof setTimeout> | undefined;
-// When the index was last built. The completion provider refreshes a stale
-// index, so a module written a moment ago is offered right away.
-let indexBuiltAt = 0;
+let initialized = false;
 
 const exportPattern = /^\s*export\s+(?:(?:declare|default)\s+)*(?:(?:async|abstract)\s+)*(function|class|interface|enum|type|const|let|var)\s+([A-Za-z_$][\w$]*)/gm;
 const exportListPattern = /^\s*export\s*\{([^}]+)\}(?:\s*from\s*["'][^"']+["'])?\s*;?/gm;
@@ -66,6 +64,7 @@ function parseExports(uri: vscode.Uri, text: string): ExportedSymbol[] {
         entries.push({
             name,
             kind: kindFor(kind),
+            isDefault: /\bdefault\b/.test(match[0]),
             file: uri,
             detail: `exported ${kind} · ${vscode.workspace.asRelativePath(uri, false)}`,
             documentation: declarationDoc(text, match.index),
@@ -96,6 +95,7 @@ function parseExports(uri: vscode.Uri, text: string): ExportedSymbol[] {
             name,
             kind: vscode.CompletionItemKind.Variable,
             file: uri,
+            isDefault: true,
             detail: `default export - ${vscode.workspace.asRelativePath(uri, false)}`,
             documentation: "",
         });
@@ -104,85 +104,48 @@ function parseExports(uri: vscode.Uri, text: string): ExportedSymbol[] {
 }
 
 async function rebuildExportIndex(): Promise<void> {
-    if (indexBuild) {
-        // A build is already running. Ask for another one after it instead of
-        // dropping the request: a file created while the running build was
-        // scanning would otherwise stay unindexed until the next file event,
-        // and the auto-import would keep offering a stale module.
-        rebuildRequested = true;
-        return indexBuild;
-    }
-    for (;;) {
-        rebuildRequested = false;
-        indexBuild = buildExportIndex();
-        try {
-            await indexBuild;
-        } finally {
-            indexBuild = undefined;
-        }
-        if (!rebuildRequested) return;
-    }
+    while (indexBuild) await indexBuild;
+    if (initialized && !pendingFiles.size) return;
+    indexBuild = buildExportIndex().finally(() => { indexBuild = undefined; });
+    await indexBuild;
 }
 
 async function buildExportIndex(): Promise<void> {
-    {
+    if (!initialized) {
         const files = await vscode.workspace.findFiles(
-            "**/*.cp3",
-            "**/{build,dist,node_modules,.git,third_party,generated}/**",
-            2500,
+            "**/*.cp3", "**/{build,dist,node_modules,.git,third_party,generated}/**", 2500,
         );
-        const entries: ExportedSymbol[] = [];
-        // The exports of every file, keyed by its normalized path, so a
-        // barrel's `export * from` can be resolved after the first pass.
-        const perFile = new Map<string, { uri: vscode.Uri; parsed: ExportedSymbol[] }>();
-        const texts = new Map<string, string>();
-        // Bound concurrency so a large workspace index does not issue thousands
-        // of simultaneous filesystem requests or block the editor event loop.
-        for (let start = 0; start < files.length; start += 32) {
-            const batch = files.slice(start, start + 32);
-            const results = await Promise.all(batch.map(async (file) => {
-                try {
-                    const bytes = await vscode.workspace.fs.readFile(file);
-                    const text = Buffer.from(bytes).toString("utf8");
-                    return { file, text, parsed: parseExports(file, text) };
-                } catch {
-                    // A file can disappear between findFiles and readFile. Keep
-                    // the rest indexed and let the next watcher event retry.
-                    return undefined;
-                }
-            }));
-            for (const result of results) {
-                if (!result) continue;
-                const key = normalizedFile(result.file);
-                perFile.set(key, { uri: result.file, parsed: result.parsed });
-                texts.set(key, result.text);
-                entries.push(...result.parsed);
-            }
-        }
-        // A barrel re-exports another module: the names it exports are
-        // importable through the barrel itself. A barrel that does not parse
-        // re-exports nothing.
-        for (const [key, text] of texts) {
-            if (!hasBalancedDelimiters(text)) continue;
-            starExportPattern.lastIndex = 0;
-            for (let match = starExportPattern.exec(text); match; match = starExportPattern.exec(text)) {
-                try {
-                    const target = resolveRelativeModule(perFile.get(key)!.uri, match[1], perFile);
-                    if (!target) continue;
-                    const reexported = perFile.get(normalizedFile(target));
-                    if (!reexported) continue;
-                    const barrel = perFile.get(key)!.uri;
-                    for (const entry of reexported.parsed) {
-                        entries.push({ ...entry, file: barrel, reExport: true });
-                    }
-                } catch (error) {
-                    console.error("cp3: export-star resolution failed", error);
-                }
-            }
-        }
-        exportIndex = entries;
-        indexBuiltAt = Date.now();
+        for (const file of files) pendingFiles.set(normalizedFile(file), file);
+        initialized = true;
     }
+    const pending = [...pendingFiles];
+    pendingFiles.clear();
+    for (let start = 0; start < pending.length; start += 32) {
+        await Promise.all(pending.slice(start, start + 32).map(async ([key, uri]) => {
+            try {
+                const text = Buffer.from(await vscode.workspace.fs.readFile(uri)).toString("utf8");
+                if (!indexedFiles.has(key) && indexedFiles.size >= 2500) return;
+                const barrels = hasBalancedDelimiters(text)
+                    ? Array.from(text.matchAll(starExportPattern), match => match[1]) : [];
+                indexedFiles.set(key, { uri, parsed: parseExports(uri, text), barrels });
+            } catch {
+                indexedFiles.delete(key);
+            }
+        }));
+    }
+    // Recompute links from cached declarations, including deleted targets.
+    const entries: ExportedSymbol[] = [];
+    for (const file of indexedFiles.values()) {
+        entries.push(...file.parsed);
+        for (const source of file.barrels) {
+            const target = resolveRelativeModule(file.uri, source, indexedFiles);
+            if (!target) continue;
+            for (const entry of indexedFiles.get(normalizedFile(target))!.parsed) {
+                if (!entry.isDefault) entries.push({ ...entry, file: file.uri, reExport: true });
+            }
+        }
+    }
+    exportIndex = entries;
 }
 
 // The file a relative module specifier names, or undefined when it does not
@@ -262,6 +225,7 @@ interface FixSuggestion {
     /** What the editor shows; always mentions the names involved. */
     readonly title: string;
     readonly replacement?: string;
+    readonly original?: string;
     readonly importLine?: string;
     /** An identifier to remove its import line for, when the compiler
      * reports "X is a language builtin, no import is needed". */
@@ -270,14 +234,9 @@ interface FixSuggestion {
 
 /** The names after "did you mean" up to the end of the sentence. */
 function didYouMeanNames(text: string): string[] {
-    const at = text.indexOf("did you mean ");
-    if (at < 0) return [];
-    const tail = text.slice(at + "did you mean ".length);
-    const out: string[] = [];
-    for (const match of tail.matchAll(/'([A-Za-z_$][A-Za-z0-9_$]*)'/g)) {
-        out.push(match[1]);
-    }
-    return out;
+    const tail = /did you mean ([^?\n]+)/i.exec(text)?.[1];
+    if (!tail) return [];
+    return [...new Set(Array.from(tail.matchAll(/'([A-Za-z_$][\w$]*)'/g), match => match[1]))];
 }
 
 /** The import the compiler suggests adding ("add `import ...`"). */
@@ -288,14 +247,14 @@ function suggestedImportLine(text: string): string | undefined {
 
 function identifierRangeAt(
     document: vscode.TextDocument,
-    fromOffset: number,
+    diagnosticRange: vscode.Range,
     name: string,
 ): vscode.Range | undefined {
     const text = document.getText();
     const pattern = new RegExp(`(?<![A-Za-z0-9_$])${name.replace(/[$]/g, "\\$")}(?![A-Za-z0-9_$])`, "g");
-    pattern.lastIndex = fromOffset;
+    pattern.lastIndex = document.offsetAt(diagnosticRange.start);
     const match = pattern.exec(text);
-    if (!match) return undefined;
+    if (!match || match.index > document.offsetAt(diagnosticRange.end)) return undefined;
     const start = document.positionAt(match.index);
     const end = document.positionAt(match.index + name.length);
     return new vscode.Range(start, end);
@@ -307,6 +266,13 @@ function fixesForDiagnostic(
 ): FixSuggestion[] {
     const suggestions: FixSuggestion[] = [];
     const message = diagnostic.message;
+    const retired = /the type '(number|boolean)' was removed; use '(f64|bool)'/.exec(message);
+    if (retired) {
+        suggestions.push({
+            title: `Replace '${retired[1]}' with '${retired[2]}'`,
+            original: retired[1], replacement: retired[2],
+        });
+    }
     // "Add `import ...`" is a full-sentence suggestion: offer it as its own
     // action (the editor inserts the line at the top).
     const importLine = suggestedImportLine(message);
@@ -322,7 +288,7 @@ function fixesForDiagnostic(
         for (const replacement of alternatives) {
             suggestions.push({
                 title: `Replace '${current}' with '${replacement}'`,
-                replacement,
+                original: current, replacement,
             });
         }
     }
@@ -473,19 +439,23 @@ class Cp3QuickFixProvider implements vscode.CodeActionProvider {
         if (document.languageId !== "cp3") return [];
         const actions: vscode.CodeAction[] = [];
         for (const diagnostic of vscode.languages.getDiagnostics(document.uri)) {
-            const offset = document.offsetAt(diagnostic.range.start);
+            if (diagnostic.source !== "cp3c" || !range.intersection(diagnostic.range)) continue;
             for (const fix of fixesForDiagnostic(document, diagnostic)) {
                 const action = new vscode.CodeAction(fix.title, vscode.CodeActionKind.QuickFix);
                 action.diagnostics = [diagnostic];
                 action.edit = new vscode.WorkspaceEdit();
                 if (fix.replacement) {
-                    const target = identifierRangeAt(document, offset, findWrongName(document, diagnostic));
-                    if (target) action.edit.replace(document.uri, target, fix.replacement);
+                    if (!fix.original) continue;
+                    const target = identifierRangeAt(document, diagnostic.range, fix.original);
+                    if (!target) continue;
+                    action.edit.replace(document.uri, target, fix.replacement);
+                    action.isPreferred = didYouMeanNames(diagnostic.message).length <= 1;
                 } else if (fix.importLine) {
                     action.edit.insert(document.uri, importLineAtTop(document), `${fix.importLine}\n`);
                 } else if (fix.dropImportLineIdentifier) {
                     const drop = dropImportLineFor(document, fix.dropImportLineIdentifier);
-                    if (drop) action.edit.delete(document.uri, drop);
+                    if (!drop) continue;
+                    action.edit.delete(document.uri, drop);
                 }
                 actions.push(action);
             }
@@ -495,12 +465,6 @@ class Cp3QuickFixProvider implements vscode.CodeActionProvider {
         actions.push(...unusedImportActions(document, range));
         return actions;
     }
-}
-
-/** The name the compiler is about ("has no member 'x'"). */
-function findWrongName(document: vscode.TextDocument, diagnostic: vscode.Diagnostic): string {
-    const wrong = /(?:has no member|has no name|cannot find name) '([A-Za-z_$][A-Za-z0-9_$]*)'/.exec(diagnostic.message);
-    return wrong?.[1] ?? "";
 }
 
 // Auto-import is useful while a symbol is being typed, but it must never
@@ -617,8 +581,10 @@ async function exportCompletionItems(
     const visibleBindings = localBindings(currentText);
     if (visibleBindings.has(prefix)) return [];
 
+    const projectRoot = await projectRootOf(document.uri);
+    if (token.isCancellationRequested) return [];
     const openDocuments = vscode.workspace.textDocuments
-        .filter((candidate) => candidate.languageId === "cp3" && candidate.uri.scheme === "file");
+        .filter((candidate) => candidate.languageId === "cp3" && candidate.uri.scheme === "file" && isInsideProject(projectRoot, candidate.uri));
     const openByPath = new Map(openDocuments.map((candidate) =>
         [normalizedFile(candidate.uri), candidate] as const));
     const openPaths = new Set(openByPath.keys());
@@ -629,8 +595,6 @@ async function exportCompletionItems(
     for (const open of openDocuments) {
         availableEntries.push(...parseExports(open.uri, open.getText()));
     }
-    // Only the modules of the edited file's project are importable from here.
-    const projectRoot = await projectRootOf(document.uri);
     const alreadyImported = importedNamesByModule(document);
     const byName = new Map<string, { entry: ExportedSymbol; score: number; reExport: number }>();
     for (const entry of availableEntries) {
@@ -658,12 +622,14 @@ async function exportCompletionItems(
         item.detail = entry.detail;
         item.sortText = `0${String(score).padStart(3, "0")}${entry.name}`;
         const markdown = new vscode.MarkdownString();
-        markdown.appendCodeblock(`import { ${entry.name} } from "${relativeModule(document.uri, entry.file)}";`, "cp3");
+        const clause = entry.isDefault ? entry.name : `{ ${entry.name} }`;
+        const statement = `import ${clause} from "${relativeModule(document.uri, entry.file)}";`;
+        markdown.appendCodeblock(statement, "cp3");
         if (entry.documentation) markdown.appendMarkdown(`\n${entry.documentation}`);
         item.documentation = markdown;
         item.additionalTextEdits = [new vscode.TextEdit(
             new vscode.Range(importInsertion(document), importInsertion(document)),
-            `import { ${entry.name} } from "${relativeModule(document.uri, entry.file)}";\n`,
+            `${statement}\n`,
         )];
         item.tags = [];
         return item;
@@ -700,7 +666,9 @@ class Cp3OrganizeImportsProvider implements vscode.CodeActionProvider {
 export function registerEditorFeatures(context: vscode.ExtensionContext): void {
     void rebuildExportIndex();
     const watcher = vscode.workspace.createFileSystemWatcher("**/*.cp3");
-    const scheduleRebuild = () => {
+    const scheduleRebuild = (uri: vscode.Uri) => {
+        if (/(^|[/\\])(build|dist|node_modules|\.git|third_party|generated)[/\\]/.test(vscode.workspace.asRelativePath(uri))) return;
+        pendingFiles.set(normalizedFile(uri), uri);
         if (rebuildTimer) clearTimeout(rebuildTimer);
         rebuildTimer = setTimeout(() => { void rebuildExportIndex(); }, 150);
     };
@@ -709,8 +677,14 @@ export function registerEditorFeatures(context: vscode.ExtensionContext): void {
     watcher.onDidChange(scheduleRebuild, undefined, context.subscriptions);
     context.subscriptions.push(watcher);
     context.subscriptions.push(vscode.workspace.onDidSaveTextDocument((document) => {
-        if (document.languageId === "cp3") scheduleRebuild();
+        if (document.languageId === "cp3") scheduleRebuild(document.uri);
     }));
+    if (context.extensionMode === vscode.ExtensionMode.Test) {
+        context.subscriptions.push(vscode.commands.registerCommand("_cp3.test.indexExports", async (files: vscode.Uri[]) => {
+            for (const file of files) scheduleRebuild(file);
+            await rebuildExportIndex();
+        }));
+    }
     const identifierTriggers = Array.from(
         "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_$",
     );
@@ -718,12 +692,7 @@ export function registerEditorFeatures(context: vscode.ExtensionContext): void {
         { language: "cp3" },
         { provideCompletionItems: async (document, position, token) => {
             if (!vscode.workspace.getConfiguration("cp3").get<boolean>("suggestWorkspaceExports", true)) return [];
-            // Refresh a stale index: a module written a moment ago (a file the
-            // watcher has not reported yet, or a file created while a build
-            // was running) must be offered right away.
-            if (!exportIndex.length || Date.now() - indexBuiltAt > 1_500) {
-                void rebuildExportIndex();
-            }
+            if (!initialized || indexBuild || pendingFiles.size) await rebuildExportIndex();
             return exportCompletionItems(document, position, token);
         } },
         ...identifierTriggers,

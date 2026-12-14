@@ -9,22 +9,22 @@ diagnosticCases("Diagnostics: interface violations", [
     },
     {
         name: "interface member type mismatch in a class is an error",
-        source: "interface HasCount {\n  count: number;\n}\nclass Counter implements HasCount {\n  count: string = \"many\";\n}\n",
+        source: "interface HasCount {\n  count: i32;\n}\nclass Counter implements HasCount {\n  count: string = \"many\";\n}\n",
         expect: [{ severity: "error" }],
     },
     {
         name: "interface member with incompatible return type is an error",
-        source: "interface Provider {\n  get(): number;\n}\nclass BadProvider implements Provider {\n  get(): string { return \"x\"; }\n}\n",
+        source: "interface Provider {\n  get(): i32;\n}\nclass BadProvider implements Provider {\n  get(): string { return \"x\"; }\n}\n",
         expect: [{ severity: "error" }],
     },
     {
-        name: "interface with a property declared as string rejects number in class",
-        source: "interface Label {\n  text: string;\n}\nclass Widget implements Label {\n  text: number = 7;\n}\n",
+        name: "interface with a property declared as string rejects i32 in class",
+        source: "interface Label {\n  text: string;\n}\nclass Widget implements Label {\n  text: i32 = 7;\n}\n",
         expect: [{ severity: "error" }],
     },
     {
         name: "method with the wrong parameter shape fails the interface",
-        source: "interface Sink {\n  write(data: string): undefined;\n}\nclass Stdout implements Sink {\n  write(data: number): undefined {}\n}\n",
+        source: "interface Sink {\n  write(data: string): undefined;\n}\nclass Stdout implements Sink {\n  write(data: i32): undefined {}\n}\n",
         expect: [{ severity: "error" }],
     },
     {
@@ -46,7 +46,7 @@ diagnosticCases("Diagnostics: interface violations", [
     },
     {
         name: "interface method satisfied by a class getter is accepted",
-        source: "interface SizedRead {\n  size(): number;\n}\nclass Measure implements SizedRead {\n  size(): number { return 4; }\n}\n",
+        source: "interface SizedRead {\n  size(): i32;\n}\nclass Measure implements SizedRead {\n  size(): i32 { return 4; }\n}\n",
         expect: [],
         expectNoDiagnostics: true,
     },

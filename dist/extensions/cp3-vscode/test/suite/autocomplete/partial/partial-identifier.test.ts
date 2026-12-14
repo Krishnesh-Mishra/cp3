@@ -16,7 +16,7 @@ completionCases("Autocomplete: partial identifier filtering", [
     },
     {
         name: "member access with prefix offers only matching member",
-        source: "const user = { name: \"Test\", nickname: \"nick\", age: 25 };\nuser.na__CURSOR__\n",
+        source: "const user = { name: \"Test\", nickname: \"nick\", age: 25 };\nuser.n__CURSOR__\n",
         expectPresent: ["name", "nickname"],
         expectAbsent: ["age"],
     },

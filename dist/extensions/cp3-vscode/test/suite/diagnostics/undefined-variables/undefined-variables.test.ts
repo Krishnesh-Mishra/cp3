@@ -29,12 +29,12 @@ diagnosticCases("Diagnostics: undefined variables", [
     },
     {
         name: "undefined variable in a return position is an error",
-        source: "function read(): number {\n  return missing;\n}\n",
+        source: "function read(): i32 {\n  return missing;\n}\n",
         expect: [{ severity: "error", line: 2 }],
     },
     {
         name: "undefined variable in a function argument is an error",
-        source: "function bump(n: number): undefined {}\nbump(nope);\n",
+        source: "function bump(n: i32): undefined {}\nbump(nope);\n",
         expect: [{ severity: "error", line: 2 }],
     },
     {
@@ -44,7 +44,7 @@ diagnosticCases("Diagnostics: undefined variables", [
     },
     {
         name: "using a variable before its declaration is an error",
-        source: "function main(): number {\n  return later;\n  const later = 1;\n}\n",
+        source: "function main(): i32 {\n  return later;\n  const later = 1;\n}\n",
         expect: [{ severity: "error" }],
     },
     {

@@ -3,13 +3,13 @@ import { diagnosticCases } from "../../harness";
 
 diagnosticCases("Diagnostics: null and undefined errors", [
     {
-        name: "throwing a number is an error because only Error objects are allowed",
+        name: "throwing an i32 is an error because only Error objects are allowed",
         source: "import console from \"std/console\";\ntry { throw 42; } catch (e) { console.log(\"caught\"); }\n",
         expect: [{ severity: "error", code: "CP3509", line: 2, contains: "CP3 only allows Error objects" }],
     },
     {
-        name: "assigning null to a boolean is an error",
-        source: "const ok: boolean = null;\n",
+        name: "assigning null to a bool is an error",
+        source: "const ok: bool = null;\n",
         expect: [{ severity: "error" }],
     },
     {
@@ -18,13 +18,13 @@ diagnosticCases("Diagnostics: null and undefined errors", [
         expect: [{ severity: "error" }],
     },
     {
-        name: "assigning null to a number is an error",
-        source: "const n: number = null;\n",
+        name: "assigning null to an i32 is an error",
+        source: "const n: i32 = null;\n",
         expect: [{ severity: "error" }],
     },
     {
-        name: "returning null where number is declared is an error",
-        source: "function f(): number {\n  return null;\n}\n",
+        name: "returning null where i32 is declared is an error",
+        source: "function f(): i32 {\n  return null;\n}\n",
         expect: [{ severity: "error" }],
     },
     {
@@ -45,7 +45,7 @@ diagnosticCases("Diagnostics: null and undefined errors", [
     },
     {
         name: "comparing a possibly-undefined value without a guard is an error or warning",
-        source: "function f(n: number | undefined): number {\n  return n + 1;\n}\n",
+        source: "function f(n: i32 | undefined): i32 {\n  return n + 1;\n}\n",
         expect: [{ severity: "error" }],
     },
     {

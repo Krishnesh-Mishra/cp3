@@ -10,7 +10,7 @@ workspaceSymbolCases("Workspace symbols: kinds", [
     },
     {
         name: "a uniquely named interface is found by its unique prefix",
-        source: "interface ZqxMuInterfaceTwelve {\n  size(): number;\n}\n",
+        source: "interface ZqxMuInterfaceTwelve {\n  size(): i32;\n}\n",
         query: "ZqxMuInterfaceTwelve",
         contains: ["ZqxMuInterfaceTwelve"],
     },
@@ -22,7 +22,7 @@ workspaceSymbolCases("Workspace symbols: kinds", [
     },
     {
         name: "a uniquely named type alias is found by its unique prefix",
-        source: "type ZqxXiAliasFourteen = number;\n",
+        source: "type ZqxXiAliasFourteen = i32;\n",
         query: "ZqxXiAliasFourteen",
         contains: ["ZqxXiAliasFourteen"],
     },
@@ -52,7 +52,7 @@ workspaceSymbolCases("Workspace symbols: kinds", [
     },
     {
         name: "a uniquely named class with an implements clause is found",
-        source: "interface Sized {\n  size(): number;\n}\nclass ZqxTauSizedTwenty implements Sized {\n  size(): number { return 1; }\n}\n",
+        source: "interface Sized {\n  size(): i32;\n}\nclass ZqxTauSizedTwenty implements Sized {\n  size(): i32 { return 1; }\n}\n",
         query: "ZqxTauSizedTwenty",
         contains: ["ZqxTauSizedTwenty"],
     },

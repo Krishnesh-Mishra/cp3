@@ -72,11 +72,11 @@ function chain(
 }
 
 const util = "export function combine(a: string, b: string): string {\n  return a + b;\n}\n";
-const utilTwo = "export function one(): number {\n  return 1;\n}\nexport function two(): number {\n  return 2;\n}\n";
+const utilTwo = "export function one(): i32 {\n  return 1;\n}\nexport function two(): i32 {\n  return 2;\n}\n";
 const utilClass = "export class Widget {\n  render(): undefined {}\n}\n";
-const utilIFace = "export interface Sized {\n  size(): number;\n}\n";
+const utilIFace = "export interface Sized {\n  size(): i32;\n}\n";
 const utilEnum = "export enum Mode { Fast, Slow }\n";
-const utilAlias = "export type Radians = number;\n";
+const utilAlias = "export type Radians = i32;\n";
 
 chain("imported function at the call site",
     [["util.cp3", util]],
@@ -119,7 +119,7 @@ chain("barrel re-export at the importing site",
     1, "const v = ".length, "one", 0, [0, 1]);
 
 chain("aliased named export at the importing site",
-    [["alias.cp3", "function hidden(): number {\n  return 1;\n}\nexport { hidden as exposed };\n"]],
+    [["alias.cp3", "function hidden(): i32 {\n  return 1;\n}\nexport { hidden as exposed };\n"]],
     "import { exposed } from \"./alias.cp3\";\nconst v = exposed();\n",
     1, "const v = ".length, "exposed", 0, [0, 1]);
 
@@ -191,20 +191,20 @@ chain("an enum re-exported with an alias at a use site",
 chain("two imports from the same module in one file",
     [["util.cp3", utilTwo]],
     "import { one } from \"./util.cp3\";\nimport { two } from \"./util.cp3\";\nconst v = one() + two();\n",
-    2, "const v = ".length, "one", 0, [0, 1, 2]);
+    2, "const v = ".length, "one", 0, [0, 2]);
 
 chain("a nested companion with several declarations picks the right one",
     [["lib/util.cp3", utilTwo]],
     "import { two } from \"./lib/util.cp3\";\nconst v = two();\n",
-    1, "const v = ".length, "two", 1, [0, 1]);
+    1, "const v = ".length, "two", 3, [0, 1]);
 
 chain("a namespace default import used with member completion",
-    [["util.cp3", util]],
+    [["util.cp3", "export default class Tools { static run(): undefined {} }\n"]],
     "import util from \"./util.cp3\";\nconst v = util;\n",
     1, "const v = ".length, "util", 0, [0, 1]);
 
 chain("a module with a same-name export in two different files picks the imported one",
-    [["lib/util.cp3", util], ["lib/other/util.cp3", "export function combine(z: number): number {\n  return z + 1;\n}\n"]],
+    [["lib/util.cp3", util], ["lib/other/util.cp3", "export function combine(z: i32): i32 {\n  return z + 1;\n}\n"]],
     "import { combine } from \"./lib/util.cp3\";\nconst v = combine(\"a\", \"b\");\n",
     1, "const v = ".length, "combine", 0, [0, 1]);
 

@@ -50,7 +50,7 @@ diagnosticCases("Diagnostics: invalid imports", [
     {
         name: "importing the same name twice from one module is an error",
         source: "import { one, one } from \"./util.cp3\";\n",
-        modules: [["util.cp3", "export function one(): number { return 1; }\n"]],
+        modules: [["util.cp3", "export function one(): i32 { return 1; }\n"]],
         expect: [{ severity: "error" }],
     },
     {
@@ -62,14 +62,14 @@ diagnosticCases("Diagnostics: invalid imports", [
     {
         name: "a valid named local import is not an error",
         source: "import { one } from \"./util.cp3\";\nimport console from \"std/console\";\nconsole.log(`${one()}`);\n",
-        modules: [["util.cp3", "export function one(): number { return 1; }\n"]],
+        modules: [["util.cp3", "export function one(): i32 { return 1; }\n"]],
         expect: [],
         expectNoDiagnostics: true,
     },
     {
         name: "a valid default local import is not an error",
-        source: "import util from \"./util.cp3\";\n",
-        modules: [["util.cp3", "export default function util(): number { return 1; }\n"]],
+        source: "import util from \"./util.cp3\";\nconst result = util();\n",
+        modules: [["util.cp3", "export default function util(): i32 { return 1; }\n"]],
         expect: [],
         expectNoDiagnostics: true,
     },
@@ -81,8 +81,8 @@ diagnosticCases("Diagnostics: invalid imports", [
     },
     {
         name: "importing a type as a value parses without a hard error",
-        source: "import { Config } from \"./util.cp3\";\nimport console from \"std/console\";\nconsole.log(\"done\");\n",
-        modules: [["util.cp3", "export interface Config { retries: number; }\n"]],
+        source: "import { Config } from \"./util.cp3\";\nimport console from \"std/console\";\nfunction show(config: Config): undefined { console.log(config.retries); }\n",
+        modules: [["util.cp3", "export interface Config { retries: i32; }\n"]],
         expect: [],
         expectNoErrors: true,
     },

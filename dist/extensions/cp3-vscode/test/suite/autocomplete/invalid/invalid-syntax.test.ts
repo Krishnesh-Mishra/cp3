@@ -9,7 +9,7 @@ completionCases("Autocomplete: invalid and incomplete syntax", [
     },
     {
         name: "dangling dot after expression is a well-formed empty answer",
-        source: "const number = 1 + 2;\nnumber.\n__CURSOR__\n",
+        source: "const i32 = 1 + 2;\nnumber.\n__CURSOR__\n",
         expectPresent: [],
     },
     {
@@ -44,12 +44,12 @@ completionCases("Autocomplete: invalid and incomplete syntax", [
     },
     {
         name: "completion after an unmatched paren is well-formed",
-        source: "function add(a: number, b: number): number { return a + b; }\nconst total = add(1,\n__CURSOR__\n",
+        source: "function add(a: i32, b: i32): i32 { return a + b; }\nconst total = add(1,\n__CURSOR__\n",
         expectPresent: [],
     },
     {
         name: "type annotation missing its type asks for nothing illegal",
-        source: "function broken(n: number, ): undefined {\n  const value = __CURSOR__;\n}\n",
+        source: "function broken(n: i32, ): undefined {\n  const value = __CURSOR__;\n}\n",
         expectPresent: ["n"],
     },
 ]);

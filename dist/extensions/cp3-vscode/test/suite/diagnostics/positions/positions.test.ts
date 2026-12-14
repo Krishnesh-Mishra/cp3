@@ -33,7 +33,7 @@ diagnosticCases("Diagnostics: positions and ranges", [
         expect: [{ severity: "error", code: "CP3301", line: 3 }],
     },
     {
-        name: "throwing a number reports on the try line",
+        name: "throwing an i32 reports on the try line",
         source: "import console from \"std/console\";\ntry { throw 42; } catch (e) { console.log(\"caught\"); }\n",
         expect: [{ severity: "error", code: "CP3509", line: 2 }],
     },
@@ -44,12 +44,12 @@ diagnosticCases("Diagnostics: positions and ranges", [
     },
     {
         name: "type mismatch reports on line 2",
-        source: "let x: number = 1;\nx = \"bad\";\n",
+        source: "let x: i32 = 1;\nx = \"bad\";\n",
         expect: [{ severity: "error", line: 2 }],
     },
     {
         name: "an error deeper in the file points at its own line not line 1",
-        source: "const good = 1;\nconst alsoGood = 2;\nconst third = 3;\nlet x: number = 1;\nx = \"bad\";\n",
+        source: "const good = 1;\nconst alsoGood = 2;\nconst third = 3;\nlet x: i32 = 1;\nx = \"bad\";\n",
         expect: [{ severity: "error", line: 5 }],
     },
 ]);

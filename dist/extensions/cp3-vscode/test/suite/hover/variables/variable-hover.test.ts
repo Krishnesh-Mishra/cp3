@@ -8,19 +8,19 @@ hoverCases("Hover: variable types", [
         contains: ["string"],
     },
     {
-        name: "a const number hover reports the number type",
-        source: "const n = 1 + 2;\nconst read = __CURSOR__n;\n",
-        contains: ["number"],
+        name: "a floating expression hover reports the f64 type",
+        source: "const n = 1.0 + 2.0;\nconst read = __CURSOR__n;\n",
+        contains: ["f64"],
     },
     {
-        name: "a const boolean hover reports the boolean type",
+        name: "a const bool hover reports the bool type",
         source: "const b = true;\nconst read = __CURSOR__b;\n",
-        contains: ["boolean"],
+        contains: ["bool"],
     },
     {
         name: "an inferred array hover reports the element type",
-        source: "const xs = [1, 2, 3];\nconst read = __CURSOR__xs;\n",
-        contains: ["number"],
+        source: "const xs = [1.0, 2.0, 3.0];\nconst read = __CURSOR__xs;\n",
+        contains: ["f64[]"],
     },
     {
         name: "an explicitly typed const shows the declared type",
@@ -33,14 +33,14 @@ hoverCases("Hover: variable types", [
         contains: ["string"],
     },
     {
-        name: "a number parameter hover reports number",
-        source: "function f(amount: number): number {\n  return __CURSOR__amount;\n}\n",
-        contains: ["number"],
+        name: "an i32 parameter hover reports i32",
+        source: "function f(amount: i32): i32 {\n  return __CURSOR__amount;\n}\n",
+        contains: ["i32"],
     },
     {
-        name: "a boolean parameter hover reports boolean",
-        source: "function f(active: boolean): undefined {\n  const copy = __CURSOR__active;\n}\n",
-        contains: ["boolean"],
+        name: "a bool parameter hover reports bool",
+        source: "function f(active: bool): undefined {\n  const copy = __CURSOR__active;\n}\n",
+        contains: ["bool"],
     },
     {
         name: "a hover of the result of a string method reports the string type",

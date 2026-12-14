@@ -39,7 +39,7 @@ export interface StdlibModule {
 const fn = (name: string, signature: string, doc: string): StdlibMember =>
     ({ name, signature, doc, kind: "function" });
 const constant = (name: string, doc: string): StdlibMember =>
-    ({ name, signature: `${name}: number`, doc, kind: "constant" });
+    ({ name, signature: `${name}: f64`, doc, kind: "constant" });
 const property = (name: string, signature: string, doc: string): StdlibMember =>
     ({ name, signature, doc, kind: "property" });
 
@@ -53,41 +53,41 @@ const mathMembers: readonly StdlibMember[] = [
     constant("LOG10E", "Base-10 logarithm of Euler's number."),
     constant("SQRT1_2", "Square root of one half."),
     constant("SQRT2", "Square root of 2."),
-    fn("random", "random(): number", "Pseudo-random double in [0, 1). Not cryptographic; use std/crypto."),
-    fn("min", "min(...values: number[]): number", "Smallest of the supplied values."),
-    fn("max", "max(...values: number[]): number", "Largest of the supplied values."),
-    fn("pow", "pow(base: number, exponent: number): number", "Exponentiation."),
-    fn("gcd", "gcd(a: number, b: number): number", "Greatest common divisor of exactly representable integers."),
-    fn("lcm", "lcm(a: number, b: number): number", "Least common multiple of exactly representable integers."),
-    fn("clamp", "clamp(x: number, min: number, max: number): number", "Clamp x to the [min, max] range (lower bound first)."),
-    fn("lerp", "lerp(start: number, end: number, t: number): number", "Linear interpolation; t outside [0, 1] extrapolates."),
-    fn("sqrt", "sqrt(x: number): number", "Square root."),
-    fn("abs", "abs(x: number): number", "Absolute value."),
-    fn("floor", "floor(x: number): number", "Largest integer not greater than x."),
-    fn("ceil", "ceil(x: number): number", "Smallest integer not smaller than x."),
-    fn("round", "round(x: number): number", "Round to nearest integer (runtime rounding)."),
-    fn("trunc", "trunc(x: number): number", "Remove the fractional part toward zero."),
-    fn("cbrt", "cbrt(x: number): number", "Cube root."),
-    fn("log", "log(x: number): number", "Natural logarithm."),
-    fn("log2", "log2(x: number): number", "Base-2 logarithm."),
-    fn("log10", "log10(x: number): number", "Base-10 logarithm."),
-    fn("sin", "sin(x: number): number", "Sine (radians)."),
-    fn("cos", "cos(x: number): number", "Cosine (radians)."),
-    fn("tan", "tan(x: number): number", "Tangent (radians)."),
-    fn("asin", "asin(x: number): number", "Arcsine (radians); expects [-1, 1]."),
-    fn("acos", "acos(x: number): number", "Arccosine (radians); expects [-1, 1]."),
-    fn("atan", "atan(x: number): number", "Arctangent (radians)."),
-    fn("atan2", "atan2(y: number, x: number): number", "Angle of the ray from (0, 0) to (x, y), in radians."),
-    fn("sinh", "sinh(x: number): number", "Hyperbolic sine."),
-    fn("cosh", "cosh(x: number): number", "Hyperbolic cosine."),
-    fn("tanh", "tanh(x: number): number", "Hyperbolic tangent."),
-    fn("asinh", "asinh(x: number): number", "Inverse hyperbolic sine."),
-    fn("acosh", "acosh(x: number): number", "Inverse hyperbolic cosine."),
-    fn("atanh", "atanh(x: number): number", "Inverse hyperbolic tangent; expects (-1, 1)."),
-    fn("exp", "exp(x: number): number", "Euler's number raised to the power x."),
-    fn("log1p", "log1p(x: number): number", "Natural logarithm of 1 + x, accurate for small x."),
-    fn("hypot", "hypot(...values: number[]): number", "Square root of the sum of squares of the arguments."),
-    fn("sign", "sign(x: number): number", "-1, 0 or 1 according to the sign of x; NaN stays NaN."),
+    fn("random", "random(): f64", "Pseudo-random double in [0, 1). Not cryptographic; use std/crypto."),
+    fn("min", "min(...values: f64[]): f64", "Smallest of the supplied values."),
+    fn("max", "max(...values: f64[]): f64", "Largest of the supplied values."),
+    fn("pow", "pow(base: f64, exponent: f64): f64", "Exponentiation."),
+    fn("gcd", "gcd(a: f64, b: f64): f64", "Greatest common divisor of exactly representable integers."),
+    fn("lcm", "lcm(a: f64, b: f64): f64", "Least common multiple of exactly representable integers."),
+    fn("clamp", "clamp(x: f64, min: f64, max: f64): f64", "Clamp x to the [min, max] range (lower bound first)."),
+    fn("lerp", "lerp(start: f64, end: f64, t: f64): f64", "Linear interpolation; t outside [0, 1] extrapolates."),
+    fn("sqrt", "sqrt(x: f64): f64", "Square root."),
+    fn("abs", "abs(x: f64): f64", "Absolute value."),
+    fn("floor", "floor(x: f64): f64", "Largest integer not greater than x."),
+    fn("ceil", "ceil(x: f64): f64", "Smallest integer not smaller than x."),
+    fn("round", "round(x: f64): f64", "Round to nearest integer (runtime rounding)."),
+    fn("trunc", "trunc(x: f64): f64", "Remove the fractional part toward zero."),
+    fn("cbrt", "cbrt(x: f64): f64", "Cube root."),
+    fn("log", "log(x: f64): f64", "Natural logarithm."),
+    fn("log2", "log2(x: f64): f64", "Base-2 logarithm."),
+    fn("log10", "log10(x: f64): f64", "Base-10 logarithm."),
+    fn("sin", "sin(x: f64): f64", "Sine (radians)."),
+    fn("cos", "cos(x: f64): f64", "Cosine (radians)."),
+    fn("tan", "tan(x: f64): f64", "Tangent (radians)."),
+    fn("asin", "asin(x: f64): f64", "Arcsine (radians); expects [-1, 1]."),
+    fn("acos", "acos(x: f64): f64", "Arccosine (radians); expects [-1, 1]."),
+    fn("atan", "atan(x: f64): f64", "Arctangent (radians)."),
+    fn("atan2", "atan2(y: f64, x: f64): f64", "Angle of the ray from (0, 0) to (x, y), in radians."),
+    fn("sinh", "sinh(x: f64): f64", "Hyperbolic sine."),
+    fn("cosh", "cosh(x: f64): f64", "Hyperbolic cosine."),
+    fn("tanh", "tanh(x: f64): f64", "Hyperbolic tangent."),
+    fn("asinh", "asinh(x: f64): f64", "Inverse hyperbolic sine."),
+    fn("acosh", "acosh(x: f64): f64", "Inverse hyperbolic cosine."),
+    fn("atanh", "atanh(x: f64): f64", "Inverse hyperbolic tangent; expects (-1, 1)."),
+    fn("exp", "exp(x: f64): f64", "Euler's number raised to the power x."),
+    fn("log1p", "log1p(x: f64): f64", "Natural logarithm of 1 + x, accurate for small x."),
+    fn("hypot", "hypot(...values: f64[]): f64", "Square root of the sum of squares of the arguments."),
+    fn("sign", "sign(x: f64): f64", "-1, 0 or 1 according to the sign of x; NaN stays NaN."),
 ];
 
 // std/console â€” docs: 01-console.md
@@ -119,20 +119,20 @@ const consoleMembers: readonly StdlibMember[] = [
 const processMembers: readonly StdlibMember[] = [
     property("argv", "argv: string[]", "Arguments passed to this program."),
     property("env", "env: Map<string, string>", "The program's in-memory environment map."),
-    fn("exit", "exit(code: number): undefined", "Flush stdout and terminate with a numeric exit code."),
+    fn("exit", "exit(code: i32): undefined", "Flush stdout and terminate with a numeric exit code."),
     fn("exec", "exec(cmd: string, args: string[]): Promise<ExecResult>", "Run a child and collect stdout/stderr until it exits."),
     fn("spawn", "spawn(cmd: string, args: string[]): SpawnHandle", "Start a child and observe output/exit events while it runs."),
     fn("cwd", "cwd(): string", "Current working directory."),
     fn("chdir", "chdir(path: string): undefined", "Change the working directory; throws on failure."),
-    property("pid", "pid: number", "Process id of this process."),
-    property("ppid", "ppid: number", "Process id of the parent process."),
-    fn("uptime", "uptime(): number", "Seconds since the program started (monotonic)."),
+    property("pid", "pid: u32", "Process id of this process."),
+    property("ppid", "ppid: u32", "Process id of the parent process."),
+    fn("uptime", "uptime(): f64", "Seconds since the program started (monotonic)."),
     fn("memoryUsage", "memoryUsage(): MemoryUsage", "Resident-set size; the heap fields are always 0."),
-    fn("hrtime", "hrtime(): [number, number]", "[seconds, nanoseconds] since an unspecified monotonic origin."),
+    fn("hrtime", "hrtime(): [i64, i64]", "[seconds, nanoseconds] since an unspecified monotonic origin."),
     property("platform", "platform: string", "OS platform: \"win32\", \"darwin\" or \"linux\"."),
     property("arch", "arch: string", "CPU architecture: \"x64\" or \"arm64\"."),
     property("version", "version: string", "The CP3 runtime version string."),
-    property("exitCode", "exitCode: number", "Stored exit code (default 0); assignment does not exit."),
+    property("exitCode", "exitCode: i32", "Stored exit code (default 0); assignment does not exit."),
     fn("nextTick", "nextTick(callback: () => undefined): undefined", "Queue callback before timers and promise continuations (FIFO)."),
     property("stdout", "stdout: StdioStream", "Writable stream for stdout: .write(s) emits s with no newline, then flushes."),
     property("stderr", "stderr: StdioStream", "Writable stream for stderr; same shape as stdout."),
@@ -149,7 +149,7 @@ const fsMembers: readonly StdlibMember[] = [
     fn("writeFile", "writeFile(path: string, data: string): Promise<undefined>", "Write a file (promise), truncating it."),
     fn("appendFileSync", "appendFileSync(path: string, data: string): undefined", "Append to a file synchronously."),
     fn("appendFile", "appendFile(path: string, data: string): Promise<undefined>", "Append to a file (promise)."),
-    fn("existsSync", "existsSync(path: string): boolean", "Point-in-time check; another process can change it immediately."),
+    fn("existsSync", "existsSync(path: string): bool", "Point-in-time check; another process can change it immediately."),
     fn("mkdirSync", "mkdirSync(path: string): undefined", "Create a directory synchronously."),
     fn("mkdir", "mkdir(path: string): Promise<undefined>", "Create a directory (promise)."),
     fn("readdirSync", "readdirSync(path: string): string[]", "List directory entries synchronously."),
@@ -158,7 +158,7 @@ const fsMembers: readonly StdlibMember[] = [
     fn("stat", "stat(path: string): Promise<FileStats>", "File metadata snapshot (promise): size, isFile, isDirectory, modifiedAt."),
     fn("unlinkSync", "unlinkSync(path: string): undefined", "Remove a file synchronously; no directory variant exists."),
     fn("unlink", "unlink(path: string): Promise<undefined>", "Remove a file (promise); no directory variant exists."),
-    fn("readFileStream", "readFileStream(path: string, chunkSize?: number): ReadStream", "Yield Buffer chunks; see the ReadStream docs for on(\"data\" | \"end\" | \"error\")."),
+    fn("readFileStream", "readFileStream(path: string, chunkSize?: f64): ReadStream", "Yield Buffer chunks; see the ReadStream docs for on(\"data\" | \"end\" | \"error\")."),
     fn("writeFileStream", "writeFileStream(path: string): WriteStream", "WriteStream whose write accepts string | Buffer."),
     fn("watch", "watch(path: string, callback: (eventType: string, filename: string) => undefined): FsWatcher", "Watch a file or directory; callback(eventType, filename); close() stops delivery."),
 ];
@@ -172,7 +172,7 @@ const pathMembers: readonly StdlibMember[] = [
     fn("dirname", "dirname(path: string): string", "Directory portion of a path."),
     fn("normalize", "normalize(path: string): string", "Normalize separators and dot segments."),
     fn("basename", "basename(path: string, extension?: string): string", "Final path segment; optional extension is stripped from the result."),
-    fn("isAbsolute", "isAbsolute(path: string): boolean", "Whether the path is absolute on this platform."),
+    fn("isAbsolute", "isAbsolute(path: string): bool", "Whether the path is absolute on this platform."),
 ];
 
 // std/os â€” docs: 06-os.md
@@ -181,13 +181,13 @@ const osMembers: readonly StdlibMember[] = [
     fn("hostname", "hostname(): string", "Machine host name."),
     fn("homedir", "homedir(): string", "Current user's home directory."),
     fn("tmpdir", "tmpdir(): string", "System temporary directory."),
-    fn("cpus", "cpus(): number", "Logical CPU count."),
-    fn("totalMemory", "totalMemory(): number", "Total memory in bytes."),
-    fn("freeMemory", "freeMemory(): number", "Free memory in bytes."),
-    fn("totalmem", "totalmem(): number", "Node alias of totalMemory()."),
-    fn("freemem", "freemem(): number", "Node alias of freeMemory()."),
-    fn("loadavg", "loadavg(): [number, number, number]", "1/5/15 minute load averages."),
-    fn("networkInterfaces", "networkInterfaces(): Array<[string, string, string, boolean]>", "One [name, address, family, internal] tuple per interface."),
+    fn("cpus", "cpus(): usize", "Logical CPU count."),
+    fn("totalMemory", "totalMemory(): u64", "Total memory in bytes."),
+    fn("freeMemory", "freeMemory(): u64", "Free memory in bytes."),
+    fn("totalmem", "totalmem(): u64", "Node alias of totalMemory()."),
+    fn("freemem", "freemem(): u64", "Node alias of freeMemory()."),
+    fn("loadavg", "loadavg(): [f64, f64, f64]", "1/5/15 minute load averages."),
+    fn("networkInterfaces", "networkInterfaces(): Array<[string, string, string, bool]>", "One [name, address, family, internal] tuple per interface."),
 ];
 
 // std/date â€” docs: 08-date.md (namespace operations; instance members are Date's own)
@@ -202,17 +202,17 @@ const jsonMembers: readonly StdlibMember[] = [
     fn("parse", "parse<T>(text: string): T", "Parse JSON; generic parameter expresses the runtime validation contract."),
     fn("parseFileSync", "parseFileSync<T>(path: string): T", "Read and parse a file exactly like JSON.parse<T>."),
     fn("parseFile", "parseFile<T>(path: string): Promise<T>", "Read and parse a file asynchronously."),
-    fn("stringify", "stringify(value: object, replacer?: (key: string, value: object) => object, space?: number | string): string", "Serialize to JSON; no reviver is exposed."),
+    fn("stringify", "stringify(value: object, replacer?: (key: string, value: object) => object, space?: f64 | string): string", "Serialize to JSON; no reviver is exposed."),
     fn("stringifyToFileSync", "stringifyToFileSync(path: string, value: object): undefined", "Serialize and overwrite a file with exactly what stringify would produce."),
     fn("stringifyToFile", "stringifyToFile(path: string, value: object): Promise<undefined>", "Serialize and overwrite a file asynchronously."),
-    fn("verify", "verify<T>(text: string): boolean", "True iff text parses as JSON of type T."),
+    fn("verify", "verify<T>(text: string): bool", "True iff text parses as JSON of type T."),
 ];
 
 // std/crypto â€” docs: 10-crypto.md
 const cryptoMembers: readonly StdlibMember[] = [
     fn("randomUUID", "randomUUID(): string", "RFC 4122 version-4 UUID text."),
-    fn("randomBytes", "randomBytes(length: number): Buffer", "Cryptographically random bytes; size capped at 2,147,483,647."),
-    fn("getRandomValues", "getRandomValues(length: number): Buffer", "Alias of randomBytes with the same length rules."),
+    fn("randomBytes", "randomBytes(length: usize): Buffer", "Cryptographically random bytes; size capped at 2,147,483,647."),
+    fn("getRandomValues", "getRandomValues(length: usize): Buffer", "Alias of randomBytes with the same length rules."),
     fn("sha256", "sha256(data: string | Buffer): string", "Lowercase hexadecimal SHA-256 digest."),
     fn("sha512", "sha512(data: string | Buffer): string", "Lowercase hexadecimal SHA-512 digest."),
     fn("sha256Raw", "sha256Raw(data: string | Buffer): Buffer", "Raw 32 SHA-256 digest bytes."),
@@ -222,8 +222,8 @@ const cryptoMembers: readonly StdlibMember[] = [
     fn("AES256", "AES256(key: string, data: string): string", "AES-256-GCM envelope as base64 text (fresh nonce per call)."),
     fn("AES256Decrypt", "AES256Decrypt(key: string, encrypted: string): string", "Authenticated AES-256-GCM plaintext; throws on failure."),
     fn("uuidParse", "uuidParse(uuid: string): Buffer", "16 raw bytes of a canonical UUID string; throws on malformed input."),
-    fn("uuidValidate", "uuidValidate(uuid: string): boolean", "True iff uuid is a canonical UUID string (format only)."),
-    fn("uuidVersion", "uuidVersion(uuid: string): number", "Version nibble (0-15) of a canonical UUID string; 0 when not canonical."),
+    fn("uuidValidate", "uuidValidate(uuid: string): bool", "True iff uuid is a canonical UUID string (format only)."),
+    fn("uuidVersion", "uuidVersion(uuid: string): u8", "Version nibble (0-15) of a canonical UUID string; 0 when not canonical."),
 ];
 
 // std/time â€” docs: 21-time.md
@@ -241,7 +241,7 @@ const readlineMembers: readonly StdlibMember[] = [
 
 // std/hash â€” docs: 23-hash.md
 const hashMembers: readonly StdlibMember[] = [
-    fn("crc32", "crc32(input: string | Buffer): u32", "IEEE 802.3 CRC-32 (number in a typescript package)."),
+    fn("crc32", "crc32(input: string | Buffer): u32", "IEEE 802.3 CRC-32."),
     fn("crc32c", "crc32c(input: string | Buffer): u32", "Castagnoli CRC-32C."),
     fn("fnv1a32", "fnv1a32(input: string | Buffer): u32", "FNV-1a 32-bit."),
     fn("fnv1a64", "fnv1a64(input: string | Buffer): u64", "FNV-1a 64-bit."),
@@ -250,8 +250,8 @@ const hashMembers: readonly StdlibMember[] = [
 
 // std/io â€” docs: 18-io.md
 const ioMembers: readonly StdlibMember[] = [
-    fn("waitReadable", "waitReadable(fd: number): Promise<undefined>", "Await until fd is readable."),
-    fn("waitWritable", "waitWritable(fd: number): Promise<undefined>", "Await until fd is writable."),
+    fn("waitReadable", "waitReadable(fd: f64): Promise<undefined>", "Await until fd is readable."),
+    fn("waitWritable", "waitWritable(fd: f64): Promise<undefined>", "Await until fd is writable."),
     fn("pollUntilDone", "pollUntilDone(...): Promise<undefined>", "Drive a getSocket()/checkProgress poll loop to completion."),
     constant("POLL_READING", "checkProgress verdict: await waitReadable(getSocket())."),
     constant("POLL_WRITING", "checkProgress verdict: await waitWritable(getSocket())."),
@@ -260,7 +260,7 @@ const ioMembers: readonly StdlibMember[] = [
 // std/env â€” docs: 02-env.md (named export `env`)
 const envMembers: readonly StdlibMember[] = [
     fn("get", "get<T>(key: string, options?: { default?: T }): T", "Look up a key; throws when missing without a default."),
-    fn("has", "has(key: string): boolean", "True iff the key exists; empty-string OS values count as absent."),
+    fn("has", "has(key: string): bool", "True iff the key exists; empty-string OS values count as absent."),
     fn("load", "load(path: string): undefined", "Load a .env file into the environment; throws if unreadable."),
 ];
 
@@ -282,19 +282,19 @@ const textMembers: readonly StdlibMember[] = [
 
 // std/data â€” docs: 11-buffer.md (named export `Buffer`)
 const bufferMembers: readonly StdlibMember[] = [
-    fn("Buffer", "new Buffer(length: number): Buffer", "Byte buffer; slice() copies, Buffer.alloc/from forms per docs."),
+    fn("Buffer", "new Buffer(length: usize): Buffer", "Byte buffer; slice() copies, Buffer.alloc/from forms per docs."),
 ];
 
 // std/collections â€” docs: 12-collections.md (named exports; classes imported individually)
 const collectionsMembers: readonly StdlibMember[] = [
     fn("Map", "new Map<K, V>(): Map<K, V>", "Insertion-ordered key/value map; static Map.groupBy(list, callback) groups an array into Map<K, T[]>."),
     fn("Set", "new Set<T>(): Set<T>", "Insertion-ordered set; union/intersection/difference/isSubsetOf return fresh Sets."),
-    fn("LRUCache", "new LRUCache<K, V>(capacity: number): LRUCache<K, V>", "Least-recently-used cache with fixed capacity."),
+    fn("LRUCache", "new LRUCache<K, V>(capacity: usize): LRUCache<K, V>", "Least-recently-used cache with fixed capacity."),
     fn("Queue", "new Queue<T>(): Queue<T>", "FIFO queue; enqueue/dequeue/peek/isEmpty."),
     fn("Stack", "new Stack<T>(): Stack<T>", "LIFO stack; push/pop/peek/isEmpty."),
-    fn("PriorityQueue", "new PriorityQueue<T>(comparator?: (a: T, b: T) => number): PriorityQueue<T>", "Min-priority queue; pop throws when empty."),
-    fn("RingBuffer", "new RingBuffer<T>(capacity: number): RingBuffer<T>", "Fixed-capacity ring buffer; isFull, capacity."),
-    fn("BitSet", "new BitSet(size?: number): BitSet", "Growing bit set; and/or/xor return fresh sets."),
+    fn("PriorityQueue", "new PriorityQueue<T>(comparator?: (a: T, b: T) => f64): PriorityQueue<T>", "Min-priority queue; pop throws when empty."),
+    fn("RingBuffer", "new RingBuffer<T>(capacity: usize): RingBuffer<T>", "Fixed-capacity ring buffer; isFull, capacity."),
+    fn("BitSet", "new BitSet(size?: usize): BitSet", "Growing bit set; and/or/xor return fresh sets."),
     fn("MultiMap", "new MultiMap<K, V>(): MultiMap<K, V>", "Map from K to V[]."),
     fn("ConcurrentMap", "new ConcurrentMap<K, V>(): ConcurrentMap<K, V>", "Thread-safe map; no cross-thread ordering guarantee."),
 ];

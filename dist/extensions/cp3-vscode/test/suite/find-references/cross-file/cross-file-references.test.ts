@@ -5,7 +5,7 @@ referencesCases("Find references: cross-file symbols", [
     {
         name: "an imported function referenced twice in the importing file is found twice",
         source: "import { helper } from \"./util.cp3\";\nconst a = __CURSOR__helper();\nconst b = helper();\n",
-        modules: [["util.cp3", "export function helper(): number { return 1; }\n"]],
+        modules: [["util.cp3", "export function helper(): i32 { return 1; }\n"]],
         expectSomeLines: [0, 1, 2],
         includeDeclaration: true,
     },
@@ -19,7 +19,7 @@ referencesCases("Find references: cross-file symbols", [
     {
         name: "a re-exported symbol referenced through a barrel is found",
         source: "import { helper } from \"./barrel.cp3\";\nconst out = __CURSOR__helper();\n",
-        modules: [["barrel.cp3", "export * from \"./base.cp3\";\n"], ["base.cp3", "export function helper(): number { return 1; }\n"]],
+        modules: [["barrel.cp3", "export * from \"./base.cp3\";\n"], ["base.cp3", "export function helper(): i32 { return 1; }\n"]],
         expectSomeLines: [0, 1],
         includeDeclaration: true,
     },
@@ -47,21 +47,21 @@ referencesCases("Find references: cross-file symbols", [
     {
         name: "a local module's symbol referenced across three files is found",
         source: "import { combine } from \"./util.cp3\";\nimport other from \"./other.cp3\";\nconst joined = __CURSOR__combine(\"a\", \"b\");\n",
-        modules: [["util.cp3", "export function combine(a: string, b: string): string {\n  return a + b;\n}\n"], ["other.cp3", "export default function other(): number { return 1; }\n"]],
+        modules: [["util.cp3", "export function combine(a: string, b: string): string {\n  return a + b;\n}\n"], ["other.cp3", "export default function other(): i32 { return 1; }\n"]],
         expectSomeLines: [0, 2],
         includeDeclaration: true,
     },
     {
         name: "an exported const in a sibling file is found at the import site",
         source: "import { LIMIT } from \"./constants.cp3\";\nconst value = __CURSOR__LIMIT;\n",
-        modules: [["constants.cp3", "export const LIMIT: number = 10;\n"]],
+        modules: [["constants.cp3", "export const LIMIT: i32 = 10;\n"]],
         expectSomeLines: [0, 1],
         includeDeclaration: true,
     },
     {
         name: "an unexported implementation detail produces no cross-file references",
         source: "import helperUnavailable from \"./util.cp3\";\nconst value = __CURSOR__helperUnavailable();\n",
-        modules: [["util.cp3", "const internal = 1;\nexport default function external(): number {\n  return internal;\n}\n"]],
+        modules: [["util.cp3", "const internal = 1;\nexport default function external(): i32 {\n  return internal;\n}\n"]],
         expectSomeLines: [0],
         includeDeclaration: true,
     },

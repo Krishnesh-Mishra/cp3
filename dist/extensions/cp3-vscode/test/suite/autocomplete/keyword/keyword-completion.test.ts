@@ -39,13 +39,13 @@ completionCases("Autocomplete: keyword completion", [
     },
     {
         name: "parameter list offers ref",
-        source: "function bump(__CURSOR__x: number): undefined {}\n",
+        source: "function bump(__CURSOR__x: i32): undefined {}\n",
         expectPresent: ["ref"],
     },
     {
         name: "type position offers primitive types but not statement keywords",
-        source: "function id(value: __CURSOR__): number { return 0; }\n",
-        expectPresent: ["number", "string"],
+        source: "function id(value: __CURSOR__): i32 { return 0; }\n",
+        expectPresent: ["i32", "string"],
         expectAbsent: ["finally", "catch", "implements", "private"],
     },
     {

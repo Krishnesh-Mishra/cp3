@@ -43,7 +43,7 @@ completionCases("Autocomplete: import completion", [
     {
         name: "export star re-export is offered in the importing file",
         source: "import { helper } from \"./barrel.cp3\";\nconst value = __CURSOR__;\n",
-        modules: [["barrel.cp3", "export * from \"./base.cp3\";\n"], ["base.cp3", "export function helper(): number { return 1; }\n"]],
+        modules: [["barrel.cp3", "export * from \"./base.cp3\";\n"], ["base.cp3", "export function helper(): i32 { return 1; }\n"]],
         expectPresent: ["helper"],
     },
     {
@@ -55,7 +55,7 @@ completionCases("Autocomplete: import completion", [
     {
         name: "two exported functions from one module are both offered",
         source: "import { one, two } from \"./util.cp3\";\nconst value = __CURSOR__;\n",
-        modules: [["util.cp3", "export function one(): number { return 1; }\nexport function two(): number { return 2; }\n"]],
+        modules: [["util.cp3", "export function one(): i32 { return 1; }\nexport function two(): i32 { return 2; }\n"]],
         expectPresent: ["one", "two"],
     },
     {
@@ -77,7 +77,7 @@ completionCases("Autocomplete: import completion", [
     {
         name: "imported interface offers its name in type position",
         source: "import { Config } from \"./util.cp3\";\nconst c: __CURSOR__\n",
-        modules: [["util.cp3", "export interface Config {\n  retries: number;\n}\n"]],
+        modules: [["util.cp3", "export interface Config {\n  retries: i32;\n}\n"]],
         expectPresent: ["Config"],
     },
     {

@@ -29,7 +29,10 @@ function collectTestFiles(dir) {
 
 module.exports.run = async function run() {
     const suiteDir = path.join(__dirname, "..", "out", "test", "suite");
-    const allFiles = collectTestFiles(suiteDir).sort();
+    // Ignore stale generated files left behind after a test moves or is removed.
+    const allFiles = collectTestFiles(suiteDir).filter(file => fs.existsSync(
+        path.join(__dirname, "suite", path.relative(suiteDir, file).replace(/\.js$/, ".ts")),
+    )).sort();
     let files = allFiles;
     // Optional comma-separated substring filter on the relative path
     // (e.g. CP3_TEST_FILTER="snippets,integration/imports-navigation").
@@ -78,6 +81,12 @@ module.exports.run = async function run() {
     let passed = 0;
     const failing = [];
     const runner = mocha.run(() => undefined);
+    const progressPath = path.join(__dirname, "..", "out", `test-progress-${shardIndex}.json`);
+    runner.on("test", test => {
+        if ((passed + failing.length) % 25 === 0) {
+            fs.writeFileSync(progressPath, JSON.stringify({ passed, failures: failing.length, current: test.fullTitle() }));
+        }
+    });
     runner.on("pass", () => {
         passed += 1;
         if (passed % 100 === 0) {

@@ -1,7 +1,7 @@
 ﻿// Diagnostics / error recovery while typing
 import * as assert from "node:assert/strict";
 import * as vscode from "vscode";
-import { cleanupFixtures, diagnosticCases, writeWorkspaceCase } from "../../harness";
+import { waitForDiagnostics, cleanupFixtures, diagnosticCases, writeWorkspaceCase } from "../../harness";
 
 diagnosticCases("Diagnostics: error recovery fixtures", [
     {
@@ -54,8 +54,8 @@ suite("Diagnostics: error recovery while typing", () => {
         },
         {
             name: "fixing a type mismatch clears the diagnostic",
-            broken: "let x: number = 1;\nx = \"bad\";\n",
-            fixed: "let x: number = 1;\nx = 2;\n",
+            broken: "let x: i32 = 1;\nx = \"bad\";\n",
+            fixed: "let x: i32 = 1;\nx = 2;\n",
         },
         {
             name: "fixing a missing import clears the diagnostic",
@@ -69,8 +69,8 @@ suite("Diagnostics: error recovery while typing", () => {
         },
         {
             name: "fixing a bad call argument clears the diagnostic",
-            broken: "function add(a: number, b: number): number {\n  return a + b;\n}\nconst total = add(1);\n",
-            fixed: "function add(a: number, b: number): number {\n  return a + b;\n}\nconst total = add(1, 2);\n",
+            broken: "function add(a: i32, b: i32): i32 {\n  return a + b;\n}\nconst total = add(1);\n",
+            fixed: "function add(a: i32, b: i32): i32 {\n  return a + b;\n}\nconst total = add(1, 2);\n",
         },
     ];
 
@@ -78,25 +78,13 @@ suite("Diagnostics: error recovery while typing", () => {
         test(fixCase.name, async () => {
             const uri = writeWorkspaceCase(`recovery-${Math.random().toString(36).slice(2, 10)}.cp3`, fixCase.broken, "diagnostics");
             const document = await vscode.workspace.openTextDocument(uri);
-            const deadline = Date.now() + 30_000;
-            let broken = vscode.languages.getDiagnostics(document.uri);
-            while (broken.length === 0 && Date.now() < deadline) {
-                await new Promise((resolve) => setTimeout(resolve, 400));
-                broken = vscode.languages.getDiagnostics(document.uri);
-            }
-            assert.ok(broken.length > 0, "expected at least one diagnostic on the broken source");
-            const editor = await vscode.window.showTextDocument(document);
-            const wholeRange = new vscode.Range(
-                document.positionAt(0),
-                document.positionAt(document.getText().length),
-            );
-            await editor.edit((builder) => builder.replace(wholeRange, fixCase.fixed));
-            const fixedDeadline = Date.now() + 30_000;
-            let fixed = vscode.languages.getDiagnostics(document.uri);
-            while (fixed.some((d) => d.severity === vscode.DiagnosticSeverity.Error) && Date.now() < fixedDeadline) {
-                await new Promise((resolve) => setTimeout(resolve, 400));
-                fixed = vscode.languages.getDiagnostics(document.uri);
-            }
+            const broken = await waitForDiagnostics(document.uri);
+            assert.ok(broken.some(d => d.severity === vscode.DiagnosticSeverity.Error),
+                "expected an error on the broken source");
+            const edit = new vscode.WorkspaceEdit();
+            edit.replace(uri, new vscode.Range(document.positionAt(0), document.positionAt(document.getText().length)), fixCase.fixed);
+            assert.ok(await vscode.workspace.applyEdit(edit));
+            const fixed = await waitForDiagnostics(document.uri);
             assert.ok(
                 fixed.every((d) => d.severity !== vscode.DiagnosticSeverity.Error),
                 `expected no errors after the fix; got: ${fixed.map((d) => `${d.range.start.line + 1}:${d.range.start.character + 1} ${String(d.code ?? "")} ${d.message}`).join(" | ")}`,

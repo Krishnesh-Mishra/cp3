@@ -38,7 +38,7 @@ import {
     type StdlibModule,
 } from "./stdlibCatalog";
 import { isInsideProject, projectRootFor, relativeSpecifier, sameFile } from "./projectRoot";
-import { compositeScore, matchRank, sortTextFor } from "./ranking";
+import { weightedRank, compositeScore, matchRank, sortTextFor } from "./ranking";
 
 const MAX_MEMBER_ITEMS = 100;
 const MAX_NAMED_ITEMS = 8;
@@ -165,7 +165,9 @@ export class Cp3SuggestionProvider implements vscode.CompletionItemProvider {
         const wordMatch = linePrefix.match(/[A-Za-z_$][\w$]*$/);
         if (!wordMatch) return [];
         const query = wordMatch[0];
+        const version = document.version;
         const root = await projectRootFor(document.uri.fsPath);
+        if (token.isCancellationRequested || document.version !== version) return [];
         return this.identifierSuggestions(document, position, imports, query, wordMatch.index ?? 0, root);
     }
 
@@ -205,7 +207,7 @@ export class Cp3SuggestionProvider implements vscode.CompletionItemProvider {
             if (!matched.ok) continue;
             const usage = this.index.memberUsage(member.name);
             const prior = memberPrior(module, member.name);
-            const score = matched.rank + 200 - Math.min(80, Math.floor(Math.log10(1 + usage) * 26)) - Math.min(40, prior);
+            const score = weightedRank(matched.rank, Math.min(80, Math.floor(Math.log10(1 + usage) * 26)) + prior);
             const item = new vscode.CompletionItem(member.name, kindForMember(member.kind));
             item.detail = `${member.signature}  ·  ${module.specifier}`;
             const documentation = new vscode.MarkdownString();
@@ -308,7 +310,7 @@ export class Cp3SuggestionProvider implements vscode.CompletionItemProvider {
         const thisFile = normalizedPath(document.uri);
         const seen = new Set<string>();
         if (query.length >= 1) {
-            for (const candidate of this.index.searchPathModules(queryLower, MAX_SYMBOL_ITEMS)) {
+            for (const candidate of this.index.searchPathModules(queryLower, MAX_SYMBOL_ITEMS, file => isInsideProject(projectRoot, file))) {
                 if (items.length >= MAX_TOTAL_ITEMS) break;
                 if (!isInsideProject(projectRoot, candidate.absolutePath)) continue;
                 if (sameFile(candidate.absolutePath, documentPath)) continue;
@@ -348,14 +350,14 @@ export class Cp3SuggestionProvider implements vscode.CompletionItemProvider {
         // same workspace is not importable from here, so out-of-project
         // candidates are dropped.
         let symbolItems = 0;
-        for (const symbol of this.index.searchSymbols(query, MAX_SYMBOL_ITEMS * 2)) {
+        for (const symbol of this.index.searchSymbols(query, MAX_SYMBOL_ITEMS * 2, file => isInsideProject(projectRoot, file))) {
             if (symbolItems >= MAX_SYMBOL_ITEMS) break;
             if (items.length >= MAX_TOTAL_ITEMS) break;
             if (seen.has(symbol.name)) continue;
-            seen.add(symbol.name);
             if (normalizedPath(symbol.uri) === thisFile) continue;
             if (bound.has(symbol.name)) continue;
             if (!isInsideProject(projectRoot, symbol.uri.fsPath)) continue;
+            seen.add(symbol.name);
             const usage = this.index.usage(symbol.name);
             const pair = this.index.pairUsage(prevToken, symbol.name);
             const score = compositeScore({ query, candidate: symbol.name, corpusUsage: usage, pairUsage: pair });
@@ -508,15 +510,24 @@ export function registerSuggestionEngine(context: vscode.ExtensionContext): void
     const index = new CodebaseIndex();
     context.subscriptions.push(index);
     context.subscriptions.push(vscode.workspace.onDidSaveTextDocument((document) => {
-        if (document.languageId === "cp3") index.refreshSoon();
+        if (document.languageId === "cp3") index.refreshSoon(document.uri);
     }));
     context.subscriptions.push(vscode.workspace.onDidChangeTextDocument((event) => {
         // The rebuild is debounced and prefers open documents' live text, so
         // bursty typing coalesces into one re-scan once the user pauses.
         if (event.document.languageId === "cp3" && event.document.uri.scheme === "file") {
-            index.refreshSoon();
+            index.refreshSoon(event.document.uri);
         }
     }));
+    context.subscriptions.push(vscode.workspace.onDidCloseTextDocument(document => {
+        if (document.languageId === "cp3" && document.uri.scheme === "file") index.refreshSoon(document.uri);
+    }));
+    if (context.extensionMode === vscode.ExtensionMode.Test) {
+        context.subscriptions.push(vscode.commands.registerCommand("_cp3.test.indexFiles", async (files: vscode.Uri[]) => {
+            for (const file of files) index.refreshSoon(file);
+            await index.flush();
+        }));
+    }
     index.start();
 
     const triggers = Array.from(

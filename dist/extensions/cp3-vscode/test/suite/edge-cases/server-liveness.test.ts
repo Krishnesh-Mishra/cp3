@@ -15,7 +15,7 @@ suite("Language server: cold-activation regression", () => {
         await ensureCompilerConfigured();
         const document = await openWorkspaceCase(
             "cold-activation-liveness.cp3",
-            'let x: number = 1;\nx = "bad";\n',
+            'let x: i32 = 1;\nx = "bad";\n',
             "regression",
         );
         const deadline = Date.now() + 45_000;

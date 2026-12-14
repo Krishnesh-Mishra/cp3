@@ -14,13 +14,13 @@ diagnosticCases("Diagnostics: missing properties", [
     },
     {
         name: "missing member of an interface-typed object is an error",
-        source: "interface Sized {\n  length: number;\n  capacity: number;\n}\nconst s: Sized = { length: 1 };\n",
+        source: "interface Sized {\n  length: i32;\n  capacity: i32;\n}\nconst s: Sized = { length: 1 };\n",
         expect: [{ severity: "error" }],
     },
     {
         name: "missing member of an interface-typed object reports at the literal",
-        source: "interface Point {\n  x: number;\n  y: number;\n}\nconst p: Point = { x: 1 };\n",
-        expect: [{ severity: "error", line: 4 }],
+        source: "interface Point {\n  x: f64;\n  y: f64;\n}\nconst p: Point = { x: 1 };\n",
+        expect: [{ severity: "error", line: 5 }],
     },
     {
         name: "deep missing property is an error on the unknown member",
@@ -29,7 +29,7 @@ diagnosticCases("Diagnostics: missing properties", [
     },
     {
         name: "missing property in an interface implementation is an error",
-        source: "interface Pair {\n  left: number;\n  right: number;\n}\nclass Impl implements Pair {\n  left: number = 1;\n}\n",
+        source: "interface Pair {\n  left: i32;\n  right: i32;\n}\nclass Impl implements Pair {\n  left: i32 = 1;\n}\n",
         expect: [{ severity: "error" }],
     },
     {
@@ -44,12 +44,12 @@ diagnosticCases("Diagnostics: missing properties", [
     },
     {
         name: "missing property passed as an object argument is an error",
-        source: "interface Config {\n  retries: number;\n  timeout: number;\n}\nfunction run(c: Config): undefined {}\nrun({ retries: 1 });\n",
+        source: "interface Config {\n  retries: i32;\n  timeout: i32;\n}\nfunction run(c: Config): undefined {}\nrun({ retries: 1 });\n",
         expect: [{ severity: "error" }],
     },
     {
         name: "valid object literal against a complete interface is not an error",
-        source: "import console from \"std/console\";\ninterface Sized {\n  length: number;\n}\nconst s: Sized = { length: 1 };\nconsole.log(`${s.length}`);\n",
+        source: "import console from \"std/console\";\ninterface Sized {\n  length: f64;\n}\nconst s: Sized = { length: 1 };\nconsole.log(`${s.length}`);\n",
         expect: [],
         expectNoDiagnostics: true,
     },

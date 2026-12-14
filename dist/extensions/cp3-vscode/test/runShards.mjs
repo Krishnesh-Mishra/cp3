@@ -3,7 +3,7 @@
 // extension host, temporary workspace and language-server process, so the
 // shards can proceed independently and safely execute all ~1,400 cases.
 //
-//   CP3_TEST_SHARDS=5 npm test             # default: min(5, cpu count)
+//   CP3_TEST_SHARDS=5 npm test             # default: one hidden host
 //   CP3_TEST_SHARDS=4 node test/runShards.mjs
 //
 // Every shard launches test/runTest.mjs with CP3_TEST_SHARDS and
@@ -19,10 +19,16 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const extensionRoot = path.resolve(here, "..");
 const outDir = path.join(extensionRoot, "out");
 
-const shards = Math.max(1, Math.min(16, Number(process.env.CP3_TEST_SHARDS ?? "0") || Math.min(5, cpus().length)));
+const shards = Math.max(1, Math.min(16, Number(process.env.CP3_TEST_SHARDS ?? "0") || 1));
 if (shards === 1) {
+    const results = path.join(outDir, "mocha-results.json");
+    rmSync(results, { force: true });
     const code = await launch(0, 1);
-    process.exit(code);
+    if (!existsSync(results)) throw new Error("VS Code host exited without results");
+    const report = JSON.parse(readFileSync(results, "utf8"));
+    console.error(`[cp3-tests] ${report.passed} passed, ${report.failures} failed across ${report.totalFiles} files in ${report.elapsedMs}ms`);
+    for (const failure of report.failing) console.error(failure.title, failure.message);
+    process.exit(code || (report.failures || !report.totalFiles ? 1 : 0));
 }
 
 console.error(`[cp3-tests] launching ${shards} parallel shard(s) (${cpus().length} CPUs)`);
@@ -38,7 +44,7 @@ const exitCodes = await Promise.all(
 
 // Merge the shard results.
 const merged = { totalFiles: 0, passed: 0, failures: 0, elapsedMs: 0, failing: [] };
-let foundAny = false;
+let completed = 0;
 for (let index = 0; index < shards; index += 1) {
     const resultsPath = path.join(outDir, `mocha-results-shard-${index}-of-${shards}.json`);
     if (!existsSync(resultsPath)) {
@@ -51,13 +57,13 @@ for (let index = 0; index < shards; index += 1) {
     merged.failures += shard.failures;
     merged.elapsedMs = Math.max(merged.elapsedMs, shard.elapsedMs);
     merged.failing.push(...shard.failing);
-    foundAny = true;
+    completed++;
 }
 merged.elapsedSec = Math.round(merged.elapsedMs / 1000);
 writeFileSync(path.join(outDir, "mocha-results.json"), JSON.stringify(merged, null, 2));
 console.error(`[cp3-tests] merged: ${merged.passed} passed, ${merged.failures} failed across ${merged.totalFiles} file(s) in ${merged.elapsedSec}s`);
 
-if (!foundAny || exitCodes.some((code) => code !== 0) || merged.failures > 0) {
+if (completed !== shards || !merged.totalFiles || exitCodes.some((code) => code !== 0) || merged.failures > 0) {
     process.exitCode = 1;
 }
 
@@ -71,7 +77,19 @@ async function launch(index, total) {
                 CP3_TEST_SHARD_INDEX: String(index),
             },
         };
-        const child = spawn(process.execPath, [path.join(here, "runTest.mjs")], { ...logs, stdio: "inherit" });
+        const runner = path.join(here, "runTest.mjs");
+        const hidden = process.env.CP3_TEST_VISIBLE !== "1";
+        let command = process.execPath;
+        let args = [runner];
+        if (hidden && process.platform === "win32") {
+            command = "powershell.exe";
+            args = ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File",
+                path.join(here, "hidden.ps1"), process.execPath, runner];
+        } else if (hidden && process.platform === "linux") {
+            command = "xvfb-run";
+            args = ["-a", process.execPath, runner];
+        }
+        const child = spawn(command, args, { ...logs, windowsHide: true, stdio: "inherit" });
         child.on("error", reject);
         child.on("close", (code) => resolve(code ?? 1));
     });

@@ -21,7 +21,7 @@ function writeProject(name: string, count: number): string {
     for (let index = 0; index < count; index += 1) {
         fs.writeFileSync(
             path.join(root, `module-${index}.cp3`),
-            `export function perf_target_${index}(value: number): number {\n  return value + ${index};\n}\n`,
+            `export function perf_target_${index}(value: i32): i32 {\n  return value + ${index};\n}\n`,
         );
     }
     return root;
@@ -134,7 +134,7 @@ suite("Performance: small and large projects", () => {
 
     test("diagnostics after an edit land in a reasonable window", async () => {
         await ensureCompilerConfigured();
-        const uri = writeWorkspaceCase("perf-diagnostics.cp3", "let x: number = 1;\nx = \"bad\";\n", "perf");
+        const uri = writeWorkspaceCase("perf-diagnostics.cp3", "let x: i32 = 1;\nx = \"bad\";\n", "perf");
         const document = await vscode.workspace.openTextDocument(uri);
         const before = Date.now();
         const deadline = Date.now() + 30_000;
@@ -165,7 +165,7 @@ suite("Performance: small and large projects", () => {
         await ensureCompilerConfigured();
         const uri = writeWorkspaceCase(
             "perf-typing.cp3",
-            "function helper(): number {\n  return helperDeep();\n}\nfunction helperDeep(): number {\n  return 42;\n}\nconst value = __CURSOR__\n",
+            "function helper(): i32 {\n  return helperDeep();\n}\nfunction helperDeep(): i32 {\n  return 42;\n}\nconst value = __CURSOR__\n",
             "perf",
         );
         const document = await vscode.workspace.openTextDocument(uri);

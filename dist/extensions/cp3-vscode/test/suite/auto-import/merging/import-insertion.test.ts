@@ -7,7 +7,7 @@ autoImportCases("Auto-import: merging and insertion point", [
     {
         name: "accepting a suggestion inserts below the last existing import",
         source: "import { one } from \"./util-one.cp3\";\nimport console from \"std/console\";\nconst joined = __CURSOR__\n",
-        modules: [["util-one.cp3", "export function one(): number { return 1; }\n"],
+        modules: [["util-one.cp3", "export function one(): i32 { return 1; }\n"],
                   ["util-two.cp3", "export function combine(a: string): string { return a; }\n"]],
         expectOffered: "combine",
         expectImportInserted: "import { combine }",
@@ -22,7 +22,7 @@ autoImportCases("Auto-import: merging and insertion point", [
     {
         name: "import block with a comment line still inserts an import",
         source: "import { one } from \"./util-one.cp3\";\n// keep me\nconst joined = __CURSOR__\n",
-        modules: [["util-one.cp3", "export function one(): number { return 1; }\n"],
+        modules: [["util-one.cp3", "export function one(): i32 { return 1; }\n"],
                   ["util.cp3", util]],
         expectOffered: "combine",
         expectImportInserted: "import { combine }",
@@ -44,7 +44,7 @@ autoImportCases("Auto-import: merging and insertion point", [
     {
         name: "a named import from the same module keeps its specifier shape",
         source: "import { one } from \"./util.cp3\";\nconst joined = __CURSOR__\n",
-        modules: [["util.cp3", "export function one(): number { return 1; }\nexport function combine(a: string): string { return a; }\n"]],
+        modules: [["util.cp3", "export function one(): i32 { return 1; }\nexport function combine(a: string): string { return a; }\n"]],
         expectOffered: "combine",
         expectImportInserted: "import { combine }",
     },

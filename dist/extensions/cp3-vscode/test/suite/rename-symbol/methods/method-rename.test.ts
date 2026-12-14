@@ -32,7 +32,7 @@ renameCases("Rename symbol: methods and classes", [
     },
     {
         name: "an abstract method is renamed at the abstract declaration and the implementation",
-        source: "abstract class Shape {\n  abstract area(): number;\n}\nclass Square extends Shape {\n  __CURSOR__area(): number { return 1; }\n}\n",
+        source: "abstract class Shape {\n  abstract area(): i32;\n}\nclass Square extends Shape {\n  __CURSOR__area(): i32 { return 1; }\n}\n",
         newName: "surface",
     },
     {

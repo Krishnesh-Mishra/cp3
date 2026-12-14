@@ -52,7 +52,7 @@ autoImportCases("Auto-import: directory index resolution", [
     {
         name: "a folder with both index and a named module prefers the explicit file",
         source: "const joined = __CURSOR__\n",
-        modules: [["mathx/index.cp3", "export const UNRELATED: number = 1;\n"], ["mathx/combine.cp3", indexModule]],
+        modules: [["mathx/index.cp3", "export const UNRELATED: i32 = 1;\n"], ["mathx/combine.cp3", indexModule]],
         expectOffered: "combine",
         expectImportInserted: "combine.cp3",
     },
@@ -73,7 +73,7 @@ autoImportCases("Auto-import: directory index resolution", [
     {
         name: "an index does not shadow a same-name explicit module import",
         source: "const joined = __CURSOR__\n",
-        modules: [["mathx.cp3", indexModule], ["mathx/index.cp3", "export const OTHER: number = 1;\n"]],
+        modules: [["mathx.cp3", indexModule], ["mathx/index.cp3", "export const OTHER: i32 = 1;\n"]],
         expectOffered: "combine",
         expectImportInserted: "mathx.cp3",
     },

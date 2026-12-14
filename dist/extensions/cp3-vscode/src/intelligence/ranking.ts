@@ -62,17 +62,17 @@ export function matchRank(query: string, candidate: string): MatchRank {
     }
     if (candidateLower.startsWith(queryLower)) {
         // Shorter candidates win inside the prefix bucket.
-        return { ok: true, rank: 100 + (candidate.length - query.length) };
+        return { ok: true, rank: 100 + Math.min(99, candidate.length - query.length) };
     }
 
     // CamelCase / hump match: query chars must land on word boundaries only.
-    if (isHumpMatch(queryLower, candidateLower)) {
-        return { ok: true, rank: 200 + (candidate.length - query.length) };
+    if (isHumpMatch(queryLower, candidate)) {
+        return { ok: true, rank: 200 + Math.min(99, candidate.length - query.length) };
     }
 
     const substringAt = candidateLower.indexOf(queryLower);
     if (substringAt >= 0) {
-        return { ok: true, rank: 300 + substringAt * 4 + (candidate.length - query.length) };
+        return { ok: true, rank: 300 + Math.min(99, substringAt * 4 + candidate.length - query.length) };
     }
 
     const fuzzy = fuzzySubsequence(queryLower, candidateLower);
@@ -87,7 +87,7 @@ function isHumpMatch(query: string, candidate: string): boolean {
     for (const ch of query) {
         let found = -1;
         while (cursor < candidate.length) {
-            if (candidate[cursor] === ch && isBoundary(candidate, cursor)) {
+            if (candidate[cursor].toLowerCase() === ch && isBoundary(candidate, cursor)) {
                 found = cursor;
                 break;
             }
@@ -134,7 +134,12 @@ export function compositeScore(input: ScoreInput): number | undefined {
     const corpus = Math.min(80, Math.floor(Math.log10(1 + input.corpusUsage) * 26));
     const pair = Math.min(60, Math.floor(Math.log10(1 + input.pairUsage) * 30));
     const prior = Math.min(40, input.staticPrior ?? 0);
-    return matched.rank + 200 - corpus - pair - prior;
+    return weightedRank(matched.rank, corpus + pair + prior);
+}
+
+/** Keep the match class dominant even for very frequent workspace names. */
+export function weightedRank(rank: number, bonus: number): number {
+    return Math.floor(rank / 100) * 300 + rank % 100 + 180 - Math.min(180, bonus);
 }
 
 export function sortTextFor(score: number): string {

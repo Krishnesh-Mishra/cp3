@@ -32,7 +32,7 @@ codeActionCases("Code actions: quick fixes", [
     },
     {
         name: "an import for a missing name offers the missing-import fix",
-        source: "__CURSOR__let x = Math.random();\n",
+        source: "let x = __CURSOR__Math.random();\n",
         expectTitle: ["std/math"],
     },
     {
@@ -107,7 +107,7 @@ codeActionCases("Code actions: quick fixes", [
     },
     {
         name: "an unknown member of an interface-typed value offers a fix",
-        source: "interface Sized { size(): number }\nfunction f(s: Sized): undefined {\n  s.__CURSOR__siz();\n}\n",
+        source: "interface Sized { size(): i32 }\nfunction f(s: Sized): undefined {\n  s.__CURSOR__siz();\n}\n",
         expectTitle: ["size"],
     },
     {

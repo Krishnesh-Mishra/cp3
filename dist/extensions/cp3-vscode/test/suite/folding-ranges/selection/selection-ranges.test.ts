@@ -9,7 +9,7 @@ selectionRangeCases("Selection ranges: nesting", [
     },
     {
         name: "selection inside a function argument nests the argument",
-        source: "function bump(n: number): undefined {}\nbump(__CURSOR__value);\n",
+        source: "function bump(n: i32): undefined {}\nbump(__CURSOR__value);\n",
         expectRanges: 2,
     },
     {
@@ -19,7 +19,7 @@ selectionRangeCases("Selection ranges: nesting", [
     },
     {
         name: "selection inside a call expression nests the call",
-        source: "function compute(): number { return 1; }\nconst out = __CURSOR__compute();\n",
+        source: "function compute(): i32 { return 1; }\nconst out = __CURSOR__compute();\n",
         expectRanges: 2,
     },
     {
@@ -34,7 +34,7 @@ selectionRangeCases("Selection ranges: nesting", [
     },
     {
         name: "selection inside a return statement nests the expression",
-        source: "function f(): number {\n  return __CURSOR__1 + 2;\n}\n",
+        source: "function f(): i32 {\n  return __CURSOR__1 + 2;\n}\n",
         expectRanges: 2,
     },
     {
@@ -49,7 +49,7 @@ selectionRangeCases("Selection ranges: nesting", [
     },
     {
         name: "selection inside a class property initializer nests the value",
-        source: "class Counter {\n  count: number = __CURSOR__0;\n}\n",
+        source: "class Counter {\n  count: i32 = __CURSOR__0;\n}\n",
         expectRanges: 2,
     },
 ]);

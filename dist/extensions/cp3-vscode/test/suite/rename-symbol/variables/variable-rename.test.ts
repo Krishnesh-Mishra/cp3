@@ -16,7 +16,7 @@ renameCases("Rename symbol: variables", [
     },
     {
         name: "a let declared inside a function is renamed within the function",
-        source: "function main(): number {\n  let count = 0;\n  count = count + 1;\n  return __CURSOR__count;\n}\n",
+        source: "function main(): i32 {\n  let count = 0;\n  count = count + 1;\n  return __CURSOR__count;\n}\n",
         newName: "total",
     },
     {
@@ -27,12 +27,12 @@ renameCases("Rename symbol: variables", [
     },
     {
         name: "a for-loop index is renamed at both sites",
-        source: "function main(): number {\n  for (let i = 0; i < 3; i += 1) {\n    print(__CURSOR__i);\n  }\n  return 0;\n}\n",
+        source: "function main(): i32 {\n  for (let i = 0; i < 3; i += 1) {\n    print(__CURSOR__i);\n  }\n  return 0;\n}\n",
         newName: "iteration",
     },
     {
         name: "a shadowed local is renamed without touching the outer variable",
-        source: "const shared = 100;\nfunction main(): number {\n  const shared = 1;\n  return __CURSOR__shared;\n}\n",
+        source: "const shared = 100;\nfunction main(): i32 {\n  const shared = 1;\n  return __CURSOR__shared;\n}\n",
         newName: "inner",
         expectEditCount: 2,
     },
@@ -44,7 +44,7 @@ renameCases("Rename symbol: variables", [
     },
     {
         name: "a variable used in a nested closure is renamed at the closure site",
-        source: "function main(): number {\n  const base = 40;\n  const add = (): number => base + 2;\n  return __CURSOR__base;\n}\n",
+        source: "function main(): i32 {\n  const base = 40;\n  const add = (): i32 => base + 2;\n  return __CURSOR__base;\n}\n",
         newName: "seed",
         expectEditCount: 3,
     },

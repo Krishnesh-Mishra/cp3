@@ -19,12 +19,12 @@ hoverCases("Hover: classes and interfaces", [
     },
     {
         name: "an interface hover in an implements clause shows the interface",
-        source: "interface Sized {\n  size: number;\n}\nclass Impl implements __CURSOR__Sized {\n  size: number = 1;\n}\n",
+        source: "interface Sized {\n  size: i32;\n}\nclass Impl implements __CURSOR__Sized {\n  size: i32 = 1;\n}\n",
         contains: ["Sized"],
     },
     {
         name: "an interface hover in a parameter annotation shows the interface",
-        source: "interface Config {\n  retries: number;\n}\nfunction load(c: __CURSOR__Config): undefined {}\n",
+        source: "interface Config {\n  retries: i32;\n}\nfunction load(c: __CURSOR__Config): undefined {}\n",
         contains: ["Config"],
     },
     {
@@ -39,17 +39,17 @@ hoverCases("Hover: classes and interfaces", [
     },
     {
         name: "an abstract method hover shows the abstract signature",
-        source: "abstract class Shape {\n  abstract area(): number;\n}\nclass Square extends Shape {\n  area(): number { return 1; }\n}\nconst sq = new Square();\nsq.__CURSOR__area();\n",
+        source: "abstract class Shape {\n  abstract area(): i32;\n}\nclass Square extends Shape {\n  area(): i32 { return 1; }\n}\nconst sq = new Square();\nsq.__CURSOR__area();\n",
         contains: ["area"],
     },
     {
         name: "a getter hover shows the getter signature",
-        source: "class Box {\n  get value(): number { return 1; }\n}\nconst b = new Box();\nconst read = b.__CURSOR__value;\n",
+        source: "class Box {\n  get value(): i32 { return 1; }\n}\nconst b = new Box();\nconst read = b.__CURSOR__value;\n",
         contains: ["value"],
     },
     {
         name: "a property hover shows the member type",
-        source: "class Machine {\n  speed: number = 0;\n}\nconst m = new Machine();\nconst s = m.__CURSOR__speed;\n",
+        source: "class Machine {\n  speed: i32 = 0;\n}\nconst m = new Machine();\nconst s = m.__CURSOR__speed;\n",
         contains: ["speed"],
     },
 ]);

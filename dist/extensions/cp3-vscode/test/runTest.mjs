@@ -6,7 +6,7 @@
 //
 //   node test/runTest.mjs
 
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -21,7 +21,17 @@ const extensionsDir = mkdtempSync(path.join(tmpdir(), "cp3-vscode-test-exts-"));
 const workspaceDir = mkdtempSync(path.join(tmpdir(), "cp3-vscode-test-workspace-"));
 
 try {
+    // Suppress the editor's fallback word list, which otherwise leaks every
+    // identifier from earlier documents into negative member tests.
+    mkdirSync(path.join(userDataDir, "User"), { recursive: true });
+    writeFileSync(path.join(userDataDir, "User", "settings.json"), JSON.stringify({
+        "editor.wordBasedSuggestions": "off",
+        "workbench.startupEditor": "none",
+        "extensions.autoUpdate": false,
+        "update.mode": "none",
+    }));
     await runTests({
+        vscodeExecutablePath: process.env.CP3_TEST_VSCODE,
         extensionDevelopmentPath,
         extensionTestsPath,
         launchArgs: [
@@ -30,6 +40,9 @@ try {
             "--disable-workspace-trust",
             "--disable-telemetry",
             "--disable-gpu",
+            "--disable-background-timer-throttling",
+            "--disable-renderer-backgrounding",
+            "--disable-backgrounding-occluded-windows",
             "--start-minimized",
             "--user-data-dir", userDataDir,
             "--extensions-dir", extensionsDir,

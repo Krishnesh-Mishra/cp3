@@ -4,7 +4,7 @@ import { hoverCases } from "../../harness";
 hoverCases("Hover: functions and signatures", [
     {
         name: "a function hover shows the callee with its parameters",
-        source: "function add(a: number, b: number): number {\n  return a + b;\n}\nconst total = __CURSOR__add(1, 2);\n",
+        source: "function add(a: i32, b: i32): i32 {\n  return a + b;\n}\nconst total = __CURSOR__add(1, 2);\n",
         contains: ["add"],
     },
     {
@@ -24,12 +24,12 @@ hoverCases("Hover: functions and signatures", [
     },
     {
         name: "a documented function hover shows the param documentation",
-        source: "/**\n * Doubles a number.\n * @param value The input to double.\n * @returns The doubled value.\n */\nfunction dbl(value: number): number {\n  return value * 2;\n}\nconst out = __CURSOR__dbl(4);\n",
+        source: "/**\n * Doubles a i32.\n * @param value The input to double.\n * @returns The doubled value.\n */\nfunction dbl(value: i32): i32 {\n  return value * 2;\n}\nconst out = __CURSOR__dbl(4);\n",
         contains: ["The input to double"],
     },
     {
         name: "a documented function hover shows the return doc",
-        source: "/**\n * Adds two values.\n * @returns The sum of the inputs.\n */\nfunction sum(a: number, b: number): number {\n  return a + b;\n}\nconst out = __CURSOR__sum(1, 2);\n",
+        source: "/**\n * Adds two values.\n * @returns The sum of the inputs.\n */\nfunction sum(a: i32, b: i32): i32 {\n  return a + b;\n}\nconst out = __CURSOR__sum(1, 2);\n",
         contains: ["sum"],
     },
     {
@@ -39,13 +39,13 @@ hoverCases("Hover: functions and signatures", [
     },
     {
         name: "an async function hover shows the promise return",
-        source: "async function pending(): Promise<number> {\n  return 1;\n}\nconst p = __CURSOR__pending();\n",
+        source: "async function pending(): Promise<i32> {\n  return 1;\n}\nconst p = __CURSOR__pending();\n",
         contains: ["Promise"],
     },
     {
         name: "an arrow function hover shows its type",
-        source: "const dbl = (n: number): number => n * 2;\nconst out = __CURSOR__dbl(2);\n",
-        contains: ["number"],
+        source: "const dbl = (n: i32): i32 => n * 2;\nconst out = __CURSOR__dbl(2);\n",
+        contains: ["i32"],
     },
     {
         // cp3 has no `void`; a function annotated `undefined` is rejected

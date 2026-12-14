@@ -9,7 +9,7 @@ completionCases("Autocomplete: cursor-position edge cases", [
     },
     {
         name: "cursor right before an existing member name",
-        source: "const user = { name: \"Test\", age: 25, nickname: \"nk\" };\nuser.na__CURSOR__ame;\n",
+        source: "const user = { name: \"Test\", age: 25, nickname: \"nk\" };\nuser.n__CURSOR__ame;\n",
         expectPresent: ["name", "nickname"],
         expectAbsent: ["age"],
     },
@@ -51,7 +51,7 @@ completionCases("Autocomplete: cursor-position edge cases", [
     },
     {
         name: "cursor at start of line inside a call argument",
-        source: "function consume(value: number): undefined {}\nconst value = 7;\nconsume(\n  __CURSOR__\n);\n",
+        source: "function consume(value: i32): undefined {}\nconst value = 7;\nconsume(\n  __CURSOR__\n);\n",
         expectPresent: ["value"],
     },
 ]);

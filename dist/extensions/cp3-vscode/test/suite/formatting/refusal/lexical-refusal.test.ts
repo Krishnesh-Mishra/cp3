@@ -24,7 +24,7 @@ formattingCases("Document formatting: lexical-error refusal", [
     },
     {
         name: "an invalid numeric literal deep in a function is refused",
-        source: "function f(): number {\n  const broken = 0xZZ;\n  return broken;\n}\n",
+        source: "function f(): i32 {\n  const broken = 0xZZ;\n  return broken;\n}\n",
         expectNoEdits: true,
     },
     {
@@ -49,7 +49,7 @@ formattingCases("Document formatting: lexical-error refusal", [
     },
     {
         name: "an unmatched block comment inside a class is refused",
-        source: "class Machine {\n  /* open\n  value: number = 0;\n}\n",
+        source: "class Machine {\n  /* open\n  value: i32 = 0;\n}\n",
         expectNoEdits: true,
     },
 ]);

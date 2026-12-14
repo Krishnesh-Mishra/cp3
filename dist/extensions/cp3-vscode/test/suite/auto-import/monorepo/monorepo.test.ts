@@ -15,7 +15,7 @@ autoImportCases("Auto-import: monorepo resolution", [
     {
         name: "an export from one package is offered to another package's source",
         source: "const value = __CURSOR__\n",
-        modules: [["packages/app/entry.cp3", "export function entry(): number { return 1; }\n"],
+        modules: [["packages/app/entry.cp3", "export function entry(): i32 { return 1; }\n"],
                   ["packages/lib-a/index.cp3", libA]],
         expectOffered: "fromLibA",
         expectImportInserted: "lib-a",

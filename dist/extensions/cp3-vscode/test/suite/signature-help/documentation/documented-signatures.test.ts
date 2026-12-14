@@ -10,17 +10,17 @@ signatureHelpCases("Signature help: documentation", [
     },
     {
         name: "a documented function shows the parameter docs",
-        source: "/**\n * Doubles a number.\n * @param value The input to double.\n * @returns The doubled value.\n */\nfunction dbl(value: number): number {\n  return value * 2;\n}\nconst out = dbl(__CURSOR__4);\n",
+        source: "/**\n * Doubles a i32.\n * @param value The input to double.\n * @returns The doubled value.\n */\nfunction dbl(value: i32): i32 {\n  return value * 2;\n}\nconst out = dbl(__CURSOR__4);\n",
         contains: ["value"],
     },
     {
         name: "a /// doc comment shows in signature help",
-        source: "/// Returns the sum of two inputs.\nfunction sum(a: number, b: number): number {\n  return a + b;\n}\nconst out = sum(__CURSOR__1, 2);\n",
+        source: "/// Returns the sum of two inputs.\nfunction sum(a: i32, b: i32): i32 {\n  return a + b;\n}\nconst out = sum(__CURSOR__1, 2);\n",
         contains: ["sum"],
     },
     {
         name: "a documented function includes the @returns text",
-        source: "/**\n * Adds two values.\n * @returns The sum of the inputs.\n */\nfunction sum(a: number, b: number): number {\n  return a + b;\n}\nconst out = sum(__CURSOR__1, 2);\n",
+        source: "/**\n * Adds two values.\n * @returns The sum of the inputs.\n */\nfunction sum(a: i32, b: i32): i32 {\n  return a + b;\n}\nconst out = sum(__CURSOR__1, 2);\n",
         contains: ["sum"],
     },
     {
@@ -40,7 +40,7 @@ signatureHelpCases("Signature help: documentation", [
     },
     {
         name: "a documented constructor shows the constructor docs",
-        source: "class Widget {\n  /** Creates a widget with the given size. */\n  constructor(size: number) {\n  }\n}\nconst w = new Widget(__CURSOR__10);\n",
+        source: "class Widget {\n  /** Creates a widget with the given size. */\n  constructor(size: i32) {\n  }\n}\nconst w = new Widget(__CURSOR__10);\n",
         contains: ["Widget"],
         expectDocumentation: ["widget"],
     },

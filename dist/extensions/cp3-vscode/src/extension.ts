@@ -400,6 +400,12 @@ export async function startClient(forced = false): Promise<void> {
         ],
         outputChannel: output(),
         errorHandler: errorHandler(attempt),
+        middleware: {
+            handleDiagnostics(uri, diagnostics, next) {
+                next(uri, diagnostics);
+                testPublications?.add(uri.toString());
+            },
+        },
         initializationFailedHandler: (error) => {
             // Returning true would make the library re-send `initialize` to
             // the same broken server. Report once and stay down instead.
@@ -518,7 +524,21 @@ class Cp3DebugAdapterFactory implements vscode.DebugAdapterDescriptorFactory {
     }
 }
 
+// A successful empty publication also counts. VS Code emits no change event
+// for an already empty collection, so integration tests need this boundary.
+let testPublications: Set<string> | undefined;
+
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
+    if (context.extensionMode === vscode.ExtensionMode.Test) {
+        const published = testPublications = new Set<string>();
+        context.subscriptions.push(
+            vscode.commands.registerCommand("_cp3.test.hasChecked", (uri: string) => published.has(uri)),
+            vscode.workspace.onDidCloseTextDocument(doc => published.delete(doc.uri.toString())),
+            vscode.workspace.onDidChangeTextDocument(event => {
+                if (event.contentChanges.length) published.delete(event.document.uri.toString());
+            }),
+        );
+    }
     context.subscriptions.push(output());
     context.subscriptions.push(runOutputChannel());
     registerEditorFeatures(context);

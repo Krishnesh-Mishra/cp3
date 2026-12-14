@@ -4,14 +4,14 @@ import { referencesCases } from "../../harness";
 referencesCases("Find references: local symbols", [
     {
         name: "a function is referenced as declaration and two call sites",
-        source: "function add(a: number, b: number): number {\n  return a + b;\n}\nconst total = __CURSOR__add(1, 2);\nconst other = add(3, 4);\n",
+        source: "function add(a: i32, b: i32): i32 {\n  return a + b;\n}\nconst total = __CURSOR__add(1, 2);\nconst other = add(3, 4);\n",
         expectCount: 3,
         expectSomeLines: [0, 3, 4],
         includeDeclaration: true,
     },
     {
         name: "a function is referenced once at the call site without the declaration",
-        source: "function add(a: number, b: number): number {\n  return a + b;\n}\nconst total = __CURSOR__add(1, 2);\n",
+        source: "function add(a: i32, b: i32): i32 {\n  return a + b;\n}\nconst total = __CURSOR__add(1, 2);\n",
         expectCount: 1,
         expectSomeLines: [3],
         includeDeclaration: false,
@@ -39,7 +39,7 @@ referencesCases("Find references: local symbols", [
     {
         name: "a function referenced in multiple files is found across the workspace",
         source: "import { helper } from \"./util.cp3\";\nconst value = __CURSOR__helper();\nhelper();\n",
-        modules: [["util.cp3", "export function helper(): number { return 1; }\n"]],
+        modules: [["util.cp3", "export function helper(): i32 { return 1; }\n"]],
         expectCount: 4,
         includeDeclaration: true,
     },
@@ -52,14 +52,14 @@ referencesCases("Find references: local symbols", [
     },
     {
         name: "a local variable referenced twice on one line is found twice",
-        source: "function main(): number {\n  const total = 1;\n  const again = __CURSOR__total + total;\n  return again;\n}\n",
+        source: "function main(): i32 {\n  const total = 1;\n  const again = __CURSOR__total + total;\n  return again;\n}\n",
         expectCount: 2,
         expectSomeLines: [2],
         includeDeclaration: false,
     },
     {
         name: "an unused local reports no references outside its declaration",
-        source: "function main(): number {\n  const __CURSOR__unused = 42;\n  return 0;\n}\n",
+        source: "function main(): i32 {\n  const __CURSOR__unused = 42;\n  return 0;\n}\n",
         expectNone: true,
         includeDeclaration: false,
     },

@@ -18,7 +18,7 @@ completionCases("Autocomplete: object property completion", [
         expectPresent: ["deep", "other"],
     },
     {
-        name: "object with string and number values offers both members",
+        name: "object with string and i32 values offers both members",
         source: "const mixed = { label: \"ok\", count: 3 };\nmixed.__CURSOR__\n",
         expectPresent: ["label", "count"],
     },
@@ -50,7 +50,7 @@ completionCases("Autocomplete: object property completion", [
     },
     {
         name: "object property assigned a function offers it",
-        source: "const api = { refresh(): undefined {} };\napi.__CURSOR__\n",
+        source: "const api = { refresh: (): undefined => {} };\napi.__CURSOR__\n",
         expectPresent: ["refresh"],
     },
     {
@@ -60,7 +60,7 @@ completionCases("Autocomplete: object property completion", [
     },
     {
         name: "interface-typed literal completion suggests the interface's members",
-        source: "interface Point {\n  x: number;\n  y: number;\n}\nconst p: Point = { x: 1, y: 2 };\np.__CURSOR__\n",
+        source: "interface Point {\n  x: i32;\n  y: i32;\n}\nconst p: Point = { x: 1, y: 2 };\np.__CURSOR__\n",
         expectPresent: ["x", "y"],
     },
     {
@@ -70,7 +70,7 @@ completionCases("Autocomplete: object property completion", [
     },
     {
         name: "class instance offers declared property",
-        source: "class Counter {\n  count: number = 0;\n}\nconst c = new Counter();\nc.__CURSOR__\n",
+        source: "class Counter {\n  count: i32 = 0;\n}\nconst c = new Counter();\nc.__CURSOR__\n",
         expectPresent: ["count"],
     },
     {
@@ -80,7 +80,7 @@ completionCases("Autocomplete: object property completion", [
     },
     {
         name: "class getter is offered on the dot",
-        source: "class Box {\n  get value(): number { return 1; }\n}\nconst b = new Box();\nb.__CURSOR__\n",
+        source: "class Box {\n  get value(): i32 { return 1; }\n}\nconst b = new Box();\nb.__CURSOR__\n",
         expectPresent: ["value"],
     },
     {
@@ -95,7 +95,7 @@ completionCases("Autocomplete: object property completion", [
     },
     {
         name: "property access on unknown-typed value is a well-formed answer",
-        source: "function inspect(value: number): undefined {\n  value.__CURSOR__\n}\n",
+        source: "function inspect(value: i32): undefined {\n  value.__CURSOR__\n}\n",
         expectPresent: [],
     },
     {

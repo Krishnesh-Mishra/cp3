@@ -57,8 +57,8 @@ autoImportCases("Auto-import: multiple matching exports", [
     {
         name: "an interface and a class with the same name are not conflated",
         source: "const joined = __CURSOR__\n",
-        modules: [["iface.cp3", "export interface Twin { id: number; }\n"],
-                  ["cls.cp3", "export class Twin { id: number = 1; }\n"]],
+        modules: [["iface.cp3", "export interface Twin { id: i32; }\n"],
+                  ["cls.cp3", "export class Twin { id: i32 = 1; }\n"]],
         expectOffered: "Twin",
     },
     {

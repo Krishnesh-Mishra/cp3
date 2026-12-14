@@ -14,7 +14,7 @@ definitionCases("Go to definition: types and enums", [
     },
     {
         name: "a type alias jumps to its declaration",
-        source: "type Radians = number;\nfunction toDegrees(r: __CURSOR__Radians): number { return 0; }\n",
+        source: "type Radians = i32;\nfunction toDegrees(r: __CURSOR__Radians): i32 { return 0; }\n",
         expectLines: [0],
     },
     {
@@ -25,7 +25,7 @@ definitionCases("Go to definition: types and enums", [
     {
         name: "a type alias re-exported from a barrel jumps to its source",
         source: "import { Pixels } from \"./barrel.cp3\";\nconst w: __CURSOR__Pixels = 10;\n",
-        modules: [["barrel.cp3", "export * from \"./base.cp3\";\n"], ["base.cp3", "export type Pixels = number;\n"]],
+        modules: [["barrel.cp3", "export * from \"./base.cp3\";\n"], ["base.cp3", "export type Pixels = i32;\n"]],
         expectLines: [0],
     },
     {
@@ -36,25 +36,25 @@ definitionCases("Go to definition: types and enums", [
     },
     {
         name: "a generic interface used across files jumps into the module",
-        source: "import { Pair } from \"./util.cp3\";\nfunction inspect(p: __CURSOR__Pair<number, string>): undefined {}\n",
+        source: "import { Pair } from \"./util.cp3\";\nfunction inspect(p: __CURSOR__Pair<i32, string>): undefined {}\n",
         modules: [["util.cp3", "export interface Pair<A, B> {\n  first: A;\n  second: B;\n}\n"]],
         expectLines: [0],
     },
     {
         name: "a type alias used across files jumps into the defining module",
-        source: "import { Radians } from \"./util.cp3\";\nfunction rotate(r: __CURSOR__Radians): number { return 0; }\n",
-        modules: [["util.cp3", "export type Radians = number;\n"]],
+        source: "import { Radians } from \"./util.cp3\";\nfunction rotate(r: __CURSOR__Radians): i32 { return 0; }\n",
+        modules: [["util.cp3", "export type Radians = i32;\n"]],
         expectLines: [0],
     },
     {
         name: "a default-exported type alias jumps into the defining module",
         source: "import Settings from \"./util.cp3\";\nconst s: __CURSOR__Settings = { retries: 1 };\n",
-        modules: [["util.cp3", "export default interface Settings {\n  retries: number;\n}\n"]],
+        modules: [["util.cp3", "export default interface Settings {\n  retries: i32;\n}\n"]],
         expectLines: [0],
     },
     {
         name: "a namespaced type member jumps to the member declaration",
-        source: "interface Config {\n  retries: number;\n}\nconst c: Config = { retries: 1 };\nconst retries = c.__CURSOR__retries;\n",
+        source: "interface Config {\n  retries: i32;\n}\nconst c: Config = { retries: 1 };\nconst retries = c.__CURSOR__retries;\n",
         expectLines: [1],
     },
 ]);

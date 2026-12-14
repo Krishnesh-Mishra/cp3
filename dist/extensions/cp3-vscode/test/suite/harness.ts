@@ -93,18 +93,17 @@ export async function ensureServerStarted(): Promise<void> {
     if (serverWarmed) {
         return;
     }
-    serverWarmed = true;
-    await vscode.commands.executeCommand("cp3.restartServer");
+
     const root = workspaceRoot();
     if (!root) {
         return;
     }
+    await vscode.commands.executeCommand("cp3.restartServer");
     const warmupFile = path.join(root, ".cp3-warmup.cp3");
     const warmupSource = "function warmupBroken( {\n  return 1;\n}\n";
     fs.writeFileSync(warmupFile, warmupSource, "utf8");
     try {
         const document = await vscode.workspace.openTextDocument(vscode.Uri.file(warmupFile));
-        await vscode.window.showTextDocument(document, { preview: true });
         const deadline = Date.now() + 20_000;
         for (;;) {
             const found = vscode.languages.getDiagnostics(document.uri);
@@ -112,11 +111,11 @@ export async function ensureServerStarted(): Promise<void> {
                 break;
             }
             if (Date.now() > deadline) {
-                break;  // The server may be slow; do not stall the whole run.
+                throw new Error("CP3 server failed to publish warm-up diagnostics");
             }
-            await new Promise((resolve) => setTimeout(resolve, 200));
+            await new Promise((resolve) => setTimeout(resolve, 40));
         }
-        await vscode.commands.executeCommand("workbench.action.closeActiveEditor");
+        serverWarmed = true;
     } finally {
         fs.rmSync(warmupFile, { force: true });
     }
@@ -189,7 +188,7 @@ export async function waitFor<T>(
     fn: () => Promise<T | undefined>,
     accept: (value: T) => boolean,
     timeoutMs = 6_000,
-    intervalMs = 300,
+    intervalMs = 40,
 ): Promise<T> {
     const deadline = Date.now() + timeoutMs;
     for (;;) {
@@ -320,7 +319,7 @@ export async function waitForCompletions(
                         `last response: ${JSON.stringify(last)}`,
                 );
             }
-            await new Promise((resolve) => setTimeout(resolve, 300));
+            await new Promise((resolve) => setTimeout(resolve, 40));
         }
     }
     const deadline = Date.now() + timeoutMs;
@@ -337,7 +336,7 @@ export async function waitForCompletions(
         if (Date.now() > deadline) {
             return last ?? [];
         }
-        await new Promise((resolve) => setTimeout(resolve, 400));
+        await new Promise((resolve) => setTimeout(resolve, 40));
     }
 }
 
@@ -397,6 +396,13 @@ async function openCaseDocument(spec: NamedSource, folder: string): Promise<vsco
     // The shared LSP drivers warm the server deterministically; fixtures
     // written here need one final poll-free call to keep cases fast.
     await ensureServerStarted();
+    if (folder === "auto-import") {
+        const files = (spec.modules ?? []).map(([name]) => vscode.Uri.file(path.resolve(root, name)));
+        await Promise.all([
+            vscode.commands.executeCommand("_cp3.test.indexExports", files),
+            vscode.commands.executeCommand("_cp3.test.indexFiles", files),
+        ]);
+    }
     return document;
 }
 
@@ -983,6 +989,7 @@ export function codeActionCases(suiteName: string, cases: readonly CodeActionCas
                     ? fixtureWithCursor(spec.source)
                     : { line: 0, character: 0 };
                 const document = await openCaseDocument(spec, "code-actions");
+                await waitForDiagnostics(document.uri);
                 const range = new vscode.Range(line, character, line, character);
                 const filter: { kind?: vscode.CodeActionKind } = {};
                 if (spec.kind) {
@@ -1011,33 +1018,13 @@ export function codeActionCases(suiteName: string, cases: readonly CodeActionCas
                 };
                 const dropNoise = (list: Array<vscode.CodeAction | vscode.Command> | undefined) =>
                     (list ?? []).filter((action) => !isCopilotNoise(action));
-                // The server publishes diagnostics on its own loop; a provider
-                // asked before they arrive answers an empty list, which would
-                // fail the case for a timing reason instead of the behaviour
-                // it checks. Wait for the expected title to show up.
-                // The server may need several seconds to check the first
-                // document of a fresh workspace, and diagnostics are what the
-                // provider reads; give the poll enough room (the diagnostics
-                // driver waits 12s for the same reason).
-                const timeoutMs = spec.timeoutMs ?? 15_000;
-                const expected = spec.expectTitle ?? [];
-                const actions = await waitFor(
-                    fetchActions,
-                    (value) =>
-                        expected.length === 0 ||
-                        (Array.isArray(value) &&
-                            expected.every((chunk) =>
-                                dropNoise(value).some((action) => titleOf(action).includes(chunk)),
-                            )),
-                    timeoutMs,
-                ).catch(() => undefined);
+                // The current document has already been checked. A missing
+                // action is an assertion failure, not a reason to poll for 15 s.
+                const actions = await fetchActions();
                 const titles = dropNoise(actions).map(titleOf);
                 if (spec.expectNone) {
-                    // Let the diagnostics settle before accepting an empty answer.
-                    await new Promise((resolve) => setTimeout(resolve, 1_500));
-                    const late = await fetchActions().catch(() => undefined);
-                    const lateTitles = dropNoise(late).map(titleOf);
-                    assert.equal(lateTitles.length, 0, `expected no actions; got: ${lateTitles.join(", ")}`);
+                    assert.ok(actions, "code action provider did not answer");
+                    assert.equal(titles.length, 0, `expected no actions; got: ${titles.join(", ")}`);
                     return;
                 }
                 for (const chunk of spec.expectTitle ?? []) {
@@ -1088,12 +1075,13 @@ export async function waitForDiagnostics(
     uri: vscode.Uri,
     timeoutMs = 8_000,
 ): Promise<vscode.Diagnostic[]> {
-    return waitFor(
-        async () => vscode.languages.getDiagnostics(uri),
-        (diagnostics) => diagnostics !== undefined,
+    await waitFor(
+        async () => vscode.commands.executeCommand<boolean>("_cp3.test.hasChecked", uri.toString()),
+        checked => checked === true,
         timeoutMs,
-        400,
+        15,
     );
+    return vscode.languages.getDiagnostics(uri);
 }
 
 /** Matches a diagnostic code against the frozen wildcard grammar: runs of 2+ `x`/`?` mean "any run", a lone `x`/`?` is one character, `*` is any run. */
@@ -1153,30 +1141,7 @@ export function diagnosticCases(suiteName: string, cases: readonly DiagnosticCas
         for (const spec of cases) {
             test(spec.name, async () => {
                 const document = await openCaseDocument(spec, "diagnostics");
-                // The server coalesces rapid changes, so the diagnostics of a
-                // freshly opened file arrive a moment later. A case that
-                // expects diagnostics waits for them; a case that expects
-                // none waits for the list to settle.
-                const matches = (list: readonly vscode.Diagnostic[]): boolean =>
-                    spec.expect.every((expectation) =>
-                        list.some((diagnostic) => diagnosticsMatch(diagnostic, expectation)));
-                let diagnostics = vscode.languages.getDiagnostics(document.uri);
-                if (spec.expectNoDiagnostics || spec.expectNoErrors) {
-                    const deadline = Date.now() + 12_000;
-                    let stablePolls = 0;
-                    while (Date.now() < deadline && stablePolls < 3) {
-                        await new Promise((resolve) => setTimeout(resolve, 400));
-                        const fresh = vscode.languages.getDiagnostics(document.uri);
-                        stablePolls = fresh.length === diagnostics.length ? stablePolls + 1 : 0;
-                        diagnostics = fresh;
-                    }
-                } else {
-                    const deadline = Date.now() + 8_000;
-                    while (Date.now() < deadline && !matches(diagnostics)) {
-                        await new Promise((resolve) => setTimeout(resolve, 300));
-                        diagnostics = vscode.languages.getDiagnostics(document.uri);
-                    }
-                }
+                const diagnostics = await waitForDiagnostics(document.uri);
                 if (spec.expectNoDiagnostics) {
                     assert.equal(
                         diagnostics.length,
@@ -1681,18 +1646,8 @@ export function autoImportCases(suiteName: string, cases: readonly AutoImportCas
                         spec.timeoutMs ?? 10_000,
                     ).catch(() => undefined);
                 } else {
-                    // Negative cases: let the index settle, then use the last
-                    // response so a stale first answer does not pass by accident.
-                    const deadline = Date.now() + (spec.timeoutMs ?? 10_000);
-                    while (Date.now() < deadline) {
-                        items = await requestList();
-                        if (items) {
-                            break;
-                        }
-                        await new Promise((resolve) => setTimeout(resolve, 400));
-                    }
-                    await new Promise((resolve) => setTimeout(resolve, 1_500));
-                    items = (await requestList()) ?? items;
+                    // Both indexes acknowledged this fixture before the request.
+                    items = await waitFor(requestList, () => true, spec.timeoutMs ?? 10_000);
                 }
                 const offeredItems = items ?? [];
                 const labels = offeredItems.map(labelOf);

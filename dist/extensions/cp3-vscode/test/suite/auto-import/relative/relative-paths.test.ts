@@ -2,7 +2,7 @@
 import { autoImportCases } from "../../harness";
 
 const util = "export function combine(a: string, b: string): string {\n  return a + b;\n}\n";
-const helper = "export function single(): number { return 1; }\n";
+const helper = "export function single(): i32 { return 1; }\n";
 
 autoImportCases("Auto-import: relative paths", [
     {

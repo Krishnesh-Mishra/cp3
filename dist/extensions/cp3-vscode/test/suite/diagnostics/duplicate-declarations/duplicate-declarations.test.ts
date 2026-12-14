@@ -9,7 +9,7 @@ diagnosticCases("Diagnostics: duplicate declarations", [
     },
     {
         name: "two function declarations with the same name are an error",
-        source: "function dup(): number {\n  return 1;\n}\nfunction dup(): number {\n  return 2;\n}\n",
+        source: "function dup(): i32 {\n  return 1;\n}\nfunction dup(): i32 {\n  return 2;\n}\n",
         expect: [{ severity: "error" }],
     },
     {
@@ -19,7 +19,7 @@ diagnosticCases("Diagnostics: duplicate declarations", [
     },
     {
         name: "two interface declarations with the same name are an error",
-        source: "interface Twin {\n  a: number;\n}\ninterface Twin {\n  b: number;\n}\n",
+        source: "interface Twin {\n  a: i32;\n}\ninterface Twin {\n  b: i32;\n}\n",
         expect: [{ severity: "error" }],
     },
     {

@@ -4,17 +4,17 @@ import { completionCases } from "../../harness";
 completionCases("Autocomplete: function completion", [
     {
         name: "top-level function declared above is offered",
-        source: "function helper(): number { return 1; }\nconst value = __CURSOR__;\n",
+        source: "function helper(): i32 { return 1; }\nconst value = __CURSOR__;\n",
         expectPresent: ["helper"],
     },
     {
         name: "function with parameters is offered by name",
-        source: "function add(a: number, b: number): number { return a + b; }\nconst total = __CURSOR__;\n",
+        source: "function add(a: i32, b: i32): i32 { return a + b; }\nconst total = __CURSOR__;\n",
         expectPresent: ["add"],
     },
     {
         name: "arrow function const is offered",
-        source: "const double = (n: number): number => n * 2;\nconst value = __CURSOR__;\n",
+        source: "const double = (n: i32): i32 => n * 2;\nconst value = __CURSOR__;\n",
         expectPresent: ["double"],
     },
     {
@@ -39,7 +39,7 @@ completionCases("Autocomplete: function completion", [
     },
     {
         name: "function with default export keeps its name",
-        source: "export function namedExport(): number { return 42; }\nconst v = __CURSOR__;\n",
+        source: "export function namedExport(): i32 { return 42; }\nconst v = __CURSOR__;\n",
         expectPresent: ["namedExport"],
     },
     {
@@ -49,12 +49,12 @@ completionCases("Autocomplete: function completion", [
     },
     {
         name: "async function is offered",
-        source: "async function load(): Promise<number> { return 1; }\nconst pending = __CURSOR__;\n",
+        source: "async function load(): Promise<i32> { return 1; }\nconst pending = __CURSOR__;\n",
         expectPresent: ["load"],
     },
     {
         name: "function referenced inside its own body is offered (recursion)",
-        source: "function rec(n: number): number {\n  if (n <= 0) { return 0; }\n  return rec(__CURSOR__);\n}\n",
+        source: "function rec(n: i32): i32 {\n  if (n <= 0) { return 0; }\n  return rec(__CURSOR__);\n}\n",
         expectPresent: ["rec"],
     },
 ]);

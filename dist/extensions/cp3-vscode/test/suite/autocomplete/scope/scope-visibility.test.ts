@@ -9,17 +9,17 @@ completionCases("Autocomplete: scope and visibility", [
     },
     {
         name: "inner scope shadows outer let",
-        source: "function main(): number {\n  const count = 100;\n  if (true) {\n    const count = 3;\n    return __CURSOR__;\n  }\n  return count;\n}\n",
+        source: "function main(): i32 {\n  const count = 100;\n  if (true) {\n    const count = 3;\n    return __CURSOR__;\n  }\n  return count;\n}\n",
         expectPresent: ["count"],
     },
     {
         name: "loop variable shadows nothing but is offered",
-        source: "function main(): number {\n  for (let index = 0; index < 4; index += 1) {\n    return __CURSOR__;\n  }\n  return 0;\n}\n",
+        source: "function main(): i32 {\n  for (let index = 0; index < 4; index += 1) {\n    return __CURSOR__;\n  }\n  return 0;\n}\n",
         expectPresent: ["index"],
     },
     {
         name: "closure captures function parameter",
-        source: "function makeMultiplier(factor: number): (x: number) => number {\n  return (x) => x * factor;\n}\nconst m = makeMultiplier(2);\nconst result = m(__CURSOR__);\n",
+        source: "function makeMultiplier(factor: i32): (x: i32) => i32 {\n  return (x) => x * factor;\n}\nconst m = makeMultiplier(2);\nconst result = m(__CURSOR__);\n",
         expectPresent: ["makeMultiplier"],
     },
     {
@@ -29,37 +29,37 @@ completionCases("Autocomplete: scope and visibility", [
     },
     {
         name: "unrelated module-level name is not offered as the only candidate expectation",
-        source: "const UNRELATED = 99;\nfunction read(): number {\n  const local = 1;\n  return __CURSOR__;\n}\n",
+        source: "const UNRELATED = 99;\nfunction read(): i32 {\n  const local = 1;\n  return __CURSOR__;\n}\n",
         expectPresent: ["local"],
     },
     {
         name: "class field is not offered as a bare name outside the class",
-        source: "class Machine {\n  field: number = 1;\n}\nconst outside = __CURSOR__;\n",
+        source: "class Machine {\n  field: i32 = 1;\n}\nconst outside = __CURSOR__;\n",
         expectAbsent: ["field"],
     },
     {
         name: "parameter name is offered inside nested arrow",
-        source: "function run(seed: number): undefined {\n  const inner = () => {\n    print(__CURSOR__);\n  };\n  inner();\n}\n",
+        source: "function run(seed: i32): undefined {\n  const inner = () => {\n    print(__CURSOR__);\n  };\n  inner();\n}\n",
         expectPresent: ["seed"],
     },
     {
         name: "function declaration after use is offered as a hoisted value",
-        source: "const value = below();\nfunction below(): number { return 42; }\nconst second = __CURSOR__below();\n",
+        source: "const value = below();\nfunction below(): i32 { return 42; }\nconst second = __CURSOR__below();\n",
         expectPresent: ["below"],
     },
     {
         name: "const declared after use is not offered at the use site",
-        source: "function main(): number {\n  return __CURSOR__;\n  const later = 1;\n}\n",
+        source: "function main(): i32 {\n  return __CURSOR__;\n  const later = 1;\n}\n",
         expectAbsent: ["later"],
     },
     {
         name: "sibling function parameter is not offered inside another parameter list",
-        source: "function pair(left: number, right: number): undefined {\n  const sum = left + right;\n  print(__CURSOR__);\n}\n",
+        source: "function pair(left: i32, right: i32): undefined {\n  const sum = left + right;\n  print(__CURSOR__);\n}\n",
         expectPresent: ["sum", "left", "right"],
     },
     {
         name: "local const with generic type keeps its own scope visibility",
-        source: "function main(): undefined {\n  const values: number[] = [1, 2];\n  print(__CURSOR__);\n}\n",
+        source: "function main(): undefined {\n  const values: i32[] = [1, 2];\n  print(__CURSOR__);\n}\n",
         expectPresent: ["values"],
     },
     {

@@ -14,7 +14,7 @@ definitionCases("Go to definition: variables", [
     },
     {
         name: "a local const inside a function jumps to its declaration",
-        source: "function main(): number {\n  const total = 10;\n  return __CURSOR__total;\n}\n",
+        source: "function main(): i32 {\n  const total = 10;\n  return __CURSOR__total;\n}\n",
         expectLines: [1],
     },
     {
@@ -29,12 +29,12 @@ definitionCases("Go to definition: variables", [
     },
     {
         name: "a shadowed variable jumps to the nearest declaration",
-        source: "const count = 100;\nfunction main(): number {\n  const count = 1;\n  return __CURSOR__count;\n}\n",
+        source: "const count = 100;\nfunction main(): i32 {\n  const count = 1;\n  return __CURSOR__count;\n}\n",
         expectLines: [2],
     },
     {
         name: "a for-loop variable jumps to the loop declaration",
-        source: "function main(): number {\n  for (let index = 0; index < 3; index += 1) {\n    print(__CURSOR__index);\n  }\n  return 0;\n}\n",
+        source: "function main(): i32 {\n  for (let index = 0; index < 3; index += 1) {\n    print(__CURSOR__index);\n  }\n  return 0;\n}\n",
         expectLines: [1],
     },
     {
@@ -44,7 +44,7 @@ definitionCases("Go to definition: variables", [
     },
     {
         name: "a variable used as a function argument jumps to its declaration",
-        source: "const seed = 1;\nfunction bump(n: number): number { return n + 1; }\nconst out = bump(__CURSOR__seed);\n",
+        source: "const seed = 1;\nfunction bump(n: i32): i32 { return n + 1; }\nconst out = bump(__CURSOR__seed);\n",
         expectLines: [0],
     },
     {

@@ -4,31 +4,31 @@ import { diagnosticCases } from "../../harness";
 diagnosticCases("Diagnostics: invalid function arguments", [
     {
         name: "a parallel.run closure that takes parameters is rejected",
-        source: "import console from \"std/console\";\n\nlet results = parallel.run((value: number) => value);\nconsole.log(`${results[0]}`);\n",
+        source: "import console from \"std/console\";\n\nlet results = parallel.run((value: i32) => value);\nconsole.log(`${results[0]}`);\n",
         expect: [{ severity: "error", code: "CP3912", line: 3, contains: "takes no parameters" }],
     },
     {
         name: "too few arguments to a two-parameter add is an error",
-        source: "function add(a: number, b: number): number {\n  return a + b;\n}\nconst total = add(1);\n",
+        source: "function add(a: i32, b: i32): i32 {\n  return a + b;\n}\nconst total = add(1);\n",
         expect: [{ severity: "error" }],
     },
     {
         name: "too many arguments to a two-parameter add is an error",
-        source: "function add(a: number, b: number): number {\n  return a + b;\n}\nconst total = add(1, 2, 3);\n",
+        source: "function add(a: i32, b: i32): i32 {\n  return a + b;\n}\nconst total = add(1, 2, 3);\n",
         expect: [{ severity: "error" }],
     },
     {
-        name: "string passed where a number parameter is expected is an error",
-        source: "function f(n: number): undefined {}\nf(\"one\");\n",
+        name: "string passed where an i32 parameter is expected is an error",
+        source: "function f(n: i32): undefined {}\nf(\"one\");\n",
         expect: [{ severity: "error" }],
     },
     {
-        name: "number passed where a string parameter is expected is an error",
+        name: "i32 passed where a string parameter is expected is an error",
         source: "function f(s: string): undefined {}\nf(1);\n",
         expect: [{ severity: "error" }],
     },
     {
-        name: "boolean passed where a string parameter is expected is an error",
+        name: "bool passed where a string parameter is expected is an error",
         source: "function f(s: string): undefined {}\nf(true);\n",
         expect: [{ severity: "error" }],
     },
@@ -44,7 +44,7 @@ diagnosticCases("Diagnostics: invalid function arguments", [
     },
     {
         name: "wrong object shape for a parameter is an error",
-        source: "interface Point { x: number; y: number; }\nfunction place(p: Point): undefined {}\nplace({ x: 1 });\n",
+        source: "interface Point { x: i32; y: i32; }\nfunction place(p: Point): undefined {}\nplace({ x: 1 });\n",
         expect: [{ severity: "error" }],
     },
     {
@@ -53,13 +53,13 @@ diagnosticCases("Diagnostics: invalid function arguments", [
         expect: [{ severity: "error" }],
     },
     {
-        name: "array literal where number parameter is expected is an error",
-        source: "function f(n: number): undefined {}\nf([1, 2, 3]);\n",
+        name: "array literal where i32 parameter is expected is an error",
+        source: "function f(n: i32): undefined {}\nf([1, 2, 3]);\n",
         expect: [{ severity: "error" }],
     },
     {
-        name: "function reference where a number parameter is expected is an error",
-        source: "function f(n: number): undefined {}\nfunction g(): number { return 1; }\nf(g);\n",
+        name: "function reference where an i32 parameter is expected is an error",
+        source: "function f(n: i32): undefined {}\nfunction g(): i32 { return 1; }\nf(g);\n",
         expect: [{ severity: "error" }],
     },
     {
@@ -75,7 +75,7 @@ diagnosticCases("Diagnostics: invalid function arguments", [
     },
     {
         name: "mismatched tuple-like argument is an error",
-        source: "function combine(a: string, b: number): string { return a; }\nconst r = combine(\"x\", \"y\");\n",
+        source: "function combine(a: string, b: i32): string { return a; }\nconst r = combine(\"x\", \"y\");\n",
         expect: [{ severity: "error" }],
     },
 ]);

@@ -5,7 +5,7 @@ renameCases("Rename symbol: cross-file renames", [
     {
         name: "an imported function is renamed at its declaration in the module",
         source: "import { helper } from \"./util.cp3\";\nconst value = __CURSOR__helper();\n",
-        modules: [["util.cp3", "export function helper(): number { return 1; }\n"]],
+        modules: [["util.cp3", "export function helper(): i32 { return 1; }\n"]],
         newName: "assist",
     },
     {
@@ -22,8 +22,8 @@ renameCases("Rename symbol: cross-file renames", [
     },
     {
         name: "an interface imported from another file is renamed in both files",
-        source: "import { Sized } from \"./util.cp3\";\nfunction f(s: __CURSOR__Sized): number {\n  return s.size;\n}\n",
-        modules: [["util.cp3", "export interface Sized {\n  size: number;\n}\n"]],
+        source: "import { Sized } from \"./util.cp3\";\nfunction f(s: __CURSOR__Sized): i32 {\n  return s.size;\n}\n",
+        modules: [["util.cp3", "export interface Sized {\n  size: i32;\n}\n"]],
         newName: "Measurable",
     },
     {
@@ -35,7 +35,7 @@ renameCases("Rename symbol: cross-file renames", [
     {
         name: "an exported const renamed in the importing file renames the module",
         source: "import { LIMIT } from \"./util.cp3\";\nconst value = __CURSOR__LIMIT;\nconst again = LIMIT * 2;\n",
-        modules: [["util.cp3", "export const LIMIT: number = 10;\n"]],
+        modules: [["util.cp3", "export const LIMIT: i32 = 10;\n"]],
         newName: "CAP",
     },
     {
@@ -47,14 +47,14 @@ renameCases("Rename symbol: cross-file renames", [
     {
         name: "a symbol re-exported with an alias renamed at the import site renames one place",
         source: "import { exposed } from \"./barrel.cp3\";\nconst joined = __CURSOR__exposed();\n",
-        modules: [["barrel.cp3", "export { hidden as exposed } from \"./base.cp3\";\n"], ["base.cp3", "export function hidden(): number { return 1; }\n"]],
+        modules: [["barrel.cp3", "export { hidden as exposed } from \"./base.cp3\";\n"], ["base.cp3", "export function hidden(): i32 { return 1; }\n"]],
         newName: "revealed",
     },
     {
         name: "a function used in three files is renamed in all of them",
         source: "import { combine } from \"./util.cp3\";\nimport other from \"./other.cp3\";\nconst a = __CURSOR__combine(\"x\", \"y\");\ncombine(\"p\", \"q\");\n",
         modules: [["util.cp3", "export function combine(a: string, b: string): string {\n  return a + b;\n}\n"],
-                  ["other.cp3", "import { combine } from \"./util.cp3\";\nexport default function other(): number {\n  return combine(\"1\", \"2\").length;\n}\n"]],
+                  ["other.cp3", "import { combine } from \"./util.cp3\";\nexport default function other(): i32 {\n  return combine(\"1\", \"2\").length;\n}\n"]],
         newName: "merge",
     },
     {

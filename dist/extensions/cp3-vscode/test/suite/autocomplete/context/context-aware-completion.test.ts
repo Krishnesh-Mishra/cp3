@@ -24,13 +24,13 @@ completionCases("Autocomplete: context-aware suggestions", [
     },
     {
         name: "parameter list offers ref and no statement keyword",
-        source: "function bump(__CURSOR__x: number): undefined {}\n",
+        source: "function bump(__CURSOR__x: i32): undefined {}\n",
         expectPresent: ["ref"],
         expectAbsent: ["return", "const", "if", "finally", "catch"],
     },
     {
-        name: "a partial statement keeps return and const suggestions",
-        source: "function main(): number {\n  const ke__CURSOR__\n}\n",
+        name: "a partial return statement keeps return suggestions",
+        source: "function main(): i32 {\n  re__CURSOR__\n}\n",
         expectPresent: ["return"],
         expectAbsent: ["finally", "catch", "implements"],
     },
@@ -42,7 +42,7 @@ completionCases("Autocomplete: context-aware suggestions", [
     {
         name: "type position in a let annotation offers primitives only",
         source: "const item: __CURSOR__ = \"x\";\n",
-        expectPresent: ["string", "number"],
+        expectPresent: ["string", "i32"],
         expectAbsent: ["private", "static", "finally", "catch"],
     },
     {
@@ -62,7 +62,7 @@ completionCases("Autocomplete: context-aware suggestions", [
     },
     {
         name: "export list position offers local declarations",
-        source: "const internal = 1;\nfunction helper(): number { return internal; }\nexport { __CURSOR__ };\n",
+        source: "const internal = 1;\nfunction helper(): i32 { return internal; }\nexport { __CURSOR__ };\n",
         expectPresent: ["helper", "internal"],
     },
     {
@@ -72,7 +72,7 @@ completionCases("Autocomplete: context-aware suggestions", [
     },
     {
         name: "callback argument position offers surrounding names",
-        source: "function each(items: number[], cb: (item: number) => undefined): undefined {}\neach([1], (item) => {\n  const inner = item + 1;\n  each([inner], (next) => {\n    print(__CURSOR__);\n  });\n});\n",
+        source: "function each(items: i32[], cb: (item: i32) => undefined): undefined {}\neach([1], (item) => {\n  const inner = item + 1;\n  each([inner], (next) => {\n    print(__CURSOR__);\n  });\n});\n",
         expectPresent: ["inner", "next"],
     },
     {

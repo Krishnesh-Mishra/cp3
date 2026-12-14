@@ -4,23 +4,23 @@ import { formattingCases } from "../../harness";
 formattingCases("Document formatting: verified exact outputs", [
     {
         name: "mixed indentation normalizes to 2-space",
-        source: "function f(): number {\n  const x = 1;\n        return x;\n}\n",
-        expectText: "function f(): number {\n  const x = 1;\n  return x;\n}\n",
+        source: "function f(): i32 {\n  const x = 1;\n        return x;\n}\n",
+        expectText: "function f(): i32 {\n  const x = 1;\n  return x;\n}\n",
     },
     {
         name: "already formatted source is left unchanged",
-        source: "function f(): number {\n  const x = 1;\n  return x;\n}\n",
-        expectText: "function f(): number {\n  const x = 1;\n  return x;\n}\n",
+        source: "function f(): i32 {\n  const x = 1;\n  return x;\n}\n",
+        expectText: "function f(): i32 {\n  const x = 1;\n  return x;\n}\n",
     },
     {
         name: "nested blocks get 2-space indentation per level",
-        source: "function f(): number {\n  if (true) {\n    for (let i = 0; i < 2; i += 1) {\n      const y = i * 2;\n          print(y);\n    }\n  }\n  return 0;\n}\n",
-        expectText: "function f(): number {\n  if (true) {\n    for (let i = 0; i < 2; i += 1) {\n      const y = i * 2;\n      print(y);\n    }\n  }\n  return 0;\n}\n",
+        source: "function f(): i32 {\n  if (true) {\n    for (let i = 0; i < 2; i += 1) {\n      const y = i * 2;\n          print(y);\n    }\n  }\n  return 0;\n}\n",
+        expectText: "function f(): i32 {\n  if (true) {\n    for (let i = 0; i < 2; i += 1) {\n      const y = i * 2;\n      print(y);\n    }\n  }\n  return 0;\n}\n",
     },
     {
         name: "class members get 2-space indentation",
-        source: "class Counter {\n    count: number = 0;\n\n  increment(): undefined {\n    this.count = this.count + 1;\n  }\n}\n",
-        expectText: "class Counter {\n  count: number = 0;\n\n  increment(): undefined {\n    this.count = this.count + 1;\n  }\n}\n",
+        source: "class Counter {\n    count: i32 = 0;\n\n  increment(): undefined {\n    this.count = this.count + 1;\n  }\n}\n",
+        expectText: "class Counter {\n  count: i32 = 0;\n\n  increment(): undefined {\n    this.count = this.count + 1;\n  }\n}\n",
     },
     {
         name: "enum members get 2-space indentation",
@@ -34,8 +34,8 @@ formattingCases("Document formatting: verified exact outputs", [
     },
     {
         name: "class method body gets 2-space indentation",
-        source: "class Machine {\n  speed(): number {\n    return 4;\n  }\n}\n",
-        expectText: "class Machine {\n  speed(): number {\n    return 4;\n  }\n}\n",
+        source: "class Machine {\n  speed(): i32 {\n    return 4;\n  }\n}\n",
+        expectText: "class Machine {\n  speed(): i32 {\n    return 4;\n  }\n}\n",
     },
     {
         name: "single-quoted strings are preserved verbatim",
@@ -44,8 +44,8 @@ formattingCases("Document formatting: verified exact outputs", [
     },
     {
         name: "interface members get 2-space indentation",
-        source: "interface Sized {\n      length: number;\n}\n",
-        expectText: "interface Sized {\n  length: number;\n}\n",
+        source: "interface Sized {\n      length: i32;\n}\n",
+        expectText: "interface Sized {\n  length: i32;\n}\n",
     },
     {
         name: "a line comment above a declaration is kept",

@@ -24,14 +24,14 @@ referencesCases("Find references: class members", [
     },
     {
         name: "an instance property read twice is found at both sites",
-        source: "class Machine {\n  speed: number = 0;\n}\nconst m = new Machine();\nconst a = m.__CURSOR__speed;\nconst b = m.speed;\n",
+        source: "class Machine {\n  speed: i32 = 0;\n}\nconst m = new Machine();\nconst a = m.__CURSOR__speed;\nconst b = m.speed;\n",
         expectCount: 3,
         includeDeclaration: true,
         expectSomeLines: [1, 4, 5],
     },
     {
         name: "a property written and read is found at both access sites",
-        source: "class Machine {\n  count: number = 0;\n}\nconst m = new Machine();\nm.__CURSOR__count = 5;\nconst read = m.count;\n",
+        source: "class Machine {\n  count: i32 = 0;\n}\nconst m = new Machine();\nm.__CURSOR__count = 5;\nconst read = m.count;\n",
         expectCount: 3,
         includeDeclaration: true,
         expectSomeLines: [1, 4, 5],
@@ -45,7 +45,7 @@ referencesCases("Find references: class members", [
     },
     {
         name: "a getter referenced on an object is found at the access site",
-        source: "class Box {\n  get value(): number { return 1; }\n}\nconst b = new Box();\nconst read = b.__CURSOR__value;\n",
+        source: "class Box {\n  get value(): i32 { return 1; }\n}\nconst b = new Box();\nconst read = b.__CURSOR__value;\n",
         expectCount: 2,
         includeDeclaration: true,
         expectSomeLines: [1, 4],
@@ -60,7 +60,8 @@ referencesCases("Find references: class members", [
     {
         name: "a method referenced across two instances is found for both",
         source: "class Ping {\n  pong(): undefined {}\n}\nconst p = new Ping();\nconst q = new Ping();\np.__CURSOR__pong();\nq.pong();\n",
-        expectCount: 4,
+        expectCount: 3,
+        expectSomeLines: [1, 5, 6],
         includeDeclaration: true,
     },
     {

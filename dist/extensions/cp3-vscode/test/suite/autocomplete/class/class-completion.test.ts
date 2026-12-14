@@ -9,12 +9,12 @@ completionCases("Autocomplete: class and interface completion", [
     },
     {
         name: "interface declared above is offered in type position",
-        source: "interface Shape { kind: string; }\nfunction area(s: __CURSOR__): number { return 0; }\n",
+        source: "interface Shape { kind: string; }\nfunction area(s: __CURSOR__): i32 { return 0; }\n",
         expectPresent: ["Shape"],
     },
     {
         name: "class static member is offered on the class name",
-        source: "class Counter {\n  static step: number = 1;\n}\nCounter.__CURSOR__\n",
+        source: "class Counter {\n  static step: i32 = 1;\n}\nCounter.__CURSOR__\n",
         expectPresent: ["step"],
     },
     {
@@ -24,12 +24,12 @@ completionCases("Autocomplete: class and interface completion", [
     },
     {
         name: "class instance offers both property and method",
-        source: "class Player {\n  score: number = 0;\n  reset(): undefined {}\n}\nconst p = new Player();\np.__CURSOR__\n",
+        source: "class Player {\n  score: i32 = 0;\n  reset(): undefined {}\n}\nconst p = new Player();\np.__CURSOR__\n",
         expectPresent: ["score", "reset"],
     },
     {
         name: "interface property is offered on the implementing value",
-        source: "interface Vehicle {\n  maxSpeed: number;\n}\nclass Car implements Vehicle {\n  maxSpeed: number = 180;\n}\nconst c = new Car();\nc.__CURSOR__\n",
+        source: "interface Vehicle {\n  maxSpeed: i32;\n}\nclass Car implements Vehicle {\n  maxSpeed: i32 = 180;\n}\nconst c = new Car();\nc.__CURSOR__\n",
         expectPresent: ["maxSpeed"],
     },
     {
@@ -39,7 +39,7 @@ completionCases("Autocomplete: class and interface completion", [
     },
     {
         name: "abstract class is offered in type position",
-        source: "abstract class Shape { abstract area(): number; }\nconst mover = (s: __CURSOR__): undefined => {};\n",
+        source: "abstract class Shape { abstract area(): i32; }\nconst mover = (s: __CURSOR__): undefined => {};\n",
         expectPresent: ["Shape"],
     },
     {
@@ -64,7 +64,7 @@ completionCases("Autocomplete: class and interface completion", [
     },
     {
         name: "type alias is offered in type position",
-        source: "type Radians = number;\nfunction toDegrees(r: __CURSOR__): number { return 0; }\n",
+        source: "type Radians = i32;\nfunction toDegrees(r: __CURSOR__): i32 { return 0; }\n",
         expectPresent: ["Radians"],
     },
     {
@@ -74,7 +74,7 @@ completionCases("Autocomplete: class and interface completion", [
     },
     {
         name: "implementing two interfaces keeps both property sets",
-        source: "interface HasName { name: string; }\ninterface HasAge { age: number; }\nclass Person implements HasName, HasAge {\n  name: string = \"p\";\n  age: number = 1;\n}\nconst p = new Person();\np.__CURSOR__\n",
+        source: "interface HasName { name: string; }\ninterface HasAge { age: i32; }\nclass Person implements HasName, HasAge {\n  name: string = \"p\";\n  age: i32 = 1;\n}\nconst p = new Person();\np.__CURSOR__\n",
         expectPresent: ["name", "age"],
     },
 ]);

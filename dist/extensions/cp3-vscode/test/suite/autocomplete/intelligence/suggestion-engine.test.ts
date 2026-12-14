@@ -48,13 +48,13 @@ completionCases("Autocomplete: codebase-aware suggestion engine", [
     {
         name: "a workspace export from another file is offered at identifier position",
         source: "const x = hel__CURSOR__",
-        modules: [["util.cp3", "export function helper(): number { return 1; }\n"]],
+        modules: [["util.cp3", "export function helper(): i32 { return 1; }\n"]],
         expectPresent: ["helper"],
     },
     {
         name: "an unexported declaration is not offered from another file",
         source: "const x = secre__CURSOR__",
-        modules: [["util.cp3", "const secretHelper = 41;\nexport function unrelated(): number { return 1; }\n"]],
+        modules: [["util.cp3", "const secretHelper = 41;\nexport function unrelated(): i32 { return 1; }\n"]],
         expectAbsent: ["secretHelper"],
     },
 ]);

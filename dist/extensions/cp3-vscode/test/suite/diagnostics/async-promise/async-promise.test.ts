@@ -9,7 +9,7 @@ diagnosticCases("Diagnostics: async and Promise errors", [
     },
     {
         name: "an async function with a wrong declared return type is an error",
-        source: "async function f(): Promise<number> {\n  return \"not a number\";\n}\n",
+        source: "async function f(): Promise<i32> {\n  return \"not a i32\";\n}\n",
         expect: [{ severity: "error" }],
     },
     {
@@ -18,13 +18,13 @@ diagnosticCases("Diagnostics: async and Promise errors", [
         expect: [{ severity: "error" }],
     },
     {
-        name: "a Promise of a wrong type assigned to a number const is an error",
-        source: "async function produce(): Promise<number> {\n  return 1;\n}\nconst n: number = produce();\n",
+        name: "a Promise of a wrong type assigned to an i32 const is an error",
+        source: "async function produce(): Promise<i32> {\n  return 1;\n}\nconst n: i32 = produce();\n",
         expect: [{ severity: "error" }],
     },
     {
         name: "an async function with a correct Promise return type is not an error",
-        source: "async function f(): Promise<number> {\n  return 42;\n}\n",
+        source: "async function f(): Promise<i32> {\n  return 42;\n}\n",
         expect: [],
         expectNoDiagnostics: true,
     },

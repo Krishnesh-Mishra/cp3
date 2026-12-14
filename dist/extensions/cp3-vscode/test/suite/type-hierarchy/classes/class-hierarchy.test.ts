@@ -50,7 +50,7 @@ typeHierarchyCases("Type hierarchy: class inheritance", [
     },
     {
         name: "an abstract base class shows its concrete subclasses",
-        source: "abstract class Shape {\n  abstract area(): number;\n}\nclass Square extends Shape {\n  area(): number { return 1; }\n}\nclass Circle extends Shape {\n  area(): number { return 2; }\n}\nconst shape = new __CURSOR__Shape();\n",
+        source: "abstract class Shape {\n  abstract area(): i32;\n}\nclass Square extends Shape {\n  area(): i32 { return 1; }\n}\nclass Circle extends Shape {\n  area(): i32 { return 2; }\n}\nconst shape = new __CURSOR__Shape();\n",
         prepareContains: ["Shape"],
         subtypesContains: ["Square", "Circle"],
     },

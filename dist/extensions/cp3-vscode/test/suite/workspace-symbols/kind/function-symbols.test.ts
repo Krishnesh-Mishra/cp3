@@ -4,19 +4,19 @@ import { workspaceSymbolCases } from "../../harness";
 workspaceSymbolCases("Workspace symbols: functions and variables", [
     {
         name: "a uniquely named function is found by its unique prefix",
-        source: "function ZqxAlphaFunctionOne(): number {\n  return 1;\n}\n",
+        source: "function ZqxAlphaFunctionOne(): i32 {\n  return 1;\n}\n",
         query: "ZqxAlphaFunctionOne",
         contains: ["ZqxAlphaFunctionOne"],
     },
     {
         name: "a uniquely named arrow const is found by its unique prefix",
-        source: "const ZqxBetaArrowTwo = (): number => 2;\n",
+        source: "const ZqxBetaArrowTwo = (): i32 => 2;\n",
         query: "ZqxBetaArrowTwo",
         contains: ["ZqxBetaArrowTwo"],
     },
     {
         name: "a uniquely named async function is found by its unique prefix",
-        source: "async function ZqxGammaPendingThree(): Promise<number> {\n  return 3;\n}\n",
+        source: "async function ZqxGammaPendingThree(): Promise<i32> {\n  return 3;\n}\n",
         query: "ZqxGammaPendingThree",
         contains: ["ZqxGammaPendingThree"],
     },
@@ -34,13 +34,13 @@ workspaceSymbolCases("Workspace symbols: functions and variables", [
     },
     {
         name: "a uniquely named exported function is found by its unique prefix",
-        source: "export function ZqxZetaExportedSix(): number {\n  return 6;\n}\n",
+        source: "export function ZqxZetaExportedSix(): i32 {\n  return 6;\n}\n",
         query: "ZqxZetaExportedSix",
         contains: ["ZqxZetaExportedSix"],
     },
     {
         name: "a uniquely named function with parameters is found by its unique prefix",
-        source: "function ZqxEtaWithParamsSeven(a: string, b: number): string {\n  return a;\n}\n",
+        source: "function ZqxEtaWithParamsSeven(a: string, b: i32): string {\n  return a;\n}\n",
         query: "ZqxEtaWithParamsSeven",
         contains: ["ZqxEtaWithParamsSeven"],
     },
@@ -52,7 +52,7 @@ workspaceSymbolCases("Workspace symbols: functions and variables", [
     },
     {
         name: "a uniquely named default exported function is found by its unique prefix",
-        source: "export default function ZqxIotaDefaultNine(): number {\n  return 9;\n}\n",
+        source: "export default function ZqxIotaDefaultNine(): i32 {\n  return 9;\n}\n",
         query: "ZqxIotaDefaultNine",
         contains: ["ZqxIotaDefaultNine"],
     },

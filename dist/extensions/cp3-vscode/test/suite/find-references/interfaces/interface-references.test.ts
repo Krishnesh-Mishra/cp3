@@ -4,14 +4,14 @@ import { referencesCases } from "../../harness";
 referencesCases("Find references: interfaces", [
     {
         name: "an interface referenced in an implements clause is found",
-        source: "interface Sized {\n  size: number;\n}\nclass Box implements __CURSOR__Sized {\n  size: number = 1;\n}\n",
+        source: "interface Sized {\n  size: i32;\n}\nclass Box implements __CURSOR__Sized {\n  size: i32 = 1;\n}\n",
         expectCount: 2,
         includeDeclaration: true,
         expectSomeLines: [0, 3],
     },
     {
         name: "an interface referenced in a type annotation is found",
-        source: "interface Sized {\n  size: number;\n}\nfunction f(s: __CURSOR__Sized): number {\n  return s.size;\n}\n",
+        source: "interface Sized {\n  size: i32;\n}\nfunction f(s: __CURSOR__Sized): i32 {\n  return s.size;\n}\n",
         expectCount: 2,
         includeDeclaration: true,
         expectSomeLines: [0, 3],
@@ -25,7 +25,7 @@ referencesCases("Find references: interfaces", [
     },
     {
         name: "a type alias referenced twice in annotations is found at both sites",
-        source: "type Radians = number;\nfunction a(r: __CURSOR__Radians): undefined {}\nfunction b(r: Radians): undefined {}\n",
+        source: "type Radians = i32;\nfunction a(r: __CURSOR__Radians): undefined {}\nfunction b(r: Radians): undefined {}\n",
         expectCount: 3,
         includeDeclaration: true,
         expectSomeLines: [0, 1, 2],
@@ -46,10 +46,10 @@ referencesCases("Find references: interfaces", [
     },
     {
         name: "an interface member referenced across method and property is found",
-        source: "interface Sized {\n  size: number;\n}\nfunction inspect(s: Sized): number {\n  return s.__CURSOR__size;\n}\n",
+        source: "interface Sized {\n  size: i32;\n}\nfunction inspect(s: Sized): i32 {\n  return s.__CURSOR__size;\n}\n",
         expectCount: 2,
         includeDeclaration: true,
-        expectSomeLines: [1, 3],
+        expectSomeLines: [1, 4],
     },
     {
         name: "an interface referenced across two files is found in both",

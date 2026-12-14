@@ -4,12 +4,12 @@ import { foldingRangeCases } from "../../harness";
 foldingRangeCases("Folding ranges: declarations and blocks", [
     {
         name: "a class folds its member block",
-        source: "class Machine {\n  speed: number = 0;\n  start(): undefined {}\n}\n",
+        source: "class Machine {\n  speed: i32 = 0;\n  start(): undefined {}\n}\n",
         expectAtLeast: 1,
     },
     {
         name: "an interface folds its body",
-        source: "interface Sized {\n  size(): number;\n  capacity(): number;\n}\n",
+        source: "interface Sized {\n  size(): i32;\n  capacity(): i32;\n}\n",
         expectAtLeast: 1,
     },
     {
@@ -19,7 +19,7 @@ foldingRangeCases("Folding ranges: declarations and blocks", [
     },
     {
         name: "a function folds its body",
-        source: "function add(a: number, b: number): number {\n  return a + b;\n}\n",
+        source: "function add(a: i32, b: i32): i32 {\n  return a + b;\n}\n",
         expectAtLeast: 1,
     },
     {
@@ -29,17 +29,17 @@ foldingRangeCases("Folding ranges: declarations and blocks", [
     },
     {
         name: "an if block folds inside a function",
-        source: "function f(n: number): number {\n  if (n > 10) {\n    return 1;\n  }\n  return 0;\n}\n",
+        source: "function f(n: i32): i32 {\n  if (n > 10) {\n    return 1;\n  }\n  return 0;\n}\n",
         expectAtLeast: 2,
     },
     {
         name: "a for loop folds inside a function",
-        source: "function f(items: number[]): number {\n  let total = 0;\n  for (const item of items) {\n    total = total + item;\n  }\n  return total;\n}\n",
+        source: "function f(items: i32[]): i32 {\n  let total = 0;\n  for (const item of items) {\n    total = total + item;\n  }\n  return total;\n}\n",
         expectAtLeast: 2,
     },
     {
         name: "a while loop folds inside a function",
-        source: "function f(): number {\n  let n = 3;\n  while (n > 0) {\n    n = n - 1;\n  }\n  return n;\n}\n",
+        source: "function f(): i32 {\n  let n = 3;\n  while (n > 0) {\n    n = n - 1;\n  }\n  return n;\n}\n",
         expectAtLeast: 2,
     },
     {
@@ -54,12 +54,12 @@ foldingRangeCases("Folding ranges: declarations and blocks", [
     },
     {
         name: "a function with a single statement has a foldable range",
-        source: "function f(): number {\n  return 1;\n}\n",
+        source: "function f(): i32 {\n  return 1;\n}\n",
         expectAtLeast: 1,
     },
     {
         name: "a default exported class folds its body",
-        source: "export default class Widget {\n  value: number = 0;\n  render(): undefined {}\n}\n",
+        source: "export default class Widget {\n  value: i32 = 0;\n  render(): undefined {}\n}\n",
         expectAtLeast: 1,
     },
     {
@@ -69,17 +69,17 @@ foldingRangeCases("Folding ranges: declarations and blocks", [
     },
     {
         name: "an abstract class folds its body",
-        source: "abstract class Shape {\n  abstract area(): number;\n  describe(): string {\n    return \"shape\";\n  }\n}\n",
+        source: "abstract class Shape {\n  abstract area(): i32;\n  describe(): string {\n    return \"shape\";\n  }\n}\n",
         expectAtLeast: 1,
     },
     {
         name: "deep nesting reports at least three ranges",
-        source: "function deep(): number {\n  if (true) {\n    while (true) {\n      for (let i = 0; i < 1; i += 1) {\n        return i;\n      }\n    }\n  }\n  return 0;\n}\n",
+        source: "function deep(): i32 {\n  if (true) {\n    while (true) {\n      for (let i = 0; i < 1; i += 1) {\n        return i;\n      }\n    }\n  }\n  return 0;\n}\n",
         expectAtLeast: 3,
     },
     {
         name: "a comment block above a declaration does not break folding",
-        source: "// leading comment\nfunction f(): number {\n  return 1;\n}\n",
+        source: "// leading comment\nfunction f(): i32 {\n  return 1;\n}\n",
         expectAtLeast: 1,
     },
 ]);

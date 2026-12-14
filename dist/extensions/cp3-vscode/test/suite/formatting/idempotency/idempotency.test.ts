@@ -4,18 +4,18 @@ import { formattingCases } from "../../harness";
 formattingCases("Document formatting: idempotency", [
     {
         name: "a formatted function formats to itself",
-        source: "function f(): number {\n  const x = 1;\n  return x;\n}\n",
-        expectText: "function f(): number {\n  const x = 1;\n  return x;\n}\n",
+        source: "function f(): i32 {\n  const x = 1;\n  return x;\n}\n",
+        expectText: "function f(): i32 {\n  const x = 1;\n  return x;\n}\n",
     },
     {
         name: "a formatted class formats to itself",
-        source: "class Machine {\n  speed: number = 0;\n\n  boost(amount: number): undefined {\n    this.speed = this.speed + amount;\n  }\n}\n",
-        expectText: "class Machine {\n  speed: number = 0;\n\n  boost(amount: number): undefined {\n    this.speed = this.speed + amount;\n  }\n}\n",
+        source: "class Machine {\n  speed: i32 = 0;\n\n  boost(amount: i32): undefined {\n    this.speed = this.speed + amount;\n  }\n}\n",
+        expectText: "class Machine {\n  speed: i32 = 0;\n\n  boost(amount: i32): undefined {\n    this.speed = this.speed + amount;\n  }\n}\n",
     },
     {
         name: "a formatted interface formats to itself",
-        source: "interface Sized {\n  length: number;\n  capacity: number;\n}\n",
-        expectText: "interface Sized {\n  length: number;\n  capacity: number;\n}\n",
+        source: "interface Sized {\n  length: i32;\n  capacity: i32;\n}\n",
+        expectText: "interface Sized {\n  length: i32;\n  capacity: i32;\n}\n",
     },
     {
         name: "a formatted enum formats to itself",
@@ -29,8 +29,8 @@ formattingCases("Document formatting: idempotency", [
     },
     {
         name: "formatted nested control flow formats to itself",
-        source: "function walk(items: number[]): number {\n  let total = 0;\n  for (const item of items) {\n    if (item > 0) {\n      total = total + item;\n    }\n  }\n  return total;\n}\n",
-        expectText: "function walk(items: number[]): number {\n  let total = 0;\n  for (const item of items) {\n    if (item > 0) {\n      total = total + item;\n    }\n  }\n  return total;\n}\n",
+        source: "function walk(items: i32[]): i32 {\n  let total = 0;\n  for (const item of items) {\n    if (item > 0) {\n      total = total + item;\n    }\n  }\n  return total;\n}\n",
+        expectText: "function walk(items: i32[]): i32 {\n  let total = 0;\n  for (const item of items) {\n    if (item > 0) {\n      total = total + item;\n    }\n  }\n  return total;\n}\n",
     },
     {
         name: "formatted imports and const declarations format to themselves",
@@ -39,13 +39,13 @@ formattingCases("Document formatting: idempotency", [
     },
     {
         name: "a formatted async function formats to itself",
-        source: "async function load(): Promise<number> {\n  const value = 1;\n  return value + 1;\n}\n",
-        expectText: "async function load(): Promise<number> {\n  const value = 1;\n  return value + 1;\n}\n",
+        source: "async function load(): Promise<i32> {\n  const value = 1;\n  return value + 1;\n}\n",
+        expectText: "async function load(): Promise<i32> {\n  const value = 1;\n  return value + 1;\n}\n",
     },
     {
         name: "a formatted type alias formats to itself",
-        source: "type Radians = number;\nconst angle: Radians = 1;\n",
-        expectText: "type Radians = number;\nconst angle: Radians = 1;\n",
+        source: "type Radians = i32;\nconst angle: Radians = 1;\n",
+        expectText: "type Radians = i32;\nconst angle: Radians = 1;\n",
     },
     {
         name: "formatted multi-item const declarations format to themselves",

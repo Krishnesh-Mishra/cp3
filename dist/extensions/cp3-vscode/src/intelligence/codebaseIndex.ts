@@ -172,8 +172,9 @@ export class CodebaseIndex implements vscode.Disposable {
     private pairs = new Map<string, number>();
     private memberUse = new Map<string, number>();
     private symbols = new Map<string, IndexedSymbol[]>();
-    private rebuilding = false;
-    private rebuildQueued = false;
+    private dirty = new Map<string, vscode.Uri>();
+    private initialized = false;
+    private active?: Promise<void>;
     private rebuildTimer: ReturnType<typeof setTimeout> | undefined;
     private watcher: vscode.FileSystemWatcher | undefined;
     private readonly changeEmitter = new vscode.EventEmitter<void>();
@@ -181,13 +182,10 @@ export class CodebaseIndex implements vscode.Disposable {
     readonly onDidUpdate = this.changeEmitter.event;
 
     constructor() {
-        // Watch for structural changes; content changes are folded in on the
-        // debounce as well (a full re-scan is simpler and fast enough at
-        // workspace scale, and keeps even large edits correct).
         this.watcher = vscode.workspace.createFileSystemWatcher("**/*.cp3");
-        this.watcher.onDidCreate(() => this.scheduleRebuild());
-        this.watcher.onDidChange(() => this.scheduleRebuild());
-        this.watcher.onDidDelete(() => this.scheduleRebuild());
+        this.watcher.onDidCreate(uri => this.refreshSoon(uri));
+        this.watcher.onDidChange(uri => this.refreshSoon(uri));
+        this.watcher.onDidDelete(uri => this.refreshSoon(uri));
     }
 
     /** Kicks off a background rebuild if one is not already running. */
@@ -196,7 +194,9 @@ export class CodebaseIndex implements vscode.Disposable {
     }
 
     /** Rebuild on the next debounce tick; open documents override stale disk text. */
-    refreshSoon(): void {
+    refreshSoon(uri: vscode.Uri): void {
+        if (/(^|[/\\])(build|dist|node_modules|\.git|third_party|generated)[/\\]/.test(vscode.workspace.asRelativePath(uri))) return;
+        this.dirty.set(normalizedPath(uri), uri);
         this.scheduleRebuild();
     }
 
@@ -209,51 +209,50 @@ export class CodebaseIndex implements vscode.Disposable {
     private scheduleRebuild(): void {
         if (this.rebuildTimer) clearTimeout(this.rebuildTimer);
         // A short debounce coalesces the burst of watcher events from a save.
-        this.rebuildTimer = setTimeout(() => void this.rebuild(), 250);
+        this.rebuildTimer = setTimeout(() => void this.flush(), 100);
+    }
+
+    async flush(): Promise<void> {
+        if (this.rebuildTimer) clearTimeout(this.rebuildTimer);
+        while (this.active) await this.active;
+        if (this.initialized && !this.dirty.size) return;
+        this.active = this.rebuild().finally(() => { this.active = undefined; });
+        await this.active;
     }
 
     private async rebuild(): Promise<void> {
-        if (this.rebuilding) {
-            this.rebuildQueued = true;
-            return;
-        }
-        this.rebuilding = true;
-        try {
-            const next = new Map<string, FileRecord>();
-            const files = await vscode.workspace.findFiles(
-                "**/*.cp3",
-                "**/{build,dist,node_modules,.git,third_party,generated}/**",
-                MAX_FILES,
+        {
+            // Snapshot the queue before awaiting I/O. Events during a read
+            // belong to the next batch, including a second edit of this file.
+            const dirty = this.dirty;
+            this.dirty = new Map();
+            const next = new Map(this.records);
+            const files = this.initialized ? [...dirty.values()] : await vscode.workspace.findFiles(
+                "**/*.cp3", "**/{build,dist,node_modules,.git,third_party,generated}/**", MAX_FILES,
             );
-            for (let start = 0; start < files.length; start += BATCH) {
-                const batch = files.slice(start, start + BATCH);
-                const results = await Promise.all(batch.map(async (file) => {
+            const open = new Map(vscode.workspace.textDocuments
+                .filter(doc => doc.languageId === "cp3" && doc.uri.scheme === "file")
+                .map(doc => [normalizedPath(doc.uri), doc]));
+            if (!this.initialized) {
+                for (const doc of open.values()) dirty.set(normalizedPath(doc.uri), doc.uri);
+                for (const file of files) dirty.set(normalizedPath(file), file);
+            }
+            const pending = [...dirty];
+            for (let start = 0; start < pending.length; start += BATCH) {
+                await Promise.all(pending.slice(start, start + BATCH).map(async ([key, file]) => {
                     try {
-                        const bytes = await vscode.workspace.fs.readFile(file);
-                        return { uri: file, text: Buffer.from(bytes).toString("utf8") };
+                        const text = open.get(key)?.getText() ?? Buffer.from(await vscode.workspace.fs.readFile(file)).toString("utf8");
+                        if (next.get(key)?.text === text || (!next.has(key) && next.size >= MAX_FILES)) return;
+                        next.set(key, emptyRecord(file, text));
                     } catch {
-                        return undefined;
+                        next.delete(key);
                     }
                 }));
-                for (const result of results) {
-                    if (!result) continue;
-                    next.set(normalizedPath(result.uri), emptyRecord(result.uri, result.text));
-                }
             }
-            // Open documents override any stale disk state with their live text.
-            for (const document of vscode.workspace.textDocuments) {
-                if (document.languageId !== "cp3" || document.uri.scheme !== "file") continue;
-                next.set(normalizedPath(document.uri), emptyRecord(document.uri, document.getText()));
-            }
+            this.initialized = true;
             this.records = next;
             this.recomputeAggregates();
             this.changeEmitter.fire();
-        } finally {
-            this.rebuilding = false;
-            if (this.rebuildQueued) {
-                this.rebuildQueued = false;
-                this.scheduleRebuild();
-            }
         }
     }
 
@@ -302,13 +301,13 @@ export class CodebaseIndex implements vscode.Disposable {
      * Unexported declarations are only visible inside their own module, and
      * the current file is filtered by the caller.
      */
-    searchSymbols(prefix: string, limit: number): IndexedSymbol[] {
+    searchSymbols(prefix: string, limit: number, include: (file: string) => boolean): IndexedSymbol[] {
         const wanted = prefix.toLowerCase();
         const hits: IndexedSymbol[] = [];
         for (const [name, entries] of this.symbols) {
             if (!name.toLowerCase().startsWith(wanted)) continue;
             for (const entry of entries) {
-                if (entry.exported) hits.push(entry);
+                if (entry.exported && include(entry.uri.fsPath)) hits.push(entry);
             }
             if (hits.length >= limit * 4) break;
         }
@@ -327,12 +326,12 @@ export class CodebaseIndex implements vscode.Disposable {
      * symbol table cannot see because the module's alias is the file name,
      * not any identifier inside it.
      */
-    searchPathModules(prefix: string, limit: number): Array<{ qualifier: string; absolutePath: string }> {
+    searchPathModules(prefix: string, limit: number, include: (file: string) => boolean): Array<{ qualifier: string; absolutePath: string }> {
         const wanted = prefix.toLowerCase();
         const hits: Array<{ qualifier: string; absolutePath: string }> = [];
         for (const [normalized, record] of this.records) {
             if (hits.length >= limit) break;
-            if (!normalized.endsWith(".cp3")) continue;
+            if (!normalized.endsWith(".cp3") || !include(record.absolutePath)) continue;
             const slash = Math.max(record.absolutePath.lastIndexOf("/"), record.absolutePath.lastIndexOf("\\"));
             const basename = slash >= 0 ? record.absolutePath.slice(slash + 1) : record.absolutePath;
             const dot = basename.lastIndexOf(".");

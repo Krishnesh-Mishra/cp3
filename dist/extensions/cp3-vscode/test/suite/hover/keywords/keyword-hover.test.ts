@@ -14,7 +14,7 @@ hoverCases("Hover: keywords, strings and docs", [
     },
     {
         name: "the return keyword answers no hover",
-        source: "function f(): number {\n  __CURSOR__return 1;\n}\n",
+        source: "function f(): i32 {\n  __CURSOR__return 1;\n}\n",
         expectNull: true,
     },
     {
@@ -29,17 +29,17 @@ hoverCases("Hover: keywords, strings and docs", [
     },
     {
         name: "a /// doc comment on a declaration appears in hover",
-        source: "/// Returns the sum of two numbers.\nfunction sum(a: number, b: number): number {\n  return a + b;\n}\nconst out = __CURSOR__sum(1, 2);\n",
+        source: "/// Returns the sum of two numbers.\nfunction sum(a: i32, b: i32): i32 {\n  return a + b;\n}\nconst out = __CURSOR__sum(1, 2);\n",
         contains: ["sum"],
     },
     {
         name: "a block doc comment on a declaration appears in hover",
-        source: "/**\n * Adds two numbers together.\n */\nfunction add(a: number, b: number): number {\n  return a + b;\n}\nconst out = __CURSOR__add(1, 2);\n",
+        source: "/**\n * Adds two numbers together.\n */\nfunction add(a: i32, b: i32): i32 {\n  return a + b;\n}\nconst out = __CURSOR__add(1, 2);\n",
         contains: ["Adds"],
     },
     {
         name: "a doc comment with param entries appears in hover",
-        source: "/**\n * Multiplies a number by two.\n * @param value The input to double.\n * @returns The doubled value.\n */\nfunction dbl(value: number): number {\n  return value * 2;\n}\nconst out = __CURSOR__dbl(2);\n",
+        source: "/**\n * Multiplies an i32 by two.\n * @param value The input to double.\n * @returns The doubled value.\n */\nfunction dbl(value: i32): i32 {\n  return value * 2;\n}\nconst out = __CURSOR__dbl(2);\n",
         contains: ["value"],
     },
     {

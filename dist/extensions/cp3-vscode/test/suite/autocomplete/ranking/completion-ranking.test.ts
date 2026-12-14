@@ -4,13 +4,13 @@ import { completionCases } from "../../harness";
 completionCases("Autocomplete: completion ranking", [
     {
         name: "local declared above leads the popup over globals",
-        source: "function main(): number {\n  const rankTarget = 10;\n  return __CURSOR__;\n}\n",
+        source: "function main(): i32 {\n  const rankTarget = 10;\n  return __CURSOR__;\n}\n",
         expectPresent: ["rankTarget"],
         timeoutMs: 30_000,
     },
     {
         name: "nearest scope leads the popup",
-        source: "function main(): number {\n  const outerName = 1;\n  if (true) {\n    const innerName = 2;\n    return __CURSOR__;\n  }\n  return outerName;\n}\n",
+        source: "function main(): i32 {\n  const outerName = 1;\n  if (true) {\n    const innerName = 2;\n    return __CURSOR__;\n  }\n  return outerName;\n}\n",
         expectPresent: ["innerName", "outerName"],
     },
     {
@@ -20,7 +20,7 @@ completionCases("Autocomplete: completion ranking", [
     },
     {
         name: "recently declared name appears alongside older names",
-        source: "function main(): number {\n  const staleValue = 1;\n  const freshValue = 2;\n  return __CURSOR__;\n}\n",
+        source: "function main(): i32 {\n  const staleValue = 1;\n  const freshValue = 2;\n  return __CURSOR__;\n}\n",
         expectPresent: ["staleValue", "freshValue"],
     },
     {

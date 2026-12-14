@@ -24,7 +24,7 @@ diagnosticCases("Diagnostics: syntax errors", [
     },
     {
         name: "unmatched open paren is an error",
-        source: "function f(a: number {\n  return a;\n}\n",
+        source: "function f(a: i32 {\n  return a;\n}\n",
         expect: [{ severity: "error" }],
     },
     {
@@ -44,7 +44,7 @@ diagnosticCases("Diagnostics: syntax errors", [
     },
     {
         name: "missing closing brace in a function is an error",
-        source: "function f(): number {\n  const x = 1;\n",
+        source: "function f(): i32 {\n  const x = 1;\n",
         expect: [{ severity: "error" }],
     },
     {
@@ -79,7 +79,7 @@ diagnosticCases("Diagnostics: syntax errors", [
     },
     {
         name: "expression statement missing its semicolon after a return is an error",
-        source: "function f(): number {\n  return 1\n  + 2;\n}\n",
+        source: "function f(): i32 {\n  return 1\n  + 2;\n}\n",
         expect: [{ severity: "error" }],
     },
     {
@@ -94,7 +94,7 @@ diagnosticCases("Diagnostics: syntax errors", [
     },
     {
         name: "a class without a name is rejected",
-        source: "class {\n  value: number = 1;\n}\n",
+        source: "class {\n  value: i32 = 1;\n}\n",
         expect: [{ severity: "error" }],
     },
     {
