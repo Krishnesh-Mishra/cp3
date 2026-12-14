@@ -53,8 +53,8 @@ console.log(digest);`,
       },
       {
         name: 'buffer', title: 'Encode bytes',
-        description: 'Encode text as hex. CP3 v0.3.1 uses std/buffer. Newer sources use std/data.',
-        code: `import { Buffer } from "std/buffer";
+        description: 'Encode text as hex with std/data.',
+        code: `import { Buffer } from "std/data";
 import console from "std/console";
 
 const bytes = Buffer.from("CP3");

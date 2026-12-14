@@ -5,9 +5,11 @@ Release notes for published CP3 compiler builds. Every release lists its downloa
 
 ## Current
 
-- **[v0.3.1 — performance and automatic cycle ownership](./v0.3.1.md)** improves native code generation, collections, and cycle reclamation. Source that uses the former `weak` keyword requires a migration.
+- **[v0.4.0 — native types and VS Code tooling](./v0.4.0.md)** makes native widths universal, updates the package format and adds editor actions, inlay hints and automatic extension installation.
 
 ## Previous
+
+- **[v0.3.1 — performance and automatic cycle ownership](./v0.3.1.md)** improves native code generation, collections, and cycle reclamation. Source that uses the former `weak` keyword requires a migration.
 
 - [v0.3.0 — two type modes](./v0.3.0.md) introduces package-level TypeScript and native modes, checked conversions, and fixed-width native numeric types.
 

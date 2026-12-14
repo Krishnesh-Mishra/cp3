@@ -62,6 +62,7 @@ const L2: Record<string, TabDef[]> = {
   ],
   Releases: [
     { title: 'Overview', url: '/releases/00-overview', match: ['/releases/00-overview'] },
+    { title: 'v0.4.0', url: '/releases/v0.4.0', match: ['/releases/v0.4.0'] },
     { title: 'v0.3.1', url: '/releases/v0.3.1', match: ['/releases/v0.3.1'] },
     { title: 'v0.3.0', url: '/releases/v0.3.0', match: ['/releases/v0.3.0'] },
     { title: 'v0.2.6', url: '/releases/v0.2.6', match: ['/releases/v0.2.6'] },

@@ -60,8 +60,8 @@ export default function HomePage() {
               <Download size={17} /> Download
             </a>
           </div>
-          <Link href="/releases/v0.3.1" className={styles.release}>
-            What’s new in CP3 v0.3.1 <ArrowRight size={15} />
+          <Link href="/releases/v0.4.0" className={styles.release}>
+            What’s new in CP3 v0.4.0 <ArrowRight size={15} />
           </Link>
         </section>
         <HomeCodeWindow />
