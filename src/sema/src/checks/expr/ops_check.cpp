@@ -442,15 +442,13 @@ Type Analyzer::inferAssignment(AssignmentExpr& ae) {
         return Type::unknown();
     }
     Type valType;
-    // `x = []`: an empty array literal takes the declared array type of the
-    // target (TypeScript's contextual typing rule) - the declarator and the
-    // class field initializer do the same. Without this, the empty literal
-    // widens to `unknown[]`, which is not assignable to `number[]`.
+    // Apply the destination width before numeric elements widen, just as
+    // for an annotated declaration. This also covers indexed assignments.
     const Type targetArrayType = targetTypeOf(*ae.target);
     if (ae.value && ae.value->kind == NodeKind::ArrayLiteral &&
-        static_cast<const ArrayLiteral&>(*ae.value).elements.empty() &&
         (targetArrayType.kind == TypeKind::Array ||
-         isTupleType(targetArrayType))) {
+         (isTupleType(targetArrayType) &&
+          static_cast<const ArrayLiteral&>(*ae.value).elements.empty()))) {
         checkArrayLiteral(static_cast<ArrayLiteral&>(*ae.value),
                           targetArrayType);
         valType = targetArrayType;

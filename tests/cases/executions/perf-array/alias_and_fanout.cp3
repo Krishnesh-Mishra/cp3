@@ -1,0 +1,37 @@
+import console from "std/console";
+
+function grow(rows: i32[][], target: usize): i32 {
+    const saved = rows[target];
+    const alias = rows;
+    alias[target] = [100];
+    for (let i = 0; i < 512; i++) alias.push([i]);
+    saved[0]++;
+    return saved[0] + rows[target][0];
+}
+
+function sum(xs: i32[], f: (x: i32) => i32): i32 {
+    let total = 0;
+    for (let i: usize = 0; i < xs.length; i++) total += f(xs[i]);
+    return total;
+}
+
+const rows: i32[][] = [[7]];
+console.log(grow(rows, 0));
+const values: i32[] = [1, 2, 3];
+console.log(sum(values, (x: i32) => {
+    if (x == 1) values.push(4);
+    return x;
+}));
+console.log(sum(values, (x: i32) => x * 2));
+
+async function source(): Promise<i32> {
+    await sleep(1);
+    return 5;
+}
+const p = source();
+const first = p.then((x: i32) => x + 1);
+const second = p.then((x: i32) => x * 2);
+const third = p.then((x: i32) => x * 3);
+console.log(await first);
+console.log(await second);
+console.log(await third);

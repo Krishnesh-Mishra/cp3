@@ -246,6 +246,11 @@ void Analyzer::checkArrayLiteral(ArrayLiteral& lit, const Type& target) {
             }
             continue;
         }
+        if (elemTarget.kind == TypeKind::Array && e->kind == NodeKind::ArrayLiteral) {
+            checkArrayLiteral(static_cast<ArrayLiteral&>(*e), elemTarget);
+            elems.push_back(elemTarget);
+            continue;
+        }
         if (isTupleType(elemTarget) && e->kind == NodeKind::ArrayLiteral) {
             auto& inner = static_cast<ArrayLiteral&>(*e);
             Shape* sh = shapeOf(elemTarget);
