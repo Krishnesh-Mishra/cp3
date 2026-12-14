@@ -538,6 +538,27 @@ std::vector<lsp::CompletionCandidate> knownReceiverCandidates(
     return result;
 }
 
+// Structural object labels store nested type keys. Only commas at the
+// outer level separate fields (nested shapes may contain their own commas).
+void appendRecordKeys(const Type* type, std::vector<std::string>& names) {
+    if (!type || type->kind != TypeKind::Object || !type->name.starts_with("$o{")) return;
+    const auto& label = type->name;
+    std::size_t field = 3;
+    int depth = 0;
+    for (std::size_t i = field; i < label.size(); ++i) {
+        const char c = label[i];
+        if (c == '{' || c == '[' || c == '<') ++depth;
+        else if (c == '}' || c == ']' || c == '>') --depth;
+        else if (depth == 0 && c == ',') field = i + 1;
+        else if (depth == 0 && c == ':' && field != std::string::npos) {
+            auto key = label.substr(field, i - field);
+            if (key.ends_with('?')) key.pop_back();
+            if (!key.empty()) appendUnique(names, key);
+            field = std::string::npos;
+        }
+    }
+}
+
 std::vector<std::string> candidateNames(const AnalyzedDocument& document,
                                         const std::string& receiver,
                                         std::uint32_t dot) {
@@ -724,8 +745,36 @@ std::vector<lsp::CompletionCandidate> memberCandidates(
             }
         }
     }
-    const std::vector<std::string> names =
-        candidateNames(document, receiver, context.dot);
+    if (document.entry && document.entry->ast) {
+        for (const auto& stmt : document.entry->ast->body) {
+            const Stmt* declaration = stmt.get();
+            if (declaration && declaration->kind == NodeKind::ExportDeclaration)
+                declaration = static_cast<const ExportDeclaration&>(*declaration).declaration.get();
+            if (!declaration || declaration->kind != NodeKind::EnumDeclaration) continue;
+            const auto& decl = static_cast<const EnumDeclaration&>(*declaration);
+            if (decl.name == receiver) {
+                for (const auto& item : decl.members) {
+                    if (!item) continue;
+                    lsp::CompletionCandidate candidate;
+                    candidate.kind = 20;
+                    candidate.label = item->name;
+                    candidate.detail = decl.name;
+                    candidates.push_back(std::move(candidate));
+                }
+                return candidates;
+            }
+            if (nativeReceiver && nativeReceiver->kind == TypeKind::Enum &&
+                nativeReceiver->name == decl.name && !decl.members.empty() &&
+                std::all_of(decl.members.begin(), decl.members.end(), [](const auto& m) {
+                    return m && m->initializer && m->initializer->kind == NodeKind::StringLiteral;
+                })) {
+                const Type stringType = Type::string();
+                return knownReceiverCandidates(document, receiver, &stringType);
+            }
+        }
+    }
+    auto names = candidateNames(document, receiver, context.dot);
+    appendRecordKeys(nativeReceiver, names);
     if (names.empty()) return candidates;
     const Type* sourceReceiverType =
         receiverTypeForCompletion(document, receiver, context.dot);
@@ -1459,8 +1508,10 @@ void addClassMembers(MemberPass& pass, const ClassDeclaration* owner,
     collectMembersNamed(classMemberNodesOf(*owner), name, members);
     for (const Node* member : members) {
         FamAdd(fam, pass.units[ownerUnitIndex], member, owner, unified, /*fromLiteral=*/false);
-        fam.bodySpans.push_back(member->span);
     }
+    // A bare call can occur in any method of the owner, including siblings
+    // of the method being queried. Shadowed bindings are filtered at use.
+    if (!members.empty()) fam.bodySpans.push_back(owner->span);
     if (std::find(fam.classNames.begin(), fam.classNames.end(), owner->name) ==
         fam.classNames.end()) {
         fam.classNames.push_back(owner->name);
@@ -2007,6 +2058,22 @@ bool seedMemberFamily(const ModuleGraph& graph, MemberPass& pass,
                 anchorUnit = ownerIndex;
             }
             if (owner == nullptr) return false;
+            // A derived receiver can inherit its member without declaring it.
+            // Seed from the closest declaration so a concrete override still
+            // starts its own reference family. Cyclic bases are invalid.
+            std::unordered_set<const ClassDeclaration*> visited;
+            while (visited.insert(owner).second) {
+                std::vector<const Node*> hits;
+                collectMembersNamed(classMemberNodesOf(*owner), name, hits);
+                if (!hits.empty()) break;
+                const std::string base = baseNameOf(*owner);
+                const Node* parent = nullptr;
+                std::size_t parentUnit = anchorUnit;
+                if (base.empty() || !locateNamedDecl(graph, pass, anchorUnit, base,
+                        DeclLocateKind::Class, parent, parentUnit)) break;
+                owner = static_cast<const ClassDeclaration*>(parent);
+                anchorUnit = parentUnit;
+            }
             addClassMembers(pass, owner, anchorUnit, name, /*unified*/true, fam);
             return true;
         }

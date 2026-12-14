@@ -18,7 +18,9 @@
 namespace cp3 {
 
 void Analyzer::checkUnusedImports(Program& program) {
-    if (imports_ == nullptr) return;
+    // A standalone file can import only standard modules, without a
+    // cross-module binding table. Show unused imports as hints there.
+    if (imports_ == nullptr && !options_.editorDiagnostics) return;
     // Re-export specifiers (`export { join }` / `export { join as j }`) and
     // `export default <ident>` both reference an import binding without going
     // through any expression inference.
@@ -39,6 +41,11 @@ void Analyzer::checkUnusedImports(Program& program) {
     const auto checkOne = [&](const std::string& local, const SourceSpan& span) {
         if (local.empty()) return;
         if (usedNames_.count(local) != 0) return;
+        if (imports_ == nullptr) {
+            reportWarning(diagcode::kUnusedImport, span,
+                          "the import '" + local + "' is never used");
+            return;
+        }
         report(diagcode::kUnusedImport, span,
                "the import '" + local + "' is never used");
     };

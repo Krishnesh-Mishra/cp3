@@ -36,6 +36,9 @@
 #include "detail/toolchain/pipeline.hpp"
 
 namespace cp3::cli {
+void unifyExpectedArgument(const Type&, const Type&,
+                           std::vector<std::pair<std::string, Type>>&);
+Type widenLiteralType(const Type&);
 namespace {
 
 // A literal has no name, no declaration and no documentation: there is
@@ -1131,6 +1134,7 @@ int countArguments(const std::string& text, std::uint32_t open,
 // number): number`, `Box<string>`), not the declaration's bare type
 // parameter list.
 struct CalleeInstantiation {
+    const CallExpr* call = nullptr;
     const TypeList* typeArgs = nullptr;
     bool isNew = false;
 };
@@ -1157,7 +1161,8 @@ CalleeInstantiation enclosingInstantiation(const Program& program,
         const TypeList& args = isNew
             ? static_cast<const NewExpr&>(candidate).typeArgs
             : static_cast<const CallExpr&>(candidate).typeArgs;
-        if (args.empty()) return;
+        if (!isNew) instantiation.call = &static_cast<const CallExpr&>(candidate);
+        if (args.empty() && isNew) return;
         instantiation.typeArgs = &args;
         instantiation.isNew = isNew;
     });
@@ -1239,6 +1244,15 @@ std::string instantiatedCalleeHover(const AnalyzedDocument& document,
     for (std::size_t i = 0; i < count; ++i) {
         if (fit->second.typeParams[i].name.empty()) continue;
         subst.emplace_back(fit->second.typeParams[i].name, args[i]);
+    }
+    if (args.empty() && instantiation.call) {
+        const auto& actual = instantiation.call->arguments;
+        for (std::size_t i = 0; i < actual.size() && i < fit->second.paramTypes.size(); ++i) {
+            if (!actual[i]) continue;
+            if (const Type* value = document.sema.typeOf(actual[i]->nodeId))
+                unifyExpectedArgument(fit->second.paramTypes[i], widenLiteralType(*value), subst);
+        }
+        suffix.clear();
     }
     if (subst.empty()) return std::string();
     std::string out = name + suffix + "(";

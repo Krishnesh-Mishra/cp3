@@ -28,6 +28,9 @@ struct CompileOptions {
     // When false, stop after sema ("cp3 check"): no C++ generation, no toolchain.
     bool emitCpp = true;
 
+    // Editor diagnostics preserve the offending expression's actual span.
+    bool editorDiagnostics = false;
+
     // Codegen phase RAM cap in MB; 0 means "default" (70% of system RAM).
     std::uint64_t maxMemoryMb = 0;
 

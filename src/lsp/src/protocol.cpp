@@ -67,7 +67,14 @@ Json diagnosticJson(const std::string& text, const RawDiagnostic& raw) {
     diagnostic.set("severity", jsonInt(raw.severity));
     if (!raw.code.empty()) diagnostic.set("code", jsonString(raw.code));
     diagnostic.set("source", jsonString("cp3c"));
-    diagnostic.set("message", jsonString(raw.message));
+    // Most editors only display the message. Keep structured advice for
+    // clients that support it, and surface unique hints in the Problems pane.
+    std::string message = raw.message;
+    for (const auto& hint : raw.suggestions) {
+        if (!hint.empty() && message.find(hint.substr(1)) == std::string::npos)
+            message += "\n" + hint;
+    }
+    diagnostic.set("message", jsonString(std::move(message)));
     if (!raw.suggestions.empty()) {
         // The compiler's advice travels in the diagnostic's data: the LSP has
         // no field for it, and the editor turns the suggestions into quick

@@ -697,7 +697,7 @@ bool finishDeclaringUnit(ResolvedTarget& target, const Node& declaration,
 
 std::optional<ResolvedTarget> resolveTarget(AnalyzedDocument& document,
                                             std::uint32_t line,
-                                            std::uint32_t column) {
+                                            std::uint32_t column, bool references) {
     CompilationUnit* entry = document.entry;
     if (entry == nullptr || entry->ast == nullptr) return std::nullopt;
     const SourceFile& file = *document.file;
@@ -953,6 +953,24 @@ std::optional<ResolvedTarget> resolveTarget(AnalyzedDocument& document,
         CompilationUnit* start = document.graph->unit(dependency->imported);
         const std::optional<ExportedDeclaration> chain =
             resolveExportChain(*document.graph, start, imported, wantDefault);
+        // Import aliases and default bindings have their own local spelling.
+        // References include these uses even if a barrel or anonymous default
+        // has no declaration to follow. Never rename a local alias implicitly.
+        if (references && (wantDefault || (chain && chain->name != imported))) {
+            const SourceSpan span = wantDefault ? site.import->span : site.specifier->span;
+            SourceSpan binding;
+            if (carveName(span, symbol->name, &binding))
+                addOccurrence(target.occurrences, binding, /*isDeclaration=*/true);
+            collectBoundUses(program, file, document.sema, declNodeId, target.occurrences);
+            if (!chain || chain->name.empty()) {
+                target.name = symbol->name;
+                target.declaringUnit = entry;
+                target.declaration = site.import;
+                target.declNodeId = declNodeId;
+                target.isBindingLocal = true;
+                return target;
+            }
+        }
         if (!chain.has_value()) return std::nullopt;
         target.name = chain->name;
         target.declaringUnit = chain->unit;
@@ -1405,14 +1423,14 @@ struct QueryResult {
 };
 
 QueryResult resolveQuery(const std::string& path, const std::string& text,
-                         std::uint32_t line, std::uint32_t column) {
+                         std::uint32_t line, std::uint32_t column, bool references = false) {
     QueryResult result;
     result.document = analyzeDocument(path, text);
     if (result.document == nullptr || !analysisReady(*result.document)) {
         result.document.reset();
         return result;
     }
-    result.target = resolveTarget(*result.document, line, column);
+    result.target = resolveTarget(*result.document, line, column, references);
     return result;
 }
 
@@ -1435,7 +1453,7 @@ std::vector<lsp::SourceTarget> referencesAt(const std::string& path,
                                             std::uint32_t line,
                                             std::uint32_t column,
                                             bool includeDeclaration) {
-    QueryResult result = resolveQuery(path, text, line, column);
+    QueryResult result = resolveQuery(path, text, line, column, /*references=*/true);
     if (result.document == nullptr || !result.target.has_value()) {
         if (result.document == nullptr) return std::vector<lsp::SourceTarget>();
         // The binding machinery gives no answer for a member position; the

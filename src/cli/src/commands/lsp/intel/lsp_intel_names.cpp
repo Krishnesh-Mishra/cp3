@@ -606,39 +606,13 @@ void appendImportedTypeCandidates(
         }
         CompilationUnit* unit = document.graph->unit(dependency->imported);
         if (unit == nullptr || unit->ast == nullptr) continue;
-        // The default import binds the module's default export.
-        if (!import.defaultBinding.empty()) {
-            const ExportHit hit = findExported(*unit->ast, std::string(), true);
-            if (hit.node != nullptr) {
-                switch (hit.node->kind) {
-                    case NodeKind::ClassDeclaration:
-                        appendNamed(out, import.defaultBinding, 5,
-                                    "imported class");
-                        break;
-                    case NodeKind::InterfaceDeclaration:
-                        appendNamed(out, import.defaultBinding, 11,
-                                    "imported interface");
-                        break;
-                    case NodeKind::EnumDeclaration:
-                        appendNamed(out, import.defaultBinding, 10,
-                                    "imported enum");
-                        break;
-                    case NodeKind::TypeAliasDeclaration:
-                        appendNamed(out, import.defaultBinding, 23,
-                                    "imported type alias");
-                        break;
-                    default:
-                        break;
-                }
-            }
-        }
-        for (const ImportSpecifierPtr& specifier : import.specifiers) {
-            if (specifier == nullptr) continue;
-            const std::string& local =
-                specifier->local.empty() ? specifier->imported : specifier->local;
-            const ExportHit hit = findExported(*unit->ast, specifier->imported, false);
-            if (hit.node == nullptr) continue;
-            switch (hit.node->kind) {
+        // Resolve through the same re-export chain as Go to Definition.
+        // A barrel can expose a type without declaring it in its own AST.
+        const auto appendType = [&](const std::string& local,
+                                    const std::string& imported, bool isDefault) {
+            const auto hit = resolveExportChain(*document.graph, unit, imported, isDefault);
+            if (!hit || !hit->declaration) return;
+            switch (hit->declaration->kind) {
                 case NodeKind::ClassDeclaration:
                     appendNamed(out, local, 5, "imported class");
                     break;
@@ -654,6 +628,12 @@ void appendImportedTypeCandidates(
                 default:
                     break;
             }
+        };
+        if (!import.defaultBinding.empty()) appendType(import.defaultBinding, {}, true);
+        for (const auto& specifier : import.specifiers) {
+            if (!specifier) continue;
+            appendType(specifier->local.empty() ? specifier->imported : specifier->local,
+                       specifier->imported, false);
         }
     }
 }

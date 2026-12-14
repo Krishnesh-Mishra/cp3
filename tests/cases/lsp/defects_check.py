@@ -505,7 +505,7 @@ def main(argv=None) -> int:
     hovered = hover(session, uris["generic_hover.cp3"],
                     GENERIC_HOVER, "identity(", 0)
     check("item6 action: hover on an instantiated generic call renders the instantiation",
-          hovered is not None and "number" in hovered, hovered)
+          hovered is not None and "f64" in hovered, hovered)
 
     # ---- report item 7: cross-file resolution --------------------------------
     uri = uris["main.cp3"]
@@ -531,22 +531,22 @@ def main(argv=None) -> int:
     check("item7 action: hover on a re-exported interface's usage answers",
           hover(session, uris["consumer.cp3"], CONSUMER, "Config", 0, 0) is not None)
     check("item7 action: enum member completion offers the enum members",
-          set(x for x in completion(session, uris["lib.cp3"], LIB, "Shade.A", 5)
+          set(x for x in completion(session, uris["lib.cp3"], LIB, "Shade.A", len("Shade."))
               if x in ("A", "B")) == {"A", "B"})
     check("item7 action: hover on an imported type alias declaration answers",
           hover(session, uris["lib.cp3"], LIB, "type Kind", 0) is not None)
 
     # ---- report item 8: rename -------------------------------------------------
     changes = rename(session, uris["interface_rename.cp3"],
-                     INTERFACE_RENAME, "interface Config", "Settings")
+                     INTERFACE_RENAME, "Config", "Settings")
     check("item8 action: renaming an interface produces edits",
           bool(changes), changes)
     check("item8 action: renaming an interface renames all usages",
-          any("a.cp3" not in f or True for f in changes) and
+          all(edit.get("newText") == "Settings" for group in changes.values() for edit in group) and
           sum(len(v) for v in changes.values()) >= 3,
           json.dumps(changes))
     changes = rename(session, uris["class_rename.cp3"],
-                     CLASS_RENAME, "class Box", "Crate")
+                     CLASS_RENAME, "Box", "Crate")
     check("item8 action: renaming a class produces edits",
           bool(changes), changes)
     check("item8 action: renaming a class renames declaration, constructor and annotation",

@@ -627,6 +627,12 @@ std::optional<Callable> callableAt(const AnalyzedDocument& document,
     const Node* node =
         innermostNodeAt(*document.entry->ast, *document.file, line, column);
     if (node == nullptr) return std::nullopt;
+    if (node->kind == NodeKind::Identifier) {
+        const Node* owner = enclosingCallable(*document.entry->ast, node->span);
+        if (owner && owner->kind == NodeKind::MethodDeclaration &&
+            static_cast<const MethodDeclaration&>(*owner).key.get() == node)
+            return callableOf(*owner);
+    }
     if (isCallableKind(node->kind)) {
         const Callable callable = callableOf(*node);
         // A constructor carries no name of its own; nothing to point at.

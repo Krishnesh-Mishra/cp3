@@ -616,6 +616,12 @@ def check_hover(report, session, uri):
 
 def check_language_diagnostics(report, session, shadow_uri, reserved_uri,
                                assignment_uri, callback_uri):
+    report.check(
+        "diagnostics: publication identifies the checked document version",
+        any(note.get("method") == "textDocument/publishDiagnostics"
+            and note["params"].get("uri") == reserved_uri
+            and note["params"].get("version") == 1 for note in session.notifications),
+    )
     shadow = diagnostics_for(session, shadow_uri)
     report.check(
         "diagnostics: shadowing the JS built-in Object is valid",
@@ -1670,7 +1676,21 @@ def main():
             "position": {"line": 0, "character": 0},
         })
 
+        # Keep the squiggle on the spelling the quick fix will replace.
+        marker = file_uri(write_fixture(work, "precise_span.cp3", "const n: number = 1.0;\n"))
+        session.notify("textDocument/didOpen", {"textDocument": {
+            "uri": marker, "version": 9, "languageId": "cp3", "text": "const n: number = 1.0;\n",
+        }})
+        session.request("textDocument/hover", {
+            "textDocument": {"uri": marker}, "position": {"line": 0, "character": 6},
+        })
         check_hover(report, session, uris["main"])
+        precise = diagnostics_for(session, marker) or []
+        report.check("diagnostics: retired type highlights only the annotation",
+                     any(d.get("code") == "CP3414" and d["range"] == {
+                         "start": {"line": 0, "character": 9},
+                         "end": {"line": 0, "character": 15},
+                     } for d in precise), precise)
         check_language_diagnostics(report, session, uris["object_shadow"],
                                    uris["reserved_identifier"],
                                    uris["assignment_diagnostics"],

@@ -55,6 +55,7 @@ struct Document {
     std::string uri;
     std::string path;
     std::string text;
+    Json version;  // Null for clients that omit document versions.
     bool dirty = false;
 };
 
@@ -680,6 +681,8 @@ void Server::openDocument(const Json& params) {
     if (uri == nullptr) return;
     Document opened;
     opened.uri = *uri;
+    if (const Json* version = marker->find("version"); version && version->isNumber())
+        opened.version = *version;
     const std::string* text = stringField(*marker, "text");
     if (text != nullptr) opened.text = *text;
     std::string path;
@@ -691,6 +694,8 @@ void Server::openDocument(const Json& params) {
 void Server::changeDocument(const Json& params) {
     Document* document = documentFor(params);
     if (document == nullptr) return;
+    const Json* version = params.find("textDocument")->find("version");
+    document->version = version && version->isNumber() ? *version : jsonNull();
     // Full sync (textDocumentSync: 1): every change carries the whole text,
     // so the LAST entry is the current revision.
     const Json* changes = params.find("contentChanges");
@@ -884,7 +889,10 @@ void Server::publish(const std::string& uri,
     Json message = jsonObject();
     message.set("jsonrpc", jsonString("2.0"));
     message.set("method", jsonString("textDocument/publishDiagnostics"));
-    message.set("params", publishDiagnosticsParams(uri, diagnostics, text));
+    Json params = publishDiagnosticsParams(uri, diagnostics, text);
+    if (const Document* document = findDocument(uri); document && document->version.isNumber())
+        params.set("version", document->version);
+    message.set("params", std::move(params));
     emit(message);
 }
 

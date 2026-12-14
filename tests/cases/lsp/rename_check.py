@@ -28,6 +28,7 @@
 # and coverage is asserted by offset, never by re-stringing the file.
 # =============================================================================
 
+from urllib.parse import unquote
 import argparse
 import json
 import os
@@ -181,7 +182,7 @@ def edit_count(changes):
 def covered(changes, text_by_uri, starts_cache, offset):
     """True when some edit's range covers absolute offset `offset`."""
     for uri, edit in all_edits(changes):
-        text = text_by_uri.get(uri)
+        text = text_by_uri.get(unquote(uri))
         if text is None:
             continue
         span = edit_span(text, edit, starts_cache)
@@ -299,7 +300,7 @@ def make_checks(session, groups, text_by_uri, starts_cache):
         malformed = 0
         per_uri = {}
         for uri, edit in all_edits(changes):
-            text = text_by_uri.get(uri)
+            text = text_by_uri.get(unquote(uri))
             span = edit_span(text, edit, starts_cache) if text else None
             if span is None:
                 malformed += 1
@@ -366,7 +367,7 @@ def make_checks(session, groups, text_by_uri, starts_cache):
         ("I-06", "rename at a use site finds all same-file occurrences of combine, the export declaration included", i06),
         ("I-07", "rename result carries no duplicate edits at the same position (offsets and texts disjoint)", i07),
         ("I-08", "renaming Sized renames both the implements clause and the interface declaration", i08),
-        ("I-09", "rename of Widget from a use site and from the declaration site produces the same f64 of edits", i09),
+        ("I-09", "rename of Widget from a use site and from the declaration site produces the same number of edits", i09),
         ("I-10", "renaming label (a class field) renames the field declaration and its reads via the member path", i10),
     ]
 
@@ -398,7 +399,7 @@ def main(argv=None):
                 handle.write(content.encode("utf-8"))
             texts[file_name] = content
             uris[file_name] = intel_check.file_uri(path)
-            text_by_uri[uris[file_name]] = content
+            text_by_uri[unquote(uris[file_name])] = content
         groups[name] = {"dir": work, "texts": texts, "uris": uris}
         print("workspace: %s" % work)
 

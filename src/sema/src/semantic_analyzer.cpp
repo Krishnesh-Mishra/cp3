@@ -23,7 +23,7 @@ namespace cp3 {
 // Analyzer - diagnostics
 // =============================================================================
 SourceSpan Analyzer::anchorSpan(const SourceSpan& s) const {
-    if (!s.file) return s;
+    if (options_.editorDiagnostics || !s.file) return s;
     const std::uint32_t line = s.begin.line;
     if (line == 0) return s;
     const auto& starts = s.file->lineStarts;

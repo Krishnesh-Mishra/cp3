@@ -139,7 +139,7 @@ COMPANION = (
     '\n'
     '/** Runtime configuration for the client. */\n'
     'export interface Config {\n'
-    '    /** Maximum f64 of retry attempts. */\n'
+    '    /** Maximum number of retry attempts. */\n'
     '    retries: f64;\n'
     '    /** The wire mode. */\n'
     '    mode: string;\n'
@@ -158,7 +158,7 @@ COMPANION = (
 SECOND = (
     '/** A ledger of entries. */\n'
     'export class Ledger {\n'
-    '    /** The f64 of entries recorded. */\n'
+    '    /** The number of entries recorded. */\n'
     '    total: f64 = 0;\n'
     '}\n'
     '\n'
@@ -528,8 +528,8 @@ def main(argv=None) -> int:
     # ---- Family E: hover on an imported const (E-01) --------------------------
     hovered = hover(session, uris["consumer_e.cp3"], texts["consumer_e.cp3"], "LIMIT", 0, 1)
     ok = (hovered is not None
-          and ("number" in hovered or "42" in hovered))
-    check("E-01: hover on an imported const renders its type and value",
+          and "i32" in hovered)
+    check("E-01: hover on an imported const renders its inferred i32 type",
           ok, hovered)
 
     session.shutdown()

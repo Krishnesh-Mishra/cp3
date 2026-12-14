@@ -272,9 +272,9 @@ def main():
                                   "probeIdentity = identity<",
                                   len("probeIdentity = identity<"))
         check("F-07",
-              "completion at `identity<|>` offers number/string/boolean, not `T`",
+              "completion at `identity<|>` offers i32/f64/string/bool, not `T`",
               found is not None
-              and all(name in found for name in ("number", "string", "boolean"))
+              and all(name in found for name in ("i32", "f64", "string", "bool"))
               and "T" not in found,
               found)
 

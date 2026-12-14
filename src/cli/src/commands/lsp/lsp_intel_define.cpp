@@ -859,6 +859,9 @@ std::vector<lsp::SourceTarget> definitionAt(const std::string& path,
     std::string name;
     if (node->kind == NodeKind::Identifier) {
         name = static_cast<const Identifier&>(*node).name;
+    } else if (node->kind == NodeKind::ImportSpecifier) {
+        const auto& spec = static_cast<const ImportSpecifier&>(*node);
+        name = spec.local.empty() ? spec.imported : spec.local;
     } else if (node->kind == NodeKind::NamedType) {
         name = static_cast<const NamedType&>(*node).name;
     } else {

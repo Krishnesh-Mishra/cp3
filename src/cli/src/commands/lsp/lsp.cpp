@@ -70,10 +70,12 @@ std::vector<lsp::RawDiagnostic> collectDiagnostics(
         // travels with the diagnostic: the editor turns it into a quick fix.
         raw.suggestions = d.suggestions;
         if (d.span.valid()) {
-            raw.line = d.span.begin.line;
-            raw.column = d.span.begin.column;
-            raw.endLine = d.span.end.line;
-            raw.endColumn = d.span.end.column;
+            const auto begin = file.positionAt(d.span.begin.offset);
+            const auto end = file.positionAt(d.span.end.offset);
+            raw.line = begin.line;
+            raw.column = begin.column;
+            raw.endLine = end.line;
+            raw.endColumn = end.column;
         }
         out.push_back(std::move(raw));
     }
@@ -93,6 +95,7 @@ std::vector<lsp::RawDiagnostic> checkTextOnce(const std::string& path,
     std::unordered_map<std::uint32_t, SemaResult> unitSemas;
     CompilationUnit* entry = graph != nullptr ? graph->entry() : nullptr;
     CompileOptions compile;
+    compile.editorDiagnostics = true;
     std::filesystem::path root;
     if (findPackageRoot(std::filesystem::path(path).parent_path(), root)) {
         std::string typeErr;
