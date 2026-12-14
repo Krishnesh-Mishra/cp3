@@ -1,0 +1,249 @@
+import { createServer } from "std/network";
+import console from "std/console";
+import process from "std/process";
+import { env } from "std/env";
+import Math from "std/math";
+import os from "std/os";
+import {
+  clear,
+  conninfo,
+  intParam,
+  pack2,
+  poolCreate,
+  poolQuery,
+  poolQueryParams,
+  resultError,
+  resultOk,
+  rowCount,
+  value
+} from "postgres";
+
+// tech-empower (cp3 entry) -- the TechEmpower FrameworkBenchmarks test
+// types against PostgreSQL, using std/network for HTTP and the
+// `postgres` package (async libpq client) for the database. The other
+// language entries in ../ (cpp, rust, go, js, java) implement the same
+// contract; see ../README.md for the exact wire definitions.
+//
+//   GET /plaintext          -> 200 text/plain       "Hello, World!"
+//   GET /json               -> 200 application/json {"message":"Hello, World!"}
+//   GET /db                 -> 200 application/json {"id":n,"randomNumber":m}
+//   GET /queries?queries=N  -> 200 application/json [world, ...]   (N clamped 1..500)
+//   GET /fortunes           -> 200 text/html          fortunes table, sorted by message
+//   GET /updates?queries=N  -> 200 application/json [world, ...]   (updated, N clamped 1..500)
+//
+// Port is argv[1] like every other entry (default 8080). PostgreSQL
+// settings come from the environment (CP3_PG_CONNINFO wins, else
+// CP3_PG_HOST/PORT/DB/USER/PASSWORD). Install the package first:
+//
+//   cp3 install https://github.com/Krishnesh-Mishra/postgres-cp3
+//
+// One shared connection pool serves every handler; poolQuery* serialize
+// per connection internally, so handlers never share a live connection.
+
+interface World {
+  id: i32;
+  randomNumber: i32;
+}
+
+let port: u16 = 8080;
+if (process.argv.length > 1) {
+  try {
+    port = parseTo<u16>(process.argv[1]);
+  } catch {
+    console.error("Expected a port from 0 through 65535");
+    process.exit(2);
+  }
+}
+
+const conninfoEnv = env.get<string>("CP3_PG_CONNINFO", { default: "" });
+const pgInfo =
+  conninfoEnv === ""
+    ? conninfo(
+        env.get<string>("CP3_PG_HOST", { default: "127.0.0.1" }),
+        env.get<f64>("CP3_PG_PORT", { default: 5432 }),
+        env.get<string>("CP3_PG_DB", { default: "helloworld" }),
+        env.get<string>("CP3_PG_USER", { default: "postgres" }),
+        env.get<string>("CP3_PG_PASSWORD", { default: "postgres" })
+      )
+    : conninfoEnv;
+
+const pool = poolCreate(pgInfo, 16, 0);
+
+function randomWorldId(): i32 {
+  return (Math.floor(Math.random() * 10000) as i32) + 1;
+}
+
+function randomNumber(): i32 {
+  return (Math.floor(Math.random() * 10000) as i32) + 1;
+}
+
+function clampQueries(raw: string): i32 {
+  let n: i32 = 1;
+  try {
+    n = parseTo<i32>(raw);
+  } catch {
+    n = 1;
+  }
+  if (n < 1) return 1;
+  if (n > 500) return 500;
+  return n;
+}
+
+function toInt(text: string, fallback: i32): i32 {
+  try {
+    return parseTo<i32>(text);
+  } catch {
+    return fallback;
+  }
+}
+
+// Worlds are returned with id 0 when the SELECT produced no usable row;
+// id 0 is never a seeded world id, so callers map it to a 500.
+async function fetchWorld(id: i32): Promise<World> {
+  const res = await poolQueryParams(
+    pool,
+    "SELECT id, randomnumber FROM world WHERE id = $1",
+    intParam(id as f64)
+  );
+  if (!resultOk(res)) {
+    console.error(`world select failed: ${resultError(res)}`);
+    clear(res);
+    return { id: 0, randomNumber: 0 };
+  }
+  if (rowCount(res) < 1) {
+    clear(res);
+    return { id: 0, randomNumber: 0 };
+  }
+  const world: World = {
+    id: toInt(value(res, 0, 0), id),
+    randomNumber: toInt(value(res, 0, 1), 0)
+  };
+  clear(res);
+  return world;
+}
+
+function worldJson(world: World): string {
+  return `{"id":${world.id},"randomNumber":${world.randomNumber}}`;
+}
+
+function escapeHtml(text: string): string {
+  return text
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll("\"", "&quot;")
+    .replaceAll("'", "&#x27;");
+}
+
+const app = createServer({ threads: parseTo<u8>(os.cpus() - 1) });
+
+app.get("/plaintext", (req, res) => {
+  res.header("Content-Type", "text/plain").text("Hello, World!");
+});
+
+app.get("/json", (req, res) => {
+  res.header("Content-Type", "application/json").text("{\"message\":\"Hello, World!\"}");
+});
+
+app.get("/db", async (req, res) => {
+  const world = await fetchWorld(randomWorldId());
+  if (world.id === 0) {
+    res.header("Content-Type", "application/json").text("{\"error\":\"database error\"}", 500);
+    return;
+  }
+  res.header("Content-Type", "application/json").text(worldJson(world));
+});
+
+app.get("/queries", async (req, res) => {
+  const count = clampQueries(req.query.get("queries") ?? "1");
+  let body = "[";
+  let failures = 0;
+  for (let i: i32 = 0; i < count; i = i + 1) {
+    const world = await fetchWorld(randomWorldId());
+    if (world.id === 0) {
+      failures = failures + 1;
+      continue;
+    }
+    if (body.length > 1) body += ",";
+    body += worldJson(world);
+  }
+  body += "]";
+  if (failures > 0) {
+    res.header("Content-Type", "application/json").text("{\"error\":\"database error\"}", 500);
+    return;
+  }
+  res.header("Content-Type", "application/json").text(body);
+});
+
+app.get("/fortunes", async (req, res) => {
+  // The request-time fortune is unioned in, and ordering uses the C
+  // collation so the result is byte order on the message text - the
+  // same order the other entries produce by sorting in the app.
+  const res2 = await poolQuery(
+    pool,
+    "SELECT id, message FROM (" +
+      "SELECT id, message FROM fortune " +
+      "UNION ALL SELECT 0 AS id, 'Additional fortune added at request time.' AS message" +
+      ") AS fortunes ORDER BY message COLLATE \"C\""
+  );
+  if (!resultOk(res2)) {
+    console.error(`fortunes select failed: ${resultError(res2)}`);
+    clear(res2);
+    res.header("Content-Type", "application/json").text("{\"error\":\"database error\"}", 500);
+    return;
+  }
+  let body =
+    "<!DOCTYPE html><html><head><title>Fortunes</title></head><body>" +
+    "<table><tr><th>id</th><th>message</th></tr>";
+  const rows = rowCount(res2) as i32;
+  for (let i: i32 = 0; i < rows; i = i + 1) {
+    body += `<tr><td>${value(res2, i as f64, 0)}</td><td>${escapeHtml(value(res2, i as f64, 1))}</td></tr>`;
+  }
+  body += "</table></body></html>";
+  clear(res2);
+  res.header("Content-Type", "text/html; charset=utf-8").text(body);
+});
+
+app.get("/updates", async (req, res) => {
+  const count = clampQueries(req.query.get("queries") ?? "1");
+  let body = "[";
+  let failures = 0;
+  for (let i: i32 = 0; i < count; i = i + 1) {
+    const id = randomWorldId();
+    const current = await fetchWorld(id);
+    if (current.id === 0) {
+      failures = failures + 1;
+      continue;
+    }
+    const updated: World = { id: id, randomNumber: randomNumber() };
+    const res3 = await poolQueryParams(
+      pool,
+      "UPDATE world SET randomnumber = $1 WHERE id = $2",
+      pack2(intParam(updated.randomNumber as f64), intParam(id as f64))
+    );
+    if (!resultOk(res3)) {
+      console.error(`world update failed: ${resultError(res3)}`);
+      failures = failures + 1;
+      clear(res3);
+      continue;
+    }
+    clear(res3);
+    if (body.length > 1) body += ",";
+    body += worldJson(updated);
+  }
+  body += "]";
+  if (failures > 0) {
+    res.header("Content-Type", "application/json").text("{\"error\":\"database error\"}", 500);
+    return;
+  }
+  res.header("Content-Type", "application/json").text(body);
+});
+
+// Anything that matched no route above.
+app.use((req, res, next) => {
+  res.status(404).text("not found");
+});
+
+app.listen(port, () => {
+  console.log(`tech-empower cp3 listening on http://127.0.0.1:${port}`);
+});

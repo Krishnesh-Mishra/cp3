@@ -1,0 +1,600 @@
+// TechEmpower FrameworkBenchmarks — Postgres — Rust (std only, zero external crates)
+//
+// Routes (all GET, bind 127.0.0.1):
+//   GET /plaintext            -> 200 text/plain "Hello, World!"
+//   GET /json                 -> 200 application/json {"message":"Hello, World!"}
+//   GET /db                   -> 200 application/json {"id":<id>,"randomNumber":<n>}
+//   GET /queries?queries=N    -> 200 application/json array of N world objects
+//   GET /fortunes             -> 200 text/html; charset=utf-8 fortunes table
+//   GET /updates?queries=N    -> 200 application/json array of N updated world objects
+//
+// Env:
+//   PORT=8080 (default 8080; argv[1], when present and valid, takes precedence over PORT)
+//   CP3_PG_HOST=127.0.0.1 (default)
+//   CP3_PG_PORT=5432 (default)
+//   CP3_PG_DB=helloworld (default)
+//   CP3_PG_USER=postgres (default)
+//   CP3_PG_PASSWORD=postgres (default)
+//
+// Build:
+//   cargo build --release
+//
+// Run:
+//   ./target/release/tech-empower-rust [PORT]
+//   e.g. PORT=8080 ./target/release/tech-empower-rust
+//        ./target/release/tech-empower-rust 8080
+//
+// Deviation:
+//   No postgres crate is used. A minimal Postgres wire-protocol client is
+//   implemented directly over std TcpStream (StartupMessage, cleartext
+//   PasswordMessage, Simple Query). Only trust (AuthenticationOk) and
+//   cleartext-password authentication are supported; other auth methods
+//   (e.g. MD5, SASL/SCRAM) return an error. One fresh connection is opened
+//   per HTTP request and closed with Terminate ('X'). SQL is static except
+//   for internally generated integer ids/values.
+
+use std::env;
+use std::error::Error;
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::{Shutdown, TcpListener, TcpStream};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::thread;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+type BoxError = Box<dyn Error + Send + Sync>;
+type Result<T> = std::result::Result<T, BoxError>;
+
+// ---------- Random (xorshift64*) ----------
+
+static SEED_COUNTER: AtomicU64 = AtomicU64::new(0);
+
+struct Rng {
+    state: u64,
+}
+
+impl Rng {
+    fn new() -> Self {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos() as u64)
+            .unwrap_or(0);
+        let pid = std::process::id() as u64;
+        let counter = SEED_COUNTER.fetch_add(1, Ordering::Relaxed);
+        let mut seed = nanos
+            ^ pid.wrapping_mul(0x9e37_79b9_7f4a_7c15)
+            ^ counter.wrapping_mul(0xbf58_476d_1ce4_e5b9)
+            ^ (nanos >> 32).wrapping_mul(0x94d0_49bb_1331_11eb);
+        if seed == 0 {
+            seed = 0x9e37_79b9_7f4a_7c15;
+        }
+        Self { state: seed }
+    }
+
+    fn next_u64(&mut self) -> u64 {
+        let mut x = self.state;
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        self.state = x;
+        x.wrapping_mul(0x2545_f491_4f6c_dd1d)
+    }
+
+    fn range_1_10000(&mut self) -> i64 {
+        1 + (self.next_u64() % 10_000) as i64
+    }
+}
+
+// ---------- Postgres wire protocol (minimal, std only) ----------
+
+fn env_or(key: &str, default: &str) -> String {
+    env::var(key).unwrap_or_else(|_| default.to_string())
+}
+
+fn read_message(stream: &mut TcpStream) -> Result<(u8, Vec<u8>)> {
+    let mut header = [0u8; 5];
+    stream.read_exact(&mut header)?;
+    let typ = header[0];
+    let len = i32::from_be_bytes([header[1], header[2], header[3], header[4]]);
+    if len < 4 {
+        return Err(format!("postgres: invalid message length {}", len).into());
+    }
+    let payload_len = (len - 4) as usize;
+    if payload_len > 100_000_000 {
+        return Err(format!("postgres: message too large {}", payload_len).into());
+    }
+    let mut payload = vec![0u8; payload_len];
+    if payload_len > 0 {
+        stream.read_exact(&mut payload)?;
+    }
+    Ok((typ, payload))
+}
+
+fn send_message(stream: &mut TcpStream, typ: u8, body: &[u8]) -> Result<()> {
+    let len = (body.len() + 4) as i32;
+    let mut header = [0u8; 5];
+    header[0] = typ;
+    header[1..].copy_from_slice(&len.to_be_bytes());
+    stream.write_all(&header)?;
+    if !body.is_empty() {
+        stream.write_all(body)?;
+    }
+    stream.flush()?;
+    Ok(())
+}
+
+/// Parse an ErrorResponse payload and return the 'M' (message) field.
+fn parse_error_message(payload: &[u8]) -> String {
+    let mut i = 0usize;
+    let mut message: Option<String> = None;
+    while i < payload.len() {
+        let code = payload[i];
+        i += 1;
+        if code == 0 {
+            break;
+        }
+        let start = i;
+        while i < payload.len() && payload[i] != 0 {
+            i += 1;
+        }
+        let field = String::from_utf8_lossy(&payload[start..i]).into_owned();
+        if code == b'M' {
+            message = Some(field);
+        }
+        i += 1; // skip NUL terminator (also handles end-of-payload)
+    }
+    match message {
+        Some(m) if !m.is_empty() => format!("postgres error: {}", m),
+        _ => "postgres error".to_string(),
+    }
+}
+
+struct PgClient {
+    stream: TcpStream,
+    closed: bool,
+}
+
+impl PgClient {
+    fn connect() -> Result<Self> {
+        let host = env_or("CP3_PG_HOST", "127.0.0.1");
+        let port: u16 = env_or("CP3_PG_PORT", "5432")
+            .parse()
+            .unwrap_or(5432);
+        let db = env_or("CP3_PG_DB", "helloworld");
+        let user = env_or("CP3_PG_USER", "postgres");
+        let password = env_or("CP3_PG_PASSWORD", "postgres");
+
+        let mut stream = TcpStream::connect((host.as_str(), port))?;
+        let _ = stream.set_nodelay(true);
+        let _ = stream.set_read_timeout(Some(Duration::from_secs(30)));
+
+        // StartupMessage: length, protocol 196608, "user\0<user>\0database\0<db>\0\0"
+        let mut body: Vec<u8> = Vec::new();
+        body.extend_from_slice(&196608i32.to_be_bytes());
+        body.extend_from_slice(b"user");
+        body.push(0);
+        body.extend_from_slice(user.as_bytes());
+        body.push(0);
+        body.extend_from_slice(b"database");
+        body.push(0);
+        body.extend_from_slice(db.as_bytes());
+        body.push(0);
+        body.push(0);
+        let total_len = (body.len() + 4) as i32;
+        stream.write_all(&total_len.to_be_bytes())?;
+        stream.write_all(&body)?;
+        stream.flush()?;
+
+        // Authentication / startup phase: done at 'Z', skip 'S'/'K'.
+        loop {
+            let (typ, payload) = read_message(&mut stream)?;
+            match typ {
+                b'R' => {
+                    if payload.len() < 4 {
+                        return Err("postgres: short Authentication message".into());
+                    }
+                    let code = i32::from_be_bytes([payload[0], payload[1], payload[2], payload[3]]);
+                    match code {
+                        0 => {
+                            // AuthenticationOk
+                        }
+                        3 => {
+                            // CleartextPassword -> PasswordMessage 'p' password\0
+                            let mut pw = password.as_bytes().to_vec();
+                            pw.push(0);
+                            send_message(&mut stream, b'p', &pw)?;
+                        }
+                        _ => {
+                            return Err(format!(
+                                "postgres: unsupported authentication method {}",
+                                code
+                            )
+                            .into());
+                        }
+                    }
+                }
+                b'E' => {
+                    return Err(parse_error_message(&payload).into());
+                }
+                b'Z' => break,
+                _ => {
+                    // 'S' ParameterStatus, 'K' BackendKeyData, 'N' NoticeResponse, others: skip
+                }
+            }
+        }
+
+        Ok(Self {
+            stream,
+            closed: false,
+        })
+    }
+
+    fn query(&mut self, sql: &str) -> Result<Vec<Vec<Option<String>>>> {
+        let mut body = sql.as_bytes().to_vec();
+        body.push(0);
+        send_message(&mut self.stream, b'Q', &body)?;
+
+        let mut rows: Vec<Vec<Option<String>>> = Vec::new();
+        let mut pending_error: Option<String> = None;
+
+        loop {
+            let (typ, payload) = read_message(&mut self.stream)?;
+            match typ {
+                b'D' => {
+                    if payload.len() < 2 {
+                        return Err("postgres: short DataRow".into());
+                    }
+                    let num_fields = i16::from_be_bytes([payload[0], payload[1]]);
+                    if num_fields < 0 {
+                        return Err("postgres: negative field count".into());
+                    }
+                    let mut offset = 2usize;
+                    let mut row: Vec<Option<String>> = Vec::with_capacity(num_fields as usize);
+                    for _ in 0..num_fields {
+                        if offset + 4 > payload.len() {
+                            return Err("postgres: truncated DataRow".into());
+                        }
+                        let flen = i32::from_be_bytes([
+                            payload[offset],
+                            payload[offset + 1],
+                            payload[offset + 2],
+                            payload[offset + 3],
+                        ]);
+                        offset += 4;
+                        if flen < 0 {
+                            row.push(None);
+                        } else {
+                            let flen = flen as usize;
+                            if offset + flen > payload.len() {
+                                return Err("postgres: truncated DataRow field".into());
+                            }
+                            let value =
+                                String::from_utf8_lossy(&payload[offset..offset + flen])
+                                    .into_owned();
+                            offset += flen;
+                            row.push(Some(value));
+                        }
+                    }
+                    rows.push(row);
+                }
+                b'E' => {
+                    if pending_error.is_none() {
+                        pending_error = Some(parse_error_message(&payload));
+                    }
+                    // Continue reading until 'Z' (ReadyForQuery), then report error.
+                }
+                b'Z' => {
+                    break;
+                }
+                _ => {
+                    // 'T' RowDescription, 'C' CommandComplete, 'N' NoticeResponse,
+                    // 'S' ParameterStatus, 'I' EmptyQueryResponse, others: skip
+                }
+            }
+        }
+
+        if let Some(msg) = pending_error {
+            return Err(msg.into());
+        }
+        Ok(rows)
+    }
+
+    fn close(&mut self) {
+        if !self.closed {
+            self.closed = true;
+            let _ = send_message(&mut self.stream, b'X', &[]);
+            let _ = self.stream.shutdown(Shutdown::Both);
+        }
+    }
+}
+
+impl Drop for PgClient {
+    fn drop(&mut self) {
+        self.close();
+    }
+}
+
+// ---------- Helpers ----------
+
+fn parse_queries(query: Option<&str>) -> usize {
+    let query = match query {
+        Some(q) => q,
+        None => return 1,
+    };
+    for pair in query.split('&') {
+        if pair.is_empty() {
+            continue;
+        }
+        let mut it = pair.splitn(2, '=');
+        let key = it.next().unwrap_or("");
+        if key == "queries" {
+            let value = it.next().unwrap_or("");
+            return match value.parse::<i64>() {
+                Ok(v) if v < 1 => 1,
+                Ok(v) if v > 500 => 500,
+                Ok(v) => v as usize,
+                Err(_) => 1,
+            };
+        }
+    }
+    1
+}
+
+fn parse_row_i64(row: &[Option<String>], idx: usize) -> Result<i64> {
+    let cell = row
+        .get(idx)
+        .and_then(|c| c.as_deref())
+        .ok_or("postgres: missing column")?;
+    cell.parse::<i64>()
+        .map_err(|e| -> BoxError { Box::new(e) })
+}
+
+fn world_json(id: i64, random_number: i64) -> String {
+    format!("{{\"id\":{},\"randomNumber\":{}}}", id, random_number)
+}
+
+fn select_world(client: &mut PgClient, id: i64) -> Result<(i64, i64)> {
+    let sql = format!("SELECT id, randomnumber FROM world WHERE id={}", id);
+    let rows = client.query(&sql)?;
+    let row = rows
+        .first()
+        .ok_or("postgres: world row not found")?;
+    let rid = parse_row_i64(row, 0)?;
+    let rn = parse_row_i64(row, 1)?;
+    Ok((rid, rn))
+}
+
+fn html_escape(input: &str) -> String {
+    // Order matters: '&' first.
+    input
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&#x27;")
+}
+
+// ---------- Routing ----------
+
+fn route(path: &str, query: Option<&str>, rng: &mut Rng) -> Result<(String, Vec<u8>)> {
+    match path {
+        "/plaintext" => Ok((
+            "text/plain".to_string(),
+            b"Hello, World!".to_vec(),
+        )),
+        "/json" => Ok((
+            "application/json".to_string(),
+            b"{\"message\":\"Hello, World!\"}".to_vec(),
+        )),
+        "/db" => {
+            let id = rng.range_1_10000();
+            let mut client = PgClient::connect()?;
+            let (rid, rn) = select_world(&mut client, id)?;
+            client.close();
+            Ok((
+                "application/json".to_string(),
+                world_json(rid, rn).into_bytes(),
+            ))
+        }
+        "/queries" => {
+            let n = parse_queries(query);
+            let mut client = PgClient::connect()?;
+            let mut parts: Vec<String> = Vec::with_capacity(n);
+            for _ in 0..n {
+                let id = rng.range_1_10000();
+                let (rid, rn) = select_world(&mut client, id)?;
+                parts.push(world_json(rid, rn));
+            }
+            client.close();
+            let body = format!("[{}]", parts.join(","));
+            Ok(("application/json".to_string(), body.into_bytes()))
+        }
+        "/fortunes" => {
+            let mut client = PgClient::connect()?;
+            let rows = client.query("SELECT id, message FROM fortune")?;
+            client.close();
+
+            let mut fortunes: Vec<(i64, String)> = Vec::with_capacity(rows.len() + 1);
+            for row in &rows {
+                let id = parse_row_i64(row, 0)?;
+                let msg = row
+                    .get(1)
+                    .and_then(|c| c.as_deref())
+                    .unwrap_or("")
+                    .to_string();
+                fortunes.push((id, msg));
+            }
+            fortunes.push((0, "Additional fortune added at request time.".to_string()));
+            fortunes.sort_by(|a, b| a.1.cmp(&b.1));
+
+            let mut body = String::new();
+            body.push_str(
+                "<!DOCTYPE html><html><head><title>Fortunes</title></head><body><table><tr><th>id</th><th>message</th></tr>",
+            );
+            for (id, msg) in &fortunes {
+                body.push_str(&format!(
+                    "<tr><td>{}</td><td>{}</td></tr>",
+                    id,
+                    html_escape(msg)
+                ));
+            }
+            body.push_str("</table></body></html>");
+            Ok((
+                "text/html; charset=utf-8".to_string(),
+                body.into_bytes(),
+            ))
+        }
+        "/updates" => {
+            let n = parse_queries(query);
+            let mut client = PgClient::connect()?;
+            let mut parts: Vec<String> = Vec::with_capacity(n);
+            for _ in 0..n {
+                let id = rng.range_1_10000();
+                let (rid, _old) = select_world(&mut client, id)?;
+                let new_number = rng.range_1_10000();
+                let sql = format!(
+                    "UPDATE world SET randomnumber={} WHERE id={}",
+                    new_number, rid
+                );
+                client.query(&sql)?;
+                parts.push(world_json(rid, new_number));
+            }
+            client.close();
+            let body = format!("[{}]", parts.join(","));
+            Ok(("application/json".to_string(), body.into_bytes()))
+        }
+        _ => Err("not found".into()),
+    }
+}
+
+// ---------- HTTP server ----------
+
+fn listen_port() -> u16 {
+    // Suite convention: argv[1] takes precedence over PORT env.
+    if let Some(arg) = env::args().nth(1) {
+        if let Ok(port) = arg.parse::<u16>() {
+            return port;
+        }
+        // Present but invalid: fall through to PORT env / default.
+    }
+    env::var("PORT")
+        .ok()
+        .and_then(|v| v.parse::<u16>().ok())
+        .unwrap_or(8080)
+}
+
+fn respond(stream: &mut TcpStream, code: u16, reason: &str, content_type: &str, body: &[u8]) {
+    let header = format!(
+        "HTTP/1.1 {} {}\r\nContent-Length: {}\r\nContent-Type: {}\r\nConnection: close\r\n\r\n",
+        code,
+        reason,
+        body.len(),
+        content_type
+    );
+    let _ = stream.write_all(header.as_bytes());
+    if !body.is_empty() {
+        let _ = stream.write_all(body);
+    }
+    let _ = stream.flush();
+    let _ = stream.shutdown(Shutdown::Both);
+}
+
+fn handle_connection(mut stream: TcpStream) {
+    let _ = stream.set_nodelay(true);
+
+    let read_half = match stream.try_clone() {
+        Ok(s) => s,
+        Err(_) => return,
+    };
+    let mut reader = BufReader::new(read_half);
+
+    let mut request_line = String::new();
+    match reader.read_line(&mut request_line) {
+        Ok(0) => return,
+        Ok(_) => {}
+        Err(_) => return,
+    }
+
+    // Consume remaining headers up to the blank line (GET has no body here).
+    loop {
+        let mut line = String::new();
+        match reader.read_line(&mut line) {
+            Ok(0) => break,
+            Ok(_) => {
+                if line == "\r\n" || line == "\n" || line.is_empty() {
+                    break;
+                }
+            }
+            Err(_) => break,
+        }
+    }
+
+    let parts: Vec<&str> = request_line.split_whitespace().collect();
+    if parts.len() < 2 {
+        respond(&mut stream, 400, "Bad Request", "text/plain", &[]);
+        return;
+    }
+    let method = parts[0];
+    let target = parts[1];
+
+    if method != "GET" {
+        respond(&mut stream, 404, "Not Found", "text/plain", &[]);
+        return;
+    }
+
+    let (path, query) = match target.find('?') {
+        Some(idx) => (&target[..idx], Some(&target[idx + 1..])),
+        None => (target, None),
+    };
+
+    // Distinguish unknown path (404) from handler failure (500).
+    let known = matches!(
+        path,
+        "/plaintext" | "/json" | "/db" | "/queries" | "/fortunes" | "/updates"
+    );
+    if !known {
+        respond(&mut stream, 404, "Not Found", "text/plain", &[]);
+        return;
+    }
+
+    let mut rng = Rng::new();
+    match route(path, query, &mut rng) {
+        Ok((content_type, body)) => {
+            respond(&mut stream, 200, "OK", &content_type, &body);
+        }
+        Err(e) => {
+            eprintln!("handler error for {}: {}", path, e);
+            respond(
+                &mut stream,
+                500,
+                "Internal Server Error",
+                "text/plain",
+                &[],
+            );
+        }
+    }
+}
+
+fn main() {
+    let port = listen_port();
+    let listener = match TcpListener::bind(("127.0.0.1", port)) {
+        Ok(l) => l,
+        Err(e) => {
+            eprintln!("failed to bind 127.0.0.1:{}: {}", port, e);
+            std::process::exit(1);
+        }
+    };
+    eprintln!("listening on 127.0.0.1:{}", port);
+
+    for stream in listener.incoming() {
+        match stream {
+            Ok(s) => {
+                thread::spawn(move || {
+                    handle_connection(s);
+                });
+            }
+            Err(e) => {
+                eprintln!("accept error: {}", e);
+            }
+        }
+    }
+}
