@@ -1,0 +1,27 @@
+import console from "std/console";
+
+function make(): f64[] { return [7, 8, 9]; }
+
+function make_2(): f64[] {
+  const out: f64[] = [];
+  for (let i: f64 = 0; i < 4; i++) { out.push(i); }
+  return out;
+}
+
+function passthrough(data: f64[]): f64[] { return data; }
+
+export function run_pa_rvo_all_all(): undefined {
+
+    {
+    console.log(make().join(","));
+    }
+
+    {
+    console.log(make_2().join(","));
+    }
+
+    {
+    const a: f64[] = [7, 8];
+    console.log(passthrough(a).join(","));
+    }
+}

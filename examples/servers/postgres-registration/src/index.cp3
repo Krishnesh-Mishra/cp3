@@ -38,11 +38,11 @@ interface RegisterBody {
 }
 
 const pgHost = env.get<string>("CP3_PG_HOST", { default: "localhost" });
-const pgPort = env.get<number>("CP3_PG_PORT", { default: 5432 });
+const pgPort = env.get<f64>("CP3_PG_PORT", { default: 5432 });
 const pgDb = env.get<string>("CP3_PG_DB", { default: "postgres" });
 const pgUser = env.get<string>("CP3_PG_USER", { default: "postgres" });
 const pgPassword = env.get<string>("CP3_PG_PASSWORD", { default: "postgres" });
-const httpPort = env.get<number>("PORT", { default: 3000 });
+const httpPort = parseTo<u16>(env.get<string>("PORT", { default: "3000" }));
 
 const conn = connectTo(pgHost, pgPort, pgDb, pgUser, pgPassword);
 if (conn <= 0) {
@@ -85,14 +85,18 @@ app.post("/register", async (req, res) => {
   if (!resultOk(result)) {
     const message = resultError(result);
     clear(result);
-    const status = message.includes("duplicate key") ? 409 : 500;
+    const status: u16 = message.includes("duplicate key") ? 409 : 500;
     res.json({ error: message }, status);
     return;
   }
 
-  const id = parseInt(value(result, 0, 0));
+  const idText = value(result, 0, 0);
   clear(result);
-  res.json({ id: id, name: body.name, email: body.email }, 201);
+  try {
+    res.json({ id: parseTo<i64>(idText), name: body.name, email: body.email }, 201);
+  } catch {
+    res.json({ error: "invalid user ID returned by PostgreSQL" }, 500);
+  }
 });
 
 app.get("/users/:id", (req, res) => {
@@ -118,7 +122,11 @@ app.get("/users/:id", (req, res) => {
   const name = value(result, 0, 1);
   const email = value(result, 0, 2);
   clear(result);
-  res.json({ id: parseInt(idText), name: name, email: email });
+  try {
+    res.json({ id: parseTo<i64>(idText), name: name, email: email });
+  } catch {
+    res.json({ error: "invalid user ID returned by PostgreSQL" }, 500);
+  }
 });
 
 app.use((req, res, next) => {

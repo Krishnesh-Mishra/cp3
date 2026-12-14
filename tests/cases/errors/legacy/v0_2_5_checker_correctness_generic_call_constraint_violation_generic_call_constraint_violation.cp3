@@ -1,0 +1,15 @@
+import console from "std/console";
+
+// The `extends` constraint is checked at instantiation, not only when the
+// type argument is given explicitly - the inferred binding `T := number`
+// violates `T extends Shape` here.
+interface Shape {
+    area: f64;
+}
+
+function areaOf<T extends Shape>(s: T): f64 {
+    return s.area;
+}
+
+const n: f64 = areaOf(5);
+console.log(n);

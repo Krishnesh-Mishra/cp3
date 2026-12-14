@@ -45,12 +45,12 @@ std::string packageVersion(const JsonValue& manifest);
 std::string packageMain(const JsonValue& manifest);
 
 // Applies the project's type-system mode (v0.3.0 §1) from `root`'s
-// package.json. `typeSystem` is exactly "typescript" (the default) or
+// A standalone project can omit its manifest.
 // "native"; any other value is a hard error. A `strictNumericCasts` field of
 // any value is a hard error too - the field was removed in v0.3.0. Returns
 // false and fills `err` (a `package.json: ...`-prefixed message) when the
 // manifest must be fixed; the caller reports it as a CLI-level error.
-bool applyProjectTypeSettings(const std::filesystem::path& root,
-                              CompileOptions& compile, std::string& err);
+bool validateProjectManifest(const std::filesystem::path& root, std::string& err);
+bool validateProjectManifestFields(const JsonValue& manifest, std::string& err);
 
 }  // namespace cp3::cli

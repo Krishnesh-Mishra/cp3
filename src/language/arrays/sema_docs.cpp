@@ -22,10 +22,10 @@ namespace cp3 {
 namespace {
 
 const DocRow kArrayDocRows[] = {
-    {"length", "length: number", "The number of elements in the array."},
-    {"push", "push(...items: T[]): number",
+    {"length", "length: usize", "The number of elements in the array."},
+    {"push", "push(...items: T[]): usize",
      "Appends the items to the end of the array and returns the new length."},
-    {"unshift", "unshift(...items: T[]): number",
+    {"unshift", "unshift(...items: T[]): usize",
      "Inserts the items at the front of the array and returns the new "
      "length."},
     {"pop", "pop(): T | undefined",
@@ -40,93 +40,93 @@ const DocRow kArrayDocRows[] = {
     {"toString", "toString(): string",
      "Returns the elements joined into one string with commas — exactly "
      "`join(\",\")`."},
-    {"sort", "sort(comparator?: (a: T, b: T) => boolean): T[]",
+    {"sort", "sort(comparator?: (a: T, b: T) => bool): T[]",
      "Sorts the array in place and returns it.\n\n"
      "Numbers sort numerically and strings sort lexicographically by default. "
      "Return true when the first element belongs before the second, as in "
      "`(a, b) => a < b`. Tied values keep their input order."},
-    {"parallelSort", "parallelSort(comparator?: (a: T, b: T) => boolean): T[]",
+    {"parallelSort", "parallelSort(comparator?: (a: T, b: T) => bool): T[]",
      "Sorts the array in place and returns it. Tied values keep their input "
      "order. Large arrays of numbers or strings can sort across multiple "
      "threads with default ordering or a direct comparison such as "
      "`(a, b) => a < b`. General callbacks run on the calling thread."},
-    {"includes", "includes(element: T, fromIndex?: number): boolean",
+    {"includes", "includes(element: T, fromIndex?: f64): bool",
      "True when the array contains `element`. Backed by `std::find`."},
-    {"filter", "filter(predicate: (element: T, index: number, array: T[]) => boolean): T[]",
+    {"filter", "filter(predicate: (element: T, index: usize, array: T[]) => bool): T[]",
      "Returns a new array with the elements the predicate accepts."},
-    {"find", "find(predicate: (element: T, index: number, array: T[]) => boolean): T | undefined",
+    {"find", "find(predicate: (element: T, index: usize, array: T[]) => bool): T | undefined",
      "Returns the first element the predicate accepts, or `undefined` when "
      "there is none."},
-    {"findLast", "findLast(predicate: (element: T, index: number, array: T[]) => boolean): T | undefined",
+    {"findLast", "findLast(predicate: (element: T, index: usize, array: T[]) => bool): T | undefined",
      "Returns the last element the predicate accepts, or `undefined` when "
      "there is none."},
-    {"findIndex", "findIndex(predicate: (element: T, index: number, array: T[]) => boolean): number",
+    {"findIndex", "findIndex(predicate: (element: T, index: usize, array: T[]) => bool): isize",
      "Returns the index of the first element the predicate accepts, or `-1` "
      "when there is none. Backed by `std::find_if`."},
-    {"findLastIndex", "findLastIndex(predicate: (element: T, index: number, array: T[]) => boolean): number",
+    {"findLastIndex", "findLastIndex(predicate: (element: T, index: usize, array: T[]) => bool): isize",
      "Returns the index of the last element the predicate accepts, or `-1` "
      "when there is none."},
-    {"some", "some(predicate: (element: T, index: number, array: T[]) => boolean): boolean",
+    {"some", "some(predicate: (element: T, index: usize, array: T[]) => bool): bool",
      "True when the predicate accepts at least one element. Backed by "
      "`std::any_of`."},
-    {"every", "every(predicate: (element: T, index: number, array: T[]) => boolean): boolean",
+    {"every", "every(predicate: (element: T, index: usize, array: T[]) => bool): bool",
      "True when the predicate accepts every element. Backed by "
      "`std::all_of`."},
-    {"map", "map<U>(transform: (element: T, index: number, array: T[]) => U): U[]",
+    {"map", "map<U>(transform: (element: T, index: usize, array: T[]) => U): U[]",
      "Returns a new array with the result of `transform` for every element."},
-    {"flatMap", "flatMap<U>(transform: (element: T, index: number, array: T[]) => U[]): U[]",
+    {"flatMap", "flatMap<U>(transform: (element: T, index: usize, array: T[]) => U[]): U[]",
      "Maps every element and flattens the returned arrays by one level."},
-    {"forEach", "forEach(callback: (element: T, index: number, array: T[]) => void): void",
+    {"forEach", "forEach(callback: (element: T, index: usize, array: T[]) => void): void",
      "Calls the callback for every element in order. The return value is "
      "ignored."},
-    {"reduce", "reduce<U>(combine: (accumulator: U, element: T, index: number, array: T[]) => U, initial?: U): U",
+    {"reduce", "reduce<U>(combine: (accumulator: U, element: T, index: usize, array: T[]) => U, initial?: U): U",
      "Folds the array into a single value, calling `combine` for every "
      "element. Without `initial` the first element is the starting value."},
-    {"indexOf", "indexOf(element: T, fromIndex?: number): number",
+    {"indexOf", "indexOf(element: T, fromIndex?: f64): isize",
      "Returns the index of the first occurrence of `element`, or `-1` when "
      "the array does not contain it. Backed by `std::find`."},
-    {"binarySearch", "binarySearch(target: T): number",
+    {"binarySearch", "binarySearch(target: T): isize",
      "Returns the index of `target` in a **sorted** array, or `-1` when it is "
      "not there. Backed by `std::lower_bound`.\n\n"
      "The array has to be sorted already - an unsorted array gives a wrong "
      "answer rather than an error, exactly like the C++ call it is backed "
      "by."},
-    {"slice", "slice(start?: number, end?: number): T[]",
+    {"slice", "slice(start?: f64, end?: f64): T[]",
      "Returns a new array with the elements from `start` up to (but not "
      "including) `end`."},
-    {"at", "at(index: number): T | undefined",
+    {"at", "at(index: f64): T | undefined",
      "Returns the element at `index`; a negative index counts from the end, "
      "and an out-of-range index returns `undefined`."},
-    {"toSorted", "toSorted(comparator?: (a: T, b: T) => boolean): T[]",
+    {"toSorted", "toSorted(comparator?: (a: T, b: T) => bool): T[]",
      "Returns a sorted copy and leaves the receiver unchanged. Uses the same "
      "type-aware default ordering and stable comparator contract as `sort`."},
     {"toReversed", "toReversed(): T[]",
      "Returns a reversed copy and leaves the receiver unchanged."},
     {"reverse", "reverse(): T[]",
      "Reverses the array in place and returns it."},
-    {"splice", "splice(start: number, deleteCount: number, ...items: T[]): T[]",
+    {"splice", "splice(start: f64, deleteCount: f64, ...items: T[]): T[]",
      "Removes `deleteCount` elements at `start`, inserts `items`, and returns "
      "the removed elements."},
     {"concat", "concat(...items: (T | T[])[]): T[]",
      "Returns a new array with the receiver's elements followed by the "
      "arguments (arrays are spread)."},
-    {"lastIndexOf", "lastIndexOf(element: T, fromIndex?: number): number",
+    {"lastIndexOf", "lastIndexOf(element: T, fromIndex?: f64): isize",
      "Returns the last index equal to `element`, else -1."},
-    {"reduceRight", "reduceRight<U>(combine: (accumulator: U, element: T, index: number, array: T[]) => U, initial?: U): U",
+    {"reduceRight", "reduceRight<U>(combine: (accumulator: U, element: T, index: usize, array: T[]) => U, initial?: U): U",
      "Like `reduce` but folds from the last element to the first."},
-    {"keys", "keys(): number[]", "Returns the indices of the array."},
+    {"keys", "keys(): usize[]", "Returns the indices of the array."},
     {"values", "values(): T[]", "Returns a copy of the elements."},
-    {"entries", "entries(): [number, T][]",
+    {"entries", "entries(): [usize, T][]",
      "Returns `[index, value]` pairs for the array."},
-    {"toSpliced", "toSpliced(start: number, deleteCount: number, ...items: T[]): T[]",
+    {"toSpliced", "toSpliced(start: f64, deleteCount: f64, ...items: T[]): T[]",
      "Like `splice` but returns a new array and leaves the receiver untouched."},
-    {"with", "with(index: number, value: T): T[]",
+    {"with", "with(index: f64, value: T): T[]",
      "Returns a copy of the array with the element at `index` replaced "
      "(negative indices count from the end)."},
-    {"copyWithin", "copyWithin(target: number, start: number, end?: number): T[]",
+    {"copyWithin", "copyWithin(target: f64, start: f64, end?: f64): T[]",
      "Copies a slice of the array onto `target` in place (overlap-safe) and "
      "returns the receiver."},
-    {"flat", "flat(depth?: number): T[]",
+    {"flat", "flat(depth?: f64): T[]",
      "Returns a new array with the nested arrays of the receiver flattened "
      "by `depth` levels (one by default)."},
     {"unique", "unique(): T[]",

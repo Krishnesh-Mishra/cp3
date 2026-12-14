@@ -1,0 +1,29 @@
+import console from "std/console";
+
+class Point { x: f64 = 1; }
+
+class Node { v: f64 = 7; }
+
+export function run_misc_all_all(): undefined {
+
+    {
+    let p = new Point();
+    console.log(p);
+    }
+
+    {
+    let o = { x: 1, s: "t" };
+    console.log(o);
+    }
+
+    {
+    const r = 0..5;
+    console.log(r);
+    }
+
+    {
+    const a = new Node();
+    const link = { weak: a };
+    console.log(link.weak.v);
+    }
+}

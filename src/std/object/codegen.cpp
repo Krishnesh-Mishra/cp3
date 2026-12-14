@@ -50,14 +50,14 @@ Type elementTypeOf(const Type& array) {
 // string / bool runtime helper (JS semantics: NaN equals NaN, +0 != -0).
 bool isIsPrimitive(const Type& t) {
     const Type base = t.literalBaseType();
-    return base.kind == TypeKind::Number || base.kind == TypeKind::String ||
+    return base.kind == TypeKind::F64 || base.kind == TypeKind::String ||
            base.kind == TypeKind::Boolean;
 }
 
 // True for kinds with no reference identity (primitives plus nullish).
 bool isPrimitiveValue(const Type& t) {
     const Type base = t.literalBaseType();
-    return base.kind == TypeKind::Number || base.kind == TypeKind::String ||
+    return base.kind == TypeKind::F64 || base.kind == TypeKind::String ||
            base.kind == TypeKind::Boolean || base.kind == TypeKind::Null ||
            base.kind == TypeKind::Undefined || base.kind == TypeKind::Native;
 }

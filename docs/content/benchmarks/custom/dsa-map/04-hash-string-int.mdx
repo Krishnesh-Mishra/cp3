@@ -128,7 +128,7 @@ functions, probing, generation, phases and folds are identical.
   `BigUint64Array`; the slot index is `Number(hash & 524287n)`.
 - python: plain `int` lists; every hash/stream operation that can overflow
   is masked to 64 bits. Runs in a few seconds.
-- cp3: `typeSystem: "native"` for exact `u64`; `.wrappingAdd` /
+- cp3: use `u64` for exact integers; `.wrappingAdd` /
   `.wrappingMul` spell the wrapping arithmetic because checked `+`/`*`
   trap on overflow. Big `u64` constants are written in decimal.
 - goose: plain `u64` arithmetic wraps in a normal build. Goose strings are

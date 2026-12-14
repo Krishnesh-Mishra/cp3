@@ -1,2 +1,0 @@
-function addTen(ref x: number): undefined { x = x + 10; }
-addTen("s");

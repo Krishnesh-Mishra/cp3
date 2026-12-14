@@ -84,12 +84,12 @@ const DocRow kUrlSearchParamsDocRows[] = {
      "Returns the first value for `name`, or `undefined` when absent."},
     {"getAll", "getAll(name: string): string[]",
      "Returns every value for `name`, in order."},
-    {"has", "has(name: string): boolean",
+    {"has", "has(name: string): bool",
      "True when `name` appears at least once."},
     {"set", "set(name: string, value: string): void",
      "Replaces the first value for `name` and removes later duplicates; "
      "appends when `name` is absent."},
-    {"delete", "delete(name: string): boolean",
+    {"delete", "delete(name: string): bool",
      "Removes every pair with `name`, returning whether any were removed."},
     {"toString", "toString(): string",
      "Serializes the list as `name=value&...` (application/x-www-form-"

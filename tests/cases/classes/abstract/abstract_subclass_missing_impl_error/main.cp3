@@ -1,3 +1,0 @@
-abstract class Shape { abstract function area(): number; }
-class Circle extends Shape { }
-let c = new Circle();

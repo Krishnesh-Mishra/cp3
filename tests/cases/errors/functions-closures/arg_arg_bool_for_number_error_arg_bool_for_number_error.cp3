@@ -1,0 +1,2 @@
+function f(n: f64): undefined { }
+f(true);

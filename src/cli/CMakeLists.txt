@@ -140,7 +140,7 @@ file(WRITE "${CP3_DOCS_HEADER_TMP}"
     "inline const Entry kEntries[] = {\n")
 foreach(CP3_DOC IN LISTS CP3_DOCS_MARKDOWN)
     file(READ "${CP3_DOC}" CP3_DOC_TEXT)
-    string(REGEX MATCH "^---[\r\n]+title: *([^\r\n]+)[\r\n]+chapter: *([^\r\n]+)[\r\n]+---[\r\n]+"
+    string(REGEX MATCH "^---[\r\n]+title: *([^\r\n]+)[\r\n]+chapter: *([^\r\n]+)[\r\n]+---[ \t]*[\r\n]+"
         CP3_FRONT_MATTER "${CP3_DOC_TEXT}")
     if(NOT CP3_FRONT_MATTER STREQUAL "")
         set(CP3_DOC_TITLE "${CMAKE_MATCH_1}")
@@ -150,7 +150,7 @@ foreach(CP3_DOC IN LISTS CP3_DOCS_MARKDOWN)
         # derives it from the directory layout instead: element pages live
         # under docs/content/<section>/. Fall back to the same derivation
         # here so the embedded viewer still groups them.
-        string(REGEX MATCH "^---[\r\n]+title: *([^\r\n]+)([\r\n]+[A-Za-z0-9_-]+: *[^\r\n]+)*[\r\n]+---[\r\n]+"
+        string(REGEX MATCH "^---[\r\n]+title: *([^\r\n]+)([\r\n]+[A-Za-z0-9_-]+: *[^\r\n]+)*[\r\n]+---[ \t]*[\r\n]+"
             CP3_FRONT_MATTER "${CP3_DOC_TEXT}")
         if(CP3_FRONT_MATTER STREQUAL "")
             message(FATAL_ERROR "Documentation page needs title front matter: ${CP3_DOC}")

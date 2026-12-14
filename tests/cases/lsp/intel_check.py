@@ -22,7 +22,7 @@
 #   * definition jumps to a same-file function and across a local module
 #     import, and answers nothing for std imports;
 #   * document and workspace symbols list declarations;
-#   * signature help labels `add(number, number)` and tracks the active
+#   * signature help labels `add(f64, f64)` and tracks the active
 #     parameter across the argument list;
 #   * formatting is byte-identical to `cp3c fmt` and idempotent, and refuses
 #     (no edits) a file with lexical errors just like the command;
@@ -59,7 +59,7 @@ MAIN = (
     '\n'
     'const s = "x";\n'
     'let n = 1 + 2;\n'
-    'function add(a: number, b: number): number {\n'
+    'function add(a: f64, b: f64): f64 {\n'
     '  return a + b;\n'
     '}\n'
     'const total = add(n, 3);\n'
@@ -124,7 +124,7 @@ NETWORK_RESPONSE_MEMBER = (
     '});\n'
 )
 
-BROKEN_DOT = 'const x = 1.\n'
+BROKEN_DOT = 'const x = .\n'
 BROKEN_STRING = 'const s = "abc\n'
 STDLIB_PARTIAL = 'consol\n'
 STDLIB_TYPE_PARTIAL = 'const x: Buf = 1;\n'
@@ -155,7 +155,7 @@ LOCAL_SPEC = 'import x from "./'
 SCOPE = (
     'import console from "std/console";\n'
     '\n'
-    'function main(): void {\n'
+    'function main(): undefined {\n'
     '  const a = 1;\n'
     '  const b = a + 1;\n'
     '  console.log();\n'
@@ -164,7 +164,7 @@ SCOPE = (
 
 # The same file with a `try` block: inside it `catch` and `finally` belong.
 TRY_BLOCK = (
-    'function main(): void {\n'
+    'function main(): undefined {\n'
     '  try {\n'
     '    \n'
     '  } catch (e) {\n'
@@ -174,13 +174,13 @@ TRY_BLOCK = (
 
 # The same file without a `try` block: `catch` and `finally` cannot appear.
 NO_TRY = (
-    'function main(): void {\n'
+    'function main(): undefined {\n'
     '  \n'
     '}\n'
 )
 
 PARTIAL_STATEMENT = (
-    'function main(): void {\n'
+    'function main(): undefined {\n'
     '  re\n'
     '}\n'
 )
@@ -195,7 +195,7 @@ CLASS_BODY = (
 
 # A parameter list: only `ref` may start there.
 PARAM_LIST = (
-    'function add(a: number, b: number): number {\n'
+    'function add(a: f64, b: f64): f64 {\n'
     '  return a + b;\n'
     '}\n'
 )
@@ -203,19 +203,19 @@ PARAM_LIST = (
 # A type position: only the names that name a type belong there.
 TYPE_POS = (
     'class Counter {\n'
-    '  count: number = 0;\n'
+    '  count: f64 = 0;\n'
     '}\n'
     '\n'
     'interface Shape {\n'
     '}\n'
     '\n'
-    'function use(c: ): void {\n'
+    'function use(c: ): undefined {\n'
     '}\n'
 )
 
 # A nested block: the inner local is closer to the cursor than the outer one.
 NESTED = (
-    'function main(): void {\n'
+    'function main(): undefined {\n'
     '  const outer = 1;\n'
     '  if (true) {\n'
     '    const inner = 2;\n'
@@ -228,7 +228,7 @@ NESTED = (
 MESSY = (
     'import Math from "std/math";\r\n'
     '\r\n'
-    'function f(n: number): number {\r\n'
+    'function f(n: f64): f64 {\r\n'
     '     return n + 1;   \r\n'
     '}\r\n'
     '\r\n'
@@ -249,7 +249,7 @@ DOCUMENTED = (
     ' * @param b The second number.\n'
     ' * @returns The sum of a and b.\n'
     ' */\n'
-    'function add(a: number, b: number): number {\n'
+    'function add(a: f64, b: f64): f64 {\n'
     '  return a + b;\n'
     '}\n'
     '\n'
@@ -276,7 +276,7 @@ DOCUMENTED = (
 UNDOCUMENTED = (
     'import console from "std/console";\n'
     '\n'
-    'function add(a: number, b: number): number {\n'
+    'function add(a: f64, b: f64): f64 {\n'
     '  return a + b;\n'
     '}\n'
     '\n'
@@ -301,9 +301,9 @@ DOC_STD = (
     'import Math from "std/math";\n'
     'import path from "std/path";\n'
     '\n'
-    'const probeConsole = console.\n'
-    'const probeMath = Math.\n'
-    'const probePath = path.\n'
+    'const probeConsole = console.log("probe");\n'
+    'const probeMath = Math.abs(0);\n'
+    'const probePath = path.join("a", "b");\n'
     'const useConsole = console.log("x");\n'
     'const useMath = Math.abs(-1);\n'
 )
@@ -591,7 +591,7 @@ def check_hover(report, session, uri):
     value = hover_value(response)
     report.check(
         "hover: function declaration is its function type",
-        "add:" in value and "=> number" in value,
+        "add:" in value and "=> f64" in value,
         value,
     )
 
@@ -661,7 +661,7 @@ def check_language_diagnostics(report, session, shadow_uri, reserved_uri,
     callback_codes = {str(item.get("code", "")) for item in callback_errors}
     report.check(
         "diagnostics: unsupported EventEmitter type arguments are rejected",
-        "CP3417" in callback_codes,
+        "CP3401" in callback_codes and any("Events map" in item["message"] for item in callback_errors),
         callback,
     )
     extra_param = next((item for item in callback_errors
@@ -785,7 +785,7 @@ def check_completion(report, session, member_uri, object_uri,
                          if item.get("label") == "text"), {})
     report.check(
         "completion: HTTP request method explains its behavior",
-        "buffered request body as text" in item_documentation(request_text),
+        "full request body as text" in item_documentation(request_text),
         request_text,
     )
 
@@ -812,7 +812,7 @@ def check_completion(report, session, member_uri, object_uri,
 
     response = session.request("textDocument/completion", {
         "textDocument": {"uri": broken_dot_uri},
-        "position": {"line": 0, "character": len("const x = 1.")},
+        "position": {"line": 0, "character": len("const x = .")},
     })
     items = completion_items(response)
     report.check("completion: stray dot is a well-formed empty list",
@@ -987,7 +987,7 @@ def check_context_completion(report, session, scope_uri, try_uri, notry_uri,
     for item in items or []:
         details[item.get("label")] = item.get("detail")
     report.check("completion: a local carries the type the compiler inferred",
-                 details.get("a") == "number", details)
+                 details.get("a") == "i32", details)
     report.check("completion: the import carries its module",
                  details.get("console") == 'imported from "std/console"',
                  details)
@@ -1081,8 +1081,8 @@ def check_context_completion(report, session, scope_uri, try_uri, notry_uri,
     report.check(
         "completion: a type position offers declarations and primitive types",
         items is not None and all(name in found for name in
-                                  ("Counter", "Shape", "number", "string",
-                                   "boolean", "void", "unknown")),
+                                  ("Counter", "Shape", "f64", "string",
+                                   "bool", "undefined")),
         found,
     )
     report.check(
@@ -1092,10 +1092,10 @@ def check_context_completion(report, session, scope_uri, try_uri, notry_uri,
         found,
     )
     number_item = next((item for item in items or []
-                        if item.get("label") == "number"), {})
+                        if item.get("label") == "f64"), {})
     report.check(
         "completion: built-in type explains itself",
-        "numeric type" in item_documentation(number_item), number_item,
+        "64-bit floating-point" in item_documentation(number_item), number_item,
     )
 
     # The nearest scope leads: the inner local before the outer one.
@@ -1187,7 +1187,7 @@ def check_documentation(report, session, uri, std_uri):
     value = hover_value(response)
     report.check(
         "hover: Math.abs shows the documented signature",
-        "Math.abs(x: number): number" in value,
+        "Math.abs(x: f64): f64" in value,
         value,
     )
 
@@ -1397,15 +1397,15 @@ def check_signature(report, session, main_uri):
             signature = result["signatures"][0]
     report.check(
         "signatureHelp: function label is the callee type",
-        "(number, number) => number" in signature.get("label", ""),
+        signature.get("label") == "add(a: f64, b: f64): f64",
         signature,
     )
     parameters = signature.get("parameters")
     report.check(
-        "signatureHelp: two number parameters",
+        "signatureHelp: two f64 parameters",
         isinstance(parameters, list) and len(parameters) == 2
-        and parameters[0].get("label") == "number"
-        and parameters[1].get("label") == "number",
+        and parameters[0].get("label") == "a: f64"
+        and parameters[1].get("label") == "b: f64",
         parameters,
     )
     report.check("signatureHelp: first parameter active",

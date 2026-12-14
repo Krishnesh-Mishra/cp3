@@ -68,7 +68,7 @@ Type Generator::effectiveType(const Expr& e) const {
         if (!t->isUnknown() && !t->isError() && !ambient) return *t;
     }
     switch (e.kind) {
-        case NodeKind::NumberLiteral: return Type::number();
+        case NodeKind::NumberLiteral: return Type::f64();
         case NodeKind::StringLiteral: return Type::string();
         case NodeKind::BoolLiteral: return Type::boolean();
         case NodeKind::NullLiteral: return Type::nullType();
@@ -109,7 +109,7 @@ Type Generator::inferBinary(const BinaryExpr& b) const {
             const CppInfo L = classify(l);
             const CppInfo R = classify(r);
             if (L.shape == Shape::String || R.shape == Shape::String) return Type::string();
-            return Type::number();
+            return Type::f64();
         }
         case BinaryOp::Equal:
         case BinaryOp::NotEqual:
@@ -121,7 +121,7 @@ Type Generator::inferBinary(const BinaryExpr& b) const {
         case BinaryOp::GreaterThanEqual:
             return Type::boolean();
         default:
-            return Type::number();
+            return Type::f64();
     }
 }
 
@@ -140,7 +140,7 @@ Type Generator::inferUnary(const UnaryExpr& u) const {
         case UnaryOp::Not: return Type::boolean();
         case UnaryOp::Negate:
         case UnaryOp::Plus:
-        case UnaryOp::BitNot: return Type::number();
+        case UnaryOp::BitNot: return Type::f64();
         case UnaryOp::Typeof: return Type::string();
         case UnaryOp::Void: return Type::undefined();
         case UnaryOp::Delete: return Type::boolean();

@@ -1,0 +1,2 @@
+export interface Foo { id: f64 }
+export function makeFoo(): Foo { return { id: 7 }; }

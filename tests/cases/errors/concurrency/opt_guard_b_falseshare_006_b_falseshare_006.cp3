@@ -1,0 +1,3 @@
+class Cell { v: f64; constructor() { this.v = 0; } }
+let cell = new Cell();
+parallel.run(() => { cell.v = 1; });

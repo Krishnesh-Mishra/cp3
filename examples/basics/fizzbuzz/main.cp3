@@ -7,7 +7,7 @@ import console from "std/console";
 // if/else-if/else chain where every branch returns is reported today as
 // CP3504 by mistake, so the early-return shape is the one to copy).
 
-function label(n: number): string {
+function label(n: i32): string {
   if (n % 15 === 0) {
     return "FizzBuzz";
   }

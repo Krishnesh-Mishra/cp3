@@ -46,9 +46,9 @@ class ProgramLoader {
 public:
     explicit ProgramLoader(DiagnosticSink& sink) noexcept : sink_(sink) {}
     ProgramLoader(DiagnosticSink& sink, PackageEntryResolver packageResolver,
-                  PackageModeResolver modeResolver)
+                  PackageValidator packageValidator)
         : sink_(sink), packageResolver_(std::move(packageResolver)),
-          modeResolver_(std::move(modeResolver)) {}
+          packageValidator_(std::move(packageValidator)) {}
 
     std::unique_ptr<ModuleGraph> load(SourceManager& sm, const SourceFile& entry);
 
@@ -100,8 +100,8 @@ private:
 
     DiagnosticSink& sink_;
     cp3::PackageEntryResolver packageResolver_;
-    PackageModeResolver modeResolver_;
-    std::unordered_map<std::string, std::optional<TypeSystem>> packageModes_;
+    PackageValidator packageValidator_;
+    std::unordered_set<std::string> validatedPackages_;
     SourceManager* sm_ = nullptr;
     ModuleGraph* graph_ = nullptr;
     // The entry project root, used to give modules unique names across packages.

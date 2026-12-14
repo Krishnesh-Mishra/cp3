@@ -110,8 +110,7 @@ Write-Utf8NoBom (Join-Path $scratch 'package.json') @"
     "name": "cp3-dev-watch-manual",
     "version": "1.0.0",
     "type": "application",
-    "main": "src/index.cp3",
-    "typeSystem": "typescript"
+    "main": "src/index.cp3"
 }
 "@
 Write-Utf8NoBom $entryPath (Get-EntryText 'Hello')

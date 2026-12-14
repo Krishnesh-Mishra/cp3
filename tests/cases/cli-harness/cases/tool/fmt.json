@@ -147,7 +147,7 @@
       ],
       "setup": {
         "files": {
-          "src/crlf.cp3": "function f(): number {\r\n      return 1;   \r\n}\r\n\r\n\r\n"
+          "src/crlf.cp3": "function f(): f64 {\r\n      return 1;   \r\n}\r\n\r\n\r\n"
         }
       },
       "expect": {
@@ -155,7 +155,7 @@
         "files": {
           "src/crlf.cp3": {
             "no_crlf": true,
-            "equals": "function f(): number {\n  return 1;\n}\n"
+            "equals": "function f(): f64 {\n  return 1;\n}\n"
           }
         }
       }
@@ -261,7 +261,7 @@
       "setup": {
         "files": {
           "package.json": "{\n  \"name\": \"fmt-hooks\",\n  \"version\": \"1.0.0\",\n  \"type\": \"application\",\n  \"main\": \"src/index.cp3\",\n  \"scripts\": {\n    \"prefmt\": \"echo prefmt>>hook-order.txt\",\n    \"postfmt\": \"echo postfmt>>hook-order.txt\"\n  }\n}\n",
-          "src/index.cp3": "function f(): number {\n      return 1;\n}\n"
+          "src/index.cp3": "function f(): f64 {\n      return 1;\n}\n"
         }
       },
       "expect": {

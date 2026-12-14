@@ -472,7 +472,7 @@ bool Analyzer::tryInferObjectCall(CallExpr& call, MemberExpr& m, Type& out) {
         if (cb != nullptr && cb->kind == NodeKind::ArrowFunction) {
             auto& arrow = static_cast<ArrowFunction&>(*cb);
             const std::vector<Type> context = {
-                elem, stdIntegerType(StdIntegerKind::Index, options_.typeSystem),
+                elem, stdIntegerType(StdIntegerKind::Index),
                 Type::array(elem)};
             key = widen(inferArrowReturn(arrow, context));
             // Publish the inferred signature for codegen's parameter types
@@ -503,7 +503,7 @@ bool Analyzer::tryInferObjectCall(CallExpr& call, MemberExpr& m, Type& out) {
         // signature published above (see Map.groupBy).
         if (cb != nullptr && cb->kind == NodeKind::ArrowFunction) {
             const std::vector<Type> context = {
-                elem, stdIntegerType(StdIntegerKind::Index, options_.typeSystem),
+                elem, stdIntegerType(StdIntegerKind::Index),
                 Type::array(elem)};
             withType(*cb, Type::function(context, key));
         }

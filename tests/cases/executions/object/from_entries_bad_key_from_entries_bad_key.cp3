@@ -1,0 +1,4 @@
+import { Map } from "std/collections";
+let m = new Map<f64, f64>();
+let r = Object.fromEntries(m.entries());
+console.log(r.size);

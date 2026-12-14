@@ -32,118 +32,118 @@ namespace cp3 {
 
 namespace {
 
-Type numberValue() { return Type::number(); }
+Type numberValue() { return Type::f64(); }
 
 // `(...values: number[]) => number` - at least one argument.
 Type variadicNumberToNumber() {
-    Type fn = Type::function({Type::number()}, Type::number());
+    Type fn = Type::function({Type::f64()}, Type::f64());
     fn.name = kVariadicLabel;
     return fn;
 }
 
-// `(x: number) => number`.
-Type numberUnary() { return Type::function({Type::number()}, Type::number()); }
+// `(x: f64) => number`.
+Type numberUnary() { return Type::function({Type::f64()}, Type::f64()); }
 
 Type twoNumberToNumber() {
-    return Type::function({Type::number(), Type::number()}, Type::number());
+    return Type::function({Type::f64(), Type::f64()}, Type::f64());
 }
 Type threeNumberToNumber() {
-    return Type::function({Type::number(), Type::number(), Type::number()},
-                          Type::number());
+    return Type::function({Type::f64(), Type::f64(), Type::f64()},
+                          Type::f64());
 }
 
 const MemberRow kMathRows[] = {
-    {"PI", numberValue, "PI: number",
+    {"PI", numberValue, "PI: f64",
      "The ratio of a circle's circumference to its diameter."},
-    {"E", numberValue, "E: number",
-     "Euler's number - the base of the natural logarithm."},
-    {"random", zeroToNumber, "random(): number",
-     "Returns a pseudo-random number in the half-open interval [0, 1)."},
-    {"min", variadicNumberToNumber, "min(...values: number[]): number",
+    {"E", numberValue, "E: f64",
+     "Euler's f64 - the base of the natural logarithm."},
+    {"random", zeroToNumber, "random(): f64",
+     "Returns a pseudo-random f64 in the half-open interval [0, 1)."},
+    {"min", variadicNumberToNumber, "min(...values: f64[]): f64",
      "Returns the smallest of the given values."},
-    {"max", variadicNumberToNumber, "max(...values: number[]): number",
+    {"max", variadicNumberToNumber, "max(...values: f64[]): f64",
      "Returns the largest of the given values."},
-    {"pow", twoNumberToNumber, "pow(base: number, exponent: number): number",
+    {"pow", twoNumberToNumber, "pow(base: f64, exponent: f64): f64",
      "Returns `base` raised to `exponent`."},
-    {"gcd", twoNumberToNumber, "gcd(a: number, b: number): number",
+    {"gcd", twoNumberToNumber, "gcd(a: f64, b: f64): f64",
      "Returns the greatest common divisor of `a` and `b`.\n\n"
      "`number` is a 64-bit double, so this is an exact-integer gcd only for "
      "values a double represents exactly."},
-    {"lcm", twoNumberToNumber, "lcm(a: number, b: number): number",
+    {"lcm", twoNumberToNumber, "lcm(a: f64, b: f64): f64",
      "Returns the least common multiple of `a` and `b`."},
     {"clamp", threeNumberToNumber,
-     "clamp(x: number, min: number, max: number): number",
+     "clamp(x: f64, min: f64, max: f64): f64",
      "Returns `x` limited to the range [`min`, `max`]."},
     {"lerp", threeNumberToNumber,
-     "lerp(start: number, end: number, t: number): number",
+     "lerp(start: f64, end: f64, t: f64): f64",
      "Returns the linear interpolation between `start` and `end` at `t` "
      "(`t` = 0 gives `start`, `t` = 1 gives `end`)."},
-    {"sqrt", numberUnary, "sqrt(x: number): number",
+    {"sqrt", numberUnary, "sqrt(x: f64): f64",
      "Returns the square root of `x`."},
-    {"abs", numberUnary, "abs(x: number): number",
+    {"abs", numberUnary, "abs(x: f64): f64",
      "Returns the absolute value of `x`."},
-    {"floor", numberUnary, "floor(x: number): number",
+    {"floor", numberUnary, "floor(x: f64): f64",
      "Returns the largest integer not greater than `x`."},
-    {"ceil", numberUnary, "ceil(x: number): number",
+    {"ceil", numberUnary, "ceil(x: f64): f64",
      "Returns the smallest integer not less than `x`."},
-    {"round", numberUnary, "round(x: number): number",
+    {"round", numberUnary, "round(x: f64): f64",
      "Returns `x` rounded to the nearest integer."},
-    {"trunc", numberUnary, "trunc(x: number): number",
+    {"trunc", numberUnary, "trunc(x: f64): f64",
      "Returns `x` with its fractional part removed."},
-    {"cbrt", numberUnary, "cbrt(x: number): number",
+    {"cbrt", numberUnary, "cbrt(x: f64): f64",
      "Returns the cube root of `x`."},
-    {"log", numberUnary, "log(x: number): number",
+    {"log", numberUnary, "log(x: f64): f64",
      "Returns the natural logarithm of `x`."},
-    {"log2", numberUnary, "log2(x: number): number",
+    {"log2", numberUnary, "log2(x: f64): f64",
      "Returns the base-2 logarithm of `x`."},
-    {"log10", numberUnary, "log10(x: number): number",
+    {"log10", numberUnary, "log10(x: f64): f64",
      "Returns the base-10 logarithm of `x`."},
-    {"sin", numberUnary, "sin(x: number): number",
+    {"sin", numberUnary, "sin(x: f64): f64",
      "Returns the sine of `x` (in radians)."},
-    {"cos", numberUnary, "cos(x: number): number",
+    {"cos", numberUnary, "cos(x: f64): f64",
      "Returns the cosine of `x` (in radians)."},
-    {"tan", numberUnary, "tan(x: number): number",
+    {"tan", numberUnary, "tan(x: f64): f64",
      "Returns the tangent of `x` (in radians)."},
-    {"asin", numberUnary, "asin(x: number): number",
+    {"asin", numberUnary, "asin(x: f64): f64",
      "Returns the arcsine of `x`, in radians."},
-    {"acos", numberUnary, "acos(x: number): number",
+    {"acos", numberUnary, "acos(x: f64): f64",
      "Returns the arccosine of `x`, in radians."},
-    {"atan", numberUnary, "atan(x: number): number",
+    {"atan", numberUnary, "atan(x: f64): f64",
      "Returns the arctangent of `x`, in radians."},
-    {"atan2", twoNumberToNumber, "atan2(y: number, x: number): number",
+    {"atan2", twoNumberToNumber, "atan2(y: f64, x: f64): f64",
      "Returns the angle in the plane between the positive x-axis and the ray "
      "to `(x, y)`, in radians."},
-    {"sinh", numberUnary, "sinh(x: number): number",
+    {"sinh", numberUnary, "sinh(x: f64): f64",
      "Returns the hyperbolic sine of `x`."},
-    {"cosh", numberUnary, "cosh(x: number): number",
+    {"cosh", numberUnary, "cosh(x: f64): f64",
      "Returns the hyperbolic cosine of `x`."},
-    {"tanh", numberUnary, "tanh(x: number): number",
+    {"tanh", numberUnary, "tanh(x: f64): f64",
      "Returns the hyperbolic tangent of `x`."},
-    {"asinh", numberUnary, "asinh(x: number): number",
+    {"asinh", numberUnary, "asinh(x: f64): f64",
      "Returns the inverse hyperbolic sine of `x`."},
-    {"acosh", numberUnary, "acosh(x: number): number",
+    {"acosh", numberUnary, "acosh(x: f64): f64",
      "Returns the inverse hyperbolic cosine of `x`."},
-    {"atanh", numberUnary, "atanh(x: number): number",
+    {"atanh", numberUnary, "atanh(x: f64): f64",
      "Returns the inverse hyperbolic tangent of `x`."},
-    {"exp", numberUnary, "exp(x: number): number",
+    {"exp", numberUnary, "exp(x: f64): f64",
      "Returns e raised to the power `x`."},
-    {"log1p", numberUnary, "log1p(x: number): number",
+    {"log1p", numberUnary, "log1p(x: f64): f64",
      "Returns the natural logarithm of `1 + x`, accurate for small `x`."},
-    {"hypot", variadicNumberToNumber, "hypot(...values: number[]): number",
+    {"hypot", variadicNumberToNumber, "hypot(...values: f64[]): f64",
      "Returns the square root of the sum of squares of the arguments."},
-    {"sign", numberUnary, "sign(x: number): number",
+    {"sign", numberUnary, "sign(x: f64): f64",
      "Returns -1, 0, or 1 according to the sign of `x` (NaN stays NaN)."},
-    {"LN2", numberValue, "LN2: number",
+    {"LN2", numberValue, "LN2: f64",
      "The natural logarithm of 2."},
-    {"LN10", numberValue, "LN10: number",
+    {"LN10", numberValue, "LN10: f64",
      "The natural logarithm of 10."},
-    {"LOG2E", numberValue, "LOG2E: number",
+    {"LOG2E", numberValue, "LOG2E: f64",
      "The base-2 logarithm of Euler's number."},
-    {"LOG10E", numberValue, "LOG10E: number",
+    {"LOG10E", numberValue, "LOG10E: f64",
      "The base-10 logarithm of Euler's number."},
-    {"SQRT1_2", numberValue, "SQRT1_2: number",
+    {"SQRT1_2", numberValue, "SQRT1_2: f64",
      "The square root of one half."},
-    {"SQRT2", numberValue, "SQRT2: number",
+    {"SQRT2", numberValue, "SQRT2: f64",
      "The square root of 2."},
 };
 
@@ -177,7 +177,7 @@ namespace {
 enum class MathClass { Number, NativeInt, NativeFloat, Other };
 
 MathClass mathClassOf(const Type& t) {
-    if (t.kind == TypeKind::Number || t.kind == TypeKind::Literal) {
+    if (t.kind == TypeKind::F64 || t.kind == TypeKind::Literal) {
         return MathClass::Number;
     }
     if (isNativeType(t)) {
@@ -196,7 +196,7 @@ std::optional<Type> mathResultType(const std::string& prop,
                                    const std::vector<Type>& args) {
     (void)prop;
     (void)args;
-    return Type::number();
+    return Type::f64();
 }
 
 }  // namespace
@@ -234,7 +234,7 @@ bool Analyzer::tryInferMathCall(CallExpr& call, MemberExpr& m, Type& out) {
         argTypes.push_back(inferExpr(*arg));
     }
     if (m.property == "random") {
-        out = withType(call, Type::number());
+        out = withType(call, Type::f64());
         return true;
     }
     // Non-numeric arguments are rejected exactly like the table signature
@@ -247,7 +247,7 @@ bool Analyzer::tryInferMathCall(CallExpr& call, MemberExpr& m, Type& out) {
                 report(diagcode::kTypeMismatch,
                        call.arguments[i] ? call.arguments[i]->span : call.span,
                        "type mismatch: Math." + m.property + "'s argument must "
-                       "be a number or a native numeric value");
+                       "be a f64 or a native numeric value");
                 bad = true;
             }
         }
@@ -256,7 +256,7 @@ bool Analyzer::tryInferMathCall(CallExpr& call, MemberExpr& m, Type& out) {
         out = withType(call, Type::unknown());
         return true;
     }
-    Type result = Type::number();
+    Type result = Type::f64();
     if (auto computed = mathResultType(m.property, argTypes)) {
         result = *computed;
     }

@@ -1,0 +1,6 @@
+import console from "std/console";
+
+const o: { x: f64 } = { x: 1 };
+const p: { y: f64 } = { y: 2 };
+Object.setPrototypeOf(o, p);
+console.log(`${o.x}`);

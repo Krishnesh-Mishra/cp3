@@ -624,7 +624,7 @@ std::string AssignEmitter::sameIndexWrite(const AssignmentExpr& a) {
     CppInfo ec;
     if (!arrayElementInfo(elem, ec) || !ec.representable) return {};
     const bool numberElem =
-        elem.kind == TypeKind::Number && ec.shape == Shape::Number;
+        elem.kind == TypeKind::F64 && ec.shape == Shape::Number;
     const bool nativeIntElem =
         isNativeInteger(elem) && ec.shape == Shape::Native;
     if (!numberElem && !nativeIntElem) return {};
@@ -637,7 +637,7 @@ std::string AssignEmitter::sameIndexWrite(const AssignmentExpr& a) {
     }
     std::optional<std::int64_t> literalToken;
     if (numberElem) {
-        if (resultType.kind != TypeKind::Number ||
+        if (resultType.kind != TypeKind::F64 ||
             (otherInfo.shape != Shape::Number &&
              otherInfo.shape != Shape::Native &&
              otherInfo.shape != Shape::Bool)) {
@@ -941,7 +941,7 @@ std::string AssignEmitter::fromCharCodeAppend(const CallExpr& call,
     }
     g.needsString_ = true;
     const std::optional<Type> savedExpected = g.expected_;
-    g.expected_ = Type::number();
+    g.expected_ = Type::f64();
     std::vector<std::string> texts;
     for (const Expr* arg : args) texts.push_back(g.expr(*arg));
     g.expected_ = savedExpected;
@@ -1003,7 +1003,7 @@ std::string AssignEmitter::constCharAtAppend(const CallExpr& call,
     }
     g.needsString_ = true;
     const std::optional<Type> savedExpected = g.expected_;
-    g.expected_ = Type::number();
+    g.expected_ = Type::f64();
     const std::string idx = g.expr(*call.arguments.front());
     const std::string src = g.expr(*method.object);
     g.expected_ = savedExpected;

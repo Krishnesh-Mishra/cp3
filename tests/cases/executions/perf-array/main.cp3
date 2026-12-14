@@ -1,0 +1,27 @@
+import { run_pa_at_all_all } from "./tests/pa_at_all_all/main.cp3";
+import { run_pa_bounds_all_all } from "./tests/pa_bounds_all_all/main.cp3";
+import { run_pa_candidate_all_all } from "./tests/pa_candidate_all_all/main.cp3";
+import { run_pa_empty_all_all } from "./tests/pa_empty_all_all/main.cp3";
+import { run_pa_flat_all_all } from "./tests/pa_flat_all_all/main.cp3";
+import { run_pa_forof_all_all } from "./tests/pa_forof_all_all/main.cp3";
+import { run_pa_fusion_all_all } from "./tests/pa_fusion_all_all/main.cp3";
+import { run_pa_huge_all_all } from "./tests/pa_huge_all_all/main.cp3";
+import { run_pa_move_all_all } from "./tests/pa_move_all_all/main.cp3";
+import { run_pa_order_all_all } from "./tests/pa_order_all_all/main.cp3";
+import { run_pa_reserve_all_all } from "./tests/pa_reserve_all_all/main.cp3";
+import { run_pa_rvo_all_all } from "./tests/pa_rvo_all_all/main.cp3";
+import { run_pa_simd_all_all } from "./tests/pa_simd_all_all/main.cp3";
+
+run_pa_at_all_all();
+run_pa_bounds_all_all();
+run_pa_candidate_all_all();
+run_pa_empty_all_all();
+run_pa_flat_all_all();
+run_pa_forof_all_all();
+run_pa_fusion_all_all();
+run_pa_huge_all_all();
+run_pa_move_all_all();
+run_pa_order_all_all();
+run_pa_reserve_all_all();
+run_pa_rvo_all_all();
+run_pa_simd_all_all();

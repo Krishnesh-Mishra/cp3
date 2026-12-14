@@ -34,8 +34,8 @@ bool isCallbackMethod(const std::string& prop) {
 // may declare any prefix of it; the runtime adapters select the matching call.
 // The index slot carries the typesystem's index width (`usize` for a Rust
 // project), the same width `arr.keys()` produces.
-std::vector<Type> arrayCallbackContext(const Type& elem, TypeSystem ts) {
-    return {elem, stdIntegerType(StdIntegerKind::Index, ts),
+std::vector<Type> arrayCallbackContext(const Type& elem) {
+    return {elem, stdIntegerType(StdIntegerKind::Index),
             Type::array(elem)};
 }
 
@@ -112,7 +112,7 @@ bool Analyzer::tryInferArrayCall(CallExpr& call, MemberExpr& m, Type& out) {
     if (!isCallbackMethod(prop)) return false;
     const Type elem = elemOf(recv);
     const Type indexType =
-        stdIntegerType(StdIntegerKind::Index, options_.typeSystem);
+        stdIntegerType(StdIntegerKind::Index);
 
     // The same arity wording `checkArgs` uses (call_check.cpp).
     auto arity = [&](std::size_t required, std::size_t maxArgs) {
@@ -209,8 +209,7 @@ bool Analyzer::tryInferArrayCall(CallExpr& call, MemberExpr& m, Type& out) {
         else if (prop == "find" || prop == "findLast") {
             out = withType(call, Type::unionOf({elem, Type::undefined()}));
         } else if (prop == "findIndex" || prop == "findLastIndex") {
-            out = withType(call, stdIntegerType(StdIntegerKind::SignedIndex,
-                                       options_.typeSystem));
+            out = withType(call, stdIntegerType(StdIntegerKind::SignedIndex));
         } else out = withType(call, Type::boolean());
         return true;
     }
@@ -226,7 +225,7 @@ bool Analyzer::tryInferArrayCall(CallExpr& call, MemberExpr& m, Type& out) {
         arrowSigs_[arrow.nodeId] = std::move(as);
     };
 
-    std::vector<Type> context = arrayCallbackContext(elem, options_.typeSystem);
+    std::vector<Type> context = arrayCallbackContext(elem);
     if (prop == "map") {
         Type ret = widen(inferArrowReturn(arrow, context));
         publishArrow(context, ret);
@@ -288,8 +287,7 @@ bool Analyzer::tryInferArrayCall(CallExpr& call, MemberExpr& m, Type& out) {
     else if (prop == "find" || prop == "findLast") {
         out = withType(call, Type::unionOf({elem, Type::undefined()}));
     } else if (prop == "findIndex" || prop == "findLastIndex") {
-        out = withType(call, stdIntegerType(StdIntegerKind::SignedIndex,
-                                            options_.typeSystem));
+        out = withType(call, stdIntegerType(StdIntegerKind::SignedIndex));
     } else out = withType(call, Type::boolean());
     return true;
 }

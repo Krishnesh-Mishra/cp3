@@ -247,7 +247,7 @@ std::string Generator::typedCtorLiteralText(const std::string& t,
     if (hasSpread) {
         // The spread's elements join the list, so the values are collected at
         // runtime.
-        const std::string list = spreadListText(Type::number(), lit.elements);
+        const std::string list = spreadListText(Type::f64(), lit.elements);
         if (list.empty()) return "0.0";
         return "::cp3::runtime::makeTypedArrayFromArray<" + t + ">("
                "::cp3::runtime::makeArray<double>(" + list + "))";

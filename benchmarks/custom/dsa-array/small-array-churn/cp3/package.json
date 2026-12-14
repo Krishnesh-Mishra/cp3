@@ -2,6 +2,5 @@
   "name": "small-array-churn",
   "version": "1.0.0",
   "type": "application",
-  "main": "src/index.cp3",
-  "typeSystem": "native"
+  "main": "src/index.cp3"
 }

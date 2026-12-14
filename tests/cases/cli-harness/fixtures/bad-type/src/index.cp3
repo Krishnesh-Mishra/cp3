@@ -1,1 +1,1 @@
-let x: number = "text";
+let x: f64 = "text";

@@ -54,7 +54,7 @@ or committed.
    `networkObjectMemberNames`):
    ```cpp
    std::vector<std::string> webserverObjectMemberNames(const std::string& objectTypeName);
-   StdMemberDoc webserverObjectMemberDoc(const std::string& objectTypeName, const std::string& member, TypeSystem ts = TypeSystem::TypeScript);
+   StdMemberDoc webserverObjectMemberDoc(const std::string& objectTypeName, const std::string& member);
    ```
 4. **Sema dispatch** — `src/sema/src/checks/expr/member_check.cpp`, inside
    `memberOfProbe` at the top of the `TypeKind::Object` case, BEFORE the

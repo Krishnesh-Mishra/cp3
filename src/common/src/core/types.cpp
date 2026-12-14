@@ -65,7 +65,7 @@ std::string formatDouble(double value) {
 // flows into `number` (or out of it) implicitly - use `parseTo<T>(x)`.
 std::optional<bool> nativeAssignable(const Type& from, const Type& to) {
     if (to.kind == TypeKind::Native) {
-        if (from.isLiteral() && from.literalBase == TypeKind::Number) {
+        if (from.isLiteral() && from.literalBase == TypeKind::F64) {
             return nativeCanRepresentLiteral(to, from);
         }
         return from.kind == TypeKind::Native && from.name == to.name;
@@ -82,9 +82,9 @@ const char* typeKindName(TypeKind kind) noexcept {
     switch (kind) {
         case TypeKind::Error: return "error";
         case TypeKind::Unknown: return "unknown";
-        case TypeKind::Number: return "number";
+        case TypeKind::F64: return "f64";
         case TypeKind::String: return "string";
-        case TypeKind::Boolean: return "boolean";
+        case TypeKind::Boolean: return "bool";
         case TypeKind::Undefined: return "undefined";
         case TypeKind::Null: return "null";
         case TypeKind::Void: return "void";
@@ -106,11 +106,8 @@ const char* typeKindName(TypeKind kind) noexcept {
 
 Type Type::error() { return Type(TypeKind::Error); }
 Type Type::unknown() { return Type(TypeKind::Unknown); }
-Type Type::number() { return Type(TypeKind::Number); }
+Type Type::f64() { return Type(TypeKind::F64); }
 Type Type::string() { return Type(TypeKind::String); }
-Type Type::decimalString(std::string nativeWidth) {
-    return Type(TypeKind::String, std::move(nativeWidth));
-}
 Type Type::boolean() { return Type(TypeKind::Boolean); }
 Type Type::undefined() { return Type(TypeKind::Undefined); }
 Type Type::nullType() { return Type(TypeKind::Null); }
@@ -125,7 +122,7 @@ Type Type::numberLiteral(double value) {
 
 Type Type::numberLiteral(double value, std::string raw) {
     Type t(TypeKind::Literal);
-    t.literalBase = TypeKind::Number;
+    t.literalBase = TypeKind::F64;
     t.numberValue = value;
     t.numberRaw = std::move(raw);
     return t;
@@ -199,7 +196,7 @@ Type Type::literalBaseType() const {
         return *this;
     }
     switch (literalBase) {
-        case TypeKind::Number: return Type::number();
+        case TypeKind::F64: return Type::f64();
         case TypeKind::String: return Type::string();
         case TypeKind::Boolean: return Type::boolean();
         default: return Type::unknown();
@@ -226,7 +223,7 @@ bool numberLiteralEquals(const Type& a, const Type& b) {
 
 bool operator==(const Type& a, const Type& b) noexcept {
     if (a.kind == TypeKind::Literal && b.kind == TypeKind::Literal &&
-        a.literalBase == TypeKind::Number && b.literalBase == TypeKind::Number) {
+        a.literalBase == TypeKind::F64 && b.literalBase == TypeKind::F64) {
         return a.parts == b.parts && a.name == b.name && a.kind == b.kind &&
                numberLiteralEquals(a, b);
     }
@@ -241,7 +238,7 @@ bool operator==(const Type& a, const Type& b) noexcept {
 
 bool isPrimitive(const Type& t) noexcept {
     switch (t.kind) {
-        case TypeKind::Number:
+        case TypeKind::F64:
         case TypeKind::String:
         case TypeKind::Boolean:
         case TypeKind::Undefined:
@@ -289,7 +286,7 @@ std::string describeUnion(const Type& t) {
 std::string describe(const Type& t) {
     switch (t.kind) {
         case TypeKind::String:
-            return t.isDecimalString() ? "DecimalString (" + t.name + ")" : "string";
+            return "string";
         case TypeKind::Array:
             return t.parts.empty() ? "array" : describe(t.parts.front()) + "[]";
         case TypeKind::Function:
@@ -310,7 +307,7 @@ std::string describe(const Type& t) {
             return t.name.empty() ? std::string("native") : t.name;
         case TypeKind::Literal:
             switch (t.literalBase) {
-                case TypeKind::Number: return formatDouble(t.numberValue);
+                case TypeKind::F64: return formatDouble(t.numberValue);
                 case TypeKind::String: return "\"" + t.stringValue + "\"";
                 case TypeKind::Boolean: return t.boolValue ? "true" : "false";
                 default: return "literal";
@@ -434,7 +431,7 @@ Type unify(const Type& a, const Type& b) {
         }
         const Type& nativeType = a.kind == TypeKind::Native ? a : b;
         const Type& other = a.kind == TypeKind::Native ? b : a;
-        if (other.isLiteral() && other.literalBase == TypeKind::Number) {
+        if (other.isLiteral() && other.literalBase == TypeKind::F64) {
             // The exact-spelling overload: 18446744073709551615 fits u64 even
             // though its double rounds up to 2^64; the double-only check
             // would widen it to number and lose the native type.

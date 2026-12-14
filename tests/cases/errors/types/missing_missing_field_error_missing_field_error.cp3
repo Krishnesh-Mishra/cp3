@@ -1,0 +1,2 @@
+interface SomeType { id: f64; value: f64[]; }
+let bad: SomeType = { id: 123 };

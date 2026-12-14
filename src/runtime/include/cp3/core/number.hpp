@@ -1,45 +1,15 @@
 // =============================================================================
-// cp3/core/number.hpp - language-level Number helpers.
-//
-// Number methods and statics are part of the language, not an importable
-// module. The generated unit pulls this header when it uses one of them.
+// cp3/core/number.hpp - floating-point formatting for numeric methods.
 // =============================================================================
 #pragma once
 
 #include <algorithm>
 #include <cmath>
 #include <iomanip>
-#include <limits>
 #include <sstream>
 #include <string>
 
 namespace cp3::runtime::numbers {
-
-// The standard Number constants (ECMAScript 2023).
-inline constexpr double kMaxSafeInteger = 9007199254740991.0;
-inline constexpr double kMinSafeInteger = -9007199254740991.0;
-inline constexpr double kEpsilon =
-    2.2204460492503130808472633361816e-16;
-inline constexpr double kMaxValue = 1.7976931348623157e+308;
-inline constexpr double kMinValue = 5e-324;
-inline constexpr double kPositiveInfinity =
-    std::numeric_limits<double>::infinity();
-inline constexpr double kNegativeInfinity =
-    -std::numeric_limits<double>::infinity();
-inline constexpr double kNaN = std::numeric_limits<double>::quiet_NaN();
-
-inline bool isInteger(double value) {
-    return std::isfinite(value) && std::trunc(value) == value;
-}
-
-inline bool isSafeInteger(double value) {
-    return std::isfinite(value) && std::trunc(value) == value &&
-           std::abs(value) <= 9007199254740991.0;
-}
-
-inline bool isFinite(double value) { return std::isfinite(value); }
-
-inline bool isNaN(double value) { return std::isnan(value); }
 
 namespace detail {
 
@@ -150,50 +120,6 @@ inline std::string toString(double value, double radix = 10.0) {
     if (negative) result.push_back('-');
     std::reverse(result.begin(), result.end());
     return result;
-}
-
-// `Number.parseInt(s)` / `Number.parseFloat(s)`: the same parsers as the
-// globals (runtime.hpp), surfaced on the Number namespace.
-inline double parseInt(const std::string& text) {
-    // Forward to the runtime parser via the header-only path: replicate the
-    // radix-10 integer scan here to keep numbers.hpp self-contained.
-    const char* p = text.c_str();
-    while (*p == ' ' || *p == '\t' || *p == '\n' || *p == '\r' ||
-           *p == '\f' || *p == '\v') ++p;
-    bool negative = false;
-    if (*p == '+' || *p == '-') { negative = *p == '-'; ++p; }
-    double value = 0.0;
-    bool any = false;
-    for (; *p >= '0' && *p <= '9'; ++p) {
-        value = value * 10.0 + static_cast<double>(*p - '0');
-        any = true;
-    }
-    if (!any) return std::numeric_limits<double>::quiet_NaN();
-    return negative ? -value : value;
-}
-
-inline double parseFloat(const std::string& text) {
-    const char* p = text.c_str();
-    while (*p == ' ' || *p == '\t' || *p == '\n' || *p == '\r' ||
-           *p == '\f' || *p == '\v') ++p;
-    const char* start = p;
-    if (*p == '+' || *p == '-') ++p;
-    bool anyDigit = false;
-    while (*p >= '0' && *p <= '9') { ++p; anyDigit = true; }
-    if (*p == '.') {
-        ++p;
-        while (*p >= '0' && *p <= '9') { ++p; anyDigit = true; }
-    }
-    if (!anyDigit) return std::numeric_limits<double>::quiet_NaN();
-    const char* end = p;
-    if (*p == 'e' || *p == 'E') {
-        const char* q = p + 1;
-        if (*q == '+' || *q == '-') ++q;
-        bool expDigit = false;
-        while (*q >= '0' && *q <= '9') { ++q; expDigit = true; }
-        if (expDigit) end = q;
-    }
-    return std::strtod(std::string(start, end).c_str(), nullptr);
 }
 
 }  // namespace cp3::runtime::numbers

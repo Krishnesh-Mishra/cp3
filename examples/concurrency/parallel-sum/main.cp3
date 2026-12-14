@@ -16,7 +16,7 @@ import console from "std/console";
 
 // Several independent computations at once. `scale` is only read, never
 // written, so capturing it is safe.
-const scale = 2;
+const scale: f64 = 2;
 const results = parallel.run(
   () => 21 * scale,
   () => 3 * 7 * scale,

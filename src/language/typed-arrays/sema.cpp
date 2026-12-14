@@ -316,7 +316,7 @@ Type Analyzer::inferDataViewConstruct(const ExprList& args,
     }
     for (std::size_t i = 1; i < args.size(); ++i) {
         const SourceSpan aSpan = args[i] ? args[i]->span : span;
-        checkAssign(types[i], Type::number(), aSpan, false);
+        checkAssign(types[i], Type::f64(), aSpan, false);
     }
     return Type::named(TypeKind::Class, "DataView");
 }
@@ -369,7 +369,7 @@ Type Analyzer::inferTypedViewConstruct(const std::string& cls,
     }
     for (std::size_t i = 1; i < args.size(); ++i) {
         const SourceSpan aSpan = args[i] ? args[i]->span : span;
-        checkAssign(types[i], Type::number(), aSpan, false);
+        checkAssign(types[i], Type::f64(), aSpan, false);
     }
     return result;
 }
@@ -398,8 +398,8 @@ Type Analyzer::typedIndexRead(IndexExpr& ix) {
             }
         }
     }
-    if (typedIndexProvedInRange(ix)) return Type::number();
-    return Type::nullable(Type::number());
+    if (typedIndexProvedInRange(ix)) return Type::f64();
+    return Type::nullable(Type::f64());
 }
 
 bool Analyzer::checkArrayCtorDeclarator(const VariableDeclarator& d, bool hasAnn,

@@ -47,7 +47,7 @@ const MemberRow kEnvRows[] = {
      "- `key` - the name of the environment variable.\n"
      "- `options` - the `default` value to fall back to. Without a default "
      "and without the variable, the call throws."},
-    {"has", envHasMember, "has(key: string): boolean",
+    {"has", envHasMember, "has(key: string): bool",
      "True when the environment variable `key` is set."},
     {"load", envLoadMember, "load(path: string): void",
      "Parses the `.env`-style file at `path` into `process.env`. The call "

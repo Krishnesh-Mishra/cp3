@@ -100,40 +100,12 @@ fold and output are identical.
   sequences and the same fold. Replies arrive in completion order,
   so main slots them by `id` and folds in transfer order.
 
-## cp3 CP3907: byte payloads (and native-mode records) cannot cross
+## CP3 worker payloads
 
-Probe evidence (standalone `cp3c build src/index.cp3` probes run while
-authoring this case, cp3c 0.3.1):
-
-- `Thread<Buffer, Buffer>` worker (typescript-mode package):
-
-  ```
-  src\./worker_probe.cp3:2:16: error: CP3907: worker channel payloads must be copyable value types (numbers, strings, booleans, arrays, records, enums, or unions/options of those)
-  ```
-
-- `Thread<Uint8Array, Uint8Array>` worker (typescript-mode package):
-
-  ```
-  src\./worker_probe.cp3:1:16: error: CP3907: worker channel payloads must be copyable value types (numbers, strings, booleans, arrays, records, enums, or unions/options of those)
-  ```
-
-- The unified record channel in a **native**-mode package also fails
-  the same way (`Thread<{kind: i64, text: string, inner: {values:
-  i64[]}}, ...>`, `src\./worker.cp3:1:16: error: CP3907: ...`), while
-  the identical record channel in a **typescript**-mode package
-  compiles and runs (the mode the `worker_string_payload` /
-  `worker_nested_record_copy` test cases use, e.g.
-  `Thread<{ inner: { x: number } }, number>`).
-
-Consequences, all reflected above: (1) payload (c) is defined as a
-32 KiB byte-pattern **string in all entries**, since `Buffer`/
-`Uint8Array` worker payloads are rejected with CP3907 in both package
-modes; (2) the cp3 entry's `package.json` uses
-`"typeSystem": "typescript"` so the nested-record channel is legal -
-in that mode numbers are `number` (f64), and every fold intermediate
-stays far below 2^53, so the integer fold is exact. No other cp3
-diagnostic was hit; the entry builds clean and prints the expected
-output.
+The workload uses byte-pattern strings because `Buffer` and `Uint8Array` are
+outside the set of copyable worker-channel payloads. Each CP3 worker exchanges
+a record whose numeric fields use `f64`. The fold uses exact integer-valued
+arithmetic within the consecutive integer range of `f64`.
 
 ## Omissions
 

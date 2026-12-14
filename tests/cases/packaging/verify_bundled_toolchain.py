@@ -38,7 +38,6 @@ def verify(stage):
 
         (work / "package.json").write_text(json.dumps({
             "name": "bundled-smoke",
-            "typeSystem": "native",
             "toolchain": {"id": "clang", "version": "16.0.0", "policy": "latest"},
         }), encoding="utf-8")
         (work / "main.cp3").write_text(

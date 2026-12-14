@@ -252,7 +252,7 @@ TypePtr ParserImpl::parsePrimaryType() {
             named->name += "::";
             named->name += textOf(advance());
         }
-        // A project typeSystem of "cpp" spells plain names the C++ way:
+        // Keep multi-word C++ names together for diagnostics.
         // `let a: long long = 5;`. Keep the supported multi-word spellings
         // (`long long int`, `unsigned short`, `signed char`, ...) in one
         // NamedType; any other identifier sequence is left to the grammar.

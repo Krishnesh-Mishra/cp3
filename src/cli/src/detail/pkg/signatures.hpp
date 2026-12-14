@@ -37,10 +37,7 @@ bool hasPackageExportSurface(const Program& program);
 // their parameters and return type with the body dropped, class method and
 // constructor bodies are elided, and top-level statements that are not
 // declarations are omitted. Imports, exports, variables and type declarations
-// are preserved verbatim. Native type names are rewritten to prefixed
-// spellings (see signatures.cpp), so the exported surface resolves
-// identically in every consumer project, regardless of its `typeSystem`.
-std::string stripToSignatures(const SourceFile& file, const Program& program,
-                              TypeSystem typeSystem);
+// are preserved verbatim, including native type names.
+std::string stripToSignatures(const SourceFile& file, const Program& program);
 
 }  // namespace cp3::cli

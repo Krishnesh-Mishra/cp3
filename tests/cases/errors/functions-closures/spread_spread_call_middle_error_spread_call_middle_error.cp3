@@ -1,0 +1,4 @@
+import console from "std/console";
+function add(a: f64, b: f64): f64 { return a + b; }
+let args = [1, 2];
+console.log(`${add(...args, 0)}`);

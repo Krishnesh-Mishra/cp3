@@ -279,20 +279,10 @@ void appendBuiltinValues(std::vector<lsp::CompletionCandidate>& out) {
         {"String", 3, "String(value): string",
          "Converts a value to its CP3 string representation. With no argument, "
          "it returns `\"undefined\"`.\n\n```cp3\nconst label = String(value);\n```"},
-        {"Number", 7, "built-in global", "The CP3 Number global."},
         {"Boolean", 7, "built-in global", "The CP3 Boolean global."},
         {"Array", 7, "built-in global", "The CP3 Array global."},
-        {"parseInt", 3, "parseInt(text: string): number",
-         "Parses an integer from the beginning of a string. Legacy JS-compatibility "
-         "global kept for developer comfort: it always returns cp3 `number` "
-         "regardless of the project `typeSystem`; prefer `parseTo<T>` for exact native widths."},
-        {"parseFloat", 3, "parseFloat(text: string): number",
-         "Parses a floating-point number from the beginning of a string. Legacy "
-         "JS-compatibility global kept for developer comfort: it always returns "
-         "cp3 `number` regardless of the project `typeSystem`; prefer `parseTo<T>` "
-         "for exact native widths."},
-        {"isNaN", 3, "built-in function", "Checks whether a number is NaN."},
-        {"isFinite", 3, "built-in function", "Checks whether a number is finite."},
+        {"isNaN", 3, "isNaN(value: f64): bool", "Checks whether a number is NaN."},
+        {"isFinite", 3, "isFinite(value: f64): bool", "Checks whether a number is finite."},
         {"print", 3, "built-in function", "Prints a value to standard output."},
         {"Promise", 7, "built-in type and value", "The built-in asynchronous result type."},
         {"EventEmitter", 7, "built-in class", "Creates an event emitter with `on`, `once`, `off`, and `emit` methods."},
@@ -302,7 +292,7 @@ void appendBuiltinValues(std::vector<lsp::CompletionCandidate>& out) {
         {"setInterval", 3, "built-in function", "Schedules a callback repeatedly."},
         {"clearTimeout", 3, "built-in function", "Cancels a timeout."},
         {"clearInterval", 3, "built-in function", "Cancels a repeating timer."},
-        {"sleep", 3, "sleep(ms: number): Promise<void>", "Resolves after the specified delay."},
+        {"sleep", 3, "sleep(ms: f64): Promise<void>", "Resolves after the specified delay."},
         {"Int8Array", 7, "built-in typed-array constructor", "Creates an 8-bit signed integer typed array."},
         {"Uint8Array", 7, "built-in typed-array constructor", "Creates an 8-bit unsigned integer typed array."},
         {"Uint8ClampedArray", 7, "built-in typed-array constructor", "Creates an 8-bit clamped unsigned typed array."},
@@ -318,8 +308,8 @@ void appendBuiltinValues(std::vector<lsp::CompletionCandidate>& out) {
         {"SharedArrayBuffer", 7, "built-in buffer constructor", "Creates a shared raw byte buffer."},
         {"DataView", 7, "built-in view constructor", "Reads and writes typed values over an ArrayBuffer."},
         {"Symbol", 7, "built-in global", "The CP3 Symbol global."},
-        {"NaN", 21, "number", "The not-a-number numeric value."},
-        {"Infinity", 21, "number", "The positive infinity numeric value."},
+        {"NaN", 21, "f64", "The not-a-number floating-point value."},
+        {"Infinity", 21, "f64", "The positive infinity floating-point value."},
     };
     for (const Builtin& value : values) {
         if (hasLabel(out, value.name)) continue;
@@ -340,12 +330,11 @@ void appendBuiltinValues(std::vector<lsp::CompletionCandidate>& out) {
 
 std::optional<Type> builtinResultType(const std::string& name) {
     if (name == "String") return Type::string();
-    if (name == "NaN" || name == "Infinity") return Type::number();
+    if (name == "NaN" || name == "Infinity") return Type::f64();
     if (name == "parallel") return Type(TypeKind::Object, "parallel");
     if (name == "Object" || name == "Promise" || name == "Worker" ||
-        name == "Number" || name == "Boolean" || name == "Array" ||
+        name == "Boolean" || name == "Array" ||
         name == "Thread" || name == "EventEmitter" || name == "Symbol" ||
-        name == "parseInt" || name == "parseFloat" ||
         name == "isNaN" || name == "isFinite" || name == "print" ||
         name == "setTimeout" || name == "setInterval" ||
         name == "clearTimeout" || name == "clearInterval" || name == "sleep" ||
@@ -424,10 +413,22 @@ void appendPrimitiveTypes(std::vector<lsp::CompletionCandidate>& out) {
         const char* description;
     };
     static constexpr PrimitiveType types[] = {
-        {"number", "The CP3 numeric type (64-bit floating point)."},
+        {"f64", "A 64-bit floating-point value."},
+        {"f32", "A 32-bit floating-point value."},
+        {"i8", "An 8-bit signed integer."},
+        {"i16", "A 16-bit signed integer."},
+        {"i32", "A 32-bit signed integer."},
+        {"i64", "A 64-bit signed integer."},
+        {"i128", "A 128-bit signed integer."},
+        {"u8", "An 8-bit unsigned integer."},
+        {"u16", "A 16-bit unsigned integer."},
+        {"u32", "A 32-bit unsigned integer."},
+        {"u64", "A 64-bit unsigned integer."},
+        {"u128", "A 128-bit unsigned integer."},
+        {"isize", "A machine-width signed integer."},
+        {"usize", "A machine-width unsigned integer."},
         {"string", "An immutable UTF-8 string value."},
-        {"boolean", "A `true` or `false` value."},
-        {"void", "The return type of a function that does not return a value."},
+        {"bool", "A `true` or `false` value."},
         {"undefined", "The type of the `undefined` value."},
         {"null", "The type of the `null` value."},
         {"unknown", "A value whose type must be narrowed before it can be used."},

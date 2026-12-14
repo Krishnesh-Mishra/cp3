@@ -446,21 +446,14 @@ Type asyncValueType(const MethodDeclaration& md) const;
     // its ambient lowering); a link miss reports an unresolved-import error at
     // the use site.
     std::string emitLinkedCall(const CallExpr& c, const std::string& name);
-    std::string emitPackageValue(const detail::LinkedName& linked,
-                                 const SemaResult::PackageBoundary& boundary);
-    std::string convertPackageValue(std::string value, const Type& from,
-                                    const Type& to);
     // Linked-call helpers (emit/call_args.cpp): the member miss at the use
     // site, and the identifier-callee chain (imports, builtins, user
     // functions).
     std::string linkedMemberMiss(const MemberExpr& m) const;
-    // The documented global numeric parsers (`parseInt`/`parseFloat`):
-    // argument coercion plus the runtime helper (STDLIB section 3).
-    std::string emitParseBuiltin(const CallExpr& c, const std::string& name);
     std::string emitBase64Builtin(const CallExpr& c, const std::string& name);
     std::string emitParseToBuiltin(const CallExpr& c);
     std::string emitCloneBuiltin(const CallExpr& c);
-    // `Number(value)`, `Boolean(value)`, `isNaN(value)`, `isFinite(value)`:
+    // `Boolean(value)`, `isNaN(value)`, `isFinite(value)`:
     // the scalar coercion globals (STDLIB docs §03).
     std::string emitCoercionBuiltin(const CallExpr& c, const std::string& name);
     // Argument lowering and calls through a function value (emit/call_args.cpp).
@@ -824,8 +817,6 @@ Type asyncValueType(const MethodDeclaration& md) const;
     std::string emitStringStaticCall(const CallExpr& c, const MemberExpr& m);
     // Language-level Number methods/statics (src/language/number/codegen.cpp).
     std::string emitNumberMethodCall(const CallExpr& c, const MemberExpr& m);
-    std::string emitNumberStaticCall(const CallExpr& c, const MemberExpr& m);
-    std::string emitNumberMember(const MemberExpr& m);
     // Native std modules: one lowering unit per module; "" = not this family
     // (the caller's other hooks may still own the member).
     std::string emitCryptoCall(const CallExpr& c, const MemberExpr& m);

@@ -1,0 +1,42 @@
+import console from "std/console";
+
+export function run_pa_simd_all_all(): undefined {
+
+    {
+    const a: f64[] = [4, 8, 15, 16, 23, 42];
+    console.log(`${a.indexOf(15)}`);
+    }
+    {
+    const a: f64[] = [4, 8, 15, 16, 23, 42];
+    console.log(`${a.indexOf(7)}`);
+    }
+    {
+    const a: f64[] = [10, 20, 30];
+    console.log(`${a.includes(20)}`);
+    }
+    {
+    const a: f64[] = [10, 20, 30];
+    console.log(`${a.includes(42)}`);
+    }
+    {
+    const a: f64[] = [1, 2, 3, 4, 5, 6, 7];
+    const total = a.reduce((acc, x) => acc + x, 0);
+    console.log(`${total}`);
+    }
+    {
+    const a: f64[] = [3, 4, 5, 6];
+    let sum: f64 = 0;
+    for (let i: usize = 0; i < a.length; i++) { sum = sum + a[i]; }
+    console.log(`${sum}`);
+    }
+    {
+    const a: f64[] = [0, 0, 0, 0, 0];
+    for (let i: usize = 0; i < a.length; i++) { a[i] = 5; }
+    console.log(a.join(","));
+    }
+    {
+    const a: f64[] = [10, 20, 30, 40];
+    const copy = a.slice(0, 2);
+    console.log(copy.join(","));
+    }
+}

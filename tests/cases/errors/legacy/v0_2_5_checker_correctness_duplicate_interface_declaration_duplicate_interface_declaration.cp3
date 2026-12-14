@@ -1,0 +1,6 @@
+import console from "std/console";
+
+interface Twin { a: f64; }
+interface Twin { b: f64; }
+
+console.log("done");

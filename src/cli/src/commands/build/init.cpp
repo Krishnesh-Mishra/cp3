@@ -5,16 +5,13 @@
 //
 // Scaffolds `package.json`, `src/index.cp3` (the spec's default entry - see
 // CLI-README §5.1) and, for `"type": "package"`, a README.md listed in
-// `build.files`. On a TTY the questions are asked interactively and the two
-// choice fields are arrow-key menus (the same selector the toolchain wizard
-// uses); a pipe gets numbered choices. Something only a machine can drive,
-// `--yes`, skips prompts entirely. The prompt order follows the spec:
-// type -> name -> description -> author -> type-system pattern.
-// `--type-system <value>`, `--description <value>` and `--author <value>`
-// supply the third, fourth and fifth answers for scripts and non-TTY use.
+// `build.files`. On a TTY the questions are asked interactively.
+// The project type is selected with arrow keys or a numbered choice.
+// --yes skips prompts. The prompt order is type, name, description, author.
+// --description and --author supply the last two answers for scripts.
 //
 // `package.json` parity with CLI-README §5.1: name, version, description,
-// author (when given), type, main, typeSystem, the start/verify/build `scripts`
+// author (when given), type, main, the start/verify/build `scripts`
 // block (CLI-README line 124) and a `build` block (`bundleNativeDlls` for
 // applications, `files` for packages).
 //
@@ -67,8 +64,7 @@ std::string scriptsBlock(const std::string& entry) {
 std::string packageJsonFor(const std::string& name,
                            const std::string& description,
                            const std::string& author,
-                           const std::string& type,
-                           const std::string& typeSystem) {
+                           const std::string& type) {
     const bool isPackage = (type == "package");
     const std::string entry = "src/index.cp3";
     std::string out;
@@ -81,7 +77,6 @@ std::string packageJsonFor(const std::string& name,
     }
     out += "  \"type\": \"" + jsonEscape(type) + "\",\n";
     out += "  \"main\": \"" + entry + "\",\n";
-    out += "  \"typeSystem\": \"" + jsonEscape(typeSystem) + "\",\n";
     out += scriptsBlock(entry);
     out += "  \"build\": {\n";
     if (isPackage) {
@@ -111,7 +106,7 @@ std::string appEntrySource(const std::string& name) {
 std::string packageEntrySource(const std::string& name) {
     std::string out;
     out += "// " + name + " - package entry; every key below is a named export.\n";
-    out += "function add(a: number, b: number): number {\n";
+    out += "function add(a: i32, b: i32): i32 {\n";
     out += "  return a + b;\n";
     out += "}\n";
     out += "\n";
@@ -152,10 +147,6 @@ int askMenu(const std::string& title, const std::vector<std::string>& rows,
     return runMenu(title, rows, keys, initial, cancelled);
 }
 
-bool validTypeSystem(const std::string& value) {
-    return value == "typescript" || value == "cpp" || value == "rust";
-}
-
 // Writes one scaffold file; a pre-existing file is left unchanged (and
 // reported) unless `overwrite` is given. Returns false only on a write
 // failure.
@@ -183,7 +174,7 @@ bool writeScaffold(const fs::path& path, const std::string& content,
 int cmdInit(const CliOptions& opt) {
     if (opt.positionals.size() > 1) {
         std::fputs("cp3c: usage: cp3c init [dir] [--force|-f] [--yes] "
-                   "[--type application|package] [--type-system typescript|cpp|rust]\n"
+                   "[--type application|package]\n"
                    "        [--description <text>] [--author <who>]\n",
                    stderr);
         return kExitUsageError;
@@ -197,16 +188,6 @@ int cmdInit(const CliOptions& opt) {
         opt.initDescription.empty() ? "a C+++ project" : opt.initDescription;
     std::string author = opt.initAuthor;
     std::string type = opt.initType.empty() ? "application" : opt.initType;
-    std::string typeSystem =
-        opt.initTypeSystem.empty() ? "typescript" : opt.initTypeSystem;
-    if (!validTypeSystem(typeSystem)) {
-        std::fprintf(stderr,
-                     "cp3c: invalid type system '%s' (expected typescript, "
-                     "cpp or rust)\n",
-                     typeSystem.c_str());
-        return kExitUsageError;
-    }
-
     if (!opt.yes && isTty(stdin)) {
         // Spec prompt order: type -> name -> description -> author ->
         // type-system (CLI-README §5.1). Menus with arrow keys on a TTY.
@@ -225,20 +206,6 @@ int cmdInit(const CliOptions& opt) {
         name = prompt("Project name", name);
         description = prompt("Description", description);
         author = prompt("Author (name <mail@example.com>)", author);
-        const int defaultTs =
-            typeSystem == "cpp" ? 1 : (typeSystem == "rust" ? 2 : 0);
-        cancelled = false;
-        const int tsChoice = askMenu(
-            "Type system",
-            {"typescript - number stays IEEE-754 doubles",
-             "cpp - i32/i64/u64 native defaults",
-             "rust - i32/i64/u64 native defaults"},
-            {"typescript", "cpp", "rust"}, defaultTs, cancelled);
-        if (cancelled) {
-            std::fputs("cp3c: init cancelled; nothing written\n", stderr);
-            return kExitUsageError;
-        }
-        typeSystem = tsChoice == 1 ? "cpp" : tsChoice == 2 ? "rust" : "typescript";
     }
     const bool isPackage = (type == "package");
 
@@ -249,8 +216,7 @@ int cmdInit(const CliOptions& opt) {
     }
 
     if (!writeScaffold(target / "package.json",
-                       packageJsonFor(name, description, author, type,
-                                      typeSystem),
+                       packageJsonFor(name, description, author, type),
                        opt.force)) {
         return kExitCompileError;
     }

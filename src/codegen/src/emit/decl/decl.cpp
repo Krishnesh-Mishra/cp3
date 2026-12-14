@@ -485,7 +485,7 @@ private:
         if (argType == nullptr) return false;
         Type base = *argType;
         if (base.isLiteral()) base = base.literalBaseType();
-        return base.kind == TypeKind::Number ||
+        return base.kind == TypeKind::F64 ||
                base.kind == TypeKind::Native;
     }
 
@@ -495,7 +495,7 @@ private:
     // checked-integer helper, an allocation, or a coercion that can throw.
     bool pureTypeOk(const Type& t) const {
         const Type base = t.isLiteral() ? t.literalBaseType() : t;
-        return base.kind == TypeKind::Number ||
+        return base.kind == TypeKind::F64 ||
                base.kind == TypeKind::Boolean ||
                (base.kind == TypeKind::Native && base.name == "f64");
     }
@@ -563,7 +563,7 @@ private:
         if (argType == nullptr) return false;
         const Type base =
             argType->isLiteral() ? argType->literalBaseType() : *argType;
-        return base.kind == TypeKind::Number ||
+        return base.kind == TypeKind::F64 ||
                (base.kind == TypeKind::Native && base.name == "f64");
     }
 

@@ -1262,7 +1262,7 @@ void Generator::analyzeNarrowU8Arrays(const Program& program) {
 
     const auto typeInterval = [](const Type& t) -> OptInterval {
         if (t.kind == TypeKind::Literal &&
-            t.literalBase == TypeKind::Number) {
+            t.literalBase == TypeKind::F64) {
             if (const auto v = integralDouble(t.numberValue)) {
                 return Interval{*v, *v};
             }
@@ -1437,7 +1437,7 @@ void Generator::analyzeNarrowU8Arrays(const Program& program) {
                 if (target.kind == TypeKind::Native && target.name == "u8") {
                     return Interval{0, 255};
                 }
-                if (target.kind == TypeKind::Number ||
+                if (target.kind == TypeKind::F64 ||
                     target.kind == TypeKind::Native) {
                     return rangeOf(*arg);
                 }
@@ -1453,7 +1453,7 @@ void Generator::analyzeNarrowU8Arrays(const Program& program) {
                 if (base.kind == TypeKind::Native && base.name == "u8") {
                     return Interval{0, 255};
                 }
-                if (base.kind == TypeKind::Number ||
+                if (base.kind == TypeKind::F64 ||
                     base.kind == TypeKind::Native) {
                     return rangeOf(*a.expression);
                 }
@@ -1537,7 +1537,7 @@ void Generator::analyzeNarrowU8Arrays(const Program& program) {
                     }
                     return integralKnown(*a.expression);
                 }
-                return base.kind == TypeKind::Number &&
+                return base.kind == TypeKind::F64 &&
                        integralKnown(*a.expression);
             }
             case NodeKind::NonNullExpr: {
@@ -1625,12 +1625,12 @@ void Generator::analyzeNarrowU8Arrays(const Program& program) {
                         return true;
                     }
                 }
-                if ((target.kind == TypeKind::Number ||
+                if ((target.kind == TypeKind::F64 ||
                      target.kind == TypeKind::Native) &&
                     nonnegOf(*arg)) {
                     const Type argType =
                         effectiveType(*arg).literalBaseType();
-                    return argType.kind == TypeKind::Number ||
+                    return argType.kind == TypeKind::F64 ||
                            argType.kind == TypeKind::Native;
                 }
                 return false;
@@ -2159,7 +2159,7 @@ void Generator::analyzeNarrowU8Arrays(const Program& program) {
         }
         const Type elem = resolved->parts.front();
         const bool elemOk =
-            elem.kind == TypeKind::Number ||
+            elem.kind == TypeKind::F64 ||
             (elem.kind == TypeKind::Native && elem.name == "i64");
         if (!elemOk) continue;
         if (rec.d->type) {
@@ -2185,7 +2185,7 @@ void Generator::analyzeNarrowU8Arrays(const Program& program) {
                 const Type argType =
                     effectiveType(*args->front()).literalBaseType();
                 const bool numeric =
-                    argType.kind == TypeKind::Number ||
+                    argType.kind == TypeKind::F64 ||
                     (argType.kind == TypeKind::Native &&
                      isNativeInteger(argType));
                 initOk = numeric;

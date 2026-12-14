@@ -101,8 +101,7 @@ Type promiseValue(const Type& t) {
     return t.parts.front();
 }
 
-std::optional<Type> instantiateGenericInterface(const TypeNode& tn,
-                                                TypeSystem typeSystem) {
+std::optional<Type> instantiateGenericInterface(const TypeNode& tn) {
     if (tn.kind != NodeKind::NamedType) return std::nullopt;
     const auto& nt = static_cast<const NamedType&>(tn);
     ModelRegistry& reg = ModelRegistry::get();
@@ -115,20 +114,20 @@ std::optional<Type> instantiateGenericInterface(const TypeNode& tn,
     if (generic->decl) {
         for (const TypePtr& ta : nt.typeArgs) {
             if (!ta) continue;
-            args.push_back(modelTypeFromTypeNode(*ta, typeSystem));
+            args.push_back(modelTypeFromTypeNode(*ta));
         }
         for (std::size_t i = args.size(); i < generic->decl->typeParams.size();
              ++i) {
             const auto& tp = generic->decl->typeParams[i];
             if (tp && tp->defaultType) {
                 args.push_back(
-                    modelTypeFromTypeNode(*tp->defaultType, typeSystem));
+                    modelTypeFromTypeNode(*tp->defaultType));
             }
         }
     } else {
         for (const TypePtr& ta : nt.typeArgs) {
             if (!ta) continue;
-            args.push_back(modelTypeFromTypeNode(*ta, typeSystem));
+            args.push_back(modelTypeFromTypeNode(*ta));
         }
     }
     // The interface's members, with the type arguments substituted in.
@@ -140,7 +139,7 @@ std::optional<Type> instantiateGenericInterface(const TypeNode& tn,
             const auto& ps = static_cast<const PropertySignature&>(*mp);
             f.name = keyNameOf(ps.key.get());
             f.optional = ps.optional;
-            if (ps.type) f.type = modelTypeFromTypeNode(*ps.type, typeSystem);
+            if (ps.type) f.type = modelTypeFromTypeNode(*ps.type);
         } else if (mp->kind == NodeKind::MethodSignature) {
             const auto& ms = static_cast<const MethodSignature&>(*mp);
             f.name = keyNameOf(ms.key.get());
@@ -149,11 +148,11 @@ std::optional<Type> instantiateGenericInterface(const TypeNode& tn,
             for (const auto& p : ms.params) {
                 if (!p) continue;
                 params.push_back(p->type
-                                     ? modelTypeFromTypeNode(*p->type, typeSystem)
+                                     ? modelTypeFromTypeNode(*p->type)
                                      : Type::unknown());
             }
             const Type ret =
-                ms.returnType ? modelTypeFromTypeNode(*ms.returnType, typeSystem)
+                ms.returnType ? modelTypeFromTypeNode(*ms.returnType)
                               : Type::unknown();
             f.type = Type::function(std::move(params), ret);
             f.isFunction = true;
@@ -175,7 +174,7 @@ std::optional<Type> instantiateGenericInterface(const TypeNode& tn,
     return Type(TypeKind::Object, label);
 }
 
-std::optional<Type> typeFromTypeNode(const TypeNode& tn, TypeSystem typeSystem) {
+std::optional<Type> typeFromTypeNode(const TypeNode& tn) {
     switch (tn.kind) {
         case NodeKind::PrefixedType: {
             // `r_'u32'`, `c_'long long'`, `ts_'number'` (spec 03). An
@@ -186,9 +185,9 @@ std::optional<Type> typeFromTypeNode(const TypeNode& tn, TypeSystem typeSystem) 
         }
         case NodeKind::NamedType: {
             const auto& nt = static_cast<const NamedType&>(tn);
-            if (nt.name == "number") return Type::number();
+            if (nt.name == "f64") return Type::f64();
             if (nt.name == "string") return Type::string();
-            if (nt.name == "boolean" || nt.name == "bool") return Type::boolean();
+            if (nt.name == "bool") return Type::boolean();
             if (nt.name == "void") return Type::voidType();
             if (nt.name == "undefined") return Type::undefined();
             if (nt.name == "null") return Type::nullType();
@@ -199,18 +198,16 @@ std::optional<Type> typeFromTypeNode(const TypeNode& tn, TypeSystem typeSystem) 
                 return Type::named(TypeKind::Object, "$ambient");
             // The project's own plain vocabulary (`i64`, `long long`, ...).
             // TypeScript names above keep working in every project.
-            if (typeSystem != TypeSystem::TypeScript) {
-                const NativeNameResult native =
-                    resolvePlainNativeTypeName(typeSystem, nt.name);
-                if (native.type) return *native.type;
-            }
+            const NativeNameResult native =
+                resolvePlainNativeTypeName(nt.name);
+            if (native.type) return *native.type;
             if (nt.name == "Promise") {
                 // `Promise<T>` (spec §14); a bare `Promise` is `Promise<unknown>`.
                 Type p(TypeKind::Class, "Promise");
                 Type inner = Type::unknown();
                 if (!nt.typeArgs.empty() && nt.typeArgs.front()) {
                     auto mapped =
-                        typeFromTypeNode(*nt.typeArgs.front(), typeSystem);
+                        typeFromTypeNode(*nt.typeArgs.front());
                     if (!mapped) return std::nullopt;
                     inner = *mapped;
                 }
@@ -221,7 +218,7 @@ std::optional<Type> typeFromTypeNode(const TypeNode& tn, TypeSystem typeSystem) 
             // into the interface's members, and the instantiated shape is
             // registered as an interface model.
             if (std::optional<Type> generic =
-                    instantiateGenericInterface(nt, typeSystem)) {
+                    instantiateGenericInterface(nt)) {
                 return generic;
             }
             // An interface that names itself in a member annotation resolves to
@@ -241,7 +238,7 @@ std::optional<Type> typeFromTypeNode(const TypeNode& tn, TypeSystem typeSystem) 
             Type named = Type::named(TypeKind::Class, nt.name);
             for (const auto& ta : nt.typeArgs) {
                 if (!ta) continue;
-                auto mapped = typeFromTypeNode(*ta, typeSystem);
+                auto mapped = typeFromTypeNode(*ta);
                 if (!mapped) return std::nullopt;
                 named.parts.push_back(*mapped);
             }
@@ -260,7 +257,7 @@ std::optional<Type> typeFromTypeNode(const TypeNode& tn, TypeSystem typeSystem) 
                     f.name = keyNameOf(ps.key.get());
                     if (f.name.empty()) continue;
                     if (ps.type) {
-                        f.type = typeFromTypeNode(*ps.type, typeSystem)
+                        f.type = typeFromTypeNode(*ps.type)
                                      .value_or(Type::unknown());
                     }
                     f.optional = ps.optional;
@@ -272,13 +269,13 @@ std::optional<Type> typeFromTypeNode(const TypeNode& tn, TypeSystem typeSystem) 
                     for (const auto& p : ms.params) {
                         if (!p) continue;
                         params.push_back(
-                            p->type ? typeFromTypeNode(*p->type, typeSystem)
+                            p->type ? typeFromTypeNode(*p->type)
                                           .value_or(Type::unknown())
                                     : Type::unknown());
                     }
                     const Type ret =
                         ms.returnType
-                            ? typeFromTypeNode(*ms.returnType, typeSystem)
+                            ? typeFromTypeNode(*ms.returnType)
                                   .value_or(Type::unknown())
                             : Type::unknown();
                     f.type = Type::function(std::move(params), ret);
@@ -296,7 +293,7 @@ std::optional<Type> typeFromTypeNode(const TypeNode& tn, TypeSystem typeSystem) 
             std::vector<Type> members;
             for (const auto& part : static_cast<const UnionType&>(tn).types) {
                 if (!part) return std::nullopt;
-                auto mapped = typeFromTypeNode(*part, typeSystem);
+                auto mapped = typeFromTypeNode(*part);
                 if (!mapped) return std::nullopt;
                 members.push_back(*mapped);
             }
@@ -305,7 +302,7 @@ std::optional<Type> typeFromTypeNode(const TypeNode& tn, TypeSystem typeSystem) 
         case NodeKind::ArrayType: {
             const auto& at = static_cast<const ArrayType&>(tn);
             if (!at.element) return std::nullopt;
-            auto element = typeFromTypeNode(*at.element, typeSystem);
+            auto element = typeFromTypeNode(*at.element);
             if (!element) return std::nullopt;
             return Type::array(*element);
         }
@@ -317,7 +314,7 @@ std::optional<Type> typeFromTypeNode(const TypeNode& tn, TypeSystem typeSystem) 
             Type out(TypeKind::Object, "$t");
             for (const auto& element : tt.elements) {
                 if (!element) return std::nullopt;
-                auto mapped = typeFromTypeNode(*element, typeSystem);
+                auto mapped = typeFromTypeNode(*element);
                 if (!mapped) return std::nullopt;
                 out.parts.push_back(*mapped);
             }
@@ -326,20 +323,20 @@ std::optional<Type> typeFromTypeNode(const TypeNode& tn, TypeSystem typeSystem) 
         case NodeKind::ParenthesizedType: {
             const auto& pt = static_cast<const ParenthesizedType&>(tn);
             if (!pt.inner) return std::nullopt;
-            return typeFromTypeNode(*pt.inner, typeSystem);
+            return typeFromTypeNode(*pt.inner);
         }
         case NodeKind::FunctionType: {
             // `(a: T, b: U) => R`: a parameter with no annotation is
             // `unknown`; the return type is required for a useful shape.
             const auto& ft = static_cast<const FunctionType&>(tn);
             if (!ft.returnType) return std::nullopt;
-            auto ret = typeFromTypeNode(*ft.returnType, typeSystem);
+            auto ret = typeFromTypeNode(*ft.returnType);
             if (!ret) return std::nullopt;
             std::vector<Type> params;
             for (const auto& part : ft.params) {
                 if (!part) return std::nullopt;
                 if (part->type) {
-                    auto param = typeFromTypeNode(*part->type, typeSystem);
+                    auto param = typeFromTypeNode(*part->type);
                     if (!param) return std::nullopt;
                     params.push_back(*param);
                 } else {

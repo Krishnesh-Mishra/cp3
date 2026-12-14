@@ -170,10 +170,10 @@ Type httpErrorHandler() {
 /// (the runtime class keeps the C++ name `FetchResponse`), and `new Response`
 /// constructs the same shape. `networkFieldsFor(kFetchResponse)` aliases this
 /// table for annotation compatibility.
-std::vector<Field> responseFields(TypeSystem ts) {
+std::vector<Field> responseFields() {
     return {
         Field{"ok", Type::boolean(), false},
-        Field{"status", stdIntegerType(StdIntegerKind::Status, ts), false},
+        Field{"status", stdIntegerType(StdIntegerKind::Status), false},
         Field{"statusText", Type::string(), false},
         // The Fetch `Headers` object (case-insensitive); the runtime fills it
         // from the response header block in parseHead (runtime_fetch.cpp).
@@ -198,8 +198,8 @@ std::vector<Field> responseFields(TypeSystem ts) {
 }
 
 /// Legacy alias: the fetch-returned response carries the unified table.
-std::vector<Field> fetchResponseFields(TypeSystem ts) {
-    return responseFields(ts);
+std::vector<Field> fetchResponseFields() {
+    return responseFields();
 }
 
 std::vector<Field> httpRequestFields() {
@@ -243,8 +243,8 @@ std::vector<Field> httpRequestFields() {
     };
 }
 
-std::vector<Field> httpResponseFields(TypeSystem ts) {
-    const Type status = stdIntegerType(StdIntegerKind::Status, ts);
+std::vector<Field> httpResponseFields() {
+    const Type status = stdIntegerType(StdIntegerKind::Status);
     return {
         // `status` / `header` chain; the terminal writers return nothing.
         Field{"status",
@@ -345,7 +345,7 @@ std::vector<Field> httpResponseFields(TypeSystem ts) {
     };
 }
 
-std::vector<Field> httpServerFields(TypeSystem ts) {
+std::vector<Field> httpServerFields() {
     std::vector<Field> fields;
     const Type route = httpRouteHandler();
     // The documented four verbs plus the webserver-style extras the runtime grew
@@ -406,7 +406,7 @@ std::vector<Field> httpServerFields(TypeSystem ts) {
     fields.push_back(
         Field{"listen",
               withOptionalTail(Type::function(
-                  {stdIntegerType(StdIntegerKind::Port, ts), callbackOf(0)},
+                  {stdIntegerType(StdIntegerKind::Port), callbackOf(0)},
                   Type::voidType())),
               false});
     // Express-completion listen forms: (port, host, callback?) and
@@ -414,20 +414,20 @@ std::vector<Field> httpServerFields(TypeSystem ts) {
     fields.push_back(
         Field{"listen",
               withOptionalTail(Type::function(
-                  {stdIntegerType(StdIntegerKind::Port, ts), Type::string(),
+                  {stdIntegerType(StdIntegerKind::Port), Type::string(),
                    callbackOf(0)},
                   Type::voidType())),
               false});
     fields.push_back(
         Field{"listen",
               withOptionalTail(Type::function(
-                  {stdIntegerType(StdIntegerKind::Port, ts), Type::string(),
-                   Type::number(), callbackOf(0)},
+                  {stdIntegerType(StdIntegerKind::Port), Type::string(),
+                   Type::f64(), callbackOf(0)},
                   Type::voidType())),
               false});
     // Discovery: bound port, listening/error events, mount path.
     fields.push_back(Field{"addressPort",
-                           Type::function({}, stdIntegerType(StdIntegerKind::Port, ts)),
+                           Type::function({}, stdIntegerType(StdIntegerKind::Port)),
                            false});
     fields.push_back(Field{"on",
                            Type::function({Type::string(), callbackOf(0)},
@@ -451,7 +451,7 @@ std::vector<Field> httpServerFields(TypeSystem ts) {
 }
 
 // Router agent [S2] (pasted from sema_router.cpp).
-std::vector<Field> routerFields(TypeSystem ts) {
+std::vector<Field> routerFields() {
     std::vector<Field> fields;
     const Type route = httpRouteHandler();
     const Type pathOrPaths =
@@ -490,7 +490,6 @@ std::vector<Field> routerFields(TypeSystem ts) {
     fields.push_back(Field{"mountMiddleware",
                            Type::function({Type::string()}, httpMiddleware()),
                            false});
-    (void)ts;
     return fields;
 }
 
@@ -520,8 +519,8 @@ std::vector<Field> routeChainFields() {
 }
 
 // Errors agent (pasted from sema_errors.cpp): HttpError fields.
-std::vector<Field> httpErrorFields(TypeSystem ts) {
-    const Type status = stdIntegerType(StdIntegerKind::Status, ts);
+std::vector<Field> httpErrorFields() {
+    const Type status = stdIntegerType(StdIntegerKind::Status);
     return {
         Field{"status", status, false},
         Field{"statusCode", status, false},
@@ -549,15 +548,15 @@ std::vector<Field> webSocketFields() {
         // the CONNECTING/OPEN/CLOSING/CLOSED constants are the runtime
         // `static constexpr` values reached through the instance, and
         // ping/pong take an optional string|Buffer payload.
-        Field{"readyState", Type::number(), false},
+        Field{"readyState", Type::f64(), false},
         Field{"url", Type::string(), false},
         Field{"protocol", Type::string(), false},
         Field{"extensions", Type::string(), false},
-        Field{"bufferedAmount", Type::number(), false},
-        Field{"CONNECTING", Type::number(), false},
-        Field{"OPEN", Type::number(), false},
-        Field{"CLOSING", Type::number(), false},
-        Field{"CLOSED", Type::number(), false},
+        Field{"bufferedAmount", Type::f64(), false},
+        Field{"CONNECTING", Type::f64(), false},
+        Field{"OPEN", Type::f64(), false},
+        Field{"CLOSING", Type::f64(), false},
+        Field{"CLOSED", Type::f64(), false},
         Field{"ping",
               withOptionalTail(Type::function(
                   {Type::unionOf({Type::string(), bufferType()})},
@@ -609,14 +608,14 @@ std::vector<Field> webSocketServerFields() {
         Field{"clients",
               Type::function({}, Type::array(networkValue(kWebSocket))),
               false},
-        Field{"port", Type::function({}, Type::number()), false},
+        Field{"port", Type::function({}, Type::f64()), false},
     };
 }
 
 // Raw-socket field rows (TCP / UDP / TLS). The port members are semantic
 // widths under the native type systems (std_integer.hpp); typescript keeps
 // `number`, exactly like the HTTP status/port rows.
-std::vector<Field> tcpSocketFields(TypeSystem ts) {
+std::vector<Field> tcpSocketFields() {
     return {
         Field{"on", Type::function({Type::string(), eventListener()}, Type::voidType()),
               false},
@@ -638,23 +637,23 @@ std::vector<Field> tcpSocketFields(TypeSystem ts) {
         Field{"isConnected", Type::function({}, Type::boolean()), false},
         Field{"bufferedBytes",
               Type::function(
-                  {}, stdIntegerType(StdIntegerKind::FileSize, ts)),
+                  {}, stdIntegerType(StdIntegerKind::FileSize)),
               false},
         Field{"remoteAddress", Type::function({}, Type::string()), false},
         Field{"localAddress", Type::function({}, Type::string()), false},
         Field{"remotePort",
-              Type::function({}, stdIntegerType(StdIntegerKind::Port, ts)), false},
+              Type::function({}, stdIntegerType(StdIntegerKind::Port)), false},
         Field{"localPort",
-              Type::function({}, stdIntegerType(StdIntegerKind::Port, ts)), false},
+              Type::function({}, stdIntegerType(StdIntegerKind::Port)), false},
     };
 }
-std::vector<Field> tcpServerFields(TypeSystem ts) {
+std::vector<Field> tcpServerFields() {
     return {
         Field{"on", Type::function({Type::string(), eventListener()}, Type::voidType()),
               false},
         Field{"listen",
               withOptionalTail2(Type::function(
-                  {stdIntegerType(StdIntegerKind::Port, ts),
+                  {stdIntegerType(StdIntegerKind::Port),
                    Type::unionOf({Type::string(), callbackOf(0)}),
                    callbackOf(0)},
                   Type::voidType())),
@@ -662,26 +661,26 @@ std::vector<Field> tcpServerFields(TypeSystem ts) {
         Field{"close", Type::function({}, Type::voidType()), false},
         Field{"listening", Type::function({}, Type::boolean()), false},
         Field{"addressPort",
-              Type::function({}, stdIntegerType(StdIntegerKind::Port, ts)), false},
+              Type::function({}, stdIntegerType(StdIntegerKind::Port)), false},
         Field{"connectionCount",
               Type::function(
-                  {}, stdIntegerType(StdIntegerKind::Count, ts)),
+                  {}, stdIntegerType(StdIntegerKind::Count)),
               false},
     };
 }
-std::vector<Field> udpSocketFields(TypeSystem ts) {
+std::vector<Field> udpSocketFields() {
     return {
         Field{"on", Type::function({Type::string(), eventListener()}, Type::voidType()),
               false},
         Field{"send",
               Type::function({Type::unionOf({bufferType(), Type::string()}),
-                              stdIntegerType(StdIntegerKind::Port, ts),
+                              stdIntegerType(StdIntegerKind::Port),
                               Type::string()},
                              Type::voidType()),
               false},
         Field{"bind",
               withOptionalTail2(Type::function(
-                  {stdIntegerType(StdIntegerKind::Port, ts),
+                  {stdIntegerType(StdIntegerKind::Port),
                    Type::unionOf({Type::string(), callbackOf(0)}),
                    callbackOf(0)},
                   Type::voidType())),
@@ -691,14 +690,14 @@ std::vector<Field> udpSocketFields(TypeSystem ts) {
         Field{"address", Type::function({}, networkValue(kUdpRemoteInfo)), false},
     };
 }
-std::vector<Field> udpRemoteInfoFields(TypeSystem ts) {
+std::vector<Field> udpRemoteInfoFields() {
     return {
         Field{"address", Type::string(), false},
-        Field{"port", stdIntegerType(StdIntegerKind::Port, ts), false},
+        Field{"port", stdIntegerType(StdIntegerKind::Port), false},
         Field{"family", Type::string(), false},
     };
 }
-std::vector<Field> tlsSocketFields(TypeSystem ts) {
+std::vector<Field> tlsSocketFields() {
     return {
         Field{"on", Type::function({Type::string(), eventListener()}, Type::voidType()),
               false},
@@ -717,12 +716,12 @@ std::vector<Field> tlsSocketFields(TypeSystem ts) {
         Field{"pause", Type::function({}, Type::voidType()), false},
         Field{"resume", Type::function({}, Type::voidType()), false},
         Field{"setTimeout",
-              withOptionalTail(Type::function({Type::number(), callbackOf(0)},
+              withOptionalTail(Type::function({Type::f64(), callbackOf(0)},
                                               Type::voidType())),
               false},
         Field{"setNoDelay", Type::function({Type::boolean()}, Type::voidType()), false},
         Field{"setKeepAlive",
-              withOptionalTail(Type::function({Type::boolean(), Type::number()},
+              withOptionalTail(Type::function({Type::boolean(), Type::f64()},
                                               Type::voidType())),
               false},
         // TLS-only surface.
@@ -734,22 +733,22 @@ std::vector<Field> tlsSocketFields(TypeSystem ts) {
         Field{"writableEnded", Type::function({}, Type::boolean()), false},
         Field{"connect",
               withOptionalTail(Type::function(
-                  {stdIntegerType(StdIntegerKind::Port, ts), Type::string()},
+                  {stdIntegerType(StdIntegerKind::Port), Type::string()},
                   Type::voidType())),
               false},
         Field{"remoteAddress", Type::function({}, Type::string()), false},
         Field{"localAddress", Type::function({}, Type::string()), false},
         Field{"remotePort",
-              Type::function({}, stdIntegerType(StdIntegerKind::Port, ts)), false},
+              Type::function({}, stdIntegerType(StdIntegerKind::Port)), false},
         Field{"localPort",
-              Type::function({}, stdIntegerType(StdIntegerKind::Port, ts)), false},
+              Type::function({}, stdIntegerType(StdIntegerKind::Port)), false},
         Field{"bytesRead",
               Type::function(
-                  {}, stdIntegerType(StdIntegerKind::FileSize, ts)),
+                  {}, stdIntegerType(StdIntegerKind::FileSize)),
               false},
         Field{"bytesWritten",
               Type::function(
-                  {}, stdIntegerType(StdIntegerKind::FileSize, ts)),
+                  {}, stdIntegerType(StdIntegerKind::FileSize)),
               false},
         Field{"authorized", Type::function({}, Type::boolean()), false},
         Field{"encrypted", Type::function({}, Type::boolean()), false},
@@ -761,22 +760,22 @@ std::vector<Field> tlsSocketFields(TypeSystem ts) {
               withOptionalTail(Type::function({Type::boolean()}, ambient())), false},
         Field{"setMaxSendFragment",
               Type::function(
-                  {stdIntegerType(StdIntegerKind::Length, ts)},
+                  {stdIntegerType(StdIntegerKind::Length)},
                   Type::voidType()),
               false},
         Field{"getMaxSendFragment",
               Type::function(
-                  {}, stdIntegerType(StdIntegerKind::Length, ts)),
+                  {}, stdIntegerType(StdIntegerKind::Length)),
               false},
     };
 }
-std::vector<Field> tlsServerFields(TypeSystem ts) {
+std::vector<Field> tlsServerFields() {
     return {
         Field{"on", Type::function({Type::string(), eventListener()}, Type::voidType()),
               false},
         Field{"listen",
               withOptionalTail2(Type::function(
-                  {stdIntegerType(StdIntegerKind::Port, ts),
+                  {stdIntegerType(StdIntegerKind::Port),
                    Type::unionOf({Type::string(), callbackOf(0)}),
                    callbackOf(0)},
                   Type::voidType())),
@@ -784,15 +783,15 @@ std::vector<Field> tlsServerFields(TypeSystem ts) {
         Field{"close",
               withOptionalTail(Type::function({callbackOf(0)}, Type::voidType())), false},
         Field{"addressPort",
-              Type::function({}, stdIntegerType(StdIntegerKind::Port, ts)), false},
+              Type::function({}, stdIntegerType(StdIntegerKind::Port)), false},
     };
 }
 
 /// `$network:RangeSpec` fields (`req.range(size)` elements).
 std::vector<Field> rangeSpecFields() {
     return {
-        Field{"start", Type::number(), false},
-        Field{"end", Type::number(), false},
+        Field{"start", Type::f64(), false},
+        Field{"end", Type::f64(), false},
     };
 }
 
@@ -854,7 +853,7 @@ std::vector<Field> abortSignalFields() {
         Field{"addEventListener",
               Type::function({Type::string(), callbackOf(0)}, Type::voidType()),
               false},
-        Field{"timeout", Type::function({Type::number()}, networkValue(kAbortSignal)), false},
+        Field{"timeout", Type::function({Type::f64()}, networkValue(kAbortSignal)), false},
         Field{"any",
               Type::function({Type::array(networkValue(kAbortSignal))},
                              networkValue(kAbortSignal)),
@@ -904,33 +903,33 @@ std::vector<Field> requestFields() {
 /// The documented field rows of one marker table, or {} when `name` is not a
 /// network marker. Shared by `networkObjectType` (the marker itself) and
 /// `networkObjectMember` (one documented read).
-std::vector<Field> networkFieldsFor(const std::string& name, TypeSystem ts) {
-    if (name == kFetchResponse) return fetchResponseFields(ts);
+std::vector<Field> networkFieldsFor(const std::string& name) {
+    if (name == kFetchResponse) return fetchResponseFields();
     if (name == kHttpRequest) return httpRequestFields();
-    if (name == kHttpResponse) return httpResponseFields(ts);
-    if (name == kHttpServer) return httpServerFields(ts);
+    if (name == kHttpResponse) return httpResponseFields();
+    if (name == kHttpServer) return httpServerFields();
     if (name == kWebSocket) return webSocketFields();
     if (name == kWebSocketServer) return webSocketServerFields();
     if (name == kVerifyInfo) return verifyInfoFields();
-    if (name == kTcpSocket) return tcpSocketFields(ts);
-    if (name == kTcpServer) return tcpServerFields(ts);
-    if (name == kUdpSocket) return udpSocketFields(ts);
-    if (name == kUdpRemoteInfo) return udpRemoteInfoFields(ts);
-    if (name == kTlsSocket) return tlsSocketFields(ts);
-    if (name == kTlsServer) return tlsServerFields(ts);
+    if (name == kTcpSocket) return tcpSocketFields();
+    if (name == kTcpServer) return tcpServerFields();
+    if (name == kUdpSocket) return udpSocketFields();
+    if (name == kUdpRemoteInfo) return udpRemoteInfoFields();
+    if (name == kTlsSocket) return tlsSocketFields();
+    if (name == kTlsServer) return tlsServerFields();
     if (name == kHeaders) return headersFields();
     if (name == kFormData) return formDataFields();
     if (name == kAbortSignal) return abortSignalFields();
     if (name == kAbortController) return abortControllerFields();
     if (name == kFetchBodyStream) return fetchBodyStreamFields();
     if (name == kRequest) return requestFields();
-    if (name == kResponse) return responseFields(ts);
-    if (name == kRouter) return routerFields(ts);
+    if (name == kResponse) return responseFields();
+    if (name == kRouter) return routerFields();
     if (name == kRoute) return routeFields();
     if (name == kRouteChain) return routeChainFields();
-    if (name == kwebserverApp) return routerFields(ts);
+    if (name == kwebserverApp) return routerFields();
     if (name == "$network:RangeSpec") return rangeSpecFields();
-    if (name == kHttpError) return httpErrorFields(ts);
+    if (name == kHttpError) return httpErrorFields();
     if (name == kTlsOptions) return tlsOptionsFields();
     return {};
 }
@@ -938,7 +937,7 @@ std::vector<Field> networkFieldsFor(const std::string& name, TypeSystem ts) {
 }  // namespace
 
 Type Analyzer::networkObjectType(const std::string& name) {
-    std::vector<Field> fields = networkFieldsFor(name, options_.typeSystem);
+    std::vector<Field> fields = networkFieldsFor(name);
     if (fields.empty()) return Type::unknown();
     // Keep the nominal network marker; member_check uses the same field table
     // to resolve known members and report CP3305 for unknown ones.
@@ -949,7 +948,7 @@ std::optional<Type> Analyzer::networkObjectMember(const Type& recv,
                                                   const std::string& prop) {
     if (recv.kind != TypeKind::Object) return std::nullopt;
     const std::vector<Field> fields =
-        networkFieldsFor(recv.name, options_.typeSystem);
+        networkFieldsFor(recv.name);
     for (const Field& field : fields) {
         if (field.name == prop) return field.type;
     }
@@ -960,17 +959,16 @@ std::vector<std::string> networkObjectMemberNames(
     const std::string& objectTypeName) {
     std::vector<std::string> names;
     for (const Field& field :
-         networkFieldsFor(objectTypeName, TypeSystem::TypeScript)) {
+         networkFieldsFor(objectTypeName)) {
         names.push_back(field.name);
     }
     return names;
 }
 
 StdMemberDoc networkObjectMemberDoc(const std::string& objectTypeName,
-                                   const std::string& member,
-                                   TypeSystem ts) {
-    const std::string status = stdIntegerSpelling(StdIntegerKind::Status, ts);
-    const std::string port = stdIntegerSpelling(StdIntegerKind::Port, ts);
+                                   const std::string& member) {
+    const std::string status = stdIntegerSpelling(StdIntegerKind::Status);
+    const std::string port = stdIntegerSpelling(StdIntegerKind::Port);
     const std::string type = objectTypeName.rfind("$network:", 0) == 0
                                  ? objectTypeName.substr(9)
                                  : objectTypeName;
@@ -987,7 +985,7 @@ StdMemberDoc networkObjectMemberDoc(const std::string& objectTypeName,
             "**Example**\n\n```cp3\napp.use(async (req, res, next) => {\n  console.log(req.method, req.path);\n  await next();\n});\n```"};
         if (member == "onError") return {"onError(handler: (err: unknown, req: HttpRequest, res: HttpResponse) => void): void",
             "Registers the error handler invoked when a route/middleware handler throws or rejects and no response was sent yet. Without it the dispatcher answers 500.\n\n**Example**\n\n```cp3\napp.onError((err, req, res) => {\n  res.status(500).json({ error: \"failed\" });\n});\n```"};
-        if (member == "listen") return {"listen(port: " + port + ", host?: string, backlog?: number, callback?: () => void): void",
+        if (member == "listen") return {"listen(port: " + port + ", host?: string, backlog?: f64, callback?: () => void): void",
             "Starts accepting HTTP requests on `port` (optionally bound to `host`; 0 picks an ephemeral port — read it back with `addressPort()`). The optional callback runs once the listener is ready. The `backlog` argument is accepted for Express parity (the vendored uWS listen API has no backlog knob).\n\n**Example**\n\n```cp3\napp.listen(3000, \"127.0.0.1\", () => console.log(\"ready\"));\n```"};
         if (member == "addressPort") return {"addressPort(): " + port, "The port this server is actually bound to (meaningful after a successful `listen`, especially with port 0); 0 before listen or on failure."};
         if (member == "on") return {"on(event: \"listening\" | \"error\", handler: (arg?: string) => void): void", "Registers a listen lifecycle handler: `listening` fires (no argument) once bound, `error` fires with the failure text when binding fails (without an error handler a failed bind still throws)."};
@@ -1027,12 +1025,12 @@ StdMemberDoc networkObjectMemberDoc(const std::string& objectTypeName,
         if (member == "flush") return {"flush(): void", "Sends pending compression output for a streaming response."};
     }
     if (type == "FetchResponse") {
-        if (member == "ok") return {"ok: boolean", "Whether the response status is in the successful 200–299 range."};
+        if (member == "ok") return {"ok: bool", "Whether the response status is in the successful 200–299 range."};
         if (member == "status") return {"status: " + status, "The HTTP status code returned by the server."};
         if (member == "statusText") return {"statusText: string", "The response's reason phrase, when provided."};
         if (member == "headers") return {"headers: Headers", "The response headers (case-insensitive; `get`/`entries`/`getSetCookie` read them)."};
         if (member == "url") return {"url: string", "The final URL after any redirects."};
-        if (member == "redirected") return {"redirected: boolean", "Whether any redirect was followed to reach this response."};
+        if (member == "redirected") return {"redirected: bool", "Whether any redirect was followed to reach this response."};
         if (member == "type") return {"type: string", "The response type (for example `\"basic\"`, `\"cors\"` or `\"error\"`)."};
         if (member == "body") return {"body: FetchBodyStream", "The streaming body handle: subscribe with `body.on(\"data\"|\"end\"|\"error\", ...)` or `cancel()` it."};
         if (member == "text") return {"text(): Promise<string>", "Reads the response body as text."};
@@ -1045,15 +1043,15 @@ StdMemberDoc networkObjectMemberDoc(const std::string& objectTypeName,
     }
     if (type == "WebSocket" && member == "send") return {"send(data: string | Buffer): void", "Sends UTF-8 text or raw Buffer bytes to the connected WebSocket peer."};
     if (type == "WebSocket") {
-        if (member == "readyState") return {"readyState: number", "The connection state: `CONNECTING` (0), `OPEN` (1), `CLOSING` (2) or `CLOSED` (3)."};
+        if (member == "readyState") return {"readyState: f64", "The connection state: `CONNECTING` (0), `OPEN` (1), `CLOSING` (2) or `CLOSED` (3)."};
         if (member == "url") return {"url: string", "The URL this socket is connected (or connecting) to."};
         if (member == "protocol") return {"protocol: string", "The negotiated subprotocol, or \"\" when none was negotiated."};
         if (member == "extensions") return {"extensions: string", "The negotiated `Sec-WebSocket-Extensions` value (for example `\"permessage-deflate\"`), or \"\" when none was negotiated."};
-        if (member == "bufferedAmount") return {"bufferedAmount: number", "Bytes queued by `send`, `ping` or `pong` that have not been flushed yet (the back-pressure meter)."};
-        if (member == "CONNECTING") return {"CONNECTING: number", "Ready-state constant (0): the connection is being established."};
-        if (member == "OPEN") return {"OPEN: number", "Ready-state constant (1): the connection is open."};
-        if (member == "CLOSING") return {"CLOSING: number", "Ready-state constant (2): the connection is closing."};
-        if (member == "CLOSED") return {"CLOSED: number", "Ready-state constant (3): the connection is closed."};
+        if (member == "bufferedAmount") return {"bufferedAmount: f64", "Bytes queued by `send`, `ping` or `pong` that have not been flushed yet (the back-pressure meter)."};
+        if (member == "CONNECTING") return {"CONNECTING: f64", "Ready-state constant (0): the connection is being established."};
+        if (member == "OPEN") return {"OPEN: f64", "Ready-state constant (1): the connection is open."};
+        if (member == "CLOSING") return {"CLOSING: f64", "Ready-state constant (2): the connection is closing."};
+        if (member == "CLOSED") return {"CLOSED: f64", "Ready-state constant (3): the connection is closed."};
         if (member == "ping") return {"ping(data?: string | Buffer): void", "Sends a WebSocket ping control frame; the peer answers with a pong automatically."};
         if (member == "pong") return {"pong(data?: string | Buffer): void", "Sends a WebSocket pong control frame."};
         if (member == "terminate") return {"terminate(): void", "Closes the connection immediately, discarding queued data."};
@@ -1062,18 +1060,18 @@ StdMemberDoc networkObjectMemberDoc(const std::string& objectTypeName,
     if (type == "WebSocketServer" && member == "close") return {"close(): void", "Closes the WebSocket listener and its connections."};
     if (type == "WebSocketServer") {
         if (member == "clients") return {"clients(): WebSocket[]", "The currently connected WebSocket clients."};
-        if (member == "port") return {"port(): number", "The port the server is listening on."};
+        if (member == "port") return {"port(): u16", "The port the server is listening on."};
         if (member == "on") return {"on(event: string, listener: (...args) => void): void", "Registers the handler for `\"connection\"` ((ws, req?) => void), `\"listening\"` (() => void) or `\"error\"` ((message: string) => void)."};
     }
     if (type == "VerifyInfo") {
         if (member == "origin") return {"origin: string", "The upgrade request's `Origin` header value, or \"\" when absent."};
-        if (member == "secure") return {"secure: boolean", "Whether the upgrade arrived over TLS (`wss://`)."};
+        if (member == "secure") return {"secure: bool", "Whether the upgrade arrived over TLS (`wss://`)."};
         if (member == "req") return {"req: HttpRequest", "The captured upgrade request."};
     }
     // Ledger L (appended) docs.
     if (type == "Headers") {
         if (member == "get") return {"get(name: string): string", "Returns the header value, or \"\" when missing."};
-        if (member == "has") return {"has(name: string): boolean", "Whether the header is present (case-insensitive)."};
+        if (member == "has") return {"has(name: string): bool", "Whether the header is present (case-insensitive)."};
         if (member == "set") return {"set(name: string, value: string): void", "Sets a header, replacing any existing value."};
         if (member == "append") return {"append(name: string, value: string): void", "Appends a header value."};
         if (member == "delete") return {"delete(name: string): void", "Removes a header."};
@@ -1088,7 +1086,7 @@ StdMemberDoc networkObjectMemberDoc(const std::string& objectTypeName,
         if (member == "append") return {"append(name: string, value: string | Buffer | Blob | File, filename?: string): void", "Appends a form field; usable as a fetch `body`. The optional `filename` names a file part."};
         if (member == "get") return {"get(name: string): string | Blob | File | undefined", "Returns the first field value (text, Blob or File), or `undefined` when missing."};
         if (member == "getAll") return {"getAll(name: string): (string | Buffer | Blob | File)[]", "Every value stored under `name`, in order."};
-        if (member == "has") return {"has(name: string): boolean", "Whether the field is present."};
+        if (member == "has") return {"has(name: string): bool", "Whether the field is present."};
         if (member == "set") return {"set(name: string, value: string | Buffer | Blob | File, filename?: string): void", "Sets a form field, replacing existing values under `name`."};
         if (member == "delete") return {"delete(name: string): void", "Removes a form field."};
         if (member == "entries") return {"entries(): [string, string | Buffer | Blob | File][]", "The `[name, value]` pairs in order."};
@@ -1097,12 +1095,12 @@ StdMemberDoc networkObjectMemberDoc(const std::string& objectTypeName,
         if (member == "forEach") return {"forEach(callback: (name: string, value: string | Buffer | Blob | File) => void): void", "Calls `callback` for every entry, name first."};
     }
     if (type == "AbortSignal") {
-        if (member == "aborted") return {"aborted: boolean", "Whether the signal has aborted."};
+        if (member == "aborted") return {"aborted: bool", "Whether the signal has aborted."};
         if (member == "reason") return {"reason: string", "The abort reason passed to `abort(reason)`, or \"\" when not aborted."};
         if (member == "onabort") return {"onabort: () => void", "Assign a handler run once when the signal aborts (or use `addEventListener(\n\"abort\", fn)`)."};
         if (member == "throwIfAborted") return {"throwIfAborted(): void", "Throws when the signal has aborted; a no-op otherwise."};
         if (member == "addEventListener") return {"addEventListener(type: string, listener: () => void): void", "Registers `listener` for the `\"abort\"` event on this signal."};
-        if (member == "timeout") return {"timeout(ms: number): AbortSignal", "Creates a signal that aborts after `ms`; `fetch(url, { signal })` applies it as the request timeout/abort."};
+        if (member == "timeout") return {"timeout(ms: f64): AbortSignal", "Creates a signal that aborts after `ms`; `fetch(url, { signal })` applies it as the request timeout/abort."};
         if (member == "any") return {"any(signals: AbortSignal[]): AbortSignal", "Creates a signal that aborts when any source signal aborts (already-aborted sources abort it immediately)."};
     }
     if (type == "AbortController") {
@@ -1115,15 +1113,15 @@ StdMemberDoc networkObjectMemberDoc(const std::string& objectTypeName,
     }
     if (type == "TcpSocket") {
         if (member == "on") return {"on(event: string, listener: (...args) => void): void", "Registers the handler for one event: `data` (string or Buffer chunks), `end`, `close`, `connect`, `drain`, `error`."};
-        if (member == "write") return {"write(data: string | Buffer): boolean", "Queues bytes to send; returns false when the internal write buffer is full. Safe to call before `connect`; the bytes flush once connected."};
+        if (member == "write") return {"write(data: string | Buffer): bool", "Queues bytes to send; returns false when the internal write buffer is full. Safe to call before `connect`; the bytes flush once connected."};
         if (member == "end") return {"end(data?: string | Buffer): void", "Queues `data` if given, flushes, then half-closes (FIN). The socket stays readable until the peer's EOF."};
         if (member == "close") return {"close(): void", "Destroys the socket immediately; queued-but-unsent bytes are discarded. `close` fires after."};
         if (member == "pause" || member == "resume") return {member + "(): void", "Stops / restarts `data` events."};
-        if (member == "setNoDelay") return {"setNoDelay(enabled: boolean): void", "Sets TCP_NODELAY (default on in this runtime)."};
-        if (member == "isPaused") return {"isPaused(): boolean", "Whether the socket is paused."};
-        if (member == "isClosed") return {"isClosed(): boolean", "Whether the socket is closed."};
-        if (member == "isConnected") return {"isConnected(): boolean", "Whether the connection is up."};
-        if (member == "bufferedBytes") return {"bufferedBytes(): number", "Queued-but-not-yet-written bytes right now (the back-pressure meter)."};
+        if (member == "setNoDelay") return {"setNoDelay(enabled: bool): void", "Sets TCP_NODELAY (default on in this runtime)."};
+        if (member == "isPaused") return {"isPaused(): bool", "Whether the socket is paused."};
+        if (member == "isClosed") return {"isClosed(): bool", "Whether the socket is closed."};
+        if (member == "isConnected") return {"isConnected(): bool", "Whether the connection is up."};
+        if (member == "bufferedBytes") return {"bufferedBytes(): f64", "Queued-but-not-yet-written bytes right now (the back-pressure meter)."};
         if (member == "remoteAddress" || member == "localAddress") return {member + "(): string", "The `ip:port` text form (IPv6 bracketed as `[addr]:port`; \"\" when not connected yet)."};
         if (member == "remotePort" || member == "localPort") return {member + "(): Port", "The remote/local port (0 when not connected)."};
     }
@@ -1131,16 +1129,16 @@ StdMemberDoc networkObjectMemberDoc(const std::string& objectTypeName,
         if (member == "on") return {"on(event: string, listener: (socket?: TcpSocket, err?: unknown) => void): void", "Registers the handler for `connection` (accepted sockets), `listening`, `close` or `error`."};
         if (member == "listen") return {"listen(port: Port, callback?: () => void): void", "Binds the port (0.0.0.0; `listen(port, host, callback)` binds an IPv4 or IPv6 literal). A bind failure throws synchronously."};
         if (member == "close") return {"close(): void", "Stops accepting new connections and closes live connections."};
-        if (member == "listening") return {"listening(): boolean", "Whether the server is bound."};
+        if (member == "listening") return {"listening(): bool", "Whether the server is bound."};
         if (member == "addressPort") return {"addressPort(): Port", "The bound port (the ephemeral port when `listen(0)`), 0 when not listening."};
-        if (member == "connectionCount") return {"connectionCount(): number", "Live accepted connections right now."};
+        if (member == "connectionCount") return {"connectionCount(): usize", "Live accepted connections right now."};
     }
     if (type == "UdpSocket") {
         if (member == "on") return {"on(event: string, listener: (...args) => void): void", "Registers the handler for `message` (Buffer, UdpRemoteInfo), `error`, `close` or `listening`."};
         if (member == "send") return {"send(data: Buffer | string, port: Port, address: string): void", "Sends one datagram to a numeric address. Fire-and-forget; send failures arrive via the `error` event."};
         if (member == "bind") return {"bind(port: Port, address?: string, callback?: () => void): void", "Binds the wildcard address of the family (or a literal address) and starts receiving. Port 0 requests an ephemeral port."};
         if (member == "close") return {"close(): void", "Stops receiving and closes the socket."};
-        if (member == "bound") return {"bound(): boolean", "Whether the socket is bound and open."};
+        if (member == "bound") return {"bound(): bool", "Whether the socket is bound and open."};
         if (member == "address") return {"address(): UdpRemoteInfo", "The bound address (throws when not bound)."};
     }
     if (type == "UdpRemoteInfo") {
@@ -1150,21 +1148,21 @@ StdMemberDoc networkObjectMemberDoc(const std::string& objectTypeName,
     }
     if (type == "TlsSocket") {
         if (member == "on") return {"on(event: string, listener: (...args) => void): void", "Registers the handler for `data`, `end`, `close`, `connect`, `secureConnect`, `timeout`, `error`."};
-        if (member == "write") return {"write(data: string | Buffer): boolean", "Sends plaintext after the handshake; returns false before `secureConnect` or when destroyed."};
+        if (member == "write") return {"write(data: string | Buffer): bool", "Sends plaintext after the handshake; returns false before `secureConnect` or when destroyed."};
         if (member == "end") return {"end(data?: string | Buffer): void", "Half-closes after flushing."};
         if (member == "destroy") return {"destroy(error?: unknown): void", "Destroys the socket immediately."};
         if (member == "close") return {"close(): void", "Closes the socket."};
-        if (member == "setTimeout") return {"setTimeout(ms: number, callback?: () => void): void", "Arms the idle timeout; `callback` fires on timeout."};
-        if (member == "setNoDelay") return {"setNoDelay(enabled: boolean): void", "Sets TCP_NODELAY."};
-        if (member == "setKeepAlive") return {"setKeepAlive(enabled: boolean, delayMs?: number): void", "Sets TCP keepalive."};
+        if (member == "setTimeout") return {"setTimeout(ms: f64, callback?: () => void): void", "Arms the idle timeout; `callback` fires on timeout."};
+        if (member == "setNoDelay") return {"setNoDelay(enabled: bool): void", "Sets TCP_NODELAY."};
+        if (member == "setKeepAlive") return {"setKeepAlive(enabled: bool, delayMs?: f64): void", "Sets TCP keepalive."};
         if (member == "connect") return {"connect(port: Port, host?: string): void", "Starts the connection manually (usually not needed; the connect is async from construction)."};
-        if (member == "authorized") return {"authorized(): boolean", "Whether the peer was verified AND the hostname check passed."};
-        if (member == "encrypted") return {"encrypted(): boolean", "Whether the handshake completed."};
+        if (member == "authorized") return {"authorized(): bool", "Whether the peer was verified AND the hostname check passed."};
+        if (member == "encrypted") return {"encrypted(): bool", "Whether the handshake completed."};
         if (member == "alpnProtocol") return {"alpnProtocol(): string", "The negotiated ALPN id (\"\" when none)."};
         if (member == "servername") return {"servername(): string", "The SNI actually sent / selected."};
         if (member == "getProtocol") return {"getProtocol(): string", "\"TLSv1.2\" | \"TLSv1.3\" | \"\"."};
         if (member == "getCipher") return {"getCipher(): object", "The negotiated cipher (`name`, `version`, `standardName`)."};
-        if (member == "getPeerCertificate") return {"getPeerCertificate(raw?: boolean): object", "The peer's certificate: DN, serial, fingerprints and validity dates (or raw PEM)."};
+        if (member == "getPeerCertificate") return {"getPeerCertificate(raw?: bool): object", "The peer's certificate: DN, serial, fingerprints and validity dates (or raw PEM)."};
         if (member == "setMaxSendFragment" || member == "getMaxSendFragment") return {member + "(...): " + (member == "setMaxSendFragment" ? "void" : "number"), "Sets / reads the maximum send fragment (256..65536)."};
     }
     if (type == "TlsServer") {
@@ -1181,8 +1179,8 @@ StdMemberDoc networkObjectMemberDoc(const std::string& objectTypeName,
         if (member == "mode" || member == "credentials" || member == "cache" ||
             member == "redirect" || member == "referrer" || member == "integrity")
             return {member + ": string", "The request's `" + member + "` option."};
-        if (member == "keepalive") return {"keepalive: boolean", "Whether the request may outlive its page (carried by fetch)."};
-        if (member == "bodyUsed") return {"bodyUsed: boolean", "Whether a body reader (`text`/`blob`/`bytes`/...) has already consumed this request's body."};
+        if (member == "keepalive") return {"keepalive: bool", "Whether the request may outlive its page (carried by fetch)."};
+        if (member == "bodyUsed") return {"bodyUsed: bool", "Whether a body reader (`text`/`blob`/`bytes`/...) has already consumed this request's body."};
         if (member == "body") return {"body: FetchBodyStream", "The streaming body handle for this request's body."};
         if (member == "text") return {"text(): Promise<string>", "Reads the request body as text."};
         if (member == "json") return {"json<T>(): Promise<T>", "Parses the request body as JSON typed as `T`."};
@@ -1193,12 +1191,12 @@ StdMemberDoc networkObjectMemberDoc(const std::string& objectTypeName,
         if (member == "clone") return {"clone(): Request", "Returns an independent copy with its own unread body."};
     }
     if (type == "Response") {
-        if (member == "ok") return {"ok: boolean", "Whether the status is 200-299."};
+        if (member == "ok") return {"ok: bool", "Whether the status is 200-299."};
         if (member == "status") return {"status: " + status, "The response status code."};
         if (member == "statusText") return {"statusText: string", "The reason phrase."};
         if (member == "headers") return {"headers: Headers", "The response headers."};
         if (member == "url") return {"url: string", "The response URL."};
-        if (member == "redirected") return {"redirected: boolean", "Whether any redirect was followed to reach this response."};
+        if (member == "redirected") return {"redirected: bool", "Whether any redirect was followed to reach this response."};
         if (member == "type") return {"type: string", "The response type (for example `\"basic\"`, `\"cors\"` or `\"error\"`)."};
         if (member == "body") return {"body: FetchBodyStream", "The streaming body handle: subscribe with `body.on(...)` or `cancel()` it."};
         if (member == "text") return {"text(): Promise<string>", "Reads the response body as text."};
@@ -1228,12 +1226,12 @@ StdMemberDoc networkObjectMemberDoc(const std::string& objectTypeName,
         if (member == "links") return {"links(links: { [rel: string]: string }): HttpResponse", "Appends Link header entries from `rel -> href` pairs. Returns the response for chaining."};
         if (member == "location") return {"location(url: string): HttpResponse", "Sets the Location header. Returns the response for chaining."};
         if (member == "vary") return {"vary(field: string): HttpResponse", "Appends a field to the Vary header (duplicates ignored; \"*\" pins it to \"*\"). Returns the response for chaining."};
-        if (member == "headersSent") return {"headersSent: boolean", "Whether the response head has been written (a terminal write happened)."};
+        if (member == "headersSent") return {"headersSent: bool", "Whether the response head has been written (a terminal write happened)."};
     }
     if (type == "HttpServer") {
         if (member == "set") return {"set(name: string, value: unknown): HttpServer", "webserver-style settings setter, chainable. `set(\"secret\", ...)` is lowered (the cookie-signing secret); `set(\"case sensitive routing\", bool)` / `set(\"strict routing\", bool)` set routing settings; other keys are accepted and ignored."};
         if (member == "enable" || member == "disable") return {member + "(key: string): HttpServer", "Alias for set(key, true/false), e.g. app.enable(\"strict routing\")."};
-        if (member == "enabled" || member == "disabled") return {member + "(key: string): boolean", "Reads an app setting (the routing defaults are false)."};
+        if (member == "enabled" || member == "disabled") return {member + "(key: string): bool", "Reads an app setting (the routing defaults are false)."};
         if (member == "all") return {"all(path: string, handler: (req: HttpRequest, res: HttpResponse) => void): void", "Registers a handler for every method."};
         if (member == "route") return {"route(path: string): RouteChain", "Returns the chainable route object: `app.route(\"/x\").get(h).post(h)`."};
         if (member == "param") return {"param(name: string, handler: (req: HttpRequest, res: HttpResponse, next: () => Promise<void>, value: string) => void): void", "Runs `handler` before every route whose pattern contains `:name`, with that segment's value."};
@@ -1265,8 +1263,8 @@ StdMemberDoc networkObjectMemberDoc(const std::string& objectTypeName,
                 "Registers one verb on the owning router for the route's path and returns the same Route for chaining."};
     }
     if (type == "HttpError") {
-        if (member == "status" || member == "statusCode") return {member + ": number", "The HTTP status code."};
-        if (member == "expose") return {"expose: boolean", "Whether the message is safe to show to the client."};
+        if (member == "status" || member == "statusCode") return {member + ": u16", "The HTTP status code."};
+        if (member == "expose") return {"expose: bool", "Whether the message is safe to show to the client."};
         if (member == "message") return {"message: string", "The error message."};
         if (member == "code") return {"code: string", "The machine code, e.g. \"ENOENT\"."};
         if (member == "stack") return {"stack: string", "The captured stack (development only)."};
@@ -1333,7 +1331,7 @@ std::optional<Type> Analyzer::networkMember(const std::string& prop) {
     }
     if (prop == "httpError") {
         return Type::function(
-            {stdIntegerType(StdIntegerKind::Status, options_.typeSystem),
+            {stdIntegerType(StdIntegerKind::Status),
              Type::string()},
             networkObjectType(kHttpError));
     }
@@ -1348,8 +1346,8 @@ std::optional<Type> Analyzer::networkMember(const std::string& prop) {
     if (prop == "TcpSocket") {
         return withOptionalTail(Type::function(
             {Type::string(),
-             stdIntegerType(StdIntegerKind::Port, options_.typeSystem),
-             Type::number()},
+             stdIntegerType(StdIntegerKind::Port),
+             Type::f64()},
             networkObjectType(kTcpSocket)));
     }
     if (prop == "TcpServer") {
@@ -1612,7 +1610,7 @@ void Analyzer::validateTlsOptionsLiteral(const ObjectLiteral& options, const Sou
         const Expr* value = prop->value.get();
         if (value == nullptr) continue;
         const Type valueType = typeOfExpr(const_cast<Expr&>(*value));
-        if (valueType.kind == TypeKind::Number || valueType.kind == TypeKind::Boolean ||
+        if (valueType.kind == TypeKind::F64 || valueType.kind == TypeKind::Boolean ||
             valueType.kind == TypeKind::Class || valueType.kind == TypeKind::Function) {
             report(diagcode::kTypeMismatch, anchorSpan(value->span),
                    "tls() '" + key + "' must be a string");
@@ -1665,7 +1663,7 @@ void Analyzer::checkCompressionOptions(CallExpr& call) {
     }
     const auto numeric = [&](Expr& value) {
         const Type type = typeOfExpr(value).literalBaseType();
-        return isPermissive(type) || type.kind == TypeKind::Number ||
+        return isPermissive(type) || type.kind == TypeKind::F64 ||
             (type.kind == TypeKind::Native && type.name != "bool");
     };
     for (const auto& prop : literal.properties) {
@@ -1751,7 +1749,7 @@ bool Analyzer::checkCreateServerOptions(CallExpr& call) {
     if (options.kind != NodeKind::ObjectLiteral) {
         report(diagcode::kTypeMismatch, anchorSpan(options.span),
                "createServer() options must be an object literal: "
-               "{ threads?: number }");
+               "{ threads?: u8 }");
         return false;
     }
     bool scale = false;
@@ -1823,7 +1821,7 @@ bool Analyzer::checkCreateServerOptions(CallExpr& call) {
                     badShape("a boolean");
                 }
             } else if (key == "static" || key == "views") {
-                if (valueType.kind == TypeKind::Number ||
+                if (valueType.kind == TypeKind::F64 ||
                     valueType.kind == TypeKind::Boolean) {
                     badShape("a string or an object");
                 }
@@ -1865,15 +1863,12 @@ bool Analyzer::checkCreateServerOptions(CallExpr& call) {
             continue;
         }
         const Type valueType = typeOfExpr(*prop->value);
-        const bool native = options_.typeSystem == TypeSystem::Native;
-        const Type expected = native ? Type::native("u8") : Type::number();
-        if (valueType == expected || isPermissive(valueType) ||
-            (!native && isNumberish(valueType))) {
+        const Type expected = Type::native("u8");
+        if (valueType == expected || isPermissive(valueType)) {
             scale = true;
         } else {
             report(diagcode::kTypeMismatch, anchorSpan(prop->value->span),
-                   native ? "createServer() 'threads' must be u8" :
-                            "createServer() 'threads' must be a number");
+                   "createServer() 'threads' must be u8");
         }
     }
     return scale;
@@ -1998,14 +1993,14 @@ Type Analyzer::inferNetworkConstruct(const std::string& name, ExprList& args,
                         badShape("a string");
                     }
                 } else if (key == "maxPayload") {
-                    if (!permissive && base.kind != TypeKind::Number &&
+                    if (!permissive && base.kind != TypeKind::F64 &&
                         base.kind != TypeKind::Native &&
                         base.kind != TypeKind::Union &&
                         value.kind != NodeKind::NumberLiteral) {
                         badShape("a number of bytes");
                     }
                 } else if (key == "backlog") {
-                    if (!permissive && base.kind != TypeKind::Number &&
+                    if (!permissive && base.kind != TypeKind::F64 &&
                         base.kind != TypeKind::Native &&
                         base.kind != TypeKind::Union &&
                         value.kind != NodeKind::NumberLiteral) {
@@ -2267,7 +2262,7 @@ bool Analyzer::tryInferNetworkMemberCall(CallExpr& call, MemberExpr& m, Type& ou
         if (isServer && m.property == "listen" &&
             call.arguments.size() >= 1 && call.arguments.size() <= 4) {
             inferArgs(call);
-            const Type port = stdIntegerType(StdIntegerKind::Port, options_.typeSystem);
+            const Type port = stdIntegerType(StdIntegerKind::Port);
             FuncSig sig;
             sig.name = "listen";
             sig.ret = Type::voidType();
@@ -2287,7 +2282,7 @@ bool Analyzer::tryInferNetworkMemberCall(CallExpr& call, MemberExpr& m, Type& ou
                     sig.params.push_back(Type::string());
                     sig.optional.push_back(false);
                     if (n >= 3) {
-                        sig.params.push_back(Type::number());
+                        sig.params.push_back(Type::f64());
                         sig.optional.push_back(false);
                     }
                     if (n >= 3) {

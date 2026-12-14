@@ -1,4 +1,4 @@
-export default (thread: Thread<{ id: number, kind: number, text: string, inner: { values: number[] } }, { id: number, kind: number, text: string, inner: { values: number[] } }>) => {
+export default (thread: Thread<{ id: f64, kind: f64, text: string, inner: { values: f64[] } }, { id: f64, kind: f64, text: string, inner: { values: f64[] } }>) => {
   thread.on("message", (data) => {
     thread.postMessage(data);
   });

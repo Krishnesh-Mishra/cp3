@@ -1,0 +1,5 @@
+import console from "std/console";
+class Sq { side: f64; }
+function take(o: { x: f64, s: Sq }): f64 { return o.x; }
+let a: { x: f64, s: Sq } = { x: 1, s: new Sq() };
+take({ ...a, extra: 3 });

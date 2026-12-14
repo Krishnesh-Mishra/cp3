@@ -118,7 +118,7 @@ import JSON from "std/json";
 
 interface User {
   name: string;
-  age: number;
+  age: i32;
 }
 
 const user = JSON.parse<User>(`{"name":"Ada","age":36}`);
@@ -187,8 +187,8 @@ Choose a numeric type mode for each project. Both compile to native code.
 **TypeScript mode** uses familiar types by default.
 
 ```ts
-const price: number = 149.99;
-const quantity: number = 4;
+const price: f64 = 149.99;
+const quantity: f64 = 4;
 ```
 
 **Native mode** gives you explicit widths and checked integer arithmetic.

@@ -45,7 +45,7 @@ std::string typeJson(const Type& t) {
             }
             return out + "]}";
         }
-        case TypeKind::Number: return "{\"kind\": \"number\"}";
+        case TypeKind::F64: return "{\"kind\": \"number\"}";
         case TypeKind::String: return "{\"kind\": \"string\"}";
         case TypeKind::Boolean: return "{\"kind\": \"boolean\"}";
         case TypeKind::Undefined: return "{\"kind\": \"undefined\"}";

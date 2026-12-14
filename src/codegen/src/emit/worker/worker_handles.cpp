@@ -89,7 +89,7 @@ bool workerPayloadTypeExcluded(const Type& t,
                                std::unordered_set<std::string>& visited) {
     const Type norm = t.isLiteral() ? t.literalBaseType() : t;
     switch (norm.kind) {
-        case TypeKind::Number:
+        case TypeKind::F64:
         case TypeKind::String:
         case TypeKind::Boolean:
         case TypeKind::Undefined:

@@ -45,7 +45,7 @@ std::string mixedNativeMessage(const Type& l, const Type& r,
     } else {
         out += " on '" + pretty(l) + "' and '" + pretty(r) + "'";
     }
-    out += ": native mode has no implicit numeric conversions; convert "
+    out += ": numeric conversions are explicit; convert "
            "explicitly with parseTo<T>(x)";
     return out;
 }

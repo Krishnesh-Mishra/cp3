@@ -915,7 +915,7 @@ std::string Generator::methodBodyText(const MethodDeclaration& md,
                 t.kind == TypeKind::Array && !t.parts.empty() &&
                 classify(t.parts.front()).representable &&
                 classify(t.parts.front()).shape != Shape::Void;
-            if (!usable) t = Type::array(Type::number());
+            if (!usable) t = Type::array(Type::f64());
         }
         if (p->optional && !t.isUnknown()) t = Type::nullable(t);
         declare(id->name, t);
@@ -962,7 +962,7 @@ std::string Generator::ctorBodyText(const ConstructorDeclaration& cd,
                 t.kind == TypeKind::Array && !t.parts.empty() &&
                 classify(t.parts.front()).representable &&
                 classify(t.parts.front()).shape != Shape::Void;
-            if (!usable) t = Type::array(Type::number());
+            if (!usable) t = Type::array(Type::f64());
         }
         declare(id->name, t);
     }

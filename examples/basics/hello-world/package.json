@@ -4,7 +4,6 @@
   "description": "a C+++ project",
   "type": "application",
   "main": "src/index.cp3",
-  "typeSystem": "typescript",
   "scripts": {
     "develop": "..\\..\\..\\build\\bin\\cp3c.exe dev src/index.cp3",
     "compile": "..\\..\\..\\build\\bin\\cp3c.exe build src/index.cp3",

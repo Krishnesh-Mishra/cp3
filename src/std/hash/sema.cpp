@@ -50,10 +50,10 @@ namespace {
 // The exact native width behind a checksum return is the shared table's
 // semantic kinds (cp3/host/std_integer.hpp). Replaced the former
 // Type::native("u32")/Type::native("u64") locals (ROADMAP C) with
-// stdIntegerType(StdIntegerKind::Checksum32/Checksum64, ts) below.
+// stdIntegerType(StdIntegerKind::Checksum32/Checksum64) below.
 Type stringOrBufferToNumber() {
     return Type::function({Type::unionOf({Type::string(), byteBufferType()})},
-                          Type::number());
+                          Type::f64());
 }
 
 const MemberRow kHashRows[] = {
@@ -103,10 +103,10 @@ std::optional<Type> Analyzer::hashMember(const std::string& prop) {
     if (!member->parts.empty()) {
         if (prop == "fnv1a64" || prop == "xxhash64") {
             member->parts.back() =
-                stdIntegerType(StdIntegerKind::Checksum64, options_.typeSystem);
+                stdIntegerType(StdIntegerKind::Checksum64);
         } else {
             member->parts.back() =
-                stdIntegerType(StdIntegerKind::Checksum32, options_.typeSystem);
+                stdIntegerType(StdIntegerKind::Checksum32);
         }
     }
     return member;

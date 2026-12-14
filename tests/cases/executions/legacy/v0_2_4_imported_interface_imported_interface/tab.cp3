@@ -1,0 +1,2 @@
+export interface Tab { id: f64; label: string; }
+export type Kind = "a" | "b";

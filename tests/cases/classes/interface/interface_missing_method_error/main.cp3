@@ -1,3 +1,0 @@
-interface Shape { function area(): number; }
-class NotAShape { }
-let s: Shape = new NotAShape();

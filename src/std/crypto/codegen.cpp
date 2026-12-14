@@ -69,9 +69,7 @@ std::string Generator::emitCryptoCall(const CallExpr& c, const MemberExpr& m) {
         c.arguments.front()->kind != NodeKind::SpreadElement) {
         needsBuffer_ = true;
         std::string arg = joinStrings(emitPlainArgs(c), ", ");
-        if (options_.typeSystem != TypeSystem::TypeScript) {
-            arg = "static_cast<std::uint64_t>(" + arg + ")";
-        }
+        arg = "static_cast<std::uint64_t>(" + arg + ")";
         return "::cp3::runtime::buffer::from(::cp3::runtime::crypto::randomBytes(" +
                arg + "))";
     }
@@ -102,8 +100,7 @@ std::string Generator::emitCryptoCall(const CallExpr& c, const MemberExpr& m) {
             (m.property == "sha256Raw") &&
             info(*arg).shape == Shape::Buffer) {
             inner += "::cp3::runtime::buffer::view(" + expr(*arg) + ")";
-        } else if (m.property == "getRandomValues" &&
-                   options_.typeSystem != TypeSystem::TypeScript) {
+        } else if (m.property == "getRandomValues") {
             // The std length width (see `randomBytes` above).
             inner += "static_cast<std::uint64_t>(" +
                      joinStrings(emitPlainArgs(c), ", ") + ")";

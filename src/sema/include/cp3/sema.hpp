@@ -28,8 +28,6 @@ namespace cp3 {
 // type (and a function's full signature) so a use is checked and lowered as
 // the real thing rather than as an untyped ambient name.
 struct ImportedBinding {
-    TypeSystem originMode = TypeSystem::TypeScript;
-    std::optional<SemaResult::PackageBoundary> boundary;
     Type type;                       // value type (or nominal type when isType)
     bool isValue = true;             // a value binding exists at the use site
     bool isType = false;             // usable in a type position
@@ -65,10 +63,7 @@ class SemanticAnalyzer {
 public:
     explicit SemanticAnalyzer(DiagnosticSink& sink) noexcept : sink_(sink) {}
 
-    // The project-aware form (spec 03): `options.typeSystem` selects the plain
-    // type-name vocabulary and `options.strictNumericCasts` enables Rust-style
-    // refusal of implicit native-width conversions. Additive: the one-argument
-    // constructor keeps the TypeScript defaults.
+    // Analyze the module with the supplied compilation options.
     //
     // `imports` carries the exported types of this unit's resolved module
     // dependencies, keyed by the local binding name. It must outlive the

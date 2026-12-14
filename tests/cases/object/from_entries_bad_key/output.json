@@ -1,9 +1,0 @@
-{
-  "mode": "run",
-  "stdout": "",
-  "exitCode": 1,
-  "error": {
-    "code": "CP3401",
-    "contains": "Object.fromEntries keys must be strings"
-  }
-}

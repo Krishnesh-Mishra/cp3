@@ -1,0 +1,3 @@
+import { run_calls_all_all } from "./tests/calls_all_all/main.cp3";
+
+run_calls_all_all();

@@ -1,6 +1,6 @@
 import console from "std/console";
 
-function helper(): number {
+function helper(): i32 {
     return 1;
 }
 console.log(helper());

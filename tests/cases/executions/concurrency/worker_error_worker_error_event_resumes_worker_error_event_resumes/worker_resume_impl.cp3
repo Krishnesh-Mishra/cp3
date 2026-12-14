@@ -1,0 +1,8 @@
+export default (thread: Thread<f64, f64>) => {
+  thread.on("message", (data) => {
+    if (data == 1) {
+      throw new Error("boom");
+    }
+    thread.postMessage(data * 2);
+  });
+};

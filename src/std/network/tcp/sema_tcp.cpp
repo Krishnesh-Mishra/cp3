@@ -22,26 +22,26 @@
 //         Field{"isPaused", Type::function({}, Type::boolean()), false},
 //         Field{"isClosed", Type::function({}, Type::boolean()), false},
 //         Field{"isConnected", Type::function({}, Type::boolean()), false},
-//         Field{"bufferedBytes", Type::function({}, Type::number()), false},
+//         Field{"bufferedBytes", Type::function({}, Type::f64()), false},
 //         Field{"remoteAddress", Type::function({}, Type::string()), false},
 //         Field{"localAddress", Type::function({}, Type::string()), false},
-//         Field{"remotePort", Type::function({}, Type::number()), false},
-//         Field{"localPort", Type::function({}, Type::number()), false},
+//         Field{"remotePort", Type::function({}, Type::f64()), false},
+//         Field{"localPort", Type::function({}, Type::f64()), false},
 //     };
 // }
-// std::vector<Field> tcpServerFields(TypeSystem ts) {
+// std::vector<Field> tcpServerFields() {
 //     return {
 //         Field{"on", Type::function({Type::string(), eventListener()}, Type::voidType()), false},
-//         Field{"listen", withOptionalTail2(Type::function({stdIntegerType(StdIntegerKind::Port, ts), Type::string(), callbackOf(0)}, Type::voidType())), false},
+//         Field{"listen", withOptionalTail2(Type::function({stdIntegerType(StdIntegerKind::Port), Type::string(), callbackOf(0)}, Type::voidType())), false},
 //         Field{"close", Type::function({}, Type::voidType()), false},
 //         Field{"listening", Type::function({}, Type::boolean()), false},
-//         Field{"addressPort", Type::function({}, Type::number()), false},
-//         Field{"connectionCount", Type::function({}, Type::number()), false},
+//         Field{"addressPort", Type::function({}, Type::f64()), false},
+//         Field{"connectionCount", Type::function({}, Type::f64()), false},
 //     };
 // }
 // Register both in networkFieldsFor:
 //   if (name == kTcpSocket) return tcpSocketFields();
-//   if (name == kTcpServer) return tcpServerFields(ts);
+//   if (name == kTcpServer) return tcpServerFields();
 
 // --- 3. Namespace members (Analyzer::networkMember) --------------------------
 // if (prop == "createTcpServer") {
@@ -51,7 +51,7 @@
 //     return Type::function({ambient()}, networkObjectType(kTcpSocket));
 // }
 // if (prop == "TcpSocket") {
-//     return Type::function({Type::string(), Type::number(), Type::number()}, networkObjectType(kTcpSocket));
+//     return Type::function({Type::string(), Type::f64(), Type::f64()}, networkObjectType(kTcpSocket));
 // }
 // if (prop == "TcpServer") {
 //     return withOptionalTail(Type::function({ambient()}, networkObjectType(kTcpServer)));

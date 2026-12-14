@@ -112,9 +112,6 @@ std::string Generator::emitDateCall(const CallExpr& c, const MemberExpr& m) {
                 joinStrings(emitPlainArgs(c), ", ") + ")";
             // `parse` returns a timestamp: `i64` in a Rust/C++ project, a
             // widened `number` in a TypeScript one.
-            if (options_.typeSystem == TypeSystem::TypeScript) {
-                return "static_cast<double>(" + call + ")";
-            }
             return call;
         }
         return std::string();
@@ -147,10 +144,6 @@ std::string Generator::emitDateCall(const CallExpr& c, const MemberExpr& m) {
     out += ")";
     // The timestamp surface is the exact `i64` in a Rust/C++ project; a
     // TypeScript project keeps `number`, so the read widens here.
-    if (options_.typeSystem == TypeSystem::TypeScript &&
-        isTimestampResult(fn)) {
-        return "static_cast<double>(" + out + ")";
-    }
     return out;
 }
 
@@ -190,9 +183,6 @@ std::string Generator::emitDateMember(const MemberExpr& m) {
     needsDate_ = true;
     std::string out = "::cp3::runtime::date::" + std::string(fn) + "(" +
                       expr(*m.object) + ")";
-    if (options_.typeSystem == TypeSystem::TypeScript && isTimestampResult(fn)) {
-        return "static_cast<double>(" + out + ")";
-    }
     return out;
 }
 

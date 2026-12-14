@@ -47,7 +47,7 @@ suite("Configuration: manifest schema association", () => {
     test("a package.json with a .cp3 main marks the workspace as a cp3 project", () => {
         fs.writeFileSync(
             path.join(workspaceRoot(), "package.json"),
-            JSON.stringify({ name: "probe", main: "./main.cp3", typeSystem: "typescript" }, null, 2),
+            JSON.stringify({ name: "probe", main: "./main.cp3" }, null, 2),
         );
         const parsed = JSON.parse(fs.readFileSync(path.join(workspaceRoot(), "package.json"), "utf8")) as { main: string };
         assert.equal(parsed.main, "./main.cp3");
@@ -116,13 +116,5 @@ suite("Configuration: manifest schema association", () => {
         assert.ok(Object.values(parsed.scripts).some((value) => value.includes("cp3c")));
     });
 
-    test("a package.json with a typeSystem field is detected as a cp3 project", () => {
-        fs.writeFileSync(
-            path.join(workspaceRoot(), "package.json"),
-            JSON.stringify({ name: "probe", typeSystem: "native" }, null, 2),
-        );
-        const parsed = JSON.parse(fs.readFileSync(path.join(workspaceRoot(), "package.json"), "utf8")) as { typeSystem: string };
-        assert.equal(parsed.typeSystem, "native");
-    });
 });
 

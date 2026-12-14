@@ -60,6 +60,7 @@ target_include_directories(cp3_runtime PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/../../vendor/third_party/moodycamel/include"
     "${CMAKE_CURRENT_SOURCE_DIR}/../../vendor/third_party/libuv/include"
     "${CMAKE_CURRENT_SOURCE_DIR}/../../vendor/third_party/uWebSockets/include"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../../vendor/third_party/openssl/include"
     "${CMAKE_CURRENT_SOURCE_DIR}/../../vendor/third_party/zlib/include"
     "${CMAKE_CURRENT_SOURCE_DIR}/../../vendor/third_party/brotli/include"
     "${CMAKE_CURRENT_SOURCE_DIR}/../../vendor/third_party/pcre2/include"

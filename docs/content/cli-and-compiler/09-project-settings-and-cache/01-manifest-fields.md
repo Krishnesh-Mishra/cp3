@@ -11,7 +11,6 @@ title: Manifest fields
   "author": "...",
   "type": "application",
   "main": "src/index.cp3",
-  "typeSystem": "typescript",
   "scripts": {
     "start": "cp3c run src/index.cp3",
     "verify": "cp3c check src/index.cp3",
@@ -41,7 +40,6 @@ title: Manifest fields
 
 | Field | Meaning | Default / notes |
 | --- | --- | --- |
-| `typeSystem` | The project's type vocabulary: `"typescript"` (default) or `"native"` (fixed-width numeric types, no implicit numeric conversions). | Must be a string with one of those two values. `"cpp"`/`"rust"` and any other value are **hard errors** at project load, with migration text. The flag `--type-system` on `init` uses the older three-word vocabulary; see the vocabulary mismatch in [Init](../01-cli-commands/05-init.md). |
 | `strictNumericCasts` | **Removed in v0.3.0.** Its presence, with any value, is a hard error: delete the field. Native mode has no implicit conversions at all; typescript mode has no native types. | — |
 
 Each package keeps its own mode when consumed as a dependency; values crossing a package boundary convert by a fixed table (see [Native interop](/package-management/03-native-libraries/)).
@@ -61,9 +59,6 @@ Each package keeps its own mode when consumed as a dependency; values crossing a
 
 ## Common pitfalls
 
-- **Editing values to spellings rejected by the loader.** Only `"typescript"` and `"native"` are valid for `typeSystem`; only `application` and `package` semantics apply to `type` (every other value denotes application, and a misspelling there does *not* produce an error).
 - **Retaining `strictNumericCasts` in an older manifest.** It is a hard error by design, so obsolete behaviour cannot enter new semantics unnoticed.
 - **Expecting unknown fields to have an effect.** The toolchain reads only the fields listed above. All other fields serve as documentation.
 - **Writing a `toolchain` pin for a machine-specific path by hand.** Use of an explicit path with `--project` warns that a machine-specific path is stored in a shared file. Prefer `--global` for machine-specific paths.
-
-Absence of a manifest is valid for single-file commands (`cp3c run app.cp3` outside a project retains compiler defaults). A present but invalid manifest — unreadable JSON, a non-object top level, or an invalid `typeSystem` — is a hard error rather than a silent fallback: correct the file and run the command again.

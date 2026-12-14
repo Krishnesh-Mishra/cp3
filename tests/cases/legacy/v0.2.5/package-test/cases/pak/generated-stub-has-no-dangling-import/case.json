@@ -45,7 +45,7 @@
       "fileContains": [
         {
           "path": ".cp3/packages/pak_stub/cp3pak.json",
-          "contains": "\"formatVersion\": 2"
+          "contains": "\"formatVersion\": 3"
         },
         {
           "path": ".cp3/packages/pak_stub/cp3pak.json",

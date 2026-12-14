@@ -8,7 +8,7 @@
       "slow": true,
       "setup": {
         "files": {
-          "package.json": "{\"name\":\"string-append\",\"type\":\"application\",\"typeSystem\":\"native\",\"main\":\"src/index.cp3\"}",
+          "package.json": "{\"name\":\"string-append\",\"type\":\"application\",\"main\":\"src/index.cp3\"}",
           "src/index.cp3": "import console from \"std/console\";\nlet text: string = \"α\";\nconst i: usize = 1;\ntext = text + \"abc\".charAt(i);\ntext = text + text;\ntext = text + \"[\" + text + \"]\";\nconst assigned = (text = text + String.fromCharCode(33));\nconsole.log(assigned, text);\nfunction suffix(): string { console.log(\"called\"); return \".\"; }\ntext = text + suffix();\nconsole.log(text);\n"
         }
       },
@@ -32,7 +32,7 @@
       "slow": true,
       "setup": {
         "files": {
-          "package.json": "{\"name\":\"string-concat-order\",\"type\":\"application\",\"typeSystem\":\"native\",\"main\":\"src/index.cp3\"}",
+          "package.json": "{\"name\":\"string-concat-order\",\"type\":\"application\",\"main\":\"src/index.cp3\"}",
           "src/index.cp3": "import console from \"std/console\";\nlet first: string = \"old\";\nconst values: string[] = [\"array\"];\nfunction change(): string {\n  first = \"new\";\n  values[0] = \"changed\";\n  console.log(\"change\");\n  return \"-\";\n}\nfunction ending(): string { console.log(\"ending\"); return \"!\"; }\nconsole.log(first + change() + first + ending());\nvalues[0] = \"array\";\nconsole.log(values[0] + change() + values[0]);\nfirst = \"pair\";\nconsole.log(first + change());\nconsole.log((String.fromCharCode(0) + \"x\" + \"y\").length);\nfunction fail(): string { console.log(\"fail\"); throw new Error(\"stop\"); }\ntry {\n  console.log(\"prefix\" + fail() + ending());\n} catch { console.log(\"caught\"); }\n"
         }
       },
@@ -55,7 +55,7 @@
       "slow": true,
       "setup": {
         "files": {
-          "package.json": "{\"name\":\"borrowed-slice\",\"type\":\"application\",\"typeSystem\":\"native\",\"main\":\"src/index.cp3\"}",
+          "package.json": "{\"name\":\"borrowed-slice\",\"type\":\"application\",\"main\":\"src/index.cp3\"}",
           "src/index.cp3": "import console from \"std/console\";\nfunction text(): string { console.log(\"text\"); return \"abcdef\"; }\nfunction start(): f64 { console.log(\"start\"); return 1; }\nconst value: string = \"abcdefghij\";\nconsole.log(text().slice(start(), 4).length);\nconsole.log(value.slice(-4, -1).length, value.slice(7, 3).length);\nconsole.log(value.substring(8, 2).length);\nlet retained: string = value.substring(2, 5);\nconsole.log(retained);\n"
         }
       },
@@ -87,7 +87,7 @@
       "slow": true,
       "setup": {
         "files": {
-          "package.json": "{\"name\":\"borrowed-slice-search\",\"type\":\"application\",\"typeSystem\":\"native\",\"main\":\"src/index.cp3\"}",
+          "package.json": "{\"name\":\"borrowed-slice-search\",\"type\":\"application\",\"main\":\"src/index.cp3\"}",
           "src/index.cp3": "import console from \"std/console\";\nlet word: string = \"palpha-betaq\";\nfunction change(): string {\n  word = \"pzzzzz-zzzzq\";\n  return \"beta\";\n}\nconsole.log(word.slice(1, -1).indexOf(\"beta\"));\nconsole.log(word.substring(11, 1).lastIndexOf(\"a\"));\nconsole.log(word.slice(1, -1).startsWith(\"alpha\"), word.slice(1, -1).endsWith(\"beta\"));\nconsole.log(word.slice(1, -1).includes(change()));\nconsole.log(word.slice(1, -1).includes(\"beta\"));\nconsole.log(\"!α🙂ββ?\".slice(1, -1).indexOf(\"β\"), \"!α🙂ββ?\".slice(1, -1).lastIndexOf(\"β\"));\nconsole.log(word.slice(2, 2).includes(\"\"), word.slice(2, 2).indexOf(\"x\"));\nconsole.log(\"!abcdefg🙂α?\".slice(1, -1).indexOf(\"α\"), \"!🙂x\".slice(2, 6).indexOf(\"x\"));\n"
         }
       },

@@ -52,14 +52,14 @@ DEFAULT_CP3C = os.path.join(REPO, "build", "windows-release", "bin", "cp3c.exe")
 # --- consumers re-export and import through the alias chains. ---------------
 A_COMBINE = (
     '/** Combines the given numbers into one. */\n'
-    'export function combine(xs: number[]): number {\n'
+    'export function combine(xs: f64[]): f64 {\n'
     '    return xs.length;\n'
     '}\n'
     '\n'
     '/** A box that holds a number. */\n'
     'export class Box {\n'
     '    /** The boxed value. */\n'
-    '    value: number = 0;\n'
+    '    value: f64 = 0;\n'
     '}\n'
     '\n'
     '/** The answer to everything. */\n'
@@ -98,7 +98,7 @@ DIRECT_CONSUMER = (
 
 A_DEFAULT = (
     '/** Doubles the given number. */\n'
-    'export default function doubleIt(n: number): number {\n'
+    'export default function doubleIt(n: f64): f64 {\n'
     '    return n * 2;\n'
     '}\n'
 )
@@ -134,13 +134,13 @@ COMPANION = (
     '/** A client bound to a configuration. */\n'
     'export class Client {\n'
     '    /** The client identifier. */\n'
-    '    id: number = 0;\n'
+    '    id: f64 = 0;\n'
     '}\n'
     '\n'
     '/** Runtime configuration for the client. */\n'
     'export interface Config {\n'
-    '    /** Maximum number of retry attempts. */\n'
-    '    retries: number;\n'
+    '    /** Maximum f64 of retry attempts. */\n'
+    '    retries: f64;\n'
     '    /** The wire mode. */\n'
     '    mode: string;\n'
     '}\n'
@@ -158,8 +158,8 @@ COMPANION = (
 SECOND = (
     '/** A ledger of entries. */\n'
     'export class Ledger {\n'
-    '    /** The number of entries recorded. */\n'
-    '    total: number = 0;\n'
+    '    /** The f64 of entries recorded. */\n'
+    '    total: f64 = 0;\n'
     '}\n'
     '\n'
     '/** Creates a fresh ledger. */\n'
@@ -495,7 +495,7 @@ def main(argv=None) -> int:
     found = definition(session, d_uri, d_text, "retries", 0, 2)
     check("D-06: definition on the member read jumps to the Config field in companion.cp3",
           def_in(found, "companion.cp3")
-          and start_eq(def_start(found), pos(COMPANION, "retries: number", 0)),
+          and start_eq(def_start(found), pos(COMPANION, "retries: f64", 0)),
           "locs=%s start=%s" % (locations(found), def_start(found)))
 
     # ---- Family D: hover on the sibling chain (D-07, D-08) -------------------
@@ -522,7 +522,7 @@ def main(argv=None) -> int:
     found = definition(session, d_uri, d_text, "ledger.total", 7, 0)
     check("D-11: definition on a member read of a different sibling import reaches second.cp3",
           def_in(found, "second.cp3")
-          and start_eq(def_start(found), pos(SECOND, "total: number", 0)),
+          and start_eq(def_start(found), pos(SECOND, "total: f64", 0)),
           "locs=%s start=%s" % (locations(found), def_start(found)))
 
     # ---- Family E: hover on an imported const (E-01) --------------------------

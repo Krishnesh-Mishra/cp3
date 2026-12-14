@@ -4,7 +4,6 @@
   "description": "package fixture",
   "type": "package",
   "main": "src/index.cp3",
-  "typeSystem": "typescript",
   "build": {
     "files": ["README.md"]
   }

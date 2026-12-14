@@ -196,8 +196,7 @@ std::string Generator::emitByteBufferStaticCall(const CallExpr& c,
     // literal picks the exact overload); a TypeScript project's `number`
     // passes through to the `double` overload, keeping validation.
     if ((m.property == "alloc" || m.property == "allocUnsafe") &&
-        c.arguments.size() == 1 &&
-        options_.typeSystem != TypeSystem::TypeScript) {
+        c.arguments.size() == 1) {
         return "::cp3::runtime::buffer::" + m.property +
                "(static_cast<std::uint64_t>(" +
                joinStrings(emitPlainArgs(c), ", ") + "))";
@@ -501,8 +500,7 @@ std::string Generator::emitByteBufferMethodCall(const CallExpr& c,
             // Rust/C++ project so the exact overload is picked; a TypeScript
             // project's `number` keeps the `double` overload (trunc/NaN JS
             // semantics).
-            if (m.property == "slice" &&
-                options_.typeSystem != TypeSystem::TypeScript) {
+            if (m.property == "slice") {
                 call += "static_cast<std::int64_t>(" + arg + ")";
             } else {
                 call += arg;
@@ -511,8 +509,7 @@ std::string Generator::emitByteBufferMethodCall(const CallExpr& c,
         return call + ")";
     }
     // `subarray` bounds take the same signed-index cast as `slice`.
-    if (m.property == "subarray" &&
-        options_.typeSystem != TypeSystem::TypeScript) {
+    if (m.property == "subarray") {
         std::string call = "(" + recv + ").subarray(";
         for (std::size_t i = 0; i < args.size(); ++i) {
             if (i != 0) call += ", ";
@@ -569,9 +566,6 @@ std::string Generator::emitByteBufferMember(const MemberExpr& m) {
         const std::string recv = expr(*m.object);
         if (m.property == "size") {
             const std::string read = "(" + recv + ").size()";
-            if (options_.typeSystem == TypeSystem::TypeScript) {
-                return "static_cast<double>(" + read + ")";
-            }
             return read;
         }
         if (m.property == "type") return "(" + recv + ").type()";
@@ -599,9 +593,6 @@ std::string Generator::emitByteBufferMember(const MemberExpr& m) {
     }
     const std::string read =
         "::cp3::runtime::buffer::size(" + expr(*m.object) + ")";
-    if (options_.typeSystem == TypeSystem::TypeScript) {
-        return "static_cast<double>(" + read + ")";
-    }
     return read;
 }
 

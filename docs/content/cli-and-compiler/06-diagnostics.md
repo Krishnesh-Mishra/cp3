@@ -81,7 +81,7 @@ Include all of the following items; omission is the principal cause of delayed r
 - a minimal CP3 source reproducer (the smallest file that reproduces the failure);
 - the exact compiler version (`cp3c version`) and operating system;
 - the full diagnostic output, earliest first;
-- the project `typeSystem` (`"typescript"` or `"native"`) and the exact command executed;
+- the exact command executed
 - the failing stage (reading, loading, checking, native compile, link, run).
 - For code-generation or performance issues: the generated C++ from the same build (use `--show-runtime`), the toolchain choice (`cp3c toolchain current`), the profile and flags, and measurement details.
 

@@ -638,10 +638,6 @@ std::string Generator::emitFsMemberRead(const MemberExpr& m) {
         const std::string field = "(" + expr(*m.object) + ")." + m.property;
         // `size` is the exact `u64` byte count; a TypeScript project sees it
         // as `number`, exactly as the std integer table says.
-        if (m.property == "size" &&
-            options_.typeSystem == TypeSystem::TypeScript) {
-            return "static_cast<double>(" + field + ")";
-        }
         return field;
     }
     if (receiver == kDirent) {
@@ -663,10 +659,6 @@ std::string Generator::emitFsMemberRead(const MemberExpr& m) {
         const std::string field = "(" + expr(*m.object) + ")." + m.property;
         // The count fields are exact `u64`s; a TypeScript project sees them
         // as `number`, like `FileStats.size`.
-        if (m.property != "type" &&
-            options_.typeSystem == TypeSystem::TypeScript) {
-            return "static_cast<double>(" + field + ")";
-        }
         return field;
     }
     if (receiver == kConstants) {

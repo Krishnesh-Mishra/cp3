@@ -165,7 +165,7 @@ bool parseArchivePackageJson(const std::vector<TarEntry>& members,
             err = "archive's package.json is invalid: " + err;
             return false;
         }
-        return true;
+        return validateProjectManifestFields(manifest, err);
     }
     err = "archive has no package.json";
     return false;
@@ -243,7 +243,9 @@ bool installSourcePackage(const fs::path& source, const JsonValue& manifest,
 bool installFromDirectory(const fs::path& source, const fs::path& projectRoot,
                           LockEntry& entry, std::string& err) {
     JsonValue manifest;
-    if (!loadPackageJson(source, manifest, err)) return false;
+    if (!validateInstalledCp3pak(source, err) ||
+        !loadPackageJson(source, manifest, err) ||
+        !validateProjectManifestFields(manifest, err)) return false;
     const std::string name = packageName(manifest, source);
     const std::string version = packageVersion(manifest);
     // A package that excluded its C++ source is only usable on a platform it

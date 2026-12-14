@@ -609,7 +609,7 @@ std::string Generator::emitStringMethodCall(const CallExpr& c, const MemberExpr&
     // JS semantics (truncate/NaN/negative), so no cast is emitted for them
     // (a Rust/C++ argument converts at the call).
     if ((m.property == "indexOf" || m.property == "lastIndexOf") &&
-        options_.typeSystem == TypeSystem::TypeScript) {
+        false) {
         return "static_cast<double>(" + call + ")";
     }
     return call;

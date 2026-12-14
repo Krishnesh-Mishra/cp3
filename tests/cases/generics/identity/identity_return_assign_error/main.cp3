@@ -1,2 +1,0 @@
-function identity<T>(x: T): T { return x; }
-let n: number = identity<string>("s");

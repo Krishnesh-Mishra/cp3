@@ -44,8 +44,8 @@ Type jsonReplacerSignature() {
 }
 Type jsonStringifySignature() {
     const Type replacerOrIndent = Type::unionOf({
-        Type::number(), jsonReplacerSignature(), Type::array(Type::string())});
-    const Type space = Type::unionOf({Type::number(), Type::string()});
+        Type::f64(), jsonReplacerSignature(), Type::array(Type::string())});
+    const Type space = Type::unionOf({Type::f64(), Type::string()});
     return withOptionalTail2(
         Type::function({Type::unknown(), replacerOrIndent, space},
                        Type::string()));
@@ -89,7 +89,7 @@ const MemberRow kJsonRows[] = {
      "before use. With `parse<T>` the parsed value is validated against `T`'s "
      "shape at runtime, and a mismatch throws an ordinary catchable error."},
     {"stringify", jsonStringifySignature,
-     "stringify<T>(value: T, replacer?: ((key: string, value: unknown) => unknown) | string[] | number, space?: number | string): string",
+     "stringify<T>(value: T, replacer?: ((key: string, value: unknown) => unknown) | string[] | number, space?: f64 | string): string",
      "Serializes `value` as JSON text. `replacer` is an ECMAScript replacer "
      "callback `(key, value) => replacement` (return `undefined` to omit a "
      "property) or a `string[]` allowlist of property names; `space` (number "
@@ -120,7 +120,7 @@ const MemberRow kJsonRows[] = {
      "(like `stringify(value)` followed by `fs.writeFile`). The promise "
      "rejects on a write error."},
     {"verify", jsonVerifySignature,
-     "verify<T>(text: string): boolean",
+     "verify<T>(text: string): bool",
      "Returns whether `text` parses as JSON and conforms to `T`, with the "
      "same rules as `parse<T>` (extra keys are ignored; a missing or "
      "mistyped required field makes it return `false`). Never throws."},

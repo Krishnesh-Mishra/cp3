@@ -1,0 +1,4 @@
+import console from "std/console";
+type Point = { x: f64; y: f64 };
+const literal: object = { x: 3, y: 4 };
+console.log(literal.x);

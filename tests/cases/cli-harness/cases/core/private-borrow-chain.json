@@ -6,7 +6,7 @@
     "requires": "compiler",
     "slow": true,
     "setup": {"files": {
-      "package.json": "{\"name\":\"borrow-chain\",\"type\":\"application\",\"typeSystem\":\"native\",\"main\":\"src/index.cp3\"}",
+      "package.json": "{\"name\":\"borrow-chain\",\"type\":\"application\",\"main\":\"src/index.cp3\"}",
       "src/index.cp3": "import console from \"std/console\";\nclass Cell { value: i64; constructor(value: i64) { this.value = value; } }\nfunction outer(cell: Cell): i64 { return middle(cell); }\nfunction middle(cell: Cell): i64 { return read(cell); }\nfunction read(cell: Cell): i64 { return cell.value; }\nfunction escape(cell: Cell): Cell { return cell; }\nfunction owning(cell: Cell): Cell { return escape(cell); }\nfunction callable(cell: Cell): i64 { return read(cell); }\nconst cb: (cell: Cell) => i64 = callable;\nfunction run(): i64 { const local = new Cell(7); return outer(local); }\nconsole.log(run(), owning(new Cell(8)).value, cb(new Cell(9)));\n"
     }},
     "expect": {

@@ -69,12 +69,11 @@ std::unique_ptr<AnalyzedDocument> analyzeDocument(const std::string& path,
             if (findPackageRoot(std::filesystem::path(path).parent_path(),
                                 root)) {
                 std::string typeErr;
-                if (!applyProjectTypeSettings(root, compile, typeErr)) {
+                if (!validateProjectManifest(root, typeErr)) {
                     std::fprintf(stderr, "cp3c: %s\n", typeErr.c_str());
                 }
             }
             compile.nativeBindings = document->graph->nativeBindings();
-            document->typeSystem = compile.typeSystem;
             // The same wiring `cp3c check` applies: analyze every reachable
             // unit in dependency order, with the import bindings between
             // units, so import-scoped diagnostics (unused imports) fire in

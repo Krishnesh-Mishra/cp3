@@ -21,6 +21,7 @@
 // label -> name mapping is a FNV-1a hash, so every module spells the same
 // shape identically across an import graph.
 // =============================================================================
+#include "cp3/host/native_types.hpp"
 #include <algorithm>
 #include <cstdint>
 #include <string>
@@ -124,12 +125,15 @@ bool parseTypeKey(const std::string& s, std::size_t& pos, Type& out) {
         ++pos;
         parts.push_back(std::move(part));
     }
-    if (kind == "number") {
-        out = Type::number();
+    if (kind == "f64") {
+        out = Type::f64();
     } else if (kind == "string") {
         out = Type::string();
-    } else if (kind == "boolean") {
+    } else if (kind == "bool") {
         out = Type::boolean();
+    } else if (kind == "native") {
+        if (nativeById(name) == nullptr) return false;
+        out = Type::native(std::move(name));
     } else if (kind == "undefined") {
         out = Type::undefined();
     } else if (kind == "null") {
@@ -492,13 +496,13 @@ void classifyValueUnion(const Type& t, CppInfo& info) {
             default: return;
         }
         if (!part.isLiteral() || part.literalBase != TypeKind::String) allStringLit = false;
-        if (!part.isLiteral() || part.literalBase != TypeKind::Number) allNumberLit = false;
+        if (!part.isLiteral() || part.literalBase != TypeKind::F64) allNumberLit = false;
         if (!part.isLiteral() || part.literalBase != TypeKind::Boolean) allBoolLit = false;
     }
     // A union of all-literal members of one base family spells as the base
     // family: `"a" | "b"` is a stable `std::string` value, `1 | 2` a `double`.
     if (allStringLit) { info = classify(Type::string()); return; }
-    if (allNumberLit) { info = classify(Type::number()); return; }
+    if (allNumberLit) { info = classify(Type::f64()); return; }
     if (allBoolLit) { info = classify(Type::boolean()); return; }
     const int distinct = static_cast<int>(hasNumber) +
                          static_cast<int>(hasString) +

@@ -56,9 +56,6 @@ Type Analyzer::inferCall(CallExpr& call) {
             if (tryInferStringBuiltin(call, id, builtin)) {
                 return withType(call, builtin);
             }
-            if (tryParseBuiltinCall(call, id, builtin)) {
-                return withType(call, builtin);
-            }
             if (tryInferCoercionBuiltin(call, id, builtin)) {
                 return withType(call, builtin);
             }
@@ -188,7 +185,7 @@ bool Analyzer::tryInferMemberCall(CallExpr& call, MemberExpr& m, Type& out) {
 bool Analyzer::tryTimerBuiltinCall(CallExpr& call, const Identifier& id, Type& out) {
     if (id.name == "setTimeout" || id.name == "setInterval") {
         inferArgs(call);
-        out = Type::number();
+        out = Type::f64();
         return true;
     }
     if (id.name == "sleep") {
@@ -209,38 +206,6 @@ bool Analyzer::tryTimerBuiltinCall(CallExpr& call, const Identifier& id, Type& o
     return false;
 }
 
-// The documented global numeric parsers (STDLIB docs section 3): `parseInt`
-// and `parseFloat` both return cp3 `number`, so `let n = parseInt(s)` and
-// ternaries over the result type correctly. Codegen lowers the calls to the
-// runtime helpers in cp3/core/runtime.hpp.
-//
-// The documented surface is one argument - the text to parse. Any other
-// argument list is a program error (CP3403), not an unimplemented feature: the
-// runtime helper takes exactly one string.
-bool Analyzer::tryParseBuiltinCall(CallExpr& call, const Identifier& id, Type& out) {
-    if (id.name != "parseInt" && id.name != "parseFloat") return false;
-    bool hasSpread = false;
-    for (auto& a : call.arguments) {
-        if (a && a->kind == NodeKind::SpreadElement) hasSpread = true;
-    }
-    if (hasSpread) {
-        report(diagcode::kArityMismatch, call.span,
-               id.name + "() takes exactly one argument (the text to parse); a "
-                        "spread argument cannot be counted here");
-    } else if (call.arguments.size() != 1) {
-        const std::size_t given = call.arguments.size();
-        report(diagcode::kArityMismatch, call.span,
-               "arity mismatch: " + id.name + "() expects exactly 1 argument (the "
-               "text to parse), got " + std::to_string(given) +
-                   (given == 1 ? " argument" : " arguments"));
-    }
-    inferArgs(call);
-    out = Type::number();
-    return true;
-}
-
-// `structuredClone(value)`: deep-copies the value (arrays, objects, maps,
-// sets, class instances with a cloner). Result type is the argument's type.
 bool Analyzer::tryInferCloneBuiltin(CallExpr& call, const Identifier& id,
                                     Type& out) {
     if (id.name != "structuredClone") return false;
@@ -283,7 +248,7 @@ namespace {
 
 bool parseScalarType(const Type& t) {
     const Type base = t.literalBaseType();
-    return base.kind == TypeKind::String || base.kind == TypeKind::Number ||
+    return base.kind == TypeKind::String || base.kind == TypeKind::F64 ||
            base.kind == TypeKind::Boolean || isNativeType(base);
 }
 
@@ -323,7 +288,7 @@ bool Analyzer::tryInferParseToBuiltin(CallExpr& call, const Identifier& id,
                call.arguments[1]->kind == NodeKind::Identifier) {
         const std::string& keyword =
             static_cast<Identifier&>(*call.arguments[1]).name;
-        if (keyword == "number") target = Type::number();
+        if (keyword == "number") target = Type::f64();
         else if (keyword == "string") target = Type::string();
         else if (keyword == "boolean") target = Type::boolean();
         else {
@@ -332,7 +297,7 @@ bool Analyzer::tryInferParseToBuiltin(CallExpr& call, const Identifier& id,
             // as `parseTo<u16>(PORT)`. A name that is neither keyword nor a
             // recognised native type produces the same diagnostic as before.
             NativeNameResult native =
-                resolvePlainNativeTypeName(options_.typeSystem, keyword);
+                resolvePlainNativeTypeName(keyword);
             if (native.type) {
                 target = *native.type;
             } else if (native.status == NativeNameStatus::Unsupported) {
@@ -370,7 +335,7 @@ bool Analyzer::tryInferParseToBuiltin(CallExpr& call, const Identifier& id,
     if (!parseScalarType(target)) {
         report(diagcode::kTypeMismatch, call.span,
                "type mismatch: parseTo's target must be a scalar type "
-               "(number, string, boolean, or a native numeric type), got '" +
+               "(a numeric type, string, or bool), got '" +
                    pretty(target) + "'");
         out = withType(call, Type::unknown());
         return true;
@@ -378,8 +343,7 @@ bool Analyzer::tryInferParseToBuiltin(CallExpr& call, const Identifier& id,
     if (!source.isUnknown() && !parseScalarType(source)) {
         report(diagcode::kTypeMismatch,
                value != nullptr ? value->span : call.span,
-               "type mismatch: parseTo's value must be a scalar (string, "
-               "number, boolean, or a native numeric type), got '" +
+               "type mismatch: parseTo's value must be a scalar (a numeric type, string, or bool), got '" +
                    pretty(source) + "'");
         out = withType(call, Type::unknown());
         return true;
@@ -399,7 +363,7 @@ bool Analyzer::tryInferParseToBuiltin(CallExpr& call, const Identifier& id,
                    parseExactIntegerLiteral(literalText.substr(first, last - first + 1),
                                             negative, magnitude) &&
                    nativeCanRepresentExact(target, negative, magnitude);
-        } else if (target.kind == TypeKind::Number || isNativeFloat(target)) {
+        } else if (target.kind == TypeKind::F64 || isNativeFloat(target)) {
             double parsed = 0.0;
             fits = textIsNumber(literalText, parsed) && std::isfinite(parsed) &&
                    (!isNativeFloat(target) || std::isfinite(static_cast<float>(parsed)));
@@ -446,7 +410,7 @@ bool Analyzer::tryInferParseToBuiltin(CallExpr& call, const Identifier& id,
     // the call needs a guard. A string literal is checked at compile time
     // above, so it never warns.
     if (value != nullptr && value->kind != NodeKind::StringLiteral && source.isString() &&
-        (target.kind == TypeKind::Number || isNativeType(target)) &&
+        (target.kind == TypeKind::F64 || isNativeType(target)) &&
         tryDepth_ == 0) {
         reportWarning(diagcode::kParseToUncheckedString, call.span,
                       "parseTo with a non-literal string argument outside a "
@@ -493,15 +457,19 @@ bool Analyzer::textIsNumber(const std::string& text, double& value) {
     value = std::strtod(begin, &finish);
     return finish == begin + trimmed.size() && finish != begin;
 }
-// The argument is unconstrained (JS converts anything); extra arguments are
-// ignored and a spread contributes its first element, exactly like `String`.
 bool Analyzer::tryInferCoercionBuiltin(CallExpr& call, const Identifier& id, Type& out) {
-    if (id.name != "Number" && id.name != "Boolean" &&
-        id.name != "isNaN" && id.name != "isFinite") {
+    if (id.name == "Boolean") {
+        inferArgs(call);
+    } else if (id.name == "isNaN" || id.name == "isFinite") {
+        FuncSig sig;
+        sig.name = id.name;
+        sig.params = {Type::f64()};
+        sig.optional = {false};
+        checkArgs(sig, call);
+    } else {
         return false;
     }
-    inferArgs(call);
-    out = id.name == "Number" ? Type::number() : Type::boolean();
+    out = Type::boolean();
     return true;
 }
 
@@ -551,9 +519,9 @@ bool Analyzer::tryInferJsonCall(CallExpr& call, MemberExpr& m, Type& out) {
             const Type replacer = Type::function(
                 {Type::string(), Type::unknown()}, Type::unknown());
             const Type replacerOrIndent = Type::unionOf(
-                {Type::number(), replacer, Type::array(Type::string())});
+                {Type::f64(), replacer, Type::array(Type::string())});
             const Type space =
-                Type::unionOf({Type::number(), Type::string()});
+                Type::unionOf({Type::f64(), Type::string()});
             sig.params = {Type::unknown(), replacerOrIndent, space};
             sig.optional = {false, true, true};
             sig.ret = Type::string();
@@ -814,9 +782,6 @@ void Analyzer::checkArgs(const FuncSig& sig, CallExpr& call) {
     // A type argument list on a callee that declares no type parameters is a
     // type error (the generics unit owns the rule).
     checkTypeArgs(sig, call);
-    const auto crossing = out_.packageBoundaries.find(sig.declNodeId);
-    const auto* boundary = crossing == out_.packageBoundaries.end()
-                               ? nullptr : &crossing->second;
     bool hasSpread = false;
     std::size_t firstSpread = call.arguments.size();
     for (std::size_t i = 0; i < call.arguments.size(); ++i) {
@@ -929,23 +894,6 @@ void Analyzer::checkArgs(const FuncSig& sig, CallExpr& call) {
             a->kind == NodeKind::UndefinedLiteral && i < sig.optional.size() &&
             sig.optional[i];
         if (!undefinedForOptional) {
-            if (boundary && i < boundary->declaredParams.size()) {
-                const Type& declared = boundary->declaredParams[i];
-                const Type source = at.literalBaseType();
-                if (source.kind == TypeKind::Number && isNativeInteger(declared)) {
-                    report(diagcode::kMixedTypeArithmetic, a->span,
-                           "cannot pass 'number' to native '" + declared.name +
-                           "' across a package boundary; pass its decimal text with parseTo<string>(x)");
-                    continue;
-                }
-                if (options_.typeSystem == TypeSystem::Native && isNativeType(source)) {
-                    const auto* info = nativeById(source.name);
-                    if (info && ((info->bits <= 32 && pt.kind == TypeKind::Number) ||
-                                 (info->bits > 32 && pt.kind == TypeKind::String))) {
-                        continue;
-                    }
-                }
-            }
             checkAssign(at, pt, a->span, false);
         }
     }

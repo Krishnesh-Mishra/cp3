@@ -34,7 +34,7 @@ Type stopwatchValue() { return Type::named(TypeKind::Class, "Stopwatch"); }
 
 Type zeroToStopwatch() { return Type::function({}, stopwatchValue()); }
 Type zeroToVoid() { return Type::function({}, Type::voidType()); }
-Type zeroToNumber() { return Type::function({}, Type::number()); }
+Type zeroToNumber() { return Type::function({}, Type::f64()); }
 
 // The namespace object's static (the ledger spelling `stopwatch()`).
 const MemberRow kTimeStaticRows[] = {
@@ -51,7 +51,7 @@ const MemberRow kTimeInstanceRows[] = {
     {"stop", zeroToVoid, "stop(): void",
      "Freezes the interval: afterwards `elapsed()` returns the same value "
      "every time. Stopping a stopped watch is a no-op."},
-    {"elapsed", zeroToNumber, "elapsed(): number",
+    {"elapsed", zeroToNumber, "elapsed(): f64",
      "Milliseconds since `start()`: the live interval while running, the "
      "frozen value after `stop()`, and `0` before the first `start()`. "
      "Monotonic, so it is never negative."},

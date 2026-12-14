@@ -1,0 +1,13 @@
+import { run_add_chaining_add_chaining } from "./tests/add_chaining_add_chaining/main.cp3";
+import { run_disjoint_disjoint } from "./tests/disjoint_disjoint/main.cp3";
+import { run_entries_pairs_entries_pairs } from "./tests/entries_pairs_entries_pairs/main.cp3";
+import { run_keys_alias_keys_alias } from "./tests/keys_alias_keys_alias/main.cp3";
+import { run_superset_superset } from "./tests/superset_superset/main.cp3";
+import { run_symmetric_difference_symmetric_difference } from "./tests/symmetric_difference_symmetric_difference/main.cp3";
+
+run_add_chaining_add_chaining();
+run_disjoint_disjoint();
+run_entries_pairs_entries_pairs();
+run_keys_alias_keys_alias();
+run_superset_superset();
+run_symmetric_difference_symmetric_difference();

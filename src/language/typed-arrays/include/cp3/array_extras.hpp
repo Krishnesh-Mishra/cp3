@@ -1406,12 +1406,12 @@ Array<E> arrayReverse(const Array<E>& a) {
     return a;
 }
 
-// `a.keys()`: the indices as a fresh number array.
+// `a.keys()`: the indices as a fresh usize array.
 template <class E>
-Array<double> arrayKeys(const Array<E>& a) {
-    auto out = makeArray<double>();
+Array<std::size_t> arrayKeys(const Array<E>& a) {
+    auto out = makeArray<std::size_t>();
     out->reserve(a->size());
-    for (std::size_t i = 0; i < a->size(); ++i) out->push_back(static_cast<double>(i));
+    for (std::size_t i = 0; i < a->size(); ++i) out->push_back(i);
     return out;
 }
 
@@ -1423,13 +1423,13 @@ Array<E> arrayValues(const Array<E>& a) {
 
 // `a.entries()`: `[index, value]` pairs as a fresh array.
 template <class E>
-Array<std::tuple<double, E>> arrayEntries(const Array<E>& a) {
-    std::vector<std::tuple<double, E>> out;
+Array<std::tuple<std::size_t, E>> arrayEntries(const Array<E>& a) {
+    std::vector<std::tuple<std::size_t, E>> out;
     out.reserve(a->size());
     for (std::size_t i = 0; i < a->size(); ++i) {
-        out.emplace_back(static_cast<double>(i), (*a)[i]);
+        out.emplace_back(i, (*a)[i]);
     }
-    return makeArray<std::tuple<double, E>>(std::move(out));
+    return makeArray<std::tuple<std::size_t, E>>(std::move(out));
 }
 
 // `a.find(pred)`: the first matching element, or `undefined`.

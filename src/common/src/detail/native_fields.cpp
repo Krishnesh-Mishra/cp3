@@ -118,7 +118,7 @@ bool readNativeType(const JsonValue& node, const std::string& id, Type& out,
         }
         return true;
     }
-    if (kind == "number") { out = Type::number(); return true; }
+    if (kind == "number") { out = Type::f64(); return true; }
     if (kind == "string") { out = Type::string(); return true; }
     if (kind == "boolean") { out = Type::boolean(); return true; }
     if (kind == "undefined") { out = Type::undefined(); return true; }

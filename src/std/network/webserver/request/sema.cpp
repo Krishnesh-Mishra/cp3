@@ -61,7 +61,7 @@ const RequestRow kRequestRows[] = {
     {"protocol", Type::string(), "protocol: string",
      "The request protocol: \"https\" when the socket is TLS-terminated or "
      "(with trust proxy) X-Forwarded-Proto says so, otherwise \"http\"."},
-    {"secure", Type::boolean(), "secure: boolean",
+    {"secure", Type::boolean(), "secure: bool",
      "True when the request arrived over TLS (protocol == \"https\")."},
     {"hostname", Type::string(), "hostname: string",
      "The Host header without the port (X-Forwarded-Host wins under trust "
@@ -77,12 +77,12 @@ const RequestRow kRequestRows[] = {
      "query string is split off by the server before dispatch)."},
     {"path", Type::string(), "path: string",
      "The URL path without its query string."},
-    {"fresh", Type::boolean(), "fresh: boolean",
+    {"fresh", Type::boolean(), "fresh: bool",
      "True when the response ETag / Last-Modified still matches the "
      "request's If-None-Match / If-Modified-Since (GET/HEAD only)."},
-    {"stale", Type::boolean(), "stale: boolean",
+    {"stale", Type::boolean(), "stale: bool",
      "The inverse of `fresh`."},
-    {"xhr", Type::boolean(), "xhr: boolean",
+    {"xhr", Type::boolean(), "xhr: bool",
      "True when X-Requested-With is \"XMLHttpRequest\"."},
     {"is", stringRestToString(), "is(...types: string[]): string",
      "The first offered type matching the request Content-Type, or \"\" "
@@ -122,8 +122,8 @@ const RequestRow kRequestRows[] = {
      "The server handling this request; `req.app.path()` is the mount "
      "path of the sub-app whose route is running."},
     {"range",
-     Type::function({Type::number()}, Type::array(Type(TypeKind::Object, kRangeSpec))),
-     "range(size: number): RangeSpec[]",
+     Type::function({Type::f64()}, Type::array(Type(TypeKind::Object, kRangeSpec))),
+     "range(size: f64): RangeSpec[]",
      "Parses the Range header (`bytes=a-b,c-d`, suffix `-n` allowed) "
      "against a resource of `size` bytes; ranges clamp to the size and a "
      "missing/invalid header yields []. Each entry carries numeric "

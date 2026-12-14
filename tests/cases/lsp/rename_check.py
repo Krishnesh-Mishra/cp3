@@ -61,7 +61,7 @@ WIDGET_FIXTURE = (
     'const w = new Widget();\n'
     'const f = (): Widget => new Widget();\n'
     'const g = (x: Widget): Widget => x;\n'
-    'function show(x: Widget): void { console.log(x); }\n'
+    'function show(x: Widget): undefined { console.log(x); }\n'
     'const extra = new Widget();\n'
 )
 
@@ -72,13 +72,13 @@ HOLDER_FIXTURE = (
 )
 
 SIZED_FIXTURE = (
-    'interface Sized { size: number; }\n'
-    'class I implements Sized { size: number = 0; }\n'
+    'interface Sized { size: f64; }\n'
+    'class I implements Sized { size: f64 = 0; }\n'
 )
 
 COMBINE_FIXTURE = (
-    'export function combine(n: number): number { return n + 1; }\n'
-    'function show(x: (n: number) => number): void { console.log(x(1)); }\n'
+    'export function combine(n: f64): f64 { return n + 1; }\n'
+    'function show(x: (n: f64) => f64): undefined { console.log(x(1)); }\n'
     'const f = combine;\n'
     'show(combine);\n'
     'const t = combine(3);\n'
@@ -366,7 +366,7 @@ def make_checks(session, groups, text_by_uri, starts_cache):
         ("I-06", "rename at a use site finds all same-file occurrences of combine, the export declaration included", i06),
         ("I-07", "rename result carries no duplicate edits at the same position (offsets and texts disjoint)", i07),
         ("I-08", "renaming Sized renames both the implements clause and the interface declaration", i08),
-        ("I-09", "rename of Widget from a use site and from the declaration site produces the same number of edits", i09),
+        ("I-09", "rename of Widget from a use site and from the declaration site produces the same f64 of edits", i09),
         ("I-10", "renaming label (a class field) renames the field declaration and its reads via the member path", i10),
     ]
 

@@ -16,15 +16,14 @@ The manifest selects the package workflow and names the file CP3 loads when a co
   "name": "basickit",
   "version": "1.0.0",
   "type": "package",
-  "main": "src/index.cp3",
-  "typeSystem": "typescript"
+  "main": "src/index.cp3"
 }
 ```
 
 Replace the contents of `src/index.cp3` with a function and a default export containing it.
 
 ```ts
-export function add(a: number, b: number): number {
+export function add(a: f64, b: f64): f64 {
   return a + b;
 }
 
@@ -39,7 +38,6 @@ Use `build.files` for assets and other files outside the entry's relative import
 
 ## Wrap a native binding
 
-If your package uses `import native`, edit the package manifest to `"typeSystem": "native"` after scaffolding. Create the binding by running `cp3c native-install` from the package directory. For example, the [compiled C library](../03-native-libraries/01-install-and-call.md#call-a-compiled-c-function) provides a binding called `demo_c`.
 
 ```ts
 import native "demo_c" as sdk;

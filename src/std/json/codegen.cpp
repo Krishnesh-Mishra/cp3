@@ -168,7 +168,7 @@ std::optional<InlineRecordPlan> planInlineRecord(const Type& t, int depth);
 // struct (same as the top level), so no second representation is minted.
 bool payloadInlineSupported(const Type& t, int depth) {
     switch (t.kind) {
-        case TypeKind::Number:
+        case TypeKind::F64:
         case TypeKind::String:
         case TypeKind::Boolean:
             return true;
@@ -177,7 +177,7 @@ bool payloadInlineSupported(const Type& t, int depth) {
         case TypeKind::Array: {
             if (t.parts.size() != 1) return false;
             const TypeKind e = t.parts.front().kind;
-            return e == TypeKind::Number || e == TypeKind::String ||
+            return e == TypeKind::F64 || e == TypeKind::String ||
                    e == TypeKind::Boolean || isNativeType(t.parts.front());
         }
         case TypeKind::Object:
@@ -213,7 +213,7 @@ bool planInlineField(const std::string& name, const std::string& memberCpp,
         optional = true;
         flavor = nullishKindOf(t);
         if (valueShapeSpelling) {
-            const bool primitive = inner.kind == TypeKind::Number ||
+            const bool primitive = inner.kind == TypeKind::F64 ||
                                    inner.kind == TypeKind::String ||
                                    inner.kind == TypeKind::Boolean;
             if (!primitive) return false;
@@ -412,7 +412,7 @@ std::optional<std::string> emitInlineField(const InlineField& field,
     if (!field.optional) {
         // Required: the reader throws on a missing or mistyped key.
         switch (field.inner.kind) {
-            case TypeKind::Number:
+            case TypeKind::F64:
                 return member + " = ::cp3::runtime::json::" +
                        (nativeNumeric ? "f64Field" : "numberField") + "(" +
                        fvar + ", " + name + "); ";
@@ -431,7 +431,7 @@ std::optional<std::string> emitInlineField(const InlineField& field,
                 std::string reader;
                 if (elementRow != nullptr) {
                     reader = elementRow->array;
-                } else if (e == TypeKind::Number) {
+                } else if (e == TypeKind::F64) {
                     reader = nativeNumeric ? "f64ArrayField"
                                            : "numberArrayField";
                 } else if (e == TypeKind::String) {
@@ -472,7 +472,7 @@ std::optional<std::string> emitInlineField(const InlineField& field,
     const std::string valueReader =
         nativeRow != nullptr
             ? std::string(nativeRow->name) + "Value"
-            : (nativeNumeric && field.inner.kind == TypeKind::Number)
+            : (nativeNumeric && field.inner.kind == TypeKind::F64)
                   ? "f64Value"
                   : "";
     if (!valueReader.empty() && field.inner.kind != TypeKind::Object) {
@@ -495,7 +495,7 @@ std::optional<std::string> emitInlineField(const InlineField& field,
             out += member + " = " + wrapPresent(field, call) + "; ";
             break;
         }
-        case TypeKind::Number:
+        case TypeKind::F64:
             out += "::cp3::runtime::json::requireKind(*" + var +
                    ", ::cp3::runtime::json::Value::Kind::Number, "
                    "\"a number\"); ";
@@ -608,7 +608,7 @@ std::string typeKey(const Type& t) {
     out += '|';
     if (t.isLiteral()) {
         switch (t.literalBase) {
-            case TypeKind::Number: out += std::to_string(t.numberValue); break;
+            case TypeKind::F64: out += std::to_string(t.numberValue); break;
             case TypeKind::String: out += t.stringValue; break;
             case TypeKind::Boolean: out += t.boolValue ? "T" : "F"; break;
             default: break;
@@ -674,7 +674,7 @@ std::optional<RecordField> recordFieldOf(const std::string& name,
         const bool isFloat = typeName == "f32" || typeName == "f64";
         const Type element =
             isFloat && typeName == "f64"
-                ? Type::number()
+                ? Type::f64()
                 : Type::native(std::string(row->name));
         if (container) {
             return recordField(name, Type::array(element),
@@ -684,12 +684,6 @@ std::optional<RecordField> recordFieldOf(const std::string& name,
         }
         return recordField(name, element, row->cpp, row->scalar);
     }
-    if (typeName == "number") {
-        return container
-                   ? recordField(name, Type::array(Type::number()),
-                                 "::cp3::runtime::Array<double>", "numberArrayField")
-                   : recordField(name, Type::number(), "double", "numberField");
-    }
     if (typeName == "string") {
         return container ? recordField(name, Type::array(Type::string()),
                                        "::cp3::runtime::Array<std::string>",
@@ -697,7 +691,7 @@ std::optional<RecordField> recordFieldOf(const std::string& name,
                          : recordField(name, Type::string(), "std::string",
                                        "stringField");
     }
-    if (typeName == "boolean" || typeName == "bool") {
+    if (typeName == "bool") {
         return container
                    ? recordField(name, Type::array(Type::boolean()),
                                  "::cp3::runtime::Array<bool>", "boolArrayField")
@@ -1382,7 +1376,7 @@ std::string Generator::parseExprForTypeNode(const TypeNode& tn,
             published && !published->isError() && !published->isUnknown()) {
             canonical = *published;
         }
-        if (!canonical) canonical = typeFromTypeNode(tn, options_.typeSystem);
+        if (!canonical) canonical = typeFromTypeNode(tn);
         std::optional<std::string> cpp;
         if (canonical) {
             const CppInfo ci = classify(*canonical);
@@ -1415,7 +1409,7 @@ std::string Generator::parseExprForTypeNode(const TypeNode& tn,
     // interface path above is untouched by this branch).
     std::optional<Type> objType;
     if (tn.kind == NodeKind::ObjectType) {
-        if (std::optional<Type> mapped = typeFromTypeNode(tn, options_.typeSystem);
+        if (std::optional<Type> mapped = typeFromTypeNode(tn);
             mapped && mapped->kind == TypeKind::Object) {
             objType = *mapped;
         }
@@ -1430,30 +1424,27 @@ std::string Generator::parseExprForTypeNode(const TypeNode& tn,
     if (objType) {
         if (std::optional<std::string> out =
                 jsonInlineRecordParse(*objType, text,
-                                      options_.typeSystem ==
-                                          TypeSystem::Native)) {
+                                      true)) {
             needsJson_ = true;
             return finish(*out);
         }
         return std::string();  // an unsupported object shape: CP3401
     }
-    const std::optional<Type> mapped = typeFromTypeNode(tn, options_.typeSystem);
+    const std::optional<Type> mapped = typeFromTypeNode(tn);
     if (!mapped) return std::string();
     const auto call = [this, &text](const std::string& reader) {
         needsJson_ = true;
         return "::cp3::runtime::json::" + reader + "(" + text + ")";
     };
-    if (options_.typeSystem == TypeSystem::Native) {
-        if (const auto reader = nativeNumberReader(*mapped, "parse"); !reader.empty()) return finish(call(reader));
-    }
-    if (mapped->kind == TypeKind::Number) return finish(call("parseNumber"));
+    if (const auto reader = nativeNumberReader(*mapped, "parse"); !reader.empty()) return finish(call(reader));
+    if (mapped->kind == TypeKind::F64) return finish(call("parseNumber"));
     if (mapped->kind == TypeKind::String) return finish(call("parseString"));
     if (mapped->kind == TypeKind::Boolean) return finish(call("parseBoolean"));
     if (mapped->kind != TypeKind::Array || mapped->parts.empty()) {
         return std::string();
     }
     const TypeKind element = mapped->parts.front().kind;
-    if (element == TypeKind::Number) return finish(call("parseArray<double>"));
+    if (element == TypeKind::F64) return finish(call("parseArray<double>"));
     if (element == TypeKind::String) return finish(call("parseArray<std::string>"));
     if (element == TypeKind::Boolean) return finish(call("parseArray<bool>"));
     return std::string();
@@ -1496,7 +1487,7 @@ std::string Generator::emitJsonParser(const CallExpr& c) {
         published && !published->isError() && !published->isUnknown()) {
         valueType = *published;
     }
-    if (!valueType) valueType = typeFromTypeNode(tn, options_.typeSystem);
+    if (!valueType) valueType = typeFromTypeNode(tn);
     std::string callback;
     std::string callArgs = "cp3_v";
     if (arrow != nullptr) {
@@ -1591,7 +1582,7 @@ Generator::jsonRecordBuildFor(const TypeNode& tn) {
     }
     std::optional<Type> objType;
     if (tn.kind == NodeKind::ObjectType) {
-        if (std::optional<Type> mapped = typeFromTypeNode(tn, options_.typeSystem);
+        if (std::optional<Type> mapped = typeFromTypeNode(tn);
             mapped && mapped->kind == TypeKind::Object) {
             objType = *mapped;
         }
@@ -1606,7 +1597,7 @@ Generator::jsonRecordBuildFor(const TypeNode& tn) {
     if (!objType) return std::nullopt;
     if (std::optional<RecordBuild> build =
             inlineRecordBuild(*objType,
-                              options_.typeSystem == TypeSystem::Native)) {
+                              true)) {
         return std::make_pair(std::move(build->structName),
                               std::move(build->bodyEnd));
     }
@@ -1640,7 +1631,7 @@ std::string Generator::emitJsonParseFile(const CallExpr& c, bool sync) {
                recordBuilderLambdaText(record->second) + ")); })";
     }
     // Primitive / primitive-array T.
-    const std::optional<Type> mapped = typeFromTypeNode(tn, options_.typeSystem);
+    const std::optional<Type> mapped = typeFromTypeNode(tn);
     if (!mapped) return std::string();
     needsJson_ = true;
     const auto callSync = [this, &path](const std::string& reader) {
@@ -1655,17 +1646,15 @@ std::string Generator::emitJsonParseFile(const CallExpr& c, bool sync) {
     const auto emitReader = [sync, &callSync, &callAsync](const std::string& reader) {
         return sync ? callSync(reader) : callAsync(reader);
     };
-    if (options_.typeSystem == TypeSystem::Native) {
-        if (const auto reader = nativeNumberReader(*mapped, "parse"); !reader.empty()) return emitReader(reader);
-    }
-    if (mapped->kind == TypeKind::Number) return emitReader("parseNumber");
+    if (const auto reader = nativeNumberReader(*mapped, "parse"); !reader.empty()) return emitReader(reader);
+    if (mapped->kind == TypeKind::F64) return emitReader("parseNumber");
     if (mapped->kind == TypeKind::String) return emitReader("parseString");
     if (mapped->kind == TypeKind::Boolean) return emitReader("parseBoolean");
     if (mapped->kind != TypeKind::Array || mapped->parts.empty()) {
         return std::string();
     }
     const TypeKind element = mapped->parts.front().kind;
-    if (element == TypeKind::Number) return emitReader("parseArray<double>");
+    if (element == TypeKind::F64) return emitReader("parseArray<double>");
     if (element == TypeKind::String) return emitReader("parseArray<std::string>");
     if (element == TypeKind::Boolean) return emitReader("parseArray<bool>");
     return std::string();
@@ -1692,22 +1681,20 @@ std::string Generator::emitJsonVerify(const CallExpr& c) {
                ").has_value()";
     }
     // Primitive / primitive-array T.
-    const std::optional<Type> mapped = typeFromTypeNode(tn, options_.typeSystem);
+    const std::optional<Type> mapped = typeFromTypeNode(tn);
     if (!mapped) return std::string();
     needsJson_ = true;
-    if (options_.typeSystem == TypeSystem::Native) {
-        if (const auto reader = nativeNumberReader(*mapped, "verify"); !reader.empty()) {
-            return "::cp3::runtime::json::" + reader + "(" + text + ")";
-        }
+    if (const auto reader = nativeNumberReader(*mapped, "verify"); !reader.empty()) {
+        return "::cp3::runtime::json::" + reader + "(" + text + ")";
     }
-    if (mapped->kind == TypeKind::Number) return "::cp3::runtime::json::verifyNumber(" + text + ")";
+    if (mapped->kind == TypeKind::F64) return "::cp3::runtime::json::verifyNumber(" + text + ")";
     if (mapped->kind == TypeKind::String) return "::cp3::runtime::json::verifyString(" + text + ")";
     if (mapped->kind == TypeKind::Boolean) return "::cp3::runtime::json::verifyBoolean(" + text + ")";
     if (mapped->kind != TypeKind::Array || mapped->parts.empty()) {
         return std::string();
     }
     const TypeKind element = mapped->parts.front().kind;
-    if (element == TypeKind::Number) return "::cp3::runtime::json::verifyArray<double>(" + text + ")";
+    if (element == TypeKind::F64) return "::cp3::runtime::json::verifyArray<double>(" + text + ")";
     if (element == TypeKind::String) return "::cp3::runtime::json::verifyArray<std::string>(" + text + ")";
     if (element == TypeKind::Boolean) return "::cp3::runtime::json::verifyArray<bool>(" + text + ")";
     return std::string();

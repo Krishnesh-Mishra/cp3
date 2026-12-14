@@ -75,8 +75,7 @@ Type Analyzer::inferMember(MemberExpr& m) {
                 // v0.3.0 §6.2: the codes are CodeUnit (u16) in native mode,
                 // number in TypeScript mode.
                 Type fn = Type::function(
-                    {stdIntegerType(StdIntegerKind::CodeUnit,
-                                    options_.typeSystem)},
+                    {stdIntegerType(StdIntegerKind::CodeUnit)},
                     Type::string());
                 fn.name = kVariadicOptionalTailLabel;
                 return withType(m, fn);
@@ -87,8 +86,7 @@ Type Analyzer::inferMember(MemberExpr& m) {
                 // native mode). Zero arguments is the empty string; an
                 // out-of-range code is a runtime RangeError.
                 Type fn = Type::function(
-                    {stdIntegerType(StdIntegerKind::CodePoint,
-                                    options_.typeSystem)},
+                    {stdIntegerType(StdIntegerKind::CodePoint)},
                     Type::string());
                 fn.name = kVariadicOptionalTailLabel;
                 return withType(m, fn);
@@ -110,11 +108,6 @@ Type Analyzer::inferMember(MemberExpr& m) {
                     Type::string());
                 fn.name = kVariadicOptionalTailLabel;
                 return withType(m, fn);
-            }
-            if (id.name == "Number") {
-                if (auto t = numberStaticMember(m.property)) {
-                    return withType(m, *t);
-                }
             }
             if (auto t = stdNamespaceMember(id.name, m.property)) {
                 return withType(m, *t);
@@ -394,7 +387,7 @@ Type Analyzer::memberOfProbe(const Type& ot, const std::string& prop,
                 return Type::function({ot}, ot);
             }
             return ambient();
-        case TypeKind::Number:
+        case TypeKind::F64:
             return numberMember(prop);
         case TypeKind::Boolean:
             return ambient();
@@ -409,14 +402,13 @@ Type Analyzer::memberOfProbe(const Type& ot, const std::string& prop,
 Type Analyzer::arrayMember(const Type& arr, const std::string& prop) {
     Type elem = elemOf(arr);
     const Type indexType =
-        stdIntegerType(StdIntegerKind::Index, options_.typeSystem);
+        stdIntegerType(StdIntegerKind::Index);
     if (prop == "length") {
-        return stdIntegerType(StdIntegerKind::Length, options_.typeSystem);
+        return stdIntegerType(StdIntegerKind::Length);
     }
     if (prop == "push" || prop == "unshift") {
         Type f = Type::function({elem},
-                                stdIntegerType(StdIntegerKind::Length,
-                                               options_.typeSystem));
+                                stdIntegerType(StdIntegerKind::Length));
         f.name = kVariadicLabel;
         return f;
     }
@@ -434,7 +426,7 @@ Type Analyzer::arrayMember(const Type& arr, const std::string& prop) {
         // `includes(searchElement, fromIndex?)` - the literal-set form the
         // emitter can lower today (emit_builtin.cpp).
         return withOptionalTail(
-            Type::function({elem, Type::number()}, Type::boolean()));
+            Type::function({elem, Type::f64()}, Type::boolean()));
     }
     // The wave-3 method surface (docs/language-spec/09-arrays-strings.md).
     // `map` / `reduce` are typed by `tryInferArrayCall` because their result
@@ -453,8 +445,7 @@ Type Analyzer::arrayMember(const Type& arr, const std::string& prop) {
         prop == "every") {
         Type pred = Type::function({elem}, Type::boolean());
         Type ret = (prop == "findIndex" || prop == "findLastIndex")
-                       ? stdIntegerType(StdIntegerKind::SignedIndex,
-                                        options_.typeSystem)
+                       ? stdIntegerType(StdIntegerKind::SignedIndex)
                        : Type::boolean();
         return Type::function({pred}, ret);
     }
@@ -467,33 +458,32 @@ Type Analyzer::arrayMember(const Type& arr, const std::string& prop) {
         return Type::function({cb}, Type::array(Type::unknown()));
     }
     if (prop == "at") {
-        return Type::function({Type::number()},
+        return Type::function({Type::f64()},
                               Type::unionOf({elem, Type::undefined()}));
     }
     if (prop == "toReversed") return Type::function({}, arr);
     if (prop == "indexOf" || prop == "lastIndexOf") {
         return withOptionalTail(Type::function(
-            {elem, Type::number()},
-            stdIntegerType(StdIntegerKind::SignedIndex,
-                           options_.typeSystem)));
+            {elem, Type::f64()},
+            stdIntegerType(StdIntegerKind::SignedIndex)));
     }
     if (prop == "splice") {
-        Type f = Type::function({Type::number(), Type::number(), elem},
+        Type f = Type::function({Type::f64(), Type::f64(), elem},
                                 Type::array(elem));
         f.name = kVariadicLabel;
         return f;
     }
     if (prop == "toSpliced") {
-        Type f = Type::function({Type::number(), Type::number(), elem}, arr);
+        Type f = Type::function({Type::f64(), Type::f64(), elem}, arr);
         f.name = kVariadicLabel;
         return f;
     }
     if (prop == "with") {
-        return Type::function({Type::number(), elem}, arr);
+        return Type::function({Type::f64(), elem}, arr);
     }
     if (prop == "copyWithin") {
         return withOptionalTail2(
-            Type::function({Type::number(), Type::number(), Type::number()},
+            Type::function({Type::f64(), Type::f64(), Type::f64()},
                            arr));
     }
     if (prop == "concat") {
@@ -514,21 +504,20 @@ Type Analyzer::arrayMember(const Type& arr, const std::string& prop) {
     }
     if (prop == "binarySearch") {
         return Type::function(
-            {elem}, stdIntegerType(StdIntegerKind::SignedIndex,
-                                   options_.typeSystem));
+            {elem}, stdIntegerType(StdIntegerKind::SignedIndex));
     }
     if (prop == "slice") {
         return withOptionalTail2(
-            Type::function({Type::number(), Type::number()}, Type::array(elem)));
+            Type::function({Type::f64(), Type::f64()}, Type::array(elem)));
     }
     if (prop == "flat") {
         // `flat(depth?)`: one level by default; the call site peels `depth`
         // levels when the depth is a literal (tryInferArrayCall).
         if (elem.kind == TypeKind::Array) {
             return withOptionalTail(
-                Type::function({Type::number()}, Type::array(elemOf(elem))));
+                Type::function({Type::f64()}, Type::array(elemOf(elem))));
         }
-        return withOptionalTail(Type::function({Type::number()}, arr));
+        return withOptionalTail(Type::function({Type::f64()}, arr));
     }
     if (prop == "unique" || prop == "shuffle") {
         return Type::function({}, arr);
@@ -538,11 +527,11 @@ Type Analyzer::arrayMember(const Type& arr, const std::string& prop) {
 
 Type Analyzer::stringMember(const std::string& prop) {
     if (prop == "length") {
-        return stdIntegerType(StdIntegerKind::Length, options_.typeSystem);
+        return stdIntegerType(StdIntegerKind::Length);
     }
     if (prop == "charAt" || prop == "at") {
         return Type::function(
-            {stdIntegerType(StdIntegerKind::Index, options_.typeSystem)},
+            {stdIntegerType(StdIntegerKind::Index)},
             Type::string());
     }
     if (prop == "charCodeAt") {
@@ -550,13 +539,13 @@ Type Analyzer::stringMember(const std::string& prop) {
         // `number` — the NaN off-end sentinel has no integer representation
         // (the CodeUnit row of the draft contract is superseded here).
         return Type::function(
-            {stdIntegerType(StdIntegerKind::Index, options_.typeSystem)},
-            Type::number());
+            {stdIntegerType(StdIntegerKind::Index)},
+            Type::f64());
     }
     if (prop == "codePointAt") {
         return Type::function(
-            {stdIntegerType(StdIntegerKind::Index, options_.typeSystem)},
-            Type::number());
+            {stdIntegerType(StdIntegerKind::Index)},
+            Type::f64());
     }
     if (prop == "concat") {
         // `concat(...values: string[])`: CP3 restricts the arguments to
@@ -581,12 +570,12 @@ Type Analyzer::stringMember(const std::string& prop) {
     }
     if (prop == "repeat") {
         return Type::function(
-            {stdIntegerType(StdIntegerKind::Count, options_.typeSystem)},
+            {stdIntegerType(StdIntegerKind::Count)},
             Type::string());
     }
     if (prop == "padStart" || prop == "padEnd") {
         return withOptionalTail(Type::function(
-            {stdIntegerType(StdIntegerKind::Count, options_.typeSystem),
+            {stdIntegerType(StdIntegerKind::Count),
              Type::string()},
             Type::string()));
     }
@@ -602,9 +591,8 @@ Type Analyzer::stringMember(const std::string& prop) {
     }
     if (prop == "indexOf" || prop == "lastIndexOf") {
         return withOptionalTail(Type::function(
-            {Type::string(), Type::number()},
-            stdIntegerType(StdIntegerKind::SignedIndex,
-                           options_.typeSystem)));
+            {Type::string(), Type::f64()},
+            stdIntegerType(StdIntegerKind::SignedIndex)));
     }
     if (prop == "slice" || prop == "substring") {
         // TS `slice(start?, end?)`: both parameters are optional. `substring`
@@ -612,16 +600,16 @@ Type Analyzer::stringMember(const std::string& prop) {
         // tail means "the default" (NaN -> 0 / to the end in the runtime).
         if (prop == "slice") {
             return withOptionalTail2(
-                Type::function({Type::number(), Type::number()}, Type::string()));
+                Type::function({Type::f64(), Type::f64()}, Type::string()));
         }
         return withOptionalTail(
-            Type::function({Type::number(), Type::number()}, Type::string()));
+            Type::function({Type::f64(), Type::f64()}, Type::string()));
     }
     if (prop == "substr") {
         // `substr(start, length?)`: same shape as `substring` above.
         // Deprecated upstream in JS in favour of `slice`/`substring`.
         return withOptionalTail(
-            Type::function({Type::number(), Type::number()}, Type::string()));
+            Type::function({Type::f64(), Type::f64()}, Type::string()));
     }
     if (prop == "replace" || prop == "replaceAll") {
         // `search` may be a plain string or a `RegExp` (the day-2 corpus pins
@@ -657,7 +645,7 @@ Type Analyzer::stringMember(const std::string& prop) {
     if (prop == "search") {
         // `search(regexp: RegExp): number`: index of the first match.
         return Type::function({Type::named(TypeKind::Class, "RegExp")},
-                              Type::number());
+                              Type::f64());
     }
     if (prop == "match") {
         // `match(regexp: RegExp): string[] | null`: `null` (not
@@ -677,23 +665,22 @@ Type Analyzer::stringMember(const std::string& prop) {
 // integer type. A `number` (double) or float index is a compile error; an
 // integer literal is fine. TypeScript mode is unchanged (a number index).
 void Analyzer::checkNativeIndexType(const IndexExpr& ix) {
-    if (options_.typeSystem != TypeSystem::Native) return;
     if (!ix.index) return;
     const Type index = typeOfExpr(*ix.index);
     if (index.isUnknown() || index.isError() || isPermissive(index)) return;
     if (isNativeInteger(index)) return;
-    if (index.isLiteral() && index.literalBase == TypeKind::Number) {
+    if (index.isLiteral() && index.literalBase == TypeKind::F64) {
         // An integer literal adopts the index type; a fractional/exponent
         // spelling is a float index.
         const std::string& raw = index.numberRaw;
         if (raw.find_first_of(".eE") == std::string::npos) return;
     }
     if (index.isNumber() || isNativeFloat(index) ||
-        (index.isLiteral() && index.literalBase == TypeKind::Number)) {
+        (index.isLiteral() && index.literalBase == TypeKind::F64)) {
         // A fractional/exponent number literal reaching here is a float index.
         reportSuggestive(
             diagcode::kMixedTypeArithmetic, ix.index->span,
-            "type mismatch: an array index must be an integer in native mode, "
+            "type mismatch: an array index must be an integer, "
             "got '" + pretty(index) + "'",
             {"convert the index explicitly with parseTo<T>(x), e.g. "
              "parseTo(i, usize)"});
@@ -703,7 +690,7 @@ void Analyzer::checkNativeIndexType(const IndexExpr& ix) {
 Type Analyzer::inferIndex(IndexExpr& ix) {
     // v0.3.0 §3.5: a literal index that is out of range on a statically known
     // length (an array literal) is a compile error (CP3401 family).
-    if (options_.typeSystem == TypeSystem::Native && ix.object != nullptr &&
+    if (ix.object != nullptr &&
         ix.index != nullptr &&
         ix.object->kind == NodeKind::ArrayLiteral) {
         const auto& arr = static_cast<const ArrayLiteral&>(*ix.object);
@@ -774,7 +761,7 @@ Type Analyzer::indexOfProbe(const Type& ot, IndexExpr& ix) {
             return elemOf(ot);
         case TypeKind::String:
             checkNativeIndexType(ix);
-            return Type::number();
+            return Type::f64();
         case TypeKind::Object:
             return indexOfObject(ot, ix);
         case TypeKind::Literal:
@@ -791,7 +778,7 @@ Type Analyzer::indexOfProbe(const Type& ot, IndexExpr& ix) {
             // A Buffer byte read (`buf[i]`): a `number` (the byte value).
             if (isByteBufferClass(ot)) {
                 checkNativeIndexType(ix);
-                return Type::number();
+                return Type::f64();
             }
             // Record<string, V> / Map<string, V> subscript: a missing key
             // reads `undefined` (same rule as Map.get); a write is checked

@@ -10,11 +10,11 @@ export enum Color {
     Blue,
 }
 
-export function add(a: number, b: number): number;
-export function scale(value: number, factor: number): number;
-export function is_ready(): boolean;
+export function add(a: f64, b: f64): f64;
+export function scale(value: f64, factor: f64): f64;
+export function is_ready(): bool;
 export function greet(name: string): string;
 export function version(): string;
 export function log_message(text: string): void;
-export function checksum(data: Buffer): number;
-export function sum_values(values: number[]): number;
+export function checksum(data: Buffer): f64;
+export function sum_values(values: f64[]): f64;

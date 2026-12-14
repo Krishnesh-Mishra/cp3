@@ -19,9 +19,9 @@
 #         alias declaration (same file)
 #   M-02  at `f` in `declaredAbove = f(2)` answers the function declaration
 #   M-03  at the later read of `declaredAbove` answers the `let` declaration
-#   M-04  at `size` in `interface Sized { size: number }` answers the
+#   M-04  at `size` in `interface Sized { size: f64 }` answers the
 #         interface member declaration (the identifier range on that line)
-#   M-05  at `size` in `size: number = 1` inside class I answers I's field
+#   M-05  at `size` in `size: f64 = 1` inside class I answers I's field
 #         declaration
 #   M-06  at `load` in `s.load()` answers the Store method declaration
 #         (the pin originally considered `.field` on the anonymous object
@@ -30,7 +30,7 @@
 #         can represent faithfully)
 #   M-07  at `helper` in `this.helper(1)` (called from a sibling method)
 #         answers the private helper declaration
-#   M-08  at `retries` in `load(): number { return this.retries; }` answers
+#   M-08  at `retries` in `load(): f64 { return this.retries; }` answers
 #         Store's field declaration
 #   M-09  at `Sized` in the implements clause of I answers the interface
 #         declaration (same-file companion)
@@ -76,18 +76,18 @@ DEFAULT_CP3C = os.path.join(REPO, "build", "windows-release", "bin", "cp3c.exe")
 FIXTURE_NAME = "goto_same_file.cp3"
 
 FIXTURE = (
-    'type Alias = { retries: number; limit: number };\n'
+    'type Alias = { retries: f64; limit: f64 };\n'
     'const x: Alias = { retries: 1, limit: 60 };\n'
-    'function f(x: number): number { return x * 2; }\n'
+    'function f(x: f64): f64 { return x * 2; }\n'
     'let declaredAbove = f(2);\n'
     'class Store {\n'
-    '    retries: number = 1;\n'
-    '    load(): number { return this.retries; }\n'
-    '    run(): number { return this.helper(1); }\n'
-    '    private helper(n: number): number { return n + this.retries; }\n'
+    '    retries: f64 = 1;\n'
+    '    load(): f64 { return this.retries; }\n'
+    '    run(): f64 { return this.helper(1); }\n'
+    '    private helper(n: f64): f64 { return n + this.retries; }\n'
     '}\n'
-    'interface Sized { size: number; }\n'
-    'class I implements Sized { size: number = 1; }\n'
+    'interface Sized { size: f64; }\n'
+    'class I implements Sized { size: f64 = 1; }\n'
     'const obj = { field: f(9) };\n'
     'const s = new Store();\n'
     'const loaded = s.load();\n'
@@ -121,14 +121,14 @@ PIN_SPECS = [
      ("interface Sized { size", len("interface Sized { "), 0),
      ("interface Sized { size", len("interface Sized { "), 0)),
     ("M-05",
-     "gotoDef at size in size: number = 1 answers the class I field "
+     "gotoDef at size in size: f64 = 1 answers the class I field "
      "declaration",
-     ("size: number = 1", 0, 0),
-     ("size: number = 1", 0, 0)),
+     ("size: f64 = 1", 0, 0),
+     ("size: f64 = 1", 0, 0)),
     ("M-06",
      "gotoDef at load in s.load() answers the Store method declaration",
      ("s.load()", len("s."), 0),
-     ("load(): number", 0, 0)),
+     ("load(): f64", 0, 0)),
     ("M-07",
      "gotoDef at helper in this.helper(1) answers the helper declaration",
      ("this.helper(1)", len("this."), 0),
@@ -137,7 +137,7 @@ PIN_SPECS = [
      "gotoDef at retries in the load body answers the Store field "
      "declaration",
      ("return this.retries", len("return this."), 0),
-     ("retries: number = 1", 0, 0)),
+     ("retries: f64 = 1", 0, 0)),
     ("M-09",
      "gotoDef at Sized in the implements clause answers the interface "
      "declaration",

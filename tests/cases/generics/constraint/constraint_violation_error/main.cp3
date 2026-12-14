@@ -1,3 +1,0 @@
-interface Shape { function area(): number; }
-function f<T extends Shape>(x: T): undefined { }
-f<number>(5);

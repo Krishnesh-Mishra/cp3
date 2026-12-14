@@ -1,8 +1,7 @@
 {
   "name": "rust-page",
   "version": "1.0.0",
-  "description": "native typeSystem package fixture",
+  "description": "native package fixture",
   "type": "package",
-  "main": "src/index.cp3",
-  "typeSystem": "native"
+  "main": "src/index.cp3"
 }

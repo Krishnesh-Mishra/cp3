@@ -1,0 +1,2 @@
+function double(n: f64): f64 { return n * 2; }
+export default double;

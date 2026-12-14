@@ -89,8 +89,7 @@ independently of every entry (a direct loop over the formulas).
 - **js**: `JSON.parse(payload)`.
 - **python**: `json.loads(payload)`; plain dicts, no `__slots__`.
 - **cp3**: `JSON.parse<Ev>(payload)` with
-  `interface Ev { id: i64; v: string; score: i64; }`, `typeSystem: "native"`
-  in `package.json`. Two notes:
+  `interface Ev { id: i64; v: string; score: i64; }`. Two notes:
   - The text is built as an array of event strings joined once, not by
     repeated `+=` on a growing string (same construction trick as
     `json-parse-large`), because cp3 strings are immutable.

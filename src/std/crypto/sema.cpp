@@ -42,7 +42,7 @@ namespace {
 
 Type zeroToString() { return Type::function({}, Type::string()); }
 Type numberToBuffer() {
-    return Type::function({Type::number()}, byteBufferType());
+    return Type::function({Type::f64()}, byteBufferType());
 }
 Type stringOrBufferToString() {
     return Type::function({Type::unionOf({Type::string(), byteBufferType()})},
@@ -65,7 +65,7 @@ Type stringToBuffer() {
     return Type::function({Type::string()}, byteBufferType());
 }
 Type stringToBoolean() { return Type::function({Type::string()}, Type::boolean()); }
-Type stringToNumber() { return Type::function({Type::string()}, Type::number()); }
+Type stringToNumber() { return Type::function({Type::string()}, Type::f64()); }
 
 // One implemented member: its name, its type factory and its documentation.
 // The same table drives member typing and the CP3305 candidate list.
@@ -73,7 +73,7 @@ const MemberRow kRows[] = {
     {"randomUUID", zeroToString, "randomUUID(): string",
      "Returns a random UUID (version 4). This one is dependency-free - no "
      "libsodium needed."},
-    {"randomBytes", numberToBuffer, "randomBytes(length: number): Buffer",
+    {"randomBytes", numberToBuffer, "randomBytes(length: usize): Buffer",
      "Returns `length` cryptographically strong random bytes as a `Buffer`."},
     {"sha256", stringOrBufferToString, "sha256(data: string | Buffer): string",
      "Returns the hex-encoded SHA-256 digest of `data`."},
@@ -103,16 +103,16 @@ const MemberRow kRows[] = {
      "Returns the hex-encoded BLAKE2b digest (32 bytes) of `data` "
      "(libsodium crypto_generichash, unkeyed)."},
     {"getRandomValues", numberToBuffer,
-     "getRandomValues(length: number): Buffer",
+     "getRandomValues(length: usize): Buffer",
      "Returns `length` cryptographically strong random bytes as a `Buffer` "
      "(libsodium randombytes; WebCrypto-inspired alias of randomBytes)."},
     {"uuidParse", stringToBuffer, "uuidParse(uuid: string): Buffer",
      "Parses a canonical UUID string into its 16 raw bytes as a `Buffer`. "
      "Throws a catchable error on malformed input."},
-    {"uuidValidate", stringToBoolean, "uuidValidate(uuid: string): boolean",
+    {"uuidValidate", stringToBoolean, "uuidValidate(uuid: string): bool",
      "Returns true iff `uuid` is a canonical UUID string (format only; "
      "the version/variant nibbles are not constrained)."},
-    {"uuidVersion", stringToNumber, "uuidVersion(uuid: string): number",
+    {"uuidVersion", stringToNumber, "uuidVersion(uuid: string): u8",
      "Returns the version nibble (0-15) of a canonical UUID string, "
      "or 0 when the input is not a canonical UUID string."},
     {"sha256Raw", stringOrBufferToBuffer,
@@ -133,13 +133,13 @@ std::optional<Type> Analyzer::cryptoMember(const std::string& prop) {
     if ((prop == "randomBytes" || prop == "getRandomValues") &&
         !member->parts.empty()) {
         member->parts[0] =
-            stdIntegerType(StdIntegerKind::Length, options_.typeSystem);
+            stdIntegerType(StdIntegerKind::Length);
     }
     // The version nibble is a byte: `u8` in a Rust project, `std::uint8_t`
     // in a C++ one, `number` in a TypeScript one.
     if (prop == "uuidVersion" && member->parts.size() >= 2) {
         member->parts.back() =
-            stdIntegerType(StdIntegerKind::ByteValue, options_.typeSystem);
+            stdIntegerType(StdIntegerKind::ByteValue);
     }
     return member;
 }

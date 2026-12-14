@@ -64,9 +64,9 @@ const DocRow kMapDocRows[] = {
     {"get", "get(key: K): V | undefined",
      "Returns the value stored under `key`, or `undefined` when the key is "
      "not in the map."},
-    {"has", "has(key: K): boolean",
+    {"has", "has(key: K): bool",
      "True when `key` is in the map."},
-    {"delete", "delete(key: K): boolean",
+    {"delete", "delete(key: K): bool",
      "Removes `key` from the map and returns whether a key was actually "
      "removed."},
     {"clear", "clear(): void", "Removes every entry from the map."},
@@ -76,12 +76,12 @@ const DocRow kMapDocRows[] = {
      "Returns the values of the map, in insertion order."},
     {"entries", "entries(): [K, V][]",
      "Returns the `[key, value]` pairs of the map, in insertion order."},
-    {"groupBy", "groupBy(list: T[], callback: (item: T, index: number) => K): Map<K, T[]>",
+    {"groupBy", "groupBy(list: T[], callback: (item: T, index: usize) => K): Map<K, T[]>",
      "The static `Map.groupBy`: groups the items by the callback's key."},
     {"forEach", "forEach(callback: (value: V, key: K) => void): void",
      "Calls `callback` for every entry, with the value first and the key "
      "second, in insertion order."},
-    {"size", "size: number", "The number of entries in the map."},
+    {"size", "size: usize", "The number of entries in the map."},
 };
 
 // The documented members of a `Set` (docs/standard-library/04, Map / Set).
@@ -90,8 +90,8 @@ const DocRow kSetDocRows[] = {
      "Adds `value` to the set and returns the set, so calls chain "
      "(`s.add(1).add(2)`). A value that is already in the set keeps its "
      "first position."},
-    {"has", "has(value: T): boolean", "True when `value` is in the set."},
-    {"delete", "delete(value: T): boolean",
+    {"has", "has(value: T): bool", "True when `value` is in the set."},
+    {"delete", "delete(value: T): bool",
      "Removes `value` from the set and returns whether a value was actually "
      "removed."},
     {"clear", "clear(): void", "Removes every value from the set."},
@@ -108,11 +108,11 @@ const DocRow kSetDocRows[] = {
      "Returns a fresh set with the values present in both sets."},
     {"difference", "difference(other: Set<T>): Set<T>",
      "Returns a fresh set with the values not present in `other`."},
-    {"isSubsetOf", "isSubsetOf(other: Set<T>): boolean",
+    {"isSubsetOf", "isSubsetOf(other: Set<T>): bool",
      "True when every value of this set is in `other`."},
-    {"isSupersetOf", "isSupersetOf(other: Set<T>): boolean",
+    {"isSupersetOf", "isSupersetOf(other: Set<T>): bool",
      "True when every value of `other` is in this set."},
-    {"isDisjointFrom", "isDisjointFrom(other: Set<T>): boolean",
+    {"isDisjointFrom", "isDisjointFrom(other: Set<T>): bool",
      "True when this set and `other` share no values."},
     {"symmetricDifference", "symmetricDifference(other: Set<T>): Set<T>",
      "Returns a fresh set with the values present in exactly one of the "
@@ -120,7 +120,7 @@ const DocRow kSetDocRows[] = {
      "order."},
     {"forEach", "forEach(callback: (value: T) => void): void",
      "Calls `callback` for every value, in insertion order."},
-    {"size", "size: number", "The number of values in the set."},
+    {"size", "size: usize", "The number of values in the set."},
 };
 
 // The documented members of an `LRUCache` (capacity-bounded, evicting).
@@ -131,13 +131,13 @@ const DocRow kLruDocRows[] = {
     {"get", "get(key: K): V | undefined",
      "Returns the value stored under `key` and marks it most recently used, "
      "or `undefined` when the key is not in the cache."},
-    {"has", "has(key: K): boolean",
+    {"has", "has(key: K): bool",
      "True when `key` is in the cache (does not affect eviction order)."},
-    {"delete", "delete(key: K): boolean",
+    {"delete", "delete(key: K): bool",
      "Removes `key` from the cache and returns whether it was present."},
     {"clear", "clear(): void", "Removes every entry from the cache."},
-    {"size", "size: number", "The number of entries in the cache."},
-    {"capacity", "capacity: number", "The maximum number of entries."},
+    {"size", "size: usize", "The number of entries in the cache."},
+    {"capacity", "capacity: usize", "The maximum number of entries."},
     {"keys", "keys(): K[]",
      "Returns the keys of the cache, most recently used first."},
 };
@@ -153,8 +153,8 @@ const DocRow kQueueDocRows[] = {
      "Returns the front value of the queue without removing it, or "
      "`undefined` when the queue is empty."},
     {"clear", "clear(): void", "Removes every value from the queue."},
-    {"isEmpty", "isEmpty(): boolean", "True when the queue holds no values."},
-    {"size", "size: number", "The number of values in the queue."},
+    {"isEmpty", "isEmpty(): bool", "True when the queue holds no values."},
+    {"size", "size: usize", "The number of values in the queue."},
 };
 
 // The documented members of a `Stack` (folded in from the former stack module).
@@ -168,8 +168,8 @@ const DocRow kStackDocRows[] = {
      "Returns the top value of the stack without removing it, or "
      "`undefined` when the stack is empty."},
     {"clear", "clear(): void", "Removes every value from the stack."},
-    {"isEmpty", "isEmpty(): boolean", "True when the stack holds no values."},
-    {"size", "size: number", "The number of values in the stack."},
+    {"isEmpty", "isEmpty(): bool", "True when the stack holds no values."},
+    {"size", "size: usize", "The number of values in the stack."},
 };
 
 // The documented members of a `PriorityQueue` (folded in from the former
@@ -203,10 +203,10 @@ const DocRow kRingBufferDocRows[] = {
      "Returns the oldest element without removing it, or `undefined` when the "
      "ring is empty."},
     {"clear", "clear(): void", "Removes every element from the ring."},
-    {"size", "size: number", "The number of elements in the ring."},
-    {"capacity", "capacity: number",
+    {"size", "size: usize", "The number of elements in the ring."},
+    {"capacity", "capacity: usize",
      "The fixed maximum number of elements. Set by the constructor."},
-    {"isFull", "isFull: boolean",
+    {"isFull", "isFull: bool",
      "True when the ring holds `capacity` elements and the next `push` will "
      "overwrite the oldest one."},
 };
@@ -214,13 +214,13 @@ const DocRow kRingBufferDocRows[] = {
 // The documented members of a `BitSet` (folded in from the former bitset
 // module; 64 flags per word with word-parallel bulk operations).
 const DocRow kBitSetDocRows[] = {
-    {"set", "set(index: number): void",
+    {"set", "set(index: usize): void",
      "Sets the flag at `index`, growing the set when needed."},
-    {"get", "get(index: number): boolean",
+    {"get", "get(index: usize): bool",
      "True when the flag at `index` is set; false beyond the size."},
-    {"clear", "clear(index: number): void",
+    {"clear", "clear(index: usize): void",
      "Clears the flag at `index`; beyond the size it is a no-op."},
-    {"count", "count(): number",
+    {"count", "count(): usize",
      "The number of set flags (a word-parallel popcount)."},
     {"and", "and(other: BitSet): BitSet",
      "A fresh set with the flags set in both sets; neither operand changes."},
@@ -240,12 +240,12 @@ const DocRow kMultiMapDocRows[] = {
     {"get", "get(key: K): V[]",
      "Returns all values stored under `key`, in add order, or an empty array "
      "when the key is not in the map."},
-    {"has", "has(key: K): boolean", "True when `key` is in the map."},
-    {"delete", "delete(key: K): boolean",
+    {"has", "has(key: K): bool", "True when `key` is in the map."},
+    {"delete", "delete(key: K): bool",
      "Removes `key` and all its values, returning whether a key was actually "
      "removed."},
     {"clear", "clear(): void", "Removes every entry from the map."},
-    {"size", "size: number", "The number of distinct keys in the map."},
+    {"size", "size: usize", "The number of distinct keys in the map."},
 };
 
 // The documented members of a `ConcurrentMap` (folded in from the former
@@ -258,13 +258,13 @@ const DocRow kConcurrentMapDocRows[] = {
     {"get", "get(key: K): V | undefined",
      "Returns a copy of the value stored under `key`, or `undefined` when "
      "the key is not in the map. Thread-safe."},
-    {"has", "has(key: K): boolean",
+    {"has", "has(key: K): bool",
      "True when `key` is in the map. Thread-safe (not atomic with a "
      "following `get`)."},
-    {"delete", "delete(key: K): boolean",
+    {"delete", "delete(key: K): bool",
      "Removes `key` from the map and returns whether a key was actually "
      "removed. Thread-safe."},
-    {"size", "size: number",
+    {"size", "size: usize",
      "The number of entries in the map. Thread-safe (point-in-time)."},
 };
 
@@ -345,7 +345,7 @@ Type Analyzer::collectionsMember(const Type& recv, const std::string& prop,
         // The count/capacity surface is the std count width: `usize` in a
         // Rust project (`size_t` in a C++ one; number in TypeScript).
         if (prop == "size" || prop == "capacity") {
-            return stdIntegerType(StdIntegerKind::Length, options_.typeSystem);
+            return stdIntegerType(StdIntegerKind::Length);
         }
         if (prop == "set") {
             return Type::function({first, second}, Type::voidType());
@@ -367,7 +367,7 @@ Type Analyzer::collectionsMember(const Type& recv, const std::string& prop,
         const Type elem =
             recv.parts.empty() ? Type::unknown() : recv.parts.front();
         if (prop == "size") {
-            return stdIntegerType(StdIntegerKind::Length, options_.typeSystem);
+            return stdIntegerType(StdIntegerKind::Length);
         }
         if (prop == "enqueue") {
             return Type::function({elem}, Type::voidType());
@@ -384,7 +384,7 @@ Type Analyzer::collectionsMember(const Type& recv, const std::string& prop,
         const Type elem =
             recv.parts.empty() ? Type::unknown() : recv.parts.front();
         if (prop == "size") {
-            return stdIntegerType(StdIntegerKind::Length, options_.typeSystem);
+            return stdIntegerType(StdIntegerKind::Length);
         }
         if (prop == "push") {
             return Type::function({elem}, Type::voidType());
@@ -412,7 +412,7 @@ Type Analyzer::collectionsMember(const Type& recv, const std::string& prop,
         const Type elem =
             recv.parts.empty() ? Type::unknown() : recv.parts.front();
         if (prop == "size" || prop == "capacity") {
-            return stdIntegerType(StdIntegerKind::Length, options_.typeSystem);
+            return stdIntegerType(StdIntegerKind::Length);
         }
         if (prop == "isFull") return Type::boolean();
         if (prop == "push") return Type::function({elem}, Type::voidType());
@@ -428,7 +428,7 @@ Type Analyzer::collectionsMember(const Type& recv, const std::string& prop,
         // The index/count surface is the std count width: `usize` in a Rust
         // project (`size_t` in a C++ one; number in TypeScript).
         const Type index =
-            stdIntegerType(StdIntegerKind::Length, options_.typeSystem);
+            stdIntegerType(StdIntegerKind::Length);
         if (prop == "set" || prop == "clear") {
             return Type::function({index}, Type::voidType());
         }
@@ -446,7 +446,7 @@ Type Analyzer::collectionsMember(const Type& recv, const std::string& prop,
         const Type value =
             recv.parts.size() >= 2 ? recv.parts[1] : Type::unknown();
         if (prop == "size") {
-            return stdIntegerType(StdIntegerKind::Length, options_.typeSystem);
+            return stdIntegerType(StdIntegerKind::Length);
         }
         if (prop == "add") {
             return Type::function({key, value}, Type::voidType());
@@ -466,7 +466,7 @@ Type Analyzer::collectionsMember(const Type& recv, const std::string& prop,
         const Type second =
             recv.parts.size() >= 2 ? recv.parts[1] : Type::unknown();
         if (prop == "size") {
-            return stdIntegerType(StdIntegerKind::Length, options_.typeSystem);
+            return stdIntegerType(StdIntegerKind::Length);
         }
         if (prop == "set") {
             return Type::function({first, second}, Type::voidType());
@@ -488,7 +488,7 @@ Type Analyzer::collectionsMember(const Type& recv, const std::string& prop,
     const Type second =
         recv.parts.size() >= 2 ? recv.parts[1] : Type::unknown();
     if (prop == "size") {
-        return stdIntegerType(StdIntegerKind::Length, options_.typeSystem);
+        return stdIntegerType(StdIntegerKind::Length);
     }
     if (isMap) {
         if (prop == "set") {
@@ -616,7 +616,7 @@ bool Analyzer::tryInferCollectionsStaticCall(CallExpr& call, MemberExpr& m,
     if (cb != nullptr && cb->kind == NodeKind::ArrowFunction) {
         auto& arrow = static_cast<ArrowFunction&>(*cb);
         const std::vector<Type> context = {
-        elem, stdIntegerType(StdIntegerKind::Index, options_.typeSystem),
+        elem, stdIntegerType(StdIntegerKind::Index),
         Type::array(elem)};
         key = widen(inferArrowReturn(arrow, context));
         // Publish the inferred signature for codegen's parameter types.
@@ -651,7 +651,7 @@ bool Analyzer::tryInferCollectionsStaticCall(CallExpr& call, MemberExpr& m,
     // the same pattern: inferArrowReturn + publish, then return.)
     if (cb != nullptr && cb->kind == NodeKind::ArrowFunction) {
         const std::vector<Type> context = {
-        elem, stdIntegerType(StdIntegerKind::Index, options_.typeSystem),
+        elem, stdIntegerType(StdIntegerKind::Index),
         Type::array(elem)};
         withType(*cb, Type::function(context, key));
     }

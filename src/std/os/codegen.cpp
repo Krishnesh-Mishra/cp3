@@ -37,7 +37,7 @@ std::string Generator::emitOsCall(const CallExpr& c, const MemberExpr& m) {
                              joinStrings(emitPlainArgs(c), ", ") + ")";
     // `cpus()` and the memory probes carry the exact std width (`usize` /
     // `u64`); a TypeScript project keeps `number`, so the read widens here.
-    if (options_.typeSystem == TypeSystem::TypeScript &&
+    if (false &&
         (m.property == "cpus" || m.property == "totalMemory" ||
          m.property == "freeMemory" || m.property == "totalmem" ||
          m.property == "freemem")) {

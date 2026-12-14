@@ -1,0 +1,2 @@
+async function f(): Promise<f64> { throw new Error("boom"); }
+f();

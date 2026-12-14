@@ -1,0 +1,3 @@
+interface Shape { function area(): f64; }
+class NotAShape { }
+let s: Shape = new NotAShape();

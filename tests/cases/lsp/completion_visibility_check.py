@@ -41,7 +41,7 @@
 #           names at: the statement position. Interpretation documented.)
 #       H-06 recursion: completion after `return fi` offers `fib`.
 #       H-07 closure capture: completion at the tail of
-#           `const g = (x: number): number => x + li` offers `limit`.
+#           `const g = (x: f64): f64 => x + li` offers `limit`.
 #       H-08 loop variable: `i` offered after `i` inside the loop body, and
 #           NOT offered after `i` outside the loop in the same function. Both
 #           polarities are pinned. The task pins the two polarities as "two
@@ -104,7 +104,7 @@ DEFAULT_CP3C = os.path.join(REPO, "build", "windows-release", "bin", "cp3c.exe")
 # -----------------------------------------------------------------------------
 
 EXPORTED_STORE = (
-    'export class Store { constructor() {} limit(): number { return 5; } }\n'
+    'export class Store { constructor() {} limit(): f64 { return 5; } }\n'
 )
 
 MAIN_G01 = (
@@ -114,24 +114,24 @@ MAIN_G01 = (
 )
 
 PARAMS = (
-    'export interface P { retries: number }\n'
+    'export interface P { retries: f64 }\n'
 )
 
 INTERFACE_IMPORT = (
     'import { P } from "./params.cp3";\n'
-    'function f(x: P): void {\n'
+    'function f(x: P): undefined {\n'
     '  x.\n'
     '}\n'
 )
 
 BASE = (
-    'export class Base { report(): number { return 1; } }\n'
+    'export class Base { report(): f64 { return 1; } }\n'
 )
 
 SIBLING_A = (
     'import { Base } from "./base.cp3";\n'
     'class Sub extends Base {\n'
-    '    get(): number { return 1; }\n'
+    '    get(): f64 { return 1; }\n'
     '}\n'
     'const a = new Sub();\n'
     'class Sib extends Base {\n'
@@ -143,14 +143,14 @@ SIBLING_A = (
 # H-01: an empty `try` block at the end of the file (the editor state right
 # after the user types `try {`).
 H01_TRY_EMPTY = (
-    'function main(): void {\n'
+    'function main(): undefined {\n'
     '  try {\n'
     '    \n'
 )
 
 # H-02: an empty `finally` block at the end of the file.
 H02_FINALLY_EMPTY = (
-    'function main(): void {\n'
+    'function main(): undefined {\n'
     '  try {\n'
     '  } finally {\n'
     '    \n'
@@ -165,26 +165,26 @@ H03_ASYNC_AWAIT = (
 # H-04/H-05 share this fixture: line 1 is the empty line at statement
 # position inside `outer`'s body.
 H04_NESTED_FUNCTION = (
-    'function outer(): void {\n'
+    'function outer(): undefined {\n'
     '  \n'
-    '  function inner(): void {}\n'
+    '  function inner(): undefined {}\n'
     '  const c = inn\n'
     '}\n'
 )
 
 H06_RECURSION = (
-    'function fib(n: number): number {\n'
+    'function fib(n: f64): f64 {\n'
     '  return fi\n'
     '}\n'
 )
 
 H07_CLOSURE_CAPTURE = (
     'const limit = 5;\n'
-    'const g = (x: number): number => x + li\n'
+    'const g = (x: f64): f64 => x + li\n'
 )
 
 H08_LOOP_VARIABLE = (
-    'function run(): void {\n'
+    'function run(): undefined {\n'
     '  for (const i of [1, 2]) {\n'
     '    i\n'
     '  }\n'
@@ -198,9 +198,9 @@ H09_MEMBER_PREFIX = (
 )
 
 H10_NESTED_CLOSURE = (
-    'function main(items: number[], arr: number[]): void {\n'
+    'function main(items: f64[], arr: f64[]): undefined {\n'
     '  for (const y of items) {\n'
-    '    const f = (z: number): number => {\n'
+    '    const f = (z: f64): f64 => {\n'
     '      return y\n'
     '    };\n'
     '    arr.push(f(y));\n'
@@ -209,7 +209,7 @@ H10_NESTED_CLOSURE = (
 )
 
 H11_CATCH_STATEMENT = (
-    'function main(): void {\n'
+    'function main(): undefined {\n'
     '  try {\n'
     '  } catch (e) {\n'
     '    \n'

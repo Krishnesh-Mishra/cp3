@@ -110,25 +110,6 @@ bool parsePackageValueOption(const std::vector<std::string>& tokens,
         opt.initType = value;
         return true;
     }
-    if (t == "--type-system" || cp3::cli::startsWith(t, "--type-system=")) {
-        std::string value;
-        if (t == "--type-system") {
-            if (i + 1 >= tokens.size()) {
-                err = "--type-system requires a value (typescript|cpp|rust)";
-                return true;
-            }
-            value = tokens[++i];
-        } else {
-            value = t.substr(std::strlen("--type-system="));
-        }
-        if (value != "typescript" && value != "cpp" && value != "rust") {
-            err = "invalid --type-system '" + value +
-                  "' (expected typescript, cpp or rust)";
-            return true;
-        }
-        opt.initTypeSystem = value;
-        return true;
-    }
     if (t == "--description" || cp3::cli::startsWith(t, "--description=")) {
         std::string value;
         if (t == "--description") {

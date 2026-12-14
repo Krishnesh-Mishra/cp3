@@ -54,8 +54,10 @@ struct PlatformCacheArtifact {
 };
 
 // The manifest of one platform's cached artifacts.
+inline constexpr int kPlatformCacheFormatVersion = 2;
+
 struct PlatformCacheManifest {
-    int formatVersion = 1;
+    int formatVersion = kPlatformCacheFormatVersion;
     std::string platform;   // the canonical arch-qualified platform id
     std::string abi;        // the C++ ABI the artifact was built for
     std::string kind;       // the artifact kind ("object")

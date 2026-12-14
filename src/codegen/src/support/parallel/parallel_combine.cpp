@@ -93,8 +93,7 @@ bool mentionsName(const Expr& e, const std::string& name) {
 // runtime hands the closure a double accumulator and a double index.
 // Sema's published type wins; the structural fallback resolves the project's
 // plain vocabulary (`i64` in a rust project).
-bool numberAnnotation(const TypePtr& type, const SemaResult& sema,
-                      TypeSystem typeSystem) {
+bool numberAnnotation(const TypePtr& type, const SemaResult& sema) {
     if (!type) return true;
     if (const Type* published = sema.typeOf(type->nodeId)) {
         if (!published->isUnknown() && !published->isError()) {
@@ -104,30 +103,28 @@ bool numberAnnotation(const TypePtr& type, const SemaResult& sema,
                    isNativeInteger(*published);
         }
     }
-    const std::optional<Type> t = typeFromTypeNode(*type, typeSystem);
+    const std::optional<Type> t = typeFromTypeNode(*type);
     return t && (t->isNumber() ||
                  (t->isLiteral() && t->literalBaseType().isNumber()) ||
                  isNativeInteger(*t));
 }
 
-bool paramAnnotationIsNumber(const Parameter& p, const SemaResult& sema,
-                             TypeSystem typeSystem) {
-    return numberAnnotation(p.type, sema, typeSystem);
+bool paramAnnotationIsNumber(const Parameter& p, const SemaResult& sema) {
+    return numberAnnotation(p.type, sema);
 }
 
 // The two plain parameter names of a reduce body; false for anything else
 // (rest/ref/optional/default/missing or non-number annotations), which keeps
 // the shape out of the combine gate.
 bool reduceParamNames(const ArrowFunction& body, std::string& accParam,
-                      std::string& indexParam, const SemaResult& sema,
-                      TypeSystem typeSystem) {
+                      std::string& indexParam, const SemaResult& sema) {
     if (body.params.size() != 2 || !body.params[0] || !body.params[1]) {
         return false;
     }
     for (const auto& param : body.params) {
         if (param->isRest || param->isRef || param->optional ||
             param->defaultValue ||
-            !paramAnnotationIsNumber(*param, sema, typeSystem)) {
+            !paramAnnotationIsNumber(*param, sema)) {
             return false;
         }
     }
@@ -224,14 +221,14 @@ std::optional<ParallelCombine> integerAddShape(const Expr& init,
 std::optional<ParallelCombine> parallelReduceCombine(
     const ArrowFunction& body, const Expr& init,
     const std::unordered_map<std::string, const FunctionDeclaration*>& functions,
-    const SemaResult& sema, TypeSystem typeSystem) {
+    const SemaResult& sema) {
     if (body.isAsync || !body.typeParams.empty()) return std::nullopt;
     std::string accParam;
     std::string indexParam;
-    if (!reduceParamNames(body, accParam, indexParam, sema, typeSystem)) {
+    if (!reduceParamNames(body, accParam, indexParam, sema)) {
         return std::nullopt;
     }
-    if (!numberAnnotation(body.returnType, sema, typeSystem)) {
+    if (!numberAnnotation(body.returnType, sema)) {
         return std::nullopt;
     }
     if (!body.expressionBody || !body.body) return std::nullopt;
@@ -250,7 +247,7 @@ std::optional<ParallelCombine> parallelReduceCombine(
         if (!isNamed(b.left.get(), accParam)) return std::nullopt;
         if (mentionsName(*b.right, accParam)) return std::nullopt;
         const bool pure = parallelPureIntegerExpr(*b.right, indexOnly, functions,
-                                                  sema, typeSystem);
+                                                  sema);
         if (b.op == BinaryOp::Add) {
             // The exact integer form needs no literal identity: the runtime
             // folds every chunk from zero, checks the ordered prefix against
@@ -260,8 +257,7 @@ std::optional<ParallelCombine> parallelReduceCombine(
             if (auto integer = integerAddShape(init, body, indexParam, sema)) {
                 if (pure ||
                     parallelPureIntegerExpr(
-                        *b.right, indexOnly, functions, sema, typeSystem,
-                        /*allowExactIntegerConversions=*/true)) {
+                        *b.right, indexOnly, functions, sema, /*allowExactIntegerConversions=*/true)) {
                     integer->rhs = b.right.get();
                     return integer;
                 }
@@ -282,16 +278,13 @@ std::optional<ParallelCombine> parallelReduceCombine(
         const auto& c = static_cast<const ConditionalExpr&>(*value);
         const std::unordered_set<std::string> both{accParam, indexParam};
         if (!c.condition ||
-            !parallelPureIntegerExpr(*c.condition, both, functions, sema,
-                                     typeSystem)) {
+            !parallelPureIntegerExpr(*c.condition, both, functions, sema)) {
             return std::nullopt;
         }
         if (!c.whenTrue ||
-            !parallelPureIntegerExpr(*c.whenTrue, both, functions, sema,
-                                     typeSystem) ||
+            !parallelPureIntegerExpr(*c.whenTrue, both, functions, sema) ||
             !c.whenFalse ||
-            !parallelPureIntegerExpr(*c.whenFalse, both, functions, sema,
-                                     typeSystem)) {
+            !parallelPureIntegerExpr(*c.whenFalse, both, functions, sema)) {
             return std::nullopt;
         }
         // max/min are associative and idempotent, so any integral literal

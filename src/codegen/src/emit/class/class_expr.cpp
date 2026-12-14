@@ -290,8 +290,7 @@ std::string Generator::emitModelNew(const NewExpr& n, bool byValue) {
     std::vector<Type> instArgs;
     if (cm->decl) {
         for (const auto& ta : n.typeArgs) {
-            if (ta) instArgs.push_back(modelTypeFromTypeNode(*ta,
-                                                         options_.typeSystem));
+            if (ta) instArgs.push_back(modelTypeFromTypeNode(*ta));
         }
         // A bare `new Box(...)` fills from the declared parameter defaults
         // (`<T = U>`), so the struct spelling is stable instead of rejected.
@@ -301,16 +300,14 @@ std::string Generator::emitModelNew(const NewExpr& n, bool byValue) {
              ++i) {
             const auto& tp = cm->decl->typeParams[i];
             if (tp && tp->defaultType) {
-                instArgs.push_back(modelTypeFromTypeNode(*tp->defaultType,
-                                                  options_.typeSystem));
+                instArgs.push_back(modelTypeFromTypeNode(*tp->defaultType));
             } else {
                 instArgs.push_back(Type::undefined());
             }
         }
     } else {
         for (const auto& ta : n.typeArgs) {
-            if (ta) instArgs.push_back(modelTypeFromTypeNode(*ta,
-                                                         options_.typeSystem));
+            if (ta) instArgs.push_back(modelTypeFromTypeNode(*ta));
         }
     }
     std::string error;

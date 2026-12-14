@@ -789,7 +789,7 @@ class Suite:
         scratch.mkdir(parents=True, exist_ok=True)
         (scratch / "package.json").write_text(json.dumps({
             "name": "compression-fixture", "type": "application",
-            "main": "server.cp3", "typeSystem": "typescript",
+            "main": "server.cp3",
         }), encoding="utf-8")
         shutil.copyfile(FIXTURES / "server" / "server_compression.cp3", scratch / "server.cp3")
         (scratch / "asset.txt").write_bytes(payload)

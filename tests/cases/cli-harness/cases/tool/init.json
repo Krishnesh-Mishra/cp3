@@ -16,8 +16,7 @@
             "json_paths": {
               "name": "work",
               "main": "src/index.cp3",
-              "type": "application",
-              "typeSystem": "typescript"
+              "type": "application"
             }
           },
           "src/index.cp3": {

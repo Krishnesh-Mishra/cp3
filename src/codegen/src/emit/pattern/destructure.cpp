@@ -258,7 +258,7 @@ void PatternEmitter::walkArrayPattern(const ArrayPattern& ap, const Site& site,
                 any = true;
             }
             if (!any) {
-                restElem = Type::unionOf({Type::number(), Type::undefined()});
+                restElem = Type::unionOf({Type::f64(), Type::undefined()});
             }
         }
         CppInfo ec;

@@ -12,7 +12,6 @@ cp3 run
 The scaffold writes `package.json` and `src/index.cp3`. The manifest fields that matter for a JS port:
 
 - `"main"`: `"src/index.cp3"` - the entry file selected when no path is given
-- `"typeSystem"`: `"typescript"` by default - the type vocabulary; chapter 2 covers `"native"`
 
 `package.json` in CP3 is project metadata. No npm install step runs it.
 
@@ -24,10 +23,10 @@ import JSON from "std/json";
 
 interface Report {
   name: string;
-  scores: number[];
+  scores: f64[];
 }
 
-function ranked(report: Report): number[] {
+function ranked(report: Report): f64[] {
   const scores = report.scores.slice();
   scores.sort((left, right) => left > right);
   return scores;

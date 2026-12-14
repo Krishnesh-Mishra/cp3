@@ -1,0 +1,2 @@
+function addTen(ref x: f64): undefined { x = x + 10; }
+addTen("s");

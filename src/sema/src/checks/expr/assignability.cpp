@@ -40,7 +40,7 @@ bool Analyzer::wouldAccept(const Type& from, const Type& to, bool freshLiteral) 
     // get the same rule).
     if (!to.isUnion() && !to.isNullable() &&
         (isNativeType(from) || isNativeType(to))) {
-        if (from.isLiteral() && from.literalBase == TypeKind::Number &&
+        if (from.isLiteral() && from.literalBase == TypeKind::F64 &&
             isNativeType(to)) {
             return nativeCanRepresentLiteral(to, from);
         }
@@ -53,7 +53,7 @@ bool Analyzer::wouldAccept(const Type& from, const Type& to, bool freshLiteral) 
     // `number` (spec 04 / TS parity). A string-backed enum has no numeric
     // reading and stays unassignable to `number`, and `number` does not flow
     // back into any enum implicitly (CP3401).
-    if (from.kind == TypeKind::Enum && to.kind == TypeKind::Number) {
+    if (from.kind == TypeKind::Enum && to.kind == TypeKind::F64) {
         const auto found = enums_.find(from.name);
         return found != enums_.end() && !found->second.stringBacked;
     }
@@ -180,13 +180,6 @@ bool Analyzer::objectAccepts(const Type& from, const Type& to, bool fresh) {
 void Analyzer::checkAssign(const Type& from, const Type& to,
                            const SourceSpan& span, bool freshLiteral) {
     if (wouldAccept(from, to, freshLiteral)) return;
-    if (from.isDecimalString() && to.isNumber()) {
-        reportSuggestive(diagcode::kTypeMismatch, span,
-            "type mismatch: " + describe(from) + " preserves the exact native integer. "
-            "Use parseInt(value, 10) if a number is needed and precision loss is acceptable.",
-            {"keep the value as a string to preserve all digits"});
-        return;
-    }
     if (from.isUnknown() && !to.isUnknown() && !isAmbientType(to) &&
         !to.isVoid()) {
         report(diagcode::kUnknownType, span,
@@ -226,13 +219,13 @@ void Analyzer::checkAssign(const Type& from, const Type& to,
     if (!to.isUnion() && !to.isNullable() &&
         (isNativeType(from) || isNativeType(to))) {
         const bool scalarFrom =
-            isNativeType(from) || from.kind == TypeKind::Number ||
-            (from.isLiteral() && from.literalBase == TypeKind::Number);
-        const bool scalarTo = isNativeType(to) || to.kind == TypeKind::Number;
+            isNativeType(from) || from.kind == TypeKind::F64 ||
+            (from.isLiteral() && from.literalBase == TypeKind::F64);
+        const bool scalarTo = isNativeType(to) || to.kind == TypeKind::F64;
         if (scalarFrom && scalarTo) {
             reportSuggestive(
                 diagcode::kMixedTypeArithmetic, span,
-                "type mismatch: native mode has no implicit numeric conversion "
+                "type mismatch: no implicit numeric conversion "
                 "from '" +
                     pretty(from) + "' to '" + pretty(to) +
                     "'; convert explicitly with parseTo<T>(x)",

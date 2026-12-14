@@ -1,0 +1,2 @@
+export interface Foo { id: f64 }
+export function inc(f: f64): Foo { return { id: f + 2 }; }

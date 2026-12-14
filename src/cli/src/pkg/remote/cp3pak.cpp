@@ -76,13 +76,13 @@ bool parseManifest(const std::string& text, Cp3pakManifest& manifest,
         err = std::string(kManifestName) + ": missing integer formatVersion";
         return false;
     }
-    manifest.formatVersion = static_cast<int>(version->number);
-    if (manifest.formatVersion != kCp3pakFormatVersion) {
+    if (version->number != kCp3pakFormatVersion) {
         err = "unsupported .cp3pak formatVersion " +
-              std::to_string(manifest.formatVersion) +
-              " (rebuild the package with a newer cp3c)";
+              std::to_string(version->number) +
+              " (rebuild and reinstall the package with this cp3c)";
         return false;
     }
+    manifest.formatVersion = kCp3pakFormatVersion;
     if (const std::string* name = doc.stringField("name")) {
         manifest.name = *name;
     }
@@ -98,6 +98,19 @@ bool parseManifest(const std::string& text, Cp3pakManifest& manifest,
 }
 
 }  // namespace
+
+bool validateInstalledCp3pak(const std::filesystem::path& root, std::string& err) {
+    const auto metadata = root / kManifestName;
+    std::error_code ec;
+    if (!std::filesystem::exists(metadata, ec) && !ec) return true;
+    std::string text;
+    if (!readTextFile(metadata, text)) {
+        err = "cannot read " + metadata.string();
+        return false;
+    }
+    Cp3pakManifest manifest;
+    return parseManifest(text, manifest, err);
+}
 
 bool writeCp3pak(const std::filesystem::path& outPath,
                  const Cp3pakManifest& manifest,

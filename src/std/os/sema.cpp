@@ -39,16 +39,16 @@ const MemberRow kOsRows[] = {
      "Returns the path of the system's temporary directory."},
     {"hostname", zeroToString, "hostname(): string",
      "Returns the host name of the machine."},
-    {"cpus", zeroToNumber, "cpus(): number",
+    {"cpus", zeroToNumber, "cpus(): usize",
      "Returns the number of logical CPU cores."},
-    {"totalMemory", zeroToNumber, "totalMemory(): number",
+    {"totalMemory", zeroToNumber, "totalMemory(): u64",
      "Returns the total amount of system memory in bytes."},
-    {"freeMemory", zeroToNumber, "freeMemory(): number",
+    {"freeMemory", zeroToNumber, "freeMemory(): u64",
      "Returns the amount of free system memory in bytes."},
-    {"totalmem", zeroToNumber, "totalmem(): number",
+    {"totalmem", zeroToNumber, "totalmem(): u64",
      "Returns the total amount of system memory in bytes (the Node "
      "`os.totalmem()` name)."},
-    {"freemem", zeroToNumber, "freemem(): number",
+    {"freemem", zeroToNumber, "freemem(): u64",
      "Returns the amount of free system memory in bytes (the Node "
      "`os.freemem()` name)."},
     // `loadavg()` and `networkInterfaces()` return tuples/arrays and are
@@ -73,17 +73,17 @@ std::optional<Type> Analyzer::osMember(const std::string& prop) {
     // project keeps `number`.
     if (prop == "cpus") {
         return Type::function(
-            {}, stdIntegerType(StdIntegerKind::Count, options_.typeSystem));
+            {}, stdIntegerType(StdIntegerKind::Count));
     }
     if (prop == "totalMemory" || prop == "freeMemory" ||
         prop == "totalmem" || prop == "freemem") {
         return Type::function(
-            {}, stdIntegerType(StdIntegerKind::FileSize, options_.typeSystem));
+            {}, stdIntegerType(StdIntegerKind::FileSize));
     }
     if (prop == "loadavg") {
         const Type t = makeObjectType({}, false, true,
-                                      {Type::number(), Type::number(),
-                                       Type::number()});
+                                      {Type::f64(), Type::f64(),
+                                       Type::f64()});
         return Type::function({}, t);
     }
     if (prop == "networkInterfaces") {

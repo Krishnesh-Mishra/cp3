@@ -55,15 +55,14 @@ bool isNumberType(const Type& t) {
 // type wins, and the structural fallback uses the project's vocabulary so a
 // plain `i64` in a rust project is a native integer rather than an unknown
 // TypeScript name.
-bool annotationIsNumber(const TypePtr& type, const SemaResult& sema,
-                        TypeSystem typeSystem) {
+bool annotationIsNumber(const TypePtr& type, const SemaResult& sema) {
     if (!type) return true;  // no annotation: the proof uses the initializer
     if (const Type* published = sema.typeOf(type->nodeId)) {
         if (!published->isUnknown() && !published->isError()) {
             return isNumberType(*published);
         }
     }
-    const std::optional<Type> t = typeFromTypeNode(*type, typeSystem);
+    const std::optional<Type> t = typeFromTypeNode(*type);
     return t && isNumberType(*t);
 }
 
@@ -135,9 +134,8 @@ public:
     Classifier(
         const std::unordered_map<std::string, const FunctionDeclaration*>&
             functions,
-        const SemaResult& sema, TypeSystem typeSystem,
-        bool allowExactIntegerConversions)
-        : functions_(functions), sema_(sema), typeSystem_(typeSystem),
+        const SemaResult& sema, bool allowExactIntegerConversions)
+        : functions_(functions), sema_(sema),
           allowExactIntegerConversions_(allowExactIntegerConversions) {}
 
     bool expression(const Expr& e, const std::unordered_set<std::string>& names,
@@ -311,7 +309,7 @@ private:
         } else if (fd.returnType == nullptr) {
             return false;
         }
-        if (!annotationIsNumber(fd.returnType, sema_, typeSystem_)) {
+        if (!annotationIsNumber(fd.returnType, sema_)) {
             return false;
         }
 
@@ -328,7 +326,7 @@ private:
             // Explicit non-number annotations reject even if sema resolved a
             // numeric signature: codegen passes doubles, so do not erase them.
             if (p->type != nullptr &&
-                !annotationIsNumber(p->type, sema_, typeSystem_)) {
+                !annotationIsNumber(p->type, sema_)) {
                 return false;
             }
             bool typed = p->type != nullptr;
@@ -418,7 +416,7 @@ private:
                 !d->init) {
                 return false;
             }
-            if (!annotationIsNumber(d->type, sema_, typeSystem_)) return false;
+            if (!annotationIsNumber(d->type, sema_)) return false;
             if (!expression(*d->init, ctx.locals, ctx.facts)) return false;
             const std::string& name =
                 static_cast<const Identifier&>(*d->id).name;
@@ -534,7 +532,6 @@ private:
     const std::unordered_map<std::string, const FunctionDeclaration*>&
         functions_;
     const SemaResult& sema_;
-    TypeSystem typeSystem_;
     bool allowExactIntegerConversions_ = false;
     std::unordered_map<std::string, Verdict> states_;
 };
@@ -544,10 +541,8 @@ private:
 bool parallelPureIntegerExpr(
     const Expr& e, const std::unordered_set<std::string>& integerNames,
     const std::unordered_map<std::string, const FunctionDeclaration*>& functions,
-    const SemaResult& sema, TypeSystem typeSystem,
-    bool allowExactIntegerConversions) {
-    Classifier classifier(functions, sema, typeSystem,
-                          allowExactIntegerConversions);
+    const SemaResult& sema, bool allowExactIntegerConversions) {
+    Classifier classifier(functions, sema, allowExactIntegerConversions);
     return classifier.expression(e, integerNames, {});
 }
 

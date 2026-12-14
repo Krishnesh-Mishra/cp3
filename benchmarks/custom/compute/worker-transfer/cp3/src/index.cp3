@@ -3,64 +3,64 @@ import console from "std/console";
 // worker-transfer (cp3 entry) -- 4 persistent Workers (src/worker.cp3),
 // pool created once; 800 rounds, one request per worker per round.
 // Each round issues all 4 requests before awaiting any reply, then
-// folds replies in worker order. See README for the typescript-mode
-// package note (native-mode record payloads fail CP3907).
+// folds replies in worker order. The payload uses f64 for numeric fields.
 
-type Msg = { id: number, kind: number, text: string, inner: { values: number[] } };
+type Msg = { id: f64, kind: f64, text: string, inner: { values: f64[] } };
 
 const WORKERS = 4;
 const ROUNDS = 800;
-const MOD = 1000003;
+const MOD: f64 = 1000003;
 
 const w0 = new Worker("./worker.cp3");
 const w1 = new Worker("./worker.cp3");
 const w2 = new Worker("./worker.cp3");
 const w3 = new Worker("./worker.cp3");
 
-function makeMsg(id: number): Msg {
+function makeMsg(id: f64): Msg {
   const kind = id % 3;
   if (kind === 1) {
-    const values: number[] = [];
-    for (let i = 0; i < 1024; i++) values.push((i * 37 + id * 101) % 10007);
+    const values: f64[] = [];
+    for (let i: f64 = 0; i < 1024; i++) values.push((i * 37 + id * 101) % 10007);
     return { id: id, kind: kind, text: "", inner: { values: values } };
   }
   let text = "";
-  const n = kind === 0 ? 65536 : 32768;
-  for (let i = 0; i < n; i++) {
-    text += String.fromCharCode(kind === 0 ? 97 + ((i * 7 + id * 13) % 26) : 33 + ((i * 31 + id * 17) % 94));
+  const n: f64 = kind === 0 ? 65536 : 32768;
+  for (let i: f64 = 0; i < n; i++) {
+    const code = kind === 0 ? 97 + ((i * 7 + id * 13) % 26) : 33 + ((i * 31 + id * 17) % 94);
+    text += String.fromCharCode(code as u16);
   }
-  const empty: number[] = [];
+  const empty: f64[] = [];
   return { id: id, kind: kind, text: text, inner: { values: empty } };
 }
 
-function foldReply(reply: Msg, total: number): number {
+function foldReply(reply: Msg, total: f64): f64 {
   let t = (total * 31 + reply.kind) % MOD;
-  let length = 0;
-  let first = 0;
-  let last = 0;
-  let s = 0;
+  let length: usize = 0;
+  let first: f64 = 0;
+  let last: f64 = 0;
+  let s: f64 = 0;
   if (reply.kind === 1) {
     const values = reply.inner.values;
     length = values.length;
     first = values[0];
     last = values[length - 1];
-    for (let i = 0; i < length; i++) s += values[i];
+    for (let i: usize = 0; i < length; i++) s += values[i];
   } else {
     length = reply.text.length;
     first = reply.text.charCodeAt(0);
     last = reply.text.charCodeAt(length - 1);
-    for (let i = 0; i < length; i++) s += reply.text.charCodeAt(i);
+    for (let i: usize = 0; i < length; i++) s += reply.text.charCodeAt(i);
   }
-  t = (t * 31 + length) % MOD;
+  t = (t * 31 + (length as f64)) % MOD;
   t = (t * 31 + first) % MOD;
   t = (t * 31 + last) % MOD;
   t = (t * 31 + (s % MOD)) % MOD;
   return t;
 }
 
-let total = 0;
+let total: f64 = 0;
 for (let round = 0; round < ROUNDS; round++) {
-  const base = round * WORKERS;
+  const base = (round * WORKERS) as f64;
   const p0 = w0.request(makeMsg(base));
   const p1 = w1.request(makeMsg(base + 1));
   const p2 = w2.request(makeMsg(base + 2));

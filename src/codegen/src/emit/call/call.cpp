@@ -5,7 +5,6 @@
 // this unit keeps the lowering pieces that only a call needs but that do not
 // share the CallBuilder state:
 //
-//   parseInt/parseFloat       -> the documented global numeric parsers
 //   console.<member>(...)     -> the std/console family's lowering unit
 //                                (src/std/console/codegen.cpp, D72)
 //   new EventEmitter() / e.on/once/off/emit(...)  -> the builtin's lowering
@@ -120,48 +119,6 @@ bool nativeIntegerSubset(const Type& source, const Type& target) {
 
 }  // namespace
 
-std::string Generator::emitParseBuiltin(const CallExpr& c,
-                                         const std::string& name) {
-    // The documented global numeric parsers (STDLIB docs section 3).
-    // `toString` gives JS's argument coercion for non-string inputs.
-    if (c.arguments.size() == 1 && c.arguments.front() &&
-        c.arguments.front()->kind != NodeKind::SpreadElement) {
-        return "::cp3::runtime::" + name + "(::cp3::runtime::toString(" +
-               expr(*c.arguments.front()) + "))";
-    }
-    // The documented surface is one argument (the text to parse); sema reports
-    // any other argument list as CP3403 before codegen runs. This is the
-    // defensive path for a unit lowered without a sema table.
-    reportCodegenError(c, diagcode::kArityMismatch,
-                        name + "() takes exactly one argument (the text to "
-                        "parse)");
-    return "0.0";
-}
-
-// The runtime call for one coercion global applied to a value expression.
-// `Number` coerces via toNumber; `Boolean` via toBoolean; `isNaN`/`isFinite`
-// coerce via toNumber first, then test (JS semantics).
-std::string coercionText(const std::string& name, const std::string& value,
-                          bool native = false) {
-    // `Number(native)` is the explicit native -> number conversion (allowed to
-    // lose precision for i64/u64); the standard argument overload set would be
-    // ambiguous for an integer, so spell the double conversion here.
-    const std::string asDouble =
-        native ? "static_cast<double>(" + value + ")" : value;
-    if (name == "Number") {
-        return "::cp3::runtime::toNumber(" + asDouble + ")";
-    }
-    if (name == "Boolean") {
-        return "::cp3::runtime::toBoolean(" + asDouble + ")";
-    }
-    if (name == "isNaN") {
-        return "::cp3::runtime::isNaN(::cp3::runtime::toNumber(" + asDouble +
-               "))";
-    }
-    return "::cp3::runtime::isFiniteNumber(::cp3::runtime::toNumber(" +
-           asDouble + "))";
-}
-
 // `atob(text)` / `btoa(text)`: base64 <-> byte text (stdlib §03). The
 // helpers live in the buffer family header; one string argument, exactly
 // like the parse globals.
@@ -234,21 +191,15 @@ std::string Generator::emitParseToBuiltin(const CallExpr& c) {
     //   * a native integer source into a native integer target is narrowed
     //     exactly (integer -> integer, no `double` round-trip);
     //   * everything else keeps the double-based narrowing.
-    const bool nativeMode = options_.typeSystem == TypeSystem::Native;
     if (target.kind == TypeKind::Native) {
         if (source.kind == TypeKind::String) {
-            if (nativeMode) {
-                const NativeTypeInfo* row = nativeById(target.name);
-                if (row != nullptr && row->cls == NativeClass::Integer) {
-                    return "::cp3::runtime::checked::parseInt<" + tc.cpp +
-                           ">(" + value + ", \"" + target.name + "\")";
-                }
-                return "::cp3::runtime::checked::parseFloat<" + tc.cpp +
+            const NativeTypeInfo* row = nativeById(target.name);
+            if (row != nullptr && row->cls == NativeClass::Integer) {
+                return "::cp3::runtime::checked::parseInt<" + tc.cpp +
                        ">(" + value + ", \"" + target.name + "\")";
             }
-            return "::cp3::runtime::checked::narrow<" + tc.cpp +
-                   ">(::cp3::runtime::toNumber(" + value + "), \"" +
-                   target.name + "\")";
+            return "::cp3::runtime::checked::parseFloat<" + tc.cpp +
+                   ">(" + value + ", \"" + target.name + "\")";
         }
         if (isNativeInteger(source)) {
             // Preserve the original integer until the conversion. A plain
@@ -296,7 +247,7 @@ std::string Generator::emitParseToBuiltin(const CallExpr& c) {
             return "::cp3::runtime::checked::narrow<" + tc.cpp + ">(" + value +
                    ", \"" + target.name + "\")";
         }
-        if (nativeMode && source.kind == TypeKind::Number &&
+        if (source.kind == TypeKind::F64 &&
             isNativeInteger(target) && arg.kind == NodeKind::IndexExpr) {
             const auto& index = static_cast<const IndexExpr&>(arg);
             if (!index.optional && index.object &&
@@ -307,7 +258,7 @@ std::string Generator::emitParseToBuiltin(const CallExpr& c) {
                        ">(static_cast<std::uint8_t>(" + value + "), \"" + target.name + "\")";
             }
         }
-        if (nativeMode && source.kind == TypeKind::Number &&
+        if (source.kind == TypeKind::F64 &&
             isNativeInteger(target) && arg.kind == NodeKind::CallExpr) {
             // `parseTo<N>(s.charCodeAt(k))` on plain identifier receiver
             // and index: in-range reads are the exact byte (double of a
@@ -390,7 +341,7 @@ std::string Generator::emitParseToBuiltin(const CallExpr& c) {
     }
     if (source.kind == TypeKind::String) {
         return "::cp3::runtime::checked::parseFloat<double>(" + value +
-               (nativeMode ? ", \"f64\")" : ", \"number\")");
+               ", \"f64\")";
     }
     if (isNativeInteger(source)) {
         // An integer whose magnitude needs at most 53 bits is exact in an
@@ -421,24 +372,21 @@ std::string Generator::emitParseToBuiltin(const CallExpr& c) {
     return "::cp3::runtime::toNumber(" + asDouble + ")";
 }
 
-// `Number(value)`, `Boolean(value)`, `isNaN(value)`, `isFinite(value)`:
-// the scalar coercion globals (STDLIB docs §03). Extra arguments are ignored;
-// a spread contributes its first element, exactly like `String`.
 std::string Generator::emitCoercionBuiltin(const CallExpr& c, const std::string& name) {
     const Expr* arg = c.arguments.empty() ? nullptr : c.arguments.front().get();
+    if (name != "Boolean") {
+        if (!arg) return "false";
+        const char* predicate = name == "isNaN" ? "isNaN" : "isFiniteNumber";
+        return "::cp3::runtime::" + std::string(predicate) + "(" +
+               expr(*arg) + ")";
+    }
     if (arg == nullptr) {
-        if (name == "Number") return "std::numeric_limits<double>::quiet_NaN()";
-        if (name == "Boolean") return "false";
-        if (name == "isNaN") return "true";
-        return "true";  // isFinite
+        return "false";
     }
     if (arg->kind == NodeKind::SpreadElement) {
         const auto& spread = static_cast<const SpreadElement&>(*arg);
         if (!spread.argument) {
-            if (name == "Number") return "std::numeric_limits<double>::quiet_NaN()";
-            if (name == "Boolean") return "false";
-            if (name == "isNaN") return "true";
-            return "true";
+            return "false";
         }
         if (info(*spread.argument).shape != Shape::Array) {
             reportUnsupported(*arg, diagcode::kTypeMismatch,
@@ -446,17 +394,15 @@ std::string Generator::emitCoercionBuiltin(const CallExpr& c, const std::string&
             return "0.0";
         }
         const std::string src = expr(*spread.argument);
-        std::string fallback;
-        if (name == "Number") fallback = "std::numeric_limits<double>::quiet_NaN()";
-        else if (name == "Boolean") fallback = "false";
-        else if (name == "isNaN") fallback = "true";
-        else fallback = "true";
         return "[&]{ const auto& cp3_spread = " + src +
-               "; if (cp3_spread->empty()) return " + fallback + "; return " +
-               coercionText(name, "cp3_spread->at(0)") + "; }()";
+               "; return !cp3_spread->empty() && "
+               "::cp3::runtime::toBoolean(cp3_spread->at(0)); }()";
     }
-    return coercionText(name, expr(*arg),
-                         info(*arg).shape == Shape::Native);
+    std::string value = expr(*arg);
+    if (info(*arg).shape == Shape::Native) {
+        value = "static_cast<double>(" + value + ")";
+    }
+    return "::cp3::runtime::toBoolean(" + value + ")";
 }
 
 // `String(value)`: the scalar conversion global (DECISIONS D46). JS

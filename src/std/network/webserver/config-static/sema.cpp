@@ -213,8 +213,8 @@ bool Analyzer::checkCreateServerConfigOptions(CallExpr& call) {
             const Type valueType = typeOfExpr(*value);
             const bool numericLiteral =
                 valueType.kind == TypeKind::Literal &&
-                valueType.literalBaseType().kind == TypeKind::Number;
-            if (valueType.kind == TypeKind::Number || numericLiteral ||
+                valueType.literalBaseType().kind == TypeKind::F64;
+            if (valueType.kind == TypeKind::F64 || numericLiteral ||
                 valueType.kind == TypeKind::Unknown ||
                 valueType.kind == TypeKind::Error) {
                 scale = true;

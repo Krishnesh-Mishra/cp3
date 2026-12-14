@@ -182,7 +182,6 @@ const char* const kMemoryUsageMarker = "$process:MemoryUsage";
 StdMemberDoc stdNamespaceMemberDoc(const std::string& ns,
                                    const std::string& member) {
     if (ns == "Math") return mathMemberDoc(member);
-    if (ns == "Number") return numberStaticMemberDoc(member);
     if (ns == "path") return pathMemberDoc(member);
     if (ns == "os") return osMemberDoc(member);
     if (ns == "process") return processMemberDoc(member);
@@ -238,7 +237,7 @@ StdMemberDoc stdInstanceMemberDoc(const std::string& family,
                                    const std::string& member) {
     if (family == "Date") return dateInstanceMemberDoc(member);
     if (family == "Stopwatch") return timeInstanceMemberDoc(member);
-    if (family == "Number") return numberMemberDoc(member);
+    if (family == "f64") return numberMemberDoc(member);
     if (family == "Boolean") return stdBooleanMemberDoc(member);
     if (family == "Map") return collectionsMemberDoc("Map", member);
     if (family == "Set") return collectionsMemberDoc("Set", member);
@@ -266,7 +265,7 @@ StdMemberDoc stdInstanceMemberDoc(const std::string& family,
 std::vector<std::string> stdInstanceMemberNames(const std::string& family) {
     if (family == "Date") return dateInstanceMemberNames();
     if (family == "Stopwatch") return timeInstanceMemberNames();
-    if (family == "Number") return numberMemberNames();
+    if (family == "f64") return numberMemberNames();
     if (family == "Boolean") return stdBooleanMemberNames();
     if (family == "Map") return collectionsMemberNames("Map");
     if (family == "Set") return collectionsMemberNames("Set");

@@ -29,7 +29,7 @@ namespace {
 // reach a user `toString`, which would be an effect the fusion cannot prove.
 bool formatSafe(const Type& t) {
     switch (t.kind) {
-        case TypeKind::Number:
+        case TypeKind::F64:
         case TypeKind::String:
         case TypeKind::Boolean:
         case TypeKind::Undefined:
@@ -37,7 +37,7 @@ bool formatSafe(const Type& t) {
         case TypeKind::Enum:
             return true;
         case TypeKind::Literal:
-            return t.literalBase == TypeKind::Number ||
+            return t.literalBase == TypeKind::F64 ||
                    t.literalBase == TypeKind::String ||
                    t.literalBase == TypeKind::Boolean;
         case TypeKind::Nullable:

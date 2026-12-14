@@ -150,8 +150,10 @@ bool parsePlatformCacheManifest(const std::string& text,
     }
     out = PlatformCacheManifest{};
     const JsonValue* version = doc.find("formatVersion");
-    if (version != nullptr && version->type == JsonValue::Type::Number) {
-        out.formatVersion = static_cast<int>(version->number);
+    if (version == nullptr || version->type != JsonValue::Type::Number ||
+        version->number != kPlatformCacheFormatVersion) {
+        err = "cache.json: obsolete compiled artifact; rebuild the package cache";
+        return false;
     }
     const std::string* platform = doc.stringField("platform");
     if (platform == nullptr || platform->empty()) {

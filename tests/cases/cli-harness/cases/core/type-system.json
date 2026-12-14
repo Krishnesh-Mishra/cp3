@@ -20,9 +20,8 @@
         "stderr": {
           "contains": [
             "package.json",
-            "\"typeSystem\": \"rust\" is no longer supported",
-            "typescript",
-            "native"
+            "remove the retired \"typeSystem\" field",
+            "migration guide"
           ]
         }
       }
@@ -46,9 +45,8 @@
         "stderr": {
           "contains": [
             "package.json",
-            "no longer supported",
-            "typescript",
-            "native"
+            "remove the retired \"typeSystem\" field",
+            "migration guide"
           ]
         }
       }
@@ -63,8 +61,8 @@
       ],
       "setup": {
         "files": {
-          "package.json": "{\n  \"name\": \"strict-mode\",\n  \"typeSystem\": \"typescript\",\n  \"strictNumericCasts\": true\n}\n",
-          "src/index.cp3": "import console from \"std/console\";\nlet a: number = 1;\nconsole.log(a);\n"
+          "package.json": "{\"name\": \"strict-mode\", \"strictNumericCasts\": true}",
+          "src/index.cp3": "import console from \"std/console\";\nlet a: f64 = 1;\nconsole.log(a);\n"
         }
       },
       "expect": {
@@ -72,14 +70,14 @@
         "stderr": {
           "contains": [
             "\"strictNumericCasts\" was removed in v0.3.0",
-            "delete the field"
+            "Delete the field"
           ]
         }
       }
     },
     {
       "group": "type-system",
-      "name": "native-accepted",
+      "name": "native-rejected",
       "description": "v0.3.0 accepts typeSystem \"native\"",
       "argv": [
         "check",
@@ -92,12 +90,19 @@
         }
       },
       "expect": {
-        "exit": 0
+        "exit": 2,
+        "stderr": {
+          "contains": [
+            "package.json",
+            "remove the retired \"typeSystem\" field",
+            "migration guide"
+          ]
+        }
       }
     },
     {
       "group": "type-system",
-      "name": "typescript-accepted",
+      "name": "typescript-rejected",
       "description": "v0.3.0 still accepts typeSystem \"typescript\"",
       "argv": [
         "check",
@@ -110,74 +115,56 @@
         }
       },
       "expect": {
-        "exit": 0
-      }
-    },
-    {
-      "group": "type-system",
-      "name": "boundary-decimal-string-round-trip",
-      "argv": [
-        "run",
-        "src/index.cp3"
-      ],
-      "setup": {
-        "files": {
-          "package.json": "{\"name\": \"app\", \"typeSystem\": \"typescript\"}",
-          "src/index.cp3": "import console from \"std/console\";\nimport { roundTrip, large, small } from \"wide\";\nconst id = roundTrip(\"9007199254740992\");\nconst label: string = id;\nconst exact: number = small;\nconsole.log(label);\nconsole.log(large);\nconsole.log(exact);\ntry {\n  console.log(roundTrip(\"oops\"));\n} catch (e) {\n  console.log(e.name);\n}\ntry {\n  console.log(roundTrip(\"170141183460469231731687303715884105728\"));\n} catch (e) {\n  console.log(e.name);\n}\n",
-          ".cp3/packages/wide/package.json": "{\"name\":\"wide\",\"type\":\"package\",\"typeSystem\":\"native\",\"main\":\"src/index.cp3\"}",
-          ".cp3/packages/wide/src/index.cp3": "export { roundTrip, large, small } from \"./values.cp3\";\n",
-          ".cp3/packages/wide/src/values.cp3": "export function roundTrip(value: i128): i128 { return value + 1; }\nexport const large: u64 = 18446744073709551615;\nexport const small: u32 = 4294967295;\n"
-        }
-      },
-      "expect": {
-        "exit": 0,
-        "stdout": {
-          "equals": "9007199254740993\n18446744073709551615\n4294967295\nSyntaxError\nRangeError\n"
-        }
-      },
-      "slow": true
-    },
-    {
-      "group": "type-system",
-      "name": "boundary-decimal-string-diagnostic",
-      "argv": [
-        "check",
-        "src/index.cp3"
-      ],
-      "setup": {
-        "files": {
-          "package.json": "{\"name\": \"app\", \"typeSystem\": \"typescript\"}",
-          "src/index.cp3": "import { roundTrip } from \"wide\";\nconst id = roundTrip(\"9007199254740992\");\nconst exact: number = id;\n",
-          ".cp3/packages/wide/package.json": "{\"name\":\"wide\",\"type\":\"package\",\"typeSystem\":\"native\",\"main\":\"src/index.cp3\"}",
-          ".cp3/packages/wide/src/index.cp3": "export { roundTrip, large, small } from \"./values.cp3\";\n",
-          ".cp3/packages/wide/src/values.cp3": "export function roundTrip(value: i128): i128 { return value + 1; }\nexport const large: u64 = 18446744073709551615;\nexport const small: u32 = 4294967295;\n"
-        }
-      },
-      "expect": {
-        "exit": 1,
+        "exit": 2,
         "stderr": {
           "contains": [
-            "DecimalString (i128)",
-            "parseInt(value, 10)",
-            "precision loss"
+            "package.json",
+            "remove the retired \"typeSystem\" field",
+            "migration guide"
           ]
         }
       }
     },
     {
       "group": "type-system",
-      "name": "boundary-number-to-integer-refused",
+      "name": "boundary-exact-integer-round-trip",
+      "argv": [
+        "run",
+        "src/index.cp3"
+      ],
+      "setup": {
+        "files": {
+          "package.json": "{\"name\": \"app\"}",
+          "src/index.cp3": "import console from \"std/console\";\nimport { roundTrip, large, small } from \"wide\";\nconst id: i128 = roundTrip(9007199254740992);\nconst max: u64 = large;\nconst exact: u32 = small;\nconsole.log(id);\nconsole.log(max);\nconsole.log(exact);\n",
+          ".cp3/packages/wide/package.json": "{\"name\": \"wide\", \"type\": \"package\", \"main\": \"src/index.cp3\"}",
+          ".cp3/packages/wide/src/index.cp3": "export { roundTrip, large, small } from \"./values.cp3\";\n",
+          ".cp3/packages/wide/src/values.cp3": "export function roundTrip(value: i128): i128 { return value + 1; }\nexport const large: u64 = 18446744073709551615;\nexport const small: u32 = 4294967295;\n",
+          ".cp3/packages/wide/cp3pak.json": "{\"formatVersion\": 3, \"name\": \"wide\", \"version\": \"1.0.0\"}"
+        }
+      },
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "equals": "9007199254740993\n18446744073709551615\n4294967295\n"
+        }
+      },
+      "slow": true
+    },
+    {
+      "group": "type-system",
+      "name": "boundary-implicit-float-refused",
       "argv": [
         "check",
         "src/index.cp3"
       ],
       "setup": {
         "files": {
-          "package.json": "{\"name\": \"app\", \"typeSystem\": \"typescript\"}",
-          "src/index.cp3": "import { roundTrip } from \"wide\";\nconst id = roundTrip(2);\n",
-          ".cp3/packages/wide/package.json": "{\"name\":\"wide\",\"type\":\"package\",\"typeSystem\":\"native\",\"main\":\"src/index.cp3\"}",
+          "package.json": "{\"name\": \"app\"}",
+          "src/index.cp3": "import { roundTrip } from \"wide\";\nconst id: f64 = roundTrip(2);\n",
+          ".cp3/packages/wide/package.json": "{\"name\": \"wide\", \"type\": \"package\", \"main\": \"src/index.cp3\"}",
           ".cp3/packages/wide/src/index.cp3": "export { roundTrip, large, small } from \"./values.cp3\";\n",
-          ".cp3/packages/wide/src/values.cp3": "export function roundTrip(value: i128): i128 { return value + 1; }\nexport const large: u64 = 18446744073709551615;\nexport const small: u32 = 4294967295;\n"
+          ".cp3/packages/wide/src/values.cp3": "export function roundTrip(value: i128): i128 { return value + 1; }\nexport const large: u64 = 18446744073709551615;\nexport const small: u32 = 4294967295;\n",
+          ".cp3/packages/wide/cp3pak.json": "{\"formatVersion\": 3, \"name\": \"wide\", \"version\": \"1.0.0\"}"
         }
       },
       "expect": {
@@ -185,8 +172,36 @@
         "stderr": {
           "contains": [
             "CP3411",
-            "native 'i128'",
-            "decimal text"
+            "i128",
+            "f64"
+          ]
+        }
+      }
+    },
+    {
+      "group": "type-system",
+      "name": "boundary-implicit-integer-refused",
+      "argv": [
+        "check",
+        "src/index.cp3"
+      ],
+      "setup": {
+        "files": {
+          "package.json": "{\"name\": \"app\"}",
+          "src/index.cp3": "import { roundTrip } from \"wide\";\nconst n: f64 = 2;\nconst id = roundTrip(n);\n",
+          ".cp3/packages/wide/package.json": "{\"name\": \"wide\", \"type\": \"package\", \"main\": \"src/index.cp3\"}",
+          ".cp3/packages/wide/src/index.cp3": "export { roundTrip, large, small } from \"./values.cp3\";\n",
+          ".cp3/packages/wide/src/values.cp3": "export function roundTrip(value: i128): i128 { return value + 1; }\nexport const large: u64 = 18446744073709551615;\nexport const small: u32 = 4294967295;\n",
+          ".cp3/packages/wide/cp3pak.json": "{\"formatVersion\": 3, \"name\": \"wide\", \"version\": \"1.0.0\"}"
+        }
+      },
+      "expect": {
+        "exit": 1,
+        "stderr": {
+          "contains": [
+            "CP3411",
+            "i128",
+            "f64"
           ]
         }
       }
@@ -200,10 +215,11 @@
       ],
       "setup": {
         "files": {
-          "package.json": "{\"name\": \"app\", \"typeSystem\": \"native\"}",
+          "package.json": "{\"name\": \"app\"}",
           "src/index.cp3": "import console from \"std/console\";\nimport { label, double } from \"bridge\";\nconst wide: u128 = 340282366920938463463374607431768211455;\nconst small: u32 = 3;\nconsole.log(label(wide));\nconsole.log(double(small));\n",
-          ".cp3/packages/bridge/package.json": "{\"name\":\"bridge\",\"type\":\"package\",\"main\":\"src/index.cp3\"}",
-          ".cp3/packages/bridge/src/index.cp3": "export function label(id: string): string { return id; }\nexport function double(value: number): number { return value + value; }\n"
+          ".cp3/packages/bridge/package.json": "{\"name\": \"bridge\", \"type\": \"package\", \"main\": \"src/index.cp3\"}",
+          ".cp3/packages/bridge/src/index.cp3": "export function label(id: u128): string { return id.toString(); }\nexport function double(value: u32): u32 { return value + value; }\n",
+          ".cp3/packages/bridge/cp3pak.json": "{\"formatVersion\": 3, \"name\": \"bridge\", \"version\": \"1.0.0\"}"
         }
       },
       "expect": {
@@ -219,14 +235,14 @@
     },
     {
       "group": "type-system",
-      "name": "native-import-refused-in-typescript",
+      "name": "native-import-missing-binding",
       "argv": [
         "check",
         "src/index.cp3"
       ],
       "setup": {
         "files": {
-          "package.json": "{\"name\": \"app\", \"typeSystem\": \"typescript\"}",
+          "package.json": "{\"name\": \"app\"}",
           "src/index.cp3": "import native \"missing\" as sdk;\n"
         }
       },
@@ -234,7 +250,7 @@
         "exit": 1,
         "stderr": {
           "contains": [
-            "requires a native-mode package"
+            "missing"
           ]
         }
       }
@@ -257,7 +273,7 @@
       ],
       "setup": {
         "files": {
-          "package.json": "{\"name\":\"app\",\"typeSystem\":\"native\"}",
+          "package.json": "{\"name\": \"app\"}",
           "wide.h": "long long take_wide(long long x);\nunsigned long long get_wide(void);\ndouble take_double(double x);\nlong double unmapped(void);\n"
         }
       },
@@ -288,7 +304,7 @@
       "repeat": 2,
       "setup": {
         "files": {
-          "package.json": "{\"name\":\"cache-repro\",\"main\":\"src/index.cp3\"}",
+          "package.json": "{\"name\": \"cache-repro\", \"main\": \"src/index.cp3\"}",
           "src/index.cp3": "import console from \"std/console\"; import { label } from \"./label.cp3\"; console.log(label());",
           "src/label.cp3": "export function label(): string { return \"fresh body\"; }\n",
           ".cp3/cache/incremental-program-cache": "cp3-incremental-cache/3\n9:src/index16:467866255f26b7200:0:0:0:9:src/index17:cp3_mod_src_index0:0:0:0:0:0:1:1\n"

@@ -888,11 +888,7 @@ std::string CallBuilder::emitIdentifierCall(const CallExpr& c) {
     if (name == "String" && g.functions_.find(name) == g.functions_.end()) {
         return g.emitStringBuiltin(c);
     }
-    if ((name == "parseInt" || name == "parseFloat") &&
-        g.functions_.find(name) == g.functions_.end()) {
-        return g.emitParseBuiltin(c, name);
-    }
-    if ((name == "Number" || name == "Boolean" || name == "isNaN" ||
+    if ((name == "Boolean" || name == "isNaN" ||
          name == "isFinite") &&
         g.functions_.find(name) == g.functions_.end()) {
         return g.emitCoercionBuiltin(c, name);
@@ -1107,53 +1103,12 @@ std::string CallBuilder::emitMemberCall(const CallExpr& c,
 
 }  // namespace detail
 
-std::string Generator::convertPackageValue(std::string value, const Type& from,
-                                           const Type& to) {
-    if (from == to) return value;
-    if (isNativeType(from) && to.kind == TypeKind::String) {
-        return "::cp3::runtime::toString(" + value + ")";
-    }
-    if (isNativeType(from) && to.kind == TypeKind::Number) {
-        return "static_cast<double>(" + value + ")";
-    }
-    if (from.kind == TypeKind::String && isNativeInteger(to)) {
-        needsArith_ = true;
-        return "::cp3::runtime::checked::parseDecimalInt<" + classify(to).cpp +
-               ">(" + value + ", \"" + to.name + "\")";
-    }
-    return value;
-}
-
-std::string Generator::emitPackageValue(
-    const LinkedName& linked, const SemaResult::PackageBoundary& boundary) {
-    if (!boundary.function) {
-        return convertPackageValue(linked.cpp, boundary.declaredResult,
-                                   boundary.visibleResult);
-    }
-    std::vector<std::string> parameters, arguments;
-    for (std::size_t i = 0; i < boundary.visibleParams.size(); ++i) {
-        const std::string name = "cp3_arg_" + std::to_string(i);
-        const Type& visible = boundary.visibleParams[i];
-        parameters.push_back(classify(visible).cpp + " " + name);
-        arguments.push_back(convertPackageValue(name, visible, boundary.declaredParams[i]));
-    }
-    const std::string call = linked.cpp + "(" + joinStrings(arguments, ", ") + ")";
-    return "[](" + joinStrings(parameters, ", ") + ") { return " +
-           convertPackageValue(call, boundary.declaredResult, boundary.visibleResult) + "; }";
-}
-
-// A call to a local module's imported binding (emit/program.cpp's link table):
-// the target unit's qualified C++ name, with the callee's declared parameters
-// applied to optional/default arguments. A name that is not linked (or is a
-// function of this unit) returns "" so the caller keeps its other lowerings.
-// A link miss reports an unresolved-import error here, at the use site.
 std::string Generator::emitLinkedCall(const CallExpr& c,
                                       const std::string& name) {
     if (functions_.count(name) != 0) return std::string();
     const auto it = linkedNames_.find(name);
     if (it == linkedNames_.end()) return std::string();
     const LinkedName& ln = it->second;
-    const auto* boundary = c.callee ? sema_.packageBoundaryOf(c.callee->nodeId) : nullptr;
     if (ln.cpp.empty()) {
         // The imported name has no C++ lowering (a namespace import, a
         // type-only export, a binding whose type cp3 cannot spell): calling
@@ -1195,24 +1150,6 @@ std::string Generator::emitLinkedCall(const CallExpr& c,
     }
     detail::CallBuilder calls(*this);
     std::vector<std::optional<Type>> ptypes;
-    if (boundary && boundary->function) {
-        ptypes.assign(boundary->visibleParams.begin(), boundary->visibleParams.end());
-        for (std::size_t i = 0; i < ptypes.size() && i < c.arguments.size(); ++i) {
-            const auto& arg = c.arguments[i];
-            if (!arg || arg->kind == NodeKind::SpreadElement) continue;
-            const Type actual = effectiveType(*arg).literalBaseType();
-            if (isNativeType(actual)) ptypes[i] = actual;
-        }
-        auto args = calls.callArgs(c, &ln.fn->params, ptypes, /*applyDefaults=*/false);
-        for (std::size_t i = 0; i < args.values.size() && i < ptypes.size(); ++i) {
-            if (i < c.arguments.size() && c.arguments[i] &&
-                c.arguments[i]->kind == NodeKind::UndefinedLiteral) continue;
-            args.values[i] = convertPackageValue(std::move(args.values[i]), *ptypes[i],
-                                                 boundary->declaredParams[i]);
-        }
-        return convertPackageValue(calls.callText(callee, args), boundary->declaredResult,
-                                   boundary->visibleResult);
-    }
     ptypes.reserve(ln.fn->params.size());
     for (std::size_t i = 0; i < ln.fn->params.size(); ++i) {
         ptypes.push_back(ln.fn->params[i]

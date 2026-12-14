@@ -1730,9 +1730,6 @@ std::string Generator::emitCollectionsMemberCall(const CallExpr& c,
                     return "0.0";
                 }
                 const std::string call = obj + "->count()";
-                if (options_.typeSystem == TypeSystem::TypeScript) {
-                    return "static_cast<double>(" + call + ")";
-                }
                 return call;
             }
             const char* runtimeName = nullptr;
@@ -1842,9 +1839,6 @@ std::string Generator::emitCollectionsMember(const MemberExpr& m) {
         const auto read = [this](const std::string& self,
                                  const char* name) -> std::string {
             const std::string call = "(" + self + ")->" + name + "()";
-            if (options_.typeSystem == TypeSystem::TypeScript) {
-                return "static_cast<double>(" + call + ")";
-            }
             return call;
         };
         if (m.property == "size") {

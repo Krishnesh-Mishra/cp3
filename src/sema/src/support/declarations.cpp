@@ -373,7 +373,7 @@ void Analyzer::declareArrayPattern(ArrayPattern& ap, const Type& type,
                     elem = unify(elem, sh->tupleElems[i]);
                 }
             } else {
-                elem = Type::unionOf({Type::number(), Type::undefined()});
+                elem = Type::unionOf({Type::f64(), Type::undefined()});
             }
         }
         declarePattern(ap.rest.get(), Type::array(elem), isConst, declNodeId);

@@ -1,0 +1,20 @@
+import console from "std/console";
+
+export function run_pa_huge_all_all(): undefined {
+
+    {
+    const out: f64[] = [];
+    for (let i: f64 = 0; i < 5000; i++) { out.push(i); }
+    console.log(`${out.length}`);
+    }
+    {
+    let sum = 0;
+    for (let i = 0; i < 1000; i++) { sum = sum + i; }
+    console.log(`${sum}`);
+    }
+    {
+    const out: f64[] = [];
+    for (let i: f64 = 0; i < 10000; i++) { out.push(i % 7); }
+    console.log(`${out.length}`);
+    }
+}

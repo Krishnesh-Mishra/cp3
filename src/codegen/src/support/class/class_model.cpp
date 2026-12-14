@@ -31,7 +31,7 @@ std::string typeKeyOf(const Type& t) {
     s += '|';
     if (t.isLiteral()) {
         switch (t.literalBase) {
-            case TypeKind::Number: s += std::to_string(t.numberValue); break;
+            case TypeKind::F64: s += std::to_string(t.numberValue); break;
             case TypeKind::String: s += t.stringValue; break;
             case TypeKind::Boolean: s += t.boolValue ? "T" : "F"; break;
             default: break;

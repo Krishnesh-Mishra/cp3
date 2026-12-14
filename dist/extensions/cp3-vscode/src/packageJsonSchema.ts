@@ -1,7 +1,6 @@
 // dist/extensions/cp3-vscode/src/packageJsonSchema.ts
 //
-// A cp3 project's package.json is NOT the npm one: `typeSystem` selects the
-// type-name vocabulary, `main` is a .cp3 entry and `scripts` invoke cp3c.
+// A CP3 project's package.json uses a .cp3 entry or scripts that invoke cp3c.
 // VS Code's built-in JSON language server associates package.json with the
 // npm schema unless the workspace overrides it, so this extension records
 // the cp3 schema (schemas/cp3-package.schema.json) in the workspace
@@ -38,14 +37,10 @@ function readJsonFile(file: string): Record<string, unknown> | undefined {
     return undefined;
 }
 
-/** Strong cp3 signals: a .cp3 entry point, cp3c scripts, or typeSystem. */
+/** Detect a .cp3 entry point or a script invoking cp3c. */
 function isCp3Manifest(manifest: Record<string, unknown>): boolean {
     const main = manifest["main"];
     if (typeof main === "string" && main.endsWith(".cp3")) {
-        return true;
-    }
-    const typeSystem = manifest["typeSystem"];
-    if (typeSystem === "typescript" || typeSystem === "native") {
         return true;
     }
     const scripts = manifest["scripts"];

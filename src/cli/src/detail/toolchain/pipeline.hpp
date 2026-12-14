@@ -43,8 +43,7 @@ std::unique_ptr<ModuleGraph> loadModuleGraph(SourceManager& sm, const SourceFile
 // native backends a build links (DECISIONS D68).
 std::vector<std::string> importedStdModules(const ModuleGraph& graph);
 
-// Runs sema with the project-aware signature (spec 03: `typeSystem` and
-// `strictNumericCasts`), publishing the nodeId-keyed side tables into `out`.
+// Runs semantic analysis and publishes nodeId-keyed side tables into out.
 // `imports` carries resolved cross-module export types keyed by local binding;
 // nullptr keeps the permissive ambient-import behavior for std/native and
 // unresolved specifiers. Returns true when no error/fatal diagnostic was

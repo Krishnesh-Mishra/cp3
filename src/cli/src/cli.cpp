@@ -107,7 +107,6 @@ void printUsage(std::FILE* out) {
         "      --all             (clean) also remove .cp3/packages, .cp3/native and .cp3/lock.json\n"
         "      --yes, -y         (init) accept defaults, never prompt\n"
         "      --type <t>        (init) pre-select project type (application|package)\n"
-        "      --type-system <s> (init) typescript|cpp|rust (default: typescript)\n"
         "      --author <a>      (init) record the package author (prompts otherwise)\n"
         "      --description <d> (init) record a one-line description\n"
         "      --auto            (install) auto-pick a GitHub release asset\n"

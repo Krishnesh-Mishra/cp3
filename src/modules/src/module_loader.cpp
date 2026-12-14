@@ -24,7 +24,7 @@ namespace cp3 {
 
 std::unique_ptr<ModuleGraph> ModuleLoader::load(SourceManager& sm,
                                                 const SourceFile& entry) {
-    modules::ProgramLoader loader(sink_, packageResolver_, modeResolver_);
+    modules::ProgramLoader loader(sink_, packageResolver_, packageValidator_);
     return loader.load(sm, entry);
 }
 
@@ -35,6 +35,7 @@ namespace cp3::modules {
 std::unique_ptr<ModuleGraph> ProgramLoader::load(SourceManager& sm,
                                                  const SourceFile& entry) {
     sm_ = &sm;
+    validatedPackages_.clear();
     auto graph = std::make_unique<ModuleGraph>();
     graph_ = graph.get();
 
@@ -68,19 +69,15 @@ CompilationUnit* ProgramLoader::addUnitFor(const SourceFile& file, bool isEntry)
             unit->moduleName = relative.generic_string();
         }
     }
-    if (modeResolver_) {
-        const auto [mode, fresh] = packageModes_.try_emplace(canonicalKey(unit->packageRoot));
-        if (fresh) {
-            std::string error;
-            mode->second = modeResolver_(unit->packageRoot, error);
-            if (!error.empty()) {
-                SourceSpan span{};
-                span.file = &file;
-                reportOnce(diagcode::kModuleNotFound, span,
-                           unit->packageRoot.generic_string() + "/" + error);
-            }
+    if (packageValidator_ &&
+        validatedPackages_.insert(canonicalKey(unit->packageRoot)).second) {
+        std::string error;
+        if (!packageValidator_(unit->packageRoot, error)) {
+            SourceSpan span{};
+            span.file = &file;
+            reportOnce(diagcode::kModuleNotFound, span,
+                       unit->packageRoot.generic_string() + "/" + error);
         }
-        unit->typeSystem = mode->second;
     }
     PreludeKind kind = PreludeKind::None;
     if (isPreludeFileName(path.filename().string(), kind)) {

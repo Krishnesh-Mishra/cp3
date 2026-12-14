@@ -26,7 +26,7 @@ namespace cp3 {
 namespace {
 
 Type promiseVoid() { return promiseOf(Type::voidType()); }
-Type numberThunk() { return Type::function({}, Type::number()); }
+Type numberThunk() { return Type::function({}, Type::f64()); }
 
 Type pollUntilDoneType() {
     return Type::function({numberThunk(), numberThunk()}, promiseVoid());
@@ -34,36 +34,36 @@ Type pollUntilDoneType() {
 
 const MemberRow kIoRows[] = {
     {"waitReadable",
-     [] { return Type::function({Type::number()}, promiseVoid()); },
-     "waitReadable(fd: number): Promise<void>",
+     [] { return Type::function({Type::f64()}, promiseVoid()); },
+     "waitReadable(fd: f64): Promise<void>",
      "Waits until the socket descriptor `fd` is readable. Only the awaiting "
      "async function suspends; timers and other waiters keep running. The "
      "promise rejects on poll error, hangup, or an invalid/closed descriptor."},
     {"waitWritable",
-     [] { return Type::function({Type::number()}, promiseVoid()); },
-     "waitWritable(fd: number): Promise<void>",
+     [] { return Type::function({Type::f64()}, promiseVoid()); },
+     "waitWritable(fd: f64): Promise<void>",
      "Waits until the socket descriptor `fd` is writable. Only the awaiting "
      "async function suspends; timers and other waiters keep running. The "
      "promise rejects on poll error, hangup, or an invalid/closed descriptor."},
     {"pollUntilDone",
      [] { return pollUntilDoneType(); },
-     "pollUntilDone(getSocket: () => number, checkProgress: () => number): Promise<void>",
+     "pollUntilDone(getSocket: () => f64, checkProgress: () => f64): Promise<void>",
      "Repeatedly calls `checkProgress` and waits for the socket returned by "
      "`getSocket`. `POLL_DONE` resolves, `POLL_FAILED` rejects, "
      "`POLL_READING`/`POLL_WRITING` wait for readability/writability. "
      "`getSocket` is called again on every iteration because the fd may change "
      "during connect."},
-    {"POLL_READING", [] { return Type::number(); },
-     "POLL_READING: number",
+    {"POLL_READING", [] { return Type::f64(); },
+     "POLL_READING: f64",
      "Progress state for `pollUntilDone`: wait until the socket is readable."},
-    {"POLL_WRITING", [] { return Type::number(); },
-     "POLL_WRITING: number",
+    {"POLL_WRITING", [] { return Type::f64(); },
+     "POLL_WRITING: f64",
      "Progress state for `pollUntilDone`: wait until the socket is writable."},
-    {"POLL_DONE", [] { return Type::number(); },
-     "POLL_DONE: number",
+    {"POLL_DONE", [] { return Type::f64(); },
+     "POLL_DONE: f64",
      "Progress state for `pollUntilDone`: the operation is complete."},
-    {"POLL_FAILED", [] { return Type::number(); },
-     "POLL_FAILED: number",
+    {"POLL_FAILED", [] { return Type::f64(); },
+     "POLL_FAILED: f64",
      "Progress state for `pollUntilDone`: the operation failed; the promise "
      "rejects."},
 };

@@ -56,9 +56,7 @@ void ProgramLoader::processImport(CompilationUnit& unit, const ImportDeclaration
         // codegen can type-check and lower its calls.
         // Let sema report the mode error before looking up an SDK that the
         // package is not allowed to load.
-        if (unit.typeSystem != TypeSystem::TypeScript) {
-            dep.resolved = loadNativeBinding(unit, decl);
-        }
+        dep.resolved = loadNativeBinding(unit, decl);
         graph_->addDependency(std::move(dep));
         return;
     }

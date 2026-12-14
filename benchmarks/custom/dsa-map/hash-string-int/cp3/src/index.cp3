@@ -2,8 +2,8 @@ import console from "std/console";
 
 // hash-string-int (cp3 entry) -- one hand-written open-addressing table
 // (parallel arrays, linear probing) exercised with integer keys, then reset
-// and exercised with string keys. No standard-library associative table is used. Requires
-// `typeSystem: "native"` (see package.json) for exact u64 widths; wrapping
+// and exercised with string keys. No standard-library associative table is used.
+// The hash uses u64. Wrapping
 // multiplication/addition spell the modulo-2^64 hash arithmetic, because
 // checked `*`/`+` would trap on overflow.
 //

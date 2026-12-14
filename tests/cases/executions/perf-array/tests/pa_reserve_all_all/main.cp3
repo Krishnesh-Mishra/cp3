@@ -1,0 +1,26 @@
+import console from "std/console";
+
+export function run_pa_reserve_all_all(): undefined {
+
+    {
+    const out: f64[] = [];
+    for (let i: f64 = 0; i < 5; i++) { out.push(i * 2); }
+    console.log(out.join(","));
+    }
+
+    {
+    const out: f64[] = [];
+    for (let i: f64 = 0; i < 7; i++) { out.push(i); }
+    console.log(`${out.length}`);
+    }
+    {
+    const out: string[] = [];
+    for (let i = 0; i < 3; i++) { out.push("x"); }
+    console.log(out.join(","));
+    }
+    {
+    const out: f64[] = [];
+    for (let i = 0; i < 4; i++) { out.push(7); }
+    console.log(out.join(","));
+    }
+}

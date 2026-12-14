@@ -1,0 +1,19 @@
+import console from "std/console";
+
+export function run_optional_all_all(): undefined {
+
+    {
+    let o: { a: f64 } | null = null;
+    console.log(o?.a === undefined);
+    }
+
+    {
+    let o: { a: f64 } | null = null;
+    console.log(o?.a ?? 5);
+    }
+
+    {
+    let o: { a: f64 } | null = { a: 1 };
+    console.log(o?.a);
+    }
+}

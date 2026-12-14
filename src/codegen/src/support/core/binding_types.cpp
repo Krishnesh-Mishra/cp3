@@ -40,7 +40,7 @@ Type Generator::memberReadType(const MemberExpr& m) const {
     // record field keeps its (possibly nested) cp3 type.
     const Type recv = effectiveType(*m.object);
     if (m.property == "length" && recv.kind == TypeKind::Array) {
-        return Type::number();
+        return Type::f64();
     }
     Type object;
     bool optional = false;

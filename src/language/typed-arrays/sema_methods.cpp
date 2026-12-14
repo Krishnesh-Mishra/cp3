@@ -66,7 +66,7 @@ bool Analyzer::tryInferArrayStaticCall(CallExpr& call, MemberExpr& m,
             return true;
         }
         if (isTypedArrayClass(at)) {
-            out = withType(call, Type::array(Type::number()));
+            out = withType(call, Type::array(Type::f64()));
             return true;
         }
         if (isPermissive(at)) {
@@ -96,11 +96,11 @@ bool Analyzer::tryInferFillCall(CallExpr& call, MemberExpr& m, Type& out) {
     if (m.property != "fill" || !m.object) return false;
     const Type ot = typeOfExpr(*m.object);
     if (ot.kind != TypeKind::Array && !isTypedArrayClass(ot)) return false;
-    const Type elem = ot.kind == TypeKind::Array ? elemOf(ot) : Type::number();
+    const Type elem = ot.kind == TypeKind::Array ? elemOf(ot) : Type::f64();
     // `start`/`end` are signed relative indices (negatives count from the
     // end); the filled value stays the element type (`number` for a view).
     const Type idx =
-        stdIntegerType(StdIntegerKind::SignedIndex, options_.typeSystem);
+        stdIntegerType(StdIntegerKind::SignedIndex);
     FuncSig sig;
     sig.name = "fill";
     sig.params = {elem, idx, idx};
@@ -160,14 +160,14 @@ Type Analyzer::typedArrayMember(const Type& recv, const std::string& prop) {
     // stays signed so a negative still reaches the runtime RangeError.
     // Element values (`indexOf` search value, `set` source, `fill` value)
     // stay `number`: they are typed-array elements, not std integers.
-    const Type len = stdIntegerType(StdIntegerKind::Length, options_.typeSystem);
+    const Type len = stdIntegerType(StdIntegerKind::Length);
     const Type idx =
-        stdIntegerType(StdIntegerKind::SignedIndex, options_.typeSystem);
+        stdIntegerType(StdIntegerKind::SignedIndex);
     if (prop == "length" || prop == "byteLength" || prop == "byteOffset") {
         return len;
     }
     if (prop == "BYTES_PER_ELEMENT") {
-        return stdIntegerType(StdIntegerKind::Count, options_.typeSystem);
+        return stdIntegerType(StdIntegerKind::Count);
     }
     if (prop == "buffer") return Type::named(TypeKind::Class, "ArrayBuffer");
     if (prop == "subarray" || prop == "slice") {
@@ -179,14 +179,14 @@ Type Analyzer::typedArrayMember(const Type& recv, const std::string& prop) {
     if (prop == "reverse") return Type::function({}, recv);
     if (prop == "at") {
         // `ta.at(index)`: relative read (D99) — negative counts from the end.
-        return Type::function({idx}, Type::nullable(Type::number()));
+        return Type::function({idx}, Type::nullable(Type::f64()));
     }
     if (prop == "indexOf") {
-        return withOptionalTail(Type::function({Type::number(), idx}, idx));
+        return withOptionalTail(Type::function({Type::f64(), idx}, idx));
     }
     if (prop == "includes") {
         return withOptionalTail(
-            Type::function({Type::number(), idx}, Type::boolean()));
+            Type::function({Type::f64(), idx}, Type::boolean()));
     }
     if (prop == "join") {
         return withOptionalTail(
@@ -198,18 +198,18 @@ Type Analyzer::typedArrayMember(const Type& recv, const std::string& prop) {
     }
     if (prop == "fill") {
         return withOptionalTail2(
-            Type::function({Type::number(), idx, idx}, recv));
+            Type::function({Type::f64(), idx, idx}, recv));
     }
     return ambient();
 }
 
 Type Analyzer::bufferMember(const Type& recv, const std::string& prop) {
     if (prop == "byteLength") {
-        return stdIntegerType(StdIntegerKind::Length, options_.typeSystem);
+        return stdIntegerType(StdIntegerKind::Length);
     }
     if (prop == "slice") {
         const Type idx =
-            stdIntegerType(StdIntegerKind::SignedIndex, options_.typeSystem);
+            stdIntegerType(StdIntegerKind::SignedIndex);
         return withOptionalTail2(Type::function({idx, idx}, recv));
     }
     return ambient();
@@ -222,20 +222,20 @@ Type Analyzer::dataViewMember(const std::string& prop) {
     // negative still reaches the runtime RangeError. The accessed values
     // stay `number` (the data width, not a std integer).
     if (prop == "byteOffset") {
-        return stdIntegerType(StdIntegerKind::Index, options_.typeSystem);
+        return stdIntegerType(StdIntegerKind::Index);
     }
     if (prop == "byteLength") {
-        return stdIntegerType(StdIntegerKind::Length, options_.typeSystem);
+        return stdIntegerType(StdIntegerKind::Length);
     }
     const Type idx =
-        stdIntegerType(StdIntegerKind::SignedIndex, options_.typeSystem);
+        stdIntegerType(StdIntegerKind::SignedIndex);
     if (prop.rfind("get", 0) == 0) {
         return withOptionalTail(
-            Type::function({idx, Type::boolean()}, Type::number()));
+            Type::function({idx, Type::boolean()}, Type::f64()));
     }
     if (prop.rfind("set", 0) == 0) {
         return withOptionalTail(
-            Type::function({idx, Type::number(), Type::boolean()},
+            Type::function({idx, Type::f64(), Type::boolean()},
                            Type::voidType()));
     }
     return ambient();

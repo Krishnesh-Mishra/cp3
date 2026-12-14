@@ -1,0 +1,47 @@
+import console from "std/console";
+export default function add(a: f64, b: f64): f64 { return a + b; }
+{
+for (let i = 0; i < 3; i = i + 1) {
+  const f = () => i;
+  console.log(f());
+}
+}
+{
+console.log(null == undefined);
+console.log(null != undefined);
+}
+{
+console.log([1, 2, 3].reduce((a: f64, b: f64) => a + b));
+}
+{
+console.log(typeof (1 + 1));
+}
+{
+class C {
+  f: f64;
+  constructor() { this.f = 7; }
+}
+const c = new C();
+console.log(c.f);
+}
+{
+console.log(add(2, 3));
+}
+{
+const a = [] as string[];
+const b: string[] = a;
+}
+{
+class C {
+  f!: f64;
+}
+}
+{
+function add(a: f64, b: f64): f64 { return a + b; }
+const xs: f64[] = [1, 2];
+add(...xs);
+}
+{
+function f(): string[] { return []; }
+f();
+}

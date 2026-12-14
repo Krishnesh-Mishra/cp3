@@ -67,7 +67,6 @@ fs::path resolveEntry(const std::string& program, const std::string& cwd) {
 
 CodegenOptions codegenOptionsFor(const CompileOptions& compile) {
     CodegenOptions out;
-    out.typeSystem = compile.typeSystem;
     return out;
 }
 
@@ -91,7 +90,7 @@ dap::BuildOutcome buildDebugProgram(const std::string& program,
         opt.file = entryPath.string();
         opt.compile.profile = BuildProfile::Debug;
         std::string typeErr;
-        if (!applyProjectTypeSettings(projectRoot, opt.compile, typeErr)) {
+        if (!validateProjectManifest(projectRoot, typeErr)) {
             std::fprintf(stderr, "cp3c: %s\n", typeErr.c_str());
         }
         const RenderOptions render = makeRenderOptions(opt, file->path);

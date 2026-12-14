@@ -538,7 +538,7 @@ Type Analyzer::inferAwait(AwaitExpr& a) {
 Type Analyzer::inferRange(RangeExpr& r) {
     if (r.start) inferExpr(*r.start);
     if (r.end) inferExpr(*r.end);
-    return withType(r, Type::array(Type::number()));
+    return withType(r, Type::array(Type::f64()));
 }
 
 Type Analyzer::inferWeak(WeakExpr& w) {

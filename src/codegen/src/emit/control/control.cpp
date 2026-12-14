@@ -1041,7 +1041,7 @@ private:
         if (argType == nullptr) return false;
         Type base = *argType;
         if (base.isLiteral()) base = base.literalBaseType();
-        return base.kind == TypeKind::Number ||
+        return base.kind == TypeKind::F64 ||
                base.kind == TypeKind::Native;
     }
 
@@ -3038,7 +3038,7 @@ std::string Generator::emitWhile(const WhileStatement& w,
             if (counterType.isLiteral()) {
                 counterType = counterType.literalBaseType();
             }
-            const bool counterNumber = counterType.kind == TypeKind::Number;
+            const bool counterNumber = counterType.kind == TypeKind::F64;
             const bool counterNativeInt =
                 counterType.kind == TypeKind::Native &&
                 isNativeInteger(counterType);
@@ -3063,7 +3063,7 @@ std::string Generator::emitWhile(const WhileStatement& w,
                 if (boundType.isLiteral()) {
                     boundType = boundType.literalBaseType();
                 }
-                numberBound = boundType.kind == TypeKind::Number;
+                numberBound = boundType.kind == TypeKind::F64;
                 const auto* boundNative =
                     boundType.kind == TypeKind::Native
                         ? nativeById(boundType.name)
@@ -3183,7 +3183,7 @@ std::string Generator::emitWhile(const WhileStatement& w,
                 if (baseType.isLiteral()) {
                     baseType = baseType.literalBaseType();
                 }
-                if (baseType.kind != TypeKind::Number &&
+                if (baseType.kind != TypeKind::F64 &&
                     !(baseType.kind == TypeKind::Native &&
                       isNativeInteger(baseType))) {
                     continue;
@@ -3410,7 +3410,7 @@ std::string Generator::emitWhile(const WhileStatement& w,
         }
         Type counterType = effectiveType(*condition->counter);
         if (counterType.isLiteral()) counterType = counterType.literalBaseType();
-        const bool counterNumber = counterType.kind == TypeKind::Number;
+        const bool counterNumber = counterType.kind == TypeKind::F64;
         const bool counterNativeInt =
             counterType.kind == TypeKind::Native &&
             isNativeInteger(counterType);
@@ -4318,7 +4318,7 @@ std::string Generator::emitFor(const ForStatement& f,
         }
         Type counterType = effectiveType(*condition->counter);
         if (counterType.isLiteral()) counterType = counterType.literalBaseType();
-        const bool counterNumber = counterType.kind == TypeKind::Number;
+        const bool counterNumber = counterType.kind == TypeKind::F64;
         const bool counterNativeInt =
             counterType.kind == TypeKind::Native &&
             isNativeInteger(counterType);
@@ -4343,7 +4343,7 @@ std::string Generator::emitFor(const ForStatement& f,
             }
             Type boundType = effectiveType(*condition->boundExpr);
             if (boundType.isLiteral()) boundType = boundType.literalBaseType();
-            boundIsNumber = boundType.kind == TypeKind::Number;
+            boundIsNumber = boundType.kind == TypeKind::F64;
             const auto* boundNative =
                 boundType.kind == TypeKind::Native
                     ? nativeById(boundType.name)
@@ -4486,7 +4486,7 @@ std::string Generator::emitFor(const ForStatement& f,
                 if (baseType.isLiteral()) {
                     baseType = baseType.literalBaseType();
                 }
-                if (baseType.kind != TypeKind::Number &&
+                if (baseType.kind != TypeKind::F64 &&
                     !(baseType.kind == TypeKind::Native &&
                       isNativeInteger(baseType))) {
                     continue;
@@ -4729,7 +4729,7 @@ std::string Generator::emitFor(const ForStatement& f,
         }
         Type counterType = effectiveType(*condition->counter);
         if (counterType.isLiteral()) counterType = counterType.literalBaseType();
-        const bool counterNumber = counterType.kind == TypeKind::Number;
+        const bool counterNumber = counterType.kind == TypeKind::F64;
         const bool counterNativeInt =
             counterType.kind == TypeKind::Native &&
             isNativeInteger(counterType);

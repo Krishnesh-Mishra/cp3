@@ -215,7 +215,13 @@ struct KeyHash : KeyTransparency<K> {
             // key the fallback can hold: salt std::hash's pointer/identity
             // word with the per-process seed so HashDoS defense still holds
             // without exposing the raw pointer hash. Never leak `h` itself.
-            const auto h = std::hash<K>{}(key);
+            const auto h = [&] {
+                if constexpr (requires { static_cast<const void*>(key.get()); }) {
+                    return std::hash<const void*>{}(key.get());
+                } else {
+                    return std::hash<K>{}(key);
+                }
+            }();
             std::uint64_t mixed = static_cast<std::uint64_t>(h);
             return static_cast<std::size_t>(
                 detail::bucketHashBytesFast(&mixed, sizeof(mixed), 0x500000005ULL));

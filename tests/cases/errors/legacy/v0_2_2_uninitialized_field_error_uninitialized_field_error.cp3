@@ -1,0 +1,5 @@
+class C {
+  f: f64;
+  constructor() {}
+}
+const c = new C();

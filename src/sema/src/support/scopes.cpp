@@ -260,9 +260,9 @@ bool parseImportedTypeKey(const std::string& s, std::size_t& pos, Type& out) {
         ++pos;
         parts.push_back(std::move(part));
     }
-    if (kind == "number") out = Type::number();
+    if (kind == "f64") out = Type::f64();
     else if (kind == "string") out = Type::string();
-    else if (kind == "boolean") out = Type::boolean();
+    else if (kind == "bool") out = Type::boolean();
     else if (kind == "undefined") out = Type::undefined();
     else if (kind == "null") out = Type::nullType();
     else if (kind == "void") out = Type::voidType();
@@ -409,7 +409,6 @@ void Analyzer::declareImported(const std::string& name,
                                const ImportedBinding& binding,
                                const SourceSpan& span, std::uint32_t nodeId) {
     if (name.empty()) return;
-    if (binding.boundary) out_.packageBoundaries[nodeId] = *binding.boundary;
     if (binding.isType) {
         // The imported declaration is usable in a type position. A class/enum
         // carries the nominal Class type binding (already set at the dep
@@ -433,8 +432,7 @@ void Analyzer::declareImported(const std::string& name,
         // binding here is still resolved per use site.
         typeNames_[name] = binding.type;
         declareBinding(name, binding.type, span,
-                       BindingSpec{.isConst = binding.boundary.has_value(),
-                                   .declNodeId = nodeId});
+                       BindingSpec{.declNodeId = nodeId});
         return;
     }
 
@@ -576,8 +574,8 @@ void Analyzer::declareBuiltins() {
     // every other std surface, so a bare `Math` is CP3301 with the exact
     // import statement as a suggestion (stdImportHint, std_check.cpp).
     static const char* const kGlobals[] = {
-        "Object", "String",   "Boolean", "Number",
-        "Array",  "parseInt", "parseFloat", "parseTo", "isNaN", "isFinite",
+        "Object", "String",   "Boolean",
+        "Array",  "parseTo", "isNaN", "isFinite",
         "print",  "worker",  "parallel", "Promise", "Symbol",
         // The worker channel types (D80, spec 13): ambient generic types in
         // every unit. `Worker` also has a value binding, so `new Worker(...)`
@@ -622,21 +620,11 @@ void Analyzer::declareBuiltins() {
         "SharedArrayBuffer", "DataView",
     };
     for (const char* name : kGlobals) {
-        // v0.3.0 §3.1: native mode has no parseInt/parseFloat. They
-        // are not declared, so a use is an unknown-name error (with a
-        // `parseTo` suggestion from reportUndefinedName). TypeScript mode
-        // keeps them, unchanged.
-        if (options_.typeSystem == TypeSystem::Native) {
-            const std::string n(name);
-            if (n == "parseInt" || n == "parseFloat") {
-                continue;
-            }
-        }
         declareBinding(name, ambient(), none, BindingSpec{.publish = false});
     }
     // The numeric constants the coercion rules are pinned against.
-    declareBinding("NaN", Type::number(), none, BindingSpec{.publish = false});
-    declareBinding("Infinity", Type::number(), none,
+    declareBinding("NaN", Type::f64(), none, BindingSpec{.publish = false});
+    declareBinding("Infinity", Type::f64(), none,
                    BindingSpec{.publish = false});
     // The family class names also resolve as type annotations (`Int8Array`,
     // `ArrayBuffer`, `DataView`, ...).

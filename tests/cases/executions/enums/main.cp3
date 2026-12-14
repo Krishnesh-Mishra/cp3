@@ -1,0 +1,11 @@
+import { run_number_all_all } from "./tests/number_all_all/main.cp3";
+import { run_opt_guard_all_all } from "./tests/opt_guard_all_all/main.cp3";
+import { run_strings_all_all } from "./tests/strings_all_all/main.cp3";
+import { run_switch_all_all } from "./tests/switch_all_all/main.cp3";
+import { run_values_all_all } from "./tests/values_all_all/main.cp3";
+
+run_number_all_all();
+run_opt_guard_all_all();
+run_strings_all_all();
+run_switch_all_all();
+run_values_all_all();

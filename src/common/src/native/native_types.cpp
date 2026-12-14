@@ -20,14 +20,10 @@
 #include <utility>
 #include <vector>
 
-#include "cp3/diag/suggest.hpp"
-
 namespace cp3 {
 namespace {
 
 using NC = NativeClass;
-
-enum class Sys { Native, Ts };
 
 // The supported native value types. `bits` uses sizeof for the platform-width
 // C++ types so the table agrees with the C++ compiler that builds the generated
@@ -50,34 +46,6 @@ const NativeTypeInfo kInfos[] = {
     {"f32", "float", NC::Float, 32, true, 60},
 };
 
-// One accepted spelling. `bool`, `f64`, `string` and the TypeScript names are
-// special-cased in `resolve` because they map onto an existing cp3 type rather
-// than a NativeTypeInfo row.
-struct AliasRow {
-    Sys sys;
-    const char* spelling;
-    const char* id;
-};
-
-// The Rust-style native vocabulary: native mode spells its scalars this way,
-// so the alias table is the same list as the canonical ids (i128/u128
-// included) and exists so a spelling is resolved in exactly one place.
-const AliasRow kAliases[] = {
-    {Sys::Native, "i8", "i8"},
-    {Sys::Native, "i16", "i16"},
-    {Sys::Native, "i32", "i32"},
-    {Sys::Native, "i64", "i64"},
-    {Sys::Native, "i128", "i128"},
-    {Sys::Native, "isize", "isize"},
-    {Sys::Native, "u8", "u8"},
-    {Sys::Native, "u16", "u16"},
-    {Sys::Native, "u32", "u32"},
-    {Sys::Native, "u64", "u64"},
-    {Sys::Native, "u128", "u128"},
-    {Sys::Native, "usize", "usize"},
-    {Sys::Native, "f32", "f32"},
-};
-
 std::string normalizeSpelling(const std::string& raw) {
     std::string out;
     bool pendingSpace = false;
@@ -95,53 +63,6 @@ std::string normalizeSpelling(const std::string& raw) {
     return out;
 }
 
-const char* vocabularyName(Sys sys) {
-    switch (sys) {
-        case Sys::Native: return "native";
-        case Sys::Ts: return "TypeScript";
-    }
-    return "native";
-}
-
-std::vector<std::string> candidatesFor(Sys sys) {
-    std::vector<std::string> out;
-    if (sys == Sys::Native) {
-        out.push_back("bool");
-        out.push_back("string");
-        out.push_back("f32");
-        out.push_back("f64");
-    } else {
-        out.push_back("boolean");
-        out.push_back("null");
-        out.push_back("number");
-        out.push_back("string");
-        out.push_back("undefined");
-        out.push_back("unknown");
-        out.push_back("void");
-    }
-    for (const AliasRow& row : kAliases) {
-        if (row.sys == sys) out.push_back(row.spelling);
-    }
-    std::sort(out.begin(), out.end());
-    out.erase(std::unique(out.begin(), out.end()), out.end());
-    return out;
-}
-
-const char* aliasId(Sys sys, const std::string& name) {
-    for (const AliasRow& row : kAliases) {
-        if (row.sys == sys && name == row.spelling) return row.id;
-    }
-    return nullptr;
-}
-
-std::string withSuggestion(std::string message, Sys sys,
-                           const std::string& name) {
-    const std::vector<std::string> candidates = candidatesFor(sys);
-    const std::string best = suggestName(name, candidates);
-    if (!best.empty()) message += "; did you mean '" + best + "'?";
-    return message;
-}
-
 NativeNameResult ok(Type type) {
     NativeNameResult out;
     out.status = NativeNameStatus::Ok;
@@ -154,44 +75,6 @@ NativeNameResult fail(NativeNameStatus status, std::string message) {
     out.status = status;
     out.error = std::move(message);
     return out;
-}
-
-// The existing cp3 types a native spelling can name. `f64` and `bool` are the
-// cp3 `number`/`boolean` values (both are IEEE double / bool in generated C++),
-// so the native vocabulary and the TypeScript one share the same runtime
-// representation for them.
-std::optional<Type> specialType(Sys sys, const std::string& name) {
-    if (sys == Sys::Native) {
-        if (name == "bool") return Type::boolean();
-        if (name == "f64") return Type::number();
-        if (name == "string" || name == "String") return Type::string();
-        return std::nullopt;
-    }
-    if (name == "number") return Type::number();
-    if (name == "string") return Type::string();
-    if (name == "boolean") return Type::boolean();
-    if (name == "undefined") return Type::undefined();
-    if (name == "null") return Type::nullType();
-    if (name == "void") return Type::voidType();
-    if (name == "unknown") return Type::unknown();
-    if (name == "never") return Type::unknown();
-    return std::nullopt;
-}
-
-NativeNameResult resolve(Sys sys, const std::string& raw) {
-    const std::string name = normalizeSpelling(raw);
-    if (name.empty()) {
-        return fail(NativeNameStatus::Unknown,
-                    "empty " + std::string(vocabularyName(sys)) + " type name");
-    }
-    if (auto type = specialType(sys, name)) return ok(*type);
-    if (const char* id = aliasId(sys, name)) {
-        return ok(Type::native(std::string(id)));
-    }
-    std::string message = "unknown " + std::string(vocabularyName(sys)) +
-                          " type name '" + name + "'";
-    return fail(NativeNameStatus::Unknown,
-                withSuggestion(std::move(message), sys, name));
 }
 
 // The largest magnitude an integer row can hold: 2^(bits-1) for a signed type,
@@ -236,18 +119,17 @@ NativeNameResult resolveNativeTypeName(const std::string& prefix,
                                        const std::string& spelling) {
     (void)spelling;
     return fail(NativeNameStatus::Unsupported,
-                std::string("the ") + prefix + "_'...' type prefixes were "
-                "removed in v0.3.0.\nUse the project's mode instead: "
-                "\"typescript\" spells number/string/boolean; \"native\" spells "
-                "i8..i128/u8..u128/isize/usize/f32/f64/bool.");
+                std::string("the ") + prefix + "_'...' type prefix was removed. "
+                "Use a plain CP3 type such as i32, u64, f64, or bool.");
 }
 
-NativeNameResult resolvePlainNativeTypeName(TypeSystem ts,
-                                             const std::string& spelling) {
-    if (ts == TypeSystem::Native) return resolve(Sys::Native, spelling);
-    NativeNameResult out;
-    out.status = NativeNameStatus::Unknown;  // the TS vocabulary handles it
-    return out;
+NativeNameResult resolvePlainNativeTypeName(const std::string& spelling) {
+    const std::string name = normalizeSpelling(spelling);
+    if (name == "bool") return ok(Type::boolean());
+    if (name == "f64") return ok(Type::f64());
+    if (name == "string" || name == "String") return ok(Type::string());
+    if (const auto* row = nativeById(name)) return ok(Type::native(row->id));
+    return fail(NativeNameStatus::Unknown, "unknown native type name '" + name + "'");
 }
 
 bool isCppTypeContinuation(const std::string& current, const std::string& next) {
@@ -320,7 +202,7 @@ bool parseExactIntegerLiteral(const std::string& raw, bool& negative,
 }
 
 bool nativeCanRepresentLiteral(const Type& native, const Type& literal) {
-    if (!literal.isLiteral() || literal.literalBase != TypeKind::Number) {
+    if (!literal.isLiteral() || literal.literalBase != TypeKind::F64) {
         return false;
     }
     const NativeTypeInfo* row =

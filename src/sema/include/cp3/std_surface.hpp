@@ -93,12 +93,10 @@ std::vector<std::string> stdStringMemberNames();
 std::vector<std::string> networkObjectMemberNames(
     const std::string& objectTypeName);
 StdMemberDoc networkObjectMemberDoc(
-    const std::string& objectTypeName, const std::string& member,
-    TypeSystem ts = TypeSystem::TypeScript);
+    const std::string& objectTypeName, const std::string& member);
 std::vector<std::string> webserverObjectMemberNames(
     const std::string& objectTypeName);
 StdMemberDoc webserverObjectMemberDoc(const std::string& objectTypeName,
-                                    const std::string& member,
-                                    TypeSystem ts = TypeSystem::TypeScript);
+                                    const std::string& member);
 
 }  // namespace cp3

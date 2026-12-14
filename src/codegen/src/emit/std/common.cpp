@@ -284,10 +284,6 @@ std::string Generator::emitBuiltinCall(const CallExpr& c, const MemberExpr& m) {
         !hasValueBinding("String")) {
         return emitStringStaticCall(c, m);
     }
-    if (isNamespaceObject(m.object.get(), "Number") &&
-        !hasValueBinding("Number")) {
-        return emitNumberStaticCall(c, m);
-    }
     if (isNamespaceObject(m.object.get(), "path")) return emitPathCall(c, m);
     if (isNamespaceObject(m.object.get(), "os")) return emitOsCall(c, m);
     if (isNamespaceObject(m.object.get(), "JSON")) return emitJsonCall(c, m);
@@ -421,7 +417,6 @@ std::string Generator::emitBuiltinMember(const MemberExpr& m) {
     // Core regex literals (D48; src/emit/regex.cpp): `.source` / `.flags`.
     if (std::string regex = emitRegexMember(m); !regex.empty()) return regex;
     if (std::string math = emitMathMember(m); !math.empty()) return math;
-    if (std::string number = emitNumberMember(m); !number.empty()) return number;
     // `std/network` field reads (`res.status`, `res.ok`, `req.method`, ...).
     if (std::string net = emitNetworkMemberRead(m); !net.empty()) return net;
     // `std/fs` FileStats reads (`stat.size`, `stat.isDirectory`, ...).
@@ -442,7 +437,7 @@ std::string Generator::emitBuiltinMember(const MemberExpr& m) {
                 emitBorrowedStringRange(*m.object);
             if (value.empty()) value = expr(*m.object);
             const std::string length = "(" + value + ").size()";
-            return options_.typeSystem == TypeSystem::Native
+            return true
                 ? length : "static_cast<double>(" + length + ")";
         }
     }

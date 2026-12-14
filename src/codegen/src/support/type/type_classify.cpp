@@ -209,7 +209,7 @@ CppInfo classify(const Type& raw) {
         return info;
     }
     switch (t.kind) {
-        case TypeKind::Number:
+        case TypeKind::F64:
             info.shape = Shape::Number; info.representable = true; info.cpp = "double";
             return info;
         case TypeKind::String:

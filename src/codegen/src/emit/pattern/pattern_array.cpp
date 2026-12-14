@@ -122,7 +122,7 @@ void Generator::unpackArrayPattern(const ArrayPattern& p, const PatternSource& s
             elem = any ? unify(elem, src.type.parts[i]) : src.type.parts[i];
             any = true;
         }
-        if (!any) elem = Type::unionOf({Type::number(), Type::undefined()});
+        if (!any) elem = Type::unionOf({Type::f64(), Type::undefined()});
     }
     CppInfo ec;
     if (!arrayElementInfo(elem, ec)) {

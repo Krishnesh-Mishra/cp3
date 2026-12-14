@@ -54,7 +54,6 @@ struct CliOptions {
     bool json = false;                    // machine-readable command output
     bool listLinks = false;               // link --list
     std::string initType;                 // init --type application|package
-    std::string initTypeSystem;           // init --type-system typescript|cpp|rust
     std::string initDescription;          // init --description "one line"
     // Internal: `cp3 dev` sets this so the build may defer replacing the
     // linked executable when the running child keeps it mapped; the dev

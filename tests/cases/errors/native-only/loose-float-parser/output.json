@@ -1,0 +1,5 @@
+{
+  "mode": "check",
+  "exitCode": 1,
+  "error": {"code": "CP3301", "line": 1, "contains": "cannot find name 'parseFloat'"}
+}

@@ -1,0 +1,4 @@
+export class Widget {
+    id: f64 = 9;
+    greet(): string { return "hi"; }
+}

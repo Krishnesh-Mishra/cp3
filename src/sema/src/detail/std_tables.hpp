@@ -101,6 +101,6 @@ std::vector<std::string> docRowNames(const DocRow (&rows)[N]) {
 
 // `(): number` - the one factory used by more than one family (Math's
 // `random` and os's `cpus` / memory readers), hence shared here.
-inline Type zeroToNumber() { return Type::function({}, Type::number()); }
+inline Type zeroToNumber() { return Type::function({}, Type::f64()); }
 
 }  // namespace cp3

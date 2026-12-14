@@ -670,7 +670,7 @@ bool Analyzer::detectTypeofNarrowing(Expr& cond, std::string& name, Type& type,
     }
     const std::string& lit = static_cast<StringLiteral&>(*strSide).value;
     Type prim;
-    if (lit == "number") prim = Type::number();
+    if (lit == "number") prim = Type::f64();
     else if (lit == "string") prim = Type::string();
     else if (lit == "boolean") prim = Type::boolean();
     else if (lit == "undefined") prim = Type::undefined();
@@ -823,12 +823,12 @@ void Analyzer::analyzeForIn(ForInStatement& stmt) {
     // no key set the compiler knows (the codegen reports it).
     Type key = Type::string();
     if (rt.kind == TypeKind::Array) {
-        key = Type::number();
+        key = Type::f64();
     } else if (rt.kind == TypeKind::Class && rt.name == "Map" &&
                !rt.parts.empty()) {
         key = rt.parts.front();
     } else if (rt.kind == TypeKind::Class && rt.name == "Set") {
-        key = Type::number();
+        key = Type::f64();
     }
     declareForBinding(stmt.left.get(), key);
     ++loopDepth_;

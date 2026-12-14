@@ -53,7 +53,7 @@ complements the flat compute loops and the allocation-heavy binary trees.
 - java: plain recursive `static long sumTo(long n)`; the default stack handles
   5,000 frames.
 - cp3: plain recursive `function sumTo(n: i64): i64`; the current compiler
-  handles 5,000 frames (verified). Use `typeSystem: "rust"` in `package.json`.
+  handles 5,000 frames (verified).
 
 Every round must start a fresh `sumTo(DEPTH)` call. No memoization, no
 precomputed triangular number, and no manual loop replacing the recursion: the

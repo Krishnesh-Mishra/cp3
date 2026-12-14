@@ -43,7 +43,7 @@ const char* const kRoute = "$network:Route";
 // `del` is the cp3 `router.delete(...)` spelling (codegen maps the cp3
 // `delete` onto it, exactly like HttpServer).
 // `param`'s handler is `(req, res, next, id) => void`.
-std::vector<Field> routerFields(TypeSystem ts) {
+std::vector<Field> routerFields() {
     std::vector<Field> fields;
     const Type route = httpRouteHandler();
     for (const char* verb : {"get", "post", "put", "delete", "patch", "head",
@@ -88,7 +88,6 @@ std::vector<Field> routerFields(TypeSystem ts) {
     fields.push_back(Field{"mountMiddleware",
                            Type::function({Type::string()}, httpMiddleware()),
                            false});
-    (void)ts;
     return fields;
 }
 
@@ -110,7 +109,7 @@ std::vector<Field> routeFields() {
         Field{"originalUrl", Type::string(), false},
 
 // [S4] In networkFieldsFor(), before the final `return {};`:
-    if (name == kRouter) return routerFields(ts);
+    if (name == kRouter) return routerFields();
     if (name == kRoute) return routeFields();
 
 // [S6] In Analyzer::inferNetworkConstruct(), at the top (before the

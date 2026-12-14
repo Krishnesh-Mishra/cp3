@@ -61,10 +61,9 @@ std::string stringLiteralOf(const Expr* e) {
 /// and the runtime adapts it (a listener may also take no parameters). The
 /// `"exit"` payload is the std integer table's exit-code width: `i32` in a
 /// Rust/C++ project, `number` (double) in a TypeScript one.
-std::vector<std::string> spawnEventParams(const std::string& event,
-                                          TypeSystem ts) {
+std::vector<std::string> spawnEventParams(const std::string& event) {
     if (event == "exit") {
-        return {ts == TypeSystem::TypeScript ? "double" : "std::int32_t"};
+        return {"std::int32_t"};
     }
     if (event == "data" || event == "stderr") return {"std::string"};
     return {};
@@ -74,10 +73,9 @@ std::vector<std::string> spawnEventParams(const std::string& event,
 /// (ledger L): "exit" carries the exit code (the std exit-code width),
 /// "SIGINT"/"SIGTERM"/"unhandledRejection" carry a string (the signal name /
 /// the rejection reason text). stdin's "line"/"close" carry a string.
-std::vector<std::string> lifecycleEventParams(const std::string& event,
-                                              TypeSystem ts) {
+std::vector<std::string> lifecycleEventParams(const std::string& event) {
     if (event == "exit") {
-        return {ts == TypeSystem::TypeScript ? "double" : "std::int32_t"};
+        return {"std::int32_t"};
     }
     if (event == "SIGINT" || event == "SIGTERM" || event == "unhandledRejection" ||
         event == "line" || event == "close") {
@@ -156,7 +154,7 @@ std::string Generator::emitProcessCall(const CallExpr& c, const MemberExpr& m) {
         needsEventLoop_ = true;  // signal/rejection delivery is a loop task
         const std::string eventName = stringLiteralOf(event);
         const std::vector<std::string> context =
-            lifecycleEventParams(eventName, options_.typeSystem);
+            lifecycleEventParams(eventName);
         const std::string call =
             std::string(kRuntimeNs) + "on(" + expr(*event) + ", ";
         if (listener->kind != NodeKind::ArrowFunction) {
@@ -179,7 +177,7 @@ std::string Generator::emitProcessCall(const CallExpr& c, const MemberExpr& m) {
             if (context[i] == "std::string") {
                 declare(static_cast<const Identifier&>(*p->name).name, Type::string());
             } else if (context[i] == "double") {
-                declare(static_cast<const Identifier&>(*p->name).name, Type::number());
+                declare(static_cast<const Identifier&>(*p->name).name, Type::f64());
             }
         }
         std::string text = call + emitArrow(arrow, context) + ")";
@@ -194,7 +192,7 @@ std::string Generator::emitProcessCall(const CallExpr& c, const MemberExpr& m) {
         needsProcess_ = true;
         needsEventLoop_ = true;
         const std::vector<std::string> context =
-            lifecycleEventParams("exit", options_.typeSystem);
+            lifecycleEventParams("exit");
         if (listener->kind != NodeKind::ArrowFunction) {
             return std::string(kRuntimeNs) + "onShutdown(" + expr(*listener) + ")";
         }
@@ -204,7 +202,7 @@ std::string Generator::emitProcessCall(const CallExpr& c, const MemberExpr& m) {
             const Parameter* p = arrow.params[i].get();
             if (!p || !p->name || p->name->kind != NodeKind::Identifier) continue;
             if (context[i] == "double") {
-                declare(static_cast<const Identifier&>(*p->name).name, Type::number());
+                declare(static_cast<const Identifier&>(*p->name).name, Type::f64());
             }
         }
         std::string text =
@@ -297,7 +295,7 @@ std::string Generator::emitProcessObjectCall(const CallExpr& c,
         needsEventLoop_ = true;
         const std::string eventName = stringLiteralOf(event);
         const std::vector<std::string> context =
-            lifecycleEventParams(eventName, options_.typeSystem);
+            lifecycleEventParams(eventName);
         const std::string call =
             "(" + expr(*m.object) + ").on(" + expr(*event) + ", ";
         if (listener->kind != NodeKind::ArrowFunction) {
@@ -339,7 +337,7 @@ std::string Generator::emitProcessObjectCall(const CallExpr& c,
     needsEventLoop_ = true;
     const std::string eventName = stringLiteralOf(event);
     const std::vector<std::string> context =
-        spawnEventParams(eventName, options_.typeSystem);
+        spawnEventParams(eventName);
     const std::string call = "(" + expr(*m.object) + ").on(" + expr(*event) + ", ";
     if (listener->kind != NodeKind::ArrowFunction) {
         return call + expr(*listener) + ")";
@@ -365,7 +363,7 @@ std::string Generator::emitProcessObjectCall(const CallExpr& c,
         if (context[i] == "std::string") {
             declare(static_cast<const Identifier&>(*p->name).name, Type::string());
         } else if (context[i] == "double") {
-            declare(static_cast<const Identifier&>(*p->name).name, Type::number());
+            declare(static_cast<const Identifier&>(*p->name).name, Type::f64());
         } else if (context[i] == "std::int32_t") {
             // The "exit" payload in a Rust/C++ project: the exact i32 width.
             declare(static_cast<const Identifier&>(*p->name).name,
@@ -392,9 +390,6 @@ std::string Generator::emitProcessMember(const MemberExpr& m) {
         const std::string read = std::string(kRuntimeNs) + m.property + "()";
         // The runtime stores the exact i32; a TypeScript project keeps
         // `number`, so the read widens at the boundary (RFC integer widths).
-        if (options_.typeSystem == TypeSystem::TypeScript) {
-            return "static_cast<double>(" + read + ")";
-        }
         return read;
     }
     if (m.property == "length" && isNsMember(m.object.get(), "process", "argv")) {
@@ -440,9 +435,6 @@ std::string Generator::emitProcessMember(const MemberExpr& m) {
         const std::string read = std::string(kRuntimeNs) + "exitCode()";
         // The runtime stores the exact i32; a TypeScript project keeps
         // `number`, so the read widens at the boundary.
-        if (options_.typeSystem == TypeSystem::TypeScript) {
-            return "static_cast<double>(" + read + ")";
-        }
         return read;
     }
     if (!m.object || !isProcessObject(m.object.get())) return std::string();
@@ -469,10 +461,6 @@ std::string Generator::emitProcessMember(const MemberExpr& m) {
     const std::string read = "(" + expr(*m.object) + ")." + field;
     // `exitCode` is the exact i32 exit-code width; a TypeScript project reads
     // it as `number`.
-    if (field == "exitCode" &&
-        options_.typeSystem == TypeSystem::TypeScript) {
-        return "static_cast<double>(" + read + ")";
-    }
     return read;
 }
 

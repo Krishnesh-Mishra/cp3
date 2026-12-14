@@ -245,8 +245,7 @@ int cmdCheck(const CliOptions& opt) {
     CliOptions effective = opt;
     {
         std::string typeErr;
-        if (!applyProjectTypeSettings(findProjectRoot(fs::path(opt.file)),
-                                      effective.compile, typeErr)) {
+        if (!validateProjectManifest(findProjectRoot(fs::path(opt.file)), typeErr)) {
             std::fprintf(stderr, "cp3c: %s\n", typeErr.c_str());
             return kExitUsageError;
         }
@@ -388,7 +387,6 @@ int cmdCheck(const CliOptions& opt) {
     options.importedEnums = importedEnumsFor(*graph, *entry);
     options.importedClasses = importedClassesFor(*graph, *entry);
 options.importedInterfaces = importedInterfacesFor(*graph, *entry);
-    options.typeSystem = effective.compile.typeSystem;
     options.nativeBindings = effective.compile.nativeBindings;
 
     // File-form worker units: load/sema/lower each one in its own graph, the

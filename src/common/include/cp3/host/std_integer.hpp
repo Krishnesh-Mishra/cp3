@@ -47,10 +47,10 @@ const char* stdIntegerNativeId(StdIntegerKind kind) noexcept;
 
 // The semantic type of one kind in a project's mode: `number` for a TypeScript
 // project, the native width above for a native one.
-Type stdIntegerType(StdIntegerKind kind, TypeSystem ts);
+Type stdIntegerType(StdIntegerKind kind);
 
 // The spelling generated documentation shows: "number", "u16", "i64",
 // "usize", "isize", ...
-const char* stdIntegerSpelling(StdIntegerKind kind, TypeSystem ts) noexcept;
+const char* stdIntegerSpelling(StdIntegerKind kind) noexcept;
 
 }  // namespace cp3

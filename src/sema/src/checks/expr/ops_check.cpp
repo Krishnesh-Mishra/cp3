@@ -24,7 +24,7 @@ namespace cp3 {
 namespace {
 
 bool isNumberLiteralValue(const Type& t) {
-    return t.isLiteral() && t.literalBase == TypeKind::Number;
+    return t.isLiteral() && t.literalBase == TypeKind::F64;
 }
 
 // True for an operand a native arithmetic operator can consume: a native value
@@ -90,12 +90,12 @@ Type Analyzer::inferUnary(UnaryExpr& u) {
 }
 
 Type Analyzer::arithmeticUnaryResult(UnaryExpr& u, const Type& ot) {
-    if (isPermissive(ot)) return Type::number();
+    if (isPermissive(ot)) return Type::f64();
     // Negating a numeric literal keeps a literal type, so `let a: r_'i8' =
     // -1;` sees an integral value in range instead of a widened `number`.
     // (Codegen's integralLiteralValue already folds the same shape.)
     if (u.op == UnaryOp::Negate && ot.isLiteral() &&
-        ot.literalBase == TypeKind::Number) {
+        ot.literalBase == TypeKind::F64) {
         // Keep the exact spelling for the 64-bit boundaries: `-9223372036854775808`
         // fits i64 even though its positive magnitude does not fit i64.
         const std::string raw =
@@ -114,12 +114,12 @@ Type Analyzer::arithmeticUnaryResult(UnaryExpr& u, const Type& ot) {
         }
         return ot;
     }
-    if (isNumberish(ot)) return Type::number();
-    if (u.op == UnaryOp::Negate && ot.isUnion()) return Type::number();
+    if (isNumberish(ot)) return Type::f64();
+    if (u.op == UnaryOp::Negate && ot.isUnion()) return Type::f64();
     report(diagcode::kInvalidOperandTypes, u.span,
            "invalid operand type '" + pretty(ot) + "' for unary '" +
                unaryText(u.op) + "'");
-    return Type::number();
+    return Type::f64();
 }
 
 std::string Analyzer::unaryText(UnaryOp op) const {
@@ -171,7 +171,7 @@ Type Analyzer::inferUpdate(UpdateExpr& up) {
     // the lvalue type); ordinary numbers stay `number`.
     const Type operandType = up.operand ? typeOfExpr(*up.operand)
                                         : Type::unknown();
-    return withType(up, isNativeType(operandType) ? operandType : Type::number());
+    return withType(up, isNativeType(operandType) ? operandType : Type::f64());
 }
 
 // =============================================================================
@@ -250,7 +250,7 @@ Type Analyzer::evalBinary(BinaryOp op, const Type& l, const Type& r,
     switch (op) {
         case BinaryOp::Add:
             if (permissive) return ambient();
-            if (hasEnumNumberPair(enums_, ln, rn)) return Type::number();
+            if (hasEnumNumberPair(enums_, ln, rn)) return Type::f64();
             if (isStringish(l) && isStringish(r)) return Type::string();
             reportOrSuggest(diagcode::kMixedTypeArithmetic, span, be, l, r,
                             "type mismatch: mixed-type arithmetic with '+' on '" +
@@ -269,7 +269,7 @@ Type Analyzer::evalBinary(BinaryOp op, const Type& l, const Type& r,
         case BinaryOp::ShiftRight:
         case BinaryOp::UnsignedShiftRight:
             if (permissive) return ambient();
-            if (hasEnumNumberPair(enums_, ln, rn)) return Type::number();
+            if (hasEnumNumberPair(enums_, ln, rn)) return Type::f64();
             reportOrSuggest(diagcode::kMixedTypeArithmetic, span, be, l, r,
                             "type mismatch: mixed-type arithmetic with '" +
                                 binaryText(op) + "' on '" + pretty(l) + "' and '" +
@@ -553,8 +553,7 @@ void Analyzer::narrowAssignmentView(Expr& ae, const Type& stored,
         Binding b;
         if (!lookup(id.name, b)) return;
         Type t = widen(stored);
-        if (options_.typeSystem != TypeSystem::TypeScript &&
-            stored.isLiteral() && stored.literalBase == TypeKind::Number) {
+        if (stored.isLiteral() && stored.literalBase == TypeKind::F64) {
             const Type& slot =
                 b.declaredType.isUnknown() ? b.type : b.declaredType;
             if (isNativeType(slot) && nativeCanRepresentLiteral(slot, stored)) {
@@ -752,8 +751,8 @@ void Analyzer::checkAssignToTarget(Expr& target, const Type& valType,
                 // non-number write is CP3401 (src/language/typed-arrays/sema.cpp
                 // owns the read refinement).
                 if (ix.index) inferExpr(*ix.index);
-                setType(ix, Type::number());
-                checkAssign(valType, Type::number(), span, false);
+                setType(ix, Type::f64());
+                checkAssign(valType, Type::f64(), span, false);
                 return;
             }
             if (isByteBufferClass(ot)) {
@@ -761,8 +760,8 @@ void Analyzer::checkAssignToTarget(Expr& target, const Type& valType,
                 // truncated byte; out-of-range stores are ignored at
                 // runtime, Node-style).
                 if (ix.index) inferExpr(*ix.index);
-                setType(ix, Type::number());
-                checkAssign(valType, Type::number(), span, false);
+                setType(ix, Type::f64());
+                checkAssign(valType, Type::f64(), span, false);
                 return;
             }
             Type mt = indexOf(ot, ix);

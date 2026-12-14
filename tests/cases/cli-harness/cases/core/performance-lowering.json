@@ -11,7 +11,7 @@
       "slow": true,
       "setup": {
         "files": {
-          "package.json": "{\"name\":\"native-escape\",\"type\":\"application\",\"typeSystem\":\"native\",\"main\":\"src/index.cp3\"}",
+          "package.json": "{\"name\":\"native-escape\",\"type\":\"application\",\"main\":\"src/index.cp3\"}",
           "src/index.cp3": "import console from \"std/console\";\nclass Cell { value: i64; constructor(value: i64) { this.value = value; } }\nfunction temporary(): i64 { const local = new Cell(2); return local.value; }\nconst kept: Cell[] = [];\nkept.push(new Cell(3));\nconst position: usize = 0;\nif (position < kept.length) { console.log(temporary() + kept[position].value); }\nconst shared: Cell[] = [];\nconst escaping = new Cell(4);\nshared.push(escaping);\nescaping.value = 5;\nconsole.log(shared[position].value);\n"
         }
       },
@@ -40,7 +40,7 @@
       "slow": true,
       "setup": {
         "files": {
-          "package.json": "{\"name\":\"array-method-escape\",\"type\":\"application\",\"typeSystem\":\"native\",\"main\":\"src/index.cp3\"}",
+          "package.json": "{\"name\":\"array-method-escape\",\"type\":\"application\",\"main\":\"src/index.cp3\"}",
           "src/index.cp3": "import console from \"std/console\";\nclass Pair { a: i64; b: i64; constructor(a: i64, b: i64) { this.a = a; this.b = b; } function area(): i64 { return this.a * this.b; } }\nclass Counter { value: i64; constructor(value: i64) { this.value = value; } function inc(): i64 { this.value = this.value + 1; return this.value; } }\nconst pairs: Pair[] = [];\npairs.push(new Pair(3, 4));\nconst counters: Counter[] = [];\ncounters.push(new Counter(10));\nconst i: usize = 0;\nconsole.log(pairs[i].area(), counters[i].inc(), counters[i].inc());\ntry { console.log(pairs[i + 1].area()); } catch (e) { console.log(\"bounds\"); }\n"
         }
       },
@@ -62,7 +62,7 @@
       "slow": true,
       "setup": {
         "files": {
-          "package.json": "{\"name\":\"value-array-index-binding\",\"type\":\"application\",\"typeSystem\":\"native\",\"main\":\"src/index.cp3\"}",
+          "package.json": "{\"name\":\"value-array-index-binding\",\"type\":\"application\",\"main\":\"src/index.cp3\"}",
           "src/index.cp3": "import console from \"std/console\";\nclass Entry { a: i64; b: i64; constructor(a: i64, b: i64) { this.a = a; this.b = b; } }\nconst entries: Entry[] = [];\nentries.push(new Entry(2, 3));\nconst index: usize = 0;\nif (index < entries.length) {\n  const borrowed: Entry = entries[index];\n  let i: i64 = 0;\n  while (i < 100) { entries.push(new Entry(i, i)); i = i + 1; }\n  console.log(borrowed.a, borrowed.b);\n}\nconst shared: Entry[] = [];\nshared.push(new Entry(7, 9));\nconst mutable = shared[index];\nmutable.a = 8;\nconsole.log(shared[index].a);\n"
         }
       },
@@ -83,7 +83,7 @@
       "slow": true,
       "setup": {
         "files": {
-          "package.json": "{\"name\":\"inline-interface-array\",\"type\":\"application\",\"typeSystem\":\"native\",\"main\":\"src/index.cp3\"}",
+          "package.json": "{\"name\":\"inline-interface-array\",\"type\":\"application\",\"main\":\"src/index.cp3\"}",
           "src/index.cp3": "import console from \"std/console\";\ninterface Measured { function score(): i64; }\nclass Left implements Measured { value: i64; constructor(value: i64) { this.value = value; } function score(): i64 { return this.value + 1; } }\nclass Right implements Measured { value: i64; constructor(value: i64) { this.value = value; } function score(): i64 { return this.value * 2; } }\nconst compact: Measured[] = [];\ncompact.push(new Left(2));\ncompact.push(new Right(4));\nlet i: usize = 0;\nwhile (i < compact.length) { console.log(compact[i].score()); i = i + 1; }\ntry { console.log(compact[i].score()); } catch (error) { console.log(\"bounds\"); }\nconst shared: Measured[] = [];\nconst retained = new Left(10);\nshared.push(retained);\nretained.value = 11;\nconsole.log(shared[0].score());\n"
         }
       },
@@ -104,7 +104,7 @@
       "slow": true,
       "setup": {
         "files": {
-          "package.json": "{\"name\":\"borrowed-parameter-abi\",\"type\":\"application\",\"typeSystem\":\"native\",\"main\":\"src/index.cp3\"}",
+          "package.json": "{\"name\":\"borrowed-parameter-abi\",\"type\":\"application\",\"main\":\"src/index.cp3\"}",
           "src/index.cp3": "import console from \"std/console\";\nclass Node { next: Node | undefined; constructor(next: Node | undefined) { this.next = next; } }\nfunction count(node: Node): i64 { const next = node.next; if (next === undefined) return 1; return 1 + count(next); }\nclass Cell { value: i64; constructor(value: i64) { this.value = value; } }\nfunction read(cell: Cell): i64 { return cell.value; }\nconst callback: (cell: Cell) => i64 = read;\nconst tail = new Node(undefined);\nconsole.log(count(new Node(tail)), callback(new Cell(4)));\n"
         }
       },
@@ -128,7 +128,7 @@
       "slow": true,
       "setup": {
         "files": {
-          "package.json": "{\"name\":\"exported-array\",\"type\":\"application\",\"typeSystem\":\"native\",\"main\":\"src/index.cp3\"}",
+          "package.json": "{\"name\":\"exported-array\",\"type\":\"application\",\"main\":\"src/index.cp3\"}",
           "src/index.cp3": "import console from \"std/console\";\nclass Cell { value: i64; constructor(value: i64) { this.value = value; } }\nconst kept: Cell[] = [];\nkept.push(new Cell(3));\nconst index: usize = 0;\nconsole.log(kept[index].value);\nexport { kept };\n"
         }
       },

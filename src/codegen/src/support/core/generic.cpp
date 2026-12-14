@@ -161,7 +161,7 @@ std::vector<Type> Generator::resolvedTypeArgs(const CallExpr& c) const {
             if (!published->isUnknown() && !published->isError()) {
                 resolved = *published;
             }
-        } else if (auto mapped = typeFromTypeNode(*ta, options_.typeSystem)) {
+        } else if (auto mapped = typeFromTypeNode(*ta)) {
             resolved = *mapped;
         }
         args.push_back(std::move(resolved));

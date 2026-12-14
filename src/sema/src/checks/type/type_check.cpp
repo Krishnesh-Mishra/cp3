@@ -88,19 +88,19 @@ bool isIntegerSpelling(const std::string& raw) {
 // that does not fit u128 yields `error` (the caller reports CP3401); a
 // fractional/exponent spelling keeps cp3 `number` (f64, the native float
 // default).
-Type defaultLiteralType(TypeSystem ts, const Type& t) {
-    if (ts == TypeSystem::TypeScript || !t.isLiteral() ||
-        t.literalBase != TypeKind::Number) {
+Type defaultLiteralType(const Type& t) {
+    if (!t.isLiteral() ||
+        t.literalBase != TypeKind::F64) {
         return widen(t);
     }
     bool negative = false;
     unsigned __int128 magnitude = 0;
-    if (t.numberRaw.empty()) return Type::number();
+    if (t.numberRaw.empty()) return Type::f64();
     if (!parseExactIntegerLiteral(t.numberRaw, negative, magnitude)) {
         // A valid integer spelling that overflows u128 is a compile error
         // (the caller reports CP3401); a fractional/exponent spelling keeps
         // cp3 `number` (the f64 default).
-        return isIntegerSpelling(t.numberRaw) ? Type::error() : Type::number();
+        return isIntegerSpelling(t.numberRaw) ? Type::error() : Type::f64();
     }
     (void)negative;
     (void)magnitude;
@@ -119,11 +119,11 @@ Type defaultLiteralType(TypeSystem ts, const Type& t) {
 // The same default with the diagnostic the contract requires: a native-mode
 // integer literal that does not fit u128 is a compile error (CP3401).
 Type Analyzer::defaultLiteralTypeFor(const Type& t, const SourceSpan& span) {
-    const Type result = defaultLiteralType(options_.typeSystem, t);
+    const Type result = defaultLiteralType(t);
     // Only a real number literal gets the diagnostic; an error-recovery value
     // (pretty "error") must not produce a second, misleading one.
     if (result.isError() && t.isLiteral() &&
-        t.literalBase == TypeKind::Number) {
+        t.literalBase == TypeKind::F64) {
         report(diagcode::kTypeMismatch, span,
                "type mismatch: the integer literal '" +
                    (t.numberRaw.empty() ? pretty(t) : t.numberRaw) +
@@ -134,7 +134,7 @@ Type Analyzer::defaultLiteralTypeFor(const Type& t, const SourceSpan& span) {
 }
 
 bool isNumberish(const Type& t) {
-    return t.isNumber() || (t.isLiteral() && t.literalBase == TypeKind::Number);
+    return t.isNumber() || (t.isLiteral() && t.literalBase == TypeKind::F64);
 }
 
 bool isStringish(const Type& t) {
@@ -210,9 +210,9 @@ std::string pretty(const Type& t) {
     switch (t.kind) {
         case TypeKind::Error: return "error";
         case TypeKind::Unknown: return "unknown";
-        case TypeKind::Number: return "number";
+        case TypeKind::F64: return "f64";
         case TypeKind::String: return "string";
-        case TypeKind::Boolean: return "boolean";
+        case TypeKind::Boolean: return "bool";
         case TypeKind::Undefined: return "undefined";
         case TypeKind::Null: return "null";
         case TypeKind::Void: return "void";
@@ -250,9 +250,9 @@ std::string pretty(const Type& t) {
             return t.name.empty() ? "native" : t.name;
         case TypeKind::Literal:
             switch (t.literalBase) {
-                case TypeKind::Number: return "number";
+                case TypeKind::F64: return "f64";
                 case TypeKind::String: return "string";
-                case TypeKind::Boolean: return "boolean";
+                case TypeKind::Boolean: return "bool";
                 default: return "literal";
             }
     }
@@ -280,7 +280,7 @@ static bool isArithmeticNumeric(const Type& t) {
     if (t.isUnion()) return false;  // a union operand needs conversion, not an anchor
     if (isNumberish(t)) return true;
     if (isNativeType(t)) return true;
-    if (t.isLiteral() && t.literalBase == TypeKind::Number) return true;
+    if (t.isLiteral() && t.literalBase == TypeKind::F64) return true;
     return false;
 }
 
@@ -296,7 +296,7 @@ std::vector<std::string> Analyzer::mixedMathHints(const BinaryExpr* be,
     const bool rN = isArithmeticNumeric(r);
     const std::string lText = be && be->left ? sourceSlice(be->left.get()) : std::string{};
     const std::string rText = be && be->right ? sourceSlice(be->right.get()) : std::string{};
-    const char* target = "number";
+    const char* target = "f64";
     const Expr* offender = nullptr;
 
     if (lN && !rN) {
@@ -324,7 +324,7 @@ std::vector<std::string> Analyzer::mixedMathHints(const BinaryExpr* be,
     out.push_back("both operands differ in kind ('" +
                   (lText.empty() ? std::string("<left>") : lText) + "' vs '" +
                   (rText.empty() ? std::string("<right>") : rText) +
-                  "'); convert one side explicitly (e.g. parseTo('it.length', number))");
+                  "'); convert one side explicitly (e.g. parseTo<f64>(it.length))");
     return out;
 }
 
@@ -356,7 +356,7 @@ std::string typeKey(const Type& t) {
         // every part pipe-terminated, matching the non-literal encoding.
         std::string payload;
         switch (t.literalBase) {
-            case TypeKind::Number:
+            case TypeKind::F64:
                 payload = t.numberRaw.empty() ? std::to_string(t.numberValue)
                                               : t.numberRaw;
                 break;
@@ -501,7 +501,7 @@ bool utilityKeysOf(const Type& keys, std::vector<std::string>& out) {
             out.push_back(t.stringValue);
             return true;
         }
-        if (t.isLiteral() && t.literalBase == TypeKind::Number) {
+        if (t.isLiteral() && t.literalBase == TypeKind::F64) {
             const double v = t.numberValue;
             if (v == static_cast<double>(static_cast<long long>(v))) {
                 out.push_back(std::to_string(static_cast<long long>(v)));
@@ -616,43 +616,23 @@ bool Analyzer::primitiveTypeOf(const std::string& name, Type& out,
     // v0.3.0 §3.1: `number` and `boolean` are the typescript-mode spellings of
     // the double/bool values; a native-mode package must use the native names.
     // `bigint` is not a cp3 type in any mode.
-    if (options_.typeSystem == TypeSystem::Native) {
-        if (name == "number" || name == "boolean") {
-            report(diagcode::kUnknownType, span,
-                   "the type '" + name +
-                       "' is not available in native mode; use '" +
-                       (name == "number" ? std::string("f64")
-                                         : std::string("bool")) +
-                       "'");
-            out = name == "number" ? Type::number() : Type::boolean();
-            return true;
-        }
-        if (name == "bigint") {
-            report(diagcode::kUnknownType, span,
-                   "the 'bigint' type is not a cp3 type");
-            out = Type::unknown();
-            return true;
-        }
-    } else if (options_.typeSystem == TypeSystem::TypeScript) {
-        // v0.3.0 §3.1: the native vocabulary is native-mode-only (the
-        // rust/cpp modes are gone; typescript keeps number/string/boolean).
-        static const char* const kNativeOnlyNames[] = {
-            "i8",  "i16", "i32", "i64",  "i128", "u8",  "u16", "u32",
-            "u64", "u128", "isize", "usize", "f32",
-        };
-        for (const char* nativeName : kNativeOnlyNames) {
-            if (name != nativeName) continue;
-            report(diagcode::kUnknownType, span,
-                   "the type '" + name +
-                       "' is not available in typescript mode; use the "
-                       "native mode (\"typeSystem\": \"native\")");
-            out = Type::unknown();
-            return true;
-        }
+    if (name == "number" || name == "boolean") {
+        report(diagcode::kUnknownType, span,
+               "the type '" + name +
+                   "' was removed; use '" +
+                   (name == "number" ? std::string("f64")
+                                     : std::string("bool")) +
+                   "'");
+        out = name == "number" ? Type::f64() : Type::boolean();
+        return true;
     }
-    if (name == "number") { out = Type::number(); return true; }
+    if (name == "bigint") {
+        report(diagcode::kUnknownType, span,
+               "the 'bigint' type is not a cp3 type");
+        out = Type::unknown();
+        return true;
+    }
     if (name == "string") { out = Type::string(); return true; }
-    if (name == "boolean") { out = Type::boolean(); return true; }
     if (name == "undefined") { out = Type::undefined(); return true; }
     if (name == "null") { out = Type::nullType(); return true; }
     if (name == "void") { out = Type::voidType(); return true; }
@@ -1387,14 +1367,12 @@ Type Analyzer::resolveNamedType(NamedType& nt) {
     // spellings (i128, long double, ...) get their precise diagnostic; a name
     // that is simply not native falls through to the ordinary undefined-type
     // error below.
-    if (options_.typeSystem != TypeSystem::TypeScript) {
-        NativeNameResult native =
-            resolvePlainNativeTypeName(options_.typeSystem, nt.name);
-        if (native.type) return *native.type;
-        if (native.status == NativeNameStatus::Unsupported) {
-            report(diagcode::kUnknownType, nt.span, native.error);
-            return Type::unknown();
-        }
+    NativeNameResult native =
+        resolvePlainNativeTypeName(nt.name);
+    if (native.type) return *native.type;
+    if (native.status == NativeNameStatus::Unsupported) {
+        report(diagcode::kUnknownType, nt.span, native.error);
+        return Type::unknown();
     }
     report(diagcode::kUndefinedType, nt.span,
            "cannot find type name '" + nt.name + "'");
@@ -1561,8 +1539,8 @@ Type Analyzer::withoutMember(const Type& t, const Type& remove) {
 // The kind of typeof answer a single member of a union (or a single
 // non-union) falls into.
 TypeKind typeofFamilyOf(const Type& t) {
-    if (t.kind == TypeKind::Number || t.kind == TypeKind::Native)
-        return TypeKind::Number;
+    if (t.kind == TypeKind::F64 || t.kind == TypeKind::Native)
+        return TypeKind::F64;
     if (t.kind == TypeKind::String) return TypeKind::String;
     if (t.kind == TypeKind::Boolean) return TypeKind::Boolean;
     if (t.kind == TypeKind::Undefined || t.kind == TypeKind::Void)
@@ -1572,7 +1550,7 @@ TypeKind typeofFamilyOf(const Type& t) {
     if (t.kind == TypeKind::Literal) {
         switch (t.literalBase) {
             case TypeKind::String: return TypeKind::String;
-            case TypeKind::Number: return TypeKind::Number;
+            case TypeKind::F64: return TypeKind::F64;
             case TypeKind::Boolean: return TypeKind::Boolean;
             default: break;
         }
@@ -1590,7 +1568,7 @@ TypeKind typeofFamilyOf(const Type& t) {
 bool memberMatchesTypeof(const Type& m, std::string_view kind) {
     const TypeKind family = typeofFamilyOf(m);
     if (kind == "number" || kind == "bigint")
-        return family == TypeKind::Number;
+        return family == TypeKind::F64;
     if (kind == "string") return family == TypeKind::String;
     if (kind == "boolean") return family == TypeKind::Boolean;
     if (kind == "undefined") return family == TypeKind::Undefined;

@@ -64,7 +64,7 @@ std::size_t addCappedReserve(std::size_t total, std::size_t add) {
 std::size_t interpolationReserve(const Type& raw) {
     const Type t = raw.isLiteral() ? raw.literalBaseType() : raw;
     switch (t.kind) {
-        case TypeKind::Number:
+        case TypeKind::F64:
             return kNumberReserve;
         case TypeKind::Native:
             return (t.name == "i128" || t.name == "u128") ? kNative128Reserve

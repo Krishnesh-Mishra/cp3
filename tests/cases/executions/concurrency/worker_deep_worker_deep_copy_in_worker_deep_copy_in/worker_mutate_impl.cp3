@@ -1,0 +1,6 @@
+export default (thread: Thread<{ value: f64 }, f64>) => {
+  thread.on("message", (data) => {
+    data.value = 99;
+    thread.postMessage(data.value);
+  });
+};

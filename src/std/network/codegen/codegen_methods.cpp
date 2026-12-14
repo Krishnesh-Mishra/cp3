@@ -182,7 +182,7 @@ Type contextType(const std::string& cpp) {
         cpp == "::cp3::runtime::network::webserver::errors::HttpError&") {
         return Type::named(TypeKind::Object, kHttpError);
     }
-    if (cpp == "double") return Type::number();
+    if (cpp == "double") return Type::f64();
     // Raw TCP/TLS sockets and the UDP remote-info record.
     if (cpp == "::cp3::runtime::network::tcp::TcpSocket&" ||
         cpp == "::cp3::runtime::network::tcp::TcpSocket" ||
@@ -327,7 +327,7 @@ std::optional<Type> Generator::networkFieldType(const Expr& e) const {
         if (m.property == "headers") return Type::named(TypeKind::Object, kHeaders);
         if (m.property == "ok" || m.property == "redirected") return Type::boolean();
         if (m.property == "status") {
-            return stdIntegerType(StdIntegerKind::Status, options_.typeSystem);
+            return stdIntegerType(StdIntegerKind::Status);
         }
         if (m.property == "statusText" || m.property == "url" ||
             m.property == "type") return Type::string();
@@ -348,7 +348,7 @@ std::optional<Type> Generator::networkFieldType(const Expr& e) const {
     }
     if (recv == kResponse) {
         if (m.property == "ok" || m.property == "redirected") return Type::boolean();
-        if (m.property == "status") return stdIntegerType(StdIntegerKind::Status, options_.typeSystem);
+        if (m.property == "status") return stdIntegerType(StdIntegerKind::Status);
         if (m.property == "statusText" || m.property == "url" ||
             m.property == "type") return Type::string();
         if (m.property == "headers") return Type::named(TypeKind::Object, kHeaders);
@@ -365,7 +365,7 @@ std::optional<Type> Generator::networkFieldType(const Expr& e) const {
         if (m.property == "readyState" || m.property == "bufferedAmount" ||
             m.property == "CONNECTING" || m.property == "OPEN" ||
             m.property == "CLOSING" || m.property == "CLOSED") {
-            return Type::number();
+            return Type::f64();
         }
         if (m.property == "url" || m.property == "protocol" ||
             m.property == "extensions") {
@@ -406,7 +406,7 @@ std::optional<Type> Generator::networkFieldType(const Expr& e) const {
         !hasValueBinding("WebSocket") &&
         (m.property == "CONNECTING" || m.property == "OPEN" ||
          m.property == "CLOSING" || m.property == "CLOSED")) {
-        return Type::number();
+        return Type::f64();
     }
     if (recv == kHttpRequest) {
         if (m.property == "params" || m.property == "query" ||
@@ -430,7 +430,7 @@ std::optional<Type> Generator::networkFieldType(const Expr& e) const {
     // `req.range()` elements: numeric start/end fields.
     if (recv == "$network:RangeSpec" &&
         (m.property == "start" || m.property == "end")) {
-        return Type::number();
+        return Type::f64();
     }
     return std::nullopt;
 }
@@ -991,7 +991,7 @@ std::string Generator::emitNetworkMemberCall(const CallExpr& c, const MemberExpr
             const Expr& arg = *c.arguments.front();
             const Type at = effectiveType(arg);
             const bool numberPayload =
-                at.kind == TypeKind::Number ||
+                at.kind == TypeKind::F64 ||
                 info(arg).shape == Shape::Number;
             if (numberPayload) {
                 // Pinned cp3 semantics (tests/network B12): status + empty.
@@ -1927,15 +1927,15 @@ std::string Generator::emitNetworkMemberRead(const MemberExpr& m) {
         // A TypeScript project types the read as `number`, so widen it there;
         // a Rust/C++ project already sees the native value.
         if (name == kFetchResponse && m.property == "status" &&
-            effectiveType(m).kind == TypeKind::Number) {
+            effectiveType(m).kind == TypeKind::F64) {
             return "static_cast<double>(" + read + ")";
         }
         if (name == kResponse && m.property == "status" &&
-            effectiveType(m).kind == TypeKind::Number) {
+            effectiveType(m).kind == TypeKind::F64) {
             return "static_cast<double>(" + read + ")";
         }
         if (name == kUdpRemoteInfo && m.property == "port" &&
-            effectiveType(m).kind == TypeKind::Number) {
+            effectiveType(m).kind == TypeKind::F64) {
             // The runtime holds the port as u16 (semantic width); a
             // TypeScript project types the read as `number`.
             return "static_cast<double>(" + read + ")";

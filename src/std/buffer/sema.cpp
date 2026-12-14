@@ -158,10 +158,10 @@ bool Analyzer::checkByteBufferEncoding(const Expr* arg) {
 // File-only fields). Returns ambient for a miss (codegen reports CP3305 at
 // the use site, the Buffer precedent).
 Type Analyzer::byteBufferMember(const Type& recv, const std::string& prop) {
-    const Type lenW = stdIntegerType(StdIntegerKind::Length, options_.typeSystem);
+    const Type lenW = stdIntegerType(StdIntegerKind::Length);
     const Type idxW =
-        stdIntegerType(StdIntegerKind::SignedIndex, options_.typeSystem);
-    const Type num = Type::number();
+        stdIntegerType(StdIntegerKind::SignedIndex);
+    const Type num = Type::f64();
     const Type buf = byteBufferType();
     const Type blob = byteBlobType();
     const Type needle = Type::unionOf({num, Type::string(), buf});
@@ -261,9 +261,9 @@ Type Analyzer::byteBufferMember(const Type& recv, const std::string& prop) {
     if (isWrite) {
         Type value = num;
         if (prop == "writeBigInt64LE" || prop == "writeBigInt64BE") {
-            value = stdIntegerType(StdIntegerKind::Timestamp, options_.typeSystem);
+            value = stdIntegerType(StdIntegerKind::Timestamp);
         } else if (prop == "writeBigUInt64LE" || prop == "writeBigUInt64BE") {
-            value = stdIntegerType(StdIntegerKind::FileSize, options_.typeSystem);
+            value = stdIntegerType(StdIntegerKind::FileSize);
         }
         if (prop == "writeUIntLE" || prop == "writeUIntBE" ||
             prop == "writeIntLE" || prop == "writeIntBE") {
@@ -274,11 +274,11 @@ Type Analyzer::byteBufferMember(const Type& recv, const std::string& prop) {
     if (isRead) {
         Type ret = num;
         if (prop == "readUInt8") {
-            ret = stdIntegerType(StdIntegerKind::ByteValue, options_.typeSystem);
+            ret = stdIntegerType(StdIntegerKind::ByteValue);
         } else if (prop == "readBigInt64LE" || prop == "readBigInt64BE") {
-            ret = stdIntegerType(StdIntegerKind::Timestamp, options_.typeSystem);
+            ret = stdIntegerType(StdIntegerKind::Timestamp);
         } else if (prop == "readBigUInt64LE" || prop == "readBigUInt64BE") {
-            ret = stdIntegerType(StdIntegerKind::FileSize, options_.typeSystem);
+            ret = stdIntegerType(StdIntegerKind::FileSize);
         }
         if (prop == "readUIntLE" || prop == "readUIntBE" ||
             prop == "readIntLE" || prop == "readIntBE") {
@@ -313,8 +313,8 @@ bool Analyzer::tryInferBufferStaticCall(CallExpr& call, MemberExpr& m, Type& out
     if (!lookup(id.name, b) || !b.isAmbient) return false;
     setType(id, b.type);
 
-    const Type lenW = stdIntegerType(StdIntegerKind::Length, options_.typeSystem);
-    const Type num = Type::number();
+    const Type lenW = stdIntegerType(StdIntegerKind::Length);
+    const Type num = Type::f64();
     const Type buf = byteBufferType();
 
     auto arity = [&](std::size_t lo, std::size_t hi) {
@@ -388,7 +388,7 @@ bool Analyzer::tryInferBufferStaticCall(CallExpr& call, MemberExpr& m, Type& out
                   first.isUnknown() || first.isError() || isAmbientType(first);
         if (first.kind == TypeKind::Array) {
             const Type elem = elemOf(first);
-            ok = elem.isUnknown() || elem.kind == TypeKind::Number ||
+            ok = elem.isUnknown() || elem.kind == TypeKind::F64 ||
                  isAmbientType(elem) || elem.isError();
         }
         if (!ok) {
@@ -508,10 +508,10 @@ bool Analyzer::tryInferBufferCall(CallExpr& call, MemberExpr& m, Type& out) {
     if (!m.object) return false;
     const Type recv = typeOfExpr(*m.object);
 
-    const Type lenW = stdIntegerType(StdIntegerKind::Length, options_.typeSystem);
+    const Type lenW = stdIntegerType(StdIntegerKind::Length);
     const Type idxW =
-        stdIntegerType(StdIntegerKind::SignedIndex, options_.typeSystem);
-    const Type num = Type::number();
+        stdIntegerType(StdIntegerKind::SignedIndex);
+    const Type num = Type::f64();
     const Type buf = byteBufferType();
 
     // --- BlobStream: `on(event, listener)` / `cancel()` ----------------------
@@ -630,9 +630,9 @@ bool Analyzer::tryInferBufferCall(CallExpr& call, MemberExpr& m, Type& out) {
     } else if (p.rfind("write", 0) == 0 && p != "write") {
         Type value = num;
         if (p == "writeBigInt64LE" || p == "writeBigInt64BE") {
-            value = stdIntegerType(StdIntegerKind::Timestamp, options_.typeSystem);
+            value = stdIntegerType(StdIntegerKind::Timestamp);
         } else if (p == "writeBigUInt64LE" || p == "writeBigUInt64BE") {
-            value = stdIntegerType(StdIntegerKind::FileSize, options_.typeSystem);
+            value = stdIntegerType(StdIntegerKind::FileSize);
         }
         if (p == "writeUIntLE" || p == "writeUIntBE" || p == "writeIntLE" ||
             p == "writeIntBE") {
@@ -646,11 +646,11 @@ bool Analyzer::tryInferBufferCall(CallExpr& call, MemberExpr& m, Type& out) {
     } else if (p.rfind("read", 0) == 0) {
         Type ret = num;
         if (p == "readUInt8") {
-            ret = stdIntegerType(StdIntegerKind::ByteValue, options_.typeSystem);
+            ret = stdIntegerType(StdIntegerKind::ByteValue);
         } else if (p == "readBigInt64LE" || p == "readBigInt64BE") {
-            ret = stdIntegerType(StdIntegerKind::Timestamp, options_.typeSystem);
+            ret = stdIntegerType(StdIntegerKind::Timestamp);
         } else if (p == "readBigUInt64LE" || p == "readBigUInt64BE") {
-            ret = stdIntegerType(StdIntegerKind::FileSize, options_.typeSystem);
+            ret = stdIntegerType(StdIntegerKind::FileSize);
         }
         if (p == "readUIntLE" || p == "readUIntBE" || p == "readIntLE" ||
             p == "readIntBE") {
@@ -767,7 +767,7 @@ Type Analyzer::inferDataConstruct(const std::string& name, ExprList& args,
                 if (isFile) {
                     if (const Field* f = findField(sh, "lastModified")) {
                         if (!f->type.isUnknown() && !isAmbientType(f->type) &&
-                            f->type.kind != TypeKind::Number &&
+                            f->type.kind != TypeKind::F64 &&
                             f->type.kind != TypeKind::Native) {
                             report(diagcode::kTypeMismatch, args[optIndex]->span,
                                    "type mismatch: the File options' "

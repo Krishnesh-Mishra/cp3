@@ -1,0 +1,8 @@
+export default (thread: Thread<f64, { value: f64, count: f64 }>) => {
+  thread.on("message", (data) => {
+    let out = { value: 5, count: 1 };
+    thread.postMessage(out);
+    out.value = 99;
+    out.count = 99;
+  });
+};

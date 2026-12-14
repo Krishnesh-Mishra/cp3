@@ -24,7 +24,7 @@ import console from "std/console";
 console.log("Hello from hello-app!");
 ```
 
-The scaffold manifest contains a `main` entry, a `typeSystem` selection, standard command scripts, and a `build` section. The `type` field describes CP3's application or package mode; it does not activate Node's module loader.
+The scaffold manifest contains a `main` entry, standard command scripts, and a `build` section. The `type` field describes CP3's application or package mode; it does not activate Node's module loader.
 
 ## 2. Project files
 
@@ -39,28 +39,19 @@ hello-app/
 
 Generated application build state is stored under `.cp3/build`; output executables are placed under `.cp3/out` by the project build workflow. These paths are not source files. Do not edit generated C++ as a substitute for fixing CP3 source or compiler code.
 
-## 3. Select the type-name vocabulary
+## 3. Choose numeric types
 
-The scaffold defaults to TypeScript-style type names. A project may choose another supported vocabulary in `package.json`:
+Standalone files and projects use the same numeric rules. Use an annotation when the width matters.
 
-```json
-{
-  "name": "hello-app",
-  "type": "application",
-  "main": "src/index.cp3",
-  "typeSystem": "typescript"
-}
+```ts
+const count = 1;           // i32
+const price = 1.0;         // f64
+const flags: u8 = 1;
+const ids: u64[] = [9007199254740993];
+const size = ids.length;   // usize
 ```
 
-The accepted `typeSystem` values are `typescript` (the default) and `native`. The setting chooses the numeric vocabulary and checking rules; it does not change the generated backend, which remains C++. In `"typescript"` mode `number` is an IEEE double; in `"native"` mode the fixed-width Rust-like vocabulary (`i8`…`i128`/`u8`…`u128`/`isize`/`usize`/`f32`/`f64`/`bool`) applies. The old `"rust"` and `"cpp"` values and the `r_'`/`c_'`/`ts_'` prefixes were removed in v0.3.0. See [Selecting the project type mode](./language/07-native-types/01-project-type-system.md).
-
-You can also select the value when scaffolding:
-
-```sh
-cp3 init hello-app --yes --type-system native
-```
-
-The CLI rejects an unsupported choice rather than silently treating an arbitrary string as a type system.
+For an existing project, see the [migration guide](./language/07-native-types/01-project-type-system.md).
 
 ## 4. Source checking
 
@@ -120,7 +111,7 @@ Rebuilding the compiler is necessary after changing compiler source. It is not n
 | `cp3` is not recognized | Confirm the launcher is installed and on `PATH`; in a repository checkout, use the built `cp3c` executable. |
 | Entry file not found | Check the current directory, explicit source path, and `main` field in the nearest manifest. |
 | Import not found | Check exact module spelling and whether it is a local module or an exported `std/*` module. |
-| Type mismatch | Check the declared type, inferred type, `typeSystem`, and any numeric conversion settings. |
+| Type mismatch | Check the declared type, inferred width, and any explicit conversions. |
 | Native compiler unavailable | Run `cp3 toolchain` and configure a supported compiler. |
 | Native compile or link error | Preserve generated source and the full command; `cp3 check` does not run these later stages. |
 | Program exits with an error | Distinguish a CP3 exception from a process exit status and inspect the source path shown by the runtime. |

@@ -1,5 +1,0 @@
-export default (thread: Thread<{ a: number }, number>) => {
-  thread.on("message", (data) => {
-    thread.postMessage(data.a);
-  });
-};

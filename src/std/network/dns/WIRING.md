@@ -66,7 +66,7 @@ Runtime surface (`cp3/std/network/dns.hpp`, `cp3::runtime::network::dns`):
    ```cpp
    // std/network dns (src/std/network/dns/sema.cpp)
    std::vector<std::string> dnsMemberNames();
-   StdMemberDoc dnsMemberDoc(const std::string& member, TypeSystem ts = TypeSystem::TypeScript);
+   StdMemberDoc dnsMemberDoc(const std::string& member);
    ```
 4. **Sema dispatch — named import** — `src/sema/src/checks/call/call_check.cpp`,
    in the ambient-bBuiltin chain, immediately BEFORE

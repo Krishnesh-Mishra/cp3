@@ -222,7 +222,7 @@ bool Generator::parallelClosureShape(const ArrowFunction& a,
 // The induction parameter of a `parallel.*` closure
 // -----------------------------------------------------------------------------
 // Sema types the induction variable as `SignedIndex`
-// (`stdIntegerType(StdIntegerKind::SignedIndex, ts)`): a `number` on
+// (`stdIntegerType(StdIntegerKind::SignedIndex)`): a `number` on
 // TypeScript, a native i64 on the native targets. The closure's C++ spelling
 // follows the same rule.
 namespace {
@@ -232,8 +232,7 @@ struct ParallelIndexParam {
     std::string cpp;
 };
 
-ParallelIndexParam parallelIndexParam(TypeSystem ts) {
-    if (ts == TypeSystem::TypeScript) return {Type::number(), "double"};
+ParallelIndexParam parallelIndexParam() {
     return {Type::native("i64"), "std::int64_t"};
 }
 
@@ -268,7 +267,7 @@ std::string Generator::emitParallelFor(const CallExpr& c) {
                            "be a range: parallel.for(0..n, (i) => body)");
         return "0.0";
     }
-    const ParallelIndexParam index = parallelIndexParam(options_.typeSystem);
+    const ParallelIndexParam index = parallelIndexParam();
     const std::string closure =
         emitParallelClosure(body, {index.type}, {index.cpp});
     return "::cp3::runtime::parallelFor(" + begin + ", " + end + ", " + closure +
@@ -321,10 +320,9 @@ std::string Generator::emitParallelReduce(const CallExpr& c) {
         return "0.0";
     }
     const std::string init = expr(*c.arguments[1]);
-    const ParallelIndexParam index = parallelIndexParam(options_.typeSystem);
+    const ParallelIndexParam index = parallelIndexParam();
     const auto combine = parallelReduceCombine(body, *c.arguments[1],
-                                               functionDecls_, sema_,
-                                               options_.typeSystem);
+                                               functionDecls_, sema_);
     if (combine && combine->integerAdd) {
         // The exact native-integer fold: the gate proved the body is
         // `acc + rhs` with a pure rhs that never reads `acc`, so the closure

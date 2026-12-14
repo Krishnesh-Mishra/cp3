@@ -710,10 +710,6 @@ std::string Generator::typedMethodCallText(const CallExpr& c,
     out += ")";
     // `indexOf` returns the exact signed-index width; a TypeScript project
     // keeps `number`, so the read widens there.
-    if (prop == "indexOf" &&
-        options_.typeSystem == TypeSystem::TypeScript) {
-        return "static_cast<double>(" + out + ")";
-    }
     return out;
 }
 
@@ -809,10 +805,6 @@ std::string Generator::emitFamilyMember(const MemberExpr& m) {
             if (fc != nullptr && fc->bytes > 0) {
                 needsTypedArray_ = true;
                 // The std count width; a TypeScript project keeps `number`.
-                if (options_.typeSystem == TypeSystem::TypeScript) {
-                    return "static_cast<double>(" + std::to_string(fc->bytes) +
-                           ")";
-                }
                 return std::to_string(fc->bytes);
             }
         }
@@ -843,7 +835,7 @@ std::string Generator::emitFamilyMember(const MemberExpr& m) {
         if (recv.kind == TypeKind::Array) {
             needsTypedArray_ = true;
             const std::string length = "(" + recvText + ")->size()";
-            return options_.typeSystem == TypeSystem::Native
+            return true
                 ? length : "static_cast<double>(" + length + ")";
         }
         if (recv.kind == TypeKind::Class && familyTag(recv.name) != nullptr) {
@@ -854,9 +846,6 @@ std::string Generator::emitFamilyMember(const MemberExpr& m) {
             // their typing is not this family's.)
             const std::string read =
                 "((" + expr(*m.object) + ")->length)";
-            if (options_.typeSystem == TypeSystem::TypeScript) {
-                return "static_cast<double>(" + read + ")";
-            }
             return read;
         }
         return std::string();
@@ -868,9 +857,6 @@ std::string Generator::emitFamilyMember(const MemberExpr& m) {
     const bool isDataView = recv.name == "DataView";
     // The exact std length/index widths; a TypeScript project widens here.
     auto readWidth = [this](const std::string& read) {
-        if (options_.typeSystem == TypeSystem::TypeScript) {
-            return "static_cast<double>(" + read + ")";
-        }
         return read;
     };
     if (m.property == "byteLength") {

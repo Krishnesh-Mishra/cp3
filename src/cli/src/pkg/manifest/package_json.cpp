@@ -8,6 +8,7 @@
 #include <system_error>
 
 #include "detail/core/util.hpp"
+#include "detail/pkg/cp3pak.hpp"
 
 namespace cp3::cli {
 
@@ -85,44 +86,35 @@ std::string packageMain(const JsonValue& manifest) {
     return "src/index.cp3";
 }
 
-bool applyProjectTypeSettings(const fs::path& root, CompileOptions& compile,
-                              std::string& err) {
+bool validateProjectManifest(const fs::path& root, std::string& err) {
     err.clear();
-    // No manifest is not an error: one-off `cp3c run file.cp3` outside a
-    // project (and the test runner's preflight probe) simply keeps the
-    // compiler default (typescript, or an explicit --type-system flag). Only
-    // an existing-but-broken manifest is a hard error.
+    if (!validateInstalledCp3pak(root, err)) return false;
+    // Standalone source files can compile without a manifest.
     std::error_code ec;
     if (!fs::is_regular_file(root / "package.json", ec)) return true;
     JsonValue manifest;
     if (!loadPackageJson(root, manifest, err)) return false;
+    return validateProjectManifestFields(manifest, err);
+}
+
+bool validateProjectManifestFields(const JsonValue& manifest, std::string& err) {
+    if (!manifest.isObject()) {
+        err = "package.json: top-level value must be an object";
+        return false;
+    }
     // v0.3.0 §1.4: the `strictNumericCasts` field was removed. Its presence
     // (any value) is a hard error so an old manifest cannot silently keep the
     // old implicit-conversion behavior.
-    if (const JsonValue* strict = manifest.find("strictNumericCasts")) {
-        (void)strict;
+    if (manifest.find("strictNumericCasts")) {
         err = "package.json: \"strictNumericCasts\" was removed in v0.3.0. "
-              "Native mode has no implicit numeric conversions at all, and "
-              "typescript mode has no native types - delete the field.";
+              "Delete the field. Numeric conversions are explicit.";
         return false;
     }
-    // v0.3.0 §1.2: `typeSystem` is exactly "typescript" or "native". Any other
-    // value (including the old "rust"/"cpp") is a hard error with the
-    // migration text.
-    compile.typeSystem = TypeSystem::TypeScript;
-    if (const JsonValue* field = manifest.find("typeSystem")) {
-        if (!field->isString()) {
-            err = "package.json: \"typeSystem\" must be \"typescript\" or \"native\".";
-            return false;
-        }
-        if (!parseTypeSystem(field->string, compile.typeSystem)) {
-            err = "package.json: \"typeSystem\": \"" + field->string +
-                  "\" is no longer supported. v0.3.0 has two modes: "
-                  "\"typescript\" (default) or \"native\". Switch the manifest "
-                  "to \"native\" and fix the old type sites by hand "
-                  "(i8/i16/i32/i64/i128/u8/.../usize/isize/f32/f64/bool).";
-            return false;
-        }
+    if (manifest.find("typeSystem")) {
+        err = "package.json: remove the retired \"typeSystem\" field. "
+              "See the Native-only migration guide at "
+              "docs/content/language/07-native-types/01-project-type-system.md.";
+        return false;
     }
     return true;
 }

@@ -58,7 +58,7 @@ bool isOneOf(const std::string& prop, const char* const (&names)[N]) {
 }
 
 bool numericValueType(const Type& type) {
-    return type.kind == TypeKind::Number || isNativeType(type);
+    return type.kind == TypeKind::F64 || isNativeType(type);
 }
 
 bool pureNumericExpr(const SemaResult& sema,
@@ -234,7 +234,7 @@ bool fuseReadableObjectType(const Type* type) {
         case TypeKind::Enum:
         case TypeKind::Literal:
         case TypeKind::Native:
-        case TypeKind::Number:
+        case TypeKind::F64:
         case TypeKind::Nullable:
         case TypeKind::Object:
         case TypeKind::String:

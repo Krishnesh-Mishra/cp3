@@ -499,7 +499,6 @@ def main() -> None:
           '  "version": "0.1.0",\n'
           '  "description": "edit -> rebuild -> rerun on a 300-file module graph (giant-repo-dev-reload)",\n'
           '  "type": "application",\n'
-          '  "typeSystem": "native",\n'
           '  "main": "src/index.cp3" }\n')
     print(f"giant-repo-dev-reload fixture written: {N_BASE + N_MID + N_APP + 7} files x 7 languages")
 

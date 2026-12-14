@@ -1,1 +1,1 @@
-function f(): number { }
+function f(): f64 { }

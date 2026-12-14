@@ -107,7 +107,7 @@ bool Analyzer::tryInferDnsMemberCall(CallExpr& call, MemberExpr& m,
 
 std::vector<std::string> dnsMemberNames() { return {"lookup", "lookupAll"}; }
 
-StdMemberDoc dnsMemberDoc(const std::string& member, TypeSystem) {
+StdMemberDoc dnsMemberDoc(const std::string& member) {
     if (member == "lookup") {
         return {"lookup(hostname: string): Promise<string>",
                 "Resolves `hostname` over libuv getaddrinfo (the same "

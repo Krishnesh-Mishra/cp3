@@ -4,7 +4,6 @@
   "description": "a C+++ project",
   "type": "package",
   "main": "src/index.cp3",
-  "typeSystem": "typescript",
   "scripts": {
     "start": "cp3c run src/index.cp3",
     "verify": "cp3c check src/index.cp3",

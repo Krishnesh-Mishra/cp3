@@ -34,7 +34,7 @@
    },
    "setup": {
     "files": {
-     "package.json": "{\"name\": \"cli-native-install-fixture\", \"typeSystem\": \"native\"}"
+     "package.json": "{\"name\": \"cli-native-install-fixture\"}"
     }
    }
   },
@@ -56,7 +56,7 @@
    },
    "setup": {
     "files": {
-     "package.json": "{\"name\": \"cli-native-install-fixture\", \"typeSystem\": \"native\"}"
+     "package.json": "{\"name\": \"cli-native-install-fixture\"}"
     }
    }
   },
@@ -76,7 +76,7 @@
    },
    "setup": {
     "files": {
-     "package.json": "{\"name\": \"cli-native-install-fixture\", \"typeSystem\": \"native\"}"
+     "package.json": "{\"name\": \"cli-native-install-fixture\"}"
     }
    }
   },
@@ -100,7 +100,7 @@
    },
    "setup": {
     "files": {
-     "package.json": "{\"name\": \"cli-native-install-fixture\", \"typeSystem\": \"native\"}"
+     "package.json": "{\"name\": \"cli-native-install-fixture\"}"
     }
    }
   },
@@ -125,7 +125,7 @@
      }
     ],
     "files": {
-     "package.json": "{\"name\": \"cli-native-install-fixture\", \"typeSystem\": \"native\"}"
+     "package.json": "{\"name\": \"cli-native-install-fixture\"}"
     }
    },
    "expect": {
@@ -174,7 +174,7 @@
     ],
     "files": {
      "sdk/lib/libnative_demo.a": "fake archive for metadata discovery\n",
-     "package.json": "{\"name\": \"cli-native-install-fixture\", \"typeSystem\": \"native\"}"
+     "package.json": "{\"name\": \"cli-native-install-fixture\"}"
     }
    },
    "expect": {
@@ -207,10 +207,10 @@
        "export enum Color",
        "export class Point",
        "export class Counter",
-       "export function add(a: number, b: number): number;",
-       "export function checksum(data: Buffer): number;",
-       "export function sum_values(values: number[]): number;",
-       "export function feature_enabled(): number;",
+       "export function add(a: f64, b: f64): f64;",
+       "export function checksum(data: Buffer): f64;",
+       "export function sum_values(values: f64[]): f64;",
+       "export function feature_enabled(): f64;",
        "import { Buffer } from \"std/data\";",
        "fill_bytes",
        "Rejected declarations"
@@ -274,7 +274,7 @@
      }
     ],
     "files": {
-     "package.json": "{\"name\": \"cli-native-install-fixture\", \"typeSystem\": \"native\"}"
+     "package.json": "{\"name\": \"cli-native-install-fixture\"}"
     }
    },
    "expect": {
@@ -321,7 +321,7 @@
     ],
     "files": {
      ".cp3/native/demo/index.cp3": "stale binding\n",
-     "package.json": "{\"name\": \"cli-native-install-fixture\", \"typeSystem\": \"native\"}"
+     "package.json": "{\"name\": \"cli-native-install-fixture\"}"
     }
    },
    "expect": {
@@ -366,7 +366,7 @@
     ],
     "files": {
      ".cp3/native/demo/index.cp3": "stale binding\n",
-     "package.json": "{\"name\": \"cli-native-install-fixture\", \"typeSystem\": \"native\"}"
+     "package.json": "{\"name\": \"cli-native-install-fixture\"}"
     }
    },
    "expect": {
@@ -376,7 +376,7 @@
     },
     "files": {
      ".cp3/native/demo/index.cp3": {
-      "contains": "export function add(a: number, b: number): number;"
+      "contains": "export function add(a: f64, b: f64): f64;"
      },
      ".cp3/native/demo/native.json": {
       "json_paths": {
@@ -414,7 +414,7 @@
      }
     ],
     "files": {
-     "package.json": "{\"name\": \"cli-native-install-fixture\", \"typeSystem\": \"native\"}"
+     "package.json": "{\"name\": \"cli-native-install-fixture\"}"
     }
    },
    "expect": {
@@ -451,7 +451,7 @@
    },
    "setup": {
     "files": {
-     "package.json": "{\"name\": \"cli-native-install-fixture\", \"typeSystem\": \"native\"}"
+     "package.json": "{\"name\": \"cli-native-install-fixture\"}"
     }
    }
   },
@@ -484,7 +484,7 @@
      }
     ],
     "files": {
-     "package.json": "{\"name\": \"cli-native-install-fixture\", \"typeSystem\": \"native\"}"
+     "package.json": "{\"name\": \"cli-native-install-fixture\"}"
     }
    },
    "expect": {
@@ -529,7 +529,7 @@
      }
     ],
     "files": {
-     "package.json": "{\"name\": \"cli-native-install-fixture\", \"typeSystem\": \"native\"}"
+     "package.json": "{\"name\": \"cli-native-install-fixture\"}"
     }
    },
    "expect": {
@@ -590,7 +590,7 @@
      }
     ],
     "files": {
-     "package.json": "{\"name\": \"cli-native-install-fixture\", \"typeSystem\": \"native\"}"
+     "package.json": "{\"name\": \"cli-native-install-fixture\"}"
     }
    },
    "expect": {
@@ -627,7 +627,7 @@
     "files": {
      "sdk/include/demo10/main.h": "#pragma once\n#include \"../../outside/helper.h\"\n\nnamespace demo10 {\nint main_add(int a, int b);\n}\n",
      "sdk/outside/helper.h": "#pragma once\n\nint helper_only(int value);\n\nstruct HelperPoint {\n    double x;\n    double y;\n};\n\nenum HelperColor { HELPER_RED, HELPER_GREEN };\n",
-     "package.json": "{\"name\": \"cli-native-install-fixture\", \"typeSystem\": \"native\"}"
+     "package.json": "{\"name\": \"cli-native-install-fixture\"}"
     }
    },
    "expect": {

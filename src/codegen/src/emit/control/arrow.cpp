@@ -44,6 +44,7 @@
 #include "detail/generator/cpp_writer.h"
 #include "detail/generator/mangle.h"
 #include "detail/generator/type_map.h"
+#include "detail/worker/worker.h"
 
 namespace cp3 {
 
@@ -450,7 +451,30 @@ std::string Generator::emitArrow(const ArrowFunction& a,
     const bool capturesThis = thisUses_ != thisUsesBefore && lookup("this").has_value();
     std::string out;
     if (captureByValue) {
-        out = capturesThis ? "[=, this]" : "[=]";
+        out = capturesThis ? "[=, this" : "[=";
+        // A main-scope worker owns its thread and cannot be copied. The
+        // event loop drains before main destroys these bindings. Borrow only
+        // those handles, leaving every other timer capture by value.
+        if (currentProgram_ && currentFrameId_ == currentProgram_->nodeId &&
+            !topLevelAwait_ && !workerModule_ && a.body && !env_.empty()) {
+            ArrowRefScan refs;
+            refs.walk(*a.body);
+            std::vector<std::string> params;
+            for (const auto& param : a.params) {
+                if (param && param->name) detail::collectPatternNames(*param->name, params);
+            }
+            for (const auto& param : params) refs.names.erase(param);
+            std::vector<std::string> workers;
+            for (const auto& [name, binding] : env_.front()) {
+                if (!binding.global && isWorkerHandleType(binding.type) &&
+                    refs.names.count(name) != 0) {
+                    workers.push_back(mapIdent(name));
+                }
+            }
+            std::sort(workers.begin(), workers.end());
+            for (const auto& name : workers) out += ", &" + name;
+        }
+        out += "]";
     } else if (referencesEnclosingCell) {
         out = "[&";
         if (capturesThis) out += ", this";

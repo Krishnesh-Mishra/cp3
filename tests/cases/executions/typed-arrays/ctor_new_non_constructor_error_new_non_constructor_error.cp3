@@ -1,0 +1,6 @@
+import console from "std/console";
+function make(): f64 {
+  return 1;
+}
+let x = new make();
+console.log(x);

@@ -516,9 +516,6 @@ private:
     Type tupleIndexAt(const Shape& sh, IndexExpr& ix);
     Type inferCall(CallExpr& call);
     bool tryTimerBuiltinCall(CallExpr& call, const Identifier& id, Type& out);
-    // `parseInt`/`parseFloat` are typed `number`; `String(x)` elsewhere.
-    bool tryParseBuiltinCall(CallExpr& call, const Identifier& id, Type& out);
-    // `Number(x)` -> number, `Boolean(x)`/`isNaN(x)`/`isFinite(x)` -> boolean.
     bool tryInferCoercionBuiltin(CallExpr& call, const Identifier& id, Type& out);
     bool tryInferBase64Builtin(CallExpr& call, const Identifier& id, Type& out);
     bool tryInferParseToBuiltin(CallExpr& call, const Identifier& id, Type& out);
@@ -990,7 +987,6 @@ std::vector<std::string> stdNamespaceMemberNames(const std::string& ns);
 // (src/std/<family>/sema.cpp) defines its own next to the table.
 std::vector<std::string> mathMemberNames();
 std::vector<std::string> numberMemberNames();
-std::vector<std::string> numberStaticMemberNames();
 std::vector<std::string> pathMemberNames();
 std::vector<std::string> osMemberNames();
 std::vector<std::string> processMemberNames();
@@ -1015,7 +1011,7 @@ std::vector<std::string> readlineMemberNames();
 std::vector<std::string> webserverObjectMemberNames(
     const std::string& objectTypeName);
 StdMemberDoc webserverObjectMemberDoc(const std::string& objectTypeName,
-                                    const std::string& member, TypeSystem);
+                                    const std::string& member);
 std::vector<std::string> webserverRequestMemberNames();
 StdMemberDoc webserverRequestMemberDoc(const std::string& member);
 std::vector<std::string> readlineMemberArgumentValues(
@@ -1024,13 +1020,9 @@ std::vector<std::string> readlineMemberArgumentValues(
 // The documentation of one family member: the documented signature and the
 // Markdown description the editor shows. Each family unit defines its own
 // next to the table it already owns, so the two cannot drift apart.
-// `Number.*` statics (`Number.isInteger`, constants); nullopt keeps the ambient
-// fallthrough. Defined in src/language/number/sema.cpp.
-std::optional<Type> numberStaticMember(const std::string& prop);
 
 StdMemberDoc mathMemberDoc(const std::string& prop);
 StdMemberDoc numberMemberDoc(const std::string& prop);
-StdMemberDoc numberStaticMemberDoc(const std::string& prop);
 StdMemberDoc pathMemberDoc(const std::string& prop);
 StdMemberDoc osMemberDoc(const std::string& prop);
 StdMemberDoc processMemberDoc(const std::string& prop);

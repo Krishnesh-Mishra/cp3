@@ -65,7 +65,7 @@ const MemberRow kPathRows[] = {
     {"basename", optionalStringToString, "basename(p: string, ext?: string): string",
      "Returns the last component of `p`; with `ext`, that extension is "
      "removed from the result."},
-    {"isAbsolute", stringToBool, "isAbsolute(p: string): boolean",
+    {"isAbsolute", stringToBool, "isAbsolute(p: string): bool",
      "True when `p` is an absolute path."},
 };
 

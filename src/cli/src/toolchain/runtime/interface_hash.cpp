@@ -494,9 +494,9 @@ std::string typeToCanonicalText(const Type& t) {
     switch (t.kind) {
         case TypeKind::Error: return "error";
         case TypeKind::Unknown: return "unknown";
-        case TypeKind::Number: return "number";
+        case TypeKind::F64: return "f64";
         case TypeKind::String: return "string";
-        case TypeKind::Boolean: return "boolean";
+        case TypeKind::Boolean: return "bool";
         case TypeKind::Undefined: return "undefined";
         case TypeKind::Null: return "null";
         case TypeKind::Void: return "void";
@@ -547,7 +547,7 @@ std::string typeToCanonicalText(const Type& t) {
                                   : "typeparam:" + escapePayload(t.name);
         case TypeKind::Literal: {
             switch (t.literalBase) {
-                case TypeKind::Number:
+                case TypeKind::F64:
                     return "literal:number:" +
                            escapePayload(t.numberRaw.empty()
                                              ? shortestRoundTrip(t.numberValue)

@@ -52,7 +52,6 @@ struct CompilationUnit {
     const SourceFile* file = nullptr;     // never null once loaded
     std::string moduleName;               // logical name (specifier or project-relative path)
     std::filesystem::path packageRoot;
-    std::optional<TypeSystem> typeSystem;  // set by the package manifest, if any
 
     ProgramPtr ast;                        // null until the parser finishes
     bool parsed = false;

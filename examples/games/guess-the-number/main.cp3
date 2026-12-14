@@ -9,20 +9,17 @@ import Math from "std/math";
 //    "console"); on EOF it resolves with an empty string. It is called
 //    without the optional prompt argument so that a run with stdin closed
 //    prints a reproducible EOF transcript (the path below).
-//  * parseInt is a core-language global builtin, no import needed.
-//
-// Needs async/await + std/math, which the current compiler build does not
-// implement yet (CP3002), so this one does not compile today.
+//  * parseTo<i32> checks that the full input is a valid integer.
 
 async function main(): Promise<undefined> {
-  const secret = Math.floor(Math.random() * 100) + 1;
+  const secret = (Math.floor(Math.random() * 100) as i32) + 1;
   let attempts = 0;
 
   console.log("I am thinking of a number between 1 and 100.");
   console.log('Type a guess and press Enter, or "quit" to give up.');
 
   while (true) {
-    const line = await console.input();
+    const line = String(await console.input());
     if (line === "quit") {
       console.log("Giving up already? Bye!");
       return;
@@ -32,7 +29,13 @@ async function main(): Promise<undefined> {
       return;
     }
 
-    const guess = parseInt(line);
+    let guess: i32;
+    try {
+      guess = parseTo<i32>(line);
+    } catch {
+      console.log("That is not a number between 1 and 100 - try again.");
+      continue;
+    }
     if (!(guess >= 1 && guess <= 100)) {
       console.log("That is not a number between 1 and 100 - try again.");
       continue;

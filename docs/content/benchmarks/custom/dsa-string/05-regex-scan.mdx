@@ -61,7 +61,7 @@ values observable.
 - python: `re.findall(r"[0-9]+", text)`.
 - java: `Pattern.compile("[0-9]+")` and a `Matcher` loop.
 - cp3: the built-in regex literal, e.g. `/[0-9]+/g.match(TEXT)`; iterate the
-  resulting match array. Use `typeSystem: "rust"` in `package.json`.
+  resulting match array.
 
 Rust is omitted: Rust's standard library has no regular-expression engine.
 Adding the `regex` crate would compare third-party dependencies, not the

@@ -76,6 +76,12 @@ void Analyzer::reportUndefinedName(const SourceSpan& span,
                                    const std::string& name) {
     std::string message = "cannot find name '" + name + "'";
     std::vector<std::string> suggestions;
+    if (name == "parseInt" || name == "parseFloat") {
+        const std::string parser = name == "parseInt" ? "parseTo<i64>" : "parseTo<f64>";
+        suggestions.push_back("Use " + parser + "(text) for checked parsing");
+    } else if (name == "Number") {
+        suggestions.push_back("Use f64, a checked cast, or parseTo<f64>(text)");
+    }
     // `Math` / `console` / ... without their import: hand over the exact
     // statement instead of only naming the problem (works without a TTY).
     const std::string hint = stdImportHint(name);

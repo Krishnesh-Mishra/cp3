@@ -684,9 +684,9 @@ void Generator::emitProgramUnit(const ProgramLink& link,
         const auto recIt = fragmentCache_->records.find(unit.moduleName);
         if (recIt != fragmentCache_->records.end()) {
             const detail::FragmentRecord& rec = recIt->second;
-            if (rec.sourceHash ==
-                    hex64u(detail::fragmentSourceHashOf(unit) ^
-                           detail::mapOrderRegistryVersion()) &&
+            if (rec.sourceHash == hex64u(detail::fragmentSourceHashOf(unit)) &&
+                rec.fragmentSourceKey == unit.moduleName + ":" +
+                    hex64u(detail::mapOrderRegistryVersion()) &&
                 rec.isEntry == unit.isEntry &&
                 rec.isPackage == unit.isPackage) {
                 // The reused unit's emit walk is skipped entirely, so its
@@ -736,7 +736,6 @@ void Generator::emitProgramUnit(const ProgramLink& link,
     }
     // Worker options belong to the entry. Each unit uses its own type mode.
     CodegenOptions options = unit.isEntry ? options_ : CodegenOptions{};
-    options.typeSystem = unit.typeSystem.value_or(options_.typeSystem);
     options.nativeBindings = options_.nativeBindings;
     const std::string packageRoot = unit.packageRoot.generic_string();
     std::erase_if(options.nativeBindings, [&](const NativeBinding& binding) {
@@ -863,9 +862,11 @@ void Generator::emitProgramUnit(const ProgramLink& link,
     if (fragmentCache_ != nullptr) {
         detail::FragmentRecord rec;
         rec.unitKey = unit.moduleName;
-        rec.sourceHash = hex64u(detail::fragmentSourceHashOf(unit) ^
-                                detail::mapOrderRegistryVersion());
-        rec.fragmentSourceKey = unit.moduleName;
+        // The CLI validates the raw source hash before and after codegen.
+        // Keep the map-order decision in the separate fragment key.
+        rec.sourceHash = hex64u(detail::fragmentSourceHashOf(unit));
+        rec.fragmentSourceKey = unit.moduleName + ":" +
+                                hex64u(detail::mapOrderRegistryVersion());
         rec.namesp = text.namesp;
         rec.globals = text.globals;
         rec.decls = text.decls;

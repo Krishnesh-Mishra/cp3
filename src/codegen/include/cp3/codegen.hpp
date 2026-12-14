@@ -83,7 +83,6 @@ struct CodegenOptions {
     // The project's plain type-name vocabulary (spec 03). Inline r_/c_/ts_
     // prefixes work in every project; this only affects bare `i64`-style
     // annotations in a rust/cpp project.
-    TypeSystem typeSystem = TypeSystem::TypeScript;
     // The native bindings this unit imports (`import native "id" as alias`).
     // The module resolver loaded them; codegen lowers `alias.f(...)` against
     // the recorded C++ names and includes the binding's headers.

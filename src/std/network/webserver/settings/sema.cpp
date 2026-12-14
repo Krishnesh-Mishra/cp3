@@ -182,7 +182,7 @@ std::vector<std::string> webserverObjectMemberNames(
 }
 
 StdMemberDoc webserverObjectMemberDoc(const std::string& objectTypeName,
-                                    const std::string& member, TypeSystem) {
+                                    const std::string& member) {
     const std::string type = objectTypeName.rfind("$webserver:", 0) == 0
                                  ? objectTypeName.substr(9)
                                  : objectTypeName.rfind("$network:", 0) == 0
@@ -196,7 +196,7 @@ StdMemberDoc webserverObjectMemberDoc(const std::string& objectTypeName,
             return {"disable(name: string): webserverApp",
                     "Sets the setting `name` to `false` (exactly `set(name, false)`). Chainable."};
         if (member == "enabled")
-            return {"enabled(name: string): boolean",
+            return {"enabled(name: string): bool",
                     "The truthiness of the setting `name` (false when unset)."};
         if (member == "get")
             return {"get(name: string): unknown",

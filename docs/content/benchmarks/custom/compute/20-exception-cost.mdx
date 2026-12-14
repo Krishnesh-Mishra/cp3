@@ -79,8 +79,7 @@ counts.
 - java: `throw new RuntimeException("boom")`, `catch (RuntimeException e)`.
   Use a fresh exception per throw (the idiomatic form); do not override
   `fillInStackTrace`.
-- cp3: `throw "boom"`, `catch (e)` (verified with the current compiler). Use
-  `typeSystem: "rust"` in `package.json`.
+- cp3: `throw "boom"`, `catch (e)` (verified with the current compiler).
 
 Rust and Go are omitted: neither has exceptions. Implementing the same control
 flow with `Result`/`error` values would compare a different mechanism (the

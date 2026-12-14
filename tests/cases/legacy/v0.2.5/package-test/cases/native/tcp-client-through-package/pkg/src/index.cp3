@@ -1,6 +1,6 @@
 import { connectTcp } from "std/network";
 
-export function openClient(host: string, port: number): undefined {
+export function openClient(host: string, port: u16): undefined {
     const sock = connectTcp(host, port);
     sock.close();
     return undefined;

@@ -1,7 +1,6 @@
 // respond - JSON render + FNV-1a
 //
-// Requires `typeSystem: "native"` (see package.json), which gives the exact
-// native widths used below and keeps 1469598103934665603 exact.
+// A u64 preserves all digits of 1469598103934665603.
 //
 // FNV-1a relies on multiplication modulo 2^64. cp3's `*` is checked and
 // throws on overflow by design, so the wrapping intent is spelled with the

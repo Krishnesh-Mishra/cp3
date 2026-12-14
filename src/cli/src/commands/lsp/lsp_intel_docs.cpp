@@ -284,7 +284,7 @@ std::string completionMemberDoc(const AnalyzedDocument& document,
     if (receiverType != nullptr && receiverType->kind == TypeKind::Object &&
         contains(networkObjectMemberNames(receiverType->name), member)) {
         const StdMemberDoc doc = networkObjectMemberDoc(
-            receiverType->name, member, document.typeSystem);
+            receiverType->name, member);
         if (!doc.empty()) return renderStdDoc(doc.signature, doc.body);
         return missingDocText(receiverType->name + "." + member);
     }
@@ -309,8 +309,8 @@ std::string completionMemberDoc(const AnalyzedDocument& document,
         if (!doc.empty()) return renderStdDoc(doc.signature, doc.body);
         return missingDocText("array." + member);
     }
-    if (receiverType->kind == TypeKind::Number) {
-        const StdMemberDoc doc = stdInstanceMemberDoc("Number", member);
+    if (receiverType->kind == TypeKind::F64) {
+        const StdMemberDoc doc = stdInstanceMemberDoc("f64", member);
         if (!doc.empty()) return renderStdDoc(doc.signature, doc.body);
         return missingDocText("number." + member);
     }
@@ -468,8 +468,7 @@ DocAnswer stdMemberDocAt(const AnalyzedDocument& document,
             label = effective.name + "." + member.property;
             known = stdInstanceMemberNames(effective.name);
         } else if (effective.kind == TypeKind::Object) {
-            doc = networkObjectMemberDoc(effective.name, member.property,
-                                         document.typeSystem);
+            doc = networkObjectMemberDoc(effective.name, member.property);
             label = effective.name + "." + member.property;
             known = networkObjectMemberNames(effective.name);
         } else if (effective.kind == TypeKind::Array) {

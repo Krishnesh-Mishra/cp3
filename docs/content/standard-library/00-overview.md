@@ -99,16 +99,11 @@ Read the chapters in this order. The order is the course order: basics first, bi
 
 Notice the gaps in the numbering (there is no 14 or 15). That is history, not a missing lesson. The order of the chapters is what matters, not the numbers on them.
 
-## Numbers: two "modes"
+## Numeric widths
 
-Most modules barely touch numbers. But when a module *does* hand you a number, you need to know one rule: the number's width depends on your project's **type mode**.
+Library signatures use the same native types in every project. Lengths and sizes use `usize`. Search results with a `-1` sentinel use `isize`. Ports and HTTP status codes use `u16`. Dates expose epoch timestamps as `i64`, and file sizes and 64-bit checksums use `u64`.
 
-- In a `"typescript"` package, every such number is the familiar `number` type.
-- In a `"native"` package, each value keeps its exact native width: ports are `u16`, process ids are `u32`, exit codes are `i32`, epoch-millisecond timestamps are `i64`, file sizes are `u64`, lengths and indices are `usize`, 32-bit checksums are `u32`, 64-bit checksums are `u64`, single bytes are `u8`, "-1 means not found" answers are `isize`, and code points are `u32`.
-
-One exception: `std/math` is `f64` in native mode — every parameter and result — because floating-point math is its whole job. `std/json` follows its own `JSON.parse<T>` rules, taught in the [JSON chapter](./09-json/).
-
-The full width table sits next to the `typeSystem` setting on the [project type system page](../language/07-native-types/01-project-type-system.md).
+`std/math` uses `f64` for floating-point calculations. `JSON.parse<T>` parses exact integers when the target type declares an integer field. See the [width table](../language/07-native-types/01-project-type-system.md#standard-library-integer-widths) and the [JSON chapter](./09-json/).
 
 ## Errors and waiting: the two failure shapes
 
@@ -143,6 +138,6 @@ The compiler stops you immediately and suggests the real names (`sqrt`). A wrong
 1. The standard library ships with CP3. Import a module before using its members.
 2. Most modules import as one default object; a few import named pieces; collections need no import at all.
 3. Strings and arrays are language builtins, not imports.
-4. Numbers from modules follow your project's type mode — `number` in typescript mode, exact widths in native mode.
+4. Library signatures use fixed numeric widths.
 5. Failures come in two shapes: throws (now) and rejected promises (later).
 6. Closed surfaces mean typos are compile-time errors, not runtime surprises.

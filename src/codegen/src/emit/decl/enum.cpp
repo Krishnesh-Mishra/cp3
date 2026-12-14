@@ -408,13 +408,13 @@ std::optional<Type> Generator::typeOfNode(const TypeNode& tn) const {
     // the shape (and its wrapper) is registered even when sema's published
     // type is the one that answers the annotation.
     if (tn.kind == NodeKind::NamedType) {
-        (void)detail::instantiateGenericInterface(tn, options_.typeSystem);
+        (void)detail::instantiateGenericInterface(tn);
     }
     std::optional<Type> mapped;
     if (const Type* published = sema_.typeOf(tn.nodeId)) {
         if (!published->isUnknown() && !published->isError()) mapped = *published;
     }
-    if (!mapped) mapped = typeFromTypeNode(tn, options_.typeSystem);
+    if (!mapped) mapped = typeFromTypeNode(tn);
     if (!mapped) return std::nullopt;
     rewriteEnumTypes(*mapped);
     return mapped;

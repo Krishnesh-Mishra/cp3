@@ -267,7 +267,7 @@ bool knownNoClassRefs(const Type& t) {
     switch (t.kind) {
         case TypeKind::Native:
             return nativeById(t.name) != nullptr;
-        case TypeKind::Number:
+        case TypeKind::F64:
         case TypeKind::String:
         case TypeKind::Boolean:
         case TypeKind::Undefined:

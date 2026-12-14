@@ -3,7 +3,7 @@ import console from "std/console";
 // k-nucleotide (cp3 entry) -- deterministic k-mer counting over a
 // generated base sequence. Counts live in a hand-written array indexed
 // by the base-4 code of each k-mer; no standard-library hash map is used.
-// Requires `typeSystem: "native"` (see package.json) for exact u64.
+// Use u64 for exact integer arithmetic.
 //
 // Expected output: 200000 then 32755.
 

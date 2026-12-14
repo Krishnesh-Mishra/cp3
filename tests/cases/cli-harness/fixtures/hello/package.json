@@ -3,6 +3,5 @@
   "version": "1.0.0",
   "description": "hello fixture",
   "type": "application",
-  "main": "src/index.cp3",
-  "typeSystem": "typescript"
+  "main": "src/index.cp3"
 }

@@ -330,13 +330,8 @@ int runNativeInstall(const NativeOptions& options) {
         if (!root.empty() && findPackageRoot(root, root)) {
             CompileOptions compile;
             std::string manifestErr;
-            if (!applyProjectTypeSettings(root, compile, manifestErr)) {
+            if (!validateProjectManifest(root, manifestErr)) {
                 std::fprintf(stderr, "cp3c: %s\n", manifestErr.c_str());
-                return kExitUsageError;
-            }
-            if (compile.typeSystem != TypeSystem::Native) {
-                std::fprintf(stderr, "cp3c: native-install requires a native-mode "
-                                     "package (\"typeSystem\": \"native\")\n");
                 return kExitUsageError;
             }
         }

@@ -1,0 +1,7 @@
+import { run_01_1_01_1 } from "./tests/01_1_01_1/main.cp3";
+import { run_02_1_02_1 } from "./tests/02_1_02_1/main.cp3";
+import { run_03_1_03_1 } from "./tests/03_1_03_1/main.cp3";
+
+run_01_1_01_1();
+run_02_1_02_1();
+run_03_1_03_1();

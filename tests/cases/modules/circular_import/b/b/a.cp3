@@ -1,3 +1,0 @@
-import { bValue } from "./b.cp3";
-export const aValue = 1;
-export function getB(): number { return bValue; }

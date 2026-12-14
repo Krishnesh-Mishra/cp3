@@ -1,0 +1,5 @@
+export default (thread: Thread<{ inner: { x: f64 }, list: f64[] }, f64>) => {
+  thread.on("message", (data) => {
+    thread.postMessage(data.inner.x + data.list.length);
+  });
+};

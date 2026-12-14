@@ -47,7 +47,7 @@ namespace {
 // 8: reject fragments without a compiler key from an earlier build.
 // 11: Promise handlers own captures after the scope that queued them exits.
 // 13: Array literals initialize their backing storage directly.
-constexpr unsigned kIncrementalSemanticsEpoch = 13;
+constexpr unsigned kIncrementalSemanticsEpoch = 14;
 
 // Length-prefixed field writer/reader: "<len>:<bytes>".
 void putStr(std::string& out, const std::string& text) {
@@ -180,7 +180,7 @@ std::vector<const Stmt*> classLikeDeclarations(const Program& program) {
 // source text.
 std::string unitShapeText(const CompilationUnit& unit) {
     if (!unit.ast) return {};
-    std::string material = typeSystemName(unit.typeSystem.value_or(TypeSystem::TypeScript));
+    std::string material;
     material += '\n';
     for (const Stmt* decl : classLikeDeclarations(*unit.ast)) {
         switch (decl->kind) {

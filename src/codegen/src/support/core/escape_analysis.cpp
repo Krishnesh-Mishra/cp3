@@ -1182,14 +1182,14 @@ private:
 
 bool scalarFieldType(const Type& type) {
     switch (type.kind) {
-        case TypeKind::Number:
+        case TypeKind::F64:
         case TypeKind::String:
         case TypeKind::Boolean:
         case TypeKind::Enum:
         case TypeKind::Native:
             return true;
         case TypeKind::Literal:
-            return type.literalBase == TypeKind::Number ||
+            return type.literalBase == TypeKind::F64 ||
                    type.literalBase == TypeKind::String ||
                    type.literalBase == TypeKind::Boolean;
         default:
@@ -1326,7 +1326,7 @@ bool safeGetter(const detail::ClassModel& model, const std::string& name,
 }
 
 bool trivialScalarField(const Type& type) {
-    return type.kind == TypeKind::Number || type.kind == TypeKind::Native ||
+    return type.kind == TypeKind::F64 || type.kind == TypeKind::Native ||
            type.kind == TypeKind::Boolean || type.kind == TypeKind::Enum;
 }
 
@@ -1726,10 +1726,10 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
                     const Type* argType =
                         sema_.typeOf(argument->nodeId);
                     if (argType == nullptr ||
-                        !(argType->kind == TypeKind::Number ||
+                        !(argType->kind == TypeKind::F64 ||
                           argType->kind == TypeKind::Native ||
                           (argType->kind == TypeKind::Literal &&
-                           argType->literalBase == TypeKind::Number))) {
+                           argType->literalBase == TypeKind::F64))) {
                         scalarArgs = false;
                         break;
                     }
@@ -2963,7 +2963,7 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
                     const detail::CppInfo elemInfo = detail::classify(elemType);
                     bool scalarSafe =
                         elemInfo.representable &&
-                        ((elemType.kind == TypeKind::Number &&
+                        ((elemType.kind == TypeKind::F64 &&
                           elemInfo.shape == detail::Shape::Number) ||
                          (elemType.kind == TypeKind::Native &&
                           elemInfo.shape == detail::Shape::Native) ||
@@ -3058,7 +3058,7 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
                                 // negative-index magnitude in std::size_t,
                                 // so a 128-bit index (whose magnitude can
                                 // exceed it) keeps the handle form.
-                                if ((idxType.kind != TypeKind::Number &&
+                                if ((idxType.kind != TypeKind::F64 &&
                                      idxType.kind != TypeKind::Native &&
                                      idxType.kind != TypeKind::Boolean &&
                                      idxType.kind != TypeKind::Enum) ||
@@ -3823,10 +3823,10 @@ bool hasStableTypedArrayBacking(const Program& program, std::uint32_t binding,
     if (arrayInfo.shape != detail::Shape::TypedArray) return false;
     const Type* lengthType = sema.typeOf(allocation.arguments.front()->nodeId);
     if (!lengthType ||
-        (lengthType->kind != TypeKind::Number &&
+        (lengthType->kind != TypeKind::F64 &&
          lengthType->kind != TypeKind::Native &&
          !(lengthType->kind == TypeKind::Literal &&
-           lengthType->literalBase == TypeKind::Number))) return false;
+           lengthType->literalBase == TypeKind::F64))) return false;
     const auto buffer = uses.bufferReads.find(binding);
     const auto indexed = uses.indexBaseReads.find(binding);
     const auto reads = uses.reads.find(binding);
@@ -3915,7 +3915,7 @@ std::optional<ExactRange> proveExactArrayFill(
         uses.writes.count(arrayBinding) != 0) return std::nullopt;
     const Type* indexType = sema.typeOf(condition.left->nodeId);
     if (indexType == nullptr ||
-        (indexType->kind != TypeKind::Native && indexType->kind != TypeKind::Number)) {
+        (indexType->kind != TypeKind::Native && indexType->kind != TypeKind::F64)) {
         return std::nullopt;
     }
     return exactexpressionRange(*fill->value, indexName,
@@ -6276,7 +6276,7 @@ void GeneratorState::analyzeRollingRows(const Program& program) {
                 return false;
             }
             const Type& elem = type.parts.front();
-            return elem.kind == TypeKind::Number ||
+            return elem.kind == TypeKind::F64 ||
                    (elem.kind == TypeKind::Native &&
                     isNativeInteger(elem));
         }
@@ -8075,7 +8075,7 @@ bool proveExactF64ArrayReduction(const Program& program,
         if (declaredType == nullptr) return false;
         const Type baseType = declaredType->literalBaseType();
         const bool numericType =
-            baseType.kind == TypeKind::Number ||
+            baseType.kind == TypeKind::F64 ||
             (baseType.kind == TypeKind::Native &&
              (isNativeInteger(baseType) || baseType.name == "f32" ||
               baseType.name == "f64"));

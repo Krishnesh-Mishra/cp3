@@ -164,7 +164,7 @@ std::string Generator::expr(const Expr& e) {
     // Spec 04 / TS parity: an enum value is a C++ `enum class` and does not
     // promote to `double` implicitly. When the context wants a `number`,
     // the conversion happens here at the boundary.
-    if (expected_ && expected_->kind == TypeKind::Number && !text.empty() &&
+    if (expected_ && expected_->kind == TypeKind::F64 && !text.empty() &&
         info(e).shape == Shape::Enum) {
         text = "static_cast<double>(" + text + ")";
     }
@@ -712,9 +712,6 @@ std::string Generator::emitIdentifier(const Identifier& id) {
                 reportCodegenError(id, diagcode::kUnresolvedImport,
                                    "unresolved import: " + linked->second.miss);
                 return "0.0";
-            }
-            if (const auto* boundary = sema_.packageBoundaryOf(id.nodeId)) {
-                return emitPackageValue(linked->second, *boundary);
             }
             return linked->second.cpp;
         }

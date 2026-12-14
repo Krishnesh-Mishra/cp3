@@ -79,7 +79,7 @@
             "CP3401",
             "type mismatch",
             "'string'",
-            "'number'"
+            "'f64'"
           ]
         }
       }

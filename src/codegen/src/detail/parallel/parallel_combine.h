@@ -56,7 +56,7 @@ struct ParallelCombine {
 std::optional<ParallelCombine> parallelReduceCombine(
     const ArrowFunction& body, const Expr& init,
     const std::unordered_map<std::string, const FunctionDeclaration*>& functions,
-    const SemaResult& sema, TypeSystem typeSystem);
+    const SemaResult& sema);
 
 }  // namespace detail
 }  // namespace cp3

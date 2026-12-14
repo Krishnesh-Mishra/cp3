@@ -177,7 +177,6 @@ bool WorkerResolver::generateUnit(const fs::path& resolved,
     const std::string moduleName = uniqueModuleName(site.literal, usedNames);
     CodegenOptions options;
     options.workerModule = true;
-    options.typeSystem = compile.typeSystem;
     options.importedEnums = importedEnumsFor(*graph, *unit);
     options.importedClasses = importedClassesFor(*graph, *unit);
 options.importedInterfaces = importedInterfacesFor(*graph, *unit);

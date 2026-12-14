@@ -125,7 +125,7 @@ const MemberRow kConsoleRows[] = {
      "terminal is put into raw mode while the read is pending."},
     {"clear", ambient, "clear(): void",
      "Clears the terminal screen."},
-    {"assert", ambient, "assert(condition: boolean, ...args: Printable[]): void",
+    {"assert", ambient, "assert(condition: bool, ...args: Printable[]): void",
      "Logs the arguments to **stderr** only when `condition` is false. It "
      "never throws and never exits the program - it is a diagnostic aid, not "
      "a control-flow mechanism.\n\n"

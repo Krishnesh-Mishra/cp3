@@ -42,7 +42,7 @@
 #           diagnostic (an empty named-import specifier should not pass
 #           silently). Expected RED at HEAD: the parser and sema both treat
 #           the empty specifier list as empty.
-#     L-02  `function f(): number { return 1\n+ 2; }` (binary continuation on
+#     L-02  `function f(): f64 { return 1\n+ 2; }` (binary continuation on
 #           the next line after `return 1`, no semicolon) produces a
 #           diagnostic. NOTE: this compiler binds binary operators across
 #           newlines (parseAdditive does not gate on precededByNewline, and
@@ -115,34 +115,34 @@ DEFAULT_CP3C = os.path.join(REPO, "build", "windows-release", "bin", "cp3c.exe")
 # analysis is whole-program anyway and the pins only reference same-file
 # callables.
 J_CALLS = (
-    'class Worker { render(): void { this.prepare(); } private prepare(): void { } }\n'
-    'class App { run(): void { new Worker().render(); } }\n'
+    'class Worker { render(): undefined { this.prepare(); } private prepare(): undefined { } }\n'
+    'class App { run(): undefined { new Worker().render(); } }\n'
     'interface Handler { handle(): void; }\n'
-    'class Echo implements Handler { handle(): void { } poke(): void { this.handle(); } }\n'
-    'class BaseEcho { protected tap(): void { } }\n'
-    'class SubEcho extends BaseEcho { useIt(): void { this.tap(); } }\n'
-    'function helper(n: number): number { return n * 2; }\n'
-    'function driver(x: number): number { const r = helper(x); return r + helper(x + 1); }\n'
-    'abstract class Frame { abstract layout(): void; draw(): void { this.layout(); } }\n'
-    'class Panel extends Frame { layout(): void { } }\n'
+    'class Echo implements Handler { handle(): undefined { } poke(): undefined { this.handle(); } }\n'
+    'class BaseEcho { protected tap(): undefined { } }\n'
+    'class SubEcho extends BaseEcho { useIt(): undefined { this.tap(); } }\n'
+    'function helper(n: f64): f64 { return n * 2; }\n'
+    'function driver(x: f64): f64 { const r = helper(x); return r + helper(x + 1); }\n'
+    'abstract class Frame { abstract layout(): void; draw(): undefined { this.layout(); } }\n'
+    'class Panel extends Frame { layout(): undefined { } }\n'
 )
 
 # Family K: `interface Sized` exists so the implements-site position has a
 # resolution target.
 K_SIZED = (
     'interface Sized {\n'
-    '    size: number;\n'
+    '    size: f64;\n'
     '}\n'
     '\n'
     'class Impl implements Sized {\n'
-    '    size: number = 0;\n'
+    '    size: f64 = 0;\n'
     '}\n'
 )
 
 # Family L: intentionally illegal programs; isolated to `cp3c check`
 # subprocesses, never opened in the LSP session.
 L_EMPTY_IMPORT = 'import {} from "std/math";\n'
-L_ASI_RETURN = 'function f(): number { return 1\n+ 2; }\n'
+L_ASI_RETURN = 'function f(): f64 { return 1\n+ 2; }\n'
 
 
 # -----------------------------------------------------------------------------

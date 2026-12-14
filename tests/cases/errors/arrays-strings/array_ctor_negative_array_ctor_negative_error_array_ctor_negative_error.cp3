@@ -1,0 +1,2 @@
+import console from "std/console";
+let a: f64[] = Array(-1);

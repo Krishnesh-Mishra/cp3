@@ -1,3 +1,0 @@
-function f(a: number): string { return "n"; }
-function f(a: string): string { return "s"; }
-let x = f(true);

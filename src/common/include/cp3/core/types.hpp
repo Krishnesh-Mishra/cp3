@@ -35,7 +35,7 @@ namespace cp3 {
 enum class TypeKind {
     Error,      // no type because of an earlier error (suppresses cascades)
     Unknown,    // not yet inferred / genuinely unknown (M1: permissive)
-    Number,     // 64-bit float (docs/language-spec/23)
+    F64,        // 64-bit float (docs/language-spec/23)
     String,     // UTF-8 string
     Boolean,    // true/false
     Undefined,  // the `undefined` value type
@@ -93,9 +93,8 @@ struct Type {
     // --- primitive constructors / accessors ---------------------------------
     static Type error();
     static Type unknown();
-    static Type number();
+    static Type f64();
     static Type string();
-    static Type decimalString(std::string nativeWidth);
     static Type boolean();
     static Type undefined();
     static Type nullType();  // `null` (named without the reserved-ish spelling)
@@ -121,9 +120,8 @@ struct Type {
     // --- predicates ----------------------------------------------------------
     bool isError() const noexcept { return kind == TypeKind::Error; }
     bool isUnknown() const noexcept { return kind == TypeKind::Unknown; }
-    bool isNumber() const noexcept { return kind == TypeKind::Number; }
+    bool isNumber() const noexcept { return kind == TypeKind::F64; }
     bool isString() const noexcept { return kind == TypeKind::String; }
-    bool isDecimalString() const noexcept { return isString() && !name.empty(); }
     bool isBoolean() const noexcept { return kind == TypeKind::Boolean; }
     bool isUndefined() const noexcept { return kind == TypeKind::Undefined; }
     bool isNull() const noexcept { return kind == TypeKind::Null; }

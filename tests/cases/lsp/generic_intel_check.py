@@ -37,7 +37,7 @@
 #     meaningful at instantiation sites, which F-01..F-05 pin instead. The
 #     completion variant of the same bullet (this.value inside the body) is
 #     subsumed by the hover pin.
-#   * F-06 hovers the call expression `identity<number>(3)` itself, the way
+#   * F-06 hovers the call expression `identity<f64>(3)` itself, the way
 #     tests/cases/lsp/defects_check.py item6 hovers the callee token; the
 #     parenthetical "(the call result)" in the report is the same token.
 #
@@ -82,7 +82,7 @@ FIXTURE = (
     '}\n'
     '\n'
     'const bs = new Box<string>();\n'
-    'const bn = new Box<number>();\n'
+    'const bn = new Box<f64>();\n'
     'const vs = bs.value;\n'
     'const vn = bn.value;\n'
     'const direct = new Box<string>().value;\n'
@@ -92,14 +92,14 @@ FIXTURE = (
     '  return x;\n'
     '}\n'
     '\n'
-    'const n = identity<number>(3);\n'
+    'const n = identity<f64>(3);\n'
     '\n'
     'interface Named {\n'
     '  name: string;\n'
     '}\n'
     '\n'
     'interface Sized {\n'
-    '  size: number;\n'
+    '  size: f64;\n'
     '}\n'
     '\n'
     'interface NamedSized extends Named, Sized {\n'
@@ -236,13 +236,13 @@ def main():
               "hover on `bs.value` (Box<string>) renders `value: string`",
               value is not None and "value: string" in value, value)
 
-        # F-03: hover on `bn.value` renders `number` (Box<number>) and does
+        # F-03: hover on `bn.value` renders `number` (Box<f64>) and does
         # not leak the Box<string> instantiation (isolation of instantiations
         # of the same generic).
         value = hover(session, uri, FIXTURE, "bn.value", len("bn."))
         check("F-03",
-              "hover on `bn.value` (Box<number>) renders `value: number`",
-              value is not None and "value: number" in value, value)
+              "hover on `bn.value` (Box<f64>) renders `value: number`",
+              value is not None and "value: f64" in value, value)
 
         # F-04: completion at `bs.` offers the instantiated member `value`.
         found = completion_labels(session, uri, FIXTURE, "probeBs = bs.",
@@ -258,12 +258,12 @@ def main():
               "completion at `bn.` offers `value`",
               found is not None and "value" in found, found)
 
-        # F-06: hover on the call `identity<number>(3)` renders the
+        # F-06: hover on the call `identity<f64>(3)` renders the
         # instantiation (`number`), not `T`.
-        value = hover(session, uri, FIXTURE, "identity<number>(3)")
+        value = hover(session, uri, FIXTURE, "identity<f64>(3)")
         check("F-06",
-              "hover on `identity<number>(3)` renders the instantiation",
-              value is not None and ": number" in value, value)
+              "hover on `identity<f64>(3)` renders the instantiation",
+              value is not None and ": f64" in value, value)
 
         # F-07: completion inside a generic function's type-argument position
         # offers the primitive types and never the callee's own type
@@ -295,9 +295,9 @@ def main():
         name_value = hover(session, uri, FIXTURE, "both.name", len("both."))
         size_value = hover(session, uri, FIXTURE, "both.size", len("both."))
         check("F-09",
-              "hover at `both.name` renders string and `both.size` renders number",
+              "hover at `both.name` renders string and `both.size` renders f64",
               name_value is not None and "name: string" in name_value
-              and size_value is not None and "size: number" in size_value,
+              and size_value is not None and "size: f64" in size_value,
               "name hover: %r / size hover: %r" % (name_value, size_value))
 
         # F-10: hover on `this.value` inside the generic method body renders

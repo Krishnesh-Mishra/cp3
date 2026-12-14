@@ -133,7 +133,6 @@ bool planPlatformCache(const std::vector<CacheSourceRef>& sources,
     }
     const Toolchain& tc = detectToolchain();
     out = PlatformCacheManifest{};
-    out.formatVersion = 1;
     out.platform = platformIdText(currentPlatform());
     out.abi = cacheAbi(tc);
     out.kind = "object";

@@ -46,12 +46,12 @@ Type dateValue() { return Type::named(TypeKind::Class, "Date"); }
 Type zeroToDate() { return Type::function({}, dateValue()); }
 Type stringToDate() { return Type::function({Type::string()}, dateValue()); }
 Type zeroToString() { return Type::function({}, Type::string()); }
-Type zeroToNumber() { return Type::function({}, Type::number()); }
-Type numberToDate() { return Type::function({Type::number()}, dateValue()); }
+Type zeroToNumber() { return Type::function({}, Type::f64()); }
+Type numberToDate() { return Type::function({Type::f64()}, dateValue()); }
 Type dateToBoolean() { return Type::function({dateValue()}, Type::boolean()); }
-Type dateToNumber() { return Type::function({dateValue()}, Type::number()); }
-Type stringToNumber() { return Type::function({Type::string()}, Type::number()); }
-Type numberToNumber() { return Type::function({Type::number()}, Type::number()); }
+Type dateToNumber() { return Type::function({dateValue()}, Type::f64()); }
+Type stringToNumber() { return Type::function({Type::string()}, Type::f64()); }
+Type numberToNumber() { return Type::function({Type::f64()}, Type::f64()); }
 
 // The namespace object's statics (docs 04).
 const MemberRow kDateStaticRows[] = {
@@ -59,7 +59,7 @@ const MemberRow kDateStaticRows[] = {
      "Returns the current date and time as a new `Date`."},
     {"fromISOString", stringToDate, "fromISOString(s: string): Date",
      "Parses an ISO-8601 date string into a `Date`."},
-    {"parse", stringToNumber, "parse(s: string): number",
+    {"parse", stringToNumber, "parse(s: string): i64",
      "Parses an ISO-8601 date string into milliseconds since the epoch."},
 };
 
@@ -70,67 +70,67 @@ const MemberRow kDateInstanceRows[] = {
      "Returns the date and time as an ISO-8601 string."},
     {"toString", zeroToString, "toString(): string",
      "Returns the date and time as a human-readable string."},
-    {"getFullYear", zeroToNumber, "getFullYear(): number",
+    {"getFullYear", zeroToNumber, "getFullYear(): i32",
      "Returns the year of the date."},
-    {"getMonth", zeroToNumber, "getMonth(): number",
+    {"getMonth", zeroToNumber, "getMonth(): i32",
      "Returns the month of the date, 0-indexed (0 = January), matching JS."},
-    {"getDate", zeroToNumber, "getDate(): number",
+    {"getDate", zeroToNumber, "getDate(): i32",
      "Returns the day of the month of the date."},
-    {"getHours", zeroToNumber, "getHours(): number",
+    {"getHours", zeroToNumber, "getHours(): i32",
      "Returns the hour of the day of the date."},
-    {"getMinutes", zeroToNumber, "getMinutes(): number",
+    {"getMinutes", zeroToNumber, "getMinutes(): i32",
      "Returns the minute of the hour of the date."},
-    {"getSeconds", zeroToNumber, "getSeconds(): number",
+    {"getSeconds", zeroToNumber, "getSeconds(): i32",
      "Returns the second of the minute of the date."},
-    {"getTime", zeroToNumber, "getTime(): number",
+    {"getTime", zeroToNumber, "getTime(): i64",
      "Returns milliseconds since the epoch."},
-    {"getDay", zeroToNumber, "getDay(): number",
+    {"getDay", zeroToNumber, "getDay(): i32",
      "Returns the day of the week (0 = Sunday)."},
-    {"getUTCFullYear", zeroToNumber, "getUTCFullYear(): number",
+    {"getUTCFullYear", zeroToNumber, "getUTCFullYear(): i32",
      "Returns the UTC year (same as `getFullYear`: all Dates are UTC)."},
-    {"getUTCMonth", zeroToNumber, "getUTCMonth(): number",
+    {"getUTCMonth", zeroToNumber, "getUTCMonth(): i32",
      "Returns the UTC month, 0-indexed."},
-    {"getUTCDate", zeroToNumber, "getUTCDate(): number",
+    {"getUTCDate", zeroToNumber, "getUTCDate(): i32",
      "Returns the UTC day of the month."},
-    {"getUTCDay", zeroToNumber, "getUTCDay(): number",
+    {"getUTCDay", zeroToNumber, "getUTCDay(): i32",
      "Returns the UTC day of the week, 0 = Sunday."},
-    {"getUTCHours", zeroToNumber, "getUTCHours(): number",
+    {"getUTCHours", zeroToNumber, "getUTCHours(): i32",
      "Returns the UTC hour of the day."},
-    {"getUTCMinutes", zeroToNumber, "getUTCMinutes(): number",
+    {"getUTCMinutes", zeroToNumber, "getUTCMinutes(): i32",
      "Returns the UTC minute of the hour."},
-    {"getUTCSeconds", zeroToNumber, "getUTCSeconds(): number",
+    {"getUTCSeconds", zeroToNumber, "getUTCSeconds(): i32",
      "Returns the UTC second of the minute."},
-    {"setTime", numberToNumber, "setTime(ms: number): number",
+    {"setTime", numberToNumber, "setTime(ms: i64): i64",
      "Sets the date to `ms` milliseconds since the epoch, in place."},
-    {"setFullYear", numberToNumber, "setFullYear(year: number): number",
+    {"setFullYear", numberToNumber, "setFullYear(year: i32): i64",
      "Sets the UTC year in place."},
-    {"setMonth", numberToNumber, "setMonth(month: number): number",
+    {"setMonth", numberToNumber, "setMonth(month: i32): i64",
      "Sets the UTC month (0-indexed) in place."},
-    {"setDate", numberToNumber, "setDate(day: number): number",
+    {"setDate", numberToNumber, "setDate(day: i32): i64",
      "Sets the UTC day of the month in place."},
-    {"setHours", numberToNumber, "setHours(hour: number): number",
+    {"setHours", numberToNumber, "setHours(hour: i32): i64",
      "Sets the UTC hour in place."},
-    {"setMinutes", numberToNumber, "setMinutes(minute: number): number",
+    {"setMinutes", numberToNumber, "setMinutes(minute: i32): i64",
      "Sets the UTC minute in place."},
-    {"setSeconds", numberToNumber, "setSeconds(second: number): number",
+    {"setSeconds", numberToNumber, "setSeconds(second: i32): i64",
      "Sets the UTC second in place."},
-    {"addDays", numberToDate, "addDays(n: number): Date",
+    {"addDays", numberToDate, "addDays(n: i32): Date",
      "Returns a NEW `Date` moved `n` days forward; the receiver is "
      "untouched."},
-    {"addHours", numberToDate, "addHours(n: number): Date",
+    {"addHours", numberToDate, "addHours(n: i32): Date",
      "Returns a NEW `Date` moved `n` hours forward; the receiver is "
      "untouched."},
-    {"addMinutes", numberToDate, "addMinutes(n: number): Date",
+    {"addMinutes", numberToDate, "addMinutes(n: i32): Date",
      "Returns a NEW `Date` moved `n` minutes forward; the receiver is "
      "untouched."},
-    {"addSeconds", numberToDate, "addSeconds(n: number): Date",
+    {"addSeconds", numberToDate, "addSeconds(n: i32): Date",
      "Returns a NEW `Date` moved `n` seconds forward; the receiver is "
      "untouched."},
-    {"isBefore", dateToBoolean, "isBefore(other: Date): boolean",
+    {"isBefore", dateToBoolean, "isBefore(other: Date): bool",
      "True when this date is earlier than `other`."},
-    {"isAfter", dateToBoolean, "isAfter(other: Date): boolean",
+    {"isAfter", dateToBoolean, "isAfter(other: Date): bool",
      "True when this date is later than `other`."},
-    {"diffMs", dateToNumber, "diffMs(other: Date): number",
+    {"diffMs", dateToNumber, "diffMs(other: Date): i64",
      "Returns the difference between this date and `other` in milliseconds "
      "(this minus other)."},
 };
@@ -170,7 +170,7 @@ std::optional<Type> Analyzer::dateMember(const std::string& prop) {
     if (prop == "parse") {
         return Type::function(
             {Type::string()},
-            stdIntegerType(StdIntegerKind::Timestamp, options_.typeSystem));
+            stdIntegerType(StdIntegerKind::Timestamp));
     }
     return lookupMember(kDateStaticRows, prop);
 }
@@ -185,17 +185,16 @@ std::optional<Type> Analyzer::dateInstanceMember(const Type& recv,
     // are i32 in native mode; everything else keeps `number`.
     const StdIntegerKind kTimestamp = StdIntegerKind::Timestamp;
     const auto calendar = [this]() {
-        return options_.typeSystem == TypeSystem::Native ? Type::native("i32")
-                                                         : Type::number();
+        return Type::native("i32");
     };
     if (prop == "getTime" || prop == "diffMs") {
         return Type::function(
             prop == "diffMs" ? std::vector<Type>{dateValue()} : std::vector<Type>{},
-            stdIntegerType(kTimestamp, options_.typeSystem));
+            stdIntegerType(kTimestamp));
     }
     if (prop == "setTime") {
         const Type timestamp =
-            stdIntegerType(kTimestamp, options_.typeSystem);
+            stdIntegerType(kTimestamp);
         return Type::function({timestamp}, timestamp);
     }
     if (isCalendarSetter(prop)) {
@@ -203,7 +202,7 @@ std::optional<Type> Analyzer::dateInstanceMember(const Type& recv,
         // is the new timestamp.
         return Type::function(
             {calendar()},
-            stdIntegerType(kTimestamp, options_.typeSystem));
+            stdIntegerType(kTimestamp));
     }
     if (isAddStep(prop)) {
         // The step parameter is a calendar field (i32 in native mode).
@@ -225,7 +224,7 @@ std::optional<Type> Analyzer::dateInstanceMember(const Type& recv,
             if (fn && fn->kind == TypeKind::Function && !fn->parts.empty()) {
                 return fn->parts.back();
             }
-            return Type::number();
+            return Type::f64();
         }
     }
     return lookupMember(kDateInstanceRows, prop);
@@ -253,15 +252,14 @@ bool Analyzer::tryInferDateMemberCall(CallExpr& call, MemberExpr& m, Type& out) 
     }
     Type ret;
     if (m.property == "getTime") {
-        ret = stdIntegerType(StdIntegerKind::Timestamp, options_.typeSystem);
+        ret = stdIntegerType(StdIntegerKind::Timestamp);
     } else if (isCalendarGetter(m.property)) {
-        ret = options_.typeSystem == TypeSystem::Native ? Type::native("i32")
-                                                        : Type::number();
+        ret = Type::native("i32");
     } else {
         auto fn = lookupMember(kDateInstanceRows, m.property);
         ret = (fn && fn->kind == TypeKind::Function && !fn->parts.empty())
                   ? fn->parts.back()
-                  : Type::number();
+                  : Type::f64();
     }
     out = withType(call, ret);
     return true;

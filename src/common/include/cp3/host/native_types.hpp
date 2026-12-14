@@ -1,15 +1,11 @@
 // =============================================================================
 // cp3/native_types.hpp - the native type-name vocabulary (spec 03, D65; v0.3.0).
 //
-// Native mode ("typeSystem": "native") has exactly one fixed-width numeric
+// CP3 has one fixed-width numeric
 // vocabulary: i8 i16 i32 i64 i128 isize / u8 u16 u32 u64 u128 usize /
 // f32 f64 / bool. The canonical identity lives in `Type::name`
 // (TypeKind::Native); this header owns the spelling table shared by sema
 // (resolution, literal checks) and codegen (the exact C++ spelling).
-//
-// v0.3.0 removals: the `r_'`/`c_'`/`ts_'` prefixes and the Rust/C++ plain-name
-// vocabularies are gone. `resolvePlainNativeTypeName(TypeSystem::Native, s)`
-// resolves the native spelling; a TypeScript project resolves nothing here.
 //
 // The table is deliberately closed: a spelling that is not listed gets a
 // precise diagnostic from `resolvePlainNativeTypeName` / the sema caller, never
@@ -74,10 +70,8 @@ inline bool isNativeTaggedUnionMember(const Type& type) noexcept {
 NativeNameResult resolveNativeTypeName(const std::string& prefix,
                                        const std::string& spelling);
 
-// Resolves a plain native type name. Only meaningful for TypeSystem::Native;
-// a TypeScript project resolves nothing here (its ordinary names win).
-NativeNameResult resolvePlainNativeTypeName(TypeSystem ts,
-                                             const std::string& spelling);
+// Resolves a plain native type name.
+NativeNameResult resolvePlainNativeTypeName(const std::string& spelling);
 
 // v0.3.0: the C++ multi-word name support (`long long`) is gone with the C++
 // vocabulary. Always false.

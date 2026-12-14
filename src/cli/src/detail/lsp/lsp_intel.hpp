@@ -58,7 +58,6 @@ struct AnalyzedDocument {
     std::vector<Diagnostic> diagnostics;
     // The project vocabulary the analysis used; std documentation spells
     // native integer results (`u16`, `usize`, ...) in this vocabulary.
-    TypeSystem typeSystem = TypeSystem::TypeScript;
 };
 
 // Loads `text` as the file at `path` (preludes, local imports, sema). Never

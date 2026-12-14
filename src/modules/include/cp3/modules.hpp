@@ -52,7 +52,7 @@ using PackageEntryResolver =
         const std::string& specifier,
         const std::filesystem::path& projectRoot)>;
 
-using PackageModeResolver = std::function<std::optional<TypeSystem>(
+using PackageValidator = std::function<bool(
     const std::filesystem::path& root, std::string& error)>;
 
 // Loads an entry file plus every local/package module it reaches, transitively.
@@ -66,16 +66,16 @@ class ModuleLoader {
 public:
     explicit ModuleLoader(DiagnosticSink& sink) noexcept : sink_(sink) {}
     ModuleLoader(DiagnosticSink& sink, PackageEntryResolver packageResolver,
-                 PackageModeResolver modeResolver = {})
+                 PackageValidator packageValidator = {})
         : sink_(sink), packageResolver_(std::move(packageResolver)),
-          modeResolver_(std::move(modeResolver)) {}
+          packageValidator_(std::move(packageValidator)) {}
 
     std::unique_ptr<ModuleGraph> load(SourceManager& sm, const SourceFile& entry);
 
 private:
     DiagnosticSink& sink_;
     PackageEntryResolver packageResolver_;
-    PackageModeResolver modeResolver_;
+    PackageValidator packageValidator_;
 };
 
 }  // namespace cp3

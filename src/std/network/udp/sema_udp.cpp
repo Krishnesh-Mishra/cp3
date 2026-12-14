@@ -19,7 +19,7 @@ const char* const kUdpSocket = "$network:UdpSocket";
 const char* const kUdpRemoteInfo = "$network:UdpRemoteInfo";
 
 // ---- 2. Field rows (next to webSocketFields / webSocketServerFields) -------
-std::vector<Field> udpSocketFields(TypeSystem ts) {
+std::vector<Field> udpSocketFields() {
     // `from` in the message handler: { address: string, port: Port, family: string }
     // Typed permissively here; codegen lowers the handler parameters to
     // (const buffer::Buffer&, UdpRemoteInfo) and member reads off the struct.
@@ -33,16 +33,16 @@ std::vector<Field> udpSocketFields(TypeSystem ts) {
         // `send(data: Buffer | string, port: Port, address: string)`
         Field{"send",
               Type::function({Type::unionOf({bufferType(), Type::string()}),
-                              stdIntegerType(StdIntegerKind::Port, ts), Type::string()},
+                              stdIntegerType(StdIntegerKind::Port), Type::string()},
                              Type::voidType()),
               false},
         // `bind(port: Port) | bind(port: Port, address: string)`
         Field{"bind",
-              Type::function({stdIntegerType(StdIntegerKind::Port, ts), Type::string()},
+              Type::function({stdIntegerType(StdIntegerKind::Port), Type::string()},
                              Type::voidType()),
               false},
         Field{"bind",
-              Type::function({stdIntegerType(StdIntegerKind::Port, ts)}, Type::voidType()),
+              Type::function({stdIntegerType(StdIntegerKind::Port)}, Type::voidType()),
               false},
         Field{"close", Type::function({}, Type::voidType()), false},
         Field{"bound", Type::function({}, Type::boolean()), false},
@@ -50,17 +50,17 @@ std::vector<Field> udpSocketFields(TypeSystem ts) {
     };
 }
 
-std::vector<Field> udpRemoteInfoFields(TypeSystem ts) {
+std::vector<Field> udpRemoteInfoFields() {
     return {
         Field{"address", Type::string(), false},
-        Field{"port", stdIntegerType(StdIntegerKind::Port, ts), false},
+        Field{"port", stdIntegerType(StdIntegerKind::Port), false},
         Field{"family", Type::string(), false},
     };
 }
 
 // ---- 3. networkFieldsFor dispatch ------------------------------------------
-    if (name == kUdpSocket) return udpSocketFields(ts);
-    if (name == kUdpRemoteInfo) return udpRemoteInfoFields(ts);
+    if (name == kUdpSocket) return udpSocketFields();
+    if (name == kUdpRemoteInfo) return udpRemoteInfoFields();
 
 // ---- 4. networkMember (namespace corner) -----------------------------------
     if (prop == "createUdpSocket") {

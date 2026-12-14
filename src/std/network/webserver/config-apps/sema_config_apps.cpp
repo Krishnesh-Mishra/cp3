@@ -175,7 +175,7 @@ std::vector<Field> configuredAppFields() {
     // Serving rows.
     fields.push_back(Field{"listen",
                            withOptionalTail(Type::function(
-                               {Type::number(), ambient()}, Type::voidType())),
+                               {Type::f64(), ambient()}, Type::voidType())),
                            false});
     fields.push_back(Field{"close", Type::function({}, Type::voidType()),
                            false});
@@ -199,8 +199,7 @@ std::vector<Field> configuredAppFields() {
 //      std::vector<std::string> webserverConfigMemberNames(
 //          const std::string& objectTypeName);
 //      StdMemberDoc webserverConfigMemberDoc(
-//          const std::string& objectTypeName, const std::string& member,
-//          TypeSystem ts = TypeSystem::TypeScript);
+//          const std::string& objectTypeName, const std::string& member);
 //
 // 2. Sema dispatch (member_check.cpp, inside memberOfProbe, BEFORE the
 //    network block, next to the webserverObjectMember try):

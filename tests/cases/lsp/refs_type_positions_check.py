@@ -66,7 +66,7 @@ MAIN_NAME = "refs_main.cp3"
 SIBLING_NAME = "refs_sibling.cp3"
 
 # The workspace document. Declarations, in fixture order:
-#   Sized     interface (size: number)
+#   Sized     interface (size: f64)
 #   Note      type alias (Note = Sized)
 #   Widget    class (size field + constructor)
 #   Level     enum (Low, High)
@@ -80,13 +80,13 @@ SIBLING_NAME = "refs_sibling.cp3"
 #   Sub       class extends Widget (the extends position for Widget)
 REFS_MAIN = (
     'export interface Sized {\n'
-    '    size: number;\n'
+    '    size: f64;\n'
     '}\n'
     '\n'
     'export type Note = Sized;\n'
     '\n'
     'export class Widget {\n'
-    '    size: number = 0;\n'
+    '    size: f64 = 0;\n'
     '    constructor(label: string) {\n'
     '    }\n'
     '}\n'
@@ -104,7 +104,7 @@ REFS_MAIN = (
     '}\n'
     '\n'
     'class I implements Sized {\n'
-    '    size: number = 0;\n'
+    '    size: f64 = 0;\n'
     '}\n'
     '\n'
     'interface K extends Sized {\n'
@@ -126,7 +126,7 @@ REFS_MAIN = (
     '\n'
     'const label = new Widget("start");\n'
     '\n'
-    'function take(w: Widget): void {\n'
+    'function take(w: Widget): undefined {\n'
     '}\n'
     'take(new Widget("arg"));\n'
     '\n'
@@ -153,7 +153,7 @@ REFS_SIBLING = (
     'import { Sized } from "./refs_main.cp3";\n'
     '\n'
     'export class J implements Sized {\n'
-    '    size: number = 2;\n'
+    '    size: f64 = 2;\n'
     '}\n'
 )
 
@@ -302,9 +302,9 @@ def main(argv=None) -> int:
     widget_refs = anchor_refs(main_uri, REFS_MAIN, "class Widget",
                               len("class "))
     widget_member_refs = anchor_refs(main_uri, REFS_MAIN,
-                                     "size: number = 0;", 0, 0)
+                                     "size: f64 = 0;", 0, 0)
     i_member_refs = anchor_refs(main_uri, REFS_MAIN,
-                                "size: number = 0;", 0, 1)
+                                "size: f64 = 0;", 0, 1)
     level_refs = anchor_refs(main_uri, REFS_MAIN, "enum Level",
                              len("enum "))
 
@@ -382,14 +382,14 @@ def main(argv=None) -> int:
     # ---- For the class hierarchy ----------------------------------------------
     i_impl = has_site(sized_refs, MAIN_NAME, REFS_MAIN, "implements Sized",
                       len("implements "))
-    i_key = intel_check.position(REFS_MAIN, "size: number = 0;", 0, 1)
+    i_key = intel_check.position(REFS_MAIN, "size: f64 = 0;", 0, 1)
     i_exact = (
         i_key is not None
         and site_exact(sized_refs, MAIN_NAME, REFS_MAIN,
-                       "size: number = 0;", 0, len("size"), 1)
+                       "size: f64 = 0;", 0, len("size"), 1)
     )
     i_reported = site_exact(sized_refs, MAIN_NAME, REFS_MAIN,
-                            "size: number = 0;", 0, len("size"), 1) or any(
+                            "size: f64 = 0;", 0, len("size"), 1) or any(
         same_file(loc, MAIN_NAME)
         and isinstance(location_start(loc), dict)
         and location_start(loc).get("line") == i_key["line"]
@@ -412,9 +412,9 @@ def main(argv=None) -> int:
           ok, detail)
 
     i_site = has_site(i_member_refs, MAIN_NAME, REFS_MAIN,
-                      "size: number = 0;", 0, 1)
+                      "size: f64 = 0;", 0, 1)
     widget_site = has_site(i_member_refs, MAIN_NAME, REFS_MAIN,
-                           "size: number = 0;", 0, 0)
+                           "size: f64 = 0;", 0, 0)
     check("B-22 references: member size inside I finds the same-name member in Widget",
           i_site and widget_site,
           "i_site=%s widget_site=%s refs=%s" % (i_site, widget_site,

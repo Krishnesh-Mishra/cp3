@@ -105,11 +105,11 @@ Type fsDateType() { return Type::named(TypeKind::Class, "Date"); }
 
 // `utimes` accepts a `Date` or a seconds-since-epoch count per argument
 // (Node's numeric-time unit; the runtime converts Date values from ms).
-Type fsDateOrNumber() { return Type::unionOf({fsDateType(), Type::number()}); }
+Type fsDateOrNumber() { return Type::unionOf({fsDateType(), Type::f64()}); }
 // `FileHandle.write` / `writeFile` accept text or bytes.
 Type fsStringOrBuffer() { return Type::unionOf({Type::string(), fsBufferType()}); }
 // `open` accepts a flag string ("r", "w", ...) or a numeric flag word.
-Type fsStringOrNumber() { return Type::unionOf({Type::string(), Type::number()}); }
+Type fsStringOrNumber() { return Type::unionOf({Type::string(), Type::f64()}); }
 // `glob` accepts one pattern or a pattern list.
 Type fsStringOrStringArray() {
     return Type::unionOf({Type::string(), Type::array(Type::string())});
@@ -127,7 +127,7 @@ Type promiseStatfs() { return promiseOf(fsStatfsObject()); }
 Type promiseHandle() { return promiseOf(fsFileHandleObject()); }
 Type promiseDir() { return promiseOf(fsDirObject()); }
 Type promiseBuffer() { return promiseOf(fsBufferType()); }
-Type promiseNumber() { return promiseOf(Type::number()); }
+Type promiseNumber() { return promiseOf(Type::f64()); }
 
 // `(path, encoding?)` - the trailing parameter is optional.
 Type readFileParams(Type result) {
@@ -157,7 +157,7 @@ Type twoStringParams(Type result) {
 // `truncate` is re-typed to the native Length width in `fsMember` (the
 // readFileStream chunkSize trick); the access mode stays a plain number.
 Type pathNumberParams(Type result) {
-    return withOptionalTail(Type::function({Type::string(), Type::number()}, result));
+    return withOptionalTail(Type::function({Type::string(), Type::f64()}, result));
 }
 
 // `(path, atime, mtime)` - both times are `Date | number` (the runtime has a
@@ -169,13 +169,13 @@ Type utimesParams(Type result) {
 
 // `(path, mode)` - chmod.
 Type chmodParams(Type result) {
-    return Type::function({Type::string(), Type::number()}, result);
+    return Type::function({Type::string(), Type::f64()}, result);
 }
 
 // `(src, dest, mode?)` - copyFile.
 Type copyFileParams(Type result) {
     return withOptionalTail(
-        Type::function({Type::string(), Type::string(), Type::number()}, result));
+        Type::function({Type::string(), Type::string(), Type::f64()}, result));
 }
 
 // `(src, dest, options?)` - cp. The options object stays ambient: its fields
@@ -200,7 +200,7 @@ Type globParams(Type result) {
 // `(path, flags?, mode?)` - open. The last TWO parameters are optional.
 Type openParams(Type result) {
     return withOptionalTail2(Type::function(
-        {Type::string(), fsStringOrNumber(), Type::number()}, result));
+        {Type::string(), fsStringOrNumber(), Type::f64()}, result));
 }
 
 const MemberRow kFsRows[] = {
@@ -216,10 +216,10 @@ const MemberRow kFsRows[] = {
      "appendFileSync(path: string, data: string): void",
      "Appends `data` to the file at `path`."},
     {"existsSync", [] { return Type::function({Type::string()}, Type::boolean()); },
-     "existsSync(path: string): boolean",
+     "existsSync(path: string): bool",
      "True when a file or a directory exists at `path`."},
     {"mkdirSync", [] { return mkdirParams(Type::voidType()); },
-     "mkdirSync(path: string, recursive?: boolean): void",
+     "mkdirSync(path: string, recursive?: bool): void",
      "Creates the directory at `path`; with `recursive`, the missing parent "
      "directories are created too."},
     {"readdirSync",
@@ -227,7 +227,7 @@ const MemberRow kFsRows[] = {
          return withOptionalTail(Type::function(
              {Type::string(), ambient()}, Type::array(Type::string())));
      },
-     "readdirSync(path: string, options?: { withFileTypes?: boolean } | string): string[]",
+     "readdirSync(path: string, options?: { withFileTypes?: bool } | string): string[]",
      "Returns the names of the entries of the directory at `path`. With an "
      "options object carrying the literal `withFileTypes: true` it returns "
      "`Dirent` values instead (name plus isFile/isDirectory/isSymbolicLink); "
@@ -251,14 +251,14 @@ const MemberRow kFsRows[] = {
      "renameSync(oldPath: string, newPath: string): void",
      "Renames the file or directory at `oldPath` to `newPath`."},
     {"truncateSync", [] { return pathNumberParams(Type::voidType()); },
-     "truncateSync(path: string, len?: number): void",
+     "truncateSync(path: string, len?: usize): void",
      "Truncates the file at `path` to `len` bytes (default 0)."},
     {"utimesSync", [] { return utimesParams(Type::voidType()); },
      "utimesSync(path: string, atime: Date | number, mtime: Date | number): void",
      "Sets the access and modification times of `path`; each time is a `Date` "
      "or a seconds-since-epoch count."},
     {"chmodSync", [] { return chmodParams(Type::voidType()); },
-     "chmodSync(path: string, mode: number): void",
+     "chmodSync(path: string, mode: f64): void",
      "Sets the permission bits of `path` to `mode` where the platform honours "
      "them."},
     {"linkSync", [] { return twoStringParams(Type::voidType()); },
@@ -278,23 +278,23 @@ const MemberRow kFsRows[] = {
      "Creates a unique directory whose name begins with `prefix` and returns "
      "its path."},
     {"copyFileSync", [] { return copyFileParams(Type::voidType()); },
-     "copyFileSync(src: string, dest: string, mode?: number): void",
+     "copyFileSync(src: string, dest: string, mode?: f64): void",
      "Copies the file at `src` to `dest` (the copy mode defaults to 0)."},
     {"cpSync", [] { return cpParams(Type::voidType()); },
-     "cpSync(src: string, dest: string, options?: { recursive?: boolean, force?: boolean, dereference?: boolean, verbatimSymlinks?: boolean }): void",
+     "cpSync(src: string, dest: string, options?: { recursive?: bool, force?: bool, dereference?: bool, verbatimSymlinks?: bool }): void",
      "Copies `src` to `dest`; with `recursive`, a directory tree is copied. "
      "`force` overwrites the destination, `dereference` copies link targets "
      "instead of the links, and `verbatimSymlinks` keeps relative link "
      "targets as written."},
     {"rmSync", [] { return rmParams(Type::voidType()); },
-     "rmSync(path: string, options?: { recursive?: boolean, force?: boolean }): void",
+     "rmSync(path: string, options?: { recursive?: bool, force?: bool }): void",
      "Removes `path`; with `recursive`, a directory tree is removed. Without "
      "`force`, a missing path is an error."},
     {"rmdirSync", [] { return oneStringParams(Type::voidType()); },
      "rmdirSync(path: string): void",
      "Removes the (empty) directory at `path`."},
     {"accessSync", [] { return pathNumberParams(Type::voidType()); },
-     "accessSync(path: string, mode?: number): void",
+     "accessSync(path: string, mode?: f64): void",
      "Throws when `path` is not accessible with `mode` (default 0); combine "
      "the bits from `fs.constants` (F_OK / R_OK / W_OK / X_OK)."},
     {"lstatSync", [] { return oneStringParams(fsStatsObject()); },
@@ -316,7 +316,7 @@ const MemberRow kFsRows[] = {
      "fdatasyncSync(path: string): void",
      "Flushes the file data at `path` to stable storage (metadata may lag)."},
     {"openSync", [] { return openParams(fsFileHandleObject()); },
-     "openSync(path: string, flags?: string | number, mode?: number): FileHandle",
+     "openSync(path: string, flags?: string | number, mode?: f64): FileHandle",
      "Opens `path` and returns a `FileHandle` for positioned reads and "
      "writes. `flags` is a Node flag string (\"r\", \"w\", ...) or a numeric "
      "flag word; the handle's methods are all promise-based."},
@@ -335,7 +335,7 @@ const MemberRow kFsRows[] = {
      "appendFile(path: string, data: string): Promise<void>",
      "Appends `data` to the file at `path`."},
     {"mkdir", [] { return mkdirParams(promiseVoid()); },
-     "mkdir(path: string, recursive?: boolean): Promise<void>",
+     "mkdir(path: string, recursive?: bool): Promise<void>",
      "Creates the directory at `path`; with `recursive`, the missing parent "
      "directories are created too."},
     {"readdir",
@@ -343,7 +343,7 @@ const MemberRow kFsRows[] = {
          return withOptionalTail(Type::function(
              {Type::string(), ambient()}, promiseNames()));
      },
-     "readdir(path: string, options?: { withFileTypes?: boolean } | string): Promise<string[]>",
+     "readdir(path: string, options?: { withFileTypes?: bool } | string): Promise<string[]>",
      "Resolves with the names of the entries of the directory at `path` (or "
      "with `Dirent` values when the literal `withFileTypes: true` is passed "
      "- see `readdirSync`; a variable options argument falls back to the "
@@ -359,14 +359,14 @@ const MemberRow kFsRows[] = {
      "rename(oldPath: string, newPath: string): Promise<void>",
      "Renames the file or directory at `oldPath` to `newPath`."},
     {"truncate", [] { return pathNumberParams(promiseVoid()); },
-     "truncate(path: string, len?: number): Promise<void>",
+     "truncate(path: string, len?: usize): Promise<void>",
      "Truncates the file at `path` to `len` bytes (default 0)."},
     {"utimes", [] { return utimesParams(promiseVoid()); },
      "utimes(path: string, atime: Date | number, mtime: Date | number): Promise<void>",
      "Sets the access and modification times of `path`; each time is a `Date` "
      "or a seconds-since-epoch count."},
     {"chmod", [] { return chmodParams(promiseVoid()); },
-     "chmod(path: string, mode: number): Promise<void>",
+     "chmod(path: string, mode: f64): Promise<void>",
      "Sets the permission bits of `path` to `mode` where the platform honours "
      "them."},
     {"link", [] { return twoStringParams(promiseVoid()); },
@@ -386,20 +386,20 @@ const MemberRow kFsRows[] = {
      "Creates a unique directory whose name begins with `prefix` and "
      "resolves with its path."},
     {"copyFile", [] { return copyFileParams(promiseVoid()); },
-     "copyFile(src: string, dest: string, mode?: number): Promise<void>",
+     "copyFile(src: string, dest: string, mode?: f64): Promise<void>",
      "Copies the file at `src` to `dest` (the copy mode defaults to 0)."},
     {"cp", [] { return cpParams(promiseVoid()); },
-     "cp(src: string, dest: string, options?: { recursive?: boolean, force?: boolean, dereference?: boolean, verbatimSymlinks?: boolean }): Promise<void>",
+     "cp(src: string, dest: string, options?: { recursive?: bool, force?: bool, dereference?: bool, verbatimSymlinks?: bool }): Promise<void>",
      "Copies `src` to `dest`; with `recursive`, a directory tree is copied."},
     {"rm", [] { return rmParams(promiseVoid()); },
-     "rm(path: string, options?: { recursive?: boolean, force?: boolean }): Promise<void>",
+     "rm(path: string, options?: { recursive?: bool, force?: bool }): Promise<void>",
      "Removes `path`; with `recursive`, a directory tree is removed. Without "
      "`force`, a missing path is an error."},
     {"rmdir", [] { return oneStringParams(promiseVoid()); },
      "rmdir(path: string): Promise<void>",
      "Removes the (empty) directory at `path`."},
     {"access", [] { return pathNumberParams(promiseVoid()); },
-     "access(path: string, mode?: number): Promise<void>",
+     "access(path: string, mode?: f64): Promise<void>",
      "Rejects when `path` is not accessible with `mode` (default 0)."},
     {"lstat", [] { return oneStringParams(promiseStats()); },
      "lstat(path: string): Promise<FileStats>",
@@ -419,16 +419,16 @@ const MemberRow kFsRows[] = {
      "fdatasync(path: string): Promise<void>",
      "Flushes the file data at `path` to stable storage (metadata may lag)."},
     {"open", [] { return openParams(promiseHandle()); },
-     "open(path: string, flags?: string | number, mode?: number): Promise<FileHandle>",
+     "open(path: string, flags?: string | number, mode?: f64): Promise<FileHandle>",
      "Opens `path` and resolves with a `FileHandle` for positioned reads and "
      "writes."},
     {"opendir", [] { return oneStringParams(promiseDir()); },
      "opendir(path: string): Promise<Dir>",
      "Opens the directory at `path` and resolves with a `Dir`."},
     {"readFileStream",
-     [] { return withOptionalTail(Type::function({Type::string(), Type::number()},
+     [] { return withOptionalTail(Type::function({Type::string(), Type::f64()},
                                                  fsReadStreamObject())); },
-     "readFileStream(path: string, chunkSize?: number): ReadStream",
+     "readFileStream(path: string, chunkSize?: f64): ReadStream",
      "Opens the file at `path` for streaming reads; with `chunkSize`, that is "
      "the size of the chunks the `data` event delivers."},
     {"writeFileStream",
@@ -453,9 +453,9 @@ const MemberRow kFsRows[] = {
     // The Node stream aliases: same factories as readFileStream /
     // writeFileStream (codegen maps them onto those runtime entry points).
     {"createReadStream",
-     [] { return withOptionalTail(Type::function({Type::string(), Type::number()},
+     [] { return withOptionalTail(Type::function({Type::string(), Type::f64()},
                                                  fsReadStreamObject())); },
-     "createReadStream(path: string, chunkSize?: number): ReadStream",
+     "createReadStream(path: string, chunkSize?: f64): ReadStream",
      "Alias of `readFileStream`: opens the file at `path` for streaming "
      "reads; with `chunkSize`, that is the size of the chunks the `data` "
      "event delivers."},
@@ -477,10 +477,10 @@ const MemberRow kFsRows[] = {
 
 // The documented fields of a `FileStats` value.
 const DocRow kFsStatsRows[] = {
-    {"size", "size: number", "The size of the file in bytes."},
-    {"isFile", "isFile: boolean", "True when the entry is a regular file."},
-    {"isDirectory", "isDirectory: boolean", "True when the entry is a directory."},
-    {"isSymbolicLink", "isSymbolicLink: boolean",
+    {"size", "size: u64", "The size of the file in bytes."},
+    {"isFile", "isFile: bool", "True when the entry is a regular file."},
+    {"isDirectory", "isDirectory: bool", "True when the entry is a directory."},
+    {"isSymbolicLink", "isSymbolicLink: bool",
      "True when the entry is a symbolic link (only `lstat` reports the link "
      "itself; `stat` follows it)."},
     {"modifiedAt", "modifiedAt: Date", "The time the file was last modified."},
@@ -495,10 +495,10 @@ const DocRow kFsStatsRows[] = {
 // record of the surface `fsReceiverMember` types (marked maybe_unused so
 // the record costs no warning).
 [[maybe_unused]] const DocRow kFsFileHandleRows[] = {
-    {"read", "read(len: number, position?: number): Promise<Buffer>",
+    {"read", "read(len: f64, position?: f64): Promise<Buffer>",
      "Reads up to `len` bytes (at `position` when given, without moving the "
      "file pointer) and resolves with the bytes read."},
-    {"write", "write(data: string | Buffer, position?: number): Promise<number>",
+    {"write", "write(data: string | Buffer, position?: f64): Promise<number>",
      "Writes `data` (at `position` when given) and resolves with the byte "
      "count written."},
     {"readFile", "readFile(): Promise<Buffer>",
@@ -507,7 +507,7 @@ const DocRow kFsStatsRows[] = {
     {"writeFile", "writeFile(data: string | Buffer): Promise<void>",
      "Writes `data` at the current offset without truncating; bytes past "
      "the written data survive."},
-    {"truncate", "truncate(len?: number): Promise<void>",
+    {"truncate", "truncate(len?: usize): Promise<void>",
      "Truncates the file to `len` bytes (default 0)."},
     {"sync", "sync(): Promise<void>", "Flushes the file to stable storage."},
     {"datasync", "datasync(): Promise<void>",
@@ -515,7 +515,7 @@ const DocRow kFsStatsRows[] = {
     {"stat", "stat(): Promise<FileStats>",
      "Resolves with the `FileStats` of the open file."},
     {"close", "close(): Promise<void>", "Closes the handle."},
-    {"writeSync", "writeSync(data: string | Buffer, position?: number): number",
+    {"writeSync", "writeSync(data: string | Buffer, position?: f64): f64",
      "Synchronous write (see `write`), on the calling thread."},
     {"fsyncSync", "fsyncSync(): void",
      "Synchronous flush (see `sync`), on the calling thread."},
@@ -536,9 +536,9 @@ const DocRow kFsStatsRows[] = {
 
 [[maybe_unused]] const DocRow kFsDirentRows[] = {
     {"name", "name: string", "The entry name (no directory prefix)."},
-    {"isFile", "isFile: boolean", "True when the entry is a regular file."},
-    {"isDirectory", "isDirectory: boolean", "True when the entry is a directory."},
-    {"isSymbolicLink", "isSymbolicLink: boolean",
+    {"isFile", "isFile: bool", "True when the entry is a regular file."},
+    {"isDirectory", "isDirectory: bool", "True when the entry is a directory."},
+    {"isSymbolicLink", "isSymbolicLink: bool",
      "True when the entry is a symbolic link."},
 };
 
@@ -546,32 +546,32 @@ const DocRow kFsStatsRows[] = {
     {"type", "type: string",
      "The filesystem type code as a decimal string (\"0\" where the platform "
      "reports none)."},
-    {"bsize", "bsize: number", "The fundamental block size in bytes."},
-    {"blocks", "blocks: number", "The total number of blocks."},
-    {"bfree", "bfree: number", "The number of free blocks."},
-    {"bavail", "bavail: number", "The number of blocks free for unprivileged use."},
-    {"files", "files: number", "The total number of inodes."},
-    {"ffree", "ffree: number", "The number of free inodes."},
+    {"bsize", "bsize: u64", "The fundamental block size in bytes."},
+    {"blocks", "blocks: f64", "The total number of blocks."},
+    {"bfree", "bfree: f64", "The number of free blocks."},
+    {"bavail", "bavail: f64", "The number of blocks free for unprivileged use."},
+    {"files", "files: f64", "The total number of inodes."},
+    {"ffree", "ffree: f64", "The number of free inodes."},
 };
 
 [[maybe_unused]] const DocRow kFsConstantsRows[] = {
-    {"F_OK", "F_OK: number", "Existence check bit for `access`."},
-    {"R_OK", "R_OK: number", "Readability bit for `access`."},
-    {"W_OK", "W_OK: number", "Writability bit for `access`."},
-    {"X_OK", "X_OK: number", "Executability bit for `access`."},
-    {"O_RDONLY", "O_RDONLY: number", "Open flag: read-only."},
-    {"O_WRONLY", "O_WRONLY: number", "Open flag: write-only."},
-    {"O_RDWR", "O_RDWR: number", "Open flag: read/write."},
-    {"O_CREAT", "O_CREAT: number", "Open flag: create when missing."},
-    {"O_EXCL", "O_EXCL: number", "Open flag: fail when the file exists."},
-    {"O_TRUNC", "O_TRUNC: number", "Open flag: truncate on open."},
-    {"O_APPEND", "O_APPEND: number", "Open flag: append writes."},
-    {"O_SYNC", "O_SYNC: number", "Open flag: synchronous writes."},
-    {"COPYFILE_EXCL", "COPYFILE_EXCL: number",
+    {"F_OK", "F_OK: f64", "Existence check bit for `access`."},
+    {"R_OK", "R_OK: f64", "Readability bit for `access`."},
+    {"W_OK", "W_OK: f64", "Writability bit for `access`."},
+    {"X_OK", "X_OK: f64", "Executability bit for `access`."},
+    {"O_RDONLY", "O_RDONLY: f64", "Open flag: read-only."},
+    {"O_WRONLY", "O_WRONLY: f64", "Open flag: write-only."},
+    {"O_RDWR", "O_RDWR: f64", "Open flag: read/write."},
+    {"O_CREAT", "O_CREAT: f64", "Open flag: create when missing."},
+    {"O_EXCL", "O_EXCL: f64", "Open flag: fail when the file exists."},
+    {"O_TRUNC", "O_TRUNC: f64", "Open flag: truncate on open."},
+    {"O_APPEND", "O_APPEND: f64", "Open flag: append writes."},
+    {"O_SYNC", "O_SYNC: f64", "Open flag: synchronous writes."},
+    {"COPYFILE_EXCL", "COPYFILE_EXCL: f64",
      "copyFile mode bit: fail when the destination exists."},
-    {"COPYFILE_FICLONE", "COPYFILE_FICLONE: number",
+    {"COPYFILE_FICLONE", "COPYFILE_FICLONE: f64",
      "copyFile mode bit: clone the file when possible."},
-    {"COPYFILE_FICLONE_FORCE", "COPYFILE_FICLONE_FORCE: number",
+    {"COPYFILE_FICLONE_FORCE", "COPYFILE_FICLONE_FORCE: f64",
      "copyFile mode bit: require the clone copy."},
 };
 
@@ -607,13 +607,13 @@ std::optional<Type> Analyzer::fsMember(const std::string& prop) {
     if ((prop == "readFileStream" || prop == "createReadStream") &&
         member->parts.size() > 1) {
         member->parts[1] =
-            stdIntegerType(StdIntegerKind::Length, options_.typeSystem);
+            stdIntegerType(StdIntegerKind::Length);
     }
     // `truncate`'s length is a byte count too: the same Length width.
     if ((prop == "truncateSync" || prop == "truncate") &&
         member->parts.size() > 1) {
         member->parts[1] =
-            stdIntegerType(StdIntegerKind::Length, options_.typeSystem);
+            stdIntegerType(StdIntegerKind::Length);
     }
     // `readdir` / `readdirSync`: the declared (detached-read) signature is
     // the plain `string[]` row above. The result kind of a direct call
@@ -641,7 +641,7 @@ std::optional<Type> Analyzer::fsReceiverMember(const Type& recv,
     }
     if (recv.name == kFileStats) {
         if (prop == "size") {
-            return stdIntegerType(StdIntegerKind::FileSize, options_.typeSystem);
+            return stdIntegerType(StdIntegerKind::FileSize);
         }
         if (prop == "isFile" || prop == "isDirectory" ||
             prop == "isSymbolicLink") {
@@ -657,18 +657,18 @@ std::optional<Type> Analyzer::fsReceiverMember(const Type& recv,
         // forms, which return plain values; `read`'s byte count takes
         // the native Length width.
         const Type lenW =
-            stdIntegerType(StdIntegerKind::Length, options_.typeSystem);
+            stdIntegerType(StdIntegerKind::Length);
         if (prop == "read") {
             return withOptionalTail(Type::function(
-                {lenW, Type::number()}, promiseBuffer()));
+                {lenW, Type::f64()}, promiseBuffer()));
         }
         if (prop == "write") {
             return withOptionalTail(Type::function(
-                {fsStringOrBuffer(), Type::number()}, promiseNumber()));
+                {fsStringOrBuffer(), Type::f64()}, promiseNumber()));
         }
         if (prop == "writeSync") {
             return withOptionalTail(Type::function(
-                {fsStringOrBuffer(), Type::number()}, Type::number()));
+                {fsStringOrBuffer(), Type::f64()}, Type::f64()));
         }
         if (prop == "fsyncSync" || prop == "datasyncSync" ||
             prop == "closeSync") {
@@ -713,13 +713,12 @@ std::optional<Type> Analyzer::fsReceiverMember(const Type& recv,
         if (prop == "type") return Type::string();
         if (prop == "bsize" || prop == "blocks" || prop == "bfree" ||
             prop == "bavail" || prop == "files" || prop == "ffree") {
-            return stdIntegerType(StdIntegerKind::FileSize,
-                                  options_.typeSystem);
+            return stdIntegerType(StdIntegerKind::FileSize);
         }
         return std::nullopt;
     }
     if (recv.name == kConstants) {
-        if (fsConstantName(prop)) return Type::number();
+        if (fsConstantName(prop)) return Type::f64();
         return std::nullopt;
     }
     return std::nullopt;

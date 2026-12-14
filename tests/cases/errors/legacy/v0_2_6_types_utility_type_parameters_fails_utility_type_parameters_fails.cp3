@@ -1,0 +1,5 @@
+// pin: Parameters over a non-function type is rejected - there is no parameter
+// tuple to query
+type Bad = Parameters<f64>;
+
+const bad: Bad = [1];

@@ -727,6 +727,11 @@ public:
     /// tree (`networkJsonValueText`, src/std/network/codegen_methods.cpp) and
     /// answers here.
     void json(double data, double status = 0.0);
+    template <class T, std::enable_if_t<std::is_integral_v<T> &&
+                                        !std::is_same_v<T, bool>, int> = 0>
+    void json(T data, double status = 0.0) {
+        sendJsonText(std::to_string(data), status);
+    }
     void json(const std::string& data, double status = 0.0);
     void json(bool data, double status = 0.0);
     void json(const ::cp3::runtime::json::Value& data, double status = 0.0);

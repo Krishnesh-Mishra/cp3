@@ -58,9 +58,6 @@ std::string Generator::emitHashCall(const CallExpr& c, const MemberExpr& m) {
     }
     // The runtime returns the exact u32/u64 width; a TypeScript project
     // sees it as `number`, exactly as the std integer table says.
-    if (options_.typeSystem == TypeSystem::TypeScript) {
-        return "static_cast<double>(" + value + ")";
-    }
     return value;
 }
 

@@ -5,7 +5,7 @@
 //
 // Output (CLI-README §5, D61): intermediates under .cp3/build/, the final
 // artifact .cp3/out/<name>.cp3pak - a gzip-compressed archive carrying
-//   cp3pak.json      the container manifest (integer formatVersion 2), written
+//   cp3pak.json      the container manifest (integer formatVersion 3), written
 //                    FIRST so a reader can validate the container version
 //                    before doing anything with the payload
 //   package.json     the author's manifest, verbatim

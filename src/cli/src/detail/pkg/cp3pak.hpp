@@ -8,7 +8,7 @@
 // manifest carrying the integer `formatVersion` field (incremented only when
 // the container layout itself changes, independent of the package version).
 //
-// formatVersion 2 is the source-package layout: the archive carries
+// formatVersion 3 is the source-package layout: the archive carries
 // package.json verbatim and the package's authored sources; consumers compile
 // them. formatVersion 1 archives (signature stubs + transpiled C++ + optional
 // cached binaries) are rejected outright - there is no legacy read path.
@@ -23,8 +23,9 @@
 
 namespace cp3::cli {
 
-// The only container version this build reads or writes. 1 is not accepted.
-inline constexpr int kCp3pakFormatVersion = 2;
+// The only container version this build reads or writes. Version 3 carries
+// source that is checked under the native-only numeric rules.
+inline constexpr int kCp3pakFormatVersion = 3;
 
 struct Cp3pakManifest {
     int formatVersion = 0;
@@ -35,7 +36,7 @@ struct Cp3pakManifest {
     // platform ids the package claims (CLI-README §5.4 of the prebuilt-era
     // format). Both are optional and unused by source packages: `cp3c build`
     // never writes them. They remain readable for hand-made archives and for
-    // `cp3 recompile`, which can still refresh a cached object for a v2
+    // `cp3 recompile`, which can still refresh a cached object for a v3
     // archive that carries `pak/*.cpp` members.
     std::vector<std::string> cachePlatforms;
     std::vector<std::string> cacheClaims;
@@ -45,6 +46,9 @@ struct Cp3pakManifest {
 bool writeCp3pak(const std::filesystem::path& outPath,
                  const Cp3pakManifest& manifest,
                  const std::vector<TarEntry>& entries, std::string& err);
+
+// Validates the container manifest saved alongside an installed package.
+bool validateInstalledCp3pak(const std::filesystem::path& root, std::string& err);
 
 // Reads a `.cp3pak`, validating the gzip trailer, the tar checksums, the
 // manifest `formatVersion` and the presence of `package.json`. Every member

@@ -1,0 +1,55 @@
+import console from "std/console";
+
+function makeAdder(n: f64): (x: f64) => f64 {
+  return (x: f64) => x + n;
+}
+
+class Holder {
+  cb: (x: f64) => f64;
+  constructor(cb: (x: f64) => f64) {
+    this.cb = cb;
+  }
+}
+
+function fire(cb: (a: object, b: object) => undefined): undefined {
+  cb(1, 2);
+}
+
+function sum(...nums: f64[]): f64 {
+  let total: f64 = 0;
+  for (const n of nums) {
+    total = total + n;
+  }
+  return total;
+}
+
+export function run_calls_all_all(): undefined {
+
+    {
+    console.log(`${makeAdder(3)(4)}`);
+    console.log(`${((x: f64) => x * 2)(4)}`);
+    }
+    {
+    let h = new Holder((x: f64) => x + 1);
+    console.log(`${h.cb(4)}`);
+    }
+    {
+    let e = new EventEmitter();
+    e.on("go", (a: f64, b: f64) => {
+      console.log(`${a} ${b}`);
+    });
+    let xs = [1, 2];
+    e.emit("go", ...xs);
+    }
+    {
+    fire((a, b) => {
+      console.log("fired");
+    });
+    }
+    {
+    let xs = [2, 3];
+    console.log(`${sum(1, ...xs)}`);
+    console.log(`${sum(5, ...xs)}`);
+    console.log(`${sum(1, 5, ...xs)}`);
+    }
+}

@@ -371,7 +371,8 @@ def sanitize_dir_name(name: str) -> str:
 # -----------------------------------------------------------------------------
 # Discovery
 # -----------------------------------------------------------------------------
-def load_case_object(raw: dict[str, Any], group: str, source: str) -> Case:
+def load_case_object(raw: dict[str, Any], group: str, source: str,
+                     default_timeout: float = DEFAULT_TIMEOUT) -> Case:
     name = str(raw.get("name", "")).strip()
     if not name:
         raise ValueError(f"{source}: a case has no name")
@@ -421,7 +422,7 @@ def load_case_object(raw: dict[str, Any], group: str, source: str) -> Case:
     setup = raw.get("setup", {})
     if not isinstance(setup, dict):
         raise ValueError(f"{source}: case '{name}' setup must be an object")
-    timeout = float(raw.get("timeout", DEFAULT_TIMEOUT))
+    timeout = float(raw.get("timeout", default_timeout))
     if timeout <= 0:
         raise ValueError(f"{source}: case '{name}' timeout must be positive")
     return Case(
@@ -444,7 +445,7 @@ def load_case_object(raw: dict[str, Any], group: str, source: str) -> Case:
     )
 
 
-def discover_cases() -> list[Case]:
+def discover_cases(default_timeout: float = DEFAULT_TIMEOUT) -> list[Case]:
     if not CASES_DIR.is_dir():
         raise SystemExit(f"cases directory not found: {CASES_DIR}")
     cases: list[Case] = []
@@ -470,7 +471,7 @@ def discover_cases() -> list[Case]:
         for index, raw in enumerate(entries):
             if not isinstance(raw, dict):
                 raise SystemExit(f"{rel}: case #{index + 1} is not an object")
-            cases.append(load_case_object(raw, file_group, f"{rel}#{index + 1}"))
+            cases.append(load_case_object(raw, file_group, f"{rel}#{index + 1}", default_timeout))
     names: set[str] = set()
     for case in cases:
         if case.display in names:
@@ -503,12 +504,12 @@ def write_cp3pak(destination: Path, members: list[tuple[str, bytes]]) -> None:
 def build_cp3pak(
     destination: Path,
     *,
-    format_version: int = 2,
+    format_version: int = 3,
     include_package_json: bool = True,
 ) -> None:
     """Write a deterministic .cp3pak (USTAR tar inside gzip, mtime zero).
 
-    A formatVersion-2 source package: cp3pak.json first, package.json
+    A formatVersion-3 source package: cp3pak.json first, package.json
     verbatim, then the authored entry source. `format_version` only exists
     so the rejection fixture can hand-craft an archive this build refuses.
     """
@@ -551,7 +552,7 @@ def build_excluded_source_cp3pak(destination: Path) -> None:
         indent=2,
     ) + "\n"
     manifest = {
-        "formatVersion": 2,
+        "formatVersion": 3,
         "name": "local-kit",
         "version": "1.2.3",
         "main": "src/index.cp3",
@@ -567,7 +568,7 @@ def build_excluded_source_cp3pak(destination: Path) -> None:
 def build_cached_cp3pak(destination: Path) -> None:
     """A hand-made .cp3pak that also carries a cached artifact for this machine.
 
-    formatVersion 2 with a `pak/<platform>/cache.json` member - install
+    formatVersion 3 with a `pak/<platform>/cache.json` member - install
     extracts it (the binary is never linked; a source package compiles from
     its .cp3 sources) and reports it.
     """
@@ -586,7 +587,7 @@ def build_cached_cp3pak(destination: Path) -> None:
     ) + "\n"
     platform = current_platform_id()
     cache = {
-        "formatVersion": 1,
+        "formatVersion": 2,
         "platform": platform,
         "abi": "cxx20-libstdc++",
         "kind": "object",
@@ -605,7 +606,7 @@ def build_cached_cp3pak(destination: Path) -> None:
         "profile": "incremental",
     }
     manifest = {
-        "formatVersion": 2,
+        "formatVersion": 3,
         "name": "local-kit",
         "version": "1.2.3",
         "main": "src/index.cp3",
@@ -639,7 +640,7 @@ def build_native_cp3pak(destination: Path) -> None:
     ) + "\n"
     entry = (
         'import native "demo" as demo;\n\n'
-        "export function add(a: number, b: number): number;\n"
+        "export function add(a: i32, b: i32): i32;\n"
     )
     metadata = json.loads((binding / "native.json").read_text(encoding="utf-8"))
     metadata["source"] = ".cp3/native/demo/source/0/demo.cpp"
@@ -649,7 +650,7 @@ def build_native_cp3pak(destination: Path) -> None:
     metadata["sharedLibraries"] = []
     metadata["runtimeDlls"] = [".cp3/native/demo/runtime/0/demo.dll"]
     manifest = {
-        "formatVersion": 2,
+        "formatVersion": 3,
         "name": name,
         "version": "1.0.0",
         "main": "src/index.cp3",
@@ -1705,7 +1706,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     cp3c = Path(args.cp3c).resolve() if args.cp3c else default_cp3c()
     provided_cp3 = Path(args.cp3).resolve() if args.cp3 else None
 
-    cases = discover_cases()
+    cases = discover_cases(args.timeout)
     selected = select_cases(cases, args.filter)
     cp3_available = provided_cp3 is not None or os.name == "nt"
     probe = Probe(cp3c, cp3_available)

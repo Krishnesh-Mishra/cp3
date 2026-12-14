@@ -378,8 +378,8 @@ std::vector<std::string> surfaceNamesForPart(const AnalyzedDocument& document,
     switch (part.kind) {
         case TypeKind::String:
             return stdStringMemberNames();
-        case TypeKind::Number:
-            return stdInstanceMemberNames("Number");
+        case TypeKind::F64:
+            return stdInstanceMemberNames("f64");
         case TypeKind::Boolean:
             return stdInstanceMemberNames("Boolean");
         case TypeKind::Array:
@@ -468,11 +468,11 @@ std::vector<lsp::CompletionCandidate> knownReceiverCandidates(
                  networkObjectMemberNames(receiverType->name)) {
                 appendUnique(names, name);
             }
-        } else if (receiverType->kind == TypeKind::Number) {
+        } else if (receiverType->kind == TypeKind::F64) {
             // `number` has a closed std cast surface (toFixed, toPrecision,
             // toExponential, toString); it decides the list like every other
             // exact receiver.
-            for (const std::string& name : stdInstanceMemberNames("Number")) {
+            for (const std::string& name : stdInstanceMemberNames("f64")) {
                 appendUnique(names, name);
             }
         } else if (receiverType->kind == TypeKind::Boolean) {
@@ -509,15 +509,14 @@ std::vector<lsp::CompletionCandidate> knownReceiverCandidates(
         } else if (receiverType != nullptr &&
                    receiverType->kind == TypeKind::Object) {
             signature =
-                networkObjectMemberDoc(receiverType->name, name,
-                                       document.typeSystem)
+                networkObjectMemberDoc(receiverType->name, name)
                     .signature;
         } else if (receiverType != nullptr &&
                    receiverType->kind == TypeKind::Class) {
             signature = stdInstanceMemberDoc(receiverType->name, name).signature;
         } else if (receiverType != nullptr &&
-                   receiverType->kind == TypeKind::Number) {
-            signature = stdInstanceMemberDoc("Number", name).signature;
+                   receiverType->kind == TypeKind::F64) {
+            signature = stdInstanceMemberDoc("f64", name).signature;
         } else if (receiverType != nullptr &&
                    receiverType->kind == TypeKind::Boolean) {
             signature = stdInstanceMemberDoc("Boolean", name).signature;
@@ -575,8 +574,8 @@ std::vector<std::string> candidateNames(const AnalyzedDocument& document,
     // compiler: they are the authoritative list, so an editor cannot hide a
     // documented member (the universe below is only the fallback for a
     // receiver whose type the checker could not resolve).
-    if (receiverType != nullptr && receiverType->kind == TypeKind::Number) {
-        for (const std::string& name : stdInstanceMemberNames("Number")) {
+    if (receiverType != nullptr && receiverType->kind == TypeKind::F64) {
+        for (const std::string& name : stdInstanceMemberNames("f64")) {
             appendUnique(names, name);
         }
     } else if (receiverType != nullptr &&
@@ -711,6 +710,20 @@ std::vector<lsp::CompletionCandidate> memberCandidates(
             return candidates;
         }
     }
+    // Namespace functions can have ambient types. The probe deliberately
+    // filters those out, so use the imported namespace's own member table.
+    if (document.entry && document.entry->ast &&
+        (!nativeReceiver || isAmbientSurface(nativeReceiver))) {
+        for (const auto& stmt : document.entry->ast->body) {
+            if (!stmt || stmt->kind != NodeKind::ImportDeclaration) continue;
+            const auto& import = static_cast<const ImportDeclaration&>(*stmt);
+            if (import.defaultBinding == receiver &&
+                import.source.starts_with("std/") && isClosedStdNamespace(receiver)) {
+                const Type ambient(TypeKind::Object, "$ambient");
+                return knownReceiverCandidates(document, receiver, &ambient);
+            }
+        }
+    }
     const std::vector<std::string> names =
         candidateNames(document, receiver, context.dot);
     if (names.empty()) return candidates;
@@ -739,7 +752,7 @@ std::vector<lsp::CompletionCandidate> memberCandidates(
     if (sourceReceiverType != nullptr &&
         (sourceReceiverType->kind == TypeKind::Array ||
          sourceReceiverType->kind == TypeKind::String ||
-         sourceReceiverType->kind == TypeKind::Number ||
+         sourceReceiverType->kind == TypeKind::F64 ||
          sourceReceiverType->kind == TypeKind::Boolean)) {
         return knownReceiverCandidates(document, receiver, sourceReceiverType);
     }
@@ -959,7 +972,7 @@ CompileOptions memberCompileOptionsFor(const AnalyzedDocument& document,
     std::filesystem::path root;
     if (findPackageRoot(std::filesystem::path(path).parent_path(), root)) {
         std::string typeErr;
-        (void)applyProjectTypeSettings(root, compile, typeErr);
+        (void)validateProjectManifest(root, typeErr);
     }
     if (document.graph != nullptr) {
         compile.nativeBindings = document.graph->nativeBindings();
@@ -1114,7 +1127,7 @@ std::string memberTypeKey(const Type& t) {
     s += '|';
     if (t.isLiteral()) {
         switch (t.literalBase) {
-            case TypeKind::Number:
+            case TypeKind::F64:
                 s += std::to_string(t.numberValue);
                 break;
             case TypeKind::String:

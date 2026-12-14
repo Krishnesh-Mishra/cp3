@@ -4,6 +4,5 @@
   "description": "cp3 dp-algorithms benchmark entry",
   "type": "application",
   "main": "src/index.cp3",
-  "typeSystem": "native",
   "scripts": { "start": "cp3c run src/index.cp3" }
 }

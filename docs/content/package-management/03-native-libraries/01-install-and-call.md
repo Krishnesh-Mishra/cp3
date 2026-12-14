@@ -4,7 +4,6 @@ title: Install and call a native library
 
 ## Prepare the project and SDK
 
-Set `"typeSystem": "native"` in the `package.json` of the project that will contain `import native`. If you are writing a package, set the mode in the package itself. Its consumers can use the public CP3 API from their own mode. [Types across a package boundary](./02-pass-values-and-bytes.md#types-across-a-package-boundary)
 
 Locate the SDK files for the target you plan to build for. Start with the public header that declares the function you want to call. A compiled SDK also needs its link libraries, and a shared library may require separate runtime files. For example, a Windows SDK can supply an import library for the linker and a DLL that must be available when the program runs. Use the SDK's installation instructions to find these files and any required dependencies. [Native toolchains](/cli-and-compiler/05-native-toolchains)
 

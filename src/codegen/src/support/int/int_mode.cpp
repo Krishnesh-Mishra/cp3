@@ -123,7 +123,7 @@ void Generator::declareBinding(const VariableDeclarator& d) {
     // A binding the fast path lowers to int64 is a `number` in the region, and
     // it is recorded as one so the type queries agree with the C++ type.
     if (intBinding(bindingCpp(d))) {
-        declare(name, Type::number(), cell);
+        declare(name, Type::f64(), cell);
     } else {
         declare(name, resolvedBindingType(d), cell);
     }
@@ -776,7 +776,7 @@ std::optional<LoopLinForm> loopDecompose(
                 id.name == ctx.stringTargetName) {
                 return std::nullopt;
             }
-            if (loopBaseType(ctx.eff(e)).kind != TypeKind::Number) {
+            if (loopBaseType(ctx.eff(e)).kind != TypeKind::F64) {
                 return std::nullopt;
             }
             if (ctx.invariants.count(*binding) == 0) {
@@ -1099,7 +1099,7 @@ std::optional<LoopInt64Plan> analyzeLoopInt64Promotion(
     const auto& counterId = static_cast<const Identifier&>(*counterSide);
     const auto counterBinding = loopBindingOf(sema, counterId.nodeId);
     if (!counterBinding ||
-        loopBaseType(effectiveTypeOf(counterId)).kind != TypeKind::Number) {
+        loopBaseType(effectiveTypeOf(counterId)).kind != TypeKind::F64) {
         return std::nullopt;
     }
     LoopInt64Plan plan;
@@ -1113,7 +1113,7 @@ std::optional<LoopInt64Plan> analyzeLoopInt64Promotion(
         const auto binding = loopBindingOf(sema, boundId.nodeId);
         if (!binding || *binding == *counterBinding ||
             loopBaseType(effectiveTypeOf(boundId)).kind !=
-                TypeKind::Number) {
+                TypeKind::F64) {
             return std::nullopt;
         }
         const auto env = lookupBinding(boundId.name);
@@ -1266,7 +1266,7 @@ std::optional<LoopInt64Plan> analyzeLoopInt64Promotion(
             continue;
         }
         // Accumulate candidate: `acc += site` / `acc = acc + site`.
-        if (targetType.kind != TypeKind::Number) return std::nullopt;
+        if (targetType.kind != TypeKind::F64) return std::nullopt;
         if (!plan.accumulatorName.empty() &&
             plan.accumulatorName != targetId.name) {
             return std::nullopt;

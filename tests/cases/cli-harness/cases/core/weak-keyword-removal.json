@@ -6,7 +6,7 @@
       "argv": ["run", "src/index.cp3"],
       "requires": "compiler",
       "slow": true,
-      "setup": {"files": {"src/index.cp3": "import console from \"std/console\";\nclass Holder { weak: number = 3; }\nconst weak = { weak: 4 };\nconsole.log(new Holder().weak, weak.weak);\n"}},
+      "setup": {"files": {"src/index.cp3": "import console from \"std/console\";\nclass Holder { weak: f64 = 3; }\nconst weak = { weak: 4 };\nconsole.log(new Holder().weak, weak.weak);\n"}},
       "expect": {"exit": 0, "stdout": {"contains": ["3 4"]}}
     },
     {

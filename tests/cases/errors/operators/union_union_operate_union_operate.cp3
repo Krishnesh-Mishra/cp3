@@ -1,0 +1,4 @@
+import console from "std/console";
+let a: f64 | string = 1;
+let b = a + 1;
+console.log(b);

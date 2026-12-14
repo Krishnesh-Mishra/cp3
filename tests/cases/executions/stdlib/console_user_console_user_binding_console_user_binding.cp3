@@ -1,0 +1,6 @@
+import process from "std/process";
+class Logger {
+  log(message: string): undefined { const status = (message === "hello" ? 0 : 1) as i32; process.exit(status); }
+}
+const console = new Logger();
+console.log("hello");

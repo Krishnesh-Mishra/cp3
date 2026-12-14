@@ -1,0 +1,10 @@
+{
+  "mode": "check",
+  "exitCode": 1,
+  "error": {
+    "code": "CP3414",
+    "line": 4,
+    "col": 1,
+    "contains": "use 'f64'"
+  }
+}

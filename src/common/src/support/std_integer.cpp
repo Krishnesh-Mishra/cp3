@@ -46,13 +46,11 @@ const char* stdIntegerNativeId(StdIntegerKind kind) noexcept {
     return rowOf(kind).id;
 }
 
-Type stdIntegerType(StdIntegerKind kind, TypeSystem ts) {
-    if (ts == TypeSystem::TypeScript) return Type::number();
+Type stdIntegerType(StdIntegerKind kind) {
     return Type::native(stdIntegerNativeId(kind));
 }
 
-const char* stdIntegerSpelling(StdIntegerKind kind, TypeSystem ts) noexcept {
-    if (ts == TypeSystem::TypeScript) return "number";
+const char* stdIntegerSpelling(StdIntegerKind kind) noexcept {
     return stdIntegerNativeId(kind);
 }
 

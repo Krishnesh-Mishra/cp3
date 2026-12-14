@@ -1,3 +1,0 @@
-import console from "std/console";
-import { identity } from "./mathx.cp3";
-console.log(`${identity<number>(5)}`);

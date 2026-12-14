@@ -91,7 +91,7 @@ const VariableDeclarator* declaratorNamed(const VariableDeclaration& vd,
 // an error at the use site.
 Type literalInitType(const Expr& e) {
     switch (e.kind) {
-        case NodeKind::NumberLiteral: return Type::number();
+        case NodeKind::NumberLiteral: return Type::f64();
         case NodeKind::StringLiteral: return Type::string();
         case NodeKind::BoolLiteral: return Type::boolean();
         default: return Type::unknown();
@@ -444,7 +444,7 @@ LinkedName LinkBuilder::variableBinding(const CompilationUnit& unit,
     if (type.isUnknown() && d.init != nullptr) type = literalInitType(*d.init);
     if (d.type != nullptr) {
         if (auto annotated = typeFromTypeNode(
-                *d.type, unit.typeSystem.value_or(TypeSystem::TypeScript))) {
+                *d.type)) {
             type = *annotated;
         }
     }

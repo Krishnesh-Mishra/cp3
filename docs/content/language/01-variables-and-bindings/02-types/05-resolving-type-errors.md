@@ -34,7 +34,7 @@ Type errors are readable once the diagnostic format is understood. Every CP3 dia
 | `CP3410` | error | Missing required property | Supply the field the shape demands |
 | `CP3411` | error | Mixed numeric kinds; no implicit conversions (native mode) | Convert one side explicitly with `parseTo<T>(x)` (or a checked `x as T` for numerics) |
 | `CP3412` | error | Generic constraint not satisfied | Supply a type argument that meets the `extends` bound (see [Generics](/language/05-generics/01-generics)) |
-| `CP3414` | error | Type name unavailable in this mode / unknown native spelling | `"typescript"` package: native names (`i32`, `f32`) need `"typeSystem": "native"`. `"native"` package: `number`/`boolean` spellings suggest `f64`/`bool`; `bigint` is not a CP3 type at all |
+| `CP3414` | error | Unknown or retired type | Replace `number` with `f64` or an integer type and `boolean` with `bool`. |
 | `CP3415` | error | Invalid condition (a `void` condition) | Give the condition a boolean (or nullish-guard) kind |
 | `CP3416` | error | No matching overload | Some overload exists, none accepts these arguments — adjust the call or add the overload (see [Functions](../../02-functions/01-functions-and-closures/02-parameters.md)) |
 | `CP3420` / `CP3421` | error | Retired spellings `void` / `unknown` | `undefined`; concrete type or `object` — see [Retired type names](./04-retired-type-names.md) |
@@ -67,7 +67,7 @@ Each commented line fails for the reason its neighbouring comment states. Notice
 ## The two "impossible-looking" mismatches
 
 1. **Freshness.** `{ id: 1, value: [1], extra: true }` assigned directly to a `SomeType` annotation fails with an excess-property error naming `extra`, while the same object stored in a variable first assigns cleanly. The literal is fresh and checked exactly; the variable is checked structurally (required fields must match, extras tolerated). See [Object shapes](./03-composite-types/02-object-shapes-and-interfaces.md).
-2. **Mode.** `let x: i32 = 1;` inside a default package fails with `CP3414` ("not available in typescript mode; use the native mode"). The kinds did not mismatch — the *vocabulary* did. Check the nearest `package.json`'s `typeSystem` field before anything else. See [Selecting the project type mode](../../07-native-types/01-project-type-system.md).
+2. Use native spellings such as `i32`, `f64`, and `bool`. See the [migration guide](../../07-native-types/01-project-type-system.md).
 
 ## Common pitfalls
 

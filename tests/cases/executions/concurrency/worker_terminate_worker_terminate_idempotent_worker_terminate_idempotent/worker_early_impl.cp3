@@ -1,0 +1,3 @@
+export default (thread: Thread<f64, f64>) => {
+  thread.postMessage(5);
+};

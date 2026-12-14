@@ -35,8 +35,7 @@ HEADERS = {
     "templates": "templates.hpp",
 }
 HEADER_ONLY_BINDINGS = {"cpp_values", "templates"}
-MANIFEST = {"name": "native-install-consumer", "version": "0.1.0", "main": "main.cp3",
-            "typeSystem": "native"}
+MANIFEST = {"name": "native-install-consumer", "version": "0.1.0", "main": "main.cp3"}
 
 
 class CaseFailure(Exception):
@@ -123,8 +122,7 @@ def verify_case(case: Path, cp3c: str, sdk: Path, root: Path,
         command([cp3c, "publish", "--out", str(archive)], work, timeout, "publish native package")
         work = root / f"{case.name}-consumer"
         work.mkdir()
-        consumer_manifest = dict(MANIFEST, typeSystem="typescript")
-        (work / "package.json").write_text(json.dumps(consumer_manifest), encoding="utf-8")
+        (work / "package.json").write_text(json.dumps(MANIFEST), encoding="utf-8")
         shutil.copy2(consumer_source, work / "main.cp3")
         command([cp3c, "install", str(archive)], work, timeout, "install native package")
 

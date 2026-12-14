@@ -44,7 +44,7 @@ DEFAULT_CP3C = os.path.join(REPO, "build", "windows-release", "bin", "cp3c.exe")
 
 IMPLEMENT_BAD = (
     'interface Config {\n'
-    '    retries: number;\n'
+    '    retries: f64;\n'
     '    mode: string;\n'
     '}\n'
     '\n'
@@ -55,35 +55,35 @@ IMPLEMENT_BAD = (
 
 IMPLEMENT_MISSING = (
     'interface Config {\n'
-    '    retries: number;\n'
+    '    retries: f64;\n'
     '    mode: string;\n'
     '}\n'
     '\n'
     'class Client implements Config {\n'
-    '    retries: number = 0;\n'
+    '    retries: f64 = 0;\n'
     '}\n'
 )
 
 DUPLICATE_FUNCTION = (
-    'function combine(a: number, b: number): number {\n'
+    'function combine(a: f64, b: f64): f64 {\n'
     '    return a + b;\n'
     '}\n'
     '\n'
-    'function combine(a: number, b: number): number {\n'
+    'function combine(a: f64, b: f64): f64 {\n'
     '    return a + b;\n'
     '}\n'
 )
 
 CONSTRAINT_VIOLATION = (
     'interface Shape {\n'
-    '    area: number;\n'
+    '    area: f64;\n'
     '}\n'
     '\n'
-    'function areaOf<T extends Shape>(s: T): number {\n'
+    'function areaOf<T extends Shape>(s: T): f64 {\n'
     '    return s.area;\n'
     '}\n'
     '\n'
-    'const n: number = areaOf(5);\n'
+    'const n: f64 = areaOf(5);\n'
 )
 
 UNUSED_IMPORT = (
@@ -95,8 +95,8 @@ UNUSED_IMPORT = (
 
 MEMBER_NAV = (
     'class Counter {\n'
-    '    count: number = 0;\n'
-    '    run(): number {\n'
+    '    count: f64 = 0;\n'
+    '    run(): f64 {\n'
     '        this.count = 1;\n'
     '        return this.count;\n'
     '    }\n'
@@ -107,24 +107,24 @@ MEMBER_NAV = (
 )
 
 NUMBER_COMPLETION = (
-    'function f(n: number): number {\n'
+    'function f(n: f64): f64 {\n'
     '    return n.\n'
     '}\n'
 )
 
 BOOLEAN_COMPLETION = (
-    'function f(b: boolean): boolean {\n'
+    'function f(b: bool): bool {\n'
     '    return b.\n'
     '}\n'
 )
 
 CLASS_COMPLETION = (
     'class Box {\n'
-    '    id: number = 0;\n'
+    '    id: f64 = 0;\n'
     '    label: string = "x";\n'
     '}\n'
     '\n'
-    'function f(b: Box): number {\n'
+    'function f(b: Box): f64 {\n'
     '    return b.\n'
     '}\n'
 )
@@ -143,12 +143,12 @@ GENERIC_HOVER = (
     '    return v;\n'
     '}\n'
     '\n'
-    'const n: number = identity(1);\n'
+    'const n: f64 = identity(1);\n'
     'const s: string = identity("x");\n'
 )
 
 CALL_HIERARCHY = (
-    'function helper(n: number): number {\n'
+    'function helper(n: f64): f64 {\n'
     '    return n + 1;\n'
     '}\n'
     '\n'
@@ -157,10 +157,10 @@ CALL_HIERARCHY = (
 
 METHOD_HIERARCHY = (
     'class Runner {\n'
-    '    step(): number {\n'
+    '    step(): f64 {\n'
     '        return 41;\n'
     '    }\n'
-    '    run(): number {\n'
+    '    run(): f64 {\n'
     '        return this.step();\n'
     '    }\n'
     '}\n'
@@ -168,7 +168,7 @@ METHOD_HIERARCHY = (
 
 TYPE_HIER_IFACE = (
     'interface Base {\n'
-    '    id: number;\n'
+    '    id: f64;\n'
     '}\n'
     '\n'
     'interface Derived extends Base {\n'
@@ -178,17 +178,17 @@ TYPE_HIER_IFACE = (
 
 TYPE_HIER_CLASS = (
     'interface Base {\n'
-    '    id: number;\n'
+    '    id: f64;\n'
     '}\n'
     '\n'
     'class Impl implements Base {\n'
-    '    id: number = 0;\n'
+    '    id: f64 = 0;\n'
     '}\n'
 )
 
 INTERFACE_RENAME = (
     'interface Config {\n'
-    '    retries: number;\n'
+    '    retries: f64;\n'
     '    mode: string;\n'
     '}\n'
     '\n'
@@ -199,18 +199,18 @@ INTERFACE_RENAME = (
 
 CLASS_RENAME = (
     'class Box {\n'
-    '    value: number = 0;\n'
+    '    value: f64 = 0;\n'
     '}\n'
     '\n'
     'const x = new Box();\n'
-    'function f(b: Box): number {\n'
+    'function f(b: Box): f64 {\n'
     '    return b.value;\n'
     '}\n'
 )
 
 MISSING_PROP_MULTILINE = (
     'interface Config {\n'
-    '    retries: number;\n'
+    '    retries: f64;\n'
     '    mode: string;\n'
     '}\n'
     '\n'
@@ -222,7 +222,7 @@ MISSING_PROP_MULTILINE = (
 
 LIB = (
     'export interface Config {\n'
-    '    retries: number;\n'
+    '    retries: f64;\n'
     '    mode?: string;\n'
     '}\n'
     '\n'
@@ -258,7 +258,7 @@ CONSUMER = (
 
 MISSING_PROP_SAMELINE = (
     'interface Config {\n'
-    '    retries: number;\n'
+    '    retries: f64;\n'
     '    mode: string;\n'
     '}\n'
     '\n'
@@ -266,13 +266,13 @@ MISSING_PROP_SAMELINE = (
 )
 
 UNBALANCED_BRACE = (
-    'function combine(a: number, b: number): number {\n'
+    'function combine(a: f64, b: f64): f64 {\n'
     '    return a + b;\n'
 )
 
 OBJECT_MEMBER_MISMATCH = (
     'interface Config {\n'
-    '    retries: number;\n'
+    '    retries: f64;\n'
     '    mode: string;\n'
     '}\n'
     '\n'
@@ -281,11 +281,11 @@ OBJECT_MEMBER_MISMATCH = (
 
 DUPLICATE_CLASS = (
     'class Client {\n'
-    '    id: number = 0;\n'
+    '    id: f64 = 0;\n'
     '}\n'
     '\n'
     'class Client {\n'
-    '    id: number = 0;\n'
+    '    id: f64 = 0;\n'
     '}\n'
 )
 
@@ -472,7 +472,7 @@ def main(argv=None) -> int:
           bool(prepare_call_hierarchy(session, uri, CALL_HIERARCHY, "function helper", 0)))
     uri = uris["method_hierarchy.cp3"]
     check("item3 action: prepareCallHierarchy at a method declaration answers an item",
-          bool(prepare_call_hierarchy(session, uri, METHOD_HIERARCHY, "step(): number", 0)))
+          bool(prepare_call_hierarchy(session, uri, METHOD_HIERARCHY, "step(): f64", 0)))
     check("item3 guard: prepareCallHierarchy at a method call site answers an item",
           bool(prepare_call_hierarchy(session, uri, METHOD_HIERARCHY, "this.step()", 5)))
 
@@ -488,13 +488,13 @@ def main(argv=None) -> int:
           bool(definition(session, uri, MEMBER_NAV, "this.count", 5, 1)))
 
     # ---- report item 5: member completion is not type-constrained -------------
-    check("item5 guard: member completion on a number receiver offers toFixed",
+    check("item5 guard: member completion on a f64 receiver offers toFixed",
           "toFixed" in completion(session, uris["number_completion.cp3"],
                                   NUMBER_COMPLETION, ".", 1))
-    check("item5 action: member completion on a number receiver offers no array/sequence members",
+    check("item5 action: member completion on a f64 receiver offers no array/sequence members",
           not any(x in completion(session, uris["number_completion.cp3"],
                                   NUMBER_COMPLETION, ".", 1) for x in ("push", "toUpperCase")))
-    check("item5 guard: member completion on a boolean receiver offers toString (TS/JS parity)",
+    check("item5 guard: member completion on a bool receiver offers toString (TS/JS parity)",
           "toString" in completion(session, uris["boolean_completion.cp3"],
                                    BOOLEAN_COMPLETION, ".", 1))
     check("item5 guard: member completion on a class receiver offers its members",

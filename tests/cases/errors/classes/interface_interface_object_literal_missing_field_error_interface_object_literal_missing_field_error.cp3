@@ -1,0 +1,2 @@
+interface Point { x: f64; y: f64; }
+let p: Point = { x: 1 };

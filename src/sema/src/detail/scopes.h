@@ -19,7 +19,7 @@
 
 #include "cp3/core/source.hpp"
 #include "cp3/core/types.hpp"
-#include "cp3/host/options.hpp"  // TypeSystem
+#include "cp3/host/options.hpp"
 
 namespace cp3 {
 
@@ -215,14 +215,9 @@ bool isRestSource(const Type& t);
 Type ambient();
 Type elemOf(const Type& arrayLike);
 Type widen(const Type& t);
-// The default type an unconstrained numeric literal takes when the project
-// is native (v0.3.0 §3.2: package.json `typeSystem` picks the native
-// vocabulary AND the native defaults). An integer literal widens
-// i32 -> i64 -> u64 -> i128 -> u128 until it fits; a spelling above u128
-// yields `error` (the caller reports CP3401). Fractional and exponent
-// spellings keep cp3 `number` (f64, the native float default). TypeScript
-// projects get `number`, unchanged.
-Type defaultLiteralType(TypeSystem ts, const Type& t);
+// Unconstrained integers widen through i32, i64, u64, i128 and u128.
+// Fractional and exponent spellings default to f64.
+Type defaultLiteralType(const Type& t);
 bool isNumberish(const Type& t);
 bool isStringish(const Type& t);
 bool isPermissive(const Type& t);

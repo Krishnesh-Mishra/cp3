@@ -69,7 +69,7 @@ bool Analyzer::tryInferParallelMemberCall(CallExpr& call, MemberExpr& m,
         // so the signed index kind is the exact match (Rust `isize`,
         // C++ `ptrdiff_t`, cp3 `number` in a TypeScript project).
         const Type indexType =
-            stdIntegerType(StdIntegerKind::SignedIndex, options_.typeSystem);
+            stdIntegerType(StdIntegerKind::SignedIndex);
         std::vector<Type> ctx;
         Type acc = indexType;
         if (prop == "reduce") {

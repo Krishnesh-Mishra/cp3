@@ -1,3 +1,0 @@
-export class Frame {
-    id: number = 5;
-}

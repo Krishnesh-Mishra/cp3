@@ -15,7 +15,7 @@ current native/string surface, with no hand-written `if` chains:
 
 | Surface | Status |
 | --- | --- |
-| Exact 64-bit integer literals | Available with `typeSystem: "rust"` (set in `cp3/package.json`); `1469598103934665603` keeps its exact value |
+| Exact 64-bit integer literals | Available directly; `1469598103934665603` keeps its exact value |
 | `String.fromCharCode(code)` | Available; builds each name byte (`'a' + r % 26`, plus `"`/`\`) |
 | Wrapping `u64` multiplication | Checked `*` throws on overflow by design; FNV-1a uses the explicit `u64.wrappingMul(x)` escape hatch |
 

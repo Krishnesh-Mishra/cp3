@@ -941,7 +941,7 @@ void Generator::stmt(const Stmt& s, std::string& out, int indent) {
                     const Type* bindingType = sema_.typeOf(d->nodeId);
                     if (bindingType == nullptr) continue;
                     switch (bindingType->kind) {
-                        case TypeKind::Number:
+                        case TypeKind::F64:
                         case TypeKind::String:
                         case TypeKind::Boolean:
                         case TypeKind::Literal:
@@ -997,7 +997,7 @@ void Generator::stmt(const Stmt& s, std::string& out, int indent) {
                             break;
                         }
                         switch (symbol->second.type.kind) {
-                            case TypeKind::Number:
+                            case TypeKind::F64:
                             case TypeKind::String:
                             case TypeKind::Boolean:
                             case TypeKind::Literal:
@@ -1281,7 +1281,7 @@ void Generator::stmt(const Stmt& s, std::string& out, int indent) {
                             const CppInfo elemInfo = classify(elemType);
                             const bool scalarShape =
                                 elemInfo.representable &&
-                                ((elemType.kind == TypeKind::Number &&
+                                ((elemType.kind == TypeKind::F64 &&
                                   elemInfo.shape == Shape::Number) ||
                                  (elemType.kind == TypeKind::Native &&
                                   elemInfo.shape == Shape::Native) ||
@@ -1629,7 +1629,7 @@ void Generator::emitDeclaratorStmt(const VariableDeclarator& d, VarKind kind,
         const auto& literal = static_cast<const ArrayLiteral&>(*d.init);
         bool elemsOk =
             elemInfo.representable &&
-            ((elemType.kind == TypeKind::Number &&
+            ((elemType.kind == TypeKind::F64 &&
               elemInfo.shape == Shape::Number) ||
              (elemType.kind == TypeKind::Native &&
               elemInfo.shape == Shape::Native) ||

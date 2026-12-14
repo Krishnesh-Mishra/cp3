@@ -8,7 +8,7 @@ import Math from "std/math";
 // valid line, so a run with stdin closed has a reproducible transcript.
 // line.toLowerCase() is a core string method (spec 09).
 
-function beats(player: string, computer: string): boolean {
+function beats(player: string, computer: string): bool {
   if (player === "rock") {
     return computer === "scissors";
   }
@@ -21,7 +21,7 @@ function beats(player: string, computer: string): boolean {
   return false;
 }
 
-function moveName(pick: number): string {
+function moveName(pick: f64): string {
   if (pick === 1) {
     return "paper";
   }
@@ -39,7 +39,7 @@ async function main(): Promise<undefined> {
   console.log('Rock, paper, scissors. Type a move, or "quit".');
 
   while (true) {
-    const line = await console.input();
+    const line = String(await console.input());
     if (line === "quit" || line === "") {
       console.log(`Final score: ${wins} win(s), ${losses} loss(es), ${draws} draw(s).`);
       return;

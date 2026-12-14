@@ -473,7 +473,7 @@ void boundNames(Node* node, std::vector<std::string>& out) {
 
 bool isScalarType(const Type& t) {
     switch (t.kind) {
-        case TypeKind::Number:
+        case TypeKind::F64:
         case TypeKind::String:
         case TypeKind::Boolean:
         case TypeKind::Null:
@@ -483,7 +483,7 @@ bool isScalarType(const Type& t) {
             return true;
         case TypeKind::Literal: {
             const Type base = t.literalBaseType();
-            return base.kind == TypeKind::Number || base.kind == TypeKind::String ||
+            return base.kind == TypeKind::F64 || base.kind == TypeKind::String ||
                    base.kind == TypeKind::Boolean;
         }
         default:
@@ -1726,8 +1726,7 @@ struct EffectScanner {
                 return;
             }
             if (declId == 0 &&
-                (id.name == "parseInt" || id.name == "parseFloat" ||
-                 id.name == "isNaN" || id.name == "isFinite")) {
+                (id.name == "isNaN" || id.name == "isFinite")) {
                 return;  // whitelisted scalar builtins: deterministic
             }
             violates_ = true;
@@ -2021,7 +2020,7 @@ void Analyzer::computeStaticInitializers(Program& program) {
             bound.kind == TypeKind::Literal ? bound.literalBaseType() : bound;
         switch (info.kind) {
             case StaticInitializerInfo::Kind::Number:
-                return base.kind == TypeKind::Number;
+                return base.kind == TypeKind::F64;
             case StaticInitializerInfo::Kind::String:
                 return base.kind == TypeKind::String;
             case StaticInitializerInfo::Kind::Boolean:

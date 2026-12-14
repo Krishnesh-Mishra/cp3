@@ -368,7 +368,7 @@ int cmdBuildOrRun(const CliOptions& opt, bool execute) {
     CliOptions effective = opt;
     {
         std::string typeErr;
-        if (!applyProjectTypeSettings(projectRoot, effective.compile, typeErr)) {
+        if (!validateProjectManifest(projectRoot, typeErr)) {
             std::fprintf(stderr, "cp3c: %s\n", typeErr.c_str());
             return kExitUsageError;
         }
@@ -420,7 +420,6 @@ int cmdBuildOrRun(const CliOptions& opt, bool execute) {
     options.importedEnums = importedEnumsFor(*frontend.graph, *entry);
     options.importedClasses = importedClassesFor(*frontend.graph, *entry);
 options.importedInterfaces = importedInterfacesFor(*frontend.graph, *entry);
-    options.typeSystem = effective.compile.typeSystem;
     options.nativeBindings = effective.compile.nativeBindings;
     std::vector<GeneratedModule> workerModules;
     std::vector<detail::BuildRequest::ExtraModule> extras;

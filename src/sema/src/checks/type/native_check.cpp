@@ -74,14 +74,6 @@ void Analyzer::collectNativeAliases(const Program& program) {
         if (alias.empty()) continue;
         // v0.3.0 §4: `import native` requires a native-mode package. A
         // TypeScript package cannot bind a C library.
-        if (options_.typeSystem != TypeSystem::Native) {
-            report(diagcode::kNativeImportUnsupported, imp.span,
-                   "import native \"" + imp.source +
-                       "\" requires a native-mode package (\"typeSystem\": "
-                       "\"native\"); native bindings are not available in a "
-                       "typescript package");
-            continue;
-        }
         declareAmbient(alias, imp.span, imp.nodeId);
         for (const NativeBinding& binding : options_.nativeBindings) {
             if (binding.id != imp.source) continue;

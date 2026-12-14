@@ -1,0 +1,3 @@
+class C { x: f64 = 1; }
+let c = new C();
+c.x = "s";

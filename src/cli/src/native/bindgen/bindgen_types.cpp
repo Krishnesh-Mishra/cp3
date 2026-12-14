@@ -69,7 +69,7 @@ bool nativeArithmeticType(CXTypeKind kind, bool longIs64, Type& out,
         case CXType_LongLong:    out = Type::native("i64"); cppOut = "long long"; return true;
         case CXType_ULongLong:   out = Type::native("u64"); cppOut = "unsigned long long"; return true;
         case CXType_Float:  out = Type::native("f32"); cppOut = "float"; return true;
-        case CXType_Double: out = Type::number(); cppOut = "double"; return true;
+        case CXType_Double: out = Type::f64(); cppOut = "double"; return true;
         default: return false;  // long double, int128, wchar_t, ... unmapped
     }
 }
@@ -258,12 +258,12 @@ MappedType Binder::mapPointer(CXType type, bool parameter) const {
     mapped.rawPointer = true;
     // v0.3.0 §4: the element type of a `const T*` + length pair follows the C
     // type table (T is now a native scalar, not always `number`).
-    Type elemType = Type::number();
+    Type elemType = Type::f64();
     std::string elemCpp;
     const bool mappedElem =
         nativeArithmeticType(canonical.kind, lib_.clang_Type_getSizeOf(canonical) == 8,
                              elemType, elemCpp);
-    mapped.type = mappedElem ? elemType : Type::number();
+    mapped.type = mappedElem ? elemType : Type::f64();
     mapped.kind = byte ? (readOnly ? NativeParamKind::ByteBuffer
                                   : NativeParamKind::MutableByteBuffer)
                        : writableInt32 ? NativeParamKind::MutableInt32Array
@@ -417,7 +417,7 @@ MappedType Binder::mapBuiltin(CXType type) const {
     const CXType canonical = lib_.clang_getCanonicalType(type);
     if (canonical.kind == CXType_LongDouble && request_.longDoubleAsF64) {
         mapped.ok = true;
-        mapped.type = Type::number();
+        mapped.type = Type::f64();
         mapped.cppType = "long double";
         return mapped;
     }
@@ -462,7 +462,7 @@ Type mappedTypeOf(const MappedType& mapped) {
 std::string cp3TypeText(const NativeModule& module, const Type& type) {
     if (isNativeCallbackSubscriptionType(type)) return "NativeCallbackSubscription";
     switch (type.kind) {
-        case TypeKind::Number: return "f64";
+        case TypeKind::F64: return "f64";
         case TypeKind::String: return "string";
         case TypeKind::Boolean: return "bool";
         case TypeKind::Native: return type.name;

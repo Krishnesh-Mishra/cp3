@@ -1,0 +1,1 @@
+export default { build: (n: f64): f64 => n * 2 };

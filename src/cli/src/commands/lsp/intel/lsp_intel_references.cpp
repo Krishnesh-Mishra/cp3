@@ -466,7 +466,7 @@ CompileOptions compileOptionsFor(const AnalyzedDocument& document,
     std::filesystem::path root;
     if (findPackageRoot(std::filesystem::path(path).parent_path(), root)) {
         std::string typeErr;
-        (void)applyProjectTypeSettings(root, compile, typeErr);
+        (void)validateProjectManifest(root, typeErr);
     }
     if (document.graph != nullptr) {
         compile.nativeBindings = document.graph->nativeBindings();

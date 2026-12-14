@@ -61,7 +61,7 @@ const DocRow kProcessRows[] = {
     {"env", "env: Map<string, string>",
      "The environment variables of the process, as a `Map` of names to "
      "values."},
-    {"exit", "exit(code: number): void",
+    {"exit", "exit(code: i32): void",
      "Ends the program with the exit code `code`."},
     {"exec", "exec(cmd: string, args: string[]): Promise<ExecResult>",
      "Runs `cmd` with `args` and resolves once the process has finished, with "
@@ -77,11 +77,11 @@ const DocRow kProcessRows[] = {
     {"chdir", "chdir(path: string): void",
      "Changes the current working directory to `path`. Throws an ordinary "
      "catchable error when the directory cannot be entered."},
-    {"pid", "pid: number",
+    {"pid", "pid: u32",
      "The process id of the current process."},
-    {"ppid", "ppid: number",
+    {"ppid", "ppid: u32",
      "The process id of the parent process."},
-    {"uptime", "uptime(): number",
+    {"uptime", "uptime(): f64",
      "How many seconds the process has been running (monotonic)."},
     {"memoryUsage", "memoryUsage(): MemoryUsage",
      "Returns the resident-set size of the process. The `heapTotal`, "
@@ -95,7 +95,7 @@ const DocRow kProcessRows[] = {
     {"arch", "arch: string",
      "The CPU architecture: `\"x64\"` or `\"arm64\"`."},
     {"version", "version: string", "The CP3 runtime version string."},
-    {"exitCode", "exitCode: number",
+    {"exitCode", "exitCode: i32",
      "The stored process exit code (default `0`). Assigning it does not exit."},
     {"nextTick", "nextTick(callback: () => void): void",
      "Queues `callback` on the next-tick queue: it runs before timers and "
@@ -113,7 +113,7 @@ const DocRow kProcessRows[] = {
       "the signal name, `\"exit\"` delivers the exit code, "
       "`\"unhandledRejection\"` delivers the rejection reason text. "
       "Listeners are synchronous and run in registration order."},
-     {"onShutdown", "onShutdown(listener: (code: number) => void): void",
+     {"onShutdown", "onShutdown(listener: (code: i32) => void): void",
       "Registers a graceful-exit hook (sugar for `on(\"exit\", ...)`): it "
       "runs once, in registration order, before the process ends - on "
       "`process.exit`, on a SIGINT/SIGTERM, or on normal drain."},
@@ -128,7 +128,7 @@ const DocRow kProcessRows[] = {
 const DocRow kExecResultRows[] = {
     {"stdout", "stdout: string", "Everything the command wrote to stdout."},
     {"stderr", "stderr: string", "Everything the command wrote to stderr."},
-    {"exitCode", "exitCode: number", "The exit code the command finished with."},
+    {"exitCode", "exitCode: i32", "The exit code the command finished with."},
 };
 
 // The documented members of a `SpawnHandle` value.
@@ -164,11 +164,11 @@ const DocRow kStdinStreamRows[] = {
 
 // The documented fields of a `memoryUsage()` value.
 const DocRow kMemoryUsageRows[] = {
-    {"rss", "rss: number", "The resident set size of the process in bytes."},
-    {"heapTotal", "heapTotal: number", "Always `0`: cp3 has no managed heap."},
-    {"heapUsed", "heapUsed: number", "Always `0`: cp3 has no managed heap."},
-    {"external", "external: number", "Always `0`: not tracked by cp3."},
-    {"arrayBuffers", "arrayBuffers: number", "Always `0`: not tracked by cp3."},
+    {"rss", "rss: u64", "The resident set size of the process in bytes."},
+    {"heapTotal", "heapTotal: u64", "Always `0`: cp3 has no managed heap."},
+    {"heapUsed", "heapUsed: u64", "Always `0`: cp3 has no managed heap."},
+    {"external", "external: u64", "Always `0`: not tracked by cp3."},
+    {"arrayBuffers", "arrayBuffers: u64", "Always `0`: not tracked by cp3."},
 };
 
 }  // namespace
@@ -180,7 +180,7 @@ Type Analyzer::processObjectType(const std::string& name) {
         fields.push_back(Field{"stderr", Type::string(), false});
         fields.push_back(Field{
             "exitCode",
-            stdIntegerType(StdIntegerKind::ExitCode, options_.typeSystem),
+            stdIntegerType(StdIntegerKind::ExitCode),
             false});
     } else if (name == kSpawnHandle) {
         // The three documented events ("data"/"stderr"/"exit") are call-site
@@ -194,7 +194,7 @@ Type Analyzer::processObjectType(const std::string& name) {
         fields.push_back(Field{"kill", Type::function({}, Type::voidType()), false});
     } else if (name == kMemoryUsage) {
         const Type bytes =
-            stdIntegerType(StdIntegerKind::FileSize, options_.typeSystem);
+            stdIntegerType(StdIntegerKind::FileSize);
         fields.push_back(Field{"rss", bytes, false});
         fields.push_back(Field{"heapTotal", bytes, false});
         fields.push_back(Field{"heapUsed", bytes, false});
@@ -240,7 +240,7 @@ Type Analyzer::processObjectType(const std::string& name) {
 std::optional<Type> Analyzer::processMember(const std::string& prop) {
     if (prop == "exit") {
         return Type::function(
-            {stdIntegerType(StdIntegerKind::ExitCode, options_.typeSystem)},
+            {stdIntegerType(StdIntegerKind::ExitCode)},
             Type::voidType());
     }
     if (prop == "argv") return Type::array(Type::string());
@@ -268,21 +268,19 @@ std::optional<Type> Analyzer::processMember(const std::string& prop) {
     if (prop == "chdir")
         return Type::function({Type::string()}, Type::voidType());
     if (prop == "pid") {
-        return stdIntegerType(StdIntegerKind::Pid, options_.typeSystem);
+        return stdIntegerType(StdIntegerKind::Pid);
     }
     if (prop == "ppid") {
-        return stdIntegerType(StdIntegerKind::Pid, options_.typeSystem);
+        return stdIntegerType(StdIntegerKind::Pid);
     }
-    if (prop == "uptime") return Type::function({}, Type::number());
+    if (prop == "uptime") return Type::function({}, Type::f64());
     if (prop == "memoryUsage") {
         return Type::function({}, processObjectType(kMemoryUsage));
     }
     if (prop == "hrtime") {
         // v0.3.0 §6.2: `hrtime()` is `[i64, i64]` in native mode (seconds,
         // nanoseconds), `number` in TypeScript mode.
-        const Type i64 = options_.typeSystem == TypeSystem::Native
-                             ? Type::native("i64")
-                             : Type::number();
+        const Type i64 = Type::native("i64");
         const Type t = makeObjectType({}, false, true, {i64, i64});
         return Type::function({}, t);
     }
@@ -294,7 +292,7 @@ std::optional<Type> Analyzer::processMember(const std::string& prop) {
         return Type::string();
     }
     if (prop == "exitCode") {
-        return stdIntegerType(StdIntegerKind::ExitCode, options_.typeSystem);
+        return stdIntegerType(StdIntegerKind::ExitCode);
     }
     if (prop == "stdout" || prop == "stderr") {
         return processObjectType(kStdioStream);
