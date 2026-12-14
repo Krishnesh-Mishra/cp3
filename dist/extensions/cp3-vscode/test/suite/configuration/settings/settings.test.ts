@@ -1,4 +1,4 @@
-﻿// Configuration / the extension's contributed surface in a live host
+// Configuration / the extension's contributed surface in a live host
 import * as assert from "node:assert/strict";
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -46,6 +46,24 @@ suite("Configuration: contributed surface", () => {
     test("cp3.suggestWorkspaceExports defaults to true", async () => {
         const value = vscode.workspace.getConfiguration("cp3").get<boolean>("suggestWorkspaceExports");
         assert.equal(value, true);
+    });
+
+    test("CP3 actions and file commands are contributed and registered", async () => {
+        await activateExtension();
+        const commands = await vscode.commands.getCommands(true);
+        const manifest = vscode.extensions.getExtension("cp3.cp3-vscode")!.packageJSON;
+        for (const name of ["actions", "check", "build", "debug", "runInTerminal", "showDiagnostics", "showServerOutput"]) {
+            const id = "cp3." + name;
+            assert.ok(commands.includes(id), id);
+            assert.ok(manifest.contributes.commands.some((item: { command: string }) => item.command === id), id);
+        }
+    });
+
+    test("manifest completion omits the retired numeric mode and rejects it", () => {
+        const extension = vscode.extensions.getExtension("cp3.cp3-vscode")!;
+        const schema = JSON.parse(fs.readFileSync(path.join(extension.extensionPath, "schemas/cp3-package.schema.json"), "utf8"));
+        assert.equal(schema.properties.typeSystem, undefined);
+        assert.deepEqual(schema.not.required, ["typeSystem"]);
     });
 
     test("cp3.run command is registered", async () => {

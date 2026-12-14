@@ -3,6 +3,7 @@
   "title": "cp3 package.json",
   "description": "The cp3 project manifest read by cp3c (src/cli package_json.cpp). Other package.json fields are ignored by cp3c, so they are allowed but undocumented here.",
   "type": "object",
+  "not": { "required": ["typeSystem"] },
   "properties": {
     "name": {
       "type": "string",
@@ -23,11 +24,6 @@
     "main": {
       "type": "string",
       "description": "Entry point (defaults to src/index.cp3)."
-    },
-    "typeSystem": {
-      "type": "string",
-      "enum": ["typescript", "native"],
-      "description": "The project's type mode. \"typescript\" (default) uses number/string/boolean; \"native\" uses the Rust-like fixed-width numeric vocabulary (i8..i128/u8..u128/isize/usize/f32/f64/bool/string). The removed \"rust\"/\"cpp\" values, the r_'/c_'/ts_' type prefixes, and strictNumericCasts are hard errors in v0.3.0."
     },
     "scripts": {
       "type": "object",

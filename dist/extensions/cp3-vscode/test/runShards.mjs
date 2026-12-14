@@ -10,7 +10,7 @@
 // CP3_TEST_SHARD_INDEX set; run.cjs then picks a disjoint round-robin slice
 // of the compiled test files. Results are merged from out/mocha-results-*.json.
 import { spawn } from "node:child_process";
-import { cpus, tmpdir } from "node:os";
+import { cpus } from "node:os";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";

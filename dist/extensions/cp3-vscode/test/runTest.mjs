@@ -6,7 +6,7 @@
 //
 //   node test/runTest.mjs
 
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { existsSync, readdirSync, mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -15,6 +15,19 @@ import { runTests } from "@vscode/test-electron";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const extensionDevelopmentPath = path.resolve(here, "..");
 const extensionTestsPath = path.join(extensionDevelopmentPath, "test", "run.cjs");
+
+// Reuse a single downloaded Windows release offline. When multiple releases
+// are installed leave version selection to test-electron or CP3_TEST_VSCODE.
+function cachedHost() {
+    const cache = path.join(extensionDevelopmentPath, ".vscode-test");
+    if (process.platform !== "win32" || !existsSync(cache)) return undefined;
+    const prefix = `vscode-win32-${process.arch}-archive-`;
+    const hosts = readdirSync(cache)
+        .filter(name => name.startsWith(prefix) && /^\d+\.\d+\.\d+$/.test(name.slice(prefix.length)))
+        .map(name => path.join(cache, name, "Code.exe"))
+        .filter(file => existsSync(file));
+    return hosts.length === 1 ? hosts[0] : undefined;
+}
 
 const userDataDir = mkdtempSync(path.join(tmpdir(), "cp3-vscode-test-userdata-"));
 const extensionsDir = mkdtempSync(path.join(tmpdir(), "cp3-vscode-test-exts-"));
@@ -31,7 +44,7 @@ try {
         "update.mode": "none",
     }));
     await runTests({
-        vscodeExecutablePath: process.env.CP3_TEST_VSCODE,
+        vscodeExecutablePath: process.env.CP3_TEST_VSCODE || cachedHost(),
         extensionDevelopmentPath,
         extensionTestsPath,
         launchArgs: [
@@ -43,7 +56,7 @@ try {
             "--disable-background-timer-throttling",
             "--disable-renderer-backgrounding",
             "--disable-backgrounding-occluded-windows",
-            "--start-minimized",
+            ...(process.env.CP3_TEST_VISIBLE === "1" ? [] : ["--start-minimized"]),
             "--user-data-dir", userDataDir,
             "--extensions-dir", extensionsDir,
         ],

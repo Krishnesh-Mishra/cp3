@@ -142,21 +142,37 @@ at the light wordmark, and that the PNG is a 128x128 raster.
 | `cp3.suggestWorkspaceExports` | `true` | Offer exported symbols from CP3 files in the workspace and add the corresponding import when accepted. |
 | `cp3.suggestCodebase` | `true` | Enable the codebase-aware suggestion engine: stdlib member ranking (`Math.` -> sin/cos first), named-export auto-import, module-member call snippets (`cons` -> `console.log(...)`), workspace symbol ranking. Off: only the server and snippets. |
 
+## Working in a CP3 file
+
+Click **CP3** in the status bar or open **CP3: Actions** in the editor toolbar.
+The status bar tracks the language server and counts errors and warnings in
+the active file. Choose **File Problems** to filter by diagnostic code, message
+or source line. Press Enter to jump to the highlighted range and use Quick Fix
+to see available edits.
+
+Enable VS Code's `editor.inlayHints.enabled` to see inferred types beside
+bindings. For example, `const n = 1` shows `i32`, `const ratio = 0.5` shows
+`f64`, and an array's `length` shows `usize`. Explicit types stay as written.
+
 ## Commands
 
 | Command | What it does |
 | --- | --- |
+| `CP3: Check Current File` | Save the file and run the compiler check task with Problems integration. |
+| `CP3: Build Current File` | Build the saved file in its workspace folder. |
+| `CP3: Debug Current File` | Start a CP3 debug session for this file. |
+| `CP3: Run Current File in Terminal` | Run with interactive terminal input. |
+| `CP3: Show Language Server Output` | Inspect language server activity and startup failures. |
 | `CP3: Run Current File` | The **play button in the editor's toolbar (top-right corner)** of a `.cp3` file. Saves and runs it through the configured toolchain (`<cp3.compilerPath> run <file>`) and streams output to the `cp3 Run` output channel — no terminal panel is opened. Non-zero exits show a `Show Output` notification. |
 | `cp3: Restart Language Server` | Stops the running server and starts it again from the current `cp3.compilerPath`. |
 | `CP3: Organize Imports` | Sorts a contiguous group of regular imports. Side-effect and multiline imports are left untouched. |
 | `cp3: Apply cp3 Manifest Schema to package.json` | Re-associates the workspace `package.json` with the bundled cp3 manifest schema (normally applied automatically when the workspace root manifest is a cp3 project). |
 
 The last command covers the cp3 project manifest: a `package.json` with a
-`.cp3` `main`, `typeSystem`, or `cp3c` scripts is a cp3 project, not an npm
-one. When the extension activates in such a workspace it records the
+`.cp3` `main` or `cp3c` scripts is a CP3 project. When the extension activates in such a workspace it records the
 bundled schema (`schemas/cp3-package.schema.json`) in the workspace
 `json.schemas` setting for `package.json`, so the manifest validates and
-completes with cp3 fields (`typeSystem`, `main`, `scripts`, ...) instead of
+completes with cp3 fields (`main`, `scripts`, `build`, ...) instead of
 the npm schema. Only that one entry (replaced idempotently) is ever
 written, and only for detected cp3 workspaces; npm workspaces keep the npm
 schema.

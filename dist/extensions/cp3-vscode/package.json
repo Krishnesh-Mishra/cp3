@@ -76,6 +76,35 @@
         "command": "cp3.run",
         "title": "CP3: Run Current File",
         "icon": "$(play)"
+      },
+      {
+        "command": "cp3.actions",
+        "title": "CP3: Actions",
+        "icon": "$(list-selection)"
+      },
+      {
+        "command": "cp3.check",
+        "title": "CP3: Check Current File"
+      },
+      {
+        "command": "cp3.build",
+        "title": "CP3: Build Current File"
+      },
+      {
+        "command": "cp3.debug",
+        "title": "CP3: Debug Current File"
+      },
+      {
+        "command": "cp3.runInTerminal",
+        "title": "CP3: Run Current File in Terminal"
+      },
+      {
+        "command": "cp3.showDiagnostics",
+        "title": "CP3: Show File Problems"
+      },
+      {
+        "command": "cp3.showServerOutput",
+        "title": "CP3: Show Language Server Output"
       }
     ],
     "taskDefinitions": [
@@ -140,6 +169,11 @@
           "command": "cp3.run",
           "when": "editorLangId == cp3",
           "group": "navigation@1"
+        },
+        {
+          "command": "cp3.actions",
+          "when": "editorLangId == cp3",
+          "group": "navigation@2"
         }
       ],
       "editor/context": [
@@ -157,6 +191,16 @@
           "command": "cp3.run",
           "when": "editorLangId == cp3",
           "group": "1_modification@3"
+        },
+        {
+          "command": "cp3.actions",
+          "when": "editorLangId == cp3",
+          "group": "cp3@3"
+        },
+        {
+          "command": "cp3.showDiagnostics",
+          "when": "editorLangId == cp3",
+          "group": "cp3@4"
         }
       ],
       "commandPalette": [
@@ -169,6 +213,30 @@
         },
         {
           "command": "cp3.run",
+          "when": "editorLangId == cp3"
+        },
+        {
+          "command": "cp3.actions",
+          "when": "editorLangId == cp3"
+        },
+        {
+          "command": "cp3.check",
+          "when": "editorLangId == cp3"
+        },
+        {
+          "command": "cp3.build",
+          "when": "editorLangId == cp3"
+        },
+        {
+          "command": "cp3.debug",
+          "when": "editorLangId == cp3"
+        },
+        {
+          "command": "cp3.runInTerminal",
+          "when": "editorLangId == cp3"
+        },
+        {
+          "command": "cp3.showDiagnostics",
           "when": "editorLangId == cp3"
         }
       ]

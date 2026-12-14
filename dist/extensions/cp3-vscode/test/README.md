@@ -6,8 +6,9 @@ workspace. Windows uses a private desktop. Linux needs `xvfb-run`. On macOS
 the launcher requests a minimized window. Set `CP3_TEST_VISIBLE=1` to debug
 on the current desktop. The test harness never changes your normal profile.
 
-The first run downloads VS Code through `@vscode/test-electron`. Set
-`CP3_TEST_VSCODE` to a local VS Code executable for an offline run.
+Windows reuses a single matching stable release in `.vscode-test` automatically.
+Otherwise `@vscode/test-electron` selects and downloads VS Code as needed.
+Set `CP3_TEST_VSCODE` to pin a local executable for an offline run.
 Use `CP3_TEST_FILTER` for a comma-separated list of test path fragments.
 For example, in PowerShell run
 

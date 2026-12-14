@@ -43,6 +43,7 @@ import {
 } from "vscode-languageclient/node";
 
 import { resolveCompilerPath } from "./compilerPath";
+import { registerWorkbench } from "./workbench";
 import { registerEditorFeatures } from "./editorFeatures";
 import { registerSuggestionEngine } from "./intelligence/suggestionProvider";
 import { registerSelectionRanges } from "./selectionRanges";
@@ -69,6 +70,7 @@ const RUN_OUTPUT_NAME = "cp3 Run";
 
 let outputChannel: vscode.LogOutputChannel | undefined;
 let runOutput: vscode.OutputChannel | undefined;
+let setServerState: ReturnType<typeof registerWorkbench> = () => {};
 let client: LanguageClient | undefined;
 
 // The start attempt whose client is currently installed. Anything reported by
@@ -133,6 +135,7 @@ function reportStartupFailure(attempt: StartAttempt, detail: string): void {
         return;
     }
     attempt.failureReported = true;
+    setServerState("Offline");
     log(`cp3: language server failed to start (${detail})`);
     notifyOnce(
         `start-failed:${attempt.command}`,
@@ -203,7 +206,7 @@ async function runActiveCp3File(): Promise<void> {
     const { document } = editor;
     if (document.isDirty) {
         try {
-            await document.save();
+            if (!await document.save()) return;
         } catch (error) {
             void vscode.window.showErrorMessage(
                 `cp3: could not save ${document.fileName}: ${String(error)}`
@@ -297,14 +300,14 @@ const CP3_TASKS: readonly Cp3TaskSpec[] = [
     { name: "cp3: check", task: "check", group: vscode.TaskGroup.Test },
 ];
 
-function taskCompilerCommand(): string {
+function taskCompilerCommand(cwd = workspaceCwd()): string {
     const setting = vscode.workspace
         .getConfiguration()
         .get<string>(COMPILER_PATH_SETTING, DEFAULT_COMPILER_PATH);
     // An unresolved bare name is still handed to the process unchanged: the
     // task terminal then shows the usual "not recognized" error instead of the
     // task silently disappearing from the list.
-    return resolveCompilerPath(setting, workspaceCwd()) ?? setting;
+    return resolveCompilerPath(setting, cwd) ?? setting;
 }
 
 // Builds the contributed tasks and re-resolves tasks saved in tasks.json, so
@@ -320,16 +323,17 @@ class Cp3TaskProvider implements vscode.TaskProvider {
         return spec === undefined ? undefined : this.buildTask(spec);
     }
 
-    private buildTask(spec: Cp3TaskSpec): vscode.Task {
-        const folder = vscode.workspace.workspaceFolders?.[0];
+    buildTask(spec: Cp3TaskSpec, file?: vscode.Uri): vscode.Task {
+        const folder = file ? vscode.workspace.getWorkspaceFolder(file) : vscode.workspace.workspaceFolders?.[0];
+        const cwd = folder?.uri.fsPath ?? (file ? path.dirname(file.fsPath) : undefined);
         const definition: vscode.TaskDefinition = {
             type: TASK_TYPE,
             task: spec.task,
         };
         const execution = new vscode.ProcessExecution(
-            taskCompilerCommand(),
-            [spec.task, "${file}"],
-            { cwd: folder?.uri.fsPath }
+            taskCompilerCommand(cwd),
+            [spec.task, file?.fsPath ?? "${file}"],
+            { cwd }
         );
         const task = new vscode.Task(
             definition,
@@ -377,12 +381,14 @@ export async function startClient(forced = false): Promise<void> {
         notified.clear();
     }
     await stopClient();
+    setServerState("Starting");
 
     const setting = vscode.workspace
         .getConfiguration()
         .get<string>(COMPILER_PATH_SETTING, DEFAULT_COMPILER_PATH);
     const command = resolveCompilerPath(setting, workspaceCwd());
     if (command === undefined) {
+        setServerState("Offline");
         notifyOnce(
             `missing:${setting}`,
             missingCompilerMessage(setting),
@@ -441,6 +447,7 @@ export async function startClient(forced = false): Promise<void> {
         if (event.newState === State.Running) {
             if (currentAttempt === attempt) {
                 attempt.reachedRunning = true;
+                setServerState("Ready");
                 log("cp3: language server started");
             } else {
                 // A replaced attempt finished connecting late; stop it so the
@@ -449,6 +456,7 @@ export async function startClient(forced = false): Promise<void> {
                 void started.stop();
             }
         } else if (event.newState === State.Stopped) {
+            if (currentAttempt === attempt) setServerState("Offline");
             if (attempt.reachedRunning) {
                 log("cp3: language server stopped");
             } else {
@@ -550,9 +558,32 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     context.subscriptions.push(
         vscode.commands.registerCommand(RUN_COMMAND, () => runActiveCp3File())
     );
+    setServerState = registerWorkbench(context);
+    const tasks = new Cp3TaskProvider();
     context.subscriptions.push(
-        vscode.tasks.registerTaskProvider(TASK_TYPE, new Cp3TaskProvider())
+        vscode.tasks.registerTaskProvider(TASK_TYPE, tasks),
+        vscode.commands.registerCommand("cp3.showServerOutput", () => output().show(true))
     );
+    for (const name of ["check", "build", "runInTerminal", "debug"]) {
+        context.subscriptions.push(vscode.commands.registerCommand("cp3." + name, async () => {
+            const doc = vscode.window.activeTextEditor?.document;
+            if (doc?.languageId !== LANGUAGE_ID || doc.uri.scheme !== "file") {
+                void vscode.window.showInformationMessage("Save a CP3 file to disk first.");
+                return;
+            }
+            if (doc.isDirty && !await doc.save()) return;
+            if (name === "debug") {
+                const folder = vscode.workspace.getWorkspaceFolder(doc.uri);
+                return vscode.debug.startDebugging(folder, {
+                    type: DEBUG_TYPE, request: "launch", name: path.basename(doc.fileName),
+                    program: doc.uri.fsPath, cwd: folder?.uri.fsPath ?? path.dirname(doc.fileName),
+                });
+            }
+            const task = name === "runInTerminal" ? "run" : name;
+            const spec = CP3_TASKS.find(item => item.task === task);
+            if (spec) await vscode.tasks.executeTask(tasks.buildTask(spec, doc.uri));
+        }));
+    }
     context.subscriptions.push(
         vscode.debug.registerDebugConfigurationProvider(
             DEBUG_TYPE,
