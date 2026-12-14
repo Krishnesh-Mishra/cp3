@@ -4,15 +4,16 @@ import { env } from "std/env";
 import process from "std/process";
 import {
   clear,
+  connect,
   connectTo,
   execute,
   lastError,
-  query,
-  query1,
-  query2,
+  pack2,
+  queryParams,
   resultError,
   resultOk,
   rowCount,
+  textParam,
   value
 } from "postgres";
 
@@ -24,6 +25,11 @@ import {
 //                        409 for a duplicate email
 //   GET  /users/:id   -> 200 {"id":n,"name":"...","email":"..."}
 //                        404 when no such row
+//
+// Built against the postgres-cp3 v0.2.0 async API: connect/connectTo,
+// queryParams and execute return Promises, result inspection
+// (resultOk/resultError/rowCount/value/clear) stays synchronous, and
+// parameters are packed with textParam/pack2.
 //
 // The package is installed with:
 //
@@ -37,6 +43,7 @@ interface RegisterBody {
   email: string;
 }
 
+const pgConninfo = env.get<string>("CP3_PG_CONNINFO", { default: "" });
 const pgHost = env.get<string>("CP3_PG_HOST", { default: "localhost" });
 const pgPort = env.get<f64>("CP3_PG_PORT", { default: 5432 });
 const pgDb = env.get<string>("CP3_PG_DB", { default: "postgres" });
@@ -44,13 +51,18 @@ const pgUser = env.get<string>("CP3_PG_USER", { default: "postgres" });
 const pgPassword = env.get<string>("CP3_PG_PASSWORD", { default: "postgres" });
 const httpPort = parseTo<u16>(env.get<string>("PORT", { default: "3000" }));
 
-const conn = connectTo(pgHost, pgPort, pgDb, pgUser, pgPassword);
+let conn: f64;
+if (pgConninfo !== "") {
+  conn = await connect(pgConninfo);
+} else {
+  conn = await connectTo(pgHost, pgPort, pgDb, pgUser, pgPassword);
+}
 if (conn <= 0) {
   console.error(`postgres connection failed: ${lastError()}`);
   process.exit(1);
 }
 
-const schema = execute(
+const schema = await execute(
   conn,
   "CREATE TABLE IF NOT EXISTS users (" +
     "id BIGSERIAL PRIMARY KEY, " +
@@ -59,10 +71,11 @@ const schema = execute(
     "created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())"
 );
 if (schema < 0) {
-  console.error("could not create the users table");
+  console.error(`could not create the users table: ${lastError()}`);
   process.exit(1);
 }
 
+// One worker thread: a PostgreSQL connection belongs to one thread at a time.
 const app = createServer({ threads: 1 });
 
 app.get("/healthz", (req, res) => {
@@ -76,17 +89,19 @@ app.post("/register", async (req, res) => {
     return;
   }
 
-  const result = query2(
+  const result = await queryParams(
     conn,
     "INSERT INTO users (name, email) VALUES ($1, $2) RETURNING id",
-    body.name,
-    body.email
+    pack2(textParam(body.name), textParam(body.email))
   );
   if (!resultOk(result)) {
     const message = resultError(result);
     clear(result);
-    const status: u16 = message.includes("duplicate key") ? 409 : 500;
-    res.json({ error: message }, status);
+    if (message.includes("duplicate key")) {
+      res.json({ error: message }, 409);
+    } else {
+      res.json({ error: message }, 500);
+    }
     return;
   }
 
@@ -99,12 +114,12 @@ app.post("/register", async (req, res) => {
   }
 });
 
-app.get("/users/:id", (req, res) => {
+app.get("/users/:id", async (req, res) => {
   const id = `${req.params.get("id")}`;
-  const result = query1(
+  const result = await queryParams(
     conn,
     "SELECT id, name, email FROM users WHERE id = $1",
-    id
+    textParam(id)
   );
   if (!resultOk(result)) {
     const message = resultError(result);
