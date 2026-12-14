@@ -21,6 +21,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -222,6 +223,30 @@ std::optional<std::string> readFileAt(const std::string& path) {
 
 lsp::IntelHooks makeIntelHooks() {
     lsp::IntelHooks hooks;
+    hooks.typeHints = [](const std::string& path, const std::string& text) {
+        std::vector<lsp::IntelHooks::TypeHint> result;
+        const auto doc = analyzeDocument(path, text);
+        if (!doc->entry || !doc->entry->ast) return result;
+        // Match declaration offsets, not names: shadowed locals can have different widths.
+        std::unordered_map<std::uint32_t, const SymbolInfo*> declarations;
+        for (const auto& [key, symbol] : doc->sema.symbols) {
+            if (symbol.span.file != doc->file || !symbol.span.valid() ||
+                symbol.isFunction || isPlaceholderType(symbol.type)) continue;
+            declarations.emplace(nameSpanIn(symbol.span, symbol.name).begin.offset, &symbol);
+        }
+        forEachNode(*doc->entry->ast, [&](const Node& node) {
+            if (node.kind != NodeKind::VariableDeclarator) return;
+            const auto& d = static_cast<const VariableDeclarator&>(node);
+            if (d.type || !d.init || !d.id || d.id->kind != NodeKind::Identifier) return;
+            const auto& id = static_cast<const Identifier&>(*d.id);
+            const auto it = declarations.find(id.span.begin.offset);
+            if (it == declarations.end() || it->second->name != id.name) return;
+            const std::string type = describe(it->second->type);
+            if (type.empty() || type.size() > 48 || type.find('\n') != std::string::npos) return;
+            result.push_back({id.span.end.line, id.span.end.column, type});
+        });
+        return result;
+    };
     hooks.completion = [](const std::string& path, const std::string& text,
                           std::uint32_t line, std::uint32_t column) {
         try {

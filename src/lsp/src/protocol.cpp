@@ -107,6 +107,7 @@ Json initializeResult() {
     Json renameProvider = jsonObject();
     renameProvider.set("prepareProvider", jsonBool(true));
     capabilities.set("renameProvider", std::move(renameProvider));
+    capabilities.set("inlayHintProvider", jsonBool(true));
     capabilities.set("documentSymbolProvider", jsonBool(true));
     capabilities.set("workspaceSymbolProvider", jsonBool(true));
     capabilities.set("signatureHelpProvider", signatureHelpProviderJson());

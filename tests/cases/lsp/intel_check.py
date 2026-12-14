@@ -571,7 +571,7 @@ def check_capabilities(report, response):
         and signature.get("triggerCharacters") == ["(", ","],
         signature,
     )
-    for key in ("hoverProvider", "definitionProvider", "documentSymbolProvider",
+    for key in ("hoverProvider", "definitionProvider", "documentSymbolProvider", "inlayHintProvider",
                 "workspaceSymbolProvider", "documentFormattingProvider"):
         report.check("initialize: " + key, caps.get(key) is True)
 
@@ -1675,6 +1675,22 @@ def main():
             "textDocument": {"uri": uris["main"]},
             "position": {"line": 0, "character": 0},
         })
+
+        source = ("const xs: i32[] = [1];\nconst count = xs.length;\n"
+                  "const n = 1;\nconst x = 1.0;\nconst outside = 3;\n")
+        hinted = file_uri(write_fixture(work, "hints.cp3", source))
+        session.notify("textDocument/didOpen", {"textDocument": {
+            "uri": hinted, "version": 1, "languageId": "cp3", "text": source,
+        }})
+        hints = session.request("textDocument/inlayHint", {
+            "textDocument": {"uri": hinted},
+            "range": {"start": {"line": 0, "character": 0},
+                      "end": {"line": 4, "character": 0}},
+        }).get("result") or []
+        report.check("inlayHint: unannotated bindings inside the requested range",
+                     [(h["position"]["line"], h["position"]["character"], h["label"])
+                      for h in hints] == [(1, 11, ": usize"), (2, 7, ": i32"), (3, 7, ": f64")], hints)
+        session.notify("textDocument/didClose", {"textDocument": {"uri": hinted}})
 
         # Keep the squiggle on the spelling the quick fix will replace.
         marker = file_uri(write_fixture(work, "precise_span.cp3", "const n: number = 1.0;\n"))

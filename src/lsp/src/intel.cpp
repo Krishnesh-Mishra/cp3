@@ -644,6 +644,29 @@ Json callHierarchyOutgoingResult(const DocumentView& document,
     return calls;
 }
 
+Json typeHintResult(const DocumentView& document, const IntelHooks& intel,
+                    std::uint32_t firstLine, std::uint32_t firstChar,
+                    std::uint32_t lastLine, std::uint32_t lastChar) {
+    Json hints = jsonArray();
+    if (!hasTarget(document) || !intel.typeHints) return hints;
+    try {
+        for (const auto& hint : intel.typeHints(*document.path, *document.text)) {
+            if (!hint.line || hint.line - 1 < firstLine || hint.line - 1 > lastLine) continue;
+            const auto pos = toLspPosition(*document.text, hint.line, hint.column);
+            if (endsAfterStart({firstLine, firstChar}, pos) ||
+                !endsAfterStart({lastLine, lastChar}, pos)) continue;
+            Json item = jsonObject();
+            item.set("position", positionJson(pos));
+            item.set("kind", jsonInt(1));
+            item.set("label", jsonString(": " + hint.type));
+            hints.push(std::move(item));
+        }
+    } catch (...) {
+        return jsonArray();
+    }
+    return hints;
+}
+
 Json documentSymbolResult(const DocumentView& document, const IntelHooks& intel) {
     Json symbols = jsonArray();
     if (!hasTarget(document) || !intel.documentSymbols) return symbols;

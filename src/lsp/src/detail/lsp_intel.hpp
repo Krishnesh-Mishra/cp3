@@ -78,6 +78,9 @@ Json typeHierarchyRelativesResult(const DocumentView& document, std::uint32_t it
                                   const IntelHooks& intel, bool supertypes);
 
 // DocumentSymbol result: DocumentSymbol[].
+Json typeHintResult(const DocumentView& document, const IntelHooks& intel,
+                    std::uint32_t firstLine, std::uint32_t firstChar,
+                    std::uint32_t lastLine, std::uint32_t lastChar);
 Json documentSymbolResult(const DocumentView& document, const IntelHooks& intel);
 
 // Call hierarchy: the item at the position, the callers of an item and the

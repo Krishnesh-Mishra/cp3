@@ -143,6 +143,11 @@ struct SignatureAnswer {
 // and never writes to stdout or exits. `readFile` reads a file from disk so
 // the server can convert positions in a definition target it has not opened.
 struct IntelHooks {
+    struct TypeHint {
+        std::uint32_t line, column;
+        std::string type;
+    };
+    std::function<std::vector<TypeHint>(const std::string&, const std::string&)> typeHints;
     std::function<std::vector<CompletionCandidate>(
         const std::string& path, const std::string& text, std::uint32_t line,
         std::uint32_t column)> completion;

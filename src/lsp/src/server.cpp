@@ -597,6 +597,17 @@ bool Server::handleIntelPositionRequest(const std::string& method,
 // documentSymbol/formatting/workspaceSymbol: no position required.
 bool Server::handleIntelDocumentRequest(const std::string& method,
                                         const Json& id, const Json* params) {
+    if (method == "textDocument/inlayHint") {
+        const RequestTarget target = requestTarget(params);
+        const Json* range = params ? params->find("range") : nullptr;
+        const Json* start = range ? range->find("start") : nullptr;
+        const Json* end = range ? range->find("end") : nullptr;
+        if (!target.document || !start || !end) respond(id, jsonArray());
+        else respond(id, typeHintResult(viewOf(*target.document), *intel_,
+            numberField(*start, "line", 0), numberField(*start, "character", 0),
+            numberField(*end, "line", 0), numberField(*end, "character", 0)));
+        return true;
+    }
     if (method == "textDocument/documentSymbol") {
         const RequestTarget target = requestTarget(params);
         if (target.document == nullptr) respond(id, jsonArray());
