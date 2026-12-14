@@ -54,7 +54,7 @@ if (stats.isFile) {
 
 | Field | Meaning |
 | --- | --- |
-| `size` | Size in **bytes** (`u64` in a native package — exact; `number` in typescript mode) |
+| `size` | Size in **bytes** (`u64`, exact) |
 | `isFile` | `true` when the entry is a regular file |
 | `isDirectory` | `true` when it is a directory |
 | `isSymbolicLink` | `true` when the entry itself is a symbolic link (see below) |
@@ -151,11 +151,11 @@ cleaned up
 
 | Pair | Signature | In one sentence |
 | --- | --- | --- |
-| `mkdirSync` / `mkdir` | `(path, recursive?: boolean)` | Create folder; existing name throws unless recursive |
+| `mkdirSync` / `mkdir` | `(path, recursive?: bool)` | Create folder; existing name throws unless recursive |
 | `readdirSync` / `readdir` | `(path): string[]`; with `{withFileTypes:true}` → `Dirent[]` (union type) | List names, optionally typed |
 | `statSync` / `stat` | `(path): FileStats` | Facts about the destination (follows links) |
 | `lstatSync` / `lstat` | `(path): FileStats` | Facts about the entry itself (links described as links) |
-| `existsSync` | `(path): boolean` | Point-in-time existence; no async twin exists |
+| `existsSync` | `(path): bool` | Point-in-time existence; no async twin exists |
 | `accessSync` / `access` | `(path, mode?): void` | Throws/rejects unless accessible under mode |
 | `unlinkSync` / `unlink` | `(path): void` | Remove a file only |
 | `rmdirSync` / `rmdir` | `(path): void` | Remove one empty directory |

@@ -17,13 +17,13 @@ A class is a reusable definition: it specifies the fields every instance carries
 import console from "std/console";
 
 class Counter {
-  value: number;
+  value: f64;
 
-  constructor(initial: number) {
+  constructor(initial: f64) {
     this.value = initial;
   }
 
-  increment(): number {
+  increment(): f64 {
     this.value = this.value + 1;
     return this.value;
   }

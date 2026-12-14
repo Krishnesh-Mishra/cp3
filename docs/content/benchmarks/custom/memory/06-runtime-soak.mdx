@@ -127,7 +127,7 @@ full workload above.
   (real bytes), converted with `parseTo<i64>`.
 - Native-mode ternary flags use typed `i64` constants
   (`ONE`/`ZERO`): a bare `? 1 : 0` into an `i64` is rejected with
-  `CP3411: type mismatch: native mode has no implicit numeric
+  `CP3411: type mismatch: numeric conversions must be explicit
   conversion from 'number' to 'i64'` (reproduced while
   authoring).
 - Reloading parses each generated line with

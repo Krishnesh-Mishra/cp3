@@ -42,7 +42,7 @@ Step by step:
 | --- | --- | --- |
 | `stdout` | `string` | Everything the child wrote to its normal channel |
 | `stderr` | `string` | Everything the child wrote to its error channel |
-| `exitCode` | `number` | The child's exit status (`i32` in a native package) |
+| `exitCode` | `i32` | The child's exit status |
 
 Two points to watch out for, both critical:
 
@@ -64,7 +64,7 @@ child.on("stderr", (chunk: string): undefined => {
   console.error("err:", chunk);
 });
 
-child.on("exit", (code: number): undefined => {
+child.on("exit", (code: f64): undefined => {
   console.log("finished with", code);
 });
 ```
@@ -78,11 +78,11 @@ Step by step:
 | --- | --- | --- |
 | `"data"` | `string` chunk | Words read from the child's stdout channel |
 | `"stderr"` | `string` chunk | Words read from the child's error channel |
-| `"exit"` | `number` exit code | The child has terminated (`i32` in a native package) |
+| `"exit"` | `i32` exit code | The child has terminated |
 
 3. **Register listeners immediately.** Output may arrive before a late-registered listener exists; events are delivered through the CP3 event loop as tasks, so the loop must be allowed to drain for callbacks to run. A child that cannot be started **throws synchronously** from `spawn` — it does not hand you a handle that later reports an ordinary exit.
 
-The event name should be a string literal when your callback accepts the payload, because the payload type depends on the event (`"exit"` → `number`, the others → `string`). A parameterless callback is fine when you only need "it happened".
+The event name should be a string literal when your callback accepts the payload, because the payload type depends on the event (`"exit"` → `f64`, the others → `string`). A parameterless callback is fine when you only need "it happened".
 
 ### Writing to the child's stdin — `child.write(text)`
 
@@ -148,7 +148,7 @@ child.on("data", (chunk: string): undefined => {
   console.log("match:", chunk);
   return undefined;
 });
-child.on("exit", (code: number): undefined => {
+child.on("exit", (code: f64): undefined => {
   console.log("grep finished, code", code, "(1 = no matches)");
   return undefined;
 });

@@ -61,7 +61,7 @@ Each element (string or regex) is tried in order; the **first match wins**. This
 app.set("case sensitive routing", true);
 app.enable("strict routing");
 app.disable("strict routing");
-const strictOn: boolean = app.enabled("strict routing");
+const strictOn: bool = app.enabled("strict routing");
 ```
 
 - `app.set(name, value)` stores a setting (chainable). The two routing keys take booleans; the settings table as a whole accepts scalars — string, number, boolean, null, or a string array. Function-valued settings are not supported.

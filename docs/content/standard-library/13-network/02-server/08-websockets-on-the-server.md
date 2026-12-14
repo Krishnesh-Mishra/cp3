@@ -33,7 +33,7 @@ The listener binds its port **during construction**. Each accepted visitor arriv
 | `protocols` | — | Subprotocol allow-list (`string[]`). Negotiation picks the first **client-offered** protocol present in this list. |
 | `maxPayload` | `16 MiB` | Largest inbound message in bytes. Bigger messages are never delivered; the connection is closed instead (clients observe an abrupt 1006). |
 | `perMessageDeflate` | — (disabled) | `true`, or per-message-deflate options (see the honesty box in the WebSocket section — offer-side compression is negotiated, transport passes bytes through in current builds). |
-| `verifyClient` | — (accept all) | Upgrade gate `(info) => boolean` (below). |
+| `verifyClient` | — (accept all) | Upgrade gate `(info) => bool` (below). |
 | `handleProtocols` | — | Subprotocol picker `(protocols, req) => string` (below); overrides the allow-list logic. |
 | `backlog` | — | Accepted for spelling compatibility and **ignored** (no backlog parameter exists underneath). |
 | `clientTracking` | `true` | When `false`, `wss.clients()` always returns empty; connection delivery is unaffected. |

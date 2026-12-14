@@ -36,27 +36,27 @@ Rules that matter:
 
 ```ts
 // math.cp3
-export function add(a: number, b: number): number {
+export function add(a: f64, b: f64): f64 {
   return a + b;
 }
-export const PI: number = 3.14159;
+export const PI: f64 = 3.14159;
 export let count = 0; // mutable exported binding (live — see below)
 export class Frame {
-  id: number;
-  constructor(id: number) {
+  id: f64;
+  constructor(id: f64) {
     this.id = id;
   }
 }
 export interface Point {
-  x: number;
-  y: number;
+  x: f64;
+  y: f64;
 }
 export type Pair<T> = [T, T];
 export enum Mode {
   Safe,
   Fast,
 }
-export default function doubleIt(n: number): number {
+export default function doubleIt(n: f64): f64 {
   return n * 2;
 }
 ```
@@ -64,7 +64,7 @@ export default function doubleIt(n: number): number {
 Plus the list and re-export forms:
 
 ```ts
-function helper(): number {
+function helper(): f64 {
   return 1;
 }
 export { helper }; // export a previously declared name
@@ -104,13 +104,13 @@ console.log(`${count}`); // 2 — the importer's view tracks the exporter's bind
 
 ## Types across the boundary
 
-Classes, interfaces, type aliases, and enums exported from one module work in annotation and constructor positions in another — the importer's compiler re-registers the declaration from the dependency. Imported classes are **nominal**: `new Imported()`, `instanceof`, `extends`, and `implements` all work, including for generic classes (`new Box<number>()`).
+Classes, interfaces, type aliases, and enums exported from one module work in annotation and constructor positions in another — the importer's compiler re-registers the declaration from the dependency. Imported classes are **nominal**: `new Imported()`, `instanceof`, `extends`, and `implements` all work, including for generic classes (`new Box<f64>()`).
 
 ```ts
 // frame.cp3
 export class Frame {
-  id: number;
-  constructor(id: number) {
+  id: f64;
+  constructor(id: f64) {
     this.id = id;
   }
 }
@@ -131,7 +131,7 @@ An exported object literal with arrow-function members keeps those members acros
 
 - The loader considers project files, standard module names, and package metadata (packages resolve through installed packages under `.cp3/packages/`, never through npm).
 - A misspelled `std/…` specifier is **not** silently treated as a global: a bare `Math` is `CP3301`; import it in the form that module's registry entry documents instead.
-- A `"typescript"`-mode package entry module with no exports is flagged at check time (`CP3511`, a warning).
+- A package entry module with no exports is flagged at check time (`CP3511`, a warning).
 - The whole module graph is analysed **before** code generation, so a type error in an imported module is reported against that module's own source, with its import path.
 
 ## Initialisation: once, in dependency order
@@ -169,7 +169,7 @@ CP3 has a language-level **worker** construct for CPU-bound or blocking work: a 
 
 ```ts
 // worker_impl.cp3
-export default (thread: Thread<number, number>) => {
+export default (thread: Thread<f64, f64>) => {
   thread.on("message", (data) => {
     thread.postMessage(data * 2);
   });
@@ -185,7 +185,7 @@ console.log(`${reply}`); // 28
 w.terminate();
 ```
 
-- Inline form: `new Worker((thread: Thread<number, number>) => { … })` — an `async`-free arrow (an `async` worker arrow is rejected, `CP3914`) that may not reference enclosing/module state (`CP3909`); top-level functions, imports, builtins, and types stay visible. The file form exists precisely to give each worker its own module state.
+- Inline form: `new Worker((thread: Thread<f64, f64>) => { … })` — an `async`-free arrow (an `async` worker arrow is rejected, `CP3914`) that may not reference enclosing/module state (`CP3909`); top-level functions, imports, builtins, and types stay visible. The file form exists precisely to give each worker its own module state.
 - Worker side: `on("message", listener)`, `postMessage(value)`. Main side: `on("message", …)`, `on("error", …)`, `postMessage(value)`, `await w.request(value)`, `w.terminate()`. A throw inside the worker surfaces as an `"error"` event, not a crash.
 - Payloads are deep-copied (numbers, strings, booleans, arrays, records, enums, unions/options of those). A non-copyable payload (a function, a handle, a class instance with function members) is `CP3907`; a payload not matching the direction's type is `CP3908`; sending into an empty direction is `CP3906`. A worker module with no default-export arrow carrying the annotation is `CP3905`.
 

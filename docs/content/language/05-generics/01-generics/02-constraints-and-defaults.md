@@ -3,14 +3,14 @@ title: "Constraints and defaults"
 ---
 ## What this lesson covers
 
-Two decorations on a type parameter: a **constraint** (`<T extends Shape>`) limits which kinds may fill the placeholder, and a **default** (`<T = number>`) says what fills it when a use site writes nothing. Together they let a generic body rely on specific abilities without giving up generality.
+Two decorations on a type parameter: a **constraint** (`<T extends Shape>`) limits which kinds may fill the placeholder, and a **default** (`<T = f64>`) says what fills it when a use site writes nothing. Together they let a generic body rely on specific abilities without giving up generality.
 
 ## The words in plain language
 
 - A **constraint** is a bound written with `extends`: `<T extends Shape>` means "T may be any kind that satisfies the `Shape` contract".
 - To **satisfy** a constraint means a kind actually provides everything the bound requires (fields and methods, checked structurally).
-- A **default** is a fallback kind written with `=`: `<T = number>` means "when no argument is written, T is number".
-- **Instantiation** is a use site filling placeholders (`areaOf(new Sq())`, `new Box<number>(5)`); constraints are checked *there*.
+- A **default** is a fallback kind written with `=`: `<T = f64>` means "when no argument is written, T is number".
+- **Instantiation** is a use site filling placeholders (`areaOf(new Sq())`, `new Box<f64>(5)`); constraints are checked *there*.
 
 ## Constraints with `extends`
 
@@ -20,15 +20,15 @@ Inside a constrained generic, the body may freely use everything the bound promi
 import console from "std/console";
 
 interface Shape {
-  area(): number;
+  area(): f64;
 }
 
-function areaOf<T extends Shape>(s: T): number {
+function areaOf<T extends Shape>(s: T): f64 {
   return s.area(); // legal: the constraint guarantees area()
 }
 
 class Square {
-  area(): number {
+  area(): f64 {
     return 4;
   }
 }
@@ -42,14 +42,14 @@ Instantiation that violates the bound is rejected at the call site:
 
 ```ts
 interface Shape {
-  area(): number;
+  area(): f64;
 }
 
-function areaOf<T extends Shape>(s: T): number {
+function areaOf<T extends Shape>(s: T): f64 {
   return s.area();
 }
 
-// areaOf(5); // compile error (CP3412): number does not satisfy Shape
+// areaOf(5); // compile error (CP3412): f64 does not satisfy Shape
 ```
 
 (The classic corpus forms `constraint_violation_error`, `constraint_field_access`, and `constraint_describe` all pin this behaviour.) Constraints also apply to generic classes and interfaces, and to parameters used inside them.
@@ -59,16 +59,16 @@ function areaOf<T extends Shape>(s: T): number {
 ```ts
 import console from "std/console";
 
-type WithDefault<T = number> = { value: T };
+type WithDefault<T = f64> = { value: T };
 
-const a: WithDefault = { value: 3 }; // T filled by the default: number
+const a: WithDefault = { value: 3 }; // T filled by the default: f64
 const b: WithDefault<string> = { value: "x" }; // explicit beats default
 console.log(`${a.value} ${b.value}`); // 3 x
 ```
 
 Rules, all verified in the checker:
 
-- A default may appear **without** a constraint: `<T = number>` is fine.
+- A default may appear **without** a constraint: `<T = f64>` is fine.
 - A default may mention **earlier** parameters, and is substituted accordingly: `<T, U extends T = T>` fills `U` with whatever `T` became.
 - Defaults apply when the use site omits the argument — including class instantiation: `new Box()` (no arguments, no field default) behaves as `new Box<undefined>()`; too *many* arguments remain an error (`CP3418`).
 
@@ -82,7 +82,7 @@ class Box<T = string> {
 const named = new Box(); // T = string, from the default
 named.value = "text";
 console.log(`${named.value}`); // text
-const counted = new Box<number>(); // explicit override
+const counted = new Box<f64>(); // explicit override
 counted.value = 12;
 console.log(`${counted.value}`); // 12
 ```
@@ -108,7 +108,7 @@ class Person {
   constructor(public name: string) {}
 }
 
-type Holder<K extends string = string, V = number> = { key: K; value: V };
+type Holder<K extends string = string, V = f64> = { key: K; value: V };
 
 const h: Holder = { key: "k", value: 1 };
 console.log(greet(new Person("Ada"))); // hi Ada
@@ -120,7 +120,7 @@ console.log(`${h.key}:${h.value}`); // k:1
 | Need | Write |
 | --- | --- |
 | Body uses a specific member (`s.area()`), any otherwise | `<T extends Shape>` |
-| Use sites usually omit the argument | `<T = number>` |
+| Use sites usually omit the argument | `<T = f64>` |
 | Both | `<T extends Shape = Circle>` |
 | Pure pass-through (`identity<T>`) | `<T>` — no decorations |
 

@@ -20,14 +20,14 @@ title: Destructuring declarations
 ```ts
 import console from "std/console";
 
-const point: [number, number] = [12, 8];
+const point: [f64, f64] = [12, 8];
 const [x, y] = point;
 
 const user = { name: "Ada", age: 36 };
 const { name, age } = user;
 const { name: displayName } = user;
 
-const rgb: [number, number, number] = [30, 80, 120];
+const rgb: [f64, f64, f64] = [30, 80, 120];
 const [red, , blue] = rgb;
 const [head, ...tail] = rgb;
 
@@ -44,7 +44,7 @@ Expected output:
 
 The parts, in order:
 
-1. `[x, y]` from a **tuple** `[number, number]`: positions have distinct kinds, so both names are `number`. From a general array (`number[]`) every extracted name shares the one element kind.
+1. `[x, y]` from a **tuple** `[f64, f64]`: positions have distinct kinds, so both names are `f64`. From a general array (`f64[]`) every extracted name shares the one element kind.
 2. `{ name, age }` binds fields by name — shorthand for "read field `name`, call the local `name`".
 3. `{ name: displayName }` separates the source field (`name`) from the local name (`displayName`).
 4. `[red, , blue]` skips position 1 with a hole; `[head, ...tail]` puts the remaining positions (`80`, `120`) into a new tuple-typed `tail`.
@@ -56,12 +56,12 @@ Over a general array the same shapes apply, with the source's single element kin
 ```ts
 import console from "std/console";
 
-let fromShort: [number] = [1];
+let fromShort: [f64] = [1];
 let [a, b = 2] = fromShort;
 
 interface Person {
   name: string;
-  age?: number;
+  age?: f64;
 }
 let person: Person = { name: "Ada" };
 let { name: n, age: a2 = 18 } = person;
@@ -77,7 +77,7 @@ Expected output:
 
 A default applies when the extracted value is absent. It also rescues the extreme case: `const [x = 7] = [];` binds `x` to `7` even though the source list is empty (the compiler uses the pattern's defaults to type the empty literal). When the position *is* present, the default is ignored: `[b = 7]` over `[5]` binds `5`.
 
-For an *optional* source field with no default, the extracted local keeps the optional kind: from the `Person` above, `const { age } = person;` makes `age: number | undefined`, and it must be narrowed or defaulted before arithmetic (see [Type narrowing](./02-types/02-inference-and-unions/03-type-narrowing.md)).
+For an *optional* source field with no default, the extracted local keeps the optional kind: from the `Person` above, `const { age } = person;` makes `age: f64 | undefined`, and it must be narrowed or defaulted before arithmetic (see [Type narrowing](./02-types/02-inference-and-unions/03-type-narrowing.md)).
 
 ## Rest, in both shapes
 
@@ -87,7 +87,7 @@ import console from "std/console";
 const person = { name: "Ada", age: 36, city: "London" };
 const { age, ...profile } = person;
 
-const rgb: [number, number, number] = [30, 80, 120];
+const rgb: [f64, f64, f64] = [30, 80, 120];
 const [first, ...rest] = rgb;
 
 console.log(`${age} ${profile.name} ${profile.city}`);
@@ -110,7 +110,7 @@ Patterns may appear in parameter lists, where the annotation types the incoming 
 ```ts
 interface Person {
   name: string;
-  age?: number;
+  age?: f64;
 }
 
 function show({ name, ...rest }: Person): undefined {
@@ -118,7 +118,7 @@ function show({ name, ...rest }: Person): undefined {
   console.log(`${rest.age ?? 0}`);
 }
 
-function showPlain({ name, age }: { name: string, age: number }): string {
+function showPlain({ name, age }: { name: string, age: f64 }): string {
   return name + age.toString();
 }
 
@@ -134,7 +134,7 @@ Ada
 Ada36
 ```
 
-An annotation is what gives the pattern a known source shape; without one the extracted names have nothing to check against, as with an untyped ordinary parameter. Even the combined form — a rest parameter whose single argument is itself a pattern (`function f(...[a, b]: number[])`) — is accepted and tested; reach for it only when the call shape really is "one list argument, unpacked".
+An annotation is what gives the pattern a known source shape; without one the extracted names have nothing to check against, as with an untyped ordinary parameter. Even the combined form — a rest parameter whose single argument is itself a pattern (`function f(...[a, b]: f64[])`) — is accepted and tested; reach for it only when the call shape really is "one list argument, unpacked".
 
 ## The assignment form: swaps without a temporary type dance
 
@@ -201,7 +201,7 @@ The pattern does not choose mutability; the keyword does: `const { name } = user
 ## Recap
 
 - Array patterns take positions (holes skip, `...rest` collects the tail); object patterns take fields (rename with `field: local`, `...rest` collects the leftovers).
-- Defaults fill absent positions/fields; optional fields without defaults stay `number | undefined`-style unions.
+- Defaults fill absent positions/fields; optional fields without defaults stay `f64 | undefined`-style unions.
 - Parameter patterns need an annotation to type the source; assignment patterns swap existing bindings.
 - Missing fields, string sources, and variable computed keys are compile errors — and destructuring declarations should always have an initializer (function-local omission is `CP3507`).
 

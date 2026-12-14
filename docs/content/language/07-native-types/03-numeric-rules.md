@@ -3,14 +3,14 @@ title: Numeric rules
 ---
 ## What this lesson covers
 
-The rules of numeric life in CP3: what kind a bare literal gets, how arithmetic behaves (and when it *traps*), how to convert explicitly, how indices and lengths are typed, how JSON preserves exact integers, and the boolean-condition rule. The default `"typescript"` mode is taught first as the contrast; most of the page is the `"native"` mode's stricter, fixed-width contract.
+The rules of numeric life in CP3: what kind a bare literal gets, how arithmetic behaves (and when it *traps*), how to convert explicitly, how indices and lengths are typed, how JSON preserves exact integers, and the boolean-condition rule. These rules apply to all CP3 files and packages.
 
 ## The words in plain language
 
 - A **literal** is a number written in source (`200`, `1.5`). A literal that fits several kinds is *polymorphic* until context pins it — which is why `small + 10` below is a `u8` operation, not an `i32` one.
 - **Widening** (for a binding) means choosing the first fixed width, in the order `i32 → i64 → u64 → i128 → u128`, whose range contains the literal exactly.
 - **Checked arithmetic** means an operation whose result would leave the type's range *throws* instead of wrapping. A **wrap** is the silent alternative (defined modulo 2^width) that hashing code opts into explicitly with `.wrappingAdd/.wrappingSub/.wrappingMul`.
-- An **implicit conversion** would silently change a value's kind. Native mode has none: mixed kinds are `CP3411`, and the fix is always written out — `parseTo<T>(x)` (text parsing included) or a checked numeric `x as T` cast.
+- An **implicit conversion** would silently change a value's kind. CP3 has none: mixed kinds are `CP3411`, and the fix is always written out — `parseTo<T>(x)` (text parsing included) or a checked numeric `x as T` cast.
 - A **trap** here is a catchable `Error` thrown by the operation (overflow, division by zero, …), not a crash: `try`/`catch` handles it like any other error.
 
 ## the complete scalar list
@@ -126,14 +126,14 @@ For numeric→numeric conversion there is a second explicit form: the checked ca
 
 ## Debugging a numeric mismatch
 
-1. Read the location; classify each operand: literal, `number`, or which native kind.
+1. Read the location; classify each operand by its literal or native type.
 2. Check the width returned by the API.
 3. Convert explicitly at the boundary with `parseTo<T>(x)`.
 4. Re-run `cp3 check` before compiling or benchmarking.
 
 ## Recap
 
-- Native literals widen `i32 → … → u128` per binding; in operations a fitting literal adopts its operand's kind.
+- Integer literals widen `i32 → … → u128` per binding; in operations a fitting literal adopts its operand's kind.
 - No implicit conversions anywhere (`CP3411`); `parseTo<T>` (and checked numeric `as`) convert explicitly, throwing `SyntaxError`/`RangeError` rather than truncating.
 - Integer arithmetic traps on overflow/division faults; `.wrappingAdd/Sub/Mul` are the explicit opt-out. `**` and `>>>` do not exist on native kinds.
 - Indices must be integer kinds; `.length` is `usize`; JSON integers parse exactly.

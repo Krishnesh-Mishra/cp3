@@ -8,7 +8,7 @@ Every TypeScript programmer reaches for three spellings first — `any`, `void`,
 ## The words in plain language
 
 - **Banned** here means the checker reports an error and the program does not run. It is not a warning that can be ignored, and there is no compiler flag that restores these spellings.
-- A **concrete type** is a kind that says exactly what may be stored: `number`, `string`, a named shape, a union written out in full. Concrete is the opposite of "anything".
+- A **concrete type** is a kind that says exactly what may be stored: `f64`, `string`, a named shape, a union written out in full. Concrete is the opposite of "anything".
 - **`object`** is CP3's spelling for an untyped stored value: the box keeps whatever initializer it was given (a record, a literal, a class instance), and in exchange offers *no* fields. It is the legal home for values held opaquely by design.
 
 Why ban three familiar words? Because each one *pretends* to be checked while meaning "we do not know". CP3's design rule is that an annotation is a promise the compiler enforces; a spelling that promises nothing is refused outright, with a message pointing at the correct alternative.
@@ -38,7 +38,7 @@ function announce(message: string): undefined {
 "Hold a value I will not inspect here":
 
 ```ts
-type Point = { x: number; y: number };
+type Point = { x: f64; y: f64 };
 const p: Point = { x: 1, y: 2 };
 const held: object = p;
 ```

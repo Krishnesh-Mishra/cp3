@@ -7,10 +7,10 @@ Many values are records: a name *and* an age *and* a city, bundled together. The
 
 ## The words in plain language
 
-- A **shape** (or object type) is a checklist of fields: "`id` must be a `number`, `name` must be text". A value satisfies the shape when it has every required field with the right kind.
+- A **shape** (or object type) is a checklist of fields: "`id` must be a `f64`, `name` must be text". A value satisfies the shape when it has every required field with the right kind.
 - A **field** is one named slot in the bundle: `name` in `{ name: "Ada", age: 36 }`.
-- An **interface** is a shape with a reusable name: `interface Person { name: string; age?: number; }` can then be written anywhere a kind is needed, instead of repeating the checklist.
-- An **optional field** is marked `?` (`age?: number`): the field may be absent. When present, it must have the stated kind. Reading an optional field yields a value that may be `undefined` — handle that case (see [Type narrowing](../02-inference-and-unions/03-type-narrowing.md)).
+- An **interface** is a shape with a reusable name: `interface Person { name: string; age?: f64; }` can then be written anywhere a kind is needed, instead of repeating the checklist.
+- An **optional field** is marked `?` (`age?: f64`): the field may be absent. When present, it must have the stated kind. Reading an optional field yields a value that may be `undefined` — handle that case (see [Type narrowing](../02-inference-and-unions/03-type-narrowing.md)).
 - An **index signature** (`[name: string]: T`) says "any string-named field holds a `T`" — a wildcard instead of a fixed checklist. Where it works in CP3 is spelled out below; it is narrower than in TypeScript.
 
 ## The core pattern
@@ -19,7 +19,7 @@ Many values are records: a name *and* an age *and* a city, bundled together. The
 import console from "std/console";
 
 interface UserSummary {
-  id: number;
+  id: f64;
   name: string;
 }
 
@@ -37,7 +37,7 @@ Expected output:
 The annotation `UserSummary` checks the literal field by field: both required fields present, both with the right kinds. The same checklist may also be written inline as an object type:
 
 ```ts
-let point: { x: number, y: number } = { x: 1, y: 2 };
+let point: { x: f64, y: f64 } = { x: 1, y: 2 };
 ```
 
 Inline shapes and named interfaces are the same kind of promise; interfaces give the promise a name that can be reused across functions and files.
@@ -47,7 +47,7 @@ Inline shapes and named interfaces are the same kind of promise; interfaces give
 One rule is worth stating explicitly: **freshness matters**.
 
 ```ts
-interface SomeType { id: number; value: number[]; }
+interface SomeType { id: f64; value: f64[]; }
 
 // ERROR: fresh literal with an extra field the shape does not declare
 // let bad: SomeType = { id: 123, value: [1], extra: true };
@@ -68,13 +68,13 @@ This distinction is CP3-specific and worth stating once, precisely:
 
 ```ts
 interface Events {
-  [name: string]: (m: { id: number, text: string }) => undefined;
+  [name: string]: (m: { id: f64, text: string }) => undefined;
 }
 ```
 
 Member access through the index resolves to the index value kind, and any string event name is accepted by the bus.
 
-- An **inline object type** carrying an index signature (`let d: { [key: string]: number } = {};`) is *accepted as a spelling* by the parser and checker — assignments into it would honour the index kind — but a binding actually declared with that open shape is then rejected at code generation (`CP3401`, "no C++ spelling"), because an open-ended record has no fixed native representation. The suite pins this exact error.
+- An **inline object type** carrying an index signature (`let d: { [key: string]: f64 } = {};`) is *accepted as a spelling* by the parser and checker — assignments into it would honour the index kind — but a binding actually declared with that open shape is then rejected at code generation (`CP3401`, "no C++ spelling"), because an open-ended record has no fixed native representation. The suite pins this exact error.
 
 - Plain object values have no runtime property table at all: `d["b"] = 2;` where `d` is `{ a: 1 }` is rejected, because `b` is not a field of the known shape. For dynamic key/value data, use a `Map<K, V>` collection (see [Collections](/standard-library/12-collections)) — that is the supported home for open-ended keys.
 
@@ -91,7 +91,7 @@ An interface is a *checklist the compiler enforces*; it creates no runtime objec
 ## Common pitfalls
 
 - **Assuming extra literal fields are fine.** On a fresh literal they are an error; fix the field name or extend the shape deliberately.
-- **Reading an optional field as always present.** `age?: number` means reads may be `undefined`; guard before arithmetic (narrowing lesson).
+- **Reading an optional field as always present.** `age?: f64` means reads may be `undefined`; guard before arithmetic (narrowing lesson).
 - **Reaching for an inline index signature to hold dynamic data.** It will not lower to a runnable binding; use `Map<string, T>` (or an interface index signature where the dictionary pattern is the point, as with event maps).
 - **Indexing a fixed-shape object with a new key.** `d["b"] = 2` on `{ a: 1 }` is rejected — shapes are closed.
 

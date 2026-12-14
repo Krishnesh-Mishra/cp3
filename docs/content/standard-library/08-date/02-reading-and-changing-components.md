@@ -104,7 +104,7 @@ original untouched: true
 
 ## How it works underneath
 
-Readers convert the millisecond count into a civil date (proleptic Gregorian calendar, floor-division day splitting so pre-epoch instants work) and split the remainder into hour/minute/second. Setters take the current components, replace one, and recompute the count — hence the return of the new timestamp. The `getUTC*` family calls the identical code paths; there is no timezone database consulted anywhere in this module. Widths: in a `"native"` package the component getters/setters' parameters are `i32`, while returned timestamps (`setTime`, setter returns) are `i64`; typescript mode keeps `number` throughout.
+Readers convert the millisecond count into a civil date (proleptic Gregorian calendar, floor-division day splitting so pre-epoch instants work) and split the remainder into hour/minute/second. Setters take the current components, replace one, and recompute the count — hence the return of the new timestamp. The `getUTC*` family calls the identical code paths; there is no timezone database consulted anywhere in this module. Component getters and setters use `i32`; timestamps such as `setTime` and setter results use `i64`.
 
 ## Components are views, not storage
 

@@ -22,13 +22,13 @@ The checker recognizes exactly these fifteen members; anything else on `Object` 
 | `Object.values` | `values(o): V[]` | Field values; `V` is the unified field kind (optional fields contribute their `\| undefined`) |
 | `Object.entries` | `entries(o): [string, V][]` | `[name, value]` pairs, in field order |
 | `Object.assign` | `assign(target, ...sources)` | Copies fields from every source into the target and returns it; `null`/`undefined` sources are ignored. A *fresh literal* target gains a merged shape (later sources win per key); a *reused binding* target keeps its declared shape — adding a brand-new field to it is an error (use spread `{...t, ...u}` to build a new shape) |
-| `Object.is` | `is(a, b): boolean` | Same-value equality with two twists: `NaN` equals `NaN`, and `-0` is not `+0`. References compare by identity; strings/booleans by value |
+| `Object.is` | `is(a, b): bool` | Same-value equality with two twists: `NaN` equals `NaN`, and `-0` is not `+0`. References compare by identity; strings/booleans by value |
 | `Object.freeze` | `freeze(o): typeof o` | Marks `o` frozen (which implies sealed and non-extensible); returns `o` itself |
 | `Object.seal` | `seal(o): typeof o` | Marks non-extensible and fields non-configurable; writable fields stay writable; returns `o` |
 | `Object.preventExtensions` | `preventExtensions(o): typeof o` | Marks non-extensible only; returns `o` |
-| `Object.isFrozen` | `isFrozen(o): boolean` | True when frozen (frozen ⇒ sealed ⇒ non-extensible) |
-| `Object.isSealed` | `isSealed(o): boolean` | True when sealed or frozen |
-| `Object.isExtensible` | `isExtensible(o): boolean` | False when frozen, sealed, or prevented |
+| `Object.isFrozen` | `isFrozen(o): bool` | True when frozen (frozen ⇒ sealed ⇒ non-extensible) |
+| `Object.isSealed` | `isSealed(o): bool` | True when sealed or frozen |
+| `Object.isExtensible` | `isExtensible(o): bool` | False when frozen, sealed, or prevented |
 | `Object.getPrototypeOf` | `getPrototypeOf(o): null` | Always `null` — CP3 objects have no prototype chain |
 | `Object.setPrototypeOf` | `setPrototypeOf(o, null)` | Only `null` is accepted as the prototype argument; returns `o` |
 | `Object.fromEntries` | `fromEntries(entries): Map<string, V>` | Builds the canonical `Map<string, V>` (the `Record<string, V>` kind) from `[key, value]` pairs; keys must be strings, pairs must be pairs |
@@ -64,10 +64,10 @@ true false
 | `Promise.all` | `all(list): Promise<V[]>` | Fulfilled with every value in input order; rejects with the first rejection |
 | `Promise.race` | `race(list): Promise<V>` | Settles with whichever input settles first, fulfilled or rejected |
 | `Promise.any` | `any(list): Promise<V>` | Fulfilled with the first fulfilled value; rejects with an `AggregateError` when every input rejected (or the list is empty) |
-| `Promise.allSettled` | `allSettled(list): Promise<{ ok: boolean, value: V, reason: Error }[]>` | Always fulfills; per input, a record whose `ok` flag distinguishes fulfilment from rejection |
+| `Promise.allSettled` | `allSettled(list): Promise<{ ok: bool, value: V, reason: Error }[]>` | Always fulfills; per input, a record whose `ok` flag distinguishes fulfilment from rejection |
 | `Promise.withResolvers` | `withResolvers<T>(): { promise, resolve, reject }` | Returns the resolver pair beside the promise, for bridging callbacks into async code; always supply `<T>` — omitting it leaves the carried kind unresolved |
 
-Creating promises by hand is the constructor with an executor: `new Promise<number>((resolve, reject) => { ... })` (pinned by the suite, rejections included). The promise instance surface (`.then`, `.catch`, `.finally`) and ordering rules are taught with async functions; see [Async functions](../02-functions/01-functions-and-closures/05-async-functions.md) and [Async and concurrency](/internal-engineering/06-optimization-inventory/02-async-and-promises).
+Creating promises by hand is the constructor with an executor: `new Promise<f64>((resolve, reject) => { ... })` (pinned by the suite, rejections included). The promise instance surface (`.then`, `.catch`, `.finally`) and ordering rules are taught with async functions; see [Async functions](../02-functions/01-functions-and-closures/05-async-functions.md) and [Async and concurrency](/internal-engineering/06-optimization-inventory/02-async-and-promises).
 
 ## The `Error` family
 

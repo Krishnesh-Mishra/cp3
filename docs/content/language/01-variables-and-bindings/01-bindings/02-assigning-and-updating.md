@@ -69,10 +69,10 @@ Assignment never changes a binding's kind. The annotated or inferred type from t
 
 ```ts
 let title = "Draft";
-// title = 42; // compile-time error: type mismatch (string vs number)
+// title = 42; // compile-time error: type mismatch (string vs f64)
 
-let chosen: number | undefined = undefined;
-chosen = 12; // fine: 12 is a number, and numbers are allowed
+let chosen: f64 | undefined = undefined;
+chosen = 12; // fine: 12 is a f64, and numbers are allowed
 ```
 
 Notice the second example: when the declaration annotation admits several kinds (a **union**, written with `|`), assignments may use any of them. Without such an annotation, "inferred once, fixed forever" is the rule.
@@ -84,7 +84,7 @@ Assignment moves a *label*. Writing through a label to change what it points at 
 ```ts
 import console from "std/console";
 
-const scores: number[] = [7, 8];
+const scores: f64[] = [7, 8];
 scores[1] = 9;
 scores.push(10);
 
@@ -121,7 +121,7 @@ right = temp;
 Two further contexts:
 
 - **Assignment to a field of a fresh object literal** is checked against the literal's shape: adding a brand-new field name to a value whose shape is already fixed is an excess-property error. The [object shapes lesson](../02-types/03-composite-types/02-object-shapes-and-interfaces.md) covers exactly when extra fields are allowed.
-- **Numeric updates in native mode** are range-checked at the width of the type: incrementing a `u8` that already holds 255 throws at run time instead of wrapping to 0. This is taught, with catchable traps, in [Numeric rules](../../07-native-types/03-numeric-rules.md).
+- **Numeric updates** are range-checked at the width of the type: incrementing a `u8` that already holds 255 throws at run time instead of wrapping to 0. This is taught, with catchable traps, in [Numeric rules](../../07-native-types/03-numeric-rules.md).
 
 ## Common mistakes
 

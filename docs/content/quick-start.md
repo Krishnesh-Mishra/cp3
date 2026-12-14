@@ -14,7 +14,7 @@ cp3 init hello-app --yes
 cd hello-app
 ```
 
-`--yes` accepts scaffold defaults so the command works in scripts and non-interactive shells. Without it, an interactive terminal asks for the project type, name, a description, an author, and the type-system vocabulary; the two choice questions are arrow-key menus. The command creates `package.json` and `src/index.cp3`. It leaves files already present in the destination untouched unless `--force` is passed.
+`--yes` accepts scaffold defaults so the command works in scripts and non-interactive shells. Without it, an interactive terminal asks for the project type, name, a description, and an author. The command creates `package.json` and `src/index.cp3`. It leaves files already present in the destination untouched unless `--force` is passed.
 
 The generated application source is intentionally limited in scope:
 
@@ -51,7 +51,7 @@ const ids: u64[] = [9007199254740993];
 const size = ids.length;   // usize
 ```
 
-For an existing project, see the [migration guide](./language/07-native-types/01-project-type-system.md).
+For numeric inference and conversions, see [Numeric types](./language/07-native-types/00-overview.md).
 
 ## 4. Source checking
 
@@ -121,7 +121,7 @@ Rebuilding the compiler is necessary after changing compiler source. It is not n
 Add a typed function, call it from the entry, and check the project again:
 
 ```ts
-function total(left: number, right: number): number {
+function total(left: f64, right: f64): f64 {
   return left + right;
 }
 

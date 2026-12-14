@@ -21,7 +21,7 @@
           "contains": [
             "package.json",
             "remove the retired \"typeSystem\" field",
-            "migration guide"
+            "native numeric type reference"
           ]
         }
       }
@@ -46,7 +46,7 @@
           "contains": [
             "package.json",
             "remove the retired \"typeSystem\" field",
-            "migration guide"
+            "native numeric type reference"
           ]
         }
       }
@@ -95,7 +95,7 @@
           "contains": [
             "package.json",
             "remove the retired \"typeSystem\" field",
-            "migration guide"
+            "native numeric type reference"
           ]
         }
       }
@@ -120,7 +120,7 @@
           "contains": [
             "package.json",
             "remove the retired \"typeSystem\" field",
-            "migration guide"
+            "native numeric type reference"
           ]
         }
       }

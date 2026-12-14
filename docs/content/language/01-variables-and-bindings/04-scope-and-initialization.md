@@ -18,7 +18,7 @@ Two questions that are often merged into one, separated here: *where can a name 
 ```ts
 import console from "std/console";
 
-function calculate(): number {
+function calculate(): f64 {
   let result = 1;
   {
     const temporary = 2;
@@ -61,7 +61,7 @@ import console from "std/console";
 
 let value;
 console.log(value);
-let selected: number | undefined;
+let selected: f64 | undefined;
 if (value === undefined) {
   selected = 12;
 }
@@ -75,7 +75,7 @@ undefined
 12
 ```
 
-An un-annotated `let value;` starts at `undefined` (printed above). When the name will later hold a real kind, annotate the complete set of states — `number | undefined` — so the checker verifies both the absent start and the later assignment, and every read records that the absent case is possible. A missing initializer is never a way to opt out of the kind system; it is the `undefined` state, spelled.
+An un-annotated `let value;` starts at `undefined` (printed above). When the name will later hold a real kind, annotate the complete set of states — `f64 | undefined` — so the checker verifies both the absent start and the later assignment, and every read records that the absent case is possible. A missing initializer is never a way to opt out of the kind system; it is the `undefined` state, spelled.
 
 ## Shadowing, used deliberately
 
@@ -106,7 +106,7 @@ Inside the block, `x` means the inner binding; after it, the outer `x` is visibl
 - Scope is about *name visibility in source*, not about where bytes live. A closure that captures a binding keeps that binding's state alive after the defining block or function returns:
 
 ```ts
-function makeCounter(): () => number {
+function makeCounter(): () => f64 {
   let count = 0;
   return () => {
     count = count + 1;

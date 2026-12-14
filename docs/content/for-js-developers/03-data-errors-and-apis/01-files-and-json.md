@@ -8,7 +8,7 @@ import JSON from "std/json";
 
 interface Settings {
   service: string;
-  enabled: boolean;
+  enabled: bool;
 }
 
 try {

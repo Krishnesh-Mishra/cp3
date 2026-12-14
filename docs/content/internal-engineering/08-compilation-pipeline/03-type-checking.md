@@ -10,7 +10,7 @@ A **type** specifies the kind of value a variable holds: a number, a piece of te
 No values exist at this stage; nothing has executed. Type-checking examines declared intentions only.
 
 ```ts
-const count: i32 = "three";  // type error: text where a number was promised
+const count: i32 = "three";  // type error: text where an i32 was promised
 ```
 
 ## Numeric types

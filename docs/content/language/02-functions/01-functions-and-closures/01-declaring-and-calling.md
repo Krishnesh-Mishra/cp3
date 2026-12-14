@@ -7,7 +7,7 @@ The foundational pattern of the language: declare a function with a checked sign
 
 ## The words in plain language
 
-- A **signature** is the header contract: parameter names and kinds, then the result kind. `function add(a: number, b: number): number` has signature "two numbers in, a number out".
+- A **signature** is the header contract: parameter names and kinds, then the result kind. `function add(a: f64, b: f64): f64` has signature "two numbers in, a number out".
 - **Calling** a function runs its body with the arguments bound to the parameters, then continues where the call was made.
 - `return value;` stops the function immediately and hands `value` to the caller. A bare `return;` stops it handing back nothing.
 - **Recursion** is a function calling itself (directly or through a partner) to solve smaller versions of the same problem, until a base case stops the descent.
@@ -18,7 +18,7 @@ The foundational pattern of the language: declare a function with a checked sign
 ```ts
 import console from "std/console";
 
-function add(left: number, right: number): number {
+function add(left: f64, right: f64): f64 {
   return left + right;
 }
 
@@ -37,7 +37,7 @@ Expected output:
 done
 ```
 
-1. `add` declares two `number` parameters and a `number` result. Every `return` path must produce a `number`.
+1. `add` declares two `f64` parameters and a `f64` result. Every `return` path must produce a `f64`.
 2. `report` declares `undefined` as its result kind: "this function exists for its effect (printing) and hands back nothing useful". Inside it, a bare `return;` would also be legal. This is the CP3 spelling — `void` is rejected (`CP3420`; see [Retired type names](../../01-variables-and-bindings/02-types/04-retired-type-names.md)).
 3. Calls are checked against the signature: wrong argument *count* is `CP3403`, wrong argument *kind* is a type mismatch (`CP3401` family), calling a name that is not a function at all is refused as well.
 
@@ -48,7 +48,7 @@ import console from "std/console";
 
 console.log(`${answer()}`);
 
-function answer(): number {
+function answer(): f64 {
   return 42;
 }
 ```
@@ -66,7 +66,7 @@ Function declarations are hoisted within their block: the checker registers ever
 ```ts
 import console from "std/console";
 
-function fact(n: number): number {
+function fact(n: f64): f64 {
   if (n <= 1) {
     return 1;
   }
@@ -82,14 +82,14 @@ Expected output:
 120
 ```
 
-The pattern to copy: a **base case** that returns without recursing (`n <= 1`), and a **recursive step** that calls the function on a smaller input (`fact(n - 1)`) and returns the combined result. Every call path must still return a `number` — the subject of the next section.
+The pattern to copy: a **base case** that returns without recursing (`n <= 1`), and a **recursive step** that calls the function on a smaller input (`fact(n - 1)`) and returns the combined result. Every call path must still return a `f64` — the subject of the next section.
 
 ## Every path must answer (CP3504)
 
 A function annotated with a non-`undefined` result must return a value on *every* execution path. Falling off the end is a compile error (`CP3504`, "may fall off the end"):
 
 ```ts
-// function f(x: number): number {
+// function f(x: f64): f64 {
 //   if (x > 0) {
 //     return 1;
 //   }
@@ -105,7 +105,7 @@ Note the asymmetry: an `undefined`-result function needs no return at all — re
 
 ## Unannotated parameters
 
-CP3 accepts a parameter with no annotation (`function asNumber(x): number { return x; }` compiles and `asNumber(5)` prints `5` in the test suite). Understand what that means before using it: the parameter receives a permissive internal kind, so the checker cannot verify what callers pass or what operations are safe on it. The result annotation (`: number`) still checks the `return`. This is a compatibility convenience, not a style: annotate parameters at every real boundary, or accept that `asNumber("text")` will not be stopped by the kind system. (The same permissiveness is how rest parameters and some callbacks are written in older code — see [Parameters](./02-parameters.md).)
+CP3 accepts a parameter with no annotation (`function asNumber(x): f64 { return x; }` compiles and `asNumber(5)` prints `5` in the test suite). Understand what that means before using it: the parameter receives a permissive internal kind, so the checker cannot verify what callers pass or what operations are safe on it. The result annotation (`: f64`) still checks the `return`. This is a compatibility convenience, not a style: annotate parameters at every real boundary, or accept that `asNumber("text")` will not be stopped by the kind system. (The same permissiveness is how rest parameters and some callbacks are written in older code — see [Parameters](./02-parameters.md).)
 
 ## Overloads, generics, and locked names
 

@@ -58,7 +58,7 @@ sp.toString();        // "a=9&c=4"
 
 1. **`append(name, value)`** — add one pair at the end. Order and duplicates preserved forever.
 2. **`set(name, value)`** — replace the *first* occurrence's value and **drop all later duplicates**; appends if absent. Use `set` for "the one true value of this parameter".
-3. **`delete(name)`** — remove *every* pair with that name; returns `boolean` (was anything removed?).
+3. **`delete(name)`** — remove *every* pair with that name; returns `bool` (was anything removed?).
 4. **`toString()`** — serialize as `name=value&...` with **no leading `?`**. Encoding: `A-Z a-z 0-9 * - . _` stay raw, space becomes `+`, **every other byte** becomes uppercase `%HH` (over the UTF-8 bytes).
 
 Common pitfall: expecting `sp.set("a", ...)` to update all `a`s, or expecting `url.searchParams` edits to rewrite `url.href`. `set` collapses duplicates by design, and `URL` snapshots never rebind (see [chapter 02](./02-the-url-class.md)): to publish edited params into a URL string, serialize with `toString()` and build a new `URL` (or concatenate manually with the `?` you re-add yourself).
@@ -123,9 +123,9 @@ q=h%C3%A9llo+world&tag=only&flag=&page=2
 | `append` | `append(name: string, value: string): undefined` | Add at end, duplicates allowed |
 | `get` | `get(name: string): string \| undefined` | First value, or `undefined` when absent |
 | `getAll` | `getAll(name: string): string[]` | Every value in order |
-| `has` | `has(name: string): boolean` | Present at least once? |
+| `has` | `has(name: string): bool` | Present at least once? |
 | `set` | `set(name: string, value: string): undefined` | Replace first, drop later duplicates; append if absent |
-| `delete` | `delete(name: string): boolean` | Remove all pairs; returns whether any removed |
+| `delete` | `delete(name: string): bool` | Remove all pairs; returns whether any removed |
 | `toString` | `toString(): string` | Form-serialized pairs, no leading `?` |
 | `entries` | `entries(): [string, string][]` | Ordered `[name, value]` tuples |
 

@@ -19,7 +19,7 @@ Think of the Language section as a staircase. Each step builds on the one below 
 Three words appear on almost every page of this course. Learn them here, once:
 
 - **Binding** — a *name tied to a value*. The declaration `let count = 5` creates a binding called `count` that points at the value `5`. In other words, a binding is a labelled box: the label is the name, and the contents are the value.
-- **Type** — the *kind* of value inside a box, and therefore the operations permitted on it. A `number` box may be added to another number; a `string` box may not. The compiler checks types **before** a program runs, so a mistake such as adding text to a number is caught during writing, not by a user.
+- **Type** — the *kind* of value inside a box, and therefore the operations permitted on it. An `i32` value may be added to another compatible integer; a `string` may not. The compiler checks types **before** a program runs, so a mistake such as adding text to a number is caught during writing, not by a user.
 - **Scope** — *where a name can be seen*. A name declared inside a small block of code can often only be used inside that block. In other words: scope is the room where the labelled box sits. Outside the room, the label means nothing.
 
 ## The reading order
@@ -29,7 +29,7 @@ Read the chapters in this order. Each lesson assumes only the lessons before it.
 ### Step 1 — Names first
 
 - [Bindings and declarations](./01-variables-and-bindings/01-bindings/index.md) — creating names with `let`, `const`, and the older `var`; changing a name's value; and the one strange CP3 rule about reading a name before its line.
-- [Types and inference](./01-variables-and-bindings/02-types/index.md) — the kinds of values CP3 knows (`number`, `string`, `boolean`, and related kinds), when the kind must be written explicitly and when the compiler infers it.
+- [Types and inference](./01-variables-and-bindings/02-types/index.md) — the kinds of values CP3 knows (`i32`, `f64`, `bool`, `string`, and related kinds), when the kind must be written explicitly and when the compiler infers it.
 - [Mutability](./01-variables-and-bindings/03-mutability.md) — the difference between *replacing the value in a box* and *changing the thing the box points at*. This is the most misunderstood idea in the language, so it gets its own lesson.
 - [Scope and initialization](./01-variables-and-bindings/04-scope-and-initialization.md) — where names live, when they receive their first value, and what happens when a name is read too early.
 - [Destructuring](./01-variables-and-bindings/05-destructuring.md) — unpacking a list or an object into several names in one line.
@@ -49,7 +49,7 @@ Read the chapters in this order. Each lesson assumes only the lessons before it.
 
 ### The two side chapters
 
-- [Native types](./07-native-types/00-overview.md) — CP3's second **numeric vocabulary**. Every package chooses one of two ways to spell numbers: the everyday `number` (a floating-point value), or fixed-width types such as `i64` and `u32` that behave like Rust/C integers. This chapter is for readers who need exact integer widths — binary file formats, protocol fields, very large counters. Everyday programs can read it last.
+- [Native types](./07-native-types/00-overview.md) — the native scalar types used throughout CP3, including fixed-width integers, `f32`, `f64`, and `bool`.
 - [Global builtins](./99-global-builtins/index.md) — the names that are always available with no import: `Object`, `Promise`, `setTimeout`, `parseTo`, `parallel`, and many more. Think of this chapter as the index of the built-in toolbox.
 
 ## One rule to carry through the whole course
@@ -69,7 +69,7 @@ Every example in this course is copied from — or reduced from — a program th
 1. Run `cp3 check` (or the editor CP3 diagnostics) after each small step. CP3 reports type errors *before* any code runs; fixing the first error shown usually resolves the ones after it.
 2. When an example shows `console.log(...)`, the program first imports it: `import console from "std/console";`. `console` is **not** built into the language — it is a standard-library module, like `Math`. The [global builtins chapter](./99-global-builtins/index.md) explains which names need an import and which do not.
 
-Readers coming from JavaScript or TypeScript may also find the [migration guide](../for-js-developers/index.md) useful; it maps familiar ideas onto CP3 rules. Nothing in this course assumes that background: each lesson defines its terms before a term is used.
+Readers coming from JavaScript or TypeScript may also find the [JavaScript and TypeScript guide](../for-js-developers/index.md) useful; it maps familiar ideas onto CP3 rules. Nothing in this course assumes that background: each lesson defines its terms before a term is used.
 
 ## Recap
 

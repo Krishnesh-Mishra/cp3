@@ -8,7 +8,7 @@ A fetch communicates with remote computers, which may be unavailable, slow, or r
 1. **The request fails** — no response arrives (host name unresolvable, connection refused, deadline exceeded, certificate untrusted, operation cancelled). The fetch promise **rejects**; the error is delivered to `try`/`catch` or `.catch(...)`.
 2. **The response carries an error status** — the server answered "404" or "500". This is **not** a fetch failure. The promise resolves normally; the program branches on `response.ok`.
 
-Confusing these two modes is the most frequent source of defects in network client code. Keeping them separate reduces the remainder of error handling to established mechanics.
+Confusing request failures with error status responses is a frequent source of defects in network client code. Keeping them separate reduces the remainder of error handling to established mechanics.
 
 ## Structure of a fetch with error handling
 

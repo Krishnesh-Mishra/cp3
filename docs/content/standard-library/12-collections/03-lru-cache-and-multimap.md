@@ -32,7 +32,7 @@ Two read-only properties tell you the budget and the spend: `size` (entries curr
 import console from "std/console";
 import { LRUCache } from "std/collections";
 
-const cache = new LRUCache<string, number>(2);
+const cache = new LRUCache<string, f64>(2);
 console.log(cache.capacity); // prints: 2
 console.log(cache.size); // prints: 0
 cache.set("a", 1);
@@ -83,7 +83,7 @@ A plain Map box holds one thing. Suppose the box labelled `"a"` must hold every 
 import console from "std/console";
 import { MultiMap } from "std/collections";
 
-const grouped = new MultiMap<string, number>();
+const grouped = new MultiMap<string, f64>();
 grouped.add("a", 1);
 grouped.add("a", 2);
 grouped.add("b", 3);
@@ -134,7 +134,7 @@ console.log(grouped.size); // prints: 0
 import console from "std/console";
 import { LRUCache, MultiMap } from "std/collections";
 
-const cache = new LRUCache<string, number>(2);
+const cache = new LRUCache<string, f64>(2);
 cache.set("a", 1);
 cache.set("b", 2);
 console.log(cache.get("a")); // prints: 1 (touches 'a')
@@ -146,7 +146,7 @@ console.log(cache.capacity); // prints: 2
 cache.delete("a");
 console.log(cache.keys().join(",")); // prints: c
 
-const scores = new MultiMap<string, number>();
+const scores = new MultiMap<string, f64>();
 scores.add("amy", 10);
 scores.add("amy", 15);
 scores.add("bo", 7);
@@ -177,7 +177,7 @@ Notice the philosophical split between this chapter's pair. The LRUCache forgets
 
 ## How the cache and tray tables work
 
-Underneath, the LRUCache keeps a flat hash map from key to entry slot plus a doubly-linked list threaded through the slots by index — head is most-recently-used, tail is least — with evicted slots recycled through a free list, so a long-lived cache does not retain every key it ever held. `get` and `set` unlink and re-link at the head; eviction unlinks the tail. The MultiMap uses a power-of-two open-addressed table with one small inline vector per key (first value inline, spills only when a second value arrives), reusing the same SameValueZero hashing as Map. Both speak the project count width for `size` and `capacity`: `number` in a `"typescript"` package, an exact unsigned integer in a `"native"` one — so a capacity above the 32-bit range is preserved rather than truncated in native code.
+Underneath, the LRUCache keeps a flat hash map from key to entry slot plus a doubly-linked list threaded through the slots by index — head is most-recently-used, tail is least — with evicted slots recycled through a free list, so a long-lived cache does not retain every key it ever held. `get` and `set` unlink and re-link at the head; eviction unlinks the tail. The MultiMap uses a power-of-two open-addressed table with one small inline vector per key (first value inline, spills only when a second value arrives), reusing the same SameValueZero hashing as Map. Both speak the project count width for `size` and `capacity`: `f64` in a `"typescript"` package, an exact unsigned integer in a `"native"` one — so a capacity above the 32-bit range is preserved rather than truncated in native code.
 
 ## Recap
 

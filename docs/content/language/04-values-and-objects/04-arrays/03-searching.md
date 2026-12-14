@@ -35,7 +35,7 @@ console.log(`${row.includes(20, -2)}`); // true — search starts 2 boxes from t
 
 Two exactness notes:
 
-- Equality for numbers follows the JavaScript *SameValueZero* rule: `NaN` finds `NaN`, and `+0` and `-0` count as equal. For text and booleans it is ordinary equality. The searched value must match the element type — `row.includes("20")` on a `number[]` is a compile error, not a quiet `false`.
+- Equality for numbers follows the JavaScript *SameValueZero* rule: `NaN` finds `NaN`, and `+0` and `-0` count as equal. For text and booleans it is ordinary equality. The searched value must match the element type — `row.includes("20")` on a `f64[]` is a compile error, not a quiet `false`.
 - These searches scan one box at a time, count `0, 1, 2, …`, and stop at the first hit. On a very large row searched very often, that linear scan is the cost to watch (see *What a search costs* below).
 
 ## Searching a sorted row: `binarySearch(target)`
@@ -89,7 +89,7 @@ const temps = [12, 30, 8, 25];
 console.log(`${temps.some((t) => t > 28)}`); // true — 30 qualifies
 console.log(`${temps.every((t) => t > 5)}`); // true — all four qualify
 console.log(`${temps.every((t) => t > 10)}`); // false — 8 fails
-const none: number[] = [];
+const none: f64[] = [];
 console.log(`${none.some((t) => t > 0)}`); // false
 console.log(`${none.every((t) => t > 0)}`); // true — vacuously
 ```

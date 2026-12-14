@@ -59,7 +59,7 @@ Keep the contract minimal: compute, compare, and exit non-zero (for example by t
 ```ts
 import console from "std/console";
 
-function add(a: number, b: number): number {
+function add(a: f64, b: f64): f64 {
   return a + b;
 }
 

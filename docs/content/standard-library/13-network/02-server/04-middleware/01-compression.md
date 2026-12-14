@@ -278,7 +278,7 @@ The `Vary: Accept-Encoding` note is added as soon as the first three gates pass 
 
 ### Writing your own gate
 
-A custom `filter` **replaces** the default kind check wholesale (gates 1, 2, 4, 5, 6 still apply — only the kind decision becomes yours). Signature forms, all synchronous `→ boolean`:
+A custom `filter` **replaces** the default kind check wholesale (gates 1, 2, 4, 5, 6 still apply — only the kind decision becomes yours). Signature forms, all synchronous `→ bool`:
 
 ```ts
 filter: (req, res) => { ... }  // both gifts available
@@ -286,7 +286,7 @@ filter: (req) => { ... }       // request only
 filter: () => true             // decided without either (rare)
 ```
 
-"The request only" and "neither" forms are real: the runtime adapts to whichever arity you write. The compiler types the two-argument form as `(req, res) => boolean` and insists the return is a synchronous boolean.
+"The request only" and "neither" forms are real: the runtime adapts to whichever arity you write. The compiler types the two-argument form as `(req, res) => bool` and insists the return is a synchronous boolean.
 
 **The classic opt-out pattern** (a per-request escape hatch), written the CP3 way:
 
@@ -335,7 +335,7 @@ compression({
 });
 ```
 
-- **What it is:** a `params` object whose keys are **Brotli encoder parameter numbers** and whose values are unsigned 32-bit numbers. CP3 stores them as `(number, value)` pairs and applies each to the Brotli encoder in order, at packing time. Key `1` is Brotli's quality parameter (range 0–11 in Brotli itself; CP3's default is **4**, set by the runtime *before* your params — so `{ 1: 9 }` overrides to maximum effort, `{ 1: 1 }` to fastest).
+- **What it is:** a `params` object whose keys are **Brotli encoder parameter numbers** and whose values are unsigned 32-bit numbers. CP3 stores them as `(f64, value)` pairs and applies each to the Brotli encoder in order, at packing time. Key `1` is Brotli's quality parameter (range 0–11 in Brotli itself; CP3's default is **4**, set by the runtime *before* your params — so `{ 1: 9 }` overrides to maximum effort, `{ 1: 1 }` to fastest).
 - **Invalid numbers fail loudly:** an unrecognized parameter number makes the encoder refuse setup and the request fails with a `RangeError` (`compression: invalid Brotli encoder parameter`) at first write. Non-numeric keys/values are stopped earlier, at compile time.
 - **Other parameter numbers** exist in Brotli (window size, mode, block length, and friends — the Brotli `encode.h` header enumerates them). They are genuinely advanced: reach for quality first; touch the rest only with Brotli documentation open and a benchmark harness warm.
 - **Automatic size hint:** when your body's size is known, CP3 whispers it to the encoder as a size hint before your params apply. No option needed; the hint just helps Brotli plan.

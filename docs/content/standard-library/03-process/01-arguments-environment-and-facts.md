@@ -95,7 +95,7 @@ process.chdir("sub"); // move "here" into sub/; throws if it cannot be entered
 ## Step 5: your id badge and machine — `pid`, `ppid`, `platform`, `arch`, `version`
 
 ```ts
-process.pid;      // your process id (u32 in native mode)
+process.pid;      // your process id (`u32`)
 process.ppid;     // your parent's process id
 process.platform; // "win32" | "darwin" | "linux"
 process.arch;     // "x64" | "arm64"
@@ -110,7 +110,7 @@ In plain words: `pid` is your numeric name tag in the operating system's process
 
 The generated entry point fills `argv` before your first statement. The environment map is a runtime map seeded once from the OS environment (empty OS values dropped at seed time) — which is why `env.load` writes and `process.env.set` writes are visible to `has` even when empty, while untouched empty OS variables are not. `exit` flushes stdio then terminates via the OS; `exitCode` is a stored integer consulted at natural termination (and by the exit hooks in [lifecycle](./03-lifecycle.md)). `chdir` calls the operating system's change-directory, so its errors are the OS's errors, rethrown catchably. `pid`/`ppid` read the OS process table; `platform`/`arch`/`version` are compile-time/runtime constants.
 
-**Numeric widths:** in a `"typescript"` package `pid`/`ppid` are `number` and exit codes are `number`. In a `"native"` package the exact widths apply: `pid`/`ppid` are `u32`, `exit`/`exitCode` are `i32` — an exit status never passes through a float in native mode.
+**Numeric widths:** `pid`/`ppid` are `u32`; `exit`/`exitCode` are `i32`. These values remain exact integers.
 
 ## The notebook's two faces
 
@@ -125,10 +125,10 @@ The generated entry point fills `argv` before your first statement. The environm
 | `argv` | `string[]` | Command-line words; element 0 is the executable name |
 | `env` | `Map<string, string>` | The settings notebook: `get` (→ `undefined` if absent), `has`, `set` |
 | `exit(code)` | `void` | Flush stdio and terminate now with `code` |
-| `exitCode` | `number` (`i32` native) | Stored exit code (default `0`); assigning does not exit |
+| `exitCode` | `f64` (`i32` native) | Stored exit code (default `0`); assigning does not exit |
 | `cwd()` | `string` | Current working directory |
 | `chdir(path)` | `void` | Move the working directory; throws on failure |
-| `pid` / `ppid` | `number` (`u32` native) | Your id / your parent's id (`0` = no named parent) |
+| `pid` / `ppid` | `f64` (`u32` native) | Your id / your parent's id (`0` = no named parent) |
 | `platform` | `string` | `"win32"`, `"darwin"`, or `"linux"` |
 | `arch` | `string` | `"x64"` or `"arm64"` |
 | `version` | `string` | CP3 runtime version |

@@ -3,7 +3,7 @@ title: "Verifying and validating"
 ---
 ## Definition
 
-Sometimes you do not want the parsed value, and you do not want an exception either — you want a **verdict**: "is this text acceptable JSON of shape `T`: yes or no?" That is `JSON.verify<T>(text)`. It runs the *exact same checker* as `JSON.parse<T>` — same type-argument rules, same required/optional/extra-key semantics, same duplicate-key and malformed-text handling — and folds the result into a `boolean`. Parse keeps the value and throws on failure; verify keeps only the verdict and never throws.
+Sometimes you do not want the parsed value, and you do not want an exception either — you want a **verdict**: "is this text acceptable JSON of shape `T`: yes or no?" That is `JSON.verify<T>(text)`. It runs the *exact same checker* as `JSON.parse<T>` — same type-argument rules, same required/optional/extra-key semantics, same duplicate-key and malformed-text handling — and folds the result into a `bool`. Parse keeps the value and throws on failure; verify keeps only the verdict and never throws.
 
 The second half of this page is the discipline that surrounds both functions: **structural validation is not application validation**, and confusing them is how bad data sails through checked parsers into trusted code.
 
@@ -11,7 +11,7 @@ The second half of this page is the discipline that surrounds both functions: **
 
 ```ts
 interface Settings {
-  retries: number;
+  retries: f64;
   endpoint: string;
 }
 
@@ -66,7 +66,7 @@ import console from "std/console";
 import JSON from "std/json";
 
 interface Settings {
-  retries: number;
+  retries: f64;
   endpoint: string;
 }
 
@@ -98,7 +98,7 @@ shape ok, application rule rejected: negative retries
 shape rejected
 ```
 
-The middle line is the lesson: `-1` is a perfectly good `number` structurally, and only the application rule catches it.
+The middle line is the lesson: `-1` is a perfectly good `f64` structurally, and only the application rule catches it.
 
 ## How it works underneath
 

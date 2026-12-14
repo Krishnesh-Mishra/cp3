@@ -28,4 +28,4 @@ console.log(`Hello, ${line}`);
 - At end of input (EOF) it resolves with `""`, so check for the empty string before parsing the line as a number.
 - `console.log` accepts several arguments and joins them; template literals have the same behavior as in TS.
 
-**Recap:** import `console`, `Math`, and `JSON`; timers, `Promise`, `parseInt`, and `parseFloat` (typescript mode) need no import. **Next:** [Rules that change](../02-rules-that-change/index.md).
+**Recap:** import `console`, `Math`, and `JSON`; timers and `Promise` need no import. Parse numeric text with checked `parseTo<T>(text)`. **Next:** [Rules that change](../02-rules-that-change/index.md).

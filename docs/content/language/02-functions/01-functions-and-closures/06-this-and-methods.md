@@ -17,11 +17,11 @@ Inside a class, methods need a way to talk about *the object they were called on
 import console from "std/console";
 
 class Counter {
-  n: number = 10;
-  read(): number {
+  n: f64 = 10;
+  read(): f64 {
     return this.n;
   }
-  bump(): number {
+  bump(): f64 {
     this.n = this.n + 1;
     return this.n;
   }
@@ -37,7 +37,7 @@ Expected output:
 10 11 11
 ```
 
-`this.n` reads (and here writes) the field of the instance the method ran on. `this` is typed as the enclosing class: inside `Counter`, `this` is a `Counter`, so `this.n` is checked as its declared `number` field, and a typo like `this.m` is a compile error, not a silent `undefined`. Calling another method through `this` (`this.reset()`) dispatches on the actual instance, subclasses included — inheritance itself is taught in [Classes and interfaces](/language/04-values-and-objects/02-classes-and-interfaces).
+`this.n` reads (and here writes) the field of the instance the method ran on. `this` is typed as the enclosing class: inside `Counter`, `this` is a `Counter`, so `this.n` is checked as its declared `f64` field, and a typo like `this.m` is a compile error, not a silent `undefined`. Calling another method through `this` (`this.reset()`) dispatches on the actual instance, subclasses included — inheritance itself is taught in [Classes and interfaces](/language/04-values-and-objects/02-classes-and-interfaces).
 
 ## The CP3 difference: detached methods keep their object
 
@@ -45,8 +45,8 @@ Expected output:
 import console from "std/console";
 
 class Counter {
-  n: number = 10;
-  read(): number { return this.n; }
+  n: f64 = 10;
+  read(): f64 { return this.n; }
 }
 
 const c = new Counter();

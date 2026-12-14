@@ -7,7 +7,7 @@ title: "Return and unreachable paths"
 
 ## The words in plain language
 
-- A **return type** is the kind of value a function promises to hand back, written after the parameter list: `function f(): number`.
+- A **return type** is the kind of value a function promises to hand back, written after the parameter list: `function f(): f64`.
 - A **path** is one route from the function's first line to its end, following the branches taken.
 - A path is **unreachable** when no execution can arrive there — typically statements written after a `return` in the same block.
 
@@ -16,7 +16,7 @@ title: "Return and unreachable paths"
 ```ts
 import console from "std/console";
 
-function isBig(n: number): boolean {
+function isBig(n: f64): bool {
   if (n > 100) {
     return true;
   }
@@ -40,7 +40,7 @@ If the declared return type is not `undefined`, the analyzer requires a value on
 ```ts
 import console from "std/console";
 
-function sign(n: number): string {
+function sign(n: f64): string {
   if (n > 0) {
     return "pos";
   } else if (n < 0) {
@@ -51,7 +51,7 @@ function sign(n: number): string {
 
 console.log(`${sign(-2)} ${sign(0)}`); // neg zero
 
-// function broken(n: number): string {
+// function broken(n: f64): string {
 //   if (n > 0) { return "pos"; }
 // } // CP3504 — the n <= 0 path reaches the end with no value
 ```
@@ -61,7 +61,7 @@ console.log(`${sign(-2)} ${sign(0)}`); // neg zero
 ## Unreachable code
 
 ```ts
-function f(): number {
+function f(): f64 {
   return 1;
   // never reached: the checker knows this code cannot run
 }
@@ -78,7 +78,7 @@ A `return` inside a `finally` block does **not** override the pending completion
 ```ts
 import console from "std/console";
 
-function firstBig(values: number[]): number {
+function firstBig(values: f64[]): f64 {
   for (const v of values) {
     if (v > 100) {
       return v; // early exit from inside the loop

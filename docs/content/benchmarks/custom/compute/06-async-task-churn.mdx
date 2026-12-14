@@ -109,7 +109,7 @@ runtime has its own:
   checkpoint is `await Promise.resolve(dummy)` three times (plus the
   extra one every 4096th), where `dummy` is an `i64` variable holding
   0 - the `<i64>` dummy typing that makes the promise a
-  `Promise<i64>` instead of the `Promise<number>` a bare `0` literal
+  `Promise<i64>` instead of the `Promise<f64>` a bare `0` literal
   infers (the same dummy-typing pattern as promise-chain's
   `let p: Promise<i64> = Promise.resolve(0)` resolved value; see the
   cp3 notes below). Invoking the async function allocates a fresh
@@ -130,10 +130,10 @@ Two native-mode spellings are forced (both verified by building this
 entry): `String.fromCharCode` takes `u16` and `charCodeAt` takes
 `usize`, so the `i64` codes/indices/length go through
 `parseTo<u16>(...)` / `parseTo<usize>(...)` / `parseTo<i64>(...)` - no
-implicit numeric conversions in native mode (CP3411 otherwise). And
+implicit numeric conversions (CP3411). And
 the resolved dummy is typed `<i64>`: `let dummy: i64 = 0;` followed by
 `await Promise.resolve(dummy)` carries `Promise<i64>`, where the
-literal spelling `Promise.resolve(0)` infers `Promise<number>` (the
+literal spelling `Promise.resolve(0)` infers `Promise<f64>` (the
 promise-chain entry documents that inference; a bare await of it is
 not the typed dummy this row specifies).
 

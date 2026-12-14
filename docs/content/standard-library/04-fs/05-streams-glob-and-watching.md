@@ -101,7 +101,7 @@ Returns a `Statfs` for the filesystem volume containing `path`:
 | `files` | Total inodes (file slots) |
 | `ffree` | Free inodes |
 
-The six counts are `u64` in a native package (exact; `number` in typescript mode), like `FileStats.size`. Free space in bytes ≈ `bsize × bfree` (or `bavail` for what *you* may use). Use for "is there room?" prechecks and diagnostics — remembering that between check and write, other processes share the same volume (the check-then-use warning of chapter 02 applies here too).
+The six counts are exact `u64` values, like `FileStats.size`. Free space in bytes ≈ `bsize × bfree` (or `bavail` for what *you* may use). Use for "is there room?" prechecks and diagnostics — remembering that between check and write, other processes share the same volume (the check-then-use warning of chapter 02 applies here too).
 
 ## Step 6: the magic numbers, named — `fs.constants`
 

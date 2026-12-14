@@ -1,35 +1,37 @@
 ---
-title: Migrating to native-only CP3
+title: Numeric types in every CP3 project
 ---
 
-CP3 uses one type system for standalone files, projects, and dependencies. A project's `package.json` needs no numeric configuration.
+CP3 uses the same native scalar types in standalone files, projects, and packages. Numeric behavior does not depend on a project setting. Use `i32`, `u64`, `f64`, and the other fixed-width types directly. Boolean values use `bool`.
 
-## Update the project
+## Literal inference
 
-1. Remove `typeSystem` from `package.json` and remove `--type-system` from scripts that call `cp3 init`.
-2. Replace `number` annotations with `f64` for floating-point values or a suitable integer type for exact values. Replace `boolean` with `bool`.
-3. Check arithmetic that previously used implicit doubles. An unconstrained `const n = 1` now infers `i32`. Use `const n: f64 = 1` when the value participates in floating-point arithmetic. For example, after `const units = 5`, `units / 2` uses integer division. Annotating `units: f64` gives floating-point division.
-4. Run `cp3 check` and resolve width mismatches. For loops that count up to `xs.length`, declare the counter as `usize`. Use `for…of` when you only need the elements.
-5. Rebuild packages from migrated source and reinstall them. The native-only compiler expects format 3 `.cp3pak` archives. Build caches from earlier compilers need to be regenerated.
+An unconstrained integer literal starts at `i32` and widens to the smallest supported integer type that can hold its exact value. A fractional literal defaults to `f64`. Context can choose a different type.
 
-## Replace numeric built-ins
+```ts
+const count = 12;                  // i32
+const ratio = 0.5;                 // f64
+const port: u16 = 8080;            // context selects u16
+const ids: u64[] = [9007199254740993];
+const size = ids.length;           // usize
+```
 
-Use `parseTo<i64>(text)` to parse an exact integer or `parseTo<f64>(text)` to parse a floating-point value. Each parser checks the entire input. For example, the former loose parser returned `42` for `"42px"`, while checked parsing rejects that input. Trim any intentional suffix before parsing, and review handling of `SyntaxError` and `RangeError` where the old code expected `NaN`.
+Integer literals are checked from their source digits, so values above 2^53 remain exact. Integer arithmetic is checked for overflow. Integer division truncates toward zero. Annotate a value as `f64` when it should use floating-point arithmetic.
 
-`isNaN(value)` and `isFinite(value)` take an `f64`. Use `NaN`, `Infinity`, and `-Infinity` for floating-point sentinels. Formatting methods such as `.toFixed()` and `.toString()` remain available.
+## Conversion and parsing
 
-## Standard-library integer widths
+`parseTo<T>(value)` parses all of a string and checks the target range. It also performs checked conversions between numeric types and can format a value as a string. Invalid text throws `SyntaxError`, while out-of-range or inexact integer conversions throw `RangeError`. Handle these errors when input is not already validated.
 
-| API | Type |
-| --- | --- |
-| Lengths, sizes, and collection counts | `usize` |
-| Signed search results such as `indexOf()` | `isize` |
-| Network ports and status codes | `u16` |
-| File sizes and 64-bit checksums | `u64` |
-| Epoch timestamps | `i64` |
-| Process IDs and exit codes | `u32` and `i32` |
-| Byte values | `u8` |
+```ts
+const whole: i64 = parseTo<i64>(input);
+const measurement: f64 = parseTo<f64>(input);
+const text: string = parseTo<string>(whole);
+```
 
-`charCodeAt()` and `codePointAt()` return `f64`, which can represent the out-of-range `NaN` sentinel. Package exports preserve their declared types, including exact integers larger than 2⁵³.
+For explicit numeric conversions, `value as T` checks that the result is representable. Mixed numeric types do not silently convert.
 
-See [Numeric rules](./03-numeric-rules.md) for inference, arithmetic, and checked conversions.
+## Standard-library widths
+
+APIs retain their native return types. Collection lengths and sizes use `usize`, signed search results use `isize`, ports use `u16`, file sizes and 64-bit checksums use `u64`, and epoch timestamps use `i64`. Package boundaries preserve these declared widths, including exact integers above 2^53.
+
+See [Numeric rules](./03-numeric-rules.md) for inference, arithmetic, indexing, and conversions.

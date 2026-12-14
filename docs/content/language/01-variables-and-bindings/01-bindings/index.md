@@ -51,7 +51,7 @@ The statements, in order:
 
 ## The map of this chapter
 
-- [Declaring names with `let` and `const`](./01-declaring-names.md) — the two everyday keywords, type annotations (`let count: number = 0`), and declaring several names at once.
+- [Declaring names with `let` and `const`](./01-declaring-names.md) — the two everyday keywords, type annotations (`let count: f64 = 0`), and declaring several names at once.
 - [Assigning and updating](./02-assigning-and-updating.md) — changing values with `=`, `+=`, and `++`; what the compiler rejects (reassigning a `const`, using a name twice in one room, changing the kind of value).
 - [`var`: the legacy way](./03-var-and-hoisting.md) — the older keyword, its one distinctive behaviour (a name that exists *before* its line, holding `undefined`), and the reasons it persists in the language.
 
@@ -63,7 +63,7 @@ Ask one question: *will this label ever need to point at a different value?*
 | --- | --- | --- |
 | The value is set once and stays | `const` | The compiler then *guarantees* that no reassignment occurs — including an accidental one months later. |
 | The value is replaced as the program runs (counters, accumulators, "current selection") | `let` | Reassignment is the job of `let`. |
-| A list or object whose *contents* change, but the label stays | usually `const` | Example: `const scores: number[] = [7, 8]; scores.push(9);` — the label never moves; the list grows. The [Mutability](../03-mutability.md) lesson explains this in full. |
+| A list or object whose *contents* change, but the label stays | usually `const` | Example: `const scores: f64[] = [7, 8]; scores.push(9);` — the label never moves; the list grows. The [Mutability](../03-mutability.md) lesson explains this in full. |
 | A value that may start absent and be filled in later | `let` with an explicit type, such as `let chosen: string \| undefined = undefined;` | The type must admit both states; the [Types chapter](../02-types/index.md) teaches how. |
 
 Start with `const`. If reassignment is refused, the compiler is reporting that the program shape requires `let` for that name — change that one declaration to `let`.

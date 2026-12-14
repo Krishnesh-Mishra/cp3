@@ -3,7 +3,7 @@ title: Typed arrays, buffers, and DataView
 ---
 ## Definition
 
-A normal CP3 array (`number[]`, `string[]`) is a row of labeled boxes. Each box holds a full value, and the row can grow by adding more boxes. That flexibility costs space and speed.
+A normal CP3 array (`f64[]`, `string[]`) is a row of labeled boxes. Each box holds a full value, and the row can grow by adding more boxes. That flexibility costs space and speed.
 
 A **typed array** is a different beast: a row of *fixed-size slots* packed tightly in raw memory (a **buffer** — a plain stretch of bytes). Every slot in one typed array is the same kind of number, at the same size: all 1-byte whole numbers, all 8-byte decimals, and so on. No labels, no growth — just dense, predictable storage that maps exactly onto files, network packets, and machine memory.
 
@@ -32,11 +32,11 @@ The runtime defines eleven typed-array classes. "Width" is each slot's size in b
 | `Int32Array` | 4 | Whole numbers, ±2 billionish |
 | `Uint32Array` | 4 | Whole numbers, 0…4 billionish |
 | `Float32Array` | 4 | Decimals, single precision (coarser) |
-| `Float64Array` | 8 | Decimals, double precision (the usual `number` precision) |
+| `Float64Array` | 8 | Decimals, double precision (the usual `f64` precision) |
 | `BigInt64Array` | 8 | Signed 64-bit storage — see the warning below |
 | `BigUint64Array` | 8 | Unsigned 64-bit storage — see the warning below |
 
-**Honest warning about the BigInt-named pair:** the currently exposed indexed value type is `number`. The runtime converts their stored 64-bit values through `double`, so integers beyond what a float represents exactly lose precision when read back. Do **not** use these two classes for exact large-integer arithmetic through indexed reads — that promise does not exist in CP3 today.
+**Honest warning about the BigInt-named pair:** the currently exposed indexed value type is `f64`. The runtime converts their stored 64-bit values through `double`, so integers beyond what a float represents exactly lose precision when read back. Do **not** use these two classes for exact large-integer arithmetic through indexed reads — that promise does not exist in CP3 today.
 
 ## Step 2: making typed arrays — three doors
 
@@ -83,18 +83,18 @@ const bytes = new Uint8Array(2);
 bytes[0] = 65;
 bytes[1] = 66;
 
-const missing: number | undefined = bytes[5]; // undefined — read out of range
+const missing: f64 | undefined = bytes[5]; // undefined — read out of range
 bytes[5] = 99;                                 // silently ignored — write out of range
 bytes[-1] = 7;                                 // ignored too (negative index)
 ```
 
 The rules, completely:
 
-- In-range read → the slot's `number` value.
-- Read at a negative, fractional, or too-large index → `undefined`. (The `number | undefined` annotation above is required spelling in typescript mode because the compiler knows reads can miss.)
+- In-range read → the slot's `f64` value.
+- Read at a negative, fractional, or too-large index → `undefined`. (Use `f64 | undefined` because reads can miss.)
 - Out-of-range write → ignored. No error, no growth, no corruption — in every build mode. Indexing mistakes are *boring* here by design.
 
-**View facts, as properties:** `.length` (slot count), `.byteLength` (slots × width), `.byteOffset` (where the window starts in its backing buffer), `.buffer` (the backing buffer itself), and `BYTES_PER_ELEMENT` (the class's slot width, e.g. `view.BYTES_PER_ELEMENT`). In a `"native"` package these are `usize`/`u8`-flavored (length `usize`, indexes `isize`, `BYTES_PER_ELEMENT` `u8`); typescript mode keeps `number` throughout.
+**View facts, as properties:** `.length` (slot count), `.byteLength` (slots × width), `.byteOffset` (where the window starts in its backing buffer), `.buffer` (the backing buffer itself), and `BYTES_PER_ELEMENT` (the class's slot width, e.g. `view.BYTES_PER_ELEMENT`). Lengths and byte offsets use `usize`, relative indexes use `isize`, and `BYTES_PER_ELEMENT` uses `u8`.
 
 ## Step 5: the everyday methods
 

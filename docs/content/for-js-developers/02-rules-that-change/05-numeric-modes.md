@@ -2,7 +2,7 @@
 title: Numeric types
 ---
 
-JavaScript uses a double for ordinary numbers. In CP3, use `f64` for those calculations and `bool` for logical values.
+JavaScript uses a double for ordinary numbers. In CP3, integer literals infer native integer types and fractional literals use `f64`. Use `f64` when a calculation needs fractional values, and use integer types when values must remain exact.
 
 ```ts
 const count = 5;            // i32
@@ -12,10 +12,10 @@ const ids: u64[] = [9007199254740993];
 const size = ids.length;    // usize
 ```
 
-Integer division truncates toward zero. Arithmetic overflow raises an error. An import preserves the declared width, so a package can return an exact `u64` identifier.
+Integer division truncates toward zero, and integer overflow raises an error. Packages preserve the declared width of exported values, so a `u64` identifier remains exact across imports.
 
-Use `parseTo<i64>(text)` or `parseTo<f64>(text)` for checked conversion. Handle invalid syntax and out-of-range values explicitly. A parser that previously accepted a numeric prefix may need separate input validation.
+Use `parseTo<i64>(text)` or `parseTo<f64>(text)` for checked parsing. The entire input is parsed. Invalid syntax and out-of-range values raise errors.
 
-See the [migration guide](/language/07-native-types/01-project-type-system/) and [numeric rules](/language/07-native-types/03-numeric-rules/).
+See [Numeric types in every CP3 project](/language/07-native-types/01-project-type-system/) and [Numeric rules](/language/07-native-types/03-numeric-rules/).
 
 Continue to [Data, errors, and finding APIs](../03-data-errors-and-apis/index.md).

@@ -76,7 +76,7 @@ A throw raised inside a function propagates to the enclosing handler; a throw in
 ```ts
 import console from "std/console";
 
-function load(): number {
+function load(): f64 {
   throw new RangeError("index 9 out of range");
 }
 
@@ -101,7 +101,7 @@ The `finally` block runs when control leaves its `try`/`catch` by **any** route:
 ```ts
 import console from "std/console";
 
-function loadValue(): number {
+function loadValue(): f64 {
   try {
     return 7;
   } finally {
@@ -136,7 +136,7 @@ An `async` function that throws does not throw at the call site; its promise **r
 ```ts
 import console from "std/console";
 
-async function fail(): Promise<number> {
+async function fail(): Promise<f64> {
   throw new Error("x");
 }
 
@@ -156,10 +156,10 @@ Unhandled rejections (a rejected promise nobody awaits or catches) terminate the
 ```ts
 import console from "std/console";
 
-function parsePort(text: string): number {
-  const n = Number(text); // (global conversion — see Global builtins)
+function parsePort(text: string): f64 {
+  const n = parseTo<f64>(text); // checked conversion — see Global builtins
   if (n !== n) {
-    throw new Error(`not a number: ${text}`);
+    throw new Error(`not a f64: ${text}`);
   }
   return n;
 }
@@ -168,7 +168,7 @@ try {
   console.log(`${parsePort("8080")}`); // 8080
   console.log(`${parsePort("eighty")}`); // throws before printing
 } catch (e) {
-  console.log(`failed: ${e.message}`); // failed: not a number: eighty
+  console.log(`failed: ${e.message}`); // failed: not a f64: eighty
 } finally {
   console.log("done"); // done
 }

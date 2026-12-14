@@ -7,8 +7,8 @@ How a class stores data: **fields** (one storage slot per instance), **initialis
 
 ## The words in plain language
 
-- A **field** is a named slot that every instance of the class carries. `value: number` on a Counter means *every Counter instance has a `value` box holding a number*.
-- An **initialiser** is a starting value written at the declaration: `count: number = 0` means "start each new instance at 0".
+- A **field** is a named slot that every instance of the class carries. `value: f64` on a Counter means *every Counter instance has a `value` box holding a number*.
+- An **initialiser** is a starting value written at the declaration: `count: f64 = 0` means "start each new instance at 0".
 - A **constructor** is the special method named `constructor`. It runs exactly once for each instance, at creation, and brings the fields to a valid initial state. A constructor is never called directly; `new` invokes it.
 - `this` means "the instance being built / being worked on". Inside the constructor, `this.value = initial` stores the argument into *this new instance's* `value` box.
 
@@ -18,13 +18,13 @@ How a class stores data: **fields** (one storage slot per instance), **initialis
 import console from "std/console";
 
 class Counter {
-  value: number;
+  value: f64;
 
-  constructor(initial: number) {
+  constructor(initial: f64) {
     this.value = initial;
   }
 
-  current(): number {
+  current(): f64 {
     return this.value;
   }
 }
@@ -44,7 +44,7 @@ import console from "std/console";
 
 class Person {
   name: string = "Ada";
-  active: boolean = true;
+  active: bool = true;
 }
 
 const p = new Person(); // no constructor needed: initialisers run instead
@@ -60,18 +60,18 @@ A field declared **without** an initialiser and **never assigned in any construc
 
 ```ts
 class Example {
-  a: number = 1; // initialised — fine
-  b: number; // assigned in the constructor below — fine
-  c!: number; // "definite assignment": you promise a value arrives before use
-  d?: number; // optional: may legitimately be absent (next section)
+  a: f64 = 1; // initialised — fine
+  b: f64; // assigned in the constructor below — fine
+  c!: f64; // "definite assignment": you promise a value arrives before use
+  d?: f64; // optional: may legitimately be absent (next section)
 
-  constructor(b: number) {
+  constructor(b: f64) {
     this.b = b;
   }
 }
 ```
 
-The `!` after the name (`c!: number`) is a *promise to the checker*: "this field will hold a real value before anyone reads it, even though the compiler cannot see where". Use it sparingly — it silences a check, so it should only be used when a real assignment path (a setter, a later setup call) exists outside constructors.
+The `!` after the name (`c!: f64`) is a *promise to the checker*: "this field will hold a real value before anyone reads it, even though the compiler cannot see where". Use it sparingly — it silences a check, so it should only be used when a real assignment path (a setter, a later setup call) exists outside constructors.
 
 ## Optional fields
 
@@ -105,7 +105,7 @@ A constructor parameter carrying an access modifier (`public`, `private`, `prote
 import console from "std/console";
 
 class Point {
-  constructor(public x: number, readonly y: number) {}
+  constructor(public x: f64, readonly y: f64) {}
 }
 
 const p = new Point(1, 2);
@@ -127,11 +127,11 @@ Rules that the checker enforces:
 import console from "std/console";
 
 class BankAccount {
-  balance: number = 0; // initialised
+  balance: f64 = 0; // initialised
   owner: string; // set by the constructor
   nickname?: string; // optional
 
-  constructor(owner: string, opening: number) {
+  constructor(owner: string, opening: f64) {
     this.owner = owner;
     this.balance = opening;
   }

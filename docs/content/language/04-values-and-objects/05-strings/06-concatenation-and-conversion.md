@@ -22,7 +22,7 @@ console.log("CP" + "3"); // CP3
 const first = "Ada";
 const last = "Lovelace";
 console.log(first + " " + last); // Ada Lovelace
-// console.log("count: " + 3); // compile error — string + number is banned here
+// console.log("count: " + 3); // compile error — string + f64 is banned here
 ```
 
 Why so strict? Because silent conversion hides bugs: `"5" + 3` becoming `"53"` is a classic source of wrong output. CP3 makes you convert on purpose, where the reader can see the intent.
@@ -51,7 +51,7 @@ When you need text outside a template — to store, compare, or pass to an API t
 ```ts
 import console from "std/console";
 
-const n: number = 3;
+const n: f64 = 3;
 console.log("count: " + String(n)); // count: 3
 console.log(String(true)); // true
 console.log(String(2.5)); // 2.5

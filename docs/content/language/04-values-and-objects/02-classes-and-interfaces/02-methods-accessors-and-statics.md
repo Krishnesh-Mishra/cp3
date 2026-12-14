@@ -20,13 +20,13 @@ Behaviour: **methods** (functions inside the class, run against an instance), **
 import console from "std/console";
 
 class Counter {
-  value: number;
+  value: f64;
 
-  constructor(initial: number) {
+  constructor(initial: f64) {
     this.value = initial;
   }
 
-  increment(): number {
+  increment(): f64 {
     this.value = this.value + 1;
     return this.value;
   }
@@ -45,7 +45,7 @@ console.log(`${c.value}`); // 0
 Notes:
 
 - Parameters, return types, and bodies are checked like ordinary functions. A method with no annotated return type infers it.
-- Methods may also be spelled with the `function` keyword in a class body (`area(): number { … }` and `function area(): number { … }` are both accepted forms in the corpus). The short spelling above is the house style of this chapter.
+- Methods may also be spelled with the `function` keyword in a class body (`area(): f64 { … }` and `function area(): f64 { … }` are both accepted forms in the corpus). The short spelling above is the house style of this chapter.
 - **Extracting a method loses `this`.** `const f = c.increment; f()` does not carry the counter along. Call methods through the instance, or capture the instance in an arrow: `const f = () => c.increment();`.
 
 ## Accessors: `get` and `set`
@@ -56,13 +56,13 @@ An accessor makes a property *computed*: reading `temp.celsius` runs the getter;
 import console from "std/console";
 
 class Temperature {
-  private raw: number = 0;
+  private raw: f64 = 0;
 
-  get celsius(): number {
+  get celsius(): f64 {
     return this.raw;
   }
 
-  set celsius(value: number) {
+  set celsius(value: f64) {
     this.raw = value;
   }
 }
@@ -72,7 +72,7 @@ t.celsius = 21;
 console.log(`${t.celsius}`); // 21 — the setter stored it; the getter returned it
 ```
 
-The getter without an annotation infers its return type from its body (`get value() { return this.amount; }` reads as `number`). Accessors can be `static` too, and either half of the pair can be declared alone (a read-only computed property needs only `get`).
+The getter without an annotation infers its return type from its body (`get value() { return this.amount; }` reads as `f64`). Accessors can be `static` too, and either half of the pair can be declared alone (a read-only computed property needs only `get`).
 
 ## Static members and static blocks
 
@@ -80,13 +80,13 @@ The getter without an annotation infers its return type from its body (`get valu
 import console from "std/console";
 
 class Registry {
-  static all: Map<string, number>;
+  static all: Map<string, f64>;
 
   static {
     Registry.all = new Map();
   }
 
-  static register(name: string, value: number): undefined {
+  static register(name: string, value: f64): undefined {
     Registry.all.set(name, value);
   }
 }
@@ -107,10 +107,10 @@ Two spellings, one rule-set:
 import console from "std/console";
 
 class Vault {
-  private code: number = 41; // the modifier spelling
+  private code: f64 = 41; // the modifier spelling
   #token: string = "abc"; // the #-name spelling
 
-  tryCode(guess: number): boolean {
+  tryCode(guess: f64): bool {
     return guess === this.code;
   }
 
@@ -134,13 +134,13 @@ Both forms work for fields, methods, and accessors, and both combine with `stati
 import console from "std/console";
 
 class Thermostat {
-  private stored: number = 20;
+  private stored: f64 = 20;
 
   get mode(): string {
     return this.stored >= 22 ? "warm" : "cool";
   }
 
-  set setting(v: number) {
+  set setting(v: f64) {
     this.stored = v >= 10 && v <= 30 ? v : this.stored;
   }
 

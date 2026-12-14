@@ -63,7 +63,7 @@ One line, one integer: `613781`.
 
 `json-roundtrip` uses a 310-byte record and pays serializer cost on every
 iteration. This row isolates the parser and scales the payload to 200 KiB, so
-array decoding, number parsing and allocation growth dominate. It is the
+array decoding, f64 parsing and allocation growth dominate. It is the
 large-payload counterpart to the small round-trip row.
 
 ## Language notes
@@ -78,11 +78,11 @@ large-payload counterpart to the small round-trip row.
 
   ```ts
   interface Payload {
-    id: number;
+    id: u64;
     name: string;
-    active: boolean;
-    score: number;
-    numbers: number[];
+    active: bool;
+    score: f64;
+    numbers: i32[];
     tags: string[];
   }
   ``` Build the text with arrays of

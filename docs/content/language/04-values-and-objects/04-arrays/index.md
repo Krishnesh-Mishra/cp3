@@ -8,15 +8,15 @@ For example, a row with boxes at indexes `0`, `1`, and `2` has **length** `3`: t
 ```ts
 import console from "std/console";
 
-const scores: number[] = [8, 10, 9];
-console.log(scores[0]); // 8 — box number 0
-console.log(scores[2]); // 9 — box number 2
+const scores: f64[] = [8, 10, 9];
+console.log(scores[0]); // 8 — box f64 0
+console.log(scores[2]); // 9 — box f64 2
 console.log(scores.length); // 3 — how many boxes are in use
 ```
 
 Three facts to carry through this whole chapter:
 
-1. An array in CP3 always has one **element type** — the kind of value its boxes may hold. The annotation at the end, like the `number[]` in the example, says "an array whose boxes hold numbers". The compiler checks every value you put in.
+1. An array in CP3 always has one **element type** — the kind of value its boxes may hold. The annotation at the end, like the `f64[]` in the example, says "an array whose boxes hold numbers". The compiler checks every value you put in.
 2. An array is a **reference**, not a bag of loose copies. When you write `const alias = scores`, both names point at the *same row of boxes*. Change one, and the other sees the change. (This is explained step by step in [Creating, reading, and length](./01-creating-and-indexing.md).)
 3. `const` stops you from pointing the *name* at a new row. It does **not** stop you from changing the boxes inside the row. That is why `scores.push(11)` is legal on a `const` array.
 

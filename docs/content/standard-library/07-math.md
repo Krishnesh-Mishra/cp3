@@ -7,7 +7,7 @@ title: Math
 
 Three ideas carry the whole chapter:
 
-1. **A `number` is a floating-point value.** Think "a decimal with about 15–16 trustworthy digits", like a measuring tape that gets blurrier the longer it stretches. A result can be a whole number (`4`) while still being a float under the hood. That is why very large whole numbers lose their last digits: the tape is not fine enough out there.
+1. **An `f64` is a floating-point value.** Think "a decimal with about 15–16 trustworthy digits", like a measuring tape that gets blurrier the longer it stretches. A result can be a whole number (`4`) while still being a float under the hood. That is why very large whole numbers lose their last digits: the tape is not fine enough out there.
 2. **Angles are measured in radians here.** A radian is the "natural" angle unit of mathematics: a full turn is `2π` (about 6.28), a quarter turn is `π/2`. If your source data is in *degrees* (360° in a full turn), you must convert before calling the trig functions. Forgetting this is the most common trap in this chapter, and it produces confidently wrong answers.
 3. **`random()` here is for games, not secrets.** It is fast and unpredictable-looking, but it is *pseudo*-random — a deterministic little machine producing look-alike randomness. Secrets belong to [crypto](./10-crypto/), full stop.
 
@@ -17,7 +17,7 @@ Three ideas carry the whole chapter:
 import math from "std/math";
 ```
 
-Default import, closed surface: only the members listed in this chapter exist. Every parameter and result is a `number` in a typescript package and an `f64` in a native package — the one module where floats rule in both modes (see the [overview widths](./00-overview.md)).
+Default import, closed surface: only the members listed in this chapter exist. Every numeric parameter and result is an `f64`.
 
 ## Step 2: the famous constants
 
@@ -39,7 +39,7 @@ You will rarely type these yourself; they exist so formulas written in textbooks
 ## Step 3: random() — look-alike randomness
 
 ```ts
-math.random(); // a number in [0, 1) — 0 possible, 1 never
+math.random(); // a f64 in [0, 1) — 0 possible, 1 never
 ```
 
 Step by step:
@@ -185,7 +185,7 @@ Every function here forwards to your platform's floating-point math library (the
 Three precision traps, honestly labeled:
 
 1. **Equality.** `0.1 + 0.2 === 0.3` is `false` in floats — both sides are *approximations* that landed differently. Compare with a tolerance when money or physics is involved.
-2. **Integer ceilings.** Whole numbers stop being exact past 2^53. If exactness matters, that is what native integer types ([native numeric types](../language/07-native-types/03-numeric-rules.md)) and typed arrays ([16](./16-typed-arrays.md)) are for — convert deliberately at the boundary, do not shuttle big integers back and forth through `number`.
+2. **Integer ceilings.** Whole numbers stop being exact past 2^53. If exactness matters, that is what native integer types ([native numeric types](../language/07-native-types/03-numeric-rules.md)) and typed arrays ([16](./16-typed-arrays.md)) are for — convert deliberately at the boundary, do not shuttle big integers back and forth through `f64`.
 3. **Near-zero logs.** Use `log1p` for tiny `x`; use `exp`'s family (`expm1` is *not* in this module) awareness when formulas hug zero. The module is deliberately small — if a function is missing, that is a boundary, not an oversight to paper over with approximations.
 
 ## API summary

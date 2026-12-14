@@ -23,7 +23,7 @@ Type errors are readable once the diagnostic format is understood. Every CP3 dia
 | Code | Severity | What it means | The fix it is asking for |
 | --- | --- | --- | --- |
 | `CP3301` | error | Undefined name (a value name that does not exist) | Check the spelling; remember `console`/`Math`/`JSON` need an import from `"std/..."` |
-| `CP3302` | error | Cannot find a type name | Typo — or a native-mode name (`i32`) used in a `"typescript"` package (see `CP3414` row) |
+| `CP3302` | error | Cannot find a type name | Typo or unsupported type name — see the `CP3414` row |
 | `CP3303` | error | Duplicate declaration in one scope | Rename one binding, or move it to a nested block (shadowing) |
 | `CP3305` | error | Unknown member on a known shape | Check the field name against the shape; a missing destructured property reports here too |
 | `CP3401` | error | Type mismatch (the general workhorse) | Compare the two named kinds; fix the declaration or convert explicitly |
@@ -32,9 +32,9 @@ Type errors are readable once the diagnostic format is understood. Every CP3 dia
 | `CP3408` | error | Cannot reassign a `const` binding | Change the declaration to `let`, or stop reassigning (contents may still change — see [Mutability](../03-mutability.md)) |
 | `CP3409` | error | Excess property on a fresh literal | Remove/rename the extra field, or extend the shape deliberately |
 | `CP3410` | error | Missing required property | Supply the field the shape demands |
-| `CP3411` | error | Mixed numeric kinds; no implicit conversions (native mode) | Convert one side explicitly with `parseTo<T>(x)` (or a checked `x as T` for numerics) |
+| `CP3411` | error | Mixed numeric kinds; numeric conversions must be explicit | Convert one side explicitly with `parseTo<T>(x)` (or a checked `x as T` for numerics) |
 | `CP3412` | error | Generic constraint not satisfied | Supply a type argument that meets the `extends` bound (see [Generics](/language/05-generics/01-generics)) |
-| `CP3414` | error | Unknown or retired type | Replace `number` with `f64` or an integer type and `boolean` with `bool`. |
+| `CP3414` | error | Unknown or retired type | Use a supported scalar type such as `f64`, `i32`, or `u64`, and use `bool` for logical values. |
 | `CP3415` | error | Invalid condition (a `void` condition) | Give the condition a boolean (or nullish-guard) kind |
 | `CP3416` | error | No matching overload | Some overload exists, none accepts these arguments — adjust the call or add the overload (see [Functions](../../02-functions/01-functions-and-closures/02-parameters.md)) |
 | `CP3420` / `CP3421` | error | Retired spellings `void` / `unknown` | `undefined`; concrete type or `object` — see [Retired type names](./04-retired-type-names.md) |
@@ -52,22 +52,22 @@ Exact message wording can evolve between releases; the code and the named kinds 
 
 ```ts
 let title = "Draft";
-// title = 42;              // CP3401: type mismatch — string binding, number value
+// title = 42;              // CP3401: type mismatch — string binding, f64 value
 
 let chosen: string | undefined = undefined;
 // chosen = 12;             // CP3401 again — intended fix is the annotation, not the value
 
 let wide: i64 = 1;
-// in a native package: let narrow: u32 = wide;  // CP3411 — convert explicitly:
+let narrow: u32 = wide;  // CP3411 — convert explicitly:
 // let narrow: u32 = parseTo<u32>(wide);
 ```
 
-Each commented line fails for the reason its neighbouring comment states. Notice the pedagogical order CP3 is teaching: when the value is *intended*, the annotation is wrong — widen the annotation to a union (`string | undefined` still refuses `12`; `string | number` would accept it) rather than fighting the assignment.
+Each commented line fails for the reason its neighbouring comment states. Notice the pedagogical order CP3 is teaching: when the value is *intended*, the annotation is wrong — widen the annotation to a union (`string | undefined` still refuses `12`; `string | f64` would accept it) rather than fighting the assignment.
 
 ## The two "impossible-looking" mismatches
 
 1. **Freshness.** `{ id: 1, value: [1], extra: true }` assigned directly to a `SomeType` annotation fails with an excess-property error naming `extra`, while the same object stored in a variable first assigns cleanly. The literal is fresh and checked exactly; the variable is checked structurally (required fields must match, extras tolerated). See [Object shapes](./03-composite-types/02-object-shapes-and-interfaces.md).
-2. Use native spellings such as `i32`, `f64`, and `bool`. See the [migration guide](../../07-native-types/01-project-type-system.md).
+2. Use native spellings such as `i32`, `f64`, and `bool`. See [Numeric types](../../07-native-types/01-project-type-system.md).
 
 ## Common pitfalls
 

@@ -34,7 +34,7 @@ cp3c test
 
 ## Project settings and environment variables
 
-Project settings are recorded in the `package.json` file at the project root. The file defines the project type (`application` or `package`), the entry file, the type mode, scripts, and optional build and toolchain settings. [Manifest fields](./09-project-settings-and-cache/01-manifest-fields.md) lists every field and its default. Settings may also be supplied through environment variables, for example `CP3_TOOLCHAIN` to select the C++ compiler for one shell session; [Environment variables](./09-project-settings-and-cache/04-environment-variables.md) lists the variables `cp3c` reads.
+Project settings are recorded in the `package.json` file at the project root. The file defines the project type (`application` or `package`), the entry file, scripts, and optional build and toolchain settings. [Manifest fields](./09-project-settings-and-cache/01-manifest-fields.md) lists every field and its default. Settings may also be supplied through environment variables, for example `CP3_TOOLCHAIN` to select the C++ compiler for one shell session; [Environment variables](./09-project-settings-and-cache/04-environment-variables.md) lists the variables `cp3c` reads.
 
 ## Section contents
 

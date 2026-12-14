@@ -10,7 +10,7 @@ The **streaming parser** inverts control: *you push chunks in; the parser hands 
 ```ts
 import JSON from "std/json";
 
-interface Row { id: number; name: string; }
+interface Row { id: f64; name: string; }
 
 const parser = JSON.parser<Row>((row) => { console.log(row.name); });       // default path "$"
 const byElement = JSON.parser<Row>("$.*", (row) => { console.log(row.id); }); // array elements
@@ -79,7 +79,7 @@ reader.on("end", () => { parser.end(); });
 import console from "std/console";
 import JSON from "std/json";
 
-interface Row { id: number; name: string; }
+interface Row { id: f64; name: string; }
 
 const seen: string[] = [];
 const parser = JSON.parser<Row>("$.*", (row) => {

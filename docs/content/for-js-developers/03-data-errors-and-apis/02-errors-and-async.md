@@ -14,7 +14,7 @@ The `try`/`catch`, `throw new Error(...)`, and `async`/`await` forms are the sam
 ```ts
 import console from "std/console";
 
-async function one(): Promise<number> {
+async function one(): Promise<f64> {
   await sleep(1);
   return 1;
 }

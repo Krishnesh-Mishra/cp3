@@ -112,7 +112,7 @@ bool validateProjectManifestFields(const JsonValue& manifest, std::string& err) 
     }
     if (manifest.find("typeSystem")) {
         err = "package.json: remove the retired \"typeSystem\" field. "
-              "See the Native-only migration guide at "
+              "See the native numeric type reference at "
               "docs/content/language/07-native-types/01-project-type-system.md.";
         return false;
     }

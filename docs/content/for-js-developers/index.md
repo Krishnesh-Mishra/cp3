@@ -10,7 +10,7 @@ Most TS spelling is unchanged: `const`/`let`, functions and arrow functions, cla
 ## In this guide
 
 - [First CP3 program](./01-your-first-program/index.md) - create a project, check it, run it, build it
-- [Rules that change](./02-rules-that-change/index.md) - bindings, equality, coercion, banned TS spellings, sorting, strings, numeric modes
+- [Rules that change](./02-rules-that-change/index.md) - bindings, equality, coercion, banned TS spellings, sorting, strings, native numeric types
 - [Data, errors, and finding APIs](./03-data-errors-and-apis/index.md) - files, typed JSON, errors and async, then the Node-to-`std/*` map
 - [Servers, packages, and organizing code](./04-servers-packages-and-organization/index.md) - an HTTP endpoint, local modules, and CP3 packages
 

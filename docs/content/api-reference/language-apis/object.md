@@ -13,7 +13,7 @@ No import is required; the namespace is always available. The full treatment is 
 | `Object.values` | `Object.values(object: object): V[]` | An object with known fields | `V[]` | The field values, in field order (`V` is the unified kind of the fields; an optional field contributes its `\| undefined`). |
 | `Object.entries` | `Object.entries(object: object): [string, V][]` | An object with known fields | `[string, V][]` | Field name and value pairs, in field order. |
 | `Object.fromEntries` | `Object.fromEntries(entries: [string, V][]): Map<string, V>` | A list of name/value pairs | `Map<string, V>` | Builds a lookup table (`Map`) out of the pairs. Keys must be text, and each entry must be a pair. An empty entries literal cannot infer the value kind and is an error — use a typed entries variable. This is also what the type `Record<string, V>` means. |
-| `Object.groupBy` | `Object.groupBy(list: T[], callback: (item: T, index: number, array: T[]) => string): Map<string, T[]>` | A list, and a function picking a text label for each item (it may declare the item, its index, and/or the whole list) | `Map<string, T[]>` | Sorts the items into labelled piles and returns a lookup table of piles: one pile per label. For non-text labels use `Map.groupBy` — see [collections](./collections.md). |
+| `Object.groupBy` | `Object.groupBy(list: T[], callback: (item: T, index: f64, array: T[]) => string): Map<string, T[]>` | A list, and a function picking a text label for each item (it may declare the item, its index, and/or the whole list) | `Map<string, T[]>` | Sorts the items into labelled piles and returns a lookup table of piles: one pile per label. For non-text labels use `Map.groupBy` — see [collections](./collections.md). |
 
 ## Copying and merging
 
@@ -32,7 +32,7 @@ Marking an object frozen (next section) only truly guards the direct spelling `O
 
 | Name | Signature | Parameters | Returns | What it does |
 | --- | --- | --- | --- | --- |
-| `Object.is` | `Object.is(a, b): boolean` | Two values of any kind | `boolean` | The strictest "are these the same?" test: `NaN` counts as the same as `NaN`, `-0` counts as different from `+0`, text and true/false compare by content, and objects compare by identity (same box, or it is a no). |
+| `Object.is` | `Object.is(a, b): bool` | Two values of any kind | `bool` | The strictest "are these the same?" test: `NaN` counts as the same as `NaN`, `-0` counts as different from `+0`, text and true/false compare by content, and objects compare by identity (same box, or it is a no). |
 
 ## Restricting modification
 
@@ -43,9 +43,9 @@ These three are flags that the checker records for the value passed as argument 
 | `Object.freeze` | `Object.freeze(o: T): T` | An object | The same object | Marks it fully protected from modification: no field changes, additions or removals. The strongest restriction. |
 | `Object.seal` | `Object.seal(o: T): T` | An object | The same object | Marks it so existing fields cannot be added or removed, but their values can still be changed. |
 | `Object.preventExtensions` | `Object.preventExtensions(o: T): T` | An object | The same object | Marks it so no new fields can be added; existing fields stay fully changeable. The lightest lock. |
-| `Object.isFrozen` | `Object.isFrozen(o: T): boolean` | An object | `boolean` | Yes if it was frozen with `Object.freeze`. |
-| `Object.isSealed` | `Object.isSealed(o: T): boolean` | An object | `boolean` | Yes if it was sealed — frozen counts as sealed too. |
-| `Object.isExtensible` | `Object.isExtensible(o: T): boolean` | An object | `boolean` | Yes if new fields may still be added (that is, none of the three locks above was applied). |
+| `Object.isFrozen` | `Object.isFrozen(o: T): bool` | An object | `bool` | Yes if it was frozen with `Object.freeze`. |
+| `Object.isSealed` | `Object.isSealed(o: T): bool` | An object | `bool` | Yes if it was sealed — frozen counts as sealed too. |
+| `Object.isExtensible` | `Object.isExtensible(o: T): bool` | An object | `bool` | Yes if new fields may still be added (that is, none of the three locks above was applied). |
 
 ## The prototype question (there is none)
 

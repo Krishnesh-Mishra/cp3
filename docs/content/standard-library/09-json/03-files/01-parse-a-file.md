@@ -12,7 +12,7 @@ Most JSON does not arrive as a string variable — it sits in a **file** (a conf
 
 ```ts
 interface Settings {
-  retries: number;
+  retries: f64;
   endpoint: string;
 }
 
@@ -42,7 +42,7 @@ import console from "std/console";
 import JSON from "std/json";
 
 interface Settings {
-  retries: number;
+  retries: f64;
   endpoint: string;
 }
 

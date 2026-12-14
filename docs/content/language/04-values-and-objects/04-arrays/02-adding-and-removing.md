@@ -22,13 +22,13 @@ These two operations form a pair: items are added to and removed from the same e
 ```ts
 import console from "std/console";
 
-const scores: number[] = [8, 10];
+const scores: f64[] = [8, 10];
 console.log(`${scores.push(9)}`); // 3 — push returns the new length
 console.log(scores.join(",")); // 8,10,9
 console.log(`${scores.push(11, 12)}`); // 5 — several items at once, in order
 console.log(`${scores.pop()}`); // 12 — pop returns the removed item
 console.log(scores.join(",")); // 8,10,9,11
-const empty: number[] = [];
+const empty: f64[] = [];
 console.log(`${empty.pop()}`); // undefined — nothing to remove, no error
 console.log(`${empty.length}`); // 0
 ```
@@ -125,7 +125,7 @@ console.log(work.join(",")); // plan,review,done
 ## How it works underneath
 
 - `push` appends to the growable list; when the list runs out of spare capacity it grows, which is an internal detail you never observe except as speed.
-- `pop` and `shift` return an **optional** result in the runtime: a value, or the empty option, which CP3 surfaces to you as `undefined`. That is why the return type is `T | undefined` — always. Writing `const x: number = row.pop()` fails to compile; you must handle the `undefined` possibility (see [Narrowing](/language/03-control-flow/01-conditions-and-loops/01-conditions/01-if-else-and-narrowing)).
+- `pop` and `shift` return an **optional** result in the runtime: a value, or the empty option, which CP3 surfaces to you as `undefined`. That is why the return type is `T | undefined` — always. Writing `const x: f64 = row.pop()` fails to compile; you must handle the `undefined` possibility (see [Narrowing](/language/03-control-flow/01-conditions-and-loops/01-conditions/01-if-else-and-narrowing)).
 - `splice` and `copyWithin` work with *relative* indexes: a negative position counts back from the end (`-1` is the last box), and positions are clamped into range rather than raising an error.
 
 ## Recap

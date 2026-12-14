@@ -67,12 +67,12 @@ Common pitfall: reaching for a list and searching it by hand (`if (list.includes
 Constructions of the following forms occur throughout:
 
 ```ts
-const counts = new Map<string, number>();
+const counts = new Map<string, f64>();
 const seen = new Set<string>();
-const scores = new Map<string, number>([["apples", 3], ["pears", 5]]);
+const scores = new Map<string, f64>([["apples", 3], ["pears", 5]]);
 ```
 
-The part in angle brackets — `<string, number>` — is called **type arguments**: you telling CP3 "keys will be strings, values will be numbers". Supply them when you construct. A Map or LRUCache or MultiMap or ConcurrentMap needs two (key type, value type). A Set, Queue, Stack, PriorityQueue, or RingBuffer needs one (element type). A BitSet needs none. If you omit them, CP3 cannot lower your construction and reports an error explaining what to write. The type arguments are not decoration: every later `set`, `get`, and `add` call is checked against them, so a type slip is caught while you type, not while your users run it.
+The part in angle brackets — `<string, f64>` — is called **type arguments**: you telling CP3 "keys will be strings, values will be numbers". Supply them when you construct. A Map or LRUCache or MultiMap or ConcurrentMap needs two (key type, value type). A Set, Queue, Stack, PriorityQueue, or RingBuffer needs one (element type). A BitSet needs none. If you omit them, CP3 cannot lower your construction and reports an error explaining what to write. The type arguments are not decoration: every later `set`, `get`, and `add` call is checked against them, so a type slip is caught while you type, not while your users run it.
 
 ## The learning map for this course
 

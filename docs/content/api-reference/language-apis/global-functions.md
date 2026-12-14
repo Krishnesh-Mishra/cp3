@@ -7,37 +7,29 @@ The full checked surface is treated in the [global builtins chapter](/language/9
 
 ## Reading numbers out of text
 
-| Name | Signature | Parameters | Returns | What it does |
-| --- | --- | --- | --- | --- |
-| `parseInt` | `parseInt(text: string): number` | Just the text (exactly one argument — a second "radix" argument is an error) | `number` | Reads whole-number digits from the start of the text, skipping leading blanks and an optional sign (`"0x…"` means hexadecimal). Stops at the first non-digit; `NaN` if there are no digits at all. **TypeScript-mode projects only.** |
-| `parseFloat` | `parseFloat(text: string): number` | Just the text | `number` | Reads a decimal number (digits, optional fraction and exponent) from the start of the text. `NaN` if there is no number there. **TypeScript-mode projects only.** |
-| `parseTo` | `parseTo(value, number): number` · `parseTo(value, string): string` · `parseTo(value, boolean): boolean` · `parseTo<T>(value): T` | A value, and the kind to turn it into (written either after the comma or in `<>`) | The chosen kind | The careful converter, present in **both** project modes. Bad text or a value that does not fit throws instead of silently rounding. See [Number](./number.md) for the rules. |
-
-The two loose readers return `NaN` for unreadable text and never throw. In a `"native"` project they do not exist; the compiler suggests `parseTo`, which is checked and never lossy. A run-time (non-literal) string passed to `parseTo` outside a `try` block earns the `CP3521` warning.
-
-## Testing numbers
-
-| Name | Signature | Parameters | Returns | What it does |
-| --- | --- | --- | --- | --- |
-| `isNaN` | `isNaN(value): boolean` | Anything | `boolean` | Yes if the value, first converted to a number the loose way (`Number(value)`), comes out as `NaN`. (The strict version that needs no converting is `Number.isNaN`.) |
-| `isFinite` | `isFinite(value): boolean` | Anything | `boolean` | Yes if the converted value is an ordinary finite number. (Strict cousin: `Number.isFinite`.) |
-
-## Converting any value
-
-| Name | Signature | Parameters | Returns | What it does |
-| --- | --- | --- | --- | --- |
-| `Number` | `Number(value): number` | Anything | `number` | Turns the value into a number the loose, JavaScript way. |
-| `String` | `String(value): string` | Anything | `string` | Turns the value into its text form. |
-| `Boolean` | `Boolean(value): boolean` | Anything | `boolean` | Turns the value into true/false the JavaScript way (0, `""`, `null`, `undefined` and `NaN` count as false). |
-
-Extra arguments to `Number`, `String`, and `Boolean` are ignored, and a spread (`...`) contributes its first element — old JavaScript habits are kept here. `String()` with no argument converts `undefined` (it prints as `undefined`); `Number("")` is `0` and `Number("abc")` is `NaN` (it never throws). The length constructor `Array(n)` is covered on the [Array page](./array.md): it needs an element kind from a `<>` type argument, a binding annotation, or an immediate `.fill(...)` chain — a bare `Array(3)` with none of those is rejected (`CP3401`).
-
-Two number constants are available as plain global names:
-
-| Name | Type | What it is |
+| Name | Signature | What it does |
 | --- | --- | --- |
-| `NaN` | `number` | "Not a number" — what failed loose parsing produces. |
-| `Infinity` | `number` | Positive infinity (write `-Infinity` for the negative end). |
+| `parseTo<T>` | `parseTo<T>(value: string): T` | Parses the full string as the requested native scalar and checks its range. Invalid text throws `SyntaxError`; out-of-range values throw `RangeError`. |
+
+Use `parseTo<i64>(text)` for an integer or `parseTo<f64>(text)` for a floating-point value. A runtime string passed outside a `try` block earns warning `CP3521`. See [Numeric types](./number.md).
+
+## Testing floating-point values
+
+| Name | Signature | What it does |
+| --- | --- | --- |
+| `isNaN` | `isNaN(value: f64): bool` | Tests directly whether the value is `NaN`. |
+| `isFinite` | `isFinite(value: f64): bool` | Tests whether the value is finite. |
+
+`NaN` and `Infinity` are predefined `f64` constants. `Number`, `parseInt`, and `parseFloat` are not CP3 builtins. For conversions between native values, use checked `parseTo<T>` or `value as T`.
+
+## Converting values to text or booleans
+
+| Name | Signature | What it does |
+| --- | --- | --- |
+| `String` | `String(value): string` | Converts a supported value to text. |
+| `Boolean` | `Boolean(value): bool` | Converts a supported value using truthiness. |
+
+The length constructor `Array(n)` is covered on the [Array page](./array.md).
 
 ## Copying and base64
 
@@ -51,15 +43,15 @@ CP3 text is UTF-8; for richer byte encodings use the [buffer codec](../standard-
 
 ## Timers and the "next turn" queue
 
-A *timer* waits for time to pass, then runs a callback (a function taking no arguments). Timer handles are plain `number` values passed to the corresponding `clear*` function to cancel. While timers are pending the program stays alive; with nothing pending, it exits.
+A *timer* waits for time to pass, then runs a callback (a function taking no arguments). Timer handles are plain ``f64` values passed to the corresponding `clear*` function to cancel. While timers are pending the program stays alive; with nothing pending, it exits.
 
 | Name | Signature | Parameters | Returns | What it does |
 | --- | --- | --- | --- | --- |
-| `setTimeout` | `setTimeout(callback: () => undefined, delay: number): number` | A function, and a wait in milliseconds | `number` (a handle) | Runs the function once, after the delay. |
-| `setInterval` | `setInterval(callback: () => undefined, interval: number): number` | A function, and a gap in milliseconds | `number` (a handle) | Runs the function again and again, every gap, until cleared. |
-| `clearTimeout` | `clearTimeout(handle: number): undefined` | A handle from `setTimeout` | `undefined` | Cancels a pending one-off timer. Too late is harmless. |
-| `clearInterval` | `clearInterval(handle: number): undefined` | A handle from `setInterval` | `undefined` | Stops a repeating timer. |
-| `sleep` | `sleep(ms: number): Promise<undefined>` | How many milliseconds to wait | `Promise<undefined>` | The awaitable timer: `await sleep(500)` suspends the current async function for half a second while other work continues. |
+| `setTimeout` | `setTimeout(callback: () => undefined, delay: f64): f64` | A function, and a wait in milliseconds | `f64` (a handle) | Runs the function once, after the delay. |
+| `setInterval` | `setInterval(callback: () => undefined, interval: f64): f64` | A function, and a gap in milliseconds | `f64` (a handle) | Runs the function again and again, every gap, until cleared. |
+| `clearTimeout` | `clearTimeout(handle: f64): undefined` | A handle from `setTimeout` | `undefined` | Cancels a pending one-off timer. Too late is harmless. |
+| `clearInterval` | `clearInterval(handle: f64): undefined` | A handle from `setInterval` | `undefined` | Stops a repeating timer. |
+| `sleep` | `sleep(ms: f64): Promise<undefined>` | How many milliseconds to wait | `Promise<undefined>` | The awaitable timer: `await sleep(500)` suspends the current async function for half a second while other work continues. |
 | `queueMicrotask` | `queueMicrotask(callback: () => undefined): undefined` | A function | `undefined` | Puts the function at the front of the "next tiny turn" queue — it runs very soon, before timers and normal waiting. |
 | `setImmediate` | `setImmediate(callback: () => undefined): undefined` | A function | `undefined` | Runs the function on the next trip around the event loop, after queued microtasks. |
 
@@ -72,8 +64,8 @@ A *timer* waits for time to pass, then runs a callback (a function taking no arg
 | Name | Signature | Parameters | Returns | What it does |
 | --- | --- | --- | --- | --- |
 | `new Date` | `new Date(0)` | Milliseconds since the epoch (the full constructor surface lives in `std/date`) | `Date` | The instant that many milliseconds after the epoch; `new Date(0)` is the epoch instant itself. |
-| `Date.now` | `Date.now(): number` | — | `number` | The current date and time, as epoch milliseconds. |
-| `Date.parse` | `Date.parse(text: string): number` | An ISO date/time text | `number` (an exact `i64` timestamp in `"native"` projects) | Epoch milliseconds for that instant. |
+| `Date.now` | `Date.now(): Date` | — | `Date` | The current date and time. |
+| `Date.parse` | `Date.parse(text: string): i64` | An ISO date/time text | `i64` | Epoch milliseconds for that instant. |
 | `Date.fromISOString` | `Date.fromISOString(text: string): Date` | An ISO date/time text | `Date` | The instant named by the text, as a `Date` value. |
 
 The full date module (getters, setters, formatting) is [`std/date`](../standard-library/date.md).
@@ -86,10 +78,10 @@ The full date module (getters, setters, formatting) is [`std/date`](../standard-
 | --- | --- | --- | --- | --- |
 | `new AbortController` | `new AbortController(): AbortController` | — | `AbortController` | A controller holding one signal: `controller.signal`. |
 | `controller.abort` | `abort(reason?: string): undefined` | An optional reason text | `undefined` | Fires the signal once: `signal.aborted` becomes true and `signal.reason` carries the reason. |
-| `signal.aborted` / `signal.reason` | `aborted: boolean` / `reason: string` | — | `boolean` / `string` | Whether the signal has fired, and the reason it was aborted with (empty when none). |
+| `signal.aborted` / `signal.reason` | `aborted: bool` / `reason: string` | — | `bool` / `string` | Whether the signal has fired, and the reason it was aborted with (empty when none). |
 | `signal.throwIfAborted` | `throwIfAborted(): undefined` | — | `undefined` | Throws an `AbortError` when aborted; does nothing otherwise. |
 | `signal.addEventListener` | `addEventListener("abort", callback): undefined` | The `"abort"` event name and a callback | `undefined` | Registers a one-time listener that fires when the abort lands (never, if the signal had already aborted). |
-| `AbortSignal.timeout` | `AbortSignal.timeout(ms: number): AbortSignal` | A deadline in milliseconds (the clock starts when the signal is created) | `AbortSignal` | A self-pressing signal that aborts itself once the deadline passes. |
+| `AbortSignal.timeout` | `AbortSignal.timeout(ms: f64): AbortSignal` | A deadline in milliseconds (the clock starts when the signal is created) | `AbortSignal` | A self-pressing signal that aborts itself once the deadline passes. |
 | `AbortSignal.any` | `AbortSignal.any(signals: AbortSignal[]): AbortSignal` | A list of signals | `AbortSignal` | A combined signal that aborts, with that signal's reason, the moment any ingredient aborts. |
 
 ## Fixing up an error's stack trace
@@ -105,6 +97,6 @@ The compiler's builtin table also declares `print`, `Symbol`, and `worker`, but 
 ## Related pages
 
 - [Global builtins chapter](/language/99-global-builtins)
-- [Number](./number.md) — `parseTo`, `Number.*` checkers and constants
+- [Number](./number.md) — `parseTo`, `parseTo<T>`, numeric checkers, and constants
 - [Promise](./promise.md) — waiting, timers and microtasks
 - [Errors](/language/06-modules-and-errors/02-errors)

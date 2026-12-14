@@ -106,7 +106,7 @@ The suite builds cp3 entries with the shipped compiler,
 `build/windows-release/bin/cp3c.exe` (cp3c 0.3.1). On that binary the
 Node-style `Buffer` numeric methods are absent:
 `Buffer.writeUInt32LE`/`readFloatLE` etc. fail with CP3305 (there is also
-no byte-index write on `Buffer` in native mode - see
+no byte-index write on `Buffer` - see
 `dsa-array/buffer-copy`). The entry therefore uses the probe-verified
 fallback, exactly as in `dsa-array/typed-array-sum` and
 `memory/zero-copy-buffer-slice`:
@@ -115,7 +115,7 @@ fallback, exactly as in `dsa-array/typed-array-sum` and
 - all scalar writes/reads go through `new DataView(bytes.buffer)` with
   `setUint32/setInt32/setFloat64/setUint16/setUint8` and the matching
   getters, `littleEndian = true`;
-- DataView setter *value* arguments take `number` on the shipped binary,
+- DataView setter *value* arguments take `f64` on the shipped binary,
   so integer values are spelled `parseTo<f64>(...)` (probe-verified:
   passing `u32/i32/u16/u8` values is CP3411);
 - offsets are `isize`; getter results convert with `parseTo<i64>(...)`;

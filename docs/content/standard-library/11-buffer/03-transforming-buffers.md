@@ -256,8 +256,8 @@ The prefixes also matter, slowly:
 
 1. **`U` means unsigned**: the number cannot be negative. `UInt8` covers `0` to `255`.
 2. **No `U` in `Int` means signed**: negative numbers are allowed, using the standard two's-complement trick underneath. `Int8` covers `-128` to `127`. You do not need the trick's details to use the methods; you only need the ranges.
-3. **`Float` is a 4-byte fractional number** (like `1.5`); **`Double` is the 8-byte version**, which is what an ordinary CP3 `number` is underneath.
-4. **`BigInt64` / `BigUInt64` are 8-byte integers for very large whole numbers**, beyond what a plain `number` holds exactly. Their names remember Node's bigint family, even though in a `"typescript"` package you pass ordinary numbers, and in a `"native"` package the readers return exact 64-bit integer types.
+3. **`Float` is a 4-byte fractional number** (like `1.5`); **`Double` is the 8-byte version**, which is what an ordinary CP3 `f64` is underneath.
+4. **`BigInt64` / `BigUInt64` are 8-byte integers for very large whole numbers**, beyond what a plain `f64` holds exactly. Their names remember Node's bigint family, even though in a `"typescript"` package you pass ordinary numbers, and in a `"native"` package the readers return exact 64-bit integer types.
 
 ### A complete worked example
 
@@ -318,7 +318,7 @@ Numeric writers and readers are strict where single-box writes were silent:
 - An **offset out of range** — negative, `NaN`, or so near the end that the field would spill past the last box — raises a catchable error. Offsets truncate toward zero like everywhere else.
 - Reader offsets default to `0`, so `b.readUInt16LE()` reads the first two boxes.
 
-In a `"native"` package, the BigInt readers return exact 64-bit integers and `readUInt8` returns an exact byte type; in a `"typescript"` package everything is an ordinary `number`, as in the examples above. You rarely need to think about this unless you mix `std/data` with exact-width native code.
+In a `"native"` package, the BigInt readers return exact 64-bit integers and `readUInt8` returns an exact byte type; in a `"typescript"` package everything is an ordinary `f64`, as in the examples above. You rarely need to think about this unless you mix `std/data` with exact-width native code.
 
 Common pitfall: writing fields at hand-counted offsets and drifting by one. The return value exists precisely to prevent this: each writer hands you the next free offset. Chain them — `let at = b.writeUInt8(x, 0); at = b.writeUInt16LE(y, at);` — and let the methods keep count for you.
 

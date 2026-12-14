@@ -33,20 +33,20 @@ This lesson covers the remaining generics features: **built-in utility types** t
 import console from "std/console";
 
 interface Point {
-  x: number;
-  y: number;
+  x: f64;
+  y: f64;
 }
 
 const p: Partial<Point> = { x: 1 }; // y may be omitted
 const move: Pick<Point, "x"> = { x: 3 }; // only x survives
 const both: Omit<Point, "x"> = { y: 2 }; // only y survives
-const scores: Record<string, number> = new Map<string, number>();
+const scores: Record<string, f64> = new Map<string, f64>();
 console.log(`${p.x} ${move.x} ${both.y}`); // 1 3 2
 ```
 
 Rules and limits (all checker-verified):
 
-- `Pick`/`Omit` keys must be string (or integral-number) **literal** unions — a bare `string` is rejected. `Record`'s open form requires a string key (`Record<number, V>` is rejected, with a pointer to `Map`); its closed form accepts literal unions. A *single* literal key is not closed form — it canonicalises to `Map<string, V>`.
+- `Pick`/`Omit` keys must be string (or integral-number) **literal** unions — a bare `string` is rejected. `Record`'s open form requires a string key (`Record<f64, V>` is rejected, with a pointer to `Map`); its closed form accepts literal unions. A *single* literal key is not closed form — it canonicalises to `Map<string, V>`.
 - `Partial`/`Required`/`Readonly` over a **tuple** do not add per-element optionality; `Pick`/`Omit` over a tuple or an open shape have no field set to select from.
 - A user-declared `Partial` (alias, interface, or class) **shadows** the built-in, exactly like any other type name — the same rule covers all eleven.
 
@@ -55,32 +55,32 @@ Rules and limits (all checker-verified):
 ```ts
 import console from "std/console";
 
-function connect(host: string, port: number): undefined {
+function connect(host: string, port: f64): undefined {
   console.log(host, port);
 }
 
-type ConnectArgs = Parameters<typeof connect>; // [string, number]
+type ConnectArgs = Parameters<typeof connect>; // [string, f64]
 type ConnectResult = ReturnType<typeof connect>; // undefined
 
 class Request {
   url: string;
-  retries: number;
+  retries: f64;
 
-  constructor(url: string, retries: number) {
+  constructor(url: string, retries: f64) {
     this.url = url;
     this.retries = retries;
   }
 }
 
-type RequestArgs = ConstructorParameters<typeof Request>; // [string, number]
+type RequestArgs = ConstructorParameters<typeof Request>; // [string, f64]
 type RequestShape = InstanceType<typeof Request>; // Request (a class named in value position stands for its constructor)
 
-async function fetchLabel(id: number): Promise<string> {
+async function fetchLabel(id: f64): Promise<string> {
   return `label-${id}`;
 }
 
 type LabelAwaited = Awaited<ReturnType<typeof fetchLabel>>; // string
-type DeepAwaited = Awaited<Promise<Promise<number>>>; // number — unwraps recursively
+type DeepAwaited = Awaited<Promise<Promise<f64>>>; // f64 — unwraps recursively
 type PassThrough = Awaited<string>; // string — non-promises pass through
 ```
 
@@ -92,14 +92,14 @@ type PassThrough = Awaited<string>; // string — non-promises pass through
 import console from "std/console";
 
 interface User {
-  id: number;
+  id: f64;
   name: string;
-  active: boolean;
+  active: bool;
 }
 
 type UserKey = keyof User; // "id" | "name" | "active"
 type UserName = User["name"]; // string
-type UserValue = User[keyof User]; // number | string | boolean
+type UserValue = User[keyof User]; // f64 | string | bool
 
 const key: UserKey = "id"; // ok: a real key
 console.log(switchKey(key));
@@ -126,14 +126,14 @@ In a type annotation, `typeof value` is a **type query**: it resolves to the inf
 import console from "std/console";
 
 const config = { host: "localhost", port: 8080 };
-type Config = typeof config; // { host: string, port: number }
+type Config = typeof config; // { host: string, port: f64 }
 
-function connect(host: string, port: number): undefined {
+function connect(host: string, port: f64): undefined {
   console.log(host, port);
 }
-type ConnectFn = typeof connect; // (host: string, port: number) => undefined
+type ConnectFn = typeof connect; // (host: string, port: f64) => undefined
 
-console.log(`${typeof config.port}`); // number — value position, unchanged
+console.log(`${typeof config.port}`); // f64 — value position, unchanged
 ```
 
 ## `as const`: keeping literal types
@@ -158,14 +158,14 @@ console.log(`${route.method} ${route.path} ${key}`); // GET /health method
 import console from "std/console";
 
 interface User {
-  id: number;
+  id: f64;
   name: string;
-  active: boolean;
+  active: bool;
 }
 
 type UserDraft = Partial<Omit<User, "id">>; // name/active optional, id gone
 const draft: UserDraft = { name: "Ada" };
-type IdKind = User["id"]; // number
+type IdKind = User["id"]; // f64
 console.log(`${draft.name}`); // Ada
 ```
 

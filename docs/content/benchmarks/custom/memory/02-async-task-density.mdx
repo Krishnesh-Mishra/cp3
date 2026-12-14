@@ -169,9 +169,9 @@ Two native-mode spellings are forced (both verified by building this
 entry): `String.fromCharCode` takes `u16` and `charCodeAt` takes
 `usize`, so the `i64` codes/indices/length go through `parseTo<u16>`
 / `parseTo<usize>` / `parseTo<i64>` - no implicit numeric conversions
-in native mode (CP3411 otherwise). The same CP3411 fires on the
+(CP3411). The same CP3411 fires on the
 direct field accumulation `this.sumCodes = this.sumCodes + ...`
-(read back as `number`), so the constructor accumulates into a typed
+(read back as `f64`), so the constructor accumulates into a typed
 `let sumCodes: i64` local and assigns the field once - the sibling
 async-frame-capture entry's accumulation spelling.
 

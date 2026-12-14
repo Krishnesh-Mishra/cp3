@@ -98,7 +98,7 @@ Web CORS libraries (Express `cors` and cousins) offer more options. CP3's landed
 - Origin functions/regexes/arrays/reflection → **absent**. `origin` is one literal string, stamped verbatim.
 - `Vary` stamping → **absent** in the landed helper. (Cache correctness note below.)
 
-> Reachability note: the source tree contains a second, more validating CORS implementation under `webserver/config/` (origin reflection with credentials, origin allowlists, `Vary` stamps, preflight detection). It is **not wired** into `std/network` today — no CP3 spelling reaches it, and its translation unit is not in the network native package. CP3 programs get the five-option helper documented on this page. If you meet the other implementation's names in runtime sources, that is why this page does not teach them.
+> Reachability note: the source tree contains a second, more validating CORS implementation under `webserver/config/` (origin reflection with credentials, origin allowlists, `Vary` stamps, preflight detection). It is **not wired** into `std/network` today — no CP3 spelling reaches it, and its translation unit is not linked into the `std/network` build. CP3 programs get the five-option helper documented on this page. If you meet the other implementation's names in runtime sources, that is why this page does not teach them.
 
 ## The preflight flow, as a diagram in prose
 

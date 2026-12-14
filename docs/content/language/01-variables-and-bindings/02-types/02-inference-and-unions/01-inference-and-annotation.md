@@ -7,9 +7,9 @@ When must a variable's kind (its **annotation**) be written explicitly, and when
 
 ## The words in plain language
 
-- **Inference**: the compiler reads the first value and records the kind. `let count = 4;` infers `count: number`.
-- **Annotation**: the kind written explicitly: `let count: number = 4;`.
-- **Widening**: turning a *specific* literal kind into its general family kind. The literal `4` is momentarily "the number 4"; widening records only `number`. Widening is why `let count = 4; count = 5;` works — the binding stores the family kind, not the single literal.
+- **Inference**: the compiler reads the first value and records the kind. `let count = 4;` infers `count: i32`.
+- **Annotation**: the kind written explicitly: `let count: i32 = 4;`.
+- **Widening**: turning a *specific* literal kind into its general family kind. The literal `4` first has a precise value; inference records its native type. Widening is why `let count = 4; count = 5;` works — the binding stores the family kind, not the single literal.
 
 ## The core pattern
 
@@ -33,43 +33,42 @@ Expected output:
 5 done false
 ```
 
-Every binding inferred its kind from its first value — `number`, `string`, `boolean` — and every later assignment was checked against that kind. The governing sentence is: **inference saves typing the note; it never removes the note.** `message = 42;` on the next line would be a type mismatch error, even though nobody ever wrote `: string`.
+Every binding inferred its kind from its first value — `i32`, `string`, `bool` — and every later assignment was checked against that kind. The governing sentence is: **inference saves typing the note; it never removes the note.** `message = 42;` on the next line would be a type mismatch error, even though nobody ever wrote `: string`.
 
 ## When inference has nothing to work from, annotate
 
 Inference needs evidence. Annotate when the evidence is missing or ambiguous:
 
 ```ts
-let values: number[] = [];
+let values: i32[] = [];
 let selected: string | undefined = undefined;
-let later: number;
+let later: i32;
 ```
 
-1. `[]` — an empty list contains no elements, so no element kind can be inferred. `number[]` supplies it.
+1. `[]` — an empty list contains no elements, so no element kind can be inferred. `f64[]` supplies it.
 2. `= undefined` with no annotation would infer the narrow kind `undefined` alone — the binding could then never be assigned a string. The union annotation records the intended story: "text, when it arrives".
-3. `let later: number;` — no initializer at all. The annotation is the only evidence for the kind. (What value such a binding holds before assignment is covered in [Scope and initialization](../../04-scope-and-initialization.md); where "not yet" is a state the program must read, annotate the union — `number | undefined` — instead.)
+3. `let later: i32;` — no initializer at all. The annotation is the only evidence for the kind. (What value such a binding holds before assignment is covered in [Scope and initialization](../../04-scope-and-initialization.md); where "not yet" is a state the program must read, annotate the union — `i32 | undefined` — instead.)
 
 Function boundaries are the other place annotations earn their keep. A parameter or result annotation is a contract other code compiles against; the [Functions chapter](../../../02-functions/01-functions-and-closures/01-declaring-and-calling.md) teaches signatures in full.
 
-## Un-annotated literal bindings in native mode
+## Unannotated integer literals
 
-In a `"native"` package (see [Native types](../../../07-native-types/00-overview.md)) there is no `number`, so a bare integer literal cannot infer `number`. Instead, an un-annotated binding whose initializer is a plain integer literal widens through fixed widths until the literal fits:
+An unconstrained integer literal widens through fixed widths until it fits exactly:
 
-| Literal | Infers |
+| Literal | Inferred type |
 | --- | --- |
 | `8080`, `-5` | `i32` |
-| `9223372036854775807` (i64 max) | `i64` |
-| `18446744073709551615` (u64 max) | `u64` |
-| Beyond u64, up to `170141183460469231731687303715884105727` | `i128` |
-| Beyond i128, up to u128 max | `u128` |
-| Does not fit `u128` | Compile error (`CP3401`) |
+| `9223372036854775807` | `i64` |
+| `18446744073709551615` | `u64` |
+| Larger values through the signed 128-bit range | `i128` |
+| Larger values through the unsigned 128-bit range | `u128` |
+| Values that do not fit `u128` | Compile error (`CP3401`) |
 
-The fit check reads the literal's exact source spelling (decimal, `0x`, `0b`, `0o`, `_` separators, optional sign), so 64/128-bit boundaries initialise exactly — `18446744073709551615` exceeds a double's exact range yet still fits `u64`. Float literals default to `f64`; `f32` is reachable only through an annotation. In a `"typescript"` package (the default) every integer literal stays `number`: there is no native defaulting at all.
+The compiler reads the literal's exact source spelling, including hexadecimal, binary, octal, and digit separators. Fractional literals default to `f64`. Context can select a narrower or wider type, as in `const port: u16 = 8080`.
 
-Two boundaries of the rule, stated plainly:
+An integer binding and a floating-point binding therefore have different division behavior. Annotate with `f64` when fractional division is intended. Mixed numeric types require an explicit checked conversion.
 
-- The native default applies to the **binding**. Array elements and object fields keep their declared element/property kind.
-- The default applies to **plain literals**. A ternary or `if` join that mixes in a `number` (for example `cond ? parseInt(s) : 8080`, where `parseInt` returns `number`) is a `number`, not a widened integer — convert at the boundary with `parseTo<u16>(...)` where the narrow width is required. `parseInt`/`parseFloat` are `"typescript"`-mode globals only; they do not exist in native mode (see [Numbers, text, and conversions](../../../99-global-builtins/01-numbers-text-and-conversions.md)).
+Array elements and object fields use their declared element or property types. A `const` binding with a literal initializer retains literal information for type queries such as `typeof name` in type position.
 
 ## Literals retained for type queries
 
@@ -80,12 +79,12 @@ A `const` binding with a literal initializer *keeps* its literal kind for type q
 - **Reading inference as dynamism.** It is the opposite: the kind is fixed at declaration.
 - **Leaving an empty list un-annotated.** Write the element kind: `string[]`.
 - **Annotating `undefined` alone for a "will be set later" name.** Annotate the union (`string | undefined`) so later assignments type-check.
-- **In native mode, assuming `const port = 8080;` is a `number`.** It is an `i32`; arithmetic with a `u64` value then needs an explicit `parseTo` conversion — no implicit numeric conversions exist there.
+- **Assuming `const port = 8080;` is floating-point.** It infers `i32`. Convert explicitly before combining it with a `u64` value.
 
 ## Recap
 
 - Inference records a kind from the first value; the kind then guards every assignment.
 - Annotate when there is no initializer, no elements to infer from, or a deliberate union.
-- In `"native"` packages, bare integer literals widen `i32 → i64 → u64 → i128 → u128` until they fit; in `"typescript"` packages they stay `number`.
+- Bare integer literals widen `i32 → i64 → u64 → i128 → u128` until they fit exactly.
 
 Next lesson: [Nullable and union types](./02-nullable-and-union-types.md).

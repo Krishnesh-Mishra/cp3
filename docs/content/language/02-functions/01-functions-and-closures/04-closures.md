@@ -18,7 +18,7 @@ A **closure** is a function that remembers values from the scope where it was wr
 ```ts
 import console from "std/console";
 
-function makeCounter(): () => number {
+function makeCounter(): () => f64 {
   let count = 0;
   return () => {
     count = count + 1;
@@ -50,7 +50,7 @@ Step by step:
 ```ts
 import console from "std/console";
 
-function make(): { inc: () => undefined, get: () => number } {
+function make(): { inc: () => undefined, get: () => f64 } {
   let v = 0;
   return { inc: () => { v = v + 1; }, get: () => v };
 }
@@ -72,7 +72,7 @@ Expected output:
 ```ts
 import console from "std/console";
 
-function run(): number {
+function run(): f64 {
   let v = 1;
   let bump = () => { v = v + 10; };
   bump();
@@ -95,7 +95,7 @@ The closure's write reached the enclosing scope's binding. In other words: captu
 ```ts
 import console from "std/console";
 
-function make(): () => number {
+function make(): () => f64 {
   const c = 5;
   return () => c;
 }
@@ -110,20 +110,20 @@ Expected output:
 5
 ```
 
-A captured `const` (or a `let` that is never reassigned) may be copied into the closure's representation, because its value can never change — copying and sharing are indistinguishable. What is *not* indistinguishable is reassignment: `c = 6;` inside the closure is a compile error, exactly as outside. Captured parameters behave the same way (`function adder(n: number)` returning `(x) => x + n` remembers each call's own `n`: `adder(5)` applied to `2` yields `7`).
+A captured `const` (or a `let` that is never reassigned) may be copied into the closure's representation, because its value can never change — copying and sharing are indistinguishable. What is *not* indistinguishable is reassignment: `c = 6;` inside the closure is a compile error, exactly as outside. Captured parameters behave the same way (`function adder(n: f64)` returning `(x) => x + n` remembers each call's own `n`: `adder(5)` applied to `2` yields `7`).
 
 ## Loop captures: per-iteration bindings
 
 ```ts
 import console from "std/console";
 
-let f0: () => number = (): number => -1;
-let f1: () => number = (): number => -1;
-let f2: () => number = (): number => -1;
+let f0: () => f64 = (): f64 => -1;
+let f1: () => f64 = (): f64 => -1;
+let f2: () => f64 = (): f64 => -1;
 for (let i = 0; i < 3; i++) {
-  if (i === 0) { f0 = (): number => i; }
-  else if (i === 1) { f1 = (): number => i; }
-  else { f2 = (): number => i; }
+  if (i === 0) { f0 = (): f64 => i; }
+  else if (i === 1) { f1 = (): f64 => i; }
+  else { f2 = (): f64 => i; }
 }
 console.log(`${f0()} ${f1()} ${f2()}`);
 ```

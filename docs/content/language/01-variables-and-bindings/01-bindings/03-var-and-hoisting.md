@@ -43,7 +43,7 @@ Because `var` belongs to the enclosing function (or module top level), blocks do
 Practically, this means legacy code sometimes reads like this:
 
 ```ts
-function total(): number {
+function total(): f64 {
   var acc = 0;
   if (true) {
     var bonus = 2;
@@ -60,7 +60,7 @@ function total(): number {
 Hoisting changes *when the name exists*, not *how values are checked*:
 
 - `var` names may be reassigned (`var total = 0; total = total + 2;`).
-- The kind is still remembered: a `var` inferred as `number` cannot later hold a string.
+- The kind is still remembered: a `var` inferred as `f64` cannot later hold a string.
 - Writing `bonus = 3;` where `bonus` was declared `var bonus = 2;` inside a block is fine — it is the same function-scoped binding.
 
 ## Why this course still recommends let and const

@@ -60,7 +60,7 @@ Run: `python benchmarks/runner/run_benchmark.py --only spectral-norm`
 - js: `Float64Array`; `Math.sqrt`, `Math.abs`, `Math.trunc`. Indexes and
   totals are plain numbers: the denominator intermediates are integers
   far below `2^53`, and every quantized value is below `2^53`, so the
-  plain-number fold is exact.
+  plain-f64 fold is exact.
 - goose: flat `f64[>..]` arrays pre-filled by `push`, with the constants
   `400`, `10` and `65521` written as literals, and the scale literals
   written out as above. `sqrt` comes from `import math;` (`std` has

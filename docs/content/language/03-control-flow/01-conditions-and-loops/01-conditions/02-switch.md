@@ -71,7 +71,7 @@ The deliberate version of falling through is the **empty clause**: several cases
 ```ts
 import console from "std/console";
 
-function weekend(day: string): boolean {
+function weekend(day: string): bool {
   switch (day) {
     case "Sat":
     case "Sun":

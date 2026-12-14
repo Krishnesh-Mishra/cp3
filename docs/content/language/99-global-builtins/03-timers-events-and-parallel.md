@@ -8,7 +8,7 @@ Three ambient families that drive a running program: **timers** tied to the even
 ## The words in plain language
 
 - The **event loop** is the runtime's scheduler: when synchronous code finishes a turn, it runs queued microtasks, then due timers/immediates, then waits for more work. A program with no pending work exits; pending timers keep it alive.
-- A **timer handle** is the plain `number` that `setTimeout`/`setInterval` return and the matching `clear*` function consumes.
+- A **timer handle** is the plain `f64` that `setTimeout`/`setInterval` return and the matching `clear*` function consumes.
 - A **microtask** is work queued to run at the end of the current turn, before timers (`queueMicrotask`, and promise continuations after `await`).
 - An **event emitter** is a named-message bus: listeners register for an event name (`on`), and `emit` calls them in registration order.
 - A **range** `start..end` is a half-open interval of integers: `start` included, `end` excluded. `parallel.for`/`parallel.reduce` iterate exactly these.
@@ -16,12 +16,12 @@ Three ambient families that drive a running program: **timers** tied to the even
 
 ## Timers and the event loop
 
-No import is needed; the runtime drives them. Timer callbacks take no CP3-level arguments, and handles are plain `number`s:
+No import is needed; the runtime drives them. Timer callbacks take no CP3-level arguments, and handles are plain `f64`s:
 
 | Member | Signature (essence) | Semantics |
 | --- | --- | --- |
-| `setTimeout` | `setTimeout(callback, delay): number` | Runs `callback` once after `delay` milliseconds; returns a handle for `clearTimeout` |
-| `setInterval` | `setInterval(callback, interval): number` | Runs `callback` every `interval` milliseconds until cleared; returns a handle for `clearInterval` |
+| `setTimeout` | `setTimeout(callback, delay): f64` | Runs `callback` once after `delay` milliseconds; returns a handle for `clearTimeout` |
+| `setInterval` | `setInterval(callback, interval): f64` | Runs `callback` every `interval` milliseconds until cleared; returns a handle for `clearInterval` |
 | `clearTimeout` | `clearTimeout(handle): undefined` | Cancels a pending timeout (a cleared timeout does not keep the loop alive) |
 | `clearInterval` | `clearInterval(handle): undefined` | Stops an interval |
 | `sleep` | `sleep(ms): Promise<undefined>` | Resolves after `ms`; `await sleep(ms)` suspends the current async function |
@@ -41,7 +41,7 @@ The shipped timers example pins the mental model: an async function runs synchro
 | `off` | `off(event: string, listener): undefined` | Removes that exact listener registration |
 | `emit` | `emit(event: string, ...args): undefined` | Calls every listener for `event`, in registration order |
 | `onAny` / `offAny` | wildcard listener registration/removal | Only legal on an index-signature-typed bus (below) |
-| `isValidEventName` | `isValidEventName(name: string): boolean` | True when `name` is declared (or any name, with an index signature); narrows `name` in the guarded branch |
+| `isValidEventName` | `isValidEventName(name: string): bool` | True when `name` is declared (or any name, with an index signature); narrows `name` in the guarded branch |
 
 Listener identity is by registration: two inline arrows are two different listeners, so `off("go", () => { ... })` never removes an earlier `on("go", () => { ... })` with a *different* arrow. Keep a named reference to the listener intended for removal. An emit carries a list of values (up to eight); a listener takes the parameters it declares — extra emissions are ignored, missing ones arrive as `undefined`.
 
@@ -49,7 +49,7 @@ Listener identity is by registration: two inline arrows are two different listen
 import console from "std/console";
 
 const bus = new EventEmitter();
-bus.on("go", (a: string, b: number) => {
+bus.on("go", (a: string, b: f64) => {
   console.log(`${a} ${b}`);
 });
 bus.emit("go", "x", 1);
@@ -69,7 +69,7 @@ With an interface describing each event's handler shape, the bus checks names, l
 import console from "std/console";
 
 interface Msg {
-  id: number;
+  id: f64;
   text: string;
 }
 
@@ -97,7 +97,7 @@ The rules, complete:
 - The event name must be a literal, a literal-typed variable, an all-literal union, or the map must declare an index signature (`[name: string]: (m: Msg) => undefined`), which accepts any dynamic name. Unknown names are `CP3305`; a wrong payload count is `CP3403`; a shape mismatch is `CP3401`.
 - Listener parameters are contextually typed from the map (`(m) => ...` sees `Msg`); annotations on the listener must agree with the map, and a handler may not declare more parameters than the map provides.
 - A dynamic name on a member-only map is rejected at the `emit` site ("the Events map has concrete event names"); guard with `if (bus.isValidEventName(name))` — the guarded branch narrows `name` — or wrap the emit in `try`/`catch`.
-- The wildcard pair `onAny`/`offAny` is legal **only** on an index-signature map (on a member-only map every event is named, so a wildcard could never fire). `isValidEventName` returns `boolean` for dynamic names and narrows its argument in the true branch.
+- The wildcard pair `onAny`/`offAny` is legal **only** on an index-signature map (on a member-only map every event is named, so a wildcard could never fire). `isValidEventName` returns `bool` for dynamic names and narrows its argument in the true branch.
 
 ## `parallel`: real threads, checked captures
 
@@ -110,7 +110,7 @@ parallel.for(0..3, (i) => {
   console.log(`i=${i}`);
 });
 
-const sum = parallel.reduce(0..5, 0, (acc: number, i: number) => acc + i);
+const sum = parallel.reduce(0..5, 0, (acc: f64, i: f64) => acc + i);
 console.log(`${sum}`);
 ```
 
@@ -125,7 +125,7 @@ i=2
 
 | Member | Signature (essence) | Semantics |
 | --- | --- | --- |
-| `parallel.for` | `for(range, body: (i) => undefined)` | Runs `body(i)` for each `i` in the half-open range; `i` is `number` in typescript mode (`isize` in native mode) |
+| `parallel.for` | `for(range, body: (i) => undefined)` | Runs `body(i)` for each `i` in the half-open range; `i` is `isize` |
 | `parallel.reduce` | `reduce(range, initial, body: (acc, i) => U): U` | Folds the range into one value; `acc` starts at `initial`'s (widened) kind; the first argument must be a `start..end` range |
 | `parallel.run` | `run(...closures: (() => T)[]): T[]` | Runs each nullary closure and yields their results, in argument order |
 
@@ -133,7 +133,7 @@ Prefer returning a reduction over mutating shared state, read captured `const`s 
 
 ## Recap
 
-- Timers are ambient `number`-handle functions over the event loop; `sleep` is the awaitable one, cleared timers do not hold the process open.
+- Timers are ambient `f64`-handle functions over the event loop; `sleep` is the awaitable one, cleared timers do not hold the process open.
 - `EventEmitter` works untyped, and fully checked with `EventEmitter<Events>` (names `CP3305`, payloads `CP3401`, counts `CP3403`, wildcard only with an index signature).
 - `parallel.for/reduce/run` run synchronous closures on pool threads over half-open ranges; the checker refuses races (`CP3901`/`CP3902`), async closures (`CP3912`), and mixed `run` result kinds (`CP3904`).
 

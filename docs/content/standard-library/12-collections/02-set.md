@@ -50,7 +50,7 @@ console.log(seen.has("request-99") ? "yes" : "no"); // prints: no
 
 ```ts
 const processed = new Set<string>();
-function handleOnce(id: string): boolean {
+function handleOnce(id: string): bool {
   if (processed.has(id)) {
     return false; // seen before: skip the work
   }
@@ -71,7 +71,7 @@ The pattern is: test with `has` first, and call `add` only when the element is g
 **How it works.** Pass an array to the constructor. Every element is added in order; repeats are absorbed silently, first positions kept. In other words, construction *is* deduplication.
 
 ```ts
-const s = new Set<number>([1, 1, 2, 3, 3]);
+const s = new Set<f64>([1, 1, 2, 3, 3]);
 console.log(s.size); // prints: 3
 console.log(s.values().join(",")); // prints: 1,2,3
 ```
@@ -100,7 +100,7 @@ Notice the same insertion-order story as Maps: delete-then-re-add is a new arriv
 `values()` returns the elements as an ordinary array in insertion order — a snapshot, taken at call time. `forEach(callback)` walks the Set itself, calling your callback once per element with the element as its single argument, in insertion order.
 
 ```ts
-const s = new Set<number>([3, 1, 2]);
+const s = new Set<f64>([3, 1, 2]);
 console.log(s.values().join(",")); // prints: 3,1,2
 let total = 0;
 s.forEach((v) => { total = total + v; });
@@ -129,13 +129,13 @@ Set elements, unlike Map keys, may be objects, class instances, and arrays, held
 import console from "std/console";
 import { Set } from "std/collections";
 
-const a = new Set<number>([1, 2, 3]);
-const b = new Set<number>([2, 3, 4]);
+const a = new Set<f64>([1, 2, 3]);
+const b = new Set<f64>([2, 3, 4]);
 console.log(a.union(b).values().join(",")); // prints: 1,2,3,4
 console.log(a.intersection(b).values().join(",")); // prints: 2,3
 console.log(a.difference(b).values().join(",")); // prints: 1
 console.log(a.isSubsetOf(b) ? "yes" : "no"); // prints: no
-console.log(new Set<number>([1, 2]).isSubsetOf(new Set<number>([1, 2, 3, 4])) ? "yes" : "no"); // prints: yes
+console.log(new Set<f64>([1, 2]).isSubsetOf(new Set<f64>([1, 2, 3, 4])) ? "yes" : "no"); // prints: yes
 console.log(a.values().join(",")); // prints: 1,2,3 — unchanged
 console.log(b.values().join(",")); // prints: 2,3,4 — unchanged
 ```
@@ -178,8 +178,8 @@ let count = 0;
 seen.forEach((v) => { count = count + 1; });
 console.log(count); // prints: 3
 
-const mine = new Set<number>([1, 2, 3]);
-const yours = new Set<number>([2, 3, 4]);
+const mine = new Set<f64>([1, 2, 3]);
+const yours = new Set<f64>([2, 3, 4]);
 console.log(mine.union(yours).values().join(",")); // prints: 1,2,3,4
 console.log(mine.intersection(yours).values().join(",")); // prints: 2,3
 console.log(mine.difference(yours).values().join(",")); // prints: 1
@@ -206,7 +206,7 @@ A list answers "is it in here?" by scanning — fine at five elements, sluggish 
 
 ## How the Set stores presence
 
-A Set is implemented as an ordered hash table with an empty payload — the same insertion-ordered machinery as Map, storing presence instead of a value. Equality is SameValueZero: `NaN` deduplicates with itself, and `+0`/`-0` unify, exactly as in JavaScript. Handle-valued elements (objects, arrays, class instances) fall back to salted identity hashing: same reference, same element; look-alike distinct references, different elements. The algebra helpers build their fresh result by walking the receiver (and, for union, then the argument), which is why receiver order is preserved without any sorting. As with Maps, `size` speaks the project count width — `number` in a `"typescript"` package, an exact unsigned integer in a `"native"` one.
+A Set is implemented as an ordered hash table with an empty payload — the same insertion-ordered machinery as Map, storing presence instead of a value. Equality is SameValueZero: `NaN` deduplicates with itself, and `+0`/`-0` unify, exactly as in JavaScript. Handle-valued elements (objects, arrays, class instances) fall back to salted identity hashing: same reference, same element; look-alike distinct references, different elements. The algebra helpers build their fresh result by walking the receiver (and, for union, then the argument), which is why receiver order is preserved without any sorting. As with Maps, `size` speaks the project count width — `f64` in a `"typescript"` package, an exact unsigned integer in a `"native"` one.
 
 ## Recap
 

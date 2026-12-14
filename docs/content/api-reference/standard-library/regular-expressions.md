@@ -24,7 +24,7 @@ Unknown or repeated flags are compile-time errors, and a literal `/` inside the 
 
 | Name | Signature | Parameters | Returns | What it does |
 | --- | --- | --- | --- | --- |
-| `test` | `test(subject: string): boolean` | The text to check | `boolean` | Yes if the pattern matches anywhere in the text (with `g`/`y`, "anywhere" means from the remembered position). |
+| `test` | `test(subject: string): bool` | The text to check | `bool` | Yes if the pattern matches anywhere in the text (with `g`/`y`, "anywhere" means from the remembered position). |
 | `match` | `match(subject: string): string[]` | The text to search | `string[]` | Every match of the pattern in the text: with `g`, the whole matches only; without `g`, the first match plus its captured groups. No match gives an empty list — never `null`. |
 | `exec` | `exec(subject: string): string[]` | The text to search | `string[]` | One match plus its captured groups: `[fullMatch, group1, …]`. With `g`/`y` the search resumes where the last call stopped, and a failed match resets that cursor. A group that did not take part comes back as `""`, not `undefined`. |
 | `source` | `source: string` | — | `string` | The pattern text itself, exactly as written in the literal. |
@@ -41,7 +41,7 @@ Two quirks worth remembering: the remembered `g`/`y` position is shared by copie
 | `replaceAll` | `replaceAll(search: string \| RegExp, replacement: string): string` | What to find and what to put instead | `string` | A copy with every match swapped out. A pattern without the `g` flag is a run-time `TypeError`. |
 | `matchAll` | `matchAll(regexp: RegExp): string[][]` | A pattern **with** the `g` flag | `string[][]` | Every match as a list of lists (`[full, group1, …]` per match, the `exec` shape). The scan stops after the first empty match. (Also on the [String page](../language-apis/string.md).) |
 | `match` | `match(regexp: RegExp): string[] \| null` | A pattern | `string[] \| null` | The string-side spelling: every whole match for a global pattern, or a one-element array with the whole match for a non-global one (capture groups are **not** included — use `exec` for those); `null` when there is no match. Note this differs from the `RegExp` object's own `match` above, which returns `[]` for no match and includes groups. |
-| `search` | `search(regexp: RegExp): number` | A pattern | `number` | The byte index of the first match, or `-1` when there is none. |
+| `search` | `search(regexp: RegExp): f64` | A pattern | `f64` | The byte index of the first match, or `-1` when there is none. |
 
 Regex behaviour comes from the vendored PCRE2 engine, not from your host machine; after about 32 match attempts on one pattern the runtime may switch to a JIT-compiled matcher with identical results. Avoid convoluted nested quantifiers on untrusted input (such patterns can be forced to run in excessive time — matching is synchronous) and measure adversarial cases.
 

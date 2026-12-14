@@ -14,7 +14,7 @@ The word **monotonic** means the clock only moves forward at a steady rate: cloc
 ## Step 1: how long you have been alive — `process.uptime()`
 
 ```ts
-process.uptime(); // seconds since program start, fractional (f64 in native mode)
+process.uptime(); // seconds since program start, fractional (`f64`)
 ```
 
 One call, one number: seconds elapsed since your process began. Because the clock is monotonic, the answer is never negative and never jumps. Use it for "running for X seconds" log lines and coarse lifetime checks. For measuring *your code's* intervals, prefer the stopwatch in [`std/time`](../21-time.md) — `uptime` answers about the process, not about a task.
@@ -49,7 +49,7 @@ console.log(`elapsed: ${sec}s ${nanoseconds}ns`);
 
 Step by step:
 
-1. `hrtime()` returns `[seconds, nanoseconds]` — two whole numbers (in a native package, `[i64, i64]`) read from a monotonic clock whose origin is **unspecified**: some arbitrary past instant. The absolute values are meaningless alone.
+1. `hrtime()` returns `[seconds, nanoseconds]` — two whole numbers (`[i64, i64]`) read from a monotonic clock whose origin is **unspecified**: some arbitrary past instant. The absolute values are meaningless alone.
 2. The meaningful operation is **subtraction**: read, do work, read again, subtract part-wise (seconds with seconds, nanoseconds with nanoseconds, borrowing a second when the nanosecond part wraps). That is how you time an interval with nanosecond-flavored resolution without any stopwatch object.
 
 Common errors:
@@ -87,7 +87,7 @@ second reading >= first (sec): true
 
 ## How it works underneath
 
-`uptime` and `hrtime` read the operating system's monotonic/steady clock; `memoryUsage().rss` asks the OS for this process's resident set size. The four zero fields are constants, not measurements — there is no managed heap, external-buffer accounting, or ArrayBuffer registry in CP3 to interrogate. Widths: in typescript mode everything is `number`; in native mode `uptime()` is `f64` and `hrtime()` is `[i64, i64]`, so no precision is lost passing through floats.
+`uptime` and `hrtime` read the operating system's monotonic/steady clock; `memoryUsage().rss` asks the OS for this process's resident set size. The four zero fields are constants, not measurements — there is no managed heap, external-buffer accounting, or ArrayBuffer registry in CP3 to interrogate. `uptime()` returns `f64` and `hrtime()` returns `[i64, i64]`, preserving the integer clock fields exactly.
 
 ## Which clock for which job
 
@@ -101,9 +101,9 @@ second reading >= first (sec): true
 
 | Member | Returns | In one sentence |
 | --- | --- | --- |
-| `uptime()` | `number` (`f64` native) | Seconds since process start, monotonic |
+| `uptime()` | `f64` (`f64` native) | Seconds since process start, monotonic |
 | `memoryUsage()` | `MemoryUsage` | `rss` is real bytes; the four heap/external fields are always `0` |
-| `hrtime()` | `[number, number]` (`[i64, i64]` native) | Monotonic `[seconds, nanoseconds]`; only differences matter |
+| `hrtime()` | `[f64, f64]` (`[i64, i64]` native) | Monotonic `[seconds, nanoseconds]`; only differences matter |
 
 ## Recap
 

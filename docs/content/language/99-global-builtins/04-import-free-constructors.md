@@ -7,7 +7,7 @@ A whole shelf of constructors is ambient — usable with `new` and as annotation
 
 ## The words in plain language
 
-- An **ambient constructor** is a class-like name the language declares itself, usable as both a value (`new Map(...)`) and a type (`let m: Map<string, number>`).
+- An **ambient constructor** is a class-like name the language declares itself, usable as both a value (`new Map(...)`) and a type (`let m: Map<string, f64>`).
 - **Importable as well** means the same name is also exported by its standard module (`"std/collections"`), and importing it there is valid and narrows identically — source compatibility in both directions. Importing declares a user binding, which then shadows the ambient one.
 - A **typed-array constructor** builds a fixed-element-kind numeric list (`Int32Array`, `Float64Array`, …) distinct from CP3's ordinary arrays.
 
@@ -23,7 +23,7 @@ Queue  Stack  PriorityQueue  RingBuffer  BitSet
 ```ts
 import console from "std/console";
 
-const map = new Map<string, number>();
+const map = new Map<string, f64>();
 map.set("a", 1);
 const set = new Set<string>(["x", "y"]);
 
@@ -36,13 +36,13 @@ Expected output:
 1 2
 ```
 
-(`Map.get` returns the value kind or `undefined` when absent; `.size` on these collections follows the width table in [Selecting the project type mode](../07-native-types/01-project-type-system.md) — `usize` in native mode, `number` otherwise.)
+(`Map.get` returns the value kind or `undefined` when absent; `.size` on these collections is `usize`.)
 
 `import { Map } from "std/collections";` remains valid and behaves identically. A collection can be a class field with a declared type, and its `entries()` pairs (`[K, V]`) are storable, iterable, and spreadable:
 
 ```ts
 class Holder {
-  items: Map<string, number> = new Map<string, number>();
+  items: Map<string, f64> = new Map<string, f64>();
 }
 const h = new Holder();
 for (const [k, v] of h.items.entries()) {
@@ -84,7 +84,7 @@ Expected output:
 1705321800000
 ```
 
-(`new Date(0)` is the epoch instant; `Date.parse` returns epoch milliseconds — an `i64` timestamp in native mode per the width table, `number` otherwise.)
+(`new Date(0)` is the epoch instant; `Date.parse` returns epoch milliseconds — an `i64` timestamp.)
 
 Importing explicitly also works and is how projects usually spell it: `import Date from "std/date";` declares the same construct as a module binding. The full date surface (getters/setters, formatting, parsing) lives in [Date](/standard-library/08-date).
 
@@ -96,7 +96,7 @@ Importing explicitly also works and is how projects usually spell it: `import Da
 const w = new Worker("./worker_echo_impl.cp3");
 ```
 
-The entry must be annotated (`(thread: Thread<number, number>) => { ... }` for inline form), payloads are deep-copied across the boundary, and the checker enforces the whole contract with its own diagnostic family (`CP3905`–`CP3916`: missing annotation, payload not copyable, enclosing-capture refusal, async entry refusal, and more). This page teaches only that the names are import-free; the worker model, message shapes, and termination rules are in [Async and concurrency](/internal-engineering/06-optimization-inventory/02-async-and-promises) and the concurrency test corpus. Do not start a worker without reading those rules — an unannotated inline entry, a computed (non-literal) path, or a function payload are all refused at check time by design.
+The entry must be annotated (`(thread: Thread<f64, f64>) => { ... }` for inline form), payloads are deep-copied across the boundary, and the checker enforces the whole contract with its own diagnostic family (`CP3905`–`CP3916`: missing annotation, payload not copyable, enclosing-capture refusal, async entry refusal, and more). This page teaches only that the names are import-free; the worker model, message shapes, and termination rules are in [Async and concurrency](/internal-engineering/06-optimization-inventory/02-async-and-promises) and the concurrency test corpus. Do not start a worker without reading those rules — an unannotated inline entry, a computed (non-literal) path, or a function payload are all refused at check time by design.
 
 ## Type-only standard-library names
 

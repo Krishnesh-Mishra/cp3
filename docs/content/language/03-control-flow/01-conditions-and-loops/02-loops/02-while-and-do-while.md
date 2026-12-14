@@ -7,7 +7,7 @@ When the number of iterations is not known in advance — for example, reading u
 
 ## The words in plain language
 
-- A **condition** is the `boolean` question the loop asks.
+- A **condition** is the `bool` question the loop asks.
 - An **iteration** is one pass through the body.
 - A loop makes **progress** when each pass moves the condition closer to `false` (for `while`) — without progress, the loop never ends.
 - `break` leaves the loop immediately; `continue` skips to the next test (full treatment in [Break, continue, and labels](./05-break-continue-and-labels.md)).
@@ -33,7 +33,7 @@ A `while` condition is also a **narrowing site**: `while (node !== undefined)` n
 import console from "std/console";
 
 interface Node {
-  value: number;
+  value: f64;
   next: Node | undefined;
 }
 let node: Node | undefined = { value: 1, next: { value: 2, next: undefined } };

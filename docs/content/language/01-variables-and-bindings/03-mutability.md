@@ -19,7 +19,7 @@ In other words: `const` glues the label to the box. It does not lock the box.
 ```ts
 import console from "std/console";
 
-const readings: number[] = [10, 20];
+const readings: f64[] = [10, 20];
 readings.push(30);
 readings[0] = 11;
 
@@ -67,7 +67,7 @@ Expected output:
 3 3
 ```
 
-`b = a` copies the *label reference*, not the contents: both names point at the same list, so pushing through `b` grows the list seen through `a`. This sharing is why list and object parameters behave the same way — a function receiving a list can mutate the caller's list through it (unless the parameter kind is `readonly number[]`, which signals read intent; see [Arrays and tuples](./02-types/03-composite-types/01-arrays-and-tuples.md) for what that marker does and does not enforce today). Primitive values (`number`, `string`, `boolean`) do not share this way: `let x = 5; let y = x; y = 6;` leaves `x` at `5`, because numbers are copied by value. The test suite pins both behaviours (`array_share_ref`, `prim_number_copy`).
+`b = a` copies the *label reference*, not the contents: both names point at the same list, so pushing through `b` grows the list seen through `a`. This sharing is why list and object parameters behave the same way — a function receiving a list can mutate the caller's list through it (unless the parameter kind is `readonly f64[]`, which signals read intent; see [Arrays and tuples](./02-types/03-composite-types/01-arrays-and-tuples.md) for what that marker does and does not enforce today). Primitive values (`f64`, `string`, `bool`) do not share this way: `let x = 5; let y = x; y = 6;` leaves `x` at `5`, because numbers are copied by value. The test suite pins both behaviours (`array_share_ref`, `prim_number_copy`).
 
 ## Captures keep the same rule
 
@@ -80,7 +80,7 @@ A closure (a function that remembers surrounding names — taught in [Functions]
 import console from "std/console";
 
 let total = 0;
-const add = (value: number): undefined => {
+const add = (value: f64): undefined => {
   total = total + value;
 };
 add(5);
@@ -110,7 +110,7 @@ Prefer the narrowest label rule that matches the code. It tells the checker — 
 ## Freeze marks and typed arrays
 
 - **`Object.freeze` and friends** mark values in a small registry the checker consults only for directly-visible forms; freeze state reached through a variable is not tracked, and freeze is never deep. The exact surface is taught in [Global builtins](../99-global-builtins/02-objects-promises-and-errors.md). Do not build a safety argument on it.
-- **Typed arrays** add numeric conversion rules at their indices (native mode) or ordinary `number` behaviour (typescript mode); do not transfer ordinary-array assumptions to them — see [Typed arrays](/standard-library/16-typed-arrays).
+- **Typed arrays** apply their slot conversion rules and support integer index types; do not transfer ordinary-array assumptions to them — see [Typed arrays](/standard-library/16-typed-arrays).
 
 ## Common misconceptions, retired
 

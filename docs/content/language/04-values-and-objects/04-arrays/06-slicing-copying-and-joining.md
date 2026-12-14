@@ -57,7 +57,7 @@ console.log(`${row.with(99, 7).join(",")}`); // 10,20,30,40 — see the common p
 
 ## Seeing the row three ways: `keys()`, `values()`, `entries()`
 
-- `keys()` returns a fresh `number[]` of the indexes: `[0, 1, 2, …]`.
+- `keys()` returns a fresh `f64[]` of the indexes: `[0, 1, 2, …]`.
 - `values()` returns a fresh copy of the items themselves.
 - `entries()` returns fresh `[index, value]` pairs — a row of two-item rows.
 

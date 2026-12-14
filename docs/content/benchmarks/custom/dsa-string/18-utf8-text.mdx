@@ -107,7 +107,7 @@ exercises 3-byte sequences, accented Latin and Greek/math symbols exercise
 - java: `text.getBytes(StandardCharsets.UTF_8)`; mask each `byte` with
   `& 0xFF` before comparing or shifting.
 - cp3: a cp3 string is a UTF-8 byte string; `TEXT.length` is the byte count
-  and `TEXT[i]` returns one byte as a `number`. Index the string directly, no
+  and `TEXT[i]` returns one byte as a `f64`. Index the string directly, no
   `Buffer` conversion is needed.
 
 No language may use a library UTF-8 decoder for the timed loop: the manual

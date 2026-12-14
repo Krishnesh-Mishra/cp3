@@ -25,7 +25,7 @@ The four documented events, their payloads, and their moments:
 | --- | --- | --- |
 | `"SIGINT"` | `string` — the signal name | Ctrl+C / interrupt arrived |
 | `"SIGTERM"` | `string` — the signal name | Termination request arrived |
-| `"exit"` | `number` exit code (`i32` native) | The process is ending (exactly once) |
+| `"exit"` | `f64` exit code (`i32` native) | The process is ending (exactly once) |
 | `"unhandledRejection"` | `string` — the rejection reason text | A promise rejected with no handler |
 
 Rules of the road:
@@ -47,7 +47,7 @@ Common pitfall: writing heavy *asynchronous* cleanup inside a signal listener ("
 ## Step 3: the last word — `"exit"` listeners and `onShutdown`
 
 ```ts
-process.onShutdown((code: number): undefined => {
+process.onShutdown((code: f64): undefined => {
   console.log(`leaving with ${code}`);
 });
 ```
@@ -91,7 +91,7 @@ process.on("SIGINT", (signal: string): undefined => {
   return undefined;
 });
 
-process.onShutdown((code: number): undefined => {
+process.onShutdown((code: f64): undefined => {
   console.log("cleaning up before exit, code", code);
   return undefined;
 });

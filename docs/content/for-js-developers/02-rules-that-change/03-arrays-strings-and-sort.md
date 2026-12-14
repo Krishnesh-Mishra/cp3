@@ -5,7 +5,7 @@ title: "Arrays, strings, and sort"
 
 | JS | CP3 | Why |
 | --- | --- | --- |
-| `a.sort((x, y) => x - y)` | `a.sort((x, y) => x < y)` | The comparator type is `(a, b) => boolean` |
+| `a.sort((x, y) => x - y)` | `a.sort((x, y) => x < y)` | The comparator type is `(a, b) => bool` |
 | `a.sort((x, y) => y - x)` | `a.sort((x, y) => x > y)` | Same rule, descending |
 | `const b = [...a].sort(...)` | `a.toSorted(...)`, or copy first: `a.slice().sort(...)` | `sort` mutates in place; `toSorted` returns a new array |
 

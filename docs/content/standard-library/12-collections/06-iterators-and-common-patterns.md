@@ -32,7 +32,7 @@ The arrays from `keys()`, `values()`, and `entries()` are the workhorses. Loop o
 import console from "std/console";
 import { Map, Set } from "std/collections";
 
-const counts = new Map<string, number>([["apples", 3], ["pears", 5]]);
+const counts = new Map<string, f64>([["apples", 3], ["pears", 5]]);
 for (const key of counts.keys()) {
   console.log(key); // prints: apples, then pears
 }
@@ -58,7 +58,7 @@ Three reading notes. First, **loop over the returned lists, not over the collect
 `forEach(callback)` visits entries in insertion order and calls your callback per entry: `(value, key)` for Map — value first, a permanent quirk to memorise — and `(value)` for Set. Use it when the walk is the whole job and no list needs to survive the loop: accumulating sums, printing as you go, building formatted strings.
 
 ```ts
-const m = new Map<string, number>([["a", 1], ["b", 2], ["c", 3]]);
+const m = new Map<string, f64>([["a", 1], ["b", 2], ["c", 3]]);
 let sum = 0;
 m.forEach((v, k) => { sum = sum + v; });
 console.log(sum); // prints: 6
@@ -77,10 +77,10 @@ A callback may declare fewer parameters than offered — `(v) => ...` alone is l
 Spread lays a collection's contents out as array elements in one expression. Spreading a Set yields its elements in insertion order; spreading a Map yields its `[key, value]` pairs — the same contents `values()` and `entries()` would give you, spelled as an expression instead of a method call:
 
 ```ts
-const s = new Set<number>([3, 1, 2]);
+const s = new Set<f64>([3, 1, 2]);
 console.log([...s].join(",")); // prints: 3,1,2
 
-const one = new Map<string, number>([["x", 1]]);
+const one = new Map<string, f64>([["x", 1]]);
 console.log([...one].length); // prints: 1
 console.log([...one].length === 1 ? "map-ok" : "map-bad"); // prints: map-ok
 ```
@@ -101,7 +101,7 @@ import console from "std/console";
 import { Map } from "std/collections";
 
 // Goal: remove every entry whose value is zero.
-const stock = new Map<string, number>([["pens", 0], ["pads", 4], ["clips", 0], ["tape", 2]]);
+const stock = new Map<string, f64>([["pens", 0], ["pads", 4], ["clips", 0], ["tape", 2]]);
 for (const [key, value] of stock.entries()) { // snapshot: stable ground
   if (value === 0) {
     stock.delete(key); // safe: we are walking the photograph, not the warehouse
@@ -114,8 +114,8 @@ console.log(stock.size); // prints: 2
 And the accumulation variant — transform values during a walk, storing decisions first when the new values depend on neighbours:
 
 ```ts
-const prices = new Map<string, number>([["pen", 3], ["pad", 10]]);
-const discounted: [string, number][] = [];
+const prices = new Map<string, f64>([["pen", 3], ["pad", 10]]);
+const discounted: [string, f64][] = [];
 for (const [name, price] of prices.entries()) {
   discounted.push([name, price - 1]);
 }
@@ -134,7 +134,7 @@ Each pattern below is short, complete, and built only from operations earlier ch
 **Counting occurrences** (the Map tally, from Chapter 1):
 
 ```ts
-const tally = new Map<string, number>();
+const tally = new Map<string, f64>();
 for (const word of ["red", "blue", "red"]) {
   tally.set(word, (tally.get(word) ?? 0) + 1);
 }
@@ -152,7 +152,7 @@ console.log(unique.values().join(",")); // prints: a,b,c
 **Removing zeroes / filtering a Map** (snapshot-then-delete, above):
 
 ```ts
-const stock = new Map<string, number>([["pens", 0], ["pads", 4]]);
+const stock = new Map<string, f64>([["pens", 0], ["pads", 4]]);
 for (const [k, v] of stock.entries()) {
   if (v === 0) stock.delete(k);
 }
@@ -162,7 +162,7 @@ console.log(stock.keys().join(",")); // prints: pads
 **Sorting by key** (sort the snapshot, never the Map):
 
 ```ts
-const m = new Map<string, number>([["pear", 2], ["apple", 9], ["fig", 5]]);
+const m = new Map<string, f64>([["pear", 2], ["apple", 9], ["fig", 5]]);
 const sortedKeys = m.keys();
 sortedKeys.sort();
 console.log(sortedKeys.join(",")); // prints: apple,fig,pear
@@ -185,7 +185,7 @@ console.log(a.union(b).values().join(",")); // prints: x,y,z
 
 ```ts
 import { Queue } from "std/collections";
-const q = new Queue<number>();
+const q = new Queue<f64>();
 q.enqueue(1);
 q.enqueue(2);
 while (!q.isEmpty()) {

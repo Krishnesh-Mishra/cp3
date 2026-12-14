@@ -26,7 +26,7 @@ The default choice. Use it when the answer is text-shaped: HTML, plain text, JSO
 
 ```ts
 interface User {
-  id: number;
+  id: f64;
   name: string;
 }
 
@@ -38,7 +38,7 @@ if (response.ok) {
 ```
 
 - `T` is **required**. Bare `response.json()` is a compile error in CP3 — the same rule as `JSON.parse` in the [JSON chapter](/standard-library/09-json/). The promise resolves to a value already validated against `T`'s shape at runtime; a shape mismatch rejects.
-- `T` may be `string`, `number`, or `boolean` for a body that is a bare JSON scalar (`"hello"`, `42`, `true` in the body text), or a reified interface shape (declared with `interface`) for objects, validated field by field.
+- `T` may be `string`, `f64`, or `bool` for a body that is a bare JSON scalar (`"hello"`, `42`, `true` in the body text), or a reified interface shape (declared with `interface`) for objects, validated field by field.
 - Common pitfall: asking for `json<User>()` from a body that turns out to be an error page. The parse fails and the promise rejects. That is why the `response.ok` check above comes first: an error page is HTML text, not your User shape.
 
 ### `await response.arrayBuffer()` and `await response.bytes()` — the body as raw bytes

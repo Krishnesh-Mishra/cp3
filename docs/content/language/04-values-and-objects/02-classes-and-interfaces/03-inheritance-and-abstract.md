@@ -90,7 +90,7 @@ console.log(`${new Animal() instanceof Dog}`); // false
 import console from "std/console";
 
 abstract class Shape {
-  abstract area(): number;
+  abstract area(): f64;
 
   name(): string {
     return "shape";
@@ -98,7 +98,7 @@ abstract class Shape {
 }
 
 class Circle extends Shape {
-  area(): number {
+  area(): f64 {
     return 3;
   }
 }

@@ -43,9 +43,9 @@ Both the named bindings (for the classes) and the default namespace (for the per
 | `sp.append` | `append(name: string, value: string): undefined` | Appends a pair to the end, preserving duplicates and order. |
 | `sp.get` | `get(name: string): string \| undefined` | First value for `name`, or `undefined` when absent. |
 | `sp.getAll` | `getAll(name: string): string[]` | Every value for `name`, in order. |
-| `sp.has` | `has(name: string): boolean` | True when `name` appears at least once. |
+| `sp.has` | `has(name: string): bool` | True when `name` appears at least once. |
 | `sp.set` | `set(name: string, value: string): undefined` | Replaces the first occurrence and drops later duplicates; appends when absent. |
-| `sp.delete` | `delete(name: string): boolean` | Removes every pair with `name`; returns whether any were removed. |
+| `sp.delete` | `delete(name: string): bool` | Removes every pair with `name`; returns whether any were removed. |
 | `sp.toString` | `toString(): string` | Serializes as `name=value&...` (`application/x-www-form-urlencoded`): `A-Z a-z 0-9 * - . _` stay, space encodes as `+`, everything else as uppercase `%HH`. No leading `?`. |
 | `sp.entries` | `entries(): [string, string][]` | Pairs as `[name, value]` tuples, in order. |
 | `url.encodeURIComponent` | `encodeURIComponent(value: string): string` | Escapes everything except `A-Z a-z 0-9 - _ . ! ~ * ' ( )`. |

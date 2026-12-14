@@ -65,4 +65,4 @@ This page's one job was the kind itself: assignment to a `string` binding must b
 - Template holes are filled at run time with current values.
 - Storage is UTF-8, so `.length` counts bytes — check the operations pages before porting JavaScript text code.
 
-Next lesson: [`boolean`](./03-boolean.md).
+Next lesson: [`bool`](./03-boolean.md).

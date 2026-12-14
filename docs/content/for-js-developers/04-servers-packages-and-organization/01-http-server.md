@@ -41,6 +41,6 @@ Run with `cp3 run`, then open `http://localhost:8080/health`.
 | `compression()` middleware | `import { compression } from "std/network"`; register before the routes it should handle, and pass options such as `compression({ threshold: 0 })` when needed. Responses negotiate Brotli/gzip/deflate from the `Accept-Encoding` header sent by the client |
 | Sync handler type | Annotate `: undefined`, or `async ... : Promise<undefined>` |
 
-Threading: `createServer({ threads: n })` exists as an option (one event loop per thread); the value must be an integer permitted by the project numeric mode. See the standard-library networking page before selecting a thread count.
+Threading: `createServer({ threads: n })` exists as an option (one event loop per thread); the value must be a nonnegative integer. See the standard-library networking page before selecting a thread count.
 
 **Next:** [Modules and packages](./02-modules-and-packages.md).

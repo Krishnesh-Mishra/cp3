@@ -41,8 +41,8 @@ import console from "std/console";
 import JSON from "std/json";
 
 interface Report {
-  ok: boolean;
-  count: number;
+  ok: bool;
+  count: f64;
 }
 
 const report: Report = { ok: true, count: 3 };

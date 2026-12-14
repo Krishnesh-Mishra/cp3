@@ -25,7 +25,7 @@ A CP3 `Map` is a set of labelled boxes: each key labels one stored value, and a 
 import console from "std/console";
 import { Map } from "std/collections";
 
-const counts = new Map<string, number>();
+const counts = new Map<string, f64>();
 console.log(counts.size); // prints: 0
 counts.set("apples", 3);
 counts.set("pears", 5);
@@ -42,9 +42,9 @@ Note the second line of output: replacing `"apples"` did not move it after `"pea
 `get(key)` returns the stored value, or `undefined` when the key is absent. That second half is a promise you must design for.
 
 ```ts
-const counts = new Map<string, number>();
+const counts = new Map<string, f64>();
 counts.set("apples", 3);
-const apples = counts.get("apples"); // the number 3
+const apples = counts.get("apples"); // the f64 3
 const plums = counts.get("plums"); // undefined — no such key
 console.log(apples); // prints: 3
 console.log(plums === undefined ? "missing" : "present"); // prints: missing
@@ -53,7 +53,7 @@ console.log(plums === undefined ? "missing" : "present"); // prints: missing
 In other words, `get` answers the question "what is under this label?" and honestly answers "nothing" when the box does not exist. Use the answer accordingly:
 
 1. If a missing key is a normal possibility, test with `has` first (next section), or test the `get` result against `undefined`.
-2. If a stored value could itself legitimately be... be careful here. A `Map<string, number>` never stores `undefined` as a number, so for that type, `get` returning `undefined` reliably means "absent". For a Map whose value type itself includes `undefined` (an optional value type), `get` cannot distinguish "absent" from "stored undefined" — and that is exactly what `has` is for.
+2. If a stored value could itself legitimately be... be careful here. A `Map<string, f64>` never stores `undefined` as a number, so for that type, `get` returning `undefined` reliably means "absent". For a Map whose value type itself includes `undefined` (an optional value type), `get` cannot distinguish "absent" from "stored undefined" — and that is exactly what `has` is for.
 
 Common pitfall: calling `counts.get("plums") + 1` and expecting a number. You get a nonsense result derived from `undefined`, and the bug surfaces far from its cause. Ask `has` first whenever absence is possible.
 
@@ -79,7 +79,7 @@ if (counts.has("apples")) {
 Two operations, one probe each — perfectly fine, and far clearer to a reader than juggling `undefined`. A fused spelling exists in the language for the common "count this word, starting from zero" pattern:
 
 ```ts
-const tally = new Map<string, number>();
+const tally = new Map<string, f64>();
 const words = ["apple", "pear", "apple"];
 for (const w of words) {
   tally.set(w, (tally.get(w) ?? 0) + 1);
@@ -97,7 +97,7 @@ Here `?? 0` means "use the left side, unless it is `undefined`, in which case us
 `clear()` removes *every* entry and returns nothing. After `clear()`, `size` is `0` and the Map is empty but fully reusable — same warehouse, all boxes carted out.
 
 ```ts
-const m = new Map<string, number>();
+const m = new Map<string, f64>();
 m.set("a", 1);
 m.set("b", 2);
 m.set("c", 3);
@@ -128,7 +128,7 @@ Each returns an ordinary **array** (a list) built at the moment you call it:
 Because they are plain arrays, everything you already know applies: `.length`, `.join(",")`, indexing, and `for...of` loops — including destructuring a pair into two variables with `[key, value]`.
 
 ```ts
-const m = new Map<string, number>();
+const m = new Map<string, f64>();
 m.set("a", 1);
 m.set("b", 2);
 m.set("c", 3);
@@ -168,11 +168,11 @@ You may declare fewer parameters than the callback is offered: `(v) => { ... }` 
 **Why this exists.** Rebuilding the same starting contents with a dozen `set` calls is noise. The constructor accepts a list of `[key, value]` pairs and puts them all in, in list order (later pairs for a repeated key replace earlier values, keeping the first position — exactly as if you had called `set` in sequence).
 
 ```ts
-const seeded = new Map<string, number>([["apples", 3], ["pears", 5]]);
+const seeded = new Map<string, f64>([["apples", 3], ["pears", 5]]);
 console.log(seeded.size); // prints: 2
 console.log(seeded.get("pears")); // prints: 5
 
-const rebuilt = new Map<string, number>(seeded.entries());
+const rebuilt = new Map<string, f64>(seeded.entries());
 console.log(rebuilt.keys().join(",")); // prints: apples,pears
 ```
 
@@ -227,7 +227,7 @@ Everything from this chapter in one program. Predict each line before peeking.
 import console from "std/console";
 import { Map } from "std/collections";
 
-const counts = new Map<string, number>([["apples", 3], ["pears", 5]]);
+const counts = new Map<string, f64>([["apples", 3], ["pears", 5]]);
 counts.set("apples", 4);
 console.log(counts.size); // prints: 2
 console.log(counts.get("apples")); // prints: 4
@@ -244,7 +244,7 @@ console.log(counts.delete("pears") ? "yes" : "no"); // prints: no
 counts.clear();
 console.log(counts.size); // prints: 0
 
-const tally = new Map<string, number>();
+const tally = new Map<string, f64>();
 for (const w of ["a", "b", "a"]) {
   tally.set(w, (tally.get(w) ?? 0) + 1);
 }
@@ -273,7 +273,7 @@ Insertion order is not a cosmetic feature. It is a contract: code that walks a M
 
 ## How the Map stays fast
 
-Underneath, a Map pairs a dense hash index (key to entry) with an insertion-order list — one hash probe per lookup, values stored inline rather than per-entry allocations. That is why `set`/`get`/`has` feel constant-time even as the Map grows, and why the order list can be walked without touching the hash table. Two consequences are worth knowing. First, the hash is seeded per process (a denial-of-service defence borrowed into the runtime's bucket hashing), so bucket placement varies between runs — which is precisely why this course never lets you depend on anything but insertion order. Second, `size` and friends speak the project's count width: `number` in a `"typescript"` package, an exact unsigned integer (`usize`) in a `"native"` package. Counts never pass through floating point in native code; in practice you just read `size` and use it.
+Underneath, a Map pairs a dense hash index (key to entry) with an insertion-order list — one hash probe per lookup, values stored inline rather than per-entry allocations. That is why `set`/`get`/`has` feel constant-time even as the Map grows, and why the order list can be walked without touching the hash table. Two consequences are worth knowing. First, the hash is seeded per process (a denial-of-service defence borrowed into the runtime's bucket hashing), so bucket placement varies between runs — which is precisely why this course never lets you depend on anything but insertion order. Second, `size` and friends speak the project's count width: `f64` in a `"typescript"` package, an exact unsigned integer (`usize`) in a `"native"` package. Counts never pass through floating point in native code; in practice you just read `size` and use it.
 
 ## Recap
 

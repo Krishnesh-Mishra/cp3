@@ -53,9 +53,9 @@ Important CP3 difference from the web platform: these ten pieces are **snapshots
 | `append` | `append(name: string, value: string): undefined` | A name and value | `undefined` | Adds a pair at the end (duplicate names are kept). |
 | `get` | `get(name: string): string \| undefined` | A name | `string \| undefined` | The first value stored under that name, or `undefined`. |
 | `getAll` | `getAll(name: string): string[]` | A name | `string[]` | Every value under that name, in order. |
-| `has` | `has(name: string): boolean` | A name | `boolean` | Yes if the name is present. |
+| `has` | `has(name: string): bool` | A name | `bool` | Yes if the name is present. |
 | `set` | `set(name: string, value: string): undefined` | A name and value | `undefined` | Replaces the first occurrence and drops later duplicates; appends when the name is absent. |
-| `delete` | `delete(name: string): boolean` | A name | `boolean` | Removes every pair with that name; answers whether anything was removed. |
+| `delete` | `delete(name: string): bool` | A name | `bool` | Removes every pair with that name; answers whether anything was removed. |
 | `toString` | `toString(): string` | — | `string` | The pairs serialised as `a=1&b=2` (no leading `?`). |
 | `entries` | `entries(): [string, string][]` | — | `[string, string][]` | The pairs as `[name, value]` tuples, in order. |
 

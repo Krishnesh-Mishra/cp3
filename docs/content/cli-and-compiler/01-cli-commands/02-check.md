@@ -19,7 +19,7 @@ With no file, `check` resolves the entry exactly like `run` and `build` (`src/in
 ## What `check` reports
 
 - Errors in the entry file and in every local import and installed package the program reaches.
-- An invalid project type mode in `package.json` (`"typescript"` by default, or `"native"`). An obsolete value such as `"cpp"`, or a removed field such as `strictNumericCasts`, is a hard error reported before checking begins.
+- Invalid project metadata. An obsolete `typeSystem` field is rejected with a link to the [native scalar type guide](/language/07-native-types/01-project-type-system/).
 - Declaration and member problems of the kind that a full build would otherwise report, without writing any files. An invalid dependency is therefore also reported by `check`.
 - For a `"type": "package"` project whose entry exports nothing, a warning that the package has no public surface.
 
@@ -40,7 +40,7 @@ All other shared flags (profiles, PGO, `--show-runtime`, …) are parsed and ign
 - Diagnostics are written to standard error: a machine-readable line first, then, on a terminal or with `--verbose`, a formatted block containing the source excerpt and carets.
 - Exit `0` when no errors are found (warnings may still print).
 - Exit `1` when any error-severity diagnostic exists, in the project code or in a dependency.
-- Exit `2` when the file cannot be opened, the manifest's type mode is invalid, or the command line is wrong.
+- Exit `2` when the file cannot be opened, project metadata is invalid, or the command line is wrong.
 
 ## The `--report` flag
 

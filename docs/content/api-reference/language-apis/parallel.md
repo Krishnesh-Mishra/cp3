@@ -7,12 +7,12 @@ No import is required. The checked signatures and safety rules are treated in [T
 
 | Name | Signature | Parameters | Returns | What it does |
 | --- | --- | --- | --- | --- |
-| `parallel.for` | `parallel.for(range: Range, body: (i: number) => undefined): undefined` | A `start..end` range and a function taking the counter (`number` in a `"typescript"` project, the signed index width — `isize` — in a `"native"` project) | `undefined` | Runs the body once for every counter value in the range, possibly concurrently on different threads. Suitable for independent steps (for example, filling slot `i` without touching shared state). |
-| `parallel.reduce` | `parallel.reduce(range: Range, initial: U, body: (acc: U, i: number) => U): U` | A `start..end` range, a starting value, and a combining function | `U` | Folds a whole range into one answer (a sum, a product, …). The body receives the running total and the counter. The first argument must be a `start..end` range. |
+| `parallel.for` | `parallel.for(range: Range, body: (i: f64) => undefined): undefined` | A `start..end` range and a function taking the counter (`isize`) | `undefined` | Runs the body once for every counter value in the range, possibly concurrently on different threads. Suitable for independent steps (for example, filling slot `i` without touching shared state). |
+| `parallel.reduce` | `parallel.reduce(range: Range, initial: U, body: (acc: U, i: f64) => U): U` | A `start..end` range, a starting value, and a combining function | `U` | Folds a whole range into one answer (a sum, a product, …). The body receives the running total and the counter. The first argument must be a `start..end` range. |
 | `parallel.run` | `parallel.run(...closures: (() => T)[]): T[]` | Any number of small no-argument functions | `T[]` | Runs each function on the pool and collects their results into a list, in argument order. Every function must return the same kind of value. |
 
 ```ts
-const sum = parallel.reduce(0..n, 0, (acc: number, i: number) => acc + i * i);
+const sum = parallel.reduce(0..n, 0, (acc: f64, i: f64) => acc + i * i);
 ```
 
 ## Safety contract

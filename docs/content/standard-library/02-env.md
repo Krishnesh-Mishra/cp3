@@ -75,8 +75,8 @@ Why this rule? Because "the setting says nothing" is usually meant as "no settin
 
 ```ts
 const host = env.get<string>("APP_HOST");                    // text stays text
-const port = env.get<number>("APP_PORT", { default: 8080 }); // text becomes a number
-const debug = env.get<boolean>("APP_DEBUG", { default: false });
+const port = env.get<f64>("APP_PORT", { default: 8080 }); // text becomes a f64
+const debug = env.get<bool>("APP_DEBUG", { default: false });
 ```
 
 Step by step for the second line:
@@ -89,7 +89,7 @@ Rules worth memorizing:
 
 - With no type argument and no default, the result is a **string**.
 - When you give a `default`, its type is inferred if you omits `<T>` — you may write `env.get("APP_PORT", { default: 8080 })` and get a number back.
-- Only three shapes are supported: `string`, `number`, and `boolean`. (`get` converts to exactly the representable primitives.)
+- Only three shapes are supported: `string`, `f64`, and `bool`. (`get` converts to exactly the representable primitives.)
 - Boolean reading is forgiving: the texts `"false"`, `"0"`, and `""` read as `false`. **Anything else reads as `true`** — including `"yes"` and `"anything"`. Common pitfall: expecting `"no"` to be false. It is not. Only those three spellings are false.
 - Number reading takes a leading numeric prefix the way the runtime's standard conversion does; text with no digits at all cannot convert, and that failure throws (see below).
 
@@ -103,10 +103,10 @@ This is the most important behavior in the whole module, so here it is plainly:
 
 ```ts
 // Throws: APP_PORT is not set, and no default was given.
-const port = env.get<number>("APP_PORT");
+const port = env.get<f64>("APP_PORT");
 
 // Never throws for a missing key; returns 8080 instead.
-const portOrDefault = env.get<number>("APP_PORT", { default: 8080 });
+const portOrDefault = env.get<f64>("APP_PORT", { default: 8080 });
 
 // Present but unconvertible ("abc")? Still throws, default or not.
 ```
@@ -150,15 +150,15 @@ Configuration should be read in **one place**, at the start of your program, bef
 ```ts
 interface AppConfig {
   host: string;
-  port: number;
-  verbose: boolean;
+  port: f64;
+  verbose: bool;
 }
 
 function loadConfig(): AppConfig {
   return {
     host: env.get<string>("APP_HOST", { default: "127.0.0.1" }),
-    port: env.get<number>("APP_PORT", { default: 8080 }),
-    verbose: env.get<boolean>("APP_VERBOSE", { default: false }),
+    port: env.get<f64>("APP_PORT", { default: 8080 }),
+    verbose: env.get<bool>("APP_VERBOSE", { default: false }),
   };
 }
 
@@ -172,7 +172,7 @@ Expected output (with nothing set in the environment):
 bind 127.0.0.1 8080 verbose: false
 ```
 
-And if `APP_PORT=abc` is set, the same line throws `env: value of 'APP_PORT' is not a number` — at startup, before your server binds anything. That is the point.
+And if `APP_PORT=abc` is set, the same line throws `env: value of 'APP_PORT' is not a f64` — at startup, before your server binds anything. That is the point.
 
 One honest limit: `get` performs no range or format validation. `8080` converts fine; so does `-5` and `99999`. If your app needs "ports between 1 and 65535", check that yourself right after reading — this boundary function is exactly where that check belongs.
 
@@ -184,16 +184,16 @@ One honest limit: `get` performs no range or format validation. `8080` converts 
 
 ## Conversion details
 
-For the curious: `get<T>` conversion is a small template — `string` passes through unchanged, `boolean` is "false only for `""`, `"0"`, `"false`", everything else true", and `number` runs the runtime's standard string-to-double conversion and throws `env: value of '<key>' is not a number` when it finds no digits. Note it does **not** require the *whole* text to be numeric: the conversion consumes a numeric prefix. If you need strict whole-text validation, parse the string yourself with `std/json` number rules in mind or check the text before converting. Also beware the asymmetry: a **missing** key uses your default calmly, but a **present, unconvertible** key throws even with a default. That asymmetry is deliberate — it separates "not configured" (your policy decides) from "configured wrongly" (always an error).
+For the curious: `get<T>` conversion is a small template — `string` passes through unchanged, `bool` is "false only for `""`, `"0"`, `"false`", everything else true", and `f64` runs the runtime's standard string-to-double conversion and throws `env: value of '<key>' is not a f64` when it finds no digits. Note it does **not** require the *whole* text to be numeric: the conversion consumes a numeric prefix. If you need strict whole-text validation, parse the string yourself with `std/json` number rules in mind or check the text before converting. Also beware the asymmetry: a **missing** key uses your default calmly, but a **present, unconvertible** key throws even with a default. That asymmetry is deliberate — it separates "not configured" (your policy decides) from "configured wrongly" (always an error).
 
 ## API summary
 
 | Call | Returns | When the key is missing |
 | --- | --- | --- |
 | `env.get<string>(key)` | `string` | Throws (unless a default is given) |
-| `env.get<number>(key, { default })` | `number` | Returns the default |
-| `env.get<boolean>(key, { default })` | `boolean` | Returns the default |
-| `env.has(key)` | `boolean` | `false` (also `false` for empty OS values; `true` for values your program wrote, even empty ones) |
+| `env.get<f64>(key, { default })` | `f64` | Returns the default |
+| `env.get<bool>(key, { default })` | `bool` | Returns the default |
+| `env.has(key)` | `bool` | `false` (also `false` for empty OS values; `true` for values your program wrote, even empty ones) |
 | `env.load(path)` | `void` | Throws if the file cannot be opened |
 
 ## Recap

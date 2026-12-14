@@ -123,7 +123,7 @@ Notice what is **absent**, because these members are often expected by habit: th
 import console from "std/console";
 import { ConcurrentMap } from "std/collections";
 
-const shared = new ConcurrentMap<string, number>();
+const shared = new ConcurrentMap<string, f64>();
 shared.set("hits", 1);
 console.log(shared.get("hits")); // prints: 1
 console.log(shared.has("hits")); // prints: true
@@ -172,7 +172,7 @@ console.log(rights.or(admin).count()); // prints: 3 — READ, WRITE, EXECUTE
 console.log(rights.xor(admin).count()); // prints: 2 — WRITE, EXECUTE
 console.log(rights.count()); // prints: 2 — operands unchanged
 
-const shared = new ConcurrentMap<string, number>();
+const shared = new ConcurrentMap<string, f64>();
 shared.set("worker-1-done", 1);
 shared.set("worker-2-done", 1);
 console.log(shared.size); // prints: 2

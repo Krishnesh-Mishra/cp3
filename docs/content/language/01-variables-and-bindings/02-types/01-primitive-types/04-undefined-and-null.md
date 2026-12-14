@@ -9,7 +9,7 @@ CP3 has *two* different "nothing" values, and keeping them apart matters. This l
 
 - **`undefined`** means *no value (yet)*. It is what a `let x;` binding starts with, what an omitted optional function argument arrives as, and what a function that returns nothing produces. Think: "the box is still empty because nothing was put in."
 - **`null`** means *deliberately empty*. The program looked at the situation and chose: "there is no value here." Think: "the box was emptied on purpose, and the label says so."
-- A **union** such as `number | undefined` means "a number, or the absent value". The two nothings never substitute for each other: `number | undefined` refuses `null`, and `number | null` refuses `undefined`. Writing the union that matches the API is how the compiler learns the intent.
+- A **union** such as `f64 | undefined` means "a number, or the absent value". The two nothings never substitute for each other: `f64 | undefined` refuses `null`, and `f64 | null` refuses `undefined`. Writing the union that matches the API is how the compiler learns the intent.
 - `??` is the **nullish fallback operator**: `value ?? fallback` yields `fallback` when `value` is `null` *or* `undefined`, and `value` otherwise. It ignores every other falsy value (`0`, `""`, `false` pass through untouched) — unlike `||`, which falls back for all falsy values.
 
 ## The core pattern
@@ -17,10 +17,10 @@ CP3 has *two* different "nothing" values, and keeping them apart matters. This l
 ```ts
 import console from "std/console";
 
-let absent: number | undefined = undefined;
+let absent: f64 | undefined = undefined;
 let cleared: string | null = null;
 
-let maybe: number | null = null;
+let maybe: f64 | null = null;
 let withFallback = maybe ?? 0;
 
 console.log(`${absent} ${cleared}`);

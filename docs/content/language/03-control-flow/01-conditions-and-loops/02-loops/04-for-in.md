@@ -9,22 +9,22 @@ title: "`for...in` over collections"
 
 - A **key** is the label that identifies an entry: the index `0, 1, 2…` of an array box, or the lookup key (`"b"`) of a `Map` entry.
 - To **enumerate** is to list keys one by one. `for...in` is the enumerating loop.
-- The loop variable receives the key in its native kind: a `number` for arrays and Sets (their positions), the key type `K` for a `Map<K, V>`.
+- The loop variable receives the key in its native kind: a `f64` for arrays and Sets (their positions), the key type `K` for a `Map<K, V>`.
 
 ## What each collection yields
 
 | Source | Loop variable receives | Order |
 | --- | --- | --- |
-| `T[]` array | each index, as a `number` (`0, 1, 2, …`) | ascending |
+| `T[]` array | each index, as a `f64` (`0, 1, 2, …`) | ascending |
 | `Map<K, V>` | each key, as a `K` | insertion order |
-| `Set<T>` | each insertion index, as a `number` | ascending |
+| `Set<T>` | each insertion index, as a `f64` | ascending |
 
 ```ts
 import console from "std/console";
 
 const a = [10, 20, 30];
 for (const index in a) {
-  console.log(index); // 0, 1, 2 — each is a number, not text
+  console.log(index); // 0, 1, 2 — each is a f64, not text
 }
 ```
 
@@ -32,7 +32,7 @@ for (const index in a) {
 import console from "std/console";
 import { Map } from "std/collections";
 
-const m = new Map<string, number>();
+const m = new Map<string, f64>();
 m.set("b", 2);
 m.set("a", 1);
 for (const k in m) {
@@ -59,7 +59,7 @@ const scores = [7, 9, 8];
 for (const i in scores) {
   console.log(`${i}:${scores[i]}`); // 0:7  1:9  2:8 — index + value together
 }
-const tags = new Map<string, boolean>();
+const tags = new Map<string, bool>();
 tags.set("new", true);
 tags.set("sale", false);
 for (const tag of tags.keys()) {
@@ -79,7 +79,7 @@ for (const tag of tags.keys()) {
 ## Common pitfalls
 
 1. **Using `for...in` on a plain object** → `CP3805`. Fixed shapes are accessed by name; dynamic keys belong in a `Map`.
-2. **Expecting string indexes** — in CP3 an array's `for...in` variable is a `number`. No conversion needed (or wanted) before `scores[i]`.
+2. **Expecting string indexes** — in CP3 an array's `for...in` variable is a `f64`. No conversion needed (or wanted) before `scores[i]`.
 3. **Expecting sorted Map keys** — enumeration is insertion order. Sort `[...map.keys()]` yourself if you need alphabetical.
 
 ## How it works underneath
@@ -88,7 +88,7 @@ for (const tag of tags.keys()) {
 
 ## Recap
 
-- `for...in` yields indexes (`number`) for arrays/Sets and keys (`K`) for Maps, in insertion order for Maps.
+- `for...in` yields indexes (`f64`) for arrays/Sets and keys (`K`) for Maps, in insertion order for Maps.
 - Plain objects and class instances are rejected with `CP3805` — by-name access for fixed shapes, `Map` for dynamic keys.
 
 Next lesson: [Break, `continue`, and labels](./05-break-continue-and-labels.md) — leaving loops early, skipping passes, and aiming at outer loops.

@@ -7,10 +7,10 @@ title: "`if`/`else` and narrowing"
 
 ## The words in plain language
 
-- A **condition** is a `boolean` expression: a question answering `true` or `false`.
+- A **condition** is a `bool` expression: a question answering `true` or `false`.
 - A **block** is the `{ … }` group of statements that runs when the condition's branch is chosen.
-- A **union type** such as `{ a: number } | undefined` means that the value is one of these kinds, without yet determining which one.
-- **Narrowing** is the compiler eliminating kinds that a guard has ruled out. After `if (box === undefined) { return -1; }`, every surviving kind is non-`undefined`, so the rest of the function may treat `box` as `{ a: number }`.
+- A **union type** such as `{ a: f64 } | undefined` means that the value is one of these kinds, without yet determining which one.
+- **Narrowing** is the compiler eliminating kinds that a guard has ruled out. After `if (box === undefined) { return -1; }`, every surviving kind is non-`undefined`, so the rest of the function may treat `box` as `{ a: f64 }`.
 - An **arm** is one branch of an `if` (the true arm, the false arm). After the `if`, the compiler merges what the arms concluded.
 
 ## The shape
@@ -31,7 +31,7 @@ An `else if` chain is just nested `if`s — read it top to bottom: the first tru
 ```ts
 import console from "std/console";
 
-function grade(score: number): string {
+function grade(score: f64): string {
   if (score >= 90) {
     return "A";
   } else if (score >= 75) {
@@ -48,7 +48,7 @@ console.log(grade(40)); // retry
 
 ### The boolean rule (CP3 is stricter than JavaScript here)
 
-The condition of `if` (and of `while`, `do…while`, `for`, and the ternary `?:`) must be a `boolean`. `if (3)` or `if (count)` with a numeric `count` is a compile error (`CP3809`) — write `if (count > 0)`. This ban applies in both package modes. It is only the *condition position* that is strict: inside `!`, `&&`, and `||`, operands keep JavaScript truthiness (see [Boolean operators](./03-boolean-operators.md)).
+The condition of `if` (and of `while`, `do…while`, `for`, and the ternary `?:`) must be a `bool`. `if (3)` or `if (count)` with a numeric `count` is a compile error (`CP3809`) — write `if (count > 0)`. This ban applies in both package modes. It is only the *condition position* that is strict: inside `!`, `&&`, and `||`, operands keep JavaScript truthiness (see [Boolean operators](./03-boolean-operators.md)).
 
 ## Narrowing: proofs the compiler accepts
 
@@ -57,16 +57,16 @@ These guards are all narrowing sites — patterns where the checker can eliminat
 - `typeof x === "number"` / `"string"` (and the `!==` forms). `typeof x === "object"` narrows to the object-like members, `null` included.
 - `x === undefined` / `x !== undefined`, `x === null` / `x !== null` (the loose `==` forms match only the *same flavour* — `null == undefined` is `false` in CP3, unlike JavaScript; see [Boolean operators](./03-boolean-operators.md)).
 - `if (x)` / `if (!x)` for a boolean `x`; for a *nullable* `x` (a union with `null`/`undefined`), the true branch narrows to the held-value subset.
-- **Assignment narrowing:** after `v = 4`, a later read of `v` is known to be a `number`.
+- **Assignment narrowing:** after `v = 4`, a later read of `v` is known to be a `f64`.
 - **Member and chain receivers:** `if (node.next !== null) { node.next.value }` narrows through the chain.
 - `bus.isValidEventName(name)`-style type guards from the standard library narrow a `string` to a declared key set (see [Global builtins](/language/99-global-builtins)).
 
 ```ts
-function firstPresent(box: { a: number } | undefined): number {
+function firstPresent(box: { a: f64 } | undefined): f64 {
   if (box === undefined) {
     return -1;
   }
-  return box.a; // box is { a: number } here — the undefined arm already returned
+  return box.a; // box is { a: f64 } here — the undefined arm already returned
 }
 ```
 
@@ -100,18 +100,18 @@ console.log(describe("hi")); // text: hi
 ```ts
 import console from "std/console";
 
-function label(v: number | string | undefined): string {
+function label(v: f64 | string | undefined): string {
   if (v === undefined) {
     return "missing";
   }
   if (typeof v === "number") {
-    return `number ${v}`; // v: number here
+    return `f64 ${v}`; // v: f64 here
   }
   return `text ${v}`; // v: string here — the last surviving kind
 }
 
 console.log(label(undefined)); // missing
-console.log(label(7)); // number 7
+console.log(label(7)); // f64 7
 console.log(label("hi")); // text hi
 ```
 
@@ -125,7 +125,7 @@ Narrowing is **flow-sensitive, not declaration-sensitive**: reassigning a variab
 
 ## Recap
 
-1. `if`/`else if`/`else` choose one branch by a `boolean` condition — numbers as conditions are `CP3809`.
+1. `if`/`else if`/`else` choose one branch by a `bool` condition — numbers as conditions are `CP3809`.
 2. Supported guards (`typeof`, nullish equality, truthiness on booleans/nullables, assignment, member chains) narrow union types inside their branches.
 3. Arms merge by union; arms that exit never merge — hence guard clauses.
 4. Literal-tag discriminated-union narrowing does not exist in CP3.

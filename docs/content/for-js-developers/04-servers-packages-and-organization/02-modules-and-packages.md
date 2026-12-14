@@ -10,7 +10,7 @@ title: "Modules and packages"
 
 ```ts
 // src/lib/math.cp3
-export function triple(x: number): number {
+export function triple(x: f64): f64 {
   return x * 3;
 }
 ```

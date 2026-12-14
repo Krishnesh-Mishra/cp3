@@ -11,7 +11,7 @@ import { fetch, lookup, lookupAll, WebSocket, WebSocketServer, createServer, web
 
 The same names are also importable from narrower subpaths: `std/network/fetch` (fetching pieces), `std/network/websocket`, `std/network/server`, `std/network/middleware`, and `std/network/transport` (DNS + raw sockets). `std/network/types` publishes class names for type positions only — no runtime surface. The full treatment is in the [network guide](/standard-library/13-network); this page is a lookup table.
 
-Number widths: a `"typescript"` project keeps `number`; a `"native"` project uses exact widths (statuses and ports are `u16`, the server option `threads` is `u8`, byte counts are `usize`/`u64`). Network operations can fail from DNS, connection, timeout, protocol and certificate errors; status codes must be checked and bodies treated as untrusted input.
+Number widths: a `"typescript"` project keeps `f64`; a `"native"` project uses exact widths (statuses and ports are `u16`, the server option `threads` is `u8`, byte counts are `usize`/`u64`). Network operations can fail from DNS, connection, timeout, protocol and certificate errors; status codes must be checked and bodies treated as untrusted input.
 
 ## Fetching a web page (`fetch`)
 
@@ -24,12 +24,12 @@ The returned value (`FetchResponse`) has the following members:
 
 | Name | Type | What it is |
 | --- | --- | --- |
-| `ok` | `boolean` | Yes when the status is a success (200–299). A failed status still *resolves* — "the server answered with an error page" is a successful fetch. |
-| `status` | `u16` (`number` in `"typescript"` projects) | The HTTP status code (200, 404, 500, …). |
+| `ok` | `bool` | Yes when the status is a success (200–299). A failed status still *resolves* — "the server answered with an error page" is a successful fetch. |
+| `status` | `u16` (`f64` in `"typescript"` projects) | The HTTP status code (200, 404, 500, …). |
 | `statusText` | `string` | The reason phrase the server sent (like `"Not Found"`). |
 | `headers` | `Headers` | The response headers — see the `Headers` row group below. |
 | `url` | `string` | The final address after any redirects. |
-| `redirected` | `boolean` | Yes if any redirect was followed to get here. |
+| `redirected` | `bool` | Yes if any redirect was followed to get here. |
 | `type` | `string` | The response kind, for example `"basic"`, `"cors"` or `"error"`. |
 | `body` | `FetchBodyStream` | A streaming handle over the body: subscribe with `body.on("data" \| "end" \| "error", …)` or stop it with `cancel()`. |
 
@@ -49,12 +49,12 @@ An *abort signal* is a cancellation mechanism: pass it to `fetch(url, { signal }
 
 | Name | Signature | Parameters | Returns | What it does |
 | --- | --- | --- | --- | --- |
-| `AbortSignal.timeout` | `AbortSignal.timeout(ms: number): AbortSignal` | Milliseconds to wait | `AbortSignal` | A signal that switches itself off after the delay. |
+| `AbortSignal.timeout` | `AbortSignal.timeout(ms: f64): AbortSignal` | Milliseconds to wait | `AbortSignal` | A signal that switches itself off after the delay. |
 | `AbortSignal.any` | `AbortSignal.any(signals: AbortSignal[]): AbortSignal` | A list of signals | `AbortSignal` | A combined signal that switches off as soon as *any* source does (immediately, if one already has). |
 | `new AbortController` | `new AbortController(): AbortController` | — | `AbortController` | A hand-held switch with two parts (next rows). |
 | `controller.signal` | `signal: AbortSignal` | — | `AbortSignal` | The signal to hand to `fetch` and friends. |
 | `controller.abort` | `abort(reason?: string): void` | An optional reason text | `void` | Switches the signal off: in-flight fetches using it fail, and listeners (below) run. |
-| `signal.aborted` | `aborted: boolean` | — | `boolean` | Yes once the signal has switched off. |
+| `signal.aborted` | `aborted: bool` | — | `bool` | Yes once the signal has switched off. |
 | `signal.reason` | `reason: string` | — | `string` | The reason passed to `abort(reason)`, or `""` when not aborted. |
 | `signal.throwIfAborted` | `throwIfAborted(): void` | — | `void` | Throws if the signal is off; does nothing otherwise. A ready-made checkpoint inside long work. |
 | `signal.onabort` | `onabort: () => void` | — | `() => void` | Assign a function here and it runs once when the signal switches off. |
@@ -67,7 +67,7 @@ These four classes model the components of an HTTP message. They are constructed
 | Name | Signature | Parameters | Returns | What it does |
 | --- | --- | --- | --- | --- |
 | `Headers.get` | `get(name: string): string` | A header name | `string` | The first value stored under that (case-insensitive) name, or `""` when absent. |
-| `Headers.has` | `has(name: string): boolean` | A header name | `boolean` | Yes if the header is present. |
+| `Headers.has` | `has(name: string): bool` | A header name | `bool` | Yes if the header is present. |
 | `Headers.set` | `set(name: string, value: string): void` | A name and value | `void` | Sets the header, replacing any existing values. |
 | `Headers.append` | `append(name: string, value: string): void` | A name and value | `void` | Adds another value under the name. |
 | `Headers.delete` | `delete(name: string): void` | A name | `void` | Removes the header. |
@@ -80,14 +80,14 @@ These four classes model the components of an HTTP message. They are constructed
 | `FormData.append` | `append(name: string, value: string \| Buffer \| Blob \| File, filename?: string): void` | A field name, its value (text, bytes or a file), and optionally a file name | `void` | Adds a form field; a `FormData` can itself be a fetch `body`. |
 | `FormData.get` | `get(name: string): string \| Blob \| File \| undefined` | A field name | `string \| Blob \| File \| undefined` | The first value under that name, or `undefined`. |
 | `FormData.getAll` | `getAll(name: string): (string \| Buffer \| Blob \| File)[]` | A field name | `(string \| Buffer \| Blob \| File)[]` | Every value under that name, in order. |
-| `FormData.has` | `has(name: string): boolean` | A field name | `boolean` | Yes if the field is present. |
+| `FormData.has` | `has(name: string): bool` | A field name | `bool` | Yes if the field is present. |
 | `FormData.set` | `set(name: string, value: string \| Buffer \| Blob \| File, filename?: string): void` | A name, value, optional file name | `void` | Replaces all values under that name with this one. |
 | `FormData.delete` | `delete(name: string): void` | A name | `void` | Removes the field. |
 | `FormData.entries` | `entries(): [string, string \| Buffer \| Blob \| File][]` | — | `[string, …][]` | The `[name, value]` pairs in order. |
 | `FormData.keys` | `keys(): string[]` | — | `string[]` | The field names in order. |
 | `FormData.values` | `values(): (string \| Buffer \| Blob \| File)[]` | — | `(string \| Buffer \| Blob \| File)[]` | The field values in order. |
 | `FormData.forEach` | `forEach(callback: (name: string, value: string \| Buffer \| Blob \| File) => void): void` | A function | `void` | Runs the function per entry — name first, then value. |
-| `Request` fields | `url`, `method`, `headers`, `signal`, `mode`, `credentials`, `cache`, `redirect`, `referrer`, `integrity`, `keepalive`, `bodyUsed`, `body` | — | `string` / `Headers` / `AbortSignal` / `boolean` / `FetchBodyStream` | What the request carries: its address and method, its headers and cancel signal, the fetch options it was built with (the six string ones), whether it may outlive the page (`keepalive`), whether its body was already read (`bodyUsed`), and the streaming body handle. Body readers `text()`/`json<T>()`/`arrayBuffer()`/`blob()`/`bytes()`/`formData()` and `clone()` work as on `Response`. |
+| `Request` fields | `url`, `method`, `headers`, `signal`, `mode`, `credentials`, `cache`, `redirect`, `referrer`, `integrity`, `keepalive`, `bodyUsed`, `body` | — | `string` / `Headers` / `AbortSignal` / `bool` / `FetchBodyStream` | What the request carries: its address and method, its headers and cancel signal, the fetch options it was built with (the six string ones), whether it may outlive the page (`keepalive`), whether its body was already read (`bodyUsed`), and the streaming body handle. Body readers `text()`/`json<T>()`/`arrayBuffer()`/`blob()`/`bytes()`/`formData()` and `clone()` work as on `Response`. |
 | `Response` fields | `ok`, `status`, `statusText`, `headers`, `url`, `redirected`, `type`, `body` | — | — | Same shape as the fetch result table above — a fetched answer *is* a `Response`. (There is no `bodyUsed` on a fetch `Response`; `bodyUsed` exists on `Request`.) |
 | `new Response` | `new Response(body?, init?): Response` | An optional body text and an optional `{ status?, headers? }` object (headers as a `Headers` or a `Map`) | `Response` | Builds a response value locally (fallbacks and test doubles); never touches the network. Default status 200, `type` `"default"`. |
 | `Response.json` | `Response.json(data, init?): Response` | Any JSON-model value; optional `{ status?, headers? }` | `Response` | A JSON response value (status 200 by default). |
@@ -111,16 +111,16 @@ A WebSocket is a persistent connection in which either side may send at any time
 
 | Name | Signature | Parameters | Returns | What it does |
 | --- | --- | --- | --- | --- |
-| `readyState` | `readyState: number` | — | `number` | Connection state: `0` connecting, `1` open, `2` closing, `3` closed. Calling `close()` flips it to closing right away. |
+| `readyState` | `readyState: f64` | — | `f64` | Connection state: `0` connecting, `1` open, `2` closing, `3` closed. Calling `close()` flips it to closing right away. |
 | `url` | `url: string` | — | `string` | The address from the constructor. |
 | `protocol` | `protocol: string` | — | `string` | The negotiated subprotocol, or `""` for none. |
 | `extensions` | `extensions: string` | — | `string` | The negotiated extensions value, or `""` (client-side; always `""` on server-accepted sockets). |
-| `bufferedAmount` | `bufferedAmount: number` | — | `number` | Bytes queued by `send`/`ping`/`pong` that are not written out yet (the back-pressure meter). |
-| `CONNECTING` / `OPEN` / `CLOSING` / `CLOSED` | `number` | — | `number` | The four ready-state constants (0/1/2/3), available on the instance and as `WebSocket.*` statics. |
+| `bufferedAmount` | `bufferedAmount: f64` | — | `f64` | Bytes queued by `send`/`ping`/`pong` that are not written out yet (the back-pressure meter). |
+| `CONNECTING` / `OPEN` / `CLOSING` / `CLOSED` | `f64` | — | `f64` | The four ready-state constants (0/1/2/3), available on the instance and as `WebSocket.*` statics. |
 | `on` | `on(event: string, listener): void` | An announcement name and a function | `void` | Signs the function up for one announcement (below). One handler slot per announcement — signing up again replaces the old one. |
 | `send` | `send(data: string \| Buffer): void` | Text or bytes | `void` | Sends a message. Throws unless the socket is open. |
 | `ping` / `pong` | `ping(data?: string \| Buffer): void` / `pong(data?: string \| Buffer): void` | Optional small payload (at most 123 bytes) | `void` | Sends a control frame ("still alive?" / "yes"). Both throw unless open; pings are still answered automatically. |
-| `close` | `close(code?: number, reason?: string): void` | Optional close code (default 1000) and reason text | `void` | Starts the polite closing handshake. Before open, it abandons the attempt (the close announcement then reports 1006). |
+| `close` | `close(code?: f64, reason?: string): void` | Optional close code (default 1000) and reason text | `void` | Starts the polite closing handshake. Before open, it abandons the attempt (the close announcement then reports 1006). |
 | `terminate` | `terminate(): void` | — | `void` | Drops the connection at once, no goodbye frame (the other side sees 1006). |
 
 The available announcements are: `"open"` (safe to send after this), `"message"` (text frames arrive as strings, binary frames as `Buffer`s — selected by handler parameter shape), `"ping"`/`"pong"` (control-frame payloads, delivered the same way), `"close"` (`(code, reason)`), `"error"`, and `"unexpected-response"` (`(statusCode, statusText)` when the handshake was answered with something other than 101 — it fires before `"error"`/`"close"`). An open socket keeps the event loop alive; close it when you are done.
@@ -133,7 +133,7 @@ The available announcements are: `"open"` (safe to send after this), `"message"`
 | --- | --- | --- | --- | --- |
 | `on` | `on(event: string, listener): void` | An announcement name and a function | `void` | Listens for `"connection"` (a new socket, plus its request), `"listening"` (bound successfully), and `"error"` (the failure text — delivered at registration if binding already failed synchronously, otherwise a listen failure throws from `port()`/`clients()`). |
 | `clients` | `clients(): WebSocket[]` | — | `WebSocket[]` | The live connection handles (`[]` always when `clientTracking: false`). |
-| `port` | `port(): number` | — | `number` | The bound port. |
+| `port` | `port(): f64` | — | `f64` | The bound port. |
 | `close` | `close(): void` | — | `void` | Stops the listener and its connections. |
 
 Each accepted connection is a normal `WebSocket` handle (same members and announcements as the client). Its upgrade request (`req`) carries: `method`, `path` (query excluded), `originalUrl`, `query`/`headers`/`cookies` as `Map<string, string>` (header names lowercased; cookies only when a `Cookie` header arrived), `ip`, and `protocol` (`"ws"` or `"wss"`).
@@ -151,7 +151,7 @@ Route handlers are functions `(req, res)` — synchronous, or returning `Promise
 | `all` | `(path: string \| string[], handler \| handler[]): void` | A route and handler(s) | `void` | Another name for "every method" — registers the handler for all of them. |
 | `use` | `use(middleware)` / `use(prefix: string, middleware)` / `use(router: Router)` / `use(prefix: string, router: Router)` / `use(subApp: HttpServer)` / `use(prefix: string, subApp: HttpServer)` | Middleware, a router, or a sub-app; optionally under a path prefix | `void` | Mounts extra behaviour. A mounted **Router** stays live (routes added later still work; while it runs `req.path` is stripped of the mount prefix and `req.baseUrl` carries it). A mounted **sub-app** is copied at mount time: its currently registered routes enter the parent with the prefix prepended, and routes added afterwards are not picked up. |
 | `enable` / `disable` | `(name: string) => HttpServer` | A setting name | The app | Turns a named boolean setting on/off (chainable). `webserver()` reads its routing switches this way (`"strict routing"`, `"case sensitive routing"`). |
-| `enabled` / `disabled` | `(name: string) => boolean` | A setting name | `boolean` | Reads a boolean setting (routing defaults are `false`). |
+| `enabled` / `disabled` | `(name: string) => bool` | A setting name | `bool` | Reads a boolean setting (routing defaults are `false`). |
 | `set` | `set(name: string, value) => HttpServer` | A name and a scalar (or list of text) value | The app | Stores an app setting — for example `"secret"` (the cookie-signing secret), `"trust proxy"`, `"view engine"`, `"views"`. Function values are rejected. |
 | `engine` | `engine(ext: string, fn: (file: string, options) => string) => HttpServer` | A file ending and a template-producing function | The app | Registers a template engine (the same registration `webserver()` accepts). |
 | `locals` | `locals: Locals` | — | `Locals` | A shared store for values used by templates. |
@@ -160,9 +160,9 @@ Route handlers are functions `(req, res)` — synchronous, or returning `Promise
 | `route` | `route(path: string): RouteChain` | A path | `RouteChain` | A chainable route builder: `app.route("/x").get(h).post(h)`, each step returning the chain. |
 | `param` | `param(name: string, handler: (req, res, next, value) => void): void` | A parameter name and a hook | `void` | Runs the hook before every route whose pattern contains `:name`, handing it that segment's value. |
 | `onError` | `onError((err, req, res) => void): void` | An error handler | `void` | Registers the handler used when a route or middleware blows up. There is one error slot: a second registration (or a 4-argument `use` error helper, or the `onError` config key) replaces the first. A throw after the response was sent cannot rewrite it; with no catcher the server answers 500 `internal server error` for that request only. |
-| `httpError` (namespace) | `network.httpError(status: number, message: string): HttpError` | A status code and a message | `HttpError` | Builds a typed error value to throw: readable `status`/`statusCode`, `expose` (true below 500), `message`, `code`, `stack`. Throwing it does not by itself set the response status — the catcher above decides the answer. (Spelled on the default-import namespace; see the import note at the top of the page.) |
-| `listen` | `listen(port: number, callback?: () => void): void` · `listen(port, host: string, callback?)` · `listen(port, host: string, backlog: number, callback?)` | A port (0 = pick a free one), optional host, optional backlog (accepted for parity; currently without effect), optional "ready" callback | `void` | Starts accepting connections. Ports are `u16` in `"native"` projects, `number` in `"typescript"` ones. |
-| `addressPort` | `addressPort(): number` | — | `number` | The actually-bound port after a successful listen (0 before listen, or on failure). |
+| `httpError` (namespace) | `network.httpError(status: f64, message: string): HttpError` | A status code and a message | `HttpError` | Builds a typed error value to throw: readable `status`/`statusCode`, `expose` (true below 500), `message`, `code`, `stack`. Throwing it does not by itself set the response status — the catcher above decides the answer. (Spelled on the default-import namespace; see the import note at the top of the page.) |
+| `listen` | `listen(port: f64, callback?: () => void): void` · `listen(port, host: string, callback?)` · `listen(port, host: string, backlog: f64, callback?)` | A port (0 = pick a free one), optional host, optional backlog (accepted for parity; currently without effect), optional "ready" callback | `void` | Starts accepting connections. Ports are `u16` in `"native"` projects, `f64` in `"typescript"` ones. |
+| `addressPort` | `addressPort(): f64` | — | `f64` | The actually-bound port after a successful listen (0 before listen, or on failure). |
 | `on` | `on("listening", cb)` / `on("error", (message: string) => void)` | An announcement name and a function | `void` | Listen lifecycle announcements. Without an `"error"` listener, a failed bind throws. |
 | `path` | `path(): string` | — | `string` | This app's mount path: `"/"` at the top level, the prefix when mounted. |
 | `mountpath` | `mountpath: string` | — | `string` | The prefix this app was mounted at (set by `app.use(prefix, subApp)`). |
@@ -184,10 +184,10 @@ Route handlers are functions `(req, res)` — synchronous, or returning `Promise
 | `ip` / `protocol` | `string` | Who connected, and `"http"` — or the forwarded protocol when `trustProxy` sees `X-Forwarded-Proto`. |
 | `get(name)` / `header(name)` | `(name: string) => string` | A header's value, or `""` when absent (case-insensitive; unlike the `headers` Map, whose names arrive lower-cased). |
 | `host` / `hostname` | `string` | The hostname part of the `Host` header (no port, IPv6 brackets removed); `""` when no `Host` header is present. |
-| `secure` | `boolean` | Yes when the request arrived over TLS (`protocol` resolved to `"https"`, including a trusted forwarded proto). |
+| `secure` | `bool` | Yes when the request arrived over TLS (`protocol` resolved to `"https"`, including a trusted forwarded proto). |
 | `subdomains` | `string[]` | Hostname labels left of the last two (`"a.b.example.com"` → `["a", "b"]`); the offset is fixed at 2. |
-| `xhr` | `boolean` | Yes when `X-Requested-With` is `"XMLHttpRequest"` (case-insensitive). |
-| `fresh` / `stale` | `boolean` | Conditional-request reads (GET/HEAD only). Current limitation: in a handler the response side of the comparison is empty, so `fresh` answers `false` and `stale` `true` regardless of headers — compare `If-None-Match`/`If-Modified-Since` against your own validators instead. |
+| `xhr` | `bool` | Yes when `X-Requested-With` is `"XMLHttpRequest"` (case-insensitive). |
+| `fresh` / `stale` | `bool` | Conditional-request reads (GET/HEAD only). Current limitation: in a handler the response side of the comparison is empty, so `fresh` answers `false` and `stale` `true` regardless of headers — compare `If-None-Match`/`If-Modified-Since` against your own validators instead. |
 | `is(...types)` | `(...types: string) => string` | The first offered content type or extension (`"json"`, `"text/*"`) matching the request `Content-Type`, or `""` when none match. |
 | `accepts(...types)` | `(...types: string) => string` | The best offered type for the `Accept` header (`q` values honoured), or `""` when the client accepts none. No `Accept` header means the first offered type wins. |
 | `acceptsEncodings(...encodings)` / `acceptsCharsets(...charsets)` | `(...values: string) => string` | The best offered encoding for `Accept-Encoding` / charset for `Accept-Charset`, or `""` when none is acceptable. |
@@ -195,7 +195,7 @@ Route handlers are functions `(req, res)` — synchronous, or returning `Promise
 | `url` | `string` | `baseUrl` + path + query string, assembled. |
 | `route` | `string` | The matched route pattern itself (for example `/users/:id`). |
 | `app` | `HttpServer` | The app handling this request (`req.app.path()` is its mount path). |
-| `range(size)` | `(size: number) => RangeSpec[]` | Parses a `Range` header into `{ start, end }` pieces clamped to `size`; `[]` when absent or invalid. |
+| `range(size)` | `(size: f64) => RangeSpec[]` | Parses a `Range` header into `{ start, end }` pieces clamped to `size`; `[]` when absent or invalid. |
 | `body` | `FetchBodyStream` | The streaming request body (dispatch happens at headers time): subscribe with `body.on("data"\|"end"\|"error", ...)`. Exclusive with the buffered readers below. |
 | `text()` | `Promise<string>` | The body as text, resolving when the streamed body completes. Claims the body (one buffered reader wins; rejects after the stream engaged). |
 | `json<T>()` | `Promise<T>` | The body parsed as JSON, typed as `T`, resolving on completion (validate untrusted input before relying on it). |
@@ -208,16 +208,16 @@ Resembles a one-way door: the **first** finishing operation wins, and later atte
 
 | Name | Signature | Parameters | Returns | What it does |
 | --- | --- | --- | --- | --- |
-| `status` | `status(code: number): HttpResponse` | A status code | The response | Sets the status code. Chainable with `header` and friends. |
+| `status` | `status(code: f64): HttpResponse` | A status code | The response | Sets the status code. Chainable with `header` and friends. |
 | `header` | `header(name: string, value: string): HttpResponse` | A header name and value | The response | Sets a response header. Chainable. |
 | `cookie` | `cookie(name: string, value: string, options?): HttpResponse` | A cookie name/value; options `maxAge?` (seconds), `expires?` (epoch milliseconds as a number, or a date string passed through), `path?`, `domain?`, `secure?`, `httpOnly?`, `signed?`, `sameSite?` (a string literal `"strict"`/`"lax"`/`"none"` only) | The response | Appends a `Set-Cookie` header. Chainable. Values are percent-encoded; invalid names throw. `signed: true` requires a registered secret and throws synchronously without one. |
 | `clearCookie` | `clearCookie(name: string, options?): HttpResponse` | A cookie name; optional cookie options | The response | Appends an *expired* cookie for that name (past expiry, `Max-Age=0`, `Path=/` by default) — the standard "delete this cookie" move. |
-| `redirect` | `redirect(url: string, status?: number): void` | Where to send them; optional status (302 default) | `void` | Answers with a redirect and the `Location` header. Terminal. |
-| `text` | `text(text: string, status?: number): void` | The body text; optional status | `void` | Sends a plain-text response. Terminal. |
-| `json` | `json(payload?, status?: number): void` | Any value (object/array literals are lowered natively); optional status | `void` | Sends the value as a JSON response. Terminal. |
+| `redirect` | `redirect(url: string, status?: f64): void` | Where to send them; optional status (302 default) | `void` | Answers with a redirect and the `Location` header. Terminal. |
+| `text` | `text(text: string, status?: f64): void` | The body text; optional status | `void` | Sends a plain-text response. Terminal. |
+| `json` | `json(payload?, status?: f64): void` | Any value (object/array literals are lowered natively); optional status | `void` | Sends the value as a JSON response. Terminal. |
 | `send` | `send(payload?: unknown): void` | Text, bytes, an object, a number, or nothing | `void` | The flexible sender: text goes as `text/html`, a `Buffer` as `application/octet-stream`, objects/arrays/anything else as JSON, a lone number pins that status with an empty body, and no argument sends the buffered/empty body. Terminal. |
-| `sendStatus` | `sendStatus(code: number): void` | A status code | `void` | Sends the code with its reason phrase as a `text/plain` body. Terminal. |
-| `jsonp` | `jsonp(payload, status?: number): void` | A value; optional status | `void` | JSONP flavour: when the query carries `callback`, answers `callback(<json>);` as `text/javascript`; otherwise plain JSON. Terminal. |
+| `sendStatus` | `sendStatus(code: f64): void` | A status code | `void` | Sends the code with its reason phrase as a `text/plain` body. Terminal. |
+| `jsonp` | `jsonp(payload, status?: f64): void` | A value; optional status | `void` | JSONP flavour: when the query carries `callback`, answers `callback(<json>);` as `text/javascript`; otherwise plain JSON. Terminal. |
 | `statusMessage` | `statusMessage: string` | — | `string` (writable) | The reason phrase written on the status line instead of the default (`""` restores the default). Set it before sending. |
 | `write` | `write(chunk: string \| Buffer): void` | A piece of text or bytes | `void` | Appends a chunk to a streamed (chunked) response. Finish with `end()`. |
 | `flush` | `flush(): void` | — | `void` | Sends pending compression output while keeping a streamed response open. |
@@ -234,7 +234,7 @@ Resembles a one-way door: the **first** finishing operation wins, and later atte
 | `links` | `links(obj): HttpResponse` | `{ rel: href }` pairs | The response | Appends `Link` header entries. Chainable. |
 | `location` | `location(url): HttpResponse` | A URL | The response | Sets the `Location` header. Chainable. |
 | `vary` | `vary(field): HttpResponse` | A field name (or `"*"`) | The response | Appends to the `Vary` header (duplicates ignored). Chainable. |
-| `headersSent` | `headersSent: boolean` | — | `boolean` | Yes once the response head has been written (a finishing operation happened). |
+| `headersSent` | `headersSent: bool` | — | `bool` | Yes once the response head has been written (a finishing operation happened). |
 | `locals` | `locals: object` (open bag) | — | the bag | Per-request template locals: a fresh bag for every request (`res.locals.user = ...`). Any property may be written/read; render merging is `app.locals` under `res.locals` under the render options. |
 
 ## `Router` and middleware
@@ -247,9 +247,9 @@ Provided middleware (install with `app.use(...)`; each runs before route handler
 | --- | --- | --- | --- | --- |
 | `static` | `static(dir: string)` | A folder path | Middleware | Serves files from that folder, so `GET /logo.png` finds `logo.png` inside it. |
 | `cors` | `cors(options?)` | Optional settings (`origin?`, `methods?`, `headers?`, `credentials?`, `maxAge?`) | Middleware | Stamps cross-origin permissions on responses and answers `OPTIONS` preflight requests by itself. |
-| `bodyLimit` | `bodyLimit(n: number)` | Maximum body size in bytes | Middleware | Rejects requests whose body exceeds the limit with 413, enforced during accumulation (the refusal lands mid-upload; buffered readers fail after it). |
+| `bodyLimit` | `bodyLimit(n: f64)` | Maximum body size in bytes | Middleware | Rejects requests whose body exceeds the limit with 413, enforced during accumulation (the refusal lands mid-upload; buffered readers fail after it). |
 | `cookieParser` | `cookieParser(secret?)` | An optional signing secret | Middleware | Fills `req.cookies`; with a secret, also verifies signed cookies into `req.signedCookies`. |
-| `compression` | `compression(options?)` | Optional settings: `threshold` (minimum known body size; byte count or size string like `"1kb"`, default 1024), `chunkSize` (encoder scratch bytes, default 16384, minimum 64), `level` (gzip/deflate effort −1…9, default −1), `memLevel` (1…9, default 8), `strategy` (0…4, default 0), `windowBits` (8…15, default 15), `enforceEncoding` (`"identity"`/`"gzip"`/`"deflate"`/`"br"`, default `"identity"`; applies when the request sent no `Accept-Encoding`), `filter` (a synchronous `(req, res) => boolean` gate replacing the default content-kind check), `brotli: { params }` (Brotli encoder parameter numbers; key `1` is quality, default 4) | Middleware | Negotiates `br`, `gzip` or `deflate` encoding for eligible responses (see Compressing responses below). Invalid option values throw at setup. There is no `compression.filter` export. |
+| `compression` | `compression(options?)` | Optional settings: `threshold` (minimum known body size; byte count or size string like `"1kb"`, default 1024), `chunkSize` (encoder scratch bytes, default 16384, minimum 64), `level` (gzip/deflate effort −1…9, default −1), `memLevel` (1…9, default 8), `strategy` (0…4, default 0), `windowBits` (8…15, default 15), `enforceEncoding` (`"identity"`/`"gzip"`/`"deflate"`/`"br"`, default `"identity"`; applies when the request sent no `Accept-Encoding`), `filter` (a synchronous `(req, res) => bool` gate replacing the default content-kind check), `brotli: { params }` (Brotli encoder parameter numbers; key `1` is quality, default 4) | Middleware | Negotiates `br`, `gzip` or `deflate` encoding for eligible responses (see Compressing responses below). Invalid option values throw at setup. There is no `compression.filter` export. |
 | `json` (body parser) | `json(options?: { limit?, strict?, type? })` | Optional settings: size limit, `strict` (default true), content-type override | Middleware | Reads a JSON request body and puts the parsed value where downstream code reads it. Only for `application/json` (and any `*+json`) content types. |
 | `urlencoded` | `urlencoded(options?: { limit?, extended?, type? })` | Optional settings: size limit, `extended` (default true), content-type override | Middleware | Reads a form-encoded (`name=value&…`) body and parses it for downstream code. |
 | `text` | `text(options?: { limit?, type? })` | Optional settings: size limit, content-type override (default `text/plain`) | Middleware | Leaves the body as raw text for downstream readers. |
@@ -284,21 +284,21 @@ The raw-socket layer supports custom protocols without HTTP framing: bytes are t
 | `TcpServer.listen` | `listen(port, callback?)` / `listen(port, host, callback?)` | A port (0 = pick one); optional host (the wildcard, or an IPv4/IPv6 literal) and ready-callback | `void` | Binds and starts accepting. Bind failures throw synchronously. |
 | `TcpServer` announcements | `on("connection" \| "listening" \| "close" \| "error", listener)` | The name and a function | `void` | `"connection"` hands over each accepted `TcpSocket`; the others report lifecycle and failures. |
 | `TcpServer.close` | `close(): void` | — | `void` | Stops listening **and** closes every live connection. |
-| `TcpServer.listening` | `listening(): boolean` | — | `boolean` | Yes while bound. |
-| `TcpServer.addressPort` | `addressPort(): u16` | — | `number` | The bound port (resolves a `listen(0)`). |
-| `TcpServer.connectionCount` | `connectionCount(): number` | — | `number` | Live accepted connections right now. |
+| `TcpServer.listening` | `listening(): bool` | — | `bool` | Yes while bound. |
+| `TcpServer.addressPort` | `addressPort(): u16` | — | `f64` | The bound port (resolves a `listen(0)`). |
+| `TcpServer.connectionCount` | `connectionCount(): f64` | — | `f64` | Live accepted connections right now. |
 | `connectTcp` | `connectTcp(options)` / `connectTcp(host, port, timeout?)` | A host + port, or an options object `{ host, port, timeout?, idleTimeout?, maxWriteBuffer? }`; `timeout` (the connect deadline) defaults to 10000 ms (`0` = the OS default) | `TcpSocket` (**not** a promise) | Starts connecting and returns the socket at once; outcomes arrive as events. Port 0 is rejected. Hosts may be IPv4/IPv6 literals (fast path) or hostnames (resolved via DNS, first result wins); invalid host/port values throw synchronously. |
 | `new TcpSocket` | `new TcpSocket(host, port, timeout?)` | Host, port, optional timeout | `TcpSocket` | The constructor spelling of `connectTcp`. |
 | `TcpSocket` announcements | `on("data" \| "end" \| "close" \| "drain" \| "connect" \| "error", listener)` | The name and a function | `void` | `"data"` delivers raw segments (text or `Buffer`, no framing), `"connect"` after connecting; `"error"` carries an `Error` whose message starts with a Node-style code. |
-| `TcpSocket.write` | `write(chunk: string \| Buffer): boolean` | Text or bytes | `boolean` | Queues bytes to send. Answers `false` when queued bytes reach `maxWriteBuffer` (they are still queued — `false` means "slow down"), or when the socket is closed/ended (then nothing is queued). |
+| `TcpSocket.write` | `write(chunk: string \| Buffer): bool` | Text or bytes | `bool` | Queues bytes to send. Answers `false` when queued bytes reach `maxWriteBuffer` (they are still queued — `false` means "slow down"), or when the socket is closed/ended (then nothing is queued). |
 | `TcpSocket.end` | `end(data?): void` | Optional final bytes | `void` | Queues any last data, then half-closes the sending side. |
 | `TcpSocket.close` | `close(): void` | — | `void` | Closes the socket. |
 | `TcpSocket.pause` / `resume` | `pause(): void` / `resume(): void` | — | `void` | Stops/starts `"data"` announcements (flow control). |
-| `TcpSocket.isPaused` / `isClosed` / `isConnected` | `(): boolean` | — | `boolean` | The three state questions. |
-| `TcpSocket.setNoDelay` | `setNoDelay(enabled: boolean): void` | Whether Nagle's algorithm is disabled | `void` | Turns TCP_NODELAY on (`true`) or off (`false`) for this socket. |
-| `TcpSocket.bufferedBytes` | `bufferedBytes(): number` | — | `number` | Bytes queued but not yet written. |
+| `TcpSocket.isPaused` / `isClosed` / `isConnected` | `(): bool` | — | `bool` | The three state questions. |
+| `TcpSocket.setNoDelay` | `setNoDelay(enabled: bool): void` | Whether Nagle's algorithm is disabled | `void` | Turns TCP_NODELAY on (`true`) or off (`false`) for this socket. |
+| `TcpSocket.bufferedBytes` | `bufferedBytes(): f64` | — | `f64` | Bytes queued but not yet written. |
 | `TcpSocket.remoteAddress` / `localAddress` | `(): string` | — | `string` | `"ip:port"` for each end, or `""` before connecting. |
-| `TcpSocket.remotePort` / `localPort` | `(): number` | — | `number` | The port numbers (`0` when not connected). |
+| `TcpSocket.remotePort` / `localPort` | `(): f64` | — | `f64` | The port numbers (`0` when not connected). |
 
 ### UDP (datagrams — fire-and-forget packets)
 
@@ -308,9 +308,9 @@ The raw-socket layer supports custom protocols without HTTP framing: bytes are t
 | `UdpSocket.on` | `on("message", listener: (msg: Buffer, from: { address, port, family }) => void)` | The name and a function | `void` | Calls the function per incoming packet, with the sender's info. Other announcements: `"error"`, `"close"`, `"listening"`. |
 | `UdpSocket.bind` | `bind(port)` / `bind(port, address)` / `bind(port, callback?)` | A port (0 = pick one); optional numeric IP literal or ready-callback | `void` | Binds the socket so it can receive. |
 | `UdpSocket.send` | `send(data: string \| Buffer, port, address): void` | The packet, destination port and numeric address | `void` | Sends one packet and forgets it; send-time failures go to the `"error"` announcement. |
-| `UdpSocket.address` | `address(): { address, port, family }` | — | `{ address: string, port: number, family: string }` | The bound address (throws when not bound). `family` is `"IPv4"` or `"IPv6"`. |
+| `UdpSocket.address` | `address(): { address, port, family }` | — | `{ address: string, port: f64, family: string }` | The bound address (throws when not bound). `family` is `"IPv4"` or `"IPv6"`. |
 | `UdpSocket.close` | `close(): void` | — | `void` | Closes the socket. |
-| `UdpSocket.bound` | `bound(): boolean` | — | `boolean` | Yes while bound and open. |
+| `UdpSocket.bound` | `bound(): bool` | — | `bool` | Yes while bound and open. |
 
 ### TLS over raw sockets
 

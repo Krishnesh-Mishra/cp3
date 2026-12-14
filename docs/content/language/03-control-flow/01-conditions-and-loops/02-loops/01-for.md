@@ -9,7 +9,7 @@ The counted `for` loop repeats a block a planned number of times, driven by a co
 
 - An **iteration** is one pass through the loop body.
 - The **initializer** is the setup written before the first test (`let index = 0`) — it runs **once**.
-- The **condition** is the `boolean` test checked **before every iteration**. When it becomes `false`, the loop stops.
+- The **condition** is the `bool` test checked **before every iteration**. When it becomes `false`, the loop stops.
 - The **update** is the step written after the condition (`index = index + 1`) — it runs **after each iteration** (and after `continue`; see [Break, continue, and labels](./05-break-continue-and-labels.md)).
 - The **counter** is the variable the three parts share, usually named `index` or `i`.
 
@@ -28,7 +28,7 @@ Read one iteration as a four-step dance: **test → body → update → test →
 
 ## The condition must be a boolean
 
-Like `if`, the `for` condition must be `boolean` (`CP3809` for numbers). `index < items.length` is the classic form because it tracks the array length as the array changes:
+Like `if`, the `for` condition must be `bool` (`CP3809` for numbers). `index < items.length` is the classic form because it tracks the array length as the array changes:
 
 ```ts
 import console from "std/console";
@@ -46,7 +46,7 @@ A `let` declared in the initializer is scoped to the loop — it does not exist 
 ```ts
 import console from "std/console";
 
-const fns: (() => number)[] = [];
+const fns: (() => f64)[] = [];
 for (let i = 0; i < 3; i = i + 1) {
   fns.push(() => i);
 }
@@ -97,7 +97,7 @@ A counted loop whose body is exactly "`push` the counter, then increment" into a
 ## Recap
 
 - Order: initializer once, then repeat { test → body → update }.
-- The test must be `boolean`; `i < length` is the canonical form.
+- The test must be `bool`; `i < length` is the canonical form.
 - `let` counters are loop-scoped, with a fresh binding per iteration for closures.
 
 Next lesson: [`while` and `do...while`](./02-while-and-do-while.md) — loops driven by a condition rather than a count.

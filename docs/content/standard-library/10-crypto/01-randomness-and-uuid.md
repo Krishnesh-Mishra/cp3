@@ -26,7 +26,7 @@ Step by step:
 
 - **Zero is valid**: `randomBytes(0)` returns an empty `Buffer`.
 - The length must be a **finite, non-negative integer** no greater than 2,147,483,647. Negative, fractional, infinite, `NaN`, or oversized values **throw a catchable CP3 error**. (The tests pin negative and fractional cases, zero, length correctness, and that two independent draws differ.)
-- Widths: the length parameter is `usize` in a `"native"` package, `number` in typescript mode.
+- Widths: the length parameter is `usize`.
 
 16 bytes for salts/ids, 32 bytes for tokens and keys is the conventional sizing — but treat that as folklore to confirm against your protocol, not as a guarantee this module makes. And never print/log the bytes: a token in a log file is a token given away. If an API requires mutable key memory or explicit zeroization, this module does not document that capability — keep secret lifetime short and reachability small by discipline instead.
 
@@ -52,7 +52,7 @@ const raw = crypto.uuidParse("3f8a2c1e-9b4d-4e7a-8c5f-1a2b3c4d5e6f"); // Buffer 
 ```
 
 1. **`uuidValidate(uuid)`** — `true` iff the text is a **canonical** UUID string (8-4-4-4-12 hex, case-insensitive). It checks *format only*: the version and variant nibbles are **not** constrained, so a well-formed but "impossible" UUID still validates. Format ≠ provenance.
-2. **`uuidVersion(uuid)`** — the version nibble (`0`–`15`) read from a canonical UUID string; **`0` when the input is not canonical** (never throws). Width: `u8` in native mode, `number` otherwise.
+2. **`uuidVersion(uuid)`** — the version nibble (`0`–`15`) read from a canonical UUID string; **`0` when the input is not canonical** (never throws). Its return type is `u8`.
 3. **`uuidParse(uuid)`** — canonical text → its **16 raw bytes** as a `Buffer`. Malformed input **throws a catchable error** (the odd one out: validate is boolean, parse is strict — check with `uuidValidate` first if malformed input is expected).
 
 ## Step 4: one combined example
@@ -106,11 +106,11 @@ negative length correctly threw
 
 | Member | Signature | In one sentence |
 | --- | --- | --- |
-| `randomBytes` | `randomBytes(length: number): Buffer` | Strong-random bytes; length rules in Step 1 |
-| `getRandomValues` | `getRandomValues(length: number): Buffer` | Alias of `randomBytes` (WebCrypto-inspired name) |
+| `randomBytes` | `randomBytes(length: f64): Buffer` | Strong-random bytes; length rules in Step 1 |
+| `getRandomValues` | `getRandomValues(length: f64): Buffer` | Alias of `randomBytes` (WebCrypto-inspired name) |
 | `randomUUID` | `randomUUID(): string` | Fresh RFC 4122 v4 UUID text; dependency-free |
-| `uuidValidate` | `uuidValidate(uuid: string): boolean` | Canonical-format check only (nibbles unconstrained) |
-| `uuidVersion` | `uuidVersion(uuid: string): number` | Version nibble 0–15; `0` if not canonical |
+| `uuidValidate` | `uuidValidate(uuid: string): bool` | Canonical-format check only (nibbles unconstrained) |
+| `uuidVersion` | `uuidVersion(uuid: string): f64` | Version nibble 0–15; `0` if not canonical |
 | `uuidParse` | `uuidParse(uuid: string): Buffer` | 16 raw bytes; throws on malformed input |
 
 ## Recap

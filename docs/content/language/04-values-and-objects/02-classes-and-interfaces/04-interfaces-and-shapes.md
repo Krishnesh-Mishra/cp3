@@ -39,7 +39,7 @@ const p = new Person("Ada");
 console.log(p.display()); // Ada
 ```
 
-If `Person` omitted `display`, or declared it returning a `number`, the `implements Named` clause itself would be a compile error (`CP3701` names the missing member). The promise is checked at the class declaration — once — so every use site can trust it.
+If `Person` omitted `display`, or declared it returning a `f64`, the `implements Named` clause itself would be a compile error (`CP3701` names the missing member). The promise is checked at the class declaration — once — so every use site can trust it.
 
 A class may implement **several** interfaces (`implements A, B`): that, not multiple inheritance, is how CP3 composes behaviours.
 
@@ -67,7 +67,7 @@ Because matching is structural, a value *produced elsewhere* (stored in a variab
 Inline shapes work too — an annotation need not name an interface:
 
 ```ts
-function render(point: { x: number; y: number }): string {
+function render(point: { x: f64; y: f64 }): string {
   return `${point.x},${point.y}`;
 }
 
@@ -80,15 +80,15 @@ An interface declared and exported in one file works in annotation and conforman
 
 ```ts
 // shapes.cp3
-// export interface Point { x: number; y: number }
+// export interface Point { x: f64; y: f64 }
 
 // main.cp3
 import console from "std/console";
 // import { Point } from "./shapes.cp3";
 
 interface Point {
-  x: number;
-  y: number;
+  x: f64;
+  y: f64;
 }
 
 const p: Point = { x: 1, y: 2 };
@@ -105,7 +105,7 @@ import console from "std/console";
 interface Item {
   name: string;
   note?: string; // optional: may be absent; reads as string | undefined
-  readonly id: number; // set at birth, never reassigned
+  readonly id: f64; // set at birth, never reassigned
 }
 
 const it: Item = { name: "pen", id: 7 };
@@ -120,11 +120,11 @@ Optional members (`note?: string`) may be omitted in literals; when read, they y
 
 ## Index signatures on shapes
 
-Interfaces and object type literals may carry an index signature — `[name: string]: T` (any string-named property is a `T`) or `[n: number]: T`. Member access then resolves to the index value type, and literals with extra properties are accepted *if* they match the index type. This is the shape-level tool for "a record of numbers"; a run-time `Map` is the collection-level tool when keys are truly dynamic ([Arrays and object literals](../01-arrays-and-objects.md)).
+Interfaces and object type literals may carry an index signature — `[name: string]: T` (any string-named property is a `T`) or `[n: f64]: T`. Member access then resolves to the index value type, and literals with extra properties are accepted *if* they match the index type. This is the shape-level tool for "a record of numbers"; a run-time `Map` is the collection-level tool when keys are truly dynamic ([Arrays and object literals](../01-arrays-and-objects.md)).
 
 ```ts
 interface ScoreTable {
-  [name: string]: number;
+  [name: string]: f64;
 }
 
 const table: ScoreTable = { ada: 9, bo: 4 };

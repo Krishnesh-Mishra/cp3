@@ -19,7 +19,7 @@ The surface is closed: a member outside the table is a compile-time error (there
 | `info` | `info(...args): void` | Anything printable | `void` | Prints exactly like `log`; an alternative name for the same operation. |
 | `warn` | `warn(...args): void` | Anything printable | `void` | Prints to the error output (the channel used for problems), with a line break. |
 | `error` | `error(...args): void` | Anything printable | `void` | Prints to the error output, with a line break. |
-| `assert` | `assert(condition: boolean, ...args): void` | A condition, and a message to show when it fails | `void` | Shows the message **only when the condition is false** — "this should never happen, and if it does, say so". Never stops the program; it is not control flow. |
+| `assert` | `assert(condition: bool, ...args): void` | A condition, and a message to show when it fails | `void` | Shows the message **only when the condition is false** — "this should never happen, and if it does, say so". Never stops the program; it is not control flow. |
 | `dir` | `dir(value: unknown): void` | One value | `void` | Prints the value laid out readably, like `log` (fancy depth options are ignored in this version). |
 | `trace` | `trace(...args): void` | Anything printable | `void` | Prints a `Trace:` line followed by the arguments (no stack trace in this version). |
 | `group` | `group(...args): void` | Optional heading values | `void` | Prints the values, then indents everything printed afterwards by two spaces — handy for nesting related output. |

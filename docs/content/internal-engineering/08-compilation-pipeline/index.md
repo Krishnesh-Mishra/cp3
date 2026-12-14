@@ -32,7 +32,7 @@ In summary: **read → gather → check → translate → build → run**. Every
 
 ## One mode per package
 
-Every package, including the project and each library it imports, compiles in **its own recorded type mode**, taken from that package `package.json`: `"typescript"` (the default) or `"native"`. There is no per-expression override. A library retains its mode regardless of the consumer, and values crossing a package boundary are converted by a fixed table (see [Native interop](/package-management/03-native-libraries/)).
+Each CP3 package compiles with the same native scalar type system. Exported types such as `u64` remain `u64` across package boundaries. Native C/C++ interop has its own checked declarations and conversion rules (see [Native interop](/package-management/03-native-libraries/)).
 
 ## Build output locations
 

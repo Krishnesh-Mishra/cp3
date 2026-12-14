@@ -18,6 +18,19 @@ CP3 is a statically typed programming language for building services, command-li
 
 You can hand someone your program and they can run it without installing CP3, a JavaScript engine, or a virtual machine.
 
+## One numeric type system
+
+CP3 uses native scalar types in every file and package. Integer literals start at `i32` and widen when their exact value needs a larger type. Fractional literals default to `f64`, while APIs such as collection lengths retain their declared types such as `usize`.
+
+```ts
+const count = 5;
+const ratio: f64 = 2.5;
+const ids: u64[] = [9007199254740993];
+const size = ids.length; // usize
+```
+
+Use `parseTo<T>(text)` for checked parsing and explicit types such as `u64` when integer precision matters. See [native scalar types](./docs/content/language/07-native-types/00-overview.md).
+
 ## Why three pluses?
 
 There was C. Then came C++. And if you squint at the `#` in C#, you can see four plus signs stacked in a square. C# designer Anders Hejlsberg [once explained the wordplay](https://www.cse.sc.edu/~mgv/csce330f23/pres/az.pdf#page=15).
@@ -75,19 +88,19 @@ You'll find it in `.cp3/out/`.
 
 CP3 compiles through C++ and Clang. Its compiler can apply escape analysis, loop fusion, and range streaming to everyday code. Release builds also support link-time and profile-guided optimization.
 
-[Inside the compiler →](./docs/content/internal-engineering/06-optimization-inventory.md)
+[Inside the compiler →](./docs/content/internal-engineering/06-optimization-inventory/index.md)
 
 ### Automatic memory management without a tracing GC
 
 Write classes, arrays, and closures without managing allocations by hand. CP3 combines reference counting, compiler-assisted lifetime analysis, and localized collection of supported reference cycles.
 
-[How CP3 manages memory →](./docs/content/internal-engineering/02-no-garbage-collector.md)
+[How CP3 manages memory →](./docs/content/internal-engineering/06-optimization-inventory/03-ownership-and-garbage-collection.md)
 
 ### Bring your C and C++ libraries
 
-Use supported C and C++ APIs from a native-mode CP3 project. Bring the SDK headers and compatible libraries, then use `native-install` to create the binding for your project.
+Use supported C and C++ APIs from any CP3 project. Bring the SDK headers and compatible libraries, then use `native-install` to create the binding for your project.
 
-For example, given a compiled C library that exports `int demo_add(int, int)`, install its header and library in a native-mode project.
+For example, given a compiled C library that exports `int demo_add(int, int)`, install its header and library in a CP3 project.
 
 ```sh
 cp3c native-install ./sdk/include/demo.h --name demo_c --lib-dir ./sdk/lib --link demo
@@ -180,25 +193,18 @@ If you've ever enjoyed writing TypeScript and then considered rewriting a servic
 
 CP3 is a young language with its own package ecosystem. TypeScript developers will recognize much of the syntax, though npm packages don't import directly. [See what's different →](./docs/content/for-js-developers/index.md)
 
-## As simple or as precise as you need
+## Native numeric types
 
-Choose a numeric type mode for each project. Both compile to native code.
-
-**TypeScript mode** uses familiar types by default.
+CP3 uses one native numeric type system in every file and package. Integer literals start at `i32` and widen to hold their exact value. Fractional literals default to `f64`, and APIs retain declared widths such as `usize` for collection lengths.
 
 ```ts
-const price: f64 = 149.99;
-const quantity: f64 = 4;
+const count = 5;       // i32
+const ratio: f64 = 2.5;
+const ids: u64[] = [9007199254740993];
+const size = ids.length; // usize
 ```
 
-**Native mode** gives you explicit widths and checked integer arithmetic.
-
-```ts
-const port: u16 = 8080;
-const population: u64 = 8000000000;
-```
-
-[Choosing a type mode →](./docs/content/language/07-native-types/00-overview.md)
+Use `parseTo<T>(text)` for checked parsing and conversions. See [native scalar types](./docs/content/language/07-native-types/00-overview.md).
 
 ## One toolchain, from first edit to release
 

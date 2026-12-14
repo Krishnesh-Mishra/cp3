@@ -34,7 +34,7 @@ user[name]=ada&user[city]=paris&tags[]=a&tags[]=b&ids[0]=7
 
 - Bracket segments nest objects (`a[b][c]`), `a[]` appends to an array, `a[0]` indexes a position.
 - Safety bounds (the `qs`-style subset CP3 implements): nesting depth 5, array index limit 20, at most 1000 parameters per body. Deeper/wider structures are truncated/dropped rather than built — abuse-shaped bodies cannot grow unbounded structures.
-- Every leaf value is a **string** (`"7"`, never the number 7). Repeated plain keys become arrays. A scalar that later needs to become an object is dropped (first shape wins per key path).
+- Every leaf value is a **string** (`"7"`, never the f64 7). Repeated plain keys become arrays. A scalar that later needs to become an object is dropped (first shape wins per key path).
 - Decoding: `+` → space, then percent-decoding; malformed `%` sequences stay literal (never throws — undecodable input stays as written).
 
 ### Flat grammar (`extended: false`): keys are literal

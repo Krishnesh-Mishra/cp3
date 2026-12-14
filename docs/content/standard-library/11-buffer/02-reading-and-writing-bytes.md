@@ -72,7 +72,7 @@ In other words, reading is "look into box i", and writing is "replace the number
 
 Edge positions require care, so the following rules should be applied consistently. First, **fractional positions are cut down toward zero, not rounded**: `b[1.9]` reads box `1`, exactly like `b[1]`.
 
-Second, **reading outside the row gives `NaN`**. `NaN` means "not a number", the special value that says "there is no sensible numeric answer here". It is what CP3 gives you because Buffer reads are typed as `number`, and a number type has no room for a polite "nothing". (Node, the JavaScript runtime CP3 follows, gives `undefined` here instead. CP3 gives `NaN`. Remember which world you are in.)
+Second, **reading outside the row gives `NaN`**. `NaN` means "not a number", the special value that says "there is no sensible numeric answer here". It is what CP3 gives you because Buffer reads are typed as `f64`, and a number type has no room for a polite "nothing". (Node, the JavaScript runtime CP3 follows, gives `undefined` here instead. CP3 gives `NaN`. Remember which world you are in.)
 
 ```ts
 const b = Buffer.from("ABC");
@@ -248,7 +248,7 @@ Notice the last four lines tell the whole edge story in miniature: a missing sea
 
 ## Why `NaN` and silent writes?
 
-These behaviours are inherited from Node's Buffer, adapted to CP3's type system. In Node, an out-of-range read gives `undefined` because JavaScript has a value for "nothing there". CP3's Buffer read is typed as `number`, which has no "nothing" value, so `NaN` is the honest numeric answer: a number-shaped hole. An out-of-range write is ignored in Node too, and CP3 keeps that rule so Node-shaped code ports without surprising crashes. Silent, yes — but at least now you know it is a *rule*, not a bug, and you can code around it deliberately.
+These behaviours are inherited from Node's Buffer, adapted to CP3's type system. In Node, an out-of-range read gives `undefined` because JavaScript has a value for "nothing there". CP3's Buffer read is typed as `f64`, which has no "nothing" value, so `NaN` is the honest numeric answer: a number-shaped hole. An out-of-range write is ignored in Node too, and CP3 keeps that rule so Node-shaped code ports without surprising crashes. Silent, yes — but at least now you know it is a *rule*, not a bug, and you can code around it deliberately.
 
 ## The window and the shared range rule
 

@@ -25,7 +25,7 @@ enum Direction {
 }
 
 const heading: Direction = Direction.North;
-console.log(heading); // 0 — the backing number
+console.log(heading); // 0 — the backing f64
 console.log(`${heading === Direction.North}`); // true
 ```
 
@@ -54,14 +54,14 @@ enum Level {
 console.log(`${Color.Green} ${Color.Blue} ${Level.High}`); // 2 6 12
 ```
 
-Number-backed members behave as numbers in arithmetic and comparisons, and a number-backed enum value can be stored in a `number`:
+Number-backed members behave as numbers in arithmetic and comparisons, and a number-backed enum value can be stored in a `f64`:
 
 ```ts
 enum Color { Red, Green, Blue }
 enum Size { Small, Large }
 
-const n: number = Color.Blue; // 2 — assignable to number
-const total = Color.Green + Size.Large; // 2 — arithmetic across two enums is number arithmetic
+const n: f64 = Color.Blue; // 2 — assignable to f64
+const total = Color.Green + Size.Large; // 2 — arithmetic across two enums is f64 arithmetic
 const ordered = Color.Red < Color.Blue; // true
 console.log(`${total} ${ordered} ${Color.Red === 0}`); // 2 true true
 ```
@@ -70,7 +70,7 @@ Note what is *not* allowed: the reverse direction. `const c: Color = 2;` is a co
 
 ## String-backed enums
 
-Every member carries a string literal, and every member must: a string-backed member has no number to inherit from, so a bare member after string members is a compile error. String-backed members are **not** numbers — arithmetic and relational operators over them are rejected, and they cannot be stored in a `number`.
+Every member carries a string literal, and every member must: a string-backed member has no number to inherit from, so a bare member after string members is a compile error. String-backed members are **not** numbers — arithmetic and relational operators over them are rejected, and they cannot be stored in a `f64`.
 
 ```ts
 import console from "std/console";
@@ -144,7 +144,7 @@ console.log(label(Status.Ready)); // all good
 
 ## Arithmetic results and enum assignment
 
-Number-backed enum arithmetic deliberately goes through plain `number` semantics (including for members of *different* enums), but assignment stays nominal: the arithmetic result is a `number`, never an enum member, so it cannot flow back into an enum variable without an explicit, checked conversion point in your own code. This keeps "the set of choices is closed" true even after arithmetic enters the picture.
+Number-backed enum arithmetic deliberately goes through plain `f64` semantics (including for members of *different* enums), but assignment stays nominal: the arithmetic result is a `f64`, never an enum member, so it cannot flow back into an enum variable without an explicit, checked conversion point in your own code. This keeps "the set of choices is closed" true even after arithmetic enters the picture.
 
 ## Recap
 

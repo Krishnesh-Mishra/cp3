@@ -77,7 +77,7 @@ Per doc, in index order:
 | 1 | type | Replace one integer field with the JSON string `"bad"`, rotating by doc index over `[id, score, profile.age]` (`i % 3`). |
 | 2 | enum | `name = "omega"`. |
 | 3 | range | If `i % 2 == 0`, `score = 100001`; else `profile.age = 121`. |
-| 4 | item-type | `tags[0] = 7` (a JSON number); `tags = [7, "x"]`. |
+| 4 | item-type | `tags[0] = 7` (a JSON f64); `tags = [7, "x"]`. |
 
 ## Validator check order (classify first failure only)
 

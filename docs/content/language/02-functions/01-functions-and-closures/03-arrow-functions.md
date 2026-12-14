@@ -11,16 +11,16 @@ An **arrow function** is a function written as a value: `(params) => body`. Beca
 - A **block body** is the long form: `=> { statements }`. It is an ordinary statement block; without an explicit `return`, the result is `undefined`.
 - A **function value** is any callable treated as data: assigned, stored, passed, returned. Arrow functions and declared functions alike can be function values.
 - A **higher-order function** takes a function as a parameter (or returns one). Array methods such as `map`/`filter`/`reduce` are the everyday examples: the per-element function is supplied by the caller, and the method drives the loop.
-- **Contextual typing** means the expected function type at a use site guides how an arrow's parameters are read. In `apply((n) => n + 1, 5)` where `apply` expects `(n: number) => number`, the checker already knows `n` is a `number` — the arrow needs no annotation.
+- **Contextual typing** means the expected function type at a use site guides how an arrow's parameters are read. In `apply((n) => n + 1, 5)` where `apply` expects `(n: f64) => f64`, the checker already knows `n` is a `f64` — the arrow needs no annotation.
 
 ## The core pattern, combined
 
 ```ts
 import console from "std/console";
 
-let add = (a: number, b: number): number => a + b;
-let double = (n: number): number => n * 2;
-let addBlock = (a: number, b: number): number => { return a + b; };
+let add = (a: f64, b: f64): f64 => a + b;
+let double = (n: f64): f64 => n * 2;
+let addBlock = (a: f64, b: f64): f64 => { return a + b; };
 let log = (s: string): undefined => { console.log(s); };
 
 console.log(`${add(1, 2)} ${double(4)} ${addBlock(3, 4)}`);
@@ -37,22 +37,22 @@ hey
 1. Expression bodies (`=> a + b`) return their expression's value automatically.
 2. Block bodies (`=> { return a + b; }`) behave exactly like a named function's body, including needing `return` for a value.
 3. `log` shows the effect-only shape: block body, result kind `undefined`, no return needed.
-4. A single unparenthesised parameter is also accepted where no annotation is needed: array callbacks like `x => x > 1` appear throughout the test suite. With an annotation, parentheses are the form: `(n: number) => n * 2`.
+4. A single unparenthesised parameter is also accepted where no annotation is needed: array callbacks like `x => x > 1` appear throughout the test suite. With an annotation, parentheses are the form: `(n: f64) => n * 2`.
 
 ## Arrows as values: stored, passed, returned
 
 ```ts
 import console from "std/console";
 
-function twice(f: (a: number, b: number) => number): number {
+function twice(f: (a: f64, b: f64) => f64): f64 {
   return f(2, 3) * 2;
 }
 
-function add(a: number, b: number): number {
+function add(a: f64, b: f64): f64 {
   return a + b;
 }
 
-let obj = { double: (n: number): number => n * 2 };
+let obj = { double: (n: f64): f64 => n * 2 };
 
 console.log(`${twice(add)}`);
 console.log(`${obj.double(5)}`);
@@ -65,7 +65,7 @@ Expected output:
 10
 ```
 
-- Passing the *declared* function `add` as an argument works exactly like passing an arrow: both are function values of type `(a: number, b: number) => number`.
+- Passing the *declared* function `add` as an argument works exactly like passing an arrow: both are function values of type `(a: f64, b: f64) => f64`.
 - An arrow stored in an object field is called through the field like any method-shaped value (`obj.double(5)`).
 - Returning arrows is how closures are manufactured — the next lesson builds counters and adders this way.
 
@@ -74,7 +74,7 @@ Expected output:
 ```ts
 import console from "std/console";
 
-function apply(f: (n: number) => number, x: number): number {
+function apply(f: (n: f64) => f64, x: f64): f64 {
   return f(x);
 }
 
@@ -87,7 +87,7 @@ Expected output:
 6
 ```
 
-The arrow `(n) => n + 1` carries no annotations at all: the parameter `f` is declared with the function type `(n: number) => number`, so contextual typing supplies `n: number` and the result `number`. If the arrow is annotated anyway (`(n: number): number => n + 1`), the annotation must *agree* with the expected type — a mismatched annotation is a type error, not a silent override. This is the pattern behind every array callback in the language: `values.map((value) => value * 2)` reads `value` at the array's element kind.
+The arrow `(n) => n + 1` carries no annotations at all: the parameter `f` is declared with the function type `(n: f64) => f64`, so contextual typing supplies `n: f64` and the result `f64`. If the arrow is annotated anyway (`(n: f64): f64 => n + 1`), the annotation must *agree* with the expected type — a mismatched annotation is a type error, not a silent override. This is the pattern behind every array callback in the language: `values.map((value) => value * 2)` reads `value` at the array's element kind.
 
 ## Declared function or arrow — choosing
 
@@ -111,7 +111,7 @@ Three JavaScript/TypeScript habits have no CP3 form, each refused instead of fak
 
 ## Generic arrows
 
-An arrow may carry its own type parameters, written before the parameter list: `<T>(x: T) => x`. Type arguments are inferred at the call site (or written explicitly: `identity<number>(42)` for a declared generic). The full story, including constraints, is the [Generics chapter](/language/05-generics/01-generics); arrows differ from declarations here only in spelling.
+An arrow may carry its own type parameters, written before the parameter list: `<T>(x: T) => x`. Type arguments are inferred at the call site (or written explicitly: `identity<f64>(42)` for a declared generic). The full story, including constraints, is the [Generics chapter](/language/05-generics/01-generics); arrows differ from declarations here only in spelling.
 
 ## Common pitfalls
 

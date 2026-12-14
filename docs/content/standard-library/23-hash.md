@@ -35,7 +35,7 @@ Default import, closed surface of five functions. Every one accepts **text or by
 
 Widths follow your project mode (see the [overview](./00-overview.md)):
 
-- In a `"typescript"` package every result is a plain `number`. The two 32-bit results fit exactly (they never exceed 2^32). The two 64-bit results are floats: values above 2^53 lose their low digits, so **compare 64-bit results for equality books-apart** — two computations of the same input still compare equal, but do not expect the printed digits to be the exact integer.
+- All results retain their integer widths. The 32-bit hashes return `u32`; the 64-bit hashes return `u64`. Values remain exact above 2^53.
 - In a `"native"` package the results are exact: `u32` for the three 32-bit recipes, `u64` for the two 64-bit ones.
 
 ### Known check values (memorize the shape, not the digits)
@@ -62,7 +62,7 @@ import hash from "std/hash";
 const configText = "host=localhost\nport=8080\n";
 const cacheKey = hash.crc32(configText);
 
-const sameAsBefore: boolean = hash.crc32(configText) === cacheKey;
+const sameAsBefore: bool = hash.crc32(configText) === cacheKey;
 console.log("unchanged since cache time:", sameAsBefore);
 
 // Append one byte and the fingerprint moves:
@@ -88,18 +88,18 @@ That is the whole legitimate use case in miniature: cache keys, "did this file/c
 Three honest limits for later:
 
 1. **Collisions exist.** A 32-bit checksum has only ~4 billion possible answers, so among millions of different inputs, accidental collisions ("different data, same number") become likely — statistically, the birthday paradox arrives fast. For 64-bit recipes the accident rate plummets, but *deliberate* forgery remains trivial for all five. Choose width by accident-tolerance; choose crypto when an adversary is in the room.
-2. **The float cliff (typescript mode).** A 64-bit answer crammed into a `number` keeps only ~15–16 decimal digits of truth. Equal-input comparisons still work; arithmetic on the value (adding, hashing the hash) slowly smears. Persist 64-bit checksums as exact integers (native mode) or accept the blur knowingly.
+2. The 64-bit results are exact `u64` values and can be serialized as decimal text without losing low digits.
 3. **No rendering helpers.** These functions return numbers, not hex text. If you need a textual fingerprint for a filename or log line, format it yourself at the call site — deliberately, so the format choice is yours and visible.
 
 ## API summary
 
-| Function | Input | Result (native / typescript) | Known check value |
+| Function | Input | Result | Known check value |
 | --- | --- | --- | --- |
-| `crc32` | `string \| Buffer` | `u32` / `number` | `crc32("123456789") = 3421780262` |
-| `crc32c` | `string \| Buffer` | `u32` / `number` | `crc32c("123456789") = 3808858755` |
-| `fnv1a32` | `string \| Buffer` | `u32` / `number` | `fnv1a32("") = 2166136261` |
-| `fnv1a64` | `string \| Buffer` | `u64` / `number` (blurry past 2^53) | `fnv1a64("abc") = 16654208175385433931` |
-| `xxhash64` | `string \| Buffer` | `u64` / `number` (blurry past 2^53) | `xxhash64("") = 17241709254077376921` |
+| `crc32` | `string \| Buffer` | `u32` | `crc32("123456789") = 3421780262` |
+| `crc32c` | `string \| Buffer` | `u32` | `crc32c("123456789") = 3808858755` |
+| `fnv1a32` | `string \| Buffer` | `u32` | `fnv1a32("") = 2166136261` |
+| `fnv1a64` | `string \| Buffer` | `u64` | `fnv1a64("abc") = 16654208175385433931` |
+| `xxhash64` | `string \| Buffer` | `u64` | `xxhash64("") = 17241709254077376921` |
 
 All five are deterministic, stateless, non-cryptographic, and seedless. None of them encrypts, signs, or protects anything.
 
@@ -108,7 +108,7 @@ All five are deterministic, stateless, non-cryptographic, and seedless. None of 
 1. A checksum answers "did this change?" — fast, deterministic, and trivially forgeable.
 2. `crc32`/`crc32c`/`fnv1a32` give 32-bit answers; `fnv1a64`/`xxhash64` give 64-bit ones. `xxhash64`'s seed is fixed at 0 on purpose.
 3. Text inputs hash as UTF-8 bytes; `Buffer` inputs hash as raw bytes.
-4. In typescript mode the 64-bit answers are float-blurred past 2^53; in native mode they are exact `u64`.
+4. The 64-bit answers are exact `u64` values.
 5. Cache keys and change detection: yes. Passwords, signatures, tokens, adversarial integrity: never — that is [crypto](./10-crypto/).
 
 Next: [URL extensions](./24-url-extensions.md) — or jump back to the [overview](./00-overview.md) for the full course map.

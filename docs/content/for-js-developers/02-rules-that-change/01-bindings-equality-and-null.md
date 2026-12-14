@@ -23,7 +23,7 @@ const parts = [1, 2];
 parts.push(3);                 // const binding, mutable contents
 console.log(parts.length);     // 3
 console.log("n=" + String(3)); // n=3 - explicit conversion, no coercion
-const first = parts.pop();     // number | undefined
+const first = parts.pop();     // f64 | undefined
 if (first === undefined) {
   console.log("empty");        // not taken here
 }

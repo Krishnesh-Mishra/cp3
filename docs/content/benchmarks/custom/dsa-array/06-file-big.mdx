@@ -64,7 +64,7 @@ text encoding changes.
 - java: `Files.write`, `Files.readAllBytes`; mask each `byte` with `& 0xFF`
   before summing.
 - cp3: `fs.writeFileSync(file, data)`, `fs.readFileSync(file)`; the read result
-  is a string whose `length` is bytes and whose `[i]` is a byte number. Build
+  is a string whose `length` is bytes and whose `[i]` is a byte f64. Build
   the payload with `SEED.repeat(SIZE / 64)` rather than repeated `+=`.
 
 The timed section includes the write, the read and the fold. Build the payload

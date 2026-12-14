@@ -47,7 +47,7 @@ sock.send(Buffer.from("bin-1"), 48244, "127.0.0.1"); // raw bytes
 ```ts
 sock.on("message", (msg, from) => {
   // msg: Buffer (owning copy, safe to keep)
-  // from: { address: string, port: number, family: "IPv4" | "IPv6" }
+  // from: { address: string, port: f64, family: "IPv4" | "IPv6" }
 });
 sock.on("listening", () => {});
 sock.on("error", (err) => {});

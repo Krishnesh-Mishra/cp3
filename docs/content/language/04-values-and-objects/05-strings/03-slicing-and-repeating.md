@@ -75,7 +75,7 @@ console.log("=".repeat(60).length); // 60 — a separator line, the classic use
 ```ts
 import console from "std/console";
 
-console.log("5".padStart(3, "0")); // 005 — zero-padded number, the classic use
+console.log("5".padStart(3, "0")); // 005 — zero-padded f64, the classic use
 console.log("7".padEnd(4, ".")); // 7...
 console.log("hi".padStart(6)); //     hi — default filler is one space
 console.log("hello".padStart(3, "0")); // hello — already long enough: unchanged

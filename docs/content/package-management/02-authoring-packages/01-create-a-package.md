@@ -49,7 +49,7 @@ export function answer(): i32 {
 }
 ```
 
-Consumers install your package and use a regular import. For a package named `native-demo`, call `answer()` after `import { answer } from "native-demo"`. A TypeScript-mode consumer sees this `i32` result as a `number`. Choose your exported types with the consumer's mode in mind, and document any resources the caller must close, SDK status codes they should handle, and operations that can block. [Types across a package boundary](../03-native-libraries/02-pass-values-and-bytes.md#types-across-a-package-boundary)
+Consumers install your package and use a regular import. For a package named `native-demo`, call `answer()` after `import { answer } from "native-demo"`. An exported `i32` remains `i32` in every importing package. Choose widths that match the values your API represents, and document resources the caller must close, SDK status codes to handle, and operations that can block. [Types across a package boundary](../03-native-libraries/02-pass-values-and-bytes.md#types-across-a-package-boundary)
 
 ## Try the public API
 

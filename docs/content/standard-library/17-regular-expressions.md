@@ -59,7 +59,7 @@ Every regex value answers two families of questions. The closed instance surface
 
 | Member | Type | Plain-words answer |
 | --- | --- | --- |
-| `test(subject)` | `(string) => boolean` | "Does it match *anywhere* in this text?" |
+| `test(subject)` | `(string) => bool` | "Does it match *anywhere* in this text?" |
 | `exec(subject)` | `(string) => string[]` | "Give me the next match, with its captured groups" |
 | `match(subject)` | `(string) => string[]` | Matching strings in CP3's result shape (Step 5) |
 | `source` | `string` | The pattern text itself |
@@ -151,7 +151,7 @@ Edge rules worth memorizing:
 
 ## Step 7: Unicode honesty — positions are bytes
 
-CP3 strings are UTF-8 **byte** strings (see [text encoding](./20-text.md) and [strings](../language/04-values-and-objects/05-strings/index.md)). Regex offsets and the engine therefore work in **UTF-8 byte positions**, not JavaScript's UTF-16 code units. Plain consequence: for ASCII text everything feels familiar, but `.` matching and match offsets around non-ASCII characters can differ from JavaScript — and a match offset is a *byte* index, never directly a character index. Convert deliberately before using an offset to slice by characters. The `u`/`v` flags select UTF handling in the engine (`v` behaves as `u`); they do not make offsets UTF-16-based, and there is no grapheme segmentation anywhere in this surface. (In a `"native"` package, match indices are `isize` and match counts `usize`; typescript mode keeps `number`.)
+CP3 strings are UTF-8 **byte** strings (see [text encoding](./20-text.md) and [strings](../language/04-values-and-objects/05-strings/index.md)). Regex offsets and the engine therefore work in **UTF-8 byte positions**, not JavaScript's UTF-16 code units. Plain consequence: for ASCII text everything feels familiar, but `.` matching and match offsets around non-ASCII characters can differ from JavaScript — and a match offset is a *byte* index, never directly a character index. Convert deliberately before using an offset to slice by characters. The `u`/`v` flags select UTF handling in the engine (`v` behaves as `u`); they do not make offsets UTF-16-based, and there is no grapheme segmentation anywhere in this surface. Match indices are `isize` and match counts are `usize`.
 
 ## Step 8: one worked example, end to end
 
@@ -195,7 +195,7 @@ Patterns compile to the vendored PCRE2 engine. The lexer validates literal form 
 | Member | In one sentence |
 | --- | --- |
 | `/pattern/flags` | A regex literal; flags from `dgimsuvy`, validated at compile time; `/` in the pattern is escaped `\/` |
-| `test(subject)` | `boolean` — does it match (from the cursor, if stateful)? |
+| `test(subject)` | `bool` — does it match (from the cursor, if stateful)? |
 | `exec(subject)` | `string[]` — `[whole, group1, …]` for the next match, `[]` for none |
 | `match(subject)` | Non-global: like `exec`. Global (`g`): every whole match, no groups |
 | `source` | The pattern text |

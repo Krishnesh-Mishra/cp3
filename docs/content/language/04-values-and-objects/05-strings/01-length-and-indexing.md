@@ -148,7 +148,7 @@ console.log(`${s.codePointAt(9)}`); // NaN
 const m = "hé😀";
 console.log(`${m.length}`); // 7 bytes
 console.log(m.charAt(2)); // 😀 — third character
-console.log(`${m[2]}`); // 169 — second byte of é, a bare number
+console.log(`${m[2]}`); // 169 — second byte of é, a bare f64
 console.log(`${m.codePointAt(2)}`); // 128512
 ```
 

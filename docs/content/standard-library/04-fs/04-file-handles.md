@@ -42,7 +42,7 @@ Every `FileHandle` method returns a promise (the handle itself is already open; 
 | Method | Signature | Plain-words meaning |
 | --- | --- | --- |
 | `read` | `(len?, position?): Promise<Buffer>` | Read up to `len` bytes (default 65536; **negative length reads to EOF**). Resolves with a `Buffer` of the bytes actually read (fewer at EOF). |
-| `write` | `(data: string \| Buffer, position?): Promise<number>` | Write text or bytes; resolves with the byte count written. |
+| `write` | `(data: string \| Buffer, position?): Promise<f64>` | Write text or bytes; resolves with the byte count written. |
 | `readFile` | `(): Promise<Buffer>` | Read from the **current offset** to EOF — the handle is *not* rewound first. |
 | `writeFile` | `(data: string \| Buffer): Promise<void>` | Write at the current offset **without truncating** — bytes past what you write survive untouched. |
 | `truncate` | `(len?): Promise<void>` | Resize the open file (default 0). |
@@ -125,7 +125,7 @@ Opening asks the OS for a descriptor with the requested access mode; the handle 
 | --- | --- |
 | `openSync(path, flags?, mode?)` / `open(path, flags?, mode?)` | Open a file → `FileHandle`; string flags (`r`,`w`,`a`,`+`,`x`,`s` families) or numeric `O_*` word |
 | `handle.read(len?, position?)` | `Promise<Buffer>`; default 65536; negative = to EOF; explicit position leaves offset |
-| `handle.write(data, position?)` | `Promise<number>` byte count; same position rule |
+| `handle.write(data, position?)` | `Promise<f64>` byte count; same position rule |
 | `handle.readFile()` | `Promise<Buffer>` from current offset to EOF (no rewind) |
 | `handle.writeFile(data)` | Write at current offset, no truncation |
 | `handle.truncate(len?)` / `sync()` / `datasync()` / `stat()` | Resize / flush / metadata of the open file |

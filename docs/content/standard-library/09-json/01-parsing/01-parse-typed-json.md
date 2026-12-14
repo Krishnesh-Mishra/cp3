@@ -11,7 +11,7 @@ The `<T>` is a **type argument** — read it as "demand this shape". Unlike a me
 
 ```ts
 interface Settings {
-  retries: number;
+  retries: f64;
   endpoint: string;
 }
 
@@ -19,16 +19,16 @@ const settings = JSON.parse<Settings>(text);
 ```
 
 1. **The type argument is required.** Bare `JSON.parse(text)` is a compile error (`CP3208`). There is no untyped parse in this module — "just give me whatever it is" is deliberately not an option, because downstream code would then trust an unchecked shape.
-2. `T` may be an **interface you declared**, an **inline object shape**, a primitive (`string`, `number`, `boolean`), or a primitive array — the same rules as the file entry points (chapter 03).
+2. `T` may be an **interface you declared**, an **inline object shape**, a primitive (`string`, `f64`, `bool`), or a primitive array — the same rules as the file entry points (chapter 03).
 3. Parse against a shape that matches the *actual* payload. Widening `T` to dodge checks ("everything is `unknown`-shaped") defeats the module and reintroduces runtime crashes downstream.
 
 ## Step 2: what validation actually checks
 
-Step by step, for `JSON.parse<Job>(input)` where `Job` is `{ id: string; priority: number }`:
+Step by step, for `JSON.parse<Job>(input)` where `Job` is `{ id: string; priority: f64 }`:
 
 1. **Syntax**: the text must be well-formed JSON. Malformed text fails immediately.
 2. **Required members**: every non-optional member of `T` must be present. A missing required field is a shape mismatch (throw), including in `parseFileSync` and in `verify` (where it becomes `false`).
-3. **Member types**: present members must match `T`'s member types — `priority: "high"` (a string) against `priority: number` fails.
+3. **Member types**: present members must match `T`'s member types — `priority: "high"` (a string) against `priority: f64` fails.
 4. **Optional members**: members declared optional may be absent; when present they must still match their declared type.
 5. **Extra members**: extra keys in the text beyond `T`'s shape are **ignored** (the streaming chapter restates this for its path targets). Validation is structural — it checks what `T` demands, not that nothing else exists.
 6. **Duplicate keys** anywhere in the text make the check fail: a document that says `{"id":1,"id":2}` is rejected, because "which id?" has no honest answer.
@@ -41,7 +41,7 @@ And the boundary of what validation *cannot* check — it does not validate appl
 ```ts
 interface Job {
   id: string;
-  priority: number;
+  priority: f64;
 }
 
 const job = JSON.parse<Job>(input);
@@ -60,7 +60,7 @@ import JSON from "std/json";
 
 interface Job {
   id: string;
-  priority: number;
+  priority: f64;
 }
 
 const good = JSON.parse<Job>('{"id":"j1","priority":2,"extra":true}');
@@ -80,7 +80,7 @@ try {
   console.log("wrong type rejected");
 }
 
-console.log(JSON.parse<number>("42")); // 42 — primitive T
+console.log(JSON.parse<f64>("42")); // 42 — primitive T
 ```
 
 Expected output:

@@ -8,7 +8,7 @@ Some work cannot finish now: reading a line of input, waiting out a timer, answe
 ## The words in plain language
 
 - A **promise** is a handle for a future result: `Promise<T>` means "a `T` is coming". It settles exactly once — **fulfilled** with a `T`, or **rejected** with an error.
-- An **`async` function** always returns a promise to its caller. Its annotation names the *unwrapped* value: `async function f(): Promise<number>` — the body's `return` statements produce plain `number`s, and calling `f()` yields a `Promise<number>`.
+- An **`async` function** always returns a promise to its caller. Its annotation names the *unwrapped* value: `async function f(): Promise<f64>` — the body's `return` statements produce plain `f64`s, and calling `f()` yields a `Promise<f64>`.
 - **`await`** pauses the enclosing async function until the awaited promise settles, then resumes with its value. Pausing is per-function: other work (timers, other promises, the main program) keeps running.
 - **Top-level await**: `await` is also legal directly in module top-level code, outside any function — the module itself behaves like an async context there.
 - To **adopt** a promise is for an async function's `return` to hand back a promise directly: the outer promise then follows the inner one's settlement instead of wrapping it twice.
@@ -18,11 +18,11 @@ Some work cannot finish now: reading a line of input, waiting out a timer, answe
 ```ts
 import console from "std/console";
 
-async function g(): Promise<number> {
+async function g(): Promise<f64> {
   return 7;
 }
 
-let f = async (): Promise<number> => {
+let f = async (): Promise<f64> => {
   let v = await g();
   return v + 1;
 };
@@ -36,11 +36,11 @@ Expected output:
 8
 ```
 
-1. `g` is `async` and annotated `Promise<number>`; its body returns the plain value `7`. Calling `g()` would yield a `Promise<number>`.
-2. The async *arrow* `f` awaits `g()`'s promise, receives `7`, and returns `8`. Calling `f()` yields `Promise<number>`.
+1. `g` is `async` and annotated `Promise<f64>`; its body returns the plain value `7`. Calling `g()` would yield a `Promise<f64>`.
+2. The async *arrow* `f` awaits `g()`'s promise, receives `7`, and returns `8`. Calling `f()` yields `Promise<f64>`.
 3. The top-level `await f()` runs in module scope (legal there) and unwraps `8` for printing.
 
-Variants that all work the same way (each pinned by the suite): an async arrow with an *expression* body (`async (): Promise<number> => 1`), an async class method (`async greet(): Promise<undefined> { ... }`, in the values chapter), and nested awaits (`await outer()` where `outer` awaits `inner()`).
+Variants that all work the same way (each pinned by the suite): an async arrow with an *expression* body (`async (): Promise<f64> => 1`), an async class method (`async greet(): Promise<undefined> { ... }`, in the values chapter), and nested awaits (`await outer()` where `outer` awaits `inner()`).
 
 ## Ordering behaviour
 

@@ -113,7 +113,7 @@ Two native-mode spellings are forced (both verified by building this
 entry): `String.fromCharCode` takes `u16` and `charCodeAt` takes
 `usize`, so the `i64` codes/indices go through `parseTo<u16>(...)` /
 `parseTo<usize>(...)` / `parseTo<i64>(...)` - no implicit numeric
-conversions in native mode (CP3411 otherwise).
+conversions (CP3411).
 
 Unlike the older async-fanout entry (which needed a generated
 10,000-element array literal and could not bind the join result),

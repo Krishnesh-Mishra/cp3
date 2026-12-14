@@ -18,7 +18,7 @@ The full treatment is in the [time guide](/standard-library/21-time); this page 
 | `time.stopwatch` | `stopwatch(): Stopwatch` | — | `Stopwatch` | Makes a fresh stopwatch, currently stopped with elapsed time 0. (There is no `new Stopwatch()` spelling — this factory is the way in.) |
 | `sw.start` | `start(): undefined` | — | `undefined` | Starts the watch from now, throwing away any previously accumulated time. Calling it on a running watch simply restarts it. |
 | `sw.stop` | `stop(): undefined` | — | `undefined` | Freezes the reading: later `elapsed()` calls return the same frozen value every time. Stopping an already-stopped watch does nothing. |
-| `sw.elapsed` | `elapsed(): number` | — | `number` | Milliseconds since `start()`, with fractions. While running it is the live interval; after `stop()` the frozen value; before the first `start()` it is `0`. Never negative. |
+| `sw.elapsed` | `elapsed(): f64` | — | `f64` | Milliseconds since `start()`, with fractions. While running it is the live interval; after `stop()` the frozen value; before the first `start()` it is `0`. Never negative. |
 | `sw.reset` | `reset(): undefined` | — | `undefined` | Stops the watch and zeroes the elapsed time. |
 
 `setTimeout`/`setInterval`/`setImmediate` are separate timer APIs (see [global functions](../language-apis/global-functions.md)) — they *schedule* work, whereas a stopwatch only *measures* it, and `std/time` has no scheduling at all. The namespace and `Stopwatch` values are closed (an undocumented member is a compile-time error), and no method allocates or throws.

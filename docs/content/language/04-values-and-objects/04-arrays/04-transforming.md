@@ -122,7 +122,7 @@ console.log(raw.join(",")); // 3,8,5,12,7 — the source row never changed
 
 ## How callbacks are typed
 
-- Inline arrows receive the element type automatically: in `scores.filter((s) => s >= 6)` on a `number[]`, `s` is a `number`, and `s >= 6` yields a `boolean`, as `filter` requires.
+- Inline arrows receive the element type automatically: in `scores.filter((s) => s >= 6)` on a `f64[]`, `s` is a `f64`, and `s >= 6` yields a `bool`, as `filter` requires.
 - A named function works too, as long as its parameters are a prefix of `(value, index, array)` — or `(accumulator, value, index, array)` for `reduce`. `map`'s result element type is whatever the callback returns; `flatMap`'s callback must return an array.
 - The compiler may fuse a pure `map` → `filter` → `reduce` chain into a single pass when every callback is provably side-effect free. The results are identical either way; this is purely a speed detail.
 

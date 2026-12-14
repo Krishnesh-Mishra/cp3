@@ -44,7 +44,7 @@ import JSON from "std/json";
 interface User {
   id: string;
   name: string;
-  active: boolean;
+  active: bool;
 }
 
 function toWire(user: User): unknown {

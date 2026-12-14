@@ -2,7 +2,7 @@
 title: SDK discovery
 ---
 
-The CLI parses `native-install` options in `src/cli/src/commands/pkg/native_install.cpp`. The pipeline in `src/cli/src/commands/pkg/native_install_support.cpp` resolves the binding ID and destination, checks the manifest's type mode when the command runs within a project, and calls SDK resolution.
+The CLI parses `native-install` options in `src/cli/src/commands/pkg/native_install.cpp`. The pipeline in `src/cli/src/commands/pkg/native_install_support.cpp` resolves the binding ID and destination, checks project metadata when the command runs within a project, and calls SDK resolution.
 
 ## Resolve the SDK and target
 

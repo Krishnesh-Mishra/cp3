@@ -8,7 +8,7 @@ Start with the signature in the generated binding. The same number in CP3 source
 | --- | --- |
 | `char`, `short`, `int`, `long`, `long long` and their signed or unsigned variants | The corresponding native integer. For example, `int` is `i32` and `unsigned int` is `u32`. `long` follows the target width and plain `char` follows the target signedness. |
 | `size_t` and `ptrdiff_t` | `usize` and `isize`. |
-| `float` and `double` | `f32` and `f64`. In native mode `number` is also the floating-point kind used for `double`. |
+| `float` and `double` | `f32` and `f64`. `f64` is the floating-point kind used for `double` in every project. |
 | `bool`, `void`, and named enums | `bool`, no result, or the binding's named enum. |
 | `const char*` | A C string passed from CP3 text. A returned string is copied and a null result becomes an empty string. |
 | `const char *const *` | A `string[]` passed as a list of read-only C strings for the duration of the call. |
@@ -72,10 +72,10 @@ The mode that contains `import native` governs the direct C call. An exported CP
 
 | Direction | Declared types | Result |
 | --- | --- | --- |
-| Native to TypeScript | `i8`, `i16`, `i32`, `u8`, `u16`, `u32`, `f32`, `f64` | `number`. |
+| Native to TypeScript | `i8`, `i16`, `i32`, `u8`, `u16`, `u32`, `f32`, `f64` | `f64`. |
 | Native to TypeScript | `i64`, `u64`, `isize`, `usize`, `i128`, `u128` | Exact decimal string. |
-| TypeScript to native | `number` to `f64` | Direct floating-point value. |
+| TypeScript to native | `f64` to `f64` | Direct floating-point value. |
 | TypeScript to native | `string` to an integer parameter | Parsed as an integer. Invalid text throws `SyntaxError`. An out-of-range value throws `RangeError`. |
-| TypeScript to native | `number` to an integer parameter | Compile-time error. |
+| TypeScript to native | `f64` to an integer parameter | Compile-time error. |
 
-For example, a native library might return an exact 64-bit sequence number. A TypeScript-mode caller can carry its decimal string without rounding it. Declaring `i128` in a CP3 package is distinct from importing a C declaration involving `__int128`. [Exact decimal strings](/language/07-native-types/05-decimal-string)
+For example, a native library might return an exact 64-bit sequence number. A CP3 caller can carry its decimal string without rounding it. Declaring `i128` in a CP3 package is distinct from importing a C declaration involving `__int128`. [Exact decimal strings](/language/07-native-types/05-decimal-string)

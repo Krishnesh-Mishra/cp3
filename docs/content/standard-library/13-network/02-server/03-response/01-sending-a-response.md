@@ -38,7 +38,7 @@ res.json();                        // empty-body form (buffered/empty semantics)
 ```
 
 - **Object/array payloads** are serialized to JSON text for you and answered as `application/json`.
-- **Scalar payloads** (`number`, `string`, `boolean`) serialize as their JSON spelling.
+- **Scalar payloads** (`f64`, `string`, `bool`) serialize as their JSON spelling.
 - The optional second argument is the status.
 - This mirrors the [JSON chapter](/standard-library/09-json/): values that are not part of the JSON data model follow the serializer's rules — build plain data (objects, arrays, scalars) for answers.
 

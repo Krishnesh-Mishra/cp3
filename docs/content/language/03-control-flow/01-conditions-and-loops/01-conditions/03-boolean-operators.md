@@ -23,7 +23,7 @@ The result is the deciding operand's *value*, not necessarily a boolean — whic
 import console from "std/console";
 
 let calls = 0;
-function check(): boolean {
+function check(): bool {
   calls = calls + 1;
   return true;
 }
@@ -40,7 +40,7 @@ The guard idiom — "only touch the dangerous right side when the left side is s
 ```ts
 import console from "std/console";
 
-function nameLength(v: string | undefined): number {
+function nameLength(v: string | undefined): f64 {
   return v !== undefined && v.length > 3 ? v.length : -1;
 }
 console.log(`${nameLength("maple")}`); // 5
@@ -73,8 +73,8 @@ console.log("" ?? "fallback"); // (empty line) — "" is present, kept
 console.log(`${0 ?? 42}`); // 0 — zero is present, kept
 console.log(`${false ?? true}`); // false — false is present, kept
 
-let a: number | undefined = undefined;
-let b: number | undefined = undefined;
+let a: f64 | undefined = undefined;
+let b: f64 | undefined = undefined;
 console.log(`${a ?? b ?? 42}`); // 42 — first present value wins
 ```
 
@@ -109,7 +109,7 @@ import console from "std/console";
 const displayName = "" ?? "anon"; // "" — present, kept (the ?? vs || lesson)
 const nickname = undefined ?? "ace"; // ace
 console.log(displayName === "" && nickname === "ace"); // true
-const score: number | undefined = undefined;
+const score: f64 | undefined = undefined;
 console.log(`${(score ?? 0) > 0}`); // false — fallback 0 is not > 0
 console.log(`${!(score === undefined)}`); // false
 ```

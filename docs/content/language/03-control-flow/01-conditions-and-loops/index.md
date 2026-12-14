@@ -7,7 +7,7 @@ Programs that only run top-to-bottom can do very little. **Control flow** is how
 
 ## The words in plain language
 
-- A **condition** is a question with a yes/no (`boolean`) answer: "is the count greater than zero?"
+- A **condition** is a question with a yes/no (`bool`) answer: "is the count greater than zero?"
 - A **branch** is one of the paths a condition selects. `if` picks between branches.
 - **Narrowing** means: after a check, the compiler knows *more* about a value's kind than it did before. After `if (box === undefined) { return … }`, the compiler knows `box` is *not* `undefined` on the following lines — so `box.a` becomes legal. Narrowing is proof-carrying: the compiler only narrows where a supported guard actually proves something.
 - A **loop** repeats a block of statements. **Iteration** is one single pass through the block.
@@ -35,7 +35,7 @@ Programs that only run top-to-bottom can do very little. **Control flow** is how
 
 ## The one rule every condition obeys
 
-A condition must be a `boolean`. A number used directly as a condition — `if (3)`, `if (count)` where `count` is a number — is a **compile error** (`CP3809`, "banned JavaScript syntax") in *both* package modes. Write the comparison out: `if (count > 0)`. The full reason, and the narrow exceptions (nullable guards like `if (box)`), are taught in [Boolean operators](./01-conditions/03-boolean-operators.md) and [Narrowing](./01-conditions/01-if-else-and-narrowing.md).
+A condition must be a `bool`. A number used directly as a condition — `if (3)`, `if (count)` where `count` is a number — is a **compile error** (`CP3809`, "banned JavaScript syntax"). Write the comparison out: `if (count > 0)`. The full reason, and the narrow exceptions (nullable guards like `if (box)`), are taught in [Boolean operators](./01-conditions/03-boolean-operators.md) and [Narrowing](./01-conditions/01-if-else-and-narrowing.md).
 
 ## Related pages
 

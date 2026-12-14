@@ -39,7 +39,7 @@ cannot affect it): `total = sum(val[i]) % MOD` and
 
 Every intermediate in the `val` computation is `(i+1)` plus at most three
 values below `MOD`, i.e. below `3,000,250,018`, so the modulo is applied to
-a small non-negative integer that is exact in JS `number`, Python `int`,
+a small non-negative integer that is exact in JS `f64`, Python `int`,
 Java/Go `int`/`long` and cp3 `i64` alike, with no overflow divergence.
 
 ## Expected output

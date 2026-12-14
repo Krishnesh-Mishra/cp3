@@ -15,7 +15,7 @@ No import is required. The checked-surface rules are treated in [Timers, events,
 | `emit` | `emit(event: string, ...args): undefined` | An announcement name, then up to 8 values to hand along | `undefined` | Calls every listener registered for that name, in registration order. |
 | `onAny` | `onAny(listener: (name: string, ...args) => undefined): undefined` | A function receiving the announcement name first | `undefined` | A wildcard: hears *every* announcement. Only legal on a board whose type map allows any name (index signature). |
 | `offAny` | `offAny(listener): undefined` | The wildcard function | `undefined` | Unsigns a wildcard listener. |
-| `isValidEventName` | `isValidEventName(name: string): boolean` | A name | `boolean` | Yes if that name is legal for this emitter (declared in its type map, or any name when the map allows any name). On the typed form, a yes answer also narrows the name for the checker in the guarded branch. |
+| `isValidEventName` | `isValidEventName(name: string): bool` | A name | `bool` | Yes if that name is legal for this emitter (declared in its type map, or any name when the map allows any name). On the typed form, a yes answer also narrows the name for the checker in the guarded branch. |
 
 For example, `bus.on("go", (a, b) => { … })` followed by `bus.emit("go", "x", 1)` calls the listener with `a = "x"` and `b = 1`.
 

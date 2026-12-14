@@ -34,7 +34,7 @@ Step by step:
 Knowing how your values will *look* prevents half of all console confusion:
 
 - A **string** at top level prints as itself, unquoted: `console.log("hi")` shows `hi`, not `"hi"`.
-- A **number** prints in standard decimal form; `true`/`false` print as words; `null` prints `null`; `undefined` prints `undefined`.
+- A **f64** prints in standard decimal form; `true`/`false` print as words; `null` prints `null`; `undefined` prints `undefined`.
 - An **array** prints as `[1, 2, 3]` — elements separated by `, `. Strings *inside* an array are single-quoted (JS-style), so `["a", "b"]` prints `['a', 'b']` with escapes for newlines, tabs, backslashes, and quotes.
 - An **object** prints as `{ a: 1, b: 2 }` in field (insertion) order; an empty object prints `{}`.
 - A **class instance** may define `toString(): string` to choose its own appearance; otherwise its fields print.

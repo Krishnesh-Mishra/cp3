@@ -56,7 +56,7 @@ release.setTime(0);              // rewind this same Date to the epoch; returns 
 1. **`getTime()`** reads the raw millisecond count — the single source of truth every other method derives from.
 2. **`setTime(ms)`** rewrites the receiver *in place* to the given count and returns the new count. This is a setter (mutating family — see chapter 02), unlike the `add*` methods in chapter 03 which return fresh dates.
 
-Widths: in a `"typescript"` package these are `number`; in a `"native"` package the counts are `i64` (`setTime` both takes and returns the timestamp width).
+Widths: in a `"typescript"` package these are `f64`; in a `"native"` package the counts are `i64` (`setTime` both takes and returns the timestamp width).
 
 ## Step 5: to text — `toISOString()` and `toString()`
 
@@ -115,9 +115,9 @@ A `Date` value is one `i64` count of milliseconds since the epoch. `now()` conve
 | --- | --- | --- |
 | `Date.now` | `now(): Date` | Current instant from the wall clock |
 | `Date.fromISOString` | `fromISOString(s: string): Date` | Parse the ISO subset; bad text → epoch (never throws) |
-| `Date.parse` | `parse(s: string): number` | Same parse, returns the millisecond count; bad text → `0` |
-| `getTime` | `getTime(): number` (`i64` native) | Milliseconds since the epoch |
-| `setTime` | `setTime(ms: number): number` | Rewrite in place; returns the new count |
+| `Date.parse` | `parse(s: string): f64` | Same parse, returns the millisecond count; bad text → `0` |
+| `getTime` | `getTime(): f64` (`i64` native) | Milliseconds since the epoch |
+| `setTime` | `setTime(ms: f64): f64` | Rewrite in place; returns the new count |
 | `toISOString` | `toISOString(): string` | `YYYY-MM-DDTHH:MM:SS.sssZ` — the serialization spelling |
 | `toString` | `toString(): string` | `YYYY-MM-DDTHH:MM:SSZ` — for human eyes |
 

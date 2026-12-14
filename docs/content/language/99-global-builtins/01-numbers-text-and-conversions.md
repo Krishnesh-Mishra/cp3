@@ -16,4 +16,4 @@ const text: string = parseTo<string>(port);
 
 On an `f64`, use `.toFixed()`, `.toPrecision()`, `.toExponential()`, `.toString()`, or `.toLocaleString()` for formatting. `atob(text)` decodes base64 to byte text and `btoa(text)` encodes byte text as base64.
 
-See [Numeric rules](../07-native-types/03-numeric-rules.md) and the [migration guide](../07-native-types/01-project-type-system.md).
+See [Numeric rules](../07-native-types/03-numeric-rules.md) and [Numeric types in every CP3 project](../07-native-types/01-project-type-system.md).

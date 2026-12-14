@@ -34,12 +34,12 @@ After error/fatal diagnostics the compiler also prints a `help: file:` line (see
 
 Codes such as `CP3401`, `CP3411`, or `CP3906` are stable labels for *categories* of problem. They support searching, citation in defect reports, and comparison of behaviour across versions. A code alone does not indicate the required change; the message, notes, and surrounding types provide that information.
 
-Two codes from the two-type-modes release (v0.3.0), as examples of new checking strictness:
+Two examples of diagnostics for type and condition errors:
 
 | Code | Kind | Meaning |
 | --- | --- | --- |
-| `CP3809` | error | A condition is not boolean — applies to `if`/`while`/`do-while`/`for`/ternary tests in **both** modes (banned JavaScript-style truthiness). |
-| `CP3411` | error | An implicit numeric conversion in native mode (mixed widths or kinds). The message names both types and suggests the explicit conversion `parseTo<T>(x)`. |
+| `CP3809` | error | A condition is not bool. Numeric truthiness is rejected in `if`/`while`/`do-while`/`for`/ternary tests. |
+| `CP3411` | error | A mixed numeric type or implicit numeric conversion. The message names both types and suggests the explicit conversion `parseTo<T>(x)`. |
 
 The per-code reference lives under [Error codes](/api-reference/error-codes/00-overview).
 

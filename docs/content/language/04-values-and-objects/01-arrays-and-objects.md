@@ -14,14 +14,14 @@ Two everyday ways of bundling values: the **array** (a numbered row — taught f
 
 ## Object literals, and checking them against a shape
 
-Property values are inferred from their initialisers — `"Asha"` makes `name` a `string`, `true` makes `active` a `boolean`. You can also pin a shape with an interface annotation, and the compiler then checks the literal against it: missing properties and wrong kinds are compile errors, and a fresh literal with *extra* properties is flagged too, which catches typos early.
+Property values are inferred from their initialisers — `"Asha"` makes `name` a `string`, `true` makes `active` a `bool`. You can also pin a shape with an interface annotation, and the compiler then checks the literal against it: missing properties and wrong kinds are compile errors, and a fresh literal with *extra* properties is flagged too, which catches typos early.
 
 ```ts
 import console from "std/console";
 
 interface User {
   name: string;
-  active: boolean;
+  active: bool;
 }
 
 const user: User = { name: "Asha", active: true };
@@ -36,7 +36,7 @@ Writing a property that the shape does not declare, or omitting one it requires,
 ```ts
 interface User {
   name: string;
-  active: boolean;
+  active: bool;
 }
 
 // const bad: User = { name: "Bo" };              // missing "active" — compile error
@@ -45,18 +45,18 @@ interface User {
 
 ### Open shapes: index signatures
 
-Sometimes the property names are not known ahead of time. An **index signature** — `[name: string]: number` — says "any string-named property holds a number":
+Sometimes the property names are not known ahead of time. An **index signature** — `[name: string]: f64` — says "any string-named property holds a number":
 
 ```ts
 interface ScoreTable {
-  [name: string]: number;
+  [name: string]: f64;
 }
 
 const table: ScoreTable = { ada: 9, bo: 4 };
 console.log(`${table["ada"]}`); // 9
 ```
 
-With an index signature, extra properties are accepted (everything must still be a `number`). If the key set matters at run time — you need to iterate keys, check presence, delete entries — use a `Map` instead (see *Choosing a container* below). Index signatures are for *shapes*; `Map` is for *dynamic collections*. CP3 does not offer index signatures on arbitrary classes.
+With an index signature, extra properties are accepted (everything must still be a `f64`). If the key set matters at run time — you need to iterate keys, check presence, delete entries — use a `Map` instead (see *Choosing a container* below). Index signatures are for *shapes*; `Map` is for *dynamic collections*. CP3 does not offer index signatures on arbitrary classes.
 
 ## Building a new object from an old one: spread
 
@@ -99,12 +99,12 @@ When you genuinely want a separate container:
 ## Array annotations worth knowing (quick reference)
 
 ```ts
-const scores: number[] = [8, 13, 21];
+const scores: f64[] = [8, 13, 21];
 const names: string[] = []; // annotation pins the element type of an empty row
 ```
 
 - `Array<T>` is the same type as `T[]`, spelled the long way.
-- `readonly number[]` / `readonly [number, number]` mark array and tuple types as read-only at the type level. It adds no run-time behaviour; it is a promise the checker enforces (writes are rejected).
+- `readonly f64[]` / `readonly [f64, f64]` mark array and tuple types as read-only at the type level. It adds no run-time behaviour; it is a promise the checker enforces (writes are rejected).
 - Reading `scores[0]` is fully checked (see the Arrays chapter for the out-of-range rules — a catchable Error, not `undefined`).
 
 ## Choosing a container

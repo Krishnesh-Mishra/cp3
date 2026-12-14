@@ -9,9 +9,9 @@ Parameters are where a function contract meets its callers, and CP3 provides fou
 
 - An **optional parameter** (`name?: string`) may be omitted at the call. When omitted, the parameter holds `undefined` inside the body. Passing `null` instead is a type error — `null` is a different nothing.
 - A **default value** (`name: string = "World"`) is used when the argument is omitted **or passed as `undefined`**. Inside the body, that parameter is never `undefined` from omission.
-- A **rest parameter** (`...nums: number[]`) collects every remaining argument into one list. It must be the last parameter. Callers may pass any number of trailing arguments, including none.
+- A **rest parameter** (`...nums: f64[]`) collects every remaining argument into one list. It must be the last parameter. Callers may pass any number of trailing arguments, including none.
 - A **spread call** (`sum(...args)`) unpacks a list's elements as individual arguments, in order.
-- A **`ref` parameter** (`ref x: number`) binds the parameter directly to the caller's variable, so assignments inside the function change the caller's variable. This is the one parameter kind that aliases a caller's binding.
+- A **`ref` parameter** (`ref x: f64`) binds the parameter directly to the caller's variable, so assignments inside the function change the caller's variable. This is the one parameter kind that aliases a caller's binding.
 - An **overload set** is several declarations of one function name with different signatures; the call picks the matching one.
 
 ## Optional (`?`) versus default (`=`): the exact difference
@@ -27,7 +27,7 @@ function greetDef(name: string = "World"): string {
   return "Hi " + name;
 }
 
-function showOpt(a?: number): undefined {
+function showOpt(a?: f64): undefined {
   console.log(a);
 }
 
@@ -50,14 +50,14 @@ undefined
 - `greetDef()` and `greetDef(undefined)` both use the default `"World"`: omission and explicit `undefined` are the same case for a defaulted parameter.
 - `showOpt()` prints the raw `undefined`, proving an optional parameter left alone really is absent inside.
 
-Defaults may also lead the parameter list: `function f(a: number = 1, b: number = 2): number` called as `f()` yields `12` (1×10+2) and `f(3)` yields `32` — each omitted *trailing-or-present* parameter takes its default per position. Keep required parameters before defaulted ones in the common case; the checker accepts leading defaults, and callers handle them positionally.
+Defaults may also lead the parameter list: `function f(a: f64 = 1, b: f64 = 2): f64` called as `f()` yields `12` (1×10+2) and `f(3)` yields `32` — each omitted *trailing-or-present* parameter takes its default per position. Keep required parameters before defaulted ones in the common case; the checker accepts leading defaults, and callers handle them positionally.
 
 ## Rest parameters and spread calls
 
 ```ts
 import console from "std/console";
 
-function sum(...nums: number[]): number {
+function sum(...nums: f64[]): f64 {
   let t = 0;
   for (let n of nums) {
     t = t + n;
@@ -65,7 +65,7 @@ function sum(...nums: number[]): number {
   return t;
 }
 
-function firstPlus(a: number, ...rest: number[]): string {
+function firstPlus(a: f64, ...rest: f64[]): string {
   return `${a}:${rest.length}:${rest[0]}`;
 }
 
@@ -85,22 +85,22 @@ Expected output:
 1:2:2
 ```
 
-1. `...nums: number[]` collects *all* arguments into the list `nums`. Zero arguments give an empty list (`sum()` is `0`), never an error.
+1. `...nums: f64[]` collects *all* arguments into the list `nums`. Zero arguments give an empty list (`sum()` is `0`), never an error.
 2. After fixed parameters, rest collects only the trailing ones: `firstPlus(1, 2, 3)` binds `a` to `1` and `rest` to `[2, 3]`.
 3. `sum(...args)` spreads the list `[1, 2, 3]` into three arguments. Spread also works into fixed parameters (`f(...args)` where `f` takes two numbers) and into another rest parameter.
 
-Rest parameters may also be unannotated in the permissive style (`function countAll(...items): number` counts whatever arrives) — same warning as unannotated parameters generally: kind checking at that boundary is given up. Prefer the annotated element kind.
+Rest parameters may also be unannotated in the permissive style (`function countAll(...items): f64` counts whatever arrives) — same warning as unannotated parameters generally: kind checking at that boundary is given up. Prefer the annotated element kind.
 
 ## Destructured parameters (pointer)
 
-A parameter may be a pattern instead of a name: `function show({ name, age }: Person): undefined { ... }` unpacks the incoming object immediately, and `function f(...[a, b]: number[])` combines rest with an array pattern. The patterns themselves (rename, defaults, rest fields) are taught in [Destructuring](../../01-variables-and-bindings/05-destructuring.md); the parameter-position rules are what that lesson states: annotate the source kind so the checker can type each extracted name.
+A parameter may be a pattern instead of a name: `function show({ name, age }: Person): undefined { ... }` unpacks the incoming object immediately, and `function f(...[a, b]: f64[])` combines rest with an array pattern. The patterns themselves (rename, defaults, rest fields) are taught in [Destructuring](../../01-variables-and-bindings/05-destructuring.md); the parameter-position rules are what that lesson states: annotate the source kind so the checker can type each extracted name.
 
 ## `ref` parameters
 
 ```ts
 import console from "std/console";
 
-function addTen(ref x: number): undefined {
+function addTen(ref x: f64): undefined {
   x = x + 10;
 }
 
@@ -122,9 +122,9 @@ Expected output:
 ```ts
 import console from "std/console";
 
-function f(a: number): string { return "one"; }
-function f(a: number, b: number): string { return "two"; }
-function g(a: number): string { return "num"; }
+function f(a: f64): string { return "one"; }
+function f(a: f64, b: f64): string { return "two"; }
+function g(a: f64): string { return "num"; }
 function g(a: string): string { return "str"; }
 
 console.log(f(1));

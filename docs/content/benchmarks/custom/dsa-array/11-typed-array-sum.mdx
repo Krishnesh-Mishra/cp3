@@ -46,7 +46,7 @@ the workload.
 - python: `array('d')` / `bytearray` (the stdlib typed-array shapes).
 - cp3: built-in `Float64Array` / `Uint8Array` and their `ArrayBuffer`
   backreferences. cp3's typed-array element read with a runtime index is typed
-  `number | null | undefined`, and arithmetic on that union does not codegen
+  `f64 | null | undefined`, and arithmetic on that union does not codegen
   yet, so the cp3 entry reads the same buffers through `DataView` views
   (`getFloat64(..., true)` and `getUint8`). The storage, fill and indexing
   writes are the typed arrays themselves; only the scalar read path goes

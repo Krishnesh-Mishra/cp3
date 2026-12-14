@@ -53,7 +53,7 @@ A `Map`, a `Set`, a typed array, or a custom class used directly in `for...of` i
 import console from "std/console";
 import { Map } from "std/collections";
 
-const m = new Map<string, number>();
+const m = new Map<string, f64>();
 m.set("b", 2);
 m.set("a", 1);
 

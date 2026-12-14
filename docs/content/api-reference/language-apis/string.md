@@ -9,13 +9,13 @@ Storage as UTF-8 bytes affects `length` and `charCodeAt`, which count bytes rath
 
 | Name | Signature | Parameters | Returns | What it does |
 | --- | --- | --- | --- | --- |
-| `length` | `length` | — | `number` | How many bytes the text takes up. Plain ASCII characters are 1 byte each; some others (like `é`) take 2, so this can be more than the character count. |
-| `text[index]` | `text[index]` | `index`: byte position; a negative position counts back from the last byte (D99) | `number` | The raw byte value at that byte position — the same number `charCodeAt` gives. A position still out of range after that adjustment, or a fractional/non-integer position, is a hard `RangeError` that exits the program (not catchable). |
-| `charAt` | `charAt(index: number): string` | `index`: character position, counting whole characters from 0 | `string` | The whole character at that spot. If there is no character there — including for a negative position, which does **not** wrap here — you get `""` (empty text). |
-| `at` | `at(index: number): string` | `index`: character position; a negative position counts back from the last character (D99) | `string` | The whole character at that spot, like `charAt` for non-negative positions. A position still out of range after the D99 adjustment gives `""`. |
-| `charCodeAt` | `charCodeAt(index: usize): number` | `index`: byte position | `number` | The byte value at that byte position. If there is no byte there — past the end, negative, fractional, or non-finite — the result is `NaN` (the "not a number" value). Negative positions do not wrap here. |
-| `codePointAt` | `codePointAt(index: usize): number` | `index`: character position, counting whole characters | `number` | The character's Unicode number (its entry number in the worldwide character table). `NaN` when there is no character there, including for negative or fractional positions. |
-| `isWellFormed` | `isWellFormed(): boolean` | — | `boolean` | Yes if the byte string is strictly well-formed UTF-8. Ill-formed bytes can enter a string via `String.fromCharCode` or `Buffer` decoding. |
+| `length` | `length` | — | `f64` | How many bytes the text takes up. Plain ASCII characters are 1 byte each; some others (like `é`) take 2, so this can be more than the character count. |
+| `text[index]` | `text[index]` | `index`: byte position; a negative position counts back from the last byte (D99) | `f64` | The raw byte value at that byte position — the same number `charCodeAt` gives. A position still out of range after that adjustment, or a fractional/non-integer position, is a hard `RangeError` that exits the program (not catchable). |
+| `charAt` | `charAt(index: f64): string` | `index`: character position, counting whole characters from 0 | `string` | The whole character at that spot. If there is no character there — including for a negative position, which does **not** wrap here — you get `""` (empty text). |
+| `at` | `at(index: f64): string` | `index`: character position; a negative position counts back from the last character (D99) | `string` | The whole character at that spot, like `charAt` for non-negative positions. A position still out of range after the D99 adjustment gives `""`. |
+| `charCodeAt` | `charCodeAt(index: usize): f64` | `index`: byte position | `f64` | The byte value at that byte position. If there is no byte there — past the end, negative, fractional, or non-finite — the result is `NaN` (the "not a number" value). Negative positions do not wrap here. |
+| `codePointAt` | `codePointAt(index: usize): f64` | `index`: character position, counting whole characters | `f64` | The character's Unicode number (its entry number in the worldwide character table). `NaN` when there is no character there, including for negative or fractional positions. |
+| `isWellFormed` | `isWellFormed(): bool` | — | `bool` | Yes if the byte string is strictly well-formed UTF-8. Ill-formed bytes can enter a string via `String.fromCharCode` or `Buffer` decoding. |
 | `toWellFormed` | `toWellFormed(): string` | — | `string` | The string with each ill-formed UTF-8 byte sequence replaced by one U+FFFD replacement character. Well-formed input is returned unchanged. |
 
 Looping over text with `for...of` visits whole characters, one by one. CP3 never merges characters into "graphemes" and never normalises accents — a letter plus its combining accent counts as two characters.
@@ -24,8 +24,8 @@ Looping over text with `for...of` visits whole characters, one by one. CP3 never
 
 | Name | Signature | Parameters | Returns | What it does |
 | --- | --- | --- | --- | --- |
-| `String.fromCharCode` | `String.fromCharCode(...codes: number[]): string` | Any number of byte values | `string` | Makes text out of byte values, one byte each (values wrap around every 256). The reverse of `charCodeAt`. No values → `""`. |
-| `String.fromCodePoint` | `String.fromCodePoint(...codes: number[]): string` | Any number of Unicode character numbers (fractional values are truncated) | `string` | Makes the real printed characters from their Unicode numbers. A number outside `0..0x10FFFF`, or a surrogate value, stops the program with a hard `RangeError`. No values → `""`. |
+| `String.fromCharCode` | `String.fromCharCode(...codes: f64[]): string` | Any number of byte values | `string` | Makes text out of byte values, one byte each (values wrap around every 256). The reverse of `charCodeAt`. No values → `""`. |
+| `String.fromCodePoint` | `String.fromCodePoint(...codes: f64[]): string` | Any number of Unicode character numbers (fractional values are truncated) | `string` | Makes the real printed characters from their Unicode numbers. A number outside `0..0x10FFFF`, or a surrogate value, stops the program with a hard `RangeError`. No values → `""`. |
 | `String.raw` | `String.raw(chunk: string): string` / `String.raw(parts: string[], ...subs: string[]): string` | A piece of text, or pieces plus inserted values (converted to text) | `string` | Hands back your text exactly as written, with nothing escaped or interpreted. CP3 has no tagged templates, so this is the plain function form. |
 | `String()` | `String(value): string` | Anything | `string` | Turns any value into its text form. |
 
@@ -33,12 +33,12 @@ Looping over text with `for...of` visits whole characters, one by one. CP3 never
 
 | Name | Signature | Parameters | Returns | What it does |
 | --- | --- | --- | --- | --- |
-| `includes` | `includes(search: string): boolean` | The text to look for | `boolean` | Answers yes or no: is the searched text in there somewhere? |
-| `startsWith` | `startsWith(search: string): boolean` | The text to look for | `boolean` | Yes if the text begins with the searched text. |
-| `endsWith` | `endsWith(search: string): boolean` | The text to look for | `boolean` | Yes if the text ends with the searched text. |
-| `indexOf` | `indexOf(search: string, fromIndex?: number): number` | Text to find, and optionally a starting **character** position (counting whole characters; negative values clamp to the start) | `number` | Character position of the first match at or after `fromIndex`, or `-1` when it is not there. |
-| `lastIndexOf` | `lastIndexOf(search: string, fromIndex?: number): number` | Text to find, and optionally a starting **character** position to search backwards from (a match may start at that position and extend past it) | `number` | Character position of the last match, or `-1`. |
-| `search` | `search(regexp: RegExp): number` | A pattern (regular expression) | `number` | Character position of the first pattern match, or `-1` when there is none. |
+| `includes` | `includes(search: string): bool` | The text to look for | `bool` | Answers yes or no: is the searched text in there somewhere? |
+| `startsWith` | `startsWith(search: string): bool` | The text to look for | `bool` | Yes if the text begins with the searched text. |
+| `endsWith` | `endsWith(search: string): bool` | The text to look for | `bool` | Yes if the text ends with the searched text. |
+| `indexOf` | `indexOf(search: string, fromIndex?: f64): f64` | Text to find, and optionally a starting **character** position (counting whole characters; negative values clamp to the start) | `f64` | Character position of the first match at or after `fromIndex`, or `-1` when it is not there. |
+| `lastIndexOf` | `lastIndexOf(search: string, fromIndex?: f64): f64` | Text to find, and optionally a starting **character** position to search backwards from (a match may start at that position and extend past it) | `f64` | Character position of the last match, or `-1`. |
+| `search` | `search(regexp: RegExp): f64` | A pattern (regular expression) | `f64` | Character position of the first pattern match, or `-1` when there is none. |
 | `match` | `match(regexp: RegExp): string[] \| null` | A pattern (regular expression) | `string[] \| null` | The matches of the pattern: with a global (`g`) pattern, every whole match; without `g`, a one-element list holding the whole (first) match — capture groups are not included, use `matchAll`/`exec` for those. `null` when there is no match. |
 | `matchAll` | `matchAll(regexp: RegExp): string[][]` | A pattern (regular expression) with the `g` flag | `string[][]` | Every match of the pattern as a list of lists: each inner list is one match followed by its captured groups. A pattern without `g` is a hard `TypeError` that exits the program, and the scan stops after the first empty match. See [regular expressions](/standard-library/17-regular-expressions). |
 
@@ -48,9 +48,9 @@ Searching above looks for exact text, letter for letter — it does not treat `s
 
 | Name | Signature | Parameters | Returns | What it does |
 | --- | --- | --- | --- | --- |
-| `slice` | `slice(start?: number, end?: number): string` | Start and end byte positions (end not included) | `string` | A copy of the piece between the two positions. Negative positions count back from the end. |
-| `substring` | `substring(start: number, end?: number): string` | Start byte position (required), and optionally an end position (not included) | `string` | A copy of a piece, like `slice`, except negative positions are treated as 0 and the ends swap if they are backwards. |
-| `substr` | `substr(start: number, length?: number): string` | Start byte position, and optionally how many bytes to take | `string` | The legacy JavaScript form (deprecated upstream in favour of `slice`/`substring`): a piece starting at `start`, up to `length` bytes long. A negative start counts back from the byte length (clamped at 0); an omitted length runs to the end; a negative length gives `""`. |
+| `slice` | `slice(start?: f64, end?: f64): string` | Start and end byte positions (end not included) | `string` | A copy of the piece between the two positions. Negative positions count back from the end. |
+| `substring` | `substring(start: f64, end?: f64): string` | Start byte position (required), and optionally an end position (not included) | `string` | A copy of a piece, like `slice`, except negative positions are treated as 0 and the ends swap if they are backwards. |
+| `substr` | `substr(start: f64, length?: f64): string` | Start byte position, and optionally how many bytes to take | `string` | The legacy JavaScript form (deprecated upstream in favour of `slice`/`substring`): a piece starting at `start`, up to `length` bytes long. A negative start counts back from the byte length (clamped at 0); an omitted length runs to the end; a negative length gives `""`. |
 
 All of these work in bytes, so cutting in the middle of a multi-byte character can produce broken text. When in doubt, take characters one at a time with `charAt` instead.
 
@@ -75,9 +75,9 @@ The original text is never changed; these methods always return a new string.
 | `toLowerCase` | `toLowerCase(): string` | — | `string` | Turns ASCII `A`–`Z` into `a`–`z`. Other letters are left alone. |
 | `toLocaleUpperCase` | `toLocaleUpperCase(locale?: string): string` | Optionally one locale name (a single `string`, not a list) | `string` | Same ASCII-only mapping as `toUpperCase`: CP3 carries no locale data, so the locale argument is accepted and ignored. |
 | `toLocaleLowerCase` | `toLocaleLowerCase(locale?: string): string` | Optionally one locale name (a single `string`, not a list) | `string` | Same ASCII-only mapping as `toLowerCase`; the locale argument is accepted and ignored. |
-| `repeat` | `repeat(count: number): string` | How many copies to make (truncated to a whole number) | `string` | The text repeated that many times in a row. A count of 0, negative, or `NaN` gives `""` — unlike JavaScript, it does not throw. |
-| `padStart` | `padStart(length: number, pad?: string): string` | Target **byte** length, and optional filler text (default one space) | `string` | Pads the front with filler until the text reaches the target byte length. Already-longer text (or an empty filler) is unchanged. |
-| `padEnd` | `padEnd(length: number, pad?: string): string` | Target **byte** length, and optional filler text (default one space) | `string` | Pads the back instead: `"7".padEnd(3, "0")` gives `"700"`. |
+| `repeat` | `repeat(count: f64): string` | How many copies to make (truncated to a whole number) | `string` | The text repeated that many times in a row. A count of 0, negative, or `NaN` gives `""` — unlike JavaScript, it does not throw. |
+| `padStart` | `padStart(length: f64, pad?: string): string` | Target **byte** length, and optional filler text (default one space) | `string` | Pads the front with filler until the text reaches the target byte length. Already-longer text (or an empty filler) is unchanged. |
+| `padEnd` | `padEnd(length: f64, pad?: string): string` | Target **byte** length, and optional filler text (default one space) | `string` | Pads the back instead: `"7".padEnd(3, "0")` gives `"700"`. |
 
 ## Joining text with `+` and `concat`
 

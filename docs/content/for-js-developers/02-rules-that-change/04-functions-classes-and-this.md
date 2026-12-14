@@ -18,8 +18,8 @@ CP3 objects are plain static shapes: the fields are known at compile time, so th
 import console from "std/console";
 
 class Counter {
-  n: number = 10;
-  read(): number { return this.n; }
+  n: f64 = 10;
+  read(): f64 { return this.n; }
 }
 
 const c = new Counter();

@@ -29,9 +29,9 @@ import url from "std/url";
 | `URL.searchParams` | `searchParams: URLSearchParams` | — | `URLSearchParams` | The mutable query handle; changing it does not rewrite `search`/`href`. |
 | `new URLSearchParams()` / `new URLSearchParams(query)` | `URLSearchParams(): URLSearchParams` / `URLSearchParams(query: string): URLSearchParams` | Nothing, or a query string to parse (a leading `?` is skipped; a part without `=` gets an empty value; `+` decodes as space) | `URLSearchParams` | Builds the query-pair list. |
 | `sp.append` | `append(name: string, value: string): undefined` | A name and value | `undefined` | Appends a pair at the end. |
-| `sp.get` / `getAll` / `has` | `get(name): string \| undefined`, `getAll(name): string[]`, `has(name): boolean` | A name | — | First value; all values in order; presence check. |
+| `sp.get` / `getAll` / `has` | `get(name): string \| undefined`, `getAll(name): string[]`, `has(name): bool` | A name | — | First value; all values in order; presence check. |
 | `sp.set` | `set(name: string, value: string): undefined` | A name and value | `undefined` | Replaces the first occurrence, drops later duplicates; appends when absent. |
-| `sp.delete` | `delete(name: string): boolean` | A name | `boolean` | Removes every pair with that name; answers whether anything was removed. |
+| `sp.delete` | `delete(name: string): bool` | A name | `bool` | Removes every pair with that name; answers whether anything was removed. |
 | `sp.toString` | `toString(): string` | — | `string` | The `name=value&…` form (see the encoding rules below); no leading `?`. |
 | `sp.entries` | `entries(): [string, string][]` | — | `[string, string][]` | The pairs in order. |
 | `url.encodeURIComponent` / `url.decodeURIComponent` | `(value: string) => string` | Text to encode or decode | `string` | Component percent-encoding; the decode is permissive (bad escapes stay as written). |

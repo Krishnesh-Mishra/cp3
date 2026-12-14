@@ -40,7 +40,7 @@ Picture a checkout line at a shop. New customers join the back. The cashier serv
 import console from "std/console";
 import { Queue } from "std/collections";
 
-const q = new Queue<number>();
+const q = new Queue<f64>();
 console.log(q.isEmpty()); // prints: true
 q.enqueue(10);
 q.enqueue(20);
@@ -83,7 +83,7 @@ Picture a pile of plates in a cupboard. You set each new plate on top. When you 
 import console from "std/console";
 import { Stack } from "std/collections";
 
-const s = new Stack<number>();
+const s = new Stack<f64>();
 console.log(s.isEmpty()); // prints: true
 s.push(10);
 s.push(20);
@@ -112,7 +112,7 @@ Picture a hospital triage desk. Patients arrive all day. The next patient seen i
 
 **The default rule** is a *min-heap on `<`*: the **smallest** element (by the ordinary less-than comparison) comes out first. Min-heap is the jargon word; in plain words it just means "smallest first".
 
-**A comparator** is a function `(a, b) => boolean` returning `true` exactly when `a` outranks `b` — when `a` should come out first. The famous consequence: `(a, b) => a > b` flips the queue into a *max-heap*, largest first, because each comparison crowns the bigger contender.
+**A comparator** is a function `(a, b) => bool` returning `true` exactly when `a` outranks `b` — when `a` should come out first. The famous consequence: `(a, b) => a > b` flips the queue into a *max-heap*, largest first, because each comparison crowns the bigger contender.
 
 **The verbs:**
 
@@ -126,7 +126,7 @@ And that throw is the design rebel of this chapter, so learn it as a bright line
 import console from "std/console";
 import { PriorityQueue } from "std/collections";
 
-const pq = new PriorityQueue<number>();
+const pq = new PriorityQueue<f64>();
 pq.push(5);
 pq.push(1);
 pq.push(3);
@@ -135,7 +135,7 @@ console.log(pq.pop()); // prints: 1
 console.log(pq.pop()); // prints: 3
 console.log(pq.pop()); // prints: 5
 
-const urgent = new PriorityQueue<number>((a, b) => a > b);
+const urgent = new PriorityQueue<f64>((a, b) => a > b);
 urgent.push(5);
 urgent.push(1);
 urgent.push(3);
@@ -154,7 +154,7 @@ Verify the comparator line by hand once: `(a, b) => a > b` says "`a` outranks `b
 import console from "std/console";
 import { PriorityQueue } from "std/collections";
 
-const empty = new PriorityQueue<number>();
+const empty = new PriorityQueue<f64>();
 try {
   console.log(empty.pop());
 } catch (e) {
@@ -186,7 +186,7 @@ That is a RingBuffer: a **fixed-capacity** circular store in **overwrite mode**.
 import console from "std/console";
 import { RingBuffer } from "std/collections";
 
-const r = new RingBuffer<number>(3);
+const r = new RingBuffer<f64>(3);
 console.log(r.capacity); // prints: 3
 console.log(r.size); // prints: 0
 console.log(r.isFull); // prints: false
@@ -242,7 +242,7 @@ st.push("second");
 console.log(st.pop()); // prints: second
 console.log(st.peek()); // prints: first
 
-const pq = new PriorityQueue<number>();
+const pq = new PriorityQueue<f64>();
 pq.push(9);
 pq.push(2);
 pq.push(7);

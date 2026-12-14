@@ -118,7 +118,7 @@ import JSON from "std/json";
 
 interface User {
   name: string;
-  age: number;
+  age: f64;
 }
 
 const user = JSON.parse<User>(`{"name":"Ada","age":36}`);
@@ -180,25 +180,18 @@ If you've ever enjoyed writing TypeScript and then considered rewriting a servic
 
 CP3 is a young language with its own package ecosystem. TypeScript developers will recognize much of the syntax, though npm packages don't import directly. [See what's different →](./for-js-developers/index.md)
 
-## As simple or as precise as you need
+## Native numeric types
 
-Choose a numeric type mode for each project. Both compile to native code.
-
-**TypeScript mode** uses familiar types by default.
+CP3 uses one native numeric type system in standalone files, projects, and packages. Integer literals start at `i32` and widen to hold their exact value. Fractional literals default to `f64`, and APIs retain their declared widths such as `usize` for collection lengths.
 
 ```ts
-const price: number = 149.99;
-const quantity: number = 4;
+const count = 5;       // i32
+const ratio: f64 = 2.5;
+const ids: u64[] = [9007199254740993];
+const size = ids.length; // usize
 ```
 
-**Native mode** gives you explicit widths and checked integer arithmetic.
-
-```ts
-const port: u16 = 8080;
-const population: u64 = 8000000000;
-```
-
-[Choosing a type mode →](./language/07-native-types/00-overview.md)
+Use [`parseTo<T>`](./language/99-global-builtins/01-numbers-text-and-conversions.md) for checked parsing and conversions. [Read about native scalar types →](./language/07-native-types/00-overview.md)
 
 ## One toolchain, from first edit to release
 

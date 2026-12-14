@@ -10,7 +10,7 @@ The four homes of a type parameter — **functions**, **classes**, **interfaces*
 - A **type parameter** is a placeholder kind declared in angle brackets, usually named `T`.
 - To **instantiate** is to fill the placeholder with a real kind at a use site.
 - **Inference** is the compiler filling the placeholder from the surrounding values.
-- A **type argument** is a kind written explicitly in angle brackets at a use site: the `number` in `identity<number>(7)`.
+- A **type argument** is a kind written explicitly in angle brackets at a use site: the `f64` in `identity<f64>(7)`.
 
 ## Generic functions
 
@@ -21,12 +21,12 @@ function identity<T>(value: T): T {
   return value;
 }
 
-console.log(`${identity(7)}`); // 7 — inferred: T = number
+console.log(`${identity(7)}`); // 7 — inferred: T = f64
 console.log(identity("hi")); // hi — inferred: T = string
-console.log(`${identity<number>(7)}`); // 7 — explicit: T = number, stated by you
+console.log(`${identity<f64>(7)}`); // 7 — explicit: T = f64, stated by you
 ```
 
-The placeholder connects the parameter to the result: whatever kind goes in is the kind that comes out, and the checker enforces the connection (`identity<number>("hi")` is a compile error). Inference applies wherever the arguments determine the kinds reliably; where inference is unavailable, the argument is written explicitly.
+The placeholder connects the parameter to the result: whatever kind goes in is the kind that comes out, and the checker enforces the connection (`identity<f64>("hi")` is a compile error). Inference applies wherever the arguments determine the kinds reliably; where inference is unavailable, the argument is written explicitly.
 
 ## Generic classes
 
@@ -45,13 +45,13 @@ class Box<T> {
   }
 }
 
-const box = new Box<number>(5);
+const box = new Box<f64>(5);
 console.log(`${box.get()}`); // 5
-// const wrong = new Box<number>("hi"); // compile error — argument must be T = number
-// box.value = "text";                  // compile error — field is number here
+// const wrong = new Box<f64>("hi"); // compile error — argument must be T = f64
+// box.value = "text";                  // compile error — field is f64 here
 ```
 
-The concrete argument becomes part of the instance's static type: a `Box<number>` and a `Box<string>` are different types, and fields/methods are checked against the filled-in kind.
+The concrete argument becomes part of the instance's static type: a `Box<f64>` and a `Box<string>` are different types, and fields/methods are checked against the filled-in kind.
 
 Omission rules for `new`: a class instantiation that writes **no** type arguments fills missing placeholders from declared defaults (next lesson), or from `undefined` when no default exists — `new Box()` behaves as `new Box<undefined>()` in that case. Writing **more** arguments than declared is an error (`CP3418`).
 
@@ -65,15 +65,15 @@ interface PairLike<T> {
   second: T;
 }
 
-const pair: PairLike<number> = { first: 1, second: 2 };
+const pair: PairLike<f64> = { first: 1, second: 2 };
 console.log(`${pair.first + pair.second}`); // 3
 
 type Pair<T> = [T, T]; // a two-item tuple of T — an alias, no run-time wrapper
-const coords: Pair<number> = [3, 4];
+const coords: Pair<f64> = [3, 4];
 console.log(`${coords[0]},${coords[1]}`); // 3,4
 ```
 
-An alias (`type Pair<T> = …`) names a type expression — tuple, array, union, object shape — without creating any run-time object. Generic parameters also appear inside other generics (`Box<Box<number>>` nests naturally; see the test corpus's `nested_boxes`).
+An alias (`type Pair<T> = …`) names a type expression — tuple, array, union, object shape — without creating any run-time object. Generic parameters also appear inside other generics (`Box<Box<f64>>` nests naturally; see the test corpus's `nested_boxes`).
 
 ## Generic methods
 

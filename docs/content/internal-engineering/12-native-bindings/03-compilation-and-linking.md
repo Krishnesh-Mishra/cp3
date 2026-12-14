@@ -6,7 +6,7 @@ title: Native imports, call lowering, and linking
 
 The module loader resolves `import native "id" as alias` to binding metadata under `.cp3/native/<id>/`. It looks in the importing package first, then at the consuming project root if the metadata is missing. The module graph records which packages imported each binding, and compiler stages filter the models by package. Recorded relative asset paths resolve from the directory tree that holds the binding. `src/common/src/native/native_bindings_read.cpp` validates the schema and verifies `index.cp3` against the recorded content hash.
 
-`src/sema/src/checks/type/native_check.cpp` registers the import alias, checks that the importing package uses native mode, and checks argument count and types against the stored signatures. Native enum members are registered in the semantic enum table. The metadata carries rejected declarations so a reference can report the reason a binding omitted a function.
+`src/sema/src/checks/type/native_check.cpp` registers the import alias, checks the imported declarations, and checks argument count and types against the stored signatures. Native enum members are registered in the semantic enum table. The metadata carries rejected declarations so a reference can report the reason a binding omitted a function.
 
 ## Emit the call
 

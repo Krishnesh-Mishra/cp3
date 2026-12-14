@@ -7,8 +7,8 @@ This is the core lesson on creating bindings — the labelled boxes from the [ch
 
 ## The words in plain language
 
-- A **type annotation** is a short note after the name: the kind of value the binding is allowed to hold. In `let count: number = 0`, the annotation `: number` says "this name holds numbers, only numbers, forever."
-- **Inference** means the compiler works the kind out by itself from the first value. In `let count = 0` there is no annotation, but the compiler still *remembers* that `count` is a `number`. In other words: inference is the compiler filling in the note automatically — but the note still exists, and it still applies to every later assignment.
+- A **type annotation** is a short note after the name: the kind of value the binding is allowed to hold. In `let count: f64 = 0`, the annotation `: f64` says "this name holds numbers, only numbers, forever."
+- **Inference** means the compiler works the kind out by itself from the first value. In `let count = 0` there is no annotation, but the compiler still *remembers* that `count` is a `f64`. In other words: inference is the compiler filling in the note automatically — but the note still exists, and it still applies to every later assignment.
 - A **declarator** is one name-plus-initializer inside a declaration statement. A statement can carry several declarators separated by commas, like `let a = 1, b = 2;` — each name is its own box with its own note.
 
 ## `const`: the label that never moves
@@ -32,11 +32,11 @@ Hello
 
 Two things to notice:
 
-1. `greeting` carries an annotation (`: string`); `limit` does not. Both are fine: without an annotation, the compiler infers the kind from the initializer — `limit` is a `number` because `100` is a number. The [Types chapter](../02-types/02-inference-and-unions/01-inference-and-annotation.md) goes deep on when to annotate and when inference is enough.
+1. `greeting` carries an annotation (`: string`); `limit` does not. Both are fine: without an annotation, the compiler infers the kind from the initializer — `limit` is a `f64` because `100` is a f64. The [Types chapter](../02-types/02-inference-and-unions/01-inference-and-annotation.md) goes deep on when to annotate and when inference is enough.
 2. Neither name can ever be pointed at a different value. This line would be a **compile error** and the program would not run at all:
 
 ```ts
-const port: number = 8080;
+const port: f64 = 8080;
 // port = 9000; // compile-time error: cannot reassign a const binding
 ```
 
@@ -68,7 +68,7 @@ Published
 Rules, stated plainly:
 
 1. A `let` binding may be reassigned any number of times — **but** every new value must be the same kind the compiler recorded at declaration. `title` was inferred as `string`, so only strings may ever be assigned to it. `title = 42;` is a type mismatch error, caught before the program runs.
-2. If a name holds two kinds of values over its life (for example, "a number, or nothing yet"), state so in the annotation: `let chosen: number | undefined = undefined;`. The `|` means "or". Unions get their own lesson in the [Types chapter](../02-types/02-inference-and-unions/02-nullable-and-union-types.md).
+2. If a name holds two kinds of values over its life (for example, "a number, or nothing yet"), state so in the annotation: `let chosen: f64 | undefined = undefined;`. The `|` means "or". Unions get their own lesson in the [Types chapter](../02-types/02-inference-and-unions/02-nullable-and-union-types.md).
 3. Use `let` when a later line of the program must replace the value: counters, running totals, "current item" variables.
 
 ## Annotation syntax, in one place
@@ -76,12 +76,12 @@ Rules, stated plainly:
 The shape is always: keyword, name, colon, type, equals, initializer.
 
 ```ts
-const enabled: boolean = true;
-let bytes: number[] = [1, 2, 3];
+const enabled: bool = true;
+let bytes: f64[] = [1, 2, 3];
 let maybeName: string | undefined = undefined;
 ```
 
-Read them out loud: "`enabled` is a `boolean`, starting at `true`." The annotation is **checked against the initializer**: `const attempts: number = "three";` is a compile error, because text is not a number. An annotation is a promise the compiler enforces, not a comment for humans.
+Read them out loud: "`enabled` is a `bool`, starting at `true`." The annotation is **checked against the initializer**: `const attempts: f64 = "three";` is a compile error, because text is not a number. An annotation is a promise the compiler enforces, not a comment for humans.
 
 Annotate when:
 
@@ -90,7 +90,7 @@ Annotate when:
 - the name holds a union such as `string | undefined`;
 - the name is part of a function's public shape (parameters and results), where readers need the contract at a glance. Function signatures are taught in the [Functions chapter](../../02-functions/01-functions-and-closures/index.md).
 
-Under a `"native"` type mode (explained in [Native types](../../07-native-types/00-overview.md)), an un-annotated integer literal infers a fixed-width integer type instead of `number` — for example `const port = 8080;` is a 32-bit integer there, not a floating-point `number`. The exact widening rule is taught in [Inference and annotation](../02-types/02-inference-and-unions/01-inference-and-annotation.md).
+An unannotated integer literal infers a native integer type. For example, `const port = 8080;` infers `i32`. See [Inference and annotation](../02-types/02-inference-and-unions/01-inference-and-annotation.md) for the exact widening rule.
 
 ## Several names in one statement
 
@@ -99,7 +99,7 @@ CP3 accepts comma-separated declarators. Each name gets its own annotation (or n
 ```ts
 import console from "std/console";
 
-let width: number = 40, height = 25;
+let width: f64 = 40, height = 25;
 const area = width * height;
 
 console.log(`${area}`);
@@ -111,7 +111,7 @@ Expected output:
 1000
 ```
 
-Here `width` is annotated `number` and `height` is inferred `number`; `area` is inferred from `width * height`. One warning from experience: keep declarators with side effects (calls that print, timers, input) on their own lines, so the order they run is obvious to a reader. Separate single-name lines are clearer to annotate and debug; the comma form is for compact, quiet declarations like the one above.
+Here `width` is annotated `f64` and `height` is inferred `f64`; `area` is inferred from `width * height`. One warning from experience: keep declarators with side effects (calls that print, timers, input) on their own lines, so the order they run is obvious to a reader. Separate single-name lines are clearer to annotate and debug; the comma form is for compact, quiet declarations like the one above.
 
 ## Declaring a name with no starting value
 
@@ -130,7 +130,7 @@ Expected output:
 undefined
 ```
 
-This is legal, but treat it as a deliberate "not yet" state, not as a way to dodge typing: the binding still has a recorded kind. If the name will later hold a number, annotate the whole story up front — `let selected: number | undefined;` — so the checker can verify every later use. (Names declared without initializers inside functions still get the `undefined` start; see [Scope and initialization](../04-scope-and-initialization.md).)
+This is legal, but treat it as a deliberate "not yet" state, not as a way to dodge typing: the binding still has a recorded kind. If the name will later hold a f64, annotate the whole story up front — `let selected: f64 | undefined;` — so the checker can verify every later use. (Names declared without initializers inside functions still get the `undefined` start; see [Scope and initialization](../04-scope-and-initialization.md).)
 
 ## One name, used twice in one room
 
@@ -145,7 +145,7 @@ This protects against a classic accident: two lines contending for one label, wh
 
 ## Common mistakes
 
-- **Writing the annotation on the wrong side of the equals sign.** The annotation belongs between the name and `=`: `let count: number = 0`, never `let count = number: 0`.
+- **Writing the annotation on the wrong side of the equals sign.** The annotation belongs between the name and `=`: `let count: f64 = 0`, never `let count = f64: 0`.
 - **Annotating an empty list with no element kind.** `const names = [];` leaves the compiler guessing the element kind — write `const names: string[] = [];`.
 - **Assuming no annotation means "any kind".** It means "inferred kind, then fixed". `let name = "John";` followed by `name = 5;` is a type mismatch error, every time.
 

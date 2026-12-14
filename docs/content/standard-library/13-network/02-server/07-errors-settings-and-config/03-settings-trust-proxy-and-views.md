@@ -14,8 +14,8 @@ app.set("view engine", "html");        // chainable
 app.set("views", ".");
 app.enable("strict routing");
 app.disable("strict routing");
-const on: boolean = app.enabled("strict routing");
-const off: boolean = app.disabled("strict routing");
+const on: bool = app.enabled("strict routing");
+const off: bool = app.disabled("strict routing");
 const engine: string = app.get("view engine");  // one-argument read (not the route verb!)
 ```
 

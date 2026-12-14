@@ -13,7 +13,7 @@ await io.waitReadable(fd);
 await io.waitWritable(fd);
 ```
 
-Each call suspends only the awaiting function. On POSIX use the socket descriptor. On Windows use the socket value supplied by the library. The API takes a `number`, so the descriptor must fit in its exact-integer range.
+Each call suspends only the awaiting function. On POSIX use the socket descriptor. On Windows use the socket value supplied by the library. The API takes a `f64`, so the descriptor must fit in its exact-integer range.
 
 ## Drive the library until it finishes
 
@@ -23,8 +23,8 @@ Give `pollUntilDone` two CP3 functions. One fetches the current socket. The othe
 import io from "std/io";
 
 async function finishConnection(
-  currentSocket: () => number,
-  advance: () => number
+  currentSocket: () => f64,
+  advance: () => f64
 ): Promise<void> {
   await io.pollUntilDone(currentSocket, advance);
 }

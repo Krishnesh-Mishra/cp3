@@ -48,7 +48,7 @@ const elapsed = tomorrow.diffMs(release);
 console.log(release.toISOString(), elapsed); // 86400000 for exactly one day
 ```
 
-`diffMs(other)` returns **this minus other**, in milliseconds: `a.diffMs(b)` is negative when `a` is earlier. Because both operands are exact integer millisecond counts, the difference is **exact** — no floating-point drift, ever (widths: `i64` in native mode, `number` in typescript mode).
+`diffMs(other)` returns **this minus other**, in milliseconds: `a.diffMs(b)` is negative when `a` is earlier. Because both operands are exact integer millisecond counts, the difference is **exact** — no floating-point drift, ever (`i64`).
 
 use `diffMs` for elapsed-time math ("how many ms until the deadline?": `deadline.diffMs(now)`). Never compute durations by subtracting calendar components (year − year, month − month...) — months have different lengths and components wrap; the count subtraction is the only honest arithmetic.
 
@@ -96,13 +96,13 @@ Each mover converts `n` to milliseconds (day = 86,400,000; hour = 3,600,000; min
 
 | Member | Signature | In one sentence |
 | --- | --- | --- |
-| `addDays` | `addDays(n: number): Date` | New Date `n` days later (negative = earlier); receiver untouched |
-| `addHours` | `addHours(n: number): Date` | New Date `n` hours shifted |
-| `addMinutes` | `addMinutes(n: number): Date` | New Date `n` minutes shifted |
-| `addSeconds` | `addSeconds(n: number): Date` | New Date `n` seconds shifted; fractional steps round to nearest ms |
-| `isBefore` | `isBefore(other: Date): boolean` | Strictly earlier? |
-| `isAfter` | `isAfter(other: Date): boolean` | Strictly later? |
-| `diffMs` | `diffMs(other: Date): number` (`i64` native) | This count minus other's, in ms; exact |
+| `addDays` | `addDays(n: f64): Date` | New Date `n` days later (negative = earlier); receiver untouched |
+| `addHours` | `addHours(n: f64): Date` | New Date `n` hours shifted |
+| `addMinutes` | `addMinutes(n: f64): Date` | New Date `n` minutes shifted |
+| `addSeconds` | `addSeconds(n: f64): Date` | New Date `n` seconds shifted; fractional steps round to nearest ms |
+| `isBefore` | `isBefore(other: Date): bool` | Strictly earlier? |
+| `isAfter` | `isAfter(other: Date): bool` | Strictly later? |
+| `diffMs` | `diffMs(other: Date): f64` (`i64` native) | This count minus other's, in ms; exact |
 
 ## Recap
 

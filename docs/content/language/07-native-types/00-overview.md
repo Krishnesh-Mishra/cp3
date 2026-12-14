@@ -20,4 +20,4 @@ const count: u32 = 3;
 const total = ratio * (count as f64);
 ```
 
-See [Numeric rules](./03-numeric-rules.md) for conversions and inference, or [Migrating to native-only CP3](./01-project-type-system.md) when upgrading an older project.
+See [Numeric rules](./03-numeric-rules.md) for conversions and inference, and [Numeric types in every CP3 project](./01-project-type-system.md) for the full scalar model.

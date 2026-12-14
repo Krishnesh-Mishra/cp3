@@ -38,7 +38,7 @@ Bind the import as `JSON`. The compiler recognizes the `JSON` namespace identifi
 | `JSON.stringify(value, replacer?, space?)` | JSON text as `string` | Unsupported values follow the serializer's runtime rules (chapter 02) |
 | `JSON.stringifyToFileSync(path, value)` | `void` | Overwrites the file; throws on write error |
 | `JSON.stringifyToFile(path, value)` | `Promise<void>` | Overwrites the file; rejects on write error |
-| `JSON.verify<T>(text)` | `boolean` | Type argument required (`CP3208`); never throws — `false` on malformed JSON, a duplicate key, or a shape mismatch |
+| `JSON.verify<T>(text)` | `bool` | Type argument required (`CP3208`); never throws — `false` on malformed JSON, a duplicate key, or a shape mismatch |
 | `JSON.parser<T>(onValue)` | `StreamParser` handle | Type argument required (`CP3208`); delivers each top-level value (path `"$"`) to `onValue` |
 | `JSON.parser<T>(path, onValue)` | `StreamParser` handle | Type argument required (`CP3208`); delivers values matching `path` (e.g. `"$.*"`, `"$.data.*"`) |
 | `parser.write(chunk)` | `void` | `chunk` is `string \| Buffer`; throws synchronously (`ParseError`) when the chunk completes a malformed or mistyped value — that value never reaches the callback, and the parser is dead afterwards |
@@ -53,7 +53,7 @@ import console from "std/console";
 import JSON from "std/json";
 
 interface Settings {
-  retries: number;
+  retries: f64;
   endpoint: string;
 }
 

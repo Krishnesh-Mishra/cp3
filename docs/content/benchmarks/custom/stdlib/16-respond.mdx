@@ -19,8 +19,8 @@ current native/string surface, with no hand-written `if` chains:
 | `String.fromCharCode(code)` | Available; builds each name byte (`'a' + r % 26`, plus `"`/`\`) |
 | Wrapping `u64` multiplication | Checked `*` throws on overflow by design; FNV-1a uses the explicit `u64.wrappingMul(x)` escape hatch |
 
-Already present: `String#charCodeAt` (a byte `number`), string indexing
-`s[i]` (also a byte `number`), `parseTo<r_'u64'>` of those bytes, and
+Already present: `String#charCodeAt` (a byte `f64`), string indexing
+`s[i]` (also a byte `f64`), `parseTo<r_'u64'>` of those bytes, and
 `parseTo(value, string)`, which renders a native `u64` exactly and is used
 here instead of the number-only `u64.toString()`.
 

@@ -3,7 +3,7 @@ title: Global builtins
 ---
 ## What this lesson covers
 
-Some names are always in scope in every CP3 file — no import is needed. These are the **global builtins**: the names the language itself declares. This chapter lists every ambient name, grouped by purpose, with the mode differences that matter, coverage of the small utilities, and references to the chapters that cover the large surfaces (collections, typed arrays, dates) in depth.
+Some names are always in scope in every CP3 file — no import is needed. These are the **global builtins**: the names the language itself declares. This chapter lists every ambient name, grouped by purpose, with coverage of the small utilities, and references to the chapters that cover the large surfaces (collections, typed arrays, dates) in depth.
 
 ## The words in plain language
 
@@ -17,17 +17,13 @@ Every name below is declared ambient by the compiler's builtin table (`declareBu
 
 | Group | Names | Taught in |
 | --- | --- | --- |
-| Conversions & parsing | `String`, `Boolean`, `Number`, `Array`, `parseInt`, `parseFloat`, `parseTo`, `isNaN`, `isFinite`, `NaN`, `Infinity`, `atob`, `btoa` | [Numbers, text, and conversions](./01-numbers-text-and-conversions.md) |
+| Conversions & parsing | `String`, `Boolean`, `Array`, `parseTo`, `isNaN`, `isFinite`, `NaN`, `Infinity`, `atob`, `btoa` | [Numbers, text, and conversions](./01-numbers-text-and-conversions.md) |
 | Object / Promise / Error | `Object`, `Promise`, `Error` (+ `TypeError`, `RangeError`, `SyntaxError`, `ReferenceError`, `EvalError`, `URIError`, `AggregateError`), `structuredClone` | [Objects, promises, and errors](./02-objects-promises-and-errors.md) |
 | Timers, events, parallel | `setTimeout`, `setInterval`, `clearTimeout`, `clearInterval`, `sleep`, `queueMicrotask`, `setImmediate`, `EventEmitter`, `parallel` | [Timers, events, and parallel](./03-timers-events-and-parallel.md) |
 | Import-free constructors | `Map`, `Set`, `LRUCache`, `MultiMap`, `ConcurrentMap`, `Queue`, `Stack`, `PriorityQueue`, `RingBuffer`, `BitSet`; typed arrays (`Int8Array` … `BigUint64Array`, `ArrayBuffer`, `SharedArrayBuffer`, `DataView`); `Date`; `Worker`, `Thread` | [Import-free constructors](./04-import-free-constructors.md) |
 | Declared, no proven call surface | `print`, `Symbol`, `worker` | see the honest note below |
 
 Closed surfaces (collections, `EventEmitter`, the `std/*` modules) report an unknown member (`CP3305`) with candidate names — the error message enumerates the valid members.
-
-## The one mode-dependent corner
-
-Two names exist in only one mode: `parseInt` and `parseFloat` are `"typescript"`-mode globals only. In a `"native"` package they are not declared at all, and using one is an unknown-name error pointing at `parseTo`. Everything else in the table above is ambient in both modes (the numeric *widths* inside results still follow the package mode — see [Native types](../07-native-types/00-overview.md)).
 
 ## The honest note: three declared names without a taught surface
 
@@ -52,6 +48,6 @@ Treat those three names as reserved-by-declaration: usable as identifiers today,
 - Global builtins are ambient names the language declares itself — grouped above, taught over the next four lessons.
 - `console`/`Math`/`JSON` are imports, not builtins; bare use errors with the import shown.
 - A user binding shadows a builtin in its scope.
-- `parseInt`/`parseFloat` are typescript-mode only; `print`/`Symbol`/`worker` are declared but have no verified call surface — print via the imported console.
+- `print`/`Symbol`/`worker` are declared but have no verified call surface — print via the imported console.
 
 Next lesson: [Numbers, text, and conversions](./01-numbers-text-and-conversions.md).

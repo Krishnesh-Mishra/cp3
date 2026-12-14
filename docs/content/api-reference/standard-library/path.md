@@ -22,7 +22,7 @@ The namespace is closed: an unsupported or misspelled member is a compile-time d
 | `basename` | `basename(p: string, ext?: string): string` | A path, and optionally an ending to strip | `string` | The final piece (the file or folder name itself). With `ext`, a matching ending is removed: `basename("a/b.txt", ".txt")` gives `"b"`. |
 | `dirname` | `dirname(p: string): string` | A path | `string` | Everything before the final piece — the containing folder text. |
 | `extname` | `extname(p: string): string` | A path | `string` | The ending of the final piece, dot included (`".txt"`), or `""` when there is none. |
-| `isAbsolute` | `isAbsolute(p: string): boolean` | A path | `boolean` | Yes if the path is absolute on this platform (starts from the root). |
+| `isAbsolute` | `isAbsolute(p: string): bool` | A path | `bool` | Yes if the path is absolute on this platform (starts from the root). |
 
 There is no `parse`, `format` or `delimiter` in this module, and there are no `posix`/`win32` sub-objects — the single surface above is the platform's own flavour. On Windows both `/` and `\` are accepted as separators (with `\` as `sep`), and `isAbsolute("/foo")` is true there too; on POSIX only `/` separates. `basename` strips its optional `ext` only when the final component is longer than the extension, so `basename(".txt", ".txt")` returns `".txt"`. Normalization is lexical; a path must be validated against the filesystem before it is relied upon (see [`std/fs`](./fs.md)).
 

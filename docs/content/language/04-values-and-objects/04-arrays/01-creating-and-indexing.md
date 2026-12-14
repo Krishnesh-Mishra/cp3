@@ -11,7 +11,7 @@ Before an array can be searched, sorted, or transformed, three operations are re
 - An **array** is a row of boxes. Each box holds one value.
 - An **index** is a box's position number. The first box is index `0`, the next is `1`, and so on. Counting starts at `0` because an index means "steps from the start": the first box is zero steps away.
 - The **length** is how many boxes are currently in use. A row with boxes at indexes `0`, `1`, `2` has length `3`.
-- An **element type** is the kind of value every box must hold. In `number[]`, the element type is `number`. In `string[]`, it is `string`.
+- An **element type** is the kind of value every box must hold. In `f64[]`, the element type is `f64`. In `string[]`, it is `string`.
 
 ## Making an array
 
@@ -20,7 +20,7 @@ The most common way is the **array literal**: square brackets with values separa
 ```ts
 import console from "std/console";
 
-const scores: number[] = [8, 10, 9]; // boxes: 8, then 10, then 9
+const scores: f64[] = [8, 10, 9]; // boxes: 8, then 10, then 9
 const names = ["Ada", "Grace", "Linus"]; // element type inferred: string
 const empty: string[] = []; // an empty row; the annotation says what may go in later
 ```
@@ -109,7 +109,7 @@ One combined example, putting creation, length, index reads, the error, and `at`
 ```ts
 import console from "std/console";
 
-const scores: number[] = [8, 10, 9];
+const scores: f64[] = [8, 10, 9];
 console.log(`${scores.length}`); // 3
 console.log(`${scores[0]} ${scores[1]} ${scores[2]}`); // 8 10 9
 console.log(`${scores.at(-1)}`); // 9
@@ -139,7 +139,7 @@ console.log(Array.from(scores).join(",")); // 8,10,9 (a separate row)
 
 ## Package modes
 
-In a `"native"` package the index rules tighten: a `length` is a `usize`, and an index must be an integer type — a floating-point variable used as an index is a compile error. In a `"typescript"` package, indexes stay plain `number` and a fractional index is truncated at run time. Code that uses literal indexes, loop counters, and `at(-1)` behaves the same in both modes.
+Array lengths use `usize`. Indices must have an integer type. A floating-point variable used as an index is a compile error. Negative relative positions are supported by `at()`; ordinary indexed reads use a nonnegative position. See [Numeric rules](../../07-native-types/03-numeric-rules.md).
 
 ## Recap
 

@@ -29,7 +29,7 @@ Binding is **synchronous during construction** — by the time the constructor r
 | `protocols` | — | Subprotocol allow-list (negotiation below). |
 | `maxPayload` | 16 MiB | Largest inbound message; larger ones close the connection undelivered (clients see `1006`). |
 | `perMessageDeflate` | disabled | `true` or options object — negotiated; byte behavior per page 3's honesty story. |
-| `verifyClient` | accept all | `(info) => boolean` gate (below). |
+| `verifyClient` | accept all | `(info) => bool` gate (below). |
 | `handleProtocols` | — | `(protocols, req) => string` picker (below). |
 | `backlog` | — | Accepted spelling, **ignored** (no such parameter underneath). |
 | `clientTracking` | `true` | `false` ⇒ `clients()` always empty; delivery unaffected. |

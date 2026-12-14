@@ -8,7 +8,7 @@ Plain `JSON.stringify(value)` (previous page) translates a value with default ma
 1. **`replacer`** — a gatekeeper consulted for every member during serialization. It can *rewrite* a value, *omit* a member, or (as a name list) *allowlist* which members may appear at all.
 2. **`space`** — pretty-printing: indent nested levels so humans can read the output, trading compactness for legibility.
 
-A signature note first: the checker spells the call as `stringify<T>(value: T, replacer?, space?)` where `replacer` is `((key: string, value: unknown) => unknown) | string[] | number` and `space` is `number | string`. You do not supply `<T>` — the value carries its type. (The `number` in the replacer slot is the legacy form explained in Step 4.)
+A signature note first: the checker spells the call as `stringify<T>(value: T, replacer?, space?)` where `replacer` is `((key: string, value: unknown) => unknown) | string[] | f64` and `space` is `f64 | string`. You do not supply `<T>` — the value carries its type. (The `f64` in the replacer slot is the legacy form explained in Step 4.)
 
 ## Step 1: the callback replacer — rewrite or omit per member
 
