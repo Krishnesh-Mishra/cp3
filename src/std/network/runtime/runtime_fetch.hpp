@@ -89,8 +89,8 @@ enum class ResponsePhase { Head, SizeLine, Chunk, AfterChunk, Trailers, Length, 
 
 enum class DecodeMode { Identity, Zlib, Brotli };
 
-/// One reusable plain-HTTP connection (the pool unit): the libuv handle,
-/// its reusable read buffer and any unparsed leftover bytes live here so
+/// One reusable plain-HTTP connection (the pool unit): the libuv handle and
+/// its reusable read buffer live here so
 /// a settled op can hand the connection back for the next request to the
 /// same origin (HTTP/1.1 keep-alive) instead of dialing a fresh socket
 /// per fetch. TLS connections are never pooled (the TlsSocket owns its
@@ -107,7 +107,6 @@ struct FetchConn {
     std::unique_ptr<char[]> readBuf;
     std::size_t readBufCap = 0;
     bool readBufLoaned = false;
-    std::string leftover;  // bytes past the last completed response
 };
 
 struct FetchOp {
@@ -120,8 +119,7 @@ struct FetchOp {
     uv_connect_t connect{};
     uv_getaddrinfo_t dns{};
     uv_timer_t timeout{};
-    // Plain-HTTP pooled connection (null on the TLS path); the handle,
-    // read buffer and leftover bytes live in FetchConn so a settled op
+    // Plain-HTTP pooled connection (null on the TLS path); the settled op
     // can return the connection to the origin pool for reuse.
     std::shared_ptr<FetchConn> conn;
     bool timerReady = false;
@@ -173,7 +171,6 @@ struct FetchOp {
     bool returnToPool = false;         // decided in succeedOp, acted on in releaseOp
     bool reusedConn = false;           // checked out of the pool (stale-retry eligible)
     bool retriedFresh = false;
-    std::size_t leftoverBytes = 0;     // raw.size() at pool checkout (stale detection)
     struct sockaddr_storage peerAddr {};
     socklen_t peerAddrLen = 0;
     bool hasPeerAddr = false;

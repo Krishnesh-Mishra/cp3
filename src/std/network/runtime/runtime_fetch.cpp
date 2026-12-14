@@ -578,16 +578,10 @@ void succeedOp(const std::shared_ptr<FetchOp>& op) {
     }
     if (!op->delivered) deliverFinal(op);
     if (op->bodyState) op->bodyState->finishComplete();
-    // Pool the connection for reuse when the response framing was fully
-    // consumed and neither side asked to close (plain http only: TLS ops
-    // have no conn). Leftover bytes past this response carry over.
-    if (op->conn && op->framingComplete && !op->respConnectionClose &&
-        !op->dontPool) {
-        op->returnToPool = true;
-        const std::size_t consumed = op->cursor + op->fedRaw;
-        op->conn->leftover =
-            consumed < op->raw.size() ? op->raw.substr(consumed) : std::string();
-    }
+    // No pipelining: trailing bytes cannot belong to a future request.
+    op->returnToPool = op->conn && op->framingComplete && !op->respConnectionClose &&
+        !op->dontPool && !op->writeActive && op->statusCode >= 200 &&
+        op->cursor + op->fedRaw == op->raw.size();
     releaseOp(op);
 }
 
@@ -608,7 +602,7 @@ bool parseHead(FetchOp& op, std::size_t headEnd) {
     op.statusText =
         firstEnd > 13 ? std::string(text.substr(13, firstEnd - 13)) : std::string();
     op.contentLength = -1;
-    op.respConnectionClose = false;
+    op.respConnectionClose = !text.starts_with("HTTP/1.1 ");
     op.responseHeaders.clear();
     if (op.responseHeaders.capacity() < 8) op.responseHeaders.reserve(8);
     bool chunked = false;
@@ -747,10 +741,11 @@ void releaseOp(const std::shared_ptr<FetchOp>& op) {
     if (op->conn) {
         if (op->returnToPool) {
             releaseConnToPool(op->authority, op->conn);
+            op->conn.reset();
         } else {
+            // The handle holds the op until uv_close completes. Keep its storage.
             closeOpHandle(reinterpret_cast<uv_handle_t*>(&op->conn->tcp));
         }
-        op->conn.reset();
     }
 }
 

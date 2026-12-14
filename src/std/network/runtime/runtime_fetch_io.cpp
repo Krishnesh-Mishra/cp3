@@ -23,7 +23,6 @@
 #include <cstdio>
 #include <cstring>
 #include <memory>
-#include <mutex>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -59,35 +58,39 @@ void detachOp(uv_handle_t* handle) {
 void closeConnHandle(const std::shared_ptr<FetchConn>& conn) {
     if (conn == nullptr || !conn->tcpReady) return;
     if (uv_is_closing(reinterpret_cast<uv_handle_t*>(&conn->tcp))) return;
-    uv_close(reinterpret_cast<uv_handle_t*>(&conn->tcp), [](uv_handle_t* closing) {
-        auto* holder = static_cast<std::shared_ptr<FetchOp>*>(closing->data);
-        closing->data = nullptr;
-        delete holder;  // null when detached for pooling: delete is a no-op
+    // Only detached connections reach here. Keep the embedded handle alive
+    // through the close callback, even when the request immediately retries.
+    auto* handle = reinterpret_cast<uv_handle_t*>(&conn->tcp);
+    handle->data = new std::shared_ptr<FetchConn>(conn);
+    uv_close(handle, [](uv_handle_t* closing) {
+        delete static_cast<std::shared_ptr<FetchConn>*>(closing->data);
     });
 }
 
-// Per-origin idle-connection pool (plain http keep-alive). The map is
-// mutex-guarded because beginFetch may run off the loop thread; the uv
-// operations themselves happen on the calling thread exactly as before.
+// libuv loops are thread-local. Never lend a socket to another worker.
 constexpr std::size_t kMaxIdlePerOrigin = 64;
+constexpr std::size_t kMaxIdleTotal = 128;
+struct IdlePool {
+    std::unordered_map<std::string, std::vector<std::shared_ptr<FetchConn>>> origins;
+    std::size_t count = 0;
+    ~IdlePool() {
+        for (auto& [key, entries] : origins)
+            for (auto& conn : entries) closeConnHandle(conn);
+    }
+};
 
-std::mutex& poolMutex() {
-    static std::mutex mutex;
-    return mutex;
-}
-
-std::unordered_map<std::string, std::vector<std::shared_ptr<FetchConn>>>& idlePool() {
-    static std::unordered_map<std::string, std::vector<std::shared_ptr<FetchConn>>> pool;
+IdlePool& idlePool() {
+    static thread_local IdlePool pool;
     return pool;
 }
 
 std::shared_ptr<FetchConn> acquireConn(const std::string& originKey) {
-    std::lock_guard<std::mutex> lock(poolMutex());
-    auto& pool = idlePool();
+    auto& pool = idlePool().origins;
     auto it = pool.find(originKey);
     if (it == pool.end() || it->second.empty()) return nullptr;
     std::shared_ptr<FetchConn> conn = it->second.back();
     it->second.pop_back();
+    --idlePool().count;
     if (it->second.empty()) pool.erase(it);
     return conn;
 }
@@ -166,6 +169,7 @@ struct WriteRequest {
     uv_buf_t bufs[2]{};
     unsigned int nbufs = 1;
     std::shared_ptr<FetchOp> op;
+    std::shared_ptr<FetchConn> conn;
 };
 
 void flushWrites(const std::shared_ptr<FetchOp>& op, std::string_view bodyView);
@@ -173,7 +177,9 @@ void flushWrites(const std::shared_ptr<FetchOp>& op, std::string_view bodyView);
 void onWriteDone(uv_write_t* req, int status) {
     auto* write = reinterpret_cast<WriteRequest*>(req);
     const std::shared_ptr<FetchOp> op = std::move(write->op);
+    const bool current = write->conn == op->conn;
     delete write;
+    if (!current) return;
     op->writeActive = false;
     if (op->done) return;
     if (status < 0) {
@@ -218,6 +224,7 @@ void flushWrites(const std::shared_ptr<FetchOp>& op, std::string_view bodyView) 
     }
     auto* write = new WriteRequest;
     write->op = op;
+    write->conn = op->conn;
     write->data = std::move(op->outbox);
     op->outbox.clear();
     op->writeActive = true;
@@ -396,11 +403,12 @@ void releaseConnToPool(const std::string& originKey,
     detachOp(reinterpret_cast<uv_handle_t*>(&conn->tcp));
     uv_read_stop(reinterpret_cast<uv_stream_t*>(&conn->tcp));
     bool pooled = false;
-    {
-        std::lock_guard<std::mutex> lock(poolMutex());
-        auto& vec = idlePool()[originKey];
+    auto& pool = idlePool();
+    if (pool.count < kMaxIdleTotal) {
+        auto& vec = pool.origins[originKey];
         if (vec.size() < kMaxIdlePerOrigin) {
             vec.push_back(conn);
+            ++pool.count;
             pooled = true;
         }
     }
@@ -414,7 +422,7 @@ bool retryStaleConn(const std::shared_ptr<FetchOp>& op) {
     if (op->phase != ResponsePhase::Head || op->headHandled) return false;
     // New bytes arriving means the peer is alive and speaking HTTP to us;
     // only a peer that closed the idle connection hits this path.
-    if (op->raw.size() != op->leftoverBytes) return false;
+    if (!op->raw.empty()) return false;
     const std::string& method = op->init.method;
     if (!method.empty() && !equalsIgnoreCase(method, "GET") &&
         !equalsIgnoreCase(method, "HEAD")) {
@@ -424,6 +432,7 @@ bool retryStaleConn(const std::shared_ptr<FetchOp>& op) {
     uv_loop_t* loop = static_cast<uv_loop_t*>(loopHandle());
     if (loop == nullptr) return false;
     op->retriedFresh = true;
+    op->writeActive = false;
     op->reusedConn = false;
     detachOp(reinterpret_cast<uv_handle_t*>(&op->conn->tcp));
     closeConnHandle(op->conn);
@@ -506,7 +515,10 @@ std::shared_ptr<FetchOp> beginFetch(const UrlParts& url, const FetchInit& init,
     // available: skip DNS/connect and go straight to read + send. The
     // peer address rides along so a stale connection (closed by the
     // peer while idle) can be retried fresh (retryStaleConn).
-    if (auto pooled = acquireConn(op->authority)) {
+    const auto& method = op->init.method;
+    const bool reusable = !op->dontPool && (method.empty() ||
+        equalsIgnoreCase(method, "GET") || equalsIgnoreCase(method, "HEAD"));
+    if (auto pooled = reusable ? acquireConn(op->authority) : nullptr) {
         op->conn = pooled;
         op->reusedConn = true;
         attachOp(reinterpret_cast<uv_handle_t*>(&op->conn->tcp), op);
@@ -514,12 +526,8 @@ std::shared_ptr<FetchOp> beginFetch(const UrlParts& url, const FetchInit& init,
         op->peerAddrLen = pooled->peerAddrLen;
         op->hasPeerAddr = pooled->hasPeerAddr;
         startTimer(op, loop);
-        op->raw = std::move(pooled->leftover);
-        pooled->leftover.clear();
-        op->leftoverBytes = op->raw.size();
         uv_read_start(reinterpret_cast<uv_stream_t*>(&op->conn->tcp), onAlloc, onRead);
         sendRequest(op);
-        if (!op->raw.empty() && !op->done) consume(op);
         return op;
     }
     op->conn = std::make_shared<FetchConn>();
