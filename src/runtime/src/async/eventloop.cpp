@@ -29,7 +29,8 @@ namespace cp3::runtime {
 // Invariants while installed (enforced by the call sites in eventloop.cpp):
 //   * exactly one slot per entry in `timers_`, so `live == timers_.size()`;
 //   * a slot's `position` is that entry's current heap index, rewritten by
-//     `update` on every indexed swap and by the move-to-hole in `heapErase`;
+//     `update` on every indexed sift shift and by the move-to-hole in
+//     `heapErase`;
 //   * ids are unique (monotonic from 1, see `nextTimerId_`), so
 //     `insert`/`placeIn` may assume no duplicate is present.
 // The map is auxiliary only: nothing here may influence heap order or
@@ -113,7 +114,7 @@ struct EventLoop::TimerIndex {
     }
 
     // Rewrite an existing entry's position; the hot path of every indexed
-    // heap swap. Never allocates, so `heapSwap` stays noexcept. A missing
+    // sift shift. Never allocates, so the sift rotations stay noexcept. A missing
     // id would violate the invariant above (the unordered_map version
     // dereferenced `end()` there); probing to an empty slot and doing
     // nothing keeps that a wrong-but-contained cancellation miss rather
@@ -235,6 +236,10 @@ Task& EventLoop::postAtTail() {
 
 void EventLoop::post(Task task) { postAtTail() = std::move(task); }
 
+void EventLoop::postResume(std::coroutine_handle<> handle) {
+    postAtTail() = Task::fromResume(handle);
+}
+
 void EventLoop::postFromThread(Task task) {
     // Count before the element is linkable (see the header note): a
     // concurrent dequeue can therefore never drive the count below the
@@ -321,6 +326,14 @@ EventLoop::TimerId EventLoop::addTimer(std::int64_t delayMs, Task task) {
     return id;
 }
 
+// The absolute-deadline counterpart of `addTimer` (see eventloop.hpp). No
+// clock read: the stored deadline is exactly `deadlineMs`.
+EventLoop::TimerId EventLoop::addTimerAt(std::int64_t deadlineMs, Task task) {
+    const TimerId id = nextTimerId_++;
+    heapPush(TimerEntry{deadlineMs, id, std::move(task)});
+    return id;
+}
+
 bool EventLoop::cancelTimer(TimerId id) {
     if (readyLive_ != 0) {
         // Scan the live range only (dead slots hold empty, reset entries):
@@ -378,45 +391,100 @@ void EventLoop::heapPush(TimerEntry entry) {
     }
 }
 
-template <bool Indexed>
-void EventLoop::heapSwap(std::size_t left, std::size_t right) noexcept {
-    std::swap(timers_[left], timers_[right]);
-    if constexpr (Indexed) {
-        timerIndex_->update(timers_[left].id, left);
-        timerIndex_->update(timers_[right].id, right);
-    }
-}
-
+// Hole-rotation sifting: the sifting entry is moved out of the heap once
+// (one `Task::take`), each ancestor (up) / smaller descendant (down) on the
+// sift path is shifted into the hole by a single move-assign (one take per
+// level, for heap, inline and resume tasks alike - the swap sift this
+// replaces paid three takes per level, or three whole-entry storage copies
+// on its memcpy path), and the entry is placed into the final hole (one
+// take). Comparisons and child selection are the swap sift's verbatim -
+// `timerBefore` ((deadline, id) order) of the entry against each parent, or
+// of the smaller child against the entry - evaluated against slots not yet
+// shifted, so the sequence of decisions, the final heap, and therefore the
+// firing order are identical. The pre-checks preserve the swap sift's
+// zero-move no-op when the entry is already in place; without them such a
+// sift would pay the extract/place pair for nothing.
+//
+// Index discipline mirrors the swap sift's two `update`s per level: every
+// entry shifted into the hole is updated to its new position immediately
+// after its move-assign, and the placed entry is updated once on placement
+// (while the hole travels, the extracted entry has no heap slot and its
+// index slot still names the origin). Every destination slot here holds an
+// empty (moved-from) task - the origin after extraction, each vacated
+// parent/child after its shift - so each move-assign's reset is a no-op and
+// no unrelated closure is destroyed by a shift. Outside these functions the
+// index is exact, as it was after each swap. This allocates nothing
+// (`update` is noexcept and non-allocating), so `heapPush`'s bad_alloc
+// index-drop and `<false>` re-dispatch are unchanged.
 template <bool Indexed>
 void EventLoop::heapSiftUp(std::size_t index) {
-    while (index > 0) {
-        const std::size_t parent = (index - 1) / 2;
-        if (!timerBefore(timers_[index], timers_[parent])) {
-            return;
+    if (index == 0) {
+        return;
+    }
+    if (!timerBefore(timers_[index], timers_[(index - 1) / 2])) {
+        return;  // not before its parent: already in place, move nothing
+    }
+    TimerEntry entry = std::move(timers_[index]);
+    std::size_t hole = index;
+    while (hole > 0) {
+        const std::size_t parent = (hole - 1) / 2;
+        if (!timerBefore(entry, timers_[parent])) {
+            break;
         }
-        heapSwap<Indexed>(index, parent);
-        index = parent;
+        timers_[hole] = std::move(timers_[parent]);
+        if constexpr (Indexed) {
+            timerIndex_->update(timers_[hole].id, hole);
+        }
+        hole = parent;
+    }
+    timers_[hole] = std::move(entry);
+    if constexpr (Indexed) {
+        timerIndex_->update(timers_[hole].id, hole);
     }
 }
 
 template <bool Indexed>
 void EventLoop::heapSiftDown(std::size_t index) {
     const std::size_t size = timers_.size();
-    while (true) {
+    // No-op pre-check, verbatim from the swap sift: the smaller child
+    // (right iff it precedes left) against the entry at `index`.
+    {
         const std::size_t left = 2 * index + 1;
         if (left >= size) {
             return;
+        }
+        std::size_t next = left;
+        if (left + 1 < size && timerBefore(timers_[left + 1], timers_[left])) {
+            next = left + 1;
+        }
+        if (!timerBefore(timers_[next], timers_[index])) {
+            return;  // no child precedes it: already in place, move nothing
+        }
+    }
+    TimerEntry entry = std::move(timers_[index]);
+    std::size_t hole = index;
+    while (true) {
+        const std::size_t left = 2 * hole + 1;
+        if (left >= size) {
+            break;
         }
         std::size_t next = left;
         const std::size_t right = left + 1;
         if (right < size && timerBefore(timers_[right], timers_[left])) {
             next = right;
         }
-        if (!timerBefore(timers_[next], timers_[index])) {
-            return;
+        if (!timerBefore(timers_[next], entry)) {
+            break;
         }
-        heapSwap<Indexed>(index, next);
-        index = next;
+        timers_[hole] = std::move(timers_[next]);
+        if constexpr (Indexed) {
+            timerIndex_->update(timers_[hole].id, hole);
+        }
+        hole = next;
+    }
+    timers_[hole] = std::move(entry);
+    if constexpr (Indexed) {
+        timerIndex_->update(timers_[hole].id, hole);
     }
 }
 
@@ -564,7 +632,10 @@ std::size_t EventLoop::drainMicrotasks() {
         // growing the ring) or even drain re-entrantly without disturbing
         // this loop, which re-reads head/live/capacity on every iteration.
         // FIFO order is unchanged: posts during the call go to the tail,
-        // behind every task that was already pending.
+        // behind every task that was already pending. Resume entries are
+        // covered too: the local task holds the copied handle, the sentinel
+        // invoke copies it out before resume(), and the popped slot is
+        // already an empty Task.
         const std::size_t mask = microtasks_.size() - 1;
         Task task = std::move(microtasks_[microtaskHead_]);
         microtaskHead_ = (microtaskHead_ + 1) & mask;
@@ -670,20 +741,46 @@ bool EventLoop::pumpReadyTasks(CycleCollector* const& cycles) {
 
 bool EventLoop::pumpDueTimers(CycleCollector* const& cycles) {
     bool didWork = false;
+    if (readyEmpty() && timers_.empty()) {
+        return false;  // popNextDue would fail under any reading; skip the read
+    }
     // Re-check "due" after every fired timer, the shape of libuv's
     // `uv__run_timers`: a repeating timer re-armed on its fixed schedule can
     // still be overdue (the loop woke late), and its catch-up firing must
     // happen in this same phase, ahead of later-deadlined timers that are also
     // due (e.g. an `await sleep(...)` that expired while the loop was blocked).
+    //
+    // `now` is read once here and reused across pops instead of per pop.
+    // steady_clock is non-decreasing, so cached <= any later fresh reading.
+    // A cached reading selects the same entry as a fresh one whenever it
+    // already decides the outcome: ready-only pops are unconditional, a heap
+    // head with deadline <= now stays due (and ahead of a ready head it
+    // sorts ahead of), and a ready head sorting ahead of the heap head wins
+    // at any reading. The one outcome a stale reading could change is a heap
+    // head past `now` that sorts ahead of the ready head (or has no ready
+    // rival): elapsed time in a callback may have made it due, or made it
+    // preempt that ready head, which the stale reading would miss/misorder.
+    // So refresh after the callback, microtask drain, task destruction and
+    // cycle collection (all of which may take time or mutate the queues;
+    // the heads are re-read from the live containers at that point) exactly
+    // in that state, and nowhere else. No timer state changes between that
+    // check and the next pop: queues are loop-thread confined, and
+    // cross-thread posts land in the incoming queue, not the timer queues.
+    std::int64_t now = nowMs();
     for (;;) {
         {
             Task task;
-            if (!popNextDue(nowMs(), task)) break;
+            if (!popNextDue(now, task)) break;
             task();
             drainMicrotasks();
         }
         if (cycles) cycles->collect();
         didWork = true;
+        if (!timers_.empty() && timers_.front().deadline > now &&
+            (readyEmpty() ||
+             timerBefore(timers_.front(), readyTimers_[readyHead_]))) {
+            now = nowMs();
+        }
     }
     return didWork;
 }

@@ -99,17 +99,41 @@ std::size_t parallelChunkCount(std::uint64_t total) {
     }
     const std::size_t threads = schedulerConcurrency();
     const std::size_t limit = threads == 0 ? 1 : threads;
-    // Four chunks per worker: the machine's logical processors are not equal
+    // Eight chunks per worker: the machine's logical processors are not equal
     // (6 P-cores + 8 E-cores on the reference laptop), so a contiguous split
     // with one chunk per worker is paced by the slowest core. Oversubscribing
     // lets an idle scheduler thread take the next queued chunk; the ordered
     // combine keeps the result identical. Measured on compute-multi: 20 chunks
-    // 42.5 ms, 40 -> 33.6, 80 -> 32.3, 160 -> 31.2, cpp 33.0.
-    const std::size_t chunks =
-        limit <= std::numeric_limits<std::size_t>::max() / 4 ? limit * 4
-                                                              : limit;
-    const std::uint64_t cap = static_cast<std::uint64_t>(chunks);
-    return static_cast<std::size_t>(total < cap ? total : cap);
+    // 42.5 ms, 40 -> 33.6, 80 -> 32.3, 160 -> 31.2, cpp 33.0. The running chunk
+    // is the scheduling quantum, so on the 20-logical-CPU reference host the
+    // default is now 160 chunks of ~6,250 elements (at 1M total) instead of
+    // 80 of 12,500, shrinking the heavy-chunk tail a slow core can form.
+    //
+    // Grain guard: never split below 1,024 elements per chunk. The desired
+    // 8x count applies only while total/chunks stays >= the grain; smaller
+    // ranges get total/1024 chunks (floored, at least 1), so a tiny range
+    // cannot explode into hundreds of near-empty chunks whose scheduling and
+    // slot/combine overhead would dominate the work.
+    //
+    // Scope: this function is the single chunking decision shared by
+    // parallel.for, the exact integer-add reduce, and the guarded double
+    // reduce (all call parallelChunkCount), so the 8x default and the grain
+    // apply consistently to all three. parallel.run does not use it (its
+    // chunk count is the task arity / task-vector size) and is unchanged.
+    constexpr std::size_t kChunksPerWorker = 8;
+    constexpr std::uint64_t kMinimumChunkElements = 1024;
+    const std::size_t desired =
+        limit <= std::numeric_limits<std::size_t>::max() / kChunksPerWorker
+            ? limit * kChunksPerWorker
+            : limit;
+    std::uint64_t chunks = total / kMinimumChunkElements;
+    const std::uint64_t desiredChunks = static_cast<std::uint64_t>(desired);
+    if (desiredChunks < chunks) {
+        chunks = desiredChunks;
+    }
+    // chunks <= total/1024 <= total in the non-zero case, so no separate
+    // per-element cap is needed; a sub-grain range collapses to one chunk.
+    return chunks == 0 ? 1 : static_cast<std::size_t>(chunks);
 }
 
 std::int64_t parallelChunkBoundary(std::int64_t begin, std::uint64_t total,

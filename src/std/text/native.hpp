@@ -5,7 +5,8 @@
 // native-package table; the rest of the table never needs to change for this
 // module. The runtime is header-only (no runtime TU); the compiled dependency
 // is simdutf for `TextDecoder.decode` validation: the vendored headers
-// (vendor/third_party/simdutf/include) supply `simdutf::validate_utf8` and the
+// (vendor/third_party/simdutf/include) supply `simdutf::validate_utf8` /
+// `validate_utf8_with_errors` and the
 // vendored static archive `vendor/third_party/simdutf/lib/windows-x64/libsimdutf.a`
 // is linked for `windows-x64` (vendor/third_party/MANIFEST.md "Verified consumer
 // flags": `-I vendor/third_party/simdutf/include -L vendor/third_party/simdutf/lib/<triple>
@@ -57,7 +58,9 @@ inline const NativePackage kTextNativePackage{
 // mislink or a quiet slow-path fallback. Header-only
 // consumers (a TU that includes cp3/std/text.hpp without this row) degrade to
 // the hand-written decoder via `__has_include(<simdutf.h>)` instead. Only UTF-8
-// validation is wired (validate_utf8); UTF-16/UTF-32/convert APIs are
+// validation is wired (validate_utf8 / validate_utf8_with_errors, used
+// to bulk-copy the valid prefix of a rejected stream); UTF-16/UTF-32/
+// convert APIs are
 // intentionally untouched — TextEncoder copies cp3 strings verbatim and
 // TextDecoder is UTF-8-only by design (src/std/text/sema.cpp).
 

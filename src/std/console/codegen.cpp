@@ -5,8 +5,12 @@
 // dispatcher (emit/call.cpp) hands every `console.<member>(...)` call here; each
 // member lowers onto its emitted-code contract (cp3/std/console.hpp):
 //
-//   log/info    -> cp3::runtime::println(joined)                (stdout)
-//   warn/error  -> ::cp3::runtime::console::warn/error(...)     (stderr)
+//   log/info    -> ::cp3::runtime::console::logLine(rendered) for one fixed
+//                  argument, else ::cp3::runtime::console::logParts({...})
+//                  / println(joined) on the spread-error fallback    (stdout)
+//   warn/error  -> ::cp3::runtime::console::warnLine/errorLine(rendered) for
+//                  one fixed argument, else warn/error(...) or the *Parts
+//                  form on a spread                                  (stderr)
 //   assert      -> ::cp3::runtime::console::assertCondition(cond, ...)
 //   clear       -> ::cp3::runtime::console::clear()
 //   input       -> ::cp3::runtime::console::input(prompt?)
@@ -141,6 +145,18 @@ std::string Generator::emitConsoleCall(const CallExpr& c, const MemberExpr& m) {
 // groups indent the line. A spread argument contributes the array's elements
 // to the line, exactly like the variadic form.
 std::string Generator::emitConsoleLogCall(const CallExpr& c) {
+    // One fixed argument: hand its rendered string straight to `logLine`
+    // instead of materializing a std::vector<std::string> just for the
+    // runtime to join a single part back into the same string. The rendering
+    // is the identical consoleArgText expression, evaluated once in place
+    // (not inside a lambda), so an `await` in the argument stays in the
+    // enclosing coroutine. Zero arguments, several arguments and spreads
+    // keep the parts form below unchanged.
+    if (!hasSpread(c) && c.arguments.size() == 1 && c.arguments.front()) {
+        needsConsoleAbi_ = true;
+        return std::string(kConsoleNs) + "logLine(" +
+               consoleArgText(*c.arguments.front()) + ")";
+    }
     const std::string parts = consolePartsText(c, 0);
     if (!parts.empty()) {
         // The parts form lives in the console family's header.
@@ -172,6 +188,14 @@ std::string Generator::emitConsoleStreamCall(const CallExpr& c,
     std::vector<std::string> args;
     for (const auto& arg : c.arguments) {
         if (arg) args.push_back(consoleArgText(*arg));
+    }
+    // One fixed argument: the rendered string goes straight to stderr via
+    // warnLine/errorLine, skipping the variadic template's render-join (the
+    // single rendered part joins to itself). Several arguments keep the
+    // template form; a spread that reached here (the error fallback above)
+    // is excluded by the hasSpread check.
+    if (!hasSpread(c) && args.size() == 1) {
+        return std::string(kConsoleNs) + method + "Line(" + args.front() + ")";
     }
     return std::string(kConsoleNs) + method + "(" + joinStrings(args, ", ") + ")";
 }

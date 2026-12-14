@@ -541,7 +541,7 @@ void ensureWriteOpen(const std::shared_ptr<detail::WriteStreamImpl>& impl) {
 }
 
 void writeChunk(const std::shared_ptr<detail::WriteStreamImpl>& impl,
-                const std::string& chunk) {
+                std::string_view chunk) {
     ensureWriteOpen(impl);
     if (impl->failed) return;
     if (impl->closed) {
@@ -587,7 +587,7 @@ WriteStream::WriteStream(std::shared_ptr<detail::WriteStreamImpl> impl)
 void WriteStream::write(const std::string& chunk) const { writeChunk(impl_, chunk); }
 
 // `write(chunk: Buffer)`: the buffer's bytes, same path as a string chunk.
-void WriteStream::write(const Chunk& chunk) const { writeChunk(impl_, chunk.bytes()); }
+void WriteStream::write(const Chunk& chunk) const { writeChunk(impl_, chunk.view()); }
 
 void WriteStream::end() const { endWrite(impl_); }
 
@@ -606,37 +606,165 @@ WriteStream writeFileStream(const std::string& path) {
     return WriteStream(std::make_shared<detail::WriteStreamImpl>(path));
 }
 
+namespace {
+
+/// Bulk size for the streaming (non-probed) sync-read path and for draining
+/// a file that grew past its probed size: larger than the 64 KiB stream
+/// chunk, small enough to reuse without a large memset on short reads.
+constexpr std::size_t kBulkIoChunkSize = 256u * 1024u;
+/// A size probe is trusted for one up-front allocation only up to here;
+/// above it the read streams in bulk chunks, so the allocation grows only
+/// with bytes actually read (a lying/huge size never forces a huge alloc).
+constexpr std::uint64_t kMaxBulkAllocSize = 64ull * 1024ull * 1024ull;
+
+bool seekStream(FILE* fp, std::int64_t pos, int whence) {
+#if defined(_WIN32)
+    return ::_fseeki64(fp, static_cast<long long>(pos), whence) == 0;
+#else
+    return ::fseeko(fp, static_cast<off_t>(pos), whence) == 0;
+#endif
+}
+
+std::int64_t tellStream(FILE* fp) {
+#if defined(_WIN32)
+    return static_cast<std::int64_t>(::_ftelli64(fp));
+#else
+    return static_cast<std::int64_t>(::ftello(fp));
+#endif
+}
+
+/// Reads from `fp` at its current position into `out`: through EOF when
+/// `toEof`, otherwise at most `want` bytes. Returns false iff the stream
+/// error indicator is (or was, before the size probe's seeks clear it) set;
+/// a short/EOF read is success, exactly as the previous chunk loops treated
+/// it. The caller owns positioning and error mapping.
+///
+/// Fast path: one size probe (seek-end + seek-back, both metadata-only)
+/// sizes a single allocation that `fread` fills directly - no 64 KiB
+/// scratch buffer, no per-chunk `append` copy, no growth reallocations.
+/// Reading exactly the probed size does not set the EOF indicator, so a
+/// fully-read exact block is followed by a drain loop: it costs one EOF
+/// `fread` on a static file and covers files that grew after the probe and
+/// size-0 files with content (procfs), preserving the old read-to-EOF
+/// result in both cases. Non-seekable streams (and probes above
+/// `kMaxBulkAllocSize`) fall back to bulk-chunk appends.
+template <class String>
+bool readStreamRange(FILE* fp, String& out, bool toEof, std::uint64_t want) {
+    const bool hadError = std::ferror(fp) != 0;
+    std::uint64_t exactSize = 0;
+    bool haveExactSize = false;
+    const std::int64_t startPos = tellStream(fp);
+    if (startPos >= 0 && seekStream(fp, 0, SEEK_END)) {
+        const std::int64_t endPos = tellStream(fp);
+        if (endPos >= startPos && seekStream(fp, startPos, SEEK_SET)) {
+            const std::uint64_t remaining =
+                static_cast<std::uint64_t>(endPos - startPos);
+            exactSize = toEof ? remaining : std::min(want, remaining);
+            haveExactSize = exactSize <= kMaxBulkAllocSize;
+        } else {
+            seekStream(fp, startPos, SEEK_SET);  // best-effort restore
+        }
+    }
+    if (haveExactSize) {
+        out.resize_and_overwrite(
+            static_cast<std::size_t>(exactSize),
+            [fp](char* dst, std::size_t n) -> std::size_t {
+                std::size_t got = 0;
+                while (got < n) {
+                    const std::size_t r = std::fread(dst + got, 1, n - got, fp);
+                    if (r == 0) break;
+                    got += r;
+                }
+                return got;
+            });
+        if (std::ferror(fp) == 0 && std::feof(fp) == 0 &&
+            (toEof || static_cast<std::uint64_t>(out.size()) < want)) {
+            std::string scratch(kBulkIoChunkSize, '\0');
+            while (toEof || static_cast<std::uint64_t>(out.size()) < want) {
+                std::size_t asking = scratch.size();
+                if (!toEof) {
+                    asking = static_cast<std::size_t>(std::min<std::uint64_t>(
+                        scratch.size(),
+                        want - static_cast<std::uint64_t>(out.size())));
+                }
+                const std::size_t n = std::fread(scratch.data(), 1, asking, fp);
+                if (n > 0) out.append(scratch.data(), n);
+                if (n < asking) break;
+            }
+        }
+        return !hadError && std::ferror(fp) == 0;
+    }
+    const std::size_t chunkSize =
+        toEof ? kBulkIoChunkSize
+              : static_cast<std::size_t>(
+                    std::min<std::uint64_t>(want, kBulkIoChunkSize));
+    std::string scratch(chunkSize, '\0');
+    std::uint64_t gotTotal = 0;
+    while (toEof || gotTotal < want) {
+        std::size_t asking = scratch.size();
+        if (!toEof) {
+            asking = static_cast<std::size_t>(
+                std::min<std::uint64_t>(scratch.size(), want - gotTotal));
+        }
+        const std::size_t n = std::fread(scratch.data(), 1, asking, fp);
+        if (n > 0) {
+            out.append(scratch.data(), n);
+            gotTotal += n;
+        }
+        if (n < asking) break;
+    }
+    return !hadError && std::ferror(fp) == 0;
+}
+
+/// Whole-buffer write+flush through a fresh `FILE*` (truncate or append).
+/// Same open/write error messages as the previous `ofstream` forms, and
+/// close errors stay ignored there too (the flush is the checked point).
+/// Taking a view lets the `Chunk` overloads pass their bytes in place
+/// instead of materialising a `bytes()` copy first.
+void writeFileBytesSync(const std::string& path, std::string_view bytes,
+                        bool append) {
+    FILE* fp = fopenUtf8(path, append ? "ab" : "wb");
+    if (fp == nullptr) {
+        fail("ENOENT: no such file or directory, open '" + path + "'");
+    }
+    bool ok = true;
+    std::size_t offset = 0;
+    while (offset < bytes.size()) {
+        const std::size_t n =
+            std::fwrite(bytes.data() + offset, 1, bytes.size() - offset, fp);
+        if (n == 0) {
+            ok = false;
+            break;
+        }
+        offset += n;
+    }
+    if (ok && std::fflush(fp) != 0) ok = false;
+    std::fclose(fp);
+    if (!ok) fail("EIO: write failed, '" + path + "'");
+}
+
+}  // namespace
+
 // =============================================================================
 // Sync surface
 // =============================================================================
 std::string readFileSync(const std::string& path, std::string encoding) {
     (void)encoding;  // SEAM (encoding): utf8 only; see cp3/std/fs.hpp.
-    std::ifstream in(toPath(path), std::ios::binary);
-    if (!in) fail("ENOENT: no such file, open '" + path + "'");
+    FILE* fp = fopenUtf8(path, "rb");
+    if (fp == nullptr) fail("ENOENT: no such file, open '" + path + "'");
     std::string data;
-    std::array<char, 64 * 1024> chunk;
-    while (in) {
-        in.read(chunk.data(), static_cast<std::streamsize>(chunk.size()));
-        data.append(chunk.data(), static_cast<std::size_t>(in.gcount()));
-    }
-    if (in.bad() || !in.eof()) fail("EIO: read failed, '" + path + "'");
+    const bool ok = readStreamRange(fp, data, true, 0);
+    std::fclose(fp);
+    if (!ok) fail("EIO: read failed, '" + path + "'");
     return data;
 }
 
 void writeFileSync(const std::string& path, const std::string& data) {
-    std::ofstream out(toPath(path), std::ios::binary | std::ios::trunc);
-    if (!out) fail("ENOENT: no such file or directory, open '" + path + "'");
-    out.write(data.data(), static_cast<std::streamsize>(data.size()));
-    out.flush();
-    if (!out) fail("EIO: write failed, '" + path + "'");
+    writeFileBytesSync(path, data, false);
 }
 
 void appendFileSync(const std::string& path, const std::string& data) {
-    std::ofstream out(toPath(path), std::ios::binary | std::ios::app);
-    if (!out) fail("ENOENT: no such file or directory, open '" + path + "'");
-    out.write(data.data(), static_cast<std::streamsize>(data.size()));
-    out.flush();
-    if (!out) fail("EIO: write failed, '" + path + "'");
+    writeFileBytesSync(path, data, true);
 }
 
 bool existsSync(const std::string& path) {
@@ -837,24 +965,26 @@ Promise<void> writeFile(const std::string& path, const Chunk& data) {
     // Snapshot the bytes at call time (the previous eager form read them
     // synchronously); a Buffer aliases mutable storage, so the pool thread
     // must not observe later mutations through the alias.
-    const std::string bytes = data.bytes();
-    return runFsWork<void>([path, bytes]() { writeFileSync(path, bytes); });
+    std::string snapshot = data.bytes();
+    return runFsWork<void>(
+        [path, bytes = std::move(snapshot)]() { writeFileSync(path, bytes); });
 }
 
 Promise<void> appendFile(const std::string& path, const Chunk& data) {
-    const std::string bytes = data.bytes();
-    return runFsWork<void>([path, bytes]() { appendFileSync(path, bytes); });
+    std::string snapshot = data.bytes();
+    return runFsWork<void>(
+        [path, bytes = std::move(snapshot)]() { appendFileSync(path, bytes); });
 }
 
 // =============================================================================
 // FS completion: Buffer write helpers + stream aliases
 // =============================================================================
 void writeFileSync(const std::string& path, const Chunk& data) {
-    writeFileSync(path, data.bytes());
+    writeFileBytesSync(path, data.view(), false);
 }
 
 void appendFileSync(const std::string& path, const Chunk& data) {
-    appendFileSync(path, data.bytes());
+    writeFileBytesSync(path, data.view(), true);
 }
 
 ReadStream createReadStream(const std::string& path, std::uint64_t chunkSize) {
@@ -1579,9 +1709,18 @@ std::shared_ptr<detail::FileHandleImpl> requireHandle(
     return impl;
 }
 
+/// The Buffer's own string type: filling it directly lets `Chunk(...)`
+/// move it into the Buffer owner instead of copying a finished
+/// `std::string` a second time (the previous read-then-wrap copied every
+/// byte twice).
+using HandleBytes = ::cp3::runtime::buffer::detail::BufferString;
+
 /// Reads up to/through the handle, honouring the positioned-read rule
-/// (explicit position restores the shared offset afterwards).
-std::string readHandleBytes(detail::FileHandleImpl& h, double length, double position) {
+/// (explicit position restores the shared offset afterwards). The
+/// `checkedCount(length)` order is kept after the positioned seek, so an
+/// out-of-range length still throws with the offset left at `position`,
+/// as before.
+HandleBytes readHandleBytes(detail::FileHandleImpl& h, double length, double position) {
     std::fflush(h.fp);
     const bool positioned = !std::isnan(position) && position >= 0.0;
     std::int64_t saved = -1;
@@ -1591,32 +1730,18 @@ std::string readHandleBytes(detail::FileHandleImpl& h, double length, double pos
             fail("EIO: read failed, '" + h.path + "'");
         }
     }
-    std::string data;
     const bool toEof = std::isnan(length) || length < 0.0;
     const std::uint64_t want = toEof ? 0 : checkedCount(length, "read");
-    std::array<char, 64 * 1024> buf{};
-    std::uint64_t gotTotal = 0;
-    while (toEof || gotTotal < want) {
-        const std::size_t asking =
-            toEof ? buf.size()
-                  : static_cast<std::size_t>(std::min<std::uint64_t>(
-                        buf.size(), want - gotTotal));
-        const std::size_t n = std::fread(buf.data(), 1, asking, h.fp);
-        if (n > 0) {
-            data.append(buf.data(), n);
-            gotTotal += n;
-        }
-        if (n < asking) break;
-    }
-    const bool bad = std::ferror(h.fp) != 0;
+    HandleBytes data;
+    const bool ok = readStreamRange(h.fp, data, toEof, want);
     if (positioned && saved >= 0) {
         seekHandle(h.fp, static_cast<std::uint64_t>(saved));
     }
-    if (bad) fail("EIO: read failed, '" + h.path + "'");
+    if (!ok) fail("EIO: read failed, '" + h.path + "'");
     return data;
 }
 
-std::string readHandleToEof(detail::FileHandleImpl& h) {
+HandleBytes readHandleToEof(detail::FileHandleImpl& h) {
     return readHandleBytes(h, -1.0, -1.0);
 }
 

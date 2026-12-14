@@ -44,13 +44,15 @@
 namespace cp3::runtime::os {
 
 inline std::string platform() {
+    static const std::string cached =
 #if defined(_WIN32)
-    return "windows";
+        "windows";
 #elif defined(__APPLE__)
-    return "macos";
+        "macos";
 #else
-    return "linux";
+        "linux";
 #endif
+    return cached;
 }
 
 namespace detail {
@@ -67,27 +69,44 @@ inline std::string firstEnv(const char* const* names, std::size_t count) {
 
 }  // namespace detail
 
+// The env-derived probes below are cached on first call (function-local
+// statics, initialized once per program). This is sound for cp3's own
+// surface: `process.env` and `std/env` write only their internal map
+// (`process::envSet`), never back to the OS environment via
+// putenv/setenv, so the OS values read here cannot change through cp3
+// code. Caveat (accepted, Java-like): a native FFI call that mutates the
+// OS environment via putenv/setenv after a probe's first call will not
+// be observed by that probe.
 inline std::string homedir() {
     static const char* const kNames[] = {"USERPROFILE", "HOME"};
-    const std::string value = detail::firstEnv(kNames, 2);
-    return value.empty() ? std::string(".") : value;
+    static const std::string cached = [] {
+        const std::string value = detail::firstEnv(kNames, 2);
+        return value.empty() ? std::string(".") : value;
+    }();
+    return cached;
 }
 
 inline std::string tmpdir() {
     static const char* const kNames[] = {"TEMP", "TMP", "TMPDIR"};
-    const std::string value = detail::firstEnv(kNames, 3);
-    return value.empty() ? std::string(".") : value;
+    static const std::string cached = [] {
+        const std::string value = detail::firstEnv(kNames, 3);
+        return value.empty() ? std::string(".") : value;
+    }();
+    return cached;
 }
 
 inline std::string hostname() {
     static const char* const kNames[] = {"COMPUTERNAME", "HOSTNAME"};
-    const std::string value = detail::firstEnv(kNames, 2);
-    return value.empty() ? std::string("localhost") : value;
+    static const std::string cached = [] {
+        const std::string value = detail::firstEnv(kNames, 2);
+        return value.empty() ? std::string("localhost") : value;
+    }();
+    return cached;
 }
 
 inline std::uint64_t cpus() {
-    const unsigned count = std::thread::hardware_concurrency();
-    return static_cast<std::uint64_t>(count == 0 ? 1 : count);
+    static const unsigned cached = std::thread::hardware_concurrency();
+    return static_cast<std::uint64_t>(cached == 0 ? 1 : cached);
 }
 
 // The libuv probes (src/std/os/runtime.cpp). Implementations are kept out of

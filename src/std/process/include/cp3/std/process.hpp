@@ -297,21 +297,36 @@ private:
         : state_(std::move(state)) {}
 
     void addChunkListener(const std::string& event,
-                          std::function<void(std::string)> listener);
+                          std::function<void(const std::string&)> listener);
     void addExitListener(std::function<void(std::int32_t)> listener);
 
     template <class F>
-    static std::function<void(std::string)> adaptChunk(F&& listener) {
-        if constexpr (std::is_invocable_v<F&, std::string&>) {
-            return std::function<void(std::string)>(std::forward<F>(listener));
+    static std::function<void(const std::string&)> adaptChunk(F&& listener) {
+        if constexpr (std::is_invocable_v<F&, const std::string&>) {
+            // Covers by-value `std::string` listeners (the cp3 codegen
+            // shape: the chunk is copied exactly once, here at this
+            // boundary) and `const std::string&`/generic listeners (no
+            // copy). A nullary listener is not invocable with an
+            // argument, so it falls through to the wrapper below.
+            return std::function<void(const std::string&)>(std::forward<F>(listener));
         } else if constexpr (std::is_invocable_v<F&>) {
-            return [fn = std::forward<F>(listener)](std::string) mutable {
+            return [fn = std::forward<F>(listener)](const std::string&) mutable {
                 fn();
+            };
+        } else if constexpr (std::is_invocable_v<F&, std::string&>) {
+            // A mutable-reference listener cannot bind the delivered
+            // const chunk; hand it a per-call copy (as the former
+            // by-value signature effectively did), preserving mutation
+            // isolation between listeners.
+            return [fn = std::forward<F>(listener)](
+                       const std::string& chunk) mutable {
+                std::string copy(chunk);
+                fn(copy);
             };
         } else {
             // The dead branch of `on`'s runtime dispatch (an exit-shaped
             // listener): never attached, only required to compile.
-            return [](std::string) {};
+            return [](const std::string&) {};
         }
     }
 

@@ -12,8 +12,12 @@
 // -----------------------------------------------------------------------------
 //   `JSON.stringify(value)`        -> `::cp3::runtime::json::stringify(value)`
 //     scalars use the dedicated overloads; an array value uses the `Array<E>`
-//     template; a composite literal lowers through the dynamic value tree
-//     (`arrayValue` / `objectValue` / `value`) into `stringify(Value, indent)`.
+//     template; a composite literal (compact form) and a plain $o-shaped
+//     object/array value append their fields directly through
+//     `appendJsonValue`/`appendJsonString` below when codegen proves every
+//     leaf (fail-closed, see stringifyFastValue); everything else lowers
+//     through the dynamic value tree (`arrayValue` / `objectValue` /
+//     `value`) into `stringify(Value, indent)`.
 //   `JSON.stringify(value, replacer?, space?)`: the ECMAScript replacer +
 //     space forms. `replacer` is a CP3 callback `(key, value) => replacement`
 //     (adapted to `Replacer`) or a `string[]` allowlist; `space` is a number
@@ -156,6 +160,86 @@ inline std::string stringify(const Array<E>& elements) {
     }
     out.push_back(']');
     return out;
+}
+
+// =============================================================================
+// Direct-append leaf writers: the typed `stringify` fast path (codegen.cpp's
+// `stringifyFastValue`) appends a statically-shaped value's fields straight
+// into one std::string through these, instead of building the dynamic Value
+// tree and walking it with glaze. The bytes are the glaze walk's bytes by
+// construction: strings reuse `escapeString` (json_write.hpp documents why
+// that matches the glaze escaper byte-for-byte, including the lowercase
+// `\u00xx` class), numbers reuse `numberText` (D9 `toString`, `null` when
+// non-finite), and integers format exactly while they are precisely
+// representable as a double (|v| <= 2^53, where the ECMAScript number text
+// is the plain decimal) and fall back to `numberText(double)` beyond that -
+// the same conversion the Value tree (`value(T)` -> double) performed, so
+// no input changes spelling.
+// =============================================================================
+inline void appendJsonString(std::string& out, const std::string& v) {
+    out.push_back('"');
+    out += escapeString(v);
+    out.push_back('"');
+}
+
+inline void appendJsonValue(std::string& out, const std::string& v) {
+    appendJsonString(out, v);
+}
+
+inline void appendJsonValue(std::string& out, const char* v) {
+    appendJsonString(out, v == nullptr ? std::string() : std::string(v));
+}
+
+inline void appendJsonValue(std::string& out, double v) {
+    out += numberText(v);
+}
+
+inline void appendJsonValue(std::string& out, float v) {
+    out += numberText(static_cast<double>(v));
+}
+
+inline void appendJsonValue(std::string& out, bool v) {
+    out += v ? "true" : "false";
+}
+
+inline void appendJsonValue(std::string& out, std::nullptr_t) {
+    out += "null";
+}
+
+template <class T>
+inline std::enable_if_t<std::is_integral_v<T> && !std::is_same_v<T, bool> &&
+                            !std::is_same_v<T, __int128> &&
+                            !std::is_same_v<T, unsigned __int128>,
+                        void>
+appendJsonValue(std::string& out, T v) {
+    if constexpr (std::is_signed_v<T>) {
+        if (v >= -9007199254740992LL && v <= 9007199254740992LL) {
+            out += std::to_string(v);
+            return;
+        }
+    } else {
+        if (v <= 9007199254740992ULL) {
+            out += std::to_string(v);
+            return;
+        }
+    }
+    out += numberText(static_cast<double>(v));
+}
+
+inline void appendJsonValue(std::string& out, __int128 v) {
+    if (v >= -9007199254740992LL && v <= 9007199254740992LL) {
+        out += std::to_string(static_cast<long long>(v));
+        return;
+    }
+    out += numberText(static_cast<double>(v));
+}
+
+inline void appendJsonValue(std::string& out, unsigned __int128 v) {
+    if (v <= 9007199254740992ULL) {
+        out += std::to_string(static_cast<unsigned long long>(v));
+        return;
+    }
+    out += numberText(static_cast<double>(v));
 }
 
 // =============================================================================

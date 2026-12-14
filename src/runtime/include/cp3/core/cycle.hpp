@@ -46,6 +46,20 @@ class CycleRef;
 template <class T>
 class CycleWeakRef;
 
+// Thread-local collector state, declared inline here (one instance per thread
+// program-wide) so the hot paths in `CycleRef::release` and
+// `collectAtSafePoint` can reach the suspects list without an extern call
+// into cycle.cpp. `activeCollector`/`activeWatch` are the loop-activation
+// pair (see `CycleCollector::Watch`); `currentCollector` caches `&current()`
+// (set by `current()` on first use, cleared by `~CycleCollector`) so the
+// inline suspect path provably links onto the same collector `suspect()`
+// would use.
+namespace detail {
+inline thread_local CycleCollector* activeCollector = nullptr;
+inline thread_local CycleCollector** activeWatch = nullptr;
+inline thread_local CycleCollector* currentCollector = nullptr;
+}  // namespace detail
+
 // The type-erased control block of a cycle-capable object. It lives in the
 // same allocation as the object, so one allocation carries the value and its
 // bookkeeping.
@@ -108,7 +122,16 @@ public:
 
     // The collector of the current thread (the current event loop).
     static CycleCollector& current();
-    static void collectAtSafePoint();
+
+    // Inline early-out: with no active collector, or no pending suspects and
+    // no paused trial, there is nothing to do. This mirrors the
+    // `hasPendingWork()` check `collectBatch()` performed first; only real
+    // work pays the out-of-line `collect()` call.
+    static void collectAtSafePoint() {
+        CycleCollector* collector = detail::activeCollector;
+        if (!collector || !collector->hasPendingWork()) return;
+        collector->collect();
+    }
 
     // One run of the event loop caches this thread's collector in its stack
     // frame. First use during a callback updates that frame lazily.
@@ -129,6 +152,30 @@ public:
     // Buffers an object whose count dropped but did not reach zero. The
     // object becomes a suspect (purple) and is linked on the suspects list.
     void suspect(CycleControl* control);
+
+    // Inline fast path for `suspect()`: links `control` on `current()`'s
+    // suspects list exactly as `suspect()` would (same activation, same
+    // head-insertion order), without the extern call. Returns false when
+    // `current()` has not been initialized on this thread yet; the caller
+    // then falls back to `current().suspect(control)`. An already-buffered
+    // control is a no-op in both paths. Keep in sync with `suspect()`.
+    static bool trySuspectInline(CycleControl* control) noexcept {
+        if (control->buffered) return true;
+        CycleCollector* collector = detail::currentCollector;
+        if (!collector) return false;
+        if (!collector->suspects_ && !collector->trialActive_) {
+            detail::activeCollector = collector;
+            if (detail::activeWatch) *detail::activeWatch = collector;
+        }
+        control->buffered = true;
+        control->next = collector->suspects_;
+        control->previousLink = &collector->suspects_;
+        if (collector->suspects_) collector->suspects_->previousLink = &control->next;
+        collector->suspects_ = control;
+        ++collector->suspectCount_;
+        return true;
+    }
+
     void forgetExpired(CycleControl* control) noexcept;
     void invalidateTrial() noexcept;
 
@@ -298,29 +345,42 @@ public:
 }  // namespace detail
 
 // The control block of a cycle-capable object, with the object inside it.
-// The object sits in an `optional` so the collector can destroy it while the
-// block survives for a weak observer (an explicit destructor call on a plain
-// member would destroy it twice: once by the call, once by the member
-// teardown).
+// The object lives in raw inline storage guarded by `valueDestroyed` (in the
+// base, beside the counts) instead of an `optional` engagement byte: the
+// collector can destroy it while the block survives for a weak observer, and
+// the flag is set before `~T` runs, so a re-entrant `destroyValue()` (from
+// `~CycleControlOf`, which runs after an explicit `destroyValue()`) cannot
+// destroy it twice - `storage_` itself is plain bytes and its teardown
+// destroys nothing.
 template <class T>
 struct CycleControlOf final : CycleControl {
-    std::optional<T> value;
+    alignas(alignof(T)) std::byte storage_[sizeof(T)];
 
     template <class... Args>
     explicit CycleControlOf(std::uint32_t typeId, Args&&... args) {
-        value.emplace(std::forward<Args>(args)...);
-        value->cp3_type_id = typeId;
-        value->cp3_cycle_control_ = this;
+        T* object = ::new (static_cast<void*>(storage_)) T(
+            std::forward<Args>(args)...);
+        object->cp3_type_id = typeId;
+        object->cp3_cycle_control_ = this;
+    }
+
+    // The contained object. Callers gate on `valueDestroyed` first: once the
+    // flag is set the storage holds no live object.
+    T* valuePtr() noexcept {
+        return std::launder(reinterpret_cast<T*>(storage_));
+    }
+    const T* valuePtr() const noexcept {
+        return std::launder(reinterpret_cast<const T*>(storage_));
     }
 
     void visitChildren(CycleCollector& collector) override {
-        if (value) value->cp3_cycle_visit(collector);
+        if (!valueDestroyed) valuePtr()->cp3_cycle_visit(collector);
     }
 
     void destroyValue() override {
         if (valueDestroyed) return;
         valueDestroyed = true;
-        value.reset();
+        valuePtr()->~T();
     }
 
     void destroyAndRelease() noexcept override {
@@ -386,16 +446,15 @@ public:
     }
 
     T* get() noexcept {
-        if (control_ == nullptr) return nullptr;
-        auto& value = static_cast<CycleControlOf<T>*>(control_)->value;
-        return value ? &*value : nullptr;
+        if (control_ == nullptr || control_->valueDestroyed) return nullptr;
+        return static_cast<CycleControlOf<T>*>(control_)->valuePtr();
     }
     T* get() const noexcept {
-        if (control_ == nullptr) return nullptr;
-        const auto& value = static_cast<CycleControlOf<T>*>(control_)->value;
+        if (control_ == nullptr || control_->valueDestroyed) return nullptr;
         // A const handle does not lock the pointee (shared_ptr semantics):
-        // the control block may mark it destroyed, so `value` is const here.
-        return value ? const_cast<T*>(&*value) : nullptr;
+        // the control block may mark it destroyed, so read it as const here.
+        return const_cast<T*>(
+            static_cast<const CycleControlOf<T>*>(control_)->valuePtr());
     }
     T& operator*() noexcept { return *get(); }
     T& operator*() const noexcept { return *get(); }
@@ -456,7 +515,9 @@ private:
             if (inTrial) {
                 // A paused trial still holds pointers to this control. The
                 // next pass clears those pointers before freeing it.
-                CycleCollector::current().suspect(c);
+                if (!CycleCollector::trySuspectInline(c)) {
+                    CycleCollector::current().suspect(c);
+                }
                 return;
             }
             if (c->buffered) CycleCollector::current().forgetExpired(c);
@@ -469,7 +530,9 @@ private:
         // The object survives the release: it may be part of a cycle.
         if (c->color == CycleColor::White) {
             c->color = CycleColor::Purple;
-            CycleCollector::current().suspect(c);
+            if (!CycleCollector::trySuspectInline(c)) {
+                CycleCollector::current().suspect(c);
+            }
         }
     }
 

@@ -143,6 +143,12 @@ struct ServerImpl {
     bool listenSocketClosed = false;
     std::map<void*, int> pendingBySocket;
     std::set<void*> idleSockets;
+    // Sockets already given TCP_NODELAY (ensureNoDelayOnce): guarded by
+    // closeMutex, erased on abort (noteRequestFinished) and cleared on close
+    // completion / closeIdleConnections(). Like idleSockets, an entry can
+    // outlive an idle-closed socket (peer closed it between requests), so a
+    // recycled pointer may skip the setsockopt - a scheduling hint only.
+    std::set<void*> noDelaySockets;
 };
 
 enum class ResponseWrite { Data, Flush, Finish };
@@ -172,6 +178,20 @@ struct ResponseImpl {
     // notifyResponseFinished in runtime_server.cpp.
     std::function<void(bool aborted)> onFinished;
     bool finishNotified = false;
+    // Optional-write retention (sendBuffered's non-chunked path): an owned
+    // copy of the body kept while a backpressured tryEnd waits for
+    // onWritable retries. Empty on the zero-copy fast path (first tryEnd
+    // completes); released on completion or abort (bindNative(nullptr)).
+    std::string retainedBody;
+    std::size_t retainedOffset = 0;
+    bool optionalWritePending = false;
+    bool nativeAborted = false;
+    // Weak self-reference (set at construction and bindNative) so the
+    // onWritable retry can lock the impl for the callback's duration: the
+    // tryEnd that completes the response markDone()s it, which can drop the
+    // last strong owner (the socket's onAborted capture of the pending
+    // request) while the callback is still running.
+    std::weak_ptr<ResponseImpl> weakSelf;
 };
 
 /// SocketContextOptions for one SSLApp from the server's TLS material. The

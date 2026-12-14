@@ -162,6 +162,120 @@ public:
     bool operator!=(const RefPoolAllocator<U>&) const noexcept { return false; }
 };
 
+// Capped variant of `RefPoolAllocator`, for fused promise blocks
+// (`cp3/async/promise.hpp`): identical pooling, but each thread-local cache
+// retains at most `MaxCachedBlocks` blocks (64 by default, the same cap as
+// `CoroutineFramePool`), per allocator instantiation. Blocks beyond the cap
+// go straight back to the global operator delete instead of being retained,
+// so a burst of fused blocks cannot grow retained storage without bound.
+// It is a distinct type (and therefore a distinct cache) from
+// `RefPoolAllocator`: a fused block's `allocate_shared` control storage is
+// never mixed with `PromiseState` or reference-object blocks pooling under
+// `RefPoolAllocator`, whose block sizes differ.
+template <class T, std::size_t MaxCachedBlocks = 64>
+class CappedRefPoolAllocator {
+    struct FreeNode { FreeNode* next; };
+    static constexpr std::size_t kMaxCachedBlocks = MaxCachedBlocks;
+
+    struct Cache {
+        FreeNode* head = nullptr;
+        std::size_t size = 0;
+
+        ~Cache() {
+            while (head) {
+                FreeNode* node = head;
+                head = head->next;
+                release(node);
+            }
+        }
+    };
+
+    static constexpr bool poolable =
+        sizeof(T) >= sizeof(FreeNode) && alignof(T) >= alignof(FreeNode);
+
+    static Cache& cache() {
+        thread_local Cache value;
+        return value;
+    }
+
+    static void* acquire(std::size_t size) {
+        if constexpr (alignof(T) > __STDCPP_DEFAULT_NEW_ALIGNMENT__) {
+            return ::operator new(size, std::align_val_t{alignof(T)});
+        } else {
+            return ::operator new(size);
+        }
+    }
+
+    static void release(void* ptr) noexcept {
+        if constexpr (alignof(T) > __STDCPP_DEFAULT_NEW_ALIGNMENT__) {
+            ::operator delete(ptr, std::align_val_t{alignof(T)});
+        } else {
+            ::operator delete(ptr);
+        }
+    }
+
+public:
+    using value_type = T;
+
+    // `allocate_shared` rebinds the allocator to its internal control-block
+    // type; preserve the cap across that rebind.
+    template <class U>
+    struct rebind {
+        using other = CappedRefPoolAllocator<U, MaxCachedBlocks>;
+    };
+
+    CappedRefPoolAllocator() noexcept = default;
+    template <class U, std::size_t OtherMaxCachedBlocks>
+    CappedRefPoolAllocator(
+        const CappedRefPoolAllocator<U, OtherMaxCachedBlocks>&) noexcept {}
+
+    [[nodiscard]] CP3_VALUE_RETURNS_NONNULL CP3_VALUE_ALLOC_COUNT
+    T* allocate(std::size_t count) {
+        if (count == 1) {
+            if constexpr (poolable) {
+                Cache& local = cache();
+                if (local.head) {
+                    FreeNode* node = local.head;
+                    local.head = node->next;
+                    --local.size;
+                    return reinterpret_cast<T*>(node);
+                }
+            }
+        }
+        if (count > std::numeric_limits<std::size_t>::max() / sizeof(T)) {
+            throw std::bad_array_new_length();
+        }
+        return static_cast<T*>(acquire(count * sizeof(T)));
+    }
+
+    void deallocate(T* ptr, std::size_t count) noexcept {
+        if (!ptr) return;
+        if (count == 1) {
+            if constexpr (poolable) {
+                Cache& local = cache();
+                if (local.size < kMaxCachedBlocks) {
+                    auto* node = ::new (static_cast<void*>(ptr)) FreeNode{local.head};
+                    local.head = node;
+                    ++local.size;
+                    return;
+                }
+            }
+        }
+        release(ptr);
+    }
+
+    template <class U, std::size_t OtherMaxCachedBlocks>
+    bool operator==(const CappedRefPoolAllocator<U, OtherMaxCachedBlocks>&) const
+        noexcept {
+        return true;
+    }
+    template <class U, std::size_t OtherMaxCachedBlocks>
+    bool operator!=(const CappedRefPoolAllocator<U, OtherMaxCachedBlocks>&) const
+        noexcept {
+        return false;
+    }
+};
+
 // =============================================================================
 // 1. Reference handles
 // =============================================================================

@@ -24,6 +24,63 @@
 //     (i8..i128/u8..u128/usize/isize alike). The inclusive form `x <= B`
 //     needs `B + 1 <= MAX`, admitted only for a literal `B` that passes the
 //     exact representability check; the `-1` forms mirror with `MIN`.
+//   * Two-counter form (`while (up < down)` or its `down > up` mirror,
+//     both plain locals of one native-integer type, `up` stepping +1 and
+//     `down` stepping -1 in the body, neither written otherwise): each
+//     step's operand still equals its head-test value when the step runs
+//     (the other counter's step writes a different binding, so step order
+//     is irrelevant), and the strict head test gives `up <= down - 1 <=
+//     MAX - 1` and `down >= up + 1 >= MIN + 1` within the shared type, so
+//     neither step can trap. Admitted only strict, with both bindings
+//     passing the counter facts and both steps sole/shape/depth-checked
+//     exactly like the single-counter step; every other write to either
+//     rejects as before.
+//   * Accumulator fold (`acc = (acc + x) % C`, upward counter `x` with a
+//     non-negative literal bound `B` and positive literal `C`): `acc` is a
+//     second plain local (counter facts) whose sole body write is the fold
+//     at body depth, and the hookup proves exact entry values - `acc` in
+//     `[0, C)`, `x >= 0` (`CounterBindingFacts::initKnown`; the scan itself
+//     sees neither declaration, so unproven entry values reject). Induction
+//     on iterations: at every fold write, `acc` is the init value or the
+//     previous fold's result (the fold is the only write; a fold skipped by
+//     a guard/`break`/`continue` leaves the in-range value untouched), and
+//     `x` is the head value plus at most the one step already executed, so
+//     `x <= B` (strict) resp. `x <= B + 1` (inclusive). With `(C-1) + xMax
+//     <= MAX` the add cannot trap and `(acc + x) % C` (dividend `>= 0`)
+//     lands in `[0, C)` for the next write; the first write is covered by
+//     the init range. The subtract mirror keeps `acc` in `[-(C-1), C-1]`
+//     and needs `(C-1) + xMax <= -MIN` (signed types only - an unsigned
+//     subtract could underflow-trap). The fold is validated by a second
+//     `BodyWalk` with `acc` tracked exactly like the counter; any doubt
+//     disables only the extension, never the counter proof, whose node
+//     stays in `checkedNode` while the fold's inner add/sub node goes to
+//     `secondCheckedNode`. Identifier bounds/`C` (no value resolution in
+//     this scan - literal spellings only, via `parseBoundLiteral`) reject
+//     the extension.
+//   * LCG recurrence (`s = (s * A + C) % K`, also the bare
+//     `s = (s * A) % K`): upward single-counter proofs only (a two-counter
+//     proof returns before this extension is tried, and `dir < 0` gates
+//     it out). `s` is a second plain local (counter facts, its own native
+//     type) whose sole body write is the recurrence at body depth
+//     (`BodyWalk` tracks it exactly like the accumulator). The hookup
+//     proves `s`'s exact entry value (`initKnown`): `s` in `[0, K)` - the
+//     counter's entry value and bound play no part, unlike the fold.
+//     Induction: at every recurrence write `s` is the init or the previous
+//     `% K` result (the recurrence is the only write; a write skipped by
+//     a guard/`break`/`continue` keeps the in-range value), so with
+//     `A > 0`, `C >= 0` the dividend is non-negative and
+//     `s * A + C <= A * (K - 1) + C <= MAX(sType)`, checked as
+//     `A <= (MAX - C) / (K - 1)` in `unsigned __int128` (no wrapping
+//     intermediate; `A`, `C`, `K - 1` representable in `sType`). The
+//     checked mul and add then cannot trap and `(s * A + C) % K` lands in
+//     `[0, K)` for the next write; the first write is covered by the init
+//     range. Validated by a second `BodyWalk` with `s` tracked; any doubt
+//     disables only the extension, whose mul node goes to `lcgMulNode`
+//     and add node (when present) to `lcgAddNode` - never
+//     `secondCheckedNode`, which is the accumulator fold's / two-counter
+//     down-step's slot, and never stacked on an accumulator proof in v1.
+//     Literals only (via `parseBoundLiteral`): const-identifier
+//     `A`/`C`/`K` and the `& M` masking form reject.
 //   * `break`/`continue` are irrelevant to the proof: a step skipped by
 //     either never executes, and a `continue` that reaches the step (a `for`
 //     header update) runs it with `x` unchanged since the admitting head
@@ -200,6 +257,162 @@ std::optional<std::uint32_t> matchStep(const Expr& e, const SemaResult& sema,
     return std::nullopt;
 }
 
+// The accumulator fold shape (`acc = (acc + x) % C` / `acc = (acc - x) % C`):
+// a plain assignment to `accBinding`, an outer `%` by a positive integer
+// literal `C` (the scan's only const spelling - `parseBoundLiteral`), and
+// an inner add (either operand order) resp. subtract (`acc` left) of the
+// accumulator and the counter `x`. Returns the inner add/sub `BinaryExpr`
+// node (the checked node the extension elides) with `C` as an exact
+// magnitude. The `%` node itself is not reported: it already takes
+// expr.cpp's plain const-divisor path and is never the elided node.
+struct AccPatternMatch {
+    std::uint32_t addNode = 0;
+    bool subtract = false;
+    unsigned __int128 cMagnitude = 0;
+};
+
+std::optional<AccPatternMatch> matchAccumulatorAssignment(
+    const Expr& e, const SemaResult& sema, std::uint32_t accBinding,
+    std::uint32_t counterBinding) {
+    if (e.kind != NodeKind::AssignmentExpr) return std::nullopt;
+    const auto& a = static_cast<const AssignmentExpr&>(e);
+    if (a.op != AssignOp::Assign || !a.target || !a.value ||
+        !resolvesTo(sema, a.target.get(), accBinding) ||
+        a.value->kind != NodeKind::BinaryExpr) {
+        return std::nullopt;
+    }
+    const auto& mod = static_cast<const BinaryExpr&>(*a.value);
+    if (mod.op != BinaryOp::Modulo || !mod.left || !mod.right ||
+        mod.left->kind != NodeKind::BinaryExpr) {
+        return std::nullopt;
+    }
+    bool cNegative = false;
+    unsigned __int128 cMagnitude = 0;
+    if (!parseBoundLiteral(mod.right.get(), cNegative, cMagnitude) ||
+        cNegative || cMagnitude == 0) {
+        return std::nullopt;
+    }
+    const auto& inner = static_cast<const BinaryExpr&>(*mod.left);
+    if (!inner.left || !inner.right) return std::nullopt;
+    const bool leftAcc = resolvesTo(sema, inner.left.get(), accBinding);
+    const bool leftCounter =
+        resolvesTo(sema, inner.left.get(), counterBinding);
+    const bool rightAcc = resolvesTo(sema, inner.right.get(), accBinding);
+    const bool rightCounter =
+        resolvesTo(sema, inner.right.get(), counterBinding);
+    AccPatternMatch out;
+    out.addNode = inner.nodeId;
+    out.cMagnitude = cMagnitude;
+    if (inner.op == BinaryOp::Add) {
+        if (!((leftAcc && rightCounter) || (leftCounter && rightAcc))) {
+            return std::nullopt;
+        }
+    } else if (inner.op == BinaryOp::Subtract) {
+        if (!(leftAcc && rightCounter)) return std::nullopt;
+        out.subtract = true;
+    } else {
+        return std::nullopt;
+    }
+    return out;
+}
+
+// The LCG product shape (`s * A` / `A * s`): a multiply of the state `s`
+// by a positive integer literal `A` (either operand order). Returns the
+// mul `BinaryExpr` node (a checked node the extension elides) with `A` as
+// an exact magnitude. Literal spellings only, via `parseBoundLiteral`.
+std::optional<std::uint32_t> matchLcgMul(const Expr* e,
+                                         const SemaResult& sema,
+                                         std::uint32_t sBinding,
+                                         unsigned __int128& aMagnitude) {
+    if (!e || e->kind != NodeKind::BinaryExpr) return std::nullopt;
+    const auto& mul = static_cast<const BinaryExpr&>(*e);
+    if (mul.op != BinaryOp::Multiply || !mul.left || !mul.right) {
+        return std::nullopt;
+    }
+    const bool leftState = resolvesTo(sema, mul.left.get(), sBinding);
+    const bool rightState = resolvesTo(sema, mul.right.get(), sBinding);
+    if (leftState == rightState) return std::nullopt;
+    bool aNegative = false;
+    if (!parseBoundLiteral(leftState ? mul.right.get() : mul.left.get(),
+                           aNegative, aMagnitude) ||
+        aNegative || aMagnitude == 0) {
+        return std::nullopt;
+    }
+    return mul.nodeId;
+}
+
+// The LCG recurrence shape (`s = (s * A + C) % K` / `s = (s * A) % K`): a
+// plain assignment to `sBinding`, an outer `%` by a positive integer
+// literal `K`, and an inner add of the product `s * A` and a non-negative
+// integer literal `C` (either order in both), or the bare product.
+// Returns the mul node and, when the add is present, the add node (both
+// `BinaryExpr` nodes whose checked forms the extension elides) with
+// `A`/`C`/`K` as exact magnitudes. Literal spellings only (via
+// `parseBoundLiteral`, the scan's only const spelling): const
+// identifiers are not resolved in this scan, and the `& M` masking form
+// is not admitted in v1 (see the header).
+struct LcgPatternMatch {
+    std::uint32_t mulNode = 0;
+    std::uint32_t addNode = 0;  // 0 when the `+ C` is absent
+    unsigned __int128 aMagnitude = 0;
+    unsigned __int128 cMagnitude = 0;
+    unsigned __int128 kMagnitude = 0;
+};
+
+std::optional<LcgPatternMatch> matchLcgAssignment(
+    const Expr& e, const SemaResult& sema, std::uint32_t sBinding) {
+    if (e.kind != NodeKind::AssignmentExpr) return std::nullopt;
+    const auto& a = static_cast<const AssignmentExpr&>(e);
+    if (a.op != AssignOp::Assign || !a.target || !a.value ||
+        !resolvesTo(sema, a.target.get(), sBinding) ||
+        a.value->kind != NodeKind::BinaryExpr) {
+        return std::nullopt;
+    }
+    const auto& mod = static_cast<const BinaryExpr&>(*a.value);
+    if (mod.op != BinaryOp::Modulo || !mod.left || !mod.right ||
+        mod.left->kind != NodeKind::BinaryExpr) {
+        return std::nullopt;
+    }
+    LcgPatternMatch out;
+    bool kNegative = false;
+    if (!parseBoundLiteral(mod.right.get(), kNegative, out.kMagnitude) ||
+        kNegative || out.kMagnitude == 0) {
+        return std::nullopt;
+    }
+    const auto& inner = static_cast<const BinaryExpr&>(*mod.left);
+    if (!inner.left || !inner.right) return std::nullopt;
+    if (inner.op == BinaryOp::Multiply) {
+        const auto mulNode =
+            matchLcgMul(mod.left.get(), sema, sBinding, out.aMagnitude);
+        if (!mulNode) return std::nullopt;
+        out.mulNode = *mulNode;
+        return out;
+    }
+    if (inner.op != BinaryOp::Add) return std::nullopt;
+    // `(s * A) + C` or the commuted `C + (s * A)`.
+    unsigned __int128 aMagnitude = 0;
+    const auto mulLeft =
+        matchLcgMul(inner.left.get(), sema, sBinding, aMagnitude);
+    const Expr* cSide = inner.right.get();
+    if (mulLeft) {
+        out.mulNode = *mulLeft;
+        out.aMagnitude = aMagnitude;
+    } else {
+        const auto mulRight =
+            matchLcgMul(inner.right.get(), sema, sBinding, aMagnitude);
+        if (!mulRight) return std::nullopt;
+        out.mulNode = *mulRight;
+        out.aMagnitude = aMagnitude;
+        cSide = inner.left.get();
+    }
+    bool cNegative = false;
+    if (!parseBoundLiteral(cSide, cNegative, out.cMagnitude) || cNegative) {
+        return std::nullopt;
+    }
+    out.addNode = inner.nodeId;
+    return out;
+}
+
 // The root identifier of a member/index chain, or nullptr.
 const Identifier* rootIdentifier(const Expr* e) {
     const Expr* cur = e;
@@ -221,7 +434,9 @@ public:
     BodyWalk(const SemaResult& sema, std::uint32_t counterBinding,
              std::string counterName, std::uint32_t boundBinding,
              std::string boundName, Type counterType, int dir,
-             bool expectIncrement)
+             bool expectIncrement, bool twoCounter = false,
+             std::uint32_t accBinding = 0, std::string accName = "",
+             std::uint32_t lcgBinding = 0, std::string lcgName = "")
         : sema_(sema),
           counterBinding_(counterBinding),
           counterName_(std::move(counterName)),
@@ -229,11 +444,28 @@ public:
           boundName_(std::move(boundName)),
           counterType_(std::move(counterType)),
           dir_(dir),
-          expectIncrement_(expectIncrement) {}
+          expectIncrement_(expectIncrement),
+          twoCounter_(twoCounter),
+          accBinding_(accBinding),
+          accName_(std::move(accName)),
+          lcgBinding_(lcgBinding),
+          lcgName_(std::move(lcgName)) {}
 
     bool reject() const { return reject_; }
     int counterWrites() const { return counterWrites_; }
     std::uint32_t incrementCheckedNode() const { return incrementCheckedNode_; }
+    int boundStepWrites() const { return boundStepWrites_; }
+    std::uint32_t boundStepCheckedNode() const { return boundStepNode_; }
+    int accWrites() const { return accWrites_; }
+    std::uint32_t accCheckedNode() const { return accNode_; }
+    bool accIsSubtract() const { return accSubtract_; }
+    unsigned __int128 accCMagnitude() const { return accCMagnitude_; }
+    int lcgWrites() const { return lcgWrites_; }
+    std::uint32_t lcgMulNode() const { return lcgMulNode_; }
+    std::uint32_t lcgAddNode() const { return lcgAddNode_; }
+    unsigned __int128 lcgAMagnitude() const { return lcgAMagnitude_; }
+    unsigned __int128 lcgCMagnitude() const { return lcgCMagnitude_; }
+    unsigned __int128 lcgKMagnitude() const { return lcgKMagnitude_; }
 
     void walkStmt(const Stmt* s) {
         if (reject_ || !s) return;
@@ -521,7 +753,9 @@ public:
 private:
     bool trackedName(const std::string& name) const {
         return name == counterName_ ||
-               (!boundName_.empty() && name == boundName_);
+               (!boundName_.empty() && name == boundName_) ||
+               (accBinding_ != 0 && name == accName_) ||
+               (lcgBinding_ != 0 && name == lcgName_);
     }
 
     void rejectTrackedNames(const Node& pattern) {
@@ -542,7 +776,12 @@ private:
     void recordRead(const Identifier& id) {
         const auto binding = bindingOf(sema_, id.nodeId);
         if (binding) {
-            if (*binding == counterBinding_ && frameDepth_ > 0) {
+            if ((*binding == counterBinding_ ||
+                 (twoCounter_ && boundBinding_ != 0 &&
+                  *binding == boundBinding_) ||
+                 (accBinding_ != 0 && *binding == accBinding_) ||
+                 (lcgBinding_ != 0 && *binding == lcgBinding_)) &&
+                frameDepth_ > 0) {
                 reject_ = true;
             }
             return;
@@ -556,7 +795,9 @@ private:
         const auto binding = bindingOf(sema_, id.nodeId);
         if (binding) {
             if (*binding == counterBinding_ ||
-                (boundBinding_ != 0 && *binding == boundBinding_)) {
+                (boundBinding_ != 0 && *binding == boundBinding_) ||
+                (accBinding_ != 0 && *binding == accBinding_) ||
+                (lcgBinding_ != 0 && *binding == lcgBinding_)) {
                 reject_ = true;
             }
             return;
@@ -585,6 +826,78 @@ private:
         incrementCheckedNode_ = *matched;
     }
 
+    // The one admitted bound write in two-counter mode: the bound binding's
+    // own sole unit step toward the counter (direction `-dir_`), at body
+    // depth, outside nested loops/frames - the mirror of `recordStepWrite`.
+    // Any other bound write rejects, exactly as in single-counter mode.
+    void recordBoundStepWrite(const Expr& whole) {
+        if (!twoCounter_ || boundBinding_ == 0) {
+            reject_ = true;
+            return;
+        }
+        if (frameDepth_ > 0 || loopDepth_ > 0) {
+            reject_ = true;
+            return;
+        }
+        ++boundStepWrites_;
+        const auto matched =
+            matchStep(whole, sema_, boundBinding_, -dir_);
+        if (!matched || boundStepNode_ != 0) {
+            reject_ = true;
+            return;
+        }
+        boundStepNode_ = *matched;
+    }
+
+    // The one admitted accumulator write (accumulator extension): the
+    // mod-fold at body depth, outside nested loops/frames - the mirror of
+    // `recordStepWrite` for the `acc` binding. Every other `acc` write
+    // reaches the walk as a pattern/update/member/call shape and rejects
+    // there, so a clean walk proves the fold is `acc`'s sole write in the
+    // body (the induction in the file header reads the value only from
+    // the init and from previous folds).
+    void recordAccWrite(const Expr& whole) {
+        if (accBinding_ == 0 || frameDepth_ > 0 || loopDepth_ > 0) {
+            reject_ = true;
+            return;
+        }
+        ++accWrites_;
+        const auto matched = matchAccumulatorAssignment(
+            whole, sema_, accBinding_, counterBinding_);
+        if (!matched || accNode_ != 0) {
+            reject_ = true;
+            return;
+        }
+        accNode_ = matched->addNode;
+        accSubtract_ = matched->subtract;
+        accCMagnitude_ = matched->cMagnitude;
+    }
+
+    // The one admitted LCG write (LCG extension): the recurrence at body
+    // depth, outside nested loops/frames - the mirror of `recordAccWrite`
+    // for the `s` binding. Every other `s` write reaches the walk as a
+    // pattern/update/member/call shape and rejects there, so a clean walk
+    // proves the recurrence is `s`'s sole write in the body (the
+    // induction in the file header reads the value only from the init and
+    // from previous `% K` results).
+    void recordLcgWrite(const Expr& whole) {
+        if (lcgBinding_ == 0 || frameDepth_ > 0 || loopDepth_ > 0) {
+            reject_ = true;
+            return;
+        }
+        ++lcgWrites_;
+        const auto matched = matchLcgAssignment(whole, sema_, lcgBinding_);
+        if (!matched || lcgMulNode_ != 0) {
+            reject_ = true;
+            return;
+        }
+        lcgMulNode_ = matched->mulNode;
+        lcgAddNode_ = matched->addNode;
+        lcgAMagnitude_ = matched->aMagnitude;
+        lcgCMagnitude_ = matched->cMagnitude;
+        lcgKMagnitude_ = matched->kMagnitude;
+    }
+
     void walkAssignment(const AssignmentExpr& a) {
         const Expr* target = a.target.get();
         if (!target) {
@@ -599,9 +912,27 @@ private:
                 walkExpr(a.value.get());
                 return;
             }
-            if ((boundBinding_ != 0 && binding &&
-                 *binding == boundBinding_) ||
-                (!binding && trackedName(id.name))) {
+            if (boundBinding_ != 0 && binding &&
+                *binding == boundBinding_) {
+                if (twoCounter_) {
+                    recordBoundStepWrite(a);
+                    walkExpr(a.value.get());
+                    return;
+                }
+                reject_ = true;
+                return;
+            }
+            if (accBinding_ != 0 && binding && *binding == accBinding_) {
+                recordAccWrite(a);
+                walkExpr(a.value.get());
+                return;
+            }
+            if (lcgBinding_ != 0 && binding && *binding == lcgBinding_) {
+                recordLcgWrite(a);
+                walkExpr(a.value.get());
+                return;
+            }
+            if (!binding && trackedName(id.name)) {
                 reject_ = true;
                 return;
             }
@@ -614,7 +945,11 @@ private:
                 const auto binding = bindingOf(sema_, root->nodeId);
                 if ((binding && (*binding == counterBinding_ ||
                                   (boundBinding_ != 0 &&
-                                   *binding == boundBinding_))) ||
+                                   *binding == boundBinding_) ||
+                                  (accBinding_ != 0 &&
+                                   *binding == accBinding_) ||
+                                  (lcgBinding_ != 0 &&
+                                   *binding == lcgBinding_))) ||
                     (!binding && trackedName(root->name))) {
                     reject_ = true;
                     return;
@@ -648,9 +983,26 @@ private:
                 recordStepWrite(u);
                 return;
             }
-            if ((boundBinding_ != 0 && binding &&
-                 *binding == boundBinding_) ||
-                (!binding && trackedName(id.name))) {
+            if (boundBinding_ != 0 && binding &&
+                *binding == boundBinding_) {
+                if (twoCounter_) {
+                    recordBoundStepWrite(u);
+                } else {
+                    reject_ = true;
+                }
+                return;
+            }
+            if (accBinding_ != 0 && binding && *binding == accBinding_) {
+                // `acc++`/`acc--` is not the fold shape.
+                reject_ = true;
+                return;
+            }
+            if (lcgBinding_ != 0 && binding && *binding == lcgBinding_) {
+                // `s++`/`s--` is not the recurrence shape.
+                reject_ = true;
+                return;
+            }
+            if (!binding && trackedName(id.name)) {
                 reject_ = true;
             }
             return;
@@ -661,7 +1013,11 @@ private:
                 const auto binding = bindingOf(sema_, root->nodeId);
                 if ((binding && (*binding == counterBinding_ ||
                                   (boundBinding_ != 0 &&
-                                   *binding == boundBinding_))) ||
+                                   *binding == boundBinding_) ||
+                                  (accBinding_ != 0 &&
+                                   *binding == accBinding_) ||
+                                  (lcgBinding_ != 0 &&
+                                   *binding == lcgBinding_))) ||
                     (!binding && trackedName(root->name))) {
                     reject_ = true;
                     return;
@@ -771,11 +1127,14 @@ private:
                isNativeInteger(paramType);
     }
 
-    // Neither tracked binding may be handed to a callee through a `ref`
+    // No tracked binding may be handed to a callee through a `ref`
     // parameter: it would write the binding between the head test and the
-    // step. The bound binding rejects as a bare argument unconditionally
-    // (the refinement here is the counter's alone, so the existing
-    // disjointness behaviour for every non-counter binding is unchanged);
+    // step. The bound binding - and, in accumulator mode, `acc`, and in
+    // LCG mode, `s`, whose in-range invariants a callee write would void -
+    // rejects as a bare
+    // argument unconditionally (the refinement here is the counter's
+    // alone, so the existing disjointness behaviour for every
+    // non-counter binding is unchanged);
     // the counter rejects unless `calleeAdmitsCounterByValue` admits this
     // exact position. Spread arguments never admit (their parameter
     // position is not the written one), a `new` target arrives with a
@@ -788,7 +1147,9 @@ private:
                 if ((rootBinding &&
                      (*rootBinding == counterBinding_ ||
                       (boundBinding_ != 0 &&
-                       *rootBinding == boundBinding_))) ||
+                       *rootBinding == boundBinding_) ||
+                      (accBinding_ != 0 && *rootBinding == accBinding_) ||
+                      (lcgBinding_ != 0 && *rootBinding == lcgBinding_))) ||
                     (!rootBinding && trackedName(root->name))) {
                     reject_ = true;
                     return;
@@ -806,7 +1167,11 @@ private:
                 const auto binding = bindingOf(sema_, id.nodeId);
                 if ((binding && (*binding == counterBinding_ ||
                                  (boundBinding_ != 0 &&
-                                  *binding == boundBinding_))) ||
+                                  *binding == boundBinding_) ||
+                                 (accBinding_ != 0 &&
+                                  *binding == accBinding_) ||
+                                 (lcgBinding_ != 0 &&
+                                  *binding == lcgBinding_))) ||
                     (!binding && trackedName(id.name))) {
                     reject_ = true;
                     return;
@@ -818,6 +1183,14 @@ private:
             const auto binding = bindingOf(sema_, id.nodeId);
             if (binding && boundBinding_ != 0 &&
                 *binding == boundBinding_) {
+                reject_ = true;
+                return;
+            }
+            if (accBinding_ != 0 && binding && *binding == accBinding_) {
+                reject_ = true;
+                return;
+            }
+            if (lcgBinding_ != 0 && binding && *binding == lcgBinding_) {
                 reject_ = true;
                 return;
             }
@@ -943,12 +1316,277 @@ private:
     Type counterType_;  // proven native-integer counter type (proveCore)
     int dir_ = 1;
     bool expectIncrement_ = true;
+    bool twoCounter_ = false;
     bool reject_ = false;
     int counterWrites_ = 0;
     std::uint32_t incrementCheckedNode_ = 0;
+    int boundStepWrites_ = 0;
+    std::uint32_t boundStepNode_ = 0;
+    std::uint32_t accBinding_ = 0;  // 0: accumulator extension off
+    std::string accName_;
+    int accWrites_ = 0;
+    std::uint32_t accNode_ = 0;
+    bool accSubtract_ = false;
+    unsigned __int128 accCMagnitude_ = 0;
+    std::uint32_t lcgBinding_ = 0;  // 0: LCG extension off
+    std::string lcgName_;
+    int lcgWrites_ = 0;
+    std::uint32_t lcgMulNode_ = 0;
+    std::uint32_t lcgAddNode_ = 0;
+    unsigned __int128 lcgAMagnitude_ = 0;
+    unsigned __int128 lcgCMagnitude_ = 0;
+    unsigned __int128 lcgKMagnitude_ = 0;
     int loopDepth_ = 0;
     int frameDepth_ = 0;
 };
+
+// Discovery pass for the accumulator extension: proposes the single
+// accumulator candidate binding from fold-shaped assignments in the body
+// (any nesting - the tracked `BodyWalk` pass renders the verdict, so a
+// shape this scan misses only loses the extension, never soundness).
+// Two distinct candidate bindings disable the extension.
+class AccCandidateScan final : public StructuralWalk {
+public:
+    AccCandidateScan(const SemaResult& sema, std::uint32_t counterBinding,
+                     std::uint32_t boundBinding)
+        : sema_(sema),
+          counterBinding_(counterBinding),
+          boundBinding_(boundBinding) {}
+
+    std::uint32_t candidateBinding() const {
+        return ambiguous_ ? 0 : candidateBinding_;
+    }
+    const std::string& candidateName() const { return candidateName_; }
+    const Identifier* candidateId() const { return candidateId_; }
+
+protected:
+    bool onNode(const Node& n) override {
+        if (n.kind != NodeKind::AssignmentExpr) return false;
+        const auto& a = static_cast<const AssignmentExpr&>(n);
+        if (a.op != AssignOp::Assign || !a.target || !a.value ||
+            a.target->kind != NodeKind::Identifier ||
+            a.value->kind != NodeKind::BinaryExpr) {
+            return false;
+        }
+        const auto& target = static_cast<const Identifier&>(*a.target);
+        const auto binding = bindingOf(sema_, target.nodeId);
+        if (!binding || *binding == 0 || *binding == counterBinding_ ||
+            *binding == boundBinding_) {
+            return false;
+        }
+        const auto& mod = static_cast<const BinaryExpr&>(*a.value);
+        if (mod.op != BinaryOp::Modulo || !mod.left ||
+            mod.left->kind != NodeKind::BinaryExpr) {
+            return false;
+        }
+        const auto& inner = static_cast<const BinaryExpr&>(*mod.left);
+        if (!inner.left || !inner.right) return false;
+        const bool selfRef = resolvesTo(sema_, inner.left.get(), *binding) ||
+                             resolvesTo(sema_, inner.right.get(), *binding);
+        const bool counterRef =
+            resolvesTo(sema_, inner.left.get(), counterBinding_) ||
+            resolvesTo(sema_, inner.right.get(), counterBinding_);
+        if (!selfRef || !counterRef) return false;
+        if (candidateBinding_ == 0) {
+            candidateBinding_ = *binding;
+            candidateName_ = target.name;
+            candidateId_ = &target;
+        } else if (candidateBinding_ != *binding) {
+            ambiguous_ = true;
+        }
+        return false;
+    }
+
+private:
+    const SemaResult& sema_;
+    std::uint32_t counterBinding_ = 0;
+    std::uint32_t boundBinding_ = 0;
+    std::uint32_t candidateBinding_ = 0;
+    bool ambiguous_ = false;
+    std::string candidateName_;
+    const Identifier* candidateId_ = nullptr;
+};
+
+// Discovery pass for the LCG extension: proposes the single recurrence
+// candidate binding from recurrence-shaped assignments in the body (any
+// nesting - the tracked `BodyWalk` pass renders the verdict, so a shape
+// this scan misses only loses the extension, never soundness). Two
+// distinct candidate bindings disable the extension. Mirrors
+// `AccCandidateScan`; the candidate test is the exact
+// `matchLcgAssignment` shape against the assignment's own target binding.
+class LcgCandidateScan final : public StructuralWalk {
+public:
+    LcgCandidateScan(const SemaResult& sema, std::uint32_t counterBinding,
+                     std::uint32_t boundBinding)
+        : sema_(sema),
+          counterBinding_(counterBinding),
+          boundBinding_(boundBinding) {}
+
+    std::uint32_t candidateBinding() const {
+        return ambiguous_ ? 0 : candidateBinding_;
+    }
+    const std::string& candidateName() const { return candidateName_; }
+    const Identifier* candidateId() const { return candidateId_; }
+
+protected:
+    bool onNode(const Node& n) override {
+        if (n.kind != NodeKind::AssignmentExpr) return false;
+        const auto& a = static_cast<const AssignmentExpr&>(n);
+        if (a.op != AssignOp::Assign || !a.target || !a.value ||
+            a.target->kind != NodeKind::Identifier) {
+            return false;
+        }
+        const auto& target = static_cast<const Identifier&>(*a.target);
+        const auto binding = bindingOf(sema_, target.nodeId);
+        if (!binding || *binding == 0 || *binding == counterBinding_ ||
+            *binding == boundBinding_) {
+            return false;
+        }
+        if (!matchLcgAssignment(a, sema_, *binding)) return false;
+        if (candidateBinding_ == 0) {
+            candidateBinding_ = *binding;
+            candidateName_ = target.name;
+            candidateId_ = &target;
+        } else if (candidateBinding_ != *binding) {
+            ambiguous_ = true;
+        }
+        return false;
+    }
+
+private:
+    const SemaResult& sema_;
+    std::uint32_t counterBinding_ = 0;
+    std::uint32_t boundBinding_ = 0;
+    std::uint32_t candidateBinding_ = 0;
+    bool ambiguous_ = false;
+    std::string candidateName_;
+    const Identifier* candidateId_ = nullptr;
+};
+
+// `MAX(type)` as an exact magnitude for a native integer type, nullopt for
+// anything else. Computed from the type row (bits/sign) - never via a
+// wrapping shift at width 128.
+std::optional<unsigned __int128> nativeMaxMagnitude(const Type& type) {
+    const NativeTypeInfo* row = nativeById(type.name);
+    if (!row || row->cls != NativeClass::Integer || row->bits <= 0 ||
+        row->bits > 128) {
+        return std::nullopt;
+    }
+    if (row->isSigned) {
+        if (row->bits == 128) {
+            return (static_cast<unsigned __int128>(1) << 127) - 1;
+        }
+        return (static_cast<unsigned __int128>(1) << (row->bits - 1)) - 1;
+    }
+    if (row->bits == 128) return ~static_cast<unsigned __int128>(0);
+    return (static_cast<unsigned __int128>(1) << row->bits) - 1;
+}
+
+// The accumulator margin: with `acc` in `[0, C)` (add form) resp.
+// `[-(C-1), C-1]` (subtract form, signed types only) and `x` in
+// `[0, xMax]`, the fold's add resp. sub cannot trap iff `(C-1) + xMax`
+// fits under `MAX` resp. `-MIN` (= `MAX + 1` signed). Stated as
+// `xMax <= limit - (C-1)` so no intermediate wraps; callers have already
+// checked `C` representable in `type`, i.e. `C-1 <= MAX <= limit`.
+bool accumulatorBoundOk(const Type& type, unsigned __int128 cMagnitude,
+                        unsigned __int128 xMax, bool subtract) {
+    const auto maxv = nativeMaxMagnitude(type);
+    if (!maxv || cMagnitude == 0) return false;
+    const NativeTypeInfo* row = nativeById(type.name);
+    if (!row) return false;
+    if (subtract && !row->isSigned) return false;
+    const unsigned __int128 limit = subtract ? *maxv + 1 : *maxv;
+    if (cMagnitude - 1 > limit) return false;
+    return xMax <= limit - (cMagnitude - 1);
+}
+
+// The LCG margin: with `s` in `[0, K)` at every recurrence write and
+// `A > 0`, `C >= 0`, the product resp. sum cannot trap iff
+// `A * (K - 1) + C <= MAX(type)` - stated as `A <= (MAX - C) / (K - 1)` so
+// no `unsigned __int128` intermediate wraps (callers have already checked
+// `C` and `K - 1` representable in `type`, i.e. `C <= MAX` and
+// `K - 1 <= MAX`; the `C > MAX` guard here keeps the subtraction safe
+// regardless). `K == 1` collapses the range to `{0}`, leaving only
+// `C <= MAX`.
+bool lcgBoundOk(const Type& type, unsigned __int128 aMagnitude,
+                unsigned __int128 cMagnitude, unsigned __int128 kMagnitude) {
+    const auto maxv = nativeMaxMagnitude(type);
+    if (!maxv || kMagnitude == 0 || cMagnitude > *maxv) return false;
+    if (kMagnitude == 1) return true;
+    return aMagnitude <= (*maxv - cMagnitude) / (kMagnitude - 1);
+}
+
+// The two-counter proof: strict `up < down` (or the mirrored `down > up`)
+// with both sides plain locals of one native-integer type passing the
+// counter facts, `up`'s sole body write its +1 step and `down`'s sole body
+// write its -1 step (one `BodyWalk` in two-counter mode checks both, plus
+// every other write/read/call restriction for both bindings). Returns both
+// step nodes; any doubt is `nullopt` and the caller falls through to the
+// single-counter candidates unchanged.
+std::optional<LoopOverflowProof> proveTwoCounter(
+    const Expr* condition, const Stmt* body, const SemaResult& sema,
+    const CounterFactsFn& facts) {
+    if (!condition || !body) return std::nullopt;
+    if (condition->kind != NodeKind::BinaryExpr) return std::nullopt;
+    const auto& cond = static_cast<const BinaryExpr&>(*condition);
+    if (!cond.left || !cond.right) return std::nullopt;
+    if (cond.left->kind != NodeKind::Identifier ||
+        cond.right->kind != NodeKind::Identifier) {
+        return std::nullopt;
+    }
+    const Expr* upSide = nullptr;
+    const Expr* downSide = nullptr;
+    if (cond.op == BinaryOp::LessThan) {
+        upSide = cond.left.get();
+        downSide = cond.right.get();
+    } else if (cond.op == BinaryOp::GreaterThan) {
+        upSide = cond.right.get();
+        downSide = cond.left.get();
+    } else {
+        return std::nullopt;
+    }
+    const auto& upId = static_cast<const Identifier&>(*upSide);
+    const auto& downId = static_cast<const Identifier&>(*downSide);
+    const auto upBinding = bindingOf(sema, upId.nodeId);
+    const auto downBinding = bindingOf(sema, downId.nodeId);
+    if (!upBinding || !downBinding || *upBinding == *downBinding) {
+        return std::nullopt;
+    }
+    const std::optional<Type> upType =
+        bindingTypeOf(sema, upId, *upBinding);
+    const std::optional<Type> downType =
+        bindingTypeOf(sema, downId, *downBinding);
+    if (!upType || !downType || *upType != *downType ||
+        !isNativeInteger(*upType) || !nativeById(upType->name)) {
+        return std::nullopt;
+    }
+    const auto counterFactsOk = [&facts](const std::string& name,
+                                         std::uint32_t binding) {
+        const CounterBindingFacts bindingFacts = facts(name, binding);
+        return bindingFacts.found && !bindingFacts.global &&
+               !bindingFacts.cell && !bindingFacts.isParam &&
+               !bindingFacts.refParam && !bindingFacts.captured;
+    };
+    if (!counterFactsOk(upId.name, *upBinding) ||
+        !counterFactsOk(downId.name, *downBinding)) {
+        return std::nullopt;
+    }
+    BodyWalk walk(sema, *upBinding, upId.name, *downBinding, downId.name,
+                  *upType, /*dir=*/1, /*expectIncrement=*/true,
+                  /*twoCounter=*/true);
+    walk.walkStmt(body);
+    if (walk.reject() || walk.counterWrites() != 1 ||
+        walk.incrementCheckedNode() == 0 || walk.boundStepWrites() != 1 ||
+        walk.boundStepCheckedNode() == 0) {
+        return std::nullopt;
+    }
+    LoopOverflowProof proof;
+    proof.checkedNode = walk.incrementCheckedNode();
+    proof.counterBinding = *upBinding;
+    proof.step = 1;
+    proof.secondCheckedNode = walk.boundStepCheckedNode();
+    return proof;
+}
 
 // One condition orientation: which side is the counter, the step direction,
 // and strict (`<`/`>`) vs inclusive (`<=`/`>=`).
@@ -965,6 +1603,15 @@ std::optional<LoopOverflowProof> proveCore(const Expr* condition,
                                            const SemaResult& sema,
                                            const CounterFactsFn& facts) {
     if (!condition || !body) return std::nullopt;
+    // Two-counter shape first (body steps only; a `for` header update is a
+    // single expression and never carries both steps). On any doubt the
+    // single-counter candidates below run unchanged.
+    if (!isFor) {
+        if (const auto twoCounter =
+                proveTwoCounter(condition, body, sema, facts)) {
+            return twoCounter;
+        }
+    }
     if (isFor && !update) return std::nullopt;
     if (condition->kind != NodeKind::BinaryExpr) return std::nullopt;
     const auto& cond = static_cast<const BinaryExpr&>(*condition);
@@ -1022,6 +1669,9 @@ std::optional<LoopOverflowProof> proveCore(const Expr* condition,
         // the `+-1` margin inside the type).
         std::uint32_t boundBinding = 0;
         std::string boundName;
+        bool boundIsLiteral = false;
+        bool boundNegative = false;
+        unsigned __int128 boundMagnitude = 0;
         if (orient.boundSide->kind == NodeKind::Identifier) {
             if (orient.inclusive) continue;
             const auto& boundId =
@@ -1042,6 +1692,9 @@ std::optional<LoopOverflowProof> proveCore(const Expr* condition,
             if (!nativeCanRepresentExact(*counterType, negative, magnitude)) {
                 continue;
             }
+            boundIsLiteral = true;
+            boundNegative = negative;
+            boundMagnitude = magnitude;
             if (orient.inclusive) {
                 const bool margin =
                     orient.dir > 0
@@ -1079,6 +1732,161 @@ std::optional<LoopOverflowProof> proveCore(const Expr* condition,
         proof.checkedNode = stepNode;
         proof.counterBinding = *counterBinding;
         proof.step = orient.dir;
+
+        // Accumulator extension (`acc = (acc + x) % C` and the subtract
+        // mirror): upward counter with a non-negative literal bound only,
+        // so `x` has exact numeric bounds (`xMax` below); entry values
+        // come from the hookup facts. Any doubt disables only this
+        // extension - the counter proof above stands unchanged. See the
+        // file header for the induction.
+        if (orient.dir > 0 && boundIsLiteral && !boundNegative &&
+            bindingFacts.initKnown &&
+            (!bindingFacts.initNegative || bindingFacts.initMagnitude == 0) &&
+            nativeCanRepresentExact(*counterType, false,
+                                    bindingFacts.initMagnitude)) {
+            AccCandidateScan scan(sema, *counterBinding, boundBinding);
+            scan.walk(*body);
+            const std::uint32_t accBinding = scan.candidateBinding();
+            if (accBinding != 0 && scan.candidateId() != nullptr &&
+                scan.candidateName() != counterId.name &&
+                scan.candidateName() != boundName) {
+                const CounterBindingFacts accFacts =
+                    facts(scan.candidateName(), accBinding);
+                const std::optional<Type> accType =
+                    bindingTypeOf(sema, *scan.candidateId(), accBinding);
+                const bool accFactsOk =
+                    accFacts.found && !accFacts.global && !accFacts.cell &&
+                    !accFacts.isParam && !accFacts.refParam &&
+                    !accFacts.captured;
+                if (accFactsOk && accType && *accType == *counterType &&
+                    isNativeInteger(*accType) &&
+                    nativeById(accType->name)) {
+                    BodyWalk accWalk(sema, *counterBinding, counterId.name,
+                                     boundBinding, boundName, *counterType,
+                                     orient.dir,
+                                     /*expectIncrement=*/!isFor,
+                                     /*twoCounter=*/false, accBinding,
+                                     scan.candidateName());
+                    accWalk.walkStmt(body);
+                    if (!accWalk.reject() &&
+                        accWalk.counterWrites() == (isFor ? 0 : 1) &&
+                        accWalk.incrementCheckedNode() ==
+                            (isFor ? 0u : stepNode) &&
+                        accWalk.accWrites() == 1 &&
+                        accWalk.accCheckedNode() != 0) {
+                        const unsigned __int128 cMagnitude =
+                            accWalk.accCMagnitude();
+                        // `x` at the fold: the head value the test admitted
+                        // (`x < B` resp. `x <= B`) plus at most the one step
+                        // already executed this iteration - covering a fold
+                        // placed after the step: `B` resp. `B + 1`.
+                        unsigned __int128 xMax = boundMagnitude;
+                        bool arithOk = true;
+                        if (orient.inclusive) {
+                            constexpr unsigned __int128 kAllOnes =
+                                ~static_cast<unsigned __int128>(0);
+                            if (boundMagnitude == kAllOnes) {
+                                arithOk = false;
+                            } else {
+                                xMax = boundMagnitude + 1;
+                            }
+                        }
+                        const bool accInitOk =
+                            accFacts.initKnown &&
+                            (!accFacts.initNegative ||
+                             accFacts.initMagnitude == 0) &&
+                            accFacts.initMagnitude < cMagnitude &&
+                            nativeCanRepresentExact(
+                                *accType, false, accFacts.initMagnitude);
+                        if (arithOk && accInitOk && cMagnitude > 0 &&
+                            nativeCanRepresentExact(*accType, false,
+                                                    cMagnitude) &&
+                            accumulatorBoundOk(*accType, cMagnitude, xMax,
+                                               accWalk.accIsSubtract())) {
+                            proof.secondCheckedNode =
+                                accWalk.accCheckedNode();
+                        }
+                    }
+                }
+            }
+        }
+
+        // LCG extension (`s = (s * A + C) % K`, also `s = (s * A) % K`):
+        // upward single-counter proofs only (downward shapes gate out on
+        // `dir`, and a two-counter proof already returned above), and
+        // mutually exclusive with the accumulator extension in v1 -
+        // `secondCheckedNode` stays the fold's, the recurrence nodes ride
+        // in their own fields, and this block runs only when the fold did
+        // not fire. Unlike the fold, the recurrence never reads the
+        // counter, so no counter-bound or counter-init fact is needed:
+        // the invariant is `s`'s own range - init in `[0, K)` from the
+        // hookup facts, preserved by `% K` on a non-negative dividend
+        // (the previous write's result, or the init when the write is
+        // skipped by a guard). Any doubt disables only this extension -
+        // the counter proof above stands unchanged. See the file header
+        // for the induction.
+        if (orient.dir > 0 && !proof.secondCheckedNode) {
+            LcgCandidateScan lcgScan(sema, *counterBinding, boundBinding);
+            lcgScan.walk(*body);
+            const std::uint32_t lcgBinding = lcgScan.candidateBinding();
+            if (lcgBinding != 0 && lcgScan.candidateId() != nullptr &&
+                lcgScan.candidateName() != counterId.name &&
+                lcgScan.candidateName() != boundName) {
+                const CounterBindingFacts lcgFacts =
+                    facts(lcgScan.candidateName(), lcgBinding);
+                const std::optional<Type> lcgType =
+                    bindingTypeOf(sema, *lcgScan.candidateId(), lcgBinding);
+                const bool lcgFactsOk =
+                    lcgFacts.found && !lcgFacts.global && !lcgFacts.cell &&
+                    !lcgFacts.isParam && !lcgFacts.refParam &&
+                    !lcgFacts.captured;
+                if (lcgFactsOk && lcgType && isNativeInteger(*lcgType) &&
+                    nativeById(lcgType->name)) {
+                    BodyWalk lcgWalk(sema, *counterBinding, counterId.name,
+                                     boundBinding, boundName, *counterType,
+                                     orient.dir,
+                                     /*expectIncrement=*/!isFor,
+                                     /*twoCounter=*/false,
+                                     /*accBinding=*/0, /*accName=*/"",
+                                     lcgBinding, lcgScan.candidateName());
+                    lcgWalk.walkStmt(body);
+                    if (!lcgWalk.reject() &&
+                        lcgWalk.counterWrites() == (isFor ? 0 : 1) &&
+                        lcgWalk.incrementCheckedNode() ==
+                            (isFor ? 0u : stepNode) &&
+                        lcgWalk.lcgWrites() == 1 &&
+                        lcgWalk.lcgMulNode() != 0) {
+                        const unsigned __int128 aMagnitude =
+                            lcgWalk.lcgAMagnitude();
+                        const unsigned __int128 cMagnitude =
+                            lcgWalk.lcgCMagnitude();
+                        const unsigned __int128 kMagnitude =
+                            lcgWalk.lcgKMagnitude();
+                        const bool lcgInitOk =
+                            lcgFacts.initKnown &&
+                            (!lcgFacts.initNegative ||
+                             lcgFacts.initMagnitude == 0) &&
+                            lcgFacts.initMagnitude < kMagnitude &&
+                            nativeCanRepresentExact(
+                                *lcgType, false, lcgFacts.initMagnitude);
+                        if (lcgInitOk && aMagnitude > 0 && kMagnitude > 0 &&
+                            nativeCanRepresentExact(*lcgType, false,
+                                                    aMagnitude) &&
+                            nativeCanRepresentExact(*lcgType, false,
+                                                    cMagnitude) &&
+                            nativeCanRepresentExact(*lcgType, false,
+                                                    kMagnitude - 1) &&
+                            lcgBoundOk(*lcgType, aMagnitude, cMagnitude,
+                                       kMagnitude)) {
+                            proof.lcgMulNode = lcgWalk.lcgMulNode();
+                            if (lcgWalk.lcgAddNode() != 0) {
+                                proof.lcgAddNode = lcgWalk.lcgAddNode();
+                            }
+                        }
+                    }
+                }
+            }
+        }
         return proof;
     }
     return std::nullopt;

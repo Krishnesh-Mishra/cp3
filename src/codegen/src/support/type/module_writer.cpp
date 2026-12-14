@@ -21,6 +21,23 @@ namespace cp3 {
 
 using namespace detail;
 
+namespace {
+
+// Does `text` spell a cycle-collector handle, factory or visitor? Suspects
+// only ever originate in `CycleRef::release` (cp3/core/cycle.hpp), reached
+// only through these spellings - the same scan `applyUsageIncludes` trusts
+// to select the cycle.hpp include, plus `cp3_cycle_self` (the `return this`
+// spelling of a collector class).
+bool hasCycleSpelling(const std::string& text) {
+    return text.find("::cp3::runtime::CycleRef<") != std::string::npos ||
+           text.find("::cp3::runtime::CycleWeakRef<") != std::string::npos ||
+           text.find("makeCycleRef") != std::string::npos ||
+           text.find("cp3_cycle_visit") != std::string::npos ||
+           text.find("cp3_cycle_self") != std::string::npos;
+}
+
+}  // namespace
+
 // --- Generator - assembly (generated .hpp / .cpp) -----------------------------
 
 std::string Generator::buildHeader(const std::string& decls,
@@ -191,23 +208,30 @@ std::string Generator::sourceIncludes() const {
     }
     if (needsWorker_) {
         out += "#include \"cp3/parallel/worker.hpp\"\n";  // new Worker(...) (spec 13)
-        if (!workerModule_) {
-            // Each file worker's generated unit header exposes its
-            // `cp3_default` and its channel's enum/record declarations.
-            std::vector<std::string> included;
-            for (const WorkerSite& site : options_.workers) {
-                if (site.inlineSite || site.headerPath.empty()) continue;
-                bool seen = false;
-                for (const std::string& existing : included) {
-                    if (existing == site.headerPath) seen = true;
-                }
-                if (seen) continue;
-                included.push_back(site.headerPath);
-                out += "#include \"" + site.headerPath + "\"\n";
-            }
-        }
+        // The generated worker-unit headers are included separately
+        // (workerHeaderIncludes), after the helper blocks: their enum
+        // sections re-export `::cp3_ts`, declared by the helper block.
     }
     out += "\n";
+    return out;
+}
+
+std::string Generator::workerHeaderIncludes() const {
+    if (!needsWorker_ || workerModule_) return std::string();
+    // Each file worker's generated unit header exposes its `cp3_default`
+    // and its channel's enum/record declarations.
+    std::string out;
+    std::vector<std::string> included;
+    for (const WorkerSite& site : options_.workers) {
+        if (site.inlineSite || site.headerPath.empty()) continue;
+        bool seen = false;
+        for (const std::string& existing : included) {
+            if (existing == site.headerPath) seen = true;
+        }
+        if (seen) continue;
+        included.push_back(site.headerPath);
+        out += "#include \"" + site.headerPath + "\"\n";
+    }
     return out;
 }
 
@@ -229,6 +253,7 @@ std::string Generator::buildSource(const std::string& decls, const std::string& 
     if (needsCollections_) out += kCollectionsHelperBlock;
     if (needsUnion_) out += unionHelperBlock();
     if (needsObject_) out += objectHelperBlock();
+    out += workerHeaderIncludes();
     out += "\nnamespace " + namesp_ + " {\n\n";
     out += decls;
     out += "\n";
@@ -273,8 +298,45 @@ void Generator::emitMain(std::string& out, const std::string& mainBody) const {
         // alive until every handle is terminated and the loop is idle.
         out += "    ::cp3::runtime::runEventLoop();\n";
     }
-    // Reclaim the remaining suspect islands (docs/design/cycle-collector.md).
-    out += "    ::cp3::runtime::CycleCollector::current().drain();\n";
+    // Reclaim the remaining suspect islands (docs/design/cycle-collector.md),
+    // but only when this unit can actually have suspects: they originate
+    // only in `CycleRef::release`, so a unit with no cycle-collector class
+    // can never suspect - the drain would only construct the thread_local
+    // collector for nothing. The three signals mirror the three ways a
+    // collector spelling reaches this TU: sema's `cycleEligible` verdicts
+    // for the unit's own classes, the model registry the class walk
+    // populated from them, and the cycle spellings already emitted into
+    // the class/object sections and `mainBody`. `out` itself is never
+    // scanned: the helper blocks spell `CycleRef<T>` unconditionally.
+    bool needsCycleDrain = false;
+    for (const auto& verdict : sema_.cycleEligible) {
+        if (verdict.second) {
+            needsCycleDrain = true;
+            break;
+        }
+    }
+    if (!needsCycleDrain && kCycleCollectorCodegen) {
+        for (const ClassModel* cm : ModelRegistry::get().allClasses()) {
+            if (cm != nullptr && cm->cycleCollector) {
+                needsCycleDrain = true;
+                break;
+            }
+        }
+    }
+    if (!needsCycleDrain) {
+        const std::string* sections[] = {&mainBody, &classFwdDecls_, &classDecls_,
+                                         &classDefs_, &objectDecls_, &genericDecls_,
+                                         &jsonShapeDecls_};
+        for (const std::string* section : sections) {
+            if (hasCycleSpelling(*section)) {
+                needsCycleDrain = true;
+                break;
+            }
+        }
+    }
+    if (needsCycleDrain) {
+        out += "    ::cp3::runtime::CycleCollector::current().drain();\n";
+    }
     out += "    return 0;\n";
     out += "}\n";
 }

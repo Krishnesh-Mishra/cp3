@@ -12,9 +12,14 @@
 //   * launch happens on the calling thread, so `spawn` can throw
 //     synchronously and `exec` can reject a command that cannot start;
 //   * two reader threads pump the child's stdout/stderr (they POST loop
-//     tasks, they never touch the loop directly);
-//   * one waiter thread joins the readers, closes the child and posts the
-//     final event (exec's result / spawn's "exit");
+//     tasks, they never touch the loop directly); chunks are posted
+//     unconditionally and the handler list is snapshotted at delivery
+//     time on the loop thread, so a listener registered after the child
+//     produced output (but before the posted task runs) still receives
+//     it, and a spawn with no listeners still drains its pipes;
+//   * the stdout reader doubles as the waiter: after stdout EOF it waits
+//     for the child, joins the stderr reader, closes the child and posts
+//     the final "exit" event (there is no separate waiter thread);
 //   * `retainExternal` before the threads start and `releaseExternal` inside
 //     the final posted task keep `run()` alive until every event is
 //     delivered, exactly like the `worker` builtin (cp3/parallel/worker.hpp).
@@ -43,11 +48,20 @@ namespace cp3::runtime::process {
 // child is gone" so late writes/kills are no-ops instead of use-after-close.
 struct SpawnState {
     std::mutex mutex;
-    std::vector<std::function<void(std::string)>> data;
-    std::vector<std::function<void(std::string)>> error;
+    std::vector<std::function<void(const std::string&)>> data;
+    std::vector<std::function<void(const std::string&)>> error;
     std::vector<std::function<void(std::int32_t)>> exits;
     detail::ChildProcess child;
     bool closed = false;
+    // Join handle for the stderr reader. Assigned by `startSpawn` on the
+    // calling thread before the stdout thread is created (thread creation
+    // synchronizes-with the new thread's start, so the assignment
+    // happens-before the stdout reader reads it), then touched only by
+    // the stdout reader, which joins it after stdout EOF + `waitChild`.
+    // The stdout reader itself is detached by `startSpawn` and is never
+    // stored here: a finished-but-unjoined `std::thread` member would
+    // terminate the process when this state is eventually destroyed.
+    std::thread errThread;
 };
 
 namespace {
@@ -58,7 +72,7 @@ std::vector<std::string>& argvStore() {
 }
 
 void deliverChunk(SpawnState& state, bool fromStderr, const std::string& chunk) {
-    std::vector<std::function<void(std::string)>> handlers;
+    std::vector<std::function<void(const std::string&)>> handlers;
     {
         std::lock_guard<std::mutex> lock(state.mutex);
         handlers = fromStderr ? state.error : state.data;
@@ -75,39 +89,102 @@ void deliverExit(SpawnState& state, std::int32_t code) {
     for (auto& handler : handlers) handler(code);
 }
 
-/// Pump one pipe to EOF, posting every chunk as a loop task. Runs on a reader
-/// thread; `fromStderr` selects the pipe and the event name.
+// Pipe read size for the spawn/exec reader threads: a heap buffer (never
+// a stack array this large), sized to the platform pipe capacity. A read
+// still returns only the bytes currently available, so interactive
+// (line-at-a-time) output is delivered with the same latency as a small
+// buffer; bulk output just needs fewer syscalls. The buffer is a local
+// per reader-thread invocation: these threads are short-lived (one pair
+// per spawn), so a `thread_local` buffer would be allocated and freed on
+// the same cadence, only with a less obvious lifetime.
+constexpr std::size_t kPumpBufferSize = 64 * 1024;
+
+/// Pump one pipe to EOF, posting every chunk as a loop task. Runs on a
+/// reader thread; `fromStderr` selects the pipe and the event name.
+/// Posting is unconditional (never skipped when no listener is currently
+/// registered): delivery snapshots the handler list later, on the loop
+/// thread. May throw (allocation); callers on reader threads catch.
 void pumpChunks(const std::shared_ptr<SpawnState>& state, EventLoop& loop,
                 bool fromStderr) {
-    char buffer[4096];
+    std::vector<char> buffer(kPumpBufferSize);
     std::size_t got = 0;
-    while (detail::readChunk(state->child, fromStderr, buffer, sizeof(buffer),
-                             got)) {
-        const std::string chunk(buffer, got);
-        loop.postFromThread([state, fromStderr, chunk]() {
-            deliverChunk(*state, fromStderr, chunk);
-        });
+    while (detail::readChunk(state->child, fromStderr, buffer.data(),
+                             buffer.size(), got)) {
+        // The chunk string is constructed directly in the capture (one
+        // allocation, moved into the task) instead of copying a local.
+        loop.postFromThread(
+            [state, fromStderr, chunk = std::string(buffer.data(), got)]() {
+                deliverChunk(*state, fromStderr, chunk);
+            });
     }
 }
 
-/// Wait for the child, join the readers, then post "exit" (and release the
-/// loop's external-work hold from inside that task, so the loop cannot drain
-/// between the post and its delivery). Runs on the waiter thread.
-void waitAndPost(const std::shared_ptr<SpawnState>& state, EventLoop& loop,
-                 std::thread& outThread, std::thread& errThread) {
-    detail::waitChild(state->child);
-    if (outThread.joinable()) outThread.join();
-    if (errThread.joinable()) errThread.join();
+/// Stderr reader entry point: pump to EOF/error, then leave quietly. The
+/// stdout reader joins this thread and is responsible for posting "exit",
+/// so an exception here (allocation failure while posting a chunk) must
+/// not escape the thread - it would terminate the process and the join
+/// (and therefore the exit delivery) would never happen.
+void pumpStderr(const std::shared_ptr<SpawnState>& state, EventLoop& loop) {
+    try {
+        pumpChunks(state, loop, true);
+    } catch (...) {
+    }
+}
+
+/// Wait for the child, join the stderr reader, then post "exit" (and
+/// release the loop's external-work hold from inside that task, so the
+/// loop cannot drain between the post and its delivery). Runs on the
+/// stdout reader thread after stdout EOF/error (see `pumpStdoutAndWait`):
+/// stdout EOF means the child closed (or died and thereby closed) its
+/// stdout write end, and if the child is still running this thread simply
+/// blocks in `waitChild` while the stderr reader keeps pumping - the
+/// same concurrency the former dedicated waiter thread provided. Joining
+/// the stderr reader before posting "exit" preserves the ordering
+/// guarantee that every chunk task is queued ahead of the exit task.
+void waitAndPost(const std::shared_ptr<SpawnState>& state, EventLoop& loop) {
+    try {
+        detail::waitChild(state->child);
+    } catch (...) {
+        // `waitChild` is two OS calls with no allocation and does not
+        // throw in practice; never let it skip the join/post below.
+    }
+    if (state->errThread.joinable()) {
+        try {
+            state->errThread.join();
+        } catch (...) {
+        }
+    }
     const std::int32_t code = detail::childExitCode(state->child);
     {
         std::lock_guard<std::mutex> lock(state->mutex);
         detail::closeChild(state->child);
         state->closed = true;
     }
-    loop.postFromThread([state, code, &loop]() {
-        deliverExit(*state, code);
+    try {
+        loop.postFromThread([state, code, &loop]() {
+            deliverExit(*state, code);
+            loop.releaseExternal();
+        });
+    } catch (...) {
+        // The exit task was dropped (allocation failure while posting);
+        // release directly so `run()` is not held open forever by a
+        // retain whose matching release will never be delivered.
         loop.releaseExternal();
-    });
+    }
+}
+
+/// Stdout reader entry point and, folded into it, the waiter: pump stdout
+/// to EOF/error, then wait + join + post "exit". A throwing stdout pump
+/// (allocation failure while building/posting a chunk) still falls
+/// through to `waitAndPost`, so the exit event is posted exactly as on
+/// the EOF path; only the chunk(s) after the failure point are lost.
+void pumpStdoutAndWait(const std::shared_ptr<SpawnState>& state,
+                       EventLoop& loop) {
+    try {
+        pumpChunks(state, loop, false);
+    } catch (...) {
+    }
+    waitAndPost(state, loop);
 }
 
 std::shared_ptr<SpawnState> startSpawn(const std::string& cmd,
@@ -119,19 +196,27 @@ std::shared_ptr<SpawnState> startSpawn(const std::string& cmd,
     }
     EventLoop& loop = currentLoop();
     loop.retainExternal();
-    std::thread outThread;
-    std::thread errThread;
     try {
-        outThread = std::thread(pumpChunks, state, std::ref(loop), false);
-        errThread = std::thread(pumpChunks, state, std::ref(loop), true);
-        std::thread([state, &loop, out = std::move(outThread),
-                     err = std::move(errThread)]() mutable {
-            waitAndPost(state, loop, out, err);
-        }).detach();
+        // Two threads per spawn, not three (no waiter): stderr first, so
+        // its handle is stored in `state->errThread` before the stdout
+        // thread is created; the stdout reader then owns the join. The
+        // stdout thread is created last and detached in-place, so the
+        // failure path below never has a live stdout/waiter thread to
+        // join: if its creation throws there is no such thread, if
+        // stderr's creation throws no thread exists at all. (The former
+        // third, waiter thread was created by moving both reader handles
+        // into a detached lambda - one extra thread creation serialized
+        // into every launch.)
+        state->errThread = std::thread(pumpStderr, state, std::ref(loop));
+        std::thread(pumpStdoutAndWait, state, std::ref(loop)).detach();
     } catch (const std::system_error& ex) {
         detail::killChild(state->child);
-        if (outThread.joinable()) outThread.join();
-        if (errThread.joinable()) errThread.join();
+        if (state->errThread.joinable()) {
+            try {
+                state->errThread.join();
+            } catch (...) {
+            }
+        }
         detail::closeChild(state->child);
         loop.releaseExternal();
         throw Thrown::make(std::string("process.spawn: ") + ex.what());
@@ -141,10 +226,10 @@ std::shared_ptr<SpawnState> startSpawn(const std::string& cmd,
 
 /// Read one pipe into `out`; runs on a reader thread of `exec`.
 void collectChunks(detail::ChildProcess& child, std::string& out) {
-    char buffer[4096];
+    std::vector<char> buffer(kPumpBufferSize);
     std::size_t got = 0;
-    while (detail::readChunk(child, true, buffer, sizeof(buffer), got)) {
-        out.append(buffer, got);
+    while (detail::readChunk(child, true, buffer.data(), buffer.size(), got)) {
+        out.append(buffer.data(), got);
     }
 }
 
@@ -153,10 +238,10 @@ void runExec(Promise<ExecResult> result, EventLoop& loop,
     ExecResult out;
     std::string err;
     std::thread errThread([&child, &err]() { collectChunks(*child, err); });
-    char buffer[4096];
+    std::vector<char> buffer(kPumpBufferSize);
     std::size_t got = 0;
-    while (detail::readChunk(*child, false, buffer, sizeof(buffer), got)) {
-        out.out.append(buffer, got);
+    while (detail::readChunk(*child, false, buffer.data(), buffer.size(), got)) {
+        out.out.append(buffer.data(), got);
     }
     if (errThread.joinable()) errThread.join();
     out.err = std::move(err);
@@ -243,7 +328,7 @@ std::tuple<double, double> hrtime() {
 SpawnHandle::~SpawnHandle() = default;
 
 void SpawnHandle::addChunkListener(const std::string& event,
-                                   std::function<void(std::string)> listener) {
+                                   std::function<void(const std::string&)> listener) {
     if (!state_) return;
     std::lock_guard<std::mutex> lock(state_->mutex);
     if (event == "stderr") {

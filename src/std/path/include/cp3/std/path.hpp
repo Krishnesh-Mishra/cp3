@@ -31,6 +31,7 @@
 #include <filesystem>
 #include <initializer_list>
 #include <string>
+#include <string_view>
 #include <system_error>
 #include <vector>
 
@@ -99,61 +100,123 @@ inline std::string dirname(const std::string& p) {
 }
 
 inline std::string extname(const std::string& p) {
-    const std::string base = basename(p);
-    if (base.empty() || base == "." || base == "..") return std::string();
-    const std::size_t dot = base.rfind('.');
-    if (dot == std::string::npos || dot == 0) return std::string();
-    return base.substr(dot);
+    std::size_t end = p.size();
+    while (end > 0 && detail::isSepChar(p[end - 1])) --end;
+    if (end == 0) return std::string();
+    std::size_t start = end;
+    while (start > 0 && !detail::isSepChar(p[start - 1])) --start;
+    const std::size_t len = end - start;
+    if (len == 1 && p[start] == '.') return std::string();
+    if (len == 2 && p[start] == '.' && p[start + 1] == '.') return std::string();
+    for (std::size_t i = end; i > start + 1;) {
+        --i;
+        if (p[i] == '.') return p.substr(i, end - i);
+    }
+    return std::string();
 }
 
 // --- normalization -----------------------------------------------------------------
 
 inline std::string normalize(const std::string& p) {
     if (p.empty()) return std::string(".");
-    std::string prefix;
     std::size_t at = 0;
 #if defined(_WIN32)
     if (p.size() >= 2 && detail::isDriveLetter(p[0]) && p[1] == ':') {
-        prefix = p.substr(0, 2);
         at = 2;
     }
 #endif
+    const std::size_t preLen = at;
     const bool rooted = at < p.size() && detail::isSepChar(p[at]);
 
-    std::vector<std::string> parts;
-    std::string current;
-    for (std::size_t i = at; i < p.size(); ++i) {
-        const char c = p[i];
-        if (detail::isSepChar(c)) {
-            if (!current.empty()) {
-                parts.push_back(current);
-                current.clear();
+    // Fast path: `p` is already in slow-path output form, so return it
+    // unchanged. The conditions mirror the slow path exactly: a drive
+    // prefix is always followed by a separator in the output; separators
+    // are single `sepChar`s (Windows: no '/' anywhere); no trailing
+    // separator (a lone rooted separator excepted); no "." segments;
+    // ".." only as a leading run of an unrooted, prefix-less path (the
+    // only case the stack algorithm keeps them verbatim).
+    bool fast = preLen == 0 || rooted;
+#if defined(_WIN32)
+    if (fast && p.find('/') != std::string::npos) fast = false;
+#endif
+    if (fast) {
+        std::size_t i = at;
+        if (rooted) {
+            if (at + 1 < p.size() && detail::isSepChar(p[at + 1])) fast = false;
+            i = at + 1;
+        }
+        bool leadingDotDot = !rooted && preLen == 0;
+        while (fast && i < p.size()) {
+            const std::size_t segStart = i;
+            while (i < p.size() && !detail::isSepChar(p[i])) ++i;
+            const std::size_t segLen = i - segStart;
+            if (segLen == 0) { fast = false; break; }
+            const std::string_view seg(p.data() + segStart, segLen);
+            if (seg == ".") { fast = false; break; }
+            if (seg == "..") {
+                if (!leadingDotDot) { fast = false; break; }
+            } else {
+                leadingDotDot = false;
             }
-        } else {
-            current.push_back(c);
+            if (i < p.size()) {
+                if (i + 1 == p.size()) { fast = false; break; }
+                ++i;
+            }
         }
     }
-    if (!current.empty()) parts.push_back(current);
+    if (fast) return p;
 
-    std::vector<std::string> stack;
-    for (const std::string& part : parts) {
-        if (part == ".") continue;
-        if (part == "..") {
-            if (!stack.empty() && stack.back() != "..") {
-                stack.pop_back();
-            } else if (!rooted && prefix.empty()) {
-                stack.push_back(part);
+    // Slow path: stack of segment views into `p` (small inline array,
+    // vector spillover past 16), replicating the original algorithm.
+    constexpr std::size_t kInlineSegs = 16;
+    std::string_view smallStack[kInlineSegs];
+    std::vector<std::string_view> bigStack;
+    std::size_t stackSize = 0;
+    auto stackAt = [&](std::size_t idx) -> std::string_view {
+        return bigStack.empty() ? smallStack[idx] : bigStack[idx];
+    };
+    auto stackPush = [&](std::string_view seg) {
+        if (!bigStack.empty()) {
+            bigStack.push_back(seg);
+        } else if (stackSize < kInlineSegs) {
+            smallStack[stackSize] = seg;
+        } else {
+            bigStack.assign(smallStack, smallStack + kInlineSegs);
+            bigStack.push_back(seg);
+        }
+        ++stackSize;
+    };
+    auto stackPop = [&]() {
+        if (!bigStack.empty()) bigStack.pop_back();
+        --stackSize;
+    };
+
+    std::size_t i = at;
+    while (i < p.size()) {
+        while (i < p.size() && detail::isSepChar(p[i])) ++i;
+        if (i >= p.size()) break;
+        const std::size_t segStart = i;
+        while (i < p.size() && !detail::isSepChar(p[i])) ++i;
+        const std::string_view seg(p.data() + segStart, i - segStart);
+        if (seg == ".") continue;
+        if (seg == "..") {
+            if (stackSize > 0 && stackAt(stackSize - 1) != "..") {
+                stackPop();
+            } else if (!rooted && preLen == 0) {
+                stackPush(seg);
             }
             continue;
         }
-        stack.push_back(part);
+        stackPush(seg);
     }
 
-    std::string out = prefix;
-    if (rooted || !prefix.empty()) out.push_back(detail::sepChar());
-    for (std::size_t i = 0; i < stack.size(); ++i) {
-        if (i != 0) out.push_back(detail::sepChar());
-        out += stack[i];
+    std::string out;
+    out.reserve(p.size());
+    out.append(std::string_view(p.data(), preLen));
+    if (rooted || preLen != 0) out.push_back(detail::sepChar());
+    for (std::size_t k = 0; k < stackSize; ++k) {
+        if (k != 0) out.push_back(detail::sepChar());
+        out.append(stackAt(k));
     }
     if (out.empty()) return std::string(".");
     return out;
@@ -161,14 +224,26 @@ inline std::string normalize(const std::string& p) {
 
 // --- composition -------------------------------------------------------------------
 
-inline std::string joinParts(std::initializer_list<std::string> parts) {
-    std::string joined;
-    for (const std::string& part : parts) {
-        if (part.empty()) continue;
-        if (!joined.empty()) joined.push_back(detail::sepChar());
-        joined += part;
+inline std::string joinParts(std::initializer_list<std::string_view> parts) {
+    std::size_t total = 0;
+    std::size_t count = 0;
+    for (const std::string_view part : parts) {
+        if (!part.empty()) {
+            total += part.size();
+            ++count;
+        }
     }
-    return joined.empty() ? std::string(".") : normalize(joined);
+    if (count == 0) return std::string(".");
+    std::string joined;
+    joined.reserve(total + count - 1);
+    bool first = true;
+    for (const std::string_view part : parts) {
+        if (part.empty()) continue;
+        if (!first) joined.push_back(detail::sepChar());
+        joined.append(part);
+        first = false;
+    }
+    return normalize(joined);
 }
 
 inline std::string resolveParts(std::initializer_list<std::string> parts) {
@@ -197,7 +272,7 @@ inline std::string resolveParts(std::initializer_list<std::string> parts) {
 // (the emitter always produces std::string expressions).
 template <class... Parts>
 inline std::string join(const Parts&... parts) {
-    return joinParts({std::string(parts)...});
+    return joinParts({std::string_view(parts)...});
 }
 
 template <class... Parts>

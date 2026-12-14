@@ -14,6 +14,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <unordered_map>
 #include <unordered_set>
 #include <vector>
 
@@ -251,6 +252,12 @@ std::string nativeLiteralInitText(const Type& native, const std::string& raw);
 // `std::fmod` path. Used by the `%` lowering (`modConst<K>`) and the int64 fast
 // path (`imulConst<K>`).
 std::optional<std::int64_t> integralLiteralValue(const Expr& e);
+// As above, plus identifier uses bound (through `sema`) to a collected
+// numeric const: the recorded double must pass the same exactness checks.
+// Either pointer may be null, which keeps the literal-only behavior.
+std::optional<std::int64_t> integralLiteralValue(
+    const Expr& e, const SemaResult* sema,
+    const std::unordered_map<std::uint32_t, double>* numericConstBindings);
 
 // Drops `null`/`undefined` members (used for the `??` result type).
 Type stripNullish(const Type& t);

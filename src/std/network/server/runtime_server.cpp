@@ -398,6 +398,26 @@ void notifyResponseFinished(ResponseImpl& impl, bool aborted) {
     if (hook) hook(aborted);
 }
 
+/// Drops the optional-write retained body (completion or abort). The swap
+/// releases the buffer instead of leaving its capacity in the impl.
+void releaseRetainedBody(ResponseImpl& impl) {
+    impl.optionalWritePending = false;
+    impl.retainedOffset = 0;
+    std::string().swap(impl.retainedBody);
+}
+
+/// The terminal tail of every successful sendBuffered completion, in the
+/// old end() ordering: mark finished, drop any retained body, reset the
+/// body filter, then fire the once-only finished hook. On the
+/// backpressured non-chunked path this runs from the onWritable retry that
+/// reaches the end, not from the initial tryEnd.
+void finishBufferedWrite(ResponseImpl& impl) {
+    impl.finished = true;
+    releaseRetainedBody(impl);
+    impl.bodyFilter.reset();
+    notifyResponseFinished(impl, false);
+}
+
 /// Writes a whole response or the tail of an existing chunked response.
 void sendBuffered(HttpResponse& response, ResponseImpl& impl, std::string_view contentType,
                   std::string_view body = {}) {
@@ -405,6 +425,7 @@ void sendBuffered(HttpResponse& response, ResponseImpl& impl, std::string_view c
     if (impl.finished) return;
     if (impl.native == nullptr) {
         impl.finished = true;
+        releaseRetainedBody(impl);
         notifyResponseFinished(impl, true);
         return;
     }
@@ -424,9 +445,20 @@ void sendBuffered(HttpResponse& response, ResponseImpl& impl, std::string_view c
     // one send() per header fragment. Inside the parser the socket is
     // already corked and uWS runs the handler directly. Still synchronous:
     // `body` is only borrowed for this call - small bodies are memcpy'd
-    // into the cork buffer, large ones go through uncork's direct send,
-    // and any backpressured remainder is copied into the socket buffer by
-    // AsyncSocket (same ownership transfer as a plain `end(body)`).
+    // into the cork buffer, large ones go through uncork's direct send.
+    //
+    // The non-chunked path uses tryEnd (optional write) instead of end():
+    // a partial write reports the accepted byte count and copies nothing,
+    // where end() copies the remainder into the socket BackPressure buffer
+    // and AsyncSocket::erase() re-copies it on every drain. Only when the
+    // first tryEnd backpressures do we retain an owned copy of the body
+    // (the caller's view can die with the handler) and retry the remainder
+    // from onWritable; the finish notifications then fire from that retry
+    // (finishBufferedWrite), exactly once. HEAD / forbids-body / chunked
+    // paths are unchanged.
+    const bool optionalWrite =
+        !chunked && !impl.headRequest && !forbidsBody(impl.status);
+    bool deferred = false;
     withNativeResponse(impl.native, impl.ssl, [&](auto* res) {
         res->cork([&] {
             startHead(impl);
@@ -443,23 +475,87 @@ void sendBuffered(HttpResponse& response, ResponseImpl& impl, std::string_view c
                 res->end();
                 return;
             }
-            res->end(body);
+            if (!optionalWrite) {
+                res->end(body);
+                return;
+            }
+            const auto firstTry = res->tryEnd(body, body.size());
+            if (firstTry.second) return;  // responded: offset == totalSize
+            // Backpressured (partial counts only, no copy in uWS): retain
+            // the body and retry its remainder on each writable event. The
+            // retry runs uncorked, like the canonical uWS sendfile pattern,
+            // and returns tryEnd's ok so the writable handler skips its own
+            // BackPressure drain (our retry already attempted it).
+            deferred = true;
+            if (!body.empty()) {
+                impl.retainedBody.assign(body.data(), body.size());
+            } else {
+                impl.retainedBody.clear();
+            }
+            impl.retainedOffset =
+                static_cast<std::size_t>(res->getWriteOffset());
+            impl.optionalWritePending = true;
+            const std::weak_ptr<ResponseImpl> weakSelf = impl.weakSelf;
+            const std::size_t totalSize = body.size();
+            res->onWritable([weakSelf, totalSize](
+                                std::uintmax_t writableOffset) -> bool {
+                auto implShared = weakSelf.lock();
+                if (!implShared) return true;
+                ResponseImpl& pendingImpl = *implShared;
+                // Aborted/finished: never touch the native handle. The
+                // socket's onAborted ran bindNative(nullptr) (native null,
+                // retained body dropped) before this can fire again.
+                if (pendingImpl.native == nullptr ||
+                    pendingImpl.nativeAborted ||
+                    !pendingImpl.optionalWritePending ||
+                    pendingImpl.finishNotified) {
+                    return true;
+                }
+                if (writableOffset >= totalSize) {
+                    finishBufferedWrite(pendingImpl);
+                    return true;
+                }
+                pendingImpl.retainedOffset =
+                    static_cast<std::size_t>(writableOffset);
+                bool retryOk = false;
+                bool retryResponded = false;
+                withNativeResponse(pendingImpl.native, pendingImpl.ssl,
+                                   [&](auto* retryRes) {
+                    const auto retry = retryRes->tryEnd(
+                        std::string_view(pendingImpl.retainedBody)
+                            .substr(static_cast<std::size_t>(writableOffset)),
+                        totalSize);
+                    retryOk = retry.first;
+                    retryResponded = retry.second;
+                });
+                if (retryResponded) finishBufferedWrite(pendingImpl);
+                return retryOk;
+            });
         });
     });
-    impl.bodyFilter.reset();
-    notifyResponseFinished(impl, false);
+    if (deferred && impl.optionalWritePending) return;
+    finishBufferedWrite(impl);
 }
 
 }  // namespace
 
-HttpResponse::HttpResponse() : impl_(std::make_shared<detail::ResponseImpl>()) {}
+HttpResponse::HttpResponse() : impl_(std::make_shared<detail::ResponseImpl>()) {
+    if (impl_) impl_->weakSelf = impl_;
+}
 
 void HttpResponse::bindNative(void* native, bool ssl, bool headRequest) {
     if (impl_) {
         impl_->native = native;
         impl_->ssl = ssl;
         impl_->headRequest = headRequest;
-        if (native == nullptr) {
+        if (native != nullptr) {
+            impl_->weakSelf = impl_;
+        } else {
+            // Abort/drop: cancel any pending optional-write retry and drop
+            // its retained body before the finished hook fires (the native
+            // response is gone; onWritable checks this flag first).
+            impl_->nativeAborted = true;
+            releaseRetainedBody(*impl_);
             impl_->bodyFilter.reset();
             // The connection dropped before a terminal write (onAborted):
             // release the in-flight slot exactly once.
@@ -670,6 +766,7 @@ void completeCloseNow(const std::shared_ptr<ServerImpl>& impl) {
         callbacks = impl->closeCallbacks;
         impl->closeCallbacks.clear();
         impl->idleSockets.clear();
+        impl->noDelaySockets.clear();
     }
     impl->closed = true;
     if (impl->ssl && impl->sslApp != nullptr) {
@@ -700,6 +797,7 @@ void completeScaledClose(const std::shared_ptr<ServerImpl>& impl) {
         callbacks = impl->closeCallbacks;
         impl->closeCallbacks.clear();
         impl->idleSockets.clear();
+        impl->noDelaySockets.clear();
     }
     detail::scaledClose(impl);
     invokeCloseCallbacks(callbacks);
@@ -790,6 +888,8 @@ void noteRequestFinished(const std::shared_ptr<ServerImpl>& server, void* socket
                     server->pendingBySocket.end()) {
                 server->idleSockets.insert(socketKey);
             }
+            // The socket is gone: a recycled pointer must not skip NODELAY.
+            if (aborted) server->noDelaySockets.erase(socketKey);
         }
         due = server->drainingClose && server->inflight == 0 &&
               !server->closeCompleted && !server->closeScheduled;
@@ -864,12 +964,33 @@ void ensureNoDelay(NativeRes<Ssl>* res) {
 #endif
 }
 
+/// ensureNoDelay once per socket pointer: TCP_NODELAY survives keep-alive
+/// requests on the socket, so the per-request setsockopt is redundant after
+/// the first. The seen-set rides the graceful-close accounting block
+/// (closeMutex, beside idleSockets - deliberately not idleSockets itself,
+/// whose started/finished erase/insert cycle and closeIdleConnections
+/// snapshot must not gain a first-sight entry for a not-yet-pending socket).
+template <bool Ssl>
+void ensureNoDelayOnce(const std::shared_ptr<ServerImpl>& server,
+                       NativeRes<Ssl>* res) {
+    if (!server) {
+        ensureNoDelay<Ssl>(res);
+        return;
+    }
+    void* key = static_cast<void*>(res);
+    {
+        std::lock_guard<std::mutex> lock(server->closeMutex);
+        if (!server->noDelaySockets.insert(key).second) return;
+    }
+    ensureNoDelay<Ssl>(res);
+}
+
 /// The request entry. Templated on the app flavor so the uWS response is the
 /// concrete `uWS::HttpResponse<false|true>` (no virtuals on the hot path).
 template <bool Ssl>
 void onRequest(const std::shared_ptr<ServerImpl>& server, NativeRes<Ssl>* res,
                NativeRequest* req) {
-    ensureNoDelay<Ssl>(res);
+    ensureNoDelayOnce(server, res);
     auto pending = std::make_shared<PendingRequest>();
     pending->server = server;
     pending->context.server = server.get();
@@ -1652,6 +1773,7 @@ void HttpServer::closeIdleConnections() const {
             if (impl_->pendingBySocket.find(key) ==
                 impl_->pendingBySocket.end()) {
                 idle.push_back(key);
+                impl_->noDelaySockets.erase(key);
             }
         }
         impl_->idleSockets.clear();

@@ -1153,6 +1153,10 @@ Type asyncValueType(const MethodDeclaration& md) const;
     std::string buildHeader(const std::string& decls,
                             const std::string& globals) const;
     std::string sourceIncludes() const;
+    // Generated worker-unit header includes, emitted after the helper
+    // blocks: a worker header's enum section re-exports `::cp3_ts`,
+    // which the helper block declares.
+    std::string workerHeaderIncludes() const;
     std::string buildSource(const std::string& decls, const std::string& defs,
                             const std::string& globals,
                             const std::string& mainBody) const;

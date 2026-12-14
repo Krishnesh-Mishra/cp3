@@ -8,8 +8,11 @@
 // -----------------------------------------------------------------------------
 //   `console.log(...)`   -> `::cp3::runtime::console::log(...)`
 //   `console.info(...)`  -> `::cp3::runtime::console::info(...)`
+//     (one fixed argument emits `logLine`/`infoLine(rendered)` instead, and a
+//     spread emits `logParts({...})`; see codegen.cpp)
 //   `console.warn(...)`  -> `::cp3::runtime::console::warn(...)`   (stderr)
 //   `console.error(...)` -> `::cp3::runtime::console::error(...)`  (stderr)
+//     (likewise `warnLine`/`errorLine(rendered)` for one fixed argument)
 //   `console.clear()`    -> `::cp3::runtime::console::clear()`
 //   `console.assert(cond, ...args)`
 //                        -> `::cp3::runtime::console::assertCondition(cond, ...args)`
@@ -125,10 +128,27 @@ std::string join(const std::vector<std::string>& parts);
 
 template <class... Ts>
 std::string renderAll(const Ts&... args) {
-    std::vector<std::string> parts;
-    parts.reserve(sizeof...(Ts));
-    (parts.push_back(cp3::runtime::formatValue(args)), ...);
-    return join(parts);
+    // Join directly into the result: the previous form materialized a
+    // std::vector<std::string> (one heap allocation per call) and then copied
+    // every part again in join(). The fold still evaluates left to right and
+    // each argument is still rendered by the same qualified formatValue call.
+    std::string out;
+    bool first = true;
+    auto append = [&](const auto& arg) {
+        if (!first) {
+            out += ' ';
+        }
+        first = false;
+        if constexpr (std::is_same_v<std::decay_t<decltype(arg)>, std::string>) {
+            // formatValue(const std::string&) is the identity (runtime.cpp),
+            // so appending the argument avoids its copy.
+            out += arg;
+        } else {
+            out += cp3::runtime::formatValue(arg);
+        }
+    };
+    (append(args), ...);
+    return out;
 }
 
 }  // namespace detail
@@ -225,6 +245,16 @@ inline void warnParts(const std::vector<std::string>& parts) {
 inline void errorParts(const std::vector<std::string>& parts) {
     writeLineStderr(detail::join(parts));
 }
+
+// The one-line forms: codegen sends a single fixed argument's rendered string
+// here directly, so a one-argument log pays for no std::vector materialization
+// and no join copy on the way to writeLine{Stdout,Stderr}. The text is already
+// rendered (cp3_ts / formatObject) by the caller, exactly as the parts form's
+// elements are; binding it by const reference adds no copy of its own.
+inline void logLine(const std::string& text) { writeLineStdout(text); }
+inline void infoLine(const std::string& text) { writeLineStdout(text); }
+inline void warnLine(const std::string& text) { writeLineStderr(text); }
+inline void errorLine(const std::string& text) { writeLineStderr(text); }
 
 // `.log` / `.info` -> stdout.
 template <class... Ts>

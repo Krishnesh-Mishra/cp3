@@ -37,6 +37,7 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -771,20 +772,26 @@ void TlsSocketImpl::pumpWrite() {
         std::fprintf(stderr, "[tls] pumpWrite skip (secure=%d pending=%zu)\n", secure ? 1 : 0, plaintextOut.size());
         return;
     }
-    const auto chunk = plaintextOut;
-    plaintextOut.clear();
-    std::fprintf(stderr, "[tls] pumpWrite begin n=%zu\n", chunk.size());
+    // Consume the queue in place: no snapshot copy. `queued` bounds this
+    // pump to the bytes present on entry (SSL_write into a memory BIO runs
+    // no user callbacks, so nothing appends mid-pump today; the bound keeps
+    // that true by construction). Consumed prefixes are erased once.
+    const std::size_t queued = plaintextOut.size();
+    std::fprintf(stderr, "[tls] pumpWrite begin n=%zu\n", queued);
     std::size_t off = 0;
-    std::uint8_t buf[16384];
-    while (off < chunk.size()) {
-        const std::size_t n = chunk.size() - off > sizeof(buf) ? sizeof(buf) : chunk.size() - off;
-        if (engine->writePlaintext(reinterpret_cast<const std::uint8_t*>(chunk.data()) + off, n) != EngineStatus::Ok) {
-            plaintextOut = chunk.substr(off) + plaintextOut;  // requeue, fail closed next pump
+    while (off < queued) {
+        const std::size_t n = queued - off > 16384 ? 16384 : queued - off;
+        if (engine->writePlaintext(reinterpret_cast<const std::uint8_t*>(plaintextOut.data()) + off, n) != EngineStatus::Ok) {
+            // Requeue: drop only the consumed prefix; the unwritten
+            // remainder (plus anything appended during the pump) stays
+            // queued, in order, for the next pump.
+            if (off > 0) plaintextOut.erase(0, off);
             break;
         }
         off += n;
         bytesOut += static_cast<double>(n);
     }
+    if (off == queued) plaintextOut.erase(0, off);
     flushCiphertext();
 }
 
@@ -984,18 +991,50 @@ void TlsSocket::on(const std::string& event, std::function<void(Thrown)> handler
 }
 
 bool TlsSocket::write(const std::string& data) const {
+    return write(std::string_view(data.data(), data.size()));
+}
+bool TlsSocket::write(std::string_view data) const {
     if (impl_->destroyed || impl_->writeEnded) return false;
     if (!impl_->secure) {
         impl_->emitError(TlsError::thrown(TlsErrorCode::kNotConnected,
                                           "write before secureConnect"));
         return false;
     }
-    impl_->plaintextOut += data;
+    // Fast path: nothing is queued, so the view goes straight into
+    // SSL_write in 16 KiB slices (the slice size pumpWrite has always used,
+    // and safely inside the engine's int length). SSL_write copies each
+    // slice into the out-BIO synchronously, so the view is fully consumed
+    // before return and never stored. bytesOut advances only for slices
+    // SSL_write accepted, exactly as in pumpWrite.
+    if (!data.empty() && impl_->engine && impl_->plaintextOut.empty()) {
+        std::size_t off = 0;
+        while (off < data.size()) {
+            const std::size_t n = data.size() - off > 16384 ? 16384 : data.size() - off;
+            if (impl_->engine->writePlaintext(
+                    reinterpret_cast<const std::uint8_t*>(data.data()) + off, n) != detail::EngineStatus::Ok) {
+                // Owned remainder: the one copy on this failure path,
+                // queued ahead of any later write, in order.
+                impl_->plaintextOut.append(data.data() + off, data.size() - off);
+                break;
+            }
+            off += n;
+            impl_->bytesOut += static_cast<double>(n);
+        }
+        impl_->flushCiphertext();
+        return true;
+    }
+    // Queued path: a previous partial SSL_write left owned bytes pending
+    // (appending preserves their order; an empty view lands here too and
+    // simply retries the pump, as write("") always has), or there is no
+    // engine to feed yet. pumpWrite drains it synchronously.
+    if (!data.empty()) impl_->plaintextOut.append(data.data(), data.size());
     impl_->pumpWrite();
     return true;
 }
 bool TlsSocket::write(const buffer::Buffer& data) const {
-    return write(data.bytes());
+    // view() borrows the Buffer's shared owner; write(string_view)
+    // consumes it synchronously (see above), so no bytes() copy is made.
+    return write(data.view());
 }
 
 void TlsSocket::end() const { impl_->beginClose(); }

@@ -25,6 +25,7 @@
 #include <memory>
 #include <mutex>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <utility>
 
@@ -158,11 +159,16 @@ bool prepareOp(const std::shared_ptr<FetchOp>& op) {
 // =============================================================================
 struct WriteRequest {
     uv_write_t req{};
-    std::string data;
+    std::string data;  // owned: request head, or accumulated upload bytes
+    // A one-shot body rides as bufs[1]: a view into op->init.body /
+    // op->init.blobBody, kept alive (and unmutated) by the shared_ptr below
+    // until onWriteDone deletes this request -- no head+body copy/alloc.
+    uv_buf_t bufs[2]{};
+    unsigned int nbufs = 1;
     std::shared_ptr<FetchOp> op;
 };
 
-void flushWrites(const std::shared_ptr<FetchOp>& op);
+void flushWrites(const std::shared_ptr<FetchOp>& op, std::string_view bodyView);
 
 void onWriteDone(uv_write_t* req, int status) {
     auto* write = reinterpret_cast<WriteRequest*>(req);
@@ -175,25 +181,58 @@ void onWriteDone(uv_write_t* req, int status) {
         failOp(op, "std/network: could not send the request");
         return;
     }
-    flushWrites(op);
+    flushWrites(op, std::string_view{});
 }
 
-void flushWrites(const std::shared_ptr<FetchOp>& op) {
-    if (op->done || op->writeActive || op->outbox.empty()) return;
-    if (op->tls) {
-        auto* sock = static_cast<tls::TlsSocket*>(op->tls.get());
-        if (sock != nullptr) sock->write(std::move(op->outbox));
-        else op->outbox.clear();
+void flushWrites(const std::shared_ptr<FetchOp>& op, std::string_view bodyView) {
+    if (op->done || op->writeActive || op->outbox.empty()) {
+        // A body view that cannot start now (write in flight) falls back to
+        // an owned append behind the queued head, so the later flush still
+        // sends head+body in order. Unreachable on the normal path, where
+        // sendRequest runs before any write is active.
+        if (!op->done && !bodyView.empty()) {
+            op->outbox.append(bodyView.data(), bodyView.size());
+        }
         return;
     }
-    if (!op->conn || !op->conn->tcpReady) return;  // queued before the handle exists (TLS-less path)
+    if (op->tls) {
+        // bodyView is always empty here: sendRequest appends the body to
+        // the outbox for the TLS sink, whose write() copies into its queue.
+        auto* sock = static_cast<tls::TlsSocket*>(op->tls.get());
+        if (sock != nullptr) {
+            // write() takes a const& (the old std::move moved nothing), so
+            // erase the sent prefix explicitly; the previous code left the
+            // whole outbox queued and re-sent it with the next chunk.
+            // Erasing only the sent prefix also preserves any chunk a
+            // reentrant callback appended during write().
+            const std::size_t sent = op->outbox.size();
+            if (sock->write(op->outbox)) op->outbox.erase(0, sent);
+        } else {
+            op->outbox.clear();
+        }
+        return;
+    }
+    if (!op->conn || !op->conn->tcpReady) {  // queued before the handle exists (TLS-less path)
+        if (!bodyView.empty()) op->outbox.append(bodyView.data(), bodyView.size());
+        return;
+    }
     auto* write = new WriteRequest;
     write->op = op;
     write->data = std::move(op->outbox);
     op->outbox.clear();
     op->writeActive = true;
-    uv_buf_t buf = uv_buf_init(write->data.data(), static_cast<unsigned int>(write->data.size()));
-    if (uv_write(&write->req, reinterpret_cast<uv_stream_t*>(&op->conn->tcp), &buf, 1, onWriteDone) != 0) {
+    write->bufs[0] = uv_buf_init(write->data.data(), static_cast<unsigned int>(write->data.size()));
+    write->nbufs = 1;
+    if (!bodyView.empty()) {
+        // libuv never writes into write buffers; the non-const char* is
+        // uv_buf_init's signature. The view stays valid until onWriteDone:
+        // this request holds the op (and its init) alive.
+        write->bufs[1] = uv_buf_init(const_cast<char*>(bodyView.data()),
+                                     static_cast<unsigned int>(bodyView.size()));
+        write->nbufs = 2;
+    }
+    if (uv_write(&write->req, reinterpret_cast<uv_stream_t*>(&op->conn->tcp), write->bufs,
+                 write->nbufs, onWriteDone) != 0) {
         delete write;
         op->writeActive = false;
         failOp(op, "std/network: could not send the request");
@@ -203,16 +242,31 @@ void flushWrites(const std::shared_ptr<FetchOp>& op) {
 /// Writes the request head (plus the one-shot body unless streaming), then
 /// attaches the streaming upload source when there is one.
 void sendRequest(const std::shared_ptr<FetchOp>& op) {
+    const bool hasBody = !op->streamUpload && op->init.hasBody;
+    // One-shot body viewed in place (selection must match buildRequest):
+    // Blob bytes live in the shared blobBody, string/Buffer bytes in
+    // init.body. The plain path sends it as a second uv_buf with no copy;
+    // the TLS sink takes one string, so there it is appended once.
+    const std::string& bodyBytes =
+        (op->init.bodyKind == FetchInit::BodyKind::BlobBody && op->init.blobBody)
+            ? op->init.blobBody->rawBytes()
+            : op->init.body;
     // The outbox is empty on every reachable call (connect/secureConnect
     // fire once, before any upload chunk can be queued), so move-assign the
     // built head instead of appending a copy of it; the append branch keeps
     // the old semantics if that invariant is ever broken.
+    std::string head = buildRequest(*op);
     if (op->outbox.empty()) {
-        op->outbox = buildRequest(*op);
+        op->outbox = std::move(head);
     } else {
-        op->outbox.append(buildRequest(*op));
+        op->outbox.append(head);
     }
-    flushWrites(op);
+    if (op->tls) {
+        if (hasBody) op->outbox.append(bodyBytes);
+        flushWrites(op, std::string_view{});
+    } else {
+        flushWrites(op, hasBody ? std::string_view(bodyBytes) : std::string_view{});
+    }
     if (op->streamUpload) attachUploadStream(op);
 }
 
@@ -502,7 +556,7 @@ std::shared_ptr<FetchOp> beginFetch(const UrlParts& url, const FetchInit& init,
 void queueUpload(const std::shared_ptr<FetchOp>& op, std::string bytes) {
     if (op->done) return;
     op->outbox += std::move(bytes);
-    flushWrites(op);
+    flushWrites(op, std::string_view{});
 }
 
 void attachUploadStream(const std::shared_ptr<FetchOp>& op) {
@@ -513,8 +567,15 @@ void attachUploadStream(const std::shared_ptr<FetchOp>& op) {
         [op](const std::string& chunk) {
             if (op->done || op->streamEnded) return;
             char hex[24];
-            std::snprintf(hex, sizeof(hex), "%zx", chunk.size());
-            queueUpload(op, std::string(hex) + "\r\n" + chunk + "\r\n");
+            const int hexLen = std::snprintf(hex, sizeof(hex), "%zx", chunk.size());
+            // Frame straight into the outbox. The previous temporary
+            // (std::string(hex) + "\r\n" + chunk + "\r\n") allocated and
+            // copied the chunk once, then queueUpload copied it again.
+            op->outbox.append(hex, hexLen > 0 ? static_cast<std::size_t>(hexLen) : 0);
+            op->outbox.append("\r\n");
+            op->outbox.append(chunk);
+            op->outbox.append("\r\n");
+            flushWrites(op, std::string_view{});
         },
         [op]() {
             if (op->done || op->streamEnded) return;

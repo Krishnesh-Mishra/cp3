@@ -266,7 +266,9 @@ void Generator::emitClassStruct(const ClassModel& cm, std::string& out,
     //
     // Classes on the local (confinement-optimized) ABI do NOT derive
     // `SharedBase`; they have no weak-ptr control block and so do not support
-    // `shared_from_this`.
+    // `shared_from_this`. A plainValueOnly class (escape analysis proved it
+    // exists only as a contained value-array element, never as a handle)
+    // likewise derives nothing.
     const std::string selfBase = cm.structName + templateUseOf(cm);
     std::string bases;
     const ClassModel* baseClass = nullptr;
@@ -282,7 +284,7 @@ void Generator::emitClassStruct(const ClassModel& cm, std::string& out,
     if (cycleCollector) {
         if (!bases.empty()) bases += ", ";
         bases += "public ::cp3::runtime::CycleObject";
-    } else if (!cm.localRef) {
+    } else if (!cm.localRef && !cm.plainValueOnly) {
         // Only add a direct `SharedBase` base for classes whose parent does
         // not provide it transitively. The base provides `SharedBase`
         // transitively only when it is a non-built-in Ref-ABI class defined
@@ -308,8 +310,11 @@ void Generator::emitClassStruct(const ClassModel& cm, std::string& out,
                             : ModelRegistry::get().classByName(cm.baseName);
     // The first non-builtin class in an inheritance chain owns the runtime type
     // stamp. Every `new` site overwrites it with the concrete class id. A
-    // cycle-capable class inherits the stamp from `CycleObject`.
-    if (!cycleCollector && (base == nullptr || base->builtin)) {
+    // cycle-capable class inherits the stamp from `CycleObject`. A
+    // plainValueOnly class declares no stamp: the exclusivity proof admits no
+    // `instanceof`, subclass, or handle construction that could read it.
+    if (!cycleCollector && !cm.plainValueOnly &&
+        (base == nullptr || base->builtin)) {
         line(out, indent + 1,
              "unsigned int cp3_type_id = " + std::to_string(cm.typeId) + "u;");
     }
@@ -411,7 +416,9 @@ void Generator::emitClassStruct(const ClassModel& cm, std::string& out,
     if (cm.local && !cm.namespaceScope) return;
     // A generic class's formatter is a template over its own type parameters,
     // so a `Ref<Box<T>>` formats through the class's `toString` (spec §15).
-    if (hasToString(cm)) {
+    // A plainValueOnly class gets no overload: no Ref<C> value can exist for
+    // the formatter to spell (the in-struct cp3ToText above is unaffected).
+    if (hasToString(cm) && !cm.plainValueOnly) {
         if (cm.typeParams.empty()) {
             line(out, indent, "inline std::string cp3_ts(const " +
                                   classRefCpp(cm) +

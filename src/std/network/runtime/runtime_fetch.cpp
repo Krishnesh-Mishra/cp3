@@ -898,12 +898,20 @@ std::string buildRequest(const FetchOp& op) {
     const bool streaming = op.init.bodyKind == FetchInit::BodyKind::Stream;
     const std::string_view method =
         op.init.method.empty() ? std::string_view("GET") : std::string_view(op.init.method);
-    const bool appendBody = !streaming && op.init.hasBody;
-    // Estimate the whole head (+ one-shot body) up front and append into one
-    // reserved buffer: no `operator+` intermediate strings and no growth
-    // reallocs. The 192-byte slack covers every fixed line (request-line
-    // suffix, Host/Accept/Connection, the default Accept-Encoding or the
-    // chunked line, the Content-Length line, the blank line).
+    // One-shot body viewed in place (never copied into the head): Blob
+    // bytes live in the shared blobBody, string/Buffer bytes in init.body.
+    // The transport sends this view as a second write buffer (plain http)
+    // or appends it for the one-string TLS sink (runtime_fetch_io.cpp);
+    // only its size is needed here, for Content-Length.
+    const std::string& bodyBytes =
+        (op.init.bodyKind == FetchInit::BodyKind::BlobBody && op.init.blobBody)
+            ? op.init.blobBody->rawBytes()
+            : op.init.body;
+    // Estimate the whole head up front and append into one reserved buffer:
+    // no `operator+` intermediate strings and no growth reallocs. The
+    // 192-byte slack covers every fixed line (request-line suffix,
+    // Host/Accept/Connection, the default Accept-Encoding or the chunked
+    // line, the Content-Length line, the blank line).
     std::size_t headerBytes = 0;
     if (op.init.headers) {
         // First pass only sizes the reserve; `forEach` visits the map in the
@@ -915,7 +923,7 @@ std::string buildRequest(const FetchOp& op) {
     }
     std::string request;
     request.reserve(method.size() + op.url.target.size() + op.authority.size() +
-                    headerBytes + (appendBody ? op.init.body.size() : 0) + 192);
+                    headerBytes + 192);
     const auto append = [&request](std::string_view part) {
         request.append(part.data(), part.size());
     };
@@ -953,13 +961,18 @@ std::string buildRequest(const FetchOp& op) {
         append("Transfer-Encoding: chunked\r\n");
     } else if (op.init.hasBody) {
         append("Content-Length: ");
-        append(std::to_string(op.init.body.size()));
+        // Stack-buffer decimal: no std::to_string temporary for the length.
+        char digits[24];
+        std::size_t pos = sizeof(digits);
+        std::size_t value = bodyBytes.size();
+        do {
+            digits[--pos] = static_cast<char>('0' + value % 10);
+            value /= 10;
+        } while (value != 0);
+        append(std::string_view(digits + pos, sizeof(digits) - pos));
         append("\r\n");
     }
     append("\r\n");
-    if (appendBody) {
-        append(op.init.body);
-    }
     return request;
 }
 
@@ -1800,7 +1813,9 @@ Promise<FetchResponse> fetch(const std::string& url, const FetchInit& init) {
             break;
         case FetchInit::BodyKind::BlobBody:
             if (effective.blobBody) {
-                effective.body = effective.blobBody->rawBytes();
+                // No body copy here: buildRequest sizes Content-Length
+                // from blobBody and the transport views its bytes in place
+                // (the shared blobBody rides along in the op/chain init).
                 effective.hasBody = true;
                 if (!mapHasHeader(effective.headers, "content-type") &&
                     !effective.blobBody->type().empty()) {

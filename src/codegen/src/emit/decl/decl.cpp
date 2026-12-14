@@ -29,6 +29,7 @@
 #include "detail/generator/family.h"
 #include "detail/generator/mangle.h"
 #include "detail/expr/pattern_emitter.h"
+#include "emit/class/auto_weak.h"
 #include "detail/generator/type_map.h"
 #include "cp3/diag/diagnostic_codes.hpp"
 
@@ -65,6 +66,40 @@ bool admissibleArrayRefElement(const CppInfo& ec) {
            ec.cpp.rfind("::cp3::runtime::CycleRef<", 0) == 0;
 }
 
+// The binding shapes `arrayRefDeclText` may bind by reference for a
+// field-read or identifier-alias declarator: the counted handles and
+// nested arrays above, bare or behind `OptionalHandle<H>` (the
+// `Node | null` field/parameter shape). Mirrors the proof-side gate
+// in support/core/array_refs.cpp (`fieldRefShapeOk`).
+bool admissibleFieldRefElement(const CppInfo& ci) {
+    if (!ci.representable) return false;
+    // Bare shapes: a nested array or a counted class handle only —
+    // scalars keep the whole-unit index admission and never borrow a
+    // field slot here.
+    if (ci.shape == Shape::Array) {
+        return ci.cpp.rfind("::cp3::runtime::Array<", 0) == 0;
+    }
+    if (ci.shape == Shape::ClassRef) {
+        return ci.cpp.rfind("::cp3::runtime::Ref<", 0) == 0 ||
+               ci.cpp.rfind("::cp3::runtime::LocalRef<", 0) == 0 ||
+               ci.cpp.rfind("::cp3::runtime::CycleRef<", 0) == 0;
+    }
+    if (ci.shape != Shape::Optional && ci.shape != Shape::Maybe) {
+        return false;
+    }
+    static const std::string kPrefix = "::cp3::runtime::OptionalHandle<";
+    if (ci.cpp.rfind(kPrefix, 0) != 0 || ci.cpp.empty() ||
+        ci.cpp.back() != '>') {
+        return false;
+    }
+    const std::string inner =
+        ci.cpp.substr(kPrefix.size(), ci.cpp.size() - kPrefix.size() - 1);
+    return inner.rfind("::cp3::runtime::Array<", 0) == 0 ||
+           inner.rfind("::cp3::runtime::Ref<", 0) == 0 ||
+           inner.rfind("::cp3::runtime::LocalRef<", 0) == 0 ||
+           inner.rfind("::cp3::runtime::CycleRef<", 0) == 0;
+}
+
 // The generated-code spelling of the always-inline hint on a qualifying
 // definition (see addFunction): no CP3_ALWAYS_INLINE exists in the runtime
 // headers (only CP3_NOINLINE in cp3/core/arith.hpp and the third-party
@@ -76,15 +111,20 @@ bool admissibleArrayRefElement(const CppInfo& ec) {
 // string literals escape newlines, so a cp3 string in a body cannot forge
 // the marker line).
 constexpr const char* kAlwaysInlineMacroLine =
-    "#define CP3_ALWAYS_INLINE __attribute__((always_inline)) inline\n";
+    "#define CP3_ALWAYS_INLINE __attribute__((always_inline))\n";
 constexpr const char* kAlwaysInlineMacroBlock =
     "#ifndef CP3_ALWAYS_INLINE\n"
     "#if defined(_MSC_VER)\n"
     "#define CP3_ALWAYS_INLINE __forceinline\n"
     "#elif defined(__clang__) || defined(__GNUC__)\n"
-    "#define CP3_ALWAYS_INLINE __attribute__((always_inline)) inline\n"
+    // Attribute ONLY, no `inline` keyword: the forward declaration is
+    // shared with the generated header and stays a plain declaration,
+    // so a cross-TU caller links against this definition's ordinary
+    // external copy instead of an undefined inline reference. Same-TU
+    // callers still see the body and inline.
+    "#define CP3_ALWAYS_INLINE __attribute__((always_inline))\n"
     "#else\n"
-    "#define CP3_ALWAYS_INLINE inline\n"
+    "#define CP3_ALWAYS_INLINE\n"
     "#endif\n"
     "#endif  // CP3_ALWAYS_INLINE\n";
 
@@ -130,12 +170,15 @@ std::optional<std::uint32_t> alwaysInlineBindingOf(const SemaResult& sema,
 // its own locals and numeric module consts (immutable, so their values
 // cannot change under the call); write only its parameters (never `ref`,
 // never with defaults, never rest or destructured) and its locals; touch no
-// member or index expression at all except an unbound `Math.*` call root;
+// member expression except an unbound `Math.*` call root, and no index
+// expression except a plain scalar-array read in always-inline mode
+// (`scalarArrayIndexOk` below; pure mode keeps rejecting it, because the
+// bounds panic of the read is exactly what the pure verdict excludes);
 // nest no function, arrow, class or enum; and call nothing except unbound
 // `Math.*` members and the unshadowed `parseTo` scalar-conversion builtin
 // on a single numeric argument (the spectral-norm `A(i, j)` shape:
 // `const den = ...; return 1.0 / parseTo<f64>(den)`). Everything else - other
-// globals read or written, `this`, member/index reads, spreads, weak
+// globals read or written, `this`, member reads, spreads, weak
 // handles, `throw`, `for-of`/`for-in` and `catch` bindings - rejects, as do
 // a `try` statement (an EH region need not force-inline) and any breach of
 // the size caps above. Parameter bindings are the `Parameter` node ids and
@@ -242,7 +285,6 @@ protected:
             case NodeKind::ArrayPattern:
             case NodeKind::ObjectPattern:
             case NodeKind::ThisExpr:
-            case NodeKind::IndexExpr:
             case NodeKind::ThrowStatement:
             case NodeKind::TryStatement:
             case NodeKind::ForOfStatement:
@@ -251,6 +293,16 @@ protected:
             case NodeKind::WeakExpr:
                 reject = true;
                 return true;
+            case NodeKind::IndexExpr: {
+                // Plain scalar-array reads only (see scalarArrayIndexOk);
+                // every other index form keeps the wholesale rejection.
+                if (!scalarArrayIndexOk(
+                        static_cast<const IndexExpr&>(node))) {
+                    reject = true;
+                    return true;
+                }
+                break;
+            }
             case NodeKind::StringLiteral:
             case NodeKind::NullLiteral:
             case NodeKind::UndefinedLiteral:
@@ -489,6 +541,108 @@ private:
                base.kind == TypeKind::Native;
     }
 
+    // Plain scalar-array index admission (always-inline mode only): a
+    // non-optional `recv[i]` read whose receiver is a plain identifier
+    // bound to one of this function's parameters or locals with binding
+    // type `Array<E>`, `E` a representable scalar (number/native/boolean/
+    // string, a literal element type widened to its base). The emitted
+    // `arrayAt` keeps its bounds panic identical inline or outlined, so
+    // inlining is layout-only here and lets call-site cloners see the
+    // read; pure mode never admits it (that panic is exactly what the
+    // pure verdict must exclude). Snapshot receivers need no exclusion:
+    // the read spells the same `arrayAt` either way and snapshot dispatch
+    // keys on the call-site receiver binding, not this parameter/local.
+    // The index itself must be plain (`plainIndexExprOk`).
+    bool scalarArrayIndexOk(const IndexExpr& ix) const {
+        if (pureMode_ || ix.optional || !ix.object || !ix.index ||
+            ix.object->kind != NodeKind::Identifier) {
+            return false;
+        }
+        const auto& recv = static_cast<const Identifier&>(*ix.object);
+        const auto binding = alwaysInlineBindingOf(sema_, recv.nodeId);
+        if (!binding || (paramBindings_.count(*binding) == 0 &&
+                         localBindings_.count(*binding) == 0)) {
+            return false;
+        }
+        // The binding's declared type (the same symbols table
+        // pureBindingOk reads); the receiver node's own type is the
+        // fallback only when the binding has no symbol entry at all.
+        const Type* recvType = nullptr;
+        if (const auto sym = sema_.symbols.find(*binding);
+            sym != sema_.symbols.end()) {
+            recvType = &sym->second.type;
+        } else {
+            recvType = sema_.typeOf(recv.nodeId);
+        }
+        if (recvType == nullptr || recvType->kind != TypeKind::Array ||
+            recvType->parts.empty()) {
+            return false;
+        }
+        const Type& elem = recvType->parts.front();
+        const Type base = elem.isLiteral() ? elem.literalBaseType() : elem;
+        if (base.kind != TypeKind::F64 && base.kind != TypeKind::Native &&
+            base.kind != TypeKind::Boolean && base.kind != TypeKind::String) {
+            return false;
+        }
+        return classify(base).representable &&
+               plainIndexExprOk(ix.index.get());
+    }
+
+    // The plain index expressions of scalarArrayIndexOk: identifiers over
+    // this frame's parameters and locals (narrower than readIdentifier,
+    // which also admits numeric module consts), numeric literals, and
+    // unary/binary combinations of those. Everything else rejects: any
+    // call (even an otherwise admitted Math/parseTo call), any write
+    // (`++`, assignment, ...), member or nested index reads, conditionals
+    // and logicals, and every other literal/node kind. The walk still
+    // re-checks every node it descends into, so this is a gate on top of
+    // the scan's own purity machinery, not a replacement for it.
+    bool plainIndexExprOk(const Expr* e) const {
+        if (e == nullptr) return false;
+        switch (e->kind) {
+            case NodeKind::Identifier: {
+                const auto binding = alwaysInlineBindingOf(sema_, e->nodeId);
+                return binding && (paramBindings_.count(*binding) != 0 ||
+                                   localBindings_.count(*binding) != 0);
+            }
+            case NodeKind::NumberLiteral:
+                return true;
+            case NodeKind::UnaryExpr: {
+                const auto& unary = static_cast<const UnaryExpr&>(*e);
+                return (unary.op == UnaryOp::Negate ||
+                        unary.op == UnaryOp::Plus ||
+                        unary.op == UnaryOp::BitNot) &&
+                       plainIndexExprOk(unary.operand.get());
+            }
+            case NodeKind::BinaryExpr: {
+                const auto& binary = static_cast<const BinaryExpr&>(*e);
+                // Arithmetic/bitwise operators only: comparisons, equality,
+                // `in` and `instanceof` yield non-index values and reject.
+                switch (binary.op) {
+                    case BinaryOp::Add:
+                    case BinaryOp::Subtract:
+                    case BinaryOp::Multiply:
+                    case BinaryOp::Divide:
+                    case BinaryOp::Modulo:
+                    case BinaryOp::Power:
+                    case BinaryOp::BitAnd:
+                    case BinaryOp::BitOr:
+                    case BinaryOp::BitXor:
+                    case BinaryOp::ShiftLeft:
+                    case BinaryOp::ShiftRight:
+                    case BinaryOp::UnsignedShiftRight:
+                        break;
+                    default:
+                        return false;
+                }
+                return plainIndexExprOk(binary.left.get()) &&
+                       plainIndexExprOk(binary.right.get());
+            }
+            default:
+                return false;
+        }
+    }
+
     // Pure-mode type gate: `number`/`boolean`/`f64` only - the spellings
     // whose every operator lowering in this body is a direct double/bool
     // operation (or a verified-pure helper, see pureCallOk), never a
@@ -579,6 +733,379 @@ private:
     std::size_t statements_ = 0;
 };
 
+// -----------------------------------------------------------------------------
+// Callback monomorphization admission (see addFunction's population block).
+//
+// A top-level function with a function-typed parameter normally spells that
+// parameter `std::function<...>` (by value), so every call through it inside
+// the body is an indirect call. When EVERY call site in the unit supplies
+// the parameter from an inline arrow, or forwards another admitted
+// parameter of the directly enclosing function (recursion and comparator
+// forwarding included), the parameter can instead be a deduced template
+// parameter (`template <typename cp3_T<i>> ... f(cp3_T<i> cmp)`): the
+// call site deduces the arrow's closure type and the body calls it
+// directly, inlinable. Admission is whole-unit and fail-closed: any other
+// origin (variable, member, import, returned closure, spread, missing
+// argument), any other use of the parameter (stored, returned, written,
+// compared, merely read, used from a nested frame), any use of the host
+// function as a value (anything but a direct callee), or any reference the
+// walk cannot see (a class body, an `as`/`!` wrapper, a type query -
+// detected through sema's resolvedBindings table, whose every reference
+// must appear in the walk's seen set) disqualifies the parameter (host
+// misuse disqualifies every parameter of the host). A greatest fixed
+// point removes forwarders whose target fell out; a least fixed point
+// then keeps only parameters grounded in at least one inline arrow, so a
+// pure forwarding cycle with no inline origin stays `std::function`.
+// -----------------------------------------------------------------------------
+
+struct MonoCandidate {
+    std::uint32_t host = 0;    // FunctionDeclaration nodeId
+    std::size_t index = 0;     // parameter position
+    std::uint32_t param = 0;   // Parameter nodeId (its sema binding)
+    std::size_t arity = 0;     // function type's parameter count
+    std::string hostName;
+};
+
+struct MonoCallSite {
+    const CallExpr* call = nullptr;
+    std::uint32_t frame = 0;   // enclosing frame nodeId (0 at top level)
+};
+
+struct MonoRefSite {
+    std::uint32_t node = 0;
+    std::uint32_t binding = 0;
+    bool hasBinding = false;
+    bool write = false;
+    std::string name;
+    std::uint32_t frame = 0;
+};
+
+class MonoCallbackWalk final : public detail::StructuralWalk {
+public:
+    explicit MonoCallbackWalk(const SemaResult& sema) : sema_(sema) {}
+
+    std::vector<MonoCallSite> calls;
+    std::vector<MonoRefSite> refs;
+    std::unordered_set<std::uint32_t> seen;
+
+protected:
+    bool onNode(const Node& node) override {
+        if (node.kind == NodeKind::CallExpr) {
+            calls.push_back(MonoCallSite{&static_cast<const CallExpr&>(node), frame()});
+        }
+        return false;
+    }
+    void readIdentifier(const Identifier& id) override { record(id, false); }
+    void writeIdentifier(const Identifier& id) override { record(id, true); }
+    void enterFrame(const Node& node, const ParamList*) override {
+        frames_.push_back(node.nodeId);
+    }
+    void leaveFrame() override {
+        if (!frames_.empty()) frames_.pop_back();
+    }
+
+private:
+    std::uint32_t frame() const { return frames_.empty() ? 0 : frames_.back(); }
+    void record(const Identifier& id, bool write) {
+        seen.insert(id.nodeId);
+        MonoRefSite ref;
+        ref.node = id.nodeId;
+        ref.write = write;
+        ref.name = id.name;
+        ref.frame = frame();
+        if (auto it = sema_.resolvedBindings.find(id.nodeId);
+            it != sema_.resolvedBindings.end()) {
+            ref.hasBinding = true;
+            ref.binding = it->second;
+        }
+        refs.push_back(std::move(ref));
+    }
+
+    const SemaResult& sema_;
+    std::vector<std::uint32_t> frames_;
+};
+
+// An inline arrow that may become a deduced template argument: not async,
+// not generic, no rest/ref/optional/defaulted parameters, arity equal to
+// the host parameter's function arity, and every parameter type concretely
+// spellable (an unannotated parameter sema left unknown is still fixed by
+// the expected function type at the call site, so it passes on the host
+// part's representability, which admission already proved).
+bool monoArrowAdmissible(const ArrowFunction& a, const SemaResult& sema,
+                         std::size_t arity) {
+    if (a.isAsync || !a.typeParams.empty() || a.params.size() != arity) {
+        return false;
+    }
+    const auto it = sema.functions.find(a.nodeId);
+    if (it == sema.functions.end() || it->second.paramTypes.size() < arity) {
+        return false;
+    }
+    for (std::size_t i = 0; i < arity; ++i) {
+        const Parameter* p = a.params[i].get();
+        if (!p || p->isRest || p->isRef || p->optional ||
+            p->defaultValue) {
+            return false;
+        }
+        const Type& t = it->second.paramTypes[i];
+        if (t.isUnknown() || t.isError()) {
+            if (p->type) return false;
+            continue;
+        }
+        const CppInfo ci = classify(t);
+        if (!ci.representable || ci.shape == Shape::Void) return false;
+    }
+    return true;
+}
+
+std::unordered_map<std::uint32_t, std::unordered_set<std::uint32_t>>
+admitMonoCallbacks(const SemaResult& sema, const Program& program,
+                   const std::vector<MonoCandidate>& prelim) {
+    std::unordered_map<std::uint32_t, std::unordered_set<std::uint32_t>> out;
+    if (prelim.empty()) return out;
+    const std::size_t count = prelim.size();
+
+    std::unordered_map<std::uint32_t, std::size_t> byParam;
+    std::unordered_map<std::uint64_t, std::size_t> byHostIndex;
+    std::unordered_map<std::uint32_t, std::string> hostNames;
+    std::unordered_set<std::uint32_t> hosts;
+    for (std::size_t idx = 0; idx < count; ++idx) {
+        const MonoCandidate& c = prelim[idx];
+        byParam[c.param] = idx;
+        byHostIndex[(static_cast<std::uint64_t>(c.host) << 32) | c.index] = idx;
+        hostNames.try_emplace(c.host, c.hostName);
+        hosts.insert(c.host);
+    }
+
+    MonoCallbackWalk walk(sema);
+    for (const auto& stmtPtr : program.body) {
+        if (stmtPtr) walk.walk(*stmtPtr);
+    }
+
+    std::unordered_map<std::uint32_t, const CallExpr*> calleeCall;
+    std::unordered_map<std::uint32_t, std::uint32_t> callFrame;
+    std::unordered_map<std::uint32_t, std::uint32_t> callHost;
+    std::unordered_map<std::uint32_t, std::vector<MonoCallSite>> callsByHost;
+    std::unordered_map<std::uint32_t, std::pair<const CallExpr*, std::size_t>> argUse;
+    for (const MonoCallSite& site : walk.calls) {
+        const CallExpr& call = *site.call;
+        callFrame[call.nodeId] = site.frame;
+        for (std::size_t pos = 0; pos < call.arguments.size(); ++pos) {
+            const Expr* arg = call.arguments[pos].get();
+            if (arg && arg->kind == NodeKind::Identifier) {
+                argUse.emplace(arg->nodeId,
+                               std::pair<const CallExpr*, std::size_t>{site.call, pos});
+            }
+        }
+        if (!call.callee || call.callee->kind != NodeKind::Identifier) continue;
+        const Identifier& callee = static_cast<const Identifier&>(*call.callee);
+        calleeCall.emplace(callee.nodeId, site.call);
+        const auto bit = sema.resolvedBindings.find(callee.nodeId);
+        if (bit != sema.resolvedBindings.end() && hosts.count(bit->second) != 0) {
+            callsByHost[bit->second].push_back(site);
+            callHost.emplace(call.nodeId, bit->second);
+        }
+    }
+    std::unordered_map<std::uint32_t, std::vector<const MonoRefSite*>> refsByBinding;
+    for (const MonoRefSite& ref : walk.refs) {
+        if (ref.hasBinding) refsByBinding[ref.binding].push_back(&ref);
+    }
+
+    std::vector<char> active(count, 1);
+    const auto kill = [&active](std::size_t idx) -> bool {
+        if (!active[idx]) return false;
+        active[idx] = 0;
+        return true;
+    };
+
+    // Host misuse and walk-invisible references are absolute: compute them
+    // once, before the fixed point.
+    std::unordered_set<std::uint32_t> badHosts;
+    for (const MonoRefSite& ref : walk.refs) {
+        if (ref.hasBinding && hosts.count(ref.binding) != 0) {
+            bool ok = !ref.write;
+            if (ok) {
+                const auto cit = calleeCall.find(ref.node);
+                ok = cit != calleeCall.end() && !cit->second->optional &&
+                     cit->second->typeArgs.empty();
+            }
+            if (!ok) badHosts.insert(ref.binding);
+        } else if (!ref.hasBinding) {
+            for (const auto& entry : hostNames) {
+                if (ref.name == entry.second) badHosts.insert(entry.first);
+            }
+        }
+    }
+    for (const auto& entry : callsByHost) {
+        for (const MonoCallSite& site : entry.second) {
+            if (site.call->optional || !site.call->typeArgs.empty()) {
+                badHosts.insert(entry.first);
+            }
+        }
+    }
+    for (const auto& entry : sema.resolvedBindings) {
+        if (walk.seen.count(entry.first) != 0) continue;
+        if (hosts.count(entry.second) != 0) {
+            badHosts.insert(entry.second);
+        } else if (const auto pit = byParam.find(entry.second);
+                   pit != byParam.end()) {
+            kill(pit->second);
+        }
+    }
+    for (std::size_t idx = 0; idx < count; ++idx) {
+        if (badHosts.count(prelim[idx].host) != 0) kill(idx);
+    }
+
+    const auto hasSpread = [](const CallExpr& call) -> bool {
+        for (const auto& arg : call.arguments) {
+            if (arg && arg->kind == NodeKind::SpreadElement) return true;
+        }
+        return false;
+    };
+
+    // Greatest fixed point: a parameter survives only while every origin
+    // is an admissible inline arrow or a forwarding identifier of a
+    // surviving parameter used in that parameter's own frame, and every
+    // use is a direct call in its own frame or such a forwarding.
+    bool changed = true;
+    while (changed) {
+        changed = false;
+        for (std::size_t idx = 0; idx < count; ++idx) {
+            if (!active[idx]) continue;
+            const MonoCandidate& cand = prelim[idx];
+            bool bad = false;
+            const auto rit = refsByBinding.find(cand.param);
+            if (rit != refsByBinding.end()) {
+                for (const MonoRefSite* refp : rit->second) {
+                    const MonoRefSite& ref = *refp;
+                    if (ref.write) {
+                        bad = true;
+                        break;
+                    }
+                    bool ok = false;
+                    if (const auto cit = calleeCall.find(ref.node);
+                        cit != calleeCall.end() && ref.frame == cand.host &&
+                        !cit->second->optional && cit->second->typeArgs.empty()) {
+                        ok = true;
+                    }
+                    if (!ok) {
+                        if (const auto ait = argUse.find(ref.node);
+                            ait != argUse.end()) {
+                            const CallExpr& call = *ait->second.first;
+                            const auto hit = callHost.find(call.nodeId);
+                            const auto fit = callFrame.find(call.nodeId);
+                            if (hit != callHost.end() && fit != callFrame.end() &&
+                                fit->second == cand.host && !call.optional &&
+                                call.typeArgs.empty()) {
+                                const std::uint64_t key =
+                                    (static_cast<std::uint64_t>(hit->second) << 32) |
+                                    ait->second.second;
+                                const auto tit = byHostIndex.find(key);
+                                if (tit != byHostIndex.end() && active[tit->second]) {
+                                    ok = true;
+                                }
+                            }
+                        }
+                    }
+                    if (!ok) {
+                        bad = true;
+                        break;
+                    }
+                }
+            }
+            if (!bad) {
+                const auto cit = callsByHost.find(cand.host);
+                if (cit != callsByHost.end()) {
+                    for (const MonoCallSite& site : cit->second) {
+                        const CallExpr& call = *site.call;
+                        if (call.optional || !call.typeArgs.empty() ||
+                            hasSpread(call) || call.arguments.size() <= cand.index) {
+                            bad = true;
+                            break;
+                        }
+                        const Expr* arg = call.arguments[cand.index].get();
+                        if (!arg) {
+                            bad = true;
+                            break;
+                        }
+                        if (arg->kind == NodeKind::ArrowFunction) {
+                            if (!monoArrowAdmissible(
+                                    static_cast<const ArrowFunction&>(*arg), sema,
+                                    cand.arity)) {
+                                bad = true;
+                                break;
+                            }
+                        } else if (arg->kind == NodeKind::Identifier) {
+                            const auto bit =
+                                sema.resolvedBindings.find(arg->nodeId);
+                            const auto qit =
+                                bit == sema.resolvedBindings.end()
+                                    ? byParam.end()
+                                    : byParam.find(bit->second);
+                            if (qit == byParam.end() || !active[qit->second] ||
+                                site.frame != prelim[qit->second].host) {
+                                bad = true;
+                                break;
+                            }
+                        } else {
+                            bad = true;
+                            break;
+                        }
+                    }
+                }
+            }
+            if (bad && kill(idx)) changed = true;
+        }
+    }
+
+    // Least fixed point grounding: a survivor must be reachable from an
+    // inline arrow through forwarding calls (recursion alone, with no
+    // ultimate inline origin, is not enough).
+    std::vector<char> grounded(count, 0);
+    bool groundedChanged = true;
+    while (groundedChanged) {
+        groundedChanged = false;
+        for (std::size_t idx = 0; idx < count; ++idx) {
+            if (!active[idx] || grounded[idx]) continue;
+            const MonoCandidate& cand = prelim[idx];
+            const auto cit = callsByHost.find(cand.host);
+            if (cit == callsByHost.end()) continue;
+            for (const MonoCallSite& site : cit->second) {
+                const CallExpr& call = *site.call;
+                if (call.optional || !call.typeArgs.empty() || hasSpread(call) ||
+                    call.arguments.size() <= cand.index) {
+                    continue;
+                }
+                const Expr* arg = call.arguments[cand.index].get();
+                if (!arg) continue;
+                bool now = false;
+                if (arg->kind == NodeKind::ArrowFunction) {
+                    now = monoArrowAdmissible(
+                        static_cast<const ArrowFunction&>(*arg), sema, cand.arity);
+                } else if (arg->kind == NodeKind::Identifier) {
+                    const auto bit = sema.resolvedBindings.find(arg->nodeId);
+                    if (bit != sema.resolvedBindings.end()) {
+                        const auto qit = byParam.find(bit->second);
+                        now = qit != byParam.end() && grounded[qit->second] &&
+                              site.frame == prelim[qit->second].host;
+                    }
+                }
+                if (now) {
+                    grounded[idx] = 1;
+                    groundedChanged = true;
+                    break;
+                }
+            }
+        }
+    }
+
+    for (std::size_t idx = 0; idx < count; ++idx) {
+        if (active[idx] && grounded[idx]) {
+            out[prelim[idx].host].insert(prelim[idx].param);
+        }
+    }
+    return out;
+}
+
 }  // namespace
 
 // Records every function declared in this unit (including `export function`)
@@ -619,9 +1146,215 @@ void Generator::collectDeclaredNames(const Stmt& s) {
 // same index operand text (an enum index keeps its `static_cast<double>`),
 // and the same element type. Every check here is a guard that fails closed to
 // the copying spelling.
+//
+// The same set also carries proven field-read declarators
+// (`const child = node.left`, support/core/array_refs.cpp): those spell
+// `const <binding type>& name = <ordinary field-read text>`, where the
+// initializer is exactly the text the copying declarator would emit for
+// the member read (`emitModelMember` via `expr`) — receiver narrowing
+// included (`(*(node))->left`, `(field).value()` for a member-narrowed
+// read, `(recv).field` for a non-owning receiver). The guards below
+// re-derive that the read is a plain instance field storage (not a
+// method, getter, weak/auto-weak or static member, whose emission is a
+// lambda, a call or a temporary) and that the field storage type is
+// exactly the binding type, so the reference binds the same slot the
+// copy would read. `declaratorText` reaches this helper only under
+// `!intOn()`, the same gate as the index lane.
+//
+// The same set also carries proven identifier-alias declarators
+// (`const n = node`, support/core/array_refs.cpp): those spell
+// `const <binding type>& name = <ordinary identifier text>`, where the
+// initializer is exactly the text the copying declarator would emit
+// for the source read. The guards below re-derive that the source
+// resolves to a different, non-cell binding whose recorded storage
+// type spells exactly the binding type (a cell read spells `get()`, a
+// narrowed optional source still stores `OptionalHandle<H>` under a
+// bare slot read, and a narrow-to-u8 source stores `Array<uint8_t>`
+// under the cp3 element spelling — all keep the copying form), and
+// that a declared type is exactly the binding type. The slot-stability
+// and lifetime proof itself lives in support/core/array_refs.cpp.
 std::string Generator::arrayRefDeclText(const VariableDeclarator& d,
                                         const std::string& name) {
     if (arrayRefDecls_.count(d.nodeId) == 0) return std::string();
+    if (d.init && d.init->kind == NodeKind::MemberExpr) {
+        const auto& m = static_cast<const MemberExpr&>(*d.init);
+        if (m.optional || !m.object ||
+            m.object->kind != NodeKind::Identifier) {
+            return std::string();
+        }
+        const auto& rootId = static_cast<const Identifier&>(*m.object);
+        const auto rootBindingIt =
+            sema_.resolvedBindings.find(rootId.nodeId);
+        if (rootBindingIt == sema_.resolvedBindings.end()) {
+            return std::string();
+        }
+        const std::uint32_t rootBinding = rootBindingIt->second;
+        const CppInfo ci = bindingCpp(d);
+        if (!admissibleFieldRefElement(ci)) return std::string();
+        // A declared type is admitted only when it is exactly the
+        // binding type (the array-lane rule): only then does the
+        // annotation spell identically to the inferred binding.
+        if (d.type) {
+            std::optional<Type> announced = typeOfNode(*d.type);
+            if (!announced) announced = resolvedBindingType(d);
+            if (!announced || announced->isUnknown() ||
+                announced->isError() || *announced != ci.type) {
+                return std::string();
+            }
+        }
+        // A shared cell is read through `get()`; neither the candidate
+        // nor the root may spell that way. The root's cell-ness is
+        // proved by binding identity, never by a name lookup that
+        // passes on a miss: the use is resolved above to its sema
+        // binding id, and a missing symbol record, a canonical name
+        // other than the use spelling (the name-keyed environment
+        // lookup cannot then be trusted to denote this binding), a
+        // current-frame cell, a missing environment entry, or an
+        // env cell each keep the copying spelling - a reference
+        // bound through `get()` would bind the temporary copy.
+        if (isCell(name)) return std::string();
+        const auto ownerSym = sema_.symbols.find(rootBinding);
+        if (ownerSym == sema_.symbols.end() ||
+            ownerSym->second.name != rootId.name || isCell(rootId.name)) {
+            return std::string();
+        }
+        const auto owner = lookup(ownerSym->second.name);
+        if (!owner || owner->cell) return std::string();
+        // The receiver must narrow exactly as the ordinary member read
+        // requires (an un-narrowed optional receiver keeps the copying
+        // form, which reports the may-be-null error at the use site).
+        const auto narrowed = narrowedModelReceiver(m);
+        if (!narrowed) return std::string();
+        const ClassModel* cm = classModelOf(stripNullish(narrowed->rt));
+        if (cm == nullptr) return std::string();
+        const ClassMemberModel* mem =
+            findClassMemberChain(*cm, m.property, nullptr);
+        // A plain data field is the member whose slot the bare read
+        // binds: a declared property (or a constructor parameter
+        // property), never an accessor or method of the same name. A
+        // setter-only accessor with no such field has no slot a
+        // reference could bind - its `memberStorageType` is the
+        // setter's parameter type, which can coincidentally spell
+        // the binding type - so it rejects alongside the getter
+        // case below; a setter over a plain field does not affect
+        // the read and keeps the reference spelling.
+        const bool plainDataField =
+            mem != nullptr && mem->accessor == nullptr &&
+            (mem->field != nullptr || mem->parameterProperty != nullptr);
+        if (mem == nullptr || mem->isMethod || mem->isStatic ||
+            mem->isWeak || isAutoWeakField(sema_, *cm, mem->name) ||
+            findClassAccessor(*cm, m.property, true) != nullptr ||
+            (findClassAccessor(*cm, m.property, false) != nullptr &&
+             !plainDataField)) {
+            return std::string();
+        }
+        // The field storage must spell exactly the binding type: a bare
+        // read binds the slot (`(recv)->field` / `(recv).field`), and a
+        // member-narrowed read binds the held handle the `.value()`
+        // spelling returns. Anything else is a different C++ type than
+        // the ordinary declarator spells.
+        const Type storage = memberStorageType(*mem);
+        const CppInfo sci = classify(storage);
+        bool storageMatches = sci.representable && sci.cpp == ci.cpp &&
+                              sci.shape == ci.shape;
+        if (!storageMatches && sci.representable &&
+            (sci.shape == Shape::Optional || sci.shape == Shape::Maybe)) {
+            if (const Type* narrowedType = sema_.typeOf(m.nodeId);
+                narrowedType != nullptr && !narrowedType->isUnknown() &&
+                !narrowedType->isError() && !narrowedType->isNullish() &&
+                !narrowedType->isNullable() && !narrowedType->isUnion() &&
+                stripNullish(storage) == *narrowedType) {
+                const CppInfo inner = classify(stripNullish(storage));
+                storageMatches = inner.representable &&
+                                 inner.cpp == ci.cpp &&
+                                 inner.shape == ci.shape;
+            }
+        }
+        if (!storageMatches) return std::string();
+        // The initializer text is the ordinary field-read emission,
+        // verbatim (expected-type context included, as in
+        // declaratorText).
+        const std::optional<Type> savedExpected = expected_;
+        if (!ci.type.isUnknown() && !ci.type.isError()) {
+            expected_ = ci.type;
+        }
+        const std::string initText = expr(*d.init);
+        expected_ = savedExpected;
+        if (initText.empty() || initText == "0.0") return std::string();
+        return "const " + ci.cpp + "& " + name + " = " + initText;
+    }
+    if (d.init && d.init->kind == NodeKind::Identifier) {
+        const auto& srcId = static_cast<const Identifier&>(*d.init);
+        if (!d.id || d.id->kind != NodeKind::Identifier) {
+            return std::string();
+        }
+        // A same-named source would spell the candidate's own name in
+        // its initializer, denoting the binding being declared in C++.
+        if (srcId.name ==
+            static_cast<const Identifier&>(*d.id).name) {
+            return std::string();
+        }
+        const auto srcBinding = sema_.resolvedBindings.find(srcId.nodeId);
+        if (srcBinding == sema_.resolvedBindings.end() ||
+            srcBinding->second == d.nodeId) {
+            return std::string();
+        }
+        // An ordinary borrowed (T&) parameter source spells `T&`:
+        // `const Ref<T>& q = p` would be ill-typed. The proof-side
+        // admission rejects it too; mirror fail-closed here.
+        // Identity-borrowed parameters spell `const Ref<T>&`.
+        if (nonOwningParamDecls_.count(srcBinding->second) != 0 &&
+            identityBorrowParamDecls_.count(srcBinding->second) == 0) {
+            return std::string();
+        }
+        const CppInfo ci = bindingCpp(d);
+        if (!admissibleFieldRefElement(ci)) return std::string();
+        // A declared type is admitted only when it is exactly the
+        // binding type (the field-lane rule).
+        if (d.type) {
+            std::optional<Type> announced = typeOfNode(*d.type);
+            if (!announced) announced = resolvedBindingType(d);
+            if (!announced || announced->isUnknown() ||
+                announced->isError() || *announced != ci.type) {
+                return std::string();
+            }
+        }
+        // A narrow-to-u8 source stores `Array<std::uint8_t>` under the
+        // cp3 element spelling (the index-lane guard); neither binding
+        // may spell that way here.
+        if (narrowU8ArrayDecls_.count(srcBinding->second) != 0 ||
+            narrowU8ArrayDecls_.count(d.nodeId) != 0) {
+            return std::string();
+        }
+        // A cell is read through `get()` (a temporary copy), and the
+        // source slot's recorded storage type must spell exactly the
+        // binding type: a bare identifier read returns the slot as-is,
+        // so a narrowed optional source (storage `OptionalHandle<H>`,
+        // binding type the held handle) or any other spelling drift
+        // keeps the copying form. An unresolvable source (an import or
+        // a function name) has no proven slot.
+        if (isCell(name)) return std::string();
+        const auto src = lookup(srcId.name);
+        if (!src || src->cell) return std::string();
+        const CppInfo sci = classify(src->type);
+        if (!sci.representable || sci.cpp != ci.cpp ||
+            sci.shape != ci.shape) {
+            return std::string();
+        }
+        // The initializer text is the ordinary identifier emission,
+        // verbatim (expected-type context included, as in
+        // declaratorText).
+        const std::optional<Type> savedExpected = expected_;
+        if (!ci.type.isUnknown() && !ci.type.isError()) {
+            expected_ = ci.type;
+        }
+        const std::string initText = expr(*d.init);
+        expected_ = savedExpected;
+        if (initText.empty() || initText == "0.0" || initText == name) {
+            return std::string();
+        }
+        return "const " + ci.cpp + "& " + name + " = " + initText;
+    }
     if (!d.init || d.init->kind != NodeKind::IndexExpr) return std::string();
     const auto& ix = static_cast<const IndexExpr&>(*d.init);
     if (!ix.object || !ix.index) return std::string();
@@ -741,10 +1474,19 @@ std::string Generator::stringRefDeclText(const VariableDeclarator& d,
     // A shared cell is read through `get()`; a view binding is neither a
     // cell nor a view into a cell's possibly-reseated storage.
     if (isCell(name)) return std::string();
-    if (const auto owner = lookup(recvId.name);
-        owner && owner->cell) {
+    // The owner's cell-ness is proved by binding identity (the
+    // field-lane rule above): a missing symbol record, a canonical
+    // name other than the use spelling, a current-frame cell, a
+    // missing environment entry, or an env cell keeps the owning
+    // form -- a name lookup that passes on a miss would bind a view
+    // through `get()` over possibly-reseated storage.
+    const auto ownerSym = sema_.symbols.find(ownerBinding->second);
+    if (ownerSym == sema_.symbols.end() ||
+        ownerSym->second.name != recvId.name || isCell(recvId.name)) {
         return std::string();
     }
+    const auto owner = lookup(ownerSym->second.name);
+    if (!owner || owner->cell) return std::string();
     const std::string range = emitBorrowedStringRange(*d.init);
     if (range.empty()) return std::string();
     return "const std::string_view " + name + " = " + range;
@@ -879,6 +1621,104 @@ void Generator::emitExport(const ExportDeclaration& ed, std::string& decls,
 
 void Generator::addFunction(const FunctionDeclaration& fd, std::string& decls,
                             std::string& defs) {
+    // Callback monomorphization admission, computed once per unit (see
+    // admitMonoCallbacks above): preliminary candidates are the non-async,
+    // non-generic, non-exported top-level functions whose templatePrefix is
+    // empty (no type parameters, no untyped/rest-untyped parameter - the
+    // existing template machinery keeps those byte-for-byte) and whose
+    // return type has a plain spelling, restricted to plain-identifier,
+    // non-ref, non-optional, non-defaulted, non-rest parameters whose type
+    // classifies as a representable `std::function` (a Listener-shaped
+    // parameter stays boxed). The whole-unit verdict lands in
+    // `monoCallbackParams_`, stamped with this unit's program; a stamp
+    // mismatch (a reused Generator, or a pattern-side read before the first
+    // addFunction of a unit) reads as no admission. Whole-program and
+    // worker units are excluded outright: a host there can be called from
+    // another unit, which no unit-local scan can see.
+    if (monoCallbackProgram_ != currentProgram_) {
+        monoCallbackProgram_ = currentProgram_;
+        monoCallbackParams_.clear();
+        if (currentProgram_ != nullptr && !programMode_ && !workerModule_) {
+            const Program& program = *currentProgram_;
+            std::unordered_set<std::string> exportedNames;
+            std::unordered_set<std::uint32_t> wrappedHosts;
+            std::unordered_map<std::string, std::size_t> topNameCounts;
+            const auto topFunction = [](const Stmt& s) -> const FunctionDeclaration* {
+                if (s.kind == NodeKind::FunctionDeclaration) {
+                    return &static_cast<const FunctionDeclaration&>(s);
+                }
+                if (s.kind == NodeKind::ExportDeclaration) {
+                    const auto& ed = static_cast<const ExportDeclaration&>(s);
+                    if (ed.declaration &&
+                        ed.declaration->kind == NodeKind::FunctionDeclaration) {
+                        return &static_cast<const FunctionDeclaration&>(
+                            *ed.declaration);
+                    }
+                }
+                return nullptr;
+            };
+            for (const auto& stmtPtr : program.body) {
+                if (!stmtPtr) continue;
+                if (const FunctionDeclaration* topFd = topFunction(*stmtPtr)) {
+                    ++topNameCounts[topFd->name];
+                    if (stmtPtr->kind == NodeKind::ExportDeclaration) {
+                        wrappedHosts.insert(topFd->nodeId);
+                    }
+                }
+                if (stmtPtr->kind == NodeKind::ExportDeclaration) {
+                    const auto& ed = static_cast<const ExportDeclaration&>(*stmtPtr);
+                    for (const auto& spec : ed.specifiers) {
+                        if (!spec) continue;
+                        if (!spec->local.empty()) exportedNames.insert(spec->local);
+                        if (!spec->exported.empty()) {
+                            exportedNames.insert(spec->exported);
+                        }
+                    }
+                    if (ed.defaultExpr &&
+                        ed.defaultExpr->kind == NodeKind::Identifier) {
+                        exportedNames.insert(
+                            static_cast<const Identifier&>(*ed.defaultExpr).name);
+                    }
+                }
+            }
+            std::vector<MonoCandidate> prelim;
+            for (const auto& stmtPtr : program.body) {
+                if (!stmtPtr) continue;
+                const FunctionDeclaration* topFd = topFunction(*stmtPtr);
+                if (!topFd) continue;
+                if (!topFd->body || topFd->isAsync || topFd->isExported ||
+                    wrappedHosts.count(topFd->nodeId) != 0 ||
+                    exportedNames.count(topFd->name) != 0 ||
+                    topNameCounts[topFd->name] > 1 || !topFd->typeParams.empty() ||
+                    !templatePrefix(*topFd).empty()) {
+                    continue;
+                }
+                const std::optional<Type> retType = returnValueType(*topFd);
+                if (!retType || !classify(*retType).representable) continue;
+                bool hostOk = true;
+                for (const auto& p : topFd->params) {
+                    if (!p) hostOk = false;
+                }
+                if (!hostOk) continue;
+                for (std::size_t i = 0; i < topFd->params.size(); ++i) {
+                    const Parameter& p = *topFd->params[i];
+                    if (p.isRest || p.isRef || p.optional || p.defaultValue) {
+                        continue;
+                    }
+                    if (!parameterIdentifier(p)) continue;
+                    const std::optional<Type> pt = parameterType(p, *topFd, i);
+                    if (!pt || pt->kind != TypeKind::Function || pt->parts.empty()) {
+                        continue;
+                    }
+                    const CppInfo ci = classify(*pt);
+                    if (!ci.representable || ci.shape != Shape::Function) continue;
+                    prelim.push_back(MonoCandidate{topFd->nodeId, i, p.nodeId,
+                                                   pt->parts.size() - 1, topFd->name});
+                }
+            }
+            monoCallbackParams_ = admitMonoCallbacks(sema_, program, prelim);
+        }
+    }
     if (fd.isAsync) {
         // spec §14: `async function f(): T` is a coroutine returning
         // `Promise<T>`; the loop must be driven before the process exits so its
@@ -886,8 +1726,33 @@ void Generator::addFunction(const FunctionDeclaration& fd, std::string& decls,
         needsEventLoop_ = true;
     }
     // Real C++ function templates (spec §16): every signature line carries the
-    // `template <typename T, ...>` prefix (support/generic.cpp).
-    const std::string prefix = templatePrefix(fd);
+    // `template <typename T, ...>` prefix (support/generic.cpp). An admitted
+    // monomorphized callback parameter adds its own deduced template
+    // parameter (`cp3_T<index>`, the untyped-parameter spelling, spelled by
+    // parameterText in emit/patterns.cpp); admission requires the ordinary
+    // prefix to be empty, so the two never combine - a non-empty ordinary
+    // prefix drops the verdict and keeps the existing emission (fail
+    // closed, both spellings in agreement).
+    const std::string prefix = [&]() -> std::string {
+        std::string base = templatePrefix(fd);
+        auto hit = monoCallbackParams_.find(fd.nodeId);
+        if (hit == monoCallbackParams_.end() || hit->second.empty()) return base;
+        if (!base.empty()) {
+            monoCallbackParams_.erase(hit);
+            return base;
+        }
+        std::string out = "template <";
+        bool first = true;
+        for (std::size_t i = 0; i < fd.params.size(); ++i) {
+            if (!fd.params[i] || hit->second.count(fd.params[i]->nodeId) == 0) {
+                continue;
+            }
+            if (!first) out += ", ";
+            out += "typename " + untypedParamTemplate(i);
+            first = false;
+        }
+        return out + "> ";
+    }();
     const std::string ret = functionReturnType(fd);
     std::vector<std::string> paramsDecl;
     std::vector<std::string> paramsDef;
@@ -1101,6 +1966,10 @@ void Generator::addFunction(const FunctionDeclaration& fd, std::string& decls,
     // the function's linkage in every TU that merely declares it (an
     // ill-formed-no-diagnostic-required shape when the body is not visible
     // there), while the body is visible exactly where the definition lands.
+    // The macro carries the always_inline attribute WITHOUT the inline
+    // keyword for the same reason in reverse: an inline-keyword definition
+    // whose declaration is shared plain emits no external copy, and a
+    // cross-TU caller then fails to link (default_import_local).
     // Computed here, once per emission of this declaration; `functions_` /
     // `importBindings_` / `numericConstBindings_` are settled before the
     // emit walk, so the verdict cannot drift between the two spellings.

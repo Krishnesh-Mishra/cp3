@@ -30,6 +30,7 @@
 #include <cstring>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -64,6 +65,10 @@ class StreamParser {
             ObjectCommaOrEnd,
         };
 
+        // Tuning knob: below this many remaining bytes the two memchr calls
+        // of the string fast scan cost more than scanning byte by byte.
+        static constexpr std::size_t kStringFastScanMinRemaining = 32;
+
         struct Frame {
             bool isObject = false;
             FrameState state = FrameState::ArrayValueOrEnd;
@@ -78,6 +83,13 @@ class StreamParser {
         Impl(std::string path, Handler handler)
             : handler(std::move(handler)) {
             pattern = parsePath(path);
+            patternAllWildcard_ = true;
+            for (const std::string& segment : pattern) {
+                if (segment != "*") {
+                    patternAllWildcard_ = false;
+                    break;
+                }
+            }
         }
 
         bool isEnded() const { return ended_; }
@@ -204,6 +216,13 @@ class StreamParser {
         void closeContainer(char c) {
             cap(c);
             const bool root = stack_.back().isCaptureRoot;
+            if (stack_.back().isObject) {
+                // Return the duplicate-key buffer to the free-list for the
+                // next object frame (cleared when taken); the closed
+                // object's keys are never read again.
+                seenKeysPool_.push_back(
+                    std::move(stack_.back().seenKeys));
+            }
             stack_.pop_back();
             afterValueInParent();
             if (root) deliverCapture();
@@ -246,24 +265,26 @@ class StreamParser {
                 }
             }
             while (i < n) {
+                const std::size_t rem = n - i;
                 if (mode_ == Mode::String &&
                     strState_ == StrState::Normal &&
-                    (!stringIsKey_ || pendingStage_ == 0)) {
+                    (!stringIsKey_ || pendingStage_ == 0) &&
+                    rem >= kStringFastScanMinRemaining) {
                     // Fast scan: bulk-append the run up to the next '"'
-                    // or '\\' (nearest of the two memchr hits wins).
+                    // or '\\'. Find the closing quote first and search
+                    // for a backslash only before it: a slash at or after
+                    // the quote cannot stop this scan (an escaped quote's
+                    // backslash precedes it, so it is still found), and
+                    // scanning past the quote for one was wasted work.
+                    // Below the threshold the per-byte path runs instead.
                     const char* base = chunk.data();
                     const char* p = base + i;
-                    const std::size_t rem = n - i;
                     const char* quote = static_cast<const char*>(
                         std::memchr(p, '"', rem));
-                    const char* slash = static_cast<const char*>(
-                        std::memchr(p, '\\', rem));
-                    const char* stop = nullptr;
-                    if (quote && slash) {
-                        stop = quote < slash ? quote : slash;
-                    } else {
-                        stop = quote ? quote : slash;
-                    }
+                    const char* slash = static_cast<const char*>(std::memchr(
+                        p, '\\',
+                        quote ? static_cast<std::size_t>(quote - p) : rem));
+                    const char* stop = slash ? slash : quote;
                     if (!stop) {
                         capAppend(p, rem);
                         if (stringIsKey_) keyBuf_.append(p, rem);
@@ -556,27 +577,52 @@ class StreamParser {
             // The node's path: each open frame's segment from its parent,
             // then this node's own segment (array index in decimal, or the
             // decoded object key). It matches when the depth equals the
-            // pattern length and every segment is "*" or equal.
-            pathScratch_.clear();
-            std::string nodeSegment;
-            bool hasNodeSegment = false;
-            if (!stack_.empty()) {
-                for (const Frame& frame : stack_) {
-                    if (frame.hasSegment) pathScratch_.push_back(frame.segment);
-                }
-                const Frame& top = stack_.back();
-                nodeSegment = top.isObject ? top.currentKey
-                                           : std::to_string(top.nextIndex);
-                hasNodeSegment = true;
-                pathScratch_.push_back(nodeSegment);
+            // pattern length and every segment is "*" or equal. Segments
+            // are compared as views (into frame.segment / the parent's
+            // currentKey, or a stack buffer for the index) - nothing is
+            // copied per value; only a container's own segment is copied,
+            // into its frame, for its descendants. An all-wildcard pattern
+            // needs no segment at all: depth alone decides the match.
+            const bool hasNodeSegment = !stack_.empty();
+            std::size_t nodeDepth = hasNodeSegment ? 1 : 0;
+            for (const Frame& frame : stack_) {
+                if (frame.hasSegment) ++nodeDepth;
             }
-            bool matches = pathScratch_.size() == pattern.size();
-            if (matches) {
-                for (std::size_t k = 0; k < pattern.size(); ++k) {
-                    if (pattern[k] != "*" && pattern[k] != pathScratch_[k]) {
+            char indexBuf[32];
+            std::string_view nodeSegment;
+            const Frame* top = hasNodeSegment ? &stack_.back() : nullptr;
+            if (top != nullptr && !patternAllWildcard_) {
+                if (top->isObject) {
+                    nodeSegment = top->currentKey;
+                } else {
+                    char reversed[32];
+                    std::size_t reversedLen = 0;
+                    std::size_t index = top->nextIndex;
+                    do {
+                        reversed[reversedLen++] =
+                            static_cast<char>('0' + index % 10);
+                        index /= 10;
+                    } while (index != 0);
+                    for (std::size_t k = 0; k < reversedLen; ++k) {
+                        indexBuf[k] = reversed[reversedLen - 1 - k];
+                    }
+                    nodeSegment = std::string_view(indexBuf, reversedLen);
+                }
+            }
+            bool matches = nodeDepth == pattern.size();
+            if (matches && !patternAllWildcard_) {
+                std::size_t k = 0;
+                for (const Frame& frame : stack_) {
+                    if (!frame.hasSegment) continue;
+                    if (pattern[k] != "*" && pattern[k] != frame.segment) {
                         matches = false;
                         break;
                     }
+                    ++k;
+                }
+                if (matches && hasNodeSegment && pattern[k] != "*" &&
+                    std::string_view(pattern[k]) != nodeSegment) {
+                    matches = false;
                 }
             }
             // A matched container captures its nested values as part of
@@ -593,8 +639,16 @@ class StreamParser {
                 frame.isObject = c == '{';
                 frame.state = frame.isObject ? FrameState::ObjectKeyOrEnd
                                              : FrameState::ArrayValueOrEnd;
-                frame.segment = nodeSegment;
+                if (hasNodeSegment && !patternAllWildcard_) {
+                    frame.segment.assign(nodeSegment.data(),
+                                         nodeSegment.size());
+                }
                 frame.hasSegment = hasNodeSegment;
+                if (frame.isObject && !seenKeysPool_.empty()) {
+                    frame.seenKeys = std::move(seenKeysPool_.back());
+                    seenKeysPool_.pop_back();
+                    frame.seenKeys.clear();
+                }
                 frame.isCaptureRoot = startsCapture;
                 stack_.push_back(std::move(frame));
                 return;
@@ -765,7 +819,11 @@ class StreamParser {
 
         Handler handler;
         std::vector<std::string> pattern;
+        bool patternAllWildcard_ = false;
         std::vector<Frame> stack_;
+        // Free-list of closed object frames' seenKeys buffers, reused
+        // (cleared) by the next object frame instead of reallocating.
+        std::vector<std::vector<std::string>> seenKeysPool_;
         std::size_t pos_ = 0;
         bool ended_ = false;
         bool dead_ = false;
@@ -798,7 +856,6 @@ class StreamParser {
         std::size_t litIndex_ = 0;
         std::size_t litStart_ = 0;
 
-        std::vector<std::string> pathScratch_;
     };
 
 public:

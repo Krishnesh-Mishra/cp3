@@ -68,7 +68,8 @@ CppInfo classifyClassValue(const Type& t) {
             info.cpp = "::cp3::runtime::" +
                        (kCycleCollectorCodegen && cm->cycleCollector
                             ? std::string("CycleRef<")
-                            : std::string("Ref<")) +
+                            : (cm->localRef ? std::string("LocalRef<")
+                                            : std::string("Ref<"))) +
                        spelled + ">";
             return info;
         }

@@ -248,6 +248,112 @@ struct KeyEqual : KeyTransparency<K> {
     }
 };
 
+// -----------------------------------------------------------------------------
+// Cached key hash for the dense table
+// -----------------------------------------------------------------------------
+//
+// Growth/rehash (`fill_buckets_from_values`), the erase backfill
+// (`finish_erase`) and `locate()` (behind `erase(iterator)`) all need the
+// hash of an ALREADY-STORED entry, and the table derives it solely as
+// `mixed_hash(get_key(entry))` -- i.e. from the stored KEY (pair::first),
+// never from the mapped value. A hash field parked in `ValueEntry` would
+// therefore be unreachable dead storage. Instead the stored key is
+// `CachedKey<K>`, which carries the full `KeyHash<K>` result computed once
+// at insert, and `CachedKeyHash` returns it verbatim for stored keys while
+// still computing (via the untouched `KeyHash<K>`) for probe keys (`K`,
+// `KeyProbe`, and `string_view` for string keys). Inserts pass a
+// `KeyProbe{key, hash}` (a reference + the hash, no key copy): the table
+// probes with the carried hash, and only on a miss constructs the stored
+// `CachedKey` from the probe -- one key copy, exactly as the old
+// `try_emplace(key, ...)` made. Every move of a stored pair (vector /
+// segment growth, erase backfill, `MapData` order compaction, which does
+// not touch keys at all) moves the cached hash along with the key, so it
+// stays valid for the entry's whole life; keys in the table are never
+// mutated through any API `MapData` uses.
+//
+// `CachedKeyHash`/`CachedKeyEqual` are unconditionally transparent (the
+// old functors were transparent only for `std::string`): that is what
+// enables the table's heterogeneous `find`/`try_emplace` overloads for
+// `KeyProbe` probes of every key type. Transparency is an internal
+// overload-selection detail only -- the table is private to `MapData`.
+// The avalanching marker is propagated from `KeyHash<K>` rather than
+// asserted: a `KeyHash` specialization without the marker (the runtime
+// tests carry one) must keep the table's mixing step, or placement
+// changes and a weak hash clusters catastrophically.
+template <class K>
+struct KeyProbe {
+    const K& key;
+    std::size_t hash;
+};
+
+template <class K>
+struct CachedKey {
+    K key;
+    std::size_t hash = 0;
+
+    CachedKey() = default;
+    CachedKey(const K& k, std::size_t h) : key(k), hash(h) {}
+    CachedKey(const KeyProbe<K>& probe) : key(probe.key), hash(probe.hash) {}
+};
+
+template <class K>
+struct CachedKeyHash {
+    using is_transparent = void;
+    using is_avalanching = std::conditional_t<
+        ankerl::unordered_dense::hash_is_avalanching_v<KeyHash<K>>, void,
+        std::false_type>;
+
+    // Stored key: the cached full hash, no recomputation on rehash/grow.
+    std::size_t operator()(const CachedKey<K>& stored) const {
+        return stored.hash;
+    }
+    // Insert probe carrying its precomputed hash.
+    std::size_t operator()(const KeyProbe<K>& probe) const { return probe.hash; }
+    // Owning-key probe (lookups): compute through the untouched KeyHash.
+    std::size_t operator()(const K& key) const { return KeyHash<K>{}(key); }
+    // Heterogeneous `string_view` probe (string keys), as in KeyHash.
+    template <class Q>
+        requires (std::is_same_v<K, std::string> &&
+                  std::is_same_v<std::decay_t<Q>, std::string_view>)
+    std::size_t operator()(const Q& probe) const {
+        return KeyHash<K>{}(probe);
+    }
+};
+
+template <class K>
+struct CachedKeyEqual {
+    using is_transparent = void;
+
+    bool operator()(const CachedKey<K>& a, const CachedKey<K>& b) const {
+        return sameKey(a.key, b.key);
+    }
+    bool operator()(const KeyProbe<K>& probe, const CachedKey<K>& stored) const {
+        return sameKey(probe.key, stored.key);
+    }
+    bool operator()(const CachedKey<K>& stored, const KeyProbe<K>& probe) const {
+        return sameKey(stored.key, probe.key);
+    }
+    bool operator()(const K& a, const CachedKey<K>& stored) const {
+        return sameKey(a, stored.key);
+    }
+    bool operator()(const CachedKey<K>& stored, const K& b) const {
+        return sameKey(stored.key, b);
+    }
+    // Heterogeneous `string_view` probe (string keys), either order.
+    template <class Q>
+        requires (std::is_same_v<K, std::string> &&
+                  std::is_same_v<std::decay_t<Q>, std::string_view>)
+    bool operator()(const Q& probe, const CachedKey<K>& stored) const {
+        return std::string_view(stored.key) == std::string_view(probe);
+    }
+    template <class Q>
+        requires (std::is_same_v<K, std::string> &&
+                  std::is_same_v<std::decay_t<Q>, std::string_view>)
+    bool operator()(const CachedKey<K>& stored, const Q& probe) const {
+        return std::string_view(stored.key) == std::string_view(probe);
+    }
+};
+
 // The backing store of `Map<K, V>`: an insertion-ordered key vector (the
 // iteration order, D44) plus a hash index that owns the values. A lookup is one
 // probe; keeping the values behind a key -> row index instead would put a
@@ -271,8 +377,9 @@ struct KeyEqual : KeyTransparency<K> {
 // `MapData<K, V, false, false>` and the `order_` maintenance is compiled out
 // entirely -- no per-insert push, no tombstone bookkeeping on remove.
 // `ValueEntry::orderIndex` stays in the layout either way (it just keeps its
-// default 0 and is never maintained or read when `!TrackOrder`), so the
-// dense entry layout is identical; only the side vector's work disappears.
+// default 0 and is never maintained or read when `!TrackOrder`); only the
+// side vector's work disappears. The stored key is always `CachedKey<K>`
+// (see above), in both variants alike.
 // The iteration readers static_assert on `TrackOrder`, so an unproved
 // instantiation that reaches one is a compile error in the generated code,
 // never a silently wrong order. The default is `true` (today's behaviour);
@@ -291,7 +398,8 @@ public:
     MapData() = default;
     explicit MapData(std::size_t indexCapacity) {
         // Keep the initial buckets, but let the first insertion allocate
-        // a string Set's first value block.
+        // a segmented table's first value block. (No in-tree caller passes
+        // a capacity today; sets start lazy -- see SetData::entries_.)
         if constexpr (segmentedStringKeys) values_.rehash(indexCapacity);
         else values_.reserve(indexCapacity);
     }
@@ -315,10 +423,13 @@ public:
     }
 
     void set(const K& key, const V& value) {
+        // Hash once here; the probe carries it into the table, and on a miss
+        // it becomes the stored CachedKey's cached hash (see CachedKeyHash).
+        const KeyProbe<K> probe{key, KeyHash<K>{}(key)};
         if constexpr (TrackOrder) {
             const std::size_t orderIndex = order_.size();
             const auto [it, inserted] =
-                values_.try_emplace(key, ValueEntry{value, orderIndex});
+                values_.try_emplace(probe, ValueEntry{value, orderIndex});
             if (!inserted) {
                 it->second.value = value;
                 return;
@@ -331,7 +442,7 @@ public:
             }
         } else {
             const auto [it, inserted] =
-                values_.try_emplace(key, ValueEntry{value});
+                values_.try_emplace(probe, ValueEntry{value});
             if (!inserted) it->second.value = value;
         }
     }
@@ -370,7 +481,7 @@ public:
                       "MapData iteration requires TrackOrder (insertion "
                       "order is not tracked for this instantiation)");
         for (const auto& entry : values_.values()) {
-            if (!predicate(entry.first)) return false;
+            if (!predicate(entry.first.key)) return false;
         }
         return true;
     }
@@ -419,10 +530,12 @@ public:
     // absent. The fused update probes with `findRef` and reaches this only on a
     // miss, so the returned reference is the slot to store in place.
     V& getOrInsert(const K& key, const V& fallback) {
+        // As in `set`: one hash, carried by the probe into the stored key.
+        const KeyProbe<K> probe{key, KeyHash<K>{}(key)};
         if constexpr (TrackOrder) {
             const std::size_t orderIndex = order_.size();
             const auto [it, inserted] =
-                values_.try_emplace(key, ValueEntry{fallback, orderIndex});
+                values_.try_emplace(probe, ValueEntry{fallback, orderIndex});
             if (!inserted) return it->second.value;
             try {
                 order_.push_back(static_cast<std::size_t>(it - values_.begin()));
@@ -432,7 +545,7 @@ public:
                 throw;
             }
         } else {
-            const auto it = values_.try_emplace(key, ValueEntry{fallback}).first;
+            const auto it = values_.try_emplace(probe, ValueEntry{fallback}).first;
             return it->second.value;
         }
     }
@@ -477,7 +590,7 @@ public:
         std::vector<K> keys;
         keys.reserve(values_.size());
         for (const auto slot : order_) {
-            if (slot != erasedSlot) keys.push_back(values_.values()[slot].first);
+            if (slot != erasedSlot) keys.push_back(values_.values()[slot].first.key);
         }
         return makeArray<K>(std::move(keys));
     }
@@ -503,7 +616,7 @@ public:
         for (const auto slot : order_) {
             if (slot == erasedSlot) continue;
             const auto& entry = values_.values()[slot];
-            entries.emplace_back(entry.first, entry.second.value);
+            entries.emplace_back(entry.first.key, entry.second.value);
         }
         return makeArray<std::pair<K, V>>(std::move(entries));
     }
@@ -517,7 +630,7 @@ public:
         for (const auto slot : order_) {
             if (slot == erasedSlot) continue;
             const auto& entry = values_.values()[slot];
-            fn(entry.second.value, entry.first);
+            fn(entry.second.value, entry.first.key);
         }
     }
 
@@ -536,7 +649,7 @@ private:
         if (values_.size() <= kSmallMapLinearLimit) {
             const auto& dense = values_.values();
             for (std::size_t i = 0; i < dense.size(); ++i) {
-                if (sameKey(dense[i].first, key)) return &dense[i].second;
+                if (sameKey(dense[i].first.key, key)) return &dense[i].second;
             }
             return nullptr;
         }
@@ -555,7 +668,7 @@ private:
             if (values_.size() <= kSmallMapLinearLimit) {
                 const auto& dense = values_.values();
                 for (std::size_t i = 0; i < dense.size(); ++i) {
-                    if (std::string_view(dense[i].first) == probe) {
+                    if (std::string_view(dense[i].first.key) == probe) {
                         return &dense[i].second;
                     }
                 }
@@ -583,6 +696,8 @@ private:
             }
             order_.swap(compact);
         }
+        // Only orderIndex is rewritten; stored keys (and their cached
+        // hashes) are untouched, so they stay valid across compaction.
         for (std::size_t i = 0; i < order_.size(); ++i) {
             (values_.begin() + static_cast<std::ptrdiff_t>(order_[i]))->second.orderIndex = i;
         }
@@ -593,8 +708,8 @@ private:
     // Grow string Set entries in blocks so table growth does not replace
     // their entire contiguous value buffer.
     using Index = std::conditional_t<segmentedStringKeys,
-        ankerl::unordered_dense::segmented_map<K, ValueEntry, KeyHash<K>, KeyEqual<K>>,
-        ankerl::unordered_dense::map<K, ValueEntry, KeyHash<K>, KeyEqual<K>>>;
+        ankerl::unordered_dense::segmented_map<CachedKey<K>, ValueEntry, CachedKeyHash<K>, CachedKeyEqual<K>>,
+        ankerl::unordered_dense::map<CachedKey<K>, ValueEntry, CachedKeyHash<K>, CachedKeyEqual<K>>>;
     Index values_;
     std::size_t tombstones_ = 0;
 };
@@ -742,8 +857,14 @@ private:
 
     struct Present {};
     // `Set` iteration IS its order (values/keys/entries/forEach), so the
-    // tracking spelling is pinned here and never optimised away.
-    MapData<T, Present, true, true> entries_{64};
+    // tracking spelling is pinned here and never optimised away. No initial
+    // bucket reserve: capacity is unobservable, and an eager reserve(64)
+    // allocated an index (and, off the segmented path, a 64-entry values
+    // vector) for every set ever constructed, including empty ones from
+    // set-algebra results. The table allocates its smallest index on the
+    // first insert and grows from there, like `Map`; counted fills still
+    // reserve up front via `reserveForCountedFill`.
+    MapData<T, Present, true, true> entries_;
 };
 
 // -----------------------------------------------------------------------------
@@ -765,7 +886,10 @@ private:
 template <class K, class V>
 class LRUData {
     struct Entry {
-        K key;
+        // Mirrors the index's stored key (see `index_` below) as a
+        // `CachedKey`, so eviction erases by the cached hash instead of
+        // rehashing the key, and moves of the entry carry the hash along.
+        CachedKey<K> key;
         V value;
         std::int64_t prev = -1;
         std::int64_t next = -1;
@@ -778,7 +902,11 @@ public:
     }
 
     void set(const K& key, const V& value) {
-        const auto it = index_.find(key);
+        // Hash once here; the probe drives the lookup and, on a miss,
+        // becomes the cached hash of both stored keys (index and entry),
+        // with no extra key copy beyond the two the plain-`K` form made.
+        const KeyProbe<K> probe{key, KeyHash<K>{}(key)};
+        const auto it = index_.find(probe);
         if (it != index_.end()) {
             const std::size_t idx = it->second;
             entries_[idx].value = value;
@@ -789,12 +917,12 @@ public:
         if (!free_.empty()) {
             idx = free_.back();
             free_.pop_back();
-            entries_[idx] = Entry{key, value, -1, head_};
+            entries_[idx] = Entry{CachedKey<K>(probe), value, -1, head_};
         } else {
             idx = entries_.size();
-            entries_.push_back(Entry{key, value, -1, head_});
+            entries_.push_back(Entry{CachedKey<K>(probe), value, -1, head_});
         }
-        index_.emplace(key, idx);
+        index_.try_emplace(probe, idx);
         if (head_ >= 0) entries_[static_cast<std::size_t>(head_)].prev =
                             static_cast<std::int64_t>(idx);
         head_ = static_cast<std::int64_t>(idx);
@@ -840,7 +968,7 @@ public:
         ks.reserve(static_cast<std::size_t>(size_));
         for (std::int64_t i = head_; i >= 0;
              i = entries_[static_cast<std::size_t>(i)].next) {
-            ks.push_back(entries_[static_cast<std::size_t>(i)].key);
+            ks.push_back(entries_[static_cast<std::size_t>(i)].key.key);
         }
         return makeArray<K>(ks);
     }
@@ -880,7 +1008,8 @@ private:
     std::uint64_t size_ = 0;
     std::vector<Entry> entries_;
     std::vector<std::size_t> free_;
-    ankerl::unordered_dense::map<K, std::size_t, KeyHash<K>, KeyEqual<K>> index_;
+    ankerl::unordered_dense::map<CachedKey<K>, std::size_t, CachedKeyHash<K>,
+                                CachedKeyEqual<K>> index_;
     std::int64_t head_ = -1;
     std::int64_t tail_ = -1;
 };
@@ -1531,12 +1660,16 @@ public:
 // (empty if absent) - it never returns `undefined`; `size` counts distinct
 // live keys, not pairs. Keys use the same SameValueZero equality and seeded
 // hash as `Map` (reusing the file-level `sameKey`/`KeyHash` above instead of
-// a local `std::hash` copy); key order across different keys is NOT
-// insertion-ordered, but value order within one key is add order.
+// a local `std::hash` copy), with the stored key wrapped in `CachedKey`
+// so `rehash` reuses the hash computed by the `KeyProbe` at insert. Key
+// order across different keys is NOT insertion-ordered, but value order
+// within one key is add order.
 template <class K, class V>
 class MultiMapData {
     struct Entry {
-        std::optional<K> key;
+        // The stored key carries its insert-time hash (as in `MapData`'s
+        // index), so `rehash` reuses it instead of rehashing every key.
+        std::optional<CachedKey<K>> key;
         SmallVector<V, 1> values;
         bool occupied = false;
         bool tombstone = false;
@@ -1546,7 +1679,10 @@ public:
     MultiMapData() : buckets_(kMinCapacity) {}
 
     void add(const K& key, const V& value) {
-        const std::size_t i = findOrInsertSlot(key);
+        // Hash once here; the probe's hash addresses the slot and, on a
+        // miss, becomes the stored `CachedKey`'s cached hash.
+        const KeyProbe<K> probe{key, KeyHash<K>{}(key)};
+        const std::size_t i = findOrInsertSlot(probe);
         buckets_[i].values.push_back(value);
     }
 
@@ -1597,7 +1733,7 @@ public:
     void forEach(F fn) const {
         for (const Entry& e : buckets_) {
             if (!e.occupied) continue;
-            for (const V& v : e.values.toVector()) fn(v, *e.key);
+            for (const V& v : e.values.toVector()) fn(v, e.key->key);
         }
     }
 
@@ -1609,7 +1745,7 @@ private:
         std::vector<Entry> fresh(cap);
         for (const Entry& e : buckets_) {
             if (!e.occupied) continue;
-            const std::size_t h = KeyHash<K>{}(*e.key);
+            const std::size_t h = e.key->hash;  // cached at insert, not rehashed
             std::size_t i = h & (cap - 1);
             while (fresh[i].occupied) i = (i + 1) & (cap - 1);
             fresh[i].key = e.key;
@@ -1634,7 +1770,7 @@ private:
         for (std::size_t probed = 0; probed <= mask; ++probed) {
             const Entry& e = buckets_[i];
             if (e.occupied) {
-                if (sameKey(*e.key, key)) return i;
+                if (sameKey(e.key->key, key)) return i;
             } else if (!e.tombstone) {
                 return kNpos;
             }
@@ -1643,21 +1779,21 @@ private:
         return kNpos;
     }
 
-    std::size_t findOrInsertSlot(const K& key) {
+    std::size_t findOrInsertSlot(const KeyProbe<K>& probe) {
         growForInsertStep();
         const std::size_t mask = buckets_.size() - 1;
-        std::size_t i = KeyHash<K>{}(key) & mask;
+        std::size_t i = probe.hash & mask;
         std::size_t firstTomb = kNpos;
         for (std::size_t probed = 0; probed <= mask; ++probed) {
             Entry& e = buckets_[i];
             if (e.occupied) {
-                if (sameKey(*e.key, key)) return i;
+                if (sameKey(e.key->key, probe.key)) return i;
             } else if (e.tombstone) {
                 if (firstTomb == kNpos) firstTomb = i;
             } else {
                 const std::size_t target = (firstTomb != kNpos) ? firstTomb : i;
                 Entry& slot = buckets_[target];
-                slot.key = key;
+                slot.key = CachedKey<K>(probe);
                 slot.values.clear();
                 slot.occupied = true;
                 slot.tombstone = false;
@@ -1668,7 +1804,7 @@ private:
             i = (i + 1) & mask;
         }
         rehash(buckets_.size() * 2);
-        return findOrInsertSlot(key);
+        return findOrInsertSlot(probe);
     }
 
     std::vector<Entry> buckets_;
@@ -1689,9 +1825,10 @@ MultiMap<K, V> makeMultiMap() {
 // -----------------------------------------------------------------------------
 
 // The backing store of `ConcurrentMap<K, V>`: a plain (not segmented)
-// `ankerl::unordered_dense::map` (the same file-level SameValueZero
-// `KeyHash`/`KeyEqual` as `Map`) behind one mutex. Plain rather than
-// segmented is deliberate: no reference or iterator escapes this class --
+// `ankerl::unordered_dense::map` keyed by `CachedKey<K>` (the same
+// SameValueZero hashing as `Map`, via `CachedKeyHash`/`CachedKeyEqual`)
+// behind one mutex. Plain rather than segmented is deliberate: no
+// reference or iterator escapes this class --
 // `get` copies the value out under the lock -- so the dense table's
 // invalidation on growth/erase (entries move) is invisible to callers and
 // there is no stable-reference surface to preserve. Every public member
@@ -1707,7 +1844,12 @@ class ConcurrentMapData {
 public:
     void set(const K& key, const V& value) {
         std::lock_guard<std::mutex> lock(mutex_);
-        values_[key] = value;
+        // Hash once under the lock (as `operator[]` did before); the probe
+        // becomes the stored `CachedKey`'s cached hash on a miss, and the
+        // hit path overwrites in place exactly as `operator[]` did.
+        const KeyProbe<K> probe{key, KeyHash<K>{}(key)};
+        const auto [it, inserted] = values_.try_emplace(probe, value);
+        if (!inserted) it->second = value;
     }
 
     std::optional<V> get(const K& key) const {
@@ -1724,7 +1866,10 @@ public:
 
     bool remove(const K& key) {
         std::lock_guard<std::mutex> lock(mutex_);
-        return values_.erase(key) != 0;
+        const auto it = values_.find(key);
+        if (it == values_.end()) return false;
+        values_.erase(it);
+        return true;
     }
 
     std::uint64_t size() const {
@@ -1734,7 +1879,8 @@ public:
 
 private:
     mutable std::mutex mutex_;
-    ankerl::unordered_dense::map<K, V, KeyHash<K>, KeyEqual<K>> values_;
+    ankerl::unordered_dense::map<CachedKey<K>, V, CachedKeyHash<K>,
+                                CachedKeyEqual<K>> values_;
 };
 
 template <class K, class V>

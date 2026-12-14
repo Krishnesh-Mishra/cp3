@@ -3,8 +3,12 @@
 //
 // `JSON.stringify(value[, indent])`: scalars lower to the runtime's dedicated
 // overloads, an array value to the `Array<E>` template, and a composite
-// literal (array, object, any nesting of them) through the dynamic value tree
-// (`value`/`arrayValue`/`objectValue`) into `stringify(Value, indent)`.
+// literal (array, object, any nesting of them) in compact form through the
+// typed direct-append path (`appendJsonValue`/`appendJsonString`) when every
+// leaf is provably a scalar, a native-numeric row, a primitive array or a
+// nested plain object shape; anything else - and every pretty form - keeps
+// the dynamic value tree (`value`/`arrayValue`/`objectValue`) into
+// `stringify(Value, indent)`.
 //
 // `JSON.parse<T>(text)`: `number`, `string` and `boolean` lower to the
 // primitive readers and `number[]`/`string[]`/`boolean[]` to `parseArray<T>`;
@@ -1092,6 +1096,152 @@ std::string Generator::emitJsonCall(const CallExpr& c, const MemberExpr& m) {
 // value has no spelling.
 std::string Generator::stringifyFastValue(const Expr& arg,
                                           const std::string& indent) {
+    // Typed direct-append path (compact form only): a composite literal, or a
+    // non-literal plain object/array shape, appends its fields straight into
+    // one std::string (appendJsonValue/appendJsonString, cp3/std/json.hpp)
+    // instead of building the dynamic Value tree and walking it with glaze.
+    // Fail-closed: every leaf must be a scalar, a native-numeric row, a
+    // primitive array, or a nested plain object shape (`objectShapeOf`);
+    // anything else (unions/optionals, spreads, computed or method keys,
+    // class/interface/tuple handles, a pretty indent) yields nullopt here
+    // and the emission below runs exactly as before.
+    const bool compact = indent.empty();
+    // Statements appending the JSON text of `access` (static type `t`) to
+    // `cp3_out`. A nullopt anywhere fails the whole attempt.
+    auto directType = [&](auto&& self, const Type& t,
+                          const std::string& access,
+                          int depth) -> std::optional<std::string> {
+        const std::string call =
+            "::cp3::runtime::json::appendJsonValue(cp3_out, (" + access + ")); ";
+        switch (t.kind) {
+            case TypeKind::F64:
+            case TypeKind::String:
+            case TypeKind::Boolean:
+            case TypeKind::Null:
+                return call;
+            case TypeKind::Literal:
+                if (t.literalBase == TypeKind::F64 ||
+                    t.literalBase == TypeKind::String ||
+                    t.literalBase == TypeKind::Boolean) {
+                    return call;
+                }
+                return std::nullopt;
+            case TypeKind::Native:
+                // Only the exact-width numeric rows have a leaf writer;
+                // every other native handle falls back below.
+                if (nativeJsonRow(t.name) == nullptr) return std::nullopt;
+                return call;
+            case TypeKind::Array: {
+                if (t.parts.size() != 1) return std::nullopt;
+                const std::string src = "cp3_src" + std::to_string(depth);
+                const std::string ix = "cp3_i" + std::to_string(depth);
+                const std::optional<std::string> elem = self(
+                    self, t.parts.front(), "(*" + src + ")[" + ix + "]",
+                    depth + 1);
+                if (!elem) return std::nullopt;
+                return "{ const auto " + src + " = (" + access +
+                       "); cp3_out.push_back('['); if (" + src +
+                       ") { for (std::size_t " + ix + " = 0; " + ix + " < " +
+                       src + "->size(); ++" + ix +
+                       ") { if (" + ix +
+                       " != 0) cp3_out.push_back(','); " + *elem +
+                       " } } cp3_out.push_back(']'); } ";
+            }
+            case TypeKind::Object: {
+                std::string structName;
+                std::vector<ObjectField> fields;
+                if (!objectShapeOf(t, structName, fields)) {
+                    return std::nullopt;
+                }
+                std::string out = "cp3_out.push_back('{'); ";
+                for (std::size_t i = 0; i < fields.size(); ++i) {
+                    const ObjectField& field = fields[i];
+                    const std::optional<std::string> value = self(
+                        self, field.type,
+                        "(" + access + ")->" + mapIdent(field.name),
+                        depth + 1);
+                    if (!value) return std::nullopt;
+                    if (i != 0) out += "cp3_out.push_back(','); ";
+                    out += "::cp3::runtime::json::appendJsonString(cp3_out, " +
+                           cppStringLiteral(field.name) +
+                           "); cp3_out.push_back(':'); " + *value;
+                }
+                out += "cp3_out.push_back('}'); ";
+                return out;
+            }
+            default:
+                return std::nullopt;
+        }
+    };
+    // Statements appending the JSON text of the literal expression `e`. The
+    // leaf set mirrors jsonValueText (scalars and arrays; a non-literal
+    // object leaf keeps today's path), so a literal this accepts serialized
+    // through the Value tree before with the same bytes.
+    auto directExpr = [&](auto&& self, const Expr& e,
+                          int depth) -> std::optional<std::string> {
+        if (e.kind == NodeKind::ArrayLiteral) {
+            const auto& lit = static_cast<const ArrayLiteral&>(e);
+            std::string out = "cp3_out.push_back('['); ";
+            for (std::size_t i = 0; i < lit.elements.size(); ++i) {
+                const Expr* element = lit.elements[i].get();
+                if (!element || element->kind == NodeKind::SpreadElement) {
+                    return std::nullopt;
+                }
+                const std::optional<std::string> sub =
+                    self(self, *element, depth + 1);
+                if (!sub) return std::nullopt;
+                if (i != 0) out += "cp3_out.push_back(','); ";
+                out += *sub;
+            }
+            out += "cp3_out.push_back(']'); ";
+            return out;
+        }
+        if (e.kind == NodeKind::ObjectLiteral) {
+            const auto& lit = static_cast<const ObjectLiteral&>(e);
+            std::string out = "cp3_out.push_back('{'); ";
+            for (std::size_t i = 0; i < lit.properties.size(); ++i) {
+                const ObjectProperty* property = lit.properties[i].get();
+                if (!property || property->computed || property->isMethod) {
+                    return std::nullopt;
+                }
+                const std::string key = keyName(property->key.get());
+                const Expr* value =
+                    property->value
+                        ? property->value.get()
+                        : (property->shorthand ? property->key.get() : nullptr);
+                if (key.empty() || !value ||
+                    value->kind == NodeKind::SpreadElement) {
+                    return std::nullopt;
+                }
+                const std::optional<std::string> sub =
+                    self(self, *value, depth + 1);
+                if (!sub) return std::nullopt;
+                if (i != 0) out += "cp3_out.push_back(','); ";
+                out += "::cp3::runtime::json::appendJsonString(cp3_out, " +
+                       cppStringLiteral(key) +
+                       "); cp3_out.push_back(':'); " + *sub;
+            }
+            out += "cp3_out.push_back('}'); ";
+            return out;
+        }
+        const Type leafType = effectiveType(e);
+        if (leafType.kind == TypeKind::Object) return std::nullopt;
+        return directType(directType, leafType, expr(e), depth);
+    };
+    const auto directWrap = [](const std::string& stmts) {
+        return "([&]{ std::string cp3_out; " + stmts +
+               "return cp3_out; }())";
+    };
+    // A composite literal appends directly; on any shape it cannot prove,
+    // it keeps the dynamic value tree below.
+    if (compact && (arg.kind == NodeKind::ArrayLiteral ||
+                    arg.kind == NodeKind::ObjectLiteral)) {
+        if (const std::optional<std::string> stmts =
+                directExpr(directExpr, arg, 0)) {
+            needsJson_ = true;
+            return directWrap(*stmts);
+        }
+    }
     // A composite literal serializes through the dynamic value tree.
     if (arg.kind == NodeKind::ArrayLiteral ||
         arg.kind == NodeKind::ObjectLiteral) {
@@ -1116,6 +1266,18 @@ std::string Generator::stringifyFastValue(const Expr& arg,
             elem.shape == Shape::Bool || elem.shape == Shape::Array) {
             needsJson_ = true;
             return "::cp3::runtime::json::stringify(" + expr(arg) + ")";
+        }
+    }
+    // A non-literal plain object/array shape (the jsonValueForType set
+    // below, minus unions) appends directly under one binding, so the
+    // argument still evaluates exactly once.
+    if (compact) {
+        if (const std::optional<std::string> stmts =
+                directType(directType, argType, "cp3_json_v", 0)) {
+            needsJson_ = true;
+            return "([&]{ const auto& cp3_json_v = (" + expr(arg) +
+                   "); std::string cp3_out; " + *stmts +
+                   "return cp3_out; }())";
         }
     }
     std::string value;
@@ -1452,8 +1614,13 @@ std::string Generator::parseExprForTypeNode(const TypeNode& tn,
 
 // `JSON.parser<T>([path,] onValue)`: the streaming-parser factory. Each
 // delivered slice is parsed with the exact `parse<T>` expression above over
-// the handler's text parameter, and the parsed value is handed to the
-// callback (the stringify-replacer wrapper shape: the callback is bound to
+// the handler's text parameter - except that a record T spells
+// `parseRecordPrevalidated` instead of `parseRecord`: the scanner has
+// already validated the slice (structure, duplicate keys), so the engine's
+// `validateDocument` walk is redundant (see parseJsonObjectPrevalidated in
+// cp3/std/json_parse.hpp). Primitive/array T keep the exact expression.
+// The parsed value is handed to the callback (the stringify-replacer
+// wrapper shape: the callback is bound to
 // `cp3_fn` once, then called by the stored handler). A zero-parameter arrow
 // still parses (validation runs) but calls `cp3_fn()`; more than one
 // parameter has no spelling. `needsEventLoop_`/`needsFs_` stay clear: the
@@ -1477,9 +1644,22 @@ std::string Generator::emitJsonParser(const CallExpr& c) {
                                  ? expr(*c.arguments.front())
                                  : cppStringLiteral("$");
     std::string resultCppType;
-    const std::string parseExpr =
+    std::string parseExpr =
         parseExprForTypeNode(tn, "cp3_raw", &resultCppType);
     if (parseExpr.empty() || resultCppType.empty()) return std::string();
+    // Record T only: swap the one `parseRecord(` spelling the record
+    // emitters above produce (`jsonRecordParse` / `jsonInlineRecordParse`)
+    // for its pre-validated sibling. Primitive/array expressions never spell
+    // `parseRecord(`, so they are untouched; if the spelling ever changes
+    // this is a no-op and the slice takes the ordinary `parseRecord` path.
+    {
+        const std::string needle = "::cp3::runtime::json::parseRecord(";
+        if (const std::size_t at = parseExpr.find(needle);
+            at != std::string::npos) {
+            parseExpr.replace(at, needle.size(),
+                              "::cp3::runtime::json::parseRecordPrevalidated(");
+        }
+    }
     // The cp3 type of `T` (sema-published, else the annotation's), for the
     // lexical declaration the arrow body reads its parameter through.
     std::optional<Type> valueType;

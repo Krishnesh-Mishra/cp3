@@ -72,6 +72,15 @@ public:
     // the literal is evaluated; M1 has no CompileError value to throw).
     static Regex compile(const std::string& pattern, const std::string& flags);
 
+    // A fresh RegExp value with the same source/flags and compiled pattern
+    // but independent g/y state (`lastIndex` starts at 0) -- exactly the
+    // value `compile(source(), flags())` would produce, except the immutable
+    // compiled pattern is shared with this value instead of recompiled.
+    // This is the clone `String.prototype.matchAll` scans on, so the
+    // original's `lastIndex` is undisturbed. A default-constructed value
+    // clones to a default-constructed value.
+    Regex clone() const;
+
     // The documented D48 instance surface.
     bool test(const std::string& subject) const;
     Array<std::string> match(const std::string& subject) const;

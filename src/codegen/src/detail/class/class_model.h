@@ -131,6 +131,12 @@ struct ClassModel {
     // inheritance, interface, or export use. Such handles may use the local
     // non-atomic runtime representation.
     bool localRef = false;
+    // Set by escape analysis when the class is proven to exist only as a
+    // contained plain value (proven value-array elements) and never as a
+    // handle anywhere in the unit: its struct then drops SharedBase and
+    // cp3_type_id (emit/class/class_decl.cpp gates). localRef stays false,
+    // so classify still spells Ref<T> for any residual type position.
+    bool plainValueOnly = false;
     // The class can hold a reference back to itself (the sema's
     // cycle-capability verdict): it uses the cycle-aware handle and the
     // collector's visitor.

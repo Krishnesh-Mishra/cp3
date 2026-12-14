@@ -87,7 +87,7 @@ HANDLE consoleHandleFor(std::FILE* stream) {
 }
 #endif
 
-void writeLine(std::FILE* stream, const std::string& text) {
+void writeLine(std::FILE* stream, std::string_view text) {
 #if defined(_WIN32)
     if (HANDLE console = consoleHandleFor(stream)) {
         // One WriteFile for the whole line: the per-call cost dominates on a
@@ -125,8 +125,10 @@ void writeLine(std::FILE* stream, const std::string& text) {
 #endif
     // One buffered write per flush: the newline rides in the same fwrite
     // instead of a second fputc call, through the same stdio buffer (and
-    // the same CRT text-mode translation) as before.
-    std::string line = text;
+    // the same CRT text-mode translation) as before. The text arrives as a
+    // view, so this copy is the only one left on this path; the per-call
+    // fflush below is kept deliberately (see the note at writeLineStdout).
+    std::string line(text.data(), text.size());
     line.push_back('\n');
     std::fwrite(line.data(), 1, line.size(), stream);
     std::fflush(stream);
@@ -173,6 +175,13 @@ namespace detail {
 
 std::string join(const std::vector<std::string>& parts) {
     std::string out;
+    // One allocation: size the result exactly instead of growing (and
+    // re-copying) it part by part.
+    std::size_t total = parts.empty() ? 0 : parts.size() - 1;
+    for (const std::string& part : parts) {
+        total += part.size();
+    }
+    out.reserve(total);
     bool first = true;
     for (const std::string& part : parts) {
         if (!first) {
@@ -188,6 +197,16 @@ std::string join(const std::vector<std::string>& parts) {
 
 void writeLineStdout(const std::string& text) {
     // Open console groups indent every stdout line by two spaces per level.
+    // At depth zero (the ordinary case) the indent is empty, so pass the text
+    // itself as a view instead of copying it into an indented string first.
+    // writeLine still fflushes per call on both of its paths - on the Windows
+    // console it must drain stdio before the raw WriteFile (ordering), and on
+    // the stdio path the flush is what makes a line appear immediately even
+    // when stdout is a pipe/file; that timing is observable, so it stays.
+    if (groupDepthStorage() == 0) {
+        writeLine(stdout, text);
+        return;
+    }
     writeLine(stdout, groupIndentText() + text);
 }
 void writeLineStderr(const std::string& text) { writeLine(stderr, text); }

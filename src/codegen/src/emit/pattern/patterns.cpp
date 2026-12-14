@@ -597,7 +597,14 @@ std::string Generator::parameterCppType(const Parameter& p,
         // `const std::string&`. Checked on shape before the class-handle
         // paths below (neither is a Ref<T> handle, and neither strips to
         // an element/receiver type). An identity return copy-constructs
-        // the owning result from the reference.
+        // the owning result from the reference. The array spelling stays
+        // `const&` even when escape_analysis.cpp admits element writes
+        // (`arr[i] = v` / `arr[i]++`): `Array<E>` is a handle to shared
+        // element storage, and the checked write helpers
+        // (`arrayWriteAtValue`/`arrayWriteAt`/`arrayAtRef`) take
+        // `const Array<E>&` and store through the pointee vector exactly
+        // as a by-value copy would -- while a mutable `Array<E>&` could
+        // not bind temporary, const, or read-only-borrowed arguments.
         if (nonOwningParamDecls_.count(p.nodeId) != 0 &&
             (ci.shape == Shape::Array || ci.shape == Shape::String)) {
             return "const " + ci.cpp + "&";
@@ -727,6 +734,21 @@ std::string Generator::parameterText(const Parameter& p, const FunctionDeclarati
     }
 
     std::string type = parameterCppType(p, fd, index);
+    // A monomorphized callback parameter (admission in emit/decl/decl.cpp,
+    // recorded in `monoCallbackParams_`): its `std::function<...>` spelling
+    // becomes the deduced template parameter of this function's template
+    // prefix instead, so an inline arrow at the call site deduces its
+    // closure type and calls through it inline. The stamp check keeps a
+    // verdict from another unit (or an unpopulated set, before the first
+    // addFunction of the unit) from ever applying; local closures are
+    // never in the set, so their spelling is unchanged.
+    if (!type.empty() && monoCallbackProgram_ == currentProgram_) {
+        if (auto hit = monoCallbackParams_.find(fd.nodeId);
+            hit != monoCallbackParams_.end() &&
+            hit->second.count(p.nodeId) != 0) {
+            type = untypedParamTemplate(index);
+        }
+    }
     if (type.empty()) {
         // An untyped parameter: its C++ spelling is a template parameter of
         // the function's own template (templatePrefix), which the call site

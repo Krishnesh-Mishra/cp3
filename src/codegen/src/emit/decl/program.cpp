@@ -132,6 +132,52 @@ bool programHasAwait(const ProgramAssembly& assembly) {
     return false;
 }
 
+// Does `text` spell a cycle-collector handle, factory or visitor? Suspects
+// only ever originate in `CycleRef::release` (cp3/core/cycle.hpp), reached
+// only through these spellings - the same scan `applyUsageIncludes` trusts
+// to select the cycle.hpp include, plus `cp3_cycle_self` (the `return this`
+// spelling of a collector class).
+bool hasCycleSpelling(const std::string& text) {
+    return text.find("::cp3::runtime::CycleRef<") != std::string::npos ||
+           text.find("::cp3::runtime::CycleWeakRef<") != std::string::npos ||
+           text.find("makeCycleRef") != std::string::npos ||
+           text.find("cp3_cycle_visit") != std::string::npos ||
+           text.find("cp3_cycle_self") != std::string::npos;
+}
+
+// The program-wide union of the per-unit cycle-collector signals, mirroring
+// `ProgramNeeds::eventLoop`: `emitProgramUnit` raises it for every unit whose
+// sema verdicts, registered models or emitted texts contain a collector
+// class, and `appendProgramMain` consults it (together with the assembly's
+// own texts and models) before emitting the exit drain. TU-local because
+// `ProgramNeeds` carries no cycle bit; reset in `buildAssembly`, the entry
+// that (re)builds an assembly in this file.
+bool assemblyCycleDrain = false;
+
+// Can this program have cycle suspects at exit? Only a `CycleRef` release
+// suspects, and a collector handle is spelled only for a cycle-collector
+// class model, so the union of the threaded per-unit signal, the model
+// registry the units populated, and the cycle spellings in the units'
+// emitted texts answers it. The text scan also covers fragment-reused units
+// (their model walk never ran in this process; the spliced texts carry the
+// spellings) and imported classes (spelled by their consumers, or present
+// in the declaring unit's own text).
+bool programCanHaveCycleSuspects(const ProgramAssembly& assembly) {
+    if (assemblyCycleDrain) return true;
+    if (kCycleCollectorCodegen) {
+        for (const ClassModel* cm : ModelRegistry::get().allClasses()) {
+            if (cm != nullptr && cm->cycleCollector) return true;
+        }
+    }
+    for (const ProgramUnitText& unit : assembly.units) {
+        if (hasCycleSpelling(unit.globals) || hasCycleSpelling(unit.decls) ||
+            hasCycleSpelling(unit.defs) || hasCycleSpelling(unit.mainBody)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 // One unit's module initializer: the unit's top-level statements, wrapped in
 // `cp3_module_init()` (`Promise<void>` when the body awaits).
 std::string unitInitDef(const ProgramUnitText& unit) {
@@ -191,8 +237,13 @@ void appendProgramMain(std::string& out, const ProgramAssembly& assembly) {
         out += "    ::cp3::runtime::runEventLoop();\n";
     }
     // Reclaim the remaining suspect islands
-    // (docs/design/cycle-collector.md).
-    out += "    ::cp3::runtime::CycleCollector::current().drain();\n";
+    // (docs/design/cycle-collector.md) - only when the program can have
+    // suspects at all (see programCanHaveCycleSuspects). With no
+    // cycle-collector class there is no `CycleRef` to release, so the
+    // thread_local collector would be constructed for nothing.
+    if (programCanHaveCycleSuspects(assembly)) {
+        out += "    ::cp3::runtime::CycleCollector::current().drain();\n";
+    }
     out += "    return 0;\n";
     out += "}\n";
 }
@@ -301,9 +352,9 @@ std::string needsIncludes(const ProgramNeeds& n) {
     if (n.parallel) out += "#include \"cp3/parallel/parallel.hpp\"\n";
     if (n.worker) {
         out += "#include \"cp3/parallel/worker.hpp\"\n";
-        for (const std::string& header : n.workerHeaders) {
-            out += "#include \"" + header + "\"\n";
-        }
+        // The generated worker-unit headers are included separately
+        // (workerHeaderIncludes), after the helper blocks: their enum
+        // sections re-export `::cp3_ts`, declared by the helper block.
     }
     // The native bindings' own headers (`import native "id" as alias`).
     for (const std::string& header : n.nativeHeaders) {
@@ -321,6 +372,17 @@ std::string needsIncludes(const ProgramNeeds& n) {
 // promise. kCollectionsHelperBlock stays gated on n.collections: the block
 // names `cp3::runtime::collections::Map`, which exists only with the family's
 // include, and n.collections is what selects both.
+// The generated worker-unit headers, included after the helper blocks
+// (and the guarded globals) so their enum sections find `::cp3_ts`.
+std::string workerHeaderIncludes(const ProgramNeeds& n) {
+    std::string out;
+    if (!n.worker) return out;
+    for (const std::string& header : n.workerHeaders) {
+        out += "#include \"" + header + "\"\n";
+    }
+    return out;
+}
+
 std::string helperBlocks(const ProgramNeeds& n) {
     std::string out;
     out += kHelperBlock;
@@ -350,6 +412,7 @@ std::string programSource(const ProgramAssembly& assembly,
             out += "\n";
         }
     }
+    out += workerHeaderIncludes(n);
     // Phase 1: every unit's declaration section (forward declarations and
     // module-scope bindings), so phase 2 can reference any unit.
     for (const ProgramUnitText& unit : assembly.units) {
@@ -392,6 +455,7 @@ std::string sharedProgramHeader(const ProgramAssembly& assembly,
             out += "\n";
         }
     }
+    out += workerHeaderIncludes(n);
     // Phase 1: every unit's declaration section (forward declarations and
     // module-scope bindings), so per-unit TUs can reference one another in
     // any order. Non-entry units additionally forward-declare their
@@ -519,6 +583,7 @@ ProgramAssembly Generator::buildAssembly(
     // classOwnedByThisUnit() (an AST file pointer identity test) would drop
     // the class from every rebuilt unit, emitting an empty namespace block.
     ModelRegistry::get().reset();
+    assemblyCycleDrain = false;
     const ProgramLink link = buildProgramLink(graph, units);
     // One pass over every unit's AST, BEFORE any class is emitted: the
     // program-wide set of members that must lower as `virtual`. An override
@@ -725,6 +790,15 @@ void Generator::emitProgramUnit(const ProgramLink& link,
                         appendUnique(n.workerHeaders, site.headerPath);
                     }
                 }
+                // The reused unit's model walk never ran here, so its
+                // collector signal is read off the spliced texts (the same
+                // texts the TU will compile).
+                if (!assemblyCycleDrain &&
+                    (hasCycleSpelling(text.globals) ||
+                     hasCycleSpelling(text.decls) || hasCycleSpelling(text.defs) ||
+                     hasCycleSpelling(text.mainBody))) {
+                    assemblyCycleDrain = true;
+                }
                 assembly.units.push_back(std::move(text));
                 return;
             }
@@ -758,6 +832,31 @@ void Generator::emitProgramUnit(const ProgramLink& link,
     inner.runUnit(*unit.ast, text.decls, text.defs, text.mainBody,
                   text.globals);
     text.topLevelAwait = inner.topLevelAwait_;
+    // The per-unit cycle-collector signal (see assemblyCycleDrain): this
+    // unit's own sema verdicts, its emitted spellings, and the shared
+    // registry (cumulative over the units emitted so far, dependencies
+    // first - a superset for this unit, exact for the program union).
+    if (!assemblyCycleDrain) {
+        for (const auto& verdict : inner.sema_.cycleEligible) {
+            if (verdict.second) {
+                assemblyCycleDrain = true;
+                break;
+            }
+        }
+    }
+    if (!assemblyCycleDrain &&
+        (hasCycleSpelling(text.globals) || hasCycleSpelling(text.decls) ||
+         hasCycleSpelling(text.defs) || hasCycleSpelling(text.mainBody))) {
+        assemblyCycleDrain = true;
+    }
+    if (!assemblyCycleDrain && kCycleCollectorCodegen) {
+        for (const ClassModel* cm : ModelRegistry::get().allClasses()) {
+            if (cm != nullptr && cm->cycleCollector) {
+                assemblyCycleDrain = true;
+                break;
+            }
+        }
+    }
     // v0.2.5 Phase 2: capture the needs mask this unit produced, so the
     // recorded fragment can replay these bits when this unit is reused.
     std::uint64_t needsMask = 0;

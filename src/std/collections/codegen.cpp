@@ -36,6 +36,7 @@
 #include "detail/generator/generator.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -44,10 +45,12 @@
 #include <utility>
 #include <vector>
 
+#include "detail/class/structural_walk.h"
 #include "detail/generator/cpp_writer.h"
 #include "detail/generator/family.h"
 #include "detail/generator/type_map.h"
 #include "cp3/diag/diagnostic_codes.hpp"
+#include "cp3/host/native_types.hpp"
 
 namespace cp3 {
 
@@ -1164,6 +1167,477 @@ bool isConcurrentMapType(const Type& t) {
     return t.kind == TypeKind::Class && t.name == "ConcurrentMap";
 }
 
+// ----- counted-fill reserve at the `set`/`add` site -----------------------
+//
+// The pre-loop matcher (`emitPushReserveHint`, emit/misc/push_reserve.cpp)
+// only fires for a narrow counted-fill shape: the key is the counter
+// identifier itself, the step is exactly +1, the body is exactly
+// [insert, increment], and the value reads no storage. The map-churn fill
+// (`while (i < KEYS) { m.set(i, i * 3 + 1); i = i + 1; }`, and computed-key
+// variants such as `m.set(state % 100000, ...)`) therefore gets no reserve
+// whenever any of those predicates misses, and the empty map rehashes
+// geometrically from the smallest bucket count.
+//
+// This site-level proof widens the shape without changing what a reserve
+// may do. The emitted form is a comma preamble on the insert itself:
+//
+//   (m->reserveForCountedFill(<remaining trips>), (m)->set(k, v))
+//
+// The reserve runs only when the insert actually executes, so it needs no
+// proof that the loop is entered, that the counter starts anywhere in
+// particular, or that no `break` precedes the insert. The runtime is the
+// second gate: `reserveForCountedFill` is a no-op unless the collection is
+// empty and the count is in [128, cap] (collections.hpp), it swallows
+// allocation failure, and capacity is not an observable cp3 value (sizes,
+// values, iteration order and aliasing are unchanged; see the header of
+// emit/misc/push_reserve.cpp). The remaining-trips estimate can therefore
+// over-reserve when keys repeat (distinct keys <= trips): that wastes a
+// one-off allocation bounded by the runtime cap, never correctness.
+//
+// Conditions proved here, fail closed at every doubt: the insert is the
+// single `set`/`add` site for a plain-identifier receiver inside one
+// `while (counter < bound)` (or `<=`) loop; the bound is a literal or a
+// resolved numeric const in [128, 2^53]; the counter is an integral
+// (native <= 64-bit or `number`) non-cell binding; the loop body block has
+// exactly one step statement for the counter (`c = c + K`, `c += K`,
+// `c++`, literal K in [1, 2^31]) and no other write to the counter, the
+// receiver, or a shadowing declaration of counter/receiver/bound anywhere
+// in the body; the key/element is a call-free read expression (storage
+// reads allowed) and a `Map` value reads no storage. The fused
+// get/set update path (codegen_map.cpp) never reaches this lowering and
+// stays unreserved, as do `for` loops, member receivers and cell bindings.
+
+struct CountedFillCtx {
+    const Program* program = nullptr;
+    const SemaResult* sema = nullptr;
+    const std::unordered_map<std::uint32_t, double>* numericConsts = nullptr;
+    std::function<std::optional<detail::Binding>(const std::string&)> lookup;
+    std::function<Type(const Expr&)> typeOf;
+    std::function<std::string(const Expr&)> exprOf;
+};
+
+const Identifier* countedFillIdentifier(const Expr* e) {
+    if (!e || e->kind != NodeKind::Identifier) return nullptr;
+    return static_cast<const Identifier*>(e);
+}
+
+// Root identifier of a member/index chain, or nullptr.
+const Identifier* countedFillRoot(const Expr* e) {
+    while (e) {
+        if (e->kind == NodeKind::Identifier) {
+            return static_cast<const Identifier*>(e);
+        }
+        if (e->kind == NodeKind::MemberExpr) {
+            e = static_cast<const MemberExpr&>(*e).object.get();
+            continue;
+        }
+        if (e->kind == NodeKind::IndexExpr) {
+            e = static_cast<const IndexExpr&>(*e).object.get();
+            continue;
+        }
+        return nullptr;
+    }
+    return nullptr;
+}
+
+// A call-free read: literals, identifiers, operators and conditionals over
+// them, plus member/index reads when `allowStorage`. Assignments, updates,
+// calls, constructions, `await`, templates and `delete` fail closed.
+bool countedFillSimple(const Expr& e, bool allowStorage) {
+    switch (e.kind) {
+        case NodeKind::NumberLiteral:
+        case NodeKind::StringLiteral:
+        case NodeKind::BoolLiteral:
+        case NodeKind::NullLiteral:
+        case NodeKind::UndefinedLiteral:
+        case NodeKind::Identifier:
+        case NodeKind::ThisExpr:
+            return true;
+        case NodeKind::MemberExpr: {
+            const auto& m = static_cast<const MemberExpr&>(e);
+            return allowStorage && !m.optional && m.object &&
+                   countedFillSimple(*m.object, allowStorage);
+        }
+        case NodeKind::IndexExpr: {
+            const auto& ix = static_cast<const IndexExpr&>(e);
+            return allowStorage && ix.object && ix.index &&
+                   countedFillSimple(*ix.object, allowStorage) &&
+                   countedFillSimple(*ix.index, allowStorage);
+        }
+        case NodeKind::BinaryExpr: {
+            const auto& b = static_cast<const BinaryExpr&>(e);
+            return b.left && b.right &&
+                   countedFillSimple(*b.left, allowStorage) &&
+                   countedFillSimple(*b.right, allowStorage);
+        }
+        case NodeKind::LogicalExpr: {
+            const auto& l = static_cast<const LogicalExpr&>(e);
+            return l.left && l.right &&
+                   countedFillSimple(*l.left, allowStorage) &&
+                   countedFillSimple(*l.right, allowStorage);
+        }
+        case NodeKind::UnaryExpr: {
+            const auto& u = static_cast<const UnaryExpr&>(e);
+            return (allowStorage || u.op != UnaryOp::Delete) && u.operand &&
+                   countedFillSimple(*u.operand, allowStorage);
+        }
+        case NodeKind::ConditionalExpr: {
+            const auto& c = static_cast<const ConditionalExpr&>(e);
+            return c.condition && c.whenTrue && c.whenFalse &&
+                   countedFillSimple(*c.condition, allowStorage) &&
+                   countedFillSimple(*c.whenTrue, allowStorage) &&
+                   countedFillSimple(*c.whenFalse, allowStorage);
+        }
+        default:
+            return false;
+    }
+}
+
+bool countedFillIntegralType(const Type& t) {
+    if (t.kind == TypeKind::F64) return true;
+    if (!isNativeInteger(t)) return false;
+    const NativeTypeInfo* info = nativeById(t.name);
+    return info && info->bits > 0 && info->bits <= 64;
+}
+
+bool countedFillStepLiteral(const Expr* e, std::int64_t& out) {
+    if (!e || e->kind != NodeKind::NumberLiteral) return false;
+    const double v = static_cast<const NumberLiteral&>(*e).value;
+    if (!std::isfinite(v) || std::trunc(v) != v || v < 1.0 ||
+        v > 2147483648.0) {
+        return false;
+    }
+    out = static_cast<std::int64_t>(v);
+    return true;
+}
+
+// `c++`, `c = c + K`, `c = K + c` or `c += K` with a literal step K >= 1.
+// On a match `targetNodeId` is the written identifier's node id.
+bool countedFillStep(const Expr& e, const std::string& counter,
+                     std::int64_t& step, std::uint32_t& targetNodeId) {
+    if (e.kind == NodeKind::UpdateExpr) {
+        const auto& u = static_cast<const UpdateExpr&>(e);
+        const Identifier* target = countedFillIdentifier(u.operand.get());
+        if (u.op != UpdateOp::Increment || !target ||
+            target->name != counter) {
+            return false;
+        }
+        step = 1;
+        targetNodeId = target->nodeId;
+        return true;
+    }
+    if (e.kind != NodeKind::AssignmentExpr) return false;
+    const auto& a = static_cast<const AssignmentExpr&>(e);
+    const Identifier* target = countedFillIdentifier(a.target.get());
+    if (!target || target->name != counter || !a.value) return false;
+    if (a.op == AssignOp::Add) {
+        if (!countedFillStepLiteral(a.value.get(), step)) return false;
+        targetNodeId = target->nodeId;
+        return true;
+    }
+    if (a.op != AssignOp::Assign ||
+        a.value->kind != NodeKind::BinaryExpr) {
+        return false;
+    }
+    const auto& sum = static_cast<const BinaryExpr&>(*a.value);
+    if (sum.op != BinaryOp::Add || !sum.left || !sum.right) return false;
+    const Identifier* lhs = countedFillIdentifier(sum.left.get());
+    const Identifier* rhs = countedFillIdentifier(sum.right.get());
+    if (lhs && lhs->name == counter) {
+        if (!countedFillStepLiteral(sum.right.get(), step)) return false;
+    } else if (rhs && rhs->name == counter) {
+        if (!countedFillStepLiteral(sum.left.get(), step)) return false;
+    } else {
+        return false;
+    }
+    targetNodeId = target->nodeId;
+    return true;
+}
+
+struct CountedFillWhileCollector final : detail::StructuralWalk {
+    std::vector<const WhileStatement*> whiles;
+    bool onNode(const Node& n) override {
+        if (n.kind == NodeKind::WhileStatement) {
+            whiles.push_back(static_cast<const WhileStatement*>(&n));
+        }
+        return false;
+    }
+};
+
+struct CountedFillTargetFinder final : detail::StructuralWalk {
+    const Node* target = nullptr;
+    bool found = false;
+    bool onNode(const Node& n) override {
+        if (&n == target) {
+            found = true;
+            return true;
+        }
+        return false;
+    }
+};
+
+// One pass over an enclosing loop body: insert sites for the receiver in
+// the current frame, writes to the counter/receiver, and shadowing
+// declarations of counter/receiver/bound. Writes inside a nested frame do
+// not count (the reserve only estimates trips; see the block comment).
+struct CountedFillBodyScan final : detail::StructuralWalk {
+    const Node* targetNode = nullptr;
+    std::string receiver;
+    std::string counter;
+    std::string bound;
+    std::string method;
+    int frameDepth = 0;
+    bool targetFound = false;
+    int targetDepth = -1;
+    unsigned sites = 0;
+    bool shadowed = false;
+    std::vector<std::uint32_t> counterWriteIds;
+    std::vector<std::uint32_t> receiverWriteIds;
+
+    bool watched(const std::string& name) const {
+        return name == counter || name == receiver ||
+               (!bound.empty() && name == bound);
+    }
+
+    void enterFrame(const Node&, const ParamList* params) override {
+        ++frameDepth;
+        if (!params) return;
+        for (const auto& p : *params) {
+            if (p && p->name && p->name->kind == NodeKind::Identifier &&
+                watched(static_cast<const Identifier&>(*p->name).name)) {
+                shadowed = true;
+            }
+        }
+    }
+
+    void leaveFrame() override { --frameDepth; }
+
+    void bindNames(const std::vector<std::string>& names, bool) override {
+        for (const std::string& name : names) {
+            if (watched(name)) shadowed = true;
+        }
+    }
+
+    void writeIdentifier(const Identifier& id) override {
+        if (frameDepth != 0) return;
+        if (id.name == counter) {
+            counterWriteIds.push_back(id.nodeId);
+        } else if (id.name == receiver) {
+            receiverWriteIds.push_back(id.nodeId);
+        }
+    }
+
+    bool onNode(const Node& n) override {
+        if (&n == targetNode) {
+            targetFound = true;
+            targetDepth = frameDepth;
+        }
+        if (frameDepth != 0) return false;
+        if (n.kind == NodeKind::CallExpr) {
+            const auto& call = static_cast<const CallExpr&>(n);
+            if (call.callee &&
+                call.callee->kind == NodeKind::MemberExpr) {
+                const auto& mem =
+                    static_cast<const MemberExpr&>(*call.callee);
+                const Identifier* recv =
+                    countedFillIdentifier(mem.object.get());
+                if (recv && recv->name == receiver &&
+                    mem.property == method) {
+                    ++sites;
+                }
+            }
+            return false;
+        }
+        // member/index writes rooted at a watched name reach no
+        // writeIdentifier hook; record a sentinel (node id 0) that can
+        // never match the one allowed step write, so the proof rejects.
+        const Expr* writeTarget = nullptr;
+        if (n.kind == NodeKind::AssignmentExpr) {
+            writeTarget = static_cast<const AssignmentExpr&>(n).target.get();
+        } else if (n.kind == NodeKind::UpdateExpr) {
+            writeTarget = static_cast<const UpdateExpr&>(n).operand.get();
+        }
+        if (writeTarget &&
+            writeTarget->kind != NodeKind::Identifier) {
+            const Identifier* root = countedFillRoot(writeTarget);
+            if (root && root->name == counter) {
+                counterWriteIds.push_back(0);
+            } else if (root && root->name == receiver) {
+                receiverWriteIds.push_back(0);
+            }
+        }
+        return false;
+    }
+};
+
+// The remaining-trips count text for a reserve at this insert site, or ""
+// when the widened counted-fill proof does not hold (see the block comment
+// above). `isMap` selects the `set` shape; otherwise the `add` shape.
+std::string countedFillReserveCount(const CountedFillCtx& ctx,
+                                    const CallExpr& call,
+                                    const MemberExpr& member, bool isMap) {
+    if (call.optional || member.optional) return std::string();
+    const Identifier* receiver = countedFillIdentifier(member.object.get());
+    if (!receiver) return std::string();
+    const std::string& receiverName = receiver->name;
+    if (isMap) {
+        if (call.arguments.size() != 2 || !call.arguments[0] ||
+            !call.arguments[1] ||
+            call.arguments[0]->kind == NodeKind::SpreadElement ||
+            call.arguments[1]->kind == NodeKind::SpreadElement) {
+            return std::string();
+        }
+        if (!countedFillSimple(*call.arguments[0], true) ||
+            !countedFillSimple(*call.arguments[1], false)) {
+            return std::string();
+        }
+    } else {
+        if (call.arguments.size() != 1 || !call.arguments[0] ||
+            call.arguments[0]->kind == NodeKind::SpreadElement) {
+            return std::string();
+        }
+        if (!countedFillSimple(*call.arguments[0], true)) {
+            return std::string();
+        }
+    }
+    if (ctx.lookup) {
+        const auto binding = ctx.lookup(receiverName);
+        if (binding && binding->cell) return std::string();
+    }
+    if (!ctx.program || !ctx.sema || !ctx.numericConsts || !ctx.typeOf ||
+        !ctx.exprOf) {
+        return std::string();
+    }
+    // The deepest enclosing `while` whose body holds this exact call.
+    // (Program has no walk case in StructuralWalk, so walk its statements;
+    // class bodies are not descended and fail closed there.)
+    CountedFillWhileCollector collector;
+    for (const auto& stmt : ctx.program->body) {
+        if (stmt) collector.walk(*stmt);
+    }
+    const WhileStatement* loop = nullptr;
+    for (const WhileStatement* candidate : collector.whiles) {
+        if (!candidate->body) continue;
+        CountedFillTargetFinder finder;
+        finder.target = &call;
+        finder.walk(*candidate->body);
+        if (finder.found) loop = candidate;
+    }
+    if (!loop || !loop->condition ||
+        loop->condition->kind != NodeKind::BinaryExpr) {
+        return std::string();
+    }
+    const auto& cond = static_cast<const BinaryExpr&>(*loop->condition);
+    if (cond.op != BinaryOp::LessThan &&
+        cond.op != BinaryOp::LessThanEqual) {
+        return std::string();
+    }
+    const Identifier* counter = countedFillIdentifier(cond.left.get());
+    if (!counter || counter->name == receiverName || !cond.right) {
+        return std::string();
+    }
+    if (ctx.lookup) {
+        const auto binding = ctx.lookup(counter->name);
+        if (binding && binding->cell) return std::string();
+    }
+    Type counterType = ctx.typeOf(*counter);
+    if (counterType.isUnknown() && ctx.lookup) {
+        if (const auto binding = ctx.lookup(counter->name)) {
+            counterType = binding->type;
+        }
+    }
+    if (!countedFillIntegralType(counterType)) return std::string();
+    // Bound: a literal, or an identifier resolved to a numeric const. The
+    // [128, 2^53] window keeps the __int128 cast in `count` below exact for
+    // every value the counter can hold at this site (no other counter
+    // write survives the body scan).
+    std::string boundName;
+    const Expr& bound = *cond.right;
+    constexpr double kMinBound = 128.0;
+    constexpr double kMaxBound = 9007199254740992.0;  // 2^53
+    if (bound.kind == NodeKind::NumberLiteral) {
+        const double v = static_cast<const NumberLiteral&>(bound).value;
+        if (!std::isfinite(v) || std::trunc(v) != v || v < kMinBound ||
+            v > kMaxBound) {
+            return std::string();
+        }
+    } else if (bound.kind == NodeKind::Identifier) {
+        boundName = static_cast<const Identifier&>(bound).name;
+        if (boundName == counter->name || boundName == receiverName) {
+            return std::string();
+        }
+        const auto resolved = ctx.sema->resolvedBindings.find(bound.nodeId);
+        if (resolved == ctx.sema->resolvedBindings.end()) {
+            return std::string();
+        }
+        const auto constant = ctx.numericConsts->find(resolved->second);
+        if (constant == ctx.numericConsts->end() ||
+            !std::isfinite(constant->second) ||
+            constant->second < kMinBound ||
+            constant->second > kMaxBound) {
+            return std::string();
+        }
+        Type boundType = ctx.typeOf(bound);
+        if (boundType.isUnknown() && ctx.lookup) {
+            if (const auto binding = ctx.lookup(boundName)) {
+                boundType = binding->type;
+            }
+        }
+        if (!countedFillIntegralType(boundType)) return std::string();
+        if (ctx.lookup) {
+            const auto binding = ctx.lookup(boundName);
+            if (binding && binding->cell) return std::string();
+        }
+    } else {
+        return std::string();
+    }
+    if (!loop->body || loop->body->kind != NodeKind::BlockStatement) {
+        return std::string();
+    }
+    const auto& block = static_cast<const BlockStatement&>(*loop->body);
+    unsigned increments = 0;
+    std::int64_t step = 1;
+    std::uint32_t stepTargetId = 0;
+    for (const auto& stmt : block.body) {
+        if (!stmt || stmt->kind != NodeKind::expressionstatement) continue;
+        const auto& es = static_cast<const expressionstatement&>(*stmt);
+        if (!es.expression) continue;
+        if (countedFillStep(*es.expression, counter->name, step,
+                            stepTargetId)) {
+            ++increments;
+        }
+    }
+    if (increments != 1) return std::string();
+    CountedFillBodyScan scan;
+    scan.targetNode = &call;
+    scan.receiver = receiverName;
+    scan.counter = counter->name;
+    scan.bound = boundName;
+    scan.method = isMap ? "set" : "add";
+    scan.walk(*loop->body);
+    if (!scan.targetFound || scan.targetDepth != 0 || scan.shadowed ||
+        scan.sites != 1 || !scan.receiverWriteIds.empty() ||
+        scan.counterWriteIds.size() != 1 ||
+        scan.counterWriteIds.front() != stepTargetId) {
+        return std::string();
+    }
+    const std::string boundText = ctx.exprOf(bound);
+    const std::string counterText = ctx.exprOf(*counter);
+    if (boundText.empty() || counterText.empty()) return std::string();
+    const std::string trips = "(static_cast<__int128>(" + boundText +
+                              ") - static_cast<__int128>(" + counterText +
+                              "))";
+    if (step == 1) {
+        return cond.op == BinaryOp::LessThanEqual ? "(" + trips + " + 1)"
+                                                  : trips;
+    }
+    if (cond.op == BinaryOp::LessThanEqual) {
+        return "((" + trips + " / " + std::to_string(step) + ") + 1)";
+    }
+    return "((" + trips + " + " + std::to_string(step - 1) + ") / " +
+           std::to_string(step) + ")";
+}
+
 // The diagnostic for a folded-in type the runtime cannot hold.
 std::string collectionsSingleTypeMessage(const std::string& kind,
                                          const Type& t) {
@@ -1661,6 +2135,36 @@ std::string Generator::emitCollectionsMemberCall(const CallExpr& c,
         }
         return out;
     };
+    // Counted-fill reserve preamble for a `Map.set` / `Set.add` site (see
+    // the proof block above `countedFillReserveCount`): only when the
+    // widened counted-loop proof holds for this exact call. In the
+    // generated code the reserve runs before the insert's own argument
+    // evaluation; capacity is unobservable and the runtime no-ops on a
+    // non-empty collection, so that order cannot be observed.
+    CountedFillCtx countedFillCtx;
+    countedFillCtx.program = currentProgram_;
+    countedFillCtx.sema = &sema_;
+    countedFillCtx.numericConsts = &numericConstBindings_;
+    countedFillCtx.lookup = [this](const std::string& name) {
+        return lookup(name);
+    };
+    countedFillCtx.typeOf = [this](const Expr& e) {
+        return effectiveType(e);
+    };
+    countedFillCtx.exprOf = [this](const Expr& e) { return expr(e); };
+    const auto withCountedFillReserve =
+        [&](const std::string& callText, bool mapSite) -> std::string {
+        const std::string count =
+            countedFillReserveCount(countedFillCtx, c, m, mapSite);
+        if (count.empty()) return callText;
+        const Identifier* receiverId =
+            countedFillIdentifier(m.object.get());
+        if (!receiverId) return callText;
+        const std::string receiverText = expr(*receiverId);
+        if (receiverText.empty()) return callText;
+        return "(" + receiverText + "->reserveForCountedFill(" + count +
+               "), " + callText + ")";
+    };
     // A `slice`/`substring` probe argument on a string-keyed Map/Set:
     // emit the borrowed `sliceView`/`substringView` range text instead of
     // the owning call, and let the heterogeneous `string_view` probe
@@ -1763,7 +2267,13 @@ std::string Generator::emitCollectionsMemberCall(const CallExpr& c,
         return std::string();
     }
     if (isMap || isLru) {
-        if (prop == "set") return obj + "->set(" + args() + ")";
+        if (prop == "set") {
+            // `LRUCache` has no `reserveForCountedFill`; only `Map` wraps.
+            return isMap ? withCountedFillReserve(obj + "->set(" + args() +
+                                                  ")",
+                                                  true)
+                         : obj + "->set(" + args() + ")";
+        }
         if (prop == "get" || prop == "has") {
             // `LRUCache` keeps the owning probe: its `get` also updates
             // recency, which the view `findRef` path deliberately does not.
@@ -1793,7 +2303,9 @@ std::string Generator::emitCollectionsMemberCall(const CallExpr& c,
         }
         return std::string();
     }
-    if (prop == "add") return obj + "->add(" + args() + ")";
+    if (prop == "add") {
+        return withCountedFillReserve(obj + "->add(" + args() + ")", false);
+    }
     if (prop == "has") {
         if (const std::string probe = borrowedProbe(); !probe.empty()) {
             return obj + "->has(" + probe + ")";

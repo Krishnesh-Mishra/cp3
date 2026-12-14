@@ -24,6 +24,7 @@
 
 #include <optional>
 #include <string>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -417,17 +418,65 @@ std::optional<double> literalNumber(const Expr& e) {
     return std::nullopt;
 }
 
+// The exact int64 value of `v` when it is finite, integral, and within
+// ±2^53 (exact in both the int64 and the double domain); nullopt otherwise.
+// The range tests are false for NaN, so a NaN is rejected here; the
+// conversion truncates, so the round-trip also proves `v` is integral.
+std::optional<std::int64_t> exactIntegralValue(double v) {
+    if (!(v >= -kIntegralLimit && v <= kIntegralLimit)) return std::nullopt;
+    const std::int64_t i = static_cast<std::int64_t>(v);
+    if (static_cast<double>(i) != v) return std::nullopt;
+    return i;
+}
+
+// The recorded value of an identifier bound (through `sema`) to a collected
+// numeric const, possibly negated by a unary `-`; nullopt otherwise. Only
+// declaration ids present in `numericConstBindings` resolve (the immutable
+// top-level consts of `collectNumericConstants`), so a shadowed, mutable, or
+// unbound identifier never resolves.
+std::optional<double> constNumberValue(
+    const Expr& e, const SemaResult& sema,
+    const std::unordered_map<std::uint32_t, double>& numericConstBindings) {
+    if (e.kind == NodeKind::Identifier) {
+        const auto binding = sema.resolvedBindings.find(e.nodeId);
+        if (binding == sema.resolvedBindings.end()) return std::nullopt;
+        const auto value = numericConstBindings.find(binding->second);
+        if (value == numericConstBindings.end()) return std::nullopt;
+        return value->second;
+    }
+    if (e.kind == NodeKind::UnaryExpr) {
+        const auto& u = static_cast<const UnaryExpr&>(e);
+        if (u.op == UnaryOp::Negate && u.operand) {
+            if (auto v = constNumberValue(*u.operand, sema,
+                                          numericConstBindings)) {
+                return -*v;
+            }
+        }
+    }
+    return std::nullopt;
+}
+
 }  // namespace
 
 std::optional<std::int64_t> integralLiteralValue(const Expr& e) {
     const auto v = literalNumber(e);
     if (!v) return std::nullopt;
-    // The range tests are false for NaN, so a NaN literal is rejected here.
-    if (!(*v >= -kIntegralLimit && *v <= kIntegralLimit)) return std::nullopt;
-    const std::int64_t i = static_cast<std::int64_t>(*v);
-    // The conversion truncates, so this also proves the literal is integral.
-    if (static_cast<double>(i) != *v) return std::nullopt;
-    return i;
+    return exactIntegralValue(*v);
+}
+
+// As above, plus identifier uses bound to a collected numeric const
+// (`% MOD`): the recorded double must pass the same exactness checks. A null
+// table keeps the literal-only behavior.
+std::optional<std::int64_t> integralLiteralValue(
+    const Expr& e, const SemaResult* sema,
+    const std::unordered_map<std::uint32_t, double>* numericConstBindings) {
+    if (const auto v = literalNumber(e)) return exactIntegralValue(*v);
+    if (sema == nullptr || numericConstBindings == nullptr) {
+        return std::nullopt;
+    }
+    const auto v = constNumberValue(e, *sema, *numericConstBindings);
+    if (!v) return std::nullopt;
+    return exactIntegralValue(*v);
 }
 
 Type stripNullish(const Type& t) {

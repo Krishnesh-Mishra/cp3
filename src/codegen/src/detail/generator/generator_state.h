@@ -209,6 +209,14 @@ struct GeneratorState {
         // ternary and read raw, because the enclosing branch already
         // established the gate.
         bool versioned = false;
+        // Reverse-loop dual-counter form (emitWhile only): a second
+        // counter (the descending bound) may index the same receiver
+        // plainly over [minOffset2, maxOffset2]. Defaults keep every
+        // non-reverse registration (e.g. emitFor) unchanged.
+        bool hasSecondCounter = false;
+        std::uint32_t counterBinding2 = 0;
+        std::int64_t minOffset2 = 0;
+        std::int64_t maxOffset2 = 0;
     };
 
     // One active string loop snapshot (emit/control/control.cpp): the raw
@@ -460,8 +468,9 @@ bool needsJsonFile_ = false;   // JSON parseFile/stringifyToFile -> cp3/std/json
     std::vector<std::string> thrownBindings_;          // active `catch (e)` names
     std::vector<FlowFrame> flowStack_;   // innermost breakable statement last
     std::vector<LabelFrame> labelStack_;  // active JS labels (loops + blocks)
-    // Declarators whose array index read is a proven-safe const reference
-    // (support/array_refs.cpp).
+    // Declarators whose array index read — or field read rooted at a
+    // tracked binding — is a proven-safe const reference
+    // (support/core/array_refs.cpp; the field lane shares this set).
     std::unordered_set<std::uint32_t> arrayRefDecls_;
     // Declarators whose slice/substring result is proven to observe an
     // owner string that no code in the unit can mutate while the view is
@@ -478,6 +487,22 @@ bool needsJsonFile_ = false;   // JSON parseFile/stringifyToFile -> cp3/std/json
     // Same-frame aliases of stack objects proven not to escape. The alias is
     // a borrowed raw pointer, so copying it cannot touch a reference count.
     std::unordered_set<std::uint32_t> stackAliasDecls_;
+    // Interprocedural fresh-return lane (escape_analysis.cpp Pass B): top-level
+    // functions proven to return a fresh plain class value (never a handle),
+    // keyed by FunctionDeclaration node id. Their signature spells the plain
+    // model type instead of the counted handle (decl.cpp).
+    std::unordered_set<std::uint32_t> freshReturnFunctions_;
+    // R1 declarators of committed fresh-return functions: stack locals whose
+    // bare-identifier return copies the object out (`return *x;`, stmt.cpp).
+    // Also inserted in stackAllocDecls_ while admitted.
+    std::unordered_set<std::uint32_t> freshResultDecls_;
+    // R2 direct `new C(...)` return expressions of committed functions,
+    // spelled by value at the return site (stmt.cpp).
+    std::unordered_set<std::uint32_t> freshDirectReturnExprs_;
+    // S1 declarators initialized directly by a committed fresh-return call:
+    // `auto tmp = f(...); auto* const x = &tmp;` (stmt.cpp). Also inserted
+    // into stackAllocDecls_ so the pointer-receiver dispatches apply.
+    std::unordered_set<std::uint32_t> freshCallDecls_;
     // Arrays whose class elements are provably observed only through scalar
     // fields can store values instead of owning Ref<T> handles.
     std::unordered_set<std::uint32_t> stackValueArrayDecls_;
@@ -497,6 +522,14 @@ bool needsJsonFile_ = false;   // JSON parseFile/stringifyToFile -> cp3/std/json
     // itself: spelled `const Handle&` (not `T&`) so the identity return
     // copy-constructs an owning handle (escape_analysis.cpp).
     std::unordered_set<std::uint32_t> identityBorrowParamDecls_;
+    // Function parameters proven callable only through inline arrows at
+    // every call site (or admitted forwarding): spelled as template
+    // parameters so the closures instantiate concretely and inline
+    // (decl.cpp monomorphization). Keyed by host binding id; the
+    // program stamp guards cross-unit staleness.
+    std::unordered_map<std::uint32_t, std::unordered_set<std::uint32_t>>
+        monoCallbackParams_;
+    const Program* monoCallbackProgram_ = nullptr;
     // Declarators/parameters proven to have exactly one use, a transfer into
     // a call argument in their declaring frame, with no later, captured,
     // loop, alternate-path, or exceptional-path use (escape_analysis.cpp).

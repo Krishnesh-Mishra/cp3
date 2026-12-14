@@ -159,12 +159,9 @@ inline std::size_t codePointOffset(std::string_view text, std::size_t index) {
 }
 
 inline bool isTrimSpace(unsigned char c) {
-    switch (c) {
-        case ' ': case '\t': case '\n': case '\v': case '\f': case '\r':
-            return true;
-        default:
-            return false;
-    }
+    // '\t'..'\r' are 9..13 contiguous, plus ' ' (32): one range test
+    // instead of a six-way switch in the trim scan loops.
+    return c == ' ' || (static_cast<unsigned>(c) - '\t' <= 4u);
 }
 
 inline double normalizeIndex(double index, double length, double fallback) {
@@ -469,14 +466,15 @@ inline std::string atView(std::string_view s, double index) {
     if (std::isnan(index)) index = 0.0;
     double i = std::trunc(index);
     if (i < 0.0) {
-        std::size_t count = 0;
-        for (std::size_t p = 0; p < s.size();) {
+        // SWAR form of the byte loop this replaced: the old scan counted
+        // one group per code-point start, plus the leading group when the
+        // first byte is a continuation byte (countCodePointStarts counts
+        // only start bytes). Identical count for every input, malformed
+        // included; empty input counts 0 either way.
+        std::size_t count = detail::countCodePointStarts(s);
+        if (!s.empty() &&
+            !detail::isCodePointStart(static_cast<unsigned char>(s[0]))) {
             ++count;
-            ++p;
-            while (p < s.size() &&
-                   !detail::isCodePointStart(static_cast<unsigned char>(s[p]))) {
-                ++p;
-            }
         }
         i += static_cast<double>(count);
     }
@@ -544,16 +542,40 @@ inline double charCodeAt(const std::string& s, I index) {
 // UTF-8 byte, so `String.fromCharCode(s.charCodeAt(i))` returns the byte at
 // `i`. A non-finite code contributes a zero byte (JS ToUint16 makes NaN 0).
 inline std::string fromCharCode(std::initializer_list<double> codes) {
+    // Fast path for codes in (-256, 256) - the overwhelmingly common
+    // byte-valued case (every codegen `u16` argument below 256 included):
+    // a truncating cast replaces trunc+fmod (two libcalls per code) and
+    // is exact there, because int->unsigned char conversion is modulo
+    // 256, matching fmod(trunc(code), 256) adjusted into [0, 256)
+    // (negative truncations wrap the same way, and -0.x truncates to 0).
+    // Wider finite codes keep the original fmod form bit-for-bit, and a
+    // non-finite code contributes a zero byte, as before.
+    const auto byteFor = [](double code) noexcept -> unsigned char {
+        if (code > -256.0 && code < 256.0) {
+            return static_cast<unsigned char>(static_cast<int>(code));
+        }
+        if (!std::isfinite(code)) return 0;
+        double byte = std::fmod(std::trunc(code), 256.0);
+        if (byte < 0.0) byte += 256.0;
+        return static_cast<unsigned char>(static_cast<unsigned>(byte));
+    };
     std::string out;
+#if defined(__cpp_lib_string_resize_and_overwrite)
+    out.resize_and_overwrite(codes.size(),
+                             [&](char* dst, std::size_t) noexcept {
+                                 std::size_t at = 0;
+                                 for (double code : codes) {
+                                     dst[at++] =
+                                         static_cast<char>(byteFor(code));
+                                 }
+                                 return codes.size();
+                             });
+#else
     out.reserve(codes.size());
     for (double code : codes) {
-        double byte = 0.0;
-        if (std::isfinite(code)) {
-            byte = std::fmod(std::trunc(code), 256.0);
-            if (byte < 0.0) byte += 256.0;
-        }
-        out.push_back(static_cast<char>(static_cast<unsigned>(byte)));
+        out.push_back(static_cast<char>(byteFor(code)));
     }
+#endif
     return out;
 }
 
@@ -562,6 +584,15 @@ inline std::string fromCharCode(std::initializer_list<double> codes) {
 // are UTF-8 (docs 09), so a multi-byte character is one element.
 inline std::vector<std::string> codePoints(const std::string& s) {
     std::vector<std::string> out;
+    // Exact group count up front (the same SWAR count `atView` uses):
+    // reserved once instead of doubling the vector - and moving every
+    // element string - log2(n) times on long strings.
+    out.reserve(detail::countCodePointStarts(s) +
+                (!s.empty() &&
+                         !detail::isCodePointStart(
+                             static_cast<unsigned char>(s[0]))
+                     ? std::size_t{1}
+                     : std::size_t{0}));
     std::size_t at = 0;
     while (at < s.size()) {
         std::size_t next = at + 1;
@@ -670,23 +701,28 @@ inline std::size_t utf8Sequence(std::string_view s, std::size_t at,
     return length;
 }
 
-// Encode one Unicode scalar as UTF-8.
+// Encode one Unicode scalar as UTF-8. The bytes are staged in a stack
+// buffer so the append does one capacity check per code point instead
+// of one per byte.
 inline void appendUtf8(std::string& out, std::uint32_t cp) {
+    char buf[4];
+    std::size_t n = 0;
     if (cp < 0x80u) {
-        out.push_back(static_cast<char>(cp));
+        buf[n++] = static_cast<char>(cp);
     } else if (cp < 0x800u) {
-        out.push_back(static_cast<char>(0xC0u | (cp >> 6)));
-        out.push_back(static_cast<char>(0x80u | (cp & 0x3Fu)));
+        buf[n++] = static_cast<char>(0xC0u | (cp >> 6));
+        buf[n++] = static_cast<char>(0x80u | (cp & 0x3Fu));
     } else if (cp < 0x10000u) {
-        out.push_back(static_cast<char>(0xE0u | (cp >> 12)));
-        out.push_back(static_cast<char>(0x80u | ((cp >> 6) & 0x3Fu)));
-        out.push_back(static_cast<char>(0x80u | (cp & 0x3Fu)));
+        buf[n++] = static_cast<char>(0xE0u | (cp >> 12));
+        buf[n++] = static_cast<char>(0x80u | ((cp >> 6) & 0x3Fu));
+        buf[n++] = static_cast<char>(0x80u | (cp & 0x3Fu));
     } else {
-        out.push_back(static_cast<char>(0xF0u | (cp >> 18)));
-        out.push_back(static_cast<char>(0x80u | ((cp >> 12) & 0x3Fu)));
-        out.push_back(static_cast<char>(0x80u | ((cp >> 6) & 0x3Fu)));
-        out.push_back(static_cast<char>(0x80u | (cp & 0x3Fu)));
+        buf[n++] = static_cast<char>(0xF0u | (cp >> 18));
+        buf[n++] = static_cast<char>(0x80u | ((cp >> 12) & 0x3Fu));
+        buf[n++] = static_cast<char>(0x80u | ((cp >> 6) & 0x3Fu));
+        buf[n++] = static_cast<char>(0x80u | (cp & 0x3Fu));
     }
+    out.append(buf, n);
 }
 
 }  // namespace detail
@@ -725,17 +761,24 @@ inline double codePointAt(const std::string& s, double index) {
 
 inline std::string fromCodePoint(std::initializer_list<double> codes) {
     std::string out;
+    // Lower-bound sizing: every code contributes at least one byte.
+    out.reserve(codes.size());
     for (double code : codes) {
         if (std::isinf(code)) rangeFail("String.fromCodePoint: infinite code point");
         if (std::isnan(code)) {
             out.push_back('\0');
             continue;
         }
-        const double truncated = std::trunc(code);
-        if (truncated < 0.0 || truncated > 0x10FFFF) {
+        // Range-testing the untruncated value is exact: for finite
+        // `code`, trunc(code) < 0 iff code <= -1 (a value in (-1, 0)
+        // truncates to -0.0, which is not < 0), and trunc(code) >
+        // 0x10FFFF iff code >= 1114112 (0x110000). The cast below then
+        // truncates toward zero in range, exactly as trunc+cast did,
+        // without the trunc call per code.
+        if (code <= -1.0 || code >= 1114112.0) {
             rangeFail("String.fromCodePoint: code point out of range");
         }
-        const std::uint32_t cp = static_cast<std::uint32_t>(truncated);
+        const std::uint32_t cp = static_cast<std::uint32_t>(code);
         if (cp >= 0xD800u && cp <= 0xDFFFu) {
             rangeFail("String.fromCodePoint: lone surrogate has no UTF-8 encoding");
         }
@@ -777,7 +820,8 @@ inline std::string toWellFormed(const std::string& s) {
     while (at < s.size()) {
         const std::size_t length = detail::utf8Sequence(s, at, consumed);
         if (length == 0) {
-            out += detail::kReplacementChar;
+            out.append(detail::kReplacementChar,
+                       sizeof(detail::kReplacementChar) - 1);
         } else {
             out.append(s, at, length);
         }
@@ -808,8 +852,7 @@ inline ::cp3::runtime::Array<::cp3::runtime::Array<std::string>> matchAll(
         std::fflush(stderr);
         std::exit(1);
     }
-    const ::cp3::runtime::regex::Regex clone =
-        ::cp3::runtime::regex::Regex::compile(regexp.source(), flags);
+    const ::cp3::runtime::regex::Regex clone = regexp.clone();
     std::vector<::cp3::runtime::Array<std::string>> out;
     while (true) {
         const ::cp3::runtime::Array<std::string> match = clone.exec(s);
@@ -834,6 +877,9 @@ inline std::string raw(const std::string& chunk) { return chunk; }
 inline std::string raw(const ::cp3::runtime::Array<std::string>& parts) {
     if (!parts) return std::string();
     std::string out;
+    std::size_t total = 0;
+    for (const std::string& part : *parts) total += part.size();
+    out.reserve(total);
     for (const std::string& part : *parts) out += part;
     return out;
 }
@@ -841,7 +887,19 @@ inline std::string raw(const ::cp3::runtime::Array<std::string>& parts) {
 inline std::string raw(const ::cp3::runtime::Array<std::string>& parts,
                        std::initializer_list<std::string> subs) {
     if (!parts || parts->empty()) return std::string();
-    std::string out = (*parts)[0];
+    std::string out;
+    {
+        std::size_t total = 0;
+        for (const std::string& part : *parts) total += part.size();
+        const std::size_t subsUsed = subs.size() < parts->size() - 1
+                                         ? subs.size()
+                                         : parts->size() - 1;
+        for (std::size_t i = 0; i < subsUsed; ++i) {
+            total += subs.begin()[i].size();
+        }
+        out.reserve(total);
+    }
+    out = (*parts)[0];
     for (std::size_t i = 1; i < parts->size(); ++i) {
         if (i - 1 < subs.size()) out += subs.begin()[i - 1];
         out += (*parts)[i];
@@ -1141,6 +1199,17 @@ inline std::size_t codePointPositionByteOffset(std::string_view s,
             cp = static_cast<double>(s.size());  // past the end and +infinity
         }
     }
+    if (cp >= static_cast<double>(s.size()) &&
+        s.size() <= (std::size_t{1} << 53)) {
+        // At (or clamped to) the byte end the walk below always returns
+        // s.size(): codePointOffset counts at most one start per byte,
+        // first byte included, so a position of s.size() is never
+        // reached inside the string. Returning it directly skips a
+        // whole-string scan on the common position-less lastIndexOf
+        // (NaN/+infinity). The 2^53 bound keeps double(s.size()) exact,
+        // matching the cast on the fallthrough path.
+        return s.size();
+    }
     return codePointOffset(s, static_cast<std::size_t>(cp));
 }
 
@@ -1245,8 +1314,34 @@ inline std::string repeat(const std::string& s, double count) {
     if (!(count > 0.0) || s.empty()) return std::string();
     const std::size_t times = static_cast<std::size_t>(std::trunc(count));
     std::string out;
-    out.reserve(s.size() * times);
+    if (times != 0 &&
+        s.size() > std::numeric_limits<std::size_t>::max() / times) {
+        // Total size would overflow: keep the original reserve/append
+        // path (wrap, then length_error from the appends) unchanged.
+        out.reserve(s.size() * times);
+        for (std::size_t i = 0; i < times; ++i) out += s;
+        return out;
+    }
+    const std::size_t total = s.size() * times;
+#if defined(__cpp_lib_string_resize_and_overwrite)
+    // Fill by doubling the built prefix: log2(times) memcpys instead of
+    // one append call per repetition, which dominates for short `s`.
+    // Each step copies at most `built` bytes to offset `built`, so the
+    // source and destination ranges never overlap.
+    out.resize_and_overwrite(total, [&](char* dst, std::size_t n) noexcept {
+        std::size_t built = s.size() < n ? s.size() : n;
+        std::memcpy(dst, s.data(), built);
+        while (built < n) {
+            const std::size_t step = built < n - built ? built : n - built;
+            std::memcpy(dst + built, dst, step);
+            built += step;
+        }
+        return n;
+    });
+#else
+    out.reserve(total);
     for (std::size_t i = 0; i < times; ++i) out += s;
+#endif
     return out;
 }
 
@@ -1257,11 +1352,33 @@ inline std::string pad(const std::string& s, double target, std::string filler,
     if (!(target > static_cast<double>(s.size())) || filler.empty()) return s;
     const std::size_t width =
         static_cast<std::size_t>(std::trunc(target)) - s.size();
-    std::string padding;
-    padding.reserve(width);
-    while (padding.size() < width) padding += filler;
-    padding.resize(width);
-    return atStart ? padding + s : s + padding;
+    // One allocation for the result instead of building and truncating
+    // a padding string and then concatenating it with `s` (two
+    // allocations and a full extra copy of both parts). The filler
+    // bytes are the filler repeated and cut to `width`, exactly as
+    // fill-then-truncate produced them.
+    if (width > std::numeric_limits<std::size_t>::max() - s.size()) {
+        throw std::length_error("string padding exceeds maximum length");
+    }
+    std::string out;
+    out.reserve(s.size() + width);
+    const auto appendFiller = [&]() {
+        std::size_t remaining = width;
+        while (remaining > 0) {
+            const std::size_t step =
+                filler.size() < remaining ? filler.size() : remaining;
+            out.append(filler.data(), step);
+            remaining -= step;
+        }
+    };
+    if (atStart) {
+        appendFiller();
+        out += s;
+    } else {
+        out += s;
+        appendFiller();
+    }
+    return out;
 }
 
 }  // namespace detail
@@ -1357,6 +1474,11 @@ inline std::string replaceAll(const std::string& s, const std::string& from,
     const std::string_view hay(s);
     const detail::ByteSearcher searcher(hay, std::string_view(from));
     std::string out;
+    // When replacements cannot shrink the result, s.size() is a lower
+    // bound on its size: reserving it removes the reallocation trail
+    // that recopies the built prefix. (With no match the append below
+    // allocates exactly this much anyway.)
+    if (to.size() >= from.size()) out.reserve(s.size());
     std::size_t at = 0;
     while (true) {
         const std::size_t pos = searcher.find(hay, at);

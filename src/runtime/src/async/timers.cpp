@@ -34,10 +34,11 @@ struct IntervalState {
 };
 
 void armInterval(const std::shared_ptr<IntervalState>& state) {
-    // Advance from the previous deadline so late wake-ups do not shift the
-    // interval. Only the pending timer and the registry own the state.
-    const std::int64_t delay = state->nextDeadline - EventLoop::nowMs();
-    state->current = state->loop->addTimer(delay, [state]() {
+    // Pass the absolute next deadline through: advancing from the previous
+    // deadline keeps late wake-ups from shifting the interval, and no clock
+    // reading is taken here or in `addTimerAt` to drift it. Only the
+    // pending timer and the registry own the state.
+    state->current = state->loop->addTimerAt(state->nextDeadline, [state]() {
         if (!state->active) return;
         state->nextDeadline += state->periodMs;
         state->fn();

@@ -33,6 +33,33 @@ namespace cp3::runtime {
     std::exit(1);
 }
 
+namespace detail {
+
+// The `resize_and_overwrite` operation that leaves the new elements
+// uninitialized: it claims every reserved byte as constructed without
+// writing it. The caller must overwrite all of them before the storage is
+// read or exposed.
+inline std::size_t leaveBytesUninitialized(std::uint8_t*,
+                                           std::size_t count) noexcept {
+    return count;
+}
+
+// Resize `v` to `count` without value-initializing the new elements, where
+// the standard library supports it (C++23 `resize_and_overwrite`); older
+// libraries fall back to the zero-filling `resize`, which is always safe.
+template <class Vec>
+void resizeUninitialized(Vec& v, std::size_t count) {
+    if constexpr (requires {
+                      v.resize_and_overwrite(count, &leaveBytesUninitialized);
+                  }) {
+        v.resize_and_overwrite(count, &leaveBytesUninitialized);
+    } else {
+        v.resize(count);
+    }
+}
+
+}  // namespace detail
+
 // -----------------------------------------------------------------------------
 // ArrayBuffer / SharedArrayBuffer
 // -----------------------------------------------------------------------------
@@ -40,6 +67,16 @@ namespace cp3::runtime {
 class ArrayBuffer {
 public:
     explicit ArrayBuffer(std::size_t byteLength) : bytes_(byteLength) {}
+
+    // Uninitialized-storage tag (see `makeArrayBufferUninitialized`): the
+    // caller must overwrite every byte before the buffer is exposed.
+    struct UninitializedTag {};
+    static constexpr UninitializedTag uninitialized{};
+    ArrayBuffer(std::size_t byteLength, UninitializedTag) {
+        if (byteLength != 0) {
+            detail::resizeUninitialized(bytes_, byteLength);
+        }
+    }
 
     std::size_t byteLength() const { return bytes_.size(); }
     std::uint8_t* data() { return bytes_.data(); }
@@ -66,6 +103,17 @@ inline std::size_t toIndex(double v, const char* message) {
 
 inline Ref<ArrayBuffer> makeArrayBuffer(double byteLength) {
     return makeRef<ArrayBuffer>(toIndex(byteLength, "Invalid ArrayBuffer length"));
+}
+
+// A byte buffer of `byteLength` with uninitialized storage: no zero-fill
+// pass runs. Contract: the caller must overwrite every byte before the
+// buffer is returned, stored, or otherwise exposed; if filling fails, the
+// buffer must be discarded unexposed (it never escapes on failure, so none
+// of its bytes are observable). Today the sole caller is
+// `TextEncoder::encode` (cp3/std/text.hpp), whose single `memcpy` writes
+// the whole buffer before the view is returned.
+inline Ref<ArrayBuffer> makeArrayBufferUninitialized(std::size_t byteLength) {
+    return makeRef<ArrayBuffer>(byteLength, ArrayBuffer::uninitialized);
 }
 
 inline Ref<SharedArrayBuffer> makeSharedArrayBuffer(double byteLength) {

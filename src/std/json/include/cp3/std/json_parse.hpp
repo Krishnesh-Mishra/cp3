@@ -88,6 +88,19 @@ struct DomObject;
 // instead of materialising a `Value` node per element. A JSON array of 50,000
 // numbers therefore costs one `std::vector<double>`, not 50,000 fat nodes.
 std::optional<const DomObject*> parseJsonObject(const std::string& text);
+
+// The pre-validated sibling of `parseJsonObject`: the same engine parse and
+// the same `std::nullopt` contract, but without the `validateDocument` walk
+// (duplicate-key scan / BIGINT guard). Call ONLY with a stream-delivered
+// slice (cp3/std/json_stream.hpp): the scanner has already validated the
+// slice's structure and rejected duplicate keys in every object it contains,
+// so re-walking the DOM for them is redundant. Number magnitude needs no
+// scan either: `gParser` runs with `number_as_string` never enabled, so an
+// integer beyond 64 bits (BIGINT_ERROR) or a float overflow is an engine
+// parse error here, never a BIGINT element in the DOM - such slices return
+// std::nullopt and take the same hand-written-reader fallback as
+// `parseJsonObject`. Arbitrary text must use `parseJsonObject` instead.
+std::optional<const DomObject*> parseJsonObjectPrevalidated(const std::string& text);
 double domNumber(const DomObject& object, const char* name);
 std::string domString(const DomObject& object, const char* name);
 bool domBool(const DomObject& object, const char* name);
@@ -592,18 +605,53 @@ public:
     const Fields* tree() const { return fields_; }
     const parse_detail::DomObject* dom() const { return dom_; }
 
+    // Sequential-scan cursor for the tree flavour, mirroring the DOM
+    // flavour's `cursor` in parse.cpp: the tape/field position just past
+    // the field the previous lookup found. Generated builders read fields
+    // in declaration order, so an in-order read never re-compares the
+    // prefix already passed; an out-of-order read wraps to the disjoint
+    // prefix segment, so every key is still compared at most once and the
+    // result is exactly the from-begin scan's. Mutable because builders
+    // hold the Record by const& for the whole build; a Record is built
+    // fresh per object and used by one builder call on one thread.
+    std::size_t treeCursor() const { return treeCursor_; }
+    void setTreeCursor(std::size_t cursor) const { treeCursor_ = cursor; }
+
 private:
     const Fields* fields_ = nullptr;
     const parse_detail::DomObject* dom_ = nullptr;
+    mutable std::size_t treeCursor_ = 0;
 };
+
+// The tree flavour's named lookup: the field named `name`, or nullptr when
+// absent. Keys are unique (the reader rejects duplicates), so the two
+// segments [cursor, size) and [0, cursor) hold at most one match between
+// them and the first hit is the only match a from-begin scan would return.
+inline const Value* findTreeField(const Record& record, const char* name) {
+    const Fields& fields = *record.tree();
+    const std::size_t size = fields.size();
+    const std::size_t start = record.treeCursor() < size ? record.treeCursor() : 0;
+    for (std::size_t i = start; i < size; ++i) {
+        if (fields[i].key == name) {
+            record.setTreeCursor(i + 1);
+            return &fields[i].value;
+        }
+    }
+    for (std::size_t i = 0; i < start; ++i) {
+        if (fields[i].key == name) {
+            record.setTreeCursor(i + 1);
+            return &fields[i].value;
+        }
+    }
+    record.setTreeCursor(0);  // absent: next lookup is the from-begin scan
+    return nullptr;
+}
 
 inline const Value& requireField(const Record& record, const char* name) {
     if (const parse_detail::DomObject* dom = record.dom()) {
         return parse_detail::domRequire(*dom, name);
     }
-    for (const auto& entry : *record.tree()) {
-        if (entry.key == name) return entry.value;
-    }
+    if (const Value* found = findTreeField(record, name)) return *found;
     throw ParseError(std::string("missing field '") + name + "'");
 }
 
@@ -1110,10 +1158,7 @@ inline const Value* findField(const Record& record, const char* name) {
     if (const parse_detail::DomObject* dom = record.dom()) {
         return parse_detail::domFind(*dom, name);
     }
-    for (const auto& entry : *record.tree()) {
-        if (entry.key == name) return &entry.value;
-    }
-    return nullptr;
+    return findTreeField(record, name);
 }
 
 // The validated parse: the text must be an object; the generated builder then
@@ -1136,6 +1181,30 @@ auto parseRecord(const std::string& text, F build) {
             // exact decimal text is only available from the hand-written
             // reader. Re-run over the source text (the fast path stays for
             // INT64/UINT64 documents).
+        }
+    }
+    const Value root = Parser(text).parseDocument();
+    requireKind(root, Value::Kind::Object, "an object");
+    return build(Record(root.fields));
+}
+
+// The streamer's record parse: `parseRecord` over a slice the streaming
+// scanner already validated (structure + duplicate keys, cp3/std/
+// json_stream.hpp), so the engine fast path skips its `validateDocument`
+// walk via `parseJsonObjectPrevalidated`. Everything else is `parseRecord`
+// verbatim - the same DOM readers and error phrases, and the same
+// hand-written-reader fallback for anything the engine refuses (invalid
+// UTF-8 / control characters, number overflow, a non-object root, or a
+// DOUBLE element in an integer slot). Never call with unvalidated text:
+// duplicate keys would go unreported on the fast path.
+template <class F>
+auto parseRecordPrevalidated(const std::string& text, F build) {
+    if (const std::optional<const parse_detail::DomObject*> dom =
+            parse_detail::parseJsonObjectPrevalidated(text)) {
+        try {
+            return build(Record(*dom));
+        } catch (const parse_detail::NeedsExactText&) {
+            // Same exact-text fallback as parseRecord.
         }
     }
     const Value root = Parser(text).parseDocument();

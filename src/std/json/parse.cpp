@@ -351,6 +351,30 @@ std::optional<const DomObject*> parseJsonObject(const std::string& text) {
     }
 }
 
+// The pre-validated sibling of `parseJsonObject` (see cp3/std/
+// json_parse.hpp): identical except the `validateDocument` walk is skipped.
+// Sound only for stream-delivered slices, whose duplicate keys and structure
+// the scanner already rejected/validated. No magnitude scan is kept: with
+// `number_as_string` never enabled, simdjson reports an over-64-bit integer
+// as BIGINT_ERROR and a float overflow as NUMBER_ERROR from `parse` itself
+// (a BIGINT tape element is only ever written under that flag), so oversized
+// numbers already return std::nullopt here and take the caller's identical
+// hand-written-reader fallback - the guard `validateDocument` performs for
+// BIGINT is unreachable on any DOM this parser produces.
+std::optional<const DomObject*> parseJsonObjectPrevalidated(const std::string& text) {
+    // Every view from an earlier parse is dead from here on (see above).
+    gObjectPoolUsed = 0;
+    try {
+        const simdjson::dom::element root = gParser.parse(text);
+        if (root.type() != simdjson::dom::element_type::OBJECT) {
+            return std::nullopt;
+        }
+        return adopt(root);
+    } catch (const simdjson::simdjson_error&) {
+        return std::nullopt;  // malformed text, number overflow, engine limit
+    }
+}
+
 double domNumber(const DomObject& object, const char* name) {
     using simdjson::dom::element_type;
     const std::optional<simdjson::dom::element> found =

@@ -44,6 +44,10 @@ struct IndexUse {
 struct ReturnUse {
     std::uint32_t identifier = 0;
     int frame = 0;
+    // Enclosing frame node id (the FunctionDeclaration/ArrowFunction node, 0
+    // at module scope): frame ints alone cannot tell two top-level functions
+    // apart (both are frame 1), and the fresh-return lane keys on the owner.
+    std::uint32_t owner = 0;
 };
 
 struct MethodUse {
@@ -107,6 +111,7 @@ struct AllocationCandidate {
     const NewExpr* construction = nullptr;
     bool array = false;
     int frame = 0;
+    std::uint32_t owner = 0;
 };
 
 struct AliasCandidate {
@@ -269,7 +274,7 @@ protected:
             const auto& ret = static_cast<const ReturnStatement&>(node);
             if (ret.argument && ret.argument->kind == NodeKind::Identifier) {
                 const auto& id = static_cast<const Identifier&>(*ret.argument);
-                returnUses[key(id)].push_back({id.nodeId, frame_});
+                returnUses[key(id)].push_back({id.nodeId, frame_, currentOwner()});
             }
         }
         return false;
@@ -295,14 +300,16 @@ protected:
         if (declaration.init->kind == NodeKind::NewExpr) {
             const auto& construction =
                 static_cast<const NewExpr&>(*declaration.init);
-            candidates[binding] = {&declaration, &construction, false, frame_};
+            candidates[binding] = {&declaration, &construction, false, frame_,
+                                   currentOwner()};
         } else if (declaration.init->kind == NodeKind::ArrayLiteral) {
             // Empty and fixed-size literal arrays are both candidates: the
             // empty form feeds the stackAlloc/push lanes below, a non-empty
             // scalar form the fixed-size literal lane. Element count and
             // shape are rechecked at admission (fail closed); the existing
             // class/interface value lanes stay gated on the empty form.
-            candidates[binding] = {&declaration, nullptr, true, frame_};
+            candidates[binding] = {&declaration, nullptr, true, frame_,
+                                   currentOwner()};
         } else if (declaration.init->kind == NodeKind::Identifier) {
             const auto& source = static_cast<const Identifier&>(*declaration.init);
             const auto sourceBinding = sema_.resolvedBindings.find(source.nodeId);
@@ -317,10 +324,20 @@ protected:
         }
     }
 
-    void enterFrame(const Node&, const ParamList*) override { ++frame_; }
-    void leaveFrame() override { --frame_; }
+    void enterFrame(const Node& node, const ParamList*) override {
+        ++frame_;
+        ownerStack_.push_back(node.nodeId);
+    }
+    void leaveFrame() override {
+        --frame_;
+        if (!ownerStack_.empty()) ownerStack_.pop_back();
+    }
 
 private:
+    std::uint32_t currentOwner() const {
+        return ownerStack_.empty() ? 0 : ownerStack_.back();
+    }
+
     std::string key(const Identifier& id) const {
         const auto resolved = sema_.resolvedBindings.find(id.nodeId);
         if (resolved == sema_.resolvedBindings.end()) return "unresolved:" + id.name;
@@ -386,9 +403,220 @@ private:
 
     const SemaResult& sema_;
     int frame_ = 0;
+    std::vector<std::uint32_t> ownerStack_;
 };
 
 bool stackSafeConstructor(const detail::ClassModel& model);
+
+// Census walk for the interprocedural fresh-return lane (Pass B below). The
+// plain StructuralWalk never descends ClassDeclaration bodies or AsExpr /
+// NonNullExpr operands, and reports no parent for a call, so every use of a
+// fresh-return candidate function, its S1 call-result bindings, or its R1
+// result declarators could hide in those blind spots. This walk descends
+// them explicitly (the CallSiteScan / PlainValueOnlyScan precedent), records
+// every identifier it sees (`seen`, the completeness gate the caller checks
+// against sema's resolvedBindings), every call and return with its enclosing
+// frame owner, and every declarator with its owner/frame and direct
+// call initializer. A member body is its own owner sentinel (the member
+// node id, never a top-level FunctionDeclaration), so a return or call
+// rooted there can never satisfy a top-level-owner gate. Members of an
+// unrecognized shape are not descended: their identifiers stay out of
+// `seen`, and the caller's completeness check rejects fail-closed.
+class FreshReturnScan final : public detail::StructuralWalk {
+public:
+    explicit FreshReturnScan(const SemaResult& sema) : sema_(sema) {}
+
+    struct IdentRec {
+        std::uint32_t nodeId = 0;
+        std::uint32_t binding = 0;
+        bool resolved = false;
+        std::string name;
+    };
+    struct CallRec {
+        const CallExpr* call = nullptr;
+        std::uint32_t owner = 0;
+    };
+    struct ReturnRec {
+        const ReturnStatement* stmt = nullptr;
+        std::uint32_t owner = 0;
+    };
+
+    std::vector<IdentRec> idents;
+    std::vector<CallRec> calls;
+    std::vector<ReturnRec> returns;
+    std::unordered_set<std::uint32_t> seen;
+    std::unordered_map<std::uint32_t, const VariableDeclarator*> declarators;
+    std::unordered_map<std::uint32_t, std::uint32_t> declaratorOwner;
+    std::unordered_map<std::uint32_t, int> declaratorFrame;
+    // Direct call initializers: init expression node id -> declarator.
+    std::unordered_map<std::uint32_t, const VariableDeclarator*> initCalls;
+    std::unordered_set<std::uint32_t> forInitDeclarators;
+
+protected:
+    bool onNode(const Node& node) override {
+        switch (node.kind) {
+            case NodeKind::Identifier:
+                record(static_cast<const Identifier&>(node));
+                break;
+            case NodeKind::CallExpr:
+                calls.push_back(
+                    {static_cast<const CallExpr*>(&node), currentOwner()});
+                break;
+            case NodeKind::ReturnStatement:
+                returns.push_back(
+                    {static_cast<const ReturnStatement*>(&node), currentOwner()});
+                break;
+            case NodeKind::AsExpr: {
+                const Expr* operand =
+                    static_cast<const AsExpr&>(node).expression.get();
+                if (operand) walk(*operand);
+                break;
+            }
+            case NodeKind::NonNullExpr: {
+                const Expr* operand =
+                    static_cast<const NonNullExpr&>(node).expression.get();
+                if (operand) walk(*operand);
+                break;
+            }
+            case NodeKind::ClassDeclaration:
+                walkClassMembers(static_cast<const ClassDeclaration&>(node));
+                break;
+            case NodeKind::EnumDeclaration: {
+                const auto& enumeration =
+                    static_cast<const EnumDeclaration&>(node);
+                for (const auto& member : enumeration.members) {
+                    if (member && member->initializer) {
+                        walk(*member->initializer);
+                    }
+                }
+                break;
+            }
+            case NodeKind::ForStatement: {
+                const Node* init =
+                    static_cast<const ForStatement&>(node).init.get();
+                if (init != nullptr &&
+                    init->kind == NodeKind::VariableDeclaration) {
+                    for (const auto& d :
+                         static_cast<const VariableDeclaration&>(*init)
+                             .declarations) {
+                        if (d) forInitDeclarators.insert(d->nodeId);
+                    }
+                }
+                break;
+            }
+            default:
+                break;
+        }
+        return false;
+    }
+
+    void readIdentifier(const Identifier& id) override { record(id); }
+
+    void boundDeclarator(const VariableDeclarator& declaration) override {
+        declarators[declaration.nodeId] = &declaration;
+        declaratorOwner[declaration.nodeId] = currentOwner();
+        declaratorFrame[declaration.nodeId] = frame_;
+        if (declaration.init &&
+            declaration.init->kind == NodeKind::CallExpr) {
+            initCalls[declaration.init->nodeId] = &declaration;
+        }
+    }
+
+    void enterFrame(const Node& node, const ParamList*) override {
+        ++frame_;
+        ownerStack_.push_back(node.nodeId);
+    }
+    void leaveFrame() override {
+        --frame_;
+        if (!ownerStack_.empty()) ownerStack_.pop_back();
+    }
+
+private:
+    std::uint32_t currentOwner() const {
+        return ownerStack_.empty() ? 0 : ownerStack_.back();
+    }
+
+    void record(const Identifier& id) {
+        if (!seen.insert(id.nodeId).second) return;
+        IdentRec rec;
+        rec.nodeId = id.nodeId;
+        rec.name = id.name;
+        const auto binding = sema_.resolvedBindings.find(id.nodeId);
+        rec.resolved = binding != sema_.resolvedBindings.end();
+        rec.binding = rec.resolved ? binding->second : 0;
+        idents.push_back(std::move(rec));
+    }
+
+    void walkParamDefaults(const ParamList& params) {
+        for (const auto& param : params) {
+            if (param && param->defaultValue) walk(*param->defaultValue);
+        }
+    }
+
+    void walkMemberBody(const Node& member, const Node* body) {
+        ownerStack_.push_back(member.nodeId);
+        ++frame_;
+        if (body) walk(*body);
+        --frame_;
+        ownerStack_.pop_back();
+    }
+
+    void walkClassMembers(const ClassDeclaration& decl) {
+        for (const ExprPtr& decorator : decl.decorators) {
+            if (decorator) walk(*decorator);
+        }
+        for (const ClassMemberPtr& member : decl.members) {
+            if (!member) continue;
+            for (const ExprPtr& decorator : member->decorators) {
+                if (decorator) walk(*decorator);
+            }
+            switch (member->kind) {
+                case NodeKind::PropertyDeclaration: {
+                    const auto& property =
+                        static_cast<const PropertyDeclaration&>(*member);
+                    if (property.computed && property.key) walk(*property.key);
+                    if (property.initializer) walk(*property.initializer);
+                    break;
+                }
+                case NodeKind::MethodDeclaration: {
+                    const auto& method =
+                        static_cast<const MethodDeclaration&>(*member);
+                    if (method.computed && method.key) walk(*method.key);
+                    walkParamDefaults(method.params);
+                    walkMemberBody(*member, method.body.get());
+                    break;
+                }
+                case NodeKind::ConstructorDeclaration: {
+                    const auto& ctor =
+                        static_cast<const ConstructorDeclaration&>(*member);
+                    walkParamDefaults(ctor.params);
+                    walkMemberBody(*member, ctor.body.get());
+                    break;
+                }
+                case NodeKind::AccessorDeclaration: {
+                    const auto& accessor =
+                        static_cast<const AccessorDeclaration&>(*member);
+                    if (accessor.computed && accessor.key) walk(*accessor.key);
+                    walkParamDefaults(accessor.params);
+                    walkMemberBody(*member, accessor.body.get());
+                    break;
+                }
+                case NodeKind::StaticBlock: {
+                    const auto& block =
+                        static_cast<const StaticBlock&>(*member);
+                    walkMemberBody(*member, block.body.get());
+                    break;
+                }
+                default:
+                    break;
+            }
+        }
+    }
+
+    const SemaResult& sema_;
+    std::vector<std::uint32_t> ownerStack_;
+    int frame_ = 0;
+};
 
 bool containsClassType(const Type& type, const std::string& name) {
     if (type.kind == TypeKind::Class) return type.name == name;
@@ -403,6 +631,405 @@ void collectClassTypeNames(const Type& type,
     if (type.kind == TypeKind::Class) out.insert(type.name);
     for (const Type& part : type.parts) collectClassTypeNames(part, out);
 }
+
+// Exclusivity scan behind `plainValueOnly` (see the final force loop in
+// analyzeEscapeAllocations): a value-array element class may drop SharedBase
+// and cp3_type_id only when it never materializes as a handle anywhere in
+// the unit. This walk records, per candidate class, every materialization it
+// can classify -- a `new C` outside the proven pushes, `instanceof C`, a
+// WeakExpr or `as` cast whose target type contains C, a bare `this` value
+// (not a plain member receiver) inside C's own member bodies, a class-name
+// reference other than an allowed push callee, a super() call in C, or an
+// explicit type argument spelling C -- and sets `unclassifiable` on any
+// shape whose target type cannot be resolved (fail closed: one such sighting
+// rejects every candidate). StructuralWalk never descends ClassDeclaration,
+// AsExpr, or NonNullExpr operands, so those are walked explicitly here (the
+// CallSiteScan precedent); EnumDeclaration initializers, interface/alias
+// type spellings, and `this` binding across frames (arrows capture it,
+// nested plain functions do not) are handled explicitly for the same reason.
+// The caller additionally sweeps sema symbols/functions, every model's
+// member types, object-model field types, and cycleEscapeSites lines.
+class PlainValueOnlyScan final : public detail::StructuralWalk {
+public:
+    PlainValueOnlyScan(
+        const SemaResult& sema,
+        std::unordered_set<std::string> candidates,
+        std::unordered_map<std::string, std::uint32_t> candidateDecls,
+        const std::unordered_map<std::string,
+                                 std::unordered_set<std::uint32_t>>* allowedNews,
+        const std::unordered_map<std::string,
+                                 std::unordered_set<std::uint32_t>>* allowedCallees,
+        std::function<std::optional<Type>(const TypeNode&)> resolveType)
+        : sema_(sema),
+          candidates_(std::move(candidates)),
+          candidateDecls_(std::move(candidateDecls)),
+          allowedNews_(allowedNews),
+          allowedCallees_(allowedCallees),
+          resolveType_(std::move(resolveType)) {}
+
+    std::unordered_set<std::string> rejected;
+    bool unclassifiable = false;
+
+    // Every member body/initializer/decorator of one class declaration, with
+    // `this` bound to the declaring class. Called from onNode (the walk does
+    // not descend ClassDeclaration) and by the caller for every owned model.
+    void walkClassMembers(const ClassDeclaration& decl) {
+        ownerStack_.push_back(decl.name);
+        for (const ExprPtr& decorator : decl.decorators) {
+            if (decorator) walk(*decorator);
+        }
+        for (const ClassMemberPtr& member : decl.members) {
+            if (!member) continue;
+            for (const ExprPtr& decorator : member->decorators) {
+                if (decorator) walk(*decorator);
+            }
+            switch (member->kind) {
+                case NodeKind::PropertyDeclaration: {
+                    const auto& property =
+                        static_cast<const PropertyDeclaration&>(*member);
+                    if (property.computed && property.key) walk(*property.key);
+                    if (property.initializer) walk(*property.initializer);
+                    break;
+                }
+                case NodeKind::MethodDeclaration: {
+                    const auto& method =
+                        static_cast<const MethodDeclaration&>(*member);
+                    if (method.computed && method.key) walk(*method.key);
+                    walkParamDefaults(method.params);
+                    if (method.body) walk(*method.body);
+                    break;
+                }
+                case NodeKind::ConstructorDeclaration: {
+                    const auto& ctor =
+                        static_cast<const ConstructorDeclaration&>(*member);
+                    walkParamDefaults(ctor.params);
+                    if (ctor.body) walk(*ctor.body);
+                    break;
+                }
+                case NodeKind::AccessorDeclaration: {
+                    const auto& accessor =
+                        static_cast<const AccessorDeclaration&>(*member);
+                    if (accessor.computed && accessor.key) walk(*accessor.key);
+                    walkParamDefaults(accessor.params);
+                    if (accessor.body) walk(*accessor.body);
+                    break;
+                }
+                case NodeKind::StaticBlock: {
+                    const auto& block =
+                        static_cast<const StaticBlock&>(*member);
+                    if (block.body) walk(*block.body);
+                    break;
+                }
+                default:
+                    // An unrecognized member shape: its subtree is invisible
+                    // to this scan, so no candidate may be admitted on it.
+                    unclassifiable = true;
+                    break;
+            }
+        }
+        ownerStack_.pop_back();
+    }
+
+protected:
+    bool onNode(const Node& node) override {
+        switch (node.kind) {
+            case NodeKind::ClassDeclaration:
+                walkClassMembers(static_cast<const ClassDeclaration&>(node));
+                break;
+            case NodeKind::EnumDeclaration: {
+                const auto& enumeration =
+                    static_cast<const EnumDeclaration&>(node);
+                for (const auto& member : enumeration.members) {
+                    if (member && member->initializer) {
+                        walk(*member->initializer);
+                    }
+                }
+                break;
+            }
+            case NodeKind::InterfaceDeclaration:
+                checkInterface(static_cast<const InterfaceDeclaration&>(node));
+                break;
+            case NodeKind::TypeAliasDeclaration: {
+                const auto& alias =
+                    static_cast<const TypeAliasDeclaration&>(node);
+                if (alias.type) checkTypeNode(alias.type.get());
+                break;
+            }
+            case NodeKind::AsExpr: {
+                const auto& assertion = static_cast<const AsExpr&>(node);
+                if (!assertion.isConst) {
+                    if (assertion.type) {
+                        checkTypeNode(assertion.type.get());
+                    } else {
+                        unclassifiable = true;
+                    }
+                    checkNodeType(node);
+                }
+                if (assertion.expression) walk(*assertion.expression);
+                break;
+            }
+            case NodeKind::NonNullExpr: {
+                const auto& assertion =
+                    static_cast<const NonNullExpr&>(node);
+                if (assertion.expression) walk(*assertion.expression);
+                break;
+            }
+            case NodeKind::NewExpr: {
+                checkNew(static_cast<const NewExpr&>(node));
+                checkTypeArgs(static_cast<const NewExpr&>(node).typeArgs);
+                break;
+            }
+            case NodeKind::CallExpr: {
+                const auto& call = static_cast<const CallExpr&>(node);
+                checkTypeArgs(call.typeArgs);
+                if (call.callee &&
+                    call.callee->kind == NodeKind::Identifier &&
+                    static_cast<const Identifier&>(*call.callee).name ==
+                        "super") {
+                    if (const auto owner = currentOwner();
+                        owner && candidates_.count(*owner) != 0) {
+                        rejected.insert(*owner);
+                    }
+                }
+                break;
+            }
+            case NodeKind::BinaryExpr: {
+                const auto& binary = static_cast<const BinaryExpr&>(node);
+                if (binary.op == BinaryOp::Instanceof) {
+                    checkInstanceof(binary);
+                }
+                break;
+            }
+            case NodeKind::WeakExpr: {
+                const auto& weak = static_cast<const WeakExpr&>(node);
+                const Type* target =
+                    weak.value != nullptr
+                        ? sema_.typeOf(weak.value->nodeId)
+                        : nullptr;
+                if (target == nullptr) target = sema_.typeOf(node.nodeId);
+                if (target == nullptr) {
+                    unclassifiable = true;
+                } else {
+                    rejectContaining(*target);
+                }
+                break;
+            }
+            case NodeKind::MemberExpr: {
+                const auto& member = static_cast<const MemberExpr&>(node);
+                if (member.object &&
+                    member.object->kind == NodeKind::ThisExpr) {
+                    safeThisReceivers_.insert(member.object->nodeId);
+                }
+                break;
+            }
+            case NodeKind::ThisExpr: {
+                if (const auto owner = currentOwner();
+                    owner && candidates_.count(*owner) != 0 &&
+                    safeThisReceivers_.count(node.nodeId) == 0) {
+                    rejected.insert(*owner);
+                }
+                break;
+            }
+            case NodeKind::Identifier:
+                checkClassNameReference(
+                    static_cast<const Identifier&>(node));
+                break;
+            default:
+                break;
+        }
+        return false;
+    }
+
+    void enterFrame(const Node& node, const ParamList*) override {
+        // Arrows capture the enclosing `this`; a nested plain function does
+        // not bind it, so a bare `this` there cannot be attributed to (nor
+        // cleared for) the enclosing class.
+        if (node.kind == NodeKind::FunctionDeclaration) {
+            ownerStack_.push_back(std::nullopt);
+        } else {
+            ownerStack_.push_back(ownerStack_.empty() ? std::nullopt
+                                                      : ownerStack_.back());
+        }
+    }
+
+    void leaveFrame() override {
+        if (!ownerStack_.empty()) ownerStack_.pop_back();
+    }
+
+private:
+    std::optional<std::string> currentOwner() const {
+        if (ownerStack_.empty()) return std::nullopt;
+        return ownerStack_.back();
+    }
+
+    void rejectContaining(const Type& type) {
+        for (const std::string& candidate : candidates_) {
+            if (containsClassType(type, candidate)) {
+                rejected.insert(candidate);
+            }
+        }
+    }
+
+    void checkNodeType(const Node& node) {
+        if (const Type* type = sema_.typeOf(node.nodeId)) {
+            rejectContaining(*type);
+        }
+    }
+
+    void checkTypeNode(const TypeNode* typeNode) {
+        if (typeNode == nullptr) return;
+        const auto resolved = resolveType_(*typeNode);
+        if (!resolved) {
+            unclassifiable = true;
+            return;
+        }
+        rejectContaining(*resolved);
+    }
+
+    void checkTypeArgs(const TypeList& typeArgs) {
+        for (const TypePtr& typeArg : typeArgs) {
+            if (typeArg) checkTypeNode(typeArg.get());
+        }
+    }
+
+    void checkInterface(const InterfaceDeclaration& interface) {
+        for (const TypePtr& extended : interface.extendsTypes) {
+            if (extended) checkTypeNode(extended.get());
+        }
+        for (const SignatureMemberPtr& member : interface.members) {
+            if (!member) continue;
+            switch (member->kind) {
+                case NodeKind::PropertySignature:
+                    checkTypeNode(
+                        static_cast<const PropertySignature&>(*member)
+                            .type.get());
+                    break;
+                case NodeKind::MethodSignature: {
+                    const auto& method =
+                        static_cast<const MethodSignature&>(*member);
+                    checkTypeNode(method.returnType.get());
+                    for (const auto& param : method.params) {
+                        if (param) checkTypeNode(param->type.get());
+                    }
+                    break;
+                }
+                case NodeKind::IndexSignature: {
+                    const auto& index =
+                        static_cast<const IndexSignature&>(*member);
+                    checkTypeNode(index.keyType.get());
+                    checkTypeNode(index.valueType.get());
+                    break;
+                }
+                default:
+                    unclassifiable = true;
+                    break;
+            }
+        }
+    }
+
+    void checkNew(const NewExpr& construction) {
+        std::unordered_set<std::string> hit;
+        const Expr* callee = construction.callee.get();
+        if (callee != nullptr && callee->kind == NodeKind::Identifier) {
+            const auto& id = static_cast<const Identifier&>(*callee);
+            if (candidates_.count(id.name) != 0) hit.insert(id.name);
+            const auto resolved =
+                sema_.resolvedBindings.find(id.nodeId);
+            if (resolved != sema_.resolvedBindings.end()) {
+                for (const auto& [name, declId] : candidateDecls_) {
+                    if (resolved->second == declId) hit.insert(name);
+                }
+            }
+        } else if (callee != nullptr &&
+                   callee->kind == NodeKind::MemberExpr) {
+            const auto& member = static_cast<const MemberExpr&>(*callee);
+            if (candidates_.count(member.property) != 0) {
+                hit.insert(member.property);
+            }
+        }
+        if (const Type* type = sema_.typeOf(construction.nodeId)) {
+            for (const std::string& candidate : candidates_) {
+                if (containsClassType(*type, candidate)) {
+                    hit.insert(candidate);
+                }
+            }
+        } else if (callee == nullptr ||
+                   (callee->kind != NodeKind::Identifier &&
+                    callee->kind != NodeKind::MemberExpr)) {
+            // A computed construction with no recorded result type cannot be
+            // attributed to any class: fail closed unit-wide.
+            unclassifiable = true;
+        }
+        for (const std::string& candidate : hit) {
+            const auto allowed = allowedNews_->find(candidate);
+            if (allowed == allowedNews_->end() ||
+                allowed->second.count(construction.nodeId) == 0) {
+                rejected.insert(candidate);
+            }
+        }
+    }
+
+    void checkInstanceof(const BinaryExpr& binary) {
+        const Expr* right = binary.right.get();
+        if (right == nullptr) {
+            unclassifiable = true;
+            return;
+        }
+        if (right->kind == NodeKind::Identifier) {
+            // The class-name reference arm attributes it (resolved binding,
+            // or the unresolved-name fail-closed); no other attribution is
+            // needed for a plain identifier operand.
+            checkClassNameReference(static_cast<const Identifier&>(*right));
+            return;
+        }
+        if (const Type* type = sema_.typeOf(right->nodeId)) {
+            rejectContaining(*type);
+        } else {
+            unclassifiable = true;
+        }
+        if (right->kind == NodeKind::MemberExpr) {
+            const auto& member = static_cast<const MemberExpr&>(*right);
+            if (candidates_.count(member.property) != 0) {
+                rejected.insert(member.property);
+            }
+        }
+    }
+
+    void checkClassNameReference(const Identifier& id) {
+        const auto resolved = sema_.resolvedBindings.find(id.nodeId);
+        for (const auto& [name, declId] : candidateDecls_) {
+            const auto allowed = allowedCallees_->find(name);
+            if (allowed != allowedCallees_->end() &&
+                allowed->second.count(id.nodeId) != 0) {
+                continue;
+            }
+            if (resolved != sema_.resolvedBindings.end()) {
+                if (resolved->second == declId) rejected.insert(name);
+            } else if (id.name == name) {
+                // An unresolved spelling of a candidate's name cannot be
+                // proven to be a shadowed local: fail closed.
+                rejected.insert(name);
+            }
+        }
+    }
+
+    void walkParamDefaults(const ParamList& params) {
+        for (const auto& param : params) {
+            if (param && param->defaultValue) walk(*param->defaultValue);
+        }
+    }
+
+    const SemaResult& sema_;
+    std::unordered_set<std::string> candidates_;
+    std::unordered_map<std::string, std::uint32_t> candidateDecls_;
+    const std::unordered_map<std::string,
+                             std::unordered_set<std::uint32_t>>* allowedNews_;
+    const std::unordered_map<std::string,
+                             std::unordered_set<std::uint32_t>>* allowedCallees_;
+    std::function<std::optional<Type>(const TypeNode&)> resolveType_;
+    std::vector<std::optional<std::string>> ownerStack_;
+    std::unordered_set<std::uint32_t> safeThisReceivers_;
+};
 
 // Collects the identifier node ids in a subtree that resolve to one of the
 // tracked bindings (a borrowed parameter and its local aliases). Writes
@@ -455,6 +1082,11 @@ public:
     // cycle handle can never be used to sever the very field storage a
     // by-reference argument was read from (see paramBorrows).
     bool trackedBadDepth = false;
+    // Depth-1 member writes rooted at the parameter or a tracked alias,
+    // including pattern leaves and for-of/in lefts: these never enter
+    // EscapeScan::memberWrites, so paramBorrows checks them here for the
+    // CycleRef self-field severance guard (see the cycle gates there).
+    std::vector<const MemberExpr*> depthOneTrackedWrites;
 
 protected:
     bool onNode(const Node& node) override {
@@ -463,6 +1095,20 @@ protected:
             target = static_cast<const AssignmentExpr&>(node).target.get();
         } else if (node.kind == NodeKind::UpdateExpr) {
             target = static_cast<const UpdateExpr&>(node).operand.get();
+        } else if (node.kind == NodeKind::ForOfStatement) {
+            const Node* left =
+                static_cast<const ForOfStatement&>(node).left.get();
+            if (left != nullptr &&
+                left->kind != NodeKind::VariableDeclaration) {
+                target = left;
+            }
+        } else if (node.kind == NodeKind::ForInStatement) {
+            const Node* left =
+                static_cast<const ForInStatement&>(node).left.get();
+            if (left != nullptr &&
+                left->kind != NodeKind::VariableDeclaration) {
+                target = left;
+            }
         }
         if (target != nullptr) scanTarget(target);
         return false;
@@ -470,6 +1116,51 @@ protected:
 
 private:
     void scanTarget(const Node* target) {
+        if (target == nullptr) return;
+        // Pattern targets write through each leaf, exactly as
+        // array_refs.cpp's targetOk recurses: array elements, object
+        // property values, assignment-pattern lefts, and rest arguments
+        // are targets; pattern containers and default values are not.
+        // Each leaf is classified by the same depth rules below, so
+        // `([q.a.next] = arr)` flags trackedBadDepth just like the
+        // plain `q.a.next = v` chain (and a pattern leaf rooted at the
+        // parameter flags paramBadDepth likewise; fail closed).
+        switch (target->kind) {
+            case NodeKind::ArrayPattern: {
+                const auto& pattern =
+                    static_cast<const ArrayPattern&>(*target);
+                for (const auto& element : pattern.elements) {
+                    if (element) scanTarget(element.get());
+                }
+                if (pattern.rest) scanTarget(pattern.rest.get());
+                return;
+            }
+            case NodeKind::ObjectPattern: {
+                const auto& pattern =
+                    static_cast<const ObjectPattern&>(*target);
+                for (const auto& property : pattern.properties) {
+                    if (property && property->value) {
+                        scanTarget(property->value.get());
+                    }
+                }
+                if (pattern.rest) scanTarget(pattern.rest.get());
+                return;
+            }
+            case NodeKind::AssignmentPattern: {
+                const auto& pattern =
+                    static_cast<const AssignmentPattern&>(*target);
+                if (pattern.left) scanTarget(pattern.left.get());
+                return;
+            }
+            case NodeKind::RestElement: {
+                const auto& rest =
+                    static_cast<const RestElement&>(*target);
+                if (rest.argument) scanTarget(rest.argument.get());
+                return;
+            }
+            default:
+                break;
+        }
         const bool depthOneMember =
             target->kind == NodeKind::MemberExpr &&
             static_cast<const MemberExpr&>(*target).object &&
@@ -486,12 +1177,24 @@ private:
                        ? static_cast<const MemberExpr&>(*root).object.get()
                        : static_cast<const IndexExpr&>(*root).object.get();
         }
-        if (root == nullptr || root->kind != NodeKind::Identifier ||
-            depthOneMember) {
+        if (root == nullptr || root->kind != NodeKind::Identifier) {
             return;
         }
         const auto binding = sema_.resolvedBindings.find(root->nodeId);
         if (binding == sema_.resolvedBindings.end()) return;
+        if (depthOneMember) {
+            // Depth-1 writes are admitted by depth, but record them so
+            // paramBorrows can apply the CycleRef self-field severance
+            // guard to pattern/for-of leaves too, which never enter
+            // EscapeScan::memberWrites.
+            if (binding->second == paramBinding_ ||
+                (trackedBadDepthBindings_ != nullptr &&
+                 trackedBadDepthBindings_->count(binding->second) != 0)) {
+                depthOneTrackedWrites.push_back(
+                    static_cast<const MemberExpr*>(target));
+            }
+            return;
+        }
         if (binding->second == paramBinding_) {
             paramBadDepth = true;
         } else if (trackedBadDepthBindings_ != nullptr &&
@@ -572,6 +1275,63 @@ protected:
         if (node.kind == NodeKind::AsExpr ||
             node.kind == NodeKind::NonNullExpr) {
             found = true;
+        }
+        return false;
+    }
+};
+
+// StructuralWalk blind spots for the ctor sink-move proof below: the walk
+// reports a ClassDeclaration (and any method/ctor/accessor node nested in a
+// body) via onNode but never descends into it, and it never descends into
+// AsExpr/NonNullExpr operands (see AsNonNullScan). A read of a ctor
+// parameter hidden in any of those places would be invisible to every use
+// map, so presence anywhere in the scanned region rejects the ctor
+// fail-closed instead of being unwrapped.
+class CtorSinkBlindSpotScan final : public detail::StructuralWalk {
+public:
+    bool found = false;
+
+protected:
+    bool onNode(const Node& node) override {
+        if (node.kind == NodeKind::ClassDeclaration ||
+            node.kind == NodeKind::MethodDeclaration ||
+            node.kind == NodeKind::ConstructorDeclaration ||
+            node.kind == NodeKind::AccessorDeclaration ||
+            node.kind == NodeKind::AsExpr ||
+            node.kind == NodeKind::NonNullExpr) {
+            found = true;
+        }
+        return false;
+    }
+};
+
+// Names written anywhere in a subtree (plain, compound, update, and
+// pattern targets all route through writeIdentifier). Sema records no
+// resolved binding for a plain write target, so EscapeScan::
+// writtenBindings alone misses `p = ...`; the ctor sink-move proof matches
+// by name instead (an inner shadow of the same name false-rejects,
+// fail-closed, exactly like FunctionBodySafetyScan's localTarget fallback).
+class WriteNameScan final : public detail::StructuralWalk {
+public:
+    std::unordered_set<std::string> names;
+
+protected:
+    void writeIdentifier(const Identifier& id) override {
+        names.insert(id.name);
+    }
+};
+
+// Every AssignmentExpr the walk reaches in a subtree (nested frames
+// included; the ctor sink-move proof rejects a nested-frame read before it
+// consults this list, so a nested assignment can never be admitted).
+class AssignmentScan final : public detail::StructuralWalk {
+public:
+    std::vector<const AssignmentExpr*> assignments;
+
+protected:
+    bool onNode(const Node& node) override {
+        if (node.kind == NodeKind::AssignmentExpr) {
+            assignments.push_back(static_cast<const AssignmentExpr*>(&node));
         }
         return false;
     }
@@ -727,7 +1487,8 @@ public:
         const std::unordered_set<std::uint32_t>& pureMathCalls,
         bool allowLocalMemberWrites = false,
         bool allowTrackedMemberWrites = false,
-        bool allowAnyDirectCall = false)
+        bool allowAnyDirectCall = false,
+        bool allowTrackedElementWrites = false)
         : sema_(sema),
           function_(function),
           localBindings_(localBindings),
@@ -741,7 +1502,8 @@ public:
           pureMathCalls_(pureMathCalls),
           allowLocalMemberWrites_(allowLocalMemberWrites),
           allowTrackedMemberWrites_(allowTrackedMemberWrites),
-          allowAnyDirectCall_(allowAnyDirectCall) {
+          allowAnyDirectCall_(allowAnyDirectCall),
+          allowTrackedElementWrites_(allowTrackedElementWrites) {
         // Name sets for the write-target name fallback in localTarget
         // (sema records no binding for plain write targets, so name is
         // the only key available there): tracked parameter names, and
@@ -809,6 +1571,9 @@ protected:
                           static_cast<const AssignmentExpr&>(node).target.get())) &&
                     !(allowTrackedMemberWrites_ &&
                       rootedAtTracked(
+                          static_cast<const AssignmentExpr&>(node).target.get())) &&
+                    !(allowTrackedElementWrites_ &&
+                      rootedAtTrackedElement(
                           static_cast<const AssignmentExpr&>(node).target.get()))) {
                     safe = false;
                 }
@@ -821,6 +1586,9 @@ protected:
                           static_cast<const UpdateExpr&>(node).operand.get())) &&
                     !(allowTrackedMemberWrites_ &&
                       rootedAtTracked(
+                          static_cast<const UpdateExpr&>(node).operand.get())) &&
+                    !(allowTrackedElementWrites_ &&
+                      rootedAtTrackedElement(
                           static_cast<const UpdateExpr&>(node).operand.get()))) {
                     safe = false;
                 }
@@ -1039,6 +1807,35 @@ private:
                trackedBindings_.count(binding->second) != 0;
     }
 
+    // Array-borrow bodies may write elements through the tracked parameter
+    // (or a local alias of it): `arr[i] = v` / `arr[i]++`. The chain must
+    // consist of index steps only, rooted at a tracked binding, with no
+    // optional index: a member step (`arr[i].field = v`), a call-rooted
+    // chain (`get()[i] = v`), and a plain rebinding of the tracked binding
+    // all still fail. The write mutates the shared element storage exactly
+    // as the by-value handle copy would (the checked write helpers take
+    // `const Array<E>&` and store through the pointee vector; see
+    // paramBorrows); it neither replaces nor retains the tracked handle.
+    // The caller-side proof (paramBorrows) classifies which of these
+    // shapes the emitter can spell; this scan only admits the root shape.
+    bool rootedAtTrackedElement(const Node* target) const {
+        const Node* root = target;
+        bool sawIndex = false;
+        while (root != nullptr && root->kind == NodeKind::IndexExpr) {
+            const auto& index = static_cast<const IndexExpr&>(*root);
+            if (index.optional) return false;
+            sawIndex = true;
+            root = index.object.get();
+        }
+        if (!sawIndex || root == nullptr ||
+            root->kind != NodeKind::Identifier) {
+            return false;
+        }
+        const auto binding = sema_.resolvedBindings.find(root->nodeId);
+        return binding != sema_.resolvedBindings.end() &&
+               trackedBindings_.count(binding->second) != 0;
+    }
+
     // True when some argument carrying a tracked identifier lands on a
     // `ref` parameter of the callee (spelled `T&` at the callee): a borrowed
     // `const`-spelled argument (string mode) cannot bind there.
@@ -1095,6 +1892,7 @@ private:
     bool allowLocalMemberWrites_ = false;
     bool allowTrackedMemberWrites_ = false;
     bool allowAnyDirectCall_ = false;
+    bool allowTrackedElementWrites_ = false;
     // Write-target resolution by name (see localTarget): depth-1 local
     // names and tracked parameter names seeded in the constructor.
     std::unordered_set<std::string> localNames_;
@@ -1359,26 +2157,57 @@ bool containmentFieldType(const Type& type) {
     }
 }
 
+// Generalized by the fresh-return lane: with `allowReturnReads`, a generic
+// read may also be a bare-identifier return of the binding in the expected
+// enclosing top-level function (`returnOwner`, which must be a top-level
+// FunctionDeclaration in `topFunctionIds`); the owners of accepted return
+// reads are collected into `returnOwners` as caller dependencies. Every
+// other lane keeps the original contract byte-for-byte (both maps required,
+// field-receiver reads only).
 bool indexBindingReadsFields(const EscapeScan& scan, const SemaResult& sema,
                              const VariableDeclarator& binding,
-                             const detail::ClassModel& model, int frame) {
+                             const detail::ClassModel& model, int frame,
+                             bool allowReturnReads = false,
+                             std::unordered_set<std::uint32_t>* returnOwners = nullptr,
+                             const std::unordered_set<std::uint32_t>* topFunctionIds = nullptr,
+                             std::uint32_t returnOwner = 0) {
     if (scan.writtenBindings.contains(binding.nodeId)) return false;
     const auto key = std::to_string(binding.nodeId);
     if (scan.memberWrites.contains(key) || scan.methodUses.contains(key)) return false;
     const auto reads = scan.uses.find(key);
     const auto members = scan.memberUses.find(key);
-    if (reads == scan.uses.end() || members == scan.memberUses.end()) return false;
+    if (reads == scan.uses.end()) return false;
+    if (!allowReturnReads && members == scan.memberUses.end()) return false;
     std::unordered_set<std::uint32_t> fields;
-    for (const ObjectUse& use : members->second) {
-        if (!use.member || use.member->optional || use.frame != frame) return false;
-        const auto* field = dataField(model, use.member->property);
-        const Type* type = sema.typeOf(use.member->nodeId);
-        if (!field || field->isStatic || !type || !trivialScalarField(*type)) return false;
-        fields.insert(use.identifier);
+    if (members != scan.memberUses.end()) {
+        for (const ObjectUse& use : members->second) {
+            if (!use.member || use.member->optional || use.frame != frame) return false;
+            const auto* field = dataField(model, use.member->property);
+            const Type* type = sema.typeOf(use.member->nodeId);
+            if (!field || field->isStatic || !type || !trivialScalarField(*type)) return false;
+            fields.insert(use.identifier);
+        }
     }
-    return std::all_of(reads->second.begin(), reads->second.end(), [&](const auto& read) {
-        return read.second == frame && fields.contains(read.first);
-    });
+    for (const auto& read : reads->second) {
+        if (read.second != frame) return false;
+        if (fields.contains(read.first)) continue;
+        if (!allowReturnReads) return false;
+        bool returnRead = false;
+        const auto rets = scan.returnUses.find(key);
+        if (rets != scan.returnUses.end() && topFunctionIds != nullptr &&
+            topFunctionIds->contains(returnOwner)) {
+            for (const ReturnUse& ret : rets->second) {
+                if (ret.identifier == read.first && ret.frame == frame &&
+                    ret.owner == returnOwner) {
+                    returnRead = true;
+                    break;
+                }
+            }
+        }
+        if (!returnRead) return false;
+        if (returnOwners != nullptr) returnOwners->insert(returnOwner);
+    }
+    return true;
 }
 
 // A closed set of scalar-only implementations can be stored directly when
@@ -1467,6 +2296,10 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
     nonOwningParamDecls_.clear();
     identityBorrowParamDecls_.clear();
     lastUseMoveDecls_.clear();
+    freshReturnFunctions_.clear();
+    freshResultDecls_.clear();
+    freshDirectReturnExprs_.clear();
+    freshCallDecls_.clear();
     LocalRefSafetyScan localRefScan(sema_);
     for (const StmtPtr& statement : program.body) {
         if (statement) localRefScan.walk(*statement);
@@ -1478,7 +2311,10 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
         // consuming unit must not flip a class's handle ABI after its
         // declaring unit emitted it. Builtin models (decl == nullptr) are
         // never owned and so never flipped.
-        if (model && classOwnedByThisUnit(*model)) model->localRef = false;
+        if (model && classOwnedByThisUnit(*model)) {
+            model->localRef = false;
+            model->plainValueOnly = false;
+        }
     }
     // Per-type LocalRef eligibility. The unit-wide gate above still covers
     // thread/export/interface exposure; weak exposure is decided per class:
@@ -1517,7 +2353,7 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
         for (detail::ClassModel* model : models) {
             if (!model || model->local || !model->decl || model->decl->isExported ||
                 !classOwnedByThisUnit(*model) ||
-                !model->baseName.empty() || !model->typeParams.empty() ||
+                !model->baseName.empty() ||
                 !model->decl->implementsTypes.empty() || model->cycleCollector ||
                 weakTargetedClasses.count(model->name) != 0) {
                 continue;
@@ -1829,10 +2665,24 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
     //  * Array parameters (`Array<E>`): index-object reads, a `length`
     //    receiver read, indexed element field/getter reads, identity
     //    returns, and arguments at likewise-borrowed array positions are
-    //    accounted; direct writes, method calls, and every other read
-    //    reject. Proved parameters enter nonOwningParamDecls_ and spell
-    //    `const Array<E>&` (patterns.cpp/call_args.cpp keep the handle
-    //    and add `const&`); a post-pass below demotes any parameter a
+    //    accounted. Element writes (`arr[i] = v`, `arr[i]++`, nested
+    //    index chains) through the parameter or a tracked alias are
+    //    admitted on the same terms: the checked write helpers
+    //    (`arrayWriteAtValue`/`arrayWriteAt`, array_extras.hpp) take
+    //    `const Array<E>&` and store through the shared pointee vector,
+    //    exactly as a by-value handle copy would, so the existing
+    //    `const Array<E>&` spelling (patterns.cpp/call_args.cpp keep the
+    //    handle and add `const&`) needs no mutable form -- and a mutable
+    //    `Array<E>&` spelling is deliberately not used, because it could
+    //    not bind temporary, const, or read-only-borrowed arguments at
+    //    call sites. Everything else still rejects: rebinding the
+    //    parameter (driver/scan), `length` writes, field writes through
+    //    an element (`arr[i].field = v`), opaque index writes (`delete
+    //    arr[i]`, destructuring targets), every method call on the
+    //    parameter (`push`/`pop`/... are call shapes, not tracked writes,
+    //    and stay rejected fail closed), and every other read. Nullable
+    //    array parameters reject. Proved parameters enter
+    //    nonOwningParamDecls_; a post-pass below demotes any parameter a
     //    stack value-array source (whose element spelling differs) feeds.
     //  * Class parameters with field writes: depth-1 member writes to
     //    data fields (`p.field = v`) mutate the pointee exactly as the
@@ -1891,6 +2741,10 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
                 return false;
             }
         } else if (isArrayParam) {
+            // Nullable array parameters (`T[] | null`, a nullable-marked
+            // array type) keep rejecting, consistent with the nullable
+            // class gate above: there is no proven spelling for one.
+            if (paramType.isNullable() || paramType.isUnion()) return false;
             if (paramType.parts.size() != 1) return false;
             const auto ci = detail::classify(paramType);
             if (!ci.representable || ci.shape != detail::Shape::Array) {
@@ -2016,7 +2870,8 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
         }
         // Write-target shapes for the class mode (depth-1 parameter writes
         // vs. reads through the parameter); empty in array/string modes,
-        // whose write categories stay rejected wholesale below.
+        // whose writes are classified by binding key below (element
+        // writes admitted for arrays only; everything else rejected).
         WriteTargetScan writeTargets(sema_, parameter.nodeId, &tracked);
         if (!isArrayParam && !isStringParam && function.body != nullptr) {
             writeTargets.walk(*function.body);
@@ -2027,7 +2882,15 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
         for (const std::uint32_t binding : tracked) {
             const std::string key = std::to_string(binding);
             // Writes through a tracked binding:
-            //  * array/string parameters: any field/index write rejects.
+            //  * array parameters: element writes (`arr[i] = v`,
+            //    `arr[i]++`, nested index chains, rooted at the parameter
+            //    or a tracked alias) are admitted -- they store through
+            //    the shared pointee exactly as the by-value handle copy
+            //    would, and neither replace nor retain the handle. Any
+            //    member write (`arr.length = v`), field write through an
+            //    element (`arr[i].field = v`), or opaque index write
+            //    (`delete arr[i]`, a destructuring target) rejects.
+            //  * string parameters: any field/index write rejects.
             //  * class parameters: a field write mutates the pointee exactly
             //    as the by-value handle copy would and neither replaces nor
             //    retains the handle, so depth-1 member writes to data fields
@@ -2040,34 +2903,115 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
             //    use. Writing some other handle through the parameter
             //    (`p.field = other`) is admitted, identically to today.
             const bool hasMemberWrites = scan.memberWrites.count(key) != 0;
-            if (scan.indexedMemberWrites.count(key) != 0 ||
-                (!isArrayParam && !isStringParam &&
-                 scan.indexUses.count(key) != 0)) {
-                return false;
-            }
-            if (isArrayParam || isStringParam) {
+            if (isArrayParam) {
                 if (hasMemberWrites) return false;
-            } else if (hasMemberWrites) {
-                trackedMemberWriteSeen = true;
-                const auto writes = scan.memberWrites.find(key);
-                for (const MemberWrite& write : writes->second) {
-                    const Type* memberType =
-                        write.member != nullptr
-                            ? sema_.typeOf(write.member->nodeId)
-                            : nullptr;
-                    const detail::ClassMemberModel* field =
-                        write.member != nullptr
-                            ? dataField(*model, write.member->property)
-                            : nullptr;
-                    if (write.member == nullptr || write.frame != 1 ||
-                        write.member->optional || field == nullptr ||
-                        field->isStatic || memberType == nullptr ||
-                        memberType->kind == TypeKind::Function) {
-                        return false;
-                    }
+                if (scan.indexedFieldWrites.count(key) != 0 ||
+                    scan.opaqueIndexedWrites.count(key) != 0) {
+                    return false;
                 }
-                if (binding == parameter.nodeId) {
-                    paramDirectWrites = true;
+                // Classify every element write (`indexedElementWriteList`
+                // is the per-write detail behind `indexedElementWrites`;
+                // `indexedMemberWrites` records exactly these writes plus
+                // the field-through-index writes rejected just above, so
+                // an entry in neither list is unclassified and rejects).
+                // Admitted shapes are the ones the checked write helpers
+                // spell at any nesting: a plain `=` assignment
+                // (`arrayWriteAtValue`, including the fused same-slot
+                // form) and `++`/`--` on a number/native element
+                // (`arrayWriteAt`). Compound assignments, cross-frame
+                // writes, and optional indices reject fail closed; the
+                // nested-shape restrictions of the fixed-size literal
+                // lane do not apply here because those helpers are
+                // value-returning at every position.
+                const Type elemType =
+                    paramType.parts.front().isLiteral()
+                        ? paramType.parts.front().literalBaseType()
+                        : paramType.parts.front();
+                const bool elemNumeric =
+                    elemType.kind == TypeKind::F64 ||
+                    elemType.kind == TypeKind::Native;
+                const auto elementWrites =
+                    scan.indexedElementWriteList.find(key);
+                if (elementWrites != scan.indexedElementWriteList.end()) {
+                    for (const IndexedElementWrite& write :
+                         elementWrites->second) {
+                        if (write.frame != 1 || write.index == nullptr ||
+                            write.index->optional) {
+                            return false;
+                        }
+                        if (write.assignment != nullptr &&
+                            write.update == nullptr) {
+                            if (write.assignment->op != AssignOp::Assign ||
+                                write.assignment->value == nullptr) {
+                                return false;
+                            }
+                        } else if (write.update != nullptr &&
+                                   write.assignment == nullptr) {
+                            if ((write.update->op != UpdateOp::Increment &&
+                                 write.update->op != UpdateOp::Decrement) ||
+                                !elemNumeric) {
+                                return false;
+                            }
+                        } else {
+                            return false;
+                        }
+                    }
+                } else if (scan.indexedMemberWrites.count(key) != 0) {
+                    return false;
+                }
+            } else if (isStringParam) {
+                if (scan.indexedMemberWrites.count(key) != 0 ||
+                    hasMemberWrites) {
+                    return false;
+                }
+            } else {
+                if (scan.indexedMemberWrites.count(key) != 0 ||
+                    scan.indexUses.count(key) != 0) {
+                    return false;
+                }
+                if (hasMemberWrites) {
+                    trackedMemberWriteSeen = true;
+                    const auto writes = scan.memberWrites.find(key);
+                    for (const MemberWrite& write : writes->second) {
+                        const Type* memberType =
+                            write.member != nullptr
+                                ? sema_.typeOf(write.member->nodeId)
+                                : nullptr;
+                        const detail::ClassMemberModel* field =
+                            write.member != nullptr
+                                ? dataField(*model, write.member->property)
+                                : nullptr;
+                        if (write.member == nullptr || write.frame != 1 ||
+                            write.member->optional || field == nullptr ||
+                            field->isStatic || memberType == nullptr ||
+                            memberType->kind == TypeKind::Function) {
+                            return false;
+                        }
+                        // CycleRef severance guard: a depth-1 write to a
+                        // self-typed field (`next: Node`, possibly
+                        // nullable) can write the very slot the borrowed
+                        // reference binds when the pointee sits in a
+                        // 1-cycle (`holder.next === holder`), silently
+                        // re-targeting the borrow mid-call. Reject only
+                        // self-typed fields for cycle-collector classes;
+                        // other depth-1 writes keep the graph-walk win.
+                        if (model != nullptr && model->cycleCollector) {
+                            const Type strippedFieldType =
+                                detail::stripNullish(field->type);
+                            if (strippedFieldType == strippedParamType ||
+                                (strippedFieldType.kind ==
+                                     TypeKind::Class &&
+                                 strippedParamType.kind ==
+                                     TypeKind::Class &&
+                                 strippedFieldType.name ==
+                                     strippedParamType.name)) {
+                                return false;
+                            }
+                        }
+                    }
+                    if (binding == parameter.nodeId) {
+                        paramDirectWrites = true;
+                    }
                 }
             }
             if (isArrayParam || isStringParam) {
@@ -2399,6 +3343,30 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
             model->cycleCollector && writeTargets.trackedBadDepth) {
             return false;
         }
+        // Same self-field severance guard as the member-write loop above,
+        // for depth-1 tracked writes that never enter
+        // EscapeScan::memberWrites: pattern leaves and for-of/in lefts
+        // (recorded by WriteTargetScan) classified depth-1 by Fix 1.
+        // The member-write loop already rejects these shapes for plain
+        // assignments; this closes the pattern/for-of residual.
+        if (!isArrayParam && !isStringParam && model != nullptr &&
+            model->cycleCollector) {
+            for (const MemberExpr* write :
+                 writeTargets.depthOneTrackedWrites) {
+                const detail::ClassMemberModel* field =
+                    write != nullptr ? dataField(*model, write->property)
+                                     : nullptr;
+                if (field == nullptr) return false;
+                const Type strippedFieldType =
+                    detail::stripNullish(field->type);
+                if (strippedFieldType == strippedParamType ||
+                    (strippedFieldType.kind == TypeKind::Class &&
+                     strippedParamType.kind == TypeKind::Class &&
+                     strippedFieldType.name == strippedParamType.name)) {
+                    return false;
+                }
+            }
+        }
         // Cycle handles under the ordinary `T&` spelling only: a local
         // alias `const q = p` would initialize a handle-typed local
         // (CycleRef<T> / OptionalHandle<CycleRef<T>>) from the pointee
@@ -2441,7 +3409,8 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
             transparentFunctions, scan.directCalleeUses, functionsById,
             pureMathCalls, isArrayParam,
             /*allowTrackedMemberWrites=*/!isArrayParam && !isStringParam,
-            /*allowAnyDirectCall=*/isStringParam);
+            /*allowAnyDirectCall=*/isStringParam,
+            /*allowTrackedElementWrites=*/isArrayParam);
         safety.walk(*function.body);
         if (safety.safe && !isArrayParam && !isStringParam &&
             (needsIdentitySpelling || isNullableClassParam)) {
@@ -2614,6 +3583,15 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
     }
 
     std::unordered_set<std::string> valueArrayElementClasses;
+    // The NewExpr node ids (and their callee identifier ids) proven as the
+    // sole construction sites of each value-array element class: the push
+    // loop below verifies every push argument of an admitted array is
+    // exactly such a construction. The plainValueOnly exclusivity scan
+    // exempts precisely these sites (and no other `new C`).
+    std::unordered_map<std::string, std::unordered_set<std::uint32_t>>
+        valueArrayPushNews;
+    std::unordered_map<std::string, std::unordered_set<std::uint32_t>>
+        valueArrayPushCallees;
     for (const auto& entry : scan.candidates) {
         const std::string& name = entry.first;
         const AllocationCandidate& candidate = entry.second;
@@ -2905,6 +3883,25 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
                         stackValueArrayDecls_.insert(candidate.declaration->nodeId);
                         valueArrayIndexBindings_.insert(indexBindings.begin(), indexBindings.end());
                         valueArrayElementClasses.insert(elementType.name);
+                        for (const MethodUse& method : methods->second) {
+                            if (!method.call || method.call->arguments.empty() ||
+                                !method.call->arguments.front() ||
+                                method.call->arguments.front()->kind !=
+                                    NodeKind::NewExpr) {
+                                continue;
+                            }
+                            const auto& construction =
+                                static_cast<const NewExpr&>(
+                                    *method.call->arguments.front());
+                            valueArrayPushNews[elementType.name].insert(
+                                construction.nodeId);
+                            if (construction.callee &&
+                                construction.callee->kind ==
+                                    NodeKind::Identifier) {
+                                valueArrayPushCallees[elementType.name].insert(
+                                    construction.callee->nodeId);
+                            }
+                        }
                         // A class with one trivial data field needs no class
                         // header in the array. Keep constructor evaluation at
                         // push time and retain just that field in the buffer.
@@ -3368,6 +4365,165 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
             }
         }
     }
+    // Ctor-param sink move (the field-store analogue of the proof above).
+    // A by-value `std::string` ctor parameter whose sole use anywhere in
+    // its region -- the ctor body, every parameter default, and this
+    // class's own field initializers -- is the bare RHS identifier of a
+    // plain `this.<data field> = <param>` store in the ctor body can be
+    // moved at that store: the copy the store would otherwise emit is the
+    // last observable use of the parameter, so moving it (and leaving the
+    // parameter moved-from) changes no observable behavior, including on
+    // the exceptional path (any later or alternate-path read, or a read
+    // of the moved-from value in a catch handler, would be a second use
+    // and rejects). Recorded in the same lastUseMoveDecls_ set: the
+    // statement-call consumer repeats a ClassRef/type-kind check that a
+    // string binding never passes, and the class_expr.cpp storeText
+    // consumer re-checks the string field shape, the plain op, and the
+    // non-borrowed spelling before it spells std::move (fail closed).
+    //
+    // The whole-unit EscapeScan above cannot supply these facts: the
+    // structural walk never descends into a class body, so ctor bodies
+    // are invisible to it. Each ctor therefore gets a fresh EscapeScan
+    // over exactly its region (frame 0 = the ctor frame; a nested
+    // arrow/function read is frame >= 1 and rejects, which also covers
+    // capture). Parameter properties reject outright: their generated
+    // pre-body store (emit/class/class_decl.cpp ctorBodyText) already
+    // reads the parameter outside the body, and a move for them belongs
+    // at that store, not here. String only in v1: Array<E> handles and
+    // other movable spellings are admitted only once the same proof is
+    // shown to cover their by-value spellings.
+    for (detail::ClassModel* model : models) {
+        if (model == nullptr || model->decl == nullptr || model->builtin ||
+            !classOwnedByThisUnit(*model)) {
+            continue;
+        }
+        for (const detail::ClassMemberModel& member : model->members) {
+            if (member.ctor == nullptr || member.ctor->body == nullptr) {
+                continue;
+            }
+            const ConstructorDeclaration& ctor = *member.ctor;
+            EscapeScan ctorScan(sema_);
+            CtorSinkBlindSpotScan blindSpots;
+            WriteNameScan writeNames;
+            const auto scanRegion = [&](const Node& region) {
+                ctorScan.walk(region);
+                blindSpots.walk(region);
+                writeNames.walk(region);
+            };
+            for (const ParameterPtr& parameter : ctor.params) {
+                if (parameter && parameter->defaultValue) {
+                    scanRegion(*parameter->defaultValue);
+                }
+            }
+            for (const detail::ClassMemberModel& fieldMember : model->members) {
+                if (fieldMember.field && fieldMember.field->initializer) {
+                    scanRegion(*fieldMember.field->initializer);
+                }
+            }
+            scanRegion(*ctor.body);
+            if (blindSpots.found) continue;
+            AssignmentScan bodyAssignments;
+            bodyAssignments.walk(*ctor.body);
+            for (const ParameterPtr& parameter : ctor.params) {
+                if (!parameter || !parameter->name ||
+                    parameter->name->kind != NodeKind::Identifier ||
+                    parameter->isRef || parameter->isRest ||
+                    parameter->optional ||
+                    parameter->defaultValue != nullptr ||
+                    parameter->access != AccessModifier::None ||
+                    parameter->isReadonly ||
+                    nonOwningParamDecls_.count(parameter->nodeId) != 0) {
+                    continue;
+                }
+                const std::uint32_t binding = parameter->nodeId;
+                const auto symbol = sema_.symbols.find(binding);
+                if (symbol == sema_.symbols.end() ||
+                    symbol->second.type.kind != TypeKind::String) {
+                    continue;
+                }
+                const detail::CppInfo paramInfo =
+                    detail::classify(symbol->second.type);
+                if (!paramInfo.representable ||
+                    paramInfo.shape != detail::Shape::String ||
+                    paramInfo.cpp != "std::string") {
+                    continue;
+                }
+                if (ctorScan.writtenBindings.count(binding) != 0 ||
+                    writeNames.names.count(
+                        static_cast<const Identifier&>(*parameter->name)
+                            .name) != 0) {
+                    continue;
+                }
+                const auto reads = ctorScan.uses.find(std::to_string(binding));
+                if (reads == ctorScan.uses.end() ||
+                    reads->second.size() != 1) {
+                    continue;
+                }
+                const auto& read = reads->second.front();
+                if (read.second != 0 ||
+                    ctorScan.loopReadIds.count(read.first) != 0) {
+                    continue;
+                }
+                const auto readBinding =
+                    sema_.resolvedBindings.find(read.first);
+                if (readBinding == sema_.resolvedBindings.end() ||
+                    readBinding->second != binding) {
+                    continue;
+                }
+                bool aliased = false;
+                for (const AliasCandidate& alias : ctorScan.aliases) {
+                    if (alias.sourceBinding == binding) aliased = true;
+                }
+                if (aliased) continue;
+                const AssignmentExpr* sink = nullptr;
+                for (const AssignmentExpr* assignment :
+                     bodyAssignments.assignments) {
+                    if (assignment->op != AssignOp::Assign ||
+                        !assignment->value ||
+                        assignment->value->kind != NodeKind::Identifier ||
+                        assignment->value->nodeId != read.first ||
+                        !assignment->target ||
+                        assignment->target->kind != NodeKind::MemberExpr) {
+                        continue;
+                    }
+                    const auto& target =
+                        static_cast<const MemberExpr&>(*assignment->target);
+                    if (target.optional || !target.object ||
+                        target.object->kind != NodeKind::Identifier ||
+                        static_cast<const Identifier&>(*target.object).name !=
+                            "this") {
+                        continue;
+                    }
+                    // A setter store is not a data-field store (the
+                    // emitter spells it setterStoreText, never
+                    // storeText); a method/static/weak name is not one
+                    // either. The field must spell plain std::string.
+                    if (detail::findClassAccessor(*model, target.property,
+                                                  /*getter=*/false) !=
+                        nullptr) {
+                        continue;
+                    }
+                    const detail::ClassMemberModel* field =
+                        detail::findClassMemberChain(*model, target.property,
+                                                     nullptr);
+                    if (field == nullptr || field->field == nullptr ||
+                        field->isMethod || field->isStatic || field->isWeak) {
+                        continue;
+                    }
+                    const detail::CppInfo fieldInfo =
+                        detail::classify(field->type);
+                    if (!fieldInfo.representable ||
+                        fieldInfo.shape != detail::Shape::String ||
+                        fieldInfo.cpp != "std::string") {
+                        continue;
+                    }
+                    sink = assignment;
+                    break;
+                }
+                if (sink != nullptr) lastUseMoveDecls_.insert(binding);
+            }
+        }
+    }
     // The value-array pass removes class handles entirely and stores the
     // pointee structs directly. Keep its C++ element type consistent with
     // index and push lowering by leaving those classes on the Ref ABI.
@@ -3375,11 +4531,280 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
     // reason as the reset above: a consuming unit must not flip the ABI a
     // declaring unit already emitted (such a class is exported, hence
     // already on Ref, or was decided where it was declared).
-    for (detail::ClassModel* model : models) {
-        if (model && classOwnedByThisUnit(*model) &&
-            valueArrayElementClasses.count(model->name) != 0) {
-            model->localRef = false;
+    //
+    // plainValueOnly is the narrower, separately proven successor: an
+    // element class the exclusivity proof below shows never materializes
+    // as a handle anywhere in the unit (no construction outside the proven
+    // pushes, no binding/signature/field typed by it outside the proven
+    // array and index bindings, no weak/instanceof/cast/bare-this use, no
+    // auto-weak edge, no subclass) also drops SharedBase and cp3_type_id
+    // in its struct (class_decl.cpp gates). localRef stays forced false
+    // either way; anything unclassifiable leaves plainValueOnly false.
+    std::unordered_set<std::string> plainRejected;
+    bool plainUnclassifiable = false;
+    if (!valueArrayElementClasses.empty() && options_.workers.empty()) {
+        std::unordered_map<std::string, std::uint32_t> candidateDecls;
+        for (const std::string& name : valueArrayElementClasses) {
+            const detail::ClassModel* candidate =
+                detail::ModelRegistry::get().classByName(name);
+            if (candidate != nullptr && candidate->decl != nullptr) {
+                candidateDecls.emplace(name, candidate->decl->nodeId);
+            } else {
+                plainUnclassifiable = true;
+            }
         }
+        if (!plainUnclassifiable) {
+            PlainValueOnlyScan plainScan(
+                sema_, valueArrayElementClasses, candidateDecls,
+                &valueArrayPushNews, &valueArrayPushCallees,
+                [this](const TypeNode& typeNode) {
+                    return typeOfNode(typeNode);
+                });
+            for (const StmtPtr& statement : program.body) {
+                if (statement) plainScan.walk(*statement);
+            }
+            // Every owned model's member bodies/initializers explicitly:
+            // the walk above reaches them through ClassDeclaration nodes,
+            // and this pass reaches bodies regardless of statement-walk
+            // reachability (models collected from nested declarations).
+            // Foreign models are skipped: a non-owned class can only be
+            // referenced from this unit through an export, which the
+            // per-model gate below rejects for candidates.
+            for (detail::ClassModel* model : models) {
+                if (model == nullptr || model->decl == nullptr ||
+                    !classOwnedByThisUnit(*model)) {
+                    continue;
+                }
+                plainScan.walkClassMembers(*model->decl);
+            }
+            plainRejected = plainScan.rejected;
+            plainUnclassifiable = plainScan.unclassifiable;
+
+            const auto rejectTypedBy = [&](const Type& type) {
+                for (const std::string& candidate :
+                     valueArrayElementClasses) {
+                    if (containsClassType(type, candidate)) {
+                        plainRejected.insert(candidate);
+                    }
+                }
+            };
+            const auto rejectParamTypes = [&](const ParamList& params) {
+                for (const auto& param : params) {
+                    if (!param) continue;
+                    const Identifier* id =
+                        detail::parameterIdentifier(*param);
+                    if (id != nullptr) {
+                        if (const Type* type = sema_.typeOf(id->nodeId)) {
+                            rejectTypedBy(*type);
+                        }
+                    }
+                }
+            };
+            // Symbol bindings: no binding typed by a candidate survives
+            // outside the proven array declarators (Array<C>) and the
+            // proven index bindings (exactly C). The candidate's own
+            // class-name binding (statics + `new`, keyed by its decl id)
+            // is exempt: static members are rejected per-model below and
+            // every `new C` is classified by the scan itself.
+            for (const auto& [declId, info] : sema_.symbols) {
+                for (const std::string& candidate :
+                     valueArrayElementClasses) {
+                    if (!containsClassType(info.type, candidate)) continue;
+                    const auto declIt = candidateDecls.find(candidate);
+                    if (declIt != candidateDecls.end() &&
+                        declId == declIt->second &&
+                        info.name == candidate &&
+                        info.type.kind == TypeKind::Class &&
+                        info.type.name == candidate) {
+                        continue;
+                    }
+                    if (stackValueArrayDecls_.count(declId) != 0 &&
+                        info.type.kind == TypeKind::Array &&
+                        info.type.parts.size() == 1 &&
+                        info.type.parts.front().kind == TypeKind::Class &&
+                        info.type.parts.front().name == candidate) {
+                        continue;
+                    }
+                    if (valueArrayIndexBindings_.count(declId) != 0 &&
+                        info.type.kind == TypeKind::Class &&
+                        info.type.name == candidate &&
+                        info.type.parts.empty()) {
+                        continue;
+                    }
+                    plainRejected.insert(candidate);
+                }
+            }
+            // Function signatures mentioning a candidate (parameter,
+            // return, or type-parameter constraint) spell its handle.
+            for (const auto& entry : sema_.functions) {
+                rejectTypedBy(entry.second.returnType);
+                for (const Type& paramType : entry.second.paramTypes) {
+                    rejectTypedBy(paramType);
+                }
+                for (const Type& typeParam : entry.second.typeParams) {
+                    rejectTypedBy(typeParam);
+                }
+            }
+            // Every model's member types (fields and method/accessor/ctor
+            // signatures as collected, plus parameter binding types): a
+            // signature or field typed by a candidate in ANY class spells
+            // Ref<Candidate> -- for the candidate itself that is the
+            // self-typed-signature exclusion, for other classes the
+            // cross-class handle spelling.
+            for (detail::ClassModel* model : models) {
+                if (model == nullptr) continue;
+                for (const detail::ClassMemberModel& member :
+                     model->members) {
+                    rejectTypedBy(member.type);
+                    if (member.method != nullptr) {
+                        rejectParamTypes(member.method->params);
+                    }
+                    if (member.ctor != nullptr) {
+                        rejectParamTypes(member.ctor->params);
+                    }
+                    if (member.accessor != nullptr) {
+                        rejectParamTypes(member.accessor->params);
+                    }
+                    // Annotation-resolved spellings (an alias to a candidate
+                    // resolves here even though the collected member type
+                    // keeps the alias name).
+                    const TypeNode* annotation = nullptr;
+                    if (member.field != nullptr) {
+                        annotation = member.field->type.get();
+                    } else if (member.parameterProperty != nullptr) {
+                        annotation = member.parameterProperty->type.get();
+                    } else if (member.method != nullptr) {
+                        annotation = member.method->returnType.get();
+                    } else if (member.accessor != nullptr) {
+                        annotation = member.accessor->returnType.get();
+                    }
+                    if (annotation != nullptr) {
+                        if (const auto resolved = typeOfNode(*annotation)) {
+                            rejectTypedBy(*resolved);
+                        }
+                    }
+                }
+            }
+            for (const detail::ObjectModel* object :
+                 detail::ModelRegistry::get().objects()) {
+                if (object == nullptr) continue;
+                for (const detail::ObjectFieldModel& field :
+                     object->fields) {
+                    rejectTypedBy(field.type);
+                }
+                rejectTypedBy(object->indexType);
+            }
+            // Auto-weak / cycle-escape edges: any sema escape-site line
+            // naming the candidate (as source or target) is an edge that
+            // spells (or would spell) a handle/weak link to it.
+            for (const std::string& line : sema_.cycleEscapeSites) {
+                std::unordered_set<std::string> tokens;
+                for (std::size_t i = 0; i < line.size();) {
+                    const char c = line[i];
+                    const bool start = (c >= 'A' && c <= 'Z') ||
+                                       (c >= 'a' && c <= 'z') || c == '_' ||
+                                       c == '$';
+                    if (!start) {
+                        ++i;
+                        continue;
+                    }
+                    std::size_t j = i + 1;
+                    while (j < line.size()) {
+                        const char d = line[j];
+                        if (!((d >= 'A' && d <= 'Z') || (d >= 'a' && d <= 'z') ||
+                              (d >= '0' && d <= '9') || d == '_' || d == '$')) {
+                            break;
+                        }
+                        ++j;
+                    }
+                    tokens.insert(line.substr(i, j - i));
+                    i = j;
+                }
+                for (const std::string& candidate :
+                     valueArrayElementClasses) {
+                    if (tokens.count(candidate) != 0) {
+                        plainRejected.insert(candidate);
+                    }
+                }
+            }
+        }
+    }
+    for (detail::ClassModel* model : models) {
+        if (!model || !classOwnedByThisUnit(*model) ||
+            valueArrayElementClasses.count(model->name) == 0) {
+            continue;
+        }
+        model->localRef = false;
+        bool plain = !plainUnclassifiable &&
+                     plainRejected.count(model->name) == 0 &&
+                     !hasOpaqueWeakField && options_.workers.empty() &&
+                     model->decl != nullptr && !model->builtin &&
+                     !model->decl->isExported &&
+                     namedExports.count(model->name) == 0 &&
+                     model->typeParams.empty() &&
+                     model->decl->typeParams.empty() &&
+                     !model->cycleCollector &&
+                     weakTargetedClasses.count(model->name) == 0 &&
+                     model->baseName.empty() &&
+                     model->decl->extendsType == nullptr &&
+                     model->decl->extendsExpr == nullptr &&
+                     model->decl->implementsTypes.empty() &&
+                     stackSafeConstructor(*model);
+        if (plain) {
+            for (const detail::ClassMemberModel& member : model->members) {
+                if (member.isStatic || member.isVirtual ||
+                    member.staticBlock != nullptr || member.isWeak) {
+                    plain = false;
+                    break;
+                }
+            }
+        }
+        if (plain) {
+            // Self-typed returns in the candidate's own signature (field,
+            // parameter, and collected member types already rejected
+            // through the member-type sweep above; the annotation
+            // resolution is the LocalRef gate's own check, fail-closed).
+            for (const detail::ClassMemberModel& member : model->members) {
+                const TypeNode* annotation = nullptr;
+                if (member.method != nullptr) {
+                    annotation = member.method->returnType.get();
+                } else if (member.accessor != nullptr &&
+                           member.accessor->accessor == AccessorKind::Get) {
+                    annotation = member.accessor->returnType.get();
+                } else if (member.field != nullptr) {
+                    annotation = member.field->type.get();
+                } else if (member.parameterProperty != nullptr) {
+                    annotation = member.parameterProperty->type.get();
+                }
+                if (annotation == nullptr) continue;
+                const auto resolved = typeOfNode(*annotation);
+                if (!resolved ||
+                    containsClassType(*resolved, model->name)) {
+                    plain = false;
+                    break;
+                }
+            }
+        }
+        if (plain) {
+            // No subclass anywhere in the registry (direct or transitive).
+            for (const detail::ClassModel* other : models) {
+                if (other == nullptr || other == model) continue;
+                const detail::ClassModel* base = other;
+                int guard = 0;
+                while (base != nullptr && guard++ < 64) {
+                    if (base->baseName == model->name) {
+                        plain = false;
+                        break;
+                    }
+                    base = base->baseName.empty()
+                               ? nullptr
+                               : detail::ModelRegistry::get().classByName(
+                                     base->baseName);
+                }
+                if (!plain) break;
+            }
+        }
+        if (plain) model->plainValueOnly = true;
     }
 }
 
@@ -7824,14 +9249,16 @@ namespace detail {
 // must pass a sentinel <= 0 and get false. This proves the single-receiver
 // sum (term == element); a product of two receivers needs both bounds and
 // is not modeled here. On false `elementBoundOut` is left 0.
-bool proveExactF64ArrayReduction(const Program& program,
-                                 const SemaResult& sema,
-                                 std::uint32_t receiverBinding,
-                                 std::int64_t maxTrips,
-                                 double& elementBoundOut) {
-    elementBoundOut = 0.0;
-    if (receiverBinding == 0 || maxTrips <= 0) return false;
-    if (static_cast<long double>(maxTrips) > 9007199254740992.0L) {
+namespace {
+
+bool proveExactF64ElementBound(const Program& program,
+                               const SemaResult& sema,
+                               std::uint32_t receiverBinding,
+                               std::int64_t loopBoundCap,
+                               long double& elementBoundOut) {
+    elementBoundOut = 0.0L;
+    if (receiverBinding == 0 || loopBoundCap <= 0) return false;
+    if (static_cast<long double>(loopBoundCap) > 9007199254740992.0L) {
         return false;
     }
     ExactFillScan scan(sema, receiverBinding);
@@ -8339,7 +9766,7 @@ bool proveExactF64ArrayReduction(const Program& program,
             if (counter && counterBinding && bound && *bound > 0.0 &&
                 std::trunc(*bound) == *bound &&
                 static_cast<long double>(*bound) <=
-                    static_cast<long double>(maxTrips)) {
+                    static_cast<long double>(loopBoundCap)) {
                 context.counterName = counter->name;
                 context.counterBinding = *counterBinding;
                 context.boundMaximum =
@@ -8379,12 +9806,29 @@ bool proveExactF64ArrayReduction(const Program& program,
         if (!proven) return false;
     }
     const long double units =
-        static_cast<long double>(maxTrips) * maxAbs;
+        static_cast<long double>(loopBoundCap) * maxAbs;
     if (!std::isfinite(static_cast<double>(units)) ||
         units > 9007199254740992.0L) {
         return false;
     }
     elementBoundOut = static_cast<double>(maxAbs);
+    return std::isfinite(elementBoundOut);
+}
+
+}  // namespace
+
+bool proveExactF64ArrayReduction(const Program& program,
+                                 const SemaResult& sema,
+                                 std::uint32_t receiverBinding,
+                                 std::int64_t maxTrips,
+                                 double& elementBoundOut) {
+    long double bound = 0.0L;
+    if (!proveExactF64ElementBound(program, sema, receiverBinding, maxTrips,
+                                   bound)) {
+        elementBoundOut = 0.0;
+        return false;
+    }
+    elementBoundOut = static_cast<double>(bound);
     return std::isfinite(elementBoundOut);
 }
 

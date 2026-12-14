@@ -43,6 +43,7 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "cp3/core/error.hpp"
@@ -192,6 +193,13 @@ public:
     /// of throwing, matching Node's async error delivery. NOT buffered for
     /// replay after the handshake (documented divergence, README).
     bool write(const std::string& data) const;
+    /// `socket.write(view)`: same contract, zero-copy fast path. The view is
+    /// consumed synchronously before this returns (SSL_write copies the
+    /// bytes into the engine's BIOs), so the caller may release or reuse the
+    /// underlying buffer as soon as the call returns; a remainder whose
+    /// SSL_write failed partway is first copied into the owned plaintext
+    /// queue, never stored as a view.
+    bool write(std::string_view data) const;
     bool write(const buffer::Buffer& data) const;
     /// `socket.end(data?)`: flush, send close_notify, FIN. Optional data is
     /// written first (string form only; Buffer overload takes the chunk).

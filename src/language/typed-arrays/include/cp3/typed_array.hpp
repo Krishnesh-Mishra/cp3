@@ -46,7 +46,29 @@ namespace cp3::runtime {
 
 inline bool nonFinite(double v) { return std::isnan(v) || std::isinf(v); }
 
+// Integer fast path gate: the truncating double->int64 cast is defined
+// exactly when its result fits. If v is in [-2^63, 2^63) then trunc(v) is
+// an integer in that range (NaN fails both comparisons, each infinity
+// fails one; -2^63 itself fits, +2^63 does not), so the cast is defined
+// and yields trunc(v) exactly. Callers take the low bits of the unsigned
+// reinterpretation: for a power-of-two modulus M (M divides 2^64) that is
+// the positive remainder ((trunc(v) mod M) + M) mod M -- the same value
+// the fmod fallback computes, for negative truncations too. Non-finite
+// values and |trunc(v)| >= 2^63 keep the fmod path below.
+inline bool truncToInt64(double v, std::int64_t& out) {
+    if (v >= -9223372036854775808.0 && v < 9223372036854775808.0) {
+        out = static_cast<std::int64_t>(v);
+        return true;
+    }
+    return false;
+}
+
 inline std::uint8_t toUint8(double v) {
+    std::int64_t t = 0;
+    if (truncToInt64(v, t)) {
+        return static_cast<std::uint8_t>(static_cast<std::uint64_t>(t) &
+                                          0xFFu);
+    }
     if (nonFinite(v)) return 0;
     double r = std::fmod(std::trunc(v), 256.0);
     if (r < 0) r += 256.0;
@@ -54,6 +76,15 @@ inline std::uint8_t toUint8(double v) {
 }
 
 inline std::int8_t toInt8(double v) {
+    std::int64_t t = 0;
+    if (truncToInt64(v, t)) {
+        const std::uint64_t u = static_cast<std::uint64_t>(t) & 0xFFu;
+        // The same sign adjust as the fmod path, in exact integers.
+        return u >= 0x80u
+                   ? static_cast<std::int8_t>(static_cast<std::int64_t>(u) -
+                                              256LL)
+                   : static_cast<std::int8_t>(u);
+    }
     if (nonFinite(v)) return 0;
     double r = std::fmod(std::trunc(v), 256.0);
     if (r < 0) r += 256.0;
@@ -69,6 +100,11 @@ inline std::uint8_t toUint8Clamped(double v) {
 }
 
 inline std::uint16_t toUint16(double v) {
+    std::int64_t t = 0;
+    if (truncToInt64(v, t)) {
+        return static_cast<std::uint16_t>(static_cast<std::uint64_t>(t) &
+                                           0xFFFFu);
+    }
     if (nonFinite(v)) return 0;
     double r = std::fmod(std::trunc(v), 65536.0);
     if (r < 0) r += 65536.0;
@@ -76,6 +112,15 @@ inline std::uint16_t toUint16(double v) {
 }
 
 inline std::int16_t toInt16(double v) {
+    std::int64_t t = 0;
+    if (truncToInt64(v, t)) {
+        const std::uint64_t u = static_cast<std::uint64_t>(t) & 0xFFFFu;
+        // The same sign adjust as the fmod path, in exact integers.
+        return u >= 0x8000u
+                   ? static_cast<std::int16_t>(static_cast<std::int64_t>(u) -
+                                               65536LL)
+                   : static_cast<std::int16_t>(u);
+    }
     if (nonFinite(v)) return 0;
     double r = std::fmod(std::trunc(v), 65536.0);
     if (r < 0) r += 65536.0;
@@ -84,6 +129,11 @@ inline std::int16_t toInt16(double v) {
 }
 
 inline std::uint32_t toUint32(double v) {
+    std::int64_t t = 0;
+    if (truncToInt64(v, t)) {
+        return static_cast<std::uint32_t>(static_cast<std::uint64_t>(t) &
+                                           0xFFFFFFFFu);
+    }
     if (nonFinite(v)) return 0;
     double r = std::fmod(std::trunc(v), 4294967296.0);
     if (r < 0) r += 4294967296.0;
@@ -91,6 +141,17 @@ inline std::uint32_t toUint32(double v) {
 }
 
 inline std::int32_t toInt32(double v) {
+    std::int64_t t = 0;
+    if (truncToInt64(v, t)) {
+        const std::uint32_t u =
+            static_cast<std::uint32_t>(static_cast<std::uint64_t>(t) &
+                                       0xFFFFFFFFu);
+        // The same sign adjust as the fmod path, in exact integers.
+        return u >= 0x80000000u
+                   ? static_cast<std::int32_t>(static_cast<std::int64_t>(u) -
+                                                4294967296LL)
+                   : static_cast<std::int32_t>(u);
+    }
     if (nonFinite(v)) return 0;
     double r = std::fmod(std::trunc(v), 4294967296.0);
     if (r < 0) r += 4294967296.0;

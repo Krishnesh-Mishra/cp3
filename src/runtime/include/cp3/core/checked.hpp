@@ -317,10 +317,18 @@ T narrow(A value, const char* target) {
             return static_cast<T>(value);
         } else if constexpr (std::is_same_v<T, double> && sizeof(A) == 8) {
             // |value| <= 2^53 is exactly representable in double; test the
-            // bound with integer compares only.
-            const __int128 v = static_cast<__int128>(value);
-            const __int128 bound = static_cast<__int128>(1) << 53;
-            if (v >= -bound && v <= bound) return static_cast<T>(value);
+            // bound with 64-bit integer compares only (identical admission
+            // set to the __int128 form: 2^53 is exact, 2^53+1 is not).
+            if constexpr (std::is_signed_v<A>) {
+                if (value >= -(std::int64_t{1} << 53) &&
+                    value <= (std::int64_t{1} << 53)) {
+                    return static_cast<T>(value);
+                }
+            } else {
+                if (value <= (std::uint64_t{1} << 53)) {
+                    return static_cast<T>(value);
+                }
+            }
             return checkedConvert();
         } else {
             return checkedConvert();

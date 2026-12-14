@@ -252,7 +252,21 @@ inline double dvGetInt8(const Ref<DataView>& dv, double offset) {
         static_cast<std::int8_t>(dvLoad(dvBytes(dv, offset, 1), 1, false)));
 }
 
+template <class Integer,
+          std::enable_if_t<std::is_integral_v<Integer>, int> = 0>
+inline double dvGetInt8(const Ref<DataView>& dv, Integer offset) {
+    return static_cast<double>(
+        static_cast<std::int8_t>(dvLoad(dvBytes(dv, offset, 1), 1, false)));
+}
+
 inline double dvGetUint16(const Ref<DataView>& dv, double offset,
+                          bool littleEndian = false) {
+    return static_cast<double>(dvLoad(dvBytes(dv, offset, 2), 2, littleEndian));
+}
+
+template <class Integer,
+          std::enable_if_t<std::is_integral_v<Integer>, int> = 0>
+inline double dvGetUint16(const Ref<DataView>& dv, Integer offset,
                           bool littleEndian = false) {
     return static_cast<double>(dvLoad(dvBytes(dv, offset, 2), 2, littleEndian));
 }
@@ -263,7 +277,22 @@ inline double dvGetInt16(const Ref<DataView>& dv, double offset,
         static_cast<std::int16_t>(dvLoad(dvBytes(dv, offset, 2), 2, littleEndian)));
 }
 
+template <class Integer,
+          std::enable_if_t<std::is_integral_v<Integer>, int> = 0>
+inline double dvGetInt16(const Ref<DataView>& dv, Integer offset,
+                         bool littleEndian = false) {
+    return static_cast<double>(
+        static_cast<std::int16_t>(dvLoad(dvBytes(dv, offset, 2), 2, littleEndian)));
+}
+
 inline double dvGetUint32(const Ref<DataView>& dv, double offset,
+                          bool littleEndian = false) {
+    return static_cast<double>(dvLoad(dvBytes(dv, offset, 4), 4, littleEndian));
+}
+
+template <class Integer,
+          std::enable_if_t<std::is_integral_v<Integer>, int> = 0>
+inline double dvGetUint32(const Ref<DataView>& dv, Integer offset,
                           bool littleEndian = false) {
     return static_cast<double>(dvLoad(dvBytes(dv, offset, 4), 4, littleEndian));
 }
@@ -274,7 +303,26 @@ inline double dvGetInt32(const Ref<DataView>& dv, double offset,
         static_cast<std::int32_t>(dvLoad(dvBytes(dv, offset, 4), 4, littleEndian)));
 }
 
+template <class Integer,
+          std::enable_if_t<std::is_integral_v<Integer>, int> = 0>
+inline double dvGetInt32(const Ref<DataView>& dv, Integer offset,
+                         bool littleEndian = false) {
+    return static_cast<double>(
+        static_cast<std::int32_t>(dvLoad(dvBytes(dv, offset, 4), 4, littleEndian)));
+}
+
 inline double dvGetFloat32(const Ref<DataView>& dv, double offset,
+                           bool littleEndian = false) {
+    const std::uint32_t bits = static_cast<std::uint32_t>(
+        dvLoad(dvBytes(dv, offset, 4), 4, littleEndian));
+    float f = 0.0f;
+    std::memcpy(&f, &bits, sizeof(f));
+    return static_cast<double>(f);
+}
+
+template <class Integer,
+          std::enable_if_t<std::is_integral_v<Integer>, int> = 0>
+inline double dvGetFloat32(const Ref<DataView>& dv, Integer offset,
                            bool littleEndian = false) {
     const std::uint32_t bits = static_cast<std::uint32_t>(
         dvLoad(dvBytes(dv, offset, 4), 4, littleEndian));

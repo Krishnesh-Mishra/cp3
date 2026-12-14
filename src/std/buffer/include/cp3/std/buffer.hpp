@@ -173,12 +173,22 @@ inline bool allHexWord(std::uint64_t word) {
 inline std::string hexEncode(std::string_view bytes) {
     if (bytes.size() >= kHexBulkMin) {
         std::string out;
+        auto fill = [&bytes](char* dst) {
+            for (std::size_t i = 0; i < bytes.size(); ++i) {
+                std::memcpy(dst + i * 2,
+                            kHexPairs[static_cast<unsigned char>(bytes[i])].data(), 2);
+            }
+        };
+#if defined(__cpp_lib_string_resize_and_overwrite)
+        out.resize_and_overwrite(bytes.size() * 2,
+            [&](char* dst, std::size_t n) {
+                fill(dst);
+                return n;
+            });
+#else
         out.resize(bytes.size() * 2);
-        char* dst = out.data();
-        for (std::size_t i = 0; i < bytes.size(); ++i) {
-            std::memcpy(dst + i * 2,
-                        kHexPairs[static_cast<unsigned char>(bytes[i])].data(), 2);
-        }
+        fill(out.data());
+#endif
         return out;
     }
     static const char kDigits[] = "0123456789abcdef";
@@ -547,8 +557,16 @@ inline std::string encodeStringToBytes(const std::string& input,
                 input.data(), input.size(), scratch.data());
             if (units != 0) {
                 std::string out;
+#if defined(__cpp_lib_string_resize_and_overwrite)
+                out.resize_and_overwrite(units * 2,
+                    [&](char* dst, std::size_t n) {
+                        std::memcpy(dst, scratch.data(), n);
+                        return n;
+                    });
+#else
                 out.resize(units * 2);
                 std::memcpy(out.data(), scratch.data(), units * 2);
+#endif
                 return out;
             }
         }
@@ -1705,8 +1723,16 @@ namespace detail {
 /// of the ArrayBuffer / typed-array / DataView `from` forms below).
 inline Buffer fromCopiedBytes(const std::uint8_t* data, std::size_t count) {
     if (count == 0 || data == nullptr) return Buffer();
-    BufferString out(count, '\0');
+    BufferString out;
+#if defined(__cpp_lib_string_resize_and_overwrite)
+    out.resize_and_overwrite(count, [&](char* dst, std::size_t n) {
+        std::memcpy(dst, data, n);
+        return n;
+    });
+#else
+    out.assign(count, '\0');
     std::memcpy(out.data(), data, count);
+#endif
     return Buffer(std::move(out));
 }
 
@@ -1804,13 +1830,23 @@ inline Buffer concat(const Array<Buffer>& list) {
         }
         total += part.view().size();
     }
+    auto fill = [&list](char* dst) {
+        std::size_t offset = 0;
+        for (const Buffer& part : *list) {
+            const std::string_view bytes = part.view();
+            if (!bytes.empty()) std::memcpy(dst + offset, bytes.data(), bytes.size());
+            offset += bytes.size();
+        }
+    };
+#if defined(__cpp_lib_string_resize_and_overwrite)
+    out.resize_and_overwrite(total, [&](char* dst, std::size_t n) {
+        fill(dst);
+        return n;
+    });
+#else
     out.resize(total);
-    std::size_t offset = 0;
-    for (const Buffer& part : *list) {
-        const std::string_view bytes = part.view();
-        if (!bytes.empty()) std::memcpy(out.data() + offset, bytes.data(), bytes.size());
-        offset += bytes.size();
-    }
+    fill(out.data());
+#endif
     return Buffer(std::move(out));
 }
 
@@ -1865,10 +1901,43 @@ inline int compare(const Buffer& a, const Buffer& b) { return a.compare(b); }
 /// `buf[i]` reads for codegen (NaN out of range; see `Buffer::byteAt`).
 inline double byteAt(const Buffer& value, double index) { return value.byteAt(index); }
 
+// Integral-index form (mirrors `strings::byteAt<I>`): a signed negative or
+// beyond-the-end index is NaN, as in the double form (`Buffer::byteAt`
+// above) -- no string-style negative wraparound, and no panic.
+template <class I>
+    requires (std::is_integral_v<I> && !std::is_same_v<I, bool>)
+inline double byteAt(const Buffer& v, I index) {
+    if constexpr (std::is_signed_v<I>) {
+        if (index < 0) return std::numeric_limits<double>::quiet_NaN();
+    }
+    if (static_cast<std::make_unsigned_t<I>>(index) >= v.size()) {
+        return std::numeric_limits<double>::quiet_NaN();
+    }
+    return static_cast<double>(
+        static_cast<unsigned char>(v.nativeReadData()[static_cast<std::size_t>(index)]));
+}
+
 /// `buf[i] = v` writes for codegen; returns the assigned value.
 inline double bufferIndexWrite(const Buffer& value, double index, double assigned) {
     value.setByte(index, assigned);
     return assigned;
+}
+
+// Both-integral form: stores the low byte in range (ignored out of range,
+// as `Buffer::setByte`) and returns the assigned value verbatim, not the
+// stored byte -- matching the double form above.
+template <class I, class V>
+    requires (std::is_integral_v<I> && !std::is_same_v<I, bool> &&
+              std::is_integral_v<V> && !std::is_same_v<V, bool>)
+inline double bufferIndexWrite(const Buffer& v, I index, V value) {
+    if constexpr (std::is_signed_v<I>) {
+        if (index < 0) return static_cast<double>(value);
+    }
+    if (static_cast<std::make_unsigned_t<I>>(index) < v.size()) {
+        v.nativeWritableData()[static_cast<std::size_t>(index)] =
+            static_cast<char>(static_cast<std::uint8_t>(value));
+    }
+    return static_cast<double>(value);
 }
 
 namespace detail {
@@ -1889,21 +1958,21 @@ inline std::size_t concatSizeChecked(std::size_t total, std::size_t part,
     return total + part;
 }
 
-inline void concatCopy(BufferString& out, std::size_t& offset,
+inline void concatCopy(char* dst, std::size_t& offset,
                        const Buffer& value) {
     const std::string_view bytes = value.view();
-    if (!bytes.empty()) std::memcpy(out.data() + offset, bytes.data(), bytes.size());
+    if (!bytes.empty()) std::memcpy(dst + offset, bytes.data(), bytes.size());
     offset += bytes.size();
 }
-inline void concatCopy(BufferString& out, std::size_t& offset,
+inline void concatCopy(char* dst, std::size_t& offset,
                        const std::string& value) {
-    if (!value.empty()) std::memcpy(out.data() + offset, value.data(), value.size());
+    if (!value.empty()) std::memcpy(dst + offset, value.data(), value.size());
     offset += value.size();
 }
-inline void concatCopy(BufferString& out, std::size_t& offset,
+inline void concatCopy(char* dst, std::size_t& offset,
                        const char* value) {
     const std::size_t size = value ? std::strlen(value) : 0;
-    if (size != 0) std::memcpy(out.data() + offset, value, size);
+    if (size != 0) std::memcpy(dst + offset, value, size);
     offset += size;
 }
 
@@ -1918,9 +1987,17 @@ Buffer fromConcat(const Parts&... parts) {
     std::size_t size = 0;
     ((size = detail::concatSizeChecked(size, detail::concatSize(parts),
                                        out.max_size())), ...);
+#if defined(__cpp_lib_string_resize_and_overwrite)
+    out.resize_and_overwrite(size, [&](char* dst, std::size_t n) {
+        std::size_t offset = 0;
+        (detail::concatCopy(dst, offset, parts), ...);
+        return n;
+    });
+#else
     out.resize(size);
     std::size_t offset = 0;
-    (detail::concatCopy(out, offset, parts), ...);
+    (detail::concatCopy(out.data(), offset, parts), ...);
+#endif
     return Buffer(std::move(out));
 }
 

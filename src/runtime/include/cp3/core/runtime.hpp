@@ -21,6 +21,7 @@
 #pragma once
 
 #include <cstddef>
+#include <charconv>
 #include <cmath>
 #include <cstdio>
 #include <cstdint>
@@ -220,7 +221,21 @@ std::string toString(Undefined);        // -> "undefined"
 // `bool` and the nullish singletons.
 template <typename T, std::enable_if_t<std::is_integral<T>::value, int> = 0>
 std::string toString(T value) {
-    return std::to_string(value);
+    // Stack buffer + `std::to_chars` instead of `std::to_string` (which is
+    // specified as an `sprintf` conversion: format parsing and the C locale
+    // lock on every call). `to_chars` is locale-independent and lock-free.
+    // The value is widened to a 64-bit carrier first, preserving the exact
+    // digits `std::to_string` produced through its argument promotion: small
+    // types (including `char`, which prints its numeric value, and `bool`
+    // in explicit template instantiation) keep their promoted value, and
+    // 64-bit types keep every digit (never a `double` round-trip).
+    using Promoted = std::conditional_t<std::is_signed<T>::value, long long,
+                                        unsigned long long>;
+    char buffer[32];  // 20 digits + sign is the widest 64-bit spelling.
+    const auto end = std::to_chars(buffer, buffer + sizeof(buffer),
+                                   static_cast<Promoted>(value))
+                         .ptr;
+    return std::string(buffer, static_cast<std::size_t>(end - buffer));
 }
 
 // 128-bit integers have no `std::to_string` overload: format the exact decimal
@@ -318,8 +333,8 @@ inline std::string toLocaleString(unsigned __int128 value) {
 // `v.toString()` on a native scalar (codegen src/emit/std/common.cpp): every
 // supported width formats through the exact overloads above, never through
 // `double`, so u64/i64 above 2^53 keep their exact digits. `char` prints its
-// numeric value (the `std::to_string` promotion), not a glyph, which matches
-// printing a native integer of any other width.
+// numeric value (the integer promotion in `toString(T)` above), not a glyph,
+// which matches printing a native integer of any other width.
 namespace scalar {
 
 // One `String.fromCharCode` byte: JS truncates the code and reduces it modulo

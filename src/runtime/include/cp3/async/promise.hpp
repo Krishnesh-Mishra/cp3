@@ -67,6 +67,7 @@
 
 #include <coroutine>
 #include <cstddef>
+#include <cstdint>
 #include <exception>
 #include <functional>
 #include <limits>
@@ -186,24 +187,37 @@ enum class ContinuationKind : unsigned char {
     Both,
 };
 
-/// A FIFO of continuations with inline storage for the first few.
+/// A FIFO of continuations with inline storage for the first continuation.
 ///
-/// A promise state usually carries one continuation (a single `await`, or one
-/// link of a `then`/`catch`/`finally` chain - each link registers on its own
-/// derived promise), so a `std::vector` would allocate a heap block for nearly
-/// every promise. Two inline slots cover that case plus the common fan-out on
-/// one pending promise (`then` + `catch` observing the same promise) with no
-/// allocation; the third and later continuations spill to a vector. The
-/// trade-off is 40 bytes per slot (a 32-byte `Task` plus the kind tag) in
-/// every `PromiseState`. That cost is real for simultaneously live states -
-/// a long pending chain holds one state per link, each paying for its slots -
-/// and pool reuse of *freed* blocks does not cap it (an earlier version of
-/// this comment claimed pooled retention capped the cost; pooling only
-/// reuses blocks after a state dies, it never shrinks a live chain). Two
-/// slots were chosen over one or four on exactly that basis: one slot covers
-/// the steady-state chain link, two keeps the `then`+`catch` fan-out
-/// spill-free, and wider fan-outs pay one spill-vector allocation instead of
-/// every state carrying unused slots.
+/// A promise state usually carries exactly one continuation (a single
+/// `await`, or one link of a `then`/`catch`/`finally` chain - each link
+/// registers on its own derived promise), so a `std::vector` would allocate
+/// a heap block for nearly every promise. One inline slot covers that common
+/// case with no allocation; the second and later continuations spill to a
+/// manually managed raw array (see the member notes below - a vector's
+/// 24 bytes shrank to an 8-byte pointer plus packed length/capacity). The
+/// trade-off is 40 bytes per slot (a 32-byte `Task` plus the
+/// kind tag) in every `PromiseState`, and that cost is real for
+/// simultaneously live states - a long pending chain holds one state per
+/// link, each paying for its slot - and pool reuse of *freed* blocks does
+/// not cap it (an earlier version of this comment claimed pooled retention
+/// capped the cost; pooling only reuses blocks after a state dies, it never
+/// shrinks a live chain). The slot count was cut from two to one on exactly
+/// that basis: the second slot only bought spill-free two-continuation
+/// fan-out (`then` + `catch` observing the same promise), while every state
+/// paid 40 bytes for it unconditionally (144B -> 104B in the measured
+/// `PromiseState` layout). Fan-outs with two or more continuations now pay
+/// one spill-vector allocation instead - correct, just slower on that rarer
+/// path - rather than every state carrying an unused slot. Four slots were
+/// rejected for the same reason, magnified.
+///
+/// Measured-history note: widening `Task`'s inline storage from 24 to 40
+/// bytes so promise steps (two `shared_ptr`s + handler) could inline inside
+/// the slot was measured ~2.7x slower on promise chains (see
+/// `eventloop.hpp`): inline moves/destroys go through indirect Ops calls on
+/// every `Task` move, while heap closures steal by plain pointer memcpy.
+/// Do not widen the slot (or `Task`) to chase inline steps; shrink the slot
+/// count instead.
 ///
 /// The two settlement paths share one list, each entry tagged with the kinds it
 /// runs for. A single registration can observe both paths (an `await`, or a
@@ -218,6 +232,16 @@ public:
     ContinuationList(const ContinuationList&) = delete;
     ContinuationList& operator=(const ContinuationList&) = delete;
 
+    // `clear()` destroys live entries but retains the spill allocation
+    // (as `std::vector::clear()` retained its buffer); the buffer itself
+    // is freed here - and on `takeAll` replacement - at list death.
+    ~ContinuationList() {
+        clear();
+        delete[] spill_;
+        spill_ = nullptr;
+        spillCap_ = 0;
+    }
+
     // Moving leaves the source empty (unlike the defaulted move, which would
     // copy `size_` and leave a moved-from list reporting entries it no longer
     // holds). Settling relies on "moved out means empty".
@@ -230,18 +254,20 @@ public:
         return *this;
     }
 
-    bool empty() const noexcept { return size_ == 0 && spill_.empty(); }
-    std::size_t size() const noexcept { return size_ + spill_.size(); }
+    bool empty() const noexcept { return size_ == 0; }
+    std::size_t size() const noexcept { return size_; }
 
     /// True when a rejected settlement would have an observer (DECISIONS D43).
     bool hasRejectedObserver() const noexcept {
-        for (std::size_t i = 0; i < size_; ++i) {
+        const std::size_t inlineCount = size_ < kInline ? size_ : kInline;
+        for (std::size_t i = 0; i < inlineCount; ++i) {
             if (inline_[i].kind != ContinuationKind::Fulfilled) {
                 return true;
             }
         }
-        for (const Continuation& entry : spill_) {
-            if (entry.kind != ContinuationKind::Fulfilled) {
+        const std::size_t spillCount = spillSize();
+        for (std::size_t i = 0; i < spillCount; ++i) {
+            if (spill_[i].kind != ContinuationKind::Fulfilled) {
                 return true;
             }
         }
@@ -250,10 +276,23 @@ public:
 
     void push_back(Task fn, ContinuationKind kind) {
         if (size_ < kInline) {
-            inline_[size_++] = Continuation{std::move(fn), kind};
+            inline_[size_] = Continuation{std::move(fn), kind};
+            ++size_;
             return;
         }
-        spill_.push_back(Continuation{std::move(fn), kind});
+        // `size_` is the total live count (inline + spill), capped at
+        // 2^32-1 continuations on one promise - far beyond any allocation
+        // that could succeed first; fail as `bad_alloc`, as a vector
+        // growth failure would, before mutating anything.
+        if (size_ == std::numeric_limits<std::uint32_t>::max()) {
+            throw std::bad_alloc();
+        }
+        const std::size_t spillIndex = size_ - kInline;
+        if (spillIndex >= spillCap_) {
+            growSpill();
+        }
+        spill_[spillIndex] = Continuation{std::move(fn), kind};
+        ++size_;
     }
 
     /// Post every continuation that observes `fulfilled` to `loop` in FIFO
@@ -263,22 +302,34 @@ public:
     /// implementation gave its callers. Entries for the other settlement never
     /// run; their tasks are released here, as the old per-path vectors did.
     void drainTo(EventLoop& loop, bool fulfilled) {
-        for (std::size_t i = 0; i < size_; ++i) {
+        // Snapshot the spill pointer/count: destroying a dropped entry's
+        // task runs user destructors, which must not invalidate the walk.
+        const std::size_t inlineCount = size_ < kInline ? size_ : kInline;
+        for (std::size_t i = 0; i < inlineCount; ++i) {
             drainEntry(loop, inline_[i], fulfilled);
         }
-        for (Continuation& entry : spill_) {
-            drainEntry(loop, entry, fulfilled);
+        const std::size_t spillCount = spillSize();
+        Continuation* spill = spill_;
+        for (std::size_t i = 0; i < spillCount; ++i) {
+            drainEntry(loop, spill[i], fulfilled);
         }
         size_ = 0;
-        spill_.clear();
     }
 
     void clear() noexcept {
-        for (std::size_t i = 0; i < size_; ++i) {
+        if (size_ == 0) {
+            return;
+        }
+        const std::size_t inlineCount = size_ < kInline ? size_ : kInline;
+        for (std::size_t i = 0; i < inlineCount; ++i) {
             inline_[i].task = nullptr;
         }
+        const std::size_t spillCount = spillSize();
+        Continuation* spill = spill_;
+        for (std::size_t i = 0; i < spillCount; ++i) {
+            spill[i].task = nullptr;
+        }
         size_ = 0;
-        spill_.clear();
     }
 
 private:
@@ -287,10 +338,49 @@ private:
         ContinuationKind kind = ContinuationKind::Fulfilled;
     };
 
-    static constexpr std::size_t kInline = 2;
+    static constexpr std::size_t kInline = 1;
     Continuation inline_[kInline];
-    std::size_t size_ = 0;
-    std::vector<Continuation> spill_;
+    // Raw spill storage, replacing a `std::vector<Continuation>` (24
+    // bytes): an 8-byte pointer plus manual length/capacity. The length
+    // is not stored separately - `size_` is the TOTAL live count, so the
+    // spill length is `size_ - kInline` - and `size_`/`spillCap_` pack
+    // into one word of two `uint32_t`s. The list is therefore
+    // 40 + 8 + 4 + 4 = 56 bytes against the vector form's 72, saving
+    // 16 bytes in every `PromiseState`. The array is allocated with
+    // `new Continuation[cap]` (every slot a live, empty `Continuation`),
+    // retained across `clear()`/`drainTo()` exactly as a cleared
+    // vector's buffer was, and freed by the destructor/`takeAll`.
+    Continuation* spill_ = nullptr;
+    std::uint32_t size_ = 0;      // total live entries (inline + spill)
+    std::uint32_t spillCap_ = 0;  // allocated spill slots
+
+    std::size_t spillSize() const noexcept {
+        return size_ > kInline ? static_cast<std::size_t>(size_ - kInline) : 0;
+    }
+
+    // Grow the spill array to hold one more entry. Allocation happens
+    // before any mutation (and existing entries move by noexcept
+    // `Task` steal), so a `bad_alloc` leaves the list unchanged and the
+    // caller's by-value task is destroyed by unwinding, as before.
+    void growSpill() {
+        std::size_t newCap =
+            spillCap_ == 0 ? 2 : static_cast<std::size_t>(spillCap_) * 2;
+        const std::size_t needed = spillSize() + 1;
+        while (newCap < needed) {
+            newCap *= 2;
+        }
+        if (newCap > std::numeric_limits<std::uint32_t>::max()) {
+            throw std::bad_alloc();
+        }
+        Continuation* fresh = new Continuation[newCap];
+        const std::size_t oldCount = spillSize();
+        for (std::size_t i = 0; i < oldCount; ++i) {
+            fresh[i] = std::move(spill_[i]);
+        }
+        delete[] spill_;
+        spill_ = fresh;
+        spillCap_ = static_cast<std::uint32_t>(newCap);
+    }
 
     static void drainEntry(EventLoop& loop, Continuation& entry, bool fulfilled) {
         const bool observes =
@@ -308,13 +398,22 @@ private:
     }
 
     void takeAll(ContinuationList& other) noexcept {
-        for (std::size_t i = 0; i < other.size_; ++i) {
+        // Precondition (both callers): this list is empty - freshly
+        // constructed, or `clear()`ed by move-assignment. Its retained
+        // spill buffer, if any, is freed before adopting `other`'s.
+        const std::size_t inlineCount =
+            other.size_ < kInline ? static_cast<std::size_t>(other.size_)
+                                  : kInline;
+        for (std::size_t i = 0; i < inlineCount; ++i) {
             inline_[i] = std::move(other.inline_[i]);
         }
+        delete[] spill_;
+        spill_ = other.spill_;
+        spillCap_ = other.spillCap_;
         size_ = other.size_;
-        spill_ = std::move(other.spill_);
         other.size_ = 0;
-        other.spill_.clear();
+        other.spill_ = nullptr;
+        other.spillCap_ = 0;
     }
 };
 
@@ -350,9 +449,113 @@ struct PromiseState {
         static const Thrown empty;
         return reasonBox ? *reasonBox : empty;
     }
-    void setReason(Thrown&& reason) {
-        reasonBox = std::make_shared<Thrown>(std::move(reason));
+    /// Install an already-allocated reason box. The allocation stays at the
+    /// call site (`detail::settleRejected`) so it can happen BEFORE `status`
+    /// flips to Rejected: if it throws there, the state stays Pending with
+    /// its continuations intact instead of sitting Rejected with a null box
+    /// (which `reasonRef()` would silently read as the empty reason). This
+    /// assignment is `shared_ptr` move-assignment, hence noexcept, so the
+    /// install itself cannot throw after the flip.
+    void setReasonBox(std::shared_ptr<Thrown> box) noexcept {
+        reasonBox = std::move(box);
     }
+};
+
+/// A fused then-step allocation: the derived promise's state (`dst`) and
+/// one `then`/`catchError`/`finally` step's captures (source state plus
+/// handler tuple) in ONE `allocate_shared` block, replacing the derived
+/// state's allocation and the step closure's heap allocation. The block
+/// is held by the step's `Task` (`Task::fromShared` in eventloop.hpp);
+/// user handles to the derived promise alias `dst` inside the same
+/// control block, so the unhandled-rejection registry's type-erased
+/// keep-alive (`trackUnhandledState`) keeps the block - and the stable
+/// address of `dst.unhandled` - alive exactly as it kept a standalone
+/// state alive.
+///
+/// The captures are in MANUAL aligned storage, never typed members, and
+/// that is load-bearing: a typed `src` member would be destroyed when
+/// the block is freed (whenever the last derived handle drops, possibly
+/// long after the step ran), and that destruction could drop the last
+/// source reference, destroy the source state, and recurse into teardown
+/// of the list that held this very step. Manual storage lets
+/// `destroyStepStorage()` run the captures' destructors at STEP destroy
+/// (when the step `Task` dies - the moment an unfused closure's captures
+/// die) with `stepEngaged` cleared BEFORE either destructor runs, so a
+/// nested teardown can never re-enter it; the block destructor below is
+/// only a safety net for an engaged block that somehow reaches free
+/// without its task. Handler before source, mirroring unfused closure
+/// member destruction order. `engageStep` marks engagement only after
+/// both captures are fully constructed, and cleans the source capture
+/// up itself if the handler tuple's construction throws.
+template <class T, class D, class HandlerTuple>
+struct FusedBlock {
+    using src_state_type = PromiseState<T>;
+    using dst_state_type = PromiseState<D>;
+    using handler_tuple_type = HandlerTuple;
+    using src_shared_type = std::shared_ptr<src_state_type>;
+
+    FusedBlock() = default;
+    FusedBlock(const FusedBlock&) = delete;
+    FusedBlock& operator=(const FusedBlock&) = delete;
+    FusedBlock(FusedBlock&&) = delete;
+    FusedBlock& operator=(FusedBlock&&) = delete;
+
+    // Safety net: an engaged block freed without its task destroying the
+    // step storage first still runs the capture destructors exactly once
+    // (`destroyStepStorage` clears the flag before they run). On every
+    // normal path the step task has already disengaged the block, and
+    // this is a no-op; `dst` (declared first) is destroyed after this
+    // body, as member destruction runs in reverse declaration order.
+    ~FusedBlock() { destroyStepStorage(); }
+
+    src_shared_type* sourcePtr() noexcept {
+        return reinterpret_cast<src_shared_type*>(srcStorage_);
+    }
+    const src_shared_type* sourcePtr() const noexcept {
+        return reinterpret_cast<const src_shared_type*>(srcStorage_);
+    }
+    handler_tuple_type* handlersPtr() noexcept {
+        return reinterpret_cast<handler_tuple_type*>(handlerStorage_);
+    }
+    const handler_tuple_type* handlersPtr() const noexcept {
+        return reinterpret_cast<const handler_tuple_type*>(handlerStorage_);
+    }
+
+    void engageStep(const src_shared_type& src, HandlerTuple&& handlers) {
+        new (sourcePtr()) src_shared_type(src);
+        try {
+            new (handlersPtr()) HandlerTuple(std::move(handlers));
+        } catch (...) {
+            std::destroy_at(sourcePtr());
+            throw;
+        }
+        stepEngaged = true;
+    }
+
+    void destroyStepStorage() noexcept {
+        if (!stepEngaged) {
+            return;
+        }
+        stepEngaged = false;
+        std::destroy_at(handlersPtr());
+        std::destroy_at(sourcePtr());
+    }
+
+    PromiseState<D> dst;
+
+private:
+    // Manual storage (see the type comment). Aligned to at least a word;
+    // fused registration is gated on `alignof(HandlerTuple) <= 8`, so
+    // this alignment always satisfies the handler tuple.
+    alignas(alignof(src_shared_type) < alignof(void*) ? alignof(void*)
+                                                      : alignof(src_shared_type))
+        unsigned char srcStorage_[sizeof(src_shared_type)];
+    alignas(alignof(HandlerTuple) < alignof(void*) ? alignof(void*)
+                                                   : alignof(HandlerTuple))
+        unsigned char handlerStorage_[sizeof(HandlerTuple) == 0
+                                          ? 1
+                                          : sizeof(HandlerTuple)];
+    bool stepEngaged = false;
 };
 
 /// True when `T` is a `Promise<...>` specialization.
@@ -840,20 +1043,32 @@ private:
         kDefaultAlignment;
     static constexpr std::size_t kMaxBuckets = 16;
     static constexpr std::size_t kMaxCachedBlocks = 64;
+    // Open-addressing index over the buckets: a power-of-two table at
+    // twice `kMaxBuckets` keeps the load factor at or below 1/2, so a
+    // lookup probes one or two slots instead of scanning every bucket.
+    static constexpr std::size_t kBucketTableSize = 32;
     static_assert(kHeaderBytes >= sizeof(Header));
+    static_assert(kBucketTableSize >= 2 * kMaxBuckets &&
+                  (kBucketTableSize & (kBucketTableSize - 1)) == 0);
 
     struct Bucket {
         std::size_t frameSize = 0;
         Header* head = nullptr;
+        // Distinct from `frameSize == 0` (empty slots are interleaved
+        // with occupied ones) and covers a hypothetical zero-size frame.
+        bool occupied = false;
     };
 
     struct Cache {
-        Bucket buckets[kMaxBuckets]{};
+        Bucket buckets[kBucketTableSize]{};
         std::size_t bucketCount = 0;
         std::size_t total = 0;
 
         ~Cache() noexcept {
-            for (std::size_t i = 0; i < bucketCount; ++i) {
+            for (std::size_t i = 0; i < kBucketTableSize; ++i) {
+                if (!buckets[i].occupied) {
+                    continue;
+                }
                 Header* header = buckets[i].head;
                 while (header != nullptr) {
                     Header* next = header->next;
@@ -869,13 +1084,52 @@ private:
         return value;
     }
 
+    // Slot for `size` in the open-addressing index: the low bits of
+    // alignment-multiple frame sizes carry no entropy, so fold the high
+    // bits down and multiply by a Knuth constant before masking to the
+    // table size. Hash quality only affects probe length, never
+    // correctness: at most `kMaxBuckets` of `kBucketTableSize` slots are
+    // ever occupied, so every probe sequence reaches an empty slot.
+    static std::size_t bucketIndex(std::size_t size) noexcept {
+        std::size_t hash = size >> 4;
+        hash ^= hash >> 16;
+        hash ^= hash >> 8;
+        hash *= 2654435761u;
+        hash ^= hash >> 16;
+        return hash & (kBucketTableSize - 1);
+    }
+
     static Bucket* findBucket(Cache& pool, std::size_t size) noexcept {
-        for (std::size_t i = 0; i < pool.bucketCount; ++i) {
-            if (pool.buckets[i].frameSize == size) {
-                return &pool.buckets[i];
+        std::size_t slot = bucketIndex(size);
+        for (std::size_t probe = 0; probe < kBucketTableSize; ++probe) {
+            Bucket& bucket = pool.buckets[slot];
+            if (!bucket.occupied) {
+                return nullptr;
             }
+            if (bucket.frameSize == size) {
+                return &bucket;
+            }
+            slot = (slot + 1) & (kBucketTableSize - 1);
         }
         return nullptr;
+    }
+
+    // Claims the first empty slot on `size`'s probe sequence. Callers
+    // must have established (via `findBucket`) that no bucket for `size`
+    // exists yet and that `bucketCount < kMaxBuckets`, which guarantees
+    // an empty slot is reached (at most 16 of 32 slots are occupied).
+    // Buckets are never removed, so no tombstones are needed.
+    static Bucket* createBucket(Cache& pool, std::size_t size) noexcept {
+        std::size_t slot = bucketIndex(size);
+        while (pool.buckets[slot].occupied) {
+            slot = (slot + 1) & (kBucketTableSize - 1);
+        }
+        Bucket& bucket = pool.buckets[slot];
+        bucket.occupied = true;
+        bucket.frameSize = size;
+        bucket.head = nullptr;
+        ++pool.bucketCount;
+        return &bucket;
     }
 
     static void* userPointer(Header* header) noexcept {
@@ -900,8 +1154,7 @@ private:
                 ::operator delete(static_cast<void*>(header));
                 return;
             }
-            bucket = &pool.buckets[pool.bucketCount++];
-            bucket->frameSize = header->frameSize;
+            bucket = createBucket(pool, header->frameSize);
         }
         header->next = bucket->head;
         bucket->head = header;

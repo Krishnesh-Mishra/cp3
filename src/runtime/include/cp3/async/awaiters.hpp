@@ -40,7 +40,7 @@ struct PromiseAwaiter {
         // reference, so no refcount pair is paid on the hottest path). The
         // awaiter owns `promise` for the whole suspension, so the inline
         // slot outlives the posted resume.
-        detail::addSettledContinuation<T>(promise, [handle]() { handle.resume(); });
+        detail::addSettledContinuation<T>(promise, Task::fromResume(handle));
     }
 
     /// `void` has no value shape in C++, so a settled `void` promise resumes
@@ -89,7 +89,7 @@ struct ValueAwaiter {
 
     bool await_ready() const noexcept { return false; }
     void await_suspend(std::coroutine_handle<> handle) {
-        currentLoop().postAtTail() = Task([handle]() { handle.resume(); });
+        currentLoop().postResume(handle);
     }
     T await_resume() { return std::move(value); }
 };
@@ -116,7 +116,7 @@ struct SleepAwaiter {
     void await_suspend(std::coroutine_handle<> handle) {
         const double clamped = milliseconds < 0 ? 0.0 : milliseconds;
         currentLoop().addTimer(static_cast<std::int64_t>(clamped), Task([handle]() {
-            currentLoop().postAtTail() = Task([handle]() { handle.resume(); });
+            currentLoop().postResume(handle);
         }));
     }
     void await_resume() const noexcept {}

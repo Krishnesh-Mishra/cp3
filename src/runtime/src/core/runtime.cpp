@@ -97,6 +97,26 @@ std::size_t placeDecimalPoint(char* out, std::string_view digits, int n) {
 // `0.1f` to double first would print its longer double expansion.
 template <typename Float>
 std::size_t positiveNumberToString(char* out, Float value) {
+    // Integral fast path: at or below 2^digits (2^53 for double, 2^24 for
+    // float) every integer is exactly representable and the spacing is at
+    // most 1, so the shortest round-tripping spelling of an integral value
+    // is its exact decimal integer (no other integer lies inside the
+    // rounding interval) and ECMAScript spells it without an exponent
+    // (<= 16 digits here, well under the 21-digit plain threshold). Writing
+    // those digits directly skips Dragonbox entirely - the common
+    // template-format case of a counter/index/length. The bound is load-
+    // bearing: above it the shortest spelling can differ from the exact
+    // integer (e.g. 1.2345678901234568e20 in format_test.cpp), so those
+    // values keep the Dragonbox path below. `out` has room for the widest
+    // branch (see `numberToString`); 32 chars bounds this spelling.
+    constexpr Float exactIntegerBound = static_cast<Float>(
+        std::is_same_v<Float, float> ? 16777216.0 : 9007199254740992.0);
+    if (value <= exactIntegerBound && value == std::trunc(value)) {
+        const auto end = std::to_chars(out, out + 32,
+                                       static_cast<long long>(value))
+                             .ptr;
+        return static_cast<std::size_t>(end - out);
+    }
     const auto decimal = jkj::dragonbox::to_decimal(value, jkj::dragonbox::policy::sign::ignore);
     char digits[20];  // A 64-bit unsigned significand fits in 20 digits.
     const auto end = std::to_chars(digits, digits + sizeof(digits), decimal.significand).ptr;

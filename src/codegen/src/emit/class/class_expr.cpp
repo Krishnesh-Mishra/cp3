@@ -162,6 +162,25 @@ std::string Generator::storeText(const ClassMemberModel& m,
         classify(effectiveType(*a.value)).shape == Shape::Enum) {
         stored = "static_cast<double>(" + stored + ")";
     }
+    // Ctor-param sink move (escape_analysis.cpp): a by-value std::string
+    // ctor parameter admitted to lastUseMoveDecls_ has exactly one read in
+    // its region, this plain store's bare RHS identifier, so the store
+    // moves it instead of copying. Re-checked here fail-closed: plain
+    // `=` only, a bare identifier value resolving by node id to an
+    // admitted, non-borrowed binding, and a plain std::string field (the
+    // weak/setter/static paths never reach this wrap). Everything else
+    // keeps the byte-identical copied store.
+    if (a.op == AssignOp::Assign && a.value != nullptr &&
+        a.value->kind == NodeKind::Identifier &&
+        classify(memberType).shape == Shape::String &&
+        classify(memberType).cpp == "std::string") {
+        const auto resolved = sema_.resolvedBindings.find(a.value->nodeId);
+        if (resolved != sema_.resolvedBindings.end() &&
+            lastUseMoveDecls_.count(resolved->second) != 0 &&
+            nonOwningParamDecls_.count(resolved->second) == 0) {
+            stored = "std::move(" + stored + ")";
+        }
+    }
     // A proven auto-weak field stores through WeakRef exactly like a
     // manual `weak` field (see memberFieldText in class_decl.cpp).
     if ((m.isWeak || storeIsAutoWeak(sema_, m)) &&

@@ -224,7 +224,8 @@ std::string Generator::emitParseToBuiltin(const CallExpr& c) {
                 arg.kind == NodeKind::BinaryExpr) {
                 const auto& bin = static_cast<const BinaryExpr&>(arg);
                 if (bin.op == BinaryOp::Modulo && bin.left && bin.right) {
-                    if (const auto k = integralLiteralValue(*bin.right);
+                    if (const auto k = integralLiteralValue(
+                            *bin.right, &sema_, &numericConstBindings_);
                         k && *k > 0 &&
                         nativeCanRepresentLiteral(
                             target, static_cast<double>(*k)) &&
@@ -259,10 +260,78 @@ std::string Generator::emitParseToBuiltin(const CallExpr& c) {
             }
         }
         if (source.kind == TypeKind::F64 &&
+            isNativeInteger(target) && arg.kind == NodeKind::BinaryExpr) {
+            // `parseTo<N>(s[i] & MASK)` / `parseTo<N>(MASK & s[i])`: the
+            // masked twin of the plain string-index arm above. The index
+            // read presents a byte as a number (`byteAt` widened to
+            // double) and traps out of range inside that read, so the
+            // masked value is the byte's low bits: ToInt32 is the
+            // identity on a byte in [0,255] and on a mask in [0, 2^31),
+            // hence the integer `(byte & MASK)` is bit-for-bit the
+            // generic double `band`. The byte text is the generic index
+            // emission reused exactly once, so the trap stays inside it,
+            // before the cast, as in the plain arm. The mask comes only
+            // from `integralLiteralValue` (the Modulo arms' const
+            // handling), the receiver is a plain identifier, and an
+            // enum-typed index is excluded (its emission can report);
+            // every other shape keeps the generic emission below.
+            const auto& bin = static_cast<const BinaryExpr&>(arg);
+            if (bin.op == BinaryOp::BitAnd && bin.left && bin.right) {
+                const Expr* indexNode = nullptr;
+                const Expr* maskNode = nullptr;
+                if (bin.left->kind == NodeKind::IndexExpr &&
+                    integralLiteralValue(*bin.right, &sema_,
+                                         &numericConstBindings_)) {
+                    indexNode = bin.left.get();
+                    maskNode = bin.right.get();
+                } else if (bin.right->kind == NodeKind::IndexExpr &&
+                           integralLiteralValue(*bin.left, &sema_,
+                                                &numericConstBindings_)) {
+                    indexNode = bin.right.get();
+                    maskNode = bin.left.get();
+                }
+                const auto mask =
+                    maskNode ? integralLiteralValue(*maskNode, &sema_,
+                                                    &numericConstBindings_)
+                             : std::nullopt;
+                if (indexNode && mask && *mask >= 0 &&
+                    *mask < (std::int64_t{1} << 31)) {
+                    const auto& index =
+                        static_cast<const IndexExpr&>(*indexNode);
+                    if (!index.optional && index.object && index.index &&
+                        index.object->kind == NodeKind::Identifier &&
+                        effectiveType(*index.object)
+                                .literalBaseType()
+                                .kind == TypeKind::String &&
+                        info(*index.index).shape != Shape::Enum) {
+                        const std::string byteText = expr(*indexNode);
+                        const std::string masked =
+                            "static_cast<std::uint8_t>(" + byteText + ") & " +
+                            std::to_string(*mask);
+                        const NativeTypeInfo* tgtRow =
+                            nativeById(target.name);
+                        const bool byteFitsTarget =
+                            tgtRow != nullptr &&
+                            tgtRow->cls == NativeClass::Integer &&
+                            (tgtRow->isSigned ? tgtRow->bits > 8
+                                              : tgtRow->bits >= 8);
+                        if (byteFitsTarget) {
+                            return "static_cast<" + tc.cpp + ">(" + masked +
+                                   ")";
+                        }
+                        return "::cp3::runtime::checked::narrow<" + tc.cpp +
+                               ">(" + masked + ", \"" + target.name + "\")";
+                    }
+                }
+            }
+        }
+        if (source.kind == TypeKind::F64 &&
             isNativeInteger(target) && arg.kind == NodeKind::CallExpr) {
-            // `parseTo<N>(s.charCodeAt(k))` on plain identifier receiver
-            // and index: in-range reads are the exact byte (double of a
-            // byte is exact, narrow still range-checks the target), and
+            // `parseTo<N>(s.charCodeAt(k))` on a plain identifier receiver
+            // and index (a plain identifier, or one builtin unsigned
+            // `parseTo` layer over it - see below): in-range reads are the
+            // exact byte (double of a byte is exact, narrow still
+            // range-checks the target), and
             // every out-of-range index (negative, fractional-negative,
             // NaN, past end) keeps the checked charCodeAt result bit-for-
             // bit through the fallback arm (NaN narrows to the same
@@ -279,15 +348,81 @@ std::string Generator::emitParseToBuiltin(const CallExpr& c) {
                 call.arguments.front()->kind != NodeKind::SpreadElement) {
                 const auto& method =
                     static_cast<const MemberExpr&>(*call.callee);
+                // The index is a plain identifier, or that identifier under
+                // one builtin `parseTo<U>(counter)` layer with U an unsigned
+                // native integer of at most 64 bits (u8/u16/u32/u64/usize).
+                // The wrapper is transparent only through its converted
+                // text: `idx` below is the generic emission of the whole
+                // index expression, so the guard and the subscript test
+                // and use the converted value exactly as the generic path
+                // converts it - a negative signed or fractional `number`
+                // counter traps in the guard's first conversion, bit-for-
+                // bit the generic inner conversion, rather than wrapping
+                // or truncating through a bare-counter guard. The builtin
+                // test is the dispatch's own, in its strictest spelling
+                // (the one the other peepholes use): identifier callee
+                // named `parseTo`, not optional, angle-bracket form only,
+                // and no user function, value or import binding shadowing
+                // the name. Exactly one layer: a nested wrapper, a keyword-
+                // form `parseTo`, or any other compound index (a sum, a
+                // call) keeps the generic emission. The counter itself
+                // must be a plain identifier of `number` or native-integer
+                // type, never an enum: its repeated reading stays pure.
+                const Expr* const indexArg = call.arguments.front().get();
+                bool wrappedIndex = false;
+                if (indexArg->kind == NodeKind::CallExpr) {
+                    const auto& inner =
+                        static_cast<const CallExpr&>(*indexArg);
+                    const Expr* counter =
+                        inner.arguments.size() == 1
+                            ? inner.arguments.front().get()
+                            : nullptr;
+                    const Type innerTarget = effectiveType(inner);
+                    const NativeTypeInfo* innerRow =
+                        isNativeInteger(innerTarget)
+                            ? nativeById(innerTarget.name)
+                            : nullptr;
+                    const Type counterType =
+                        counter ? effectiveType(*counter).literalBaseType()
+                                : Type::unknown();
+                    wrappedIndex =
+                        !inner.optional && inner.callee &&
+                        inner.callee->kind == NodeKind::Identifier &&
+                        static_cast<const Identifier&>(*inner.callee).name ==
+                            "parseTo" &&
+                        inner.typeArgs.size() == 1 &&
+                        inner.typeArgs.front() &&
+                        inner.arguments.size() == 1 && counter &&
+                        counter->kind == NodeKind::Identifier &&
+                        info(*counter).shape != Shape::Enum &&
+                        !hasValueBinding("parseTo") &&
+                        functions_.find("parseTo") == functions_.end() &&
+                        importBindings_.find("parseTo") ==
+                            importBindings_.end() &&
+                        innerRow != nullptr &&
+                        innerRow->cls == NativeClass::Integer &&
+                        !innerRow->isSigned && innerRow->bits <= 64 &&
+                        (counterType.kind == TypeKind::F64 ||
+                         isNativeInteger(counterType));
+                }
                 if (!method.optional && method.property == "charCodeAt" &&
                     method.object &&
                     method.object->kind == NodeKind::Identifier &&
-                    call.arguments.front()->kind == NodeKind::Identifier &&
+                    (indexArg->kind == NodeKind::Identifier ||
+                     wrappedIndex) &&
                     effectiveType(*method.object)
                             .literalBaseType()
                             .kind == TypeKind::String) {
                     const std::string recv = expr(*method.object);
-                    const std::string idx = expr(*call.arguments.front());
+                    const std::string idx = expr(*indexArg);
+                    // A wrapped index is already the unsigned conversion,
+                    // so its `>= 0` half would be tautological; a plain
+                    // identifier keeps the existing guard text unchanged.
+                    const std::string guard =
+                        wrappedIndex
+                            ? idx + " < (" + recv + ").size()"
+                            : idx + " >= 0 && " + idx + " < (" + recv +
+                                  ").size()";
                     // [0,255] fits exactly when the unsigned max reaches
                     // 255 (bits >= 8) or the signed max does (bits > 8);
                     // every native integer target except i8 qualifies.
@@ -298,8 +433,7 @@ std::string Generator::emitParseToBuiltin(const CallExpr& c) {
                         (tgtRow->isSigned ? tgtRow->bits > 8
                                           : tgtRow->bits >= 8);
                     if (byteFitsTarget) {
-                        return "((" + idx + " >= 0 && " + idx + " < (" + recv +
-                               ").size()) ? static_cast<" + tc.cpp +
+                        return "((" + guard + ") ? static_cast<" + tc.cpp +
                                ">(static_cast<unsigned char>((" + recv +
                                ")[static_cast<std::size_t>(" + idx +
                                ")])) : ::cp3::runtime::checked::narrow<" +
@@ -307,8 +441,7 @@ std::string Generator::emitParseToBuiltin(const CallExpr& c) {
                                "), \"" + target.name + "\"))";
                     }
                     return "::cp3::runtime::checked::narrow<" + tc.cpp +
-                           ">((" + idx + " >= 0 && " + idx + " < (" + recv +
-                           ").size()) ? static_cast<double>(" +
+                           ">((" + guard + ") ? static_cast<double>(" +
                            "static_cast<unsigned char>((" + recv +
                            ")[static_cast<std::size_t>(" + idx +
                            ")])) : ::cp3::runtime::toNumber(" + value +
@@ -356,7 +489,8 @@ std::string Generator::emitParseToBuiltin(const CallExpr& c) {
         if (!exact && arg.kind == NodeKind::BinaryExpr) {
             const auto& bin = static_cast<const BinaryExpr&>(arg);
             if (bin.op == BinaryOp::Modulo && bin.right) {
-                if (const auto k = integralLiteralValue(*bin.right);
+                if (const auto k = integralLiteralValue(
+                        *bin.right, &sema_, &numericConstBindings_);
                     k && *k > 0 &&
                     nativeCanRepresentLiteral(source,
                                               static_cast<double>(*k))) {

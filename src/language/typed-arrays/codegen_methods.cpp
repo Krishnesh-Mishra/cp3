@@ -317,15 +317,60 @@ const GeneratorState::ArraySnapshot* snapshotForSite(
     if (binding == sema.resolvedBindings.end()) return nullptr;
     const auto activeIt = active.find(binding->second);
     if (activeIt == active.end()) return nullptr;
-    const auto decomposed = snapshotDecompose(
-        &index, sema, activeIt->second.counterBinding, binding->second);
-    if (!decomposed || decomposed->first < activeIt->second.minOffset ||
-        decomposed->first > activeIt->second.maxOffset) {
+    const GeneratorState::ArraySnapshot& snap = activeIt->second;
+    if (!snap.hasSecondCounter) {
+        const auto decomposed = snapshotDecompose(
+            &index, sema, snap.counterBinding, binding->second);
+        if (!decomposed || decomposed->first < snap.minOffset ||
+            decomposed->first > snap.maxOffset) {
+            return nullptr;
+        }
+        if (offsetOut) *offsetOut = decomposed->first;
+        if (counterOut) *counterOut = decomposed->second;
+        return &snap;
+    }
+    // Reverse dual-counter dispatch: try the primary counter first,
+    // then the second counter. On EITHER attempt, when a second
+    // counter is registered, both guards must hold: the index must not
+    // mention the OTHER counter, and the decomposition must have
+    // consumed no invariant base (a reverse plan folds no base into
+    // its pointer, so a base-form site raw-firing on the counter part
+    // alone would read the wrong element). First success wins; any
+    // other shape keeps the checked accessors.
+    const auto tryCounter = [&sema, &index, &snap,
+                             receiverBinding = binding->second](
+                                std::uint32_t counterBinding,
+                                std::uint32_t otherBinding,
+                                std::int64_t lo, std::int64_t hi,
+                                std::int64_t& offsetWinner,
+                                const Expr*& counterWinner) {
+        if (snapshotContainsCounter(&index, sema, otherBinding)) {
+            return false;
+        }
+        bool usedBase = false;
+        const auto decomposed = snapshotDecomposeInner(
+            &index, sema, counterBinding, receiverBinding, usedBase);
+        if (!decomposed || usedBase || decomposed->first < lo ||
+            decomposed->first > hi) {
+            return false;
+        }
+        offsetWinner = decomposed->first;
+        counterWinner = decomposed->second;
+        return true;
+    };
+    std::int64_t winnerOffset = 0;
+    const Expr* winnerCounter = nullptr;
+    if (!tryCounter(snap.counterBinding, snap.counterBinding2,
+                    snap.minOffset, snap.maxOffset, winnerOffset,
+                    winnerCounter) &&
+        !tryCounter(snap.counterBinding2, snap.counterBinding,
+                    snap.minOffset2, snap.maxOffset2, winnerOffset,
+                    winnerCounter)) {
         return nullptr;
     }
-    if (offsetOut) *offsetOut = decomposed->first;
-    if (counterOut) *counterOut = decomposed->second;
-    return &activeIt->second;
+    if (offsetOut) *offsetOut = winnerOffset;
+    if (counterOut) *counterOut = winnerCounter;
+    return &snap;
 }
 
 // String loop-snapshot dispatch mirror (control.cpp plans): plain
@@ -963,6 +1008,41 @@ std::string Generator::emitFamilyIndexRead(const IndexExpr& ix) {
         }
         needsTypedArray_ = true;
         if (isStackValueArray(*ix.object)) {
+            // A stack value array snapshots like an ordinary array when a
+            // proven entry exists (control.cpp, later lane): the raw slot
+            // holds the VALUE element (valueArrayElementCpp), not the
+            // `ec.cpp` handle spelling, so the gated arm casts to the
+            // value type and falls back to today's deduced `arrayAt`.
+            // No entry (today: the planner registers none for these
+            // receivers) falls through to the byte-identical checked read.
+            std::int64_t snapOffset = 0;
+            const Expr* snapCounter = nullptr;
+            if (const GeneratorState::ArraySnapshot* snap = snapshotForSite(
+                    sema_, activeArraySnapshots_, *ix.object, *ix.index,
+                    ix.optional, &snapOffset, &snapCounter)) {
+                const auto binding = valueArrayBindingId(*ix.object);
+                const std::string valueCpp =
+                    binding ? valueArrayElementCpp(arrayElemOf(ot), *binding)
+                            : std::string();
+                if (!valueCpp.empty()) {
+                    // Same counter-part spelling as the ordinary arm below:
+                    // the snapshot pointer already includes any base.
+                    std::string counterPart = expr(*snapCounter);
+                    if (snapOffset > 0) {
+                        counterPart = "(" + counterPart + " + " +
+                                      std::to_string(snapOffset) + ")";
+                    } else if (snapOffset < 0) {
+                        counterPart = "(" + counterPart + " - " +
+                                      std::to_string(-snapOffset) + ")";
+                    }
+                    const std::string raw = snap->data +
+                        "[static_cast<std::size_t>(" + counterPart + ")]";
+                    if (snap->gate.empty() || snap->versioned) return "(" + raw + ")";
+                    return "(" + snap->gate + " ? static_cast<const " + valueCpp +
+                           "&>(" + raw + ") : ::cp3::runtime::arrayAt(" +
+                           expr(*ix.object) + ", " + idxText + "))";
+                }
+            }
             return "::cp3::runtime::arrayAt(" + expr(*ix.object) + ", " + idxText + ")";
         }
         // A proven private byte array (support/core/narrow_arrays.cpp):

@@ -20,32 +20,33 @@
 
 namespace cp3::runtime {
 
-namespace {
-thread_local CycleCollector* activeCollector = nullptr;
-thread_local CycleCollector** activeWatch = nullptr;
-}
+// The thread-local activation/current state lives in cycle.hpp
+// (`detail::activeCollector`, `detail::activeWatch`,
+// `detail::currentCollector`) so the header's inline release path and
+// `collectAtSafePoint` can reach it without an extern call.
 
 CycleCollector::~CycleCollector() {
-    if (activeCollector == this) activeCollector = nullptr;
+    if (detail::activeCollector == this) detail::activeCollector = nullptr;
+    if (detail::currentCollector == this) detail::currentCollector = nullptr;
 }
 
 CycleCollector& CycleCollector::current() {
     thread_local CycleCollector collector;
+    if (!detail::currentCollector) detail::currentCollector = &collector;
     return collector;
 }
 
-void CycleCollector::collectAtSafePoint() {
-    if (activeCollector) activeCollector->collect();
-}
+// `collectAtSafePoint()` is defined inline in cycle.hpp (with its
+// no-pending-work early-out); there is no out-of-line copy here.
 
 CycleCollector::Watch::Watch() noexcept
-    : collector_(activeCollector), previous_(activeWatch) {
-    activeWatch = &collector_;
+    : collector_(detail::activeCollector), previous_(detail::activeWatch) {
+    detail::activeWatch = &collector_;
 }
 
 CycleCollector::Watch::~Watch() {
     if (previous_) *previous_ = collector_;
-    activeWatch = previous_;
+    detail::activeWatch = previous_;
 }
 
 void CycleCollector::invalidateTrial() noexcept {
@@ -55,8 +56,8 @@ void CycleCollector::invalidateTrial() noexcept {
 void CycleCollector::suspect(CycleControl* control) {
     if (control->buffered) return;
     if (!suspects_ && !trialActive_) {
-        activeCollector = this;
-        if (activeWatch) *activeWatch = this;
+        detail::activeCollector = this;
+        if (detail::activeWatch) *detail::activeWatch = this;
     }
     control->buffered = true;
     control->next = suspects_;

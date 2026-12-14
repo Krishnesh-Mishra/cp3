@@ -11,6 +11,7 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include <tuple>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -43,8 +44,15 @@ void settleFulfilled(const std::shared_ptr<PromiseState<T>>& state, V&& value) {
     if (state->status != PromiseStatus::Pending) {
         return;
     }
-    state->status = PromiseStatus::Fulfilled;
+    // Assign the value BEFORE flipping `status`: `T`'s move/copy assignment
+    // may throw (only inline-eligible `T` is nothrow-gated), and a throw must
+    // leave the promise Pending -- never Fulfilled over a default or
+    // half-assigned slot. Publishing the payload first is safe because
+    // settlement is single-writer on the loop thread (promises are
+    // loop-thread confined, as in `promoteToShared`): no reader observes the
+    // slot until the continuations posted below run, after this returns.
     state->slot.value = std::forward<V>(value);
+    state->status = PromiseStatus::Fulfilled;
     state->unhandled = false;
     if (!state->continuations.empty()) {
         state->continuations.drainTo(currentLoop(), true);
@@ -56,8 +64,16 @@ void settleRejected(const std::shared_ptr<PromiseState<T>>& state, Thrown reason
     if (state->status != PromiseStatus::Pending) {
         return;
     }
+    // Allocate the reason box BEFORE flipping `status` (see `setReasonBox`
+    // in promise.hpp): `make_shared` is the only throwing step here --
+    // `Thrown`'s move constructor is noexcept -- so a `bad_alloc` leaves the
+    // promise Pending with its continuations and unhandled tracking
+    // untouched, instead of Rejected with a null box silently reading as
+    // the empty reason (and, from the noexcept `rejectFromCurrentException`,
+    // an already-corrupted state at `std::terminate`).
+    auto box = std::make_shared<Thrown>(std::move(reason));
     state->status = PromiseStatus::Rejected;
-    state->setReason(std::move(reason));
+    state->setReasonBox(std::move(box));
 
     if (!state->continuations.hasRejectedObserver()) {
         // Fulfilment-only continuations can no longer run. Drop them now, as the
@@ -277,20 +293,59 @@ void invokeRejected(const std::shared_ptr<PromiseState<D>>& dst, const Thrown& r
 // runs precisely as the old handle capture did (and never promotes: a
 // `pending()` derived is shared already).
 
+// Step bodies, shared verbatim by the unfused closure steps below and
+// the fused `FusedBlock` steps (`fused*Invoke`): the only difference
+// between the paths is where the captures live (heap closure vs. fused
+// block storage), never what runs or when the captures die.
+template <class T, class R, class D, class F>
+void runThenStep(const std::shared_ptr<PromiseState<T>>& st,
+                 const std::shared_ptr<PromiseState<D>>& dst, F& onFulfilled) {
+    if (st->status == PromiseStatus::Fulfilled) {
+        try {
+            invokeFulfilled<T, R, D, F>(st, dst, onFulfilled);
+        } catch (...) {
+            rejectFromCurrentException<D>(dst);
+        }
+    } else {
+        rejectWith<D>(dst, st->reasonRef());
+    }
+}
+
 template <class T, class R, class D, class F>
 Task makeThenStep(const std::shared_ptr<PromiseState<T>>& st,
                   const std::shared_ptr<PromiseState<D>>& dst, F onFulfilled) {
     return [st, dst, onFulfilled = std::move(onFulfilled)]() mutable {
-        if (st->status == PromiseStatus::Fulfilled) {
-            try {
-                invokeFulfilled<T, R, D, F>(st, dst, onFulfilled);
-            } catch (...) {
-                rejectFromCurrentException<D>(dst);
-            }
-        } else {
-            rejectWith<D>(dst, st->reasonRef());
-        }
+        runThenStep<T, R, D, F>(st, dst, onFulfilled);
     };
+}
+
+// Fused-step invoke for `Task::fromShared`: reads the captures out of
+// the block's manual storage and runs the shared step body against the
+// aliasing `dst` handle the Task Ops fabricated from the holder.
+template <class T, class R, class D, class F>
+void fusedThenInvoke(FusedBlock<T, D, std::tuple<std::decay_t<F>>>& block,
+                     const std::shared_ptr<PromiseState<D>>& dst) {
+    runThenStep<T, R, D, std::decay_t<F>>(*block.sourcePtr(), dst,
+                                          std::get<0>(*block.handlersPtr()));
+}
+
+template <class T, class FR, class D, class F, class R>
+void runThenBothStep(const std::shared_ptr<PromiseState<T>>& st,
+                     const std::shared_ptr<PromiseState<D>>& dst, F& onFulfilled,
+                     R& onRejected) {
+    if (st->status == PromiseStatus::Fulfilled) {
+        try {
+            invokeFulfilled<T, FR, D, F>(st, dst, onFulfilled);
+        } catch (...) {
+            rejectFromCurrentException<D>(dst);
+        }
+    } else {
+        try {
+            invokeRejected<D, R>(dst, st->reasonRef(), onRejected);
+        } catch (...) {
+            rejectFromCurrentException<D>(dst);
+        }
+    }
 }
 
 template <class T, class FR, class D, class F, class R>
@@ -299,50 +354,85 @@ Task makeThenBothStep(const std::shared_ptr<PromiseState<T>>& st,
                       R onRejected) {
     return [st, dst, onFulfilled = std::move(onFulfilled),
             onRejected = std::move(onRejected)]() mutable {
-        if (st->status == PromiseStatus::Fulfilled) {
-            try {
-                invokeFulfilled<T, FR, D, F>(st, dst, onFulfilled);
-            } catch (...) {
-                rejectFromCurrentException<D>(dst);
-            }
-        } else {
-            try {
-                invokeRejected<D, R>(dst, st->reasonRef(), onRejected);
-            } catch (...) {
-                rejectFromCurrentException<D>(dst);
-            }
-        }
+        runThenBothStep<T, FR, D, F, R>(st, dst, onFulfilled, onRejected);
     };
+}
+
+template <class T, class FR, class D, class F, class R>
+void fusedThenBothInvoke(
+    FusedBlock<T, D, std::tuple<std::decay_t<F>, std::decay_t<R>>>& block,
+    const std::shared_ptr<PromiseState<D>>& dst) {
+    runThenBothStep<T, FR, D, std::decay_t<F>, std::decay_t<R>>(
+        *block.sourcePtr(), dst, std::get<0>(*block.handlersPtr()),
+        std::get<1>(*block.handlersPtr()));
+}
+
+template <class T, class R>
+void runCatchStep(const std::shared_ptr<PromiseState<T>>& st,
+                  const std::shared_ptr<PromiseState<T>>& dst, R& onRejected) {
+    if (st->status == PromiseStatus::Fulfilled) {
+        passThrough<T>(st, dst);
+    } else {
+        try {
+            invokeRejected<T, R>(dst, st->reasonRef(), onRejected);
+        } catch (...) {
+            rejectFromCurrentException<T>(dst);
+        }
+    }
 }
 
 template <class T, class R>
 Task makeCatchStep(const std::shared_ptr<PromiseState<T>>& st,
                    const std::shared_ptr<PromiseState<T>>& dst, R onRejected) {
     return [st, dst, onRejected = std::move(onRejected)]() mutable {
-        if (st->status == PromiseStatus::Fulfilled) {
-            passThrough<T>(st, dst);
-        } else {
-            try {
-                invokeRejected<T, R>(dst, st->reasonRef(), onRejected);
-            } catch (...) {
-                rejectFromCurrentException<T>(dst);
-            }
-        }
+        runCatchStep<T, R>(st, dst, onRejected);
     };
+}
+
+template <class T, class R>
+void fusedCatchInvoke(FusedBlock<T, T, std::tuple<std::decay_t<R>>>& block,
+                      const std::shared_ptr<PromiseState<T>>& dst) {
+    runCatchStep<T, std::decay_t<R>>(*block.sourcePtr(), dst,
+                                     std::get<0>(*block.handlersPtr()));
 }
 
 // --- then / catch ----------------------------------------------------------
 
+// Fused registration is gated on the handler tuple fitting the block's
+// manual storage alignment/size bound; outside the gate the unfused
+// path below runs byte-identically to the pre-fusion code. On the fused
+// path the derived promise aliases `dst` inside the block (created
+// BEFORE registration, so a registration throw unwinds the local derived
+// handle only after the by-value task parameter's destructor has run
+// `destroyStepStorage()` + holder release), and the block holder moves
+// into the step task. `self.sharedState()` is the promotion point on
+// both paths, exactly as before.
 template <class T, class F>
 auto thenImpl(const Promise<T>& self, F onFulfilled)
     -> Promise<unwrap_t<handler_result_t<T, F>>> {
     using R = handler_result_t<T, F>;
     using D = unwrap_t<R>;
-    Promise<D> derived = Promise<D>::pending();
-    const std::shared_ptr<PromiseState<T>> st = self.sharedState();
-    addSettledContinuation<T>(
-        st, makeThenStep<T, R, D, F>(st, derived.sharedState(), std::move(onFulfilled)));
-    return derived;
+    using HandlerTuple = std::tuple<std::decay_t<F>>;
+    if constexpr (alignof(HandlerTuple) <= 8 && sizeof(HandlerTuple) <= 64) {
+        using Block = FusedBlock<T, D, HandlerTuple>;
+        const std::shared_ptr<PromiseState<T>> st = self.sharedState();
+        auto block = std::allocate_shared<Block>(
+            ::cp3::runtime::CappedRefPoolAllocator<Block>{});
+        block->engageStep(st, HandlerTuple{std::move(onFulfilled)});
+        Promise<D> derived(std::shared_ptr<PromiseState<D>>(block, &block->dst));
+        addSettledContinuation<T>(
+            st, Task::fromShared<Block>(
+                    std::move(block),
+                    Task::OpsTable<Block>{&fusedThenInvoke<T, R, D, F>}));
+        return derived;
+    } else {
+        Promise<D> derived = Promise<D>::pending();
+        const std::shared_ptr<PromiseState<T>> st = self.sharedState();
+        addSettledContinuation<T>(
+            st, makeThenStep<T, R, D, F>(st, derived.sharedState(),
+                                         std::move(onFulfilled)));
+        return derived;
+    }
 }
 
 template <class T, class F, class R>
@@ -350,21 +440,54 @@ auto thenImpl(const Promise<T>& self, F onFulfilled, R onRejected)
     -> Promise<unwrap_t<handler_result_t<T, F>>> {
     using FR = handler_result_t<T, F>;
     using D = unwrap_t<FR>;
-    Promise<D> derived = Promise<D>::pending();
-    const std::shared_ptr<PromiseState<T>> st = self.sharedState();
-    addSettledContinuation<T>(st, makeThenBothStep<T, FR, D, F, R>(
-                                      st, derived.sharedState(), std::move(onFulfilled),
-                                      std::move(onRejected)));
-    return derived;
+    using HandlerTuple = std::tuple<std::decay_t<F>, std::decay_t<R>>;
+    if constexpr (alignof(HandlerTuple) <= 8 && sizeof(HandlerTuple) <= 64) {
+        using Block = FusedBlock<T, D, HandlerTuple>;
+        const std::shared_ptr<PromiseState<T>> st = self.sharedState();
+        auto block = std::allocate_shared<Block>(
+            ::cp3::runtime::CappedRefPoolAllocator<Block>{});
+        block->engageStep(st, HandlerTuple{std::move(onFulfilled),
+                                            std::move(onRejected)});
+        Promise<D> derived(std::shared_ptr<PromiseState<D>>(block, &block->dst));
+        addSettledContinuation<T>(
+            st, Task::fromShared<Block>(
+                    std::move(block),
+                    Task::OpsTable<Block>{&fusedThenBothInvoke<T, FR, D, F, R>}));
+        return derived;
+    } else {
+        Promise<D> derived = Promise<D>::pending();
+        const std::shared_ptr<PromiseState<T>> st = self.sharedState();
+        addSettledContinuation<T>(
+            st, makeThenBothStep<T, FR, D, F, R>(st, derived.sharedState(),
+                                                 std::move(onFulfilled),
+                                                 std::move(onRejected)));
+        return derived;
+    }
 }
 
 template <class T, class R>
 Promise<T> catchImpl(const Promise<T>& self, R onRejected) {
-    Promise<T> derived = Promise<T>::pending();
-    const std::shared_ptr<PromiseState<T>> st = self.sharedState();
-    addSettledContinuation<T>(
-        st, makeCatchStep<T, R>(st, derived.sharedState(), std::move(onRejected)));
-    return derived;
+    using HandlerTuple = std::tuple<std::decay_t<R>>;
+    if constexpr (alignof(HandlerTuple) <= 8 && sizeof(HandlerTuple) <= 64) {
+        using Block = FusedBlock<T, T, HandlerTuple>;
+        const std::shared_ptr<PromiseState<T>> st = self.sharedState();
+        auto block = std::allocate_shared<Block>(
+            ::cp3::runtime::CappedRefPoolAllocator<Block>{});
+        block->engageStep(st, HandlerTuple{std::move(onRejected)});
+        Promise<T> derived(std::shared_ptr<PromiseState<T>>(block, &block->dst));
+        addSettledContinuation<T>(
+            st, Task::fromShared<Block>(
+                    std::move(block),
+                    Task::OpsTable<Block>{&fusedCatchInvoke<T, R>}));
+        return derived;
+    } else {
+        Promise<T> derived = Promise<T>::pending();
+        const std::shared_ptr<PromiseState<T>> st = self.sharedState();
+        addSettledContinuation<T>(
+            st, makeCatchStep<T, R>(st, derived.sharedState(),
+                                    std::move(onRejected)));
+        return derived;
+    }
 }
 
 // --- finally ---------------------------------------------------------------
@@ -420,28 +543,57 @@ void runFinallyRejected(const std::shared_ptr<PromiseState<T>>& st,
 }
 
 template <class T, class F>
+void runFinallyStep(const std::shared_ptr<PromiseState<T>>& st,
+                    const std::shared_ptr<PromiseState<T>>& dst, F& onFinally) {
+    try {
+        if (st->status == PromiseStatus::Fulfilled) {
+            runFinallyFulfilled<T, F>(st, dst, onFinally);
+        } else {
+            runFinallyRejected<T, F>(st, dst, onFinally);
+        }
+    } catch (...) {
+        rejectFromCurrentException<T>(dst);
+    }
+}
+
+template <class T, class F>
 Task makeFinallyStep(const std::shared_ptr<PromiseState<T>>& st,
                      const std::shared_ptr<PromiseState<T>>& dst, F onFinally) {
     return [st, dst, onFinally = std::move(onFinally)]() mutable {
-        try {
-            if (st->status == PromiseStatus::Fulfilled) {
-                runFinallyFulfilled<T, F>(st, dst, onFinally);
-            } else {
-                runFinallyRejected<T, F>(st, dst, onFinally);
-            }
-        } catch (...) {
-            rejectFromCurrentException<T>(dst);
-        }
+        runFinallyStep<T, F>(st, dst, onFinally);
     };
 }
 
 template <class T, class F>
+void fusedFinallyInvoke(FusedBlock<T, T, std::tuple<std::decay_t<F>>>& block,
+                        const std::shared_ptr<PromiseState<T>>& dst) {
+    runFinallyStep<T, std::decay_t<F>>(*block.sourcePtr(), dst,
+                                       std::get<0>(*block.handlersPtr()));
+}
+
+template <class T, class F>
 Promise<T> finallyImpl(const Promise<T>& self, F onFinally) {
-    Promise<T> derived = Promise<T>::pending();
-    const std::shared_ptr<PromiseState<T>> st = self.sharedState();
-    addSettledContinuation<T>(
-        st, makeFinallyStep<T, F>(st, derived.sharedState(), std::move(onFinally)));
-    return derived;
+    using HandlerTuple = std::tuple<std::decay_t<F>>;
+    if constexpr (alignof(HandlerTuple) <= 8 && sizeof(HandlerTuple) <= 64) {
+        using Block = FusedBlock<T, T, HandlerTuple>;
+        const std::shared_ptr<PromiseState<T>> st = self.sharedState();
+        auto block = std::allocate_shared<Block>(
+            ::cp3::runtime::CappedRefPoolAllocator<Block>{});
+        block->engageStep(st, HandlerTuple{std::move(onFinally)});
+        Promise<T> derived(std::shared_ptr<PromiseState<T>>(block, &block->dst));
+        addSettledContinuation<T>(
+            st, Task::fromShared<Block>(
+                    std::move(block),
+                    Task::OpsTable<Block>{&fusedFinallyInvoke<T, F>}));
+        return derived;
+    } else {
+        Promise<T> derived = Promise<T>::pending();
+        const std::shared_ptr<PromiseState<T>> st = self.sharedState();
+        addSettledContinuation<T>(st, makeFinallyStep<T, F>(
+                                          st, derived.sharedState(),
+                                          std::move(onFinally)));
+        return derived;
+    }
 }
 
 }  // namespace detail

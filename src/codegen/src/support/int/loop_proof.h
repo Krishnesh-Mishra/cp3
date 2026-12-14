@@ -49,15 +49,73 @@
 //     the .cpp; cp3 locals have no address-of channel other than `ref`
 //     parameters, and a by-value native integer is a copy);
 //   * `do { ... } while` never proves: the body runs before the first test.
+//   * Accumulator extension (same entry points): on an upward
+//     single-counter proof whose bound is a non-negative integer literal
+//     `B`, the body's only write to a second plain local `acc` (same
+//     counter-facts predicate) may be the mod-fold `acc = (acc + x) % C`
+//     (or the subtract mirror `acc = (acc - x) % C`), `x` the counter and
+//     `C` a positive integer literal. When the hookup proves the exact
+//     entry values (`CounterBindingFacts::initKnown`): `acc` starts in
+//     `[0, C)` and `x` starts `>= 0`, every fold write sees `acc` in that
+//     range (init, or the previous fold's result - the fold is the only
+//     write, and a fold skipped by a guard keeps the in-range value), so
+//     with `x <= B` (strict) resp. `B + 1` (inclusive) at the fold the
+//     checked add/sub cannot trap provided `(C-1) + xMax <= MAX(accType)`
+//     (subtract: `<= -MIN(accType)`, signed types only; the result then
+//     stays in `[-(C-1), C-1]`). The fold's inner add/sub node is reported
+//     in `secondCheckedNode`; the `% C` itself is untouched (expr.cpp's
+//     plain const-divisor path). Identifier bounds/`C`, downward counters,
+//     unsigned subtract, and any other `acc` write or by-value hand-off
+//     reject only the extension - the counter proof itself is unaffected.
+//   * LCG extension (same entry points): on an upward single-counter
+//     proof (never a downward or two-counter proof), the body's only
+//     write to a second plain local `s` (same counter-facts predicate as
+//     the counter; `s`'s native type is independent of the counter's)
+//     may be the recurrence `s = (s * A + C) % K` (either operand order
+//     in the mul and the add), or the bare product `s = (s * A) % K`.
+//     `A`/`C`/`K` are integer literals via `parseBoundLiteral` (the
+//     scan's only const spelling - no const-identifier resolution):
+//     `A > 0`, `K > 0`, `C >= 0` when the add is present. When the hookup
+//     proves the exact entry value (`CounterBindingFacts::initKnown`):
+//     `s` starts in `[0, K)`, every recurrence write sees `s` in that
+//     range (init, or the previous `% K` result - the recurrence is the
+//     only write, and a write skipped by a guard keeps the in-range
+//     value), the dividend `s * A + C` is non-negative, and the `% K`
+//     result lands back in `[0, K)`. With `A * (K - 1) + C <= MAX(sType)`
+//     (checked overflow-free in `unsigned __int128`; `A`, `C` and
+//     `K - 1` must also be representable in `sType`) neither the checked
+//     mul nor the checked add can trap; the `% K` itself is untouched.
+//     Unlike the fold, the recurrence never reads the counter, so no
+//     counter-bound or counter-init fact is needed. The mul node is
+//     reported in `lcgMulNode`, the add node (when present) in
+//     `lcgAddNode` - distinct fields, since `secondCheckedNode` is the
+//     accumulator fold's / two-counter down-step's node and the
+//     recurrence needs two nodes of its own (the extensions are mutually
+//     exclusive in v1: an LCG proof never sets `secondCheckedNode`).
+//     Any other `s` write or by-value hand-off rejects only the
+//     extension. The `& M` masking spelling is not admitted in v1 (only
+//     `% K`).
 // Any unmodelled construct rejects (returns `nullopt`) rather than guessing.
 //
 // Consumption (hookup, deferred): `control.cpp` records
-// `proof->checkedNode` in a `GeneratorState` set at loop emission;
+// `proof->checkedNode` (and `proof->secondCheckedNode` - the down-counter
+// step in two-counter proofs, the accumulator fold's inner add/sub node in
+// accumulator proofs) in a `GeneratorState` set at loop emission - the
+// `for` site must insert `secondCheckedNode` too (the `while` site already
+// does), and both sites must populate the `initKnown` facts below before
+// any accumulator or LCG proof can fire. LCG proofs additionally need
+// both sites to insert `proof->lcgMulNode` / `proof->lcgAddNode` (queued
+// hookup: neither site inserts them yet, so an LCG proof currently
+// changes no lowering);
 // `assignment.cpp` (compound `x += 1`), `expr.cpp` (`x = x + 1` binary add,
 // `x++` update) consult the set for their own node kind and emit the plain
 // operator instead of `checked::add`/`checked::sub`. The returned node id is
 // the `AssignmentExpr` for `+=`/`-=`, the inner `BinaryExpr` for `= x +- 1`,
-// and the `UpdateExpr` for `x++`/`x--`.
+// and the `UpdateExpr` for `x++`/`x--`. Queued consumer change for the
+// LCG mul node: `expr.cpp`'s proven-set bypass currently covers only
+// `Add`/`Subtract` (plain `+`/`-`); it must also bypass `Multiply` with
+// the plain `*` operator for `lcgMulNode` to take effect (the add node
+// already rides the existing `Add` bypass once inserted).
 //
 // Placement note: house style puts private headers under `src/detail/`
 // (cf. `detail/int/top_int64_scan.h`); this header lives beside its `.cpp`
@@ -87,6 +145,29 @@ struct LoopOverflowProof {
     std::uint32_t counterBinding = 0;
     // +1 for an upward (<, <=) loop, -1 for a downward (>, >=) loop.
     int step = 0;
+    // Second proven node. Two-counter proofs (`up < down` with `up`
+    // stepping +1 and `down` stepping -1 in the body): `down`'s step node,
+    // dead for the same head-test reason as `checkedNode`. Accumulator
+    // proofs: the fold's inner add/sub `BinaryExpr` node (see the header
+    // comment). The two uses are mutually exclusive (an accumulator proof
+    // needs a literal upward bound, a two-counter proof a stepping
+    // variable bound), and consumers insert both ids alike. Empty for
+    // every plain single-counter proof.
+    std::optional<std::uint32_t> secondCheckedNode;
+    // LCG-extension nodes (`s = (s * A + C) % K`): the recurrence's inner
+    // mul `BinaryExpr`, and its add `BinaryExpr` when the `+ C` is present
+    // (empty for the bare `s = (s * A) % K` form). Distinct fields rather
+    // than a reuse of `secondCheckedNode`: that slot is the accumulator
+    // fold's (and the two-counter down-step's), and the recurrence needs
+    // two nodes of its own because both its checked mul and its checked
+    // add are dead. In v1 the extensions are mutually exclusive (an LCG
+    // proof never sets `secondCheckedNode` and vice versa), so a proof
+    // carries at most one extension's nodes. Consumers must insert these
+    // ids into the same proven set as `checkedNode`/`secondCheckedNode`
+    // (queued hookup - see the header comment); until they do, an LCG
+    // proof changes no lowering. Empty for every non-LCG proof.
+    std::optional<std::uint32_t> lcgMulNode;
+    std::optional<std::uint32_t> lcgAddNode;
 };
 
 // What only the emitting `Generator` can say about a counter binding: env
@@ -116,6 +197,20 @@ struct CounterBindingFacts {
     bool isParam = true;
     bool refParam = false;
     bool captured = false;
+    // Exact entry-value facts for the accumulator and LCG extensions:
+    // when the hookup proves the exact integer value this binding holds
+    // at loop entry (at the first head test of a `while`, after the
+    // header init of a `for`), it sets `initKnown` with that value
+    // spelled as sign + magnitude (the `parseBoundLiteral`
+    // representation). Anything not exactly proven leaves
+    // `initKnown == false` and the extensions stay silent. The hookup
+    // owns invalidating the value on any intervening write between
+    // declaration and loop entry; a stale value here would void the
+    // extension proof that reads it (the counter proof above never reads
+    // these fields, so existing proofs are unaffected either way).
+    bool initKnown = false;
+    bool initNegative = false;
+    unsigned __int128 initMagnitude = 0;
 };
 
 // `(counter name, counter sema declaration id) -> facts`. `declNodeId` is the

@@ -62,10 +62,20 @@ struct BindingUse {
 // frame span - span containment, not walk depth, so parameter defaults are
 // frame references too (the structural walk visits defaults in the
 // enclosing frame, but a default evaluates at call time against module
-// scope). Fail-closed (`bad`): a class or export anywhere (the walk does
-// not descend class bodies, so method uses would be invisible), a frame or
-// tracked use with no valid span, or an unresolved READ identifier spelled
-// like a top-level binding. Write targets are the exception: sema
+// scope). Fail-closed (`bad`): an export anywhere, a class member kind the
+// scan below does not model, a frame or tracked use with no valid span, or
+// an unresolved READ identifier spelled like a top-level binding. Class
+// declarations are frames: the structural walk does not descend class
+// bodies, so `scanClass` walks every member it models (decorators,
+// heritage expression, computed keys, field initializers, parameter
+// defaults, and constructor/method/accessor/static-block bodies) under a
+// frame span covering the whole class declaration, which makes every
+// recorded use inside the class a frame reference - constructors and
+// methods are emitted at namespace scope and cannot name a `main` local,
+// and field initializers / static blocks run at construction or static
+// initialization, equally unable to. Any member kind outside that list
+// poisons the scan (`bad`), as do AsExpr/NonNullExpr anywhere (the walk
+// does not descend them, class bodies included). Write targets are the exception: sema
 // publishes `resolvedBindings` only for reads (its assignment/update
 // target paths record types, never bindings), so routing writes through
 // the read path flagged every top-level assignment/update target as an
@@ -136,6 +146,12 @@ protected:
                 break;
             }
             case NodeKind::ClassDeclaration:
+                // The structural walk returns without descending a class,
+                // so scan the modeled members here (see scanClass). The
+                // outer visit then falls through its default arm and does
+                // not walk the class a second time.
+                scanClass(static_cast<const ClassDeclaration&>(n));
+                break;
             case NodeKind::ExportDeclaration:
             // The structural walk does not descend into assertions, so a
             // frame reference hidden under `as`/`!` would be invisible and
@@ -185,6 +201,111 @@ protected:
     }
 
 private:
+    // Parameter defaults under a class frame: walk each default (a read
+    // there is a frame reference by span containment, exactly as for
+    // function frames), and poison on a non-identifier parameter, whose
+    // pattern defaults/computed keys the walk never visits - the same
+    // fail-closed rule the FunctionDeclaration/ArrowFunction arm applies.
+    void scanParams(const ParamList& params) {
+        for (const auto& p : params) {
+            if (!p) {
+                bad_ = true;
+                continue;
+            }
+            if (p->name && p->name->kind != NodeKind::Identifier) {
+                bad_ = true;
+            }
+            if (p->defaultValue) walk(*p->defaultValue);
+        }
+    }
+
+    void scanDecorators(const std::vector<ExprPtr>& decorators) {
+        for (const auto& d : decorators) {
+            if (d) {
+                walk(*d);
+            } else {
+                bad_ = true;
+            }
+        }
+    }
+
+    void scanComputedKey(const ExprPtr& key, bool computed) {
+        if (!computed) return;  // a plain member name, not a reference
+        if (key) {
+            walk(*key);
+        } else {
+            bad_ = true;
+        }
+    }
+
+    // Walk one class declaration under a frame span covering the whole
+    // declaration: every recorded use inside - heritage expression,
+    // decorators, computed keys, field initializers, parameter defaults,
+    // and constructor/method/accessor/static-block bodies - is then a
+    // frame reference and keeps its binding global. Member kinds outside
+    // the modeled set poison the scan; nested classes are handled by the
+    // same onNode arm when the walk reaches them. Type nodes (heritage
+    // types, member types, return types) carry no runtime reads - the
+    // structural walk ignores them everywhere, `typeof` included, since
+    // they emit no C++.
+    void scanClass(const ClassDeclaration& c) {
+        if (!c.span.valid() || !c.span.file) {
+            bad_ = true;
+            return;
+        }
+        frames_.push_back(FrameSpan{c.span.file, c.span.begin.offset,
+                                    c.span.end.offset});
+        scanDecorators(c.decorators);
+        if (c.extendsExpr) walk(*c.extendsExpr);
+        for (const auto& member : c.members) {
+            if (!member) {
+                bad_ = true;
+                continue;
+            }
+            scanDecorators(member->decorators);
+            switch (member->kind) {
+                case NodeKind::PropertyDeclaration: {
+                    const auto& p =
+                        static_cast<const PropertyDeclaration&>(*member);
+                    scanComputedKey(p.key, p.computed);
+                    if (p.initializer) walk(*p.initializer);
+                    break;
+                }
+                case NodeKind::MethodDeclaration: {
+                    const auto& m =
+                        static_cast<const MethodDeclaration&>(*member);
+                    scanComputedKey(m.key, m.computed);
+                    scanParams(m.params);
+                    if (m.body) walk(*m.body);
+                    break;
+                }
+                case NodeKind::ConstructorDeclaration: {
+                    const auto& m =
+                        static_cast<const ConstructorDeclaration&>(*member);
+                    scanParams(m.params);
+                    if (m.body) walk(*m.body);
+                    break;
+                }
+                case NodeKind::AccessorDeclaration: {
+                    const auto& m =
+                        static_cast<const AccessorDeclaration&>(*member);
+                    scanComputedKey(m.key, m.computed);
+                    scanParams(m.params);
+                    if (m.body) walk(*m.body);
+                    break;
+                }
+                case NodeKind::StaticBlock: {
+                    const auto& m = static_cast<const StaticBlock&>(*member);
+                    if (m.body) walk(*m.body);
+                    break;
+                }
+                default:
+                    bad_ = true;
+                    break;
+            }
+        }
+    }
+
     void recordUse(const Identifier& id, std::uint32_t bindingId) {
         const auto decl = bindingOf_.find(bindingId);
         if (decl == bindingOf_.end()) return;
@@ -223,10 +344,15 @@ private:
 // rule already keeps its captures). Seeds are frame-referenced bindings,
 // bindings used before their declaration, and destructuring declarators
 // (never demoted - fail-closed as before); the closure propagates along
-// edges from every kept binding. Fail-closed (`complete == false`, demote
-// nothing) on exports, classes, a declarator with no binding name, an
-// unplaceable declaration/initializer span, and every ambiguity
-// `ModuleFrameScan` flags. `topDeclarators` counts identifier and pattern
+// edges from every kept binding. Class declarations do not short-circuit
+// the scan: `ModuleFrameScan` treats each class as a frame (see its
+// comment), so a top-level scalar no constructor, method, accessor,
+// static block, field initializer, computed key, decorator, or heritage
+// expression names demotes exactly as it would beside a function.
+// Fail-closed (`complete == false`, demote nothing) on exports, a
+// declarator with no binding name, an unplaceable declaration/initializer
+// span, and every ambiguity `ModuleFrameScan` flags. `topDeclarators`
+// counts identifier and pattern
 // declarators alike, so the caller derives the unit-wide flag: it is false
 // exactly when every top declarator demoted.
 struct DemotableBindings {
@@ -247,10 +373,11 @@ DemotableBindings demotableModuleBindings(const Program& program,
     std::unordered_map<std::uint32_t, FrameSpan> initSpans;
     for (const auto& stmtPtr : program.body) {
         if (!stmtPtr) continue;
-        if (stmtPtr->kind == NodeKind::ExportDeclaration ||
-            stmtPtr->kind == NodeKind::ClassDeclaration) {
+        if (stmtPtr->kind == NodeKind::ExportDeclaration) {
             return result;
         }
+        // Class declarations fall through: they contribute no top-level
+        // declarators, and the scan below frames their bodies.
         if (stmtPtr->kind != NodeKind::VariableDeclaration) continue;
         const auto& vd = static_cast<const VariableDeclaration&>(*stmtPtr);
         for (const auto& d : vd.declarations) {
@@ -438,8 +565,14 @@ GeneratedModule Generator::run(const Program& program) {
 // `moduleNeedsGlobals_` stays true - kept siblings remain namespace globals
 // and the unit-wide consumers (the int64 proof, escape analysis) stay
 // conservative - while `demotedModuleBindings_` carries exactly the
-// declarators module_var emits as entry locals. Program/scale/worker mode,
-// exports and classes still force globals for the whole unit. A unit where
+// declarators module_var emits as entry locals. Program/scale/worker mode
+// and exports still force globals for the whole unit. Class declarations
+// no longer force globals sight-unseen: they route through the same
+// demotable scan, which frames each class (constructor/method/accessor/
+// static-block bodies, field initializers, computed keys, decorators,
+// heritage expression) so any binding a class body names stays global
+// per binding, and an unmodelable class still fails the scan closed to
+// the unit-wide force. A unit where
 // every declarator demotes keeps the whole-unit use-before-declaration
 // check below - unless the binding-accurate demotable scan completed, whose
 // kept-seeding already covers use-before-declaration per binding (a frame-0
@@ -454,19 +587,27 @@ void Generator::decideModuleScope(const Program& program) {
     bool demotionProven = false;
     const bool forcedGlobals = programMode_ || scaleMode_ ||
                                !workerSites_.empty() || !options_.workers.empty();
-    bool hasExportOrClass = false;
+    bool hasExport = false;
+    bool hasClass = false;
     if (!forcedGlobals) {
         for (const auto& stmtPtr : program.body) {
-            if (stmtPtr && (stmtPtr->kind == NodeKind::ExportDeclaration ||
-                            stmtPtr->kind == NodeKind::ClassDeclaration)) {
-                hasExportOrClass = true;
+            if (!stmtPtr) continue;
+            if (stmtPtr->kind == NodeKind::ExportDeclaration) {
+                hasExport = true;
                 break;
+            }
+            if (stmtPtr->kind == NodeKind::ClassDeclaration) {
+                hasClass = true;
             }
         }
     }
-    if (forcedGlobals || hasExportOrClass) {
+    if (forcedGlobals || hasExport) {
         moduleNeedsGlobals_ = true;
-    } else if (functions_.empty()) {
+    } else if (functions_.empty() && !hasClass) {
+        // The demote-all fast path is frame-free only with no declared
+        // functions and no class: a class body is a frame the scan must
+        // frame-check per binding, so class-bearing units take the scan
+        // branch below even when `functions_` is empty.
         moduleNeedsGlobals_ = false;
         for (const auto& stmtPtr : program.body) {
             if (!stmtPtr ||

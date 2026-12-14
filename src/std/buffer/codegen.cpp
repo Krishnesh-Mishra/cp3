@@ -21,6 +21,9 @@
 //                             -> buffer::<same name>(...)
 //   buf.toString([enc])       -> buffer::toString(buf[, enc])
 //   buf.slice(start[, end])   -> buffer::slice(buf, start[, end])
+//   buf.subarray(start[, end]) -> buffer::slice(buf, int64 bounds) in a native
+//                                project (identical clamping, no double
+//                                round trip); the member form otherwise
 //   buf.<method>(...)         -> (buf).<method>(...) for the Node instance
 //                                surface (runtime names match Node's), except
 //   buf.toJSON()              -> the { type, data } shape aggregate
@@ -508,12 +511,21 @@ std::string Generator::emitByteBufferMethodCall(const CallExpr& c,
         }
         return call + ")";
     }
-    // `subarray` bounds take the same signed-index cast as `slice`.
-    if (m.property == "subarray") {
-        std::string call = "(" + recv + ").subarray(";
+    // `subarray` bounds take the same signed-index cast as `slice`, but the
+    // cast targets the exact-width free `slice` overload: `Buffer` has no
+    // int64 `subarray` overload, so the member spelling round-tripped the
+    // already-cast int64 bounds into the `double` member and re-ran the
+    // double `sliceBegin`/`sliceEnd` trunc/clamp (with the int64 -> double
+    // conversions) per view. The int64 `slice` overload clamps identically
+    // (negatives count from the end, out-of-range clamps, an empty range is
+    // a default Buffer) for every value the existing cast can produce, so
+    // no observable case changes. Zero-arg `subarray()` keeps the member
+    // form below, which returns *this.
+    if (m.property == "subarray" &&
+        args.size() >= 1 && args.size() <= 2) {
+        std::string call = "::cp3::runtime::buffer::slice((" + recv + ")";
         for (std::size_t i = 0; i < args.size(); ++i) {
-            if (i != 0) call += ", ";
-            call += "static_cast<std::int64_t>(" + args[i] + ")";
+            call += ", static_cast<std::int64_t>(" + args[i] + ")";
         }
         return call + ")";
     }

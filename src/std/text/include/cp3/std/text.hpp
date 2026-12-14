@@ -41,10 +41,13 @@
 //   * `decode` validates the byte stream with the simdutf fast path
 //     (`simdutf::validate_utf8`, vendored in vendor/third_party/simdutf and linked
 //     for `windows-x64` by this module's native row) and returns a valid
-//     stream verbatim. A stream simdutf rejects (or a build without
-//     `simdutf.h`) falls back to the hand-written decoder below, which
-//     replaces each invalid maximal subpart with U+FFFD (the WHATWG/Unicode
-//     substitution rule), including a truncated sequence at the end of
+//     stream verbatim. A stream simdutf rejects locates its first error
+//     (`validate_utf8_with_errors`), copies the valid prefix in bulk, and
+//     lets the hand-written decoder below finish the remainder (a build
+//     without `simdutf.h` runs that decoder over the whole stream); the
+//     hand-written decoder replaces each invalid maximal subpart with
+//     U+FFFD (the WHATWG/Unicode substitution rule), including a
+//     truncated sequence at the end of
 //     input and an encoded surrogate or an out-of-range code point. A
 //     leading UTF-8 BOM is stripped before either path runs, matching
 //     `TextDecoder`'s default.
@@ -100,6 +103,9 @@ inline constexpr const char* kEncoding = "utf-8";
 /// constructor for the message (`TextEncoder` / `TextDecoder`).
 inline std::string checkedEncoding(const std::string& encoding,
                                    const char* what) {
+    // Canonical labels (the overwhelmingly common construction) skip the
+    // normalize loop entirely; the result is identical by definition.
+    if (encoding == "utf-8" || encoding == "utf8") return kEncoding;
     std::string label;
     label.reserve(encoding.size());
     for (char c : encoding) {
@@ -119,40 +125,143 @@ inline std::string checkedEncoding(const std::string& encoding,
 /// subpart.
 inline constexpr char kReplacement[] = "\xEF\xBF\xBD";
 
+/// A conservative sequence boundary at or before simdutf's
+/// `validate_utf8_with_errors` error position `pos`, never before `lo`.
+/// The reported position may land anywhere within the erroneous
+/// sequence — on its lead byte, on a bad continuation, or just past a
+/// truncated tail — so a bulk copy of the validated prefix must stop
+/// early enough that no erroneous byte is included, and the scalar loop
+/// re-decodes from there. Scanning back over continuation bytes (at
+/// most 4, reaching the lead of a 4-byte sequence ending at `pos`) to
+/// the first lead byte guarantees this: bytes before that lead are the
+/// validated prefix. The rewind may also step over one preceding valid
+/// sequence; the scalar loop then simply re-decodes it verbatim, which
+/// is output-identical. An ASCII byte before `pos` is a complete
+/// sequence, so `pos` itself is already a boundary there.
+inline std::size_t sequenceStart(const std::uint8_t* data, std::size_t lo,
+                                 std::size_t pos) {
+    for (std::size_t k = 1; k <= 4 && k <= pos - lo; ++k) {
+        const std::uint8_t b = data[pos - k];
+        if (b < 0x80) break;
+        if (b < 0xC0) continue;  // continuation: keep looking for its lead
+        return pos - k;
+    }
+    return pos;
+}
+
 /// UTF-8 validation + decode. When the simdutf fast path is available, a
 /// stream `simdutf::validate_utf8` accepts is returned verbatim (a cp3
-/// string is already UTF-8, so no transcoding is needed). Otherwise the
-/// hand-written loop below runs: valid sequences pass through verbatim and
-/// each invalid maximal subpart is replaced by U+FFFD. The second-byte
-/// ranges exclude overlong forms (E0/F0), surrogates (ED) and code points
-/// above U+10FFFF (F4); a leading BOM is stripped before either path runs.
+/// string is already UTF-8, so no transcoding is needed). A rejected
+/// stream copies its valid prefix in bulk (located with
+/// `validate_utf8_with_errors`) and the hand-written loop below finishes
+/// the remainder: valid sequences pass through verbatim (flushed in bulk
+/// runs, not per sequence) and each invalid maximal subpart is replaced
+/// by U+FFFD. The second-byte ranges exclude overlong forms (E0/F0),
+/// surrogates (ED) and code points above U+10FFFF (F4); a leading BOM is
+/// stripped before either path runs.
 inline std::string decodeUtf8(const std::uint8_t* data, std::size_t size) {
-    std::string out;
-    out.reserve(size);
     if (data == nullptr || size == 0) return std::string();
     std::size_t i = 0;
     if (size >= 3 && data[0] == 0xEF && data[1] == 0xBB && data[2] == 0xBF) {
         i = 3;
     }
-#if defined(CP3_TEXT_HAS_SIMDUTF)
-    // Fast path: simdutf scans in SIMD blocks and rejects exactly the
-    // streams this loop would otherwise per-byte walk. Valid input returns
-    // straight away; invalid input (or a short post-BOM tail) falls through
-    // so the WHATWG replacement below — which simdutf's boolean validate
-    // API cannot webserver — stays the single replacement implementation.
     // `size - i == 0` (BOM-only input) returns empty without calling into
     // simdutf on a zero-length span.
     if (size <= i) return std::string();
+    std::string out;
+#if defined(CP3_TEXT_HAS_SIMDUTF)
+    // Fast path: simdutf scans in SIMD blocks and rejects exactly the
+    // streams the scalar loop would otherwise per-byte walk. Valid input
+    // returns with a single allocation + memcpy; simdutf offers no
+    // UTF-8-to-UTF-8 copy API, so validate-then-copy (two streaming
+    // passes) is inherent here. The output is deliberately NOT reserved
+    // before this check: reserving first allocates `size` bytes, frees
+    // them unused here, and allocates again for the returned string.
     if (simdutf::validate_utf8(reinterpret_cast<const char*>(data + i),
                                size - i)) {
         return std::string(reinterpret_cast<const char*>(data + i), size - i);
     }
+    // Invalid input: locate the first error so the valid prefix before it
+    // is copied in bulk instead of re-walked. The error position may land
+    // inside the erroneous sequence, so rewind it to that sequence's lead
+    // byte (see sequenceStart); the scalar loop re-decodes that one
+    // maximal subpart, keeping it the single replacement implementation.
+    out.reserve(size - i);
+    {
+        const simdutf::result res = simdutf::validate_utf8_with_errors(
+            reinterpret_cast<const char*>(data + i), size - i);
+        std::size_t errPos = i + res.count;
+        if (errPos > size) errPos = size;
+        const std::size_t validEnd = sequenceStart(data, i, errPos);
+        out.append(reinterpret_cast<const char*>(data + i), validEnd - i);
+        i = validEnd;
+    }
+#else
+    out.reserve(size - i);
+#endif
+    // Scalar remainder (the sole path without simdutf): [runStart, i) is
+    // a validated run not yet copied. It is flushed with one bulk append
+    // when an invalid maximal subpart is hit (and once at the end), so a
+    // valid stretch costs one memcpy however many sequences it contains.
+    // The replacement logic itself (lead ranges, continuation checks,
+    // maximal-subpart consumption) is unchanged.
+    std::size_t runStart = i;
+#if defined(CP3_TEXT_HAS_SIMDUTF)
+    // Scalar progress since the last simdutf scan (measured from the
+    // first-error position above). After 4 KiB of scalar scanning the
+    // remainder is worth re-validating in bulk; the gate also bounds the
+    // cost on error-dense input to at most one failed scan per 4 KiB.
+    std::size_t lastValidatePos = i;
 #endif
     while (i < size) {
+#if defined(CP3_TEXT_HAS_SIMDUTF)
+        if (i - lastValidatePos >= 4096 && size - i >= 4096) {
+            const simdutf::result res = simdutf::validate_utf8_with_errors(
+                reinterpret_cast<const char*>(data + i), size - i);
+            if (res.error == simdutf::SUCCESS) {
+                if (size > runStart) {
+                    out.append(reinterpret_cast<const char*>(data + runStart),
+                               size - runStart);
+                }
+                // Mark the run flushed so the final flush below does not
+                // append the same suffix a second time.
+                runStart = size;
+                i = size;
+                break;
+            }
+            std::size_t errPos = i + res.count;
+            if (errPos > size) errPos = size;
+            const std::size_t validEnd = sequenceStart(data, i, errPos);
+            if (validEnd > runStart) {
+                out.append(reinterpret_cast<const char*>(data + runStart),
+                           validEnd - runStart);
+            }
+            i = validEnd;
+            runStart = i;
+            // Measure scalar progress from the error position, not from
+            // the (bulk-copied) valid prefix, so error-dense input cannot
+            // re-trigger a scan per error. Fall through: the scalar step
+            // below decodes the erroneous sequence at i (>= 1 byte).
+            lastValidatePos = i;
+            if (i >= size) break;  // error at EOF: nothing left to decode
+        }
+#endif
         const std::uint8_t lead = data[i];
         if (lead < 0x80) {
-            out.push_back(static_cast<char>(lead));
-            ++i;
+            // ASCII run: advance over the whole run without copying.
+            // Word-at-a-time SWAR scan (a byte >= 0x80 has its high bit
+            // set; the all-ASCII test is endian-independent) with a
+            // scalar tail. The 8-byte load is via memcpy and only when
+            // 8 bytes remain, so it never reads past the input.
+            std::size_t runEnd = i + 1;
+            while (size - runEnd >= 8) {
+                std::uint64_t word;
+                std::memcpy(&word, data + runEnd, 8);
+                if ((word & 0x8080808080808080ULL) != 0) break;
+                runEnd += 8;
+            }
+            while (runEnd < size && data[runEnd] < 0x80) ++runEnd;
+            i = runEnd;
             continue;
         }
         std::size_t length = 0;
@@ -180,8 +289,13 @@ inline std::string decodeUtf8(const std::uint8_t* data, std::size_t size) {
             hi = 0x8F;
         } else {
             // 0x80..0xC1 and 0xF5..0xFF can never start a sequence.
-            out += kReplacement;
+            if (i > runStart) {
+                out.append(reinterpret_cast<const char*>(data + runStart),
+                           i - runStart);
+            }
+            out.append(kReplacement, sizeof(kReplacement) - 1);
             ++i;
+            runStart = i;
             continue;
         }
         // Validate the continuation bytes; `consumed` counts the maximal
@@ -204,12 +318,20 @@ inline std::string decodeUtf8(const std::uint8_t* data, std::size_t size) {
             ++consumed;
         }
         if (valid) {
-            out.append(reinterpret_cast<const char*>(data + i), length);
             i += length;
         } else {
-            out += kReplacement;
+            if (i > runStart) {
+                out.append(reinterpret_cast<const char*>(data + runStart),
+                           i - runStart);
+            }
+            out.append(kReplacement, sizeof(kReplacement) - 1);
             i += consumed;
+            runStart = i;
         }
+    }
+    if (i > runStart) {
+        out.append(reinterpret_cast<const char*>(data + runStart),
+                   i - runStart);
     }
     return out;
 }
@@ -230,12 +352,22 @@ public:
     /// The UTF-8 bytes of `text` as a fresh `Uint8Array` (the byte view is
     /// exactly the string's bytes, so `decode(encode(s)) == s`).
     Uint8Array encode(const std::string& text) const {
-        Uint8Array out = ::cp3::runtime::makeTypedArray<
-            ::cp3::runtime::Uint8Tag>(static_cast<double>(text.size()));
+        // Uninitialized buffer (no zero-fill pass): a cp3 string is
+        // already UTF-8 bytes, so encode is a verbatim copy with no
+        // transcoding and no replacement path -- the single `memcpy`
+        // below writes every byte of the `text.size()`-byte buffer
+        // before the view is returned, and an allocation failure
+        // discards it unexposed. The view is composed directly
+        // (element size 1, so byte length == element count) rather
+        // than via `makeTypedArraySized`, which zero-fills.
+        auto buffer =
+            ::cp3::runtime::makeArrayBufferUninitialized(text.size());
         if (!text.empty()) {
-            std::memcpy(out->buffer->data(), text.data(), text.size());
+            std::memcpy(buffer->data(), text.data(), text.size());
         }
-        return out;
+        return ::cp3::runtime::makeRef<
+            ::cp3::runtime::TypedArrayData<::cp3::runtime::Uint8Tag>>(
+            buffer, 0, text.size());
     }
 
     /// The canonical encoding label: always `"utf-8"`.

@@ -11,6 +11,7 @@
 // =============================================================================
 #pragma once
 
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <deque>
@@ -162,10 +163,7 @@ public:
     // everything queued before the bind is delivered promptly, and so a queue
     // that filled while no loop was bound cannot stall.
     void bind(EventLoop& loop) {
-        {
-            std::lock_guard<std::mutex> lock(mutex_);
-            loop_ = &loop;
-        }
+        loop_.store(&loop, std::memory_order_release);
         poke();
     }
 
@@ -175,7 +173,17 @@ public:
             if (closed_) {
                 return;
             }
-            messageListeners_.push_back(std::move(listener));
+            // Copy-on-write publish: registration (rare) pays one vector
+            // copy so `drain` can snapshot by copying a `shared_ptr`
+            // instead of allocating + copying the listener vector (and
+            // every `std::function` in it) for EVERY delivered message.
+            // A listener attached during an in-flight delivery lands in
+            // the next snapshot only - exactly as the old per-message
+            // vector copy behaved.
+            auto next =
+                std::make_shared<std::vector<MessageListener>>(*messageListeners_);
+            next->push_back(std::move(listener));
+            messageListeners_ = std::move(next);
         }
         poke();
     }
@@ -186,7 +194,10 @@ public:
             if (closed_) {
                 return;
             }
-            errorListeners_.push_back(std::move(listener));
+            auto next =
+                std::make_shared<std::vector<ErrorListener>>(*errorListeners_);
+            next->push_back(std::move(listener));
+            errorListeners_ = std::move(next);
         }
         poke();
     }
@@ -257,6 +268,12 @@ public:
     // invoked outside the lock and a throwing one becomes an error event on the
     // sibling port - the throwing side keeps serving (D80).
     void drain() {
+        // Clear the posted-drain flag BEFORE the first queue check below
+        // (see `poke`): this ordering is what makes coalescing loss-free.
+        // A sender that enqueues after this check must observe `false`
+        // and post a fresh drain; a sender that observes `true` enqueued
+        // before this drain's mutex-protected check and is seen by it.
+        drainPosted_.store(false);
         for (;;) {
             bool isError = false;
             bool haveMessage = false;
@@ -264,8 +281,8 @@ public:
             bool hasRequest = false;
             Slot value{};
             Thrown error;
-            std::vector<MessageListener> messageListeners;
-            std::vector<ErrorListener> errorListeners;
+            std::shared_ptr<const std::vector<MessageListener>> messageListeners;
+            std::shared_ptr<const std::vector<ErrorListener>> errorListeners;
             RequestPromise request;
 
             {
@@ -277,9 +294,9 @@ public:
                 MessageEvent* const message = ringHead != nullptr
                     ? ringHead
                     : (overflow_ && !overflow_->empty() ? &overflow_->front() : nullptr);
-                haveMessage =
-                    message != nullptr && (!requests_.empty() || !messageListeners_.empty());
-                haveError = !errors_.empty() && !errorListeners_.empty();
+                haveMessage = message != nullptr &&
+                              (!requests_.empty() || !messageListeners_->empty());
+                haveError = !errors_.empty() && !errorListeners_->empty();
                 if (!haveMessage && !haveError) {
                     return;  // nothing anyone can consume; wait for an attach
                 }
@@ -309,7 +326,7 @@ public:
             }
 
             if (isError) {
-                for (const ErrorListener& listener : errorListeners) {
+                for (const ErrorListener& listener : *errorListeners) {
                     try {
                         listener(error);
                     } catch (...) {
@@ -336,7 +353,7 @@ public:
                 continue;
             }
 
-            for (const MessageListener& listener : messageListeners) {
+            for (const MessageListener& listener : *messageListeners) {
                 try {
                     invokeMessage(listener, value);
                 } catch (...) {
@@ -407,29 +424,60 @@ private:
     }
 
     // Nudge the bound loop to run a drain turn. Safe from any thread.
+    // Coalesced: at most one drain task is queued-or-running at a time, so
+    // a burst of sends costs one event-loop task enqueue, not one per
+    // message. `loop_` is atomic (written once by `bind`, before the peer
+    // thread exists or on that thread itself), which also drops the old
+    // second mutex acquisition every send paid just to re-read it after
+    // `pushMessage` had already locked. `drainPosted_` uses the default
+    // seq_cst operations: with `drain` clearing the flag before its first
+    // mutex-protected queue check, a poke that observes `true` has
+    // enqueued (under `mutex_`) before that check, and a poke that
+    // observes `false` posts a new drain the running drain cannot miss.
     void poke() {
-        EventLoop* loop = nullptr;
-        {
-            std::lock_guard<std::mutex> lock(mutex_);
-            loop = loop_;
+        EventLoop* loop = loop_.load(std::memory_order_acquire);
+        if (loop == nullptr) {
+            return;
         }
-        if (loop != nullptr) {
+        if (drainPosted_.exchange(true)) {
+            return;  // a drain is already queued or running; it will see us
+        }
+        try {
             loop->postFromThread([this]() { drain(); });
+        } catch (...) {
+            drainPosted_.store(false);
+            throw;
         }
     }
 
     mutable std::mutex mutex_;
-    EventLoop* loop_ = nullptr;
+    // Written once by `bind` (main side before the worker thread spawns,
+    // worker side on the worker thread before its entry runs) and read by
+    // `poke` from the sending thread; atomic so that read needs no lock.
+    std::atomic<EventLoop*> loop_{nullptr};
+    std::atomic<bool> drainPosted_{false};
     std::function<void(const Thrown&)> errorSink_;
     bool closed_ = false;
     std::uint64_t nextSeq_ = 0;
+    // 64-deep SPSC ring for slots up to 64 bytes (ring storage stays
+    // <= ~4 KiB per port): bursts beyond the old 16-deep ring no longer
+    // spill into the allocating `std::deque` overflow path. Larger slots
+    // keep the shallow ring - their deque spill is already amortized by
+    // the payload copies that dominate. FIFO ordering is unchanged: the
+    // mutex serializes producers against the `overflow_` non-empty check,
+    // so a spilled message can never be overtaken by a later ring entry.
     static constexpr std::size_t kRingCapacity =
-        sizeof(MessageEvent) <= 16 ? 64 : 16;
+        sizeof(MessageEvent) <= 64 ? 64 : 16;
     rigtorp::SPSCQueue<MessageEvent> messages_{kRingCapacity};
     std::optional<std::deque<MessageEvent>> overflow_;
     std::deque<ErrorEvent> errors_;
-    std::vector<MessageListener> messageListeners_;
-    std::vector<ErrorListener> errorListeners_;
+    // Immutable listener snapshots, copy-on-write published under `mutex_`
+    // (see `onMessage`); `drain` copies the `shared_ptr` under the lock
+    // and invokes outside it, with no per-message vector allocation/copy.
+    std::shared_ptr<const std::vector<MessageListener>> messageListeners_ =
+        std::make_shared<std::vector<MessageListener>>();
+    std::shared_ptr<const std::vector<ErrorListener>> errorListeners_ =
+        std::make_shared<std::vector<ErrorListener>>();
     std::deque<RequestPromise> requests_;
 };
 
