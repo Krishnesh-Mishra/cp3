@@ -38,6 +38,7 @@
 #include "libusockets.h"  // us_listen_socket_close (listen-only graceful stop)
 
 #if !defined(_WIN32)
+#include <netinet/in.h>
 #include <netinet/tcp.h>
 #endif
 #include <openssl/ssl.h>  // SSL_get_fd (ensureNoDelay, TLS flavor)

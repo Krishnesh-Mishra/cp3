@@ -15,6 +15,7 @@
 #if defined(_WIN32)
 #  include <fcntl.h>
 #  include <io.h>
+#  include <windows.h>
 #else
 #  include <fcntl.h>
 #  include <unistd.h>
@@ -49,35 +50,33 @@ bool needsCommandShell(const std::string& cli) {
 }
 
 #if defined(_WIN32)
-// `_spawnvp` joins argv without quoting it, so `cmd.exe /c` would split a
-// `.cmd` path that contains spaces (the standard VS Code install path does).
-// Collapse the logical editor argv into one pre-quoted command string; the
-// extra outer pair makes cmd.exe keep the inner quotes:
-//   cmd.exe /c ""C:\Program Files\...\code.cmd" "--install-extension" "..."".
-std::string quoteCmdPart(const std::string& arg) {
-    std::string out = "\"";
-    for (const char c : arg) {
-        if (c == '"') {
-            out += "\"\"";
-        } else {
-            out += c;
-        }
-    }
-    out += "\"";
-    return out;
-}
-
-std::vector<std::string> cmdShellCommand(const std::vector<std::string>& args) {
-    std::string inner;
+// cmd.exe parses the text after /c itself. Passing that text through
+// runProcess would escape its inner quotes a second time for the C runtime.
+int runEditorBatch(const std::vector<std::string>& args) {
+    char systemDir[MAX_PATH];
+    const auto len = GetSystemDirectoryA(systemDir, MAX_PATH);
+    if (!len || len >= MAX_PATH) return -1;
+    const std::string shell = std::string(systemDir) + "\\cmd.exe";
+    std::string line = "cmd.exe /d /v:off /s /c \"";
     for (std::size_t i = 2; i < args.size(); ++i) {
-        if (!inner.empty()) inner.push_back(' ');
-        inner += quoteCmdPart(args[i]);
+        // Quotes, line breaks and environment expansion cannot safely be
+        // passed as literal path components through a batch script.
+        if (args[i].find_first_of("\"%\r\n") != std::string::npos) return -1;
+        if (i > 2) line += ' ';
+        line += '"' + args[i] + '"';
     }
-    std::vector<std::string> command;
-    command.push_back(args[0]);
-    command.push_back(args[1]);
-    command.push_back("\"" + inner + "\"");
-    return command;
+    line += '"';
+    STARTUPINFOA startup{};
+    startup.cb = sizeof(startup);
+    PROCESS_INFORMATION process{};
+    if (!CreateProcessA(shell.c_str(), line.data(), nullptr, nullptr, TRUE,
+                        CREATE_NO_WINDOW, nullptr, nullptr, &startup, &process)) return -1;
+    CloseHandle(process.hThread);
+    DWORD code = 0;
+    const bool ok = WaitForSingleObject(process.hProcess, INFINITE) == WAIT_OBJECT_0 &&
+                    GetExitCodeProcess(process.hProcess, &code);
+    CloseHandle(process.hProcess);
+    return ok ? static_cast<int>(code) : -1;
 }
 #endif
 
@@ -114,11 +113,10 @@ int runProcessQuiet(const std::vector<std::string>& args) {
         if (errFd >= 0) _dup2(nullFd, errFd);
         _close(nullFd);
     }
-    const std::vector<std::string> invocation =
+    const int result =
         args.size() >= 3 && endsWithNoCase(args[0], "cmd.exe") && args[1] == "/c"
-            ? cmdShellCommand(args)
-            : args;
-    const int result = runProcess(invocation);
+            ? runEditorBatch(args)
+            : runProcess(args);
     if (savedOut >= 0) {
         _dup2(savedOut, outFd);
         _close(savedOut);

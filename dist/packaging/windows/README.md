@@ -108,8 +108,8 @@ extension. The resulting MSI is self-contained.
   remain blocked. `ProductVersion` is the numeric
   `major.minor.patch` prefix of `version.txt`; prerelease suffixes are not valid
   MSI versions.
-- **Real license text.** The installerâ€™s license page is generated from the
-  repositoryâ€™s LICENSE file (Apache License 2.0).
+- **Real license text.** The installer’s license page is generated from the
+  repository’s LICENSE file (Apache License 2.0).
 
 `CP3_ROOT` is not written to the user environment. The `cp3.cmd` shim exports
 it for each child process, and `cp3c.exe` also resolves its install root from

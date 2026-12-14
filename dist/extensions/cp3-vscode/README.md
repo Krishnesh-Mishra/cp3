@@ -163,7 +163,7 @@ bindings. For example, `const n = 1` shows `i32`, `const ratio = 0.5` shows
 | `CP3: Debug Current File` | Start a CP3 debug session for this file. |
 | `CP3: Run Current File in Terminal` | Run with interactive terminal input. |
 | `CP3: Show Language Server Output` | Inspect language server activity and startup failures. |
-| `CP3: Run Current File` | The **play button in the editor's toolbar (top-right corner)** of a `.cp3` file. Saves and runs it through the configured toolchain (`<cp3.compilerPath> run <file>`) and streams output to the `cp3 Run` output channel â€” no terminal panel is opened. Non-zero exits show a `Show Output` notification. |
+| `CP3: Run Current File` | The **play button in the editor's toolbar (top-right corner)** of a `.cp3` file. Saves and runs it through the configured toolchain (`<cp3.compilerPath> run <file>`) and streams output to the `cp3 Run` output channel — no terminal panel is opened. Non-zero exits show a `Show Output` notification. |
 | `cp3: Restart Language Server` | Stops the running server and starts it again from the current `cp3.compilerPath`. |
 | `CP3: Organize Imports` | Sorts a contiguous group of regular imports. Side-effect and multiline imports are left untouched. |
 | `cp3: Apply cp3 Manifest Schema to package.json` | Re-associates the workspace `package.json` with the bundled cp3 manifest schema (normally applied automatically when the workspace root manifest is a cp3 project). |
