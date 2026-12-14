@@ -477,11 +477,12 @@ try {
         # Only after a successful install. Run as the user, with no console.
         # The editor command skips current and newer versions automatically.
         $compilerId = 'fil_' + (Get-StableId 'bin/cp3c.exe')
+        $utilArch = @{ x64 = "X64"; x86 = "X86"; arm64 = "A64" }[$Arch]
         $writer.WriteRaw(@"
     <Property Id="NOVSCODE" Secure="yes" />
     <CustomAction Id="Cp3EditorCommand" Property="WixQuietExecCmdLine"
         Value="&quot;[#$compilerId]&quot; editor-plugin install --editor code --yes --vsix &quot;[#$vsixId]&quot;" />
-    <CustomAction Id="Cp3InstallEditor" BinaryRef="Wix4UtilCA_$Arch"
+    <CustomAction Id="Cp3InstallEditor" BinaryRef="Wix4UtilCA_$utilArch"
         DllEntry="WixQuietExec" Execute="immediate" Return="ignore" />
     <InstallExecuteSequence>
       <Custom Action="Cp3EditorCommand" After="InstallFinalize" Condition="NOT Installed AND NOT NOVSCODE AND NOT REMOVE" />
