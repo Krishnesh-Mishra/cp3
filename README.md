@@ -86,7 +86,7 @@ You'll find it in `.cp3/out/`.
 
 ### Native performance
 
-CP3 compiles through C++ and Clang. Its compiler can apply escape analysis, loop fusion, and range streaming to everyday code. Release builds also support link-time and profile-guided optimization.
+CP3 compiles through C++ and Clang. It uses escape analysis, loop fusion, range streaming, and callback specialization to reduce allocations and repeated work. Release builds also support link-time and profile-guided optimization.
 
 [Inside the compiler →](./docs/content/internal-engineering/06-optimization-inventory/index.md)
 

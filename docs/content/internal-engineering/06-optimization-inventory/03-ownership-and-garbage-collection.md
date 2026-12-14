@@ -19,7 +19,7 @@ If none of these apply (an unprovable cycle of opaque edges), the compiler rejec
 
 CP3 has two kinds of types:
 
-- **Value-shaped** — `number`, `boolean`, native scalars, enums, and literals. Copied by value. No allocation, no lifetime question.
+- **Value-shaped** — `f64`, `bool`, native scalars, enums, and literals. Copied by value. No allocation, no lifetime question.
 - **Reference-shaped** — class instances, arrays, closures, and several runtime values. Behave like JavaScript references: sharing one handle is sharing one object; copying copies the handle, not the object graph.
 
 The ordinary reference handle is `Ref<T>`, which is literally `std::shared_ptr<T>` (`src/runtime/include/cp3/core/value.hpp`). The control block uses atomic reference counting, so handles can be copied and released across supported thread boundaries. Those atomics protect **ownership bookkeeping only** — they do not serialize access to the object's fields.
@@ -95,6 +95,7 @@ To verify a claim about a specific program:
 | Inline small arrays | Eligible numeric arrays keep up to four elements in the managed storage object, then grow a contiguous buffer. Aliases keep the same backing object. |
 | `OptionalHandle` spellings | Optionals over counted handles avoid full shared-pointer optionals; observable semantics are unchanged. |
 | Pooled cycle control blocks | `CycleControlOf<T>` allocations go through a thread-local bounded free list mirroring the `Ref` pool (placement-new on take, destructor on return, cross-thread adopt-on-free), instead of one malloc/free per node. |
+| Inlined suspect transition | The White→Purple suspect enqueue on `CycleRef` release inlines into the header (cached collector pointer + verbatim linking) with the out-of-line path only for first use per thread; the safe-point collection check inlines to a no-work early-out. |
 
 Open work includes finer-grained ownership proofs, bounded allocator-pool experiments, and closure-context consolidation. [Memory optimization candidates](https://github.com/Krishnesh-Mishra/cp3/blob/master/ROADMAP.md#memory-optimisation)
 
