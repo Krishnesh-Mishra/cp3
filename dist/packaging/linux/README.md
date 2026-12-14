@@ -6,9 +6,12 @@ Stages the Linux distribution and writes a per-user tarball:
 build/out/linux-x64/
   cp3/                                  relocatable install tree
   install.sh                            per-user installer (no root)
-  cp3-0.3.1-linux-x64.tar.gz
+  cp3-0.4.0-linux-x64.tar.gz
   SHA256SUMS.txt
 ```
+
+For a non-root installation with `code` on PATH, `install.sh` installs or updates
+the bundled VS Code extension. Use `--no-vscode` to skip this step.
 
 ## Pipeline
 
@@ -63,7 +66,7 @@ exercise nested header roots and the packaged native libraries.
 ## Install
 
 ```sh
-tar -xzf cp3-0.3.1-linux-x64.tar.gz
+tar -xzf cp3-0.4.0-linux-x64.tar.gz
 ./install.sh
 ```
 

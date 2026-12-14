@@ -3,3 +3,4 @@
 # distinguishable.
 tests/cases/cli-harness/fixtures/** -text
 tests/cases/cli-harness/expected/** -text
+dist/packaging/linux/*.sh text eol=lf

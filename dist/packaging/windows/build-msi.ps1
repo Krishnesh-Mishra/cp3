@@ -265,6 +265,16 @@ if (-not $NoUi) {
     }
 }
 
+$bundleEditor = Test-Path (Join-Path $StageDir 'share\vscode\*.vsix')
+if ($bundleEditor) {
+    $util = "WixToolset.Util.wixext/$($tool.Version)"
+    $installed = @(Invoke-WixTool -Tool $tool -Arguments @('extension', 'list'))
+    if (($installed -join "`n") -notmatch [regex]::Escape($util.Replace('/', ' '))) {
+        Invoke-WixTool -Tool $tool -Arguments @('extension', 'add', $util)
+        if ($LASTEXITCODE -ne 0) { Fail "could not add $util" }
+    }
+}
+
 # --- enumerate the stage -----------------------------------------------------
 $stagePrefix = $StageDir + [System.IO.Path]::DirectorySeparatorChar
 $root = @{ Name = ''; Rel = ''; Dirs = @{}; Files = @() }
@@ -460,6 +470,26 @@ try {
         $writer.WriteEndElement()  # UI
     }
 
+    if ($bundleEditor) {
+        $vsix = @(Get-ChildItem (Join-Path $StageDir 'share\vscode\*.vsix'))
+        if ($vsix.Count -ne 1) { Fail 'expected exactly one staged VSIX' }
+        $vsixId = 'fil_' + (Get-StableId ('share/vscode/' + $vsix[0].Name))
+        # Only after a successful install. Run as the user, with no console.
+        # The editor command skips current and newer versions automatically.
+        $compilerId = 'fil_' + (Get-StableId 'bin/cp3c.exe')
+        $writer.WriteRaw(@"
+    <Property Id="NOVSCODE" Secure="yes" />
+    <CustomAction Id="Cp3EditorCommand" Property="WixQuietExecCmdLine"
+        Value="&quot;[#$compilerId]&quot; editor-plugin install --editor code --yes --vsix &quot;[#$vsixId]&quot;" />
+    <CustomAction Id="Cp3InstallEditor" BinaryRef="Wix4UtilCA_$Arch"
+        DllEntry="WixQuietExec" Execute="immediate" Return="ignore" />
+    <InstallExecuteSequence>
+      <Custom Action="Cp3EditorCommand" After="InstallFinalize" Condition="NOT Installed AND NOT NOVSCODE AND NOT REMOVE" />
+      <Custom Action="Cp3InstallEditor" After="Cp3EditorCommand" Condition="NOT Installed AND NOT NOVSCODE AND NOT REMOVE" />
+    </InstallExecuteSequence>
+"@)
+    }
+
     $writer.WriteStartElement('MediaTemplate', $wixNs)
     $writer.WriteAttributeString('EmbedCab', 'yes')
     $writer.WriteEndElement()
@@ -562,6 +592,7 @@ Info "WiX source: $wxs"
 # --- build -------------------------------------------------------------------
 $wixArgs = @('build', '-arch', $Arch, '-pdbtype', 'none', '-out', $msi)
 if (-not $NoUi) { $wixArgs += @('-ext', 'WixToolset.UI.wixext') }
+if ($bundleEditor) { $wixArgs += @('-ext', 'WixToolset.Util.wixext') }
 $wixArgs += $wxs
 
 Info "building $msi"

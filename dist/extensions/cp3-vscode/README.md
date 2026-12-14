@@ -163,7 +163,7 @@ bindings. For example, `const n = 1` shows `i32`, `const ratio = 0.5` shows
 | `CP3: Debug Current File` | Start a CP3 debug session for this file. |
 | `CP3: Run Current File in Terminal` | Run with interactive terminal input. |
 | `CP3: Show Language Server Output` | Inspect language server activity and startup failures. |
-| `CP3: Run Current File` | The **play button in the editor's toolbar (top-right corner)** of a `.cp3` file. Saves and runs it through the configured toolchain (`<cp3.compilerPath> run <file>`) and streams output to the `cp3 Run` output channel — no terminal panel is opened. Non-zero exits show a `Show Output` notification. |
+| `CP3: Run Current File` | The **play button in the editor's toolbar (top-right corner)** of a `.cp3` file. Saves and runs it through the configured toolchain (`<cp3.compilerPath> run <file>`) and streams output to the `cp3 Run` output channel â€” no terminal panel is opened. Non-zero exits show a `Show Output` notification. |
 | `cp3: Restart Language Server` | Stops the running server and starts it again from the current `cp3.compilerPath`. |
 | `CP3: Organize Imports` | Sorts a contiguous group of regular imports. Side-effect and multiline imports are left untouched. |
 | `cp3: Apply cp3 Manifest Schema to package.json` | Re-associates the workspace `package.json` with the bundled cp3 manifest schema (normally applied automatically when the workspace root manifest is a cp3 project). |
@@ -187,9 +187,9 @@ the Command Palette.
 
 The extension ships with the cp3 toolchain. Pick whichever fits:
 
-1. **With the cp3 Windows MSI.** `cp3-0.3.1-windows-x64.msi` installs the
-   toolchain and stages the bundled `.vsix`; run `cp3 editor-plugin` to install
-   it into a detected editor.
+1. **With the cp3 Windows MSI.** `cp3-0.4.0-windows-x64.msi` installs the
+   toolchain and automatically installs or updates the bundled extension for VS Code.
+   Pass `NOVSCODE=1` to msiexec to skip this step.
 2. **From an existing cp3 install.**
    ```
    cp3 editor-plugin
@@ -200,7 +200,7 @@ The extension ships with the cp3 toolchain. Pick whichever fits:
    editor on another machine.
 3. **From this folder, by hand.**
    ```
-   code --install-extension dist/extensions/cp3-vscode/dist/cp3-vscode-0.3.1.vsix --force
+   code --install-extension dist/extensions/cp3-vscode/dist/cp3-vscode-0.4.0.vsix --force
    ```
 
 There is no marketplace publish in this round.
@@ -232,7 +232,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package.ps1
 
 `scripts/package.ps1` installs dependencies if needed, builds the production
 bundle and runs `vsce package --no-dependencies` to produce
-`dist/cp3-vscode-0.3.1.vsix`. The bundle is self-contained: the
+`dist/cp3-vscode-0.4.0.vsix`. The bundle is self-contained: the
 `vscode-languageclient` dependency is bundled into `dist/extension.js`, which
 is why the packaging step passes `--no-dependencies` and the `.vscodeignore`
 keeps `node_modules` and the sources out of the `.vsix`.

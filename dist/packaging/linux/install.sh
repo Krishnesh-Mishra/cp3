@@ -15,13 +15,15 @@ set -eu
 
 PREFIX=${PREFIX:-$HOME/.local}
 FORCE=0
+INSTALL_EDITOR=1
 
 usage() {
     cat <<'EOF'
-Usage: ./install.sh [--prefix <dir>] [--force]
+Usage: ./install.sh [--prefix <dir>] [--force] [--no-vscode]
 
   --prefix <dir>   installation prefix (default: $HOME/.local)
   --force          replace an existing installation
+  --no-vscode      skip installing or updating the bundled VS Code extension
   -h, --help       show this help
 EOF
 }
@@ -30,6 +32,7 @@ while [ "$#" -gt 0 ]; do
     case "$1" in
         --prefix) PREFIX=$2; shift 2 ;;
         --force)  FORCE=1; shift ;;
+        --no-vscode) INSTALL_EDITOR=0; shift ;;
         -h|--help) usage; exit 0 ;;
         *) echo "install.sh: unknown option '$1'" >&2; usage >&2; exit 2 ;;
     esac
@@ -61,6 +64,15 @@ cat > "$WRAPPER" <<EOF
 exec "$DEST/bin/cp3" "\$@"
 EOF
 chmod +x "$WRAPPER"
+
+if [ "$INSTALL_EDITOR" = 1 ] && [ "$(id -u)" != 0 ] && command -v code >/dev/null 2>&1; then
+    for vsix in "$DEST"/share/vscode/*.vsix; do
+        [ -f "$vsix" ] || break
+        "$DEST/bin/cp3c" editor-plugin install --editor code --yes --vsix "$vsix" ||
+            echo "VS Code setup skipped. Retry with cp3 editor-plugin install --editor code" >&2
+        break
+    done
+fi
 
 echo "install: copied cp3 to $DEST"
 echo "install: wrapper at $WRAPPER"

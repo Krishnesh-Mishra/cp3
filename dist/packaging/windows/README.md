@@ -3,7 +3,7 @@
 Builds a single per-user MSI installer for the cp3 toolchain:
 
 ```text
-out\windows-x64\cp3-0.3.1-windows-x64.msi
+out\windows-x64\cp3-0.4.0-windows-x64.msi
 ```
 
 Double-click it, or install silently with `msiexec`. No administrator rights
@@ -108,8 +108,8 @@ extension. The resulting MSI is self-contained.
   remain blocked. `ProductVersion` is the numeric
   `major.minor.patch` prefix of `version.txt`; prerelease suffixes are not valid
   MSI versions.
-- **Real license text.** The installer’s license page is generated from the
-  repository’s LICENSE file (Apache License 2.0).
+- **Real license text.** The installerâ€™s license page is generated from the
+  repositoryâ€™s LICENSE file (Apache License 2.0).
 
 `CP3_ROOT` is not written to the user environment. The `cp3.cmd` shim exports
 it for each child process, and `cp3c.exe` also resolves its install root from
@@ -120,16 +120,16 @@ tree.
 
 ```powershell
 # install for the current user, no UI
-msiexec /i .\cp3-0.3.1-windows-x64.msi /qn /norestart
+msiexec /i .\cp3-0.4.0-windows-x64.msi /qn /norestart
 
 # install into a custom directory
-msiexec /i .\cp3-0.3.1-windows-x64.msi /qn INSTALLDIR="D:\tools\cp3"
+msiexec /i .\cp3-0.4.0-windows-x64.msi /qn INSTALLDIR="D:\tools\cp3"
 
 # write a verbose log
-msiexec /i .\cp3-0.3.1-windows-x64.msi /qn /l*v install.log
+msiexec /i .\cp3-0.4.0-windows-x64.msi /qn /l*v install.log
 
 # uninstall (the MSI path identifies the product)
-msiexec /x .\cp3-0.3.1-windows-x64.msi /qn /norestart
+msiexec /x .\cp3-0.4.0-windows-x64.msi /qn /norestart
 ```
 
 `/qb` shows a basic progress UI; double-clicking the MSI uses the
@@ -179,13 +179,14 @@ one `include\` tree serves every case while runtime sources stay under
 
 ## End-user story
 
-1. Run `cp3-0.3.1-windows-x64.msi` (or `msiexec /i ... /qn`).
+1. Run `cp3-0.4.0-windows-x64.msi` (or `msiexec /i ... /qn`).
 2. Open a new terminal. `cp3` and `cp3c` are already on the user PATH.
 3. `cp3 doctor` reports the compiler, the Clang toolchain it will use,
    ccache, VS Code and the shipped trees.
 4. `cp3 init my-app`, then `cd my-app` and `cp3 run`.
-5. `cp3 editor-plugin` installs the bundled extension if it was not already
-   installed.
+5. Setup installs or updates the bundled extension for VS Code after a successful
+   install or upgrade. A newer extension stays installed. Pass `NOVSCODE=1` to
+   msiexec to opt out. Run `cp3 editor-plugin` to retry or choose another editor.
 
 Full packages include the Clang driver, LLD, libclang and MinGW-w64 sysroot.
 They run on Windows 10 or later with UCRT. VS Code is optional.
@@ -212,7 +213,7 @@ kept at `build\scratch\packaging\msi\cp3-x64.wxs` for inspection.
 A full install/uninstall verification used by the packaging workstream:
 
 ```powershell
-$msi = "out\windows-x64\cp3-0.3.1-windows-x64.msi"
+$msi = "out\windows-x64\cp3-0.4.0-windows-x64.msi"
 msiexec /i $msi /qn /norestart /l*v install.log
 cp3 --version
 cp3 doctor
