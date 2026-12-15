@@ -1,0 +1,12 @@
+{
+  "name": "tech-empower-js-express",
+  "private": true,
+  "type": "module",
+  "main": "main.mjs",
+  "scripts": {
+    "start": "node main.mjs"
+  },
+  "dependencies": {
+    "express": "^5.3.0"
+  }
+}
