@@ -1,0 +1,302 @@
+{
+  "group": "create",
+  "cases": [
+    {
+      "group": "create",
+      "name": "env-dir-package-project",
+      "description": "create copies a package.json project from $CP3_EXAMPLES_DIR, renames the package, skips artifacts, and hints the manifest entry",
+      "requires": ["command:create"],
+      "argv": ["create", "hello-pkg", "myapp"],
+      "env": {
+        "CP3_EXAMPLES_DIR": "{case}/example-src",
+        "CP3_ROOT": ""
+      },
+      "setup": {
+        "files": {
+          "example-src/hello-pkg/package.json": "{\n  \"name\": \"hello-pkg\",\n  \"version\": \"1.0.0\",\n  \"main\": \"src/index.cp3\",\n  \"scripts\": { \"start\": \"cp3c run src/index.cp3\" }\n}\n",
+          "example-src/hello-pkg/src/index.cp3": "// hello-pkg entry\n",
+          "example-src/hello-pkg/.cp3/cache.txt": "cache\n",
+          "example-src/hello-pkg/node_modules/dep/index.txt": "dep\n",
+          "example-src/hello-pkg/build/out.txt": "out\n"
+        }
+      },
+      "expect": {
+        "exit": 0,
+        "stderr": {
+          "contains": [
+            "created 'myapp' from example 'hello-pkg'",
+            "cp3c run src/index.cp3"
+          ]
+        },
+        "files": {
+          "myapp/package.json": {
+            "json_paths": {
+              "name": "myapp",
+              "main": "src/index.cp3"
+            }
+          },
+          "myapp/src/index.cp3": {
+            "contains": "hello-pkg entry"
+          }
+        },
+        "files_absent": [
+          "myapp/.cp3/cache.txt",
+          "myapp/node_modules/dep/index.txt",
+          "myapp/build/out.txt"
+        ]
+      }
+    },
+    {
+      "group": "create",
+      "name": "env-dir-main-cp3-hint",
+      "description": "create copies a single-file main.cp3 example (no package.json) and hints cp3c run main.cp3, never a fabricated src/index.cp3",
+      "requires": ["command:create"],
+      "argv": ["create", "echo-one", "echoapp"],
+      "env": {
+        "CP3_EXAMPLES_DIR": "{case}/example-src",
+        "CP3_ROOT": ""
+      },
+      "setup": {
+        "files": {
+          "example-src/echo-one/main.cp3": "// echo-one entry\n"
+        }
+      },
+      "expect": {
+        "exit": 0,
+        "stderr": {
+          "contains": [
+            "created 'echoapp' from example 'echo-one'",
+            "cp3c run main.cp3"
+          ],
+          "not_contains": "src/index.cp3"
+        },
+        "files": {
+          "echoapp/main.cp3": {
+            "contains": "echo-one entry"
+          }
+        }
+      }
+    },
+    {
+      "group": "create",
+      "name": "env-dir-beats-cwd-examples",
+      "description": "resolution order: $CP3_EXAMPLES_DIR wins over ./examples in the working directory",
+      "requires": ["command:create"],
+      "argv": ["create", "thing", "app1"],
+      "env": {
+        "CP3_EXAMPLES_DIR": "{case}/example-src",
+        "CP3_ROOT": ""
+      },
+      "setup": {
+        "files": {
+          "example-src/thing/main.cp3": "// env-version\n",
+          "examples/thing/main.cp3": "// cwd-version\n"
+        }
+      },
+      "expect": {
+        "exit": 0,
+        "files": {
+          "app1/main.cp3": {
+            "contains": "env-version",
+            "not_contains": "cwd-version"
+          }
+        }
+      }
+    },
+    {
+      "group": "create",
+      "name": "cwd-examples-beats-cp3-root",
+      "description": "resolution order: ./examples in the working directory wins over <cp3-root>/examples ($CP3_ROOT)",
+      "requires": ["command:create"],
+      "argv": ["create", "thing", "app2"],
+      "env": {
+        "CP3_EXAMPLES_DIR": "",
+        "CP3_ROOT": "{case}/fakeroot"
+      },
+      "setup": {
+        "files": {
+          "examples/thing/main.cp3": "// cwd-version\n",
+          "fakeroot/src/runtime/keep.txt": "r\n",
+          "fakeroot/src/std/keep.txt": "s\n",
+          "fakeroot/examples/thing/main.cp3": "// root-version\n"
+        }
+      },
+      "expect": {
+        "exit": 0,
+        "files": {
+          "app2/main.cp3": {
+            "contains": "cwd-version",
+            "not_contains": "root-version"
+          }
+        }
+      }
+    },
+    {
+      "group": "create",
+      "name": "cp3-root-examples-resolution",
+      "description": "resolution order: with no env override and no ./examples, the example resolves under repositoryRoot() ($CP3_ROOT)/examples",
+      "requires": ["command:create"],
+      "argv": ["create", "rooty", "app3"],
+      "env": {
+        "CP3_EXAMPLES_DIR": "",
+        "CP3_ROOT": "{case}/fakeroot"
+      },
+      "setup": {
+        "files": {
+          "fakeroot/src/runtime/keep.txt": "r\n",
+          "fakeroot/src/std/keep.txt": "s\n",
+          "fakeroot/examples/rooty/main.cp3": "// root-version\n"
+        }
+      },
+      "expect": {
+        "exit": 0,
+        "stderr": {
+          "contains": "created 'app3' from example 'rooty'"
+        },
+        "files": {
+          "app3/main.cp3": {
+            "contains": "root-version"
+          }
+        }
+      }
+    },
+    {
+      "group": "create",
+      "name": "unknown-example-lists-projects-only",
+      "description": "unknown-example listing includes only project dirs (package.json or main.cp3 markers), never category or markerless dirs",
+      "requires": ["command:create"],
+      "argv": ["create", "nosuch", "whatever"],
+      "env": {
+        "CP3_EXAMPLES_DIR": "{case}/example-src",
+        "CP3_ROOT": "{case}/fakeroot"
+      },
+      "setup": {
+        "files": {
+          "example-src/proj-a/package.json": "{\"name\":\"proj-a\"}\n",
+          "example-src/proj-b/main.cp3": "// b\n",
+          "example-src/category/inner/main.cp3": "// inner\n",
+          "example-src/plain/readme.txt": "hi\n",
+          "fakeroot/src/runtime/keep.txt": "r\n",
+          "fakeroot/src/std/keep.txt": "s\n"
+        }
+      },
+      "expect": {
+        "exit": 1,
+        "stderr": {
+          "contains": [
+            "unknown example 'nosuch'",
+            "available examples: proj-a, proj-b"
+          ],
+          "not_contains": ["category", "plain", "inner"]
+        }
+      }
+    },
+    {
+      "group": "create",
+      "name": "category-is-not-a-project",
+      "description": "a category directory (projects only below it) does not resolve as an example",
+      "requires": ["command:create"],
+      "argv": ["create", "category", "catapp"],
+      "env": {
+        "CP3_EXAMPLES_DIR": "{case}/example-src",
+        "CP3_ROOT": "{case}/fakeroot"
+      },
+      "setup": {
+        "files": {
+          "example-src/category/inner/main.cp3": "// inner\n",
+          "fakeroot/src/runtime/keep.txt": "r\n",
+          "fakeroot/src/std/keep.txt": "s\n"
+        }
+      },
+      "expect": {
+        "exit": 1,
+        "stderr": {
+          "contains": "unknown example 'category'",
+          "not_contains": "inner"
+        },
+        "files_absent": ["catapp/main.cp3"]
+      }
+    },
+    {
+      "group": "create",
+      "name": "dest-nonempty-refused",
+      "description": "create refuses a destination that already exists and is not empty, preserving its contents",
+      "requires": ["command:create"],
+      "argv": ["create", "hello-pkg", "taken"],
+      "env": {
+        "CP3_EXAMPLES_DIR": "{case}/example-src",
+        "CP3_ROOT": ""
+      },
+      "setup": {
+        "files": {
+          "example-src/hello-pkg/package.json": "{\"name\":\"hello-pkg\"}\n",
+          "taken/keep.txt": "keep\n"
+        }
+      },
+      "expect": {
+        "exit": 1,
+        "stderr": {
+          "contains": "already exists and is not empty"
+        },
+        "files": {
+          "taken/keep.txt": {
+            "equals": "keep\n"
+          }
+        }
+      }
+    },
+    {
+      "group": "create",
+      "name": "dest-traversal-refused",
+      "description": "create refuses a destination that escapes the current directory",
+      "requires": ["command:create"],
+      "argv": ["create", "hello-pkg", "../escape"],
+      "env": {
+        "CP3_EXAMPLES_DIR": "{case}/example-src",
+        "CP3_ROOT": ""
+      },
+      "setup": {
+        "files": {
+          "example-src/hello-pkg/package.json": "{\"name\":\"hello-pkg\"}\n"
+        }
+      },
+      "expect": {
+        "exit": 2,
+        "stderr": {
+          "contains": "must not escape"
+        }
+      }
+    },
+    {
+      "group": "create",
+      "name": "name-required",
+      "description": "create requires the project name argument (no silent default)",
+      "requires": ["command:create"],
+      "argv": ["create", "hello-pkg"],
+      "expect": {
+        "exit": 2,
+        "stderr": {
+          "contains": "name is required"
+        }
+      }
+    },
+    {
+      "group": "create",
+      "name": "help-text",
+      "description": "create --help states the resolution order and destination rules",
+      "requires": ["command:create"],
+      "argv": ["create", "--help"],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "contains": [
+            "CP3_EXAMPLES_DIR",
+            "./examples",
+            "<cp3-root>/examples",
+            "non-empty directory"
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,353 @@
+{
+  "group": "create",
+  "cases": [
+    {
+      "group": "create",
+      "name": "copy-example-and-rename-package",
+      "description": "create copies a cwd examples/<example> directory, skips artifact directories, renames package.json name to the destination basename, and hints cp3 run when scripts exist",
+      "argv": [
+        "create",
+        "demo",
+        "myapp"
+      ],
+      "setup": {
+        "files": {
+          "examples/demo/package.json": "{\n  \"name\": \"demo\",\n  \"version\": \"1.0.0\",\n  \"type\": \"application\",\n  \"main\": \"src/index.cp3\",\n  \"scripts\": {\n    \"start\": \"cp3c run src/index.cp3\"\n  }\n}\n",
+          "examples/demo/src/index.cp3": "// demo source\n",
+          "examples/demo/README.md": "# demo\n",
+          "examples/demo/nested/keep.txt": "keep-me\n",
+          "examples/demo/nested/build/skip.txt": "skip-me\n",
+          "examples/demo/.cp3/out/stale.txt": "stale\n",
+          "examples/demo/node_modules/pkg/index.js": "module.exports = 1;\n",
+          "examples/demo/build/junk.txt": "junk\n"
+        }
+      },
+      "env": {
+        "CP3_EXAMPLES_DIR": "{case}/examples"
+      },
+      "expect": {
+        "exit": 0,
+        "stderr": {
+          "contains": [
+            "created 'myapp' from example 'demo'",
+            "cp3c: next: cd myapp && cp3c run src/index.cp3"
+          ]
+        },
+        "files": {
+          "myapp/package.json": {
+            "json_paths": {
+              "name": "myapp",
+              "version": "1.0.0",
+              "main": "src/index.cp3",
+              "scripts.start": "cp3c run src/index.cp3"
+            }
+          },
+          "myapp/src/index.cp3": {
+            "contains": "// demo source"
+          },
+          "myapp/nested/keep.txt": {
+            "equals": "keep-me\n"
+          }
+        },
+        "files_absent": [
+          "myapp/.cp3",
+          "myapp/node_modules",
+          "myapp/build",
+          "myapp/nested/build"
+        ]
+      }
+    },
+    {
+      "group": "create",
+      "name": "env-examples-dir-wins-over-cwd",
+      "description": "CP3_EXAMPLES_DIR is consulted before ./examples",
+      "argv": [
+        "create",
+        "demo",
+        "envapp"
+      ],
+      "setup": {
+        "files": {
+          "examples/demo/package.json": "{\"name\":\"demo\",\"version\":\"1.0.0\",\"main\":\"src/index.cp3\"}\n",
+          "examples/demo/src/index.cp3": "// from-cwd\n",
+          "alt-examples/demo/package.json": "{\"name\":\"demo\",\"version\":\"9.9.9\",\"main\":\"src/index.cp3\"}\n",
+          "alt-examples/demo/src/index.cp3": "// from-env\n"
+        }
+      },
+      "env": {
+        "CP3_EXAMPLES_DIR": "{case}/alt-examples"
+      },
+      "expect": {
+        "exit": 0,
+        "stderr": {
+          "contains": "created 'envapp' from example 'demo'"
+        },
+        "files": {
+          "envapp/src/index.cp3": {
+            "contains": "// from-env",
+            "not_contains": "from-cwd"
+          },
+          "envapp/package.json": {
+            "json_paths": {
+              "name": "envapp",
+              "version": "9.9.9"
+            }
+          }
+        }
+      }
+    },
+    {
+      "group": "create",
+      "name": "copy-without-scripts-has-no-hint",
+      "description": "a copied example without a scripts block gets no next-step hint",
+      "argv": [
+        "create",
+        "plain",
+        "plainapp"
+      ],
+      "setup": {
+        "files": {
+          "examples/plain/package.json": "{\"name\":\"plain\",\"version\":\"1.0.0\",\"main\":\"src/index.cp3\"}\n",
+          "examples/plain/src/index.cp3": "// plain source\n"
+        }
+      },
+      "env": {
+        "CP3_EXAMPLES_DIR": "{case}/examples"
+      },
+      "expect": {
+        "exit": 0,
+        "stderr": {
+          "contains": "created 'plainapp' from example 'plain'",
+          "not_contains": [
+            "cp3c run",
+            "next:"
+          ]
+        },
+        "files": {
+          "plainapp/package.json": {
+            "json_paths": {
+              "name": "plainapp",
+              "main": "src/index.cp3"
+            }
+          }
+        }
+      }
+    },
+    {
+      "group": "create",
+      "name": "unknown-example-lists-available",
+      "description": "an unknown example errors and lists the available direct examples",
+      "argv": [
+        "create",
+        "nope",
+        "whatever"
+      ],
+      "setup": {
+        "files": {
+          "examples/demo/package.json": "{\"name\":\"demo\"}\n",
+          "examples/demo/src/index.cp3": "// demo source\n"
+        }
+      },
+      "env": {
+        "CP3_EXAMPLES_DIR": "{case}/examples"
+      },
+      "expect": {
+        "exit": 1,
+        "stderr": {
+          "contains": [
+            "unknown example 'nope'",
+            "available examples:",
+            "demo"
+          ]
+        },
+        "files_absent": [
+          "whatever"
+        ]
+      }
+    },
+    {
+      "group": "create",
+      "name": "existing-destination-refused",
+      "description": "create refuses a destination that already exists and is not empty",
+      "argv": [
+        "create",
+        "demo",
+        "myapp"
+      ],
+      "setup": {
+        "files": {
+          "examples/demo/package.json": "{\"name\":\"demo\"}\n",
+          "examples/demo/src/index.cp3": "// demo source\n",
+          "myapp/existing.txt": "keep\n"
+        }
+      },
+      "env": {
+        "CP3_EXAMPLES_DIR": "{case}/examples"
+      },
+      "expect": {
+        "exit": 1,
+        "stderr": {
+          "contains": "already exists and is not empty"
+        },
+        "files": {
+          "myapp/existing.txt": {
+            "equals": "keep\n"
+          }
+        },
+        "files_absent": [
+          "myapp/package.json"
+        ]
+      }
+    },
+    {
+      "group": "create",
+      "name": "empty-existing-destination-allowed",
+      "description": "create accepts an existing empty destination directory",
+      "argv": [
+        "create",
+        "demo",
+        "myapp"
+      ],
+      "setup": {
+        "dirs": [
+          "myapp"
+        ],
+        "files": {
+          "examples/demo/package.json": "{\"name\":\"demo\",\"main\":\"src/index.cp3\"}\n",
+          "examples/demo/src/index.cp3": "// demo source\n"
+        }
+      },
+      "env": {
+        "CP3_EXAMPLES_DIR": "{case}/examples"
+      },
+      "expect": {
+        "exit": 0,
+        "files": {
+          "myapp/package.json": {
+            "json_paths": {
+              "name": "myapp"
+            }
+          }
+        }
+      }
+    },
+    {
+      "group": "create",
+      "name": "missing-name-usage-error",
+      "description": "create requires the project name and does not default it",
+      "argv": [
+        "create",
+        "demo"
+      ],
+      "setup": {
+        "files": {
+          "examples/demo/package.json": "{\"name\":\"demo\"}\n"
+        }
+      },
+      "env": {
+        "CP3_EXAMPLES_DIR": "{case}/examples"
+      },
+      "expect": {
+        "exit": 2,
+        "stderr": {
+          "contains": [
+            "'create' requires an example and a project name",
+            "usage: cp3c create <example> <name>"
+          ]
+        }
+      }
+    },
+    {
+      "group": "create",
+      "name": "example-traversal-rejected",
+      "description": "an example path with .. is rejected before any lookup",
+      "argv": [
+        "create",
+        "../evil",
+        "myapp"
+      ],
+      "setup": {
+        "files": {
+          "examples/demo/package.json": "{\"name\":\"demo\"}\n"
+        }
+      },
+      "env": {
+        "CP3_EXAMPLES_DIR": "{case}/examples"
+      },
+      "expect": {
+        "exit": 2,
+        "stderr": {
+          "contains": "invalid example '../evil'"
+        },
+        "files_absent": [
+          "myapp"
+        ]
+      }
+    },
+    {
+      "group": "create",
+      "name": "nested-example-path-rejected",
+      "description": "a nested example path (group/name) is not a direct example",
+      "argv": [
+        "create",
+        "basics/hello-world",
+        "myapp"
+      ],
+      "expect": {
+        "exit": 2,
+        "stderr": {
+          "contains": "invalid example 'basics/hello-world'"
+        },
+        "files_absent": [
+          "myapp"
+        ]
+      }
+    },
+    {
+      "group": "create",
+      "name": "destination-traversal-rejected",
+      "description": "a destination escaping the current directory is rejected",
+      "argv": [
+        "create",
+        "demo",
+        "../escape"
+      ],
+      "setup": {
+        "files": {
+          "examples/demo/package.json": "{\"name\":\"demo\"}\n",
+          "examples/demo/src/index.cp3": "// demo source\n"
+        }
+      },
+      "env": {
+        "CP3_EXAMPLES_DIR": "{case}/examples"
+      },
+      "expect": {
+        "exit": 2,
+        "stderr": {
+          "contains": [
+            "invalid destination '../escape'",
+            "inside the current directory"
+          ]
+        },
+        "files_absent": [
+          "../escape"
+        ]
+      }
+    },
+    {
+      "group": "create",
+      "name": "help",
+      "description": "create --help prints usage to stdout",
+      "argv": [
+        "create",
+        "--help"
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "contains": "cp3c create <example> <name>"
+        }
+      }
+    }
+  ]
+}

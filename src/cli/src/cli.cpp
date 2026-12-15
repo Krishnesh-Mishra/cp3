@@ -58,6 +58,7 @@ void printUsage(std::FILE* out) {
         "  clean              Remove .cp3/build, .cp3/cache and .cp3/out; keeps .cp3/native\n"
         "                     (--all also clears .cp3/packages, .cp3/native and .cp3/lock.json)\n"
         "  init [dir]         Scaffold a new project (package.json + src/index.cp3)\n"
+        "  create <example> <name>  Copy examples/<example> to ./<name> as a new project\n"
         "  toolchain          Choose the Clang compiler (list/detect/use/clear)\n"
         "  install [src]      Install a local .cp3pak (a source package) or GitHub release\n"
         "  update [name]      Update locked GitHub dependencies to the latest release\n"
@@ -144,7 +145,8 @@ bool startsWithDash(std::string_view s) { return !s.empty() && s[0] == '-'; }
 bool isBuiltinCommand(const std::string& command) {
     return command == "run" || command == "build" || command == "check" ||
            command == "dev" || command == "test" || command == "fmt" ||
-           command == "clean" || command == "init" || command == "exec" ||
+           command == "clean" || command == "init" || command == "create" ||
+           command == "exec" ||
            command == "warm" ||
            command == "install" || command == "publish" ||
            command == "link" || command == "unlink" ||
@@ -399,6 +401,9 @@ int runSelfOwnedCommand(const std::string& command,
     }
     if (command == "docs") {
         return cp3::cli::cmdDocs(args);
+    }
+    if (command == "create") {
+        return cp3::cli::cmdCreate(args);
     }
     return -1;
 }

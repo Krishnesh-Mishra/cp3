@@ -63,6 +63,7 @@ set(cp3_cli_sources
     src/commands/pkg/native_install.cpp
     src/commands/pkg/native_install_support.cpp
     src/commands/build/init.cpp
+    src/commands/build/create.cpp
     src/commands/run/default_entry.cpp
     src/commands/toolchain/toolchain.cpp
     src/commands/toolchain/toolchain_json.cpp

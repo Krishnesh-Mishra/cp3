@@ -146,6 +146,9 @@ int cmdDocs(const std::vector<std::string>& args);
 // `native-install` owns its arguments (SDK paths and repeatable options) and
 // therefore receives the raw token list, including the command word.
 int cmdNativeInstall(const std::vector<std::string>& args);
+// `create` owns its arguments the same way (including --help handling) and
+// receives the raw token list, including the command word.
+int cmdCreate(const std::vector<std::string>& args);
 
 namespace detail {
 
