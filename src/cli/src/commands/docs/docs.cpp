@@ -2,6 +2,7 @@
 
 #include <array>
 #include <algorithm>
+#include <cerrno>
 #include <chrono>
 #include <cctype>
 #include <cmath>
@@ -14,10 +15,12 @@
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <thread>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
 
+#include "cp3/meta/version.hpp"
 #include "cp3_docs_data.hpp"
 #include "detail/core/docs.hpp"
 
@@ -27,11 +30,17 @@
 #endif
 #include <winsock2.h>
 #include <ws2tcpip.h>
+#include <windows.h>
 #else
 #include <arpa/inet.h>
+#include <csignal>
+#include <fcntl.h>
 #include <netinet/in.h>
 #include <sys/socket.h>
 #include <unistd.h>
+#if defined(__APPLE__)
+#include <mach-o/dyld.h>
+#endif
 #endif
 
 namespace cp3::cli {
@@ -46,6 +55,177 @@ using Socket = int;
 constexpr Socket kInvalidSocket = -1;
 void closeSocket(Socket socket) { ::close(socket); }
 #endif
+
+// ---------------------------------------------------------------------------
+// Background-server state for `cp3 docs` / `cp3 docs stop`.
+//
+// `cp3 docs` forks a detached copy of itself (`docs --serve`) and returns;
+// the child records its pid + port in a small state file in the OS temp
+// directory so a later `cp3 docs stop` (or a repeat `cp3 docs`, which just
+// reprints the URLs) can find it. One server per machine is enough for a
+// local documentation viewer.
+// ---------------------------------------------------------------------------
+
+std::filesystem::path docsStatePath() {
+    std::error_code ec;
+    std::filesystem::path dir = std::filesystem::temp_directory_path(ec);
+    if (ec) dir = ".";
+    return dir / "cp3-docs-state.txt";
+}
+
+struct DocsServerState {
+    std::uint32_t pid = 0;
+    std::uint16_t port = 0;
+};
+
+bool readDocsState(DocsServerState& state) {
+    std::ifstream in(docsStatePath());
+    if (!in) return false;
+    std::string line;
+    while (std::getline(in, line)) {
+        if (line.rfind("pid=", 0) == 0) {
+            state.pid = static_cast<std::uint32_t>(std::stoul(line.substr(4)));
+        } else if (line.rfind("port=", 0) == 0) {
+            state.port = static_cast<std::uint16_t>(std::stoul(line.substr(5)));
+        }
+    }
+    return state.pid != 0 && state.port != 0;
+}
+
+void writeDocsState(std::uint32_t pid, std::uint16_t port) {
+    const std::filesystem::path path = docsStatePath();
+    const std::filesystem::path tmp = path.string() + ".tmp";
+    {
+        std::ofstream out(tmp, std::ios::trunc);
+        if (!out) return;
+        out << "pid=" << pid << "\nport=" << port << "\n";
+    }
+    std::error_code ec;
+    std::filesystem::rename(tmp, path, ec);
+    if (ec) {
+        std::filesystem::copy_file(tmp, path,
+                                     std::filesystem::copy_options::overwrite_existing, ec);
+        std::filesystem::remove(tmp, ec);
+    }
+}
+
+void removeDocsState() {
+    std::error_code ec;
+    std::filesystem::remove(docsStatePath(), ec);
+}
+
+std::uint32_t currentPid() {
+#if defined(_WIN32)
+    return static_cast<std::uint32_t>(GetCurrentProcessId());
+#else
+    return static_cast<std::uint32_t>(::getpid());
+#endif
+}
+
+bool docsProcessAlive(std::uint32_t pid) {
+    if (pid == 0) return false;
+#if defined(_WIN32)
+    HANDLE handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+    if (handle == nullptr) return false;
+    DWORD code = 0;
+    const BOOL ok = GetExitCodeProcess(handle, &code);
+    CloseHandle(handle);
+    return ok != FALSE && code == STILL_ACTIVE;
+#else
+    if (::kill(static_cast<pid_t>(pid), 0) == 0) return true;
+    return errno == EPERM;
+#endif
+}
+
+bool terminateDocsProcess(std::uint32_t pid) {
+#if defined(_WIN32)
+    HANDLE handle = OpenProcess(PROCESS_TERMINATE | SYNCHRONIZE, FALSE, pid);
+    if (handle == nullptr) return false;
+    const BOOL ok = TerminateProcess(handle, 0);
+    if (ok != FALSE) WaitForSingleObject(handle, 2000);
+    CloseHandle(handle);
+    return ok != FALSE;
+#else
+    return ::kill(static_cast<pid_t>(pid), SIGTERM) == 0;
+#endif
+}
+
+void printDocsServerLines(std::uint16_t port, bool alreadyRunning) {
+    std::fprintf(stdout, "The CP3 documentation server is %s.\n",
+                 alreadyRunning ? "already running" : "running in the background");
+    std::fprintf(stdout, "  For humans, open http://127.0.0.1:%u/ in a browser.\n",
+                 static_cast<unsigned>(port));
+    std::fprintf(stdout, "  For AI agents, use http://127.0.0.1:%u/llms.txt\n",
+                 static_cast<unsigned>(port));
+    std::fputs("Stop it any time with: cp3 docs stop\n", stdout);
+    std::fflush(stdout);
+}
+
+std::filesystem::path selfExePath() {
+#if defined(_WIN32)
+    wchar_t buffer[MAX_PATH];
+    const DWORD length = GetModuleFileNameW(nullptr, buffer, MAX_PATH);
+    if (length > 0 && length < MAX_PATH) return std::filesystem::path(buffer);
+#elif defined(__linux__)
+    char buffer[4096];
+    const ssize_t length = ::readlink("/proc/self/exe", buffer, sizeof(buffer) - 1);
+    if (length > 0) {
+        buffer[length] = '\0';
+        return std::filesystem::path(buffer);
+    }
+#elif defined(__APPLE__)
+    char buffer[4096];
+    std::uint32_t size = sizeof(buffer);
+    if (_NSGetExecutablePath(buffer, &size) == 0) return std::filesystem::path(buffer);
+#endif
+    return executableDirectory() /
+           (std::filesystem::path(
+#if defined(_WIN32)
+               "cp3c.exe"
+#else
+               "cp3c"
+#endif
+               ));
+}
+
+// Starts a detached copy of this executable serving the docs (`docs --serve`).
+bool spawnDocsServerDetached(std::uint16_t port) {
+    const std::filesystem::path exe = selfExePath();
+    if (exe.empty()) return false;
+    const std::string portArg = std::to_string(port);
+#if defined(_WIN32)
+    std::wstring command = L"\"" + exe.wstring() + L"\" docs --serve --port " +
+                           std::to_wstring(port);
+    STARTUPINFOW startup{};
+    startup.cb = sizeof(startup);
+    PROCESS_INFORMATION info{};
+    const BOOL ok = CreateProcessW(nullptr, command.data(), nullptr, nullptr, FALSE,
+                                   DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP, nullptr,
+                                   nullptr, &startup, &info);
+    if (ok == FALSE) return false;
+    CloseHandle(info.hThread);
+    CloseHandle(info.hProcess);
+    return true;
+#else
+    const pid_t pid = ::fork();
+    if (pid < 0) return false;
+    if (pid == 0) {
+        ::setsid();
+        const int devnull = ::open("/dev/null", O_RDWR);
+        if (devnull >= 0) {
+            ::dup2(devnull, STDIN_FILENO);
+            ::dup2(devnull, STDOUT_FILENO);
+            ::dup2(devnull, STDERR_FILENO);
+            if (devnull > STDERR_FILENO) ::close(devnull);
+        }
+        const std::string exeText = exe.string();
+        ::execl(exeText.c_str(), exeText.c_str(), "docs", "--serve", "--port",
+                portArg.c_str(), static_cast<char*>(nullptr));
+        ::_exit(127);
+    }
+    return true;
+#endif
+}
 
 std::string htmlEscape(std::string_view input) {
     std::string out;
@@ -342,6 +522,73 @@ std::string docsJson() {
     return json;
 }
 
+const docs::Entry* findDocEntry(std::string_view slug) {
+    for (const docs::Entry& entry : docs::kEntries) {
+        if (entry.slug == slug) return &entry;
+    }
+    return nullptr;
+}
+
+// The agent entry point served at /llms.txt: agent-first rules up top, then
+// an index of every bundled page (same source pages as the viewer, grouped
+// by chapter, linked as <slug>.md on this same server). Keep the rules in
+// sync with docs/site/scripts/generate-llms.mjs, which emits the website copy.
+std::string buildLlmsTxt() {
+    std::string out;
+    out.reserve(96 * 1024);
+    out += "# CP3\n\n";
+    out += "> CP3 compiles TypeScript-shaped `.cp3` source ahead of time to a "
+           "native executable through C++ (this server is `" +
+           versionString() +
+           " docs`, so these are the docs for the installed compiler). There "
+           "is no JavaScript runtime and no npm: `std/*` is the standard "
+           "library.\n\n";
+    out += "Read this file first, then fetch only the linked `<page>.md` pages "
+           "your task needs. Do not guess CP3 from TypeScript knowledge: it "
+           "looks like TypeScript but differs in the rules below. Verify every "
+           "change with `cp3 check <file>` before `cp3 run` or `cp3 build`.\n\n";
+    out += "Rules that trip agents up:\n\n";
+    out += "- Types: no `any`, no `unknown`, and `void` is not a valid return "
+           "annotation (write `: undefined`).\n";
+    out += "- Numbers: native widths everywhere - integer literals start at "
+           "`i32` and widen (`i64`, `u64`, `i128`, `u128`), fractions are "
+           "`f64`, lengths are `usize`. No implicit numeric conversions; "
+           "parse text with `parseTo<T>(value)`. Integer overflow traps.\n";
+    out += "- Conditions must be `boolean` (`if (x > 0)`, never `if (x)`). An "
+           "out-of-range array index throws at runtime.\n";
+    out += "- Plain objects/classes have a fixed shape: no dynamic keys, no "
+           "`for...in`, no `delete` - use `Map<K, V>` from `std/collections` "
+           "for runtime-keyed data.\n";
+    out += "- Imports are `std/...` modules or relative local modules only; "
+           "npm and Node packages do not import into CP3.\n";
+    out += "- Workflow: `cp3 init` scaffolds a project, `cp3 check` "
+           "type-checks without building, `cp3 run` builds and runs, "
+           "`cp3 build` produces the executable under `.cp3/out/`.\n";
+    out += "- Fix the first diagnostic first; `CPxxxx` codes are stable, so "
+           "search these docs by code or topic instead of guessing a fix.\n";
+
+    std::vector<const docs::Entry*> entries;
+    entries.reserve(std::size(docs::kEntries));
+    for (const docs::Entry& entry : docs::kEntries) entries.push_back(&entry);
+    std::sort(entries.begin(), entries.end(),
+              [](const docs::Entry* a, const docs::Entry* b) { return a->slug < b->slug; });
+    std::string currentChapter;
+    for (const docs::Entry* entry : entries) {
+        if (entry->chapter != currentChapter) {
+            currentChapter.assign(entry->chapter);
+            out += "\n## ";
+            out += entry->chapter;
+            out += "\n\n";
+        }
+        out += "- [";
+        out += entry->title;
+        out += "](";
+        out += entry->slug;
+        out += ".md)\n";
+    }
+    return out;
+}
+
 void serveOne(Socket client) {
     std::array<char, 2048> request{};
 #if defined(_WIN32)
@@ -357,15 +604,50 @@ void serveOne(Socket client) {
     const std::size_t pathEnd = get ? line.find(' ', pathStart) : std::string_view::npos;
     const std::string_view route = pathEnd == std::string_view::npos
         ? std::string_view{} : line.substr(pathStart, pathEnd - pathStart);
-    const bool api = route == "/api/docs";
-    const std::string json = api ? docsJson() : std::string{};
-    const std::string_view body = get
-        ? (api ? std::string_view(json) : docs::kViewerHtml)
-        : std::string_view("<!doctype html><title>Bad request</title><h1>Bad request</h1>");
-    const std::string header = std::string(get ? "HTTP/1.1 200 OK\r\n" :
-                                                  "HTTP/1.1 400 Bad Request\r\n") +
-        std::string("Content-Type: ") + (api ? "application/json" : "text/html") +
-        "; charset=utf-8\r\nCache-Control: no-store\r\n" +
+    // Strip any query string before routing.
+    std::string_view path = route;
+    if (const std::size_t query = path.find('?'); query != std::string_view::npos) {
+        path = path.substr(0, query);
+    }
+    int status = 200;
+    std::string contentType = "text/html; charset=utf-8";
+    std::string generated;
+    std::string_view body;
+    if (!get) {
+        status = 400;
+        contentType = "text/plain; charset=utf-8";
+        body = "Bad request\n";
+    } else if (path == "/api/docs") {
+        contentType = "application/json; charset=utf-8";
+        generated = docsJson();
+        body = generated;
+    } else if (path == "/llms.txt") {
+        contentType = "text/plain; charset=utf-8";
+        static const std::string llms = buildLlmsTxt();
+        body = llms;
+    } else if (path == "/" || path == "/docs" || path == "/docs/") {
+        body = docs::kViewerHtml;
+    } else if (path.size() > 4 && path.front() == '/' && path.ends_with(".md")) {
+        if (const docs::Entry* entry = findDocEntry(path.substr(1, path.size() - 4))) {
+            contentType = "text/markdown; charset=utf-8";
+            body = entry->markdown;
+        } else {
+            status = 404;
+            contentType = "text/plain; charset=utf-8";
+            generated = "Not found: " + std::string(path) + "\n";
+            body = generated;
+        }
+    } else {
+        status = 404;
+        contentType = "text/plain; charset=utf-8";
+        generated = "Not found: " + std::string(path) + "\n";
+        body = generated;
+    }
+    const std::string header = std::string(status == 200 ? "HTTP/1.1 200 OK\r\n" :
+                                         status == 404 ? "HTTP/1.1 404 Not Found\r\n" :
+                                                       "HTTP/1.1 400 Bad Request\r\n") +
+        "Content-Type: " + contentType +
+        "\r\nCache-Control: no-store\r\n" +
         "Content-Length: " + std::to_string(body.size()) +
         "\r\nConnection: close\r\n\r\n";
     sendAll(client, header);
@@ -392,11 +674,44 @@ std::string writeDiagnosticHelpPage(const Diagnostic& diagnostic) {
 }
 
 int cmdDocs(const std::vector<std::string>& args) {
-    std::uint16_t port = 4173;
+    // `cp3 docs stop` ends the background server started by `cp3 docs`.
+    if (args.size() >= 2 && args[1] == "stop") {
+        if (args.size() != 2) {
+            std::fputs("usage: cp3 docs stop\n", stderr);
+            return kExitUsageError;
+        }
+        DocsServerState state;
+        if (!readDocsState(state)) {
+            std::fputs("The CP3 documentation server is not running.\n", stdout);
+            return kExitSuccess;
+        }
+        if (!docsProcessAlive(state.pid)) {
+            removeDocsState();
+            std::fputs("The CP3 documentation server was not running.\n", stdout);
+            return kExitSuccess;
+        }
+        terminateDocsProcess(state.pid);
+        for (int i = 0; i < 40 && docsProcessAlive(state.pid); ++i) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        }
+        removeDocsState();
+        std::fprintf(stdout, "Stopped the CP3 documentation server (port %u).\n",
+                     static_cast<unsigned>(state.port));
+        return kExitSuccess;
+    }
+
+    std::uint16_t port = 0;
+    bool foreground = false;
+    bool serve = false;
     for (std::size_t i = 1; i < args.size(); ++i) {
         if (args[i] == "--help" || args[i] == "-h") {
-            std::fputs("Usage: cp3 docs [--port <0-65535>]\n"
-                       "Serve the documentation bundled in this compiler on localhost.\n",
+            std::fputs("Usage: cp3 docs [--port <0-65535>] [--foreground]\n"
+                       "       cp3 docs stop\n"
+                       "Serve the documentation bundled in this compiler on localhost.\n"
+                       "By default the server runs in the background on a free port;\n"
+                       "stop it with `cp3 docs stop`. Humans open "
+                       "http://127.0.0.1:<port>/,\n"
+                       "AI agents read http://127.0.0.1:<port>/llms.txt\n",
                        stdout);
             return kExitSuccess;
         }
@@ -407,9 +722,43 @@ int cmdDocs(const std::vector<std::string>& args) {
             }
             continue;
         }
+        if (args[i] == "--foreground") {
+            foreground = true;
+            continue;
+        }
+        if (args[i] == "--serve") {
+            // Internal: the detached background server process itself.
+            serve = true;
+            foreground = true;
+            continue;
+        }
         std::fprintf(stderr, "cp3c docs: unknown option '%s'\n", args[i].c_str());
-        std::fputs("usage: cp3 docs [--port <0-65535>]\n", stderr);
+        std::fputs("usage: cp3 docs [--port <0-65535>] [--foreground] | cp3 docs stop\n", stderr);
         return kExitUsageError;
+    }
+
+    if (!foreground) {
+        // Default: run in the background and print the URLs straight away.
+        DocsServerState existing;
+        if (readDocsState(existing) && docsProcessAlive(existing.pid)) {
+            printDocsServerLines(existing.port, true);
+            return kExitSuccess;
+        }
+        removeDocsState();
+        if (!spawnDocsServerDetached(port)) {
+            std::fputs("cp3c docs: could not start the documentation server\n", stderr);
+            return kExitCompileError;
+        }
+        for (int i = 0; i < 60; ++i) {
+            DocsServerState started;
+            if (readDocsState(started)) {
+                printDocsServerLines(started.port, false);
+                return kExitSuccess;
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        }
+        std::fputs("cp3c docs: the documentation server did not start\n", stderr);
+        return kExitCompileError;
     }
 
 #if defined(_WIN32)
@@ -453,10 +802,9 @@ int cmdDocs(const std::vector<std::string>& args) {
     if (getsockname(server, reinterpret_cast<sockaddr*>(&address), &addressSize) == 0) {
         port = ntohs(address.sin_port);
     }
-    std::fprintf(stdout, "CP3 documentation is available at http://127.0.0.1:%u/\n",
-                 static_cast<unsigned>(port));
-    std::fputs("Press Ctrl+C to stop the local server.\n", stdout);
-    std::fflush(stdout);
+    writeDocsState(currentPid(), port);
+    printDocsServerLines(port, false);
+    if (!serve) std::fputs("Press Ctrl+C to stop the local server.\n", stdout);
     for (;;) {
         Socket client = ::accept(server, nullptr, nullptr);
         if (client == kInvalidSocket) continue;
