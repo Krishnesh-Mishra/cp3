@@ -1,0 +1,65 @@
+import { createServer } from "./cluster/index.cp3";
+import console from "std/console";
+import os from "std/os";
+import process from "std/process";
+import { env } from "std/env";
+
+// index.cp3 -- the supervisor entry. It executes exactly once.
+//
+// It does NOT run the HTTP app and does not spawn workers itself: it
+// only decides how many workers to run and hands that decision to
+// the cluster wrapper in ./cluster/index.cp3. The wrapper spawns one
+// worker thread per count; each worker runs ./app.cp3 independently
+// (its own module state, event loop and HTTP server) on the common
+// PORT. See README.md for the full architecture.
+//
+// Worker count resolution:
+//   1. the first numeric program argument, i.e.
+//      `cp3c run src/index.cp3 -- <n>` (parsed as a positive
+//      integer from process.argv -- under `cp3c run`, argv[0] is the
+//      built program's path and argv[1] is the first program
+//      argument, verified by dumping argv; this is not Node's
+//      argv[2] convention, so the scan below starts at index 1 and
+//      takes the first argument that parses as a positive integer);
+//   2. otherwise os.cpus() (the logical CPU count), minimum 1.
+//
+// The port is read by each worker from the PORT environment variable
+// (default 8080) in src/app.cp3 -- workers are threads in this
+// process, so they share this process's environment. The supervisor
+// reads it here only for its startup log line.
+//
+// createServer() never returns in normal operation: it suspends
+// holding the worker handles (see src/cluster/index.cp3), and the
+// await below keeps the supervisor alive for the process lifetime.
+// Ctrl+C / SIGTERM run the wrapper's single shutdown handler, after
+// which the runtime ends the process (exit 130/143) and the worker
+// threads end with it.
+
+let threads: usize = os.cpus();
+if (threads < 1) {
+  threads = 1;
+}
+if (process.argv.length > 1) {
+  for (let i: usize = 1; i < process.argv.length; i++) {
+    try {
+      const fromArgv: usize = parseTo<usize>(process.argv[i]);
+      if (fromArgv > 0) {
+        threads = fromArgv;
+        break;
+      }
+    } catch {
+      console.error(`ignoring non-numeric argument '${process.argv[i]}'`);
+    }
+  }
+}
+
+let port: u16 = 8080;
+try {
+  port = parseTo<u16>(env.get<string>("PORT", { default: "8080" }));
+} catch {
+  console.error("ignoring invalid PORT value, using 8080");
+}
+
+console.log(`supervisor: starting ${threads} worker(s) on port ${port}`);
+
+await createServer({ threads: threads });
