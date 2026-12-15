@@ -248,13 +248,19 @@ const hashMembers: readonly StdlibMember[] = [
     fn("xxhash64", "xxhash64(input: string | Buffer): u64", "XXH64 with the seed fixed to 0."),
 ];
 
-// std/io â€” docs: 18-io.md
+// std/io â€” docs: docs/content/package-management/03-native-libraries/04-async-native-io/
 const ioMembers: readonly StdlibMember[] = [
-    fn("waitReadable", "waitReadable(fd: f64): Promise<undefined>", "Await until fd is readable."),
-    fn("waitWritable", "waitWritable(fd: f64): Promise<undefined>", "Await until fd is writable."),
-    fn("pollUntilDone", "pollUntilDone(...): Promise<undefined>", "Drive a getSocket()/checkProgress poll loop to completion."),
+    fn("waitReadable", "waitReadable(fd: f64, options?: { timeout?: f64, signal?: AbortSignal, onStart?, onDone?, onError?, onTimeout?, onAbort?, onFinally? }): Promise<undefined>", "Await until fd is readable; options add a timeout (ms), AbortSignal cancellation and lifecycle callbacks."),
+    fn("waitWritable", "waitWritable(fd: f64, options?: { timeout?: f64, signal?: AbortSignal, onStart?, onDone?, onError?, onTimeout?, onAbort?, onFinally? }): Promise<undefined>", "Await until fd is writable; options add a timeout (ms), AbortSignal cancellation and lifecycle callbacks."),
+    fn("waitReadWrite", "waitReadWrite(fd: f64, options?: { timeout?: f64, signal?: AbortSignal, onStart?, onDone?, onError?, onTimeout?, onAbort?, onFinally? }): Promise<undefined>", "Await until fd is readable or writable, whichever comes first; options as for waitReadable."),
+    fn("pollUntilDone", "pollUntilDone(getSocket: () => f64, checkProgress: () => f64): Promise<undefined>; pollUntilDone(options: { socket: () => f64, poll: () => f64, status?: { reading?, writing?, readWrite?, done?, failed? }, timeout?, signal?, onStart?, onPoll?, onReading?, onWriting?, onDone?, onError?, onTimeout?, onAbort?, onFinally? }): Promise<undefined>", "Drive a socket step loop to completion: legacy (getSocket, checkProgress) form returning POLL_* constants, or object form { socket, poll, status?, ... } mapping raw codes (status defaults reading 1 / writing 2 / done 0 / failed -1; each entry is a code, code list or predicate, and a provided key replaces that state's default)."),
+    fn("waitUntil", "waitUntil(options: { check: () => bool, interval?: f64 | { initial: f64, maximum: f64, multiplier: f64 }, timeout?, signal?, onStart?, onPoll?, onDone?, onError?, onTimeout?, onAbort?, onFinally? }): Promise<undefined>", "Poll options.check() until it returns true, waiting interval (fixed ms, or { initial, maximum, multiplier } back-off) between checks; supports timeout, signal and lifecycle callbacks."),
+    fn("fromCallback", "fromCallback<T>(executor: (resolve: (value: T) => undefined, reject: (error: string) => undefined) => undefined, options?): Promise<T>", "Bridge a callback-style API to a promise: the executor receives resolve/reject; options add timeout, signal and lifecycle callbacks."),
+    fn("runBlocking", "runBlocking<T>(fn: () => T, options?: { workers?: f64, timeout?, signal?, onStart?, onDone?, onError?, onTimeout?, onAbort?, onFinally? }): Promise<T>", "Run a capture-free fn on a worker thread and resolve with its result; workers bounds max concurrency (0/omitted = ephemeral, one job at a time on a fresh thread with FIFO queue; N > 0 = persistent pool of N)."),
     constant("POLL_READING", "checkProgress verdict: await waitReadable(getSocket())."),
     constant("POLL_WRITING", "checkProgress verdict: await waitWritable(getSocket())."),
+    constant("POLL_DONE", "checkProgress verdict: the operation is done; pollUntilDone resolves."),
+    constant("POLL_FAILED", "checkProgress verdict: the operation failed; pollUntilDone rejects."),
 ];
 
 // std/env â€” docs: 02-env.md (named export `env`)
@@ -312,7 +318,7 @@ export const STDLIB_MODULES: readonly StdlibModule[] = [
     { specifier: "std/time", importStyle: "default", defaultName: "time", summary: "Monotonic Stopwatch factory and console timers.", members: timeMembers },
     { specifier: "std/readline", importStyle: "default", defaultName: "readline", summary: "Line reading over stdin.", members: readlineMembers },
     { specifier: "std/hash", importStyle: "default", defaultName: "hash", summary: "Non-crypto crc32/crc32c/fnv1a32/fnv1a64/xxhash64.", members: hashMembers },
-    { specifier: "std/io", importStyle: "default", defaultName: "io", summary: "Non-blocking fd readiness and pollUntilDone.", members: ioMembers },
+    { specifier: "std/io", importStyle: "default", defaultName: "io", summary: "Non-blocking fd readiness, pollUntilDone/waitUntil loops, fromCallback bridging and runBlocking worker threads.", members: ioMembers },
     { specifier: "std/env", importStyle: "named", defaultName: "env", summary: "Environment lookup and .env loading.", members: envMembers },
     { specifier: "std/url", importStyle: "named", defaultName: "URL", summary: "URL and URLSearchParams classes and percent encoding.", members: urlMembers, aliases: ["URL"] },
     { specifier: "std/text", importStyle: "named", defaultName: "TextEncoder", summary: "UTF-8 TextEncoder/TextDecoder.", members: textMembers, aliases: ["TextEncoder", "TextDecoder"] },

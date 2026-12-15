@@ -5,7 +5,7 @@
     "01-install-and-call",
     "02-pass-values-and-bytes",
     "03-adapt-native-apis",
-    "04-socket-readiness",
+    "04-async-native-io",
     "05-blocking-libraries-and-workers"
   ]
 }

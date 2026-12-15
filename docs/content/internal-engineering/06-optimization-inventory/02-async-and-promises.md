@@ -109,5 +109,5 @@ Open work includes broader async callback de-erasure and timer strategies for ca
 
 - [Ownership and garbage collection](./03-ownership-and-garbage-collection.md) — lifetime across the loop boundary
 - [Async and concurrency, in the language](../../language/99-global-builtins/index.md) — checked `parallel.*` signatures and diagnostics
-- [I/O readiness (std/io)](/package-management/03-native-libraries/04-socket-readiness/) and [Network](../../standard-library/13-network/index.md) — the user-facing APIs
+- [I/O readiness (std/io)](/package-management/03-native-libraries/04-async-native-io/) and [Network](../../standard-library/13-network/index.md) — the user-facing APIs
 - [Runtime libraries](../05-runtime-libraries.md) — libuv, uWebSockets and the rest of the native substrate

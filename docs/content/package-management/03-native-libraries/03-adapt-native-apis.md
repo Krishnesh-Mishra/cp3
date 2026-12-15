@@ -180,7 +180,7 @@ subscription.close();
 
 Native threads enqueue values, and `dispatch()` runs the listener on the CP3 thread that registered it. It returns the number of calls delivered. Call it whenever your application is ready to process events, then call `close()` on that same thread. The queue holds up to 1,024 pending events. Dispatch reports overflow or a listener error, and close discards pending events. A library that needs a synchronous decision from a foreign thread needs a native adapter.
 
-If the library exposes a socket and progress API, a CP3 loop can wait with [std/io](./04-socket-readiness.md). If reading events blocks, put the blocking read on a [worker](./05-blocking-libraries-and-workers.md). Callbacks passed to `io.pollUntilDone()` or `thread.on()` are invoked by the CP3 runtime.
+If the library exposes a socket and progress API, a CP3 loop can wait with [std/io](./04-async-native-io/index.md). If reading events blocks, put the blocking read on a [worker](./05-blocking-libraries-and-workers.md). Callbacks passed to `io.pollUntilDone()` or `thread.on()` are invoked by the CP3 runtime.
 
 ## Return a tagged C union
 
