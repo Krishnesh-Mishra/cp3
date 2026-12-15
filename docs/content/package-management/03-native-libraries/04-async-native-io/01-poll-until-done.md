@@ -1,5 +1,5 @@
 ---
-title: pollUntilDone: drive a socket operation to completion
+title: "pollUntilDone: drive a socket operation to completion"
 ---
 
 Use `io.pollUntilDone` when a native library provides an existing socket descriptor and an operation you can advance without blocking. The library owns the socket and protocol. CP3 waits for readiness between steps, and your code takes the next step each time the socket is ready. This page is the complete reference: both syntaxes, every option, custom status mapping, timeouts, signals, lifecycle callbacks, a manual-loop alternative, and worked examples.
