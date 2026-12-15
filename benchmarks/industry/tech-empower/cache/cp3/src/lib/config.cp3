@@ -1,0 +1,39 @@
+// lib/config -- PostgreSQL connection-string resolution from the
+// environment: CP3_PG_CONNINFO wins verbatim; otherwise the string is
+// built from CP3_PG_HOST/PORT/DB/USER/PASSWORD (defaults
+// 127.0.0.1/5432/helloworld/postgres/postgres).
+//
+// Preserved from the single-file original: CP3_PG_PORT is parsed -- and
+// exits 2 on garbage -- BEFORE the CP3_PG_CONNINFO override is consulted,
+// so a bad port is fatal even when the override is set.
+//
+// The only `postgres` package symbol used outside lib/db.cp3 is conninfo()
+// here (a pure string builder); every pool/query symbol lives in db.cp3.
+
+import { env } from "std/env";
+import console from "std/console";
+import process from "std/process";
+import { conninfo } from "postgres";
+
+export function getPgConninfo(): string {
+  let pgPort: i32;
+
+  try {
+    pgPort = parseTo<i32>(env.get<string>("CP3_PG_PORT", { default: "5432" }));
+  } catch {
+    console.error("Expected a PostgreSQL port from 0 through 65535");
+    process.exit(2);
+  }
+
+  const conninfoEnv = env.get<string>("CP3_PG_CONNINFO", { default: "" });
+
+  return conninfoEnv === ""
+    ? conninfo(
+        env.get<string>("CP3_PG_HOST", { default: "127.0.0.1" }),
+        pgPort,
+        env.get<string>("CP3_PG_DB", { default: "helloworld" }),
+        env.get<string>("CP3_PG_USER", { default: "postgres" }),
+        env.get<string>("CP3_PG_PASSWORD", { default: "postgres" })
+      )
+    : conninfoEnv;
+}

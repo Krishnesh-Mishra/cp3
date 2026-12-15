@@ -1,0 +1,8 @@
+// lib/random -- Math.random-based world id generator (ids span
+// 1..10000, as seeded).
+
+import Math from "std/math";
+
+export function randomWorldId(): i32 {
+  return (Math.floor(Math.random() * 10000) as i32) + 1;
+}

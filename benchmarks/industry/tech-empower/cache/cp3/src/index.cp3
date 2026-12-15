@@ -1,0 +1,82 @@
+import { createServer } from "std/network";
+import console from "std/console";
+import process from "std/process";
+import { handleCachedQueries } from "./controllers/worldController.cp3";
+import { initCache } from "./lib/cache.cp3";
+import { getRoutePaths } from "./routes/appRoutes.cp3";
+
+// tech-empower/cache (cp3 entry) -- the TechEmpower FrameworkBenchmarks
+// cached-queries test type against Redis + PostgreSQL, using
+// std/network for HTTP, the `postgres` package (async libpq client) for
+// the database miss path, and the `redis` package for the cache. The
+// other language entries in ../ (cpp, rust, go, js, java) implement the
+// same contract; see ../README.md for the exact wire definition.
+//
+//   GET /cached-queries?queries=N -> 200 application/json [world, ...]
+//                               (N clamped 1..500; each randomNumber comes
+//                               from Redis key "world:<id>" when cached,
+//                               else PostgreSQL + cache fill; Redis errors
+//                               are misses)
+//   anything else             -> 404
+//
+// Port is argv[1] like every other entry (default 8080). PostgreSQL
+// settings come from the environment (CP3_PG_CONNINFO wins, else
+// CP3_PG_HOST/PORT/DB/USER/PASSWORD; see lib/config.cp3) and Redis from
+// CP3_REDIS_HOST/PORT (see lib/cache.cp3). Install the packages first:
+//
+//   cp3 install https://github.com/Krishnesh-Mishra/postgres-cp3
+//   cp3 install https://github.com/Krishnesh-Mishra/redis-cp3
+//
+// This file is the entry only: port parse, server creation, route
+// registration (thin adapter over the controller -- in cp3 0.4.0
+// app.get() registration only codegens for inline arrows in this
+// module; see types.cp3/routes/appRoutes.cp3 for the probed limits),
+// the 404 fallback, and listen. The handler lives in
+// controllers/worldController.cp3, data access in lib/db.cp3 + lib/cache.cp3,
+// and the path table in routes/appRoutes.cp3.
+
+let port: u16 = 8080;
+if (process.argv.length > 1) {
+  try {
+    port = parseTo<u16>(process.argv[1]);
+  } catch {
+    console.error("Expected a port from 0 through 65535");
+    process.exit(2);
+  }
+}
+
+// Single server thread, deliberately -- re-verified with the pooled
+// cache layer (lib/cache.cp3): threads:parseTo<u8>(os.cpus() - 1) with
+// the 16-connection pool WEDGES under 20-way concurrent
+// /cached-queries?queries=20 (10s hammer x3: round 1 = 61 ok / 20
+// client-timeout errors in 15.5s, rounds 2-3 = 2 ok / 20 errors --
+// concurrent requests hang until the client times out while sequential
+// probes still answer 200 and the process stays alive; cross-thread
+// dispatch into the pooled cp3 client's socket/promise state is the
+// suspect). The earlier single-socket design instead crashed outright
+// (access violation 0xC0000005) multi-threaded. threads:1 + pool passes
+// the same 3x hammer cleanly (725/917/1035 req/s, 0 errors, cache
+// warming across rounds) because the one event loop interleaves the
+// concurrent network waits -- do not re-enable multi-thread here
+// without re-running that hammer.
+const app = createServer({ threads: parseTo<u8>(1) });
+
+const routes = getRoutePaths();
+
+app.get(routes.cachedQueries, async (req, res) => {
+  const r = await handleCachedQueries(req.query.get("queries") ?? "1");
+  res.header("Content-Type", r.contentType).text(r.body, r.status);
+});
+
+// Anything that matched no route above.
+app.use((req, res, next) => {
+  res.status(404).text("not found");
+});
+
+// Connect the shared Redis client before listen (failure is soft: the
+// cache layer retries per operation and falls back to PostgreSQL).
+await initCache();
+
+app.listen(port, () => {
+  console.log(`tech-empower cp3 listening on http://127.0.0.1:${port}`);
+});

@@ -1,0 +1,29 @@
+// helpers/httpHelpers -- pure request/serialization helpers shared by
+// the controller and the db layer: query-count clamping, lenient
+// text->i32 parsing, and the world JSON spelling. No I/O here.
+
+import { World } from "../types.cp3";
+
+export function clampQueries(raw: string): i32 {
+  let n: i32 = 1;
+  try {
+    n = parseTo<i32>(raw);
+  } catch {
+    n = 1;
+  }
+  if (n < 1) return 1;
+  if (n > 500) return 500;
+  return n;
+}
+
+export function toInt(text: string, fallback: i32): i32 {
+  try {
+    return parseTo<i32>(text);
+  } catch {
+    return fallback;
+  }
+}
+
+export function worldJson(world: World): string {
+  return `{"id":${world.id},"randomNumber":${world.randomNumber}}`;
+}

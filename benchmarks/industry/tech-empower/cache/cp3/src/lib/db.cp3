@@ -1,0 +1,50 @@
+// lib/db -- the PostgreSQL data layer: the one shared connection pool
+// and the single query this case needs (the /cached-queries cache-miss
+// fetch). ALL `postgres` package pool/query symbols are imported only
+// here (config.cp3 uses conninfo() alone to build the connection
+// string). poolQueryParams serializes per connection internally, so
+// handlers never share a live connection; every result is clear()ed.
+//
+// Failure sentinel (preserved from the single-file original):
+// fetchWorld returns World { id: 0 } on any failure -- id 0 is never
+// a seeded world id, so the controller maps it to a 500.
+
+import console from "std/console";
+import {
+  clear,
+  intParam,
+  poolCreate,
+  poolQueryParams,
+  resultError,
+  resultOk,
+  rowCount,
+  value
+} from "postgres";
+import { getPgConninfo } from "./config.cp3";
+import { toInt } from "../helpers/httpHelpers.cp3";
+import { World } from "../types.cp3";
+
+const pool = poolCreate(getPgConninfo(), 16, 0);
+
+export async function fetchWorld(id: i32): Promise<World> {
+  const res = await poolQueryParams(
+    pool,
+    "SELECT id, randomnumber FROM world WHERE id = $1",
+    intParam(id as i64)
+  );
+  if (!resultOk(res)) {
+    console.error(`world select failed: ${resultError(res)}`);
+    clear(res);
+    return { id: 0 as i32, randomNumber: 0 as i32 };
+  }
+  if (rowCount(res) < 1) {
+    clear(res);
+    return { id: 0 as i32, randomNumber: 0 as i32 };
+  }
+  const world: World = {
+    id: toInt(value(res, 0, 0), id),
+    randomNumber: toInt(value(res, 0, 1), 0)
+  };
+  clear(res);
+  return world;
+}

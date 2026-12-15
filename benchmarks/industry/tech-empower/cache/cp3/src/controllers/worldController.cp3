@@ -1,0 +1,48 @@
+// controllers/worldController -- logic for GET /cached-queries?queries=N
+// (N clamped 1..500 by helpers/clampQueries). The entry's adapter passes
+// the raw `queries` value (defaulting to "1" when absent) and writes
+// the returned HttpResult. /cached-queries consults Redis first
+// (lib/cache): a hit (any value other than cacheGetWorld's -1 sentinel)
+// skips PostgreSQL entirely; on a miss the row is fetched from
+// PostgreSQL and the cache populated. Redis errors never fail the
+// request -- they surface as misses. A sentinel world id 0 (see lib/db)
+// yields a 500 {"error":"database error"} JSON result.
+
+import { fetchWorld } from "../lib/db.cp3";
+import { cacheGetWorld, cacheSetWorld } from "../lib/cache.cp3";
+import { randomWorldId } from "../lib/random.cp3";
+import { clampQueries, worldJson } from "../helpers/httpHelpers.cp3";
+import { HttpResult, World } from "../types.cp3";
+
+export async function handleCachedQueries(queriesRaw: string): Promise<HttpResult> {
+  const count = clampQueries(queriesRaw);
+  let body = "[";
+  let failures = 0;
+  for (let i: i32 = 0; i < count; i = i + 1) {
+    const id = randomWorldId();
+    const cached = await cacheGetWorld(id);
+    let world: World;
+    if (cached !== -1) {
+      world = { id: id, randomNumber: cached };
+    } else {
+      const fetched = await fetchWorld(id);
+      if (fetched.id === 0) {
+        failures = failures + 1;
+        continue;
+      }
+      world = { id: fetched.id, randomNumber: fetched.randomNumber };
+      await cacheSetWorld(id, fetched.randomNumber);
+    }
+    if (body.length > 1) body += ",";
+    body += worldJson(world);
+  }
+  body += "]";
+  if (failures > 0) {
+    return {
+      contentType: "application/json",
+      body: "{\"error\":\"database error\"}",
+      status: 500 as u16
+    };
+  }
+  return { contentType: "application/json", body: body, status: 200 as u16 };
+}

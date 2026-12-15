@@ -1,0 +1,25 @@
+// routes/appRoutes -- the route table: the one method+path the entry
+// serves (GET /cached-queries), in the original registration order.
+//
+// Design note (cp3 0.4.0, probed): a registerRoutes(app) helper cannot
+// work -- the real server type cannot be named across modules (CP3304),
+// an untyped app parameter fails CP3401, a structural AppLike parameter
+// type-checks but fails C++ codegen (HttpServer does not convert to the
+// generated interface struct), and Router values / mount middleware
+// have no cross-module C++ spelling. Registration therefore stays in
+// index.cp3 (a thin adapter calling the controller), and this module
+// owns the table that adapter registers against.
+
+// Flat string fields (the route is GET, registered with app.get in the
+// entry): a nested { method, path } shape does not survive cross-module
+// member access in cp3 0.4.0 (CP3401 probed).
+
+export interface RoutePaths {
+  cachedQueries: string;
+}
+
+export function getRoutePaths(): RoutePaths {
+  return {
+    cachedQueries: "/cached-queries"
+  };
+}
