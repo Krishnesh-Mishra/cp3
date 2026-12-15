@@ -171,6 +171,9 @@ bool Analyzer::tryInferMemberCall(CallExpr& call, MemberExpr& m, Type& out) {
     if (tryInferFsMemberCall(call, m, out)) return true;
     // std/network generics: `res.json<T>()` / `req.json<T>()` (src/std/network/sema.cpp).
     if (tryInferNetworkMemberCall(call, m, out)) return true;
+    // std/io call-site typing: options shapes, generics, capture check
+    // (src/std/io/sema.cpp).
+    if (tryInferIoMemberCall(call, m, out)) return true;
     // The regular-array callback folds (`map` / `reduce`;
     // src/language/arrays/sema_methods.cpp); the family hook owns `fill`.
     if (tryInferArrayCall(call, m, out)) return true;

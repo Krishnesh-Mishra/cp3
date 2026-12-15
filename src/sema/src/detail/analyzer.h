@@ -484,6 +484,10 @@ private:
     bool tryInferFsMemberCall(CallExpr& call, MemberExpr& m, Type& out);
     // std/io fd readiness and poll helper.
     std::optional<Type> ioMember(const std::string& prop);
+    // std/io call-site typing (src/std/io/sema.cpp): options shapes,
+    // fromCallback/runBlocking generic inference and the capture-free
+    // worker check.
+    bool tryInferIoMemberCall(CallExpr& call, MemberExpr& m, Type& out);
     bool tryInferStringBuiltin(CallExpr& call, const Identifier& id, Type& out);
 
     // --- std/network (src/std/network/sema.cpp) ------------------------------
