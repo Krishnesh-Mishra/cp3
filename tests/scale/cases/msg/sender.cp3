@@ -1,0 +1,33 @@
+// tests/scale/cases/msg/sender.cp3 - G-msg fixture worker (file worker).
+//
+// One instance of this file runs per worker thread. The supervisor
+// (supervisor.cp3, same folder) sends exactly one command on the
+// typed Thread channel; this worker replies with `count` sequenced
+// messages via thread.postMessage -- the existing Worker FIFO
+// channel (deep-copied values, per-sender FIFO delivery; see
+// tests/cases/executions/concurrency/worker_* and
+// examples/server-multithreaded/src/app.cp3 for the same idiom).
+//
+// Payload encoding: the channel types are f64 in both directions
+// (the scalar form exercised by every worker_* case; record
+// literals constructed worker-side are rejected with CP3907 in the
+// current frontend, so sender+seq are packed into one number):
+//
+//   command  = sender * 1000000 + count     (supervisor -> worker)
+//   message  = sender * 1000000 + seq       (worker -> supervisor)
+//
+// Exact for the harness's sizes (sender < 1000, count/seq < 1000000,
+// far below 2^53). The worker entry must default-export one
+// non-async arrow whose parameter is annotated Thread<In, Out>.
+
+import Math from "std/math";
+
+export default (thread: Thread<f64, f64>) => {
+  thread.on("message", (cmd: f64) => {
+    const sender: f64 = Math.floor(cmd / 1000000);
+    const count: f64 = cmd - sender * 1000000;
+    for (let seq: f64 = 1; seq <= count; seq++) {
+      thread.postMessage(sender * 1000000 + seq);
+    }
+  });
+};

@@ -1,0 +1,58 @@
+// tests/scale/cases/atomics/worker.cp3 - G-atomics fixture worker.
+//
+// EXPECTED-BLOCKED: this fixture is written against the locked
+// design API for std/concurrency shared memory
+// (SharedResource.getOrCreate + Atomics.add/load). That API has NOT
+// landed in the canonical binary yet: `cp3c check` fails CP3304
+// ("module 'std/concurrency' does not export 'Atomics' /
+// 'SharedResource'"). Sema for SharedResource.getOrCreate(key,
+// factory, methods?) is landing in src/std/concurrency/sema.cpp
+// (unbuilt in the canonical binary at time of writing; Atomics.add/
+// load do not exist anywhere in tree yet). The harness reports
+// G-atomics BLOCKED with tree-scan + compiler evidence until both
+// symbols are present in non-comment code.
+//
+// The intended protocol once the API lands:
+//   * The supervisor creates the named resource
+//     "scale:atomics:counter".
+//   * Each worker obtains the SAME shared resource by name
+//     (SharedResource.getOrCreate) -- this is the cross-worker
+//     sharing under test: increments from different worker threads
+//     must all land on one counter.
+//   * On command (f64-packed: adds * 1000000 + subs) the worker
+//     performs `adds` Atomics.add(counter, 1) and `subs`
+//     Atomics.add(counter, -1) operations (mixed-op invariant: net
+//     contribution per worker is exactly adds - subs), then replies
+//     with the f64 value 1 ("done") on the FIFO channel. Scalar f64
+//     payloads are used because record literals constructed
+//     worker-side are rejected with CP3907 in the current frontend
+//     (see tests/scale/cases/msg/sender.cp3).
+//
+// When SharedResource/Atomics land in the binary, align the exact
+// spellings with the landed surface and update this header. Known
+// drift to reconcile at that point (from the in-tree sema): landed
+// getOrCreate requires a factory argument --
+// getOrCreate(key, factory, methods?) -> Promise<SharedResource<T>>
+// -- and T must be a shareable HANDLE type (primitives rejected), so
+// the counter below will need a handle-typed resource and possibly
+// adapter-serialized add/load methods instead of free Atomics.*
+// calls. The harness gate logic (exact-total verification) does
+// not change.
+
+import Math from "std/math";
+import { Atomics, SharedResource } from "std/concurrency";
+
+export default (thread: Thread<f64, f64>) => {
+  const counter = SharedResource.getOrCreate("scale:atomics:counter");
+  thread.on("message", (cmd) => {
+    const adds: f64 = Math.floor(cmd / 1000000);
+    const subs: f64 = cmd - adds * 1000000;
+    for (let i: f64 = 1; i <= adds; i++) {
+      Atomics.add(counter, 1);
+    }
+    for (let i: f64 = 1; i <= subs; i++) {
+      Atomics.add(counter, -1);
+    }
+    thread.postMessage(1);
+  });
+};

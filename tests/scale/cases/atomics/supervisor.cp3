@@ -1,0 +1,120 @@
+import console from "std/console";
+import process from "std/process";
+import { Atomics, SharedResource } from "std/concurrency";
+
+// tests/scale/cases/atomics/supervisor.cp3 - G-atomics fixture.
+//
+// EXPECTED-BLOCKED (see worker.cp3 header): written against the
+// locked design API (std/concurrency SharedResource.getOrCreate +
+// Atomics.add/load), which has not landed in the canonical binary
+// yet (CP3304; sema is landing in-tree). The harness reports
+// BLOCKED with evidence until both symbols exist in tree and in
+// the binary; align the exact spellings with the landed API when
+// that happens (landed getOrCreate takes a factory argument and
+// returns Promise<SharedResource<T>> -- see worker.cp3 header).
+//
+// Intended run (once the API lands):
+//   cp3c run supervisor.cp3 -- <N> <addsPerWorker> <subsPerWorker>
+// Defaults: N=20, adds=1000, subs=250 per worker.
+//
+// N file-workers (./worker.cp3) each perform `adds` increments and
+// `subs` decrements on ONE cross-worker shared counter. The
+// supervisor waits for every worker's done reply (f64 1) on its
+// FIFO channel, then reads the counter with Atomics.load and
+// checks the mixed-op invariant: total == N * (adds - subs)
+// EXACTLY. Any lost update (non-atomic read-modify-write) makes
+// the total smaller; any double-count makes it larger.
+//
+// Output protocol (parsed by tests/scale/run_scale_gates.py):
+//   READY|workers=<N>|adds=<A>|subs=<S>|expected=<N*(A-S)>
+//   TOTAL|value=<v>|expected=<e>|match=<true|false>
+// Exit codes: 0 = exact match; 1 = mismatch; 2 = worker error.
+
+const ADDS_PER_WORKER: f64 = 1000;
+const SUBS_PER_WORKER: f64 = 250;
+
+let workerCount: f64 = 20;
+let addsPerWorker: f64 = ADDS_PER_WORKER;
+let subsPerWorker: f64 = SUBS_PER_WORKER;
+
+// Manual decimal parse (parseTo<T> codegen is broken in the current
+// canonical build; see cases/msg/supervisor.cp3 for the evidence).
+function parseCount(text: string): f64 {
+  let value: f64 = 0;
+  if (text.length < 1) {
+    return -1;
+  }
+  for (let i: usize = 0; i < text.length; i++) {
+    const code: f64 = text.charCodeAt(i);
+    if (code < 48 || code > 57) {
+      return -1;
+    }
+    value = value * 10 + (code - 48);
+  }
+  return value;
+}
+
+if (process.argv.length > 1) {
+  let slot: f64 = 0;
+  for (let i: usize = 1; i < process.argv.length; i++) {
+    const v: f64 = parseCount(process.argv[i]);
+    if (v > 0) {
+      if (slot == 0) {
+        workerCount = v;
+      } else if (slot == 1) {
+        addsPerWorker = v;
+      } else if (slot == 2) {
+        subsPerWorker = v;
+      }
+      slot = slot + 1;
+    } else {
+      console.error(`ignoring non-numeric argument '${process.argv[i]}'`);
+    }
+  }
+}
+
+const counter = SharedResource.getOrCreate("scale:atomics:counter");
+const expectedNet: f64 = workerCount * (addsPerWorker - subsPerWorker);
+
+let doneCount: f64 = 0;
+
+function finishIfComplete(): undefined {
+  if (doneCount == workerCount) {
+    const total: f64 = Atomics.load(counter);
+    let matchNow: bool = true;
+    if (total != expectedNet) {
+      matchNow = false;
+    }
+    console.log(`TOTAL|value=${total}|expected=${expectedNet}|match=${matchNow}`);
+    if (matchNow) {
+      process.exit(0);
+    }
+    process.exit(1);
+  }
+  return undefined;
+}
+
+async function spawnAndHold(remaining: f64, index: f64): Promise<undefined> {
+  if (remaining > 0) {
+    const workerIndex: f64 = index;
+    const worker = new Worker("./worker.cp3");
+    worker.on("message", (msg) => {
+      doneCount = doneCount + 1;
+      finishIfComplete();
+    });
+    worker.on("error", (err) => {
+      console.error(`worker ${workerIndex} error: ${err}`);
+      console.log(`TOTAL|value=-1|expected=${expectedNet}|match=false|worker_error=true`);
+      process.exit(2);
+    });
+    worker.postMessage(addsPerWorker * 1000000 + subsPerWorker);
+    await spawnAndHold(remaining - 1, index + 1);
+  } else {
+    const never: Promise<undefined> = new Promise<undefined>(() => {});
+    await never;
+  }
+  return undefined;
+}
+
+console.log(`READY|workers=${workerCount}|adds=${addsPerWorker}|subs=${subsPerWorker}|expected=${expectedNet}`);
+await spawnAndHold(workerCount, 0);
