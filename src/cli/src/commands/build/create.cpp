@@ -14,13 +14,9 @@
 //      (findCp3Root in src/cli/src/toolchain/runtime/util.cpp: $CP3_ROOT,
 //      else the executable's ancestors owning src/runtime + src/std, else
 //      this file's compile-time ancestors). The installed layout ships
-//      examples/ at the install root beside bin/.
-//   4. <exe-dir>/../../examples/<example> and
-//      <exe-dir>/../../../examples/<example> (the latter is the
-//      build/windows-release/bin repo layout), then
-//      <exe-dir>/../examples/<example> (installed-layout guess), for
-//      executables copied beside an examples/ tree that the shipped-tree
-//      search above cannot recognise.
+//      examples/ at the install root beside bin/. There are deliberately
+//      no exe-relative "../examples" guesses: from an installed
+//      <root>/bin/cp3c.exe they would point outside the install root.
 //
 // Only project directories resolve or are listed: a direct child of an
 // examples root counts as a project when it contains package.json,
@@ -80,8 +76,7 @@ void printCreateHelp() {
         "src/index.cp3 - resolved in order from $CP3_EXAMPLES_DIR,\n"
         "./examples in the current directory, and <cp3-root>/examples,\n"
         "where <cp3-root> is $CP3_ROOT or the directory owning this\n"
-        "compiler's shipped trees (its install root or checkout), then\n"
-        "an examples directory beside the cp3c executable.\n"
+        "compiler's shipped trees (its install root or checkout).\n"
         "Artifact directories (.cp3, node_modules, build, ...) are skipped.\n",
         stdout);
 }
@@ -464,15 +459,6 @@ int cmdCreate(const std::vector<std::string>& args) {
     if (const fs::path repoRoot = repositoryRoot(); !repoRoot.empty()) {
         addRoot(repoRoot / "examples");
     }
-    // Exe-relative fallbacks for a copied executable beside an examples/
-    // tree (see the file header), in order: ../../, ../../../ (the
-    // build/windows-release/bin repo layout), then ../ (installed guess).
-    if (const fs::path exeDir = executableDirectory(); !exeDir.empty()) {
-        addRoot(exeDir / ".." / ".." / "examples");
-        addRoot(exeDir / ".." / ".." / ".." / "examples");
-        addRoot(exeDir / ".." / "examples");
-    }
-
     fs::path source;
     for (const fs::path& root : roots) {
         const fs::path candidate = root / example;
