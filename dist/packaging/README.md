@@ -163,25 +163,49 @@ python vendor/tools/bundle-toolchain.py --llvm "$env:ProgramFiles/LLVM" `
 
 ### Linux x64
 
-The current Linux bundle uses the Ubuntu 26.04 build environment with Clang
-and LLD 21.1.8, GCC 15.2.0, and glibc development headers. Install
-`clang-21`, `lld-21`, `libclang1-21`, `gcc-15`, `g++-15`,
-`libc6-dev`, `linux-libc-dev`, and `patchelf` on the packaging machine.
+The Linux bundle is distro-agnostic: one archive serves every glibc-based
+distro (Debian, Ubuntu, Arch, Kali, Fedora, ...). The contract is a glibc
+version, not a distro name. musl-based systems (e.g. Alpine) are not glibc
+and are not supported by the glibc-linked binaries.
+
+The oldest supported glibc is **2.38** (override deliberately with
+`CP3_MAX_GLIBC` only when dropping older-glibc distros). 2.38 is the floor
+the pinned Clang 21 libraries (libLLVM/libclang/libstdc++) already require,
+so it is the lowest target reachable without rebuilding LLVM itself. The
+bundler copies shared libraries from the packaging host, so assemble the
+bundle on a host whose glibc is at that floor or older -- `bundle-toolchain.py`
+refuses any bundled binary/library requiring more (v0.4.0 shipped Ubuntu
+26.04 `libedit.so.2`/`libtinfo.so.6` needing GLIBC_2.42, which failed to load
+on Debian 13's glibc 2.41). `dist/packaging/linux/package.sh` re-checks the
+staged tree the same way before it will write an archive.
+
+Install Clang/LLD 21.1.8, GCC 15.2.0, glibc development headers, and
+`patchelf` on the packaging machine (on Debian-family hosts:
+`clang-21`, `lld-21`, `libclang1-21`, `gcc-15`, `g++-15`, `libc6-dev`,
+`linux-libc-dev`).
 
 ```sh
 python3 vendor/tools/bundle-toolchain.py --llvm /usr/lib/llvm-21 \
     --gcc /usr/bin/gcc-15 --out build/toolchains/linux-x64
 ```
 
-The tested Ubuntu 26.04 bundle needs host glibc 2.42 or newer and a compatible
-C++ runtime for the compiler itself. The bundle contains the development files needed to link
-generated programs. The assembler copies the Clang/LLD shared dependencies
+The bundle contains the development files needed to link generated
+programs. The assembler copies the Clang/LLD shared dependencies
 and gives them relative search paths so the installation can move.
 
-Verify a staged installation with
-`python tests/cases/packaging/verify_bundled_toolchain.py <stage>/cp3`. It checks
-toolchain selection, `run`, a release build, and `native-install` with a
-restricted `PATH` and isolated toolchain settings.
+After writing the tarball, `package.sh` extracts that exact archive and
+runs Hello World from the extracted install (`cp3 doctor`, then
+`tests/cases/packaging/verify_bundled_toolchain.py`: toolchain selection,
+`run`, `build --release`, executing the built program, and
+`native-install`, with a restricted `PATH` and isolated toolchain
+settings). If the tarball smoke fails, the archive and checksums are
+deleted -- nothing publishable is produced. `--skip-smoke` and `--no-run`
+skip it. The same script can be run manually against any staged or
+extracted tree:
+
+```sh
+python3 tests/cases/packaging/verify_bundled_toolchain.py <stage>/cp3
+```
 
 ## Linux third-party caveat
 

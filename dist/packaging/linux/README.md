@@ -61,7 +61,16 @@ Same contract as the Windows package:
 The `bin/cp3` shim sets `CP3_ROOT` to the install root before forwarding to
 `bin/cp3c`, so the tree works from any directory and through a `PATH` symlink.
 The staging smoke test builds and runs a program that uses `std/network` to
-exercise nested header roots and the packaged native libraries.
+exercise nested header roots and the packaged native libraries. After the
+tarball is written, the packager also extracts that exact archive and runs
+Hello World from the extracted install (`cp3 doctor`, `cp3 run`,
+`build --release`, and executing the built program); a failure deletes the
+archive and checksums so nothing untested is left to publish
+(`--skip-smoke`/`--no-run` skip this). Packaging also refuses a bundled
+package whose binaries/libraries require a glibc newer than the oldest
+supported one (2.38 by default; `CP3_MAX_GLIBC` raises it deliberately) --
+that version is the same for every glibc-based distro (Debian, Ubuntu,
+Arch, Kali, ...), so the archive is not tied to any one distro's build host.
 
 ## Install
 
@@ -79,7 +88,9 @@ existing install with `--force`.
 Build machine: CMake 3.20+, Ninja or Make, a C++23 compiler, `sha256sum`,
 `tar`, and the [prepared toolchain](../README.md#assemble-the-private-toolchain).
 
-End-user machine: a compatible Linux runtime. Full packages include Clang and the target development files. The compiler,
+End-user machine: any glibc-based Linux (Debian, Ubuntu, Arch, Kali, Fedora,
+...) with glibc 2.38 or newer; musl-based systems (e.g. Alpine) are not
+supported. Full packages include Clang and the target development files. The compiler,
 headers, runtime sources and vendor libraries are shipped in the tree.
 
 ## Third-party archives

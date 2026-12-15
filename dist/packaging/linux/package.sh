@@ -44,6 +44,15 @@ UNTESTED=0
 # run it directly. Word splitting on purpose: the user passes a prefix.
 RUNNER="${CP3_PACKAGE_RUNNER:-}"
 
+# Oldest glibc the public download supports, for every glibc-based distro
+# alike (Debian, Ubuntu, Arch, Kali, Fedora, ...; the distro name is
+# irrelevant, this version is the contract). 2.38 matches the pinned
+# Clang 21 libraries' own floor. v0.4.0 copied Ubuntu 26.04 libedit.so.2 /
+# libtinfo.so.6 (GLIBC_2.42) into the bundle, which then failed to load on
+# Debian 13 (glibc 2.41); packaging now refuses such a bundle. Raise the
+# floor only by consciously dropping older-glibc distros (CP3_MAX_GLIBC).
+MAX_GLIBC="${CP3_MAX_GLIBC:-2.38}"
+
 ARCH=$(uname -m)
 case "$ARCH" in
     x86_64|amd64) ARCH=x64 ;;
@@ -63,7 +72,8 @@ Usage: dist/packaging/linux/package.sh [options]
   --version <version>     product version (default: version.txt)
   --arch <arch>           package architecture label (default: uname -m)
   --no-vsix               do not stage dist/extensions/cp3-vscode/dist/*.vsix
-  --skip-smoke            do not compile/run the staged smoke program
+  --skip-smoke            do not compile/run the staged smoke program or the
+                          exact-tarball smoke test
   --no-run                do not execute the staged compiler at all (foreign
                           architecture with no emulator): the manifest records
                           compiler_version as unverified and the smoke is skipped
@@ -185,6 +195,96 @@ if [ "$SYSTEM_TOOLCHAIN" -eq 0 ]; then
     toolchain_prerequisite="Clang $toolchain_version and its target development files are included."
 else
     toolchain_prerequisite="This development package uses system Clang and Linux C++ development files."
+fi
+
+# --- glibc floor gate ----------------------------------------------------------
+# Refuse to stage a bundle whose binaries/libraries need a newer glibc than
+# the oldest supported one (see MAX_GLIBC above). A same-host smoke test
+# cannot catch this class of breakage - the build host's glibc satisfies
+# its own libraries - so check the ELF version requirements directly.
+glibc_mode=system
+if [ "$SYSTEM_TOOLCHAIN" -eq 0 ]; then
+    glibc_mode=bundled
+fi
+info "glibc: checking staged binaries against oldest supported glibc $MAX_GLIBC"
+glibc_gate_status=0
+python3 - "$STAGE" "$MAX_GLIBC" "$glibc_mode" <<'PY' || glibc_gate_status=$?
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+stage = Path(sys.argv[1])
+raw_max = sys.argv[2].strip() or "2.38"
+mode = sys.argv[3]
+match = re.fullmatch(r"(\d+)\.(\d+)", raw_max)
+if not match:
+    print(f"package: CP3_MAX_GLIBC must be <major>.<minor>, got {raw_max!r}", file=sys.stderr)
+    sys.exit(2)
+limit = (int(match.group(1)), int(match.group(2)))
+
+
+def elf_floor(path):
+    if shutil.which("readelf"):
+        try:
+            text = subprocess.check_output(
+                ["readelf", "-V", str(path)], text=True, stderr=subprocess.STDOUT
+            )
+        except (OSError, subprocess.CalledProcessError):
+            text = ""
+        versions = [(int(a), int(b)) for a, b in re.findall(r"GLIBC_(\d+)\.(\d+)", text)]
+        if versions:
+            return max(versions)
+    try:
+        data = path.read_bytes()
+    except OSError:
+        return None
+    versions = [(int(a), int(b)) for a, b in re.findall(rb"GLIBC_(\d+)\.(\d+)", data)]
+    return max(versions) if versions else None
+
+
+candidates = [
+    stage / "bin" / "cp3c",
+    stage / "toolchain" / "bin" / "clang++",
+    stage / "toolchain" / "bin" / "ld.lld",
+]
+candidates += sorted((stage / "toolchain" / "lib").glob("*.so*"))
+floor = None
+offenders = []
+for candidate in candidates:
+    if not candidate.is_file() or candidate.is_symlink():
+        continue
+    version = elf_floor(candidate)
+    if version is None:
+        continue
+    floor = version if floor is None or version > floor else floor
+    if version > limit:
+        offenders.append((candidate.relative_to(stage).as_posix(), version))
+if floor is not None:
+    print(
+        f"package: staged binaries require glibc >= {floor[0]}.{floor[1]} "
+        f"(oldest supported {limit[0]}.{limit[1]})"
+    )
+else:
+    print(
+        "package: warning: could not determine the glibc floor of the "
+        "staged binaries (no readelf, no GLIBC strings found)",
+        file=sys.stderr,
+    )
+for name, version in offenders:
+    print(f"package: {name} needs GLIBC_{version[0]}.{version[1]}", file=sys.stderr)
+if offenders and mode == "bundled":
+    sys.exit(1)
+if offenders:
+    print(
+        "package: warning: system-toolchain development package exceeds "
+        "the glibc floor; not failing it (bundled release packages fail)",
+        file=sys.stderr,
+    )
+PY
+if [ "$glibc_gate_status" -ne 0 ]; then
+    fail "staged binaries exceed the oldest supported glibc $MAX_GLIBC; rebuild or replace the named libraries against glibc $MAX_GLIBC, or set CP3_MAX_GLIBC deliberately to raise the floor"
 fi
 
 copy_tree "$ROOT/src/runtime/include" "$STAGE/include/runtime" "runtime header tree"
@@ -510,6 +610,96 @@ fi
 archive="$OUT_DIR/cp3-$VERSION-linux-$ARCH$suffix.tar.gz"
 rm -f "$archive"
 tar -C "$OUT_DIR" -czf "$archive" cp3 install.sh
+
+# --- exact-tarball smoke -------------------------------------------------------
+# Exercise the archive that is about to be published, not just the staged
+# tree: extract it fresh and run Hello World from the extracted install
+# (`cp3 run`, `build --release`, then execute the built program with no
+# CP3 on PATH, via tests/cases/packaging/verify_bundled_toolchain.py for
+# bundled packages). On failure the archive and any checksums are removed,
+# so nothing publishable is left behind. The glibc gate above catches the
+# version mismatch a same-host run cannot see; this catches tarball,
+# layout and install breakage in the exact bytes being shipped.
+if [ "$SKIP_SMOKE" -eq 1 ] || [ "$NO_RUN" -eq 1 ]; then
+    if [ "$NO_RUN" -eq 1 ]; then
+        info "tarball-smoke: skipped (--no-run; staged compiler not executed)"
+    else
+        info "tarball-smoke: skipped (--skip-smoke)"
+    fi
+else
+    tarball_tmp=$(mktemp -d "${TMPDIR:-/tmp}/cp3-tarball-smoke-XXXXXX")
+    tar -xzf "$archive" -C "$tarball_tmp"
+    extracted="$tarball_tmp/cp3"
+    tarball_ok=1
+    if [ ! -x "$extracted/bin/cp3c" ]; then
+        printf '%s\n' "package: extracted tarball has no executable bin/cp3c" >&2
+        tarball_ok=0
+    elif [ -n "$RUNNER" ]; then
+        mkdir -p "$tarball_tmp/hello"
+        printf '%s\n' 'import console from "std/console";' \
+            'console.log("hello from tarball");' > "$tarball_tmp/hello/main.cp3"
+        hello_status=0
+        # shellcheck disable=SC2086
+        hello_output=$(CP3_ROOT="$extracted" $RUNNER "$extracted/bin/cp3c" run "$tarball_tmp/hello/main.cp3" 2>&1) || hello_status=$?
+        if [ "$hello_status" -ne 0 ] || ! printf '%s' "$hello_output" | grep -q "hello from tarball"; then
+            printf '%s\n' "$hello_output" >&2
+            tarball_ok=0
+        fi
+    elif [ -n "$toolchain_version" ]; then
+        doctor_output=""
+        doctor_status=0
+        doctor_output=$("$extracted/bin/cp3" doctor 2>&1) || doctor_status=$?
+        if [ "$doctor_status" -ne 0 ]; then
+            printf '%s\n' "$doctor_output" >&2
+            tarball_ok=0
+        else
+            printf '%s\n' "$doctor_output"
+            verify_output=""
+            if ! verify_output=$(python3 "$ROOT/tests/cases/packaging/verify_bundled_toolchain.py" "$extracted" 2>&1); then
+                printf '%s\n' "$verify_output" >&2
+                tarball_ok=0
+            else
+                info "tarball-smoke: $verify_output"
+            fi
+        fi
+    else
+        mkdir -p "$tarball_tmp/hello"
+        printf '%s\n' 'import console from "std/console";' \
+            'console.log("hello from tarball");' > "$tarball_tmp/hello/main.cp3"
+        hello_status=0
+        hello_output=$(
+            cd "$tarball_tmp/hello"
+            CP3_ROOT="$extracted" "$extracted/bin/cp3c" run main.cp3 2>&1
+        ) || hello_status=$?
+        if [ "$hello_status" -ne 0 ] || ! printf '%s' "$hello_output" | grep -q "hello from tarball"; then
+            printf '%s\n' "$hello_output" >&2
+            tarball_ok=0
+        fi
+        if [ "$tarball_ok" -eq 1 ]; then
+            build_status=0
+            build_output=$(
+                cd "$tarball_tmp/hello"
+                CP3_ROOT="$extracted" "$extracted/bin/cp3c" build main.cp3 --release 2>&1
+            ) || build_status=$?
+            exe_output=""
+            exe_status=0
+            if [ "$build_status" -eq 0 ]; then
+                exe_output=$("$tarball_tmp/hello/.cp3/out/main" 2>&1) || exe_status=$?
+            fi
+            if [ "$build_status" -ne 0 ] || [ "$exe_status" -ne 0 ] || ! printf '%s' "$exe_output" | grep -q "hello from tarball"; then
+                printf '%s\n' "$build_output" "$exe_output" >&2
+                tarball_ok=0
+            fi
+        fi
+    fi
+    rm -rf "$tarball_tmp"
+    if [ "$tarball_ok" -ne 1 ]; then
+        rm -f "$archive" "$OUT_DIR/SHA256SUMS.txt"
+        fail "exact-tarball smoke failed; archive and checksums removed (nothing publishable was produced)"
+    fi
+    info "tarball-smoke: extracted archive built and ran Hello World"
+fi
+
 archive_hash=$(sha256sum "$archive" | cut -d' ' -f1)
 printf '%s  %s\n' "$archive_hash" "$(basename "$archive")" > "$OUT_DIR/SHA256SUMS.txt"
 

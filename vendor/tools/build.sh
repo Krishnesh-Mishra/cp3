@@ -39,7 +39,7 @@ Usage: vendor/tools/build.sh [options]
   --jobs <n>          parallel build jobs (default: CPU count)
   --clean             remove the build tree before configuring
   --no-package        build only; skip packaging
-  --skip-smoke        skip the staged hello-world smoke test
+  --skip-smoke        skip the staged and exact-tarball smoke tests
   --no-vsix           do not stage the VS Code extension
   -h, --help          show this help
 EOF

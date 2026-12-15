@@ -98,17 +98,39 @@ def glibc_floor(text):
     return floor
 
 
+# Oldest glibc the public Linux download supports, identical for every
+# glibc-based distro (Debian, Ubuntu, Arch, Kali and Fedora all ship
+# glibc; the distro name is irrelevant, this version is the contract).
+# 2.38 is the floor the pinned Clang 21 binaries already require
+# (libLLVM/libclang/libstdc++), hence also the lowest target reachable
+# without rebuilding LLVM itself. musl-based systems (e.g. Alpine) are
+# not glibc and are out of scope. Raise the floor only by consciously
+# dropping older-glibc distros: CP3_MAX_GLIBC=2.41 <bundler args>.
+OLDEST_SUPPORTED_GLIBC = (2, 38)
+
+
+def max_glibc():
+    raw = os.environ.get("CP3_MAX_GLIBC", "").strip()
+    if not raw:
+        return OLDEST_SUPPORTED_GLIBC
+    match = re.fullmatch(r"(\d+)\.(\d+)", raw)
+    if not match:
+        raise ValueError(f"CP3_MAX_GLIBC must be <major>.<minor>, got {raw!r}")
+    return (int(match.group(1)), int(match.group(2)))
+
+
 def record_glibc_floor(root):
-    """Record the oldest glibc the bundled binaries/libraries can run on.
+    """Record, and enforce, the bundle's glibc floor.
 
     The shared libraries copied by copy_shared_dependencies come from
     this build host, so they may require GLIBC versions newer than a
-    user's host provides (Debian 13 ships glibc 2.41; a libedit.so.2
-    built against GLIBC_2.42 then fails to load with "version
-    GLIBC_2.42 not found"). `cp3 doctor` compares this floor against
-    the host glibc and flags the mismatch before it bites mid-build.
+    user's host provides. That is exactly how v0.4.0 shipped: Ubuntu
+    26.04-built libedit.so.2/libtinfo.so.6 need GLIBC_2.42 and fail to
+    load on any older glibc (e.g. Debian 13's 2.41) at first use. Refuse
+    to assemble such a bundle instead of recording the damage;
+    `cp3 doctor` still compares the recorded floor against the host.
     """
-    floor = None
+    floors = {}
     candidates = [root / "bin" / name for name in ("clang++", "ld.lld")]
     candidates += sorted((root / "lib").glob("*.so*"))
     for candidate in candidates:
@@ -119,12 +141,29 @@ def record_glibc_floor(root):
         except (OSError, subprocess.CalledProcessError):
             continue
         version = glibc_floor(text)
-        if version is not None and (floor is None or version > floor):
-            floor = version
-    if floor is None:
+        if version is not None:
+            floors[candidate.name] = version
+    if not floors:
         raise ValueError(
             "no GLIBC version requirements found in bundled binaries "
             "(is readelf available on this host?)"
+        )
+    floor = max(floors.values())
+    limit = max_glibc()
+    offenders = sorted(
+        (name, version) for name, version in floors.items() if version > limit
+    )
+    if offenders:
+        listing = ", ".join(
+            f"{name} needs GLIBC_{version[0]}.{version[1]}"
+            for name, version in offenders
+        )
+        raise ValueError(
+            f"bundled libraries exceed the oldest supported glibc "
+            f"{limit[0]}.{limit[1]}: {listing}. Rebuild or replace them "
+            f"against glibc {limit[0]}.{limit[1]} (any glibc distro at "
+            f"that version works; the distro name does not matter), or "
+            f"raise the floor deliberately with CP3_MAX_GLIBC."
         )
     (root / "glibc-min.txt").write_text(f"{floor[0]}.{floor[1]}\n", encoding="ascii")
     print(f"Bundled binaries require glibc >= {floor[0]}.{floor[1]}")
