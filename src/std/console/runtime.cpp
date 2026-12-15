@@ -1,6 +1,5 @@
 // =============================================================================
-// src/std/console/runtime.cpp - D49 rendering, the console output surface, and
-// the D76 window show/hide.
+// src/std/console/runtime.cpp - D49 rendering, the console output surface.
 // =============================================================================
 #include "cp3/std/console.hpp"
 
@@ -215,27 +214,6 @@ void clear() {
     // ANSI clear-screen + cursor home (spec: console.clear()).
     std::fputs("\x1b[2J\x1b[H", stdout);
     std::fflush(stdout);
-}
-
-// D76: hide/show the process's own console window. Windows only, and a
-// documented no-op when the process has no console window (GetConsoleWindow
-// returns NULL: piped output, a service). Never throws; the window's contents
-// and the event loop are untouched, so printing continues into the hidden
-// buffer.
-void hide() {
-#if defined(_WIN32)
-    if (HWND window = GetConsoleWindow()) {
-        ShowWindow(window, SW_HIDE);
-    }
-#endif
-}
-
-void show() {
-#if defined(_WIN32)
-    if (HWND window = GetConsoleWindow()) {
-        ShowWindow(window, SW_SHOW);
-    }
-#endif
 }
 
 }  // namespace console
