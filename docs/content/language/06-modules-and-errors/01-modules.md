@@ -19,7 +19,7 @@ A **module** is one source file treated as a unit with a public surface: it deci
 
 ```ts
 import console from "std/console"; // default import — the name is YOUR choice
-import { Buffer } from "std/data"; // named import(s)
+import { env } from "std/env"; // named import(s)
 import double, { add } from "./math.cp3"; // both at once
 import { add as sum } from "./math.cp3"; // alias: local name differs from export name
 import * as math from "./math.cp3"; // namespace: math.add(...)
@@ -27,7 +27,7 @@ import * as math from "./math.cp3"; // namespace: math.add(...)
 
 Rules that matter:
 
-- **Standard modules** (`std/console`, `std/data`, `std/collections`, …) each expose specific forms — follow the [standard-library overview](/standard-library/00-overview) per module. For example `std/console` uses a default namespace (`console.log`), while `std/data` and `std/collections` use named exports (`{ Buffer }`, `{ Map }`).
+- **Standard modules** (`std/console`, `std/collections`, …) each expose specific forms — follow the [standard-library overview](/standard-library/00-overview) per module. For example `std/console` uses a default namespace (`console.log`), while `std/collections` uses named exports (`{ Map }`). Some names are not modules at all: `Buffer`, `Blob`, `File`, and `EventEmitter` are language builtins, always in reach with no import — and there is no `std/data`, `std/buffer`, or `std/events` module to import them from, so importing any of those specifiers is the same unknown-module error as importing `std/randomlib`.
 - **Project modules** use relative specifiers like `"./math.cp3"`. Bare specifiers (no `./`) also resolve in the current compiler; when a package and a file both claim a bare name, the package wins.
 - A **missing named export** is a compile-time error at the import site, naming what is missing — not a link failure later.
 - The default import's local name is chosen by the importer: `import whatever from "./x.cp3"` binds the default export as `whatever`.

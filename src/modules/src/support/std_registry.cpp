@@ -6,9 +6,12 @@
 // Source of truth: docs/standard-library/04-imported-std-modules.md. Only
 // specifiers listed here resolve; named/default imports are validated against
 // the surface. `std/collections` deliberately exports Map/Set but NOT Mutex
-// (concurrency primitives are language-level, not importable). A specifier
-// that left the table (D74: `std/events`) is reported with its builtin
-// replacement by `removedModuleMessage` instead of the generic CP3601 text.
+// (concurrency primitives are language-level, not importable). Specifiers
+// absent from the table fail with the generic CP3601 unknown-module error,
+// exactly like any other unknown specifier (`std/randomlib`); that includes
+// the former module doors `std/data`, `std/buffer` and `std/events`, whose
+// surfaces are language builtins now. Only `std/log` (removed, not a builtin)
+// keeps a dedicated pointer via `removedModuleMessage`.
 // =============================================================================
 #include "detail/std_registry.h"
 
@@ -49,7 +52,6 @@ const StdModuleDef kStdModules[] = {
     {"std/network/transport", false, {"lookup", "lookupAll", "createTcpServer", "connectTcp", "TcpServer", "TcpSocket", "createUdpSocket", "UdpSocket", "createTlsServer", "connectTls", "TlsServer", "TlsSocket", "tls"}},
     {"std/env", false, {"env"}},
     {"std/collections", false, {"Map", "Set", "LRUCache", "Queue", "Stack", "PriorityQueue", "RingBuffer", "BitSet", "MultiMap", "ConcurrentMap"}},
-    {"std/data", false, {"Buffer", "Blob", "File"}},
     {"std/url", true, {"URL", "URLSearchParams"}},
     {"std/time", true, {}},
     {"std/hash", true, {}},
@@ -77,24 +79,18 @@ const StdModuleDef kStdModules[] = {
     {"std/text/types", false, {"TextEncoder", "TextDecoder"}},
 };
 
-// Specifiers that were once std modules and are now language builtins (D74).
-// The loader reports the replacement, so an old import fails with a pointer to
-// the builtin instead of the generic "cannot find module".
+// The one specifier with a dedicated removal pointer: `std/log` was removed
+// before v0.2 and is not a builtin, so the loader points at the replacement
+// instead of the generic text. Former module doors whose surfaces became
+// language builtins (`std/events`, `std/buffer`, `std/data`) are deliberately
+// absent: importing them falls through to the generic CP3601 "cannot find
+// module" error, the same as any unknown specifier.
 struct RemovedModuleDef {
     const char* specifier;
     const char* message;
 };
 
 const RemovedModuleDef kRemovedModules[] = {
-    {"std/events",
-     "std/events is not a module: EventEmitter is a language builtin, no "
-     "import is needed (see language-spec 14)"},
-    {"std/buffer",
-     "std/buffer is not a module: Buffer moved to std/data, use "
-     "`import { Buffer } from \"std/data\"`"},
-    {"std/buffer/types",
-     "std/buffer/types is not a module: Buffer moved to std/data, use "
-     "`import { Buffer } from \"std/data\"`"},
     {"std/log",
      "std/log was removed before v0.2: use console.log/console.info for "
      "logging output"},

@@ -62,7 +62,6 @@ The Request also offers the same reader family as a response: `text()`, `arrayBu
 ```ts
 import console from "std/console";
 import { fetch, FormData } from "std/network";
-import { Buffer, File } from "std/data";
 
 const form = new FormData();
 form.append("note", "textpart");

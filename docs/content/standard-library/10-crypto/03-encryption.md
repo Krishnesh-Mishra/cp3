@@ -98,7 +98,7 @@ wrong key refused
 
 ## How it works underneath
 
-`AES256` hashes the key string with BLAKE2b-256 to a 32-byte cipher key, generates a fresh random 12-byte nonce, runs AES-256-GCM over the plaintext's UTF-8 bytes producing ciphertext plus a 16-byte authentication tag, and base64-encodes `nonce || ciphertext || tag`. `AES256Decrypt` reverses the packaging, derives the same key, and lets libsodium's authenticated decryption verify nonce+tag before releasing plaintext; every mismatch (bad base64, short envelope, wrong key, altered bytes) throws a catchable error. The API is string-in/string-out: binary payloads must be encoded deliberately before sealing (e.g. via [`std/data`](/standard-library/11-buffer/) base64), because the plaintext argument is text.
+`AES256` hashes the key string with BLAKE2b-256 to a 32-byte cipher key, generates a fresh random 12-byte nonce, runs AES-256-GCM over the plaintext's UTF-8 bytes producing ciphertext plus a 16-byte authentication tag, and base64-encodes `nonce || ciphertext || tag`. `AES256Decrypt` reverses the packaging, derives the same key, and lets libsodium's authenticated decryption verify nonce+tag before releasing plaintext; every mismatch (bad base64, short envelope, wrong key, altered bytes) throws a catchable error. The API is string-in/string-out: binary payloads must be encoded deliberately before sealing (e.g. via builtin `Buffer` base64 — see [Buffer, Blob, and File](/standard-library/11-buffer/)), because the plaintext argument is text.
 
 ## What this envelope is and is not
 

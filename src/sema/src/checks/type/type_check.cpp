@@ -899,15 +899,15 @@ Type Analyzer::resolveNamedType(NamedType& nt) {
         }
         return Type::array(firstArg);
     }
-    // The nominal `Buffer` of std/data (docs/standard-library/04 §buffer):
-    // the annotation resolves only while the `import { Buffer } from
-    // "std/data"` binding is in scope, so the name never leaks into a
-    // program that does not import the module.
+    // The nominal `Buffer` language builtin: the annotation resolves
+    // against the ambient binding (always in scope, no import). A user
+    // declaration named `Buffer` shadows the builtin binding and falls
+    // through to the type-name table below.
     if (isByteBufferTypeName(nt.name)) {
         Binding b;
         if (lookup(nt.name, b) && b.isAmbient) return byteBufferType();
     }
-    // `Blob`/`File` of std/data: the same gated-on-import resolution.
+    // `Blob`/`File` language builtins: the same ambient resolution.
     if (isByteBlobTypeName(nt.name)) {
         Binding b;
         if (lookup(nt.name, b) && b.isAmbient)

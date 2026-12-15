@@ -1,7 +1,7 @@
 // =============================================================================
-// src/std/data/sema.cpp - `std/data` `Buffer`/`Blob`/`File` surface typing.
+// src/std/buffer/sema.cpp - `Buffer`/`Blob`/`File` builtin surface typing.
 //
-// OWNERSHIP: the std/data family (src/std/data/**). One per-module check
+// OWNERSHIP: the Buffer/Blob/File family (src/std/buffer/**). One check
 // unit; the core checkers consult it through the same hooks the typed-array
 // family uses: `memberOfProbe` (member_check.cpp) for `buf.<prop>` /
 // `blob.<prop>`, `inferCall` (call_check.cpp) for the `Buffer.from`/`alloc`
@@ -34,8 +34,9 @@
 // (CP3401); a non-literal encoding is validated by the runtime header.
 //
 // `Buffer`, `Blob` and `File` are nominal `TypeKind::Class` types. Their
-// value bindings come from `import { Buffer, Blob, File } from "std/data"`;
-// the annotations resolve only while that ambient binding is in scope.
+// value bindings are language builtins (declared ambient in
+// `declareBuiltins`, kGlobals): no import is needed, and a user value or
+// class of the same name shadows the builtin (the `isAmbient` gates).
 // `BlobStream` (the `blob.stream()` return) is a nominal class too, reached
 // only through inference — it is not an importable name.
 // =============================================================================
@@ -296,8 +297,8 @@ Type Analyzer::byteBufferMember(const Type& recv, const std::string& prop) {
 // Statics (call_check.cpp consults `tryInferBufferCall`)
 // -----------------------------------------------------------------------------
 
-// The `Buffer.*` statics on the std/data ambient binding (a user value that
-// shadows `Buffer` is not the module).
+// The `Buffer.*` statics on the ambient Buffer binding (a user value that
+// shadows `Buffer` is not the builtin).
 bool Analyzer::tryInferBufferStaticCall(CallExpr& call, MemberExpr& m, Type& out) {
     static const char* kStatics[] = {"from",   "alloc",  "allocUnsafe", "concat",
                                      "byteLength", "isBuffer", "isEncoding", "compare"};

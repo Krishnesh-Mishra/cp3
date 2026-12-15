@@ -293,19 +293,20 @@ bool isFamilyCtorName(const std::string& name);
 // The 14 class names the family registers as type annotations.
 const std::vector<std::string>& familyTypeNames();
 
-// --- the std/data family (src/std/data/sema.cpp) -------------------------
+// --- the Buffer/Blob/File builtins (src/std/buffer/sema.cpp) -------------
 //
 // `Buffer` is a nominal `TypeKind::Class` value, like the typed-array classes.
-// Its value binding comes from `import { Buffer } from "std/data"`; the type
-// annotation resolves only while that ambient binding is in scope, so the name
-// never leaks into a program that does not import the module.
+// Its ambient binding is declared in `declareBuiltins` (kGlobals), so the
+// type annotation and the value uses resolve with no import; a user
+// declaration of the same name shadows the builtin.
 Type byteBufferType();
 bool isByteBufferClass(const Type& t);
 bool isByteBufferTypeName(const std::string& name);
 
-// The `Blob`/`File` values and the `BlobStream` handle of std/data
-// (src/std/data/sema.cpp): nominal classes like `Buffer`. `BlobStream` is
-// reached only by inference from `blob.stream()`, never imported directly.
+// The `Blob`/`File` values and the `BlobStream` handle of the same builtin
+// family (src/std/buffer/sema.cpp): nominal classes like `Buffer`.
+// `BlobStream` is reached only by inference from `blob.stream()`, never
+// imported directly.
 Type byteBlobType();
 Type byteFileType();
 Type byteBlobStreamType();

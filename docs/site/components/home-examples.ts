@@ -53,9 +53,8 @@ console.log(digest);`,
       },
       {
         name: 'buffer', title: 'Encode bytes',
-        description: 'Encode text as hex with std/data.',
-        code: `import { Buffer } from "std/data";
-import console from "std/console";
+        description: 'Encode text as hex with the builtin Buffer.',
+        code: `import console from "std/console";
 
 const bytes = Buffer.from("CP3");
 console.log(bytes.toString("hex")); // 435033`,

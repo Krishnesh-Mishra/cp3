@@ -1,6 +1,5 @@
 import native "guarded" as sdk;
 import console from "std/console";
-import { Buffer } from "std/data";
 
 function applyFactor(factor: i32): i32 {
   const input: i32 = 6;

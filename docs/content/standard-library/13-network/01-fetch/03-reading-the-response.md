@@ -44,13 +44,11 @@ if (response.ok) {
 ### `await response.arrayBuffer()` and `await response.bytes()` — the body as raw bytes
 
 ```ts
-import { Buffer } from "std/data";
-
 const bytes: Buffer = await response.arrayBuffer();
 console.log(bytes.length);
 ```
 
-Both names handing you the same thing: a `std/data` **Buffer** holding the exact bytes. `bytes()` is the web-platform spelling; `arrayBuffer()` is the older spelling. Pick one; they are twins. Use bytes whenever the content is not text: images, archives, binary protocols. A Buffer's `.length` is its byte count, and `bytes.toString("hex")` renders bytes as hex (the test suites use this to pin exact bytes).
+Both names handing you the same thing: a builtin **Buffer** holding the exact bytes. `bytes()` is the web-platform spelling; `arrayBuffer()` is the older spelling. Pick one; they are twins. Use bytes whenever the content is not text: images, archives, binary protocols. A Buffer's `.length` is its byte count, and `bytes.toString("hex")` renders bytes as hex (the test suites use this to pin exact bytes).
 
 ### `await response.blob()` — the body as a typed chunk of bytes
 

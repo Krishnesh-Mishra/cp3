@@ -77,13 +77,13 @@ app.use(multipart({ limit: "10mb" }));         // tuned instance (pick one)
 
 app.post("/upload", async (req, res) => {
   const form = await req.formData();           // the cached parse
-  const f = req.file("doc");                   // std/data File; name "" when absent
+  const f = req.file("doc");                   // builtin File; name "" when absent
   res.text(`${f.name}:${f.size}:${f.type}`);
 });
 ```
 
 - **Kind gate:** any `multipart/*` body (the boundary parameter may be quoted or a bare token; preamble before the first boundary and epilogue after the closing boundary are ignored).
-- **Effect:** awaits the completed body, then parses collect-then-parse (the whole body is in memory — the `limit`, default `"100kb"`, is the fence; raise it for real uploads). Text parts become string entries; parts carrying a `filename` become file entries: `req.file(name)` answers a std/data `File` with `name` = filename, `type` = the part's `Content-Type` (`application/octet-stream` when the part omits it), `size` = byte count, and `lastModified` **0** (no upload timestamp exists on the wire). At most 1000 parts are collected.
+- **Effect:** awaits the completed body, then parses collect-then-parse (the whole body is in memory — the `limit`, default `"100kb"`, is the fence; raise it for real uploads). Text parts become string entries; parts carrying a `filename` become file entries: `req.file(name)` answers a builtin `File` with `name` = filename, `type` = the part's `Content-Type` (`application/octet-stream` when the part omits it), `size` = byte count, and `lastModified` **0** (no upload timestamp exists on the wire). At most 1000 parts are collected.
 - **Storage:** the raw multipart bytes stay in the body buffer (`req.text()` still sees the wire form); the parsed `FormData` lives in the request's form slot, read by `await req.formData()` (cached — repeatable) and the synchronous `req.file(name)`. There is no separate `req.files()` API: `formData()` entries cover files (`get`/`getAll`/`entries`).
 - **Refusals:** over `limit` → terminal **413** `request entity too large` (enforced during accumulation); a multipart body with no usable boundary → terminal **400** `invalid multipart body`.
 - **On demand without middleware:** `await req.formData()` also parses a completed multipart (or urlencoded) body by itself — the middleware is the pre-parse habit, not a prerequisite. `req.file(name)` before completion, or for an absent field, answers the empty-File sentinel (`name === ""`).

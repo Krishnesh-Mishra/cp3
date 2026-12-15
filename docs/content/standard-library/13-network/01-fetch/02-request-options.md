@@ -62,14 +62,13 @@ await fetch(url, { method: "POST", body: "{\"hello\": \"world\"}" });
 
 (You would normally build JSON text with the [JSON chapter](/standard-library/09-json/), not by hand.)
 
-2. **A `Buffer`** (from `std/data`) — raw bytes, exactly:
+2. **A `Buffer`** (the builtin) — raw bytes, exactly:
 
 ```ts
-import { Buffer } from "std/data";
 await fetch(url, { method: "POST", body: Buffer.from("raw bytes") });
 ```
 
-3. **A `Blob` or `File`** (from `std/data`) — the bytes ride along; if you did not set a `content-type` header yourself and the Blob has a type, fetch pins `Content-Type` from the Blob's type for you.
+3. **A `Blob` or `File`** (also builtins) — the bytes ride along; if you did not set a `content-type` header yourself and the Blob has a type, fetch pins `Content-Type` from the Blob's type for you.
 4. **`URLSearchParams`** (from `std/url`) — serialized to `a=1&b=2` form text, with `Content-Type: application/x-www-form-urlencoded` added if you did not set one. This is the classic HTML form spelling.
 5. **`FormData`** (from `std/network`) — encoded as `multipart/form-data` (the multi-part spelling web forms use for uploads). Fetch chooses a boundary string and sets the matching `Content-Type` header itself. See the [Request object page](./04-fetch-with-a-request-object.md) for building one.
 6. **A stream** (a file read stream from `std/fs`, or a response body stream) — sent chunk by chunk as `Transfer-Encoding: chunked`, **and this form requires one extra field**: `duplex: "half"` (see below). Without it, fetch rejects immediately, before any traffic.

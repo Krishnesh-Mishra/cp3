@@ -22,7 +22,6 @@ Every encoding in CP3 is reached through the same two doors you have already use
 
 ```ts
 import console from "std/console";
-import { Buffer } from "std/data";
 
 console.log(Buffer.from("hello").toString()); // prints: hello
 console.log(Buffer.from("hello").toString("hex")); // prints: 68656c6c6f
@@ -153,7 +152,6 @@ Three convenience renderings sit on top of the encodings, for the moments when t
 
 ```ts
 import console from "std/console";
-import { Buffer } from "std/data";
 
 const b = Buffer.from("hello");
 console.log(b.toHex()); // prints: 68656c6c6f
@@ -177,7 +175,6 @@ The whole chapter in one program. For each line, the comment tells you not just 
 
 ```ts
 import console from "std/console";
-import { Buffer } from "std/data";
 
 const text = "héllo";
 console.log(Buffer.from(text).length); // prints: 6 (utf8 bytes)
@@ -229,4 +226,4 @@ Finally, the `toBase64` options object is typed as an object literal shape with 
 
 ## Course complete — where to go next
 
-You finished the `std/data` course: bytes, buffers, blobs, files, and encodings. Two neighbouring chapters pair naturally with what you now know. [Collections](/standard-library/12-collections/) teaches labelled boxes and no-duplicate lists for organising values at scale. And when you need fixed-width numeric arrays over shared memory rather than a byte row, the typed-arrays chapter is the place to look. Happy sealing, copying, and converting — deliberately, every time.
+You finished the `Buffer`, `Blob`, and `File` course: bytes, buffers, blobs, files, and encodings. Two neighbouring chapters pair naturally with what you now know. [Collections](/standard-library/12-collections/) teaches labelled boxes and no-duplicate lists for organising values at scale. And when you need fixed-width numeric arrays over shared memory rather than a byte row, the typed-arrays chapter is the place to look. Happy sealing, copying, and converting — deliberately, every time.

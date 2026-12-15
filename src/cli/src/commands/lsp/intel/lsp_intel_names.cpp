@@ -98,8 +98,9 @@ struct StdImportSpec {
 };
 
 // Curated stdlib surface the editor offers with `import` inserted on
-// accept. The std/collections family is TS-style ambient and needs no import,
-// so it is not listed here (see appendBuiltinValues).
+// accept. The std/collections family and the Buffer/Blob/File family are
+// ambient builtins and need no import, so they are not listed here (see
+// appendBuiltinValues).
 const StdImportSpec kStdImportSpecs[] = {
     {"console", "std/console", false, 6,
      "the console global (std/console)",
@@ -134,9 +135,6 @@ const StdImportSpec kStdImportSpecs[] = {
     {"URLSearchParams", "std/url", true, 7,
      "the URLSearchParams class (std/url)",
      "`new URLSearchParams(search)`."},
-    {"Buffer", "std/data", true, 7,
-     "the Buffer class (std/data)",
-     "`Buffer.from(string)`, `Buffer.from(array)` from std/data."},
     {"TextEncoder", "std/text", true, 7,
      "the TextEncoder class (std/text)",
      "`new TextEncoder()`, `.encode(text)` from std/text."},
@@ -160,7 +158,8 @@ bool stdModuleImported(const AnalyzedDocument& document, const char* specifier) 
 // Stdlib types offered in type positions (e.g. after a `: ` annotation). Same
 // shape as the value-position list but distinct from `std/*` runtime exports:
 // editors should suggest the types module, not the runtime one. The
-// std/collections family is TS-style ambient and is not listed here.
+// std/collections family and the Buffer/Blob/File family are ambient
+// builtins and are not listed here.
 const struct StdTypeImportSpec {
     const char* label;
     const char* specifier;
@@ -173,8 +172,6 @@ const struct StdTypeImportSpec {
      "`URLSearchParams` from std/url/types, used in annotations only."},
     {"Date", "std/date/types", "the Date class (std/date/types)",
      "`Date` from std/date/types, used in annotations only."},
-    {"Buffer", "std/data", "the Buffer class (std/data)",
-     "`Buffer` from std/data."},
     {"TextEncoder", "std/text/types", "the TextEncoder class (std/text/types)",
      "`TextEncoder` from std/text/types, used in annotations only."},
     {"TextDecoder", "std/text/types", "the TextDecoder class (std/text/types)",
@@ -276,6 +273,18 @@ void appendBuiltinValues(std::vector<lsp::CompletionCandidate>& out) {
          "Creates a fixed-capacity ring with `.push`, `.pop`, `.size`, `.capacity`."},
         {"BitSet", 7, "built-in class, no import required",
          "Creates a bit set with `.set`, `.get`, `.count`, `.and`, `.or`, `.xor`."},
+        // The Buffer/Blob/File family: language builtins, no import required
+        // (there is no `std/data` module).
+        {"Buffer", 7, "built-in class, no import required",
+         "The mutable byte buffer. Create with `Buffer.from(...)` or "
+         "`Buffer.alloc(size)`; read and write bytes with `.readUInt8`/index "
+         "access, convert with `.toString(encoding)`."},
+        {"Blob", 7, "built-in class, no import required",
+         "An immutable packet of bytes with a content `type`. Create with "
+         "`new Blob(parts, options)`; read with `.text()` or `.arrayBuffer()`."},
+        {"File", 7, "built-in class, no import required",
+         "A `Blob` with a `name` and `lastModified`. Create with "
+         "`new File(parts, name, options)`."},
         {"String", 3, "String(value): string",
          "Converts a value to its CP3 string representation. With no argument, "
          "it returns `\"undefined\"`.\n\n```cp3\nconst label = String(value);\n```"},
@@ -325,6 +334,21 @@ void appendBuiltinValues(std::vector<lsp::CompletionCandidate>& out) {
             candidate.insertTextFormat = 2;
         }
         out.push_back(std::move(candidate));
+    }
+}
+
+// The ambient class families in type positions: `Buffer`/`Blob`/`File` and
+// the std/collections family are language builtins (no import, hence no
+// auto-import edit and no entry in kStdTypeImportSpecs), but they are not
+// published scope declarations, so type positions must offer them here.
+void appendBuiltinTypeNames(std::vector<lsp::CompletionCandidate>& out) {
+    static const char* const kAmbientClasses[] = {
+        "Buffer", "Blob", "File",
+        "Map", "Set", "LRUCache", "MultiMap", "ConcurrentMap",
+        "Queue", "Stack", "PriorityQueue", "RingBuffer", "BitSet",
+    };
+    for (const char* name : kAmbientClasses) {
+        appendNamed(out, name, 7, "built-in class, no import required");
     }
 }
 
@@ -1020,6 +1044,7 @@ std::vector<lsp::CompletionCandidate> generalCandidates(
     if (typesOnly) {
         appendPrimitiveTypes(candidates);
         appendStdlibTypeImports(document, candidates);
+        appendBuiltinTypeNames(candidates);
     }
     // 1. The names in scope at the cursor: the local scope comes first.
     for (const lsp::CompletionCandidate& candidate :

@@ -4,7 +4,6 @@ import { WebSocket as WS } from "std/network/types";
 import { TextEncoder as TE } from "std/text";
 import JSON from "std/json";
 import { URL, URLSearchParams } from "std/url/types";
-import { Buffer } from "std/data";
 import { TextEncoder } from "std/text/types";
 import { Date } from "std/date/types";
 import { WebSocket, WebSocketServer, Router } from "std/network/types";

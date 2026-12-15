@@ -286,11 +286,6 @@ const textMembers: readonly StdlibMember[] = [
     fn("TextDecoder", "new TextDecoder(encoding?: string): TextDecoder", "UTF-8 decoder; malformed bytes become U+FFFD, a leading BOM is stripped."),
 ];
 
-// std/data â€” docs: 11-buffer.md (named export `Buffer`)
-const bufferMembers: readonly StdlibMember[] = [
-    fn("Buffer", "new Buffer(length: usize): Buffer", "Byte buffer; slice() copies, Buffer.alloc/from forms per docs."),
-];
-
 // std/collections â€” docs: 12-collections.md (named exports; classes imported individually)
 const collectionsMembers: readonly StdlibMember[] = [
     fn("Map", "new Map<K, V>(): Map<K, V>", "Insertion-ordered key/value map; static Map.groupBy(list, callback) groups an array into Map<K, T[]>."),
@@ -322,7 +317,6 @@ export const STDLIB_MODULES: readonly StdlibModule[] = [
     { specifier: "std/env", importStyle: "named", defaultName: "env", summary: "Environment lookup and .env loading.", members: envMembers },
     { specifier: "std/url", importStyle: "named", defaultName: "URL", summary: "URL and URLSearchParams classes and percent encoding.", members: urlMembers, aliases: ["URL"] },
     { specifier: "std/text", importStyle: "named", defaultName: "TextEncoder", summary: "UTF-8 TextEncoder/TextDecoder.", members: textMembers, aliases: ["TextEncoder", "TextDecoder"] },
-    { specifier: "std/data", importStyle: "named", defaultName: "Buffer", summary: "Byte buffers and text encodings.", members: bufferMembers, aliases: ["Buffer"] },
     { specifier: "std/collections", importStyle: "named", defaultName: "Map", summary: "Map, Set, LRUCache, Queue, Stack, PriorityQueue, RingBuffer, BitSet, MultiMap, ConcurrentMap.", members: collectionsMembers, aliases: ["Map", "Set"] },
 ];
 

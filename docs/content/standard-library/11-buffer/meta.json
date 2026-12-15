@@ -1,5 +1,5 @@
 {
-  "title": "std/data — Buffer, Blob, File",
+  "title": "Buffer, Blob, File — built in",
   "defaultOpen": false,
   "pages": [
     "01-creating-a-buffer",

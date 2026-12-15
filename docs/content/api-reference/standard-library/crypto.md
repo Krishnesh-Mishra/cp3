@@ -9,7 +9,7 @@ Bring it in with a default import:
 import crypto from "std/crypto";
 ```
 
-Hash functions accept text or a `Buffer` (bytes from [`std/data`](./buffer.md)); a `Buffer` is hashed as its raw bytes, not as printed text. The namespace is closed — unsupported members are compile-time errors. Importing the module pulls in the bundled libsodium crypto library. `randomBytes`/`getRandomValues` take a `usize` length; `uuidVersion` returns `u8`. The full treatment is in the [crypto guide](/standard-library/10-crypto/); this page is a lookup table.
+Hash functions accept text or a `Buffer` (the builtin byte type — see [Buffer, Blob and File](./buffer.md)); a `Buffer` is hashed as its raw bytes, not as printed text. The namespace is closed — unsupported members are compile-time errors. Importing the module pulls in the bundled libsodium crypto library. `randomBytes`/`getRandomValues` take a `usize` length; `uuidVersion` returns `u8`. The full treatment is in the [crypto guide](/standard-library/10-crypto/); this page is a lookup table.
 
 ## Members
 

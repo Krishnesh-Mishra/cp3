@@ -40,7 +40,6 @@ Some modules instead provide **named** exports, imported by name:
 
 ```ts
 import { env } from "std/env";
-import { Buffer } from "std/data";
 ```
 
 In other words: a module is imported either as a whole, through its default object, or by named export.
@@ -48,6 +47,8 @@ In other words: a module is imported either as a whole, through its default obje
 ### The collections special case
 
 The collections family (`Map`, `Set`, `LRUCache`, `MultiMap`, `ConcurrentMap`, `Queue`, `Stack`, `PriorityQueue`, `RingBuffer`, `BitSet`) is available **without any import at all**, the same way TypeScript makes them ambient — always in reach. Writing `import { Map, Set } from "std/collections"` also works and changes nothing. See [Collections](/standard-library/12-collections/).
+
+`Buffer`, `Blob`, and `File` are likewise ambient language builtins: always in reach, with no import at all. There is no `std/data` (or `std/buffer`) module to import them from — writing `import { Buffer } from "std/data"` is the same unknown-module error as importing any module that does not exist, such as `std/randomlib`. See [Buffer, Blob, and File](/standard-library/11-buffer/).
 
 ### Type-only imports
 
@@ -57,7 +58,7 @@ For annotation positions — places where you name a type but run no code — fo
 import { URL, URLSearchParams } from "std/url/types";
 ```
 
-`Buffer` is imported directly from `std/data` for annotation positions as well as for values. There is deliberately no `std/collections/types`. Type-only imports run no runtime code, so they never pull in the module they describe.
+`Buffer`, `Blob`, and `File` are builtins, so they need no import for annotation positions either — there is no `std/data/types` module. There is deliberately no `std/collections/types`. Type-only imports run no runtime code, so they never pull in the module they describe.
 
 ### Common pitfalls
 
@@ -85,7 +86,7 @@ Read the chapters in this order. The order is the course order: basics first, bi
 | [Date](./08-date/) | `std/date` | Points in time: today, deadlines, and calendar arithmetic. |
 | [JSON](./09-json/) | `std/json` | Turning data into JSON text, and JSON text back into checked data. |
 | [Cryptography](./10-crypto/) | `std/crypto` | Secure random bytes, strong hashes, and locked-box encryption. |
-| [Buffer](/standard-library/11-buffer/) | `std/data` | Byte buffers and text encodings. Note the public name is `std/data`, even though the chapter slug is `11-buffer`. |
+| [Buffer](/standard-library/11-buffer/) | — (built in) | Byte buffers and text encodings. `Buffer`, `Blob`, and `File` are language builtins. No import needed. |
 | [Collections](/standard-library/12-collections/) | `std/collections` | `Map`, `Set`, queues, stacks and other ready-made containers. |
 | [Network](/standard-library/13-network/) | `std/network` | Fetch, web servers, TLS, WebSockets, and raw TCP/UDP sockets. |
 | [Typed arrays](./16-typed-arrays.md) | — (built in) | Fixed-width numeric arrays living in raw bytes. No import needed. |
@@ -136,7 +137,7 @@ The compiler stops you immediately and suggests the real names (`sqrt`). A wrong
 ## Recap
 
 1. The standard library ships with CP3. Import a module before using its members.
-2. Most modules import as one default object; a few import named pieces; collections need no import at all.
+2. Most modules import as one default object; a few import named pieces; collections and `Buffer`/`Blob`/`File` need no import at all.
 3. Strings and arrays are language builtins, not imports.
 4. Library signatures use fixed numeric widths.
 5. Failures come in two shapes: throws (now) and rejected promises (later).

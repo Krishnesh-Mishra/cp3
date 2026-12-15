@@ -79,7 +79,7 @@ app.use(multipart()); // parse multipart/form-data before handlers
 
 app.post("/upload", async (req, res) => {
   const form = await req.formData();
-  const f = req.file("doc"); // std/data File; name "" when absent
+  const f = req.file("doc"); // builtin File; name "" when absent
   res.text(`${f.name}:${f.size}:${f.type}`);
 });
 ```

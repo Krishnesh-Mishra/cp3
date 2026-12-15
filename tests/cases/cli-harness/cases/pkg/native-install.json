@@ -211,7 +211,6 @@
        "export function checksum(data: Buffer): f64;",
        "export function sum_values(values: f64[]): f64;",
        "export function feature_enabled(): f64;",
-       "import { Buffer } from \"std/data\";",
        "fill_bytes",
        "Rejected declarations"
       ],

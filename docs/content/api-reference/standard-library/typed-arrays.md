@@ -15,6 +15,6 @@ The principal characteristics are as follows (full tables on the [language page]
 - **`DataView`** reads and writes individual numbers at exact byte offsets with explicit endianness (big-endian by default, unaligned offsets allowed): the `getInt8/16/32`, `getUint8/16/32`, `getFloat32/64` readers and matching setters, bounds-checked against the view.
 - **Widths:** typed-array elements and data-view values are `f64`; `.length` is `usize`, relative indexes are `isize`, and `BYTES_PER_ELEMENT` is `usize`.
 
-For byte buffers with text encodings (`Buffer.from`/`toString`), use [`std/data`](./buffer.md) instead.
+For byte buffers with text encodings (`Buffer.from`/`toString`), use the builtin `Buffer` instead (see [Buffer, Blob and File](./buffer.md)).
 
 Behavior details: [typed arrays guide](/standard-library/16-typed-arrays)

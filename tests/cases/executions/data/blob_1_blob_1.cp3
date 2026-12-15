@@ -1,5 +1,4 @@
 import console from "std/console";
-import { Buffer, Blob } from "std/data";
 {
 
 const blob = new Blob(["streamed"]);

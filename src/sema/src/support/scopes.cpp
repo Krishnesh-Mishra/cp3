@@ -618,6 +618,13 @@ void Analyzer::declareBuiltins() {
         "Uint16Array", "Int32Array", "Uint32Array", "Float32Array",
         "Float64Array", "BigInt64Array", "BigUint64Array", "ArrayBuffer",
         "SharedArrayBuffer", "DataView",
+        // The Buffer/Blob/File family as language builtins (no import):
+        // `Buffer.from(...)` statics and `new Blob(...)` / `new File(...)`
+        // resolve against the ambient binding; member typing is name-keyed
+        // on the nominal types in src/std/buffer/sema.cpp. A user value or
+        // class named Buffer/Blob/File shadows the builtin (the `isAmbient`
+        // gates in type_check / expr_check / buffer sema key on that).
+        "Buffer", "Blob", "File",
     };
     for (const char* name : kGlobals) {
         declareBinding(name, ambient(), none, BindingSpec{.publish = false});
@@ -638,7 +645,8 @@ void Analyzer::declareBuiltins() {
     static const char* const kStdFamilyClasses[] = {
         "Map", "Set", "LRUCache", "MultiMap", "ConcurrentMap",
         "Queue", "Stack", "PriorityQueue", "RingBuffer", "BitSet",
-        "TcpSocket", "URL", "Buffer", "TextEncoder", "TextDecoder",
+        "TcpSocket", "URL", "Buffer", "Blob", "File", "TextEncoder",
+        "TextDecoder",
     };
     for (const char* name : kStdFamilyClasses) {
         typeNames_.emplace(name, Type::named(TypeKind::Class, name));

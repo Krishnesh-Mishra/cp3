@@ -19,7 +19,7 @@ const iv = crypto.getRandomValues(16);       // Buffer of 16 strong-random bytes
 Step by step:
 
 1. Both take a **length**: how many bytes you want.
-2. Both return a `Buffer` (see [`std/data`](/standard-library/11-buffer/)) of exactly that many cryptographically strong random bytes.
+2. Both return a `Buffer` (the builtin — see [Buffer, Blob, and File](/standard-library/11-buffer/)) of exactly that many cryptographically strong random bytes.
 3. `getRandomValues` is a WebCrypto-inspired **alias** of `randomBytes` — same generator (libsodium `randombytes`), same length rules. Two names, one machine; pick whichever reads naturally in your code.
 
 ### Length rules (learn them once)

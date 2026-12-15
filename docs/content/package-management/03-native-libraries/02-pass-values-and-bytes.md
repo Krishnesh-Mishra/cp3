@@ -13,7 +13,7 @@ Start with the signature in the generated binding. The same number in CP3 source
 | `const char*` | A C string passed from CP3 text. A returned string is copied and a null result becomes an empty string. |
 | `const char *const *` | A `string[]` passed as a list of read-only C strings for the duration of the call. |
 | `std::string` and the supported `const std::string&` form | CP3 `string`. |
-| `const unsigned char*` followed by a length | One `Buffer` from `std/data`. |
+| `const unsigned char*` followed by a length | One builtin `Buffer`. |
 | Supported read-only numeric pointer followed by a length | One array of the mapped element type, for example `f64[]` for `const double*`. Use the exact type in the generated declaration. |
 
 Use `--long-double-as-f64` when the SDK takes or returns a scalar `long double` and `f64` precision is enough for your application. Exact `long double` values and `__int128` declarations require an adapter. See [Adapt pointers, handles, and callbacks](./03-adapt-native-apis.md) for plain structs, manual handles, and pointer contracts.
@@ -43,10 +43,9 @@ Suppose the binding exposes the following C-compatible signature through a calla
 int checksum(const unsigned char *data, size_t length);
 ```
 
-The two native parameters become one CP3 parameter. Import the same `Buffer` used by the rest of the standard library.
+The two native parameters become one CP3 parameter. Use the same builtin `Buffer` used by the rest of the standard library — no import needed.
 
 ```ts
-import { Buffer } from "std/data";
 import native "demo" as sdk;
 
 const bytes = Buffer.from("CP3");

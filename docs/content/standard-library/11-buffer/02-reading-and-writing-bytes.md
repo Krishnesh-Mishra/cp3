@@ -26,7 +26,6 @@ Every operation in this chapter is one of these questions: *how many boxes?*, *w
 
 ```ts
 import console from "std/console";
-import { Buffer } from "std/data";
 
 console.log(Buffer.from("hello").length); // prints: 5
 console.log(Buffer.from("héllo").length); // prints: 6
@@ -45,7 +44,6 @@ To read the number inside box `i`, write `buf[i]`:
 
 ```ts
 import console from "std/console";
-import { Buffer } from "std/data";
 
 const b = Buffer.from("ABC");
 console.log(b[0]); // prints: 65
@@ -112,7 +110,6 @@ A **pair** here is just a two-item list: first the position, then the value at t
 
 ```ts
 import console from "std/console";
-import { Buffer } from "std/data";
 
 const b = Buffer.from("AB");
 console.log(b.values().join(",")); // prints: 65,66
@@ -170,7 +167,6 @@ Now the worked example, line by line:
 
 ```ts
 import console from "std/console";
-import { Buffer } from "std/data";
 
 const b = Buffer.from("hello world hello");
 console.log(b.includes("world")); // prints: true
@@ -215,7 +211,6 @@ Everything from this chapter in one program. Predict each printed line before re
 
 ```ts
 import console from "std/console";
-import { Buffer } from "std/data";
 
 const b = Buffer.from("ABC");
 console.log(b.length); // prints: 3

@@ -24,7 +24,7 @@ One vocabulary pair, defined once: a **key** is a secret value that unlocks/auth
 import crypto from "std/crypto";
 ```
 
-Default import, closed surface of fourteen members. The module is backed by the bundled libsodium library (vendored for windows-x64, windows-arm64, linux-x64, linux-arm64), except `randomUUID`, which is dependency-free. `Buffer` values below are the byte type from [`std/data`](/standard-library/11-buffer/) — import it if you annotate them directly.
+Default import, closed surface of fourteen members. The module is backed by the bundled libsodium library (vendored for windows-x64, windows-arm64, linux-x64, linux-arm64), except `randomUUID`, which is dependency-free. `Buffer` values below are the builtin byte type (see [Buffer, Blob, and File](/standard-library/11-buffer/)) — it needs no import when you annotate them directly.
 
 ## The three chapters
 

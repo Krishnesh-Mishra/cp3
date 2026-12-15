@@ -3,9 +3,9 @@ import { diagnosticCases } from "../../harness";
 
 diagnosticCases("Diagnostics: invalid imports", [
     {
-        name: "EventEmitter must not be imported; it is a language builtin",
+        name: "EventEmitter must not be imported; there is no std/events module",
         source: "import { EventEmitter } from \"std/events\";\nlet e = new EventEmitter();\n",
-        expect: [{ severity: "error", code: "CP3601", line: 1, contains: "language builtin" }],
+        expect: [{ severity: "error", code: "CP3601", line: 1, contains: "cannot find module 'std/events'" }],
     },
     {
         name: "importing console as a named binding is an error",

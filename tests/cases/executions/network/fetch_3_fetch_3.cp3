@@ -1,6 +1,5 @@
 import console from "std/console";
 import { AbortController, AbortSignal, Response, compression, fetch, createServer, FormData } from "std/network";
-import { Blob, Buffer, File } from "std/data";
 import { Map } from "std/collections";
 import { URLSearchParams } from "std/url";
 {

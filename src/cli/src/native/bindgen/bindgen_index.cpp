@@ -26,37 +26,6 @@ std::string oneLine(const std::string& text) {
     return out;
 }
 
-bool typeUsesBuffer(const Type& type) {
-    if (type.kind == TypeKind::Class && type.name == "Buffer") return true;
-    for (const Type& part : type.parts) {
-        if (typeUsesBuffer(part)) return true;
-    }
-    return false;
-}
-
-bool functionUsesBuffer(const NativeFunction& fn) {
-    if (typeUsesBuffer(fn.returnType)) return true;
-    for (const NativeParam& param : fn.params) {
-        if (param.kind == NativeParamKind::BufferRecord || typeUsesBuffer(param.type)) return true;
-    }
-    return false;
-}
-
-bool moduleUsesBuffer(const NativeModule& module) {
-    for (const NativeFunction& fn : module.functions) {
-        if (functionUsesBuffer(fn)) return true;
-    }
-    for (const NativeBoundClass& cls : module.classes) {
-        for (const NativeField& field : cls.fields) {
-            if (typeUsesBuffer(field.type)) return true;
-        }
-        for (const NativeFunction& method : cls.methods) {
-            if (functionUsesBuffer(method)) return true;
-        }
-    }
-    return false;
-}
-
 std::string parameterText(const NativeModule& module, const NativeParam& param) {
     std::string out;
     if (param.kind == NativeParamKind::BufferRecord) {
@@ -96,8 +65,8 @@ std::string renderIndexModule(const NativeModule& module) {
     }
     out += "\n";
 
-    // `Buffer` is a named std/data type; import it so the index checks cleanly.
-    if (moduleUsesBuffer(module)) out += "import { Buffer } from \"std/data\";\n\n";
+    // `Buffer` is a language builtin (no import needed), so a signature that
+    // names it checks cleanly in the generated index as written.
 
     if (std::any_of(module.functions.begin(), module.functions.end(), [](const auto& fn) {
             return !fn.queuedCallbackStopCpp.empty();

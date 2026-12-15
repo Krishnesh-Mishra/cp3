@@ -1,5 +1,4 @@
 import console from "std/console";
-import { Buffer } from "std/data";
 import { Map } from "std/collections";
 import { createServer, WebSocket, WebSocketServer } from "std/network";
 {

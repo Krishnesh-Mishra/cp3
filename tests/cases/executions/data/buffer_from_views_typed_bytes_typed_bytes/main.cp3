@@ -1,5 +1,4 @@
 import console from "std/console";
-import { Buffer } from "std/data";
 
 const u8 = new Uint8Array([104, 105, 33]);
 const b1 = Buffer.from(u8);

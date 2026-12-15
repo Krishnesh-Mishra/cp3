@@ -12,7 +12,7 @@ Identify the CP3 module, then write the import. There is no `node:` prefix and n
 | `Math.*` | `import Math from "std/math"` - not a global |
 | `JSON.parse` / `stringify` | `import JSON from "std/json"` - `parse` requires a type argument |
 | `Map`, `Set` | `import { Map, Set } from "std/collections"` (also available as ambient constructors without the import) |
-| `Buffer.from(...)`, `Buffer.alloc(...)` | `import { Buffer } from "std/data"` |
+| `Buffer.from(...)`, `Buffer.alloc(...)` | builtin — no import (`Buffer` is always in reach) |
 | `TextEncoder`, `TextDecoder` | `import { TextEncoder, TextDecoder } from "std/text"` - `new TextEncoder()` / `new TextDecoder()` |
 | `URL`, `URLSearchParams` | `import { URL, URLSearchParams } from "std/url"` |
 | `encodeURIComponent` / `decodeURIComponent` (and URI forms) | `import url from "std/url"` - then `url.encodeURIComponent(text)` |

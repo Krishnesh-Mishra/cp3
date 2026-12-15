@@ -13,7 +13,6 @@
 // >= the fetch_tls suite phase (phase T) covers TLS trust behavior.
 // =============================================================================
 import console from "std/console";
-import { Buffer } from "std/data";
 import { Map } from "std/collections";
 import { fetch } from "std/network";
 

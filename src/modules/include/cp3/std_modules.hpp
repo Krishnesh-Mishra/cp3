@@ -13,8 +13,8 @@
 namespace cp3 {
 
 // Every specifier `stdModuleSurface` resolves, in table order (docs 04).
-// Removed specifiers (D74: `std/events`) are deliberately absent: they do not
-// resolve, so an editor must not offer them.
+// Removed specifiers are deliberately absent: they do not resolve, so an
+// editor must not offer them.
 std::vector<std::string> stdModuleSpecifiers();
 
 // The named exports of one specifier, or an empty list when it names no std

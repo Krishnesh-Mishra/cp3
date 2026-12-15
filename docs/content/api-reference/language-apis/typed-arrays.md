@@ -1,9 +1,9 @@
 ---
 title: Typed arrays
 ---
-A typed array is a fixed-length sequence of numeric slots, each occupying a fixed number of bytes (1, 2, 4 or 8). Typed arrays model binary storage directly — file formats, images and network data — and are not interchangeable with growable `T[]` arrays or with the `Buffer` type from `std/data`. They cannot grow, and every slot always holds a number.
+A typed array is a fixed-length sequence of numeric slots, each occupying a fixed number of bytes (1, 2, 4 or 8). Typed arrays model binary storage directly — file formats, images and network data — and are not interchangeable with growable `T[]` arrays or with the builtin `Buffer` type. They cannot grow, and every slot always holds a number.
 
-Typed arrays, `ArrayBuffer`, `SharedArrayBuffer` and `DataView` are language builtins; no import is required. The full model is in the [typed arrays guide](/standard-library/16-typed-arrays); this page is a lookup table. For text encodings and byte buffers, see [`std/data`](../standard-library/buffer.md).
+Typed arrays, `ArrayBuffer`, `SharedArrayBuffer` and `DataView` are language builtins; no import is required. The full model is in the [typed arrays guide](/standard-library/16-typed-arrays); this page is a lookup table. For text encodings and byte buffers, see [Buffer, Blob and File](../standard-library/buffer.md).
 
 ## The families
 
@@ -103,4 +103,4 @@ A read or write that starts inside the view but runs past its end — or starts 
 
 - [Typed arrays guide](/standard-library/16-typed-arrays)
 - [Array](./array.md) — the growable list type
-- [Buffer, Blob and File (`std/data`)](../standard-library/buffer.md) — byte buffers with text encodings
+- [Buffer, Blob and File](../standard-library/buffer.md) — byte buffers with text encodings (builtins, no import)

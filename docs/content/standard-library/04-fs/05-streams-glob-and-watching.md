@@ -13,11 +13,9 @@ Four remaining tools, gathered because they are the cabinet's "power accessories
 ## Step 1: reading streams — `readFileStream(path, chunkSize?)` and `createReadStream`
 
 ```ts
-import { Buffer } from "std/data";
-
 const reader = fs.readFileStream("large.log", 64 * 1024);
 reader.on("data", (chunk: Buffer): undefined => {
-  // chunk is a std/data Buffer holding this piece's file bytes
+  // chunk is a builtin Buffer holding this piece's file bytes
   return undefined;
 });
 reader.on("end", (): undefined => undefined);

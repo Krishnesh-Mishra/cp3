@@ -1,5 +1,5 @@
 ---
-title: "std/data — Buffer, Blob, File"
+title: "Buffer, Blob, File — built in"
 ---
 This chapter family covers working with raw bytes in CP3. It treats creating buffers, reading and changing them, converting them to and from text, and packing bytes into a `Blob` or a `File`, in sequence.
 
@@ -16,28 +16,27 @@ One further term is used in almost every example:
 
 - **To print** means to show a value on the screen so you can see what happened. In CP3, the real printing idiom used in the tests and examples is `console.log(...)`, after the import `import console from "std/console";`. One will see that pair at the top of every example in this course. When this course shows a comment like `// prints: hello` next to a line, it means that is the exact text that line writes to the screen.
 
-## Why does `std/data` exist?
+## Why are `Buffer`, `Blob`, and `File` built in?
 
 Programs constantly need to handle bytes. A file on disk is bytes. A message from the network is bytes. A picture is bytes. If CP3 only gave you text strings, you would have no safe place to hold bytes that are not valid text.
 
-`std/data` is the module that solves this. It gives you three tools:
+`Buffer`, `Blob`, and `File` are language builtins that solve this — they are always available, with no import needed. They give you three tools:
 
 - `Buffer` — the changeable row of byte boxes, described above.
 - `Blob` — a sealed, unchangeable packet of bytes with a label saying what kind of content it is, such as `"text/plain"`. Imagine a sealed envelope with a label on it. You can read the contents, but you cannot rewrite a letter inside the envelope.
 - `File` — the same sealed packet as a `Blob`, plus two extra facts: a `name`, such as `"notes.txt"`, and a `lastModified` time. Imagine a labelled envelope that also tells you when it was written.
 
-### The import spelling — read this first
+### No import needed — read this first
 
-You get these three tools with one import line:
+You get these three tools with no import line at all. `Buffer`, `Blob`, and `File` are built into the language, so their names are always in reach — only `console` still needs its import below:
 
 ```ts
 import console from "std/console";
-import { Buffer, Blob, File } from "std/data";
 ```
 
-The public spelling is **`std/data`**. You may see the older-looking path `std/buffer` inside the compiler's own source tree. That is where the implementation files live, but it is **not** the spelling your program writes. Always write `"std/data"` in your code. Writing the internal path would be like writing the street address of the bakery's kitchen instead of the shop door: it points at the right building, but it is not the door customers use.
+There is no `std/data` module, and no `std/buffer` module either, even though you may see those paths inside the compiler's own source tree. Those are where the implementation files live, not spellings your program writes.
 
-Common pitfall: writing `import { Buffer } from "std/buffer"`. Do not. Write `"std/data"`.
+Common pitfall: writing `import { Buffer } from "std/data"` (or `"std/buffer"`). Do not. There is no such module — importing either one is the same unknown-module error as importing `std/randomlib`, a module that does not exist. Just use `Buffer` directly.
 
 ## Buffer, Blob, or File — which one do I pick?
 
@@ -70,7 +69,6 @@ One small fact now, so later examples never confuse you. If you print a Buffer d
 
 ```ts
 import console from "std/console";
-import { Buffer } from "std/data";
 
 const greeting = Buffer.from("hi");
 console.log(greeting); // prints: <Buffer 68 69>
@@ -102,7 +100,7 @@ Each point is demonstrated with runnable examples in [Creating a buffer](./01-cr
 1. A byte is one box holding a number from `0` to `255`.
 2. A Buffer is a changeable row of byte boxes. A string is text for people. They are not the same tool.
 3. A Blob is a sealed packet of bytes with a type label. A File is a Blob with a name and a last-changed time.
-4. The import spelling is always `"std/data"`.
+4. `Buffer`, `Blob`, and `File` are builtins — no import line, ever. Importing `std/data` or `std/buffer` is an unknown-module error.
 5. To see text, call `.toString()`. To see raw bytes, print the Buffer itself.
 
 ## Next step

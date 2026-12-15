@@ -24,7 +24,6 @@ By the end of this chapter one will be able to seal bytes into a `Blob`, read a 
 
 ```ts
 import console from "std/console";
-import { Buffer, Blob } from "std/data";
 
 const blob = new Blob(["hello", Buffer.from(" "), "world"], { type: "Text/Plain" });
 console.log(blob.size); // prints: 11
@@ -64,7 +63,6 @@ A sealed parcel is useless if you cannot open it. Three readers open it in three
 
 ```ts
 import console from "std/console";
-import { Buffer, Blob } from "std/data";
 
 const blob = new Blob(["hello world"]);
 console.log(await blob.text()); // prints: hello world
@@ -95,7 +93,6 @@ One rule is different from Buffers and surprises everyone once: **the slice's ty
 
 ```ts
 import console from "std/console";
-import { Buffer, Blob } from "std/data";
 
 const blob = new Blob(["hello world"], { type: "text/plain" });
 const tail = blob.slice(6, 11);
@@ -133,7 +130,6 @@ So the practical pattern is: register your `"end"` listener first if you care ab
 
 ```ts
 import console from "std/console";
-import { Buffer, Blob } from "std/data";
 
 const blob = new Blob(["streamed"]);
 const stream = blob.stream();
@@ -164,7 +160,7 @@ Things to watch out for with streams:
 
 1. **Expecting chunks.** There is exactly one chunk: everything. If you write code that processes many small pieces, it will still work, but it will see one big piece.
 2. **Forgetting `cancel`.** A stream you no longer want should be cancelled before delivery; afterwards, delivery has already happened synchronously, so there is nothing left to cancel.
-3. **Trying to import the stream type.** The handle's type (`BlobStream`) is reached only by calling `blob.stream()` and letting inference name it. It is not an importable name like `Blob` is. Just hold the handle in a variable and call `on` / `cancel` on it.
+3. **Trying to import the stream type.** The handle's type (`BlobStream`) is reached only by calling `blob.stream()` and letting inference name it. It is not a name you import — and neither are `Buffer`, `Blob`, and `File`, which are builtins. Just hold the handle in a variable and call `on` / `cancel` on it.
 
 **When to use `stream()` at all.** The promise readers (`text()`, `bytes()`) are more direct for in-memory content and are what most programs should reach for. Use `stream()` when the surrounding API expects the listen-for-events style, or when you are mirroring code written for streaming sources. Choosing promise readers by default is not a compromise; for data already in memory, they are the honest tool.
 
@@ -180,7 +176,6 @@ Things to watch out for with streams:
 
 ```ts
 import console from "std/console";
-import { Buffer, File } from "std/data";
 
 const file = new File(["body"], "notes.txt", {
   type: "Text/Plain",
@@ -206,7 +201,6 @@ The whole chapter in one program. Predict each printed line before you peek at i
 
 ```ts
 import console from "std/console";
-import { Buffer, Blob, File } from "std/data";
 
 const blob = new Blob(["hello", Buffer.from(" "), "world"], { type: "Text/Plain" });
 console.log(blob.size); // prints: 11

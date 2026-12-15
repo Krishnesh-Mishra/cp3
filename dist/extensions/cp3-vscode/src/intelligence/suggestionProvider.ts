@@ -63,7 +63,6 @@ const MEMBER_PRIOR: Readonly<Record<string, Readonly<Record<string, number>>>> =
     "std/io": { waitReadable: 12, waitWritable: 12, waitReadWrite: 12, pollUntilDone: 8, waitUntil: 8, fromCallback: 8, runBlocking: 8 },
     "std/url": { encodeURIComponent: 16, URL: 14, URLSearchParams: 8 },
     "std/text": { TextEncoder: 14, TextDecoder: 10 },
-    "std/data": { Buffer: 20 },
     "std/collections": { Map: 22, Set: 18, LRUCache: 8, Queue: 8, Stack: 8 },
     "std/env": { get: 20, has: 12, load: 8 },
 };
