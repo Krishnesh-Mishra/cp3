@@ -4,12 +4,13 @@
 // connection FIFO inside the package), created from CP3_REDIS_HOST/PORT
 // (defaults 127.0.0.1/6379; a bad port exits 2 exactly as lib/config
 // does for PostgreSQL). ALL `redis` package symbols are imported only
-// here. Requires redis-cp3 0.2.1+ (lockfile pins 0.2.1; its pool
-// connect/quit lifecycle is fixed there).
+// here. Requires redis-cp3 0.2.2+ (lockfile pins 0.2.2): its typed
+// lifecycle callbacks, single-flight connect(), and reconnect-after-
+// unexpected-close are what let this module stay small.
 //
 // Concurrency design (replaces the old single-socket client behind a
 // global async FIFO mutex, which serialized every cache op across all
-// handlers and capped the case at ~51 req/s): cache operations now run
+// handlers and capped the case at ~51 req/s): cache operations run
 // concurrently with NO mutex -- the pooled client is the package's
 // designed-for-concurrent-commands surface, and each connection keeps
 // its own pending-reply FIFO, so concurrent GET/SETs cannot desync.
@@ -17,14 +18,14 @@
 // the pooled client wedges when dispatched cross-thread, hammer-verified
 // there); concurrency comes from interleaved awaits across handlers
 // and across the pool's connections, not from threads.
-// The only shared state left here is connection establishment/recovery:
-// a single-flight connect guard (concurrent ops during a connect simply
-// take the miss fallback instead of racing a second connect() onto one
-// client) and a generation counter so a late failure from a superseded
-// client can never discard its healthy replacement. The client is
-// connected once by initCache() before listen; a failed connect or a
-// dead socket discards the pool and the next operation reconnects,
-// always failing soft.
+//
+// Connection lifecycle lives in the library now: connect() is
+// single-flight (concurrent ops share one attempt instead of racing a
+// second connect() onto one client), an unexpected socket loss emits
+// error/close and leaves the client reconnectable, and the next
+// connect()/command re-establishes the pool on this same instance.
+// The callbacks below only mirror that lifecycle into `clientReady`;
+// there is no client discarding or generation tracking any more.
 //
 // Failures: cacheGetWorld returns the -1 sentinel on miss or any error
 // (non-integer cached text included); cacheSetWorld returns false on any
@@ -53,52 +54,51 @@ function redisUrl(): string {
 // to cover the 20-way concurrent load with headroom for pipelined ops.
 const POOL_CONNECTIONS: i32 = 16;
 
-// The shared pooled client. (createClient is inlined at both creation
-// sites rather than wrapped in a typed factory: importing the
+// The shared pooled client, for the life of the process. (createClient
+// is inlined here rather than wrapped in a typed factory: importing the
 // RedisClient type name trips a cp3 frontend ordering bug inside the
 // package -- CP3302 'Fifo' -- probed live; the inferred type suffices.)
-let client = createClient(redisUrl(), { concurrency: POOL_CONNECTIONS });
+const client = createClient(redisUrl(), { concurrency: POOL_CONNECTIONS });
+
+// Mirror of the library's lifecycle state, maintained by its callbacks:
+// ready flips true on "ready"; error/close/end (connection lost, failed
+// connect, dead pooled worker) flip it false. The next operation then
+// re-runs connect() -- single-flight in the library -- which either
+// rejoins the pool or reconnects it. ensureCacheClient re-syncs the
+// mirror from client.isReady() after every connect attempt (and the
+// operation catch paths below do the same): a plain server error reply
+// (e.g. WRONGTYPE) rejects get/set with NO lifecycle event, and a
+// connect() on an already-ready client resolves without firing "ready"
+// again, so an event-only mirror could wedge at false forever.
 let clientReady = false;
-let connectInFlight = false;
-// Bumped on every discard; ops capture it before use so a stale op's
-// late error cannot discard a newer, healthy client. Failure to discard
-// (generation moved on) is always the safe direction: the next op on the
-// live client retries/reconnects as needed.
-let clientGeneration: i32 = 0;
-
-// Replace a broken client with a fresh, unconnected one -- but only if
-// it is still the current generation. Creation failure (a malformed env
-// host) is swallowed: ensureCacheClient() then fails soft and the next
-// operation retries creation.
-function discardCacheClientIfCurrent(generation: i32): undefined {
-  if (clientGeneration !== generation) return undefined;
-  clientReady = false;
-  clientGeneration = clientGeneration + 1;
-  try {
-    client = createClient(redisUrl(), { concurrency: POOL_CONNECTIONS });
-  } catch {
-    // Keep the broken client; the next operation retries creation.
-  }
+client.onReady((): undefined => {
+  clientReady = true;
   return undefined;
-}
+});
+client.onError((err: string): undefined => {
+  clientReady = false;
+  return undefined;
+});
+client.onClose((): undefined => {
+  clientReady = false;
+  return undefined;
+});
+client.onEnd((): undefined => {
+  clientReady = false;
+  return undefined;
+});
 
+// True once the shared client is connected. Concurrent callers share the
+// library's single in-flight connect() attempt; a failed attempt fails
+// soft (false) and the next operation retries.
 async function ensureCacheClient(): Promise<bool> {
-  if (clientReady) return true;
-  // Another op (or initCache) is already connecting this client; this op
-  // takes the miss fallback rather than racing a second connect().
-  if (connectInFlight) return false;
-  connectInFlight = true;
-  const generation = clientGeneration;
-  const current = client;
+  if (clientReady && client.isReady()) return true;
   try {
-    await current.connect();
-    connectInFlight = false;
-    if (clientGeneration !== generation) return false;
-    clientReady = true;
-    return true;
+    await client.connect();
+    clientReady = client.isReady();
+    return clientReady;
   } catch {
-    connectInFlight = false;
-    discardCacheClientIfCurrent(generation);
+    clientReady = client.isReady();
     return false;
   }
 }
@@ -124,15 +124,13 @@ function flatNullableString(s: string | null): string {
 // Cached randomNumber for world:<id>, or -1 on miss/error. Never throws.
 export async function cacheGetWorld(id: i32): Promise<i32> {
   if (!(await ensureCacheClient())) return -1 as i32;
-  const generation = clientGeneration;
-  const current = client;
   try {
-    const raw = await current.get(`world:${id}`);
+    const raw = await client.get(`world:${id}`);
     // null (miss) becomes "" here and toInt maps it -- like any other
     // non-integer cached text -- to the -1 sentinel.
     return toInt(flatNullableString(raw), -1 as i32);
   } catch {
-    discardCacheClientIfCurrent(generation);
+    clientReady = client.isReady();
     return -1 as i32;
   }
 }
@@ -140,13 +138,11 @@ export async function cacheGetWorld(id: i32): Promise<i32> {
 // Populate world:<id>; false on any error. Never throws.
 export async function cacheSetWorld(id: i32, randomNumber: i32): Promise<bool> {
   if (!(await ensureCacheClient())) return false;
-  const generation = clientGeneration;
-  const current = client;
   try {
-    await current.set(`world:${id}`, `${randomNumber}`, new SetOptions());
+    await client.set(`world:${id}`, `${randomNumber}`, new SetOptions());
     return true;
   } catch {
-    discardCacheClientIfCurrent(generation);
+    clientReady = client.isReady();
     return false;
   }
 }
