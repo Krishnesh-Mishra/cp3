@@ -302,9 +302,12 @@ void testResolverCopiesShareSettlement() {
     const auto rejectVoid = voidResolvers.reject;
     const auto reason = std::make_shared<cp3::Error>("first rejection");
     voidResolvers.promise.catchError([](const Thrown&) {});
+    const auto alias = voidResolvers.promise;
     rejectVoid(reason);
     voidResolvers.resolve();
     CP3_CHECK(voidResolvers.promise.rejected());
+    CP3_CHECK(alias.reason().asError() == reason);
+    CP3_CHECK(&alias.reason() == &voidResolvers.promise.reason());
     CP3_CHECK_EQ(voidResolvers.promise.reason().asError()->message, reason->message);
     runEventLoop();
 }

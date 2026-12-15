@@ -438,11 +438,9 @@ struct PromiseState {
     bool unhandled = false;
 
     ValueSlot<T> slot;                 // valid iff Fulfilled
-    // The rejection reason is side-boxed: most states never reject, and
-    // an inline 48-byte Thrown in every state dominates the size of a
-    // long pending chain (176B -> 144B). Allocated only by the rejecting
-    // settle; read through reasonRef() (empty Thrown when unset).
-    std::shared_ptr<Thrown> reasonBox;  // valid iff Rejected
+    // Promise handles share this state. The reason never leaves it except
+    // by reference or value, so the box needs no separate reference count.
+    std::unique_ptr<Thrown> reasonBox;  // valid iff Rejected
     ContinuationList continuations;     // both settlement paths, tagged
 
     const Thrown& reasonRef() const {
@@ -454,9 +452,9 @@ struct PromiseState {
     /// flips to Rejected: if it throws there, the state stays Pending with
     /// its continuations intact instead of sitting Rejected with a null box
     /// (which `reasonRef()` would silently read as the empty reason). This
-    /// assignment is `shared_ptr` move-assignment, hence noexcept, so the
+    /// assignment is `unique_ptr` move-assignment, hence noexcept, so the
     /// install itself cannot throw after the flip.
-    void setReasonBox(std::shared_ptr<Thrown> box) noexcept {
+    void setReasonBox(std::unique_ptr<Thrown> box) noexcept {
         reasonBox = std::move(box);
     }
 };

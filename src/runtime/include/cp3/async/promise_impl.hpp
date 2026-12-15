@@ -65,13 +65,13 @@ void settleRejected(const std::shared_ptr<PromiseState<T>>& state, Thrown reason
         return;
     }
     // Allocate the reason box BEFORE flipping `status` (see `setReasonBox`
-    // in promise.hpp): `make_shared` is the only throwing step here --
+    // in promise.hpp): `make_unique` is the only throwing step here --
     // `Thrown`'s move constructor is noexcept -- so a `bad_alloc` leaves the
     // promise Pending with its continuations and unhandled tracking
     // untouched, instead of Rejected with a null box silently reading as
     // the empty reason (and, from the noexcept `rejectFromCurrentException`,
     // an already-corrupted state at `std::terminate`).
-    auto box = std::make_shared<Thrown>(std::move(reason));
+    auto box = std::make_unique<Thrown>(std::move(reason));
     state->status = PromiseStatus::Rejected;
     state->setReasonBox(std::move(box));
 
