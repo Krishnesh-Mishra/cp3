@@ -1,12 +1,14 @@
 // TechEmpower FrameworkBenchmarks — Postgres — Rust (std only, zero external crates)
 //
 // Routes (all GET, bind 127.0.0.1):
-//   GET /plaintext            -> 200 text/plain "Hello, World!"
-//   GET /json                 -> 200 application/json {"message":"Hello, World!"}
 //   GET /db                   -> 200 application/json {"id":<id>,"randomNumber":<n>}
 //   GET /queries?queries=N    -> 200 application/json array of N world objects
 //   GET /fortunes             -> 200 text/html; charset=utf-8 fortunes table
 //   GET /updates?queries=N    -> 200 application/json array of N updated world objects
+//
+// Pooling: PostgreSQL connections are pooled (Arc<Mutex<...>> + Condvar,
+// max 16, created lazily; one checkout per DB-backed HTTP request, returned
+// after use, discarded on error, blocking when exhausted).
 //
 // Env:
 //   PORT=8080 (default 8080; argv[1], when present and valid, takes precedence over PORT)
@@ -29,15 +31,16 @@
 //   implemented directly over std TcpStream (StartupMessage, cleartext
 //   PasswordMessage, Simple Query). Only trust (AuthenticationOk) and
 //   cleartext-password authentication are supported; other auth methods
-//   (e.g. MD5, SASL/SCRAM) return an error. One fresh connection is opened
-//   per HTTP request and closed with Terminate ('X'). SQL is static except
-//   for internally generated integer ids/values.
+//   (e.g. MD5, SASL/SCRAM) return an error. Connections are pooled (max 16);
+//   a connection is discarded (closed with Terminate 'X') only on error.
+//   SQL is static except for internally generated integer ids/values.
 
 use std::env;
 use std::error::Error;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Condvar, Mutex};
 use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -313,6 +316,93 @@ impl Drop for PgClient {
     }
 }
 
+// ---------- PostgreSQL connection pool (max 16, lazy, blocking) ----------
+
+const PG_POOL_MAX: usize = 16;
+
+struct PgPoolState {
+    idle: Vec<PgClient>,
+    created: usize,
+}
+
+struct PgPool {
+    state: Mutex<PgPoolState>,
+    available: Condvar,
+}
+
+impl PgPool {
+    fn new() -> Self {
+        Self {
+            state: Mutex::new(PgPoolState {
+                idle: Vec::new(),
+                created: 0,
+            }),
+            available: Condvar::new(),
+        }
+    }
+
+    fn checkout(&self) -> Result<PgClient> {
+        {
+            let mut state = self.state.lock().unwrap();
+            loop {
+                if let Some(client) = state.idle.pop() {
+                    // A pooled client whose socket died while idle fails on
+                    // first use and is discarded by the caller (see with_pg).
+                    return Ok(client);
+                }
+                if state.created < PG_POOL_MAX {
+                    state.created += 1;
+                    break;
+                }
+                state = self.available.wait(state).unwrap();
+            }
+        }
+        match PgClient::connect() {
+            Ok(client) => Ok(client),
+            Err(e) => {
+                let mut state = self.state.lock().unwrap();
+                state.created -= 1;
+                drop(state);
+                self.available.notify_one();
+                Err(e)
+            }
+        }
+    }
+
+    fn checkin(&self, client: PgClient) {
+        {
+            let mut state = self.state.lock().unwrap();
+            state.idle.push(client);
+        }
+        self.available.notify_one();
+    }
+
+    fn discard(&self, mut client: PgClient) {
+        client.close();
+        {
+            let mut state = self.state.lock().unwrap();
+            state.created -= 1;
+        }
+        self.available.notify_one();
+    }
+}
+
+/// Run `f` on one pooled connection: check it back in on success, discard
+/// it (and propagate the error) on failure.
+fn with_pg<T>(pool: &PgPool, f: impl FnOnce(&mut PgClient) -> Result<T>) -> Result<T> {
+    let mut client = pool.checkout()?;
+    match f(&mut client) {
+        Ok(v) => {
+            pool.checkin(client);
+            Ok(v)
+        }
+        Err(e) => {
+            pool.discard(client);
+            Err(e)
+        }
+    }
+}
+
 // ---------- Helpers ----------
 
 fn parse_queries(query: Option<&str>) -> usize {
@@ -375,21 +465,16 @@ fn html_escape(input: &str) -> String {
 
 // ---------- Routing ----------
 
-fn route(path: &str, query: Option<&str>, rng: &mut Rng) -> Result<(String, Vec<u8>)> {
+fn route(
+    path: &str,
+    query: Option<&str>,
+    rng: &mut Rng,
+    pool: &PgPool,
+) -> Result<(String, Vec<u8>)> {
     match path {
-        "/plaintext" => Ok((
-            "text/plain".to_string(),
-            b"Hello, World!".to_vec(),
-        )),
-        "/json" => Ok((
-            "application/json".to_string(),
-            b"{\"message\":\"Hello, World!\"}".to_vec(),
-        )),
         "/db" => {
             let id = rng.range_1_10000();
-            let mut client = PgClient::connect()?;
-            let (rid, rn) = select_world(&mut client, id)?;
-            client.close();
+            let (rid, rn) = with_pg(pool, |client| select_world(client, id))?;
             Ok((
                 "application/json".to_string(),
                 world_json(rid, rn).into_bytes(),
@@ -397,21 +482,25 @@ fn route(path: &str, query: Option<&str>, rng: &mut Rng) -> Result<(String, Vec<
         }
         "/queries" => {
             let n = parse_queries(query);
-            let mut client = PgClient::connect()?;
-            let mut parts: Vec<String> = Vec::with_capacity(n);
+            let mut ids: Vec<i64> = Vec::with_capacity(n);
             for _ in 0..n {
-                let id = rng.range_1_10000();
-                let (rid, rn) = select_world(&mut client, id)?;
-                parts.push(world_json(rid, rn));
+                ids.push(rng.range_1_10000());
             }
-            client.close();
+            let parts = with_pg(pool, |client| {
+                let mut parts: Vec<String> = Vec::with_capacity(ids.len());
+                for &id in &ids {
+                    let (rid, rn) = select_world(client, id)?;
+                    parts.push(world_json(rid, rn));
+                }
+                Ok(parts)
+            })?;
             let body = format!("[{}]", parts.join(","));
             Ok(("application/json".to_string(), body.into_bytes()))
         }
         "/fortunes" => {
-            let mut client = PgClient::connect()?;
-            let rows = client.query("SELECT id, message FROM fortune")?;
-            client.close();
+            let rows = with_pg(pool, |client| {
+                client.query("SELECT id, message FROM fortune")
+            })?;
 
             let mut fortunes: Vec<(i64, String)> = Vec::with_capacity(rows.len() + 1);
             for row in &rows {
@@ -445,20 +534,23 @@ fn route(path: &str, query: Option<&str>, rng: &mut Rng) -> Result<(String, Vec<
         }
         "/updates" => {
             let n = parse_queries(query);
-            let mut client = PgClient::connect()?;
-            let mut parts: Vec<String> = Vec::with_capacity(n);
+            let mut jobs: Vec<(i64, i64)> = Vec::with_capacity(n); // (id, new_number)
             for _ in 0..n {
-                let id = rng.range_1_10000();
-                let (rid, _old) = select_world(&mut client, id)?;
-                let new_number = rng.range_1_10000();
-                let sql = format!(
-                    "UPDATE world SET randomnumber={} WHERE id={}",
-                    new_number, rid
-                );
-                client.query(&sql)?;
-                parts.push(world_json(rid, new_number));
+                jobs.push((rng.range_1_10000(), rng.range_1_10000()));
             }
-            client.close();
+            let parts = with_pg(pool, |client| {
+                let mut parts: Vec<String> = Vec::with_capacity(jobs.len());
+                for &(id, new_number) in &jobs {
+                    let (rid, _old) = select_world(client, id)?;
+                    let sql = format!(
+                        "UPDATE world SET randomnumber={} WHERE id={}",
+                        new_number, rid
+                    );
+                    client.query(&sql)?;
+                    parts.push(world_json(rid, new_number));
+                }
+                Ok(parts)
+            })?;
             let body = format!("[{}]", parts.join(","));
             Ok(("application/json".to_string(), body.into_bytes()))
         }
@@ -498,7 +590,7 @@ fn respond(stream: &mut TcpStream, code: u16, reason: &str, content_type: &str, 
     let _ = stream.shutdown(Shutdown::Both);
 }
 
-fn handle_connection(mut stream: TcpStream) {
+fn handle_connection(mut stream: TcpStream, pool: Arc<PgPool>) {
     let _ = stream.set_nodelay(true);
 
     let read_half = match stream.try_clone() {
@@ -547,17 +639,14 @@ fn handle_connection(mut stream: TcpStream) {
     };
 
     // Distinguish unknown path (404) from handler failure (500).
-    let known = matches!(
-        path,
-        "/plaintext" | "/json" | "/db" | "/queries" | "/fortunes" | "/updates"
-    );
+    let known = matches!(path, "/db" | "/queries" | "/fortunes" | "/updates");
     if !known {
         respond(&mut stream, 404, "Not Found", "text/plain", &[]);
         return;
     }
 
     let mut rng = Rng::new();
-    match route(path, query, &mut rng) {
+    match route(path, query, &mut rng, &pool) {
         Ok((content_type, body)) => {
             respond(&mut stream, 200, "OK", &content_type, &body);
         }
@@ -585,11 +674,13 @@ fn main() {
     };
     eprintln!("listening on 127.0.0.1:{}", port);
 
+    let pool = Arc::new(PgPool::new());
     for stream in listener.incoming() {
         match stream {
             Ok(s) => {
+                let pool = Arc::clone(&pool);
                 thread::spawn(move || {
-                    handle_connection(s);
+                    handle_connection(s, pool);
                 });
             }
             Err(e) => {
