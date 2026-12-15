@@ -1,0 +1,5 @@
+export default (thread: Thread<f64, f64>) => {
+  thread.on("message", (data) => {
+    thread.postMessage(data * 2);
+  });
+};

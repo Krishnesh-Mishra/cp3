@@ -3,11 +3,12 @@
 // (D80, spec 13).
 //
 // The CLI must resolve the file-form sites before codegen so each worker unit
-// gets its own generated TU. This unit walks the entry AST and collects every
+// gets its own generated TU. This unit walks a unit AST and collects every
 // `new Worker(<string literal>)` site with the literal's span (the diagnostic
-// location for a missing file). It is a pure syntax scan: the semantic checks
-// (void directions, payload identity, handle misuse) live in codegen, which
-// sees the resolved channel.
+// location for a missing file) plus the containing unit's source folder and
+// module name, so a site in an imported wrapper resolves beside the wrapper.
+// It is a pure syntax scan: the semantic checks (void directions, payload
+// identity, handle misuse) live in codegen, which sees the resolved channel.
 //
 // A user declaration named `Worker` disables the builtin: `new Worker(...)` is
 // then an ordinary constructor call, and codegen reports it as such. The scan
@@ -21,6 +22,7 @@
 #include "detail/core/worker_module.hpp"
 
 #include <cstdint>
+#include <iterator>
 #include <string>
 #include <utility>
 #include <vector>
@@ -46,6 +48,8 @@ bool declaresWorkerFunction(const Stmt& s) {
 
 struct PathScan {
     bool shadowed = false;
+    std::filesystem::path folder;
+    std::string unitModuleName;
     std::vector<WorkerPathSite> sites;
 };
 
@@ -65,7 +69,8 @@ void addSite(const NewExpr& n, PathScan& scan) {
     const Expr& arg = *n.arguments.front();
     if (arg.kind != NodeKind::StringLiteral) return;
     const auto& literal = static_cast<const StringLiteral&>(arg);
-    scan.sites.push_back(WorkerPathSite{n.nodeId, literal.value, literal.span});
+    scan.sites.push_back(WorkerPathSite{n.nodeId, literal.value, literal.span,
+                                        scan.folder, scan.unitModuleName});
 }
 
 // Literal, container and arrow expressions.
@@ -327,8 +332,12 @@ void walkStmt(const Stmt& s, PathScan& scan) {
 
 }  // namespace
 
-std::vector<WorkerPathSite> collectWorkerPathSites(const Program& program) {
+std::vector<WorkerPathSite> collectWorkerPathSites(
+    const Program& program, const std::filesystem::path& folder,
+    const std::string& unitModuleName) {
     PathScan scan;
+    scan.folder = folder;
+    scan.unitModuleName = unitModuleName;
     for (const auto& stmtPtr : program.body) {
         if (stmtPtr && declaresWorkerFunction(*stmtPtr)) scan.shadowed = true;
     }
@@ -336,6 +345,28 @@ std::vector<WorkerPathSite> collectWorkerPathSites(const Program& program) {
         if (stmtPtr) walkStmt(*stmtPtr, scan);
     }
     return std::move(scan.sites);
+}
+
+std::vector<WorkerPathSite> collectWorkerPathSites(const Program& program) {
+    return collectWorkerPathSites(program, std::filesystem::path{},
+                                  std::string{});
+}
+
+std::vector<WorkerPathSite> collectWorkerPathSites(const ModuleGraph& graph) {
+    std::vector<WorkerPathSite> sites;
+    for (const CompilationUnit* unit : graph.units()) {
+        if (unit == nullptr || !unit->ast) continue;
+        if (unit->isPrelude && !unit->isEntry) continue;
+        const std::filesystem::path folder =
+            unit->file != nullptr
+                ? std::filesystem::path(unit->file->path).parent_path()
+                : std::filesystem::path{};
+        std::vector<WorkerPathSite> unitSites =
+            collectWorkerPathSites(*unit->ast, folder, unit->moduleName);
+        sites.insert(sites.end(), std::make_move_iterator(unitSites.begin()),
+                     std::make_move_iterator(unitSites.end()));
+    }
+    return sites;
 }
 
 }  // namespace cp3::cli

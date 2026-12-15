@@ -1,0 +1,8 @@
+import console from "std/console";
+import { ping } from "./cluster/index.cp3";
+
+const w = new Worker("./echo.cp3");
+const direct: f64 = await w.request(3);
+w.terminate();
+console.log(`${direct}`);
+console.log(`${await ping(5)}`);

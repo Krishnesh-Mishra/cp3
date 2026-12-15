@@ -1,0 +1,3 @@
+import { start } from "./cluster/index.cp3";
+
+start();

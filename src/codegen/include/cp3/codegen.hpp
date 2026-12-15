@@ -33,21 +33,24 @@ struct GeneratedModule {
     std::string source;  // contents of the generated .cpp
 };
 
-// One `new Worker(...)` site the entry unit lowers (spec 13, D80). The CLI
-// resolves each static `.cp3` path to a worker unit, generates that unit's
-// TU, and hands codegen the site: the entry names the generated header and
-// spells the channel's direction types. A site's `nodeId` is the `NewExpr` in
-// the entry unit; codegen matches it during its own walk, so the entry's
-// expression lowering never re-resolves a path. Inline sites (`new Worker(
-// (thread: Thread<In, Out>) => ...)`) are synthesized by codegen itself into
-// the entry TU and never carry a header path.
+// One `new Worker(...)` site a unit lowers (spec 13, D80). The CLI resolves
+// each static `.cp3` path to a worker unit, generates that unit's TU, and
+// hands codegen the site: the lowering unit names the generated header and
+// spells the channel's direction types. A site's `nodeId` is the `NewExpr`'s
+// id in its CONTAINING unit (node ids restart per unit, so `unitModuleName`
+// says which unit the id belongs to; empty means the entry unit); codegen
+// matches it during that unit's own walk, so expression lowering never
+// re-resolves a path. Inline sites (`new Worker((thread: Thread<In, Out>) =>
+// ...)`) are synthesized by codegen itself into the containing TU and never
+// carry a header path.
 struct WorkerSite {
-    std::uint32_t nodeId = 0;  // the NewExpr's node id in the entry unit
+    std::uint32_t nodeId = 0;  // the NewExpr's node id in its containing unit
     std::string moduleName;    // the worker unit's logical name
     std::string headerPath;    // its generated .hpp, as written in the include
     Type in;                   // main -> worker (the Thread<In, ...> type)
     Type out;                  // worker -> main (the Thread<..., Out> type)
     bool inlineSite = false;   // the inline arrow form (defined in this unit)
+    std::string unitModuleName;  // containing unit's module name ("" = entry)
 };
 
 // One top-level class declared in another unit, plus the module name of the

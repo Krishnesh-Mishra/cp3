@@ -110,6 +110,14 @@ void appendUnique(std::vector<std::string>& out, const std::string& item) {
     out.push_back(item);
 }
 
+// Does `site` belong to `unit`? Node ids restart per unit, so a file-worker
+// site is matched to its containing unit by module name; a site with no
+// owner module name is a legacy entry-unit site.
+bool workerSiteBelongsToUnit(const WorkerSite& site, const CompilationUnit& unit) {
+    return site.unitModuleName.empty() ? unit.isEntry
+                                       : site.unitModuleName == unit.moduleName;
+}
+
 // The `main()` call of a unit's module initializer.
 std::string initCall(const ProgramUnitText& unit) {
     return unit.namesp + "::cp3_module_init()";
@@ -782,13 +790,12 @@ void Generator::emitProgramUnit(const ProgramLink& link,
                 for (const std::string& header : rec.nativeHeaders) {
                     appendUnique(n.nativeHeaders, header);
                 }
-                if (unit.isEntry) {
-                    for (const WorkerSite& site : options_.workers) {
-                        if (site.inlineSite || site.headerPath.empty()) {
-                            continue;
-                        }
-                        appendUnique(n.workerHeaders, site.headerPath);
+                for (const WorkerSite& site : options_.workers) {
+                    if (site.inlineSite || site.headerPath.empty()) {
+                        continue;
                     }
+                    if (!workerSiteBelongsToUnit(site, unit)) continue;
+                    appendUnique(n.workerHeaders, site.headerPath);
                 }
                 // The reused unit's model walk never ran here, so its
                 // collector signal is read off the spliced texts (the same
@@ -808,8 +815,18 @@ void Generator::emitProgramUnit(const ProgramLink& link,
     if (semaIt == link.semas.end() || semaIt->second == nullptr || !unit.ast) {
         return;
     }
-    // Worker options belong to the entry. Each unit uses its own type mode.
+    // Each unit lowers with its own type mode, and only its own worker
+    // sites: node ids restart per unit, so another unit's site id could
+    // collide with a `new Worker` node here. The entry keeps the whole
+    // options value (enums/classes/interfaces ride along as before);
+    // a non-entry unit receives just its filtered sites.
     CodegenOptions options = unit.isEntry ? options_ : CodegenOptions{};
+    options.workers.clear();
+    for (const WorkerSite& site : options_.workers) {
+        if (workerSiteBelongsToUnit(site, unit)) {
+            options.workers.push_back(site);
+        }
+    }
     options.nativeBindings = options_.nativeBindings;
     const std::string packageRoot = unit.packageRoot.generic_string();
     std::erase_if(options.nativeBindings, [&](const NativeBinding& binding) {
@@ -948,15 +965,9 @@ void Generator::emitProgramUnit(const ProgramLink& link,
         }
         if (!seen) n.nativeHeaders.push_back(header);
     }
-    if (unit.isEntry) {
-        for (const WorkerSite& site : options.workers) {
-            if (site.inlineSite || site.headerPath.empty()) continue;
-            bool seen = false;
-            for (const std::string& existing : n.workerHeaders) {
-                if (existing == site.headerPath) seen = true;
-            }
-            if (!seen) n.workerHeaders.push_back(site.headerPath);
-        }
+    for (const WorkerSite& site : options.workers) {
+        if (site.inlineSite || site.headerPath.empty()) continue;
+        appendUnique(n.workerHeaders, site.headerPath);
     }
     if (fragmentCache_ != nullptr) {
         detail::FragmentRecord rec;

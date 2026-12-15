@@ -391,7 +391,7 @@ options.importedInterfaces = importedInterfacesFor(*graph, *entry);
 
     // File-form worker units: load/sema/lower each one in its own graph, the
     // same way build/run does. Their diagnostics are compile errors.
-    const std::vector<WorkerPathSite> sites = collectWorkerPathSites(*entry->ast);
+    const std::vector<WorkerPathSite> sites = collectWorkerPathSites(*graph);
     std::vector<Diagnostic> workerDiagnostics;
     if (!sites.empty()) {
         ResolvedWorkers workers =

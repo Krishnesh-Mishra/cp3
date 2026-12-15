@@ -1,0 +1,5 @@
+export function start(): undefined {
+  const w = new Worker("./missing.cp3");
+  w.terminate();
+  return undefined;
+}

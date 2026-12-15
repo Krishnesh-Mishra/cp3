@@ -1,0 +1,8 @@
+// The wrapper unit: `new Worker("./app.cp3")` resolves against THIS
+// folder (cluster/), where app.cp3 sits beside this file.
+export async function ping(n: f64): Promise<f64> {
+  const w = new Worker("./app.cp3");
+  const reply: f64 = await w.request(n);
+  w.terminate();
+  return reply;
+}

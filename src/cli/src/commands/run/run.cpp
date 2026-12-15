@@ -271,10 +271,12 @@ int codegenProgram(const FrontendResult& frontend, const BuildContext& ctx,
 }
 
 // The units and context of one worker-file resolution (`prepareWorkers`): the
-// entry AST to scan, the folder its literals resolve against, and the sink the
+// whole module graph to scan (a `new Worker` site may live in any imported
+// unit, resolved against that unit's own folder; `folder` stays as the
+// entry-folder fallback for sites that carry none), and the sink the
 // generated modules feed into.
 struct WorkerInputs {
-    const CompilationUnit& entry;
+    const ModuleGraph& graph;
     fs::path folder;
     const std::string& moduleName;
     SourceManager& sm;
@@ -290,7 +292,7 @@ int prepareWorkers(const WorkerInputs& in, CodegenOptions& options,
                    std::vector<detail::BuildRequest::ExtraModule>& extras,
                    std::vector<GeneratedModule>& modules,
                    std::vector<std::string>& workerStdModules) {
-    const std::vector<WorkerPathSite> sites = collectWorkerPathSites(*in.entry.ast);
+    const std::vector<WorkerPathSite> sites = collectWorkerPathSites(in.graph);
     if (sites.empty()) return kExitSuccess;
     const bool lineDirectives =
         in.ctx.opt->compile.profile == BuildProfile::Debug;
@@ -425,8 +427,8 @@ options.importedInterfaces = importedInterfacesFor(*frontend.graph, *entry);
     std::vector<detail::BuildRequest::ExtraModule> extras;
     std::vector<std::string> workerStdModules;
     const int workerExit = prepareWorkers(
-        WorkerInputs{*entry, fs::path(file->path).parent_path(), moduleName, sm,
-                     ctx},
+        WorkerInputs{*frontend.graph, fs::path(file->path).parent_path(),
+                     moduleName, sm, ctx},
         options, extras, workerModules, workerStdModules);
     if (workerExit != kExitSuccess) return workerExit;
 

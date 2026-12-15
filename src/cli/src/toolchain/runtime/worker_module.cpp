@@ -3,9 +3,11 @@
 //
 // OWNERSHIP: cli module (src/cli/**). The worker-file linkage of spec 13 / D80:
 //
-//   * resolve each `new Worker("./x.cp3")` literal against the entry file's
-//     folder, appending `.cp3` when the literal omits it (the same rule
-//     `ProgramLoader::loadLocal` applies to imports);
+//   * resolve each `new Worker("./x.cp3")` literal against the containing
+//     unit's folder (an entry-unit site's folder IS the entry folder, so
+//     entry sites resolve exactly as they always have), appending `.cp3`
+//     when the literal omits it (the same rule `ProgramLoader::loadLocal`
+//     applies to imports);
 //   * load the worker unit in a fresh module graph (its own imports, preludes
 //     and folder-relative resolutions), run sema on it with its own
 //     `SemaResult`, and read its `Thread<In, Out>` annotation - the channel's
@@ -103,15 +105,16 @@ const EnumDeclaration* topLevelEnum(const Stmt& s) {
     return nullptr;
 }
 
-// The include path of the worker's generated header as seen from the entry's
-// generated .cpp: both live under the build dir, the entry inside its module
-// name's parent (empty for the common bare-stem case).
-std::string workerHeaderPath(const std::string& entryModuleName,
+// The include path of the worker's generated header: the bare file name.
+// Generated worker headers sit at the build directory root (`<name>.hpp`
+// beside the entry/unit TUs and the plural `cp3_program.hpp`), and every TU
+// compiles with `-I<buildDir>`, so the bare name resolves from any TU depth.
+// A path relative to the entry TU's directory would break in the plural
+// pipeline, where the include is spelled from the shared header at the
+// build root instead.
+std::string workerHeaderPath(const std::string& /*entryModuleName*/,
                              const std::string& workerModuleName) {
-    const fs::path from = fs::path(entryModuleName).parent_path();
-    const fs::path hpp(workerModuleName + ".hpp");
-    if (from.empty()) return hpp.generic_string();
-    return hpp.lexically_relative(from).generic_string();
+    return workerModuleName + ".hpp";
 }
 
 // One entry compile's worker resolution state: the dedupe maps, the modules
@@ -192,8 +195,16 @@ options.importedInterfaces = importedInterfacesFor(*graph, *unit);
     return true;
 }
 
+// The folder a site's literal resolves against: its containing unit's
+// folder, falling back to the entry folder for a site that carries none
+// (the legacy single-program scan).
+fs::path siteFolder(const WorkerPathSite& site, const fs::path& entryFolder) {
+    return site.folder.empty() ? entryFolder : site.folder;
+}
+
 std::string WorkerResolver::resolveSite(const WorkerPathSite& site) {
-    const fs::path resolved = resolveWorkerPath(entryFolder, site.literal);
+    const fs::path resolved =
+        resolveWorkerPath(siteFolder(site, entryFolder), site.literal);
     if (resolved.empty()) {
         sink.error(diagcode::kModuleNotFound, site.span,
                    "cannot find worker module '" + site.literal + "'");
@@ -295,12 +306,14 @@ ResolvedWorkers resolveWorkerUnits(const std::vector<WorkerPathSite>& sites,
     for (const WorkerPathSite& site : sites) {
         const std::string moduleName = resolver.resolveSite(site);
         if (moduleName.empty()) continue;
-        const fs::path resolved = resolveWorkerPath(entryFolder, site.literal);
+        const fs::path resolved =
+            resolveWorkerPath(siteFolder(site, entryFolder), site.literal);
         const auto channel = resolver.channelByKey.find(canonicalKey(resolved));
         if (channel == resolver.channelByKey.end()) continue;  // unreachable
         WorkerSite workerSite;
         workerSite.nodeId = site.nodeId;
         workerSite.moduleName = moduleName;
+        workerSite.unitModuleName = site.unitModuleName;
         workerSite.headerPath = workerHeaderPath(entryModuleName, moduleName);
         workerSite.in = channel->second.in;
         workerSite.out = channel->second.out;

@@ -1,0 +1,4 @@
+import console from "std/console";
+import { ping } from "./cluster/supervisor/index.cp3";
+
+console.log(`${await ping(42)}`);
