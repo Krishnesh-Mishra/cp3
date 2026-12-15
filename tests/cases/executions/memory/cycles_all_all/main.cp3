@@ -475,3 +475,13 @@ let xb_61 = new W_61();
 xa_61.next = xb_61;
 xb_61.next = xa_61;
 console.log("ok");
+
+class SelfLink {
+    self(): SelfLink { return this; }
+    matches(): bool { return this instanceof SelfLink; }
+    link(): undefined { this.next = this.self(); return undefined; }
+    private next: SelfLink | undefined;
+}
+const selfLink = new SelfLink();
+selfLink.link();
+console.log(selfLink.self() === selfLink && selfLink.matches() && selfLink instanceof SelfLink);

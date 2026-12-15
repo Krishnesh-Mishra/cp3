@@ -276,14 +276,13 @@ void Generator::emitClassStruct(const ClassModel& cm, std::string& out,
         baseClass = ModelRegistry::get().classByName(cm.baseName);
         bases += "public " + (baseClass != nullptr ? baseClass->cpp : mapIdent(cm.baseName));
     }
-    // A cycle-capable class derives `CycleObject`: it carries the runtime type
-    // stamp and the visitor the collector walks. It cannot derive
+    // A cycle-capable class derives `CycleInstance` for its back-link. It cannot derive
     // `SharedBase` as well: `shared_from_this` needs the std::shared_ptr
     // control block, and a cycle-capable class uses the cycle-aware one.
     const bool cycleCollector = kCycleCollectorCodegen && cm.cycleCollector;
     if (cycleCollector) {
         if (!bases.empty()) bases += ", ";
-        bases += "public ::cp3::runtime::CycleObject";
+        bases += "public ::cp3::runtime::CycleInstance";
     } else if (!cm.localRef && !cm.plainValueOnly) {
         // Only add a direct `SharedBase` base for classes whose parent does
         // not provide it transitively. The base provides `SharedBase`
@@ -310,7 +309,7 @@ void Generator::emitClassStruct(const ClassModel& cm, std::string& out,
                             : ModelRegistry::get().classByName(cm.baseName);
     // The first non-builtin class in an inheritance chain owns the runtime type
     // stamp. Every `new` site overwrites it with the concrete class id. A
-    // cycle-capable class inherits the stamp from `CycleObject`. A
+    // cycle-capable class stores its stamp in its control block. A
     // plainValueOnly class declares no stamp: the exclusivity proof admits no
     // `instanceof`, subclass, or handle construction that could read it.
     if (!cycleCollector && !cm.plainValueOnly &&
@@ -340,12 +339,15 @@ void Generator::emitClassStruct(const ClassModel& cm, std::string& out,
         emitClassMember(cm, m, out, indent + 1, defs);
     }
     // The collector's visitor: the strong edges of this object, enumerated
-    // for the trial-deletion collector (docs/design/cycle-collector.md). A
-    // cycle-capable class overrides it; every other class keeps the
-    // inherited no-op, so its codegen is byte-identical to today's.
+    // for the trial-deletion collector (docs/design/cycle-collector.md).
+    // CycleControlOf<T> calls this on T, even after a private field.
     if (cycleCollector) {
+        if (current != 0) {
+            line(out, indent + 1, "public:");
+            current = 0;
+        }
         line(out, indent + 1,
-             "void cp3_cycle_visit(::cp3::runtime::CycleCollector& c) override {");
+             "void cp3_cycle_visit(::cp3::runtime::CycleCollector& c) {");
         for (const ClassMemberModel& m : cm.members) {
             if (m.ctor != nullptr || m.isMethod) continue;
             if (m.isWeak) continue;  // a weak link is not a strong edge

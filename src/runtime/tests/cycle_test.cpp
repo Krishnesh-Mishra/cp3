@@ -39,9 +39,34 @@ public:
     }
 };
 
+// Mirrors a generated class, including a private strong edge.
+class CompactNode : public cp3::runtime::CycleInstance {
+    CycleRef<CompactNode> next;
+public:
+    CompactNode() { ++liveNodes; }
+    ~CompactNode() { --liveNodes; }
+    void linkSelf() { next = cp3::runtime::cp3_cycle_self(*this); }
+    void cp3_cycle_visit(CycleCollector& collector) { collector.visitEdge(next); }
+};
+static_assert(sizeof(CompactNode) == 2 * sizeof(void*));
+
 }  // namespace
 
 int main() {
+    {
+        auto node = CycleRef<CompactNode>::make(42);
+        CP3_CHECK_EQ(cp3::runtime::classTypeId(node), 42U);
+        CycleWeakRef<CompactNode> weak(node);
+        CP3_CHECK_EQ(cp3::runtime::classTypeId(node.get()), 42U);
+        node->linkSelf();
+        CP3_CHECK_EQ(node.use_count(), 2U);
+        node.reset();
+        CP3_CHECK_EQ(CycleCollector::current().drain(), 1U);
+        CP3_CHECK(weak.lock() == nullptr);
+        CP3_CHECK_EQ(liveNodes, 0);
+        auto replacement = CycleRef<CompactNode>::make(73);
+        CP3_CHECK_EQ(cp3::runtime::classTypeId(replacement), 73U);
+    }
     // Acyclic objects may become suspects after a temporary copy. When the
     // last strong owner leaves, the queue must release their control blocks.
     {

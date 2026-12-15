@@ -26,6 +26,7 @@
 #include <cstdint>
 #include <new>
 #include <optional>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -71,12 +72,14 @@ struct CycleControl {
     bool buffered = false;        // linked on the suspects list
     bool expired = false;         // the object was collected
     bool valueDestroyed = false;  // the object is gone, the block remains
+    // Use the padding before the intrusive links for the runtime type stamp.
+    std::uint32_t typeId = 0;
     CycleControl* next = nullptr; // the intrusive suspects link
     CycleControl** previousLink = nullptr;
     virtual ~CycleControl() = default;
 
     // The strong edges of the object, for the trial deletion. The generated
-    // class implements this through `CycleObject::cp3_cycle_visit`.
+    // class implements this through its cp3_cycle_visit method.
     virtual void visitChildren(CycleCollector& collector) = 0;
 
     // Destroys the object but keeps the block: a weak observer may still
@@ -90,8 +93,13 @@ struct CycleControl {
     virtual void destroyAndRelease() noexcept = 0;
 };
 
-// The base of every cycle-capable class: it exposes the strong edges the
-// collector walks. The generated class overrides `cp3_cycle_visit`.
+// The block already dispatches visitChildren and destroyValue to the exact
+// T. Generated objects need only a back-link for self references. Keep the
+// virtual base below for existing runtime clients with overriding visitors.
+struct CycleInstance {
+    CycleControl* cp3_cycle_control_ = nullptr;
+};
+
 class CycleObject {
 public:
     // The runtime type stamp (`instanceof` compares it with the ids of the
@@ -357,10 +365,14 @@ struct CycleControlOf final : CycleControl {
     alignas(alignof(T)) std::byte storage_[sizeof(T)];
 
     template <class... Args>
-    explicit CycleControlOf(std::uint32_t typeId, Args&&... args) {
+    explicit CycleControlOf(std::uint32_t stamp, Args&&... args) {
         T* object = ::new (static_cast<void*>(storage_)) T(
             std::forward<Args>(args)...);
-        object->cp3_type_id = typeId;
+        if constexpr (std::is_base_of_v<CycleInstance, T>) {
+            typeId = stamp;
+        } else {
+            object->cp3_type_id = stamp;
+        }
         object->cp3_cycle_control_ = this;
     }
 
@@ -562,9 +574,26 @@ void CycleCollector::visitEdge(CycleRef<T>& edge) {
     }
 }
 
+// A published handle already points at the control. No object load needed.
+template <class T>
+    requires std::is_base_of_v<CycleInstance, T>
+std::uint32_t classTypeId(const CycleRef<T>& ref) noexcept {
+    const auto* control = ref.control();
+    return control ? control->typeId : 0;
+}
+
+// An instanceof check on 'this' uses a raw pointer. The stamp is still
+// zero inside the constructor, before the block installs its back-link.
+template <class T>
+    requires std::is_base_of_v<CycleInstance, T>
+std::uint32_t classTypeId(T* object) noexcept {
+    const auto* control = object->cp3_cycle_control_;
+    return control ? control->typeId : 0;
+}
+
 // A strong self handle from a raw `this` pointer. Generated code uses it to
 // return `this` from a method of a cycle-capable class: the raw object knows
-// its control block through the back-pointer `CycleObject::cp3_cycle_control_`.
+// its control block through the back-pointer installed by CycleControlOf<T>.
 template <class T>
 CycleRef<T> cp3_cycle_self(T& object) {
     return CycleRef<T>{object.cp3_cycle_control_};

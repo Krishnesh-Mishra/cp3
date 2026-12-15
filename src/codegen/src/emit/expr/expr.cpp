@@ -1258,8 +1258,8 @@ std::string Generator::emitInstanceof(const BinaryExpr& b) {
     std::string check;
     for (std::size_t i = 0; i < ids.size(); ++i) {
         if (i != 0) check += " || ";
-        check += (optional ? "(*cp3_obj)" : "cp3_obj") +
-                 std::string("->cp3_type_id == ") + ids[i];
+        check += std::string("::cp3::runtime::classTypeId(") +
+                 (optional ? "*cp3_obj" : "cp3_obj") + ") == " + ids[i];
     }
     const std::string object = expr(*b.left);
     if (object.empty()) return "false";

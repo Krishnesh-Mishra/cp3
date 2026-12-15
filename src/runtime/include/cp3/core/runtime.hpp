@@ -38,6 +38,13 @@
 
 namespace cp3::runtime {
 
+// Ordinary class handles carry the stamp on the object. CycleRef has a
+// more specific overload in cycle.hpp for stamps in the control block.
+template <class Handle>
+std::uint32_t classTypeId(const Handle& ref) {
+    return ref->cp3_type_id;
+}
+
 template <class E>
 class ArrayElements;
 
