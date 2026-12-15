@@ -1,0 +1,6 @@
+{
+  "binding": "extensions",
+  "mode": "run",
+  "exitCode": 0,
+  "stdout": "true\nfalse\n42\n1\n0\n91\n1\n0\nopen failed\n0\n9\n7 Ada 1.5\n6\n2\n0 10 11 0\n3\n10 11 12\n3\n..abc. abc\n0\n"
+}

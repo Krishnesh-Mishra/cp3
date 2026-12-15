@@ -1,0 +1,10 @@
+{
+  "binding": "argument_lists",
+  "mode": "run",
+  "exitCode": 0,
+  "pointerArgs": [
+    "fixture_check_slots:args",
+    "fixture_check_slots:extra"
+  ],
+  "stdout": "93\n90\n1\n"
+}

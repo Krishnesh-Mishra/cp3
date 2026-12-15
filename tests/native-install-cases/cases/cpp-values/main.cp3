@@ -1,0 +1,35 @@
+import native "cpp_values" as sdk;
+import console from "std/console";
+
+function useValue(): undefined {
+  const value = sdk.make_value(12);
+  const alias = value;
+  console.log(sdk.live_values(), value.read());
+  alias.write(30);
+  console.log(value.read(), sdk.read_value(alias));
+}
+
+// cpp-exception — a C++ exception caught as a CP3 error, then a success
+{
+  try {
+    sdk.may_fail(-1);
+  } catch (error) {
+    console.log(error.message);
+  }
+
+  console.log(sdk.may_fail(17));
+}
+
+// cpp-input-conversion — a temporary input adapter from an imported object
+{
+  const value = sdk.make_value(23);
+  console.log(sdk.read_input(value));
+  value.write(31);
+  console.log(sdk.read_input(value));
+}
+
+// cpp-owned-value — an owned class value shared by aliases until scope exit
+{
+  useValue();
+  console.log(sdk.live_values());
+}

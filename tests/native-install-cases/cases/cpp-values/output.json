@@ -1,0 +1,6 @@
+{
+  "binding": "cpp_values",
+  "mode": "run",
+  "exitCode": 0,
+  "stdout": "fixture rejected the input\n17\n23\n31\n1 12\n30 30\n0\n"
+}

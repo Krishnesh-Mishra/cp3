@@ -22,6 +22,7 @@ from run_tests import _decode, _find_compiler, _run_bounded
 LIBRARY = "cp3_native_install_fixture"
 HEADERS = {
     "argument_lists": "argument_lists.h",
+    "async_jobs": "async_jobs.h",
     "bare": "bare.h",
     "c_only": "c_only.h",
     "cpp_values": "cpp_values.hpp",

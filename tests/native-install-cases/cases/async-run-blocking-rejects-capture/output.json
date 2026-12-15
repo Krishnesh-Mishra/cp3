@@ -1,0 +1,11 @@
+{
+  "binding": "async_jobs",
+  "mode": "check",
+  "exitCode": 1,
+  "error": {
+    "contains": [
+      "runBlocking",
+      "capture"
+    ]
+  }
+}

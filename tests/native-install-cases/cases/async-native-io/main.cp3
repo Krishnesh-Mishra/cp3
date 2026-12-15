@@ -1,0 +1,466 @@
+import native "async_jobs" as sdk;
+import io from "std/io";
+import console from "std/console";
+
+// async-poll-custom-status — object-form poll with custom status codes
+{
+  const h = sdk.fixture_job_start(3, 0);
+  let polls: i32 = 0;
+  let events: string[] = [];
+  await io.pollUntilDone({
+    socket: (): f64 => parseTo<f64>(sdk.fixture_job_socket(h)),
+    poll: (): f64 => {
+      polls += 1;
+      return parseTo<f64>(sdk.fixture_job_poll_custom(h));
+    },
+    status: { reading: 10, done: 200, failed: -9 },
+    onStart: (): undefined => {
+      events.push("start");
+      return undefined;
+    },
+    onPoll: (code: f64): undefined => {
+      events.push(`poll:${code}`);
+      return undefined;
+    },
+    onReading: (): undefined => {
+      events.push("reading");
+      return undefined;
+    },
+    onDone: (code: f64): undefined => {
+      events.push(`done:${code}`);
+      return undefined;
+    },
+    onFinally: (): undefined => {
+      events.push("finally");
+      return undefined;
+    }
+  });
+  sdk.fixture_job_close(h);
+  console.log(events.join(","));
+  console.log(polls);
+}
+
+// async-poll-default-status — default status codes, plus the legacy form
+{
+  const h = sdk.fixture_job_start(2, 0);
+  let polls: i32 = 0;
+  let events: string[] = [];
+  await io.pollUntilDone({
+    socket: (): f64 => parseTo<f64>(sdk.fixture_job_socket(h)),
+    poll: (): f64 => {
+      polls += 1;
+      return parseTo<f64>(sdk.fixture_job_poll_default(h));
+    },
+    onStart: (): undefined => {
+      events.push("start");
+      return undefined;
+    },
+    onPoll: (code: f64): undefined => {
+      events.push(`poll:${code}`);
+      return undefined;
+    },
+    onReading: (): undefined => {
+      events.push("reading");
+      return undefined;
+    },
+    onDone: (code: f64): undefined => {
+      events.push(`done:${code}`);
+      return undefined;
+    },
+    onFinally: (): undefined => {
+      events.push("finally");
+      return undefined;
+    }
+  });
+  sdk.fixture_job_close(h);
+  console.log(events.join(","));
+  console.log(polls);
+}
+{
+  const h = sdk.fixture_job_start(1, 0);
+  // Count through an array: primitive locals captured by the legacy
+  // two-callback form are snapshots, so a plain counter would not move.
+  const polls: i32[] = [];
+  await io.pollUntilDone(
+    (): f64 => parseTo<f64>(sdk.fixture_job_socket(h)),
+    (): f64 => {
+      polls.push(1);
+      return parseTo<f64>(sdk.fixture_job_poll_default(h));
+    });
+  sdk.fixture_job_close(h);
+  console.log("legacy ok");
+  console.log(polls.length);
+}
+
+// async-poll-failed — custom and default failed poll codes
+{
+  const h = sdk.fixture_job_start(3, 2);
+  let events: string[] = [];
+  try {
+    await io.pollUntilDone({
+      socket: (): f64 => parseTo<f64>(sdk.fixture_job_socket(h)),
+      poll: (): f64 => parseTo<f64>(sdk.fixture_job_poll_custom(h)),
+      status: { reading: 10, done: 200, failed: -9 },
+      onStart: (): undefined => {
+        events.push("start");
+        return undefined;
+      },
+      onError: (message: string): undefined => {
+        events.push(`error:${message}`);
+        return undefined;
+      },
+      onFinally: (): undefined => {
+        events.push("finally");
+        return undefined;
+      }
+    });
+    console.log("bad");
+  } catch (err) {
+    console.log(err.message);
+  }
+  sdk.fixture_job_close(h);
+  console.log(events.join(","));
+}
+{
+  const h = sdk.fixture_job_start(3, 2);
+  try {
+    await io.pollUntilDone({
+      socket: (): f64 => parseTo<f64>(sdk.fixture_job_socket(h)),
+      poll: (): f64 => parseTo<f64>(sdk.fixture_job_poll_default(h))
+    });
+    console.log("bad");
+  } catch (err) {
+    console.log(err.message);
+  }
+  sdk.fixture_job_close(h);
+}
+
+// async-poll-unknown-and-ambiguous — unknown and ambiguous poll codes
+{
+  const h = sdk.fixture_job_start(5, 0);
+  let events: string[] = [];
+  try {
+    await io.pollUntilDone({
+      socket: (): f64 => parseTo<f64>(sdk.fixture_job_socket(h)),
+      poll: (): f64 => parseTo<f64>(sdk.fixture_job_poll_custom(h)),
+      status: { done: 999 },
+      onError: (message: string): undefined => {
+        events.push(`error:${message}`);
+        return undefined;
+      },
+      onFinally: (): undefined => {
+        events.push("finally");
+        return undefined;
+      }
+    });
+    console.log("bad");
+  } catch (err) {
+    console.log(err.message);
+  }
+  sdk.fixture_job_close(h);
+  console.log(events.join(","));
+}
+{
+  const h = sdk.fixture_job_start(5, 0);
+  try {
+    await io.pollUntilDone({
+      socket: (): f64 => parseTo<f64>(sdk.fixture_job_socket(h)),
+      poll: (): f64 => parseTo<f64>(sdk.fixture_job_poll_custom(h)),
+      status: { reading: 10, done: 10 }
+    });
+    console.log("bad");
+  } catch (err) {
+    console.log(err.message);
+  }
+  sdk.fixture_job_close(h);
+}
+
+// async-poll-timeout — a never-ready socket times out
+{
+  const h = sdk.fixture_never_start();
+  let events: string[] = [];
+  try {
+    await io.pollUntilDone({
+      socket: (): f64 => parseTo<f64>(sdk.fixture_never_socket(h)),
+      poll: (): f64 => parseTo<f64>(sdk.fixture_never_poll_default(h)),
+      timeout: 60,
+      onStart: (): undefined => {
+        events.push("start");
+        return undefined;
+      },
+      onTimeout: (): undefined => {
+        events.push("timeout");
+        return undefined;
+      },
+      onFinally: (): undefined => {
+        events.push("finally");
+        return undefined;
+      }
+    });
+    console.log("bad");
+  } catch (err) {
+    console.log(err.message);
+  }
+  sdk.fixture_never_close(h);
+  console.log(events.join(","));
+}
+
+// async-poll-abort — mid-wait abort and a pre-aborted signal
+{
+  const h = sdk.fixture_never_start();
+  const controller = new AbortController();
+  let events: string[] = [];
+  setTimeout((): undefined => {
+    controller.abort("stop now");
+    return undefined;
+  }, 30);
+  try {
+    await io.pollUntilDone({
+      socket: (): f64 => parseTo<f64>(sdk.fixture_never_socket(h)),
+      poll: (): f64 => parseTo<f64>(sdk.fixture_never_poll_default(h)),
+      signal: controller.signal,
+      onStart: (): undefined => {
+        events.push("start");
+        return undefined;
+      },
+      onAbort: (): undefined => {
+        events.push("abort");
+        return undefined;
+      },
+      onFinally: (): undefined => {
+        events.push("finally");
+        return undefined;
+      }
+    });
+    console.log("bad");
+  } catch (err) {
+    console.log(err.message);
+  }
+  sdk.fixture_never_close(h);
+  console.log(events.join(","));
+}
+{
+  const h = sdk.fixture_never_start();
+  const controller = new AbortController();
+  controller.abort("already");
+  let polls: i32 = 0;
+  let events: string[] = [];
+  try {
+    await io.pollUntilDone({
+      socket: (): f64 => parseTo<f64>(sdk.fixture_never_socket(h)),
+      poll: (): f64 => {
+        polls += 1;
+        return parseTo<f64>(sdk.fixture_never_poll_default(h));
+      },
+      signal: controller.signal,
+      onStart: (): undefined => {
+        events.push("start");
+        return undefined;
+      },
+      onAbort: (): undefined => {
+        events.push("abort");
+        return undefined;
+      },
+      onFinally: (): undefined => {
+        events.push("finally");
+        return undefined;
+      }
+    });
+    console.log("bad");
+  } catch (err) {
+    console.log(err.message);
+  }
+  sdk.fixture_never_close(h);
+  console.log(events.join(","));
+  console.log(polls);
+}
+
+// async-wait-readwrite — waitReadWrite/waitWritable, and a readable timeout
+{
+  const h = sdk.fixture_job_start(1, 0);
+  const controller = new AbortController();
+  let events: string[] = [];
+  await io.waitReadWrite(parseTo<f64>(sdk.fixture_job_socket(h)), {
+    signal: controller.signal,
+    timeout: 500,
+    onStart: (): undefined => {
+      events.push("start");
+      return undefined;
+    },
+    onDone: (): undefined => {
+      events.push("done");
+      return undefined;
+    },
+    onFinally: (): undefined => {
+      events.push("finally");
+      return undefined;
+    }
+  });
+  await io.waitWritable(parseTo<f64>(sdk.fixture_job_socket(h)));
+  sdk.fixture_job_close(h);
+  console.log("rw ok");
+  console.log(events.join(","));
+}
+{
+  const h = sdk.fixture_never_start();
+  try {
+    await io.waitReadable(parseTo<f64>(sdk.fixture_never_socket(h)), { timeout: 40 });
+    console.log("bad");
+  } catch (err) {
+    console.log(err.message);
+  }
+  sdk.fixture_never_close(h);
+}
+
+// async-run-blocking — success, error routing, a pool pair, and a timeout
+{
+  const total: i32 = await io.runBlocking((): i32 => sdk.fixture_blocking_sum(10));
+  console.log(total);
+}
+{
+  let events: string[] = [];
+  try {
+    await io.runBlocking((): i32 => {
+      const r: i32 = sdk.fixture_blocking_sum(0);
+      if (r < 0) throw new Error("blocking failed");
+      return r;
+    }, {
+      onError: (message: string): undefined => {
+        events.push(`error:${message}`);
+        return undefined;
+      },
+      onFinally: (): undefined => {
+        events.push("finally");
+        return undefined;
+      }
+    });
+    console.log("bad");
+  } catch (err) {
+    console.log(err.message);
+  }
+  console.log(events.join(","));
+}
+{
+  const first = io.runBlocking((): i32 => sdk.fixture_blocking_sum(20), { workers: 2 });
+  const second = io.runBlocking((): i32 => sdk.fixture_blocking_sum(30), { workers: 2 });
+  const a: i32 = await first;
+  const b: i32 = await second;
+  console.log(a);
+  console.log(b);
+}
+{
+  let events: string[] = [];
+  try {
+    await io.runBlocking((): i32 => sdk.fixture_blocking_delay_ms(200), {
+      timeout: 30,
+      onTimeout: (): undefined => {
+        events.push("timeout");
+        return undefined;
+      },
+      onFinally: (): undefined => {
+        events.push("finally");
+        return undefined;
+      }
+    });
+    console.log("bad");
+  } catch (err) {
+    console.log(err.message);
+  }
+  console.log(events.join(","));
+}
+
+// async-run-blocking-queue — concurrency bounds and a timed-out queued job
+{
+  // The previous block's timed-out 200 ms job is still running on its
+  // worker (timeout rejects the promise, it does not kill the work).
+  // Let it drain before resetting the concurrency counters, otherwise
+  // its decrement lands after the reset and skews the peak.
+  await sleep(300);
+  sdk.fixture_blocking_reset_concurrency();
+  const results = await Promise.all([
+    io.runBlocking((): i32 => sdk.fixture_blocking_delay_ms(60), { workers: 0 }),
+    io.runBlocking((): i32 => sdk.fixture_blocking_delay_ms(60), { workers: 0 }),
+    io.runBlocking((): i32 => sdk.fixture_blocking_delay_ms(60), { workers: 0 }),
+    io.runBlocking((): i32 => sdk.fixture_blocking_delay_ms(60), { workers: 0 }),
+    io.runBlocking((): i32 => sdk.fixture_blocking_delay_ms(60), { workers: 0 }),
+    io.runBlocking((): i32 => sdk.fixture_blocking_delay_ms(60), { workers: 0 })
+  ]);
+  console.log(results.join(","));
+  console.log(sdk.fixture_blocking_peak_concurrency());
+}
+{
+  sdk.fixture_blocking_reset_concurrency();
+  const results = await Promise.all([
+    io.runBlocking((): i32 => sdk.fixture_blocking_delay_ms(80), { workers: 2 }),
+    io.runBlocking((): i32 => sdk.fixture_blocking_delay_ms(80), { workers: 2 }),
+    io.runBlocking((): i32 => sdk.fixture_blocking_delay_ms(80), { workers: 2 }),
+    io.runBlocking((): i32 => sdk.fixture_blocking_delay_ms(80), { workers: 2 })
+  ]);
+  console.log(results.join(","));
+  console.log(sdk.fixture_blocking_peak_concurrency());
+}
+{
+  sdk.fixture_blocking_reset_concurrency();
+  const running = io.runBlocking((): i32 => sdk.fixture_blocking_delay_ms(120), { workers: 0 });
+  const queued = io.runBlocking((): i32 => sdk.fixture_blocking_delay_ms(10), {
+    workers: 0,
+    timeout: 40
+  });
+  try {
+    await queued;
+    console.log("bad");
+  } catch (err) {
+    console.log(err.message);
+  }
+  const done: i32 = await running;
+  console.log(done);
+  await sleep(150);
+  console.log(sdk.fixture_blocking_run_count());
+  console.log(sdk.fixture_blocking_peak_concurrency());
+}
+
+// async-from-callback — a queued native callback through io.fromCallback
+{
+  // Cleanup state lives in an object holder: primitive locals captured by
+  // the queued-callback bridge (and the interval arrow's self-reference)
+  // are snapshots, so flags/ids must travel through a shared object.
+  class CallbackState {
+    settled: bool = false;
+    iv: f64 = 0;
+  }
+  const state = new CallbackState();
+  let events: string[] = [];
+  const value: i32 = await io.fromCallback((resolve, reject) => {
+    const subscription = sdk.fixture_async_start((v: i32): undefined => {
+      if (!state.settled) {
+        state.settled = true;
+        resolve(v);
+      }
+      return undefined;
+    });
+    state.iv = setInterval((): undefined => {
+      if (subscription.dispatch() > 0) {
+        clearInterval(state.iv);
+        subscription.close();
+      }
+      return undefined;
+    }, 5);
+    sdk.fixture_async_emit_from_thread(7);
+  }, {
+    onStart: (): undefined => {
+      events.push("start");
+      return undefined;
+    },
+    onDone: (v: i32): undefined => {
+      events.push(`done:${v}`);
+      return undefined;
+    },
+    onFinally: (): undefined => {
+      events.push("finally");
+      return undefined;
+    }
+  });
+  console.log(value);
+  console.log(events.join(","));
+  console.log(sdk.fixture_async_stop_count());
+}

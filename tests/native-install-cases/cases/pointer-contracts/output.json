@@ -1,0 +1,6 @@
+{
+  "binding": "pointer_contracts",
+  "mode": "run",
+  "exitCode": 0,
+  "stdout": "WX\nWX AXYZ\n0\nfalse\n3 67 0 66\nnative byte result was null with a nonzero size\n1 AZCD\nthe Buffer has no active native registration in this group\n0\n1.75\n-17\nnative scalar output call failed with status 7\n"
+}

@@ -1,0 +1,6 @@
+{
+  "binding": "async_jobs",
+  "mode": "run",
+  "exitCode": 0,
+  "stdout": "start,poll:10,reading,poll:10,reading,poll:10,reading,poll:200,done:200,finally\n4\nstart,poll:1,reading,poll:1,reading,poll:0,done:0,finally\n3\nlegacy ok\n2\nstd/io: poll failed with code -9\nstart,error:std/io: poll failed with code -9,finally\nstd/io: poll failed with code -1\nstd/io: unknown poll status code 10\nerror:std/io: unknown poll status code 10,finally\nstd/io: ambiguous poll status code 10 matches multiple states\nstd/io: timed out after 60 ms\nstart,timeout,finally\nAbortError: stop now\nstart,abort,finally\nAbortError: already\nabort,finally\n0\nrw ok\nstart,done,finally\nstd/io: timed out after 40 ms\n45\nblocking failed\nerror:blocking failed,finally\n190\n435\nstd/io: timed out after 30 ms\ntimeout,finally\n60,60,60,60,60,60\n1\n80,80,80,80\n2\nstd/io: timed out after 40 ms\n120\n1\n1\n7\nstart,done:7,finally\n1\n"
+}

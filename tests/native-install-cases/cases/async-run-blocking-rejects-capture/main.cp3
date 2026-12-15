@@ -1,0 +1,9 @@
+import native "async_jobs" as sdk;
+import io from "std/io";
+import console from "std/console";
+
+{
+  const n: i32 = 10;
+  const total: i32 = await io.runBlocking((): i32 => sdk.fixture_blocking_sum(n));
+  console.log(total);
+}
