@@ -285,6 +285,37 @@ void testMoveOnlyPromiseHandlers() {
     CP3_CHECK_EQ(observed, 42);
 }
 
+void testContinuationGrowthAndReuse() {
+    using cp3::runtime::detail::ContinuationKind;
+    using cp3::runtime::detail::ContinuationList;
+    cp3::runtime::EventLoop loop;
+    ContinuationList list;
+    std::vector<int> seen;
+    for (int i = 0; i < 34; ++i) {
+        list.push_back([&, i] { seen.push_back(i); },
+                       i % 2 ? ContinuationKind::Rejected : ContinuationKind::Both);
+    }
+    ContinuationList moved(std::move(list));
+    CP3_CHECK(list.empty());
+    CP3_CHECK(moved.hasRejectedObserver());
+    moved.drainTo(loop, true);
+    CP3_CHECK(moved.empty());
+    loop.run();
+    CP3_CHECK_EQ(seen.size(), 17U);
+    for (int i = 0; i < 17; ++i) CP3_CHECK_EQ(seen.at(i), i * 2);
+    moved.push_back([] {}, ContinuationKind::Fulfilled);
+    moved.push_back([] {}, ContinuationKind::Fulfilled);
+    CP3_CHECK(!moved.hasRejectedObserver());
+    moved.clear();
+    moved.push_back([&] { seen.push_back(91); }, ContinuationKind::Rejected);
+    moved.push_back([&] { seen.push_back(92); }, ContinuationKind::Both);
+    list = std::move(moved);
+    list.drainTo(loop, false);
+    loop.run();
+    CP3_CHECK_EQ(seen.at(17), 91);
+    CP3_CHECK_EQ(seen.at(18), 92);
+}
+
 void testResolverCopiesShareSettlement() {
     auto [promise, resolve, reject] = [] {
         const auto resolvers = withResolvers<int>();
@@ -332,6 +363,7 @@ int main() {
     testCancellingLargeTimerQueue();
     testIntervalReleasesCaptures();
     testMoveOnlyPromiseHandlers();
+    testContinuationGrowthAndReuse();
     testResolverCopiesShareSettlement();
     return cp3test::summary("promise_test");
 }

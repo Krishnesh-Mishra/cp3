@@ -192,24 +192,9 @@ enum class ContinuationKind : unsigned char {
 /// A promise state usually carries exactly one continuation (a single
 /// `await`, or one link of a `then`/`catch`/`finally` chain - each link
 /// registers on its own derived promise), so a `std::vector` would allocate
-/// a heap block for nearly every promise. One inline slot covers that common
-/// case with no allocation; the second and later continuations spill to a
-/// manually managed raw array (see the member notes below - a vector's
-/// 24 bytes shrank to an 8-byte pointer plus packed length/capacity). The
-/// trade-off is 40 bytes per slot (a 32-byte `Task` plus the
-/// kind tag) in every `PromiseState`, and that cost is real for
-/// simultaneously live states - a long pending chain holds one state per
-/// link, each paying for its slot - and pool reuse of *freed* blocks does
-/// not cap it (an earlier version of this comment claimed pooled retention
-/// capped the cost; pooling only reuses blocks after a state dies, it never
-/// shrinks a live chain). The slot count was cut from two to one on exactly
-/// that basis: the second slot only bought spill-free two-continuation
-/// fan-out (`then` + `catch` observing the same promise), while every state
-/// paid 40 bytes for it unconditionally (144B -> 104B in the measured
-/// `PromiseState` layout). Fan-outs with two or more continuations now pay
-/// one spill-vector allocation instead - correct, just slower on that rarer
-/// path - rather than every state carrying an unused slot. Four slots were
-/// rejected for the same reason, magnified.
+/// a heap block for nearly every promise. Keep the first task inline and
+/// store its tag next to the list counters. Only additional continuations
+/// need a spill array, whose capacity doubles on each growth.
 ///
 /// Measured-history note: widening `Task`'s inline storage from 24 to 40
 /// bytes so promise steps (two `shared_ptr`s + handler) could inline inside
@@ -239,7 +224,7 @@ public:
         clear();
         delete[] spill_;
         spill_ = nullptr;
-        spillCap_ = 0;
+        spillShift_ = 0;
     }
 
     // Moving leaves the source empty (unlike the defaulted move, which would
@@ -259,12 +244,7 @@ public:
 
     /// True when a rejected settlement would have an observer (DECISIONS D43).
     bool hasRejectedObserver() const noexcept {
-        const std::size_t inlineCount = size_ < kInline ? size_ : kInline;
-        for (std::size_t i = 0; i < inlineCount; ++i) {
-            if (inline_[i].kind != ContinuationKind::Fulfilled) {
-                return true;
-            }
-        }
+        if (size_ && inlineKind_ != ContinuationKind::Fulfilled) return true;
         const std::size_t spillCount = spillSize();
         for (std::size_t i = 0; i < spillCount; ++i) {
             if (spill_[i].kind != ContinuationKind::Fulfilled) {
@@ -275,8 +255,9 @@ public:
     }
 
     void push_back(Task fn, ContinuationKind kind) {
-        if (size_ < kInline) {
-            inline_[size_] = Continuation{std::move(fn), kind};
+        if (size_ == 0) {
+            inlineTask_ = std::move(fn);
+            inlineKind_ = kind;
             ++size_;
             return;
         }
@@ -287,8 +268,8 @@ public:
         if (size_ == std::numeric_limits<std::uint32_t>::max()) {
             throw std::bad_alloc();
         }
-        const std::size_t spillIndex = size_ - kInline;
-        if (spillIndex >= spillCap_) {
+        const std::size_t spillIndex = size_ - 1;
+        if (!spill_ || spillIndex >= (std::size_t{1} << spillShift_)) {
             growSpill();
         }
         spill_[spillIndex] = Continuation{std::move(fn), kind};
@@ -304,14 +285,11 @@ public:
     void drainTo(EventLoop& loop, bool fulfilled) {
         // Snapshot the spill pointer/count: destroying a dropped entry's
         // task runs user destructors, which must not invalidate the walk.
-        const std::size_t inlineCount = size_ < kInline ? size_ : kInline;
-        for (std::size_t i = 0; i < inlineCount; ++i) {
-            drainEntry(loop, inline_[i], fulfilled);
-        }
+        if (size_) drainEntry(loop, inlineTask_, inlineKind_, fulfilled);
         const std::size_t spillCount = spillSize();
         Continuation* spill = spill_;
         for (std::size_t i = 0; i < spillCount; ++i) {
-            drainEntry(loop, spill[i], fulfilled);
+            drainEntry(loop, spill[i].task, spill[i].kind, fulfilled);
         }
         size_ = 0;
     }
@@ -320,10 +298,7 @@ public:
         if (size_ == 0) {
             return;
         }
-        const std::size_t inlineCount = size_ < kInline ? size_ : kInline;
-        for (std::size_t i = 0; i < inlineCount; ++i) {
-            inline_[i].task = nullptr;
-        }
+        inlineTask_ = nullptr;
         const std::size_t spillCount = spillSize();
         Continuation* spill = spill_;
         for (std::size_t i = 0; i < spillCount; ++i) {
@@ -338,24 +313,16 @@ private:
         ContinuationKind kind = ContinuationKind::Fulfilled;
     };
 
-    static constexpr std::size_t kInline = 1;
-    Continuation inline_[kInline];
-    // Raw spill storage, replacing a `std::vector<Continuation>` (24
-    // bytes): an 8-byte pointer plus manual length/capacity. The length
-    // is not stored separately - `size_` is the TOTAL live count, so the
-    // spill length is `size_ - kInline` - and `size_`/`spillCap_` pack
-    // into one word of two `uint32_t`s. The list is therefore
-    // 40 + 8 + 4 + 4 = 56 bytes against the vector form's 72, saving
-    // 16 bytes in every `PromiseState`. The array is allocated with
-    // `new Continuation[cap]` (every slot a live, empty `Continuation`),
-    // retained across `clear()`/`drainTo()` exactly as a cleared
-    // vector's buffer was, and freed by the destructor/`takeAll`.
+    // Capacity is always a power of two. Its exponent and the first
+    // task's tag fit beside the count, keeping the list at 48 B on x64.
+    Task inlineTask_;
     Continuation* spill_ = nullptr;
-    std::uint32_t size_ = 0;      // total live entries (inline + spill)
-    std::uint32_t spillCap_ = 0;  // allocated spill slots
+    std::uint32_t size_ = 0;  // total live entries (inline + spill)
+    std::uint8_t spillShift_ = 0;  // 0 means no storage, 1 means two slots
+    ContinuationKind inlineKind_ = ContinuationKind::Fulfilled;
 
     std::size_t spillSize() const noexcept {
-        return size_ > kInline ? static_cast<std::size_t>(size_ - kInline) : 0;
+        return size_ ? size_ - 1 : 0;
     }
 
     // Grow the spill array to hold one more entry. Allocation happens
@@ -363,15 +330,11 @@ private:
     // `Task` steal), so a `bad_alloc` leaves the list unchanged and the
     // caller's by-value task is destroyed by unwinding, as before.
     void growSpill() {
-        std::size_t newCap =
-            spillCap_ == 0 ? 2 : static_cast<std::size_t>(spillCap_) * 2;
-        const std::size_t needed = spillSize() + 1;
-        while (newCap < needed) {
-            newCap *= 2;
-        }
-        if (newCap > std::numeric_limits<std::uint32_t>::max()) {
+        // Preserve the old uint32_t capacity limit and check before shifting.
+        const unsigned shift = spillShift_ + 1u;
+        if (shift >= std::numeric_limits<std::uint32_t>::digits)
             throw std::bad_alloc();
-        }
+        const std::size_t newCap = std::size_t{1} << shift;
         Continuation* fresh = new Continuation[newCap];
         const std::size_t oldCount = spillSize();
         for (std::size_t i = 0; i < oldCount; ++i) {
@@ -379,21 +342,22 @@ private:
         }
         delete[] spill_;
         spill_ = fresh;
-        spillCap_ = static_cast<std::uint32_t>(newCap);
+        spillShift_ = static_cast<std::uint8_t>(shift);
     }
 
-    static void drainEntry(EventLoop& loop, Continuation& entry, bool fulfilled) {
+    static void drainEntry(EventLoop& loop, Task& task, ContinuationKind kind,
+                           bool fulfilled) {
         const bool observes =
-            fulfilled ? entry.kind != ContinuationKind::Rejected
-                      : entry.kind != ContinuationKind::Fulfilled;
+            fulfilled ? kind != ContinuationKind::Rejected
+                      : kind != ContinuationKind::Fulfilled;
         if (observes) {
             // Assign straight into the reserved ring slot: one Task move
             // instead of parameter-then-slot (see EventLoop::postAtTail).
-            loop.postAtTail() = std::move(entry.task);
+            loop.postAtTail() = std::move(task);
         } else {
             // Dropped: destroy the capture now instead of leaving it in the
             // abandoned inline slot until the state itself is destroyed.
-            entry.task = nullptr;
+            task = nullptr;
         }
     }
 
@@ -401,19 +365,17 @@ private:
         // Precondition (both callers): this list is empty - freshly
         // constructed, or `clear()`ed by move-assignment. Its retained
         // spill buffer, if any, is freed before adopting `other`'s.
-        const std::size_t inlineCount =
-            other.size_ < kInline ? static_cast<std::size_t>(other.size_)
-                                  : kInline;
-        for (std::size_t i = 0; i < inlineCount; ++i) {
-            inline_[i] = std::move(other.inline_[i]);
+        if (other.size_) {
+            inlineTask_ = std::move(other.inlineTask_);
+            inlineKind_ = other.inlineKind_;
         }
         delete[] spill_;
         spill_ = other.spill_;
-        spillCap_ = other.spillCap_;
+        spillShift_ = other.spillShift_;
         size_ = other.size_;
         other.size_ = 0;
         other.spill_ = nullptr;
-        other.spillCap_ = 0;
+        other.spillShift_ = 0;
     }
 };
 
