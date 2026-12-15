@@ -37,10 +37,38 @@ interface Agg {
   casesTable: CaseBrief[];
 }
 
+interface IndustryRowSummary {
+  lang: string;
+  label: string;
+  rps: number;
+  requests: number | null;
+  errors: number | null;
+}
+
+interface IndustryCaseSummary {
+  route?: string;
+  path: string | null;
+  charted: number;
+  failed: number;
+  rows: IndustryRowSummary[];
+  winner: IndustryRowSummary | null;
+  cp3Rank: number | null;
+  cp3Rps: number | null;
+}
+
+interface IndustryData {
+  load: { method: string; duration_seconds: number; concurrency: number } | null;
+  plain: IndustryCaseSummary;
+  postgres: { charted: number; failed: number; routes: IndustryCaseSummary[] };
+  cache: IndustryCaseSummary;
+  failedGroups: { task: string; language: string; routes: string[] }[];
+}
+
 interface BenchData {
   totals: Agg;
   categories: Record<string, Agg>;
   groups: { dsa: Agg; standardLibrary: Agg };
+  industry: IndustryData | null;
 }
 
 const data = benchData as unknown as BenchData;
@@ -325,6 +353,124 @@ function CategoryCards() {
   );
 }
 
+const fmtRps = (v: number | null | undefined): string =>
+  v == null ? '—' : Math.round(v).toLocaleString('en-US');
+
+function IndustryCard() {
+  const ind = data.industry;
+  if (!ind) return null;
+  return (
+    <a
+      href="/benchmarks/industry/"
+      className="my-6 block rounded-xl border border-fd-border bg-fd-card px-4 py-3 transition-colors hover:border-fd-primary/60"
+    >
+      <div className="font-semibold text-fd-foreground">Industry-grade benchmarks</div>
+      <div className="mt-1 text-sm text-fd-muted-foreground">
+        TechEmpower results (plain · PostgreSQL · cache) — plain-case winner{' '}
+        {ind.plain.winner ? `${ind.plain.winner.label} (${fmtRps(ind.plain.winner.rps)} req/s)` : '—'} · CP3 plain rank{' '}
+        {ind.plain.cp3Rank ?? '—'} of {ind.plain.charted} · PostgreSQL routes charted {ind.postgres.charted}
+      </div>
+      <div className="mt-1 text-sm text-fd-primary">Industry Standard Benchmarks →</div>
+    </a>
+  );
+}
+
+export function IndustryReport() {
+  const ind = data.industry;
+  if (!ind) {
+    return <p className="text-sm text-fd-muted-foreground">No recorded industry benchmark results are available yet.</p>;
+  }
+  const failedTotal = ind.plain.failed + ind.postgres.failed + ind.cache.failed;
+  const tiles = [
+    { label: 'Plain entries charted', value: String(ind.plain.charted) },
+    { label: 'PostgreSQL routes charted', value: String(ind.postgres.charted) },
+    { label: 'Cache entries charted', value: String(ind.cache.charted) },
+    { label: 'Failed rows excluded', value: String(failedTotal) },
+    { label: 'CP3 plain rank', value: ind.plain.cp3Rank == null ? '—' : `${ind.plain.cp3Rank} of ${ind.plain.charted}` },
+    {
+      label: 'Load',
+      value: ind.load ? `${ind.load.method} · ${ind.load.duration_seconds}s · concurrency ${ind.load.concurrency}` : '—',
+    },
+  ];
+  const winnerCards: { title: string; summary: IndustryCaseSummary }[] = [
+    { title: `Plain (${ind.plain.path ?? '/plaintext'})`, summary: ind.plain },
+    ...ind.postgres.routes.map((r) => ({ title: r.path ?? r.route ?? 'PostgreSQL', summary: r })),
+    { title: `Cache (${ind.cache.path ?? '/cached-queries'})`, summary: ind.cache },
+  ];
+  return (
+    <div>
+      <div className="my-6 grid grid-cols-2 gap-3 lg:grid-cols-3">
+        {tiles.map((t) => (
+          <div key={t.label} className="rounded-xl border border-fd-border bg-fd-card px-4 py-3">
+            <div className="text-2xl font-semibold tracking-tight text-fd-foreground">{t.value}</div>
+            <div className="mt-1 text-xs text-fd-muted-foreground">{t.label}</div>
+          </div>
+        ))}
+      </div>
+      {ind.plain.winner && ind.plain.cp3Rank != null && (
+        <p className="my-4 rounded-xl border border-fd-border bg-fd-card px-4 py-3 text-sm text-fd-foreground">
+          In the plain case CP3 ranks {ind.plain.cp3Rank} of {ind.plain.charted} at {fmtRps(ind.plain.cp3Rps)} req/s
+          {ind.plain.winner.lang !== 'cp3'
+            ? `; the winner is ${ind.plain.winner.label} at ${fmtRps(ind.plain.winner.rps)} req/s`
+            : '; CP3 leads the plain case'}
+          . PostgreSQL routes are reported per route below; failed rows are excluded from every chart.
+        </p>
+      )}
+      <h2 className="mt-8 text-xl font-semibold tracking-tight">Plain-case throughput</h2>
+      {ind.plain.rows.length ? (
+        <div className="my-4">
+          <div className="py-2">
+            <XkcdBar
+              labels={ind.plain.rows.map((r) => r.label)}
+              data={ind.plain.rows.map((r) => r.rps)}
+              colors={['#5b8def']}
+            />
+          </div>
+          <p className="pt-2 text-xs text-fd-muted-foreground">
+            Notation: blue bars, left to right in the order labelled under each bar, show requests per second on{' '}
+            {ind.plain.path ?? '/plaintext'} — {ind.plain.rows.map((r) => `${r.label} ${fmtRps(r.rps)}`).join(' · ')}. Hover a
+            bar for its value. Full per-case charts and tables are under{' '}
+            <a href="/benchmarks/industry/" className="underline decoration-fd-border underline-offset-4 hover:decoration-fd-primary">
+              Industry Standard Benchmarks
+            </a>
+            .
+          </p>
+        </div>
+      ) : (
+        <p className="text-sm text-fd-muted-foreground">No charted plain-case results are available yet.</p>
+      )}
+      <h2 className="mt-8 text-xl font-semibold tracking-tight">Winners by case and route</h2>
+      <div className="my-6 grid gap-3 sm:grid-cols-2">
+        {winnerCards.map(({ title, summary }) => (
+          <div key={title} className="rounded-xl border border-fd-border bg-fd-card px-4 py-3">
+            <div className="font-semibold text-fd-foreground">{title}</div>
+            <div className="mt-1 text-sm text-fd-muted-foreground">
+              Winner {summary.winner ? `${summary.winner.label} (${fmtRps(summary.winner.rps)} req/s)` : '—'} · CP3 rank{' '}
+              {summary.cp3Rank ?? '—'} of {summary.charted}
+              {summary.cp3Rps != null ? ` (${fmtRps(summary.cp3Rps)} req/s)` : ''}
+            </div>
+          </div>
+        ))}
+      </div>
+      {ind.failedGroups.length > 0 && (
+        <p className="mt-2 text-xs text-fd-muted-foreground">
+          Excluded failed rows: {ind.failedGroups.map((g) => `${g.language} (${g.task}) routes ${g.routes.join(', ')} — failed in this run`).join(' · ')}.
+          They are shown as failed in the tables and excluded from all charts above.
+        </p>
+      )}
+      <p className="mt-6 text-xs text-fd-muted-foreground">
+        Figures are computed from <code>benchmarks/industry/tech-empower/results.json</code> when the documentation is built
+        or the development server starts
+        {ind.load
+          ? `; rps is the runners' computed throughput from a ${ind.load.method} run of ${ind.load.duration_seconds}s at concurrency ${ind.load.concurrency}`
+          : ''}
+        . See <a href="/benchmarks/industry/" className="underline decoration-fd-border underline-offset-4 hover:decoration-fd-primary">Industry Standard Benchmarks</a> for
+        the full per-case and per-route tables.
+      </p>
+    </div>
+  );
+}
+
 export function BenchmarkReport({ scope }: { scope: string }) {
   const agg =
     scope === 'home'
@@ -351,6 +497,7 @@ export function BenchmarkReport({ scope }: { scope: string }) {
         <>
           <h2 className="mt-8 text-xl font-semibold tracking-tight">Results by category</h2>
           <CategoryCards />
+          <IndustryCard />
         </>
       )}
       <p className="mt-6 text-xs text-fd-muted-foreground">

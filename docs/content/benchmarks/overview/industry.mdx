@@ -1,0 +1,10 @@
+---
+title: "Industry-grade benchmarks"
+description: "Aggregated TechEmpower industry-standard benchmark results"
+---
+
+import { IndustryReport } from '@/components/benchmark-overview';
+
+The industry-grade benchmarks are TechEmpower FrameworkBenchmarks-style cases: the plain case measures the database-free `/plaintext` route, the PostgreSQL case measures `/db`, `/queries`, `/fortunes`, and `/updates` separately against a seeded database, and the cache case measures `/cached-queries` against Redis with a PostgreSQL fallback. The figures below summarise the latest recorded full run; failed rows are excluded from the charts. Per-case and per-route charts and tables are published under [Industry Standard Benchmarks](../industry/index.md).
+
+<IndustryReport />
