@@ -1,12 +1,14 @@
 // TechEmpower FrameworkBenchmarks - Postgres (Java, JDK stdlib only, single file, default package)
 //
 // Routes (all GET, bind 127.0.0.1, args[0] port else PORT env default 8080):
-//   /plaintext            -> 200 text/plain "Hello, World!"
-//   /json                 -> 200 application/json {"message":"Hello, World!"}
 //   /db                   -> 200 application/json {"id":<id>,"randomNumber":<n>} (random id 1..10000)
 //   /queries?queries=N    -> 200 application/json [ ... ] (N clamped to 1..500, default 1)
 //   /fortunes             -> 200 text/html; charset=utf-8 (sorted, HTML-escaped fortunes table)
 //   /updates?queries=N    -> 200 application/json [ ... ] (N clamped to 1..500, default 1)
+//
+// Pooling: PostgreSQL connections are pooled (BlockingQueue, max 16, created
+// lazily; one checkout per DB-backed HTTP request, returned in finally after
+// use, discarded on exception, blocking when exhausted).
 //
 // Env:
 //   PORT              default 8080
@@ -22,7 +24,7 @@
 // Deviation: No JDBC driver / build tool. Uses a static minimal PostgreSQL
 // wire-protocol client over java.net.Socket (trust / cleartext auth only,
 // simple query protocol only; no SASL/MD5, no prepared statements).
-// One fresh PG connection per HTTP request that needs the database.
+// PG connections are pooled (max 16, see PG_IDLE/PG_SLOTS below).
 // SQL is static except for internally generated random integers.
 
 import com.sun.net.httpserver.HttpExchange;
@@ -35,6 +37,7 @@ import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.EOFException;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.net.Socket;
@@ -43,7 +46,10 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.Executors;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.Semaphore;
 import java.util.concurrent.ThreadLocalRandom;
 
 public final class Main {
@@ -53,6 +59,46 @@ public final class Main {
     private static final String PG_DB = envOrDefault("CP3_PG_DB", "helloworld");
     private static final String PG_USER = envOrDefault("CP3_PG_USER", "postgres");
     private static final String PG_PASSWORD = envOrDefault("CP3_PG_PASSWORD", "postgres");
+
+
+    // PostgreSQL connection pool: PG_SLOTS bounds how many connections exist
+    // (checkout blocks when all 16 are in use); PG_IDLE holds returned ones.
+    private static final int PG_POOL_MAX = 16;
+    private static final Semaphore PG_SLOTS = new Semaphore(PG_POOL_MAX, true);
+    private static final BlockingQueue<PgClient> PG_IDLE = new LinkedBlockingQueue<>(PG_POOL_MAX);
+
+    private static PgClient checkout() throws IOException {
+        try {
+            PG_SLOTS.acquire();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IOException("interrupted while waiting for a PG connection", e);
+        }
+        PgClient pooled = PG_IDLE.poll();
+        if (pooled != null) {
+            return pooled;
+        }
+        try {
+            return connect();
+        } catch (IOException | RuntimeException e) {
+            PG_SLOTS.release();
+            throw e;
+        }
+    }
+
+    private static void checkin(PgClient pg) {
+        PG_IDLE.offer(pg);
+        PG_SLOTS.release();
+    }
+
+    private static void discard(PgClient pg) {
+        try {
+            pg.close();
+        } catch (RuntimeException ignored) {
+            // Best effort: the slot is freed either way.
+        }
+        PG_SLOTS.release();
+    }
 
     private record Response(int status, String contentType, byte[] body) {
     }
@@ -127,10 +173,6 @@ public final class Main {
             path = "";
         }
         return switch (path) {
-            case "/plaintext" -> new Response(200, "text/plain",
-                    "Hello, World!".getBytes(StandardCharsets.UTF_8));
-            case "/json" -> new Response(200, "application/json",
-                    "{\"message\":\"Hello, World!\"}".getBytes(StandardCharsets.UTF_8));
             case "/db" -> db();
             case "/queries" -> queries(clampQueries(exchange));
             case "/fortunes" -> fortunes();
@@ -141,7 +183,9 @@ public final class Main {
 
     private static Response db() throws IOException {
         int id = ThreadLocalRandom.current().nextInt(1, 10001);
-        try (PgClient pg = connect()) {
+        PgClient pg = checkout();
+        boolean ok = false;
+        try {
             List<List<String>> rows = pg.query(
                     "SELECT id, randomnumber FROM world WHERE id=" + id);
             if (rows.isEmpty()) {
@@ -151,14 +195,23 @@ public final class Main {
             int rowId = Integer.parseInt(row.get(0));
             int randomNumber = Integer.parseInt(row.get(1));
             String body = "{\"id\":" + rowId + ",\"randomNumber\":" + randomNumber + "}";
+            ok = true;
             return new Response(200, "application/json", body.getBytes(StandardCharsets.UTF_8));
+        } finally {
+            if (ok) {
+                checkin(pg);
+            } else {
+                discard(pg);
+            }
         }
     }
 
     private static Response queries(int n) throws IOException {
         StringBuilder sb = new StringBuilder();
         sb.append('[');
-        try (PgClient pg = connect()) {
+        PgClient pg = checkout();
+        boolean ok = false;
+        try {
             for (int i = 0; i < n; i++) {
                 int id = ThreadLocalRandom.current().nextInt(1, 10001);
                 List<List<String>> rows = pg.query(
@@ -175,6 +228,13 @@ public final class Main {
                 sb.append("{\"id\":").append(rowId)
                         .append(",\"randomNumber\":").append(randomNumber).append('}');
             }
+            ok = true;
+        } finally {
+            if (ok) {
+                checkin(pg);
+            } else {
+                discard(pg);
+            }
         }
         sb.append(']');
         return new Response(200, "application/json", sb.toString().getBytes(StandardCharsets.UTF_8));
@@ -182,12 +242,21 @@ public final class Main {
 
     private static Response fortunes() throws IOException {
         List<Fortune> fortunes = new ArrayList<>();
-        try (PgClient pg = connect()) {
+        PgClient pg = checkout();
+        boolean ok = false;
+        try {
             List<List<String>> rows = pg.query("SELECT id, message FROM fortune");
             for (List<String> row : rows) {
                 int id = Integer.parseInt(row.get(0));
                 String message = row.get(1) == null ? "" : row.get(1);
                 fortunes.add(new Fortune(id, message));
+            }
+            ok = true;
+        } finally {
+            if (ok) {
+                checkin(pg);
+            } else {
+                discard(pg);
             }
         }
         fortunes.add(new Fortune(0, "Additional fortune added at request time."));
@@ -208,7 +277,9 @@ public final class Main {
     private static Response updates(int n) throws IOException {
         StringBuilder sb = new StringBuilder();
         sb.append('[');
-        try (PgClient pg = connect()) {
+        PgClient pg = checkout();
+        boolean ok = false;
+        try {
             for (int i = 0; i < n; i++) {
                 int id = ThreadLocalRandom.current().nextInt(1, 10001);
                 pg.query("SELECT id, randomnumber FROM world WHERE id=" + id);
@@ -219,6 +290,13 @@ public final class Main {
                 }
                 sb.append("{\"id\":").append(id)
                         .append(",\"randomNumber\":").append(newRandomNumber).append('}');
+            }
+            ok = true;
+        } finally {
+            if (ok) {
+                checkin(pg);
+            } else {
+                discard(pg);
             }
         }
         sb.append(']');
