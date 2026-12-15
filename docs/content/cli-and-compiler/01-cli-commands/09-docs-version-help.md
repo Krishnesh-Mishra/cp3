@@ -7,7 +7,9 @@ Use `docs` to read the bundled guide, `version` to report the compiler version, 
 
 ```sh
 cp3c docs
-cp3c docs --port 0
+cp3c docs stop
+cp3c docs --port 4173
+cp3c docs --foreground --port 4173
 cp3c docs --help
 cp3c version
 cp3c --version
@@ -17,22 +19,26 @@ cp3c --help
 cp3c -h
 ```
 
-Open the printed address, typically `http://127.0.0.1:4173/`, in a browser. Stop the server with Ctrl+C.
+`cp3c docs` starts the server in the background on a free port and prints two addresses: one for humans (`http://127.0.0.1:<port>/`) and one for AI agents (`http://127.0.0.1:<port>/llms.txt`). It returns immediately; stop the server with `cp3c docs stop`. With `--foreground` the command instead blocks the terminal until Ctrl+C, as before.
 
 ## `docs`: guide bundled in the compiler
 
-`cp3c docs` serves the documentation included **in the compiler binary**, frozen at build time, on the local machine only. It binds the loopback address (`127.0.0.1`), so it is not reachable from other machines and requires no network access.
+`cp3c docs` serves the documentation included **in the compiler binary**, frozen at build time, on the local machine only. It binds the loopback address (`127.0.0.1`), so it is not reachable from other machines and requires no network access. See [For AI Agents](/ai-agents/) for pointing a coding agent at the server.
 
-| Flag | Default | Meaning |
+| Token | Default | Meaning |
 | --- | --- | --- |
-| `--port <0-65535>` | `4173` | TCP port to listen on. `0` asks the operating system for a free port; the chosen address is printed. |
-| `--help`, `-h` | — | Print `Usage: cp3 docs [--port <0-65535>]` and exit `0`. |
+| `--port <0-65535>` | `0` | TCP port to listen on. `0` asks the operating system for a free port; the chosen address is printed. |
+| `--foreground` | — | Run in the foreground until Ctrl+C, instead of detaching into the background. |
+| `stop` (subcommand) | — | Stop the background server started by `cp3 docs`. Prints a line saying so, or that no server is running. |
+| `--help`, `-h` | — | Print the `cp3 docs` usage text and exit `0`. |
 
 Any other token is a usage error (exit `2`). `--port` with a missing or non-numeric value, or a number above `65535`, is also a usage error. If the port is already taken, the command reports that it could not listen on `127.0.0.1:<port>` and exits `1`.
 
+The server records its pid and port in a small state file in the operating system's temp directory (`cp3-docs-state.txt`). Running `cp3 docs` while a server is already running reprints that server's addresses instead of starting a second one; `cp3 docs stop` ends it. The routes are `/` (and `/docs`) for the human viewer, `/api/docs` for the page index as JSON, `/llms.txt` for the agent index, and `/<page>.md` for an individual page as clean Markdown.
+
 Notes:
 
-- The server runs until interrupted. That behaviour is normal, not a hang.
+- The background server runs until `cp3 docs stop` or until its process ends.
 - The guide served is bundled with the compiler version in use. If the web copy and `cp3c docs` disagree, the binary differs in version from the website; the binary is authoritative for flag behaviour.
 - `docs` never runs project scripts or hooks, like `lsp` and `dap` (see [Editor, LSP, and DAP](./08-editor-lsp-and-dap.md)).
 

@@ -5,6 +5,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { generateBenchmarks, watchBenchmarks } from './generate-benchmarks.mjs';
+import { generateLlms } from './generate-llms.mjs';
 
 const siteDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -12,6 +13,9 @@ const stats = generateBenchmarks();
 console.log(`[benchmarks] generated: ${stats.cases} cases (${stats.withResults} with results), ${stats.written} written, ${stats.removed} removed`);
 const closeWatch = watchBenchmarks((s) =>
   console.log(`[benchmarks] regenerated: ${s.written} written, ${s.removed} removed`));
+
+const llmsStats = generateLlms();
+console.log(`[llms] generated: ${llmsStats.pages} pages -> public/llms.txt (written: ${llmsStats.written})`);
 
 const nextBin = path.join(siteDir, 'node_modules', 'next', 'dist', 'bin', 'next');
 const child = spawn(process.execPath, [nextBin, 'dev', ...process.argv.slice(2)], {

@@ -70,6 +70,7 @@ benchmarks/custom/network/health-server/cp3/merged.txt
 
 # ---- documentation site (fumadocs / Next.js static export) ----
 docs/site/.next/
+docs/site/public/llms.txt
 docs/site/.source/
 docs/site/out/
 docs/site/next-env.d.ts
