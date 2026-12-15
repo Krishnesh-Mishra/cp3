@@ -1,8 +1,6 @@
 // cp3 — TechEmpower FrameworkBenchmarks (postgres) — C++ entry
 //
 // Routes (all GET, bind 127.0.0.1):
-//   /plaintext               -> 200 text/plain "Hello, World!"
-//   /json                    -> 200 application/json {"message":"Hello, World!"}
 //   /db                      -> 200 application/json {"id":<id>,"randomNumber":<n>}
 //                               for a random world id in 1..10000
 //   /queries?queries=N       -> N separate random world SELECTs, JSON array
@@ -12,6 +10,10 @@
 //                               random randomNumber (1..10000), UPDATE it;
 //                               JSON array of the updated objects
 //   queries clamp: missing/invalid/<1 => 1, >500 => 500.
+//
+// Pooling: PostgreSQL connections are pooled (bounded pool of up to 16,
+// created lazily; one checkout per DB-backed HTTP request, returned after
+// use, discarded and replaced on error).
 //
 // Listen port: argv[1] if present (takes precedence, suite convention),
 //              else PORT env var, else 8080.
@@ -36,19 +38,23 @@
 // stdlib-only minimal wire-protocol client over a raw TCP socket, supporting
 // only AuthenticationOk (trust) and cleartext password authentication.
 // MD5/SCRAM/other auth methods throw a clear error; configure pg_hba.conf
-// for trust or cleartext password auth. One fresh PG connection per
-// DB-backed HTTP request. All SQL is static except internally generated
+// for trust or cleartext password auth. PostgreSQL connections come from a
+// bounded pool (max 16, blocking when exhausted - see PgPool below).
+// All SQL is static except internally generated
 // integers (random ids/values, clamped counts) — never user strings.
 
 #include <algorithm>
 #include <cerrno>
 #include <chrono>
+#include <condition_variable>
 #include <csignal>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <iostream>
+#include <memory>
+#include <mutex>
 #include <random>
 #include <stdexcept>
 #include <string>
@@ -385,6 +391,77 @@ class PgConnection {
     sock_t sock_ = kInvalidSock;
 };
 
+// ---------- PostgreSQL connection pool (max 16, lazy, blocking) ----------
+//
+// PgConnection reads exactly-sized messages straight off its socket (no
+// buffered reader state), so a pooled connection is just the object itself.
+// checkout() blocks on the condition variable when all 16 connections are
+// in use; checkin() returns a healthy connection for reuse, discard()
+// closes a failed one and frees a slot (the next checkout reconnects).
+
+class PgPool {
+  public:
+    static constexpr int kMaxConnections = 16;
+
+    explicit PgPool(PgConfig cfg) : cfg_(std::move(cfg)) {}
+
+    std::unique_ptr<PgConnection> checkout() {
+        {
+            std::unique_lock<std::mutex> lk(mutex_);
+            for (;;) {
+                if (!idle_.empty()) {
+                    std::unique_ptr<PgConnection> conn = std::move(idle_.back());
+                    idle_.pop_back();
+                    return conn;
+                }
+                if (created_ < kMaxConnections) {
+                    ++created_;
+                    break;
+                }
+                cv_.wait(lk);
+            }
+        }
+        try {
+            return std::make_unique<PgConnection>(cfg_);
+        } catch (...) {
+            {
+                std::lock_guard<std::mutex> lk(mutex_);
+                --created_;
+            }
+            cv_.notify_one();
+            throw;
+        }
+    }
+
+    void checkin(std::unique_ptr<PgConnection> conn) {
+        if (!conn) {
+            discard(std::move(conn));
+            return;
+        }
+        {
+            std::lock_guard<std::mutex> lk(mutex_);
+            idle_.push_back(std::move(conn));
+        }
+        cv_.notify_one();
+    }
+
+    void discard(std::unique_ptr<PgConnection> conn) {
+        conn.reset();  // ~PgConnection sends Terminate and closes the socket.
+        {
+            std::lock_guard<std::mutex> lk(mutex_);
+            --created_;
+        }
+        cv_.notify_one();
+    }
+
+  private:
+    PgConfig cfg_;
+    std::mutex mutex_;
+    std::condition_variable cv_;
+    std::vector<std::unique_ptr<PgConnection>> idle_;
+    int created_ = 0;
+};
+
 // ---------- env / config ----------
 
 std::string env_or(const char* name, const char* fallback) {
@@ -421,6 +498,7 @@ PgConfig pg_config_from_env() {
     cfg.password = env_or("CP3_PG_PASSWORD", "postgres");
     return cfg;
 }
+
 
 // ---------- random ----------
 
@@ -524,7 +602,7 @@ std::string html_escape(const std::string& s) {
     return out;
 }
 
-Response dispatch(const std::string& method, const std::string& target, const PgConfig& pg_cfg) {
+Response dispatch(const std::string& method, const std::string& target, PgPool& pool) {
     if (method != "GET") {
         return Response{405, "text/plain", ""};
     }
@@ -537,34 +615,41 @@ Response dispatch(const std::string& method, const std::string& target, const Pg
         query = target.substr(q + 1);
     }
 
-    if (path == "/plaintext") {
-        return Response{200, "text/plain", "Hello, World!"};
-    }
-    if (path == "/json") {
-        return Response{200, "application/json", "{\"message\":\"Hello, World!\"}"};
-    }
     if (path == "/db") {
-        PgConnection pg(pg_cfg);
-        int id = random_int(1, 10000);
-        auto row = fetch_world(pg, id);
-        return Response{200, "application/json", world_json(row.first, row.second)};
+        auto pg = pool.checkout();
+        try {
+            int id = random_int(1, 10000);
+            auto row = fetch_world(*pg, id);
+            pool.checkin(std::move(pg));
+            return Response{200, "application/json", world_json(row.first, row.second)};
+        } catch (...) {
+            pool.discard(std::move(pg));
+            throw;
+        }
     }
     if (path == "/queries") {
         int n = clamped_queries_param(query);
-        PgConnection pg(pg_cfg);
-        std::string body = "[";
-        for (int i = 0; i < n; ++i) {
-            int id = random_int(1, 10000);
-            auto row = fetch_world(pg, id);
-            if (i > 0) body += ",";
-            body += world_json(row.first, row.second);
+        auto pg = pool.checkout();
+        try {
+            std::string body = "[";
+            for (int i = 0; i < n; ++i) {
+                int id = random_int(1, 10000);
+                auto row = fetch_world(*pg, id);
+                if (i > 0) body += ",";
+                body += world_json(row.first, row.second);
+            }
+            body += "]";
+            pool.checkin(std::move(pg));
+            return Response{200, "application/json", body};
+        } catch (...) {
+            pool.discard(std::move(pg));
+            throw;
         }
-        body += "]";
-        return Response{200, "application/json", body};
     }
     if (path == "/fortunes") {
-        PgConnection pg(pg_cfg);
-        auto rows = pg.query("SELECT id, message FROM fortune;");
+        auto pg = pool.checkout();
+        try {
+        auto rows = pg->query("SELECT id, message FROM fortune;");
         struct Fortune { int id; std::string message; };
         std::vector<Fortune> fortunes;
         fortunes.reserve(rows.size() + 1);
@@ -584,24 +669,35 @@ Response dispatch(const std::string& method, const std::string& target, const Pg
                     "</td></tr>";
         }
         body += "</table></body></html>";
+        pool.checkin(std::move(pg));
         return Response{200, "text/html; charset=utf-8", body};
+        } catch (...) {
+            pool.discard(std::move(pg));
+            throw;
+        }
     }
     if (path == "/updates") {
         int n = clamped_queries_param(query);
-        PgConnection pg(pg_cfg);
-        std::string body = "[";
-        for (int i = 0; i < n; ++i) {
-            int id = random_int(1, 10000);
-            auto row = fetch_world(pg, id);
-            int new_number = random_int(1, 10000);
-            std::string sql = "UPDATE world SET randomnumber = " + std::to_string(new_number) +
-                              " WHERE id = " + std::to_string(row.first) + ";";
-            pg.query(sql);
-            if (i > 0) body += ",";
-            body += world_json(row.first, new_number);
+        auto pg = pool.checkout();
+        try {
+            std::string body = "[";
+            for (int i = 0; i < n; ++i) {
+                int id = random_int(1, 10000);
+                auto row = fetch_world(*pg, id);
+                int new_number = random_int(1, 10000);
+                std::string sql = "UPDATE world SET randomnumber = " + std::to_string(new_number) +
+                                  " WHERE id = " + std::to_string(row.first) + ";";
+                pg->query(sql);
+                if (i > 0) body += ",";
+                body += world_json(row.first, new_number);
+            }
+            body += "]";
+            pool.checkin(std::move(pg));
+            return Response{200, "application/json", body};
+        } catch (...) {
+            pool.discard(std::move(pg));
+            throw;
         }
-        body += "]";
-        return Response{200, "application/json", body};
     }
 
     return Response{404, "text/plain", ""};
@@ -640,7 +736,7 @@ bool parse_request_line(const std::string& header, std::string& method, std::str
     return !method.empty() && !target.empty();
 }
 
-void handle_client(sock_t client, const PgConfig& pg_cfg) {
+void handle_client(sock_t client, PgPool& pool) {
     try {
         std::string header;
         char buf[4096];
@@ -661,7 +757,7 @@ void handle_client(sock_t client, const PgConfig& pg_cfg) {
             resp = Response{400, "text/plain", ""};
         } else {
             try {
-                resp = dispatch(method, target, pg_cfg);
+                resp = dispatch(method, target, pool);
             } catch (const std::exception& e) {
                 std::cerr << "handler error: " << e.what() << '\n';
                 resp = Response{500, "text/plain", ""};
@@ -698,7 +794,7 @@ int main(int argc, char* argv[]) {
 #endif
 
     const int port = listen_port(argc, argv);
-    const PgConfig pg_cfg = pg_config_from_env();
+    PgPool pool(pg_config_from_env());
 
     sock_t server = ::socket(AF_INET, SOCK_STREAM, 0);
     if (server == kInvalidSock) {
@@ -742,6 +838,6 @@ int main(int argc, char* argv[]) {
     for (;;) {
         sock_t client = ::accept(server, nullptr, nullptr);
         if (client == kInvalidSock) continue;
-        std::thread(handle_client, client, pg_cfg).detach();
+        std::thread([&pool, client] { handle_client(client, pool); }).detach();
     }
 }
