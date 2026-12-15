@@ -1,0 +1,4 @@
+import console from "std/console";
+import { parallel as p } from "std/concurrency";
+let r = p.run(() => 1 + 1, () => 2 + 2);
+console.log(`${r[0]}`);

@@ -53,6 +53,14 @@ const StdModuleDef kStdModules[] = {
     {"std/url", true, {"URL", "URLSearchParams"}},
     {"std/time", true, {}},
     {"std/hash", true, {}},
+    // std/concurrency (P0): the ambient Worker/Thread/parallel constructs
+    // behind one named-import door (src/std/concurrency). The constructs are
+    // keyed by compiler on the exact local names, so the exports are the
+    // existing spellings themselves; std/worker is the worker-only alias
+    // specifier for the same constructs (no std/worker module existed
+    // before - the pre-existing path is the ambient Worker construct).
+    {"std/concurrency", false, {"Worker", "Thread", "parallel"}},
+    {"std/worker", false, {"Worker", "Thread"}},
 
     {"std/text", false, {"TextEncoder", "TextDecoder"}},
     {"std/readline", true, {}},

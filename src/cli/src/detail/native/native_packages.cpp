@@ -34,6 +34,7 @@
 #include "../../../../std/url/native.hpp"
 #include "../../../../std/time/native.hpp"
 #include "../../../../std/hash/native.hpp"
+#include "../../../../std/concurrency/native.hpp"
 
 #include "../../../../std/text/native.hpp"
 #include "../../../../std/readline/native.hpp"
@@ -62,6 +63,7 @@ const std::vector<const NativePackage*>& nativePackages() {
         &kUrlNativePackage,
         &kTimeNativePackage,
         &kHashNativePackage,
+        &kConcurrencyNativePackage,
 
         &kTextNativePackage,
         &kReadlineNativePackage,
