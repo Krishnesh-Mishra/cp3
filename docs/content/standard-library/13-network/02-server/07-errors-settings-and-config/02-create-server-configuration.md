@@ -25,6 +25,18 @@ The options must be an object literal (literal keys) — computed keys are a com
 
 ### `threads` — how many event loops carry the app
 
+---
+
+> **⚠️ `threads: N` means N Workers — data is not shared**
+>
+> - **`threads: 20` is not a new feature/concept. It is just a shortcut for running 20 Workers internally.**
+> - Each of the 20 loops is a Worker: its own event loop, its own HTTP server instance, and its own copy of module state (module initializers replay per loop).
+> - **Data is NOT shared between them.** Globals, arrays, counters, and caches declared outside controllers exist once per loop — a counter increments per loop (20 loops means 20 separate counters), and a cache filled on one loop is invisible to the others. Connections/sockets are pinned to their loop and never migrate.
+> - Only things designed to be shared stay shared: native pools/handles (e.g. the PostgreSQL pool behind a handle) are process-global by design — cp3-level variables are not.
+> - Think Node cluster / 20 workers, not 20 goroutines sharing memory: Go-style sharing does not happen. If you need shared mutable state, use the explicit concurrent collections/atomics or a native pool; if you need one shared counter, use `threads: 1`.
+
+---
+
 - **What it is:** an integer ≥ 1. `1` (or omitted) is the classic single-loop server. Larger values run that many loops, one per OS thread, each with its own HTTP server instance and its own module-state copies — handlers may then run concurrently on different loops.
 - **Validation:** literal `0`, negatives, fractions, NaN, and non-numbers are compile errors (`'threads' must be an integer >= 1`); a computed runtime value is judged by the constructor. In a `native`-mode package the value is the exact width `u8` (1–255 by construction of the type); in `typescript` mode it is a `f64`. The examples convert CPU counts explicitly (`parseTo<u8>(os.cpus() - 1)`) for exactly this reason.
 - **Guidance:** start at 1. Go multi-loop only with a measured CPU-bound handler profile — and remember shared mutable state is then per-loop (module state is replayed per thread): counters, caches, and connections you keep in globals become per-thread islands. (Contrast the TCP server's `threads`, which means something entirely different — reuseport listeners on one loop. The [transport TCP options page](../../03-transport/01-tcp/03-socket-options.md) draws the contrast.)
