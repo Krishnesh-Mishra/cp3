@@ -1,0 +1,19 @@
+// controllers/staticController -- logic for the two database-free
+// TechEmpower routes: GET /plaintext and GET /json. Each handler returns
+// its HttpResult (content type, body, status); the entry's route
+// adapters write it to the response. Bodies and Content-Type headers
+// are byte-identical to the original single-file entry.
+
+import { HttpResult } from "../types.cp3";
+
+export function handlePlaintext(): HttpResult {
+  return { contentType: "text/plain", body: "Hello, World!", status: 200 as u16 };
+}
+
+export function handleJson(): HttpResult {
+  return {
+    contentType: "application/json",
+    body: "{\"message\":\"Hello, World!\"}",
+    status: 200 as u16
+  };
+}

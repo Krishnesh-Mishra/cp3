@@ -1,0 +1,57 @@
+import { createServer } from "std/network";
+import console from "std/console";
+import process from "std/process";
+import os from "std/os";
+import { handleJson, handlePlaintext } from "./controllers/staticController.cp3";
+import { getRoutePaths } from "./routes/appRoutes.cp3";
+
+// tech-empower (cp3 entry, PLAIN case) -- the two database-free
+// TechEmpower FrameworkBenchmarks test types, using std/network for
+// HTTP. No packages are required: there is no PostgreSQL and no Redis
+// in this case (see ../README.md; the database-backed siblings live in
+// ../postgres/ and ../cache/ flavours of this case).
+//
+//   GET /plaintext          -> 200 text/plain       "Hello, World!"
+//   GET /json               -> 200 application/json {"message":"Hello, World!"}
+//
+// Port is argv[1] like every other entry (default 8080).
+//
+// This file is the entry only: port parse, server creation, route
+// registration (thin adapters over the controllers -- in cp3 0.4.0
+// app.get() registration only codegens for inline arrows in this
+// module; see types.cp3/routes/appRoutes.cp3 for the probed limits),
+// the 404 fallback, and listen. Handlers live in controllers/, and
+// the path table in routes/appRoutes.cp3.
+
+let port: u16 = 8080;
+if (process.argv.length > 1) {
+  try {
+    port = parseTo<u16>(process.argv[1]);
+  } catch {
+    console.error("Expected a port from 0 through 65535");
+    process.exit(2);
+  }
+}
+
+const app = createServer({ threads: parseTo<u8>(os.cpus() - 1) });
+
+const routes = getRoutePaths();
+
+app.get(routes.plaintext, (req, res) => {
+  const r = handlePlaintext();
+  res.header("Content-Type", r.contentType).text(r.body, r.status);
+});
+
+app.get(routes.json, (req, res) => {
+  const r = handleJson();
+  res.header("Content-Type", r.contentType).text(r.body, r.status);
+});
+
+// Anything that matched no route above.
+app.use((req, res, next) => {
+  res.status(404).text("not found");
+});
+
+app.listen(port, () => {
+  console.log(`tech-empower cp3 listening on http://127.0.0.1:${port}`);
+});

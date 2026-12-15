@@ -1,0 +1,21 @@
+// types -- shared contracts for the cp3 TechEmpower PLAIN entry:
+// HttpResult, the value every controller handler returns
+// (Content-Type, body text, status) for the entry's route adapters
+// to write out.
+//
+// Why handlers return HttpResult instead of taking (req, res) (cp3
+// 0.4.0, probed): std/network exports no importable HttpServer /
+// HttpRequest / HttpResponse type names (CP3304); untyped cross-module
+// parameters fail CP3401; handlers typed against structural ReqLike /
+// ResLike interfaces type-check but fail C++ codegen (no conversion from
+// the native HttpRequest/HttpResponse to the generated interface
+// structs); Router values and their mount middleware likewise have no
+// cross-module C++ spelling. The only registration site that codegens
+// is app.get(...) with inline arrows in the entry module, so the entry
+// holds thin adapters and all logic lives in the controllers.
+
+export interface HttpResult {
+  contentType: string;
+  body: string;
+  status: u16;
+}

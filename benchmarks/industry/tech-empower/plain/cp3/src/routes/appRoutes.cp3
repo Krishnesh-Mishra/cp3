@@ -1,0 +1,27 @@
+// routes/appRoutes -- the route table: every method+path the entry
+// serves, in the original single-file registration order.
+//
+// Design note (cp3 0.4.0, probed): a registerRoutes(app) helper cannot
+// work -- the real server type cannot be named across modules (CP3304),
+// an untyped app parameter fails CP3401, a structural AppLike parameter
+// type-checks but fails C++ codegen (HttpServer does not convert to the
+// generated interface struct), and Router values / mount middleware
+// have no cross-module C++ spelling. Registration therefore stays in
+// index.cp3 (thin adapters calling the controllers), and this module
+// owns the table those adapters register against.
+
+// Flat string fields (all routes are GET, registered with app.get in
+// the entry): a nested { method, path } shape per route does not
+// survive cross-module member access in cp3 0.4.0 (CP3401 probed).
+
+export interface RoutePaths {
+  plaintext: string;
+  json: string;
+}
+
+export function getRoutePaths(): RoutePaths {
+  return {
+    plaintext: "/plaintext",
+    json: "/json"
+  };
+}
