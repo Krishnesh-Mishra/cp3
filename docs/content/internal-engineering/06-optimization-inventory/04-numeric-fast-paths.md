@@ -11,6 +11,12 @@ Eligible pure functions and bounded entry loops use exact `int64_t` arithmetic u
 
 Native `add`, `subtract`, and `multiply` use compiler overflow intrinsics on Clang and GCC; division and remainder keep explicit traps or defined edge-case results. The fast form is therefore never a different semantics — it is the same check, spelled with the instruction the compiler asked for. Native array literals and `join` preserve integer precision through the same paths. The `i64`/`u64` → `double` conversion check (`parseTo<f64>`) likewise uses plain 64-bit range compares against ±2⁵³ instead of 128-bit compares — same admission set, cheaper and range-elidable.
 
+## Widening sums over growable arrays
+
+For a regular integer array, a single-statement `for...of` loop can sum elements explicitly widened with `parseTo<T>`. The compiler also accepts a same-width bitwise operation with an invariant scalar before the conversion. The runtime checks the array length and the accumulator's distance from its limits against the full element range. When every prefix fits, Clang can vectorize the sum. Otherwise, checked addition runs in source order and leaves the last successful sum visible to a catch handler. Other loop bodies and conversions use the ordinary lowering.
+
+In 12 paired Windows x64 release runs with Clang 23.1.4, `sum-array` went from 46.82 to 38.67 ms, and a growable `u16[]` sum probe went from 60.83 to 30.16 ms. Output matched in every pair. Peak working set was effectively unchanged in both. The generated `i32[]` loop contains AVX2 instructions on the measured host.
+
 ## Numeric callback fusion
 
 Eligible pure numeric `map`/`filter`/`reduce` sequences run in one loop without materializing the intermediate arrays. The seed must be safe to read before the loop, callbacks must be pure numeric, and if a callback throws, the first error in eager phase order is preserved — the fused order is observably the staged order. A proven single-use counted source feeds the same pipeline directly ([Counted-source streaming](./05-collections-and-text.md#counted-source-streaming)).

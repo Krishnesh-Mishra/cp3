@@ -551,6 +551,80 @@ const Expr* statementExpr(const StmtPtr& stmt) {
                : nullptr;
 }
 
+// A single widening add, optionally after a same-width bitwise operation.
+// Restrict the map to the bound element and a plain invariant scalar. In
+// particular, a function call, a store or a narrowing conversion could
+// throw or observe a partial sum, so none can enter the unguarded loop.
+struct WideningSum {
+    const Identifier* total;
+    const Expr* term;
+    const Identifier* mask;
+    const Type* result;
+};
+
+std::optional<WideningSum> wideningSum(const SemaResult& sema,
+                                       const VariableDeclaration& vd,
+                                       const StmtPtr& body, const Type& elem) {
+    if (vd.kind == VarKind::Var || vd.declarations.size() != 1 || !body ||
+        !isNativeInteger(elem)) return {};
+    const auto* item = vd.declarations.front().get();
+    if (!item || !item->id || item->id->kind != NodeKind::Identifier ||
+        item->type || item->init) return {};
+    const Expr* expr = statementExpr(body);
+    if (body->kind == NodeKind::BlockStatement) {
+        const auto& statements = static_cast<const BlockStatement&>(*body).body;
+        if (statements.size() != 1) return {};
+        expr = statementExpr(statements.front());
+    }
+    if (!expr || expr->kind != NodeKind::AssignmentExpr) return {};
+    const auto& assign = static_cast<const AssignmentExpr&>(*expr);
+    // Assignment targets don't have a resolved read binding. The loop
+    // introduces just one name and its body has no nested declarations.
+    if (!assign.target || assign.target->kind != NodeKind::Identifier) return {};
+    const auto& target = static_cast<const Identifier&>(*assign.target);
+    if (target.name == static_cast<const Identifier&>(*item->id).name) return {};
+    const Expr* rhs = assign.value.get();
+    if (assign.op == AssignOp::Assign) {
+        if (!rhs || rhs->kind != NodeKind::BinaryExpr) return {};
+        const auto& add = static_cast<const BinaryExpr&>(*rhs);
+        if (add.op != BinaryOp::Add || !bindingOf(sema, add.left.get()) ||
+            static_cast<const Identifier&>(*add.left).name != target.name)
+            return {};
+        rhs = add.right.get();
+    } else if (assign.op != AssignOp::Add) {
+        return {};
+    }
+    if (!rhs || rhs->kind != NodeKind::CallExpr) return {};
+    const auto& cast = static_cast<const CallExpr&>(*rhs);
+    if (cast.optional || !cast.callee || cast.callee->kind != NodeKind::Identifier ||
+        static_cast<const Identifier&>(*cast.callee).name != "parseTo" ||
+        cast.typeArgs.size() != 1 || !cast.typeArgs.front() ||
+        cast.arguments.size() != 1 || !cast.arguments.front()) return {};
+    const auto* result = sema.typeOf(cast.nodeId);
+    if (!result || !isNativeInteger(*result)) return {};
+    const auto* from = nativeById(elem.name);
+    const auto* to = nativeById(result->name);
+    if (!from || !to || from->bits >= to->bits || to->bits < 32 ||
+        to->bits > 64 || (from->isSigned && !to->isSigned)) return {};
+
+    const Expr* term = cast.arguments.front().get();
+    const Identifier* mask = nullptr;
+    if (term->kind == NodeKind::BinaryExpr) {
+        const auto& op = static_cast<const BinaryExpr&>(*term);
+        if (op.op != BinaryOp::BitAnd && op.op != BinaryOp::BitOr &&
+            op.op != BinaryOp::BitXor) return {};
+        if (bindingOf(sema, op.left.get()) != item->nodeId ||
+            !bindingOf(sema, op.right.get()) ||
+            bindingOf(sema, op.right.get()) == item->nodeId) return {};
+        mask = static_cast<const Identifier*>(op.right.get());
+        const auto* type = sema.typeOf(mask->nodeId);
+        if (!type || !isNativeInteger(*type) || type->name != elem.name) return {};
+    } else if (bindingOf(sema, term) != item->nodeId) {
+        return {};
+    }
+    return WideningSum{&target, term, mask, result};
+}
+
 const BinaryExpr* countedPipelineRange(
     const SemaResult& sema, const std::unordered_map<std::uint32_t, double>& constants,
     const VariableDeclarator& array, const VariableDeclarator& counter,
@@ -1467,6 +1541,35 @@ void detail::ArrayEmitter::forOfImpl(Generator& g, const ForOfStatement& f,
     const bool isParallelRun = detail::isParallelRunType(srcType);
     const std::string item = "cp3_item" + std::to_string(g.uniqueCounter_++);
     const std::string range = "cp3_range" + std::to_string(g.uniqueCounter_++);
+    if (!awaitValues && !isParallelRun && srcType.kind == TypeKind::Array &&
+        vd && !g.intOn() && !g.activeLoopInt64_.active &&
+        !g.hasValueBinding("parseTo") && !g.functions_.contains("parseTo") &&
+        !g.importBindings_.contains("parseTo")) {
+        if (const auto sum = wideningSum(g.sema_, *vd, f.body, elem)) {
+            const auto plain = [&](const Identifier& id, const Type& type) {
+                const auto slot = g.lookup(id.name);
+                return slot && !slot->cell && isNativeInteger(slot->type) &&
+                       slot->type.name == type.name && g.int64ReadText(id.name).empty();
+            };
+            const auto& id = static_cast<const Identifier&>(*vd->declarations.front()->id);
+            if (plain(*sum->total, *sum->result) && (!sum->mask || plain(*sum->mask, elem)) &&
+                id.name != "parseTo" && g.int64ReadText(id.name).empty()) {
+                const std::string total = g.expr(*sum->total);
+                g.pushScope();
+                g.declare(id.name, elem);
+                const std::string projection = g.expr(*sum->term);
+                g.popScope();
+                line(out, indent, "{");
+                line(out, indent + 1, "auto " + range + " = " + recv + ";");
+                line(out, indent + 1, "::cp3::runtime::checked::wideningSum<" +
+                     ec.cpp + ">(*" + range + ", " + total + ", [&](" + ec.cpp +
+                     " " + mapIdent(id.name) + ") -> " + ec.cpp + " { return " +
+                     projection + "; });");
+                line(out, indent, "}");
+                return;
+            }
+        }
+    }
     const std::string breakLabel = g.freshLabel("forof_end_");
     const std::string continueLabel = g.freshLabel("forof_next_");
     // The range expression can itself be a temporary array handle (an array

@@ -398,3 +398,43 @@ const b = "bar";
 console.log(a + b);
 console.log(a === b);
 }
+
+{
+  const data: i32[] = [];
+  for (let i: i32 = 0; i < 65; i++) data.push(i);
+  const mask: i32 = 7;
+  let total: i64 = -4;
+  for (const value of data) total += parseTo<i64>(value ^ mask);
+  console.log(total);
+}
+{
+  // An overflowing prefix must throw even if the final sum would fit.
+  const nums: i16[] = [1, 1, -1];
+  let total: i32 = 2147483646;
+  try {
+    for (const x of nums) { total = total + parseTo<i32>(x); }
+  } catch (e) { console.log(total); }
+  const negative: i16[] = [-1, -1, 1];
+  total = -2147483647;
+  try {
+    for (const x of negative) total += parseTo<i32>(x);
+  } catch (e) { console.log(total); }
+}
+{
+  const bytes: u8[] = [2, 1];
+  let total: u32 = 4294967293;
+  try {
+    for (const x of bytes) total += parseTo<u32>(x);
+  } catch (e) { console.log(total); }
+  const empty: u8[] = [];
+  for (const x of empty) total += parseTo<u32>(x);
+  console.log(total);
+}
+{
+  // A negative value converted to unsigned throws before addition.
+  const nums: i32[] = [5, -1];
+  let total: u64 = 0;
+  try {
+    for (const x of nums) total += parseTo<u64>(x);
+  } catch (e) { console.log(total); }
+}

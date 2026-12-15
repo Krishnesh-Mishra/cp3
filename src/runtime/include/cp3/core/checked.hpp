@@ -166,6 +166,39 @@ T add(A a, B b) {
 #endif
 }
 
+// The emitter admits only pure, non-throwing projections from a regular
+// array element to the same integer type. Bound every prefix, including
+// the first one, before letting the optimizer reassociate the additions.
+template <class E, class Range, class Acc, class Project>
+void wideningSum(const Range& values, Acc& total, Project project) {
+    using Limits = std::numeric_limits<Acc>;
+    using U = std::make_unsigned_t<Acc>;
+    static_assert(std::is_integral_v<E> && std::is_integral_v<Acc>);
+    static_assert(sizeof(E) < sizeof(Acc) && sizeof(Acc) >= 4);
+    static_assert(!std::is_signed_v<E> || std::is_signed_v<Acc>);
+    const auto n = values.size();
+    if (n == 0) return;
+
+    // Unsigned subtraction computes the exact distance even from INT_MIN
+    // to INT_MAX. Both divisors are compile-time constants.
+    const U up = static_cast<U>(Limits::max()) - static_cast<U>(total);
+    bool safe = n <= up / static_cast<U>(std::numeric_limits<E>::max());
+    if constexpr (std::is_signed_v<E>) {
+        const U down = static_cast<U>(total) - static_cast<U>(Limits::min());
+        constexpr U magnitude = U{0} - static_cast<U>(std::numeric_limits<E>::min());
+        safe = safe && n <= down / magnitude;
+    }
+    if (safe) {
+        Acc sum = total;
+        for (E item : values) sum += static_cast<Acc>(project(item));
+        total = sum;
+    } else {
+        // Publish every successful prefix. A catch can observe the sum
+        // immediately before the failing addition.
+        for (E item : values) total = add<Acc>(total, project(item));
+    }
+}
+
 template <typename T, typename A, typename B>
 T sub(A a, B b) {
     const T x = static_cast<T>(a);
