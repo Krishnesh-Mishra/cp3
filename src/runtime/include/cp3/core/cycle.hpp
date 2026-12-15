@@ -517,6 +517,14 @@ private:
         if (!c) return;
         control_ = nullptr;
         --c->owners;
+        // A live suspect is already queued. Only a pending trial needs
+        // notification when the count changes without reaching zero.
+        if (c->owners != 0 && c->color == CycleColor::Purple && c->trial == 0)
+            return;
+        finishRelease(c);
+    }
+
+    static void finishRelease(CycleControl* c) noexcept {
         // The collector owns black controls until the destruction sweep ends.
         if (c->color == CycleColor::Black) return;
         const bool inTrial = c->color == CycleColor::Gray || c->trial != 0;
