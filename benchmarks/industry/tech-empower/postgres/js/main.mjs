@@ -2,12 +2,15 @@
  * TechEmpower FrameworkBenchmarks - Postgres - Node.js (JavaScript) entry
  *
  * Routes (all GET, bound to 127.0.0.1:$PORT, PORT defaults to 8080):
- *   /plaintext         -> "Hello, World!"             (text/plain)
- *   /json              -> {"message":"Hello, World!"} (application/json)
  *   /db                -> random World row as JSON    (application/json)
  *   /queries?queries=N -> N random World rows as a JSON array (clamped 1..500)
  *   /fortunes          -> fortunes table as HTML      (text/html; charset=utf-8)
  *   /updates?queries=N -> N random World row updates as a JSON array (clamped 1..500)
+ *
+ * Pooling: PostgreSQL connections are pooled (promise-based pool, max 16,
+ * created lazily; one checkout per DB-backed HTTP request held across that
+ * request's sequential queries, returned after use, discarded on error,
+ * blocking when exhausted).
  *
  * Env (defaults):
  *   PORT=8080
@@ -24,9 +27,9 @@
  *   No `pg` (or any npm) dependency is used. PostgreSQL is reached through a
  *   minimal wire-protocol client implemented directly on node:net. Only
  *   trust (AuthenticationOk) and cleartext-password authentication are
- *   supported - no TLS, MD5, or SCRAM. One fresh connection is opened per
- *   HTTP request and queries on it are sequential. SQL strings are static
- *   except for internally generated random integers.
+ *   supported - no TLS, MD5, or SCRAM. Connections are pooled (max 16, see
+ *   PgPool below) and queries on a checked-out connection are sequential.
+ *   SQL strings are static except for internally generated random integers.
  */
 
 import http from 'node:http';
@@ -233,13 +236,98 @@ class PgClient {
   }
 }
 
+// Promise-based PostgreSQL connection pool (max 16, lazy, blocking).
+// checkout() hands out an idle client, creates a new one below the cap, or
+// queues the caller until a checkin/discard frees capacity. checkin()
+// returns a healthy client (or hands it straight to a waiter); discard()
+// closes a failed client and lets a waiter create a replacement.
+class PgPool {
+  constructor(max = 16) {
+    this.max = max;
+    this.idle = [];
+    this.created = 0;
+    this.waiters = [];
+  }
+
+  async checkout() {
+    while (this.idle.length > 0) {
+      const client = this.idle.pop();
+      if (client.socket && !client.socket.destroyed) {
+        return client;
+      }
+      this.created -= 1;
+      try {
+        client.close();
+      } catch {
+        // Ignore: already dead.
+      }
+    }
+    if (this.created < this.max) {
+      this.created += 1;
+      const client = new PgClient();
+      try {
+        await client.connect();
+        return client;
+      } catch (err) {
+        this.created -= 1;
+        this.pump();
+        throw err;
+      }
+    }
+    return new Promise((resolve, reject) => {
+      this.waiters.push({ resolve, reject });
+    });
+  }
+
+  checkin(client) {
+    if (this.waiters.length > 0) {
+      const waiter = this.waiters.shift();
+      waiter.resolve(client);
+      return;
+    }
+    this.idle.push(client);
+  }
+
+  discard(client) {
+    try {
+      client.close();
+    } catch {
+      // Ignore: the socket is being torn down either way.
+    }
+    this.created -= 1;
+    this.pump();
+  }
+
+  pump() {
+    while (this.waiters.length > 0 && this.created < this.max) {
+      const waiter = this.waiters.shift();
+      this.created += 1;
+      (async () => {
+        const client = new PgClient();
+        try {
+          await client.connect();
+          waiter.resolve(client);
+        } catch (err) {
+          this.created -= 1;
+          waiter.reject(err);
+          this.pump();
+        }
+      })();
+    }
+  }
+}
+
+const pgPool = new PgPool(16);
+
 async function withPg(fn) {
-  const client = new PgClient();
+  const client = await pgPool.checkout();
   try {
-    await client.connect();
-    return await fn(client);
-  } finally {
-    client.close();
+    const result = await fn(client);
+    pgPool.checkin(client);
+    return result;
+  } catch (err) {
+    pgPool.discard(client);
+    throw err;
   }
 }
 
@@ -289,16 +377,6 @@ const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, `http://127.0.0.1:${PORT}`);
     const pathname = url.pathname;
-
-    if (pathname === '/plaintext') {
-      send(res, 200, 'text/plain', 'Hello, World!');
-      return;
-    }
-
-    if (pathname === '/json') {
-      send(res, 200, 'application/json', JSON.stringify({ message: 'Hello, World!' }));
-      return;
-    }
 
     if (pathname === '/db') {
       const id = random1To10000();
