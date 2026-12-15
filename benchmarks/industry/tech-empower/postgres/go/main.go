@@ -2,12 +2,15 @@
 //
 // Routes (all GET, bound to 127.0.0.1:$PORT):
 //
-//	/plaintext            -> text/plain "Hello, World!"
-//	/json                 -> application/json {"message":"Hello, World!"}
 //	/db                   -> one random world row as JSON
 //	/queries?queries=N    -> N random world rows as a JSON array (N clamped 1..500)
 //	/fortunes             -> all fortunes (+1 added) sorted by message, HTML table
 //	/updates?queries=N    -> N random world rows updated with new random numbers, JSON array
+//
+// Pooling: PostgreSQL connections are pooled (buffered channel of up to 16,
+// created lazily; one checkout per DB-backed HTTP request held across that
+// request's sequential queries, returned after use, discarded on error,
+// blocking when exhausted).
 //
 // Env:
 //
@@ -24,9 +27,9 @@
 // Deviation: no external PostgreSQL driver is used (spec/constraint: stdlib
 // only). Instead this file implements a minimal PostgreSQL wire-protocol
 // client over net.Conn supporting trust (AuthenticationOk) and cleartext
-// password authentication only — no MD5, SCRAM, or TLS. One fresh
-// connection is opened per HTTP request and the queries for that request
-// run sequentially on it.
+// password authentication only — no MD5, SCRAM, or TLS. Connections are
+// pooled (max 16, see pgPool below) and the queries for one HTTP request
+// run sequentially on its single checkout.
 package main
 
 import (
@@ -262,6 +265,52 @@ func (c *pgClient) close() {
 	c.conn.Close()
 }
 
+// ---- PostgreSQL connection pool (max 16, lazy, blocking) ------------------
+//
+// A slot semaphore (capacity 16) bounds how many connections exist; the
+// idle channel holds returned connections. checkout blocks when all 16 are
+// in use. checkin hands a healthy connection back for reuse; discard closes
+// a failed one and frees its slot (the next checkout reconnects).
+
+type pgPool struct {
+	cfg   pgConfig
+	slots chan struct{}
+	idle  chan *pgClient
+}
+
+func newPGPool(cfg pgConfig) *pgPool {
+	slots := make(chan struct{}, 16)
+	for i := 0; i < 16; i++ {
+		slots <- struct{}{}
+	}
+	return &pgPool{cfg: cfg, slots: slots, idle: make(chan *pgClient, 16)}
+}
+
+func (p *pgPool) checkout() (*pgClient, error) {
+	<-p.slots // block while all 16 connections are in use
+	select {
+	case c := <-p.idle:
+		return c, nil
+	default:
+	}
+	c, err := connect(p.cfg)
+	if err != nil {
+		p.slots <- struct{}{}
+		return nil, err
+	}
+	return c, nil
+}
+
+func (p *pgPool) checkin(c *pgClient) {
+	p.idle <- c
+	p.slots <- struct{}{}
+}
+
+func (p *pgPool) discard(c *pgClient) {
+	c.close()
+	p.slots <- struct{}{}
+}
+
 // ---- HTTP helpers --------------------------------------------------------
 
 func internalError(w http.ResponseWriter, err error) {
@@ -339,34 +388,30 @@ func escapeHTML(s string) string {
 // ---- handlers ------------------------------------------------------------
 
 type server struct {
-	cfg pgConfig
-}
-
-func (s *server) plaintext(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Content-Type", "text/plain")
-	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write([]byte("Hello, World!"))
-}
-
-func (s *server) json(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write([]byte(`{"message":"Hello, World!"}`))
+	pool *pgPool
 }
 
 func (s *server) db(w http.ResponseWriter, r *http.Request) {
-	client, err := connect(s.cfg)
+	client, err := s.pool.checkout()
 	if err != nil {
 		internalError(w, err)
 		return
 	}
-	defer client.close()
+	ok := false
+	defer func() {
+		if ok {
+			s.pool.checkin(client)
+		} else {
+			s.pool.discard(client)
+		}
+	}()
 
 	id, randomNumber, err := fetchWorld(client, randomID())
 	if err != nil {
 		internalError(w, err)
 		return
 	}
+	ok = true
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write([]byte(worldJSON(id, randomNumber)))
@@ -375,12 +420,19 @@ func (s *server) db(w http.ResponseWriter, r *http.Request) {
 func (s *server) queries(w http.ResponseWriter, r *http.Request) {
 	n := clampQueries(r)
 
-	client, err := connect(s.cfg)
+	client, err := s.pool.checkout()
 	if err != nil {
 		internalError(w, err)
 		return
 	}
-	defer client.close()
+	ok := false
+	defer func() {
+		if ok {
+			s.pool.checkin(client)
+		} else {
+			s.pool.discard(client)
+		}
+	}()
 
 	var b strings.Builder
 	b.WriteByte('[')
@@ -396,6 +448,7 @@ func (s *server) queries(w http.ResponseWriter, r *http.Request) {
 		b.WriteString(worldJSON(id, randomNumber))
 	}
 	b.WriteByte(']')
+	ok = true
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
@@ -408,18 +461,26 @@ type fortune struct {
 }
 
 func (s *server) fortunes(w http.ResponseWriter, r *http.Request) {
-	client, err := connect(s.cfg)
+	client, err := s.pool.checkout()
 	if err != nil {
 		internalError(w, err)
 		return
 	}
-	defer client.close()
+	ok := false
+	defer func() {
+		if ok {
+			s.pool.checkin(client)
+		} else {
+			s.pool.discard(client)
+		}
+	}()
 
 	rows, err := client.query("SELECT id, message FROM fortune")
 	if err != nil {
 		internalError(w, err)
 		return
 	}
+	ok = true
 	fortunes := make([]fortune, 0, len(rows)+1)
 	for _, row := range rows {
 		if len(row) < 2 {
@@ -455,12 +516,19 @@ func (s *server) fortunes(w http.ResponseWriter, r *http.Request) {
 func (s *server) updates(w http.ResponseWriter, r *http.Request) {
 	n := clampQueries(r)
 
-	client, err := connect(s.cfg)
+	client, err := s.pool.checkout()
 	if err != nil {
 		internalError(w, err)
 		return
 	}
-	defer client.close()
+	ok := false
+	defer func() {
+		if ok {
+			s.pool.checkin(client)
+		} else {
+			s.pool.discard(client)
+		}
+	}()
 
 	var b strings.Builder
 	b.WriteByte('[')
@@ -482,6 +550,7 @@ func (s *server) updates(w http.ResponseWriter, r *http.Request) {
 		b.WriteString(worldJSON(id, newNumber))
 	}
 	b.WriteByte(']')
+	ok = true
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
@@ -491,11 +560,9 @@ func (s *server) updates(w http.ResponseWriter, r *http.Request) {
 // ---- main ----------------------------------------------------------------
 
 func main() {
-	s := &server{cfg: loadPGConfig()}
+	s := &server{pool: newPGPool(loadPGConfig())}
 
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /plaintext", s.plaintext)
-	mux.HandleFunc("GET /json", s.json)
 	mux.HandleFunc("GET /db", s.db)
 	mux.HandleFunc("GET /queries", s.queries)
 	mux.HandleFunc("GET /fortunes", s.fortunes)
