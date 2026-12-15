@@ -20,10 +20,21 @@ Container lifecycle: one uniquely named container
 used for every language in this run, and removed with `docker rm -f
 <exact name>` in a finally block. No other container is ever touched;
 if the (unique) name somehow already exists the runner aborts docker
-setup without removing anything. If the docker CLI/daemon is
-unavailable, builds are still attempted and every attempted row carries
-the note "docker unavailable: ..." -- the runner still emits exactly
-one RESULT line and exits 0 rather than crashing without a RESULT.
+setup without removing anything. Before creating the container the
+daemon is probed; if it is down the runner tries to start Docker
+(Docker Desktop on Windows/macOS, the docker service on Linux) and
+polls for readiness for up to 180s. Daemon ownership is remembered
+from that entry probe: right after the daemon is ready the baseline
+set of running containers is captured, and teardown (after our own
+container is removed) shuts Docker down again only if this run
+started it at entry and no container outside that baseline is
+running then. A daemon that was already running at entry is never shut
+down. Only if the docker CLI is missing
+from PATH, or the daemon is still not ready after that auto-start
+attempt, do builds still get attempted with every attempted row
+carrying the note "docker unavailable: ..." -- the runner still emits
+exactly one RESULT line and exits 0 rather than crashing without a
+RESULT.
 
 Standalone (no suite env): BENCH_CASE_DIR defaults to this file's
 directory, BENCH_CP3C falls back to the canonical build tree, and
@@ -69,7 +80,8 @@ CONFIG = {'name': 'postgres',
  'relpath': 'tech-empower/postgres',
  'kind': 'server',
  'expected': None,
- 'languages': ['cpp', 'rust', 'go', 'js', 'java', 'cp3'],
+ 'languages': ['cpp', 'rust', 'go', 'js', 'java', 'cp3',
+               'cpp-drogon', 'rust-axum', 'go-gin', 'js-express'],
  'omit': {},
  'hello': False,
  'churn': False,
@@ -81,6 +93,14 @@ DB_USER = "postgres"
 READY_TIMEOUT_S = 90.0
 SERVER_READY_TIMEOUT_S = 30.0
 WARMUP_CAP = 1000
+DOCKER_PROBE_TIMEOUT_S = 10.0
+DOCKER_DAEMON_WAIT_TIMEOUT_S = 180.0
+DOCKER_DAEMON_POLL_INTERVAL_S = 3.0
+DOCKER_STOP_TIMEOUT_S = 60.0
+DOCKER_STOP_POLL_TIMEOUT_S = 60.0
+DOCKER_STOP_FALLBACK_POLL_TIMEOUT_S = 15.0
+DOCKER_PS_TIMEOUT_S = 30.0
+DOCKER_TASKKILL_TIMEOUT_S = 30.0
 
 
 def _case_dir() -> Path:
@@ -99,7 +119,29 @@ def _resolve_cp3c() -> None:
         benchlib.CP3C = found
 
 
+# Framework-variant rows: language name -> row["variant"] / base language
+# whose toolchain gate applies. Base rows keep variant "postgres".
+_VARIANT_BY_LANGUAGE = {
+    "cpp-drogon": "drogon",
+    "rust-axum": "axum",
+    "go-gin": "gin",
+    "js-express": "express",
+}
+_VARIANT_BASE_LANGUAGE = {
+    "cpp-drogon": "cpp",
+    "rust-axum": "rust",
+    "go-gin": "go",
+    "js-express": "js",
+}
+
+
 def _lang_ok(language: str) -> bool:
+    if language in _VARIANT_BY_LANGUAGE:
+        if language == "cpp-drogon":
+            # DrogonConfig.cmake absence is a fast build-failure row in
+            # _build_cpp_drogon, not a skip; cmake is the gate here.
+            return bool(shutil.which("cmake"))
+        return _lang_ok(_VARIANT_BASE_LANGUAGE[language])
     checker = getattr(benchlib, "_lang_ok", None)
     if checker is not None:
         try:
@@ -119,12 +161,36 @@ def _free_port() -> int:
         return int(sock.getsockname()[1])
 
 
-def _new_row(language: str) -> dict:
-    return {"language": language, "variant": "postgres", "build_ms": None,
+# Postgres-backed routes measured per language: (route name, path,
+# queries parameter for k6/Python load -- None means no ?queries=...).
+PG_ROUTES = [("db", "/db", None),
+             ("queries", "/queries?queries=20", 20),
+             ("fortunes", "/fortunes", None),
+             ("updates", "/updates?queries=20", 20)]
+
+
+def _new_row(language: str, route: str | None = None) -> dict:
+    return {"language": language,
+            "variant": (f"postgres-{route}" if route else
+                        _VARIANT_BY_LANGUAGE.get(language, "postgres")),
+            "build_ms": None,
             "boot_ms": None, "p50": None, "p95": None, "rps": None,
             "requests": 0, "errors": 0, "peak_rss_mb": None,
             "binary_kb": None, "note": "", "attempts": 0,
             "successful_runs": 0, "runs_rps": [], "runs_boot_ms": []}
+
+
+def _clone_row_for_route(row: dict, route: str) -> dict:
+    """One per-route row inheriting build/boot metadata from `row`."""
+    clone = dict(row)
+    clone["runs_rps"] = list(row.get("runs_rps") or [])
+    clone["runs_boot_ms"] = list(row.get("runs_boot_ms") or [])
+    clone["variant"] = f"postgres-{route}"
+    return clone
+
+
+def _rows_for_each_route(row: dict) -> list[dict]:
+    return [_clone_row_for_route(row, route) for route, _path, _q in PG_ROUTES]
 
 
 def _append_note(row: dict, text: str) -> None:
@@ -287,8 +353,283 @@ def _build_cp3(row: dict, case_dir: Path):
     return True, lambda port, exe=str(detail): [exe, str(port)]
 
 
+def _gnu_rust_toolchain() -> str | None:
+    """Installed ``*-x86_64-pc-windows-gnu`` rustup toolchain, if any."""
+    if os.name != "nt" or shutil.which("rustup") is None:
+        return None
+    try:
+        result = benchlib.run_command(["rustup", "toolchain", "list"],
+                                       timeout=60)
+    except Exception:
+        return None
+    if result.returncode != 0:
+        return None
+    matches = []
+    for line in (result.stdout or "").splitlines():
+        token = line.strip().split()[0] if line.strip() else ""
+        if token.endswith("-x86_64-pc-windows-gnu"):
+            matches.append(token)
+    if not matches:
+        return None
+    for token in matches:
+        if token.startswith("stable-"):
+            return token
+    return matches[0]
+
+
+def _build_rust_axum(row: dict, case_dir: Path):
+    axum_dir = case_dir / "rust" / "axum"
+    manifest = axum_dir / "Cargo.toml"
+    source = axum_dir / "src" / "main.rs"
+    target_dir = benchlib.BUILD / "tech-empower-rust-axum-target"
+    target_dir.mkdir(parents=True, exist_ok=True)
+    inputs = [p for p in (manifest, source, axum_dir / "Cargo.lock")
+              if p.exists()]
+
+    # On Windows, prefer a GNU-host rustup toolchain: axum's build scripts
+    # (and sqlx's) run on the host and need a working host linker, but the
+    # MSVC host's link.exe may be missing while MinGW gcc is present. The
+    # GNU toolchain + gcc linker keeps those build scripts runnable; without
+    # one, fall back to the benchlib rust target logic on this manifest.
+    gnu_toolchain = _gnu_rust_toolchain() if os.name == "nt" else None
+    if gnu_toolchain:
+        exe = (target_dir / "x86_64-pc-windows-gnu" / "release"
+               / f"tech-empower-rust-axum{benchlib.EXE}")
+        argv = ["cargo", f"+{gnu_toolchain}", "build", "--release",
+                "--target", "x86_64-pc-windows-gnu",
+                "--manifest-path", str(manifest)]
+    elif os.name == "nt":
+        triple = ""
+        rust_target = getattr(benchlib, "rust_target", None)
+        if rust_target is not None:
+            try:
+                triple = rust_target() or ""
+            except Exception:
+                triple = ""
+        exe = (target_dir / triple / "release"
+               / f"tech-empower-rust-axum{benchlib.EXE}"
+               if triple else
+               target_dir / "release"
+               / f"tech-empower-rust-axum{benchlib.EXE}")
+        argv = ["cargo", "build", "--release", "--manifest-path",
+                str(manifest)]
+        target_args = getattr(benchlib, "rust_target_args", None)
+        if target_args is not None:
+            try:
+                argv += list(target_args())
+            except Exception:
+                pass
+    else:
+        exe = (target_dir / "release"
+               / f"tech-empower-rust-axum{benchlib.EXE}")
+        argv = ["cargo", "build", "--release", "--manifest-path",
+                str(manifest)]
+
+    if _is_cached(exe, inputs):
+        row["note"] = "build: cached"
+    else:
+        env = {**os.environ, "CARGO_TARGET_DIR": str(target_dir)}
+        if gnu_toolchain:
+            env.setdefault("CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER",
+                           "gcc")
+        start = time.perf_counter()
+        result = benchlib.run_command(argv, timeout=900, env=env)
+        row["build_ms"] = (time.perf_counter() - start) * 1000.0
+        if result.returncode != 0:
+            row["note"] = _build_failed_note(result)
+            return False, None
+        if not exe.exists():
+            finder = getattr(benchlib, "find_built_exe", None)
+            found = finder(target_dir, "tech-empower-rust-axum") \
+                if finder else None
+            if found is not None:
+                exe = found
+    row["binary_kb"] = benchlib.stripped_size_kb(exe)
+    return True, lambda port, exe=str(exe): [exe, str(port)]
+
+
+def _build_go_gin(row: dict, case_dir: Path):
+    gin_dir = case_dir / "go" / "gin"
+    output = benchlib.BUILD / f"tech-empower-go-gin{benchlib.EXE}"
+    inputs = [p for p in (gin_dir / "main.go", gin_dir / "go.mod",
+                          gin_dir / "go.sum") if p.exists()]
+    if _is_cached(output, inputs):
+        row["note"] = "build: cached"
+    else:
+        start = time.perf_counter()
+        result = benchlib.run_command(
+            ["go", "build", "-o", str(output), "."], cwd=gin_dir,
+            timeout=600)
+        row["build_ms"] = (time.perf_counter() - start) * 1000.0
+        if result.returncode != 0:
+            row["note"] = _build_failed_note(result)
+            return False, None
+    row["binary_kb"] = benchlib.stripped_size_kb(output)
+    return True, lambda port, exe=str(output): [exe, str(port)]
+
+
+def _build_js_express(row: dict, case_dir: Path):
+    express_dir = case_dir / "js" / "express"
+    main = express_dir / "main.mjs"
+    if (express_dir / "node_modules" / "express").is_dir():
+        row["note"] = "build: cached"
+    else:
+        npm = shutil.which("npm") or "npm"
+        start = time.perf_counter()
+        result = benchlib.run_command(
+            [npm, "install", "--omit=dev"], cwd=express_dir, timeout=300)
+        row["build_ms"] = (time.perf_counter() - start) * 1000.0
+        if result.returncode != 0:
+            row["note"] = _build_failed_note(result)
+            return False, None
+    row["binary_kb"] = None
+    return True, lambda port, script=str(main): [
+        "node", script, str(port)]
+
+
+def _drogon_prefix_from_config(config: Path, candidate: Path) -> Path:
+    parts = config.parent.parts
+    # <prefix>/share/drogon/DrogonConfig.cmake or
+    # <prefix>/lib/cmake/drogon/DrogonConfig.cmake -> <prefix>
+    if len(parts) >= 2 and parts[-1] == "drogon":
+        if parts[-2] == "share":
+            return Path(*parts[:-2]) if len(parts) > 2 else candidate
+        if parts[-2] == "cmake":
+            return Path(*parts[:-3]) if len(parts) > 3 else candidate
+    return candidate
+
+
+def _find_drogon_prefix() -> Path | None:
+    """Prefix containing DrogonConfig.cmake, or None when not installed."""
+    candidates: list[Path] = []
+
+    def _add(value) -> None:
+        if value:
+            candidate = Path(value)
+            if candidate not in candidates:
+                candidates.append(candidate)
+
+    _add(os.environ.get("DROGON_PREFIX"))
+    _add(getattr(benchlib, "DROGON_PREFIX", None))
+    _add(getattr(benchlib, "VCPKG_ROOT", None))
+    vcpkg_root_fn = getattr(benchlib, "default_vcpkg_root", None)
+    if vcpkg_root_fn is not None:
+        try:
+            _add(vcpkg_root_fn())
+        except Exception:
+            pass
+    # CMAKE_PREFIX_PATH env entries (also covers a drogon prefix dir given
+    # directly, whose share/drogon/DrogonConfig.cmake we probe below).
+    for entry in (os.environ.get("CMAKE_PREFIX_PATH") or "").split(
+            os.pathsep):
+        if entry.strip():
+            _add(entry.strip())
+    for root in (Path(r"C:\vcpkg"), Path.home() / "vcpkg",
+                 Path.home() / "dev" / "vcpkg"):
+        _add(root / "installed" / "x64-windows")
+        # MinGW is this machine's usable toolchain (no MSVC cl.exe/vcvarsall),
+        # so a drogon[x64-mingw-static] install is searched too.
+        _add(root / "installed" / "x64-mingw-static")
+        _add(root)
+    _add(Path(r"C:\vcpkg\installed\x64-windows"))
+    _add(Path.home() / "vcpkg" / "installed" / "x64-windows")
+    _add(Path.home() / "dev" / "vcpkg" / "installed" / "x64-windows")
+    _add(Path.home() / "dev" / "vcpkg" / "installed" / "x64-mingw-static")
+
+    # VCPKG_ROOT itself is not a prefix; its installed tree is.
+    expanded: list[Path] = []
+    for candidate in candidates:
+        expanded.append(candidate)
+        for triplet in ("x64-windows", "x64-mingw-static"):
+            installed = candidate / "installed" / triplet
+            if installed not in expanded:
+                expanded.append(installed)
+
+    for candidate in expanded:
+        for config in (candidate / "share" / "drogon" / "DrogonConfig.cmake",
+                       candidate / "lib" / "cmake" / "drogon"
+                       / "DrogonConfig.cmake",
+                       candidate / "DrogonConfig.cmake"):
+            try:
+                if config.is_file():
+                    return _drogon_prefix_from_config(config, candidate)
+            except OSError:
+                continue
+        # Bounded fallback: only the usual cmake config trees, never a
+        # whole-tree walk of a (possibly huge) vcpkg checkout.
+        for subtree in (candidate / "share", candidate / "lib"):
+            try:
+                if subtree.is_dir():
+                    for config in subtree.rglob("DrogonConfig.cmake"):
+                        return _drogon_prefix_from_config(config, candidate)
+            except OSError:
+                continue
+    return None
+
+
+def _find_cpp_drogon_exe(build_dir: Path) -> Path | None:
+    name = f"tech-empower-cpp-drogon{benchlib.EXE}"
+    for candidate in (build_dir / "Release" / name, build_dir / name):
+        if candidate.is_file():
+            return candidate
+    finder = getattr(benchlib, "find_built_exe", None)
+    if finder is not None:
+        try:
+            found = finder(build_dir, "tech-empower-cpp-drogon")
+        except Exception:
+            found = None
+        if found is not None:
+            return found
+    matches = sorted(build_dir.rglob(name)) if build_dir.is_dir() else []
+    return matches[0] if matches else None
+
+
+def _build_cpp_drogon(row: dict, case_dir: Path):
+    source_dir = case_dir / "cpp" / "drogon"
+    prefix = _find_drogon_prefix()
+    if prefix is None:
+        # Fast path: do not invoke cmake at all when Drogon is absent.
+        row["note"] = (
+            "build failed: drogon not installed (DrogonConfig.cmake not "
+            "found; install with: vcpkg install drogon:x64-windows)")
+        return False, None
+    build_dir = benchlib.BUILD / "tech-empower-cpp-drogon-build"
+    build_dir.mkdir(parents=True, exist_ok=True)
+    inputs = [p for p in (source_dir / "CMakeLists.txt",
+                          source_dir / "main.cpp") if p.exists()]
+    exe = _find_cpp_drogon_exe(build_dir)
+    if exe is not None and _is_cached(exe, inputs):
+        row["note"] = "build: cached"
+    else:
+        start = time.perf_counter()
+        result = benchlib.run_command(
+            ["cmake", "-S", str(source_dir), "-B", str(build_dir),
+             f"-DCMAKE_PREFIX_PATH={prefix}"], timeout=600)
+        if result.returncode == 0:
+            result = benchlib.run_command(
+                ["cmake", "--build", str(build_dir), "--config", "Release"],
+                timeout=900)
+        row["build_ms"] = (time.perf_counter() - start) * 1000.0
+        if result.returncode != 0:
+            row["note"] = _build_failed_note(result)
+            return False, None
+        exe = _find_cpp_drogon_exe(build_dir)
+        if exe is None:
+            row["note"] = (
+                "build failed: tech-empower-cpp-drogon executable not "
+                f"found under {build_dir}")
+            return False, None
+    row["binary_kb"] = benchlib.stripped_size_kb(exe)
+    return True, lambda port, exe=str(exe): [exe, str(port)]
+
+
 def _build_for_language(language: str, case_dir: Path, row: dict):
     benchlib.BUILD.mkdir(parents=True, exist_ok=True)
+    if language == "cp3":
+        print("build: cp3 ... (first build can take a minute or two)",
+              file=sys.stderr, flush=True)
+    else:
+        print(f"build: {language} ...", file=sys.stderr, flush=True)
     if language == "cpp":
         return _build_cpp(row, case_dir)
     if language == "rust":
@@ -299,6 +640,14 @@ def _build_for_language(language: str, case_dir: Path, row: dict):
         return _build_java(row, case_dir)
     if language == "cp3":
         return _build_cp3(row, case_dir)
+    if language == "cpp-drogon":
+        return _build_cpp_drogon(row, case_dir)
+    if language == "rust-axum":
+        return _build_rust_axum(row, case_dir)
+    if language == "go-gin":
+        return _build_go_gin(row, case_dir)
+    if language == "js-express":
+        return _build_js_express(row, case_dir)
     if language == "js":
         main = case_dir / "js" / "main.mjs"
         return True, lambda port, script=str(main): [
@@ -309,7 +658,10 @@ def _build_for_language(language: str, case_dir: Path, row: dict):
 
 # ---------------------------------------------------------------------------
 # docker lifecycle: exactly one uniquely named container, removed in
-# finally; no other container is ever created, stopped or removed.
+# finally; no other container is ever created, stopped or removed. The
+# daemon itself is shut down at teardown only if this run started it
+# (down at entry) and nothing outside the baseline running set captured
+# at readiness is running then; see _teardown_docker_daemon.
 # ---------------------------------------------------------------------------
 
 def _docker_diag(result: subprocess.CompletedProcess) -> str:
@@ -318,19 +670,324 @@ def _docker_diag(result: subprocess.CompletedProcess) -> str:
         f"docker exited {result.returncode}")
 
 
-def _start_postgres(case_dir: Path) -> tuple[str | None, int | None, str | None, bool]:
+class _DockerLifecycle:
+    """Daemon ownership state threaded from the entry probe to teardown.
+
+    was_running is None until the entry probe runs. started_by_runner
+    is True only when the daemon was down at entry and became ready
+    after this run's start attempt. baseline_containers is the set of
+    running containers captured right after readiness (pre-existing
+    containers Docker auto-restarts on daemon start count as baseline);
+    None means the capture failed or never happened, in which case
+    teardown leaves Docker running. A plain class (not a dataclass) so
+    the module also loads cleanly under spec-based test loaders that
+    do not register it in sys.modules first.
+    """
+
+    def __init__(self, docker: str | None = None,
+                 was_running: bool | None = None,
+                 started_by_runner: bool = False,
+                 daemon_ready: bool = False,
+                 baseline_containers: set[str] | None = None) -> None:
+        self.docker = docker
+        self.was_running = was_running
+        self.started_by_runner = started_by_runner
+        self.daemon_ready = daemon_ready
+        self.baseline_containers = baseline_containers
+
+
+def _probe_docker_daemon(docker: str,
+                         timeout: float = DOCKER_PROBE_TIMEOUT_S
+                         ) -> tuple[bool, str]:
+    """(ready, diagnostic-or-'') for one short `docker version` probe."""
+    try:
+        probe = subprocess.run(
+            [docker, "version", "--format", "{{.Server.Version}}"],
+            capture_output=True, text=True, timeout=timeout)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return False, str(exc)
+    if probe.returncode != 0:
+        return False, _docker_diag(probe)
+    return True, ""
+
+
+def _find_docker_desktop_exe(docker: str) -> Path | None:
+    """Locate Docker Desktop.exe relative to the docker CLI, then default."""
+    candidates: list[Path] = []
+    try:
+        docker_path = Path(docker).absolute()
+    except (OSError, ValueError):
+        docker_path = Path(docker)
+    # The CLI lives in ...\Docker\Docker\resources\bin\docker.exe and the
+    # Desktop exe in ...\Docker\Docker\Docker Desktop.exe, i.e. three
+    # levels up from bin\. Try that canonical derivation (and the
+    # shallower "<cli-dir>\..\" derivations) first -- a different
+    # "Docker Desktop.exe" also exists under resources\ on real
+    # installs and must not win -- then every ancestor (and
+    # <ancestor>\Docker\...); only existence is trusted.
+    candidates.append(
+        docker_path.parent.parent.parent / "Docker Desktop.exe")
+    candidates.append(docker_path.parent.parent / "Docker Desktop.exe")
+    candidates.append(docker_path.parent / "Docker Desktop.exe")
+    for ancestor in docker_path.parents:
+        candidates.append(ancestor / "Docker Desktop.exe")
+        candidates.append(ancestor / "Docker" / "Docker Desktop.exe")
+    candidates.append(
+        Path("C:/Program Files/Docker/Docker/Docker Desktop.exe"))
+    seen: set[Path] = set()
+    for candidate in candidates:
+        if candidate in seen:
+            continue
+        seen.add(candidate)
+        try:
+            if candidate.is_file():
+                return candidate
+        except OSError:
+            continue
+    return None
+
+
+def _try_start_docker_daemon(docker: str) -> None:
+    """Best-effort daemon start (platform-split); failures are ignored.
+
+    KeyboardInterrupt is deliberately not caught (BaseException, not
+    Exception) so Ctrl+C during the wait propagates after cleanup.
+    """
+    try:
+        if sys.platform.startswith("win"):
+            exe = _find_docker_desktop_exe(docker)
+            if exe is None:
+                print("docker: starting Docker Desktop... not found "
+                      "(Docker Desktop.exe not located)", file=sys.stderr,
+                      flush=True)
+                return
+            print(f"docker: starting Docker Desktop... ({exe})",
+                  file=sys.stderr, flush=True)
+            kwargs: dict = {}
+            if os.name == "nt":
+                kwargs["creationflags"] = subprocess.DETACHED_PROCESS
+            subprocess.Popen(
+                [str(exe)], stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL,
+                close_fds=True, **kwargs)
+        elif sys.platform == "darwin":
+            print("docker: starting Docker Desktop...", file=sys.stderr,
+                  flush=True)
+            subprocess.Popen(
+                ["open", "-a", "Docker"], stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
+        else:
+            print("docker: starting Docker daemon...", file=sys.stderr,
+                  flush=True)
+            for argv in (["systemctl", "start", "docker"],
+                         ["service", "docker", "start"]):
+                try:
+                    result = subprocess.run(
+                        argv, stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL,
+                        timeout=60)
+                except (OSError, subprocess.TimeoutExpired):
+                    continue
+                if result.returncode == 0:
+                    break
+    except (OSError, subprocess.SubprocessError) as exc:
+        print(f"docker: failed to start Docker automatically: {exc}",
+              file=sys.stderr, flush=True)
+
+
+def _ensure_docker_daemon(docker: str | None,
+                          timeout_s: float = DOCKER_DAEMON_WAIT_TIMEOUT_S,
+                          poll_interval_s: float = (
+                              DOCKER_DAEMON_POLL_INTERVAL_S),
+                          probe_timeout_s: float = (
+                              DOCKER_PROBE_TIMEOUT_S),
+                          lifecycle: _DockerLifecycle | None = None
+                          ) -> str | None:
+    """Return None once the daemon answers, else an unavailable-row error.
+
+    Probes first; if down, attempts an automatic start and then polls
+    every ~poll_interval_s for up to timeout_s. timeout/poll/probe are
+    injectable so tests can exercise the wait/timeout path quickly.
+    When lifecycle is given it is populated: was_running from the
+    entry probe (before any start attempt), daemon_ready, and
+    started_by_runner = (not was_running) and ready after our start.
+    """
+    if not docker:
+        return "docker CLI not found on PATH"
+    if lifecycle is not None:
+        lifecycle.docker = docker
+    ready, diag = _probe_docker_daemon(docker, timeout=probe_timeout_s)
+    if lifecycle is not None:
+        lifecycle.was_running = ready
+    if ready:
+        if lifecycle is not None:
+            lifecycle.daemon_ready = True
+            lifecycle.started_by_runner = False
+        return None
+    print(f"docker: daemon unavailable ({diag}); attempting to start it",
+          file=sys.stderr, flush=True)
+    _try_start_docker_daemon(docker)
+    deadline = time.perf_counter() + timeout_s
+    while time.perf_counter() < deadline:
+        print("docker: waiting for daemon...", file=sys.stderr, flush=True)
+        remaining = deadline - time.perf_counter()
+        if remaining <= 0:
+            break
+        time.sleep(min(poll_interval_s, remaining))
+        ready, diag = _probe_docker_daemon(docker, timeout=probe_timeout_s)
+        if ready:
+            print("docker: daemon ready", file=sys.stderr, flush=True)
+            if lifecycle is not None:
+                lifecycle.daemon_ready = True
+                lifecycle.started_by_runner = True
+            return None
+    if lifecycle is not None:
+        lifecycle.daemon_ready = False
+        lifecycle.started_by_runner = False
+    return (f"docker daemon unavailable: {diag}; auto-start timed out "
+            f"after {timeout_s:g}s waiting for the daemon to become "
+            f"ready (attempted to start Docker automatically)")
+
+
+def _list_running_containers(docker: str,
+                             timeout: float = DOCKER_PS_TIMEOUT_S
+                             ) -> set[str] | None:
+    """Running container names via `docker ps`, or None if listing fails."""
+    try:
+        listing = subprocess.run(
+            [docker, "ps", "--format", "{{.Names}}"],
+            capture_output=True, text=True, timeout=timeout)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        print(f"docker: listing running containers failed: {exc}",
+              file=sys.stderr, flush=True)
+        return None
+    if listing.returncode != 0:
+        print(f"docker: listing running containers failed: "
+              f"{_docker_diag(listing)}", file=sys.stderr, flush=True)
+        return None
+    return {line.strip() for line in (listing.stdout or "").splitlines()
+            if line.strip()}
+
+
+def _wait_for_docker_daemon_down(docker: str,
+                                 timeout_s: float,
+                                 poll_interval_s: float,
+                                 probe_timeout_s: float) -> bool:
+    """Poll the probe until the daemon is down or timeout_s elapses."""
+    deadline = time.perf_counter() + timeout_s
+    while True:
+        ready, _diag = _probe_docker_daemon(docker, timeout=probe_timeout_s)
+        if not ready:
+            return True
+        remaining = deadline - time.perf_counter()
+        if remaining <= 0:
+            return False
+        time.sleep(min(poll_interval_s, remaining))
+
+
+def _run_docker_stop_command(argv: list[str], timeout: float) -> None:
+    """Best-effort stop command (no shell); logs the outcome only."""
+    label = " ".join(argv)
+    print(f"docker: {label} ...", file=sys.stderr, flush=True)
+    try:
+        result = subprocess.run(argv, capture_output=True, text=True,
+                                timeout=timeout)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        print(f"docker: {label} failed: {exc}", file=sys.stderr,
+              flush=True)
+        return
+    if result.returncode == 0:
+        print(f"docker: {label} succeeded", file=sys.stderr, flush=True)
+    else:
+        print(f"docker: {label} failed: {_docker_diag(result)}",
+              file=sys.stderr, flush=True)
+
+
+def _shutdown_docker_daemon(
+        docker: str,
+        stop_timeout_s: float = DOCKER_STOP_TIMEOUT_S,
+        poll_timeout_s: float = DOCKER_STOP_POLL_TIMEOUT_S,
+        poll_interval_s: float = DOCKER_DAEMON_POLL_INTERVAL_S,
+        probe_timeout_s: float = DOCKER_PROBE_TIMEOUT_S,
+        fallback_poll_timeout_s: float = (
+            DOCKER_STOP_FALLBACK_POLL_TIMEOUT_S)) -> bool:
+    """Shut down a daemon this run started; True iff probe shows it down.
+
+    First `docker desktop stop` (capture, ~stop_timeout_s), then poll
+    the probe for up to poll_timeout_s. If still up, a platform
+    fallback runs (Windows: taskkill the Docker Desktop process tree
+    by image name only; macOS: osascript quit; Linux: systemctl stop
+    docker) followed by a shorter poll. Failures are warnings only.
+    """
+    print("docker: shutting down Docker Desktop (started by this "
+          "run)...", file=sys.stderr, flush=True)
+    _run_docker_stop_command([docker, "desktop", "stop"],
+                             timeout=stop_timeout_s)
+    if _wait_for_docker_daemon_down(docker, timeout_s=poll_timeout_s,
+                                    poll_interval_s=poll_interval_s,
+                                    probe_timeout_s=probe_timeout_s):
+        print("docker: daemon stopped", file=sys.stderr, flush=True)
+        return True
+    print("docker: daemon still up after 'docker desktop stop'; "
+          "trying fallback shutdown...", file=sys.stderr, flush=True)
+    if sys.platform.startswith("win"):
+        for image in ("Docker Desktop.exe", "com.docker.backend.exe",
+                      "com.docker.build.exe"):
+            _run_docker_stop_command(["taskkill", "/F", "/IM", image],
+                                     timeout=DOCKER_TASKKILL_TIMEOUT_S)
+    elif sys.platform == "darwin":
+        _run_docker_stop_command(
+            ["osascript", "-e", 'quit app "Docker"'],
+            timeout=stop_timeout_s)
+    else:
+        _run_docker_stop_command(["systemctl", "stop", "docker"],
+                                 timeout=stop_timeout_s)
+    if _wait_for_docker_daemon_down(
+            docker, timeout_s=fallback_poll_timeout_s,
+            poll_interval_s=poll_interval_s,
+            probe_timeout_s=probe_timeout_s):
+        print("docker: daemon stopped", file=sys.stderr, flush=True)
+        return True
+    print("docker: WARNING: failed to stop Docker daemon; leaving it "
+          "running", file=sys.stderr, flush=True)
+    return False
+
+
+def _start_postgres(case_dir: Path,
+                    _pending_created: list | None = None,
+                    _lifecycle: _DockerLifecycle | None = None
+                    ) -> tuple[str | None, int | None, str | None, bool]:
     """Returns (container_name, host_port, error, created_by_us)."""
     docker = shutil.which("docker")
     if not docker:
         return None, None, "docker CLI not found on PATH", False
-    try:
-        probe = subprocess.run(
-            [docker, "version", "--format", "{{.Server.Version}}"],
-            capture_output=True, text=True, timeout=30)
-    except (OSError, subprocess.TimeoutExpired) as exc:
-        return None, None, f"docker daemon unavailable: {exc}", False
-    if probe.returncode != 0:
-        return None, None, f"docker daemon unavailable: {_docker_diag(probe)}", False
+    # Auto-start the daemon if it is down (waits up to 180s) before
+    # creating any container; only a CLI-missing/timeout error here
+    # degrades to the build-only unavailable rows. The lifecycle
+    # object (when given) records the entry probe taken inside
+    # _ensure_docker_daemon, before any start attempt.
+    ensure_error = _ensure_docker_daemon(docker, lifecycle=_lifecycle)
+    if ensure_error is not None:
+        return None, None, ensure_error, False
+
+    # Baseline: snapshot the running containers now that the daemon is
+    # ready and before our container exists. Containers Docker
+    # auto-restarted on daemon start are part of this baseline, i.e.
+    # pre-existing; teardown compares against it to detect containers
+    # somebody else started during our run.
+    if _lifecycle is not None:
+        _lifecycle.docker = docker
+        _lifecycle.baseline_containers = _list_running_containers(docker)
+        if _lifecycle.baseline_containers is None:
+            print("docker: WARNING: could not capture baseline running "
+                  "containers; teardown will leave Docker running",
+                  file=sys.stderr, flush=True)
+        else:
+            baseline_names = ", ".join(
+                sorted(_lifecycle.baseline_containers))
+            print(f"docker: baseline running containers: "
+                  f"{baseline_names or '(none)'}", file=sys.stderr,
+                  flush=True)
 
     suffix = "".join(
         secrets.choice(string.ascii_lowercase + string.digits) for _ in range(4))
@@ -348,6 +1005,12 @@ def _start_postgres(case_dir: Path) -> tuple[str | None, int | None, str | None,
         # Abort: this name is not ours to remove.
         return name, None, f"container name {name} already exists", False
 
+    # From here the exact name is ours to remove. Register it before
+    # creating anything so main()'s finally can still remove it if
+    # Ctrl+C interrupts creation/seeding before this function returns
+    # (main's own variables would not be assigned yet in that window).
+    if _pending_created is not None:
+        _pending_created.append((name, True))
     pg_port = _free_port()
     print(f"docker: starting {name} ({CONTAINER_IMAGE}) on "
           f"127.0.0.1:{pg_port}", file=sys.stderr, flush=True)
@@ -367,6 +1030,7 @@ def _start_postgres(case_dir: Path) -> tuple[str | None, int | None, str | None,
     # removal in _stop_postgres is safe (and only ever targets it).
     if run.returncode != 0:
         return name, pg_port, f"docker run failed: {_docker_diag(run)}", True
+    print(f"docker: created {name}", file=sys.stderr, flush=True)
 
     deadline = time.perf_counter() + READY_TIMEOUT_S
     while time.perf_counter() < deadline:
@@ -417,16 +1081,82 @@ def _start_postgres(case_dir: Path) -> tuple[str | None, int | None, str | None,
 
 
 def _stop_postgres(name: str | None, created: bool) -> None:
-    """Remove ONLY the exact container this run created. Silent except stderr."""
+    """Remove ONLY the exact container this run created (stderr logging)."""
     if not name or not created:
         return
     docker = shutil.which("docker") or "docker"
+    print(f"docker: removing {name}", file=sys.stderr, flush=True)
     try:
-        subprocess.run([docker, "rm", "-f", name], capture_output=True,
-                       text=True, timeout=60, check=False)
+        removed = subprocess.run([docker, "rm", "-f", name],
+                                 capture_output=True, text=True, timeout=60,
+                                 check=False)
+        if removed.returncode == 0:
+            print(f"docker: removed {name}", file=sys.stderr, flush=True)
+        else:
+            print(f"docker: removing {name} failed: "
+                  f"{_docker_diag(removed)}", file=sys.stderr, flush=True)
     except Exception as exc:
         print(f"docker: removing {name} failed: {exc}",
               file=sys.stderr, flush=True)
+
+
+def _teardown_docker_daemon(
+        lifecycle: _DockerLifecycle | None,
+        stop_timeout_s: float = DOCKER_STOP_TIMEOUT_S,
+        poll_timeout_s: float = DOCKER_STOP_POLL_TIMEOUT_S,
+        poll_interval_s: float = DOCKER_DAEMON_POLL_INTERVAL_S,
+        probe_timeout_s: float = DOCKER_PROBE_TIMEOUT_S,
+        fallback_poll_timeout_s: float = (
+            DOCKER_STOP_FALLBACK_POLL_TIMEOUT_S)) -> None:
+    """Conditionally shut Docker down; call after our container is removed.
+
+    Only a daemon this run started (down at entry, ready after our
+    start attempt) is shut down, and only when no running container
+    outside the baseline captured at readiness exists then -- if
+    somebody else started work during our run, Docker is left running
+    with a stderr warning. A daemon that was already running at entry
+    is never shut down. If the daemon never came up there is nothing
+    to close. Failures warn only; they never affect the exit code. The
+    timeouts are injectable so stub tests stay fast.
+    """
+    if lifecycle is None:
+        return
+    if lifecycle.was_running:
+        print("docker: was already running; leaving it on",
+              file=sys.stderr, flush=True)
+        return
+    if not lifecycle.started_by_runner:
+        return  # CLI missing / daemon never came up: nothing to close.
+    docker = lifecycle.docker or shutil.which("docker")
+    if not docker:
+        print("docker: WARNING: Docker was started by this run but the "
+              "CLI is no longer available; leaving it running",
+              file=sys.stderr, flush=True)
+        return
+    if lifecycle.baseline_containers is None:
+        print("docker: WARNING: baseline container list was not "
+              "captured; leaving Docker running (started by this run)",
+              file=sys.stderr, flush=True)
+        return
+    current = _list_running_containers(docker)
+    if current is None:
+        print("docker: WARNING: could not list running containers; "
+              "leaving Docker running (started by this run)",
+              file=sys.stderr, flush=True)
+        return
+    foreign = current - lifecycle.baseline_containers
+    if foreign:
+        print(f"docker: leaving Docker running because container(s) "
+              f"started during this run are still running: "
+              f"{', '.join(sorted(foreign))} (Docker was started by "
+              f"this run, but will not be shut down)",
+              file=sys.stderr, flush=True)
+        return
+    _shutdown_docker_daemon(
+        docker, stop_timeout_s=stop_timeout_s,
+        poll_timeout_s=poll_timeout_s, poll_interval_s=poll_interval_s,
+        probe_timeout_s=probe_timeout_s,
+        fallback_poll_timeout_s=fallback_poll_timeout_s)
 
 
 # ---------------------------------------------------------------------------
@@ -459,9 +1189,11 @@ def _wait_ready(proc: subprocess.Popen, port: int, started: float,
         try:
             # Short timeout: an unopened loopback port can consume the
             # full timeout on Windows, inflating boot_ms (benchlib does
-            # the same for its /healthz poll).
-            status, _, body, _ = _http_get(port, "/plaintext", timeout=0.1)
-            if status == 200 and body == "Hello, World!":
+            # the same for its /healthz poll). Poll /db: this is the
+            # Postgres-only case, and 200 proves HTTP plus the seeded
+            # database are both answering.
+            status, _, _body, _ = _http_get(port, "/db", timeout=0.1)
+            if status == 200:
                 return (time.perf_counter() - started) * 1000.0
         except (OSError, http.client.HTTPException):
             pass
@@ -483,35 +1215,12 @@ def _world_problem(obj) -> str | None:
 
 
 def _verify_routes(port: int, container_name: str) -> list[str]:
-    """Check all 6 routes; returns one error string per failed check."""
+    """Check the 4 Postgres routes (/db, /queries, /fortunes, /updates).
+
+    Returns one error string per failed check, each prefixed with its
+    route path so run_trial can attribute it to that route's row.
+    """
     errors: list[str] = []
-
-    try:
-        status, headers, body, _ = _http_get(port, "/plaintext")
-        if status != 200:
-            errors.append(f"/plaintext status {status}")
-        elif body != "Hello, World!":
-            errors.append(f"/plaintext body {body!r} != 'Hello, World!'")
-        elif _media_type(headers) != "text/plain":
-            errors.append(f"/plaintext content-type "
-                          f"{headers.get('content-type')!r} != text/plain")
-    except Exception as exc:
-        errors.append(f"/plaintext request failed: {exc}")
-
-    try:
-        status, headers, body, _ = _http_get(port, "/json")
-        if status != 200:
-            errors.append(f"/json status {status}")
-        elif _media_type(headers) != "application/json":
-            errors.append(f"/json content-type "
-                          f"{headers.get('content-type')!r} != application/json")
-        else:
-            parsed = json.loads(body)
-            if parsed != {"message": "Hello, World!"}:
-                errors.append(f"/json body {parsed!r} != "
-                              f"{{'message': 'Hello, World!'}}")
-    except Exception as exc:
-        errors.append(f"/json failed: {exc}")
 
     try:
         status, headers, body, _ = _http_get(port, "/db")
@@ -612,8 +1321,10 @@ def _verify_routes(port: int, container_name: str) -> list[str]:
 
 
 # ---------------------------------------------------------------------------
-# measurement: warmup, closed-loop throughput on /plaintext, sequential
-# latency on /json (p50/p95).
+# measurement: per-route throughput (db, queries, fortunes, updates;
+# k6 via load/k6.js when available, else the Python closed-loop
+# threads below), plus one shared sequential latency pass on /db
+# whose p50/p95 are reused on every route row of the language.
 # ---------------------------------------------------------------------------
 
 def _session(port: int):
@@ -623,25 +1334,191 @@ def _session(port: int):
     return None  # caller falls back to fresh _http_get calls
 
 
-def _measure(port: int, args) -> tuple[float | None, float | None, float | None,
-                                       int, int]:
-    """Returns (rps, p50, p95, error_count, ok_requests)."""
+def _find_k6() -> str | None:
+    """k6 binary from $K6_PATH when set, else PATH; None when unavailable."""
+    return os.environ.get("K6_PATH") or shutil.which("k6") or None
+
+
+def _parse_k6_summary(summary, seconds: float):
+    """(rps, requests, failed) from a k6 --summary-export dict, or None.
+
+    rps prefers http_reqs count / duration_seconds, then the http_reqs
+    rate value, then count / the requested duration. Failed requests
+    are rate * count from http_req_failed (its `fails` counter when no
+    rate is present). Anything unusable returns None (caller falls
+    back to the Python load generator).
+    """
+    if not isinstance(summary, dict):
+        return None
+    metrics = summary.get("metrics")
+    if not isinstance(metrics, dict):
+        return None
+    reqs = metrics.get("http_reqs")
+    values = reqs.get("values") if isinstance(reqs, dict) else None
+    if not isinstance(values, dict):
+        # Tolerate a flat metric shape (count/rate directly on the
+        # metric) from other k6 versions.
+        values = reqs if isinstance(reqs, dict) else None
+    if not isinstance(values, dict):
+        return None
+    try:
+        count = int(values.get("count") or 0)
+    except (TypeError, ValueError):
+        return None
+    if count <= 0:
+        return None
+    duration = values.get("duration_seconds")
+    if duration is None:
+        duration = summary.get("duration_seconds")
+    try:
+        duration = float(duration) if duration is not None else None
+    except (TypeError, ValueError):
+        duration = None
+    if duration is not None and duration > 0:
+        rps = count / duration
+    elif values.get("rate") is not None:
+        try:
+            rps = float(values["rate"])
+        except (TypeError, ValueError):
+            return None
+    elif seconds > 0:
+        rps = count / seconds
+    else:
+        return None
+    failed_metric = metrics.get("http_req_failed")
+    failed_values = (failed_metric.get("values")
+                     if isinstance(failed_metric, dict) else None)
+    wrapped = isinstance(failed_values, dict)
+    if not wrapped:
+        # Flat shape (k6 v2): the rate is under "value", not "rate",
+        # and its passes/fails counters do NOT mean failed-request
+        # counts, so they must not be used as such.
+        failed_values = (failed_metric
+                         if isinstance(failed_metric, dict) else None)
+    failed = 0
+    if isinstance(failed_values, dict):
+        rate_value = failed_values.get("rate")
+        if rate_value is None and not wrapped:
+            rate_value = failed_values.get("value")
+        try:
+            if rate_value is not None:
+                failed = int(round(float(rate_value) * count))
+            elif wrapped and failed_values.get("fails") is not None:
+                failed = int(failed_values["fails"])
+        except (TypeError, ValueError):
+            failed = 0
+    failed = max(0, min(failed, count))
+    return rps, count, failed
+
+
+def _run_k6_load(port: int, seconds: float, concurrency: int,
+                 route: str = "db", queries: int | None = None):
+    """One constant-VU k6 run on one Postgres route.
+
+    `route` is the k6.js ROUTE name (db|queries|fortunes|updates);
+    `queries` (when not None) is passed as QUERIES for the
+    queries/updates routes. Returns (rps, requests, failed, diag).
+    rps is None when k6 is unavailable or the run/summary is unusable,
+    in which case diag explains why and the caller falls back to the
+    Python load generator. A non-zero k6 exit (e.g. its
+    http_req_failed threshold tripping) with a parseable summary still
+    returns the parsed numbers, so its failed requests count as errors.
+    """
+    k6 = _find_k6()
+    if not k6:
+        return None, 0, 0, "k6 not available"
+    script = _case_dir() / "load" / "k6.js"
+    if not script.is_file():
+        return None, 0, 0, f"k6 script missing: {script}"
+    fd, tmp_name = tempfile.mkstemp(prefix="tech-empower-k6-", suffix=".json")
+    os.close(fd)
+    summary_path = Path(tmp_name)
+    try:
+        argv = [k6, "run", "--quiet",
+                "--env", f"BASE_URL=http://127.0.0.1:{port}",
+                "--env", f"ROUTE={route}",
+                "--env", f"VUS={concurrency}",
+                "--env", f"DURATION={seconds:g}s"]
+        if queries is not None:
+            argv += ["--env", f"QUERIES={queries}"]
+        argv += ["--summary-export", str(summary_path), str(script)]
+        try:
+            # stdin=DEVNULL: k6 must never block on the runner's
+            # terminal/pipe (prompts, script-from-stdin detection).
+            result = subprocess.run(
+                argv, capture_output=True, stdin=subprocess.DEVNULL,
+                text=True, encoding="utf-8", errors="replace",
+                timeout=seconds + 120)
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            return None, 0, 0, f"k6 run failed: {exc}"
+        diag = benchlib.first_diagnostic(
+            (result.stderr or "") + (result.stdout or "")) or ""
+        try:
+            summary = json.loads(
+                summary_path.read_text(encoding="utf-8", errors="replace"))
+        except (OSError, ValueError) as exc:
+            return None, 0, 0, (
+                f"k6 exited {result.returncode}"
+                f"{': ' + diag if diag else ''}; "
+                f"summary parse failed: {exc}")
+        parsed = _parse_k6_summary(summary, seconds)
+        if parsed is None:
+            return None, 0, 0, (
+                f"k6 exited {result.returncode}"
+                f"{': ' + diag if diag else ''}; "
+                f"summary missing usable http_reqs metrics")
+        if result.returncode != 0:
+            print(f"load: k6 exited {result.returncode}; using its "
+                  f"parseable summary (failed requests count as errors)",
+                  file=sys.stderr, flush=True)
+        rps, count, failed = parsed
+        return rps, count, failed, ""
+    finally:
+        try:
+            summary_path.unlink()
+        except OSError:
+            pass
+
+
+def _route_body_ok(route: str, body: str) -> bool:
+    """Cheap success shape check for one Python-fallback response."""
+    if not body:
+        return False
+    if route == "fortunes":
+        return "<table>" in body
+    try:
+        parsed = json.loads(body)
+    except ValueError:
+        return False
+    if route == "db":
+        return _world_problem(parsed) is None
+    return (isinstance(parsed, list) and bool(parsed)
+            and all(_world_problem(r) is None for r in parsed))
+
+
+def _measure_route_load(port: int, args, route: str, path: str,
+                        queries: int | None):
+    """Returns (rps, errors, ok_requests, load_method) for ONE route.
+
+    Warmup hits this route's `path`; throughput runs for
+    args.seconds (per route) via k6 when available, else via the
+    Python closed-loop threads generalized to the same `path`.
+    """
     errors = 0
     ok_requests = 0
 
     warmup = max(0, min(int(getattr(args, "warmup", 100) or 0), WARMUP_CAP))
     seconds = float(getattr(args, "seconds", 10.0) or 0.0)
     concurrency = max(1, int(getattr(args, "concurrency", 8) or 1))
-    latency_count = max(0, int(getattr(args, "latency", 300) or 0))
 
     session = _session(port)
     try:
         for _ in range(warmup):
             try:
                 if session is not None:
-                    session.get("/plaintext")
+                    session.get(path)
                 else:
-                    _http_get(port, "/plaintext", timeout=5.0)
+                    _http_get(port, path, timeout=5.0)
             except Exception:
                 if session is not None:
                     session.close()
@@ -661,11 +1538,11 @@ def _measure(port: int, args) -> tuple[float | None, float | None, float | None,
             while time.perf_counter() < deadline:
                 try:
                     if sess is not None:
-                        status, body, _ms = sess.get("/plaintext")
+                        status, body, _ms = sess.get(path)
                     else:
                         status, _, body, _ms = _http_get(
-                            port, "/plaintext", timeout=5.0)
-                    if status == 200 and body == "Hello, World!":
+                            port, path, timeout=5.0)
+                    if status == 200 and _route_body_ok(route, body):
                         good += 1
                     else:
                         bad += 1
@@ -679,32 +1556,58 @@ def _measure(port: int, args) -> tuple[float | None, float | None, float | None,
             per_thread[index] = (good, bad)
 
     rps: float | None = None
-    load_ok = load_err = 0
+    load_method = "python"
     if seconds > 0:
-        start = time.perf_counter()
-        deadline = start + seconds
-        threads = [threading.Thread(target=worker, args=(i, deadline),
-                                    daemon=True)
-                   for i in range(concurrency)]
-        for thread in threads:
-            thread.start()
-        for thread in threads:
-            thread.join()
-        load_ok = sum(good for good, _ in per_thread)
-        load_err = sum(bad for _, bad in per_thread)
-        errors += load_err
-        ok_requests += load_ok
-        rps = load_ok / seconds if seconds > 0 else None
+        k6_rps, k6_count, k6_failed, k6_diag = _run_k6_load(
+            port, seconds, concurrency, route=route, queries=queries)
+        if k6_rps is not None:
+            rps = k6_rps
+            ok_requests += k6_count
+            errors += k6_failed
+            load_method = "k6"
+            print(f"load: using k6 route={route} (requests={k6_count}, "
+                  f"failed={k6_failed}, rps={rps})",
+                  file=sys.stderr, flush=True)
+        else:
+            # Python fallback, exactly the closed-loop thread load
+            # above on this route's path; a loadgen failure must
+            # never crash the trial.
+            print(f"load: k6 not available/failed ({k6_diag}); "
+                  f"using python load route={route}", file=sys.stderr,
+                  flush=True)
+            start = time.perf_counter()
+            deadline = start + seconds
+            threads = [threading.Thread(target=worker, args=(i, deadline),
+                                        daemon=True)
+                       for i in range(concurrency)]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join()
+            load_ok = sum(good for good, _ in per_thread)
+            load_err = sum(bad for _, bad in per_thread)
+            errors += load_err
+            ok_requests += load_ok
+            rps = load_ok / seconds if seconds > 0 else None
+    return rps, errors, ok_requests, load_method
 
+
+def _measure_db_latency(port: int, args):
+    """Returns (p50, p95, errors): sequential latency on /db, once.
+
+    run_trial reuses these numbers on every route row of the language.
+    """
+    errors = 0
+    latency_count = max(0, int(getattr(args, "latency", 300) or 0))
     latencies: list[float] = []
     session = _session(port)
     try:
         for _ in range(latency_count):
             try:
                 if session is not None:
-                    status, _body, ms = session.get("/json")
+                    status, _body, ms = session.get("/db")
                 else:
-                    status, _, _body, ms = _http_get(port, "/json", timeout=5.0)
+                    status, _, _body, ms = _http_get(port, "/db", timeout=5.0)
                 latencies.append(ms)
                 if status != 200:
                     errors += 1
@@ -718,19 +1621,36 @@ def _measure(port: int, args) -> tuple[float | None, float | None, float | None,
     p95 = benchlib.percentile(latencies, 95) if latencies else None
     if p95 is not None and p95 != p95:  # NaN guard (empty percentile)
         p95 = None
-    return rps, p50, p95, errors, ok_requests
+    return p50, p95, errors
 
 
 # ---------------------------------------------------------------------------
 # per-language trial
 # ---------------------------------------------------------------------------
 
+def _verification_errors_for_route(route: str,
+                                     verification_errors: list[str]) -> list[str]:
+    """Verification errors attributed to one route (by path prefix)."""
+    prefix = f"/{route}"
+    return [e for e in verification_errors if e.startswith(prefix)]
+
+
 def run_trial(language: str, case_dir: Path, args,
-              container_name: str, pg_port: int) -> dict:
-    row = _new_row(language)
-    ok, make_argv = _build_for_language(language, case_dir, row)
+              container_name: str, pg_port: int) -> list[dict]:
+    """Build+boot once, then emit ONE ROW PER (language, route).
+
+    Row variant is "postgres-<route>" (route in db|queries|fortunes|
+    updates); every row of the language carries the same measured
+    boot_ms, and p50/p95 come from one shared sequential latency pass
+    on /db. rps/requests/errors are per route: verification errors are
+    attributed to their route by path prefix, the /db latency errors
+    to the db row, and each route's load errors to its own row.
+    """
+    build_row = _new_row(language)
+    ok, make_argv = _build_for_language(language, case_dir, build_row)
     if not ok or make_argv is None:
-        return row  # benchlib rows keep attempts=0/successful_runs=0 here
+        # benchlib rows keep attempts=0/successful_runs=0 here.
+        return _rows_for_each_route(build_row)
 
     port = _free_port()
     env = {**os.environ,
@@ -750,6 +1670,10 @@ def run_trial(language: str, case_dir: Path, args,
     proc: subprocess.Popen | None = None
     sampler = None
     boot_failed = False
+    # Rows are materialised lazily (after boot/measurement) so the
+    # finally block below can still stamp RSS/sampler and boot-failure
+    # log notes onto whichever rows exist at that point.
+    route_rows: list[dict] = []
     try:
         started = time.perf_counter()
         proc = subprocess.Popen(
@@ -762,49 +1686,76 @@ def run_trial(language: str, case_dir: Path, args,
             sampler.start()
 
         boot_ms = _wait_ready(proc, port, started)
-        row["attempts"] = 1
+        build_row["attempts"] = 1
         if boot_ms is None:
             boot_failed = True
-            row["errors"] += 1
-            _append_note(row, f"never became ready within "
-                              f"{SERVER_READY_TIMEOUT_S:g}s "
-                              f"(exit={proc.poll()})")
-            return row
-        row["boot_ms"] = boot_ms
-        row["runs_boot_ms"] = [boot_ms]
+            build_row["errors"] += 1
+            _append_note(build_row, f"never became ready within "
+                                    f"{SERVER_READY_TIMEOUT_S:g}s "
+                                    f"(exit={proc.poll()})")
+            route_rows = _rows_for_each_route(build_row)
+            return route_rows
+        build_row["boot_ms"] = boot_ms
+        build_row["runs_boot_ms"] = [boot_ms]
 
         verification_errors = _verify_routes(port, container_name)
-        rps, p50, p95, load_errors, ok_requests = _measure(port, args)
+        p50, p95, latency_errors = _measure_db_latency(port, args)
 
-        row["errors"] = len(verification_errors) + load_errors
-        row["requests"] = ok_requests
-        row["rps"] = rps
-        row["runs_rps"] = [rps] if rps is not None else []
-        row["p50"] = p50
-        row["p95"] = p95
-        row["successful_runs"] = 1 if rps is not None else 0
+        warmup = min(max(0, int(getattr(args, "warmup", 0) or 0)), WARMUP_CAP)
+        for route, path, queries in PG_ROUTES:
+            row = _clone_row_for_route(build_row, route)
+            row["boot_ms"] = boot_ms
+            row["runs_boot_ms"] = [boot_ms]
+            row["attempts"] = 1
+            row["p50"] = p50
+            row["p95"] = p95
 
-        details = []
-        if verification_errors:
-            shown = "; ".join(verification_errors[:3])
-            details.append(f"verification errors={len(verification_errors)} "
-                           f"({shown})")
-        details.append(
-            f"warmup {min(max(0, int(getattr(args, 'warmup', 0) or 0)), WARMUP_CAP)}, "
-            f"throughput {getattr(args, 'concurrency', 8)} threads x "
-            f"{getattr(args, 'seconds', 0):g}s on /plaintext, "
-            f"{getattr(args, 'latency', 0)} latency reqs on /json")
-        if load_errors:
-            details.append(f"load errors={load_errors}")
-        _append_note(row, "; ".join(details))
-        return row
+            route_rps, load_errors, ok_requests, load_method = \
+                _measure_route_load(port, args, route, path, queries)
+
+            route_verification = _verification_errors_for_route(
+                route, verification_errors)
+            route_errors = (len(route_verification) + load_errors
+                            + (latency_errors if route == "db" else 0))
+            row["errors"] = route_errors
+            row["requests"] = ok_requests
+            row["rps"] = route_rps
+            row["runs_rps"] = [route_rps] if route_rps is not None else []
+            row["successful_runs"] = 1 if route_rps is not None else 0
+
+            details = []
+            if route_verification:
+                shown = "; ".join(route_verification[:3])
+                details.append(f"verification errors="
+                                f"{len(route_verification)} ({shown})")
+            details.append(
+                f"warmup {warmup}, throughput "
+                f"{getattr(args, 'concurrency', 8)} threads x "
+                f"{getattr(args, 'seconds', 0):g}s on {path} "
+                f"(per route), {getattr(args, 'latency', 0)} latency "
+                f"reqs on /db (shared)")
+            if load_errors:
+                details.append(f"load errors={load_errors}")
+            if route == "db" and latency_errors:
+                details.append(f"latency errors={latency_errors}")
+            _append_note(row, "; ".join(details))
+            if load_method == "k6":
+                _append_note(row, "load=k6")
+            route_rows.append(row)
+        return route_rows
     finally:
+        # Covers KeyboardInterrupt too: the server tree is killed here
+        # and the interrupt then propagates (no fake RESULT is emitted).
         if sampler is not None:
             try:
                 sampler.stop()
                 sampler.join(timeout=5)
                 if getattr(sampler, "peak", None) is not None:
-                    row["peak_rss_mb"] = sampler.peak / 1048576.0
+                    peak_mb = sampler.peak / 1048576.0
+                    for _row in route_rows:
+                        _row["peak_rss_mb"] = peak_mb
+                    if not route_rows:
+                        build_row["peak_rss_mb"] = peak_mb
             except Exception:
                 pass
         if proc is not None and proc.poll() is None:
@@ -820,19 +1771,23 @@ def run_trial(language: str, case_dir: Path, args,
         if boot_failed:
             try:
                 text = log_path.read_text(encoding="utf-8", errors="replace")
-                _append_note(row, f"log: {benchlib.first_diagnostic(text)}")
+                note = f"log: {benchlib.first_diagnostic(text)}"
+                for _row in route_rows:
+                    _append_note(_row, note)
+                if not route_rows:
+                    _append_note(build_row, note)
             except OSError:
                 pass
 
 
-def _docker_unavailable_row(language: str, case_dir: Path,
-                            docker_error: str) -> dict:
-    """Build-only row used when docker is unavailable at startup."""
+def _docker_unavailable_rows(language: str, case_dir: Path,
+                             docker_error: str) -> list[dict]:
+    """Build-only per-route rows used when docker is unavailable."""
     row = _new_row(language)
     _build_for_language(language, case_dir, row)
     prefix = f"docker unavailable: {docker_error}"
     row["note"] = f"{prefix}; {row['note']}" if row.get("note") else prefix
-    return row
+    return _rows_for_each_route(row)
 
 
 # ---------------------------------------------------------------------------
@@ -841,8 +1796,8 @@ def _docker_unavailable_row(language: str, case_dir: Path,
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="tech-empower/postgres: TechEmpower JSON/plaintext/db/"
-                    "queries/fortunes/updates against a throwaway PostgreSQL")
+        description="tech-empower/postgres: TechEmpower db/queries/fortunes/"
+                    "updates against a throwaway PostgreSQL")
     case_parser = getattr(benchlib, "_case_parser", None)
     if case_parser is not None:
         parser = case_parser()
@@ -875,8 +1830,12 @@ def main(argv: list[str] | None = None) -> int:
     pg_port: int | None = None
     created = False
     docker_error: str | None = None
+    pending_created: list[tuple[str, bool]] = []
+    docker_lifecycle = _DockerLifecycle()
     try:
-        container_name, pg_port, docker_error, created = _start_postgres(case_dir)
+        container_name, pg_port, docker_error, created = _start_postgres(
+            case_dir, _pending_created=pending_created,
+            _lifecycle=docker_lifecycle)
         if docker_error is not None:
             print(f"docker: unavailable/problem: {docker_error}",
                   file=sys.stderr, flush=True)
@@ -896,20 +1855,38 @@ def main(argv: list[str] | None = None) -> int:
                 continue
             print(f"state:running-lang:{language}", flush=True)
             if docker_error is not None:
-                row = _docker_unavailable_row(language, case_dir, docker_error)
+                lang_rows = _docker_unavailable_rows(
+                    language, case_dir, docker_error)
             else:
-                row = run_trial(language, case_dir, args,
-                                container_name or "", pg_port or 5432)
-            rows.append(row)
+                lang_rows = run_trial(language, case_dir, args,
+                                      container_name or "", pg_port or 5432)
+            rows.extend(lang_rows)
             if getattr(args, "selftest", False):
-                print(f"selftest {language}: rps={row.get('rps')} "
-                      f"boot_ms={row.get('boot_ms')} p50={row.get('p50')} "
-                      f"p95={row.get('p95')} errors={row.get('errors')} "
-                      f"note={row.get('note')!r}",
-                      file=sys.stderr, flush=True)
+                for row in lang_rows:
+                    print(f"selftest {language} {row.get('variant')}: "
+                          f"rps={row.get('rps')} "
+                          f"boot_ms={row.get('boot_ms')} "
+                          f"p50={row.get('p50')} p95={row.get('p95')} "
+                          f"errors={row.get('errors')} "
+                          f"requests={row.get('requests')} "
+                          f"note={row.get('note')!r}",
+                          file=sys.stderr, flush=True)
     finally:
         # Only ever the exact container this run created (never any other).
-        _stop_postgres(container_name, created)
+        # Runs on KeyboardInterrupt too; the interrupt then propagates
+        # past the RESULT emission below instead of becoming a fake RESULT.
+        # pending_created covers Ctrl+C during _start_postgres itself,
+        # before its return values could be assigned above.
+        if created:
+            _stop_postgres(container_name, created)
+        elif pending_created:
+            _stop_postgres(pending_created[0][0], pending_created[0][1])
+        # Docker shutdown is last and conditional: only a daemon this
+        # run started at entry is closed, and only when no baseline-
+        # foreign container is running (see _teardown_docker_daemon).
+        # Runs on KeyboardInterrupt too, after container removal; the
+        # interrupt then propagates as before.
+        _teardown_docker_daemon(docker_lifecycle)
 
     print("state:done", flush=True)
     payload = {"task": CONFIG["relpath"], "name": CONFIG["name"],
