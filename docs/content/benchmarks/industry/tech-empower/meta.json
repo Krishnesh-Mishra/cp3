@@ -1,0 +1,11 @@
+{
+  "title": "TechEmpower",
+  "defaultOpen": false,
+  "pagesIndex": "index",
+  "pages": [
+    "index",
+    "plain",
+    "postgres",
+    "cache"
+  ]
+}
