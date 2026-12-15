@@ -2,7 +2,7 @@
 
 An HTTP registration service backed by PostgreSQL. It installs the
 [`postgres-cp3`](https://github.com/Krishnesh-Mishra/postgres-cp3) package
-(v0.2.0 async API) with the normal package flow, creates a `users` table on
+(v0.3.0 async API) with the normal package flow, creates a `users` table on
 startup, and writes a row for every `POST /register`.
 
 ## Prerequisites
@@ -18,19 +18,16 @@ cp3 install https://github.com/Krishnesh-Mishra/postgres-cp3
 cp3 run src/index.cp3
 ```
 
-The example is written against the v0.2.0 async API: `connect`/`connectTo`,
+The example is written against the v0.3.0 async API: `connect`/`connectTo`,
 `queryParams` and `execute` are awaited, parameters are packed with
 `textParam`/`pack2`, and result inspection (`resultOk`, `resultError`,
 `rowCount`, `value`, `clear`) is synchronous.
 
-> **Requires a rebuilt package:** this example needs a `postgres-cp3` release
-> pak rebuilt with the current cp3c. The v0.2.0 pak currently published on
-> GitHub is `formatVersion` 1, which cp3 0.3.1 rejects ("unsupported .cp3pak
-> formatVersion 1 (rebuild the package with a newer cp3c)"). Re-run
-> `cp3 install https://github.com/Krishnesh-Mishra/postgres-cp3` once upstream
-> ships a pak rebuilt with the current cp3c. Until then, `cp3 install` may
-> fail with that error and the example cannot be run against the published
-> pak.
+> `postgres-cp3` v0.3.0 installs with the command above (`.cp3/lock.json`
+> records version 0.3.0) and this example was verified live against a Docker
+> PostgreSQL 17 container: `/healthz`, register, duplicate-register, user
+> lookup, unknown-user, and missing-field requests all returned their
+> documented status codes.
 
 `cp3 install` records the package in `.cp3/lock.json` and installs its platform
 native bundle beside the project. No vendored copy or manual native setup is

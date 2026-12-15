@@ -26,7 +26,7 @@ import {
 //   GET  /users/:id   -> 200 {"id":n,"name":"...","email":"..."}
 //                        404 when no such row
 //
-// Built against the postgres-cp3 v0.2.0 async API: connect/connectTo,
+// Built against the postgres-cp3 v0.3.0 async API: connect/connectTo,
 // queryParams and execute return Promises, result inspection
 // (resultOk/resultError/rowCount/value/clear) stays synchronous, and
 // parameters are packed with textParam/pack2.
@@ -45,13 +45,13 @@ interface RegisterBody {
 
 const pgConninfo = env.get<string>("CP3_PG_CONNINFO", { default: "" });
 const pgHost = env.get<string>("CP3_PG_HOST", { default: "localhost" });
-const pgPort = env.get<f64>("CP3_PG_PORT", { default: 5432 });
+const pgPort = parseTo<i32>(env.get<string>("CP3_PG_PORT", { default: "5432" }));
 const pgDb = env.get<string>("CP3_PG_DB", { default: "postgres" });
 const pgUser = env.get<string>("CP3_PG_USER", { default: "postgres" });
 const pgPassword = env.get<string>("CP3_PG_PASSWORD", { default: "postgres" });
 const httpPort = parseTo<u16>(env.get<string>("PORT", { default: "3000" }));
 
-let conn: f64;
+let conn: i64;
 if (pgConninfo !== "") {
   conn = await connect(pgConninfo);
 } else {
@@ -83,7 +83,13 @@ app.get("/healthz", (req, res) => {
 });
 
 app.post("/register", async (req, res) => {
-  const body = await req.json<RegisterBody>();
+  let body: RegisterBody = { name: "", email: "" };
+  try {
+    body = await req.json<RegisterBody>();
+  } catch {
+    res.json({ error: "name and email are required" }, 400);
+    return;
+  }
   if (body.name === "" || body.email === "") {
     res.json({ error: "name and email are required" }, 400);
     return;

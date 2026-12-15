@@ -4,7 +4,6 @@
   "private": true,
   "description": "HTTP registration endpoint backed by PostgreSQL through the postgres package",
   "type": "application",
-  "typeSystem": "native",
   "main": "src/index.cp3",
   "scripts": {
     "build": "cp3 build",
