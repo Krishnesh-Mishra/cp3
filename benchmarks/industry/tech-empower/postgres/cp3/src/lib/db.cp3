@@ -1,0 +1,99 @@
+// lib/db -- the PostgreSQL data layer: the one shared connection pool and
+// every query against it. ALL `postgres` package pool/query symbols are
+// imported only here (config.cp3 uses conninfo() alone to build the
+// connection string). poolQuery* serialize per connection internally, so
+// handlers never share a live connection; every result is clear()ed.
+//
+// Failure sentinels (preserved from the single-file original):
+//   * fetchWorld returns World { id: 0 } on any failure -- id 0 is never
+//     a seeded world id, so controllers map it to a 500.
+//   * fetchFortunes returns [] on failure -- a successful query always
+//     yields at least one row (the UNION ALL adds the request-time
+//     fortune), so empty unambiguously means failure -> 500.
+//
+// fetchFortunes returns Fortune[] rather than ready-made HTML (chosen
+// over the HTML-string alternative): the row shape fits types.cp3
+// cleanly, the PG COLLATE "C" union query stays in this layer, and HTML
+// rendering remains the fortune controller's job.
+
+import console from "std/console";
+import {
+  clear,
+  intParam,
+  pack2,
+  poolCreate,
+  poolQuery,
+  poolQueryParams,
+  resultError,
+  resultOk,
+  rowCount,
+  value
+} from "postgres";
+import { getPgConninfo } from "./config.cp3";
+import { toInt } from "../helpers/httpHelpers.cp3";
+import { Fortune, World } from "../types.cp3";
+
+const pool = poolCreate(getPgConninfo(), 16, 0);
+
+export async function fetchWorld(id: i32): Promise<World> {
+  const res = await poolQueryParams(
+    pool,
+    "SELECT id, randomnumber FROM world WHERE id = $1",
+    intParam(id as i64)
+  );
+  if (!resultOk(res)) {
+    console.error(`world select failed: ${resultError(res)}`);
+    clear(res);
+    return { id: 0 as i32, randomNumber: 0 as i32 };
+  }
+  if (rowCount(res) < 1) {
+    clear(res);
+    return { id: 0 as i32, randomNumber: 0 as i32 };
+  }
+  const world: World = {
+    id: toInt(value(res, 0, 0), id),
+    randomNumber: toInt(value(res, 0, 1), 0)
+  };
+  clear(res);
+  return world;
+}
+
+export async function updateWorld(id: i32, newRandomNumber: i32): Promise<bool> {
+  const res = await poolQueryParams(
+    pool,
+    "UPDATE world SET randomnumber = $1 WHERE id = $2",
+    pack2(intParam(newRandomNumber as i64), intParam(id as i64))
+  );
+  if (!resultOk(res)) {
+    console.error(`world update failed: ${resultError(res)}`);
+    clear(res);
+    return false;
+  }
+  clear(res);
+  return true;
+}
+
+export async function fetchFortunes(): Promise<Fortune[]> {
+  // The request-time fortune is unioned in, and ordering uses the C
+  // collation so the result is byte order on the message text - the
+  // same order the other entries produce by sorting in the app.
+  const res = await poolQuery(
+    pool,
+    "SELECT id, message FROM (" +
+      "SELECT id, message FROM fortune " +
+      "UNION ALL SELECT 0 AS id, 'Additional fortune added at request time.' AS message" +
+      ") AS fortunes ORDER BY message COLLATE \"C\""
+  );
+  if (!resultOk(res)) {
+    console.error(`fortunes select failed: ${resultError(res)}`);
+    clear(res);
+    return [];
+  }
+  const fortunes: Fortune[] = [];
+  const rows = rowCount(res) as i32;
+  for (let i: i32 = 0; i < rows; i = i + 1) {
+    fortunes.push({ id: value(res, i, 0), message: value(res, i, 1) });
+  }
+  clear(res);
+  return fortunes;
+}

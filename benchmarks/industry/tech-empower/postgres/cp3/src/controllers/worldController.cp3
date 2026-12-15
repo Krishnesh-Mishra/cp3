@@ -1,0 +1,79 @@
+// controllers/worldController -- logic for the world-backed routes:
+// GET /db, GET /queries?queries=N and GET /updates?queries=N
+// (N clamped 1..500 by helpers/clampQueries). The entry's adapters pass
+// the raw `queries` value (defaulting to "1" when absent, as the
+// original did) and write the returned HttpResult. A sentinel world
+// id 0 (see lib/db) or a failed update yields the same
+// 500 {"error":"database error"} JSON result as the original entry.
+
+import { fetchWorld, updateWorld } from "../lib/db.cp3";
+import { randomNumber, randomWorldId } from "../lib/random.cp3";
+import { clampQueries, worldJson } from "../helpers/httpHelpers.cp3";
+import { HttpResult, World } from "../types.cp3";
+
+export async function handleDb(): Promise<HttpResult> {
+  const world = await fetchWorld(randomWorldId());
+  if (world.id === 0) {
+    return {
+      contentType: "application/json",
+      body: "{\"error\":\"database error\"}",
+      status: 500 as u16
+    };
+  }
+  return { contentType: "application/json", body: worldJson(world), status: 200 as u16 };
+}
+
+export async function handleQueries(queriesRaw: string): Promise<HttpResult> {
+  const count = clampQueries(queriesRaw);
+  let body = "[";
+  let failures = 0;
+  for (let i: i32 = 0; i < count; i = i + 1) {
+    const world = await fetchWorld(randomWorldId());
+    if (world.id === 0) {
+      failures = failures + 1;
+      continue;
+    }
+    if (body.length > 1) body += ",";
+    body += worldJson(world);
+  }
+  body += "]";
+  if (failures > 0) {
+    return {
+      contentType: "application/json",
+      body: "{\"error\":\"database error\"}",
+      status: 500 as u16
+    };
+  }
+  return { contentType: "application/json", body: body, status: 200 as u16 };
+}
+
+export async function handleUpdates(queriesRaw: string): Promise<HttpResult> {
+  const count = clampQueries(queriesRaw);
+  let body = "[";
+  let failures = 0;
+  for (let i: i32 = 0; i < count; i = i + 1) {
+    const id = randomWorldId();
+    const current = await fetchWorld(id);
+    if (current.id === 0) {
+      failures = failures + 1;
+      continue;
+    }
+    const updated: World = { id: id, randomNumber: randomNumber() };
+    const ok = await updateWorld(id, updated.randomNumber);
+    if (!ok) {
+      failures = failures + 1;
+      continue;
+    }
+    if (body.length > 1) body += ",";
+    body += worldJson(updated);
+  }
+  body += "]";
+  if (failures > 0) {
+    return {
+      contentType: "application/json",
+      body: "{\"error\":\"database error\"}",
+      status: 500 as u16
+    };
+  }
+  return { contentType: "application/json", body: body, status: 200 as u16 };
+}

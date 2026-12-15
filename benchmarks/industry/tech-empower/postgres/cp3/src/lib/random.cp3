@@ -1,0 +1,12 @@
+// lib/random -- Math.random-based id/number generators for the world
+// rows (ids and randomNumbers both span 1..10000, as seeded).
+
+import Math from "std/math";
+
+export function randomWorldId(): i32 {
+  return (Math.floor(Math.random() * 10000) as i32) + 1;
+}
+
+export function randomNumber(): i32 {
+  return (Math.floor(Math.random() * 10000) as i32) + 1;
+}

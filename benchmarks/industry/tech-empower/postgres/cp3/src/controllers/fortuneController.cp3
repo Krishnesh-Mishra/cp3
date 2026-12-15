@@ -1,0 +1,30 @@
+// controllers/fortuneController -- logic for GET /fortunes: renders
+// the fortunes table (rows arrive pre-sorted by the db layer's
+// COLLATE "C" query, messages HTML-escaped) as an HttpResult with
+// content type text/html; charset=utf-8. An empty result is the db
+// layer's failure sentinel and yields the same 500 JSON result as the
+// original entry. The entry's adapter writes the result out.
+
+import { fetchFortunes } from "../lib/db.cp3";
+import { escapeHtml } from "../helpers/httpHelpers.cp3";
+import { HttpResult } from "../types.cp3";
+
+export async function handleFortunes(): Promise<HttpResult> {
+  const fortunes = await fetchFortunes();
+  if (fortunes.length === 0) {
+    return {
+      contentType: "application/json",
+      body: "{\"error\":\"database error\"}",
+      status: 500 as u16
+    };
+  }
+  let body =
+    "<!DOCTYPE html><html><head><title>Fortunes</title></head><body>" +
+    "<table><tr><th>id</th><th>message</th></tr>";
+  const rows: i32 = fortunes.length as i32;
+  for (let i: i32 = 0; i < rows; i = i + 1) {
+    body += `<tr><td>${fortunes[i].id}</td><td>${escapeHtml(fortunes[i].message)}</td></tr>`;
+  }
+  body += "</table></body></html>";
+  return { contentType: "text/html; charset=utf-8", body: body, status: 200 as u16 };
+}
