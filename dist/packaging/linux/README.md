@@ -53,6 +53,7 @@ Same contract as the Windows package:
 | `bin/cp3` | the `cp3` command: `init`, `doctor`, and everything `cp3c` offers |
 | `include/` | `runtime/`, `common/`, `std/<family>/` header trees |
 | `src/` | runtime translation units compiled into every cp3 program |
+| `examples/` | example projects copied by `cp3 create <example> <name>` (artifact dirs such as `.cp3/` excluded) |
 | `vendor/third_party/` | vendored static libraries |
 | `share/vscode/` | bundled VS Code extension, when present |
 | `manifest.json` | name, version, compiler version, `built_at`, per-file size + SHA-256 |

@@ -19,6 +19,7 @@
 #   src\runtime\src\**  src\std\<family>\**  runtime units compiled per program
 #   vendor\third_party\<lib>\**              vendored static libraries
 #   share\vscode\cp3-vscode-<version>.vsix    when built (unless -NoVsix)
+#   examples\<example>\**                    `cp3 create` template source
 #   manifest.json  README.txt
 #
 # The include\ mapping is what src/cli's resolveIncludeRoot() falls back to
@@ -111,7 +112,7 @@ if (Test-Path -LiteralPath $stage) {
     Info "removing previous stage $stage"
     Remove-Item -LiteralPath $stage -Recurse -Force
 }
-foreach ($dir in @("bin", "include", "src", "vendor\third_party", "share\vscode", "share\openssl")) {
+foreach ($dir in @("bin", "include", "src", "vendor\third_party", "share\vscode", "share\openssl", "examples")) {
     New-Item -ItemType Directory -Force -Path (Join-Path $stage $dir) | Out-Null
 }
 
@@ -331,6 +332,39 @@ foreach ($vendor in @("libsodium", "libuv", "uWebSockets", "xxhash", "simdutf", 
 }
 Info ("std runtime units: " + $familySourceCount + " files")
 
+# --- examples: the `cp3 create` template source ------------------------------
+# Staged verbatim at the install root (sibling of bin\, include\, src\) so an
+# installed `cp3 create <example> <name>` resolves <root>\examples\<example>:
+# create anchors its lookup to the repository/install root (see cmdCreate in
+# src\cli\src\commands\build\create.cpp). The exclusions MUST stay in sync
+# with create's copy exclusions (isSkippedEntryName in create.cpp): .cp3,
+# node_modules, build, dist, out, target, bin, obj, __pycache__, .git -
+# skipped at every depth, for files and directories alike, so build artifacts
+# already present in a checkout's examples\ tree are never shipped.
+$examplesSrc = Join-Path $RepoRoot "examples"
+if (-not (Test-Path -LiteralPath $examplesSrc)) { Fail "examples tree is missing: '$examplesSrc'" }
+$exampleSkips = @(".cp3", "node_modules", "build", "dist", "out", "target", "bin", "obj", "__pycache__", ".git")
+$examplesStage = Join-Path $stage "examples"
+New-Item -ItemType Directory -Force -Path $examplesStage | Out-Null
+$exampleFileCount = 0
+foreach ($entry in (Get-ChildItem -LiteralPath $examplesSrc -Recurse -Force | Sort-Object FullName)) {
+    $relParts = $entry.FullName.Substring($examplesSrc.Length + 1) -split "[\\/]"
+    $excluded = $false
+    foreach ($part in $relParts) {
+        if ($exampleSkips -contains $part) { $excluded = $true; break }
+    }
+    if ($excluded) { continue }
+    $dest = Join-Path $examplesStage ($relParts -join "\")
+    if ($entry.PSIsContainer) {
+        New-Item -ItemType Directory -Force -Path $dest | Out-Null
+    } else {
+        New-Item -ItemType Directory -Force -Path (Split-Path -Parent $dest) | Out-Null
+        Copy-Item -LiteralPath $entry.FullName -Destination $dest -Force
+        $exampleFileCount++
+    }
+}
+Info ("examples: " + $exampleFileCount + " files -> examples\")
+
 # --- optional VS Code extension ---------------------------------------------
 $vsixStaged = $null
 if ($NoVsix) {
@@ -395,6 +429,7 @@ Layout
   bin\*.dll        MinGW runtime DLLs the compiler needs to start
   include\         header trees the compiler passes to Clang
   src\             runtime units compiled into every cp3 program
+  examples\        example projects for `cp3 create <example> <name>`
   toolchain\       private Clang, LLD, libclang and target development files (full package)
   vendor\third_party\  vendored static libraries (std/network, std/crypto, std/hash, std/text, regex)
   share\vscode\    bundled VS Code extension, when built

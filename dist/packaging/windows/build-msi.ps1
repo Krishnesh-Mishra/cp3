@@ -2,7 +2,7 @@
 # dist/packaging/windows/build-msi.ps1 - build a single per-user Windows MSI.
 #
 # Input: the relocatable tree staged by package.ps1 (<StageDir>\bin\cp3c.exe,
-# include\, src\, vendor\third_party\, share\, manifest.json, README.txt).
+# include\, src\, vendor\third_party\, share\, examples\, manifest.json, README.txt).
 # Output: <OutDir>\cp3-<version>-windows-<arch>.msi.
 #
 # The MSI is intentionally self-contained:

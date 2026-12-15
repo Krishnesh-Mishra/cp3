@@ -109,6 +109,7 @@ Both packages stage the same relocatable tree:
 | `bin/cp3` (`cp3.cmd`) | the `cp3` command: `init`, `doctor`, and everything `cp3c` offers |
 | `include/` | header trees handed to Clang: `runtime/`, `common/`, `std/<family>/` |
 | `src/` | runtime translation units compiled into every cp3 program |
+| `examples/` | example projects copied by `cp3 create <example> <name>` (artifact dirs such as `.cp3/` excluded) |
 | `vendor/third_party/` | vendored static libraries (`libsodium`, `libuv`, `uWebSockets`, `oneTBB`, `pcre2`) |
 | `share/vscode/` | bundled VS Code extension, when present |
 | `manifest.json` | name, version, compiler version, `built_at`, per-file size + SHA-256 |

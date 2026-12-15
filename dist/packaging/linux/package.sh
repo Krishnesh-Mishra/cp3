@@ -3,8 +3,8 @@
 # dist/packaging/linux/package.sh - stage a relocatable Linux cp3 distribution.
 #
 # Inputs: a natively built compiler (<build-dir>/bin/cp3c) plus the repository's
-# header trees, runtime translation units, vendored libraries and (optionally)
-# the VS Code extension. Output:
+# header trees, runtime translation units, vendored libraries, the examples/
+# template tree and (optionally) the VS Code extension. Output:
 #
 #   <out-dir>/cp3/                         relocatable install tree
 #   <out-dir>/install.sh                   per-user installer (no root)
@@ -152,7 +152,7 @@ if [ -d "$STAGE" ]; then
     info "removing previous stage $STAGE"
     rm -rf "$STAGE"
 fi
-mkdir -p "$STAGE"/bin "$STAGE"/include "$STAGE"/src "$STAGE"/vendor/third_party "$STAGE"/share/vscode
+mkdir -p "$STAGE"/bin "$STAGE"/include "$STAGE"/src "$STAGE"/vendor/third_party "$STAGE"/share/vscode "$STAGE"/examples
 
 # --- bin ---------------------------------------------------------------------
 run_staged() {
@@ -435,6 +435,36 @@ if [ "$missing_vendor" -ne 0 ]; then
     warn "(PCRE2: see vendor/third_party/pcre2/build-linux.sh once added)"
 fi
 
+# --- examples: the `cp3 create` template source ------------------------------
+# Staged verbatim at the install root (sibling of bin/, include/, src/) so an
+# installed `cp3 create <example> <name>` resolves
+# <install-root>/examples/<example>: create anchors its lookup to the
+# repository/install root (cmdCreate in src/cli/src/commands/build/create.cpp).
+# The exclusions MUST stay in sync with create's copy exclusions
+# (isSkippedEntryName in create.cpp): .cp3, node_modules, build, dist, out,
+# target, bin, obj, __pycache__, .git - skipped at every depth, for files and
+# directories alike, so build artifacts already present in a checkout's
+# examples/ tree are never shipped.
+examples_src="$ROOT/examples"
+[ -d "$examples_src" ] || fail "examples tree is missing: '$examples_src'"
+examples_stage="$STAGE/examples"
+mkdir -p "$examples_stage"
+examples_count=0
+while IFS= read -r -d '' entry; do
+    rel=${entry#"$examples_src"/}
+    if [ -d "$entry" ]; then
+        mkdir -p "$examples_stage/$rel"
+    else
+        mkdir -p "$examples_stage/$(dirname "$rel")"
+        cp -p "$entry" "$examples_stage/$rel"
+        examples_count=$((examples_count + 1))
+    fi
+done < <(find "$examples_src" -mindepth 1 \
+    \( -name .cp3 -o -name node_modules -o -name build -o -name dist \
+       -o -name out -o -name target -o -name bin -o -name obj \
+       -o -name __pycache__ -o -name .git \) -prune -o -print0 | sort -z)
+info "examples: $examples_count files -> examples/"
+
 # --- optional VS Code extension ----------------------------------------------
 if [ "$NO_VSIX" -eq 1 ]; then
     info "vsix: skipped (--no-vsix)"
@@ -476,6 +506,7 @@ Layout
   src/            runtime units compiled into every cp3 program
   toolchain/      private Clang, LLD, libclang and target development files (full package)
   vendor/third_party/    vendored static libraries (std/network, std/crypto, std/hash, std/text, regex)
+  examples/       example projects for "cp3 create <example> <name>"
   share/openssl/  Mozilla CA bundle (curl) used for TLS verification on Windows
   share/vscode/   bundled VS Code extension, when present
   manifest.json   every component with its SHA-256

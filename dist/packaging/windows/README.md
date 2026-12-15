@@ -146,6 +146,7 @@ performs the major upgrade without showing a prompt.
 | `bin\*.dll` | MinGW runtime DLLs the compiler links against |
 | `include\` | header trees handed to Clang: `runtime\`, `common\`, `std\<family>\` |
 | `src\` | runtime translation units compiled into every cp3 program (`src\runtime\src\`, `src\std\<family>\`) |
+| `examples\` | example projects copied by `cp3 create <example> <name>` (artifact dirs such as `.cp3\` excluded) |
 | `vendor\third_party\` | vendored static libraries (`libsodium`, `libuv`, `uWebSockets`, `oneTBB`, `pcre2`) |
 | `share\vscode\` | the bundled extension, when built (`-NoVsix` stages without it) |
 | `manifest.json` | name, version, compiler version, `built_at`, `components[]` with size + SHA-256 |
