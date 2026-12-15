@@ -92,8 +92,10 @@ To verify a claim about a specific program:
 | mimalloc | Supported compiler and generated-program builds link the allocator. CP3 ownership and destructor rules still govern which values are released. |
 | `LocalRef` | Eligible classes in compilation units without excluded sharing or observation features use non-atomic counts. See [Escape analysis](./01-escape-analysis.md#thread-confined-localref) for the eligibility conditions. |
 | Selective trial deletion | Compile-time cycle classification limits tracking to eligible cycle-capable types. Expired candidates unlink promptly outside a paused trial. A live island no longer blocks the collection of unrelated garbage in the same batch. |
-| Inline small arrays | Eligible numeric arrays keep up to four elements in the managed storage object, then grow a contiguous buffer. Aliases keep the same backing object. |
+| Inline small arrays | Eligible arrays keep a 64-byte inline budget with a four-element minimum, then grow a contiguous buffer. Aliases keep the same backing object. |
 | `OptionalHandle` spellings | Optionals over counted handles avoid full shared-pointer optionals; observable semantics are unchanged. |
+| Compact cycle objects | The control block knows the concrete type and calls its visitor directly. A generated instance keeps a back-link for `return this`. The type stamp fits in the control block padding on x64. During construction, `instanceof` on `this` still sees a zero stamp until the back-link is installed. |
+| Releasing a queued suspect | After decrement, a purple object with surviving owners and zero trial count is already queued. The release can return immediately. Final owners, objects under trial and all other colors keep the full release logic, including trial invalidation and deferred reclamation. |
 | Pooled cycle control blocks | `CycleControlOf<T>` allocations go through a thread-local bounded free list mirroring the `Ref` pool (placement-new on take, destructor on return, cross-thread adopt-on-free), instead of one malloc/free per node. |
 | Inlined suspect transition | The White→Purple suspect enqueue on `CycleRef` release inlines into the header (cached collector pointer + verbatim linking) with the out-of-line path only for first use per thread; the safe-point collection check inlines to a no-work early-out. |
 
