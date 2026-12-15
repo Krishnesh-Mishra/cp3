@@ -38,7 +38,7 @@ inline int increment(int value) {
 }
 ```
 
-Install the header with `cp3c native-install ./demo.hpp --name demo`. In the native-mode application, pass a CP3 `i32` for the C++ `int` parameter and read the `i32` result.
+Install the header with `cp3c native-install ./demo.hpp --name demo`. In the application, pass a CP3 `i32` for the C++ `int` parameter and read the `i32` result.
 
 ```ts
 import console from "std/console";

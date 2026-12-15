@@ -91,7 +91,7 @@ most-frequent scan, folds and output are identical.
   (all small) are plain Numbers in plain `Array`s.
 - python: plain `int` lists; every stream operation that can overflow
   is masked to 64 bits.
-- cp3: `typeSystem: "native"` for exact `u64` (see `package.json`);
+- cp3: exact `u64`;
   `parseTo<i64>` converts each stream code before storing it in the
   `i64[]` sequence; `counts` is a fresh `i64[]` push-filled with zeros
   per phase.

@@ -1,5 +1,5 @@
 import console from "std/console";
 
-// parseFloat takes exactly one argument: the text to parse.
+// parseTo<T> takes exactly one argument: the value to convert.
 let n = parseTo<f64>("1.5", 2);
 console.log(`${n}`);

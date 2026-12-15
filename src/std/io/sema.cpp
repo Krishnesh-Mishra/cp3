@@ -129,7 +129,7 @@ const MemberRow kIoRows[] = {
      "runBlocking<T>(fn: () => T, options?: $io:BlockingOptions<T>): Promise<T>",
      "Runs `fn` on a worker thread pool and resolves with its return value. "
      "`fn` must be a capture-free closure returning a copyable scalar "
-     "(bool, number, string, or enum); capturing an enclosing local is a "
+     "(bool, f64, string, or enum); capturing an enclosing local is a "
      "compile error. `options.workers` sizes the pool, and `timeout`, "
      "`signal` and the lifecycle callbacks observe the run."},
     {"POLL_READING", [] { return Type::f64(); },
@@ -986,7 +986,7 @@ bool Analyzer::tryInferIoMemberCall(CallExpr& call, MemberExpr& m, Type& out) {
     } else if (isConcreteValue(*value) && !isBlockingScalar(*value)) {
         report(diagcode::kTypeMismatch, call.span,
                "type mismatch: io.runBlocking's result type T must be a "
-               "copyable scalar (bool, number, string, or enum), got '" +
+               "copyable scalar (bool, f64, string, or enum), got '" +
                    pretty(*value) + "'");
     }
 

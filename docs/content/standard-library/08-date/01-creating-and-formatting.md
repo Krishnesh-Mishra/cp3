@@ -56,7 +56,7 @@ release.setTime(0);              // rewind this same Date to the epoch; returns 
 1. **`getTime()`** reads the raw millisecond count — the single source of truth every other method derives from.
 2. **`setTime(ms)`** rewrites the receiver *in place* to the given count and returns the new count. This is a setter (mutating family — see chapter 02), unlike the `add*` methods in chapter 03 which return fresh dates.
 
-Widths: in a `"typescript"` package these are `f64`; in a `"native"` package the counts are `i64` (`setTime` both takes and returns the timestamp width).
+Widths: the counts are `i64` (`setTime` both takes and returns the timestamp width).
 
 ## Step 5: to text — `toISOString()` and `toString()`
 

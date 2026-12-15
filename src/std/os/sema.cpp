@@ -54,12 +54,12 @@ const MemberRow kOsRows[] = {
     // `loadavg()` and `networkInterfaces()` return tuples/arrays and are
     // special-cased in `osMember` because the member table cannot build
     // tuple types; their documentation lives here anyway.
-    {"loadavg", zeroToNumber, "loadavg(): [number, number, number]",
-     "Returns the 1, 5 and 15 minute load averages as a `[number, number, "
-     "number]` tuple. On platforms without load averages the values are "
+    {"loadavg", zeroToNumber, "loadavg(): [f64, f64, f64]",
+     "Returns the 1, 5 and 15 minute load averages as a `[f64, f64, "
+     "f64]` tuple. On platforms without load averages the values are "
      "zero."},
     {"networkInterfaces", zeroToNumber,
-     "networkInterfaces(): Array<[string, string, string, boolean]>",
+     "networkInterfaces(): Array<[string, string, string, bool]>",
      "Returns one `[name, address, family, internal]` tuple per network "
      "interface. `family` is `\"IPv4\"` or `\"IPv6\"`; `internal` marks "
      "loopback-only interfaces."},
@@ -69,8 +69,7 @@ const MemberRow kOsRows[] = {
 
 std::optional<Type> Analyzer::osMember(const std::string& prop) {
     // The numeric probes take the exact std width: a CPU count is `usize`
-    // (a count) and a memory reading is a byte count (`u64`); a TypeScript
-    // project keeps `number`.
+    // (a count) and a memory reading is a byte count (`u64`).
     if (prop == "cpus") {
         return Type::function(
             {}, stdIntegerType(StdIntegerKind::Count));

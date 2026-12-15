@@ -111,9 +111,9 @@ here rather than hidden:
 - **cp3**: `await sleep(0)`, which creates a real timer per call (the
   async-fanout behaviour), then a runtime `Promise<i64>[]` array built
   in a loop and joined with `Promise.all`. The token is a plain `bool`
-  (native mode's spelling) read at the await point. The `Promise.all`
+  read at the await point. The `Promise.all`
   result is summed over the fixed `FANOUT` bound rather than
-  `values.length`, which is a `usize` in native mode. This entry is the
+  `values.length`, which is a `usize`. This entry is the
   natural recursive-async spelling; it builds and runs as written.
 
 The cancellation mechanism is the same cooperative boolean token in

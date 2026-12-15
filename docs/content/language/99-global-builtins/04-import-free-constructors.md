@@ -62,7 +62,7 @@ Uint32Array  Float32Array  Float64Array  BigInt64Array  BigUint64Array
 ArrayBuffer  SharedArrayBuffer  DataView
 ```
 
-Their names also resolve as annotation types. Constructors, element kinds, bounds behaviour, `DataView` reads/writes, and sorting are taught in [Typed arrays](/standard-library/16-typed-arrays); the family's checks have their own native-mode index rules (see [Numeric rules](../07-native-types/03-numeric-rules.md)).
+Their names also resolve as annotation types. Constructors, element kinds, bounds behaviour, `DataView` reads/writes, and sorting are taught in [Typed arrays](/standard-library/16-typed-arrays); the family's checks have their own index rules (see [Numeric rules](../07-native-types/03-numeric-rules.md)).
 
 ## `Date` as a global construct
 

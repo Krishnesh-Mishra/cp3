@@ -89,10 +89,10 @@ const MemberRow kJsonRows[] = {
      "before use. With `parse<T>` the parsed value is validated against `T`'s "
      "shape at runtime, and a mismatch throws an ordinary catchable error."},
     {"stringify", jsonStringifySignature,
-     "stringify<T>(value: T, replacer?: ((key: string, value: unknown) => unknown) | string[] | number, space?: f64 | string): string",
+     "stringify<T>(value: T, replacer?: ((key: string, value: unknown) => unknown) | string[] | f64, space?: f64 | string): string",
      "Serializes `value` as JSON text. `replacer` is an ECMAScript replacer "
      "callback `(key, value) => replacement` (return `undefined` to omit a "
-     "property) or a `string[]` allowlist of property names; `space` (number "
+     "property) or a `string[]` allowlist of property names; `space` (f64 "
      "or string) controls pretty-print indentation. For back-compat, "
      "`stringify(value, indentNumber)` is still accepted as the second "
      "argument."},

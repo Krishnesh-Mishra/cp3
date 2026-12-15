@@ -1,5 +1,5 @@
 import console from "std/console";
 
-// parseInt takes exactly one argument: the text to parse.
+// parseTo<T> takes exactly one argument: the value to convert.
 let n = parseTo<i64>();
 console.log(`${n}`);

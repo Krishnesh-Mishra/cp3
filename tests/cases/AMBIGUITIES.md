@@ -13,7 +13,7 @@ case that pins it lives alongside it (`_pinned/` or a regular case). The harness
 | `control-flow/01/break/break_outside_loop` | resolved | CP3502: `break`/`continue` outside a loop or switch is a compile error. |
 | `control-flow/01/custom/custom_iterable_forof` | resolved | Not supported. `for...of` requires built-in iterable shapes (arrays/typed-arrays/Map/Set); user-defined `Iterator<T>` protocols are not implemented. |
 | `control-flow/01/dense/dense_array_holes` | resolved | No holes; `new Array(n)` without a type argument is rejected with CP3401; `new Array<T>(n)` is the supported form (default-initialized with the default for `T`). |
-| `control-flow/01/forin/forin_array_indices` | resolved | Array indices in `for...in` are `number` (or the declared width, `i32`/`u64`, under a native `typeSystem`). |
+| `control-flow/01/forin/forin_array_indices` | resolved | Array indices in `for...in` are `usize`. |
 | `control-flow/01/reduce/reduce_no_initial` | resolved | Seed accumulator is the first array element (JS behavior); the result is typed accordingly. |
 | `control-flow/01/spread/spread_number_array_into_fixed_params` | resolved | Accepted as-is: `f(...xs)` into fixed-arity parameters needs no tuple type (matches TS); the spread is checked for arity at the call. |
 | `errors/01/finally/finally_return_overrides` | resolved | The plain behavior wins; `finally { return 2; }` does not override `try { return 1; }`. The CP3510 warning fires on `return` inside a `finally` block. |

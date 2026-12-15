@@ -1,4 +1,4 @@
-// particles - f32 particle integration (typeSystem rust)
+// particles - f32 particle integration (native types)
 import std;
 
 let N = 5000;

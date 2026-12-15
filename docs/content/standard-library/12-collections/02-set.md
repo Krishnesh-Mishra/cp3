@@ -206,7 +206,7 @@ A list answers "is it in here?" by scanning — fine at five elements, sluggish 
 
 ## How the Set stores presence
 
-A Set is implemented as an ordered hash table with an empty payload — the same insertion-ordered machinery as Map, storing presence instead of a value. Equality is SameValueZero: `NaN` deduplicates with itself, and `+0`/`-0` unify, exactly as in JavaScript. Handle-valued elements (objects, arrays, class instances) fall back to salted identity hashing: same reference, same element; look-alike distinct references, different elements. The algebra helpers build their fresh result by walking the receiver (and, for union, then the argument), which is why receiver order is preserved without any sorting. As with Maps, `size` speaks the project count width — `f64` in a `"typescript"` package, an exact unsigned integer in a `"native"` one.
+A Set is implemented as an ordered hash table with an empty payload — the same insertion-ordered machinery as Map, storing presence instead of a value. Equality is SameValueZero: `NaN` deduplicates with itself, and `+0`/`-0` unify, exactly as in JavaScript. Handle-valued elements (objects, arrays, class instances) fall back to salted identity hashing: same reference, same element; look-alike distinct references, different elements. The algebra helpers build their fresh result by walking the receiver (and, for union, then the argument), which is why receiver order is preserved without any sorting. As with Maps, `size` uses the exact count width (an unsigned integer).
 
 ## Recap
 

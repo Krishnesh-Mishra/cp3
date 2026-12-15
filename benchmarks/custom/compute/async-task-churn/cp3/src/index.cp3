@@ -14,9 +14,9 @@ import console from "std/console";
 //
 // The output is identical to the JS, Python, Go and Java entries.
 //
-// Native-mode spellings: String.fromCharCode takes u16 and charCodeAt
+// Exact-width spellings: String.fromCharCode takes u16 and charCodeAt
 // takes usize, so the i64 codes/indices/length go through parseTo<T>
-// (no implicit numeric conversions in native mode, CP3411 otherwise).
+// (no implicit numeric conversions, CP3411 otherwise).
 // The resolved dummy is an i64 variable holding 0, so
 // Promise.resolve(dummy) carries Promise<i64> instead of the
 // Promise<number> a bare 0 literal infers -- the same dummy-typing

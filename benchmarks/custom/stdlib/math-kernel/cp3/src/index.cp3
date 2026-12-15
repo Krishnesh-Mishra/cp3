@@ -10,7 +10,7 @@ import Math from "std/math";
 //
 // Source: benchmarks/cases/math-kernel/cp3/src/index.cp3
 //
-// v0.3.0: std/math takes and returns f64 in native mode, so the i64 loop
+// std/math takes and returns f64, so the i64 loop
 // counter is converted with parseTo<f64> at each call and every quantized
 // term with parseTo<i64>. The checksum and MOD are i64. All quantized terms
 // are integers far below 2^53, so the fold is exact and unchanged.

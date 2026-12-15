@@ -228,7 +228,7 @@ std::string Generator::emitEquality(const BinaryExpr& b, const CppInfo& L,
         const auto exactLiteral = [](const std::string& raw,
                                      const NativeTypeInfo* row) {
             const std::string cpp = row != nullptr ? row->cpp : "double";
-            return "::cp3::runtime::checked::parseInt<" + cpp +
+            return "::cp3::runtime::checked::integerFromText<" + cpp +
                    ">(std::string(\"" + raw + "\"), \"" + cpp + "\")";
         };
         std::string l = lhs;

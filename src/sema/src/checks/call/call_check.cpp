@@ -174,6 +174,10 @@ bool Analyzer::tryInferMemberCall(CallExpr& call, MemberExpr& m, Type& out) {
     // std/io call-site typing: options shapes, generics, capture check
     // (src/std/io/sema.cpp).
     if (tryInferIoMemberCall(call, m, out)) return true;
+    // std/concurrency SharedResource: the constructor statics and the
+    // handle member surface (src/std/concurrency/sema.cpp).
+    if (tryInferSharedResourceCall(call, m, out)) return true;
+    if (tryInferSharedResourceHandleCall(call, m, out)) return true;
     // The regular-array callback folds (`map` / `reduce`;
     // src/language/arrays/sema_methods.cpp); the family hook owns `fill`.
     if (tryInferArrayCall(call, m, out)) return true;
@@ -291,9 +295,7 @@ bool Analyzer::tryInferParseToBuiltin(CallExpr& call, const Identifier& id,
                call.arguments[1]->kind == NodeKind::Identifier) {
         const std::string& keyword =
             static_cast<Identifier&>(*call.arguments[1]).name;
-        if (keyword == "number") target = Type::f64();
-        else if (keyword == "string") target = Type::string();
-        else if (keyword == "boolean") target = Type::boolean();
+        if (keyword == "string") target = Type::string();
         else {
             // Also allow a bare native scalar type name (`u16`, `long long` is
             // spelled c_'long long'): `parseTo(PORT, u16)` is the same thing
@@ -312,8 +314,8 @@ bool Analyzer::tryInferParseToBuiltin(CallExpr& call, const Identifier& id,
             } else {
                 report(diagcode::kTypeMismatch, call.arguments[1]->span,
                        "type mismatch: parseTo's second argument must be a static "
-                       "type (number, string, boolean - or, in a native package, "
-                       "a plain native scalar like u16/i64); otherwise use the "
+                       "type (string, bool, or a plain native scalar like "
+                       "u16/i64); otherwise use the "
                        "type-argument form parseTo<T>(value)");
                 if (value != nullptr) inferExpr(*value);
                 out = withType(call, Type::unknown());

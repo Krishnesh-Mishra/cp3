@@ -78,7 +78,7 @@
     {
       "group": "type-system",
       "name": "native-rejected",
-      "description": "v0.3.0 accepts typeSystem \"native\"",
+      "description": "the retired typeSystem field rejects \"native\" too (any value is an error)",
       "argv": [
         "check",
         "src/index.cp3"
@@ -103,7 +103,7 @@
     {
       "group": "type-system",
       "name": "typescript-rejected",
-      "description": "v0.3.0 still accepts typeSystem \"typescript\"",
+      "description": "the retired typeSystem field rejects \"typescript\" too (any value is an error)",
       "argv": [
         "check",
         "src/index.cp3"

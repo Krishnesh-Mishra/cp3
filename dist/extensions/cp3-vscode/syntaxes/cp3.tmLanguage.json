@@ -553,11 +553,11 @@
       "patterns": [
         {
           "name": "support.function.builtin.cp3",
-          "match": "\\b(?:parseInt|parseFloat|isNaN|isFinite|print|sleep|setTimeout|setInterval|clearTimeout|clearInterval|worker|parseTo)\\b"
+          "match": "\\b(?:isNaN|isFinite|print|sleep|setTimeout|setInterval|clearTimeout|clearInterval|worker|parseTo)\\b"
         },
         {
           "name": "support.class.builtin.cp3",
-          "match": "\\b(?:Promise|EventEmitter|Symbol|BigInt|Object|String|Number|Boolean|Array|Int8Array|Uint8Array|Uint8ClampedArray|Int16Array|Uint16Array|Int32Array|Uint32Array|Float32Array|Float64Array|BigInt64Array|BigUint64Array|ArrayBuffer|SharedArrayBuffer|DataView)\\b"
+          "match": "\\b(?:Promise|EventEmitter|Symbol|BigInt|Object|String|Boolean|Array|Int8Array|Uint8Array|Uint8ClampedArray|Int16Array|Uint16Array|Int32Array|Uint32Array|Float32Array|Float64Array|BigInt64Array|BigUint64Array|ArrayBuffer|SharedArrayBuffer|DataView)\\b"
         },
         {
           "name": "support.class.builtin.cp3 support.namespace.cp3",

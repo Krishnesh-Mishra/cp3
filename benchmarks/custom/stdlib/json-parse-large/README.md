@@ -83,7 +83,7 @@ large-payload counterpart to the small round-trip row.
   }
   ```
 
-  Use `typeSystem: "rust"` in `package.json`. Build the text with arrays of
+  Build the text with arrays of
   strings joined by commas rather than repeated `+=` concatenation in the
   hot construction path.
 

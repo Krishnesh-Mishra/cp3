@@ -14,9 +14,9 @@ Type errors are readable once the diagnostic format is understood. Every CP3 dia
 ## The procedure (use it every time)
 
 1. **Jump to the first error's location.** Read the two kinds it names (source kind, destination kind). If the message does not name kinds, read the whole sentence — CP3's messages are written to be acted on.
-2. **Decide which side is wrong.** Usually the *declaration* side: a missing annotation, a too-narrow inferred kind, or a wrong-mode spelling. Sometimes the *value* side: the wrong kind of value was produced for that slot.
+2. **Decide which side is wrong.** Usually the *declaration* side: a missing annotation, a too-narrow inferred kind, or a retired spelling such as `number`. Sometimes the *value* side: the wrong kind of value was produced for that slot.
 3. **Change one thing, re-check.** Run `cp3 check` (or use the editor diagnostics). One fix at a time keeps cause and effect visible; three speculative edits do not.
-4. **If the kinds look identical, suspect freshness or mode.** Fresh-literal excess-property checks and the `"typescript"`/`"native"` vocabulary produce "impossible-looking" mismatches — both have dedicated sections below.
+4. **If the kinds look identical, suspect freshness or a retired spelling.** Fresh-literal excess-property checks and retired type names such as `number` produce "impossible-looking" mismatches — both have dedicated sections below.
 
 ## Field guide: the common diagnostic codes
 
@@ -67,7 +67,7 @@ Each commented line fails for the reason its neighbouring comment states. Notice
 ## The two "impossible-looking" mismatches
 
 1. **Freshness.** `{ id: 1, value: [1], extra: true }` assigned directly to a `SomeType` annotation fails with an excess-property error naming `extra`, while the same object stored in a variable first assigns cleanly. The literal is fresh and checked exactly; the variable is checked structurally (required fields must match, extras tolerated). See [Object shapes](./03-composite-types/02-object-shapes-and-interfaces.md).
-2. Use native spellings such as `i32`, `f64`, and `bool`. See [Numeric types](../../07-native-types/01-project-type-system.md).
+2. **Retired spellings.** `number` and `boolean` are not CP3 types; use `f64` and `bool` (and fixed-width spellings such as `i32`/`u64` where the width matters). See [Numeric types](../../07-native-types/01-project-type-system.md).
 
 ## Common pitfalls
 
@@ -79,7 +79,7 @@ Each commented line fails for the reason its neighbouring comment states. Notice
 ## Recap
 
 - Fix the first diagnostic, change one thing, re-check. Repeat.
-- The general mismatch is `CP3401`; arity is `CP3403`; const reassignment is `CP3408`; numeric mixing is `CP3411`; wrong-mode vocabulary is `CP3414`.
-- Fresh-literal strictness and package mode explain the two mismatches that look impossible.
+- The general mismatch is `CP3401`; arity is `CP3403`; const reassignment is `CP3408`; numeric mixing is `CP3411`; retired vocabulary is `CP3414`.
+- Fresh-literal strictness and retired spellings explain the two mismatches that look impossible.
 
 Next chapter: [Mutability](../03-mutability.md) — replacing a binding's value versus changing the contents it points at.

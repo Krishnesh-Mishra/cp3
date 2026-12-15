@@ -103,9 +103,8 @@ exercises 3-byte sequences, accented Latin and Greek/math symbols exercise
 - java: `text.getBytes(StandardCharsets.UTF_8)`; mask each `byte` with
   `& 0xFF` before comparing or shifting.
 - cp3: a cp3 string is a UTF-8 byte string; `TEXT.length` is the byte count
-  and `TEXT[i]` returns one byte as a `number`. Index the string directly, no
-  `Buffer` conversion is needed. Use `typeSystem: "rust"` in `package.json`
-  for native `i64` counters.
+  and `TEXT[i]` is one byte. Index the string directly, no `Buffer`
+  conversion is needed; the decoder uses `i64` counters.
 
 No language may use a library UTF-8 decoder for the timed loop: the manual
 decode above is the workload and keeps the operation count identical.

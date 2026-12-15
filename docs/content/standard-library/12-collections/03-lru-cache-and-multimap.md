@@ -177,7 +177,7 @@ Notice the philosophical split between this chapter's pair. The LRUCache forgets
 
 ## How the cache and tray tables work
 
-Underneath, the LRUCache keeps a flat hash map from key to entry slot plus a doubly-linked list threaded through the slots by index — head is most-recently-used, tail is least — with evicted slots recycled through a free list, so a long-lived cache does not retain every key it ever held. `get` and `set` unlink and re-link at the head; eviction unlinks the tail. The MultiMap uses a power-of-two open-addressed table with one small inline vector per key (first value inline, spills only when a second value arrives), reusing the same SameValueZero hashing as Map. Both speak the project count width for `size` and `capacity`: `f64` in a `"typescript"` package, an exact unsigned integer in a `"native"` one — so a capacity above the 32-bit range is preserved rather than truncated in native code.
+Underneath, the LRUCache keeps a flat hash map from key to entry slot plus a doubly-linked list threaded through the slots by index — head is most-recently-used, tail is least — with evicted slots recycled through a free list, so a long-lived cache does not retain every key it ever held. `get` and `set` unlink and re-link at the head; eviction unlinks the tail. The MultiMap uses a power-of-two open-addressed table with one small inline vector per key (first value inline, spills only when a second value arrives), reusing the same SameValueZero hashing as Map. Both use the exact count width for `size` and `capacity` — so a capacity above the 32-bit range is preserved rather than truncated.
 
 ## Recap
 

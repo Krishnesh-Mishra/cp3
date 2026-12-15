@@ -67,7 +67,7 @@ const MemberRow kMathRows[] = {
      "Returns `base` raised to `exponent`."},
     {"gcd", twoNumberToNumber, "gcd(a: f64, b: f64): f64",
      "Returns the greatest common divisor of `a` and `b`.\n\n"
-     "`number` is a 64-bit double, so this is an exact-integer gcd only for "
+     "`f64` is a 64-bit double, so this is an exact-integer gcd only for "
      "values a double represents exactly."},
     {"lcm", twoNumberToNumber, "lcm(a: f64, b: f64): f64",
      "Returns the least common multiple of `a` and `b`."},

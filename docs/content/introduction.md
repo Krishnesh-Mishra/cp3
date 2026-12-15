@@ -85,9 +85,9 @@ Write classes, arrays, and closures without managing allocations by hand. CP3 co
 
 ### Bring your C and C++ libraries
 
-Use supported C and C++ APIs from a native-mode CP3 project. Bring the SDK headers and compatible libraries, then use `native-install` to create the binding for your project.
+Use supported C and C++ APIs from a CP3 project. Bring the SDK headers and compatible libraries, then use `native-install` to create the binding for your project.
 
-For example, given a compiled C library that exports `int demo_add(int, int)`, install its header and library in a native-mode project.
+For example, given a compiled C library that exports `int demo_add(int, int)`, install its header and library in your project.
 
 ```sh
 cp3c native-install ./sdk/include/demo.h --name demo_c --lib-dir ./sdk/lib --link demo

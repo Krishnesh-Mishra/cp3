@@ -102,7 +102,7 @@ The suite builds cp3 entries with the shipped compiler,
 `build/windows-release/bin/cp3c.exe` (cp3c 0.3.1). On that binary the
 Node-style `Buffer` numeric methods are absent:
 `Buffer.writeUInt32LE`/`readFloatLE` etc. fail with CP3305 (there is also
-no byte-index write on `Buffer` in native mode - see
+no byte-index write on `Buffer` - see
 `dsa-array/buffer-copy`). The entry therefore uses the probe-verified
 fallback, exactly as in `dsa-array/typed-array-sum` and
 `memory/zero-copy-buffer-slice`:

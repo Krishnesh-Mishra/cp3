@@ -195,10 +195,10 @@ std::string Generator::emitParseToBuiltin(const CallExpr& c) {
         if (source.kind == TypeKind::String) {
             const NativeTypeInfo* row = nativeById(target.name);
             if (row != nullptr && row->cls == NativeClass::Integer) {
-                return "::cp3::runtime::checked::parseInt<" + tc.cpp +
+                return "::cp3::runtime::checked::integerFromText<" + tc.cpp +
                        ">(" + value + ", \"" + target.name + "\")";
             }
-            return "::cp3::runtime::checked::parseFloat<" + tc.cpp +
+            return "::cp3::runtime::checked::floatingFromText<" + tc.cpp +
                    ">(" + value + ", \"" + target.name + "\")";
         }
         if (isNativeInteger(source)) {
@@ -473,7 +473,7 @@ std::string Generator::emitParseToBuiltin(const CallExpr& c) {
         return "::cp3::runtime::toString(" + value + ")";
     }
     if (source.kind == TypeKind::String) {
-        return "::cp3::runtime::checked::parseFloat<double>(" + value +
+        return "::cp3::runtime::checked::floatingFromText<double>(" + value +
                ", \"f64\")";
     }
     if (isNativeInteger(source)) {

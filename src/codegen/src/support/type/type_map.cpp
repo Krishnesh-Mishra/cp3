@@ -393,7 +393,7 @@ std::string nativeLiteralInitText(const Type& native, const std::string& raw) {
         }
     }
     // 128-bit (or an unsigned 64-bit boundary): the exact checked parser.
-    return "::cp3::runtime::checked::parseInt<" + std::string(row->cpp) +
+    return "::cp3::runtime::checked::integerFromText<" + std::string(row->cpp) +
            ">(std::string(\"" + cleaned + "\"), \"" + row->cpp + "\")";
 }
 

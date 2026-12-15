@@ -96,7 +96,7 @@ packing itself fits in 32 bits) and spells integer division by 16 as
 alphabet is a flat `i64[64]` array of ASCII codes in alphabet order. CP3 looks alphabet codes up with
 `charCodeAt(parseTo<usize>(index))` converted by `parseTo<i64>(...)`,
 and spells the Phase 3 literals with `parseTo<i64>(200)` /
-`parseTo<i64>(201)`, because native mode has no implicit
-`number` to `i64` conversion. Generation, index formulas, pad
+`parseTo<i64>(201)`, because there is no implicit
+`i32` to `i64` conversion. Generation, index formulas, pad
 handling, decode formulas and fold order are otherwise identical in
 all eight entries.

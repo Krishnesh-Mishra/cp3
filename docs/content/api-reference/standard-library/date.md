@@ -47,7 +47,7 @@ The zero-argument getters below may also be read as properties without calling t
 
 ## Changing a date in place (`set*` family)
 
-Each of these rewrites the date itself and returns the new millisecond count (`f64` in a `"typescript"` project).
+Each of these rewrites the date itself and returns the new millisecond count (`i64`).
 
 | Name | Signature | Parameters | Returns | What it does |
 | --- | --- | --- | --- | --- |
@@ -63,7 +63,7 @@ There are no separate `setUTC*` setters (`setUTCFullYear`, `setUTCMonth`, `setUT
 
 ## Moving and comparing (the `add*` family — original untouched)
 
-Each step may be negative; fractional steps (in a `"typescript"` project) are rounded to the nearest millisecond. A day is exactly 86,400,000 ms — there is no daylight-saving adjustment anywhere in this module.
+Each step may be negative; fractional steps are rounded to the nearest millisecond. A day is exactly 86,400,000 ms — there is no daylight-saving adjustment anywhere in this module.
 
 | Name | Signature | Parameters | Returns | What it does |
 | --- | --- | --- | --- | --- |

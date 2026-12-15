@@ -17,7 +17,7 @@ import { Buffer } from "std/data";
 //
 // Source: benchmarks/cases/sha256-churn/cp3/src/index.cp3
 //
-// v0.3.0: native mode has no `number` and no implicit conversions, so every
+// CP3 has no `number` type and no implicit conversions, so every
 // stdlib-derived term is converted explicitly with parseTo<i64>. The fold
 // stays far below 2^53, so the values are unchanged.
 

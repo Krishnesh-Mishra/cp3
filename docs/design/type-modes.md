@@ -1,5 +1,15 @@
 # Type modes — v0.3.0 contract
 
+> **Superseded in v0.4.0.** CP3 is native-only in every project: the
+> `typeSystem` manifest field is retired (any value is an error), there is
+> no typescript mode, and the `Number` facade plus the `parseInt` /
+> `parseFloat` globals are removed in favour of `parseTo<T>`. The current
+> rules live in
+> [`docs/content/language/07-native-types/01-project-type-system.md`](../content/language/07-native-types/01-project-type-system.md)
+> and the [v0.4.0 release notes](../content/releases/v0.4.0.md). This file
+> is kept as the v0.3.0 design record only; statements below describing
+> either mode as available no longer hold.
+
 Status: **DRAFT — Phase 0, pending lead approval.**
 This document is the single contract for the v0.3.0 work split (Agent A: `src/**`,
 Agent B: `tests/**` + `benchmarks/**` + `examples/**`, Agent C: `docs/**`,

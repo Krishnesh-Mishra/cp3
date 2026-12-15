@@ -17,8 +17,8 @@
 //
 // v0.3.0 §3.6: a numeric conversion never loses information silently. A value
 // out of range (or a fraction into an integer slot) throws a `RangeError`; text
-// that is not a valid number at all throws a `SyntaxError`. The integer text
-// parser (`parseInt`) backs `parseTo` on a runtime string and the
+// that is not a valid number at all throws a `SyntaxError`. The exact integer
+// text parser (`integerFromText`) backs `parseTo` on a runtime string and the
 // package-boundary string -> integer conversion.
 // =============================================================================
 #pragma once
@@ -40,7 +40,7 @@ namespace cp3::runtime::checked {
 // Forward declaration: the exact text parser below is the 128-bit-safe
 // narrowing path (a 128-bit source cannot go through `double` without loss).
 template <typename T>
-T parseInt(const std::string& text, const char* target);
+T integerFromText(const std::string& text, const char* target);
 
 namespace detail {
 
@@ -403,7 +403,7 @@ T narrow(A value, const char* target) {
         }
     } else {
         // Preserve all digits on the 128-bit path.
-        return parseInt<T>(::cp3::runtime::toString(value), target);
+        return integerFromText<T>(::cp3::runtime::toString(value), target);
     }
 }
 
@@ -421,9 +421,9 @@ T narrow(A value, const char* target) {
 // spellings cp3's own integer literals accept).
 // ---------------------------------------------------------------------------
 template <typename T>
-T parseInt(const std::string& text, const char* target) {
+T integerFromText(const std::string& text, const char* target) {
     static_assert(std::is_integral_v<T> && !std::is_same_v<T, bool>,
-                  "parseInt<T> requires an integer T");
+                  "integerFromText<T> requires an integer T");
     std::size_t i = 0;
     const auto isSpace = [](char c) {
         return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f' ||
@@ -530,7 +530,7 @@ T parseDecimalInt(const std::string& text, const char* target) {
     if (digits > last || text.find_first_not_of("0123456789", digits) <= last) {
         detail::badText(text, target);
     }
-    return parseInt<T>(text, target);
+    return integerFromText<T>(text, target);
 }
 
 // ---------------------------------------------------------------------------
@@ -539,7 +539,7 @@ T parseDecimalInt(const std::string& text, const char* target) {
 // target's range throws `RangeError`.
 // ---------------------------------------------------------------------------
 template <typename T>
-T parseFloat(const std::string& text, const char* target) {
+T floatingFromText(const std::string& text, const char* target) {
     const auto first = text.find_first_not_of(" \t\n\r\f\v");
     if (first == std::string::npos) detail::badText(text, target);
     const bool negative = text[first] == '-';
@@ -547,7 +547,7 @@ T parseFloat(const std::string& text, const char* target) {
     if (start + 1 < text.size() && text[start] == '0') {
         const char prefix = text[start + 1];
         if (prefix == 'b' || prefix == 'B' || prefix == 'o' || prefix == 'O') {
-            const auto magnitude = parseInt<unsigned __int128>(text.substr(start), target);
+            const auto magnitude = integerFromText<unsigned __int128>(text.substr(start), target);
             const T value = narrow<T>(magnitude, target);
             return negative ? -value : value;
         }

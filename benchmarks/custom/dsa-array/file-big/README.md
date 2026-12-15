@@ -61,8 +61,7 @@ text encoding changes.
   before summing.
 - cp3: `fs.writeFileSync(file, data)`, `fs.readFileSync(file)`; the read result
   is a string whose `length` is bytes and whose `[i]` is a byte number. Build
-  the payload with `SEED.repeat(SIZE / 64)` rather than repeated `+=`. Use
-  `typeSystem: "rust"` in `package.json`.
+  the payload with `SEED.repeat(SIZE / 64)` rather than repeated `+=`.
 
 The timed section includes the write, the read and the fold. Build the payload
 once before the loop; do not rebuild it on every iteration.

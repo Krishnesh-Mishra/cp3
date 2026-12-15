@@ -262,7 +262,7 @@ Two implementation facts complete the picture.
 
 First, CP3 buffers are built on a pooled byte-block allocator: freed byte storage is cached per thread and reused for same-size allocations. This is invisible in your programs — it only means creation and destruction in tight loops reuse memory instead of asking the operating system every time. You never call it, configure it, or observe it directly.
 
-Second, the size helpers (`length`, `byteLength`) speak the project's **count width**: in a `"typescript"` package that width is the familiar `f64`; in a `"native"` package it is an exact unsigned integer width (`usize`), so counts never pass through floating point. The practical consequence for you is only this: lengths are always whole numbers, and you should never need to round them yourself.
+Second, the size helpers (`length`, `byteLength`) use the exact count width (`usize`), so counts never pass through floating point. The practical consequence for you is only this: lengths are always whole numbers, and you should never need to round them yourself.
 
 ## Recap
 

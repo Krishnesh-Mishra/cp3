@@ -273,7 +273,7 @@ Insertion order is not a cosmetic feature. It is a contract: code that walks a M
 
 ## How the Map stays fast
 
-Underneath, a Map pairs a dense hash index (key to entry) with an insertion-order list — one hash probe per lookup, values stored inline rather than per-entry allocations. That is why `set`/`get`/`has` feel constant-time even as the Map grows, and why the order list can be walked without touching the hash table. Two consequences are worth knowing. First, the hash is seeded per process (a denial-of-service defence borrowed into the runtime's bucket hashing), so bucket placement varies between runs — which is precisely why this course never lets you depend on anything but insertion order. Second, `size` and friends speak the project's count width: `f64` in a `"typescript"` package, an exact unsigned integer (`usize`) in a `"native"` package. Counts never pass through floating point in native code; in practice you just read `size` and use it.
+Underneath, a Map pairs a dense hash index (key to entry) with an insertion-order list — one hash probe per lookup, values stored inline rather than per-entry allocations. That is why `set`/`get`/`has` feel constant-time even as the Map grows, and why the order list can be walked without touching the hash table. Two consequences are worth knowing. First, the hash is seeded per process (a denial-of-service defence borrowed into the runtime's bucket hashing), so bucket placement varies between runs — which is precisely why this course never lets you depend on anything but insertion order. Second, `size` and friends use the exact count width (`usize`). Counts never pass through floating point; in practice you just read `size` and use it.
 
 ## Recap
 

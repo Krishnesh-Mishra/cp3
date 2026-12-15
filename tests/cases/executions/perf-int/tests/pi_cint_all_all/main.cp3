@@ -215,23 +215,24 @@ export function run_pi_cint_all_all(): undefined {
     console.log(-0);
     }
 
-    // Oracle: Number() converts booleans and null to integers.
+    // Oracle: parseTo<f64> converts booleans to floating point.
     {
     console.log(parseTo<f64>(true));
     console.log(parseTo<f64>(false));
     }
 
-    // Oracle: parseInt of a plain decimal string: 42.
+    // Oracle: parseTo<i64> of a plain decimal string: 42.
     {
     console.log(parseTo<i64>("42"));
     }
 
-    // Oracle: parseInt understands a hex prefix: 0xff is 255.
+    // Oracle: parseTo<i64> understands a hex prefix: 0xff is 255.
     {
     console.log(parseTo<i64>("0xff"));
     }
 
-    // Oracle: parseInt stops at the first non-digit: "42px" is 42.
+    // Oracle: slicing "42px" to "42" parses as 42 (parseTo rejects
+    // trailing characters, so the slice is explicit).
     {
     console.log(parseTo<i64>("42px".slice(0, 2)));
     }

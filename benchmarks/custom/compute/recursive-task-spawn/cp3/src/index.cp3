@@ -23,9 +23,9 @@ import console from "std/console";
 // ../README.md.
 //
 // Native i64 for depth, index, the fold and the checksum; bool (not
-// boolean) for the token in native mode. The Promise.all result is
-// summed over the fixed FANOUT bound rather than values.length (a usize
-// in native mode). Every intermediate stays far below 2^63: each node
+// boolean) for the token. The Promise.all result is
+// summed over the fixed FANOUT bound rather than values.length (a usize).
+// Every intermediate stays far below 2^63: each node
 // reduces modulo MOD before returning.
 
 const FANOUT: i64 = 3;

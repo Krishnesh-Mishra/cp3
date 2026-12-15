@@ -14,7 +14,7 @@ Most operations exist in two forms: a synchronous form (name suffixed `Sync`) th
 General rules:
 
 - Reading functions hand back text (`string`). The `encoding` argument on read calls is accepted for familiarity but ignored.
-- In a `"native"` project, byte lengths (`truncate` `len`, stream `chunkSize`, `FileHandle` read/truncate lengths) are `usize` and file sizes and volume counts are `u64`; in a `"typescript"` project they are `f64`.
+- Byte lengths (`truncate` `len`, stream `chunkSize`, `FileHandle` read/truncate lengths) are `usize` and file sizes and volume counts are `u64`.
 - `unlink` removes files only; `rmdir`/`rm` remove folders.
 - There is no `fs.promises` namespace and no callback form of the file operations — the promise API is right here on the default import (the one callback-shaped member is `watch`, below).
 - A `FileHandle`'s `readFile()` is the exception to "text": it returns raw bytes (`Buffer` from [`std/data`](./buffer.md)).
@@ -92,9 +92,9 @@ Same operations, same arguments — they hand back a `Promise` instead of throwi
 
 | Record | Fields | Description |
 | --- | --- | --- |
-| `FileStats` | `size` (bytes; exact `u64` in `"native"` projects, `f64` in `"typescript"`), `isFile`, `isDirectory`, `isSymbolicLink` (true only via `lstat`), `modifiedAt`, `accessedAt`, `createdAt` (all `Date`; created is the epoch where no birth time is reported) | Everything `stat`/`lstat` know about one entry. |
+| `FileStats` | `size` (bytes; exact `u64`), `isFile`, `isDirectory`, `isSymbolicLink` (true only via `lstat`), `modifiedAt`, `accessedAt`, `createdAt` (all `Date`; created is the epoch where no birth time is reported) | Everything `stat`/`lstat` know about one entry. |
 | `Dirent` | `name` (`string`), `isFile`, `isDirectory`, `isSymbolicLink` (booleans describing the entry itself) | One entry inside a folder, from `readdir` with `withFileTypes` or a `Dir` handle. |
-| `Statfs` | `type` (the filesystem type code as decimal text — `"0"` where the platform reports none) and the counts `bsize`, `blocks`, `bfree`, `bavail`, `files`, `ffree` (exact `u64` in `"native"`, `f64` in `"typescript"`) | Volume-level facts: block size, total/free blocks, total/free files. |
+| `Statfs` | `type` (the filesystem type code as decimal text — `"0"` where the platform reports none) and the counts `bsize`, `blocks`, `bfree`, `bavail`, `files`, `ffree` (exact `u64`) | Volume-level facts: block size, total/free blocks, total/free files. |
 
 `fs.constants` is a property bag of ready-made numbers, not a function: access checks `F_OK` (0) / `R_OK` (4) / `W_OK` (2) / `X_OK` (1), the core open flags `O_RDONLY`/`O_WRONLY`/`O_RDWR`/`O_CREAT`/`O_EXCL`/`O_TRUNC`/`O_APPEND`/`O_SYNC` (platform values), and copy modes `COPYFILE_EXCL`/`COPYFILE_FICLONE`/`COPYFILE_FICLONE_FORCE` (1/2/4). All are plain `f64`s.
 

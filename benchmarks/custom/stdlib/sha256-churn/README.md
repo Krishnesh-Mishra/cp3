@@ -22,7 +22,7 @@ entry, so runs are deterministic and integer-exact.
 
 | language | SHA-256 surface | digest read |
 | --- | --- | --- |
-| cp3 | `std/crypto` `crypto.sha256(data)` | hex string, first 8 hex digits through `parseInt("0x" + ...)` |
+| cp3 | `std/crypto` `crypto.sha256(data)` | hex string, first 8 hex digits through `parseTo<i64>("0x" + ...)` |
 | go | `crypto/sha256` `sha256.Sum256` | `encoding/binary` big-endian `Uint32` of `sum[:4]` |
 | js | `node:crypto` one-shot `hash("sha256", data)` | `parseInt` of the first 8 hex digits |
 | python | `hashlib.sha256(data).digest()` | `int.from_bytes(digest[:4], "big")` |

@@ -16,7 +16,7 @@ Principal behaviours:
 - `length` counts **bytes**, not characters.
 - A `Buffer` is mutable and shared: `slice`/`subarray` look through the same bytes, assignment copies the handle (both names see the same bytes), and `Buffer.from(someBuffer)` is the copying form. Two buffers compare by their byte contents.
 - Encodings (how bytes become text and back): `"utf8"`/`"utf-8"` (default), `"hex"`, `"base64"`, `"base64url"` (`"base64Url"` also accepted), `"ascii"`, `"latin1"`/`"binary"`, `"utf16le"`/`"ucs2"`/`"utf-16le"`. An unknown encoding *written in source* is a compile-time error; one that only shows up at run time is validated then and throws a catchable error.
-- Widths: in a `"native"` project `Buffer.length` is `usize`, indexes are `isize`, and single-byte reads are `u8`; `"typescript"` projects keep `f64`.
+- Widths: `Buffer.length` is `usize`, indexes are `isize`, and single-byte reads are `u8`.
 
 ## Making buffers (`Buffer.` statics)
 

@@ -122,11 +122,11 @@ resolved await when `i % 4096 === 0` and returns
 once per iteration in a top-level `while` loop with no retention
 array.
 
-Two native-mode spellings are forced (both verified by building this
+Two spellings are forced (both verified by building this
 entry): `String.fromCharCode` takes `u16` and `charCodeAt` takes
 `usize`, so the `i64` codes/indices/length go through
 `parseTo<u16>(...)` / `parseTo<usize>(...)` / `parseTo<i64>(...)` - no
-implicit numeric conversions in native mode (CP3411 otherwise). And
+implicit numeric conversions (CP3411 otherwise). And
 the resolved dummy is typed `<i64>`: `let dummy: i64 = 0;` followed by
 `await Promise.resolve(dummy)` carries `Promise<i64>`, where the
 literal spelling `Promise.resolve(0)` infers `Promise<number>` (the

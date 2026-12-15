@@ -34,7 +34,7 @@ inline int scoreFile(const char* path) {
 }
 ```
 
-From the project's root, install the adapter with `cp3c native-install ./scoring.hpp --name scoring`. Create `src/score-worker.cp3` in the same native-mode project.
+From the project's root, install the adapter with `cp3c native-install ./scoring.hpp --name scoring`. Create `src/score-worker.cp3` in the same project.
 
 ```ts
 import native "scoring" as scoring;

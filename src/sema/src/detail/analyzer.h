@@ -419,8 +419,8 @@ private:
     // Enum member access (`Color.Green`, spec 04; checks/enum_check.cpp).
     Type enumMember(const Type& ot, const std::string& prop, const SourceSpan& span);
     Type stringMember(const std::string& prop);
-    // Language-level Number methods (`toFixed`, ...) and statics
-    // (`Number.isInteger`, constants).
+    // f64 formatting methods (`toFixed`, `toString`, ...). The `Number`
+    // facade statics were removed; only instance methods remain.
     Type numberMember(const std::string& prop);
     // Ambient std namespaces and the `String(x)` global.
     std::optional<Type> stdNamespaceMember(const std::string& ns,
@@ -488,6 +488,16 @@ private:
     // fromCallback/runBlocking generic inference and the capture-free
     // worker check.
     bool tryInferIoMemberCall(CallExpr& call, MemberExpr& m, Type& out);
+    // std/concurrency `SharedResource<T>` (src/std/concurrency/sema.cpp):
+    // the constructor statics (`create` / `getOrCreate`) and the handle
+    // member surface (`release`, adapters, forwarded T methods).
+    std::optional<Type> sharedResourceCtorMember(const std::string& prop);
+    std::optional<Type> sharedResourceHandleMember(const Type& ot,
+                                                   const std::string& prop,
+                                                   const SourceSpan& span);
+    bool tryInferSharedResourceCall(CallExpr& call, MemberExpr& m, Type& out);
+    bool tryInferSharedResourceHandleCall(CallExpr& call, MemberExpr& m,
+                                          Type& out);
     bool tryInferStringBuiltin(CallExpr& call, const Identifier& id, Type& out);
 
     // --- std/network (src/std/network/sema.cpp) ------------------------------
@@ -1002,6 +1012,7 @@ std::vector<std::string> jsonMemberNames();
 std::vector<std::string> cryptoMemberNames();
 std::vector<std::string> fsMemberNames();
 std::vector<std::string> ioMemberNames();
+std::vector<std::string> sharedResourceCtorMemberNames();
 std::vector<std::string> dateMemberNames();
 std::vector<std::string> dateInstanceMemberNames();
 std::vector<std::string> urlMemberNames();
@@ -1036,6 +1047,7 @@ StdMemberDoc jsonMemberDoc(const std::string& prop);
 StdMemberDoc cryptoMemberDoc(const std::string& prop);
 StdMemberDoc fsMemberDoc(const std::string& prop);
 StdMemberDoc ioMemberDoc(const std::string& prop);
+StdMemberDoc sharedResourceCtorMemberDoc(const std::string& prop);
 StdMemberDoc fsStatsMemberDoc(const std::string& prop);
 std::vector<std::string> fsStatsMemberNames();
 StdMemberDoc dateMemberDoc(const std::string& prop);
