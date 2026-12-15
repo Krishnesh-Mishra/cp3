@@ -341,6 +341,8 @@ namespace {
 //                   paired with eventloop.cpp.
 //   parallel.cpp  - the `parallel.*` engine (spec 13). `worker(...)` uses the
 //                   loop, not the pool, so worker.hpp does not select it.
+//   shared_resource.cpp - the SharedResource owner-thread registry core
+//                   (cp3/parallel/shared_resource.hpp).
 //
 // Since D72 the console family's TUs are selected by the console native row
 // (src/std/console/native.hpp), not discovered here.
@@ -365,6 +367,7 @@ constexpr RuntimeUnit kRuntimeUnits[] = {
      "cp3/std/network.hpp|cp3/std/io.hpp|cp3/std/process.hpp|cp3/std/fs.hpp"},
     {"uv_loop.cpp", "cp3/std/network.hpp|cp3/std/io.hpp|cp3/std/fs.hpp|cp3/std/process.hpp"},
     {"parallel.cpp", "cp3/parallel/parallel.hpp|parallelRunAll|ThreadPool"},
+    {"shared_resource.cpp", "cp3/parallel/shared_resource.hpp"},
 };
 
 // Every .cpp under the runtime directory, so discovery tracks the layout. The

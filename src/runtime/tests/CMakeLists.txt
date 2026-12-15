@@ -12,6 +12,7 @@ set(cp3_runtime_test_units
     promise_all_test
     promise_test
     worker_test
+    shared_resource_test
     cycle_test
     counted_pipeline_test
     set_insertion_test

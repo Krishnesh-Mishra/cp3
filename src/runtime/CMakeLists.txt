@@ -29,6 +29,7 @@ set(cp3_runtime_sources
     src/async/uv_loop.cpp
     src/async/timers.cpp
     src/parallel/parallel.cpp
+    src/parallel/shared_resource.cpp
     src/async/promise.cpp
     src/core/runtime.cpp
     src/core/bucket_hash.cpp
