@@ -1062,9 +1062,13 @@ StdMemberDoc dateInstanceMemberDoc(const std::string& prop);
 StdMemberDoc processExecResultDoc(const std::string& prop);
 StdMemberDoc processSpawnHandleDoc(const std::string& prop);
 StdMemberDoc processMemoryUsageDoc(const std::string& prop);
+StdMemberDoc processStdinStreamDoc(const std::string& prop);
+StdMemberDoc processStdioStreamDoc(const std::string& prop);
 std::vector<std::string> processExecResultMemberNames();
 std::vector<std::string> processSpawnHandleMemberNames();
 std::vector<std::string> processMemoryUsageMemberNames();
+std::vector<std::string> processStdinStreamMemberNames();
+std::vector<std::string> processStdioStreamMemberNames();
 // The `Map` / `Set` members (std/collections).
 StdMemberDoc collectionsMemberDoc(const std::string& family,
                                    const std::string& prop);

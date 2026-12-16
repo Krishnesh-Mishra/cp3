@@ -7,9 +7,10 @@
 // sema never needs to change for this family.
 //
 // The typed surface is the documented set (STDLIB docs §04, process section):
-// `argv`, `env`, `exit`, `exec`, `spawn`. `exec`/`spawn` resolve to the
-// `$process:ExecResult` / `$process:SpawnHandle` marker shapes below, which
-// codegen (src/std/process/codegen.cpp) recognises by name. The shapes are
+// kProcessRows/kSpawnHandleRows/kStdioStreamRows/kStdinStreamRows below.
+// `exec`/`spawn` resolve to the `$process:ExecResult` /
+// `$process:SpawnHandle` marker shapes below, which codegen
+// (src/std/process/codegen.cpp) recognises by name. The shapes are
 // CLOSED: the docs pin them as interfaces with exactly these fields, so
 // `result.stdout` types as the string it is (an ambient field would silently
 // compare unequal and could not take `.length`; see member_check.cpp) and an
@@ -75,7 +76,7 @@ const DocRow kProcessRows[] = {
     {"exit", "exit(code: i32): void",
      "Ends the program with the exit code `code`."},
     {"exec",
-     "exec(cmd: string, args: string[], options?: SpawnOptions): Promise<ExecResult>",
+     "exec(cmd: string, args: string[], options?: { env?: Map<string, string>, cwd?: string, timeout?: number, signal?: AbortSignal }): Promise<ExecResult>",
      "Runs `cmd` with `args` and resolves once the process has finished, with "
      "its `ExecResult`.\n\n"
      "A non-zero exit code does not reject the promise - check "
@@ -88,7 +89,7 @@ const DocRow kProcessRows[] = {
      "`signal` (an `AbortSignal`; already aborted rejects, a later abort "
      "kills the tree)."},
     {"spawn",
-     "spawn(cmd: string, args: string[], options?: SpawnOptions): SpawnHandle",
+     "spawn(cmd: string, args: string[], options?: { env?: Map<string, string>, cwd?: string, timeout?: number, signal?: AbortSignal }): SpawnHandle",
      "Runs `cmd` with `args` and returns a live `SpawnHandle` right away, so "
      "the output can be consumed as it arrives. `options` takes the same "
      "`env` / `cwd` / `timeout` / `signal` fields as `exec` (an invalid "
@@ -124,11 +125,15 @@ const DocRow kProcessRows[] = {
      {"stdout", "stdout: StdioStream",
       "A writable stream for the process standard output; `.write(s)` emits "
       "`s` (text or raw `Buffer` bytes) with no newline, then flushes. "
+      "`.writev(buffers)` writes several `Buffer`s with one flush, and "
+      "`flush()` flushes on demand. "
       "`.isTTY` / `.columns` / `.rows` describe the terminal (0 when not a "
       "TTY)."},
      {"stderr", "stderr: StdioStream",
       "A writable stream for the process standard error; `.write(s)` emits "
       "`s` (text or raw `Buffer` bytes) with no newline, then flushes. "
+      "`.writev(buffers)` writes several `Buffer`s with one flush, and "
+      "`flush()` flushes on demand. "
       "`.isTTY` / `.columns` / `.rows` describe the terminal (0 when not a "
       "TTY)."},
      {"on",
@@ -146,7 +151,9 @@ const DocRow kProcessRows[] = {
       "The process standard input: `.readAll()` resolves with every byte to "
       "EOF, `.readLines()` with every line to EOF, `.readLine()` with the "
       "next line (`\"\"` on EOF), and `.on(\"line\" | \"close\", ...)` "
-      "observes lines as they arrive."},
+      "observes lines as they arrive. "
+      "`.read()` / `.readInto(buffer)` read raw bytes, and "
+      "`.setRawMode(enabled)` toggles raw terminal mode."},
 };
 
 // The documented fields of an `ExecResult` value.
@@ -448,12 +455,12 @@ StdMemberDoc processStdinStreamDoc(const std::string& prop) {
     return memberDoc(kStdinStreamRows, prop);
 }
 
-// The stdin/stdio doc fns are defined here (the SpawnHandle pattern) but are
-// not yet declared in detail/analyzer.h nor dispatched in
+// The stdin/stdio doc fns are defined here (the SpawnHandle pattern) and
+// declared in detail/analyzer.h, but not yet dispatched in
 // src/sema/src/checks/type/std_check.cpp (stdInstanceMemberDoc has no
-// $process:StdinStream/$process:StdioStream arm) - wiring those two spots is
-// outside this family's files, so the rows ride along as the family's own
-// record until the lead adds the dispatch.
+// $process:StdinStream/$process:StdioStream arm) - that dispatch is outside
+// this family's files, so the rows ride along as the family's own record
+// until the lead adds the dispatch.
 StdMemberDoc processStdioStreamDoc(const std::string& prop) {
     return memberDoc(kStdioStreamRows, prop);
 }

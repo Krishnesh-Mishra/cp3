@@ -66,7 +66,7 @@ The `SpawnHandle` members:
 | `closeStdin` | `closeStdin(): void` | — | `void` | Signals end-of-file on the child's input, so a child reading until EOF can finish. Idempotent; later writes are no-ops. |
 | `wait` | `wait(): Promise<i32>` | — | `Promise<i32>` | The child's exit code — the same payload as the `"exit"` announcement. Repeatable, and resolves immediately if the child has already exited. |
 | `kill` | `kill(): void` | — | `void` | Asks the child itself to stop; it then reports `"exit"` with a platform-dependent non-zero code. |
-| `kill` | `kill(options: { tree: boolean }): void` | `{ tree: true }` for the whole descendant tree; `{ tree: false }` for the child only | `void` | With `tree: true`, terminates the child and its descendants (a descendant walk on Windows, the child's process group on POSIX); with `tree: false`, the child only. |
+| `kill` | `kill(options?: { tree: boolean }): void` | `{ tree: true }` for the whole descendant tree; `{ tree: false }` for the child only | `void` | With `tree: true`, terminates the child and its descendants (a descendant walk on Windows, the child's process group on POSIX); with `tree: false`, the child only. |
 
 Callbacks arrive as ordinary event-loop tasks.
 

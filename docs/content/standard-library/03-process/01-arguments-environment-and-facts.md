@@ -43,9 +43,9 @@ Exact values depend on how the executable was launched (wrappers and launchers m
 `process.env` is a `Map<string, string>` — a proper map object with `get`/`has`/`set` methods:
 
 ```ts
-const env = process.env;
-if (env.has("APP_MODE")) {
-  const mode = env.get("APP_MODE"); // string | undefined
+const settings = process.env;
+if (settings.has("APP_MODE")) {
+  const mode = settings.get("APP_MODE"); // string | undefined
   console.log("mode:", mode);
 }
 ```

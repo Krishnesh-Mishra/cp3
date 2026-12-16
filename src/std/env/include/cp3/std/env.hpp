@@ -35,8 +35,9 @@
 //     stripped, and an unquoted value's trailing ` # comment` dropped. A line
 //     without `=` is skipped (lenient, dotenv-style). Values are written into
 //     process.env through `envSet`; the OS environment itself is never
-//     modified (children of process.exec/spawn inherit the OS environment
-//     only).
+//     modified (children of process.exec/spawn inherit the `process.env`
+//     Map contents, with the spawn/exec `options.env` overlay applied on
+//     top, rather than the raw OS environment).
 // =============================================================================
 #pragma once
 

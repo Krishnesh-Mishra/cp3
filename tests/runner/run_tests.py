@@ -768,6 +768,12 @@ def evaluate(case: Case, compiler: Path, timeout: float,
         return Outcome(case, "skipped", "interrupted")
     cmd = [str(compiler), mode, str(case.cp3_path.resolve())]
     stdin_spec = case.spec.get("stdin")
+    if "stdin" in case.spec and not isinstance(stdin_spec, str):
+        return Outcome(
+            case,
+            "failed",
+            f"case spec 'stdin' must be a string, got {type(stdin_spec).__name__}",
+        )
     stdin_data = stdin_spec.encode("utf-8") if isinstance(stdin_spec, str) else None
     try:
         rc, out, err = _run_bounded(cmd, case.cp3_path.parent, timeout, cancelled,

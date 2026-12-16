@@ -1238,7 +1238,7 @@ Promise<std::string> stdinReadAll() {
     std::string text;
     {
         std::lock_guard<std::mutex> lock(st.mutex);
-        if (st.eof) {
+        if (st.closed || st.eof) {
             done = true;
             text = st.raw;
         } else {
@@ -1257,7 +1257,7 @@ Promise<Array<std::string>> stdinReadLines() {
     std::vector<std::string> lines;
     {
         std::lock_guard<std::mutex> lock(st.mutex);
-        if (st.eof) {
+        if (st.closed || st.eof) {
             done = true;
             std::string cur;
             for (char ch : st.raw) {
@@ -1293,7 +1293,7 @@ Promise<std::string> stdinReadLine() {
             done = true;
             line = st.lines.front();
             st.lines.pop_front();
-        } else if (st.eof) {
+        } else if (st.closed || st.eof) {
             done = true;
         } else {
             st.pendingLines.push_back(promise);
@@ -1311,9 +1311,20 @@ Promise<::cp3::runtime::buffer::Buffer> stdinRead() {
     pending.readPromise =
         Promise<::cp3::runtime::buffer::Buffer>::pending();
     auto promise = pending.readPromise;
+    bool closed = false;
     {
         std::lock_guard<std::mutex> lock(st.mutex);
-        st.pendingRawReads.push_back(std::move(pending));
+        // Closed stdin stops accepting new reads: settle EOF-style at once
+        // instead of queueing (already-pending reads are untouched).
+        if (st.closed) {
+            closed = true;
+        } else {
+            st.pendingRawReads.push_back(std::move(pending));
+        }
+    }
+    if (closed) {
+        return Promise<::cp3::runtime::buffer::Buffer>::resolve(
+            ::cp3::runtime::buffer::Buffer());
     }
     // Serve immediately when bytes are already buffered (the caller is the
     // loop thread, so settling here is the same shape as `stdinReadLine`
@@ -1333,10 +1344,18 @@ Promise<double> stdinReadInto(const ::cp3::runtime::buffer::Buffer& buffer) {
     pending.intoPromise = Promise<double>::pending();
     pending.target = buffer;
     auto promise = pending.intoPromise;
+    bool closed = false;
     {
         std::lock_guard<std::mutex> lock(st.mutex);
-        st.pendingRawReads.push_back(std::move(pending));
+        // Closed stdin stops accepting new reads: settle EOF-style at once
+        // instead of queueing (already-pending reads are untouched).
+        if (st.closed) {
+            closed = true;
+        } else {
+            st.pendingRawReads.push_back(std::move(pending));
+        }
     }
+    if (closed) return Promise<double>::resolve(0.0);
     drainRawReads();
     return promise;
 }
@@ -1344,12 +1363,14 @@ Promise<double> stdinReadInto(const ::cp3::runtime::buffer::Buffer& buffer) {
 void stdinAddLineListener(std::function<void(std::string)> listener) {
     startStdinReader();
     std::lock_guard<std::mutex> lock(stdinState().mutex);
+    if (stdinState().closed) return;
     stdinState().lineListeners.push_back(std::move(listener));
 }
 
 void stdinAddCloseListener(std::function<void(std::string)> listener) {
     startStdinReader();
     std::lock_guard<std::mutex> lock(stdinState().mutex);
+    if (stdinState().closed) return;
     stdinState().closeListeners.push_back(std::move(listener));
 }
 

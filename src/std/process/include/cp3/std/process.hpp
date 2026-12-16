@@ -33,7 +33,9 @@
 //   process.uptime()          -> `uptime()` (process lifetime in seconds)
 //   process.memoryUsage()     -> `MemoryUsage` (rss only; rest 0)
 //   process.stdout / .stderr  -> `cp3::runtime::process::StdioStream`
-//                               (`.write(string)` -> C++ write; no newline)
+//                               (`.write(string|Buffer)` / `.writev(..)` /
+//                               `.flush()` -> C++ write/flush, no newline;
+//                               `.isTTY` / `.columns` / `.rows` terminal facts)
 //   process.hrtime()          -> `std::tuple<double, double>` ([sec, nsec])
 //
 // -----------------------------------------------------------------------------

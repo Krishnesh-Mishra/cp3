@@ -64,7 +64,7 @@ child.on("stderr", (chunk: string): undefined => {
   console.error("err:", chunk);
 });
 
-child.on("exit", (code: f64): undefined => {
+child.on("exit", (code: i32): undefined => {
   console.log("finished with", code);
 });
 ```
@@ -82,7 +82,7 @@ Step by step:
 
 3. **Register listeners immediately.** Output may arrive before a late-registered listener exists; events are delivered through the CP3 event loop as tasks, so the loop must be allowed to drain for callbacks to run. A child that cannot be started **throws synchronously** from `spawn` — it does not hand you a handle that later reports an ordinary exit.
 
-The event name should be a string literal when your callback accepts the payload, because the payload type depends on the event (`"exit"` → `f64`, the others → `string`). A parameterless callback is fine when you only need "it happened".
+The event name should be a string literal when your callback accepts the payload, because the payload type depends on the event (`"exit"` → `i32`, the others → `string`). A parameterless callback is fine when you only need "it happened".
 
 Prefer awaiting the verdict over listening for it? `child.wait(): Promise<i32>` resolves with the same exit code the `"exit"` event carries. It can be called repeatedly, and if the child has already exited it resolves immediately:
 
@@ -233,7 +233,7 @@ child.on("data", (chunk: string): undefined => {
   console.log("match:", chunk);
   return undefined;
 });
-child.on("exit", (code: f64): undefined => {
+child.on("exit", (code: i32): undefined => {
   console.log("grep finished, code", code, "(1 = no matches)");
   return undefined;
 });
@@ -270,7 +270,7 @@ Do not port Node code by swapping only the import path: identify which behavior 
 | Member | Returns | In one sentence |
 | --- | --- | --- |
 | `exec(cmd, args, options?)` | `Promise<ExecResult>` | Run, capture all output, resolve with `{stdout, stderr, exitCode}`; rejects only on launch failure (timeout/abort resolve too) |
-| `spawn(cmd, args, options?)` | `SpawnHandle` | Start now; `on`/`write`/`kill`; launch failure throws |
+| `spawn(cmd, args, options?)` | `SpawnHandle` | Start now; `on`/`write`/`closeStdin`/`wait`/`kill`; launch failure throws |
 | `options.env` / `cwd` / `timeout` / `signal` | — | Child env overlaid on `process.env` (`""` deletes); working directory; timeout in milliseconds kills the tree; `AbortSignal` kills the tree on abort |
 | `child.on("data"\|"stderr"\|"exit", cb)` | `void` | Live output chunks / exit code |
 | `child.wait()` | `Promise<i32>` | The exit code, awaitable and repeatable; immediate if already exited |

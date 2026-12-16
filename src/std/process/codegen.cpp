@@ -19,10 +19,10 @@
 //
 // The ExecResult fields map stdout -> out and stderr -> err (the C++ struct
 // keeps away from the stdio macros); the SpawnHandle methods
-// (`on`/`write`/`kill`) lower to the runtime member calls, the listener's
-// parameter types chosen by the literal event name ("data" and "stderr"
-// chunks are std::string, the "exit" code is the std exit-code width: i32 in
-// a Rust/C++ project, double in a TypeScript one).
+// (`on`/`write`/`closeStdin`/`wait`/`kill`) lower to the runtime member
+// calls, the listener's parameter types chosen by the literal event name
+// ("data" and "stderr" chunks are std::string, the "exit" code is the std
+// exit-code width: i32 in a Rust/C++ project, double in a TypeScript one).
 //
 // `args` lowers to the runtime's std::vector<std::string> (a string[] literal
 // or an Array<string> binding). Anything else is a type error (processArgs
