@@ -3,7 +3,6 @@
   "defaultOpen": false,
   "pagesIndex": "index",
   "pages": [
-    "index",
     "01-actor-broadcast.mdx",
     "02-actor-mailbox.mdx",
     "03-actor-ping-pong.mdx",

@@ -3,7 +3,6 @@
   "defaultOpen": false,
   "pagesIndex": "index",
   "pages": [
-    "index",
     "01-binary-serialization.mdx",
     "02-calc.mdx",
     "03-date-format.mdx",

@@ -3,7 +3,6 @@
   "defaultOpen": false,
   "pagesIndex": "index",
   "pages": [
-    "index",
     "01-array-growth.mdx",
     "02-array-parallel-sort.mdx",
     "03-array-sort.mdx",

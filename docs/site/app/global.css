@@ -7,9 +7,12 @@
 @theme {
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, monospace;
-  /* softer sidebar folder expand/collapse */
-  --animate-fd-collapsible-down: fd-collapsible-down 210ms cubic-bezier(0.22, 1, 0.36, 1);
-  --animate-fd-collapsible-up: fd-collapsible-up 180ms cubic-bezier(0.45, 0, 0.55, 1);
+}
+
+:root {
+  /* strong ease-out shared by sidebar/TOC motion (entered at 200-260ms) */
+  --ease-out-strong: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 html {
@@ -24,84 +27,136 @@ html {
 }
 
 /* the full-width sticky header (top bar + HeroUI tabs row, ~94px) spans
-   every column; offset the page, sidebar, and TOC below it */
+   every column; offset the page below it */
 #nd-page {
   padding-top: 7.5rem;
 }
 
-#nd-sidebar {
-  top: 6.25rem;
-  height: calc(100dvh - 6.75rem);
-  /* flat sidebar flush under the header, not a floating card;
-     no border - separation comes from the layout gutter */
-  margin: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-  backdrop-filter: none;
+/* anchored headings land below the sticky header, not under it */
+#nd-page :is(h2, h3, h4)[id] {
+  scroll-margin-top: 7rem;
+}
+
+/* ---- Custom sidebar (components/docs-sidebar.tsx) -------------------------
+   One row style for every page, chapter, and folder — same size, weight,
+   and colour. Active = full-strength colour + left indicator bar only. */
+
+/* layout column widths, driven by whether our sidebar/TOC rail is present */
+@media (min-width: 768px) {
+  #fd-glass-layout:has(> .docs-sidebar:not(.docs-sidebar-collapsed)) {
+    --fd-left-width: 280px;
+  }
 }
 
 /* narrower sidebar on md-lg so the article keeps comfortable width */
 @media (min-width: 768px) and (max-width: 1100px) {
-  #fd-glass-layout {
+  #fd-glass-layout:has(> .docs-sidebar:not(.docs-sidebar-collapsed)) {
     --fd-left-width: 248px;
   }
 }
 
-/* smooth auto-scroll to the active sidebar item */
-#nd-sidebar [data-radix-scroll-area-viewport] {
-  scroll-behavior: smooth;
-}
-
-#nd-toc {
-  top: 6.75rem;
-  height: calc(100dvh - 7.25rem);
-}
-
-/* ---- Sidebar ------------------------------------------------------------
-   Even rhythm everywhere, quiet hover (text brightens, no pill cover),
-   active page marked by a left indicator bar + medium weight. */
-
-/* uniform 2px rhythm: collapse fumadocs' mt-4 folder gaps */
-#nd-sidebar [data-state] {
-  margin-top: 0.125rem;
-}
-
-/* page rows: full-width flex rows (glass renders them inline-flex in a
-   grid), fumadocs' own px-2.5 py-1.5 padding kept for even spacing */
-#nd-sidebar a.inline-flex.rounded-lg {
+.docs-sidebar {
+  position: sticky;
+  top: 6.25rem;
+  height: calc(100dvh - 6.75rem);
   display: flex;
-  width: 100%;
+  flex-direction: column;
+  margin: 0;
+  background: transparent;
+  transition:
+    transform 260ms var(--ease-out-strong),
+    visibility 260ms;
+}
+
+.docs-sidebar-collapsed {
+  transform: translateX(calc(-100% - 1rem));
+  pointer-events: none;
+  visibility: hidden;
+}
+
+@media (max-width: 767px) {
+  .docs-sidebar {
+    display: none;
+  }
+}
+
+.docs-sidebar-head {
+  display: flex;
   align-items: center;
-  gap: 0.5rem;
+  justify-content: flex-end;
+  gap: 0.25rem;
+  padding: 0.5rem 0.75rem 0.25rem;
+}
+
+.docs-sidebar-head-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
   border-radius: 0.5rem;
   color: var(--color-fd-muted-foreground);
-  transition: color 120ms ease;
+  transition: color 160ms ease;
 }
 
-#nd-sidebar a.inline-flex.rounded-lg svg {
-  width: 1rem;
-  height: 1rem;
-  flex: none;
-  opacity: 0.75;
-}
-
-/* hover: brighten the text only, no background cover */
-#nd-sidebar a.inline-flex.rounded-lg:hover {
-  background: transparent;
+.docs-sidebar-head-btn:hover {
   color: var(--color-fd-foreground);
 }
 
-/* active leaf page: left bar + weight, no filled pill */
-#nd-sidebar a[aria-current='page'].rounded-lg {
-  background: transparent;
+.docs-sidebar-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0.25rem 0.75rem 1rem;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--color-fd-border) 70%, transparent) transparent;
+  mask-image: linear-gradient(to bottom, transparent, black 20px, black calc(100% - 20px), transparent);
+}
+
+.docs-side-tree {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+/* every row: identical typography, no exceptions for chapters vs pages */
+.docs-side-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.375rem 0.625rem;
+  border-radius: 0.5rem;
+  font-size: 0.875rem;
+  font-weight: 400;
+  line-height: 1.35;
+  text-align: left;
+  color: color-mix(in srgb, var(--color-fd-foreground) 72%, transparent);
+  transition: color 160ms ease;
+}
+
+button.docs-side-row {
+  cursor: pointer;
+}
+
+.docs-side-row:hover {
   color: var(--color-fd-foreground);
-  font-weight: 600;
+}
+
+.docs-side-row:focus-visible,
+.docs-side-chevron:focus-visible,
+.docs-sidebar-head-btn:focus-visible {
+  outline: 2px solid var(--color-fd-ring);
+  outline-offset: -2px;
+}
+
+/* active page (leaf or chapter index): colour + bar, never bold */
+.docs-side-row[aria-current='page'] {
+  color: var(--color-fd-foreground);
   position: relative;
 }
 
-#nd-sidebar a[aria-current='page'].rounded-lg::before {
+.docs-side-row[aria-current='page']::before {
   content: '';
   position: absolute;
   left: 0;
@@ -112,75 +167,99 @@ html {
   background: var(--color-fd-primary);
 }
 
-/* folder headings: identical style to page rows (no extra weight/color);
-   only the chevron distinguishes them */
-#nd-sidebar [data-state] > div:first-child {
+.docs-side-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.docs-side-icon {
+  display: inline-flex;
+  flex: none;
+  opacity: 0.75;
+}
+
+.docs-side-icon svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+.docs-side-folder-head {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.docs-side-folder-head .docs-side-row {
+  flex: 1;
+  min-width: 0;
+}
+
+.docs-side-chevron {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 0.375rem;
   color: var(--color-fd-muted-foreground);
-  font-weight: 400;
-  border-radius: 0.5rem;
-  transition: color 120ms ease;
+  transition: color 160ms ease;
 }
 
-#nd-sidebar [data-state] > div:first-child :is(a, button),
-#nd-sidebar [data-state] > :is(a, button) {
-  color: var(--color-fd-muted-foreground);
-  font-weight: 400;
-}
-
-#nd-sidebar [data-state] > :is(a, button):hover {
+.docs-side-chevron:hover {
   color: var(--color-fd-foreground);
 }
 
-/* hover only on the heading row itself (index folders), never inherited
-   from descendants: a broad [data-state] > div:first-child:hover also
-   matches folder roots, lighting up whole subtrees */
-#nd-sidebar [data-state] > div:first-child > a:hover {
-  color: var(--color-fd-foreground);
+.docs-side-chevron-icon {
+  width: 1rem;
+  height: 1rem;
+  transform: rotate(-90deg);
+  transition: transform 220ms var(--ease-out-strong);
 }
 
-/* folder index that is the current page: bold + bright, like leaf pages */
-#nd-sidebar [data-state] > div:first-child a[aria-current='page'] {
-  color: var(--color-fd-foreground);
-  font-weight: 600;
+.docs-side-chevron-icon[data-open] {
+  transform: rotate(0deg);
 }
 
-/* folder-index links (Types, JSON, JS/TS Migration...): gentle distinction
-   from button headings - medium weight, slightly brighter than muted,
-   no underline/decoration (that read as broken and drew the eye) */
-#nd-sidebar [data-state] > div:first-child > a:not([aria-current='page']) {
-  color: color-mix(in srgb, var(--color-fd-foreground) 78%, transparent);
-  font-weight: 500;
-  text-decoration: none;
-}
-
-#nd-sidebar [data-state] > div:first-child > a:hover {
-  text-decoration: none;
-}
-
-#nd-sidebar [data-state] > div:first-child svg {
-  width: 0.875rem;
-  height: 0.875rem;
-  opacity: 0.55;
+.docs-side-chevron-static {
+  display: inline-flex;
+  margin-inline-start: auto;
   flex: none;
 }
 
-/* indent a folder's children with a quiet guide line */
-#nd-sidebar [data-state] > .flex.flex-col {
-  margin-inline-start: 0.5rem;
-  padding-inline-start: 0.75rem;
-  border-inline-start: 1px solid
-    color-mix(in srgb, var(--color-fd-border) 65%, transparent);
+/* folder expand/collapse: grid-rows transition, retargets mid-flight */
+.docs-side-panel {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 220ms var(--ease-out-strong);
 }
 
-/* deeper levels (sub-pages inside a page) indent less per level, so
-   level-4 rows still fit the 280px sidebar */
-#nd-sidebar [data-state] [data-state] > .flex.flex-col {
-  margin-inline-start: 0.25rem;
+.docs-side-panel.is-open {
+  grid-template-rows: 1fr;
+}
+
+.docs-side-panel-inner {
+  overflow: hidden;
+  min-height: 0;
+}
+
+/* indent a folder's children with a quiet guide line */
+.docs-side-children {
+  margin-inline-start: 0.625rem;
+  padding-inline-start: 0.75rem;
+  padding-top: 2px;
+  border-inline-start: 1px solid color-mix(in srgb, var(--color-fd-border) 65%, transparent);
+}
+
+/* deeper levels indent less per level, so deep rows still fit the sidebar */
+.docs-side-children .docs-side-children {
+  margin-inline-start: 0.375rem;
   padding-inline-start: 0.5rem;
 }
 
-/* the "Documentation" separator on the unscoped (getting-started) tree */
-#nd-sidebar p.inline-flex.text-sm {
+.docs-side-separator {
   font-size: 0.6875rem;
   font-weight: 600;
   letter-spacing: 0.08em;
@@ -188,37 +267,194 @@ html {
   color: var(--color-fd-muted-foreground);
   margin-top: 0.75rem;
   margin-bottom: 0.125rem;
-  padding-top: 0.25rem;
-  padding-bottom: 0.25rem;
+  padding: 0.25rem 0.625rem;
 }
 
-/* on getting-started pages the sidebar is only the three intro pages;
-   the section folders live behind the header tabs */
-html[data-docs-section='getting-started'] #nd-sidebar p.inline-flex.text-sm,
-html[data-docs-section='getting-started'] #nd-sidebar p.inline-flex.text-sm ~ * {
+/* ---- Mobile drawer sidebar (same tree, slide-in panel) ------------------ */
+
+.docs-sidebar-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: rgb(0 0 0 / 45%);
+  backdrop-filter: blur(2px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 220ms ease;
+}
+
+.docs-sidebar-overlay.is-open {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.docs-sidebar-drawer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 51;
+  width: min(360px, calc(100vw - 3rem));
+  display: flex;
+  flex-direction: column;
+  background: var(--color-fd-background);
+  border-inline-start: 1px solid var(--color-fd-border);
+  box-shadow: -16px 0 40px rgb(0 0 0 / 25%);
+  transform: translateX(105%);
+  transition: transform 300ms var(--ease-drawer);
+}
+
+.docs-sidebar-drawer.is-open {
+  transform: translateX(0);
+}
+
+.docs-sidebar-drawer-head {
+  justify-content: space-between;
+  padding: 0.75rem 1rem 0.5rem;
+  border-bottom: 1px solid color-mix(in srgb, var(--color-fd-border) 60%, transparent);
+}
+
+.docs-sidebar-drawer-title {
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--color-fd-foreground);
+}
+
+@media (min-width: 768px) {
+  .docs-sidebar-drawer,
+  .docs-sidebar-overlay {
+    display: none;
+  }
+}
+
+/* ---- On-this-page TOC (components/docs-toc.tsx) -------------------------- */
+
+/* desktop rail: reserves the layout's right column at xl and up */
+.docs-toc-rail {
   display: none;
 }
 
-/* top row of the sidebar (GitHub / collapse buttons; brand is in the
-   header now, so keep it quiet with no divider) */
-#nd-sidebar > div:first-child {
+@media (min-width: 1280px) {
+  #fd-glass-layout:has(> .docs-toc-rail) {
+    --fd-right-width: 248px;
+  }
+
+  .docs-toc-rail {
+    display: block;
+    position: sticky;
+    top: 6.75rem;
+    height: calc(100dvh - 7.25rem);
+    overflow-y: auto;
+    padding: 1.75rem 1rem 1rem 0.25rem;
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--color-fd-border) 70%, transparent) transparent;
+  }
+}
+
+.docs-toc-title {
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-fd-muted-foreground);
+  margin-bottom: 0.5rem;
+}
+
+.docs-toc-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.docs-toc-link {
+  display: block;
+  padding: 0.25rem 0.5rem;
+  border-radius: 0.375rem;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  color: var(--color-fd-muted-foreground);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: color 160ms ease;
+}
+
+.docs-toc-link:hover {
+  color: var(--color-fd-foreground);
+}
+
+.docs-toc-link[data-active] {
+  color: var(--color-fd-primary);
+  font-weight: 500;
+}
+
+.docs-toc-link:focus-visible {
+  outline: 2px solid var(--color-fd-ring);
+  outline-offset: -2px;
+}
+
+/* below xl the rail is replaced by a collapsible panel atop the article */
+.docs-toc-mobile {
+  display: none;
+}
+
+@media (max-width: 1279.5px) {
+  .docs-toc-mobile {
+    display: block;
+    margin-block: 0.5rem 1rem;
+    border: 1px solid color-mix(in srgb, var(--color-fd-border) 80%, transparent);
+    border-radius: 0.75rem;
+    background: color-mix(in srgb, var(--color-fd-card, var(--color-fd-background)) 60%, transparent);
+  }
+}
+
+.docs-toc-mobile-head {
+  display: flex;
   align-items: center;
-  padding: 0.5rem 0.75rem;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.625rem 0.875rem;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--color-fd-foreground);
+  cursor: pointer;
+  text-align: left;
 }
 
-#nd-sidebar a[aria-label='GitHub'],
-#nd-sidebar button[aria-label='Hide Sidebar'],
-#nd-sidebar button[aria-label='Show Sidebar'] {
-  width: 2rem;
-  height: 2rem;
-  border-radius: 0.5rem;
-}
-
-#nd-sidebar a[aria-label='GitHub'] svg,
-#nd-sidebar button[aria-label='Hide Sidebar'] svg,
-#nd-sidebar button[aria-label='Show Sidebar'] svg {
+.docs-toc-mobile-chevron {
   width: 1rem;
   height: 1rem;
+  margin-inline-start: auto;
+  color: var(--color-fd-muted-foreground);
+  transform: rotate(-90deg);
+  transition: transform 200ms var(--ease-out-strong);
+}
+
+.docs-toc-mobile-chevron.is-open {
+  transform: rotate(0deg);
+}
+
+.docs-toc-mobile-panel {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 220ms var(--ease-out-strong);
+}
+
+.docs-toc-mobile-panel.is-open {
+  grid-template-rows: 1fr;
+}
+
+.docs-toc-mobile-inner {
+  overflow: hidden;
+  min-height: 0;
+}
+
+.docs-toc-mobile .docs-toc-list {
+  padding: 0 0.5rem 0.625rem;
+}
+
+.docs-toc-mobile .docs-toc-link {
+  white-space: normal;
 }
 
 /* HeroUI section tabs on small screens: natural tab widths (the list
@@ -229,102 +465,6 @@ html[data-docs-section='getting-started'] #nd-sidebar p.inline-flex.text-sm ~ * 
     width: auto;
     white-space: nowrap;
   }
-}
-
-/* ---- Mobile drawer sidebar: same rows/active treatment as desktop ---- */
-/* drawer must cover the sticky header (its own logo/close row lives there) */
-aside[class*='w-[360px]'] {
-  z-index: 60;
-}
-aside[class*='w-[360px]'] [data-state] {
-  margin-top: 0.125rem;
-}
-
-aside[class*='w-[360px]'] a.inline-flex.rounded-lg {
-  display: flex;
-  width: 100%;
-  align-items: center;
-  gap: 0.5rem;
-  border-radius: 0.5rem;
-  color: var(--color-fd-muted-foreground);
-  transition: color 140ms ease;
-}
-
-aside[class*='w-[360px]'] a.inline-flex.rounded-lg:hover {
-  background: transparent;
-  color: var(--color-fd-foreground);
-}
-
-aside[class*='w-[360px]'] a[aria-current='page'].rounded-lg {
-  background: transparent;
-  color: var(--color-fd-foreground);
-  font-weight: 600;
-  position: relative;
-}
-
-aside[class*='w-[360px]'] a[aria-current='page'].rounded-lg::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 22%;
-  height: 56%;
-  width: 2px;
-  border-radius: 2px;
-  background: var(--color-fd-primary);
-}
-
-aside[class*='w-[360px]'] [data-state] > div:first-child {
-  color: var(--color-fd-muted-foreground);
-  font-weight: 400;
-}
-
-aside[class*='w-[360px]'] [data-state] > div:first-child :is(a, button),
-aside[class*='w-[360px]'] [data-state] > :is(a, button) {
-  color: var(--color-fd-muted-foreground);
-  font-weight: 400;
-}
-
-aside[class*='w-[360px]'] [data-state] > :is(a, button):hover {
-  color: var(--color-fd-foreground);
-}
-
-aside[class*='w-[360px]'] [data-state] > div:first-child > a:hover {
-  color: var(--color-fd-foreground);
-}
-
-aside[class*='w-[360px]'] [data-state] > div:first-child a[aria-current='page'] {
-  color: var(--color-fd-foreground);
-  font-weight: 600;
-}
-
-aside[class*='w-[360px]'] [data-state] > div:first-child > a:not([aria-current='page']) {
-  color: color-mix(in srgb, var(--color-fd-foreground) 78%, transparent);
-  font-weight: 500;
-  text-decoration: none;
-}
-
-aside[class*='w-[360px]'] [data-state] > div:first-child > a:hover {
-  text-decoration: none;
-}
-
-aside[class*='w-[360px]'] [data-state] > .flex.flex-col {
-  margin-inline-start: 0.5rem;
-  padding-inline-start: 0.75rem;
-  border-inline-start: 1px solid
-    color-mix(in srgb, var(--color-fd-border) 65%, transparent);
-}
-
-aside[class*='w-[360px]'] [data-state] [data-state] > .flex.flex-col {
-  margin-inline-start: 0.25rem;
-  padding-inline-start: 0.5rem;
-}
-
-html[data-docs-section='getting-started'] aside[class*='w-[360px]'] p.inline-flex.text-sm,
-html[data-docs-section='getting-started']
-  aside[class*='w-[360px]']
-  p.inline-flex.text-sm
-  ~ * {
-  display: none;
 }
 
 /* ---- Small screens ------------------------------------------------------ */
@@ -340,7 +480,7 @@ html[data-docs-section='getting-started']
   }
 }
 
-/* ---- Morph transitions -------------------------------------------------- */
+/* ---- Page entrance ------------------------------------------------------- */
 
 /* page content gently settles in on navigation */
 #nd-page {
@@ -356,45 +496,6 @@ html[data-docs-section='getting-started']
     opacity: 1;
     transform: translateY(0);
   }
-}
-
-/* folder expand/collapse: height + fade (overrides fumadocs keyframes) */
-@keyframes fd-collapsible-down {
-  from {
-    height: 0;
-    opacity: 0;
-  }
-  to {
-    height: var(--radix-collapsible-content-height);
-    opacity: 1;
-  }
-}
-
-@keyframes fd-collapsible-up {
-  from {
-    height: var(--radix-collapsible-content-height);
-    opacity: 1;
-  }
-  to {
-    height: 0;
-    opacity: 0;
-  }
-}
-
-/* chevrons rotate smoothly */
-#nd-sidebar [data-state] svg,
-aside[class*='w-[360px]'] [data-state] svg {
-  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-/* sidebar rows: color/background morph on hover + active change */
-#nd-sidebar a,
-#nd-sidebar button,
-aside[class*='w-[360px]'] a,
-aside[class*='w-[360px]'] button {
-  transition:
-    color 160ms ease,
-    background-color 160ms ease;
 }
 
 /* floating reopen-sidebar button pops in below the header */
@@ -417,6 +518,17 @@ aside[class*='w-[360px]'] button {
   #nd-page,
   .sidebar-reopen-btn {
     animation: none;
+  }
+
+  /* sidebar/TOC motion collapses to instant state changes */
+  .docs-side-panel,
+  .docs-side-chevron-icon,
+  .docs-sidebar,
+  .docs-sidebar-drawer,
+  .docs-sidebar-overlay,
+  .docs-toc-mobile-panel,
+  .docs-toc-mobile-chevron {
+    transition: none;
   }
 }
 

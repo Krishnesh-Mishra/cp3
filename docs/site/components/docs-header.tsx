@@ -2,7 +2,7 @@
 
 import { Tabs } from '@heroui/react';
 import { useGlassLayout } from 'fumadocs-ui/layouts/glass';
-import { SidebarTrigger } from 'fumadocs-ui/components/sidebar/base';
+import { useDocsSidebar } from '@/components/docs-sidebar';
 import { Cp3Logo } from '@/components/cp3-logo';
 import Link from 'next/link';
 import { PanelLeft } from 'lucide-react';
@@ -37,7 +37,7 @@ const L1: TabDef[] = [
     match: ['/introduction', '/quick-start', '/for-js-developers', '/language/', '/standard-library/', '/package-management/', '/cli-and-compiler/', '/internal-engineering/'],
   },
   { title: 'API reference', url: '/api-reference/00-overview', match: ['/api-reference/'] },
-  { title: 'Benchmarks', url: '/benchmarks/00-overview', match: ['/benchmarks/'] },
+  { title: 'Benchmarks', url: '/benchmarks/overview', match: ['/benchmarks/'] },
   { title: 'Releases', url: '/releases/00-overview', match: ['/releases/'] },
 ];
 
@@ -88,7 +88,7 @@ export function DocsHeader({ version }: { version?: string | null }) {
   const l1 = L1.find((tab) => isActive(tab, pathname)) ?? L1[0];
   const l2tabs = L2[l1.title];
   const selected = l2tabs.find((tab) => isActive(tab, pathname)) ?? l2tabs[0];
-  const sidebar = slots.sidebar.use();
+  const sidebar = useDocsSidebar();
   const SearchFull = slots.searchTrigger ? slots.searchTrigger.full : undefined;
   const SearchSm = slots.searchTrigger ? slots.searchTrigger.sm : undefined;
   const ThemeSwitch = slots.themeSwitch;
@@ -101,11 +101,7 @@ export function DocsHeader({ version }: { version?: string | null }) {
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
-  // getting-started pages show only the intro pages in the sidebar
-  // (see the html[data-docs-section='getting-started'] rules in global.css)
   useEffect(() => {
-    document.documentElement.dataset.docsSection =
-      selected.title === 'Getting started' ? 'getting-started' : 'other';
     // on small screens the tab list scrolls: bring the selected tab into view
     document
       .querySelector('.docs-section-tabs [data-selected="true"]')
@@ -125,7 +121,15 @@ export function DocsHeader({ version }: { version?: string | null }) {
     >
       {/* Row 1: top bar */}
       <div className="mx-auto flex h-14 w-full min-w-0 max-w-[1600px] items-center gap-2 px-4 sm:px-6">
-        <SidebarTrigger className="flex size-9 shrink-0 items-center justify-center rounded-lg text-fd-muted-foreground hover:bg-fd-accent hover:text-fd-accent-foreground md:hidden" />
+        <button
+          type="button"
+          aria-label="Toggle Sidebar"
+          aria-expanded={sidebar.open}
+          onClick={() => sidebar.setOpen(!sidebar.open)}
+          className="flex size-9 shrink-0 items-center justify-center rounded-lg text-fd-muted-foreground transition-colors hover:bg-fd-accent hover:text-fd-accent-foreground md:hidden"
+        >
+          <PanelLeft className="size-5" aria-hidden="true" />
+        </button>
 
         <Link href="/" className="flex shrink-0 items-center" aria-label="CP3 home">
           <Cp3Logo className="h-5 w-auto" />

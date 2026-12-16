@@ -6,7 +6,7 @@ import {
 } from 'fumadocs-ui/layouts/glass/page';
 import { Breadcrumb } from 'fumadocs-ui/layouts/glass/page/slots/breadcrumb';
 import { Footer } from 'fumadocs-ui/layouts/glass/page/slots/footer';
-import { TOC, TOCProvider } from 'fumadocs-ui/layouts/glass/page/slots/toc';
+import { DocsTocMobile, DocsTocRail } from '@/components/docs-toc';
 import { getMDXComponents } from '@/components/mdx';
 import { ScrollShadow } from '@heroui/react';
 import { notFound } from 'next/navigation';
@@ -25,7 +25,7 @@ export default async function Page({ params }: { params: Promise<{ slug: string[
   // scrolling the article (with the bottom shadow fading over it),
   // instead of sitting outside/below the pane.
   return (
-    <TOCProvider toc={page.data.toc}>
+    <>
       <main
         id="nd-page"
         data-fd-full={page.data.full}
@@ -42,6 +42,7 @@ export default async function Page({ params }: { params: Promise<{ slug: string[
         >
           <DocsTitle>{page.data.title}</DocsTitle>
           <DocsDescription>{page.data.description}</DocsDescription>
+          <DocsTocMobile items={page.data.toc} />
           <DocsBody>
             <MDX
               components={getMDXComponents({
@@ -53,8 +54,8 @@ export default async function Page({ params }: { params: Promise<{ slug: string[
           <Footer />
         </ScrollShadow>
       </main>
-      <TOC />
-    </TOCProvider>
+      <DocsTocRail items={page.data.toc} />
+    </>
   );
 }
 

@@ -492,7 +492,7 @@ export function generateBenchmarks() {
     put(path.join('custom', cat, 'index.md'),
       frontmatter(catTitle) + (catBody ? catBody + '\n\n' : '') + '## Cases\n\n' + listing.join('\n') + '\n');
     put(path.join('custom', cat, 'meta.json'), JSON.stringify({
-      title: catTitle, defaultOpen: false, pagesIndex: 'index', pages: ['index', ...caseFiles],
+      title: catTitle, defaultOpen: false, pagesIndex: 'index', pages: [...caseFiles],
     }, null, 2) + '\n');
     byCat[cat] = aggregate(catCases);
     allCases.push(...catCases);
@@ -539,7 +539,7 @@ export function generateBenchmarks() {
     + (customBody ? customBody + '\n\n' : '') + '## Categories\n\n' + catListing.join('\n') + '\n');
   put(path.join('custom', 'meta.json'), JSON.stringify({
     title: 'Custom Benchmarks', description: 'Custom benchmark cases grouped by category',
-    root: true, defaultOpen: false, pagesIndex: 'index', pages: ['index', ...cats],
+    root: true, defaultOpen: false, pagesIndex: 'index', pages: [...cats],
   }, null, 2) + '\n');
 
   put('00-overview.md', frontmatter('Benchmarks', 'Benchmark cases and recorded results for CP3 and comparison languages.')
@@ -553,7 +553,7 @@ export function generateBenchmarks() {
   put('meta.json', JSON.stringify({
     title: 'Benchmarks', description: 'Benchmark cases and recorded results',
     root: true, defaultOpen: false, pagesIndex: '00-overview',
-    pages: ['00-overview', 'overview', 'custom', 'industry'],
+    pages: ['overview', 'custom', 'industry'],
   }, null, 2) + '\n');
 
   // Industry Standard Benchmarks is an umbrella for multiple industry
@@ -641,11 +641,11 @@ export function generateBenchmarks() {
 
     put(path.join('industry', 'tech-empower', 'meta.json'), JSON.stringify({
       title: 'TechEmpower', defaultOpen: false,
-      pagesIndex: 'index', pages: ['index', 'plain', 'postgres', 'cache'],
+      pagesIndex: 'index', pages: ['plain', 'postgres', 'cache'],
     }, null, 2) + '\n');
     put(path.join('industry', 'meta.json'), JSON.stringify({
       title: 'Industry Standard Benchmarks', root: true, defaultOpen: false,
-      pagesIndex: 'index', pages: ['index', 'tech-empower'],
+      pagesIndex: 'index', pages: ['tech-empower'],
     }, null, 2) + '\n');
   } else {
     // No recorded TechEmpower run: leave the hand-written industry umbrella
@@ -653,7 +653,7 @@ export function generateBenchmarks() {
     // any previously generated ones under industry/tech-empower/).
     put(path.join('industry', 'meta.json'), JSON.stringify({
       title: 'Industry Standard Benchmarks', root: true, defaultOpen: false,
-      pagesIndex: 'index', pages: ['index'],
+      pagesIndex: 'index', pages: [],
     }, null, 2) + '\n');
   }
 

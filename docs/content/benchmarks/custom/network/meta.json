@@ -3,7 +3,6 @@
   "defaultOpen": false,
   "pagesIndex": "index",
   "pages": [
-    "index",
     "01-health-server.mdx",
     "02-health-server-multi.mdx",
     "03-http-client-concurrent.mdx",

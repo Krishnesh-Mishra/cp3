@@ -3,7 +3,6 @@
   "defaultOpen": false,
   "pagesIndex": "index",
   "pages": [
-    "index",
     "01-async-frame-capture.mdx",
     "02-async-task-density.mdx",
     "03-context-deduplication.mdx",

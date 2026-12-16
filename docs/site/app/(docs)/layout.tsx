@@ -17,11 +17,12 @@ const version = (() => {
 // Navigation levels:
 //   Level 1+2 - horizontal tab rows in the header (Docs / API / Releases,
 //               then Language / Standard Library / ...); see DocsHeader.
-//   Level 3   - the selected section's pages/chapters, in the sidebar.
-//               Section folders are fumadocs roots (`"root": true`), so the
-//               sidebar only ever shows the selected section.
-//   Level 4   - sub-pages inside a page (e.g. Loops inside Conditions and
-//               loops), as expandable arrow folders in the sidebar.
+//   Level 3+  - the selected section's pages/chapters in the custom sidebar
+//               (components/docs-sidebar). Section folders are page-tree
+//               roots (`"root": true`); the sidebar scopes itself to the
+//               deepest root on the current page's path, collapses
+//               single-child wrapper folders, and never repeats a folder's
+//               own index page inside it.
 export default function Layout({ children }: { children: ReactNode }) {
   return (
     <DocsShell tree={source.getPageTree()} version={version}>

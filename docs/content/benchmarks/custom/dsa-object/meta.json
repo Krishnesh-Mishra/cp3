@@ -3,7 +3,6 @@
   "defaultOpen": false,
   "pagesIndex": "index",
   "pages": [
-    "index",
     "01-ast-interp.mdx",
     "02-avl-tree.mdx",
     "03-binary-trees.mdx",

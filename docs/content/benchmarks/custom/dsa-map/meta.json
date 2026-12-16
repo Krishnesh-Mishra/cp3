@@ -3,7 +3,6 @@
   "defaultOpen": false,
   "pagesIndex": "index",
   "pages": [
-    "index",
     "01-graph-adj-list.mdx",
     "02-graph-bfs.mdx",
     "03-graph-big-traversal.mdx",

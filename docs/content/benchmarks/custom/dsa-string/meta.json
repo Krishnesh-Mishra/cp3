@@ -3,7 +3,6 @@
   "defaultOpen": false,
   "pagesIndex": "index",
   "pages": [
-    "index",
     "01-base64-hex.mdx",
     "02-char-iteration.mdx",
     "03-kmp-search.mdx",
