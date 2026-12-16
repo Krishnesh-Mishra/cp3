@@ -39,6 +39,10 @@ CppInfo classifyClassValue(const Type& t) {
     if (classifyStopwatch(t, info)) return info;
     if (classifyText(t, info)) return info;
     if (classifyUrl(t, info)) return info;
+    // `SharedResource<T>` handles (std/concurrency): the runtime owner-
+    // thread registry handle, before the user-class lookup below (the name
+    // is keyed exactly, like Worker).
+    if (classifySharedResource(t, info)) return info;
 
     if (classifyRegex(t, info)) return info;  // core regex (src/emit/regex.cpp)
     // The builtin EventEmitter (D74): a reference type, so its C++

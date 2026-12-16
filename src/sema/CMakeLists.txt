@@ -45,6 +45,7 @@ set(cp3_sema_sources
     ../std/network/codegen/sema.cpp
     ../std/fs/sema.cpp
     ../std/io/sema.cpp
+    ../std/concurrency/sema.cpp
     ../language/typed-arrays/sema.cpp
     ../language/typed-arrays/sema_index.cpp
     ../language/typed-arrays/sema_methods.cpp

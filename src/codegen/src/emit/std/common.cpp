@@ -423,6 +423,12 @@ std::string Generator::emitBuiltinMember(const MemberExpr& m) {
     if (std::string fsStat = emitFsMemberRead(m); !fsStat.empty()) return fsStat;
     // `std/io` constants (`io.POLL_READING`, ...).
     if (std::string io = emitIoMember(m); !io.empty()) return io;
+    // `SharedResource` handle/ctor member reads are a v1 NO-GO
+    // (src/std/concurrency/codegen.cpp).
+    if (std::string shared = emitSharedResourceHandleMember(m);
+        !shared.empty()) {
+        return shared;
+    }
     if (std::string sep = emitPathMember(m); !sep.empty()) return sep;
     if (m.property == "length" && m.object) {
         if (info(*m.object).shape == Shape::String) {

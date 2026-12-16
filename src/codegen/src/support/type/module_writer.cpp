@@ -101,6 +101,10 @@ std::string Generator::buildHeader(const std::string& decls,
         // worker unit's signature names `ThreadHandle<In, Out>`.
         out += "#include \"cp3/parallel/worker.hpp\"\n";
     }
+    if (needsSharedResource_) {
+        // A signature can name `SharedResourceHandle<T>` (std/concurrency).
+        out += "#include \"cp3/parallel/shared_resource.hpp\"\n";
+    }
     if (needsArith_) {
         // The int64 fast path's forward declaration carries CP3_NOINLINE, and
         // it lives in this header: the macro has to be defined here, not only
@@ -206,6 +210,9 @@ std::string Generator::sourceIncludes() const {
     for (const std::string& header : nativeHeaders_) {
         out += header.ends_with('\n') ? header : "#include \"" + header + "\"\n";
     }
+    if (needsSharedResource_) {
+        out += "#include \"cp3/parallel/shared_resource.hpp\"\n";  // SharedResource<T> (std/concurrency)
+    }
     if (needsWorker_) {
         out += "#include \"cp3/parallel/worker.hpp\"\n";  // new Worker(...) (spec 13)
         // The generated worker-unit headers are included separately
@@ -293,9 +300,10 @@ void Generator::emitMain(std::string& out, const std::string& mainBody) const {
     } else {
         out += mainBody;
     }
-    if (needsEventLoop_ || needsWorker_) {
+    if (needsEventLoop_ || needsWorker_ || needsSharedResource_) {
         // A live worker retains the main loop (spec 13, D80): the process stays
-        // alive until every handle is terminated and the loop is idle.
+        // alive until every handle is terminated and the loop is idle. A
+        // SharedResource acquisition likewise settles on this loop.
         out += "    ::cp3::runtime::runEventLoop();\n";
     }
     // Reclaim the remaining suspect islands (docs/design/cycle-collector.md),

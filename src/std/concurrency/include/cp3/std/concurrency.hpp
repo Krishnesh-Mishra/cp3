@@ -10,7 +10,7 @@
 // -----------------------------------------------------------------------------
 // WHAT THE IMPORT GIVES YOU (named imports only; there is no default export)
 // -----------------------------------------------------------------------------
-//   import { Worker, Thread, parallel } from "std/concurrency";
+//   import { Worker, Thread, parallel, SharedResource } from "std/concurrency";
 //
 //   * `Worker` - a constructor-value name: `new Worker("./impl.cp3")` (file
 //     form) or `new Worker((thread: Thread<In, Out>) => { ... })` (inline
@@ -33,6 +33,18 @@
 //     thread pool. Importing the name `parallel` keeps the constructor
 //     spelling working because the imported binding is named `parallel`;
 //     it does not create a callable object, and no wrapper is provided.
+//
+//   * `SharedResource` - the owner-thread shared-resource registry
+//     (`SharedResource.create(factory, methods?)` for an independent
+//     resource, `SharedResource.getOrCreate(key, factory, methods?)` for
+//     the one instance shared by (package, type, key); T is inferred from
+//     the factory). The compiler slice is src/std/concurrency/sema.cpp +
+//     codegen.cpp; the runtime is cp3/parallel/shared_resource.hpp. The
+//     handle's `release()` drops this acquisition (the last release
+//     destroys the resource on its owner thread), T methods forward to
+//     the owner thread, and an optional `methods` adapters object adds
+//     or overrides worker-local handle methods. See sema.cpp for the v1
+//     shareable-T restriction and forwarding boundary.
 //
 // Because both constructs are keyed by the compiler on the exact local
 // names `Worker` and `parallel`, the names must be imported unaliased.
@@ -100,4 +112,5 @@
 #pragma once
 
 #include "cp3/parallel/parallel.hpp"
+#include "cp3/parallel/shared_resource.hpp"
 #include "cp3/parallel/worker.hpp"

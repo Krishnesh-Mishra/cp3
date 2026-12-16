@@ -1,0 +1,37 @@
+import { SharedResource } from "std/concurrency";
+import console from "std/console";
+
+// Forwarded undefined-returning methods: async Promise<undefined> and
+// sync undefined must both lower and run (stop executes on the owner
+// thread; caller resolves undefined). Regression pin for the
+// Promise<void> vs Promise<Undefined> forwarding mismatch.
+class Service {
+  async stop(): Promise<undefined> {
+    console.log("stop ran");
+    return undefined;
+  }
+  tick(): undefined {
+    console.log("tick ran");
+    return undefined;
+  }
+  async ping(): Promise<string> {
+    return "PONG";
+  }
+  value(): i32 {
+    return 7;
+  }
+}
+
+const service = await SharedResource.create(() => new Service(), {
+  quit: (resource) => resource.stop(),
+});
+console.log("ping=" + (await service.ping()));
+console.log("value=" + String(await service.value()));
+await service.stop();
+console.log("direct stop resolved");
+await service.tick();
+console.log("sync tick resolved");
+await service.quit();
+console.log("adapter quit resolved");
+service.release();
+console.log("DONE");

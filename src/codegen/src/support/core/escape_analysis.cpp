@@ -1972,6 +1972,19 @@ protected:
             id.name == "Worker" || id.name == "Thread") {
             safe = false;
         }
+        // std/concurrency SharedResource: the resource value crosses to its
+        // owner thread (factory, forwarded calls, destroy), so its handle
+        // counts must be atomic - a LocalRef<C> resource would race its
+        // non-atomic count across threads. The exact ctor name covers the
+        // unaliased import; the recorded handle type covers aliased uses
+        // (any read of a SharedResource<T>-typed binding).
+        if (id.name == "SharedResource") {
+            safe = false;
+        } else if (const Type* t = sema_.typeOf(id.nodeId)) {
+            if (t->kind == TypeKind::Class && t->name == "SharedResource") {
+                safe = false;
+            }
+        }
     }
 
 private:

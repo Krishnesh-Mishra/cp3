@@ -61,7 +61,7 @@ const StdModuleDef kStdModules[] = {
     // existing spellings themselves; std/worker is the worker-only alias
     // specifier for the same constructs (no std/worker module existed
     // before - the pre-existing path is the ambient Worker construct).
-    {"std/concurrency", false, {"Worker", "Thread", "parallel"}},
+    {"std/concurrency", false, {"Worker", "Thread", "parallel", "SharedResource"}},
     {"std/worker", false, {"Worker", "Thread"}},
 
     {"std/text", false, {"TextEncoder", "TextDecoder"}},

@@ -318,6 +318,10 @@ Type Analyzer::memberOfProbe(const Type& ot, const std::string& prop,
             return arrayMember(ot, prop);
         case TypeKind::Class:
             if (isPromiseType(ot)) return promiseMemberOf(ot, prop);
+            // `SharedResource<T>` handles (std/concurrency): release,
+            // adapters and forwarded T methods (src/std/concurrency/sema.cpp).
+            if (auto shared = sharedResourceHandleMember(ot, prop, span))
+                return *shared;
             // `EventEmitter` (D74, spec §14): the documented on/once/off/emit
             // surface, all returning void. A listener is
             // `(...args: unknown[]) => void`; `emit`'s rest parameter is

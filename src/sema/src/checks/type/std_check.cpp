@@ -122,6 +122,7 @@ std::optional<Type> Analyzer::stdNamespaceMember(const std::string& ns,
     if (ns == "network") return networkMember(prop);
     if (ns == "fs") return fsMember(prop);
     if (ns == "io") return ioMember(prop);
+    if (ns == "SharedResource") return sharedResourceCtorMember(prop);
     if (ns == "console") return consoleMember(prop);
     if (ns == "JSON") return jsonMember(prop);
     if (ns == "Date") return dateMember(prop);
@@ -140,7 +141,8 @@ bool isClosedStdNamespace(const std::string& ns) {
     return ns == "Math" || ns == "path" || ns == "os" || ns == "crypto" ||
            ns == "console" || ns == "JSON" || ns == "Date" || ns == "fs" ||
            ns == "io" || ns == "process" || ns == "env" || ns == "url" ||
-           ns == "time" || ns == "hash" || ns == "readline";
+           ns == "time" || ns == "hash" || ns == "readline" ||
+           ns == "SharedResource";
 }
 
 // The CP3305 candidate lists come from the family units, which own the tables.
@@ -156,6 +158,7 @@ std::vector<std::string> stdNamespaceMemberNames(const std::string& ns) {
     if (ns == "Date") return dateMemberNames();
     if (ns == "fs") return fsMemberNames();
     if (ns == "io") return ioMemberNames();
+    if (ns == "SharedResource") return sharedResourceCtorMemberNames();
     if (ns == "url") return urlMemberNames();
     if (ns == "time") return timeMemberNames();
     if (ns == "hash") return hashMemberNames();
@@ -196,6 +199,7 @@ StdMemberDoc stdNamespaceMemberDoc(const std::string& ns,
     if (ns == "readline") return readlineMemberDoc(member);
     if (ns == "fs") return fsMemberDoc(member);
     if (ns == "io") return ioMemberDoc(member);
+    if (ns == "SharedResource") return sharedResourceCtorMemberDoc(member);
     return StdMemberDoc{};
 }
 
@@ -382,6 +386,7 @@ std::string stdImportHint(const std::string& name) {
         {"URLSearchParams", "std/url"},
         {"TextEncoder", "std/text"},
         {"TextDecoder", "std/text"},
+        {"SharedResource", "std/concurrency"},
 
     };
     for (const NamedHint& hint : kNamedHints) {

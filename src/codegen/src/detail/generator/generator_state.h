@@ -357,6 +357,11 @@ bool needsJsonFile_ = false;   // JSON parseFile/stringifyToFile -> cp3/std/json
     bool needsRef_ = false;           // classes/objects -> cp3/core/value.hpp include
     bool needsParallel_ = false;      // parallel.* -> cp3/parallel/parallel.hpp
     bool needsWorker_ = false;        // new Worker(...) -> cp3/parallel/worker.hpp
+    bool needsSharedResource_ = false;  // SharedResource<T> -> cp3/parallel/shared_resource.hpp
+    // The local names this unit imports as `SharedResource` from
+    // "std/concurrency" (exact or aliased), collected in runUnit: the
+    // constructor recognition keys on them (sema mirrors via importedName).
+    std::unordered_set<std::string> sharedResourceCtorNames_;
     bool workerModule_ = false;       // this unit IS the worker module
     // The entry unit's resolved worker sites, keyed by the `NewExpr` node id:
     // the file sites from `options.workers` plus the inline sites the pre-scan

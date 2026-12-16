@@ -210,6 +210,11 @@ bool classifyStopwatch(const Type& t, CppInfo& info);
 bool classifyText(const Type& t, CppInfo& info);
 // URL/URLSearchParams (std/url).
 bool classifyUrl(const Type& t, CppInfo& info);
+// `SharedResource<T>` handles (std/concurrency; src/std/concurrency/
+// codegen.cpp): `::cp3::runtime::SharedResourceHandle<T>`, or a
+// `std::pair` of it with the adapters object when the handle carries
+// per-handle adapter methods. Returns false for every other type.
+bool classifySharedResource(const Type& t, CppInfo& info);
 
 
 // The core regex value type (D48; src/emit/regex.cpp): a nominal class named

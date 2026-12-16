@@ -830,6 +830,14 @@ Type asyncValueType(const MethodDeclaration& md) const;
     // std/io (src/std/io/codegen.cpp): fd readiness, pollUntilDone and POLL_*.
     std::string emitIoCall(const CallExpr& c, const MemberExpr& m);
     std::string emitIoMember(const MemberExpr& m);
+    // std/concurrency `SharedResource<T>` (src/std/concurrency/codegen.cpp):
+    // the `create`/`getOrCreate` statics and the handle member surface
+    // (`release`, adapters, forwarded T methods); "" = not this family.
+    bool isSharedResourceCtorCall(const CallExpr& c, const MemberExpr& m) const;
+    std::string emitSharedResourceCall(const CallExpr& c, const MemberExpr& m);
+    std::string emitSharedResourceHandleCall(const CallExpr& c,
+                                             const MemberExpr& m);
+    std::string emitSharedResourceHandleMember(const MemberExpr& m);
     // std/date (src/std/date/codegen.cpp): the `Date.*` statics and the Date
     // value's instance methods; pure family, backed by cp3/std/date.hpp.
     std::string emitDateCall(const CallExpr& c, const MemberExpr& m);

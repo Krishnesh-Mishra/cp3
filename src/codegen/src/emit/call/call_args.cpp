@@ -1033,6 +1033,16 @@ std::string CallBuilder::emitMemberCall(const CallExpr& c,
     if (std::string handle = g.emitWorkerHandleCall(c, m); !handle.empty()) {
         return handle;
     }
+    // `SharedResource.create/getOrCreate(...)` statics and the handle member
+    // surface (release / adapters / forwarded methods;
+    // src/std/concurrency/codegen.cpp).
+    if (g.isSharedResourceCtorCall(c, m)) {
+        return g.emitSharedResourceCall(c, m);
+    }
+    if (std::string shared = g.emitSharedResourceHandleCall(c, m);
+        !shared.empty()) {
+        return shared;
+    }
     // `Promise.all/race/allSettled(...)`. A declared function, imported
     // binding, or local value shadows the global; the member call then goes
     // through the ordinary class/value path.

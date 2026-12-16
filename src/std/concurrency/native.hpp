@@ -16,6 +16,9 @@
 //     parallel.cpp is content-selected on that marker and the oneTBB
 //     include/link lines come from the core/parallel row
 //     (src/cli/src/detail/native/native_parallel.hpp).
+//   * `SharedResource` generated code includes
+//     cp3/parallel/shared_resource.hpp; shared_resource.cpp is
+//     content-selected on that marker in toolchain/runtime/util.cpp.
 // So a program that imports "std/concurrency" but uses neither construct
 // compiles and links exactly what it did before, and a program that uses a
 // construct without the import is unchanged. The row supplies only the

@@ -80,6 +80,13 @@ void Generator::applyUsageIncludes(const std::string& familyUse) {
     if (familyUse.find("::cp3::runtime::regex::Regex") != std::string::npos) {
         needsRegex_ = true;
     }
+    // std/concurrency: `SharedResourceHandle<T>` spellings (a signature or a
+    // binding can name one without a lowering in this unit's statements).
+    if (familyUse.find("::cp3::runtime::SharedResourceHandle<") !=
+            std::string::npos ||
+        familyUse.find("::cp3::runtime::getOrCreate<") != std::string::npos) {
+        needsSharedResource_ = true;
+    }
 }
 
 }  // namespace cp3

@@ -655,6 +655,16 @@ void Generator::runUnit(const Program& program, std::string& decls,
             if (imp.source == "std/console") {
                 consoleImported_ = true;
             }
+            if (imp.source == "std/concurrency") {
+                // `SharedResource` constructor recognition keys on the
+                // imported local names (exact or aliased) this unit binds.
+                for (const auto& sp : imp.specifiers) {
+                    if (sp && sp->imported == "SharedResource") {
+                        sharedResourceCtorNames_.insert(
+                            sp->local.empty() ? sp->imported : sp->local);
+                    }
+                }
+            }
         }
     }
 
