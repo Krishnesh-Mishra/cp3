@@ -6,7 +6,13 @@
 // module. exec/spawn do need real runtime TUs: child.cpp (the platform child
 // primitives) and runtime.cpp (the argv store and the exec/spawn
 // orchestration). The include tree also carries std/collections (D44) and the
-// vendored libuv (D68) for the process-information probes.
+// vendored libuv (D68) for the process-information probes - plus
+// std/buffer's include root, because cp3/std/process.hpp includes
+// cp3/std/buffer.hpp (`Buffer` writes/reads). Buffer is header-only here:
+// process.hpp uses only its `view()`/`size()` accessors and this row does
+// NOT define CP3_BUFFER_SIMDUTF, so the scalar paths compile and no simdutf
+// archive is linked (a program that also imports std/data gets that row's
+// SIMD define for its own TU).
 // =============================================================================
 #pragma once
 
@@ -17,6 +23,7 @@ namespace cp3::cli::detail {
 inline const NativePackage kProcessNativePackage{
     "std/process",
     {"src/std/process/include", "src/std/collections/include",
+     "src/std/buffer/include",
      "vendor/third_party/libuv/include", "vendor/third_party/unordered_dense/include",
      "vendor/third_party/moodycamel/include",
      "vendor/third_party/libsodium/include", "vendor/third_party/xxhash/include"},

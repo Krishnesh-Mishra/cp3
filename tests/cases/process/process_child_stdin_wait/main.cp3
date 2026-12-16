@@ -1,0 +1,26 @@
+import console from "std/console";
+import os from "std/os";
+import process from "std/process";
+
+const windows = os.platform() === "windows";
+const cmd = windows ? "cmd" : "sh";
+const args = windows ? ["/c", "more"] : ["-c", "cat"];
+
+let text = "";
+let exited = false;
+const child = process.spawn(cmd, args);
+child.on("data", (chunk: string) => { text = text + chunk; });
+child.on("exit", () => { exited = true; });
+child.write(Buffer.from("hello\n"));
+child.write("world\n");
+child.closeStdin();
+child.write("late");
+const code = await child.wait();
+const codeAgain = await child.wait();
+const clean = text.replaceAll("\r", "");
+console.log(`has-hello: ${clean.includes("hello\n") ? "ok" : "bad"}`);
+console.log(`has-world: ${clean.includes("world\n") ? "ok" : "bad"}`);
+console.log(`no-late: ${!clean.includes("late") ? "ok" : "bad"}`);
+console.log(`wait-zero: ${code === 0 ? "ok" : "bad"}`);
+console.log(`wait-repeat: ${codeAgain === code ? "ok" : "bad"}`);
+console.log(`exit-flag: ${exited ? "ok" : "bad"}`);

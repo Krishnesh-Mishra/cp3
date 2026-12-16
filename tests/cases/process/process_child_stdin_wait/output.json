@@ -1,0 +1,5 @@
+{
+  "mode": "run",
+  "stdout": "has-hello: ok\nhas-world: ok\nno-late: ok\nwait-zero: ok\nwait-repeat: ok\nexit-flag: ok\n",
+  "exitCode": 0
+}

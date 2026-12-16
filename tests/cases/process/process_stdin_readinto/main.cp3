@@ -1,0 +1,19 @@
+import console from "std/console";
+import process from "std/process";
+
+// The harness feeds exactly this piped input (no trailing newline) via the
+// case spec's "stdin" field.
+
+const zeroLen = await process.stdin.readInto(Buffer.alloc(0));
+
+const buf = Buffer.alloc(4);
+let text = "";
+let n = await process.stdin.readInto(buf);
+while (n > 0) {
+    text = text + Buffer.from(buf.slice(0, parseTo<isize>(n))).toString();
+    n = await process.stdin.readInto(buf);
+}
+console.log(`zero-len: ${zeroLen === 0 ? "ok" : "bad"}`);
+console.log(`stdin-text: ${text === "hello-stdin\nsecond line" ? "ok" : "bad"}`);
+console.log(`stdin-eof: ${n === 0 ? "ok" : "bad"}`);
+console.log(text);

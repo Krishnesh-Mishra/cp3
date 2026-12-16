@@ -1,0 +1,20 @@
+import console from "std/console";
+import process from "std/process";
+
+// The harness feeds exactly this piped input (no trailing newline) via the
+// case spec's "stdin" field. setRawMode on a pipe must be a harmless no-op.
+
+process.stdin.setRawMode(true);
+process.stdin.setRawMode(false);
+
+let text = "";
+let chunks = 0;
+let chunk = await process.stdin.read();
+while (chunk.length > 0) {
+    chunks = chunks + 1;
+    text = text + chunk.toString();
+    chunk = await process.stdin.read();
+}
+console.log(`stdin-text: ${text === "hello-stdin\nsecond line" ? "ok" : "bad"}`);
+console.log(`stdin-chunks: ${chunks >= 1 ? "ok" : "bad"}`);
+console.log(text);

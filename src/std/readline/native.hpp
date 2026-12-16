@@ -21,6 +21,7 @@ namespace cp3::cli::detail {
 inline const NativePackage kReadlineNativePackage{
     "std/readline",
     {"src/std/readline/include", "src/std/process/include",
+     "src/std/buffer/include",
      "src/std/collections/include", "vendor/third_party/libuv/include",
      "vendor/third_party/unordered_dense/include", "vendor/third_party/moodycamel/include",
      "vendor/third_party/libsodium/include", "vendor/third_party/xxhash/include"},

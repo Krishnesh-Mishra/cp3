@@ -1,0 +1,5 @@
+{
+  "mode": "run",
+  "stdout": "env-overlay: ok\nenv-delete: ok\ncwd-dot: ok\n",
+  "exitCode": 0
+}

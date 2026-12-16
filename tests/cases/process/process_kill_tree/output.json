@@ -1,0 +1,5 @@
+{
+  "mode": "run",
+  "stdout": "kill-tree: ok\nkill-direct: ok\n",
+  "exitCode": 0
+}

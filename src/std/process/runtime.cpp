@@ -28,7 +28,11 @@
 
 #include "child.hpp"
 
+#include <algorithm>
+#include <chrono>
 #include <cstdint>
+#include <cstring>
+#include <map>
 #include <mutex>
 #include <string>
 #include <system_error>
@@ -37,6 +41,20 @@
 #include <vector>
 
 #include <uv.h>
+
+// Console/terminal probes for the stdio streams and `stdin.setRawMode`
+// (Windows: <windows.h> also arrives via <uv.h>; including it explicitly
+// keeps these declarations obvious. POSIX: termios + ioctl winsize).
+#if defined(_WIN32)
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#else
+#include <sys/ioctl.h>
+#include <termios.h>
+#include <unistd.h>
+#endif
 
 namespace cp3::runtime::process {
 
@@ -53,6 +71,16 @@ struct SpawnState {
     std::vector<std::function<void(std::int32_t)>> exits;
     detail::ChildProcess child;
     bool closed = false;
+    // `wait()` settlement: the exit code is recorded under the mutex by
+    // `waitAndPost` before the waiters are moved out and fulfilled inside
+    // the posted exit task; a `wait()` that arrives after that resolves
+    // immediately from `exited`/`exitCode`.
+    bool exited = false;
+    std::int32_t exitCode = 0;
+    std::vector<Promise<std::int32_t>> waiters;
+    // `closeStdin()` was called: later writes are no-ops even though the
+    // child may still be alive.
+    bool stdinClosed = false;
     // Join handle for the stderr reader. Assigned by `startSpawn` on the
     // calling thread before the stdout thread is created (thread creation
     // synchronizes-with the new thread's start, so the assignment
@@ -155,14 +183,26 @@ void waitAndPost(const std::shared_ptr<SpawnState>& state, EventLoop& loop) {
         }
     }
     const std::int32_t code = detail::childExitCode(state->child);
+    std::vector<Promise<std::int32_t>> waiters;
     {
         std::lock_guard<std::mutex> lock(state->mutex);
         detail::closeChild(state->child);
         state->closed = true;
+        // Recorded under the mutex BEFORE the waiters move out: a `wait()`
+        // racing this block either lands in the moved-out list or observes
+        // `exited` and resolves immediately - never neither.
+        state->exited = true;
+        state->exitCode = code;
+        waiters = std::move(state->waiters);
+        state->waiters.clear();
     }
     try {
-        loop.postFromThread([state, code, &loop]() {
+        loop.postFromThread([state, code, waiters = std::move(waiters),
+                             &loop]() mutable {
             deliverExit(*state, code);
+            // `wait()` promises settle on the loop thread, with the exit
+            // event, exactly like every other spawn settlement.
+            for (auto& waiter : waiters) waiter.fulfill(code);
             loop.releaseExternal();
         });
     } catch (...) {
@@ -187,11 +227,135 @@ void pumpStdoutAndWait(const std::shared_ptr<SpawnState>& state,
     waitAndPost(state, loop);
 }
 
+/// The merged child environment: the `process.env` Map contents with the
+/// `options.env` overlay applied (an empty-string overlay value DELETES the
+/// variable). Empty values never reach the child - the house rule that a
+/// present-but-empty variable counts as unset (see `envMap`'s seeding) -
+/// so even a Map that gained an empty entry via `process.env.set` cannot
+/// smuggle one in. Sorted by name (std::map) for a deterministic block.
+std::vector<std::pair<std::string, std::string>> mergedEnvEntries(
+    const SpawnOptions& options) {
+    std::map<std::string, std::string> merged;
+    if (auto base = envMap()) {
+        if (const auto entries = base->entries()) {
+            for (const auto& [key, value] : *entries) {
+                if (!value.empty()) merged[key] = value;
+            }
+        }
+    }
+    if (options.env) {
+        if (const auto entries = options.env->entries()) {
+            for (const auto& [key, value] : *entries) {
+                if (value.empty()) {
+                    merged.erase(key);
+                } else {
+                    merged[key] = value;
+                }
+            }
+        }
+    }
+    std::vector<std::pair<std::string, std::string>> out;
+    out.reserve(merged.size());
+    for (auto& [key, value] : merged) out.emplace_back(key, value);
+    return out;
+}
+
+detail::LaunchOptions launchOptionsFor(const SpawnOptions& options) {
+    detail::LaunchOptions launch;
+    launch.hasEnv = true;  // always the merged block (see mergedEnvEntries)
+    launch.env = mergedEnvEntries(options);
+    if (options.cwd) {
+        launch.hasCwd = true;
+        launch.cwd = *options.cwd;
+    }
+    return launch;
+}
+
+/// Whether the options carry an abort signal that has already fired. A
+/// throwing probe is treated as aborted (the signal accessors do not throw
+/// in practice; this keeps the spawn-throws / exec-rejects contract total).
+bool signalAborted(const SpawnOptions& options) {
+    if (!options.aborted) return false;
+    try {
+        return options.aborted();
+    } catch (...) {
+        return true;
+    }
+}
+
+/// Timeout/abort watchdog: one detached polling thread per spawn/exec, and
+/// ONLY when a timeout or an abort probe is in play. Polls every ~5ms until
+/// `closed()` reports the child finished; on deadline/abort it fires
+/// `killTree(false)` once and escalates to `killTree(true)` (SIGKILL on
+/// POSIX) after a short grace period, so a SIGTERM-ignoring child still
+/// dies. Both callbacks lock their own state mutex and re-check `closed`
+/// under it (a close between the poll and the kill stays a no-op). The
+/// abort probe runs OUTSIDE any lock: `AbortSignal::aborted()` can fire
+/// user listeners, which may re-enter the handle. Never throws (the probe
+/// is caught, `closed`/`killTree` are our own locked state ops, and the
+/// thread body catches everything - the reader-thread precedent).
+void startWatchdog(const SpawnOptions& options,
+                   std::function<bool()> closed,
+                   std::function<void(bool)> killTree) {
+    const bool hasTimeout = options.timeoutMs > 0.0;
+    if (!hasTimeout && !options.aborted) return;
+    const auto deadline =
+        std::chrono::steady_clock::now() +
+        std::chrono::duration_cast<std::chrono::steady_clock::duration>(
+            std::chrono::duration<double, std::milli>(options.timeoutMs));
+    const std::function<bool()> aborted = options.aborted;
+    try {
+        std::thread([deadline, hasTimeout, aborted, closed = std::move(closed),
+                     killTree = std::move(killTree)]() {
+            try {
+                bool fired = false;
+                bool escalated = false;
+                std::chrono::steady_clock::time_point firedAt{};
+                for (;;) {
+                    std::this_thread::sleep_for(
+                        std::chrono::milliseconds(5));
+                    if (closed()) return;
+                    const auto now = std::chrono::steady_clock::now();
+                    bool expired = hasTimeout && now >= deadline;
+                    if (!expired && aborted) {
+                        try {
+                            expired = aborted();
+                        } catch (...) {
+                            expired = true;
+                        }
+                    }
+                    if (expired && !fired) {
+                        killTree(false);
+                        fired = true;
+                        firedAt = now;
+                    } else if (fired && !escalated &&
+                               now - firedAt >=
+                                   std::chrono::milliseconds(250)) {
+                        killTree(true);
+                        escalated = true;
+                    }
+                }
+            } catch (...) {
+            }
+        }).detach();
+    } catch (...) {
+        // Best-effort: a watchdog that cannot start leaves the child
+        // running; failing a launched spawn over its timer would be worse.
+    }
+}
+
 std::shared_ptr<SpawnState> startSpawn(const std::string& cmd,
-                                       const std::vector<std::string>& args) {
+                                       const std::vector<std::string>& args,
+                                       const SpawnOptions& options) {
+    // An already-aborted signal fails the launch BEFORE anything starts
+    // (spawn throws synchronously - the pinned contract).
+    if (signalAborted(options)) {
+        throw Thrown::make("process.spawn: aborted");
+    }
     auto state = std::make_shared<SpawnState>();
     std::string error;
-    if (!detail::launchChild(cmd, args, state->child, error)) {
+    const detail::LaunchOptions launch = launchOptionsFor(options);
+    if (!detail::launchChild(cmd, args, launch, state->child, error)) {
         throw Thrown::make("process.spawn: " + error);
     }
     EventLoop& loop = currentLoop();
@@ -221,6 +385,20 @@ std::shared_ptr<SpawnState> startSpawn(const std::string& cmd,
         loop.releaseExternal();
         throw Thrown::make(std::string("process.spawn: ") + ex.what());
     }
+    // Timeout/abort watchdog (see `startWatchdog`): no-ops unless the
+    // options carry a timeout or a signal probe. The callbacks re-check
+    // `closed` under the state mutex, so a watchdog firing after the exit
+    // task was posted is a no-op.
+    startWatchdog(
+        options,
+        [state]() {
+            std::lock_guard<std::mutex> lock(state->mutex);
+            return state->closed;
+        },
+        [state](bool force) {
+            std::lock_guard<std::mutex> lock(state->mutex);
+            if (!state->closed) detail::killChildTree(state->child, force);
+        });
     return state;
 }
 
@@ -233,21 +411,37 @@ void collectChunks(detail::ChildProcess& child, std::string& out) {
     }
 }
 
+/// The exec child's shared state (the SpawnState shape minus listeners):
+/// the watchdog locks `mutex` to kill, the reader thread locks it only to
+/// close - the pipe reads and the wait run unlocked (nothing else writes
+/// those fields until both readers are done and the child has exited).
+struct ExecState {
+    std::mutex mutex;
+    detail::ChildProcess child;
+    bool closed = false;
+};
+
 void runExec(Promise<ExecResult> result, EventLoop& loop,
-             const std::shared_ptr<detail::ChildProcess>& child) {
+             const std::shared_ptr<ExecState>& state) {
     ExecResult out;
     std::string err;
-    std::thread errThread([&child, &err]() { collectChunks(*child, err); });
+    std::thread errThread(
+        [state, &err]() { collectChunks(state->child, err); });
     std::vector<char> buffer(kPumpBufferSize);
     std::size_t got = 0;
-    while (detail::readChunk(*child, false, buffer.data(), buffer.size(), got)) {
+    while (detail::readChunk(state->child, false, buffer.data(),
+                             buffer.size(), got)) {
         out.out.append(buffer.data(), got);
     }
     if (errThread.joinable()) errThread.join();
     out.err = std::move(err);
-    detail::waitChild(*child);
-    out.exitCode = detail::childExitCode(*child);
-    detail::closeChild(*child);
+    detail::waitChild(state->child);
+    out.exitCode = detail::childExitCode(state->child);
+    {
+        std::lock_guard<std::mutex> lock(state->mutex);
+        detail::closeChild(state->child);
+        state->closed = true;
+    }
     loop.postFromThread([result, out = std::move(out), &loop]() mutable {
         result.fulfill(std::move(out));
         loop.releaseExternal();
@@ -328,7 +522,7 @@ std::tuple<double, double> hrtime() {
 SpawnHandle::~SpawnHandle() = default;
 
 void SpawnHandle::addChunkListener(const std::string& event,
-                                   std::function<void(const std::string&)> listener) {
+                                   std::function<void(const std::string&)> listener) const {
     if (!state_) return;
     std::lock_guard<std::mutex> lock(state_->mutex);
     if (event == "stderr") {
@@ -338,31 +532,70 @@ void SpawnHandle::addChunkListener(const std::string& event,
     }
 }
 
-void SpawnHandle::addExitListener(std::function<void(std::int32_t)> listener) {
+void SpawnHandle::addExitListener(std::function<void(std::int32_t)> listener) const {
     if (!state_) return;
     std::lock_guard<std::mutex> lock(state_->mutex);
     state_->exits.push_back(std::move(listener));
 }
 
-void SpawnHandle::write(const std::string& input) {
+void SpawnHandle::write(const std::string& input) const {
     if (!state_) return;
     std::lock_guard<std::mutex> lock(state_->mutex);
-    if (state_->closed) return;
+    if (state_->closed || state_->stdinClosed) return;
     detail::writeChild(state_->child, input);
 }
 
-void SpawnHandle::kill() {
+void SpawnHandle::write(const ::cp3::runtime::buffer::Buffer& input) const {
+    if (!state_) return;
+    std::lock_guard<std::mutex> lock(state_->mutex);
+    if (state_->closed || state_->stdinClosed) return;
+    detail::writeChild(state_->child, std::string(input.view()));
+}
+
+void SpawnHandle::closeStdin() const {
+    if (!state_) return;
+    std::lock_guard<std::mutex> lock(state_->mutex);
+    if (state_->stdinClosed || state_->closed) return;
+    state_->stdinClosed = true;
+    detail::closeChildStdin(state_->child);
+}
+
+Promise<std::int32_t> SpawnHandle::wait() const {
+    if (!state_) return Promise<std::int32_t>::resolve(0);
+    Promise<std::int32_t> promise = Promise<std::int32_t>::pending();
+    std::lock_guard<std::mutex> lock(state_->mutex);
+    if (state_->exited) {
+        // Already exited (possibly before this handle was even asked):
+        // resolve immediately with the recorded code.
+        return Promise<std::int32_t>::resolve(state_->exitCode);
+    }
+    state_->waiters.push_back(promise);
+    return promise;
+}
+
+void SpawnHandle::kill() const { kill(false); }
+
+void SpawnHandle::kill(bool tree) const {
     if (!state_) return;
     std::lock_guard<std::mutex> lock(state_->mutex);
     if (state_->closed) return;
-    detail::killChild(state_->child);
+    if (tree) {
+        detail::killChildTree(state_->child, false);
+    } else {
+        detail::killChild(state_->child);
+    }
 }
 
 // -----------------------------------------------------------------------------
-// spawn: the public entry point (it was accidentally dropped in 412e3c98)
+// spawn: the public entry points (it was accidentally dropped in 412e3c98)
 // -----------------------------------------------------------------------------
 SpawnHandle spawn(const std::string& cmd, const std::vector<std::string>& args) {
-    return SpawnHandle(startSpawn(cmd, args));
+    return spawn(cmd, args, SpawnOptions());
+}
+
+SpawnHandle spawn(const std::string& cmd, const std::vector<std::string>& args,
+                  const SpawnOptions& options) {
+    return SpawnHandle(startSpawn(cmd, args, options));
 }
 
 // -----------------------------------------------------------------------------
@@ -372,20 +605,94 @@ SpawnHandle spawn(const std::string& cmd, const std::vector<std::string>& args) 
 // the target C++ stream, so `stdout.write` and `stderr.write` reach the right
 // place with no `this`-pointer tricks.
 namespace {
+    // One concrete stream per C++ stream; `toStderr_` selects the fd / console
+    // handle for the TTY probes (fd 1 vs 2, STD_OUTPUT vs STD_ERROR).
     class Stream : public process::StdioStream {
     public:
-        explicit Stream(std::ostream* out) : out_(out) {}
+        Stream(std::ostream* out, bool toStderr)
+            : out_(out), toStderr_(toStderr) {}
         void write(const std::string& text) override {
             if (out_) {
                 *out_ << text;
                 out_->flush();
             }
         }
+        void write(const ::cp3::runtime::buffer::Buffer& buffer) override {
+            if (!out_) return;
+            writeBytes(buffer.view());
+            out_->flush();
+        }
+        void writev(
+            const std::vector<::cp3::runtime::buffer::Buffer>& buffers) override {
+            if (!out_) return;
+            for (const auto& buffer : buffers) writeBytes(buffer.view());
+            out_->flush();  // the single flush at the end (empty list: no-op)
+        }
+        void flush() override {
+            if (out_) out_->flush();
+        }
+        bool isTTY() const override { return terminalIsTTY(); }
+        double columns() const override {
+            double cols = 0.0, rows = 0.0;
+            terminalSize(cols, rows);
+            return cols;
+        }
+        double rows() const override {
+            double cols = 0.0, rows = 0.0;
+            terminalSize(cols, rows);
+            return rows;
+        }
+
     private:
+        void writeBytes(std::string_view bytes) {
+            if (!bytes.empty()) {
+                out_->write(bytes.data(),
+                            static_cast<std::streamsize>(bytes.size()));
+            }
+        }
+#if defined(_WIN32)
+        HANDLE stdHandle() const {
+            return GetStdHandle(toStderr_ ? STD_ERROR_HANDLE
+                                          : STD_OUTPUT_HANDLE);
+        }
+        bool terminalIsTTY() const {
+            const HANDLE handle = stdHandle();
+            if (handle == nullptr || handle == INVALID_HANDLE_VALUE) {
+                return false;
+            }
+            CONSOLE_SCREEN_BUFFER_INFO info{};
+            return GetConsoleScreenBufferInfo(handle, &info) != 0;
+        }
+        void terminalSize(double& cols, double& rows) const {
+            cols = 0.0;
+            rows = 0.0;
+            const HANDLE handle = stdHandle();
+            if (handle == nullptr || handle == INVALID_HANDLE_VALUE) return;
+            CONSOLE_SCREEN_BUFFER_INFO info{};
+            if (GetConsoleScreenBufferInfo(handle, &info) != 0) {
+                cols = static_cast<double>(info.dwSize.X);
+                rows = static_cast<double>(info.dwSize.Y);
+            }
+        }
+#else
+        int fd() const { return toStderr_ ? 2 : 1; }
+        bool terminalIsTTY() const { return ::isatty(fd()) != 0; }
+        void terminalSize(double& cols, double& rows) const {
+            cols = 0.0;
+            rows = 0.0;
+            struct winsize ws {};
+            if (::isatty(fd()) != 0 &&
+                ::ioctl(fd(), TIOCGWINSZ, &ws) == 0) {
+                cols = static_cast<double>(ws.ws_col);
+                rows = static_cast<double>(ws.ws_row);
+            }
+        }
+#endif
         std::ostream* out_;
+        bool toStderr_;
     };
-    Stream& kStdout() { static Stream s(&std::cout); return s; }
-    Stream& kStderr() { static Stream s(&std::cerr); return s; }
+    Stream& kStdout() { static Stream s(&std::cout, false); return s; }
+    Stream& kStderr() { static Stream s(&std::cerr, true); return s; }
 }  // namespace
 
 process::StdioStream& processStdout() { return kStdout(); }
@@ -397,27 +704,57 @@ namespace cp3::runtime::process {
 
 Promise<ExecResult> exec(const std::string& cmd,
                          const std::vector<std::string>& args) {
-    auto child = std::make_shared<detail::ChildProcess>();
+    return exec(cmd, args, SpawnOptions());
+}
+
+Promise<ExecResult> exec(const std::string& cmd,
+                         const std::vector<std::string>& args,
+                         const SpawnOptions& options) {
+    // An already-aborted signal rejects before anything launches (exec's
+    // half of the pinned contract; spawn throws instead).
+    if (signalAborted(options)) {
+        return Promise<ExecResult>::reject(
+            Thrown::make("process.exec: aborted"));
+    }
+    auto state = std::make_shared<ExecState>();
     std::string error;
-    if (!detail::launchChild(cmd, args, *child, error)) {
+    const detail::LaunchOptions launch = launchOptionsFor(options);
+    if (!detail::launchChild(cmd, args, launch, state->child, error)) {
         return Promise<ExecResult>::reject(
             Thrown::make(std::string("process.exec: " + error)));
     }
     // `exec` never feeds stdin; close the parent's end so a child that reads
     // stdin sees EOF instead of waiting forever.
-    detail::closeChildStdin(*child);
+    detail::closeChildStdin(state->child);
     EventLoop& loop = currentLoop();
     Promise<ExecResult> result = Promise<ExecResult>::pending();
     loop.retainExternal();
     try {
-        std::thread(runExec, result, std::ref(loop), child).detach();
+        std::thread(runExec, result, std::ref(loop), state).detach();
     } catch (const std::system_error& ex) {
-        detail::killChild(*child);
-        detail::closeChild(*child);
+        {
+            std::lock_guard<std::mutex> lock(state->mutex);
+            detail::killChild(state->child);
+            detail::closeChild(state->child);
+            state->closed = true;
+        }
         loop.releaseExternal();
         return Promise<ExecResult>::reject(
             Thrown::make(std::string("process.exec: ") + ex.what()));
     }
+    // Timeout/abort watchdog: on expiry it kills the tree and `runExec`
+    // still RESOLVES with the captured output + termination exit code (the
+    // preserved exec contract - only launch failures reject).
+    startWatchdog(
+        options,
+        [state]() {
+            std::lock_guard<std::mutex> lock(state->mutex);
+            return state->closed;
+        },
+        [state](bool force) {
+            std::lock_guard<std::mutex> lock(state->mutex);
+            if (!state->closed) detail::killChildTree(state->child, force);
+        });
     return result;
 }
 
@@ -592,6 +929,21 @@ struct StdinState {
     std::deque<Promise<std::string>> pendingLines;
     std::deque<Promise<std::string>> pendingAll;
     std::deque<Promise<Array<std::string>>> pendingLinesAll;
+    // Raw reads (`read`/`readInto`): a SEPARATE cursor (`rawCursor`) over the
+    // same accumulated `raw` bytes, fed by the same reader thread. It never
+    // touches the line queue/partial, and the line consumers never touch it,
+    // so the two families cannot steal each other's bytes - mixing them in
+    // one program is unsupported (documented in cp3/std/process.hpp).
+    // `raw` itself is retained whole (readAll's contract), so the cursor is
+    // just an offset, never an erase.
+    struct PendingRawRead {
+        bool into = false;
+        Promise<::cp3::runtime::buffer::Buffer> readPromise;
+        Promise<double> intoPromise;
+        ::cp3::runtime::buffer::Buffer target;
+    };
+    std::size_t rawCursor = 0;
+    std::deque<PendingRawRead> pendingRawReads;
     std::vector<std::function<void(std::string)>> lineListeners;
     std::vector<std::function<void(std::string)>> closeListeners;
 };
@@ -599,6 +951,62 @@ struct StdinState {
 StdinState& stdinState() {
     static StdinState* state = new StdinState();
     return *state;
+}
+
+/// Serves queued raw reads from the `rawCursor` position (loop thread only:
+/// called at the end of `drainStdin` and directly by the read entry points,
+/// whose callers are loop-thread generated code - promises settle on the
+/// loop thread only). A `read()` takes every byte currently available (one
+/// chunk); a `readInto` takes up to the target length and copies into the
+/// target at offset 0 before settling. At EOF with nothing available the
+/// settle is the empty Buffer / 0. Successive reads never lose bytes: the
+/// cursor only advances past bytes handed out.
+void drainRawReads() {
+    StdinState& st = stdinState();
+    struct Done {
+        bool into = false;
+        Promise<::cp3::runtime::buffer::Buffer> readPromise;
+        Promise<double> intoPromise;
+        std::string bytes;
+        std::size_t count = 0;
+    };
+    std::vector<Done> done;
+    {
+        std::lock_guard<std::mutex> lock(st.mutex);
+        while (!st.pendingRawReads.empty()) {
+            const std::size_t available = st.raw.size() - st.rawCursor;
+            if (available == 0 && !st.eof) break;
+            StdinState::PendingRawRead pending =
+                std::move(st.pendingRawReads.front());
+            st.pendingRawReads.pop_front();
+            Done entry;
+            entry.into = pending.into;
+            entry.readPromise = std::move(pending.readPromise);
+            entry.intoPromise = std::move(pending.intoPromise);
+            if (pending.into) {
+                const std::size_t take =
+                    std::min(available, pending.target.view().size());
+                if (take > 0) {
+                    std::memcpy(pending.target.nativeWritableData(),
+                                st.raw.data() + st.rawCursor, take);
+                    st.rawCursor += take;
+                }
+                entry.count = take;
+            } else {
+                entry.bytes.assign(st.raw.data() + st.rawCursor, available);
+                st.rawCursor += available;
+            }
+            done.push_back(std::move(entry));
+        }
+    }
+    for (auto& entry : done) {
+        if (entry.into) {
+            entry.intoPromise.fulfill(static_cast<double>(entry.count));
+        } else {
+            entry.readPromise.fulfill(::cp3::runtime::buffer::Buffer::copyNative(
+                entry.bytes.data(), entry.bytes.size()));
+        }
+    }
 }
 
 void drainStdin() {
@@ -690,6 +1098,9 @@ void drainStdin() {
         }
         if (release && st.loop != nullptr) st.loop->releaseExternal();
     }
+    // Raw reads settle after the line family in the same drain (separate
+    // cursors - order between the families is unobservable by construction).
+    drainRawReads();
 }
 
 void stdinReaderMain() {
@@ -749,6 +1160,71 @@ void startStdinReader() {
         st.loop->releaseExternal();
         st.eof = true;
         st.loop->postFromThread([]() { drainStdin(); });
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Terminal raw mode (`stdin.setRawMode`): fd 0 only, saved on first enable,
+// restored on disable (and at exit via atexit). A no-op when stdin is not a
+// TTY - `isatty` on POSIX, the console-mode probe on Windows (a pipe has no
+// console mode to get or set). The state is leaked on purpose (the lifecycle
+// pattern above): the atexit restore can run after every static is gone.
+// ---------------------------------------------------------------------------
+struct RawModeState {
+    bool active = false;
+    bool atexitArmed = false;
+#if defined(_WIN32)
+    DWORD savedMode = 0;
+#else
+    termios saved{};
+#endif
+};
+
+RawModeState& rawModeState() {
+    static RawModeState* state = new RawModeState();
+    return *state;
+}
+
+void stdinSetRawMode(bool enabled) {
+    RawModeState& st = rawModeState();
+#if defined(_WIN32)
+    const HANDLE input = GetStdHandle(STD_INPUT_HANDLE);
+    if (input == nullptr || input == INVALID_HANDLE_VALUE) return;
+    DWORD current = 0;
+    if (GetConsoleMode(input, &current) == 0) return;  // not a console
+    if (enabled) {
+        if (st.active) return;
+        const DWORD raw = current & ~(ENABLE_LINE_INPUT | ENABLE_ECHO_INPUT);
+        if (SetConsoleMode(input, raw) == 0) return;
+        st.savedMode = current;
+        st.active = true;
+    } else {
+        if (!st.active) return;
+        SetConsoleMode(input, st.savedMode);
+        st.active = false;
+    }
+#else
+    if (::isatty(STDIN_FILENO) == 0) return;
+    if (enabled) {
+        if (st.active) return;
+        termios original{};
+        if (::tcgetattr(STDIN_FILENO, &original) != 0) return;
+        termios raw = original;
+        raw.c_lflag &= ~(ICANON | ECHO);
+        raw.c_cc[VMIN] = 1;
+        raw.c_cc[VTIME] = 0;
+        if (::tcsetattr(STDIN_FILENO, TCSANOW, &raw) != 0) return;
+        st.saved = original;
+        st.active = true;
+    } else {
+        if (!st.active) return;
+        ::tcsetattr(STDIN_FILENO, TCSANOW, &st.saved);
+        st.active = false;
+    }
+#endif
+    if (st.active && !st.atexitArmed) {
+        st.atexitArmed = true;
+        std::atexit([]() { stdinSetRawMode(false); });
     }
 }
 
@@ -827,6 +1303,44 @@ Promise<std::string> stdinReadLine() {
     return promise;
 }
 
+Promise<::cp3::runtime::buffer::Buffer> stdinRead() {
+    startStdinReader();
+    StdinState& st = stdinState();
+    StdinState::PendingRawRead pending;
+    pending.into = false;
+    pending.readPromise =
+        Promise<::cp3::runtime::buffer::Buffer>::pending();
+    auto promise = pending.readPromise;
+    {
+        std::lock_guard<std::mutex> lock(st.mutex);
+        st.pendingRawReads.push_back(std::move(pending));
+    }
+    // Serve immediately when bytes are already buffered (the caller is the
+    // loop thread, so settling here is the same shape as `stdinReadLine`
+    // fulfilling an already-queued line before returning).
+    drainRawReads();
+    return promise;
+}
+
+Promise<double> stdinReadInto(const ::cp3::runtime::buffer::Buffer& buffer) {
+    // Zero-length buffer: 0 immediately, without even starting the reader
+    // (the pinned contract).
+    if (buffer.view().empty()) return Promise<double>::resolve(0.0);
+    startStdinReader();
+    StdinState& st = stdinState();
+    StdinState::PendingRawRead pending;
+    pending.into = true;
+    pending.intoPromise = Promise<double>::pending();
+    pending.target = buffer;
+    auto promise = pending.intoPromise;
+    {
+        std::lock_guard<std::mutex> lock(st.mutex);
+        st.pendingRawReads.push_back(std::move(pending));
+    }
+    drainRawReads();
+    return promise;
+}
+
 void stdinAddLineListener(std::function<void(std::string)> listener) {
     startStdinReader();
     std::lock_guard<std::mutex> lock(stdinState().mutex);
@@ -851,6 +1365,8 @@ void StdinStream::addLineListener(std::function<void(std::string)> listener) {
 void StdinStream::addCloseListener(std::function<void(std::string)> listener) {
     stdinAddCloseListener(std::move(listener));
 }
+
+void StdinStream::setRawMode(bool enabled) { stdinSetRawMode(enabled); }
 
 StdinStream& processStdin() {
     static StdinStream stream;

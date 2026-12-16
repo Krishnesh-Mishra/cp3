@@ -15,12 +15,18 @@
 //                                (the program-wide `Map<string, string>`;
 //                                `.get`/`.set`/... lower through the
 //                                std/collections member tables)
-//   process.exec(cmd, args)   -> `::cp3::runtime::process::exec(cmd, args)`
-//                                (Promise<ExecResult>; members map
+//   process.exec(cmd, args[, options])
+//                             -> `::cp3::runtime::process::exec(cmd, args,
+//                                options)` (Promise<ExecResult>; members map
 //                                stdout->out, stderr->err, exitCode->exitCode)
-//   process.spawn(cmd, args)  -> `::cp3::runtime::process::spawn(cmd, args)`
-//                                (SpawnHandle; `.on("data"|"stderr"|"exit")`,
-//                                `.write(..)`, `.kill()`)
+//   process.spawn(cmd, args[, options])
+//                             -> `::cp3::runtime::process::spawn(cmd, args,
+//                                options)` (SpawnHandle;
+//                                `.on("data"|"stderr"|"exit")`, `.write(..)`,
+//                                `.closeStdin()`, `.wait()`, `.kill()`)
+//   process.stdin.read()      -> `StdinStream::read()` (Promise<Buffer>)
+//   process.stdin.readInto(b) -> `StdinStream::readInto(b)` (Promise<f64>)
+//   process.stdin.setRawMode(b) -> `StdinStream::setRawMode(b)`
 //   process.cwd()             -> `::cp3::runtime::process::cwd()`
 //   process.chdir(path)       -> `::cp3::runtime::process::chdir(path)`
 //   process.pid / .ppid       -> `pid()` / `ppid()` (scalar readers)
@@ -45,8 +51,13 @@
 //     on first use and seeded from the OS environment (an OS variable that is
 //     present but EMPTY is absent, so `get(missing) === undefined` holds for
 //     it as well). `env.load` writes into it through envSet. The OS
-//     environment itself is never modified, so children of exec/spawn inherit
-//     the OS environment only.
+//     environment itself is never modified. Children of exec/spawn inherit
+//     the `process.env` Map contents (NOT the raw OS environment): the
+//     optional `options.env` overlay is applied on top of the Map contents
+//     at launch, and an overlay entry whose value is the empty string
+//     DELETES that variable from the child's environment. With no `env`
+//     field the child's environment is exactly the `process.env` Map
+//     contents (empty-valued entries never reach the child).
 //   * exec: buffered. Resolves once, after the child exits, with stdout /
 //     stderr / exitCode. It does NOT reject on a non-zero exit code; a
 //     rejection is reserved for a command that cannot be started at all
@@ -56,6 +67,18 @@
 //     registered after the child already produced output may miss it, the
 //     usual EventEmitter caveat). A child that cannot be started throws
 //     `Thrown` from spawn synchronously.
+//   * spawn/exec options (all optional): `cwd` is the child's working
+//     directory (an invalid `cwd` is a launch failure: spawn throws, exec
+//     rejects); `timeout` (milliseconds, <= 0 = none) kills the child's
+//     whole tree on expiry; `signal` (an `AbortSignal`) already aborted at
+//     launch is a launch failure, and aborting afterwards kills the tree.
+//     For exec a timeout/abort kill still RESOLVES with the captured output
+//     and the termination exit code - only genuine launch failures reject.
+//   * `handle.kill({ tree: true })` terminates the whole descendant tree on
+//     both platforms; `handle.closeStdin()` closes the parent's end of the
+//     child's stdin (the child sees EOF; later writes are no-ops);
+//     `handle.wait()` resolves with the exit code, immediately when the
+//     child already exited, and every `wait()` call resolves alike.
 //   * Neither exec nor spawn re-enters the event loop: they use worker
 //     threads that post onto the calling thread's loop (D71: one loop per
 //     thread; no second loop).
@@ -90,6 +113,13 @@
 #include "cp3/async/promise.hpp"
 #include "cp3/core/error.hpp"
 #include "cp3/core/value.hpp"
+// `Buffer` is included (not forward-declared): `Promise<Buffer>` in the
+// stdin declarations instantiates `Promise`, whose inline-slot trait needs
+// `sizeof(Buffer)`. Consequence: every native row whose TUs include this
+// header also needs std/buffer's include root (this family's native.hpp
+// lists it; the std/env and std/readline rows - which compose this header -
+// must list it too).
+#include "cp3/std/buffer.hpp"
 #include "cp3/std/collections.hpp"
 
 #if !defined(_WIN32)
@@ -191,6 +221,21 @@ public:
     /// no newline appended, then flush. The stream is reference-counted so the
     /// handle remains usable while the program is alive.
     virtual void write(const std::string& text) = 0;
+    /// Write the buffer's raw bytes (embedded NULs included, no newline),
+    /// then flush.
+    virtual void write(const ::cp3::runtime::buffer::Buffer& buffer) = 0;
+    /// Write every buffer's raw bytes in order, with a single flush at the
+    /// end. An empty list is a no-op.
+    virtual void writev(
+        const std::vector<::cp3::runtime::buffer::Buffer>& buffers) = 0;
+    /// Flush the underlying stream.
+    virtual void flush() = 0;
+    /// Whether the underlying stream is attached to a terminal.
+    virtual bool isTTY() const = 0;
+    /// Terminal width in columns (0 when the stream is not a TTY).
+    virtual double columns() const = 0;
+    /// Terminal height in rows (0 when the stream is not a TTY).
+    virtual double rows() const = 0;
     virtual ~StdioStream() = default;
 };
 
@@ -213,7 +258,8 @@ inline void seedEnvEntry(const collections::Map<std::string, std::string>& map,
 
 // Created on first use and seeded from the OS environment; `env.load` and
 // `process.env.set` write here. The OS environment itself is never modified:
-// children of exec/spawn inherit the OS environment only.
+// children of exec/spawn inherit these Map contents (plus the optional
+// `options.env` overlay merged in runtime.cpp), NOT the raw OS environment.
 inline collections::Map<std::string, std::string> envMap() {
     static collections::Map<std::string, std::string> store = [] {
         collections::Map<std::string, std::string> map =
@@ -256,6 +302,30 @@ struct ExecResult {
 };
 
 // -----------------------------------------------------------------------------
+// spawn/exec options (the cp3 object literal `{ env, cwd, timeout, signal }`
+// lowers field-by-field into this struct in codegen). Every field is
+// optional; a default `SpawnOptions` is the historical two-argument launch.
+// -----------------------------------------------------------------------------
+struct SpawnOptions {
+    /// Overlay on the `process.env` Map contents; an empty handle means "no
+    /// `env` field" (the child env is then exactly the Map contents). An
+    /// overlay entry with an empty-string value DELETES that variable. The
+    /// merge happens in runtime.cpp at launch.
+    collections::Map<std::string, std::string> env;
+    /// The child's working directory; unset = inherit ours. An invalid
+    /// directory is a launch failure (spawn throws / exec rejects).
+    std::optional<std::string> cwd;
+    /// Milliseconds before the child's whole tree is killed; <= 0 = none.
+    double timeoutMs = 0.0;
+    /// Probe built by codegen from an `AbortSignal` value (a lambda capturing
+    /// the signal; the shared impl makes `aborted()` observe later aborts).
+    /// Empty = no signal. Already true at launch = launch failure; becoming
+    /// true afterwards kills the tree (the runtime watchdog polls it - this
+    /// header deliberately does not include cp3/std/network.hpp).
+    std::function<bool()> aborted;
+};
+
+// -----------------------------------------------------------------------------
 // spawn: the live handle (docs §04). Pimpl: the state (child handles, listeners)
 // is defined in src/std/process/runtime.cpp.
 // -----------------------------------------------------------------------------
@@ -275,8 +345,11 @@ public:
     /// one that does not fit the listener's shape compiles to an inert
     /// wrapper that is never attached, so a listener of the wrong shape for
     /// its event simply never fires (sema types the documented callbacks).
+    // The handle methods are const: cp3 `const child = process.spawn(..)`
+    // binds a C++ const object, and every operation mutates only the shared
+    // state behind `state_`, never the handle itself.
     template <class F>
-    void on(const std::string& event, F&& listener) {
+    void on(const std::string& event, F&& listener) const {
         if (event == "exit") {
             addExitListener(adaptExit(std::forward<F>(listener)));
         } else {
@@ -284,21 +357,37 @@ public:
         }
     }
 
-    /// Write to the child's stdin; a no-op once the child is gone.
-    void write(const std::string& input);
+    /// Write to the child's stdin; a no-op once the child is gone or
+    /// `closeStdin()` was called.
+    void write(const std::string& input) const;
+    /// Write raw bytes to the child's stdin; a no-op once the child is gone
+    /// or `closeStdin()` was called.
+    void write(const ::cp3::runtime::buffer::Buffer& input) const;
+    /// Close the parent's end of the child's stdin, so a child reading stdin
+    /// sees EOF. Idempotent; later writes are no-ops.
+    void closeStdin() const;
+    /// Resolves with the child's exit code - immediately when the child has
+    /// already exited; every `wait()` call resolves with the same code.
+    Promise<std::int32_t> wait() const;
     /// Terminate the child (the exit event still fires, with a non-zero code
     /// on Windows; a killed child reports the platform's termination code).
-    void kill();
+    void kill() const;
+    /// `kill({ tree: true })` terminates the whole descendant tree on both
+    /// platforms; `kill(false)` is the plain direct kill.
+    void kill(bool tree) const;
 
 private:
     friend SpawnHandle spawn(const std::string& cmd,
                              const std::vector<std::string>& args);
+    friend SpawnHandle spawn(const std::string& cmd,
+                             const std::vector<std::string>& args,
+                             const SpawnOptions& options);
     explicit SpawnHandle(std::shared_ptr<SpawnState> state)
         : state_(std::move(state)) {}
 
     void addChunkListener(const std::string& event,
-                          std::function<void(const std::string&)> listener);
-    void addExitListener(std::function<void(std::int32_t)> listener);
+                          std::function<void(const std::string&)> listener) const;
+    void addExitListener(std::function<void(std::int32_t)> listener) const;
 
     template <class F>
     static std::function<void(const std::string&)> adaptChunk(F&& listener) {
@@ -359,10 +448,23 @@ private:
 Promise<ExecResult> exec(const std::string& cmd,
                          const std::vector<std::string>& args);
 
+/// The options form: `cwd` / `env` overlay, `timeout` expiry and an
+/// already-aborted `signal` probe all surface as launch failures (exec
+/// rejects); a kill by timeout/abort after launch still resolves with the
+/// captured output and the termination exit code.
+Promise<ExecResult> exec(const std::string& cmd,
+                         const std::vector<std::string>& args,
+                         const SpawnOptions& options);
+
 /// Streaming: the child starts before this returns; events are delivered as
 /// loop tasks (the caller needs the event loop to drain, which codegen emits
 /// for any program that spawns). Throws `Thrown` when the child cannot start.
 SpawnHandle spawn(const std::string& cmd, const std::vector<std::string>& args);
+
+/// The options form (see the `SpawnOptions` fields); an already-aborted
+/// signal throws before anything launches.
+SpawnHandle spawn(const std::string& cmd, const std::vector<std::string>& args,
+                  const SpawnOptions& options);
 
 // -----------------------------------------------------------------------------
 // process lifecycle: `process.on` / `process.onShutdown` (ledger L, appended).
@@ -473,6 +575,11 @@ void onShutdown(F&& listener) {
 //   process.stdin.readAll()  -> Promise<string>       (all bytes to EOF)
 //   process.stdin.readLines()-> Promise<string[]>     (all lines to EOF)
 //   process.stdin.readLine() -> Promise<string>       (next line; "" on EOF)
+//   process.stdin.read()     -> Promise<Buffer>       (next raw chunk; empty
+//                                                      Buffer at EOF)
+//   process.stdin.readInto(b)-> Promise<number>       (bytes copied into `b`
+//                                                      at offset 0; 0 at EOF)
+//   process.stdin.setRawMode(b) -> void               (terminal raw mode)
 //   process.stdin.on("line", (line: string) => void)
 //   process.stdin.on("close", () => void)
 //   process.stdin.close()    -> void (stops accepting new reads)
@@ -481,11 +588,20 @@ void onShutdown(F&& listener) {
 // pattern); consumers share one buffered line queue, so successive readLine
 // calls never lose bytes. `std/readline` delegates to this same pump;
 // mixing with `console.input()` (which owns its own pump) is a race.
+//
+// The raw reads (`read`/`readInto`) run on a SEPARATE byte cursor over the
+// same pumped bytes: successive raw calls never lose bytes, and they do not
+// consume lines the line reads would see (or vice versa). Mixing raw and
+// line reads in one program is therefore unsupported - pick one family and
+// stick to it. `setRawMode` only toggles the terminal on fd 0 (canonical
+// input and echo off); it is a no-op when stdin is not a TTY.
 // -----------------------------------------------------------------------------
 
 Promise<std::string> stdinReadAll();
 Promise<Array<std::string>> stdinReadLines();
 Promise<std::string> stdinReadLine();
+Promise<::cp3::runtime::buffer::Buffer> stdinRead();
+Promise<double> stdinReadInto(const ::cp3::runtime::buffer::Buffer& buffer);
 void stdinAddLineListener(std::function<void(std::string)> listener);
 void stdinAddCloseListener(std::function<void(std::string)> listener);
 void stdinClose();
@@ -495,6 +611,19 @@ public:
     Promise<std::string> readAll() { return stdinReadAll(); }
     Promise<Array<std::string>> readLines() { return stdinReadLines(); }
     Promise<std::string> readLine() { return stdinReadLine(); }
+    /// The next chunk of raw bytes; an empty Buffer at EOF. Successive calls
+    /// never lose bytes (raw-only usage - see the section note above).
+    Promise<::cp3::runtime::buffer::Buffer> read() { return stdinRead(); }
+    /// Copy up to `buffer`'s length bytes into it at offset 0 and resolve
+    /// with the byte count (0 at EOF, and 0 immediately for a zero-length
+    /// buffer).
+    Promise<double> readInto(const ::cp3::runtime::buffer::Buffer& buffer) {
+        return stdinReadInto(buffer);
+    }
+    /// Raw terminal mode (no canonical line input, no echo) on fd 0; a no-op
+    /// (never throws) when stdin is not a TTY. Disabling restores the mode
+    /// saved on the first enable; an atexit hook restores it on exit too.
+    void setRawMode(bool enabled);
 
     /// `stdin.on("line", cb)` / `stdin.on("close", cb)`; a listener may take
     /// no parameter. Unknown events are ignored.

@@ -1,0 +1,8 @@
+import process from "std/process";
+
+process.stdout.write(Buffer.from("AB"));
+process.stdout.writev([Buffer.from("CD"), Buffer.from("EF")]);
+process.stdout.flush();
+process.stdout.write(Buffer.from([71, 72]));
+process.stdout.write(" IJ\n");
+process.stderr.write(Buffer.from("stderr-bytes\n"));

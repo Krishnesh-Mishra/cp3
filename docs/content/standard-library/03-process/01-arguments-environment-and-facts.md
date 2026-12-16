@@ -62,7 +62,7 @@ Step by step:
 process.env.set("APP_MODE", "production");
 ```
 
-This edits **your program's in-memory copy only**. It does not call any operating-system environment API, does not change your shell, and — important for chapter 02 — **child processes inherit the OS environment, not your later edits**. If you edit the notebook and then `exec` a child, the child sees the OS values as the operating system holds them, not your `set` calls. For typed reads, defaults, required checks, and `.env` loading, use [`std/env`](../02-env.md), which is this same map wearing a safety harness.
+This edits **your program's in-memory copy only**. It does not call any operating-system environment API and does not change your shell. But — important for chapter 02 — a child launched without an `env` option starts from the contents of this `process.env` Map, so your `set` edits are part of what the child inherits; an `env` option overlays further entries on that starting point. For typed reads, defaults, required checks, and `.env` loading, use [`std/env`](../02-env.md), which is this same map wearing a safety harness.
 
 ## Step 3: leaving behind a number — `exit` and `exitCode`
 
@@ -115,7 +115,7 @@ The generated entry point fills `argv` before your first statement. The environm
 ## The notebook's two faces
 
 1. **Seeded once, edited privately.** The map snapshots the OS environment on first use; later OS-level changes (another process editing *its* environment — impossible; a *new* launch — a different process) do not retroactively appear. Treat the map as "environment as of my first read, plus my edits".
-2. **Children never see your edits.** `exec`/`spawn` launch children with the OS environment. If a child must see `APP_MODE=production` that exists only in your edited map, that value must reach the child by another route (arguments, a file, or an OS-environment-setting API this module deliberately does not expose). Design child launches accordingly.
+2. **Children start from this notebook.** `exec`/`spawn` launch children whose environment starts from the `process.env` Map contents — the OS seed plus your edits. An `env` option overlays entries on that starting point, and a `""` value deletes a variable for that child (see chapter 02). Design child launches accordingly: edit the Map, or pass `env`, to control exactly what the child sees.
 3. **`argv[0]` is launcher-supplied.** Wrappers may set it to anything. Use it for display, never for trust decisions.
 
 ## API summary
@@ -136,7 +136,7 @@ The generated entry point fills `argv` before your first statement. The environm
 ## Recap
 
 1. `argv[0]` is the program name; real arguments follow; everything is text and untrusted.
-2. `process.env` is the raw `Map` notebook: `get` returns `undefined` when absent; empty OS values seed as absent; your `set` edits stay private to your process (and invisible to children).
+2. `process.env` is the raw `Map` notebook: `get` returns `undefined` when absent; empty OS values seed as absent; your `set` edits stay in your process's copy, and children start from this Map's contents.
 3. `exit(code)` stops now (flushing stdio); `exitCode = n` only records the intention.
 4. `cwd()`/`chdir()` manage where "here" is; `chdir` throws when it cannot move.
 5. `pid`/`ppid` are your OS id badges — with `ppid == 0` meaning "no named parent".

@@ -1,0 +1,9 @@
+import console from "std/console";
+import process from "std/process";
+
+console.log(`stdout-isTTY: ${process.stdout.isTTY}`);
+console.log(`stdout-columns: ${process.stdout.columns}`);
+console.log(`stdout-rows: ${process.stdout.rows}`);
+console.log(`stderr-isTTY: ${process.stderr.isTTY}`);
+console.log(`stderr-columns: ${process.stderr.columns}`);
+console.log(`stderr-rows: ${process.stderr.rows}`);

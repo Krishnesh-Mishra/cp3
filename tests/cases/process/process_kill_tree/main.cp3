@@ -1,0 +1,19 @@
+import console from "std/console";
+import os from "std/os";
+import process from "std/process";
+
+const windows = os.platform() === "windows";
+const cmd = windows ? "cmd" : "sh";
+const shellArgs = windows ? ["/c", "ping", "-n", "31", "127.0.0.1"] : ["-c", "sleep 30"];
+
+const child = process.spawn(cmd, shellArgs);
+child.kill({ tree: true });
+const code = await child.wait();
+console.log(`kill-tree: ${code !== 0 ? "ok" : "bad"}`);
+
+const directCmd = windows ? "ping" : "sleep";
+const directArgs = windows ? ["-n", "31", "127.0.0.1"] : ["30"];
+const direct = process.spawn(directCmd, directArgs);
+direct.kill({ tree: false });
+const directCode = await direct.wait();
+console.log(`kill-direct: ${directCode !== 0 ? "ok" : "bad"}`);

@@ -12,8 +12,10 @@
 //                             (the `Map<string, string>`; its members lower
 //                             through the std/collections tables,
 //                             src/std/collections/codegen.cpp)
-//   process.exec(cmd, args) -> Promise<ExecResult> (buffered)
-//   process.spawn(cmd, args)-> SpawnHandle (streaming)
+//   process.exec(cmd, args[, options]) -> Promise<ExecResult> (buffered)
+//   process.spawn(cmd, args[, options])-> SpawnHandle (streaming)
+//   (the object-literal options lower field-by-field into `SpawnOptions`;
+//   `signal` becomes an aborted-probe lambda and sets needsNetwork_)
 //
 // The ExecResult fields map stdout -> out and stderr -> err (the C++ struct
 // keeps away from the stdio macros); the SpawnHandle methods
@@ -54,6 +56,19 @@ constexpr const char* kRuntimeNs = "::cp3::runtime::process::";
 std::string stringLiteralOf(const Expr* e) {
     if (!e || e->kind != NodeKind::StringLiteral) return std::string();
     return static_cast<const StringLiteral&>(*e).value;
+}
+
+/// The literal property name of an object-literal entry ("" when computed) -
+/// the options-object key reader (the io/network precedent).
+std::string objectLiteralKey(const ObjectProperty& p) {
+    if (p.computed || !p.key) return std::string();
+    if (p.key->kind == NodeKind::Identifier) {
+        return static_cast<const Identifier&>(*p.key).name;
+    }
+    if (p.key->kind == NodeKind::StringLiteral) {
+        return static_cast<const StringLiteral&>(*p.key).value;
+    }
+    return std::string();
 }
 
 /// The documented listener parameter types for one spawn event name. An
@@ -131,7 +146,8 @@ std::string Generator::emitProcessCall(const CallExpr& c, const MemberExpr& m) {
                 : expr(*arg);
         return "::cp3::runtime::nextTick(" + cb + ")";
     }
-    if ((prop == "exec" || prop == "spawn") && c.arguments.size() == 2) {
+    if ((prop == "exec" || prop == "spawn") &&
+        (c.arguments.size() == 2 || c.arguments.size() == 3)) {
         const Expr* cmd = c.arguments[0].get();
         const Expr* args = c.arguments[1].get();
         if (!cmd || !args || cmd->kind == NodeKind::SpreadElement ||
@@ -140,8 +156,74 @@ std::string Generator::emitProcessCall(const CallExpr& c, const MemberExpr& m) {
         }
         needsProcess_ = true;
         needsEventLoop_ = true;  // the result / handle events need the loop
-        return std::string(kRuntimeNs) + prop + "(" + expr(*cmd) + ", " +
-               processArgs(*args) + ")";
+        const std::string call = std::string(kRuntimeNs) + prop + "(" +
+                                 expr(*cmd) + ", " + processArgs(*args);
+        if (c.arguments.size() == 2) {
+            return call + ")";  // the historical two-argument launch, exact
+        }
+        const Expr* opts = c.arguments[2].get();
+        if (!opts || opts->kind == NodeKind::SpreadElement) {
+            return std::string();
+        }
+        // The options object literal lowers field-by-field into a
+        // `SpawnOptions` (the FetchInit/if-followed-by-IIFE precedent in
+        // src/std/network/codegen.cpp and src/std/io/codegen.cpp):
+        //   env     -> o.env (the Map handle; merged in runtime.cpp)
+        //   cwd     -> o.cwd (optional<string> placeholder: empty = unset)
+        //   timeout -> o.timeoutMs
+        //   signal  -> o.aborted probe, a lambda capturing the signal VALUE
+        //              by copy (copies share the impl, so a later abort is
+        //              observed); sets needsNetwork_ for the header. The
+        //              runtime polls the probe - process.hpp never includes
+        //              cp3/std/network.hpp.
+        // A non-literal options argument or an unknown field is a clear
+        // type error with a compilable default-options stub (the
+        // `processArgs` convention), never a silently dropped option.
+        auto spawnOptionsText = [&](const Expr& e) -> std::string {
+            const std::string ns = kRuntimeNs;
+            if (e.kind == NodeKind::UndefinedLiteral ||
+                e.kind == NodeKind::NullLiteral) {
+                return ns + "SpawnOptions()";
+            }
+            if (e.kind != NodeKind::ObjectLiteral) {
+                reportTypeError(e, "process." + prop +
+                                       " options must be an object literal "
+                                       "({ env, cwd, timeout, signal })");
+                return ns + "SpawnOptions()";
+            }
+            std::string assign;
+            for (const auto& p :
+                 static_cast<const ObjectLiteral&>(e).properties) {
+                if (!p || !p->value) continue;
+                const Expr& value = *p->value;
+                if (value.kind == NodeKind::UndefinedLiteral ||
+                    value.kind == NodeKind::NullLiteral) {
+                    continue;  // an explicit undefined field = unset
+                }
+                const std::string key = objectLiteralKey(*p);
+                if (key == "env") {
+                    needsCollections_ = true;
+                    assign += "o.env = (" + expr(value) + "); ";
+                } else if (key == "cwd") {
+                    assign += "o.cwd = (" + expr(value) + "); ";
+                } else if (key == "timeout") {
+                    assign += "o.timeoutMs = (" + expr(value) + "); ";
+                } else if (key == "signal") {
+                    needsNetwork_ = true;
+                    assign += "o.aborted = [cp3_sig = (" + expr(value) +
+                              ")]() { return cp3_sig.aborted(); }; ";
+                } else {
+                    reportTypeError(
+                        value, "process." + prop +
+                                   " options: unknown field \"" +
+                                   (key.empty() ? std::string("?") : key) +
+                                   "\" (expected env, cwd, timeout or signal)");
+                }
+            }
+            return "[&] { " + ns + "SpawnOptions o; " + assign +
+                   "return o; }()";
+        };
+        return call + ", " + spawnOptionsText(*opts) + ")";
     }
     if (prop == "on" && c.arguments.size() == 2) {
         const Expr* event = c.arguments[0].get();
@@ -267,6 +349,9 @@ std::string Generator::emitProcessObjectCall(const CallExpr& c,
             needsEventLoop_ = true;
             const Expr* arg = c.arguments.front().get();
             if (!arg || arg->kind == NodeKind::SpreadElement) return std::string();
+            // A Buffer argument takes the C++ `write(Buffer)` overload - the
+            // same emitted call, resolved by overload (the fs precedent).
+            if (effectiveType(*arg).name == "Buffer") needsBuffer_ = true;
             return "(" + expr(*m.object) + ").write(" + expr(*arg) + ")";
         }
         if (typeName != kSpawnHandle) return std::string();
@@ -274,15 +359,91 @@ std::string Generator::emitProcessObjectCall(const CallExpr& c,
         if (!arg || arg->kind == NodeKind::SpreadElement) return std::string();
         needsProcess_ = true;
         needsEventLoop_ = true;
+        if (effectiveType(*arg).name == "Buffer") needsBuffer_ = true;
         return "(" + expr(*m.object) + ").write(" + expr(*arg) + ")";
+    }
+    if (typeName == kStdioStream) {
+        if (m.property == "flush" && c.arguments.empty()) {
+            needsProcess_ = true;
+            needsEventLoop_ = true;
+            return "(" + expr(*m.object) + ").flush()";
+        }
+        if (m.property == "writev" && c.arguments.size() == 1) {
+            const Expr* arg = c.arguments.front().get();
+            if (!arg || arg->kind == NodeKind::SpreadElement) {
+                return std::string();
+            }
+            needsProcess_ = true;
+            needsEventLoop_ = true;
+            needsBuffer_ = true;
+            // A Buffer[] literal builds the vector, an Array<Buffer> binding
+            // dereferences to the vector behind the handle (the processArgs
+            // shape, for the Buffer element type).
+            std::string buffers;
+            if (arg->kind == NodeKind::ArrayLiteral) {
+                const auto& literal =
+                    static_cast<const ArrayLiteral&>(*arg);
+                bool spread = false;
+                for (const auto& element : literal.elements) {
+                    if (element &&
+                        element->kind == NodeKind::SpreadElement) {
+                        spread = true;
+                        break;
+                    }
+                }
+                if (spread) {
+                    buffers = spreadListText(
+                        Type::named(TypeKind::Class, "Buffer"),
+                        literal.elements);
+                    if (buffers.empty()) {
+                        reportTypeError(*arg,
+                                        "the buffers must be a Buffer[]");
+                        buffers =
+                            "std::vector<::cp3::runtime::buffer::Buffer>{}";
+                    }
+                } else {
+                    std::vector<std::string> elems;
+                    for (const auto& element : literal.elements) {
+                        if (!element) continue;
+                        elems.push_back(expr(*element));
+                    }
+                    buffers =
+                        "std::vector<::cp3::runtime::buffer::Buffer>{" +
+                        joinStrings(elems, ", ") + "}";
+                }
+            } else if (info(*arg).shape == Shape::Array) {
+                buffers = "(*" + expr(*arg) + ")";
+            } else {
+                reportTypeError(*arg,
+                                "the buffers must be a Buffer[] (an array "
+                                "literal or an array binding)");
+                buffers = "std::vector<::cp3::runtime::buffer::Buffer>{}";
+            }
+            return "(" + expr(*m.object) + ").writev(" + buffers + ")";
+        }
+        return std::string();
     }
     if (typeName == kStdinStream) {
         if ((m.property == "readAll" || m.property == "readLines" ||
-             m.property == "readLine" || m.property == "close") &&
+             m.property == "readLine" || m.property == "read" ||
+             m.property == "close") &&
             c.arguments.empty()) {
             needsProcess_ = true;
             needsEventLoop_ = true;
+            if (m.property == "read") needsBuffer_ = true;
             return "(" + expr(*m.object) + ")." + m.property + "()";
+        }
+        if ((m.property == "readInto" || m.property == "setRawMode") &&
+            c.arguments.size() == 1) {
+            const Expr* arg = c.arguments.front().get();
+            if (!arg || arg->kind == NodeKind::SpreadElement) {
+                return std::string();
+            }
+            needsProcess_ = true;
+            needsEventLoop_ = true;
+            if (m.property == "readInto") needsBuffer_ = true;
+            return "(" + expr(*m.object) + ")." + m.property + "(" +
+                   expr(*arg) + ")";
         }
         if (m.property != "on" || c.arguments.size() != 2) return std::string();
         const Expr* event = c.arguments[0].get();
@@ -321,10 +482,49 @@ std::string Generator::emitProcessObjectCall(const CallExpr& c,
         return text;
     }
     if (typeName != kSpawnHandle) return std::string();
+    if ((m.property == "closeStdin" || m.property == "wait") &&
+        c.arguments.empty()) {
+        needsProcess_ = true;
+        needsEventLoop_ = true;
+        return "(" + expr(*m.object) + ")." + m.property + "()";
+    }
     if (m.property == "kill" && c.arguments.empty()) {
         needsProcess_ = true;
         needsEventLoop_ = true;
         return "(" + expr(*m.object) + ").kill()";
+    }
+    if (m.property == "kill" && c.arguments.size() == 1) {
+        const Expr* arg = c.arguments.front().get();
+        if (!arg || arg->kind == NodeKind::SpreadElement) {
+            return std::string();
+        }
+        needsProcess_ = true;
+        needsEventLoop_ = true;
+        // `kill({ tree: <bool-expr> })` lowers to the runtime's
+        // `kill(bool)`; a non-literal options argument or an unknown field
+        // is a clear type error with a plain-kill stub (the spawn-options
+        // convention above).
+        if (arg->kind != NodeKind::ObjectLiteral) {
+            reportTypeError(*arg,
+                            "kill options must be an object literal "
+                            "({ tree: boolean })");
+            return "(" + expr(*m.object) + ").kill(false)";
+        }
+        std::string treeText = "false";
+        for (const auto& p :
+             static_cast<const ObjectLiteral&>(*arg).properties) {
+            if (!p || !p->value) continue;
+            const std::string key = objectLiteralKey(*p);
+            if (key == "tree") {
+                treeText = expr(*p->value);
+            } else {
+                reportTypeError(*p->value,
+                                "kill options: unknown field \"" +
+                                    (key.empty() ? std::string("?") : key) +
+                                    "\" (expected tree)");
+            }
+        }
+        return "(" + expr(*m.object) + ").kill(" + treeText + ")";
     }
     if (m.property != "on" || c.arguments.size() != 2) return std::string();
     const Expr* event = c.arguments[0].get();
@@ -445,6 +645,17 @@ std::string Generator::emitProcessMember(const MemberExpr& m) {
         if (!known) return std::string();
         needsProcess_ = true;
         return "(" + expr(*m.object) + ")." + m.property;
+    }
+    if (effectiveType(*m.object).name == kStdioStream) {
+        // `stdout.isTTY` / `.columns` / `.rows` are cp3 properties over the
+        // runtime's accessors (the `argv.length` precedent: the property
+        // lowers straight to the C++ call).
+        if (m.property != "isTTY" && m.property != "columns" &&
+            m.property != "rows") {
+            return std::string();
+        }
+        needsProcess_ = true;
+        return "(" + expr(*m.object) + ")." + m.property + "()";
     }
     if (effectiveType(*m.object).name != kExecResult) return std::string();
     std::string field;

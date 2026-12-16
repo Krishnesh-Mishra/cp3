@@ -10,7 +10,7 @@ The members of this module fall into five groups:
 - The running program itself: its process id (`process.pid`), its parent (`process.ppid`), and its working directory (`process.cwd()`).
 - **Arguments**: the words supplied after the program name on the command line; `mytool build --fast` yields `["mytool", "build", "--fast"]`.
 - The **environment**: the key-value settings map documented in the [environment chapter](../02-env.md), in its raw `Map` form.
-- **Child processes**: programs launched with `exec` or `spawn`, which receive their own arguments, inherit the operating-system environment, and report captured output and an exit status.
+- **Child processes**: programs launched with `exec` or `spawn` (with `env`/`cwd`/`timeout`/`signal` launch options), which receive their own arguments, inherit your `process.env` Map contents, and report captured output and an exit status — writable and closable stdin, an awaitable `wait()`, and direct or whole-tree `kill()` included.
 - The **exit code**: the status reported at termination. `0` denotes success; any other value denotes failure, with the specific value chosen by the program. Scripts and parent programs read this number to determine the outcome.
 
 `std/process` exposes exactly these groups; the surface is deliberately small and closed. It is not a Node.js compatibility layer for arbitrary `process.*` properties: anything not listed in these chapters is a compile-time error, and Node idioms such as `process.env.NAME` bracket access do not exist (the environment is a `Map` with `get`/`set` methods).
@@ -26,7 +26,7 @@ Default import. For typed environment reads and `.env` files, see [std/env](../0
 ## The four chapters
 
 1. [Arguments, environment, and your own facts](./01-arguments-environment-and-facts.md) — `argv`, `env`, `exit`/`exitCode`, `cwd`/`chdir`, `pid`/`ppid`, `platform`/`arch`/`version`.
-2. [Child processes: exec and spawn](./02-child-processes-and-streams.md) — run a child to completion, or watch one live; plus `process.stdout`/`stderr`/`stdin` streams.
+2. [Child processes: exec and spawn](./02-child-processes-and-streams.md) — run a child to completion, or watch one live; plus `process.stdout`/`stderr`/`stdin` streams, raw `Buffer` writes and reads included.
 3. [Lifecycle events and signals](./03-lifecycle.md) — `process.on(...)`, `onShutdown`, and `nextTick`.
 4. [Uptime, memory, and high-resolution time](./04-info-and-timing.md) — `uptime()`, `memoryUsage()`, `hrtime()`.
 

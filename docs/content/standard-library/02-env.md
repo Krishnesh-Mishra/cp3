@@ -140,7 +140,7 @@ The parser understands the usual `.env` subset:
 
 Two points to watch out for:
 
-1. **`load` does not change the operating system.** It writes only into your program's in-memory notebook. Your shell never sees these values, and **child processes inherit the operating-system environment only** — values you loaded with `env.load` are *not* passed down to children you spawn (see [process](./03-process/) for what children inherit).
+1. **`load` does not change the operating system.** It writes only into your program's in-memory notebook. Your shell never sees these values. Children you launch are a different story: they start from the `process.env` Map contents, so values loaded here *are* passed down by default — an `env` launch option can overlay or delete entries for a particular child (see [process](./03-process/)).
 2. **`load` does not protect secrets.** It does not encrypt the file and will happily print a secret if you log the whole notebook. Never `console.log` everything you loaded. Keep real secret files out of source control.
 
 ## Step 5: the startup pattern — read once, validate once
@@ -178,7 +178,7 @@ One honest limit: `get` performs no range or format validation. `8080` converts 
 
 ## How it works underneath
 
-`std/env` is a thin, honest layer over one shared notebook: the process family's environment map (`process.env`, a `Map<string, string>`). The map is seeded from the operating-system environment on first use — which is where the "empty OS value counts as absent" rule comes from. `env.load` parses its file line by line and writes each pair into that same map; it never calls the operating system's environment-setting functions. That is why children do not inherit loaded values: children are launched with the OS environment, and the edited notebook is a private copy inside your process.
+`std/env` is a thin, honest layer over one shared notebook: the process family's environment map (`process.env`, a `Map<string, string>`). The map is seeded from the operating-system environment on first use — which is where the "empty OS value counts as absent" rule comes from. `env.load` parses its file line by line and writes each pair into that same map; it never calls the operating system's environment-setting functions. Children are launched starting from that same map's contents, so loaded values are passed down by default; only the operating system's own environment — your shell and already-running processes — is untouched.
 
 `std/env` and `process.env` are related but not interchangeable. `process.env` is the raw map (use its `get`/`has`/`set` methods directly — see [process](./03-process/)). `std/env` adds typed conversion, defaults that throw-or-fallback, and file loading on top of it. Reach for `std/env` for reading configuration; reach for `process.env.set` only when you deliberately want to edit the notebook.
 
@@ -202,7 +202,7 @@ For the curious: `get<T>` conversion is a small template — `string` passes thr
 2. `has` asks "is it there?" — ring the doorbell before walking in.
 3. `get<T>` reads and converts; missing + no default = throw; present-but-unconvertible = throw; missing + default = default.
 4. Booleans: only `""`, `"0"`, `"false"` are false. Everything else is true.
-5. `load` fills the notebook from a `.env` file — your process only, never the OS, never children, never encrypted.
+5. `load` fills the notebook from a `.env` file — never the OS and never encrypted; children you launch start from this notebook's contents, so loaded values pass down by default.
 6. Read configuration once, in one boundary function, and validate ranges yourself.
 
 Next: [Process](./03-process/) — the program's own facts, and the notebook's home address.

@@ -1,0 +1,5 @@
+{
+  "mode": "run",
+  "stdout": "stdout-isTTY: false\nstdout-columns: 0\nstdout-rows: 0\nstderr-isTTY: false\nstderr-columns: 0\nstderr-rows: 0\n",
+  "exitCode": 0
+}

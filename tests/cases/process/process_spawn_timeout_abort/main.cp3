@@ -1,0 +1,32 @@
+import console from "std/console";
+import os from "std/os";
+import process from "std/process";
+
+const windows = os.platform() === "windows";
+const cmd = windows ? "cmd" : "sh";
+const sleepArgs = windows ? ["/c", "ping", "-n", "31", "127.0.0.1"] : ["-c", "sleep 30"];
+
+const timed = process.spawn(cmd, sleepArgs, { timeout: 250 });
+const timedCode = await timed.wait();
+console.log(`timeout: ${timedCode !== 0 ? "ok" : "bad"}`);
+
+const controller = new AbortController();
+const aborted = process.spawn(cmd, sleepArgs, { signal: controller.signal });
+controller.abort();
+const abortCode = await aborted.wait();
+console.log(`abort: ${abortCode !== 0 ? "ok" : "bad"}`);
+
+const preAborted = new AbortController();
+preAborted.abort();
+try {
+    process.spawn(cmd, sleepArgs, { signal: preAborted.signal });
+    console.log("spawn-aborted: bad");
+} catch (e) {
+    console.log("spawn-aborted: threw");
+}
+try {
+    await process.exec(cmd, sleepArgs, { signal: preAborted.signal });
+    console.log("exec-aborted: bad");
+} catch (e) {
+    console.log("exec-aborted: rejected");
+}

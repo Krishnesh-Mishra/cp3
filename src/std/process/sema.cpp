@@ -53,6 +53,17 @@ Type callbackOf(std::size_t arity) {
     return Type::function(std::vector<Type>(arity, ambient()), Type::voidType());
 }
 
+/// The nominal std/buffer `Buffer` class (the fs family's spelling: the
+/// string|Buffer writes thread through this one nominal type).
+Type processBufferType() { return Type::named(TypeKind::Class, "Buffer"); }
+
+/// `string | Buffer` - the `write` payloads of the stdio streams and the
+/// spawn handle both accept text or raw bytes (fs.writeFile precedent);
+/// codegen emits the argument as-is and the C++ overload set picks.
+Type processStringOrBuffer() {
+    return Type::unionOf({Type::string(), processBufferType()});
+}
+
 // The documented members of the `process` namespace
 // (docs/standard-library/04-imported-std-modules.md, process section).
 const DocRow kProcessRows[] = {
@@ -63,15 +74,25 @@ const DocRow kProcessRows[] = {
      "values."},
     {"exit", "exit(code: i32): void",
      "Ends the program with the exit code `code`."},
-    {"exec", "exec(cmd: string, args: string[]): Promise<ExecResult>",
+    {"exec",
+     "exec(cmd: string, args: string[], options?: SpawnOptions): Promise<ExecResult>",
      "Runs `cmd` with `args` and resolves once the process has finished, with "
      "its `ExecResult`.\n\n"
      "A non-zero exit code does not reject the promise - check "
      "`result.exitCode` yourself. A rejection is reserved for a command that "
-     "cannot be launched at all."},
-    {"spawn", "spawn(cmd: string, args: string[]): SpawnHandle",
+     "cannot be launched at all. `options` (an object literal) may carry "
+     "`env` (a `Map<string, string>` overlay on `process.env`; an "
+     "empty-string value deletes the variable), `cwd` (the child's working "
+     "directory), `timeout` (milliseconds; on expiry the child's tree is "
+     "killed and exec still resolves with the captured output) and "
+     "`signal` (an `AbortSignal`; already aborted rejects, a later abort "
+     "kills the tree)."},
+    {"spawn",
+     "spawn(cmd: string, args: string[], options?: SpawnOptions): SpawnHandle",
      "Runs `cmd` with `args` and returns a live `SpawnHandle` right away, so "
-     "the output can be consumed as it arrives."},
+     "the output can be consumed as it arrives. `options` takes the same "
+     "`env` / `cwd` / `timeout` / `signal` fields as `exec` (an invalid "
+     "`cwd` or an already-aborted `signal` throws synchronously)."},
     {"cwd", "cwd(): string",
      "The current working directory of the process."},
     {"chdir", "chdir(path: string): void",
@@ -102,10 +123,14 @@ const DocRow kProcessRows[] = {
      "promise continuations, in FIFO order."},
      {"stdout", "stdout: StdioStream",
       "A writable stream for the process standard output; `.write(s)` emits "
-      "`s` with no newline, then flushes."},
+      "`s` (text or raw `Buffer` bytes) with no newline, then flushes. "
+      "`.isTTY` / `.columns` / `.rows` describe the terminal (0 when not a "
+      "TTY)."},
      {"stderr", "stderr: StdioStream",
       "A writable stream for the process standard error; `.write(s)` emits "
-      "`s` with no newline, then flushes."},
+      "`s` (text or raw `Buffer` bytes) with no newline, then flushes. "
+      "`.isTTY` / `.columns` / `.rows` describe the terminal (0 when not a "
+      "TTY)."},
      {"on",
       "on(event: \"SIGINT\" | \"SIGTERM\" | \"exit\" | \"unhandledRejection\", "
       "listener: (value: string) => void): void",
@@ -136,10 +161,34 @@ const DocRow kSpawnHandleRows[] = {
     {"on", "on(event: \"data\" | \"stderr\" | \"exit\", listener: (value: string) => void): void",
      "Registers a listener for the `\"data\"` (stdout chunks), `\"stderr\"` "
      "(stderr chunks) or `\"exit\"` (the exit code) event."},
-    {"write", "write(input: string): void",
-     "Writes `input` to the child's stdin."},
-    {"kill", "kill(): void",
-     "Ends the child process."},
+    {"write", "write(input: string | Buffer): void",
+     "Writes `input` (text or raw bytes) to the child's stdin. A no-op "
+     "after `closeStdin()` or once the child has exited."},
+    {"closeStdin", "closeStdin(): void",
+     "Closes this end of the child's stdin, so a child reading stdin sees "
+     "EOF. Idempotent; later writes are no-ops."},
+    {"wait", "wait(): Promise<i32>",
+     "Resolves with the child's exit code - immediately when the child has "
+     "already exited. Every `wait()` call resolves with the same code."},
+    {"kill", "kill(options?: { tree: boolean }): void",
+     "Ends the child process. `{ tree: true }` terminates the whole "
+     "descendant tree."},
+};
+
+// The documented members of a `process.stdout` / `process.stderr` value.
+const DocRow kStdioStreamRows[] = {
+    {"write", "write(data: string | Buffer): void",
+     "Writes `data` with no newline, then flushes. A `Buffer`'s raw bytes "
+     "are written as-is."},
+    {"writev", "writev(buffers: Buffer[]): void",
+     "Writes every buffer in order with a single flush at the end. An "
+     "empty array is a no-op."},
+    {"flush", "flush(): void", "Flushes the underlying stream."},
+    {"isTTY", "isTTY: boolean",
+     "Whether this stream is attached to a terminal."},
+    {"columns", "columns: number",
+     "The terminal width in columns (0 when not a TTY)."},
+    {"rows", "rows: number", "The terminal height in rows (0 when not a TTY)."},
 };
 
 // The documented members of a `process.stdin` value (ledger L).
@@ -153,6 +202,18 @@ const DocRow kStdinStreamRows[] = {
     {"readLine", "readLine(): Promise<string>",
      "Resolves with the next line of stdin, terminator removed; `\"\"` on "
      "EOF. Successive calls never lose bytes."},
+    {"read", "read(): Promise<Buffer>",
+     "Resolves with the next chunk of raw bytes; an empty `Buffer` at EOF. "
+     "Successive calls never lose bytes. Raw reads use their own cursor - "
+     "do not mix them with the line reads in one program."},
+    {"readInto", "readInto(buffer: Buffer): Promise<number>",
+     "Copies up to `buffer.length` bytes into `buffer` at offset 0 and "
+     "resolves with the byte count (0 at EOF, and 0 immediately for a "
+     "zero-length buffer)."},
+    {"setRawMode", "setRawMode(enabled: boolean): void",
+     "Switches the terminal on stdin to raw mode (no canonical line input, "
+     "no echo), or restores the saved mode when `enabled` is falsy. A no-op "
+     "when stdin is not a TTY."},
     {"on",
      "on(event: \"line\" | \"close\", listener: (value: string) => void): void",
      "Observes every completed line (`\"line\"`) or stdin EOF (`\"close\"`, "
@@ -189,9 +250,24 @@ Type Analyzer::processObjectType(const std::string& name) {
                                Type::function({Type::string(), callbackOf(1)},
                                               Type::voidType()),
                                false});
+        fields.push_back(Field{"write",
+                               Type::function({processStringOrBuffer()},
+                                              Type::voidType()),
+                               false});
         fields.push_back(
-            Field{"write", Type::function({Type::string()}, Type::voidType()), false});
-        fields.push_back(Field{"kill", Type::function({}, Type::voidType()), false});
+            Field{"closeStdin", Type::function({}, Type::voidType()), false});
+        fields.push_back(Field{"wait",
+                               Type::function(
+                                   {},
+                                   promiseOf(stdIntegerType(
+                                       StdIntegerKind::ExitCode))),
+                               false});
+        // `kill()` / `kill(options?)`: the trailing options object stays
+        // ambient (its `tree` field is read by codegen from the literal).
+        fields.push_back(Field{
+            "kill",
+            withOptionalTail(Type::function({ambient()}, Type::voidType())),
+            false});
     } else if (name == kMemoryUsage) {
         const Type bytes =
             stdIntegerType(StdIntegerKind::FileSize);
@@ -202,8 +278,19 @@ Type Analyzer::processObjectType(const std::string& name) {
         fields.push_back(Field{"arrayBuffers", bytes, false});
     } else if (name == kStdioStream) {
         fields.push_back(Field{"write",
-                               Type::function({Type::string()}, Type::voidType()),
+                               Type::function({processStringOrBuffer()},
+                                              Type::voidType()),
                                false});
+        fields.push_back(Field{"writev",
+                               Type::function(
+                                   {Type::array(processBufferType())},
+                                   Type::voidType()),
+                               false});
+        fields.push_back(
+            Field{"flush", Type::function({}, Type::voidType()), false});
+        fields.push_back(Field{"isTTY", Type::boolean(), false});
+        fields.push_back(Field{"columns", Type::f64(), false});
+        fields.push_back(Field{"rows", Type::f64(), false});
     } else if (name == kStdinStream) {
         fields.push_back(Field{"readAll",
                                Type::function({}, promiseOf(Type::string())),
@@ -214,6 +301,16 @@ Type Analyzer::processObjectType(const std::string& name) {
                   false});
         fields.push_back(Field{"readLine",
                                Type::function({}, promiseOf(Type::string())),
+                               false});
+        fields.push_back(Field{"read",
+                               Type::function({}, promiseOf(processBufferType())),
+                               false});
+        fields.push_back(Field{"readInto",
+                               Type::function({processBufferType()},
+                                              promiseOf(Type::f64())),
+                               false});
+        fields.push_back(Field{"setRawMode",
+                               Type::function({Type::boolean()}, Type::voidType()),
                                false});
         fields.push_back(Field{"on",
                                Type::function({Type::string(), callbackOf(1)},
@@ -247,13 +344,18 @@ std::optional<Type> Analyzer::processMember(const std::string& prop) {
     if (prop == "exec") {
         // Buffered: resolves once with the full result. A rejection is
         // reserved for a command that cannot be launched at all (docs §04);
-        // the exit code is a field, never a rejection.
-        return Type::function({Type::string(), Type::array(Type::string())},
-                              promiseOf(processObjectType(kExecResult)));
+        // the exit code is a field, never a rejection. The trailing options
+        // object (env/cwd/timeout/signal) stays ambient - codegen reads its
+        // fields from the literal (the fs `cp` precedent) - and is optional
+        // (`withOptionalTail`), so the two-argument form keeps working.
+        return withOptionalTail(Type::function(
+            {Type::string(), Type::array(Type::string()), ambient()},
+            promiseOf(processObjectType(kExecResult))));
     }
     if (prop == "spawn") {
-        return Type::function({Type::string(), Type::array(Type::string())},
-                              processObjectType(kSpawnHandle));
+        return withOptionalTail(Type::function(
+            {Type::string(), Type::array(Type::string()), ambient()},
+            processObjectType(kSpawnHandle)));
     }
     if (prop == "env") {
         // docs §04 pins `Map<string, string>`; the collections family (D44)
@@ -346,6 +448,16 @@ StdMemberDoc processStdinStreamDoc(const std::string& prop) {
     return memberDoc(kStdinStreamRows, prop);
 }
 
+// The stdin/stdio doc fns are defined here (the SpawnHandle pattern) but are
+// not yet declared in detail/analyzer.h nor dispatched in
+// src/sema/src/checks/type/std_check.cpp (stdInstanceMemberDoc has no
+// $process:StdinStream/$process:StdioStream arm) - wiring those two spots is
+// outside this family's files, so the rows ride along as the family's own
+// record until the lead adds the dispatch.
+StdMemberDoc processStdioStreamDoc(const std::string& prop) {
+    return memberDoc(kStdioStreamRows, prop);
+}
+
 std::vector<std::string> processExecResultMemberNames() {
     return docRowNames(kExecResultRows);
 }
@@ -360,6 +472,10 @@ std::vector<std::string> processMemoryUsageMemberNames() {
 
 std::vector<std::string> processStdinStreamMemberNames() {
     return docRowNames(kStdinStreamRows);
+}
+
+std::vector<std::string> processStdioStreamMemberNames() {
+    return docRowNames(kStdioStreamRows);
 }
 
 }  // namespace cp3

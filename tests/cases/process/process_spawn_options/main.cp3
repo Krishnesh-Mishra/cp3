@@ -1,0 +1,46 @@
+import console from "std/console";
+import os from "std/os";
+import process from "std/process";
+import { Map } from "std/collections";
+
+function normPath(s: string): string {
+    return s.trim().replaceAll("\\", "/");
+}
+
+const windows = os.platform() === "windows";
+process.env.set("CP3_PROC_OUTER", "from-process");
+
+const echoCmd = windows ? "cmd" : "sh";
+const echoArgs = windows
+    ? ["/c", "echo", "%CP3_PROC_OUTER%-%CP3_PROC_NEW%"]
+    : ["-c", "echo $CP3_PROC_OUTER-$CP3_PROC_NEW"];
+
+const overlayEnv = new Map<string, string>();
+overlayEnv.set("CP3_PROC_OUTER", "from-options");
+overlayEnv.set("CP3_PROC_NEW", "brand-new");
+
+let overlayText = "";
+const overlayChild = process.spawn(echoCmd, echoArgs, { env: overlayEnv, cwd: "." });
+overlayChild.on("data", (chunk: string) => { overlayText = overlayText + chunk; });
+const overlayCode = await overlayChild.wait();
+console.log(`env-overlay: ${overlayCode === 0 && overlayText.includes("from-options-brand-new") ? "ok" : "bad"}`);
+
+const envDelete = new Map<string, string>();
+envDelete.set("CP3_PROC_OUTER", "");
+envDelete.set("CP3_PROC_NEW", "brand-new");
+
+let deleteText = "";
+const deleteChild = process.spawn(echoCmd, echoArgs, { env: envDelete });
+deleteChild.on("data", (chunk: string) => { deleteText = deleteText + chunk; });
+const deleteCode = await deleteChild.wait();
+const deleteOk = windows
+    ? deleteText.includes("%CP3_PROC_OUTER%-brand-new")
+    : deleteText.includes("-brand-new") && !deleteText.includes("from-process") && !deleteText.includes("from-options");
+console.log(`env-delete: ${deleteCode === 0 && deleteOk ? "ok" : "bad"}`);
+
+const pwdArgs = windows ? ["/c", "cd"] : ["-c", "pwd"];
+let cwdText = "";
+const cwdChild = process.spawn(echoCmd, pwdArgs, { cwd: "." });
+cwdChild.on("data", (chunk: string) => { cwdText = cwdText + chunk; });
+const cwdCode = await cwdChild.wait();
+console.log(`cwd-dot: ${cwdCode === 0 && normPath(cwdText) === normPath(process.cwd()) ? "ok" : "bad"}`);

@@ -1,0 +1,6 @@
+{
+  "mode": "run",
+  "stdin": "hello-stdin\nsecond line",
+  "stdout": "zero-len: ok\nstdin-text: ok\nstdin-eof: ok\nhello-stdin\nsecond line\n",
+  "exitCode": 0
+}

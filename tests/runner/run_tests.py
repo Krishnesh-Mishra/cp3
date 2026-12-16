@@ -678,13 +678,22 @@ def _stop_process_tree(proc: subprocess.Popen) -> None:
 
 
 def _run_bounded(cmd: list[str], cwd, timeout: float,
-                 cancelled: Optional[threading.Event] = None):
+                 cancelled: Optional[threading.Event] = None,
+                 stdin_data: Optional[bytes] = None):
     # Children of cp3c can inherit output handles. Files let us reap the
     # compiler without waiting for a grandchild to close a pipe.
+    # `stdin_data` (a case spec's optional "stdin" field) is fed from a
+    # temp file; without it stdin stays DEVNULL, as before.
     windows = sys.platform == "win32"
-    with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
+    with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err, \
+            tempfile.TemporaryFile() as inp:
+        if stdin_data is not None:
+            inp.write(stdin_data)
+            inp.seek(0)
         proc = subprocess.Popen(
-            cmd, cwd=cwd, stdin=subprocess.DEVNULL, stdout=out, stderr=err,
+            cmd, cwd=cwd,
+            stdin=inp if stdin_data is not None else subprocess.DEVNULL,
+            stdout=out, stderr=err,
             creationflags=subprocess.CREATE_NEW_PROCESS_GROUP if windows else 0,
             start_new_session=not windows,
         )
@@ -758,8 +767,11 @@ def evaluate(case: Case, compiler: Path, timeout: float,
     if cancelled is not None and cancelled.is_set():
         return Outcome(case, "skipped", "interrupted")
     cmd = [str(compiler), mode, str(case.cp3_path.resolve())]
+    stdin_spec = case.spec.get("stdin")
+    stdin_data = stdin_spec.encode("utf-8") if isinstance(stdin_spec, str) else None
     try:
-        rc, out, err = _run_bounded(cmd, case.cp3_path.parent, timeout, cancelled)
+        rc, out, err = _run_bounded(cmd, case.cp3_path.parent, timeout, cancelled,
+                                    stdin_data)
     except FileNotFoundError:
         return Outcome(case, "skipped", "cp3c executable not found")
     except OSError as exc:  # pragma: no cover - defensive

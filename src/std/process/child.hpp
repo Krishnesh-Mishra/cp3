@@ -16,6 +16,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace cp3::runtime::process::detail {
@@ -36,11 +37,26 @@ struct ChildProcess {
 #endif
 };
 
+/// Launch-time knobs resolved by the runtime layer (`spawn`/`exec` options):
+/// the child working directory and the child's COMPLETE environment block
+/// (already merged: `process.env` contents plus the `options.env` overlay,
+/// empty values deleted). `hasEnv == false` keeps the platform default
+/// (inherit the OS environment); the runtime always passes a merged block.
+struct LaunchOptions {
+    bool hasCwd = false;
+    std::string cwd;
+    bool hasEnv = false;
+    std::vector<std::pair<std::string, std::string>> env;
+};
+
 /// Launch `cmd` with `args` and piped stdin/stdout/stderr. On failure returns
 /// false and sets `error` to the platform's message; `child` then holds no
-/// open handles.
+/// open handles. An invalid `cwd` is a launch failure on both platforms
+/// (Windows: `CreateProcessA` fails; POSIX: an error pipe reports the child's
+/// `chdir`/`exec` errno before `launchChild` returns).
 bool launchChild(const std::string& cmd, const std::vector<std::string>& args,
-                 ChildProcess& child, std::string& error);
+                 const LaunchOptions& options, ChildProcess& child,
+                 std::string& error);
 
 /// Blocking read of one chunk (`false` on EOF or error; `got` may then be 0).
 bool readChunk(ChildProcess& child, bool fromStderr, char* buffer,
@@ -58,6 +74,14 @@ void writeChild(ChildProcess& child, const std::string& data);
 
 /// Terminate the child (`TerminateProcess` / `SIGTERM`).
 void killChild(ChildProcess& child);
+
+/// Terminate the child's whole descendant tree. Windows: a Toolhelp32
+/// snapshot BFS over parent links finds every descendant of the root pid,
+/// then each is terminated (descendants first, root last through its open
+/// handle). POSIX: the child is launched as its own process-group leader
+/// (`setpgid` in child and parent), so one `killpg` reaches the tree;
+/// `force` escalates `SIGTERM` to `SIGKILL` (Windows is always forceful).
+void killChildTree(ChildProcess& child, bool force);
 
 /// Close the parent's stdin end early, so a child that reads stdin sees EOF
 /// (`process.exec` never feeds stdin; `process.spawn` keeps it open for
