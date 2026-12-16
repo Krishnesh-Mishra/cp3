@@ -38,7 +38,7 @@ Read the chapter in order. The order is a learning order, not only a table of co
 3. [Transport](./03-transport/index.md) — TCP, UDP, TLS, and DNS, for programs that operate below the HTTP layer.
 4. [WebSocket](./04-websocket/index.md) — persistent bidirectional connections, for live updates.
 
-**Prerequisites:** the [file system chapter](/standard-library/04-fs/) (for serving files and reading certificates from disk), the [JSON chapter](/standard-library/09-json/) (`res.json`, `req.json` and `response.json` all speak JSON), the [Buffer chapter](/standard-library/11-buffer/) (binary bodies are represented as Buffers), and the [collections chapter](/standard-library/12-collections/) (headers, query strings, and route parameters are Maps). You also need `console` printing, taught in the [console chapter](/standard-library/01-console/): every example prints with `console.log`, imported as `import console from "std/console";`.
+**Prerequisites:** the [file system chapter](/standard-library/04-fs/) (for serving files and reading certificates from disk), the [JSON chapter](/standard-library/09-json/) (`res.json`, `req.json` and `response.json` all speak JSON), the [Buffer chapter](/language/08-buffer/) (binary bodies are represented as Buffers), and the [collections chapter](/standard-library/12-collections/) (headers, query strings, and route parameters are Maps). You also need `console` printing, taught in the [console chapter](/standard-library/01-console/): every example prints with `console.log`, imported as `import console from "std/console";`.
 
 ## Imports
 
@@ -96,7 +96,7 @@ Two rules apply on every page:
 
 - [File system](/standard-library/04-fs/) — `sendFile`, static files, and certificate files all read from disk
 - [JSON](/standard-library/09-json/) — the payload format behind `json()` on both sides
-- [Buffer](/standard-library/11-buffer/) — `Buffer`, `Blob`, and `File`, the binary body types
+- [Buffer](/language/08-buffer/) — `Buffer`, `Blob`, and `File`, the binary body types
 - [URL](/standard-library/19-url/) and [URL extensions](/standard-library/24-url-extensions/) — how addresses are parsed and built
 - [I/O readiness](/package-management/03-native-libraries/04-async-native-io/) — the lower reactor primitives for programs that already own a socket
 - [Cryptography](/standard-library/10-crypto/) — hashing and signing, cousins of the TLS machinery

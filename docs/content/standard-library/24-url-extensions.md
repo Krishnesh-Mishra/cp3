@@ -136,6 +136,6 @@ https://example.com/a/b/page?page=2
 ## Related pages
 
 - [URL core](./19-url/) — percent helpers, the class, and query parameters in course order
-- [Buffers](/standard-library/11-buffer/) — hex/base64 byte rendering
+- [Buffers](/language/08-buffer/) — hex/base64 byte rendering
 - [Text encoding](./20-text.md) — `TextEncoder` / `TextDecoder` (UTF-8-only)
 - [Network](/standard-library/13-network/) — fetch and HTTP server APIs that consume URLs

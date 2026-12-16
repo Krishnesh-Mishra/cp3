@@ -112,7 +112,7 @@ Encoding is a verbatim copy: CP3 strings are UTF-8 byte strings internally, so `
 
 Four absences, stated plainly so you never waste an afternoon hunting for them:
 
-1. **UTF-8 only.** UTF-16, Latin-1, and every other continuous encoding are outside this module. If a foreign encoding genuinely arrives, conversion must happen elsewhere (often via [Buffer](/standard-library/11-buffer/) representations) — these classes will refuse the label at the door.
+1. **UTF-8 only.** UTF-16, Latin-1, and every other continuous encoding are outside this module. If a foreign encoding genuinely arrives, conversion must happen elsewhere (often via [Buffer](/language/08-buffer/) representations) — these classes will refuse the label at the door.
 2. **No streaming decode.** There is no `{ stream: true }` option, no `decodeInto`, and no incremental decoder that holds a half-character across calls. A multi-byte character split across two chunks must be reassembled by *your* code before decoding, or the �s will multiply. (Designs that chunk bytes should cut at character boundaries or buffer bytes first.)
 3. **No normalization or grapheme handling.** Encode copies bytes verbatim; decode validates code-point sequences. It will not merge `e` + combining-acute into `é`, and it knows nothing of grapheme clusters ("user-perceived characters"). Byte vs code-point indexing rules live in [strings](../language/04-values-and-objects/05-strings/index.md).
 4. **Width note.** `encode` returns a `Uint8Array` whose `.length` is `usize` and whose relative indices use `isize`. The `string` side is always a UTF-8 byte string.

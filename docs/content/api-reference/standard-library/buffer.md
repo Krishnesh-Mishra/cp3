@@ -9,7 +9,7 @@ The public module is **`std/data`**; the older spelling of this module name has 
 import { Buffer, Blob, File } from "std/data";
 ```
 
-`std/data` also publishes `Buffer`, `Blob` and `File` for type positions; there is no separate types module. The full treatment is in the [buffer guide](/standard-library/11-buffer/); this page is a lookup table.
+`std/data` also publishes `Buffer`, `Blob` and `File` for type positions; there is no separate types module. The full treatment is in the [buffer guide](/language/08-buffer/); this page is a lookup table.
 
 Principal behaviours:
 
@@ -121,4 +121,4 @@ const file = new File(["body"], "notes.txt", { type: "text/plain", lastModified:
 - `allocUnsafe` is zero-filled (never leftover memory); `Buffer.from` accepts an `ArrayBuffer`, a typed array, or a `DataView` (copies of the viewed bytes), but typed-array or number-list values are still refused as `Blob` parts; `toBase64` options must be written as an object literal in the code; `Blob.stream()` delivery is synchronous.
 - For cryptographic random bytes, see [Cryptography](./crypto.md) (`randomBytes`).
 
-Behavior details: [buffer guide](/standard-library/11-buffer/)
+Behavior details: [buffer guide](/language/08-buffer/)

@@ -1,5 +1,5 @@
 ---
-title: "Buffer, Blob, File — built in"
+title: "Working with bytes: Buffer, Blob and File"
 ---
 This chapter family covers working with raw bytes in CP3. It treats creating buffers, reading and changing them, converting them to and from text, and packing bytes into a `Blob` or a `File`, in sequence.
 

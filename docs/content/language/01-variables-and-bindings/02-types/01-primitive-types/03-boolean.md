@@ -64,7 +64,7 @@ Two honest exceptions, both deliberate:
 
 - Conditions, branches, loops, and short-circuit evaluation in full: [Conditions and loops](/language/03-control-flow/01-conditions-and-loops).
 - Converting arbitrary values to boolean (`Boolean(0)`, `Boolean("x")`, …): [Numbers, text, and conversions](../../../99-global-builtins/01-numbers-text-and-conversions.md).
-- Use `bool` for boolean values. Numeric values do not work as conditions. See [Native scalar types](../../../07-native-types/00-overview.md).
+- Use `bool` for boolean values. Numeric values do not work as conditions. See [Native scalar types](../../../07-native-types/index.md).
 
 ## Common pitfalls
 

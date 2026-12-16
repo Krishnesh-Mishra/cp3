@@ -1,11 +1,11 @@
 {
-  "title": "Types and inference",
+  "title": "Kinds of values (types)",
   "defaultOpen": false,
   "pages": [
     "01-primitive-types",
     "02-inference-and-unions",
-    "03-composite-types",
     "04-retired-type-names",
-    "05-resolving-type-errors"
+    "05-resolving-type-errors",
+    "03-composite-types"
   ]
 }

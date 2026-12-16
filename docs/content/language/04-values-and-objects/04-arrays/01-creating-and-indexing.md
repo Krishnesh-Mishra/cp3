@@ -56,7 +56,7 @@ Notes that matter:
 
 - `Array.from` accepts an ordinary array or a typed array. It does **not** accept every kind of iterable the way JavaScript does — passing a string, for instance, is a compile-time error, not a row of characters. Split the string first if that is what you want (see [Splitting and replacing](../05-strings/05-splitting-and-replacing.md)).
 - `new Array(n)` fills each box with a *default* value (for numbers, `0`). It is most useful chained with `.fill(value)`, which sets every box at once. For element kinds that have no sensible default (a class instance, say), pass real values with `Array.of(...)` instead.
-- `Array.isArray(x)` answers `true` or `false`. The answer is worked out when the program is checked, not while it runs — the compiler already knows each value's kind. Typed arrays (the fixed-width numeric kinds such as `Int8Array`) answer `false`; they are a different family, covered in [Native types](/language/07-native-types/00-overview/).
+- `Array.isArray(x)` answers `true` or `false`. The answer is worked out when the program is checked, not while it runs — the compiler already knows each value's kind. Typed arrays (the fixed-width numeric kinds such as `Int8Array`) answer `false`; they are a different family, covered in [Native types](/language/07-native-types/).
 
 ## Reading one box: the index, `length`, and `at`
 

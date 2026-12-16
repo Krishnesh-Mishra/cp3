@@ -114,8 +114,8 @@ const names: string[] = []; // annotation pins the element type of an empty row
 | An ordered row you index by position | `T[]` | Position access, `length`, the whole [Arrays chapter](./04-arrays/index.md) |
 | Key → value pairs with run-time keys | `Map<K, V>` | Lookup, insertion-order iteration, presence checks |
 | A set of distinct values | `Set<T>` | Membership tests without duplicates |
-| Fixed-width numbers / binary layouts | typed arrays | Exact element widths and conversions ([Native types](/language/07-native-types/00-overview/)) |
-| Raw bytes and encoding conversion | `Buffer` | Byte strings, transcoding ([Native types](/language/07-native-types/00-overview/)) |
+| Fixed-width numbers / binary layouts | typed arrays | Exact element widths and conversions ([Native types](/language/07-native-types/)) |
+| Raw bytes and encoding conversion | `Buffer` | Byte strings, transcoding ([Native types](/language/07-native-types/)) |
 
 These are deliberately different families with different bounds and mutation behaviour. Choosing by the *shape of the question* ("where is it?" → array; "what goes with this key?" → Map; "have I seen it?" → Set) avoids most container bugs.
 

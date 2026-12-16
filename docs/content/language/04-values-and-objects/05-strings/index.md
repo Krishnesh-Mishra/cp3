@@ -1,5 +1,5 @@
 ---
-title: "Strings"
+title: "Text (strings)"
 ---
 A **string** is a line of text held in one value: `"Hello"` is a string of five letters. Strings are how programs hold names, messages, file contents, and everything written in words.
 

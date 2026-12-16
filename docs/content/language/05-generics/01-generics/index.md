@@ -1,5 +1,5 @@
 ---
-title: "Generics"
+title: "Code that works for any kind (generics)"
 ---
 ## What generics are, in plain words
 

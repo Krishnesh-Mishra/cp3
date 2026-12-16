@@ -1,5 +1,5 @@
 {
-  "title": "Streaming",
+  "title": "Streaming large JSON",
   "defaultOpen": false,
   "pages": [
     "01-streaming-parser"

@@ -1,5 +1,5 @@
 ---
-title: Global builtins
+title: "Tools that are always there (built-ins)"
 ---
 ## What this lesson covers
 

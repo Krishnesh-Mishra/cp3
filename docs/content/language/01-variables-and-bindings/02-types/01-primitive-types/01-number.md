@@ -18,4 +18,4 @@ Floating-point values can represent fractions and the special values `NaN` and `
 
 A numeric value's runtime `typeof` category is still `"number"`. The exact scalar type is checked at compile time.
 
-For complete type widths, literal inference, indexing, checked arithmetic, and conversions, see [Native scalar types](/language/07-native-types/00-overview) and [Numeric rules](/language/07-native-types/03-numeric-rules).
+For complete type widths, literal inference, indexing, checked arithmetic, and conversions, see [Native scalar types](/language/07-native-types) and [Numeric rules](/language/07-native-types/03-numeric-rules).

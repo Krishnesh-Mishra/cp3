@@ -1,5 +1,5 @@
 ---
-title: "Classes and interfaces"
+title: "Classes: objects with behaviour"
 ---
 ## What a class is, in plain words
 

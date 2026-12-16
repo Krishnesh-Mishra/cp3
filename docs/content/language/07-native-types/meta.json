@@ -1,11 +1,10 @@
-﻿{
-  "title": "Native types",
+{
+  "title": "Numbers, precisely (native types)",
   "defaultOpen": false,
   "pages": [
-    "00-overview",
     "01-project-type-system",
     "03-numeric-rules",
-    "05-decimal-string",
-    "04-limitations"
+    "04-limitations",
+    "05-decimal-string"
   ]
 }

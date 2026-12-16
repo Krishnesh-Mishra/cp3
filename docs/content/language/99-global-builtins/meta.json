@@ -1,5 +1,5 @@
 {
-  "title": "Global builtins",
+  "title": "Tools that are always there (built-ins)",
   "defaultOpen": false,
   "pages": [
     "01-numbers-text-and-conversions",

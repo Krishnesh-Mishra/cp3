@@ -1,5 +1,5 @@
 ---
-title: "Conditions and loops"
+title: "Choosing and repeating work"
 ---
 ## What this lesson covers
 

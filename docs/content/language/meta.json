@@ -12,6 +12,7 @@
     "05-generics",
     "06-modules-and-errors",
     "07-native-types",
+    "08-buffer",
     "99-global-builtins"
   ]
 }

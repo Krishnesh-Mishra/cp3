@@ -51,7 +51,7 @@ const ids: u64[] = [9007199254740993];
 const size = ids.length;   // usize
 ```
 
-For numeric inference and conversions, see [Numeric types](./language/07-native-types/00-overview.md).
+For numeric inference and conversions, see [Numeric types](./language/07-native-types/index.md).
 
 ## 4. Source checking
 

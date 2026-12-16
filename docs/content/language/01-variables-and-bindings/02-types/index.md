@@ -1,5 +1,5 @@
 ---
-title: "Types and inference"
+title: "Kinds of values (types)"
 ---
 ## What this lesson covers
 
@@ -52,17 +52,19 @@ The checker uses these kinds *before* a program runs. `let mode = "safe"; mode =
 - [Nullable and union types](./02-inference-and-unions/02-nullable-and-union-types.md) — spelling "or" types, optional parameters, optional chaining (`?.`), and the nullish fallback (`??`).
 - [Type narrowing](./02-inference-and-unions/03-type-narrowing.md) — how a proven check ("it is not `undefined` here") permits a union value to be used safely on the next line.
 
-### Composite kinds (spellings and checks)
+### When the checker says no
+
+- [Retired type names: `any`, `void`, `unknown`](./04-retired-type-names.md) — the three spellings CP3 rejects on purpose, and what to write instead.
+- [Resolving type errors](./05-resolving-type-errors.md) — a field guide to the real diagnostic codes (`CP3401`, `CP3411`, `CP3302`, …) and the fix each one is asking for.
+
+### Composite kinds (spellings and checks) — read these with the objects chapter
+
+These spellings name the kinds of lists and objects. Everything here is taught in full, but the gentler reading order is to meet the values first in [Lists, text, objects and classes](../../04-values-and-objects/index.md) and come back here for the formal spellings — or read straight through now if you prefer kinds first.
 
 - [Arrays and tuples](./03-composite-types/01-arrays-and-tuples.md) — list kinds (`f64[]`) and fixed-position kinds (`[f64, string]`), as *types*. Operations are in the values chapter.
 - [Object shapes and interfaces](./03-composite-types/02-object-shapes-and-interfaces.md) — named record shapes, required and optional fields, extra-field rules, and index signatures.
 - [Function types and aliases](./03-composite-types/03-function-types-and-aliases.md) — describing a function as a kind, and giving any kind a reusable nickname with `type`.
 - [Literal types and enums](./03-composite-types/04-literal-types-and-enums.md) — kinds made of specific values (`"a" | "b"`), `as const`, and enum names used as types.
-
-### When the checker says no
-
-- [Retired type names: `any`, `void`, `unknown`](./04-retired-type-names.md) — the three spellings CP3 rejects on purpose, and what to write instead.
-- [Resolving type errors](./05-resolving-type-errors.md) — a field guide to the real diagnostic codes (`CP3401`, `CP3411`, `CP3302`, …) and the fix each one is asking for.
 
 ## The two numeric vocabularies (preview)
 
@@ -70,7 +72,7 @@ Every CP3 package picks *one* way to spell numbers, in its `package.json`:
 
 CP3 uses native scalar types in every file and package. Integer literals widen from `i32`; fractional literals default to `f64`. Numeric conversions are checked and explicit.
 
-This chapter teaches the default vocabulary. The [Native types chapter](../../07-native-types/00-overview.md) teaches the other one, including how values cross between packages that picked differently (the decimal-string rule).
+This chapter teaches the default vocabulary. The [Numbers, precisely (native types) chapter](../../07-native-types/index.md) teaches the other one, including how values cross between packages that picked differently (the decimal-string rule).
 
 ## Choosing a type — a working checklist
 

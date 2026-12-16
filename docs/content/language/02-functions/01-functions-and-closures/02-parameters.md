@@ -142,7 +142,7 @@ num
 str
 ```
 
-Same name, different signatures: calls resolve by argument count and kinds. A call matching no overload is an error (`CP3416`, no matching overload — e.g. `f(true)` above with neither candidate accepting a boolean). An *identical* signature declared twice is instead a duplicate-declaration error: overloads must differ. Prefer one function with optional/defaulted parameters when the variants differ only by omission; reserve overloads for different argument shapes (the numeric-width story in the [Native types chapter](../../07-native-types/00-overview.md) is the canonical case).
+Same name, different signatures: calls resolve by argument count and kinds. A call matching no overload is an error (`CP3416`, no matching overload — e.g. `f(true)` above with neither candidate accepting a boolean). An *identical* signature declared twice is instead a duplicate-declaration error: overloads must differ. Prefer one function with optional/defaulted parameters when the variants differ only by omission; reserve overloads for different argument shapes (the numeric-width story in the [Native types chapter](../../07-native-types/index.md) is the canonical case).
 
 ## Common pitfalls
 

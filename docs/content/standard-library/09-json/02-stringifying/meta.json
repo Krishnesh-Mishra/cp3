@@ -1,5 +1,5 @@
 {
-  "title": "Stringifying",
+  "title": "Turning values into JSON text",
   "defaultOpen": false,
   "pages": [
     "01-stringify-a-value",

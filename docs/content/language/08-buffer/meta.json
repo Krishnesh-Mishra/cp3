@@ -1,5 +1,5 @@
 {
-  "title": "Buffer, Blob, File — built in",
+  "title": "Working with bytes: Buffer, Blob and File",
   "defaultOpen": false,
   "pages": [
     "01-creating-a-buffer",

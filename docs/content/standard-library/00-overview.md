@@ -48,7 +48,7 @@ In other words: a module is imported either as a whole, through its default obje
 
 The collections family (`Map`, `Set`, `LRUCache`, `MultiMap`, `ConcurrentMap`, `Queue`, `Stack`, `PriorityQueue`, `RingBuffer`, `BitSet`) is available **without any import at all**, the same way TypeScript makes them ambient — always in reach. Writing `import { Map, Set } from "std/collections"` also works and changes nothing. See [Collections](/standard-library/12-collections/).
 
-`Buffer`, `Blob`, and `File` are likewise ambient language builtins: always in reach, with no import at all. There is no `std/data` (or `std/buffer`) module to import them from — writing `import { Buffer } from "std/data"` is the same unknown-module error as importing any module that does not exist, such as `std/randomlib`. See [Buffer, Blob, and File](/standard-library/11-buffer/).
+`Buffer`, `Blob`, and `File` are likewise ambient language builtins: always in reach, with no import at all. There is no `std/data` (or `std/buffer`) module to import them from — writing `import { Buffer } from "std/data"` is the same unknown-module error as importing any module that does not exist, such as `std/randomlib`. See [Buffer, Blob, and File](/language/08-buffer/).
 
 ### Type-only imports
 
@@ -68,7 +68,7 @@ import { URL, URLSearchParams } from "std/url/types";
 
 ## What is *not* a stdlib module
 
-Strings and arrays are built into the language itself, not modules you import. Their chapters live with the language: [Built-in strings](../language/04-values-and-objects/05-strings/index.md) and [Built-in array methods](../language/04-values-and-objects/04-arrays/index.md). They are still part of your everyday toolkit — they simply do not need an import sentence.
+Strings and arrays are built into the language itself, not modules you import. Their chapters live with the language: [Built-in strings](../language/04-values-and-objects/05-strings/index.md) and [Built-in array methods](../language/04-values-and-objects/04-arrays/index.md). The same is true of `Buffer`, `Blob`, and `File` — language builtins with no import, taught in the Language section's [Working with bytes](../language/08-buffer/index.md) chapter. They are still part of your everyday toolkit — they simply do not need an import sentence.
 
 ## The module map
 
@@ -86,7 +86,6 @@ Read the chapters in this order. The order is the course order: basics first, bi
 | [Date](./08-date/) | `std/date` | Points in time: today, deadlines, and calendar arithmetic. |
 | [JSON](./09-json/) | `std/json` | Turning data into JSON text, and JSON text back into checked data. |
 | [Cryptography](./10-crypto/) | `std/crypto` | Secure random bytes, strong hashes, and locked-box encryption. |
-| [Buffer](/standard-library/11-buffer/) | — (built in) | Byte buffers and text encodings. `Buffer`, `Blob`, and `File` are language builtins. No import needed. |
 | [Collections](/standard-library/12-collections/) | `std/collections` | `Map`, `Set`, queues, stacks and other ready-made containers. |
 | [Network](/standard-library/13-network/) | `std/network` | Fetch, web servers, TLS, WebSockets, and raw TCP/UDP sockets. |
 | [Typed arrays](./16-typed-arrays.md) | — (built in) | Fixed-width numeric arrays living in raw bytes. No import needed. |

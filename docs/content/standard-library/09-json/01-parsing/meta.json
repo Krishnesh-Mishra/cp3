@@ -1,5 +1,5 @@
 {
-  "title": "Parsing",
+  "title": "Reading JSON text into values",
   "defaultOpen": false,
   "pages": [
     "01-parse-typed-json",

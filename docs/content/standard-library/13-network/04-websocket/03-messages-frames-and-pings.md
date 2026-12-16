@@ -82,4 +82,4 @@ Dial with options, speak only when OPEN, one handler per event, text-vs-binary b
 
 - [Server: WebSockets on the server](../02-server/08-websockets-on-the-server.md) — the listener-shaped summary
 - [TLS](../03-transport/03-tls/index.md) — what `wss://` verifies
-- [Buffer](/standard-library/11-buffer/) — `Buffer` payloads and byte rendering
+- [Buffer](/language/08-buffer/) — `Buffer` payloads and byte rendering

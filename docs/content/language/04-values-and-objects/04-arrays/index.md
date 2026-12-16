@@ -1,5 +1,5 @@
 ---
-title: "Arrays"
+title: "Lists (arrays)"
 ---
 An **array** is a line of boxes in a row. Each box holds one value, and every box has a **position number** called an **index**. The first box is number `0`, the next is `1`, then `2`, and so on. We count from `0`, not from `1`, because the index really means "how many steps from the start".
 

@@ -1,5 +1,5 @@
 {
-  "title": "Generics",
+  "title": "Code that works for any kind (generics)",
   "defaultOpen": false,
   "pages": [
     "01-generic-functions-classes-and-interfaces",

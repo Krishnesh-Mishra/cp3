@@ -1,5 +1,5 @@
 {
-  "title": "Files",
+  "title": "JSON in files",
   "defaultOpen": false,
   "pages": [
     "01-parse-a-file",

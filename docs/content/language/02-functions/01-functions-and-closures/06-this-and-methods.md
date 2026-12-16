@@ -95,4 +95,4 @@ A free-standing function or arrow written outside a class has no supplied `this`
 - Detached CP3 method values keep their receiver — passing `obj.method` as a callback is safe.
 - Fields are always reached as `this.field` inside class members.
 
-End of the functions chapter. Next in the course are [Native types](../../07-native-types/00-overview.md), for exact numeric widths, and [Global builtins](../../99-global-builtins/index.md), for the ambient names.
+End of the functions chapter. Next in the course are [Native types](../../07-native-types/index.md), for exact numeric widths, and [Global builtins](../../99-global-builtins/index.md), for the ambient names.

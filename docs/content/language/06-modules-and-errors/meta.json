@@ -1,5 +1,8 @@
-﻿{
-  "title": "Modules and errors",
+{
+  "title": "Splitting code into files, and handling mistakes",
   "defaultOpen": false,
-  "pages": ["01-modules", "02-errors"]
+  "pages": [
+    "01-modules",
+    "02-errors"
+  ]
 }

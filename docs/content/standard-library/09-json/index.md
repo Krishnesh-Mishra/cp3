@@ -23,10 +23,10 @@ Bind the import as `JSON`. The compiler recognizes the `JSON` namespace identifi
 
 ## The four chapters
 
-1. **Parsing** — [Parsing typed JSON](./01-parsing/01-parse-typed-json.md) (`JSON.parse<T>`, the mandatory type argument, runtime shape validation) and [Verifying and validating](./01-parsing/02-verify-and-validate.md) (`JSON.verify<T>` plus application-level rules).
-2. **Stringifying** — [Stringifying a value](./02-stringifying/01-stringify-a-value.md) and [Replacer and spacing options](./02-stringifying/02-replacer-and-space-options.md) (callback replacer, allowlist, `space` indentation, the legacy number form).
-3. **Files** — [Parsing a file](./03-files/01-parse-a-file.md) and [Stringifying to a file](./03-files/02-stringify-to-files.md).
-4. **Streaming** — [Streaming parser](./04-streaming/01-streaming-parser.md) (incremental `JSON.parser<T>(...)` with path selection).
+1. [Reading JSON text into values](./01-parsing/index.md) — [Parsing typed JSON](./01-parsing/01-parse-typed-json.md) (`JSON.parse<T>`, the mandatory type argument, runtime shape validation) and [Verifying and validating](./01-parsing/02-verify-and-validate.md) (`JSON.verify<T>` plus application-level rules).
+2. [Turning values into JSON text](./02-stringifying/index.md) — [Stringifying a value](./02-stringifying/01-stringify-a-value.md) and [Replacer and spacing options](./02-stringifying/02-replacer-and-space-options.md) (callback replacer, allowlist, `space` indentation, the legacy number form).
+3. [JSON in files](./03-files/index.md) — [Parsing a file](./03-files/01-parse-a-file.md) and [Stringifying to a file](./03-files/02-stringify-to-files.md).
+4. [Streaming large JSON](./04-streaming/index.md) — [Streaming parser](./04-streaming/01-streaming-parser.md) (incremental `JSON.parser<T>(...)` with path selection).
 
 ## Signature reference
 

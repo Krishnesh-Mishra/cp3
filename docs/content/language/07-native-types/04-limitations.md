@@ -55,4 +55,4 @@ Do not describe a type as ABI-compatible merely because its name resembles a Rus
 - One native type may join a nullish union. An imported tagged union can carry multiple native types.
 - The codes above are the chapter's whole refusal vocabulary — read the message and apply the named fix.
 
-Back to: [Native types overview](./00-overview.md) · [Numeric rules](./03-numeric-rules.md) · [Types and inference](../01-variables-and-bindings/02-types/index.md).
+Back to: [Numbers, precisely overview](./index.md) · [Numeric rules](./03-numeric-rules.md) · [Kinds of values (types)](../01-variables-and-bindings/02-types/index.md).

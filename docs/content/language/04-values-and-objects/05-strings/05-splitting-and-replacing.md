@@ -115,7 +115,7 @@ console.log("x".repeat(3).split("").join(".")); // x.x.x
 
 ## Splitting large inputs
 
-Because `split` and the replace family allocate the pieces they return, splitting a very large text and then processing piece by piece keeps every piece alive at once. For big inputs, prefer streaming/line-based APIs from the standard library (see [Data and files](/standard-library/11-buffer)) and split only the chunk in hand.
+Because `split` and the replace family allocate the pieces they return, splitting a very large text and then processing piece by piece keeps every piece alive at once. For big inputs, prefer streaming/line-based APIs from the standard library (see [Data and files](/language/08-buffer)) and split only the chunk in hand.
 
 ## Recap
 

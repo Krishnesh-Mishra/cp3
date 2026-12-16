@@ -191,7 +191,7 @@ const ids: u64[] = [9007199254740993];
 const size = ids.length; // usize
 ```
 
-Use [`parseTo<T>`](./language/99-global-builtins/01-numbers-text-and-conversions.md) for checked parsing and conversions. [Read about native scalar types →](./language/07-native-types/00-overview.md)
+Use [`parseTo<T>`](./language/99-global-builtins/01-numbers-text-and-conversions.md) for checked parsing and conversions. [Read about native scalar types →](./language/07-native-types/index.md)
 
 ## One toolchain, from first edit to release
 

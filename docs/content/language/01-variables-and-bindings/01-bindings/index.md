@@ -1,5 +1,5 @@
 ---
-title: Bindings and declarations
+title: "Creating names with let and const"
 ---
 ## What this lesson covers
 

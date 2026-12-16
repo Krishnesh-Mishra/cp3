@@ -1,5 +1,5 @@
 {
-  "title": "Composite types",
+  "title": "Describing lists and objects as types",
   "defaultOpen": false,
   "pages": [
     "01-arrays-and-tuples",

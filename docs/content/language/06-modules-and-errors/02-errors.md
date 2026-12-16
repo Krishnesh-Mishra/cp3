@@ -202,4 +202,4 @@ try {
 - Async failures reject, and `await` raises them where you can catch them; unhandled rejections are fatal.
 - Some language-level failures are hard exits (string byte index, invalid code point, non-global pattern) — programme around them by guarding, not catching.
 
-Next chapter: [Native types](/language/07-native-types/00-overview/) — fixed-width numbers, typed arrays, and byte-level data.
+Next chapter: [Native types](/language/07-native-types/) — fixed-width numbers, typed arrays, and byte-level data.
