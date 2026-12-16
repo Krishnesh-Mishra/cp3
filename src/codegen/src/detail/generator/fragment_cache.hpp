@@ -38,7 +38,8 @@
 //   20 network        21 webserverSettings  22 typedArray 23 collections
 //   24 buffer         25 fs            26 io         27 tuple     28 eventEmitter
 //   29 bitwise        30 unionValue    31 objectValue 32 regex      33 parallel
-//   34 worker
+//   34 worker        35 arraySort     36 arrayParallelSort 37 webserverRequest
+//   38 sharedResource
 // =============================================================================
 #pragma once
 

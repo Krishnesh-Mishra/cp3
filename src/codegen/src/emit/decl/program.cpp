@@ -100,6 +100,7 @@ void applyNeedsMask(ProgramNeeds& needs, std::uint64_t mask) {
     needs.arraySort |= (mask & (std::uint64_t{1} << 35)) != 0;
     needs.arrayParallelSort |= (mask & (std::uint64_t{1} << 36)) != 0;
     needs.webserverRequest |= (mask & (std::uint64_t{1} << 37)) != 0;
+    needs.sharedResource |= (mask & (std::uint64_t{1} << 38)) != 0;
 }
 
 // The native-header unique-append the merge uses for reused fragments.
@@ -208,6 +209,11 @@ void appendUnit(std::string& out, const ProgramUnitText& unit, bool definitions)
     out += definitions ? unit.defs : unit.decls;
     out += "\n";
     if (definitions && !unit.isEntry) out += unitInitDef(unit);
+    // Worker-program mode: the entry unit's `cp3_default` definition
+    // closes its namespace block (built in `buildAssembly`).
+    if (definitions && unit.isEntry && !unit.workerDefaultDef.empty()) {
+        out += unit.workerDefaultDef;
+    }
     out += "}  // namespace " + unit.namesp + "\n\n";
 }
 
@@ -241,7 +247,7 @@ void appendProgramMain(std::string& out, const ProgramAssembly& assembly) {
         const ProgramUnitText* entry = entryOf(assembly);
         if (entry != nullptr) out += entry->mainBody;
     }
-    if (assembly.needs.eventLoop) {
+    if (assembly.needs.eventLoop || assembly.needs.sharedResource) {
         out += "    ::cp3::runtime::runEventLoop();\n";
     }
     // Reclaim the remaining suspect islands
@@ -278,6 +284,11 @@ std::string programHeader(const ProgramAssembly& assembly,
     }
     out += "\n";
     out += "#include \"cp3/core/runtime.hpp\"\n";
+    if (assembly.workerModule) {
+        // The entry declarations carry `cp3_default`'s ThreadHandle
+        // signature, visible to the supervisor through this header.
+        out += "#include \"cp3/parallel/worker.hpp\"\n";
+    }
     if (n.tuple) out += "#include <tuple>\n";
     if (n.eventLoop) out += "#include \"cp3/async/promise.hpp\"\n";
     if (n.typedArray) out += "#include \"cp3/typed_array.hpp\"\n";
@@ -287,6 +298,7 @@ std::string programHeader(const ProgramAssembly& assembly,
     if (n.buffer) out += "#include \"cp3/std/buffer.hpp\"\n";
     if (n.eventEmitter) out += "#include \"cp3/async/emitter.hpp\"\n";
     if (n.regex) out += "#include \"cp3/core/regex.hpp\"\n";
+    if (n.sharedResource) out += "#include \"cp3/parallel/shared_resource.hpp\"\n";
     out += "\n";
     if (entry != nullptr && !entry->globals.empty()) {
         out += entry->globals;
@@ -358,6 +370,7 @@ std::string needsIncludes(const ProgramNeeds& n) {
     if (n.fs) out += "#include \"cp3/std/fs.hpp\"\n";
     if (n.io) out += "#include \"cp3/std/io.hpp\"\n";
     if (n.parallel) out += "#include \"cp3/parallel/parallel.hpp\"\n";
+    if (n.sharedResource) out += "#include \"cp3/parallel/shared_resource.hpp\"\n";
     if (n.worker) {
         out += "#include \"cp3/parallel/worker.hpp\"\n";
         // The generated worker-unit headers are included separately
@@ -430,9 +443,11 @@ std::string programSource(const ProgramAssembly& assembly,
     for (const ProgramUnitText& unit : assembly.units) {
         appendUnit(out, unit, true);
     }
-    const ProgramUnitText* entry = entryOf(assembly);
-    if (entry != nullptr) out += "using namespace " + entry->namesp + ";\n\n";
-    appendProgramMain(out, assembly);
+    if (!assembly.workerModule) {
+        const ProgramUnitText* entry = entryOf(assembly);
+        if (entry != nullptr) out += "using namespace " + entry->namesp + ";\n\n";
+        appendProgramMain(out, assembly);
+    }
     return out;
 }
 
@@ -504,9 +519,11 @@ std::string entryModuleSource(const ProgramAssembly& assembly,
     const ProgramUnitText* entry = entryOf(assembly);
     if (entry != nullptr) {
         appendUnit(out, *entry, /*definitions=*/true);
-        out += "using namespace " + entry->namesp + ";\n\n";
+        if (!assembly.workerModule) {
+            out += "using namespace " + entry->namesp + ";\n\n";
+        }
     }
-    appendProgramMain(out, assembly);
+    if (!assembly.workerModule) appendProgramMain(out, assembly);
     return out;
 }
 
@@ -592,7 +609,10 @@ ProgramAssembly Generator::buildAssembly(
     // the class from every rebuilt unit, emitting an empty namespace block.
     ModelRegistry::get().reset();
     assemblyCycleDrain = false;
-    const ProgramLink link = buildProgramLink(graph, units);
+    // Worker-program mode prefixes every unit namespace with the worker
+    // module name, so this TU never redefines the entry program's units.
+    const ProgramLink link = buildProgramLink(
+        graph, units, options_.workerModule ? moduleName_ : std::string{});
     // One pass over every unit's AST, BEFORE any class is emitted: the
     // program-wide set of members that must lower as `virtual`. An override
     // can be declared in a unit other than the one emitting the base's
@@ -639,8 +659,10 @@ ProgramAssembly Generator::buildAssembly(
     // pinned by env var). Byte-identical fragments reuse the unit's text;
     // the shared header stays byte-identical and the build manifest keeps
     // reusing objects.
+    // Worker-program fragments are keyed by the entry program's unit
+    // names and carry entry-program namespaces; never splice them here.
     std::unique_ptr<detail::FragmentCache> fragmentCache(
-        detail::loadFragmentCache());
+        options_.workerModule ? nullptr : detail::loadFragmentCache());
     if (fragmentCache) {
         fragmentCache_ = fragmentCache.get();
         fragmentCachePath_ =
@@ -684,6 +706,42 @@ ProgramAssembly Generator::buildAssembly(
             detail::writeFragmentCache(fragmentCachePath_, fragmentOut_);
         }
     }
+    if (options_.workerModule) {
+        // Worker-program mode: the entry unit's `cp3_default` runs the
+        // dependency initializers, then the entry's own top-level
+        // statements (its prologue), then the entry arrow's body - the
+        // whole-program spelling of `runWorkerModule`.
+        assembly.workerModule = true;
+        assembly.needs.worker = true;
+        bool built = false;
+        for (ProgramUnitText& entryText : assembly.units) {
+            if (!entryText.isEntry || entryText.workerSignature.empty()) {
+                continue;
+            }
+            std::string def = entryText.workerSignature + " {\n";
+            for (const ProgramUnitText& dep : assembly.units) {
+                if (dep.isEntry) continue;
+                // An awaiting initializer starts eagerly and its promise
+                // is driven by the worker thread's loop.
+                def += "    " + dep.namesp + "::cp3_module_init();\n";
+            }
+            if (entryText.topLevelAwait) {
+                def += "    auto cp3_top_level = [&]() -> "
+                       "::cp3::runtime::Promise<void> {\n";
+                def += indentText(entryText.mainBody, "    ");
+                def += "        co_return;\n";
+                def += "    };\n";
+                def += "    cp3_top_level();\n";
+            } else {
+                def += entryText.mainBody;
+            }
+            def += entryText.workerEntryBody;
+            def += "}\n";
+            entryText.workerDefaultDef = std::move(def);
+            built = true;
+        }
+        if (!built) assembly.workerEntryFailed = true;
+    }
     fragmentCache_ = nullptr;
     fragmentCachePath_.clear();
     fragmentOut_.clear();
@@ -693,12 +751,14 @@ ProgramAssembly Generator::buildAssembly(
 GeneratedModule Generator::runProgram(
     const ModuleGraph& graph, const std::vector<CheckedModuleUnit>& units) {
     ProgramAssembly assembly = buildAssembly(graph, units);
+    if (assembly.workerEntryFailed) return GeneratedModule{};
     return assembleProgram(assembly, moduleName_);
 }
 
 GeneratedProgramModules Generator::runProgramModules(
     const ModuleGraph& graph, const std::vector<CheckedModuleUnit>& units) {
     ProgramAssembly assembly = buildAssembly(graph, units);
+    if (assembly.workerEntryFailed) return GeneratedProgramModules{};
     return assembleProgramModules(assembly, moduleName_);
 }
 
@@ -833,7 +893,18 @@ void Generator::emitProgramUnit(const ProgramLink& link,
         return std::find(binding.packageRoots.begin(), binding.packageRoots.end(), packageRoot) ==
                binding.packageRoots.end();
     });
-    Generator inner(sink_, *semaIt->second, unit.moduleName, lineMapping_,
+    // Worker-program mode: the inner generator's namespace is the
+    // worker-prefixed one the link table spells. Module state keeps the
+    // ordinary whole-program lowering (`inline` globals re-initialized
+    // by each unit's `cp3_module_init` at worker start): the
+    // `thread_local` spelling (`scaleMode_`, as `runWorkerModule` uses
+    // for a lone unit) cannot link under `-flto` on MinGW - clang drops
+    // the inline thread-local initialization routine - so multi-unit
+    // workers trade per-thread state isolation for a linkable TU.
+    const std::string innerModuleName =
+        options_.workerModule ? moduleName_ + "__" + unit.moduleName
+                              : unit.moduleName;
+    Generator inner(sink_, *semaIt->second, innerModuleName, lineMapping_,
                     options);
     inner.programMode_ = true;
     inner.virtualMethodSet_ = virtualSet;
@@ -849,6 +920,24 @@ void Generator::emitProgramUnit(const ProgramLink& link,
     inner.runUnit(*unit.ast, text.decls, text.defs, text.mainBody,
                   text.globals);
     text.topLevelAwait = inner.topLevelAwait_;
+    if (options_.workerModule && unit.isEntry) {
+        // The entry arrow's body and channel signature, emitted by the
+        // entry unit's own generator (its enums/models are the ones the
+        // channel spellings resolve against).
+        detail::WorkerUnitEntry entry;
+        if (!inner.resolveWorkerUnitEntry(*unit.ast, entry)) {
+            assembly.workerEntryFailed = true;
+        } else {
+            text.workerSignature =
+                "void cp3_default(::cp3::runtime::ThreadHandle<" +
+                entry.inCpp + ", " + entry.outCpp + ">& " +
+                mapIdent(entry.threadName) + ")";
+            inner.emitWorkerEntryBody(*entry.arrow, entry.channel.in,
+                                      entry.channel.out,
+                                      text.workerEntryBody);
+            text.decls += text.workerSignature + ";\n";
+        }
+    }
     // The per-unit cycle-collector signal (see assemblyCycleDrain): this
     // unit's own sema verdicts, its emitted spellings, and the shared
     // registry (cumulative over the units emitted so far, dependencies
@@ -917,6 +1006,7 @@ void Generator::emitProgramUnit(const ProgramLink& link,
     needsMask |= inner.needsArraySort_ ? (std::uint64_t{1} << 35) : 0;
     needsMask |= inner.needsArrayParallelSort_ ? (std::uint64_t{1} << 36) : 0;
     needsMask |= inner.needswebserverRequest_ ? (std::uint64_t{1} << 37) : 0;
+    needsMask |= inner.needsSharedResource_ ? (std::uint64_t{1} << 38) : 0;
 
     ProgramNeeds& n = assembly.needs;
     n.consoleStderr |= inner.consoleStderr_;
@@ -958,6 +1048,7 @@ void Generator::emitProgramUnit(const ProgramLink& link,
     n.worker |= inner.needsWorker_;
     n.arraySort |= inner.needsArraySort_;
     n.arrayParallelSort |= inner.needsArrayParallelSort_;
+    n.sharedResource |= inner.needsSharedResource_;
     for (const std::string& header : inner.nativeHeaders_) {
         bool seen = false;
         for (const std::string& existing : n.nativeHeaders) {

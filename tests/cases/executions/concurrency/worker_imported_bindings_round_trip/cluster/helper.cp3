@@ -1,0 +1,14 @@
+export interface EchoMsg {
+  text: string;
+  n: f64;
+}
+
+export const offset: f64 = 1;
+
+export function makeEcho(s: string): string {
+  return "echo:" + s;
+}
+
+export function bump(n: f64): f64 {
+  return n + offset;
+}

@@ -58,6 +58,7 @@ struct ProgramNeeds {
     bool regex = false;          // regex literals -> cp3/core/regex.hpp
     bool parallel = false;       // parallel.* -> cp3/parallel/parallel.hpp
     bool worker = false;         // new Worker(...) -> cp3/parallel/worker.hpp
+    bool sharedResource = false;  // SharedResource<T> -> cp3/parallel/shared_resource.hpp
     std::vector<std::string> workerHeaders;  // generated worker unit headers
     // The native bindings' headers (`import native "id" as alias`).
     std::vector<std::string> nativeHeaders;
@@ -73,12 +74,25 @@ struct ProgramUnitText {
     std::string sourceKey;  // the unit's logical module name (manifest identity)
     bool isEntry = false;  // the entry's body runs in main, not an initializer
     bool topLevelAwait = false;  // the unit's body needs a coroutine
+    // Worker-program mode (the entry unit is a worker unit): the
+    // `cp3_default` signature and entry-arrow body text, plus the full
+    // definition assembled once every unit is emitted (dependency
+    // initializers, the entry's top-level statements as the prologue,
+    // then the arrow body). Empty for ordinary programs.
+    std::string workerSignature;
+    std::string workerEntryBody;
+    std::string workerDefaultDef;
 };
 
 // The assembled program: the units in emission order plus the needs union.
 struct ProgramAssembly {
     std::vector<ProgramUnitText> units;
     ProgramNeeds needs;
+    // Worker-program mode: the entry unit lowers as a worker unit
+    // (`cp3_default` instead of `main`); `workerEntryFailed` marks an
+    // entry whose default-export arrow could not be resolved.
+    bool workerModule = false;
+    bool workerEntryFailed = false;
 };
 
 // Builds the generated `.hpp`/`.cpp` pair for `assembly` (emit/program.cpp).
