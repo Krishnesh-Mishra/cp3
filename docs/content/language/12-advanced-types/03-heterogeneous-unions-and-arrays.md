@@ -159,37 +159,6 @@ There is no `"number"` and no `"boolean"` result. `typeof v === "f64"` proves an
 
 One related correction: a plain declaration with no initializer default-initializes to its kind's zero value — `let x: i32;` holds `0`, and `typeof x` is `"i32"`. `undefined` is never injected into a plain declaration; it appears only where the annotation includes it, or in an optional parameter or field left absent.
 
-## Both absences in one union
-
-A heterogeneous union may carry **both** absences alongside its value alternatives — `i32 | string | null | undefined` — once acknowledged. The inline tagged payload distinguishes `null` from `undefined`, so the two flavours never blur together, and `typeof` reports each exactly (`"null"` and `"undefined"`, as in the table above):
-
-```ts
-import console from "std/console";
-
-// @allowPerfCost("heterogeneous-union")
-let maybe: i32 | string | null | undefined = null;
-
-console.log(`${typeof maybe}`);
-
-maybe = undefined;
-console.log(`${typeof maybe}`);
-
-maybe = "text";
-if (typeof maybe === "string") {
-  console.log(`${maybe.length}`);
-}
-```
-
-Expected output:
-
-```text
-null
-undefined
-4
-```
-
-Guard each absence by its own name, as with any other alternative: `typeof maybe === "null"` proves the `null` case and eliminates it in the false arm, and `typeof maybe === "undefined"` does the same for `undefined`. One guard does not cover both.
-
 ## Narrowing heterogeneous unions
 
 The ordinary narrowing rules apply, with exact-name `typeof` guards. These patterns cover nearly every use.
@@ -347,7 +316,7 @@ console.log(`${snapshot}`); // still i32, still legal
 
 - **Inline tagged payload.** A heterogeneous value stores its tag beside its payload, in place. Primitives inside it are not boxed and no allocation happens per value. The price is width (the tag travels with every copy) and a tag check wherever the kind must be known — which is precisely what each narrowing guard pays once.
 - **Homogeneous values are unchanged.** Nullable unions, literal unions, homogeneous arrays, the grandfathered value unions (`f64 | string` family), and tagged native-import unions keep their existing representations and need no acknowledgement of either category.
-- **Both absences are supported when acknowledged.** A heterogeneous union containing both `null` and `undefined` (for example `i32 | string | null | undefined`) works with the `"heterogeneous-union"` acknowledgement: the inline tag distinguishes the two flavours and `typeof` gives `"null"` / `"undefined"` exactly (see "Both absences in one union" above).
+- **Both nothings at once is not supported yet.** A heterogeneous union containing both `null` and `undefined` is still `CP3422` even with the acknowledgement — model the two absences separately (for example, one nullable heterogeneous union per flavour, or a homogeneous nullable union) until support lands.
 - **Mixed literals need a typed context.** Acknowledgement does not make inference guess, but a returned, passed, or assigned literal takes its element type from the context it converts into — a return type, a parameter type, or an existing variable's type — so no annotation at the literal itself is needed in those positions. The array acknowledgement still belongs at the governing declaration. A standalone literal with no typed context (`let inferred = [1, "two"];`) remains an error.
 - **Ambiguous integer literals are an error.** An integer literal that fits more than one alternative is ambiguous wherever it converts into a union: a declaration (`let a: i64 | u32 = 5;`), an assignment, an array element, or a `push` onto such an array. The compiler will not guess the width — route the value through a variable of one exact kind first (for example `const n: i64 = 5;` then push `n`), so the intended alternative is written down.
 - **Unknown categories are `CP3424`.** Only `"heterogeneous-union"` and `"heterogeneous-array"` exist; anything else — in `compiler.allowPerfCost` or in a directive — is an error with a did-you-mean suggestion.
@@ -371,7 +340,7 @@ console.log(`${snapshot}`); // still i32, still legal
 - Assignment narrows; `if` guards narrow both arms; joins, loop heads, and calls restore the declared union for mutable variables (and for member narrowings) — snapshot into `const` locals (including `for...of` variables) to keep a proof.
 - Assigning a field narrows subsequent reads of that field in the same method, via the field's declared union (`this.v = 10;` then reading `this.v` as `i32`).
 - A mixed array literal in a typed context (return type, parameter type, existing variable's type) counts as explicitly typed and needs no annotation of its own — the array acknowledgement stays at the governing declaration, and a standalone unannotated mixed literal remains an error. `Array<i32 | string>` needs `"heterogeneous-array"` exactly like `(i32 | string)[]`.
-- An acknowledged heterogeneous union may carry both `null` and `undefined`; the tag distinguishes them and `typeof` gives `"null"` / `"undefined"` exactly.
+- Not yet: a heterogeneous union with both `null` and `undefined` (`CP3422` even when acknowledged).
 - An integer literal fitting multiple alternatives is an ambiguous-literal error wherever it converts into a union — declaration, assignment, array element, or `push`.
 
 Next lesson: [Arrays and tuples](/language/06-arrays-and-collections/01-arrays-and-tuples).
