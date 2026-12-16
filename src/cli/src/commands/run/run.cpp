@@ -304,6 +304,32 @@ int prepareWorkers(const WorkerInputs& in, CodegenOptions& options,
     if (workers.failed) {
         return kExitCompileError;
     }
+    // Native bindings only the worker graphs import (never the entry
+    // graph) join the build's compile options, so their include roots
+    // and libraries reach the toolchain step that compiles the worker
+    // TUs. The entry program's own codegen options were already copied
+    // and filter by package root, so this cannot leak into entry units
+    // that do not import them.
+    for (const NativeBinding& binding : workers.nativeBindings) {
+        NativeBinding* known = nullptr;
+        for (NativeBinding& recorded : in.ctx.opt->compile.nativeBindings) {
+            if (recorded.id == binding.id && recorded.dir == binding.dir) {
+                known = &recorded;
+                break;
+            }
+        }
+        if (known == nullptr) {
+            in.ctx.opt->compile.nativeBindings.push_back(binding);
+        } else {
+            for (const std::string& root : binding.packageRoots) {
+                if (std::find(known->packageRoots.begin(),
+                              known->packageRoots.end(),
+                              root) == known->packageRoots.end()) {
+                    known->packageRoots.push_back(root);
+                }
+            }
+        }
+    }
     options.workers = std::move(workers.sites);
     modules = std::move(workers.modules);
     workerStdModules = std::move(workers.stdModules);

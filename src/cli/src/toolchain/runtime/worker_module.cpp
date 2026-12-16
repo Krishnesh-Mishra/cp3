@@ -9,10 +9,12 @@
 //     when the literal omits it (the same rule `ProgramLoader::loadLocal`
 //     applies to imports);
 //   * load the worker unit in a fresh module graph (its own imports, preludes
-//     and folder-relative resolutions), run sema on it with its own
-//     `SemaResult`, and read its `Thread<In, Out>` annotation - the channel's
-//     single source of truth;
-//   * generate the worker TU with `CodegenOptions::workerModule`, and hand the
+//     and folder-relative resolutions), run graph sema on it (every unit
+//     with its imported bindings, like the entry pipeline), and read its
+//     `Thread<In, Out>` annotation - the channel's single source of truth;
+//   * generate the worker TU with `CodegenOptions::workerModule` (through
+//     the whole-program pipeline when the worker graph has local/package
+//     modules), and hand the
 //     entry's codegen one `WorkerSite` per call site plus the generated module
 //     for the toolchain to compile and link.
 //
@@ -127,6 +129,10 @@ struct WorkerResolver {
     const fs::path& entryFolder;
     ResolvedWorkers& out;
     std::unordered_map<std::string, std::string> nameByKey;
+    // The namespace identity the supervisor spells for this worker: the
+    // file stem for a single-unit worker, `<stem>__<entry module>` for a
+    // whole-program worker (its TU namespaces are worker-prefixed).
+    std::unordered_map<std::string, std::string> siteNameByKey;
     std::unordered_map<std::string, WorkerChannel> channelByKey;
     std::set<std::string> usedNames;
     const CompileOptions& compile;
@@ -161,12 +167,38 @@ bool WorkerResolver::generateUnit(const fs::path& resolved,
             out.stdModules.push_back(specifier);
         }
     }
+    // Same threading for the worker graph's native bindings: the entry
+    // graph cannot see a native package only the worker imports, so its
+    // include roots/libraries would never join the toolchain build.
+    for (const NativeBinding& binding : graph->nativeBindings()) {
+        NativeBinding* known = nullptr;
+        for (NativeBinding& recorded : out.nativeBindings) {
+            if (recorded.id == binding.id && recorded.dir == binding.dir) {
+                known = &recorded;
+                break;
+            }
+        }
+        if (known == nullptr) {
+            out.nativeBindings.push_back(binding);
+        } else {
+            for (const std::string& root : binding.packageRoots) {
+                if (std::find(known->packageRoots.begin(),
+                              known->packageRoots.end(),
+                              root) == known->packageRoots.end()) {
+                    known->packageRoots.push_back(root);
+                }
+            }
+        }
+    }
     // The worker unit's own native bindings (an `import native` in the
     // worker): they are type-checked and lowered like the entry's.
     CompileOptions workerCompile = compile;
     workerCompile.nativeBindings = graph->nativeBindings();
     SemaResult sema;
-    if (!analyzeProgram(*unit->ast, sema, sink, workerCompile)) return false;
+    std::unordered_map<std::uint32_t, SemaResult> unitSemas;
+    const std::uint32_t errorsBefore = sink.errorCount();
+    analyzeProgramGraph(*graph, sema, unitSemas, sink, workerCompile);
+    if (sink.errorCount() != errorsBefore) return false;
     const std::optional<WorkerChannel> channel =
         resolveWorkerChannel(*unit->ast, sema);
     if (!channel) {
@@ -178,16 +210,55 @@ bool WorkerResolver::generateUnit(const fs::path& resolved,
         return false;
     }
     const std::string moduleName = uniqueModuleName(site.literal, usedNames);
-    CodegenOptions options;
-    options.workerModule = true;
-    options.importedEnums = importedEnumsFor(*graph, *unit);
-    options.importedClasses = importedClassesFor(*graph, *unit);
-options.importedInterfaces = importedInterfacesFor(*graph, *unit);
-    options.nativeBindings = workerCompile.nativeBindings;
-    GeneratedModule module =
-        generateModule({*unit->ast, sema, moduleName, sink, lineDirectives, options});
+    std::string siteModuleName = moduleName;
+    GeneratedModule module;
+    if (hasProgramModules(*graph)) {
+        // Whole-program worker: `analyzeProgramGraph` above checked every
+        // unit with its imported bindings, exactly like the entry
+        // pipeline, so imported functions, classes and values resolve in
+        // the worker too. Lower the graph through the program pipeline
+        // with `workerModule` set: the entry unit becomes `cp3_default`
+        // and every unit namespace is prefixed with `moduleName`, so
+        // this TU cannot collide with (or reuse) the entry program's
+        // same-named units.
+        std::vector<CheckedModuleUnit> checked;
+        for (CompilationUnit* other : graph->units()) {
+            if (other == nullptr || !other->ast || other->isPrelude) continue;
+            const SemaResult* otherSema = nullptr;
+            if (other->isEntry) {
+                otherSema = &sema;
+            } else {
+                const auto it = unitSemas.find(other->id);
+                if (it == unitSemas.end()) continue;
+                otherSema = &it->second;
+            }
+            checked.push_back(CheckedModuleUnit{other, otherSema});
+        }
+        CodegenOptions options;
+        options.workerModule = true;
+        options.importedEnums = importedEnumsFor(*graph, *unit);
+        options.importedClasses = importedClassesFor(*graph, *unit);
+        for (ImportedClass& imported : options.importedClasses) {
+            imported.moduleName = moduleName + "__" + imported.moduleName;
+        }
+        options.importedInterfaces = importedInterfacesFor(*graph, *unit);
+        options.nativeBindings = workerCompile.nativeBindings;
+        siteModuleName = moduleName + "__" + unit->moduleName;
+        module = generateProgramModule(
+            {*graph, checked, moduleName, sink, lineDirectives, options});
+    } else {
+        CodegenOptions options;
+        options.workerModule = true;
+        options.importedEnums = importedEnumsFor(*graph, *unit);
+        options.importedClasses = importedClassesFor(*graph, *unit);
+        options.importedInterfaces = importedInterfacesFor(*graph, *unit);
+        options.nativeBindings = workerCompile.nativeBindings;
+        module = generateModule(
+            {*unit->ast, sema, moduleName, sink, lineDirectives, options});
+    }
     if (module.source.empty()) return false;  // codegen diagnostics explain
     nameByKey[key] = moduleName;
+    siteNameByKey[key] = siteModuleName;
     channelByKey[key] = *channel;
     out.moduleNames.push_back(moduleName);
     out.sourceKeys.push_back(key);
@@ -302,7 +373,7 @@ ResolvedWorkers resolveWorkerUnits(const std::vector<WorkerPathSite>& sites,
     CollectingDiagnosticSink sink;
     WorkerResolver resolver{sm,          lineDirectives, sink,
                             entryModuleName, entryFolder,   out,
-                            {},          {},             {}, compile};
+                            {},          {},             {}, {}, compile};
     for (const WorkerPathSite& site : sites) {
         const std::string moduleName = resolver.resolveSite(site);
         if (moduleName.empty()) continue;
@@ -312,7 +383,11 @@ ResolvedWorkers resolveWorkerUnits(const std::vector<WorkerPathSite>& sites,
         if (channel == resolver.channelByKey.end()) continue;  // unreachable
         WorkerSite workerSite;
         workerSite.nodeId = site.nodeId;
-        workerSite.moduleName = moduleName;
+        const auto siteName =
+            resolver.siteNameByKey.find(canonicalKey(resolved));
+        workerSite.moduleName =
+            siteName != resolver.siteNameByKey.end() ? siteName->second
+                                                    : moduleName;
         workerSite.unitModuleName = site.unitModuleName;
         workerSite.headerPath = workerHeaderPath(entryModuleName, moduleName);
         workerSite.in = channel->second.in;

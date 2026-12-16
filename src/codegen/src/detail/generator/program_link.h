@@ -75,7 +75,11 @@ struct ProgramLink {
 // surface (recursing through `export * from` / `export { x } from` chains,
 // cycles yielding partial surfaces) and every local or package import of
 // every unit is resolved against the surface of the unit it points to.
+// A non-empty `namespacePrefix` (worker-program mode) prefixes every
+// unit's namespace with it (`cp3_mod_<prefix>__<unit>`), so the worker
+// TU's units never collide with the entry program's same-named units.
 ProgramLink buildProgramLink(const ModuleGraph& graph,
-                             const std::vector<CheckedModuleUnit>& units);
+                             const std::vector<CheckedModuleUnit>& units,
+                             const std::string& namespacePrefix = {});
 
 }  // namespace cp3::detail

@@ -106,7 +106,8 @@ Type literalInitType(const Expr& e) {
 class LinkBuilder {
 public:
     LinkBuilder(const ModuleGraph& graph,
-                const std::vector<CheckedModuleUnit>& units);
+                const std::vector<CheckedModuleUnit>& units,
+                const std::string& namespacePrefix);
 
     ProgramLink build();
 
@@ -155,14 +156,16 @@ private:
                      std::unordered_map<std::string, LinkedName>& out);
 
     const ModuleGraph& graph_;
+    std::string prefix_;
     ProgramLink link_;
     std::vector<std::uint32_t> order_;
     std::map<DepKey, const ModuleDependency*> deps_;
 };
 
 LinkBuilder::LinkBuilder(const ModuleGraph& graph,
-                         const std::vector<CheckedModuleUnit>& units)
-    : graph_(graph) {
+                         const std::vector<CheckedModuleUnit>& units,
+                         const std::string& namespacePrefix)
+    : graph_(graph), prefix_(namespacePrefix) {
     for (const CheckedModuleUnit& u : units) {
         if (u.unit == nullptr || u.sema == nullptr) continue;
         order_.push_back(u.unit->id);
@@ -211,8 +214,12 @@ CompilationUnit* LinkBuilder::localTarget(const CompilationUnit& unit,
 std::string LinkBuilder::qualified(std::uint32_t id,
                                    const std::string& name) const {
     const CompilationUnit* unit = graph_.unit(id);
-    const std::string ns = unit != nullptr ? suggestNamespace(unit->moduleName)
-                                           : std::string("cp3_mod_module");
+    std::string ns = "cp3_mod_module";
+    if (unit != nullptr) {
+        ns = prefix_.empty()
+                 ? suggestNamespace(unit->moduleName)
+                 : suggestNamespace(prefix_ + "__" + unit->moduleName);
+    }
     return ns + "::" + mapIdent(name);
 }
 
@@ -222,7 +229,9 @@ UnitSurface& LinkBuilder::surfaceOf(std::uint32_t id) {
     UnitSurface& surface = link_.surfaces[id];
     CompilationUnit* unit = graph_.unit(id);
     if (unit == nullptr) return surface;
-    surface.namesp = suggestNamespace(unit->moduleName);
+    surface.namesp = prefix_.empty()
+                         ? suggestNamespace(unit->moduleName)
+                         : suggestNamespace(prefix_ + "__" + unit->moduleName);
     if (unit->ast) computeSurface(*unit, surface);
     return surface;
 }
@@ -501,8 +510,9 @@ void LinkBuilder::fillImports(CompilationUnit& unit,
 // -----------------------------------------------------------------------------
 
 ProgramLink buildProgramLink(const ModuleGraph& graph,
-                             const std::vector<CheckedModuleUnit>& units) {
-    LinkBuilder builder(graph, units);
+                             const std::vector<CheckedModuleUnit>& units,
+                             const std::string& namespacePrefix) {
+    LinkBuilder builder(graph, units, namespacePrefix);
     return builder.build();
 }
 

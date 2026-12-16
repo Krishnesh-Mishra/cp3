@@ -72,12 +72,17 @@ std::vector<WorkerPathSite> collectWorkerPathSites(const ModuleGraph& graph);
 // every `std/...` specifier the worker units import (deduped): the worker
 // units live in their own module graphs, so the entry's D68 native-package
 // selection cannot see them unless the resolver records them here.
+// `nativeBindings` is the same threading for `import native` bindings the
+// worker graphs resolve: their include roots/libraries must join the
+// toolchain build or a worker-only native package (e.g. postgres reached
+// only through the worker) fails at the C++ compile/link step.
 struct ResolvedWorkers {
     std::vector<WorkerSite> sites;
     std::vector<std::string> moduleNames;
     std::vector<std::string> sourceKeys;
     std::vector<GeneratedModule> modules;
     std::vector<std::string> stdModules;
+    std::vector<NativeBinding> nativeBindings;
     std::vector<Diagnostic> diagnostics;
     bool failed = false;
 };
