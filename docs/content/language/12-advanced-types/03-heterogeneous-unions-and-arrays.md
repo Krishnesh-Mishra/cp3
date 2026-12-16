@@ -3,7 +3,7 @@ title: Heterogeneous Unions and Arrays
 ---
 ## What this lesson covers
 
-Most unions in CP3 mix one value kind with an absence (`f64 | undefined`, `string | null`) or stay inside the long-standing value family (`f64 | string`). Those are **homogeneous** in the sense that matters here: one plain payload, no extra bookkeeping. This lesson covers the other case — a union whose alternatives are different scalar kinds or widths (`i32 | string`, `i64 | u32`), and arrays built from such unions. Those are **heterogeneous**: legal, fast enough to use deliberately, but never free, so CP3 makes you say so out loud. You will learn the acknowledgement syntax, the package configuration, the exact `typeof` names that guard these unions, and how narrowing behaves around assignments, branches, loops, and calls.
+Most unions in CP3 mix one value kind with an absence (`f64 | undefined`, `string | null`) or stay inside the long-standing value family (`f64 | string`). Those are **homogeneous** in the sense that matters here: one plain payload, no extra bookkeeping. This lesson covers the other case — a union whose alternatives are different scalar kinds or widths (`i32 | string`, `i64 | u32`), and arrays built from such unions. Those are **heterogeneous**: legal, fast enough to use deliberately, but never free, so CP3 makes you say so out loud. You will learn the acknowledgement syntax, the package configuration, the exact `typeof` names that guard these unions, which array literals count as explicitly typed, and how narrowing behaves around assignments (including field assignments), branches, loops, and calls.
 
 ## The words in plain language
 
@@ -85,6 +85,35 @@ const row: Cell[] = [1, "two", 3];
 
 The categories are independent in both directions: a union acknowledgement does not cover arrays, and an array acknowledgement does not cover the union.
 
+The `Array<T>` spelling creates the same array representation, not a cheaper one. `Array<i32 | string>` needs the `"heterogeneous-array"` acknowledgement exactly as `(i32 | string)[]` does:
+
+```ts
+// @allowPerfCost("heterogeneous-array")
+const row: Array<i32 | string> = [1, "two", 3];
+```
+
+**A typed context can supply the element annotation.** Returning, passing, or assigning a mixed array literal where a heterogeneous array type is already expected counts as explicit typing — the expected type comes from a function's return type, a parameter type, or an existing variable's declared type, so the literal itself needs no fresh element annotation:
+
+```ts
+// @allowPerfCost("heterogeneous-array")
+function makeRow(): (i32 | string)[] {
+  return [1, "two"];
+}
+
+// @allowPerfCost("heterogeneous-array")
+function consume(row: (i32 | string)[]): undefined {
+  return undefined;
+}
+
+consume([1, "two"]);
+
+// @allowPerfCost("heterogeneous-array")
+let row: (i32 | string)[] = [1];
+row = [1, "two", 3];
+```
+
+The acknowledgement does not move to the literal: it stays at the governing declaration — the function declaration for a return or parameter type, the variable declaration for an assignment target. Without that acknowledgement the governing declaration is still an error. And a literal with no typed context at all — `let inferred = [1, "two"];` — remains an error: nothing declares its element type, and acknowledgement alone never makes inference guess.
+
 ## The package setting
 
 A package may acknowledge categories for all of its own code in `package.json`:
@@ -130,9 +159,40 @@ There is no `"number"` and no `"boolean"` result. `typeof v === "f64"` proves an
 
 One related correction: a plain declaration with no initializer default-initializes to its kind's zero value — `let x: i32;` holds `0`, and `typeof x` is `"i32"`. `undefined` is never injected into a plain declaration; it appears only where the annotation includes it, or in an optional parameter or field left absent.
 
+## Both absences in one union
+
+A heterogeneous union may carry **both** absences alongside its value alternatives — `i32 | string | null | undefined` — once acknowledged. The inline tagged payload distinguishes `null` from `undefined`, so the two flavours never blur together, and `typeof` reports each exactly (`"null"` and `"undefined"`, as in the table above):
+
+```ts
+import console from "std/console";
+
+// @allowPerfCost("heterogeneous-union")
+let maybe: i32 | string | null | undefined = null;
+
+console.log(`${typeof maybe}`);
+
+maybe = undefined;
+console.log(`${typeof maybe}`);
+
+maybe = "text";
+if (typeof maybe === "string") {
+  console.log(`${maybe.length}`);
+}
+```
+
+Expected output:
+
+```text
+null
+undefined
+4
+```
+
+Guard each absence by its own name, as with any other alternative: `typeof maybe === "null"` proves the `null` case and eliminates it in the false arm, and `typeof maybe === "undefined"` does the same for `undefined`. One guard does not cover both.
+
 ## Narrowing heterogeneous unions
 
-The ordinary narrowing rules apply, with exact-name `typeof` guards. The four patterns below cover nearly every use.
+The ordinary narrowing rules apply, with exact-name `typeof` guards. These patterns cover nearly every use.
 
 **Assignment narrows.** Reading a variable after an assignment sees the assigned alternative's kind:
 
@@ -145,6 +205,34 @@ let v: i32 | string = "start";
 v = 41;
 const n: i32 = v;
 console.log(`${n}`);
+```
+
+**Assigning a field narrows later reads of that field.** Inside a method, `this.v = 10;` proves the next reads of `this.v` in the same method are `i32`, because the field's declared union is `i32 | string` and the assignment supplied the `i32` alternative:
+
+```ts
+import console from "std/console";
+
+// @allowPerfCost("heterogeneous-union")
+type Cell = i32 | string;
+
+class Holder {
+  v: Cell;
+  constructor(value: Cell) {
+    this.v = value;
+  }
+  read(): i32 {
+    this.v = 10;
+    return this.v;
+  }
+}
+
+console.log(`${new Holder("start").read()}`);
+```
+
+Expected output:
+
+```text
+10
 ```
 
 **An `if` guard narrows both arms.** `typeof v === "i32"` proves the `i32` case in the true arm and eliminates it in the false arm:
@@ -232,7 +320,7 @@ Loops widen at the head: entering each iteration, a mutable variable is known on
 
 ## Calls, awaits, and losing narrowing
 
-Narrowing is a local proof, and a call can break it: any function call or `await` invalidates the narrowing of a **mutable** variable, because the callee could have rewritten it through a closure or an alias. After the call, re-guard before use:
+Narrowing is a local proof, and a call can break it: any function call or `await` invalidates the narrowing of a **mutable** variable — and likewise a member narrowing such as the `this.v` proof above — because the callee could have rewritten it through a closure or an alias. After the call, re-guard before use:
 
 ```ts
 // @allowPerfCost("heterogeneous-union")
@@ -259,8 +347,9 @@ console.log(`${snapshot}`); // still i32, still legal
 
 - **Inline tagged payload.** A heterogeneous value stores its tag beside its payload, in place. Primitives inside it are not boxed and no allocation happens per value. The price is width (the tag travels with every copy) and a tag check wherever the kind must be known — which is precisely what each narrowing guard pays once.
 - **Homogeneous values are unchanged.** Nullable unions, literal unions, homogeneous arrays, the grandfathered value unions (`f64 | string` family), and tagged native-import unions keep their existing representations and need no acknowledgement of either category.
-- **Both nothings at once is not supported yet.** A heterogeneous union containing both `null` and `undefined` is still `CP3422` even with the acknowledgement — model the two absences separately (for example, one nullable heterogeneous union per flavour, or a homogeneous nullable union) until support lands.
-- **Mixed literals still need an annotation.** Acknowledgement does not make inference guess: `[1, "two"]` with no element annotation remains an error. Write the element type — `(i32 | string)[]` — and acknowledge the array category.
+- **Both absences are supported when acknowledged.** A heterogeneous union containing both `null` and `undefined` (for example `i32 | string | null | undefined`) works with the `"heterogeneous-union"` acknowledgement: the inline tag distinguishes the two flavours and `typeof` gives `"null"` / `"undefined"` exactly (see "Both absences in one union" above).
+- **Mixed literals need a typed context.** Acknowledgement does not make inference guess, but a returned, passed, or assigned literal takes its element type from the context it converts into — a return type, a parameter type, or an existing variable's type — so no annotation at the literal itself is needed in those positions. The array acknowledgement still belongs at the governing declaration. A standalone literal with no typed context (`let inferred = [1, "two"];`) remains an error.
+- **Ambiguous integer literals are an error.** An integer literal that fits more than one alternative is ambiguous wherever it converts into a union: a declaration (`let a: i64 | u32 = 5;`), an assignment, an array element, or a `push` onto such an array. The compiler will not guess the width — route the value through a variable of one exact kind first (for example `const n: i64 = 5;` then push `n`), so the intended alternative is written down.
 - **Unknown categories are `CP3424`.** Only `"heterogeneous-union"` and `"heterogeneous-array"` exist; anything else — in `compiler.allowPerfCost` or in a directive — is an error with a did-you-mean suggestion.
 
 ## Common pitfalls
@@ -269,7 +358,9 @@ console.log(`${snapshot}`); // still i32, still legal
 - **One category covering both shapes.** `"heterogeneous-union"` never covers an array declaration, and vice versa — including arrays of an acknowledged alias.
 - **Guarding with `"number"` or `"boolean"`.** Those names are never `typeof` results; spell the exact kind (`"f64"`, `"i32"`, `"bool"`).
 - **Using the value after a join, loop head, or call.** In each case the proof is gone — re-guard, or snapshot into a `const` while the proof holds.
-- **Forgetting the element annotation on a mixed literal.** `[1, "two"]` unannotated is an error by design, acknowledgement or not.
+- **Expecting a standalone mixed literal to infer.** `[1, "two"]` with no element annotation and no typed context is an error by design, acknowledgement or not. In a typed context (return type, parameter type, existing variable's type) the literal needs no annotation of its own — but the array acknowledgement still belongs at the governing declaration.
+- **Assuming `Array<T>` skips the acknowledgement.** `Array<i32 | string>` creates the same array representation as `(i32 | string)[]` and needs `"heterogeneous-array"` just the same.
+- **Pushing an ambiguous integer literal.** `5` fits both `i64` and `u32`, so it is an ambiguous-literal error wherever it converts into such a union — declaration, assignment, array element, or `push`. Give the value an exact kind first (for example `const n: i64 = 5;`).
 
 ## Recap
 
@@ -277,7 +368,10 @@ console.log(`${snapshot}`); // still i32, still legal
 - Heterogeneous unions and arrays work with an inline tagged representation once acknowledged — per declaration with `// @allowPerfCost(...)`, or per package in `package.json`; the two categories are independent, and each package uses its own config.
 - An acknowledged alias carries its permission to use sites; a generic instantiation that creates a new union needs acknowledgement at the use site; an array of an acknowledged alias still needs the array acknowledgement.
 - `typeof` returns exact kind names (`"i32"`, `"f64"`, `"bool"`, `"object"`, `"function"`, …); guards narrow with those names.
-- Assignment narrows; `if` guards narrow both arms; joins, loop heads, and calls restore the declared union for mutable variables — snapshot into `const` locals (including `for...of` variables) to keep a proof.
-- Not yet: a heterogeneous union with both `null` and `undefined` (`CP3422` even when acknowledged).
+- Assignment narrows; `if` guards narrow both arms; joins, loop heads, and calls restore the declared union for mutable variables (and for member narrowings) — snapshot into `const` locals (including `for...of` variables) to keep a proof.
+- Assigning a field narrows subsequent reads of that field in the same method, via the field's declared union (`this.v = 10;` then reading `this.v` as `i32`).
+- A mixed array literal in a typed context (return type, parameter type, existing variable's type) counts as explicitly typed and needs no annotation of its own — the array acknowledgement stays at the governing declaration, and a standalone unannotated mixed literal remains an error. `Array<i32 | string>` needs `"heterogeneous-array"` exactly like `(i32 | string)[]`.
+- An acknowledged heterogeneous union may carry both `null` and `undefined`; the tag distinguishes them and `typeof` gives `"null"` / `"undefined"` exactly.
+- An integer literal fitting multiple alternatives is an ambiguous-literal error wherever it converts into a union — declaration, assignment, array element, or `push`.
 
 Next lesson: [Arrays and tuples](/language/06-arrays-and-collections/01-arrays-and-tuples).

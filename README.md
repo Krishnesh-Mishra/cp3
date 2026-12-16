@@ -29,7 +29,7 @@ const ids: u64[] = [9007199254740993];
 const size = ids.length; // usize
 ```
 
-Use `parseTo<T>(text)` for checked parsing and explicit types such as `u64` when integer precision matters. See [native scalar types](./docs/content/language/07-native-types/00-overview.md).
+Use `parseTo<T>(text)` for checked parsing and explicit types such as `u64` when integer precision matters. See [native scalar types](./docs/content/language/04-numbers/index.md).
 
 ## Why three pluses?
 
@@ -204,7 +204,7 @@ const ids: u64[] = [9007199254740993];
 const size = ids.length; // usize
 ```
 
-Use `parseTo<T>(text)` for checked parsing and conversions. See [native scalar types](./docs/content/language/07-native-types/00-overview.md).
+Use `parseTo<T>(text)` for checked parsing and conversions. See [native scalar types](./docs/content/language/04-numbers/index.md).
 
 ## One toolchain, from first edit to release
 

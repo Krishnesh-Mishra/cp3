@@ -3,7 +3,7 @@ title: parallel
 ---
 `parallel` distributes CPU-bound work across a pool of native threads. It is not asynchronous: closures passed to `parallel.*` execute on pool threads without an event loop. Ranges are half-open: `0..n` includes 0 and excludes `n`.
 
-No import is required. The checked signatures and safety rules are treated in [Timers, events, and parallel](/language/99-global-builtins/03-timers-events-and-parallel.md); this page is a lookup table.
+No import is required. The checked signatures and safety rules are treated in [Timers, events, and parallel](/language/18-global-built-ins/01-event-emitter); this page is a lookup table.
 
 | Name | Signature | Parameters | Returns | What it does |
 | --- | --- | --- | --- | --- |
@@ -26,6 +26,6 @@ Closures given to `parallel.*` are synchronous by contract — the checker enfor
 
 ## Related pages
 
-- [Timers, events, and parallel](/language/99-global-builtins/03-timers-events-and-parallel.md) — worked examples
+- [Timers, events, and parallel](/language/18-global-built-ins/01-event-emitter) — worked examples
 - [Async guide](/internal-engineering/06-optimization-inventory/02-async-and-promises) — how waiting (async) differs from parallel threads
 - [Error codes](../error-codes/00-overview.md) — concurrency codes `CP3901`–`CP3913`

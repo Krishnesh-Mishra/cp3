@@ -1,0 +1,13 @@
+{
+  "title": "Numbers",
+  "defaultOpen": false,
+  "pages": [
+    "index",
+    "01-number-types",
+    "02-native-fixed-width-types",
+    "03-numeric-rules",
+    "04-exact-integers-and-decimal-text",
+    "05-native-type-limitations",
+    "06-parsing-and-formatting-numbers"
+  ]
+}

@@ -1,9 +1,0 @@
-{
-  "title": "When the compiler works out the kind",
-  "defaultOpen": false,
-  "pages": [
-    "01-inference-and-annotation",
-    "02-nullable-and-union-types",
-    "03-type-narrowing"
-  ]
-}

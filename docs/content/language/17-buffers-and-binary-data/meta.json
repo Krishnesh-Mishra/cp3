@@ -1,0 +1,12 @@
+{
+  "title": "Buffers, Blobs, and Files",
+  "defaultOpen": false,
+  "pages": [
+    "index",
+    "01-creating-buffers",
+    "02-reading-and-writing-bytes",
+    "03-transforming-buffers",
+    "04-blobs-and-files",
+    "05-encoding-and-conversion"
+  ]
+}

@@ -48,7 +48,7 @@ In other words: a module is imported either as a whole, through its default obje
 
 The collections family (`Map`, `Set`, `LRUCache`, `MultiMap`, `ConcurrentMap`, `Queue`, `Stack`, `PriorityQueue`, `RingBuffer`, `BitSet`) is available **without any import at all**, the same way TypeScript makes them ambient — always in reach. Writing `import { Map, Set } from "std/collections"` also works and changes nothing. See [Collections](/standard-library/12-collections/).
 
-`Buffer`, `Blob`, and `File` are likewise ambient language builtins: always in reach, with no import at all. There is no `std/data` (or `std/buffer`) module to import them from — writing `import { Buffer } from "std/data"` is the same unknown-module error as importing any module that does not exist, such as `std/randomlib`. See [Buffer, Blob, and File](/language/08-buffer/).
+`Buffer`, `Blob`, and `File` are likewise ambient language builtins: always in reach, with no import at all. There is no `std/data` (or `std/buffer`) module to import them from — writing `import { Buffer } from "std/data"` is the same unknown-module error as importing any module that does not exist, such as `std/randomlib`. See [Buffer, Blob, and File](/language/17-buffers-and-binary-data/).
 
 ### Type-only imports
 
@@ -64,11 +64,11 @@ import { URL, URLSearchParams } from "std/url/types";
 
 1. **Using a name without importing it.** `console.log(...)` only works after the import on the line above it. Confidence does not substitute for the import sentence.
 2. **Importing the wrong shape.** If a module exports a named piece, a default import gives you nothing useful. Check the first code block of each chapter.
-3. **Assuming unknown names "work like JavaScript".** They do not. The compiler recognizes the `std/*` specifiers in this section, and an unknown module or unknown member of a closed surface is a compile-time error. A familiar name is not a promise. See [Modules and imports](../language/06-modules-and-errors/01-modules.md).
+3. **Assuming unknown names "work like JavaScript".** They do not. The compiler recognizes the `std/*` specifiers in this section, and an unknown module or unknown member of a closed surface is a compile-time error. A familiar name is not a promise. See [Modules and imports](/language/15-modules-and-imports/01-importing-and-exporting-modules).
 
 ## What is *not* a stdlib module
 
-Strings and arrays are built into the language itself, not modules you import. Their chapters live with the language: [Built-in strings](../language/04-values-and-objects/05-strings/index.md) and [Built-in array methods](../language/04-values-and-objects/04-arrays/index.md). The same is true of `Buffer`, `Blob`, and `File` — language builtins with no import, taught in the Language section's [Working with bytes](../language/08-buffer/index.md) chapter. They are still part of your everyday toolkit — they simply do not need an import sentence.
+Strings and arrays are built into the language itself, not modules you import. Their chapters live with the language: [Built-in strings](/language/05-strings) and [Built-in array methods](/language/06-arrays-and-collections). The same is true of `Buffer`, `Blob`, and `File` — language builtins with no import, taught in the Language section's [Buffers, Blobs, and Files](/language/17-buffers-and-binary-data) chapter. They are still part of your everyday toolkit — they simply do not need an import sentence.
 
 ## The module map
 
@@ -103,7 +103,7 @@ Notice the gaps in the numbering (there is no 14 or 15). That is history, not a 
 
 Library signatures use the same native types in every project. Lengths and sizes use `usize`. Search results with a `-1` sentinel use `isize`. Ports and HTTP status codes use `u16`. Dates expose epoch timestamps as `i64`, and file sizes and 64-bit checksums use `u64`.
 
-`std/math` uses `f64` for floating-point calculations. `JSON.parse<T>` parses exact integers when the target type declares an integer field. See the [width table](../language/07-native-types/01-project-type-system.md#standard-library-integer-widths) and the [JSON chapter](./09-json/).
+`std/math` uses `f64` for floating-point calculations. `JSON.parse<T>` parses exact integers when the target type declares an integer field. See the [width table](/language/04-numbers/02-native-fixed-width-types#standard-library-widths) and the [JSON chapter](./09-json/).
 
 ## Errors and waiting: the two failure shapes
 
@@ -117,7 +117,7 @@ Every failure in this library arrives in one of two shapes. Learning to spot whi
    instead of throwing. You handle it with `await` inside a
    `try`/`catch`, or with `.catch(...)`.
 
-In other words: synchronous calls throw; later-finishing calls reject. Each chapter names the shape for every function it teaches. Exceptions themselves are covered in [Errors and exceptions](../language/06-modules-and-errors/02-errors.md).
+In other words: synchronous calls throw; later-finishing calls reject. Each chapter names the shape for every function it teaches. Exceptions themselves are covered in [Throwing and Catching Errors](/language/14-error-handling/01-throwing-and-catching-errors).
 
 ## Closed surfaces
 

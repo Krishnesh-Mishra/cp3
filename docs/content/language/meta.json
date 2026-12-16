@@ -5,15 +5,23 @@
   "pagesIndex": "00-overview",
   "pages": [
     "00-overview",
-    "01-variables-and-bindings",
-    "02-functions",
-    "03-control-flow",
-    "04-values-and-objects",
-    "05-generics",
-    "06-modules-and-errors",
-    "07-native-types",
-    "08-buffer",
-    "09-asynchronous-programming",
-    "99-global-builtins"
+    "01-language-basics",
+    "02-variables-and-constants",
+    "03-data-types",
+    "04-numbers",
+    "05-strings",
+    "06-arrays-and-collections",
+    "07-operators",
+    "08-conditions",
+    "09-loops",
+    "10-functions-and-closures",
+    "11-objects-and-custom-types",
+    "12-advanced-types",
+    "13-generics",
+    "14-error-handling",
+    "15-modules-and-imports",
+    "16-async-programming",
+    "17-buffers-and-binary-data",
+    "18-global-built-ins"
   ]
 }

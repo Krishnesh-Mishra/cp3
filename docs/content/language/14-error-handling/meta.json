@@ -1,0 +1,9 @@
+{
+  "title": "Error Handling",
+  "defaultOpen": false,
+  "pages": [
+    "index",
+    "01-throwing-and-catching-errors",
+    "02-error-objects"
+  ]
+}

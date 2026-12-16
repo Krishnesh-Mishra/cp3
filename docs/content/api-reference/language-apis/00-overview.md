@@ -3,7 +3,7 @@ title: Language APIs
 ---
 The language APIs are the built-in value types and global functions available in every CP3 program without an import: text (`String`), numbers (`Number`), lists (`Array`), objects (`Object`), typed arrays, asynchronous values (`Promise`), lookup tables (`Map`, `Set`), `EventEmitter`, `parallel.*`, and the global functions.
 
-The step-by-step treatment is in the [Language guide](/language/00-overview) and the [global builtins chapter](/language/99-global-builtins); the pages below are lookup tables of exact spellings and return types. Imported modules are documented in the [standard library](../standard-library/00-overview.md) pages.
+The step-by-step treatment is in the [Language guide](/language/00-overview) and the [global builtins chapter](/language/18-global-built-ins); the pages below are lookup tables of exact spellings and return types. Imported modules are documented in the [standard library](../standard-library/00-overview.md) pages.
 
 ## Pages
 

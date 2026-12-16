@@ -1,9 +1,0 @@
-{
-  "title": "Choosing and repeating work",
-  "defaultOpen": false,
-  "pages": [
-    "01-conditions",
-    "02-loops",
-    "03-return-and-unreachable-paths"
-  ]
-}

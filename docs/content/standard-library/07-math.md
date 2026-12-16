@@ -185,7 +185,7 @@ Every function here forwards to your platform's floating-point math library (the
 Three precision traps, honestly labeled:
 
 1. **Equality.** `0.1 + 0.2 === 0.3` is `false` in floats — both sides are *approximations* that landed differently. Compare with a tolerance when money or physics is involved.
-2. **Integer ceilings.** Whole numbers stop being exact past 2^53. If exactness matters, that is what native integer types ([native numeric types](../language/07-native-types/03-numeric-rules.md)) and typed arrays ([16](./16-typed-arrays.md)) are for — convert deliberately at the boundary, do not shuttle big integers back and forth through `f64`.
+2. **Integer ceilings.** Whole numbers stop being exact past 2^53. If exactness matters, that is what native integer types ([native numeric types](/language/04-numbers/03-numeric-rules)) and typed arrays ([16](./16-typed-arrays.md)) are for — convert deliberately at the boundary, do not shuttle big integers back and forth through `f64`.
 3. **Near-zero logs.** Use `log1p` for tiny `x`; use `exp`'s family (`expm1` is *not* in this module) awareness when formulas hug zero. The module is deliberately small — if a function is missing, that is a boundary, not an oversight to paper over with approximations.
 
 ## API summary

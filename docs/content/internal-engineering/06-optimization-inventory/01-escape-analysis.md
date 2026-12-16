@@ -173,4 +173,4 @@ Whole-program escape summaries and escape analysis through `await` are still can
 
 - [No garbage collector](./03-ownership-and-garbage-collection.md) — lifetimes, `Ref`, `LocalRef`, weak links, and the cycle collector
 - [Compiler design](../01-compiler-design.md) — where in the pipeline the analysis runs
-- [Arrays](../../language/04-values-and-objects/04-arrays/index.md) and [Optimization pipeline](./index.md) — the staged account of where this analysis runs
+- [Arrays](/language/06-arrays-and-collections) and [Optimization pipeline](./index.md) — the staged account of where this analysis runs

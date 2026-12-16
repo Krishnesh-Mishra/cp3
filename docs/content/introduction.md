@@ -191,7 +191,7 @@ const ids: u64[] = [9007199254740993];
 const size = ids.length; // usize
 ```
 
-Use [`parseTo<T>`](./language/99-global-builtins/01-numbers-text-and-conversions.md) for checked parsing and conversions. [Read about native scalar types →](./language/07-native-types/index.md)
+Use [`parseTo<T>`](/language/04-numbers/06-parsing-and-formatting-numbers) for checked parsing and conversions. [Read about native scalar types →](/language/04-numbers)
 
 ## One toolchain, from first edit to release
 
@@ -207,6 +207,6 @@ Save a file and CP3 rebuilds your application. If you introduce a compile error,
 
 ## Explore CP3
 
-**[Quick start](./quick-start.md)** · [Language guide](./language/00-overview.md) · [Standard library](./api-reference/standard-library/00-overview.md) · [Examples](https://github.com/Krishnesh-Mishra/cp3/blob/master/examples) · [Internal engineering](./internal-engineering/00-overview.md)
+**[Quick start](./quick-start.md)** · [Language guide](/language/00-overview) · [Standard library](./api-reference/standard-library/00-overview.md) · [Examples](https://github.com/Krishnesh-Mishra/cp3/blob/master/examples) · [Internal engineering](./internal-engineering/00-overview.md)
 
 CP3 is under active development. Feedback, contributions, and reproducible benchmarks are welcome.

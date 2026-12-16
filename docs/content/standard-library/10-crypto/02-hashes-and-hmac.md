@@ -36,7 +36,7 @@ Legitimate uses: change detection ("did this file/config actually change?"), con
 const raw = crypto.sha256Raw("abc"); // Buffer: the raw 32 SHA-256 digest bytes
 ```
 
-`sha256Raw` is `sha256` without the hex clothing: the 32 digest bytes themselves as a `Buffer`. Use it when the consumer wants bytes (binary protocols, key material plumbing, concatenating into larger structures); use hex `sha256` when humans/systems exchange text. Same digest, two renderings — converting between them belongs to the builtin `Buffer`'s encodings (see [Buffer, Blob, and File](/language/08-buffer/)), not to this module.
+`sha256Raw` is `sha256` without the hex clothing: the 32 digest bytes themselves as a `Buffer`. Use it when the consumer wants bytes (binary protocols, key material plumbing, concatenating into larger structures); use hex `sha256` when humans/systems exchange text. Same digest, two renderings — converting between them belongs to the builtin `Buffer`'s encodings (see [Buffer, Blob, and File](/language/17-buffers-and-binary-data/)), not to this module.
 
 ## Step 3: keyed digests — `hmacSha256(key, data)` and `hmacSha512(key, data)`
 

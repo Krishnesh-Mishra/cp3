@@ -15,4 +15,4 @@ title: Floating-point APIs
 | `x.toString(radix?: f64)` | Formats a value in the requested radix. |
 | `x.toLocaleString()` | Formats a decimal string with thousands grouping. |
 
-`NaN` and `Infinity` are predefined `f64` values. See [checked conversions](../../language/99-global-builtins/01-numbers-text-and-conversions.md) and [Numeric types in every CP3 project](../../language/07-native-types/01-project-type-system.md).
+`NaN` and `Infinity` are predefined `f64` values. See [checked conversions](/language/04-numbers/06-parsing-and-formatting-numbers) and [Native Fixed-Width Types](/language/04-numbers/02-native-fixed-width-types).

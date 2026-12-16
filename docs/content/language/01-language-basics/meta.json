@@ -1,0 +1,10 @@
+{
+  "title": "Language Basics",
+  "defaultOpen": false,
+  "pages": [
+    "index",
+    "01-your-first-program",
+    "02-comments",
+    "03-statements-expressions-and-blocks"
+  ]
+}

@@ -3,7 +3,7 @@ title: Global functions
 ---
 The names on this page are global builtins: they are in scope in every program without an import. A user binding with the same name shadows the builtin. The page covers timers, cloning, base64 encoding and scalar conversions.
 
-The full checked surface is treated in the [global builtins chapter](/language/99-global-builtins); this page is a lookup table. `console` is not a language builtin; it is available from [`std/console`](../standard-library/console.md). `process.nextTick` is available from [`std/process`](../standard-library/process.md), not as a language global.
+The full checked surface is treated in the [global builtins chapter](/language/18-global-built-ins); this page is a lookup table. `console` is not a language builtin; it is available from [`std/console`](../standard-library/console.md). `process.nextTick` is available from [`std/process`](../standard-library/process.md), not as a language global.
 
 ## Reading numbers out of text
 
@@ -88,15 +88,15 @@ The full date module (getters, setters, formatting) is [`std/date`](../standard-
 
 | Name | Signature | Parameters | Returns | What it does |
 | --- | --- | --- | --- | --- |
-| `Error.captureStackTrace` | `Error.captureStackTrace(error, fn?): undefined` | An `Error` value; optionally a function to name in the trace | `undefined` | Refreshes the error's `stack` text (which starts as `name: message`) so it reflects where things stand now; with `fn` given, the captured text gains an `at <fn>` line. See [Errors](/language/06-modules-and-errors/02-errors). |
+| `Error.captureStackTrace` | `Error.captureStackTrace(error, fn?): undefined` | An `Error` value; optionally a function to name in the trace | `undefined` | Refreshes the error's `stack` text (which starts as `name: message`) so it reflects where things stand now; with `fn` given, the captured text gains an `at <fn>` line. See [Errors](/language/14-error-handling/01-throwing-and-catching-errors). |
 
 ## Declared names with no documented call surface
 
-The compiler's builtin table also declares `print`, `Symbol`, and `worker`, but no runnable call surface for them is verified or taught: to print, import `console` from [`std/console`](../standard-library/console.md); for threads, use the `Worker` constructor (see [Import-free constructors](/language/99-global-builtins/04-import-free-constructors.md)). Treat those three names as reserved by declaration — this page deliberately gives them no signatures.
+The compiler's builtin table also declares `print`, `Symbol`, and `worker`, but no runnable call surface for them is verified or taught: to print, import `console` from [`std/console`](../standard-library/console.md); for threads, use the `Worker` constructor (see [Import-free constructors](/language/06-arrays-and-collections/08-maps-and-sets)). Treat those three names as reserved by declaration — this page deliberately gives them no signatures.
 
 ## Related pages
 
-- [Global builtins chapter](/language/99-global-builtins)
+- [Global builtins chapter](/language/18-global-built-ins)
 - [Number](./number.md) — `parseTo`, `parseTo<T>`, numeric checkers, and constants
 - [Promise](./promise.md) — waiting, timers and microtasks
-- [Errors](/language/06-modules-and-errors/02-errors)
+- [Errors](/language/14-error-handling/01-throwing-and-catching-errors)

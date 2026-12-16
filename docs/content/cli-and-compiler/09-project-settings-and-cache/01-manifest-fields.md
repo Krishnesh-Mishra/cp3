@@ -38,7 +38,7 @@ title: Manifest fields
 
 ## Retired numeric setting
 
-CP3 projects use native scalar types by default. The obsolete `typeSystem` manifest field is rejected and points to [Numeric types in every CP3 project](/language/07-native-types/01-project-type-system/). Remove that field from project metadata.
+CP3 projects use native scalar types by default. The obsolete `typeSystem` manifest field is rejected and points to [Native Fixed-Width Types](/language/04-numbers/02-native-fixed-width-types/). Remove that field from project metadata.
 
 ## Behaviour fields
 
@@ -55,6 +55,6 @@ CP3 projects use native scalar types by default. The obsolete `typeSystem` manif
 
 ## Common pitfalls
 
-- Remove the obsolete `typeSystem` field and follow the current [native scalar type rules](/language/07-native-types/01-project-type-system/).
+- Remove the obsolete `typeSystem` field and follow the current [native scalar type rules](/language/04-numbers/02-native-fixed-width-types/).
 - **Expecting unknown fields to have an effect.** The toolchain reads only the fields listed above. All other fields serve as documentation.
 - **Writing a `toolchain` pin for a machine-specific path by hand.** Use of an explicit path with `--project` warns that a machine-specific path is stored in a shared file. Prefer `--global` for machine-specific paths.

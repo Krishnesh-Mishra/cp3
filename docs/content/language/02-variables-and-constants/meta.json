@@ -1,0 +1,13 @@
+{
+  "title": "Variables and Constants",
+  "defaultOpen": false,
+  "pages": [
+    "index",
+    "01-declaring-variables-with-let-and-const",
+    "02-reassigning-variables",
+    "03-the-var-keyword-and-hoisting",
+    "04-mutability-and-immutability",
+    "05-scope-hoisting-and-initialization",
+    "06-destructuring"
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "title": "Operators",
+  "defaultOpen": false,
+  "pages": [
+    "index",
+    "01-arithmetic-operators",
+    "02-comparison-operators",
+    "03-logical-operators",
+    "04-bitwise-and-shift-operators",
+    "05-assignment-and-update-operators",
+    "06-ternary-and-other-operators"
+  ]
+}

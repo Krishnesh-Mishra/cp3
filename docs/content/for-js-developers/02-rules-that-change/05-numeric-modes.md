@@ -16,6 +16,6 @@ Integer division truncates toward zero, and integer overflow raises an error. Pa
 
 Use `parseTo<i64>(text)` or `parseTo<f64>(text)` for checked parsing. The entire input is parsed. Invalid syntax and out-of-range values raise errors.
 
-See [Numeric types in every CP3 project](/language/07-native-types/01-project-type-system/) and [Numeric rules](/language/07-native-types/03-numeric-rules/).
+See [Native Fixed-Width Types](/language/04-numbers/02-native-fixed-width-types/) and [Numeric rules](/language/04-numbers/03-numeric-rules/).
 
 Continue to [Data, errors, and finding APIs](../03-data-errors-and-apis/index.md).

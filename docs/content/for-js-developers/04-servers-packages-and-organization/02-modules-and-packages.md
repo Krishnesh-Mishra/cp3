@@ -33,6 +33,6 @@ For dependencies, see [Package Management](/package-management/00-overview). A N
 2. `cp3 check` does not prove native linking; use `cp3 run` to verify the full build.
 3. Port one module at a time; add tests for external input shapes (JSON, files, query strings), numeric limits, and error paths as each module is ported.
 
-See [Modules](/language/06-modules-and-errors/01-modules/) for the full import rules.
+See [Modules](/language/15-modules-and-imports/01-importing-and-exporting-modules/) for the full import rules.
 
 See the [standard-library index](/standard-library/00-overview/) for the exact surface of each `std/*` module.

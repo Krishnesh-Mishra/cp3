@@ -1,0 +1,16 @@
+{
+  "title": "Objects and Custom Types",
+  "defaultOpen": false,
+  "pages": [
+    "index",
+    "01-object-literals",
+    "02-object-shapes-and-interfaces",
+    "03-classes-fields-and-constructors",
+    "04-class-methods-accessors-and-statics",
+    "05-class-inheritance-and-abstract-classes",
+    "06-interfaces-and-implements",
+    "07-enums",
+    "08-copying-values-with-structuredclone",
+    "09-the-object-builtin"
+  ]
+}

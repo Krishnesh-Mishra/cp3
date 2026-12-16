@@ -51,7 +51,7 @@ const ids: u64[] = [9007199254740993];
 const size = ids.length;   // usize
 ```
 
-For numeric inference and conversions, see [Numeric types](./language/07-native-types/index.md).
+For numeric inference and conversions, see [Numeric types](/language/04-numbers).
 
 ## 4. Source checking
 
@@ -133,7 +133,7 @@ The parameter and return annotations are checked by CP3. Change one argument to 
 ## Related pages
 
 - [JS/TS Migration Guide](./for-js-developers/index.md)
-- [Bindings and declarations](./language/01-variables-and-bindings/01-bindings/index.md)
-- [Type-system selection](./language/07-native-types/01-project-type-system.md)
+- [Bindings and declarations](/language/02-variables-and-constants)
+- [Type-system selection](/language/04-numbers/02-native-fixed-width-types)
 - [CLI commands](./cli-and-compiler/01-cli-commands/index.md)
 - [Compilation pipeline](./internal-engineering/08-compilation-pipeline/index.md)

@@ -1,0 +1,9 @@
+{
+  "title": "Conditions",
+  "defaultOpen": false,
+  "pages": [
+    "index",
+    "01-if-else-if-and-else",
+    "02-the-switch-statement"
+  ]
+}

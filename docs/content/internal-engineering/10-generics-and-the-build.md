@@ -26,7 +26,7 @@ The type arguments in the source incur no runtime cost; the instantiations Clang
 
 Syntax, inference, constraints, defaults, utility types, and which type-level forms exist or are rejected are **language** questions, answered in the language guide. That guide is the single source for those rules; repeating details here would risk divergence:
 
-- [Generics](/language/05-generics/01-generics) — the full language lesson.
+- [Generics](/language/13-generics) — the full language lesson.
 - [Collection generics (Map/Set)](/standard-library/12-collections) — the standard library's everyday generic types.
 
 If a statement about generic *language* behaviour appears to conflict with this page, the language guide prevails; this page makes claims only about stages and inspection, above.
@@ -39,7 +39,7 @@ If a statement about generic *language* behaviour appears to conflict with this 
 
 ## Related pages
 
-- [Generics, in the language guide](/language/05-generics/01-generics)
+- [Generics, in the language guide](/language/13-generics)
 - [Compiler design](./01-compiler-design.md)
 - [Generating C++](./08-compilation-pipeline/04-generating-cpp.md) — the translation step at which templates are emitted
 - [Optimization pipeline](./06-optimization-inventory/index.md) — the proofs applied during translation

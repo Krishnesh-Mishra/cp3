@@ -78,6 +78,6 @@ The top of `llms.txt` carries the rules agents most often get wrong:
 
 - [Quick start](./quick-start.md) - create, check, run, and build a first project
 - [JS/TS Migration Guide](./for-js-developers/index.md) - every TypeScript spelling that changes in CP3
-- [Language guide](./language/00-overview.md)
+- [Language guide](/language/00-overview)
 - [Standard library](./api-reference/standard-library/00-overview.md)
 - [`docs`, version, and help](./cli-and-compiler/01-cli-commands/09-docs-version-help.md) - the `cp3 docs` command in detail

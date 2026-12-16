@@ -63,7 +63,7 @@ const written: usize = sdk.read_bytes(bytes);
 
 C writes into the buffer itself. For a sliced buffer, the address and capacity cover the slice. CP3 checks that the capacity fits the declared native length type. This conversion keeps the view alive through the call. For a library that keeps the address beyond the call, use a paired registration or provide a native adapter. [Keep a buffer registered with C](./03-adapt-native-apis.md#keep-a-buffer-registered-with-c)
 
-For CP3 operations on the returned or input bytes, see [Buffer](/language/08-buffer/).
+For CP3 operations on the returned or input bytes, see [Buffer](/language/17-buffers-and-binary-data/).
 
 ## Types across a package boundary
 
@@ -77,4 +77,4 @@ The mode that contains `import native` governs the direct C call. An exported CP
 | TypeScript to native | `string` to an integer parameter | Parsed as an integer. Invalid text throws `SyntaxError`. An out-of-range value throws `RangeError`. |
 | TypeScript to native | `f64` to an integer parameter | Compile-time error. |
 
-For example, a native library might return an exact 64-bit sequence number. A CP3 caller can carry its decimal string without rounding it. Declaring `i128` in a CP3 package is distinct from importing a C declaration involving `__int128`. [Exact decimal strings](/language/07-native-types/05-decimal-string)
+For example, a native library might return an exact 64-bit sequence number. A CP3 caller can carry its decimal string without rounding it. Declaring `i128` in a CP3 package is distinct from importing a C declaration involving `__int128`. [Exact decimal strings](/language/04-numbers/04-exact-integers-and-decimal-text)

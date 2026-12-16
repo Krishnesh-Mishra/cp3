@@ -107,5 +107,5 @@ Ownership-layout proposals that were ruled out are recorded in the [decision log
 
 - [Escape analysis](./01-escape-analysis.md) — removing allocations the compiler can prove are local
 - [Async non-blocking I/O](./02-async-and-promises.md) — one event loop per thread, and where the collector runs
-- [Classes and interfaces](../../language/04-values-and-objects/02-classes-and-interfaces/index.md) — the source-level class rules
-- [Strong reference cycles in the language guide](../../language/04-values-and-objects/02-classes-and-interfaces/index.md)
+- [Classes and interfaces](/language/11-objects-and-custom-types) — the source-level class rules
+- [Strong reference cycles in the language guide](/language/11-objects-and-custom-types)

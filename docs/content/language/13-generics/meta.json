@@ -1,0 +1,9 @@
+{
+  "title": "Generics",
+  "defaultOpen": false,
+  "pages": [
+    "index",
+    "01-generic-functions-classes-and-interfaces",
+    "02-generic-constraints-and-defaults"
+  ]
+}

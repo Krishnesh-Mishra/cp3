@@ -3,7 +3,7 @@ title: Array
 ---
 An array is an ordered sequence of values of a single element type, each at a numbered position starting from 0. The type is written `T[]` or `Array<T>`; the two spellings are equivalent. Arrays are growable and shrinkable.
 
-The step-by-step treatment is in the [arrays guide](/language/04-values-and-objects/04-arrays/); this page is a lookup table. No import is required. In the tables, "changes the list" indicates that the receiver itself is modified; "makes a copy" indicates that a new array is returned and the receiver is unchanged.
+The step-by-step treatment is in the [arrays guide](/language/06-arrays-and-collections/); this page is a lookup table. No import is required. In the tables, "changes the list" indicates that the receiver itself is modified; "makes a copy" indicates that a new array is returned and the receiver is unchanged.
 
 ## Making a list
 
@@ -44,7 +44,7 @@ Iteration: `for...of` visits every item in order. Spreading produces a new list:
 | `unique` | `unique(): T[]` | — | `T[]` | Removes neighbouring duplicates, in place. Sorting first removes duplicates globally, not only adjacent ones. |
 | `shuffle` | `shuffle(): T[]` | — | `T[]` | Mixes the list up randomly, in place. Fine for games — never for keys, passwords or anything secret, because the randomness is predictable. |
 
-A `const` list can still be changed this way: `const` prevents rebinding the name to a different list; it does not freeze the list contents. See [mutability](/language/01-variables-and-bindings/03-mutability).
+A `const` list can still be changed this way: `const` prevents rebinding the name to a different list; it does not freeze the list contents. See [mutability](/language/02-variables-and-constants/04-mutability-and-immutability).
 
 ## Making changed copies (original untouched)
 
@@ -105,6 +105,6 @@ Each of these takes a small function — a "callback" — that answers something
 
 ## Related pages
 
-- [Arrays guide](/language/04-values-and-objects/04-arrays/)
+- [Arrays guide](/language/06-arrays-and-collections/)
 - [Typed arrays](./typed-arrays.md) — fixed-size number lists
 - [Collections](./collections.md) — `Map` and `Set`

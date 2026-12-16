@@ -15,7 +15,7 @@ const count: i32 = "three";  // type error: text where an i32 was promised
 
 ## Numeric types
 
-The checker resolves native widths in every file. It reads integer digits exactly before choosing a width. Context can select a fitting type. Imported values retain their declared widths. See [Numeric rules](/language/07-native-types/03-numeric-rules/).
+The checker resolves native widths in every file. It reads integer digits exactly before choosing a width. Context can select a fitting type. Imported values retain their declared widths. See [Numeric rules](/language/04-numbers/03-numeric-rules/).
 
 ## Failure modes
 

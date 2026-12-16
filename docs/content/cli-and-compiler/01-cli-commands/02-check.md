@@ -19,7 +19,7 @@ With no file, `check` resolves the entry exactly like `run` and `build` (`src/in
 ## What `check` reports
 
 - Errors in the entry file and in every local import and installed package the program reaches.
-- Invalid project metadata. An obsolete `typeSystem` field is rejected with a link to the [native scalar type guide](/language/07-native-types/01-project-type-system/).
+- Invalid project metadata. An obsolete `typeSystem` field is rejected with a link to the [native scalar type guide](/language/04-numbers/02-native-fixed-width-types/).
 - Declaration and member problems of the kind that a full build would otherwise report, without writing any files. An invalid dependency is therefore also reported by `check`.
 - For a `"type": "package"` project whose entry exports nothing, a warning that the package has no public surface.
 
