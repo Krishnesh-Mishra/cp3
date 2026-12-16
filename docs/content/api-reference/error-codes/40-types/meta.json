@@ -1,6 +1,6 @@
 {
   "defaultOpen": false,
-  "title": "Types (CP3401-CP3421)",
+  "title": "Types (CP3401-CP3424)",
   "pages": [
     "cp3401",
     "cp3402",
@@ -22,6 +22,9 @@
     "cp3418",
     "cp3419",
     "cp3420",
-    "cp3421"
+    "cp3421",
+    "cp3422",
+    "cp3423",
+    "cp3424"
   ]
 }
