@@ -1,3 +1,4 @@
 import console from "std/console";
-let x: f64 | undefined = 3;
-console.log(x + 1);
+function f(x: f64 | undefined): f64 {
+    return x + 1;
+}

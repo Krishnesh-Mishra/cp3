@@ -117,8 +117,8 @@ const a = new Node_2(42, null);
 const n: Node_2 | null = a;
 console.log(`${n!.value}`);
 try {
-  const m: Node_2 | null = null;
-  console.log(`${m!.value}`);
+  const show = (m: Node_2 | null) => { console.log(`${m!.value}`); };
+  show(null);
   console.log("unreachable");
 } catch (e) {
   console.log("caught");

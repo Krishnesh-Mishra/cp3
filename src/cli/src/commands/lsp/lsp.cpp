@@ -102,6 +102,10 @@ std::vector<lsp::RawDiagnostic> checkTextOnce(const std::string& path,
         if (!validateProjectManifest(root, typeErr)) {
             std::fprintf(stderr, "cp3c: %s\n", typeErr.c_str());
         }
+        // Slice A: seed the entry manifest's categories (the pipeline
+        // still overwrites per unit from each unit's own manifest).
+        std::string perfErr;
+        (void)allowPerfCostForRoot(root, compile.allowPerfCost, perfErr);
     }
     if (graph != nullptr) compile.nativeBindings = graph->nativeBindings();
     if (entry != nullptr && entry->ast != nullptr) {

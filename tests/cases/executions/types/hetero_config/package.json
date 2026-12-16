@@ -1,0 +1,6 @@
+{
+  "name": "hetero-config",
+  "compiler": {
+    "allowPerfCost": ["heterogeneous-union", "heterogeneous-array"]
+  }
+}

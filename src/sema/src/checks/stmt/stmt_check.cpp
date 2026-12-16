@@ -11,6 +11,7 @@
 // =============================================================================
 #include "detail/analyzer.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -195,10 +196,17 @@ Analyzer::FunctionContext Analyzer::enterFunctionBody() {
     switchDepth_ = 0;
     labels_.clear();
     iterationLabels_.clear();
+    // Slice A: record this body's own scope index (callers push the
+    // parameter scope before entering). Lookups resolving below it are
+    // captures of outer bindings (scopes.cpp); paired pop is in
+    // leaveFunctionBody below. Every function-body walk (declarations,
+    // arrows, class methods/ctors/accessors) enters through here.
+    funcScopeBases_.push_back(scopes_.empty() ? 0 : scopes_.size() - 1);
     return saved;
 }
 
 void Analyzer::leaveFunctionBody(const FunctionContext& saved) {
+    if (!funcScopeBases_.empty()) funcScopeBases_.pop_back();
     loopDepth_ = saved.loop;
     switchDepth_ = saved.switchCount;
     labels_ = saved.labels;
@@ -338,6 +346,49 @@ static Type stripNullishType(const Type& t) {
     return t;
 }
 
+// The member set a `typeof` guard partitions: a Union contributes its
+// parts, a Nullable its inner type plus both nullish flavors (the same
+// expansion `selectUnionByTypeof` applies). Recursing lets a nested
+// Union/Nullable member contribute its own members.
+static void appendTypeofUnionMembers(const Type& t,
+                                     std::vector<Type>& out) {
+    if (t.isUnion()) {
+        for (const Type& part : t.parts) {
+            appendTypeofUnionMembers(part, out);
+        }
+    } else if (t.isNullable()) {
+        if (!t.parts.empty()) appendTypeofUnionMembers(t.parts.front(), out);
+        out.push_back(Type::nullType());
+        out.push_back(Type::undefined());
+    } else {
+        out.push_back(t);
+    }
+}
+
+// True when every member of the narrowed view `view` is a member of the
+// declared type: a single view equals a declared part, a union view's
+// parts are all declared parts, and a Nullable view's inner type and
+// nullish flavors are all declared parts.
+static bool typeofViewIsSubsetOfDeclared(const Type& view,
+                                         const Type& declared) {
+    std::vector<Type> declaredMembers;
+    appendTypeofUnionMembers(declared, declaredMembers);
+    std::vector<Type> viewMembers;
+    appendTypeofUnionMembers(view, viewMembers);
+    if (viewMembers.empty()) return false;
+    for (const Type& m : viewMembers) {
+        bool found = false;
+        for (const Type& dm : declaredMembers) {
+            if (m == dm) {
+                found = true;
+                break;
+            }
+        }
+        if (!found) return false;
+    }
+    return true;
+}
+
 void Analyzer::collectCondNarrowings(Expr& cond, bool condTrue,
                                      std::vector<ConditionNarrowing>& out) {
     if (cond.kind == NodeKind::LogicalExpr) {
@@ -443,8 +494,27 @@ void Analyzer::collectCondNarrowings(Expr& cond, bool condTrue,
             // and the members it does not; this is what makes
             // `typeof x === "object"` drop the nullish flavor instead of
             // erasing the reading to `object`.
-            cn.type = selectUnionByTypeof(orig.type, kind, branchMatches);
-            cn.nullish = selectUnionByTypeof(orig.type, kind, !branchMatches);
+            // Slice A: partition the DECLARED type, not the narrowed view,
+            // when the view is a subset of it (assignment/guard narrowing
+            // only ever shrinks the view). Filtering the view would keep a
+            // dead arm's single type (`let a: i32 | string = 10` stays
+            // `i32` under `typeof a === "string"`), so the unreachable arm
+            // could not use the tested member. The complement arm then
+            // keeps declared-minus-tested, a sound superset of
+            // view-minus-tested. A non-union declared type, or a view that
+            // is not a subset (defensive), keeps the view filtering.
+            const Type declared = orig.declaredType.isUnknown()
+                                      ? orig.type
+                                      : orig.declaredType;
+            const Type& partitionSource =
+                ((declared.isUnion() || declared.isNullable()) &&
+                 typeofViewIsSubsetOfDeclared(orig.type, declared))
+                    ? declared
+                    : orig.type;
+            cn.type =
+                selectUnionByTypeof(partitionSource, kind, branchMatches);
+            cn.nullish =
+                selectUnionByTypeof(partitionSource, kind, !branchMatches);
         } else {
             cn.type = type;
             cn.nullish = type;
@@ -553,20 +623,155 @@ void Analyzer::analyzeIf(IfStatement& stmt) {
         }
         return out;
     };
+    // The live view of a binding by declaration id (the binding's own
+    // type with any narrowedBindingsByKey_ entry applied, as in lookup):
+    // keys the union join below by identity, so an arm-local shadow of the
+    // same name (a different declarator) is never mistaken for the outer
+    // binding.
+    auto liveViewByDeclId = [this](std::uint32_t declNodeId,
+                                   const Type& fallback) {
+        Binding* b = findBindingByDeclId(declNodeId);
+        if (b == nullptr) return fallback;
+        Type view = b->type;
+        const auto narrowed = narrowedBindingsByKey_.find(declNodeId);
+        if (narrowed != narrowedBindingsByKey_.end() &&
+            !narrowed->second.isError()) {
+            view = narrowed->second;
+        }
+        return view;
+    };
+    // Slice A (identifier only): snapshot every visible union-declared
+    // binding and its pre-if view. A binding an arm assigns but the
+    // condition never narrowed has no entry in thenView/elseView, so the
+    // merges below never re-join it and popScope(restoreFlow) would
+    // restore this pre-if view over the arm's assignment.
+    struct UnionJoinCandidate {
+        std::string name;
+        std::uint32_t declNodeId = 0;
+        Type preView;
+        Type declaredType;
+    };
+    std::vector<UnionJoinCandidate> unionCandidates;
+    {
+        std::unordered_set<std::string> seenNames;
+        for (auto scopeIt = scopes_.rbegin(); scopeIt != scopes_.rend();
+             ++scopeIt) {
+            for (const auto& [name, binding] : *scopeIt) {
+                if (!seenNames.insert(name).second) continue;
+                const Type declared = binding.declaredType.isUnknown()
+                                          ? binding.type
+                                          : binding.declaredType;
+                if (!declared.isUnion() || binding.declNodeId == 0) continue;
+                unionCandidates.push_back(
+                    {name, binding.declNodeId,
+                     liveViewByDeclId(binding.declNodeId, binding.type),
+                     declared});
+            }
+        }
+    }
+    std::unordered_map<std::string, const UnionJoinCandidate*> candidateByName;
+    for (const auto& cand : unionCandidates) candidateByName[cand.name] = &cand;
+    // Bug C: the fallthrough survivor is the FALSE-branch narrowed view of
+    // the pre-if view, not the raw pre-if view. The collectCondNarrowings
+    // false map already partitions union views correctly, but its helpers
+    // return a singleton view unchanged (`withoutMember` /
+    // `selectUnionByTypeof` never split a non-union), so a binding already
+    // narrowed to `undefined` keeps `undefined` in the false map of
+    // `v === undefined` instead of never. Recompute the false partition
+    // for a top-level typeof/nullish guard (kind-aware); every other shape
+    // takes the false map as-is. nullopt = never (exclude the survivor).
+    std::string detectName, detectKind;
+    Type detectType;
+    bool detectNegated = false;
+    const bool hasDetect =
+        stmt.condition &&
+        detectTypeofNarrowing(*stmt.condition, detectName, detectType,
+                              detectNegated, detectKind);
+    auto elseNarrowFor = [&elseNarrows](const std::string& name) {
+        const ConditionNarrowing* found = nullptr;
+        for (const auto& cn : elseNarrows) {
+            if (!cn.isMember && cn.name == name) found = &cn;
+        }
+        return found;
+    };
+    auto properFalseView = [this, &hasDetect, &detectName, &detectKind,
+                            &detectType, &detectNegated, &elseNarrowFor](
+                               const UnionJoinCandidate& cand)
+        -> std::optional<Type> {
+        const ConditionNarrowing* cn = elseNarrowFor(cand.name);
+        if (cn == nullptr) return cand.preView;
+        const Type& pre = cand.preView;
+        if (hasDetect && detectName == cand.name) {
+            if (detectKind.empty()) {
+                // `x === R` false excludes R; `x !== R` false is R.
+                if (detectNegated) {
+                    const bool canBeR =
+                        pre == detectType || pre.isNullable() ||
+                        (pre.isUnion() &&
+                         std::any_of(pre.parts.begin(), pre.parts.end(),
+                                     [&](const Type& m) {
+                                         return m == detectType;
+                                     }));
+                    return canBeR ? std::optional<Type>(detectType)
+                                  : std::nullopt;
+                }
+                if (pre == detectType) return std::nullopt;
+                if (pre.isUnion() || pre.isNullable()) {
+                    Type sub = withoutMember(pre, detectType);
+                    return sub.isUnknown() ? std::nullopt
+                                           : std::optional<Type>(sub);
+                }
+                return pre;
+            }
+            // typeof guard: the false branch keeps the complement partition
+            // for `===`, the matching partition for `!==`.
+            const bool branchMatches = detectNegated;
+            if (pre.isUnion() || pre.isNullable()) {
+                return cn->type.isUnknown()
+                           ? std::nullopt
+                           : std::optional<Type>(cn->type);
+            }
+            if (pre.isNullish() || pre.isVoid()) {
+                const bool matches =
+                    (pre.isNull() && detectKind == "null") ||
+                    ((pre.isUndefined() || pre.isVoid()) &&
+                     detectKind == "undefined");
+                return matches == branchMatches
+                           ? std::optional<Type>(pre)
+                           : std::nullopt;
+            }
+            const Type sel = selectByTypeof(pre, detectKind, !branchMatches);
+            return sel.isUnknown() ? std::nullopt : std::optional<Type>(pre);
+        }
+        return cn->type.isUnknown() ? std::nullopt
+                                     : std::optional<Type>(cn->type);
+    };
     pushScope(/*restoreFlow*/ true);
     applyConditionNarrowings(thenNarrows, false);
     if (stmt.thenBranch) visitStmt(*stmt.thenBranch);
     const auto thenView = armView(thenNarrows, /*live*/ true);
+    // The then arm's live views for the union candidates, captured while
+    // the arm scope still stands (popScope would restore the pre-if views).
+    std::unordered_map<std::uint32_t, Type> thenLiveByDecl;
+    for (const auto& cand : unionCandidates) {
+        thenLiveByDecl[cand.declNodeId] =
+            liveViewByDeclId(cand.declNodeId, cand.preView);
+    }
     const bool thenExits =
         stmt.thenBranch && stmtExits(stmt.thenBranch.get());
     popScope();
     std::unordered_map<std::string, Type> elseView;
+    std::unordered_map<std::uint32_t, Type> elseLiveByDecl;
     bool elseExits = false;
     if (stmt.elseBranch) {
         pushScope(/*restoreFlow*/ true);
         applyConditionNarrowings(elseNarrows, false);
         visitStmt(*stmt.elseBranch);
         elseView = armView(elseNarrows, /*live*/ true);
+        for (const auto& cand : unionCandidates) {
+            elseLiveByDecl[cand.declNodeId] =
+                liveViewByDeclId(cand.declNodeId, cand.preView);
+        }
         elseExits = stmtExits(stmt.elseBranch.get());
         popScope();
     } else {
@@ -596,8 +801,60 @@ void Analyzer::analyzeIf(IfStatement& stmt) {
     for (const auto& [name, thenType] : thenView) {
         const auto it = elseView.find(name);
         if (it == elseView.end()) continue;
+        // Slice A: a binding declared as a union joins by unioning the
+        // survivor arms' views (error/unknown views skipped), never by
+        // the f64-widening unify lattice.
+        Binding declaredBinding;
+        const bool haveBinding = lookup(name, declaredBinding, false);
+        const Type declared =
+            haveBinding
+                ? (declaredBinding.declaredType.isUnknown()
+                       ? declaredBinding.type
+                       : declaredBinding.declaredType)
+                : Type::unknown();
         Type merged;
-        if (thenExits && !elseExits) {
+        if (declared.isUnion()) {
+            std::vector<Type> survivors;
+            // Bug C fallthrough: without an else arm the else survivor is
+            // the proper false-branch view; with one, the live else view
+            // stands unless the arm left the binding at its false-map
+            // entry while the proper false view is never.
+            std::optional<Type> elseSurvivor = it->second;
+            const auto candIt = candidateByName.find(name);
+            if (candIt != candidateByName.end()) {
+                if (auto fv = properFalseView(*candIt->second)) {
+                    if (!stmt.elseBranch) elseSurvivor = fv;
+                } else if (!stmt.elseBranch) {
+                    elseSurvivor = std::nullopt;
+                } else if (const ConditionNarrowing* ecn =
+                               elseNarrowFor(name)) {
+                    if (it->second == ecn->type) elseSurvivor = std::nullopt;
+                }
+            }
+            const auto pushElse = [&]() {
+                if (elseSurvivor) survivors.push_back(*elseSurvivor);
+            };
+            if (thenExits && !elseExits) {
+                pushElse();
+            } else if (elseExits && !thenExits) {
+                survivors.push_back(thenType);
+            } else {
+                survivors.push_back(thenType);
+                pushElse();
+            }
+            std::vector<Type> kept;
+            for (const Type& view : survivors) {
+                if (!view.isError() && !view.isUnknown()) {
+                    kept.push_back(view);
+                }
+            }
+            if (kept.empty()) continue;
+            merged = kept.size() == 1 ? kept.front()
+                                      : Type::unionOf(std::move(kept));
+            // Bug A: arm views are non-union Types (perfAcked=false), so
+            // unionOf loses the declared acknowledgement; OR it back on.
+            merged.perfAcked = merged.perfAcked || declared.perfAcked;
+        } else if (thenExits && !elseExits) {
             merged = it->second;
         } else if (elseExits && !thenExits) {
             merged = thenType;
@@ -621,9 +878,94 @@ void Analyzer::analyzeIf(IfStatement& stmt) {
         if (!lookup(name, b)) continue;
         const Type declared =
             b.declaredType.isUnknown() ? b.type : b.declaredType;
-        const Type merged = unify(declared, elseType);
+        // Slice A union join, as in the main merge loop above.
+        Type merged;
+        if (declared.isUnion()) {
+            if (elseType.isError() || elseType.isUnknown()) continue;
+            // Bug C: the else survivor is the proper false-branch view on
+            // the no-else fallthrough; with an else arm the live else view
+            // stands unless the arm left the binding at its false-map
+            // entry while the proper false view is never.
+            std::vector<Type> survivors;
+            survivors.push_back(declared);
+            const auto candIt = candidateByName.find(name);
+            if (candIt != candidateByName.end()) {
+                if (auto fv = properFalseView(*candIt->second)) {
+                    survivors.push_back(stmt.elseBranch ? elseType : *fv);
+                } else if (stmt.elseBranch) {
+                    const ConditionNarrowing* ecn = elseNarrowFor(name);
+                    if (!(ecn && elseType == ecn->type)) {
+                        survivors.push_back(elseType);
+                    }
+                }
+            } else {
+                survivors.push_back(elseType);
+            }
+            std::vector<Type> kept;
+            for (const Type& view : survivors) {
+                if (!view.isError() && !view.isUnknown()) {
+                    kept.push_back(view);
+                }
+            }
+            if (kept.empty()) continue;
+            merged = kept.size() == 1 ? kept.front()
+                                      : Type::unionOf(std::move(kept));
+            // Bug A: OR the declared acknowledgement back on (see above).
+            merged.perfAcked = merged.perfAcked || declared.perfAcked;
+        } else {
+            merged = unify(declared, elseType);
+        }
         if (merged.isError()) continue;
         overrideBinding(name, merged, SourceSpan{});
+    }
+    // Slice A (identifier only; member narrowings keep the fall-through
+    // re-apply above): union-declared bindings an arm assigned without
+    // the condition narrowing them. The no-else fall-through sees
+    // unionOf(then-arm view, false-branch view); with an else, unionOf of
+    // the surviving arm views. Only survivors join, error/unknown skipped,
+    // and a candidate no surviving arm changed is left alone.
+    for (const auto& cand : unionCandidates) {
+        if (thenView.find(cand.name) != thenView.end()) continue;
+        if (elseView.find(cand.name) != elseView.end()) continue;
+        std::vector<Type> survivors;
+        bool changed = false;
+        const auto consider = [&](bool survives, const Type& view) {
+            if (!survives) return;
+            if (!(view == cand.preView)) changed = true;
+            survivors.push_back(view);
+        };
+        const auto thenIt = thenLiveByDecl.find(cand.declNodeId);
+        if (thenIt != thenLiveByDecl.end()) {
+            consider(!thenExits, thenIt->second);
+        }
+        if (stmt.elseBranch) {
+            const auto elseIt = elseLiveByDecl.find(cand.declNodeId);
+            if (elseIt != elseLiveByDecl.end()) {
+                consider(!elseExits, elseIt->second);
+            }
+        } else {
+            // Bug C: the fallthrough survivor is the proper false-branch
+            // view, not the raw pre-if view (equal when the condition
+            // never mentions this binding).
+            if (auto fv = properFalseView(cand)) {
+                consider(true, *fv);
+            }
+        }
+        if (!changed) continue;
+        std::vector<Type> kept;
+        for (const Type& view : survivors) {
+            if (!view.isError() && !view.isUnknown()) {
+                kept.push_back(view);
+            }
+        }
+        if (kept.empty()) continue;
+        Type merged = kept.size() == 1 ? kept.front()
+                                       : Type::unionOf(std::move(kept));
+        // Bug A: arm views are non-union Types (perfAcked=false), so
+        // unionOf loses the declared acknowledgement; OR it back on.
+        merged.perfAcked = merged.perfAcked || cand.declaredType.perfAcked;
+        if (merged.isError() || merged == cand.preView) continue;
+        overrideBinding(cand.name, merged, SourceSpan{});
     }
 }
 
@@ -669,13 +1011,22 @@ bool Analyzer::detectTypeofNarrowing(Expr& cond, std::string& name, Type& type,
         return false;
     }
     const std::string& lit = static_cast<StringLiteral&>(*strSide).value;
+    // Slice A: recognized typeof tags are the exact kind names only;
+    // "number"/"boolean" (and anything else) never narrow.
     Type prim;
-    if (lit == "number") prim = Type::f64();
+    if (lit == "f64") prim = Type::f64();
     else if (lit == "string") prim = Type::string();
-    else if (lit == "boolean") prim = Type::boolean();
+    else if (lit == "bool") prim = Type::boolean();
     else if (lit == "undefined") prim = Type::undefined();
+    else if (lit == "null") prim = Type::nullType();
     else if (lit == "object") prim = Type::unknown();
     else if (lit == "function") prim = Type::unknown();
+    else if (lit == "i8" || lit == "i16" || lit == "i32" || lit == "i64" ||
+             lit == "i128" || lit == "isize" || lit == "u8" ||
+             lit == "u16" || lit == "u32" || lit == "u64" ||
+             lit == "u128" || lit == "usize" || lit == "f32") {
+        prim = Type::native(lit);
+    }
     else return false;
     name = static_cast<Identifier&>(*ue.operand).name;
     type = prim;
@@ -728,25 +1079,97 @@ bool Analyzer::detectNullNarrowing(Expr& cond, std::uint32_t& /*memberId*/,
     return true;
 }
 
+// Slice A loop-head widening. Mechanism (chosen over the scope-stack
+// flow helpers, whose restore only triggers for restoreFlow scopes):
+// snapshot the whole narrowed-bindings/member maps plus every live
+// scope binding's current view type, reset every mutable binding's
+// view to its declared type (const bindings keep theirs - a const
+// snapshot cannot be rewritten by the loop), analyze the body once as
+// today, then restore the snapshot wholesale. Restoring drops
+// body-local narrowings and body assignments' leaked views alike (the
+// zero-trip/single-pass approximation the pin prescribes); scope
+// shadows in the snapshot's top scope created by the body are erased.
+Analyzer::LoopWidenState Analyzer::beginLoopWidening() {
+    LoopWidenState state;
+    state.savedByKey = narrowedBindingsByKey_;
+    state.savedMembers = narrowedMembersByKey_;
+    state.scopeDepth = scopes_.size();
+    for (const auto& scope : scopes_) {
+        std::unordered_map<std::string, Type> types;
+        for (const auto& [name, binding] : scope) {
+            types.emplace(name, binding.type);
+        }
+        state.savedScopeTypes.push_back(std::move(types));
+    }
+    for (auto& [declId, view] : narrowedBindingsByKey_) {
+        Binding* binding = findBindingByDeclId(declId);
+        if (binding == nullptr || binding->isConst) continue;
+        const Type declared = binding->declaredType.isUnknown()
+                                  ? binding->type
+                                  : binding->declaredType;
+        view = declared;
+        binding->type = declared;
+    }
+    // Shadows recorded without a map entry (declNodeId 0 narrowings).
+    for (auto& scope : scopes_) {
+        for (auto& [name, binding] : scope) {
+            (void)name;
+            if (binding.isConst || binding.declaredType.isUnknown()) {
+                continue;
+            }
+            if (!(binding.type == binding.declaredType)) {
+                binding.type = binding.declaredType;
+            }
+        }
+    }
+    return state;
+}
+
+void Analyzer::endLoopWidening(LoopWidenState& state) {
+    narrowedBindingsByKey_ = state.savedByKey;
+    narrowedMembersByKey_ = state.savedMembers;
+    const std::size_t depth = std::min(state.scopeDepth, scopes_.size());
+    for (std::size_t i = 0; i < depth; ++i) {
+        const auto& saved = state.savedScopeTypes[i];
+        auto& scope = scopes_[i];
+        const bool isTop = i + 1 == depth && depth == state.scopeDepth;
+        for (auto it = scope.begin(); it != scope.end();) {
+            const auto found = saved.find(it->first);
+            if (found != saved.end()) {
+                it->second.type = found->second;
+                ++it;
+            } else if (isTop) {
+                it = scope.erase(it);
+            } else {
+                ++it;
+            }
+        }
+    }
+}
+
 void Analyzer::analyzeWhile(WhileStatement& w) {
     std::vector<ConditionNarrowing> narrows;
     if (w.condition) {
         checkCondition(inferExpr(*w.condition), w.condition->span);
         collectCondNarrowings(*w.condition, true, narrows);
     }
+    LoopWidenState widened = beginLoopWidening();
     ++loopDepth_;
     pushScope();
     applyConditionNarrowings(narrows, false);
     if (w.body) visitStmt(*w.body);
     popScope();
     --loopDepth_;
+    endLoopWidening(widened);
 }
 
 void Analyzer::analyzeDoWhile(DoWhileStatement& d) {
+    LoopWidenState widened = beginLoopWidening();
     ++loopDepth_;
     if (d.body) visitStmt(*d.body);
     --loopDepth_;
     if (d.condition) checkCondition(inferExpr(*d.condition), d.condition->span);
+    endLoopWidening(widened);
 }
 
 void Analyzer::analyzeFor(ForStatement& stmt) {
@@ -772,9 +1195,11 @@ void Analyzer::analyzeFor(ForStatement& stmt) {
     // remember the bound for `typedIndexRead` while the body is checked.
     std::optional<Analyzer::IndexRangeFact> range = forLoopRange(stmt);
     if (range) indexRanges_.push_back(*range);
+    LoopWidenState widened = beginLoopWidening();
     ++loopDepth_;
     if (stmt.body) visitStmt(*stmt.body);
     --loopDepth_;
+    endLoopWidening(widened);
     if (range) indexRanges_.pop_back();
     popScope();
 }
@@ -808,9 +1233,11 @@ void Analyzer::analyzeForOf(ForOfStatement& stmt) {
         if (elem.isVoid()) elem = Type::undefined();
     }
     declareForBinding(stmt.left.get(), elem);
+    LoopWidenState widened = beginLoopWidening();
     ++loopDepth_;
     if (stmt.body) visitStmt(*stmt.body);
     --loopDepth_;
+    endLoopWidening(widened);
     popScope();
 }
 
@@ -831,9 +1258,11 @@ void Analyzer::analyzeForIn(ForInStatement& stmt) {
         key = Type::f64();
     }
     declareForBinding(stmt.left.get(), key);
+    LoopWidenState widened = beginLoopWidening();
     ++loopDepth_;
     if (stmt.body) visitStmt(*stmt.body);
     --loopDepth_;
+    endLoopWidening(widened);
     popScope();
 }
 

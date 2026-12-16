@@ -1,5 +1,5 @@
 {
   "mode": "run",
-  "stdout": "number\nstring\n",
+  "stdout": "f64\nstring\n",
   "exitCode": 0
 }

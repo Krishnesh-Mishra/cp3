@@ -1,5 +1,5 @@
 {
   "mode": "run",
-  "stdout": "31 15 10 6 31 4 -2 1.5 true\nnumber number boolean\n",
+  "stdout": "31 15 10 6 31 4 -2 1.5 true\ni64 f64 bool\n",
   "exitCode": 0
 }

@@ -1,0 +1,16 @@
+import console from "std/console";
+
+// @allowPerfCost("heterogeneous-union")
+type Value = i32 | string;
+
+function take(v: Value): string {
+  if (typeof v === "string") {
+    return `str:${v.length}`;
+  }
+  return `int:${v * 2}`;
+}
+
+console.log(take(10));
+console.log(take("s"));
+const w: Value = 3;
+console.log(typeof w);

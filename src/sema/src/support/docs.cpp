@@ -292,4 +292,36 @@ DocComment parseDocComment(const std::vector<std::string>& lines) {
     return doc;
 }
 
+// =============================================================================
+// The Slice A directive scanner
+// =============================================================================
+std::vector<PerfCostDirective> scanAllowPerfCostDirectives(
+    const SourceFile& file) {
+    std::vector<PerfCostDirective> out;
+    const std::vector<std::string> lines = splitLines(file.text);
+    constexpr std::string_view kMarker = "@allowPerfCost(\"";
+    for (std::size_t i = 0; i < lines.size(); ++i) {
+        const std::string& raw = lines[i];
+        std::size_t at = 0;
+        while (at < raw.size() && isSpace(raw[at])) ++at;
+        // A line comment only: trimmed line starts with `//` (covers `///`).
+        if (raw.compare(at, 2, "//") != 0) continue;
+        std::size_t search = at + 2;
+        while (true) {
+            const std::size_t found = raw.find(kMarker, search);
+            if (found == std::string::npos) break;
+            const std::size_t categoryBegin = found + kMarker.size();
+            const std::size_t categoryEnd = raw.find('"', categoryBegin);
+            if (categoryEnd != std::string::npos) {
+                out.push_back(PerfCostDirective{
+                    static_cast<std::uint32_t>(i + 1),
+                    raw.substr(categoryBegin, categoryEnd - categoryBegin)});
+            }
+            if (categoryEnd == std::string::npos) break;
+            search = categoryEnd + 1;
+        }
+    }
+    return out;
+}
+
 }  // namespace cp3

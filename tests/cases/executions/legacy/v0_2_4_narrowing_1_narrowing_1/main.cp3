@@ -65,7 +65,7 @@ function show(v: f64 | string): string {
     return String(v + 1);
 }
 function sum(v: f64 | string): f64 {
-    if (typeof v === "number") {
+    if (typeof v === "f64") {
         return v + 1;
     }
     return v.length as f64;

@@ -1,0 +1,5 @@
+{
+  "mode": "run",
+  "stdout": "i32\nnull\nis-null\ni32\n14\n",
+  "exitCode": 0
+}

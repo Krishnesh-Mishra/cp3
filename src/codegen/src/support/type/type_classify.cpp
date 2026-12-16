@@ -194,6 +194,79 @@ static CppInfo classifyFunctionValue(const Type& t) {
     return info;
 }
 
+// Arm (e): a general heterogeneous union (`i32 | string`, `u64 | f32 |
+// bool`, a class handle beside a native width, ...), tried only after the
+// tagged-scalar arm (a), the value-union arm (b), the nullish-single arm (c)
+// and the nullish-scalar arm (d) have all declined, so every grandfathered
+// shape keeps its exact spelling. Eligibility (all required):
+//   * the union node carries `perfAcked` (sema's perf-cost acknowledgement;
+//     without it the shape stays unrepresentable exactly like every other
+//     ineligible union - no diagnostic is raised here);
+//   * at least two non-nullish parts, and at most one nullish flavor
+//     (`null` XOR undefined; a Void part reads as the undefined flavor, the
+//     `void`-as-undefined precedent of `classifyFunctionValue`); both
+//     flavors together have no single-flavor optional spelling and stay
+//     unrepresentable;
+//   * every non-nullish part classify-representable with a spelling, and no
+//     part is itself a Union or a Nullable (a nested optional/union member
+//     would make the variant member set ambiguous);
+//   * the parts' C++ spellings are distinct after deduplication (sema
+//     rejects spelling collisions earlier; the dedup here is defensive and
+//     a union collapsing below two members stays unrepresentable).
+// The spelling mirrors the tagged arm's canonicalization (lexicographic
+// sort, `double` rotated last); with one nullish flavor the variant sits
+// inside `std::optional<...>` exactly like arm (d).
+static void classifyGeneralUnion(const Type& t, CppInfo& info) {
+    if (!t.perfAcked) return;
+    bool hasNull = false, hasUndefined = false;
+    std::vector<Type> nonNullish;
+    for (const Type& part : t.parts) {
+        if (part.isNull()) {
+            hasNull = true;
+        } else if (part.isUndefined() || part.isVoid()) {
+            hasUndefined = true;
+        } else {
+            nonNullish.push_back(part);
+        }
+    }
+    if ((hasNull && hasUndefined) || nonNullish.size() < 2) return;
+    std::vector<std::string> members;
+    for (const Type& part : nonNullish) {
+        if (part.kind == TypeKind::Union || part.kind == TypeKind::Nullable) {
+            return;
+        }
+        const CppInfo member = classify(part);
+        if (!member.representable || member.cpp.empty() ||
+            member.cpp == "void" || member.shape == Shape::Union ||
+            member.shape == Shape::Optional || member.shape == Shape::Maybe ||
+            member.shape == Shape::Void || member.shape == Shape::Unknown ||
+            member.shape == Shape::Unsupported) {
+            return;
+        }
+        if (std::find(members.begin(), members.end(), member.cpp) ==
+            members.end()) {
+            members.push_back(member.cpp);
+        }
+    }
+    if (members.size() < 2) return;
+    std::sort(members.begin(), members.end());
+    // Preserve the tagged arm's `double`-last canonicalization.
+    const auto number = std::find(members.begin(), members.end(), "double");
+    if (number != members.end()) std::rotate(number, number + 1, members.end());
+    const std::string variant =
+        "std::variant<" + joinStrings(members, ", ") + ">";
+    info.type = t;
+    info.representable = true;
+    if (hasNull || hasUndefined) {
+        info.shape = Shape::Optional;
+        info.cpp = "std::optional<" + variant + ">";
+        info.emptyKind = hasNull ? NullishKind::Null : NullishKind::Undefined;
+    } else {
+        info.shape = Shape::Union;
+        info.cpp = variant;
+    }
+}
+
 CppInfo classify(const Type& raw) {
     CppInfo info;
     Type t = raw;
@@ -262,6 +335,7 @@ CppInfo classify(const Type& raw) {
             classifyValueUnion(t, info);
             if (!info.representable) classifyNullishUnion(t, info);
             if (!info.representable) classifyNullishScalarUnion(t, info);
+            if (!info.representable) classifyGeneralUnion(t, info);
             return info;
         case TypeKind::Object: {
             // `Promise.allSettled`'s settlement record: the sema marker

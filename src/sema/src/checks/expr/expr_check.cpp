@@ -66,8 +66,13 @@ Type Analyzer::inferExpr(Expr& e) {
             return inferMember(static_cast<MemberExpr&>(e));
         case NodeKind::IndexExpr:
             return inferIndex(static_cast<IndexExpr&>(e));
-        case NodeKind::CallExpr:
-            return inferCallOrFamily(static_cast<CallExpr&>(e));
+        case NodeKind::CallExpr: {
+            // Slice A: any completed call invalidates mutable narrowings
+            // (the callee may have rewritten them through a closure/alias).
+            Type result = inferCallOrFamily(static_cast<CallExpr&>(e));
+            invalidateNarrowingAfterCall();
+            return result;
+        }
         case NodeKind::NewExpr:
             return inferNew(static_cast<NewExpr&>(e));
         case NodeKind::UnaryExpr:
@@ -84,8 +89,11 @@ Type Analyzer::inferExpr(Expr& e) {
             return inferAssignment(static_cast<AssignmentExpr&>(e));
         case NodeKind::ArrowFunction:
             return withType(e, inferArrow(static_cast<ArrowFunction&>(e)));
-        case NodeKind::AwaitExpr:
-            return inferAwait(static_cast<AwaitExpr&>(e));
+        case NodeKind::AwaitExpr: {
+            Type result = inferAwait(static_cast<AwaitExpr&>(e));
+            invalidateNarrowingAfterCall();
+            return result;
+        }
         case NodeKind::RangeExpr:
             return inferRange(static_cast<RangeExpr&>(e));
         case NodeKind::AsExpr:

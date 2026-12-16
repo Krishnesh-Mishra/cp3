@@ -580,9 +580,24 @@ std::string Generator::arrayFillCallText(const CallExpr& c, const MemberExpr& m,
         needsTypedArray_ = true;
         std::string out = "::cp3::runtime::arrayFill<" + ec.cpp + ">(" +
                           familyReceiverText(*m.object, elem, c);
-        for (const auto& arg : c.arguments) {
+        // The fill value is an element (emit it against the element type,
+        // like a push value); `start`/`end` are index operands and take
+        // no expectation (see indexOperandText).
+        for (std::size_t i = 0; i < c.arguments.size(); ++i) {
+            const auto& arg = c.arguments[i];
             out += ", ";
-            out += arg ? expr(*arg) : "0.0";
+            if (!arg) {
+                out += "0.0";
+                continue;
+            }
+            const std::optional<Type> savedExpected = expected_;
+            if (i == 0) {
+                expected_ = elem;
+            } else {
+                expected_.reset();
+            }
+            out += expr(*arg);
+            expected_ = savedExpected;
         }
         return out + ")";
     }
@@ -614,10 +629,16 @@ std::string Generator::arrayJoinCallText(const CallExpr& c, const MemberExpr& m,
     needsTypedArray_ = true;
     const std::string recvText =
         familyReceiverText(*m.object, arrayElemOf(recv), c);
-    const std::string sep =
-        !c.arguments.empty() && c.arguments.front()
-            ? expr(*c.arguments.front())
-            : "std::string(\",\")";
+    // The separator is a plain string operand, never the caller's
+    // expected slot (see indexOperandText): clear any outer expectation
+    // while emitting it.
+    std::string sep = "std::string(\",\")";
+    if (!c.arguments.empty() && c.arguments.front()) {
+        const std::optional<Type> savedExpected = expected_;
+        expected_.reset();
+        sep = expr(*c.arguments.front());
+        expected_ = savedExpected;
+    }
     return "::cp3::runtime::arrayJoin<" + ec.cpp + ">(" + recvText + ", " + sep +
            ")";
 }
@@ -937,29 +958,47 @@ std::string Generator::emitFamilyMember(const MemberExpr& m) {
 // operand C++ cannot convert.
 std::string Generator::indexOperandText(const Expr& index) {
     const CppInfo ci = info(index);
-    if (ci.shape != Shape::Enum) return expr(index);
-    const auto found = enums_.find(ci.type.name);
-    if (found == enums_.end()) {
-        // The enum's declaration is not in this unit (a top-level enum, an
-        // imported one and a function-local one are all collected), so the
-        // member has no C++ spelling: the operand is a type error, not a
-        // missing feature.
-        reportTypeError(index, "type mismatch: the enum '" + ci.type.name +
-                                   "' is not declared in this unit");
-        return "0.0";
+    // The index operand is its own slot (a number; the string-key twin is
+    // the Record/Map read in expr.cpp): the caller's `expected_` describes
+    // the indexed value - e.g. the element union a declaration initializer
+    // (`const v = values[3]`) or a union-typed call argument sets for the
+    // whole read - never the index. `expected_` applies to the immediate
+    // literal only, so clear it while emitting the operand (and restore it
+    // for the read around it); otherwise a literal index wraps in the
+    // element variant (`arrayAt<E>(values, E(in_place_type<...>, 3))`)
+    // and no longer converts to the index parameter. Every index read and
+    // write funnels through here, so this one clear covers them all.
+    const std::optional<Type> savedExpected = expected_;
+    expected_.reset();
+    std::string text;
+    if (ci.shape != Shape::Enum) {
+        text = expr(index);
+    } else {
+        const auto found = enums_.find(ci.type.name);
+        if (found == enums_.end()) {
+            // The enum's declaration is not in this unit (a top-level enum, an
+            // imported one and a function-local one are all collected), so the
+            // member has no C++ spelling: the operand is a type error, not a
+            // missing feature.
+            reportTypeError(index, "type mismatch: the enum '" + ci.type.name +
+                                       "' is not declared in this unit");
+            text = "0.0";
+        } else if (found->second.stringBacked) {
+            // A string-backed enum member has no numeric value: its C++ spelling
+            // is an ordinal, so it cannot be an index operand. The decision of
+            // 2026-10-19 says the read reports instead of emitting a
+            // non-convertible operand - and a report is a type error, not a
+            // missing feature.
+            reportTypeError(index,
+                            "type mismatch: a string-backed enum member cannot be "
+                            "used as an array index");
+            text = "0.0";
+        } else {
+            text = "static_cast<double>(" + expr(index) + ")";
+        }
     }
-    if (found->second.stringBacked) {
-        // A string-backed enum member has no numeric value: its C++ spelling
-        // is an ordinal, so it cannot be an index operand. The decision of
-        // 2026-10-19 says the read reports instead of emitting a
-        // non-convertible operand - and a report is a type error, not a
-        // missing feature.
-        reportTypeError(index,
-                        "type mismatch: a string-backed enum member cannot be "
-                        "used as an array index");
-        return "0.0";
-    }
-    return "static_cast<double>(" + expr(index) + ")";
+    expected_ = savedExpected;
+    return text;
 }
 
 // `a[i]`: sema published `number` when the literal index was proved in range

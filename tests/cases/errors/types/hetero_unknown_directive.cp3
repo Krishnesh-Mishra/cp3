@@ -1,0 +1,2 @@
+// @allowPerfCost("heterogeneous-unoin")
+let a: i32 | string = 10;

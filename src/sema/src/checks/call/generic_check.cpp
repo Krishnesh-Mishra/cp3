@@ -67,6 +67,17 @@ Type Analyzer::substituteType(const Type& t,
             out.parts.push_back(substituteType(elemOf(t), subst));
             return out;
         }
+        case TypeKind::Union:
+        case TypeKind::Nullable: {
+            // Slice A: union/nullable parts substitute too (a generic
+            // instantiation forming `T | i64` must see the substituted
+            // member, not the bare parameter).
+            Type out = t;
+            for (Type& part : out.parts) {
+                part = substituteType(part, subst);
+            }
+            return out;
+        }
         case TypeKind::Class:
         case TypeKind::Function: {
             if (t.parts.empty()) return t;
@@ -266,6 +277,14 @@ Type Analyzer::inferGenericCall(CallExpr& call, const FuncSig& sig) {
     FuncSig sub = sig;
     for (Type& p : sub.params) p = substituteType(p, subst);
     sub.ret = substituteType(sig.ret, subst);
+    // Slice A: an instantiation that itself forms a heterogeneous union
+    // (or array of one) needs its acknowledgement at this call site;
+    // a span is readily available here, so the check runs (config only
+    // would miss the directive form the docs prescribe).
+    for (Type& p : sub.params) {
+        requirePerfAckForExpandedType(p, call.span, /*unwrapArrays*/ true);
+    }
+    requirePerfAckForExpandedType(sub.ret, call.span, /*unwrapArrays*/ true);
     checkArgs(sub, call);
     return withType(call, sub.ret);
 }

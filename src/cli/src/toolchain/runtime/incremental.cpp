@@ -8,12 +8,15 @@
 #include <cstdint>
 #include <cstdio>
 #include <fstream>
+#include <map>
+#include <set>
 #include <sstream>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
 
 #include "detail/core/util.hpp"
+#include "detail/pkg/package_json.hpp"
 #include "detail/toolchain/interface_hash.hpp"
 #include "cp3/modules.hpp"
 #include "cp3/meta/module.hpp"
@@ -47,7 +50,9 @@ namespace {
 // 8: reject fragments without a compiler key from an earlier build.
 // 11: Promise handlers own captures after the scope that queued them exits.
 // 13: Array literals initialize their backing storage directly.
-constexpr unsigned kIncrementalSemanticsEpoch = 14;
+// 15: Slice A heterogeneous unions/arrays (CP3422-CP3424, exact typeof
+// narrowing, assignment/loop/call narrowing changes).
+constexpr unsigned kIncrementalSemanticsEpoch = 15;
 
 // Length-prefixed field writer/reader: "<len>:<bytes>".
 void putStr(std::string& out, const std::string& text) {
@@ -233,12 +238,15 @@ std::string unitSourceHash(const CompilationUnit& unit) {
 }
 
 std::string configHashOf(const std::string& compilerKey,
-                         const std::string& profile) {
+                         const std::string& profile,
+                         const std::string& allowPerfCostJoined) {
     std::string material = compilerKey;
     material += '|';
     material += profile;
     material += '|';
     material += std::to_string(kIncrementalSemanticsEpoch);
+    material += '|';
+    material += allowPerfCostJoined;
     return hex64(fnv1a(material));
 }
 
@@ -403,7 +411,38 @@ int prepareIncrementalReuse(const fs::path& cachePath,
     std::vector<IncrementalUnitEntry> cached;
     if (!incrementalCacheLoad(cachePath, cached)) cached.clear();
 
-    const std::string configHash = configHashOf(compilerKey, profile);
+    // Slice A: the joined allowPerfCost categories across the graph's
+    // package manifests are part of the config hash, so acknowledging a
+    // category (which changes which fragments are legal to reuse)
+    // retires cached entries. Derived here from the graph's roots so
+    // callers need no new argument.
+    std::string allowPerfJoined;
+    {
+        std::set<std::string> categories;
+        std::map<std::string, std::vector<std::string>> byRoot;
+        for (const CompilationUnit* unit : graph.units()) {
+            if (unit == nullptr || unit->packageRoot.empty()) continue;
+            const std::string rootKey =
+                unit->packageRoot.generic_string();
+            if (byRoot.find(rootKey) != byRoot.end()) continue;
+            {
+                std::vector<std::string> cats;
+                std::string err;
+                (void)allowPerfCostForRoot(unit->packageRoot, cats, err);
+                byRoot.emplace(rootKey, std::move(cats));
+            }
+        }
+        for (const auto& [root, cats] : byRoot) {
+            (void)root;
+            for (const std::string& cat : cats) categories.insert(cat);
+        }
+        for (const std::string& cat : categories) {
+            if (!allowPerfJoined.empty()) allowPerfJoined += ',';
+            allowPerfJoined += cat;
+        }
+    }
+    const std::string configHash =
+        configHashOf(compilerKey, profile, allowPerfJoined);
     const std::string shapeHash = programShapeHash(graph);
 
     std::unordered_map<std::string, IncrementalUnitEntry> entriesByKey;

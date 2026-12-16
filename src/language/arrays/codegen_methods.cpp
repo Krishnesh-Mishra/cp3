@@ -1218,10 +1218,28 @@ std::string detail::ArrayEmitter::methodCall(Generator& g, const CallExpr& c,
     const std::string recvText = g.familyReceiverText(*m.object, elem, c);
     if (callback) return callbackText(g, c, m, ec, recvText);
 
-    auto arg = [&c, &g](std::size_t i) -> std::string {
-        return i < c.arguments.size() && c.arguments[i]
-                   ? g.expr(*c.arguments[i])
-                   : std::string();
+    // Each simple method's arguments are emitted against their own
+    // parameter slot, never against the caller's `expected_` (the slot the
+    // whole call sits in). An element-valued argument (the push/unshift
+    // value, a search value, a splice/concat item, ...) takes the element
+    // type - mirroring arrayLiteralText's per-element emission, so a
+    // literal into an arm-(e) union element wraps in its `in_place_type`
+    // alternative - and an index/count argument takes no expectation at
+    // all, so an outer union expectation cannot wrap the index literal.
+    auto argTyped = [&c, &g](std::size_t i,
+                             const std::optional<Type>& slot) -> std::string {
+        if (i >= c.arguments.size() || !c.arguments[i]) return std::string();
+        const std::optional<Type> saved = g.expected_;
+        g.expected_ = slot;
+        std::string text = g.expr(*c.arguments[i]);
+        g.expected_ = saved;
+        return text;
+    };
+    auto argElem = [&argTyped, &elem](std::size_t i) -> std::string {
+        return argTyped(i, elem);
+    };
+    auto argIndex = [&argTyped](std::size_t i) -> std::string {
+        return argTyped(i, std::nullopt);
     };
     if (prop == "push" || prop == "unshift") {
         if (!c.arguments.empty() &&
@@ -1236,6 +1254,13 @@ std::string detail::ArrayEmitter::methodCall(Generator& g, const CallExpr& c,
                    (prop == "unshift" ? ", true" : ", false") + "); }())";
         }
         const char* fn = prop == "push" ? "arrayPush" : "arrayUnshift";
+        // The pushed/unshifted value is an element: emit it against the
+        // element type (as the multi-argument branch above does through
+        // `expected_ = elem`, and as array-literal elements are emitted),
+        // so a numeric literal into a heterogeneous union element wraps
+        // in its `in_place_type` alternative instead of reaching
+        // `arrayPush<E>` as a bare double.
+        const std::string value = argElem(0);
         // A proven private byte array (support/core/narrow_arrays.cpp):
         // the pushed value narrows checked into the uint8_t storage.
         // `unshift` never reaches here for a narrowed receiver (the
@@ -1248,11 +1273,11 @@ std::string detail::ArrayEmitter::methodCall(Generator& g, const CallExpr& c,
                 g.narrowU8ArrayDecls_.count(binding->second) != 0) {
                 return "::cp3::runtime::arrayPush<std::uint8_t>(" + recvText +
                        ", ::cp3::runtime::checked::narrow<std::uint8_t>(" +
-                       arg(0) + ", \"u8\"))";
+                       value + ", \"u8\"))";
             }
         }
         return "::cp3::runtime::" + std::string(fn) + "<" + ec.cpp + ">(" +
-               recvText + ", " + arg(0) + ")";
+               recvText + ", " + value + ")";
     }
     if (prop == "pop" || prop == "shift") {
         const char* fn = prop == "pop" ? "arrayPop" : "arrayShift";
@@ -1271,8 +1296,8 @@ std::string detail::ArrayEmitter::methodCall(Generator& g, const CallExpr& c,
                          : prop == "lastIndexOf" ? "arrayLastIndexOf"
                                                  : "arrayBinarySearch";
         std::string out = "::cp3::runtime::" + std::string(fn) + "<" + ec.cpp +
-                          ">(" + recvText + ", " + arg(0);
-        if (c.arguments.size() > 1) out += ", " + arg(1);
+                          ">(" + recvText + ", " + argElem(0);
+        if (c.arguments.size() > 1) out += ", " + argIndex(1);
         return out + ")";
     }
     if (prop == "splice") {
@@ -1285,11 +1310,11 @@ std::string detail::ArrayEmitter::methodCall(Generator& g, const CallExpr& c,
         std::string items = "std::vector<" + ec.cpp + ">{";
         for (std::size_t i = 2; i < c.arguments.size(); ++i) {
             if (i > 2) items += ", ";
-            items += arg(i);
+            items += argElem(i);
         }
         items += "}";
         return "::cp3::runtime::arraySplice<" + ec.cpp + ">(" + recvText +
-               ", " + arg(0) + ", " + arg(1) + ", " + items + ")";
+               ", " + argIndex(0) + ", " + argIndex(1) + ", " + items + ")";
     }
     if (prop == "toSpliced") {
         if (c.arguments.size() < 2) {
@@ -1301,27 +1326,27 @@ std::string detail::ArrayEmitter::methodCall(Generator& g, const CallExpr& c,
         std::string items = "std::vector<" + ec.cpp + ">{";
         for (std::size_t i = 2; i < c.arguments.size(); ++i) {
             if (i > 2) items += ", ";
-            items += arg(i);
+            items += argElem(i);
         }
         items += "}";
         return "::cp3::runtime::arrayToSpliced<" + ec.cpp + ">(" + recvText +
-               ", " + arg(0) + ", " + arg(1) + ", " + items + ")";
+               ", " + argIndex(0) + ", " + argIndex(1) + ", " + items + ")";
     }
     if (prop == "with") {
         return "::cp3::runtime::arrayWith<" + ec.cpp + ">(" + recvText + ", " +
-               arg(0) + ", " + arg(1) + ")";
+               argIndex(0) + ", " + argElem(1) + ")";
     }
     if (prop == "copyWithin") {
         std::string out = "::cp3::runtime::arrayCopyWithin<" + ec.cpp + ">(" +
-                          recvText + ", " + arg(0) + ", " + arg(1);
-        if (c.arguments.size() > 2) out += ", " + arg(2);
+                          recvText + ", " + argIndex(0) + ", " + argIndex(1);
+        if (c.arguments.size() > 2) out += ", " + argIndex(2);
         return out + ")";
     }
     if (prop == "concat") {
         std::string rest = "std::vector<" + ec.cpp + ">{";
         for (std::size_t i = 0; i < c.arguments.size(); ++i) {
             if (i > 0) rest += ", ";
-            rest += arg(i);
+            rest += argElem(i);
         }
         rest += "}";
         return "::cp3::runtime::arrayConcat<" + ec.cpp + ">(" + recvText +
@@ -1368,13 +1393,19 @@ std::string detail::ArrayEmitter::methodCall(Generator& g, const CallExpr& c,
                 ++undefinedAt;
                 continue;
             }
-            out += ", " + g.expr(*e);
+            // A slice bound is an index operand, not an element: clear
+            // the caller's expectation while emitting it (see argIndex).
+            const std::optional<Type> savedExpected = g.expected_;
+            g.expected_.reset();
+            const std::string argText = g.expr(*e);
+            g.expected_ = savedExpected;
+            out += ", " + argText;
         }
         return out + ")";
     }
     if (prop == "at") {
         return "::cp3::runtime::arrayElementAt<" + ec.cpp + ">(" + recvText +
-               ", " + arg(0) + ")";
+               ", " + argIndex(0) + ")";
     }
     if (prop == "toReversed") {
         return "::cp3::runtime::arrayToReversed<" + ec.cpp + ">(" + recvText +

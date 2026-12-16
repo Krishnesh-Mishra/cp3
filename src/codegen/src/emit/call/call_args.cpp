@@ -276,6 +276,15 @@ CallBuilder::ArgTexts CallBuilder::callArgTexts(
             g.expected_ = elem;
         } else if (i < ptypes.size()) {
             g.expected_ = ptypes[i];
+        } else {
+            // No parameter type is known for this argument (an excess
+            // argument, or a callee with no parameter list): it does not
+            // sit in the caller's expected slot, so the outer expectation
+            // must not leak into it. (With a known parameter type the
+            // branches above already replace it - a non-union parameter
+            // clears a leaked union expectation, a union parameter sets
+            // its own.)
+            g.expected_.reset();
         }
         texts.value[i] = g.expr(*arg);
         // Class member access unwraps a narrowed handle in the receiver

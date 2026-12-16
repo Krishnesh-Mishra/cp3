@@ -1,0 +1,14 @@
+import console from "std/console";
+
+let a: i32 | string = 10;
+console.log(typeof a);
+a = "cfg";
+console.log(typeof a);
+
+const values: (i32 | string)[] = [1, "two"];
+console.log(typeof values[0]);
+console.log(typeof values[1]);
+const v = values[1];
+if (typeof v === "string") {
+  console.log(v.length);
+}

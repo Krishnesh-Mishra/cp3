@@ -126,6 +126,12 @@ struct Binding {
     bool isFunction = false;
     bool isAmbient = false;
     bool publish = true;  // false for builtins / narrowing overrides
+    // Slice A: set when this binding is referenced from inside a nested
+    // function/arrow body during analysis (scopes.cpp `lookup`): that
+    // function may rewrite the binding when a later call runs it, so
+    // call/await invalidation drops its narrowed view (ops_check.cpp).
+    // Plain locals referenced only in their own function stay unset.
+    bool captured = false;
     // `var`-related: `isVar` marks a real `var` declaration, `hoistedVar` the
     // `undefined`-typed placeholder `hoistVars` inserts before the declaration.
     bool isVar = false;

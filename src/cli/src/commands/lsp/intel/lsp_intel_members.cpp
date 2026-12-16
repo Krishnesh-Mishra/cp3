@@ -1022,6 +1022,9 @@ CompileOptions memberCompileOptionsFor(const AnalyzedDocument& document,
     if (findPackageRoot(std::filesystem::path(path).parent_path(), root)) {
         std::string typeErr;
         (void)validateProjectManifest(root, typeErr);
+        // Slice A: seed from the workspace/root manifest when known.
+        std::string perfErr;
+        (void)allowPerfCostForRoot(root, compile.allowPerfCost, perfErr);
     }
     if (document.graph != nullptr) {
         compile.nativeBindings = document.graph->nativeBindings();

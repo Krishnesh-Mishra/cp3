@@ -1,0 +1,2 @@
+// @allowPerfCost("heterogeneous-union")
+let a: i32 | string | null | undefined = 10;

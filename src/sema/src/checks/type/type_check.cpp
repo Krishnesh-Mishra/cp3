@@ -978,7 +978,12 @@ Type Analyzer::resolveNamedType(NamedType& nt) {
             for (Type& part : out.parts) part = subst(part);
             return out;
         };
-        return subst(baseIt->second);
+        Type result = subst(baseIt->second);
+        // Slice A: an instantiation that itself forms a heterogeneous
+        // union (or array of one) is gated where it is used.
+        requirePerfAckForExpandedType(result, nt.span,
+                                      /*unwrapArrays*/ true, &nt.name);
+        return result;
     }
     // A generic interface (D26): the type arguments are substituted into the
     // interface's members, so `Box<number>` is the shape `{ value: number }`.
@@ -1043,6 +1048,13 @@ Type Analyzer::resolveNamedType(NamedType& nt) {
                 return base;
             }
             if (!args.empty()) base.parts = args;
+        }
+        // Slice A: an acknowledged alias carries its union acknowledgement
+        // to plain uses (already on `base`), but an array of that alias
+        // still needs the array category at this use site.
+        if (arrayTypeDepth_ > 0) {
+            requirePerfAckForExpandedType(base, nt.span,
+                                          /*unwrapArrays*/ false, &nt.name);
         }
         return base;
     }
@@ -1390,8 +1402,17 @@ Type Analyzer::resolveUnionType(UnionType& ut) {
 }
 
 Type Analyzer::resolveArrayType(ArrayType& at) {
+    // Slice A: a union resolved as this (possibly nested) element is
+    // gated as heterogeneous-array, not heterogeneous-union.
+    ++arrayTypeDepth_;
     Type e = at.element ? resolveType(*at.element) : Type::unknown();
-    return Type::array(e);
+    --arrayTypeDepth_;
+    Type arr = Type::array(e);
+    // The array root carries the element union's acknowledgement marker
+    // so downstream expanded-type checks can tell an acknowledged array
+    // from a merely acknowledged element union (error recovery aside).
+    if (e.isUnion() && e.perfAcked) arr.perfAcked = true;
+    return arr;
 }
 
 Type Analyzer::resolveTupleType(TupleType& tt) {
@@ -1536,46 +1557,47 @@ Type Analyzer::withoutMember(const Type& t, const Type& remove) {
     return Type::unionOf(std::move(keep));
 }
 
-// The kind of typeof answer a single member of a union (or a single
-// non-union) falls into.
-TypeKind typeofFamilyOf(const Type& t) {
-    if (t.kind == TypeKind::F64 || t.kind == TypeKind::Native)
-        return TypeKind::F64;
-    if (t.kind == TypeKind::String) return TypeKind::String;
-    if (t.kind == TypeKind::Boolean) return TypeKind::Boolean;
-    if (t.kind == TypeKind::Undefined || t.kind == TypeKind::Void)
-        return TypeKind::Undefined;
-    if (t.kind == TypeKind::Null) return TypeKind::Null;
-    if (t.kind == TypeKind::Function) return TypeKind::Function;
-    if (t.kind == TypeKind::Literal) {
-        switch (t.literalBase) {
-            case TypeKind::String: return TypeKind::String;
-            case TypeKind::F64: return TypeKind::F64;
-            case TypeKind::Boolean: return TypeKind::Boolean;
-            default: break;
-        }
-        return TypeKind::String;
-    }
-    // Object-like: object, array, class, enum, function-ish shapes
-    // (function-shape references answer "object" unless narrowed to
-    // "function" by member selection).
-    if (t.kind == TypeKind::Object || t.kind == TypeKind::Array ||
-        t.kind == TypeKind::Class || t.kind == TypeKind::Enum)
-        return TypeKind::Object;
-    return TypeKind::Object;
-}
-
+// Slice A: `typeof` answers are exact kind names, never generic
+// families. A native part matches only its width id; the f64/string/bool
+// primitives match only their own names; null/undefined match only
+// themselves ("object" no longer matches a null part). Enum parts match
+// "object": Type carries no backing width for an enum (only the
+// analyzer's stringBacked flag, with no width), so the width-exact
+// fallback is the documented object spelling. Class/array/object
+// references match only "object"; functions only "function". A literal
+// part matches its base primitive's exact name. A type parameter keeps
+// the permissive object answer (its runtime kind is unconstrained here).
 bool memberMatchesTypeof(const Type& m, std::string_view kind) {
-    const TypeKind family = typeofFamilyOf(m);
-    if (kind == "number" || kind == "bigint")
-        return family == TypeKind::F64;
-    if (kind == "string") return family == TypeKind::String;
-    if (kind == "boolean") return family == TypeKind::Boolean;
-    if (kind == "undefined") return family == TypeKind::Undefined;
-    if (kind == "null" || kind == "object")
-        return family == TypeKind::Object || family == TypeKind::Null;
-    if (kind == "function") return m.kind == TypeKind::Function;
-    return false;
+    switch (m.kind) {
+        case TypeKind::Native:
+            return kind == m.name;
+        case TypeKind::F64:
+            return kind == "f64";
+        case TypeKind::String:
+            return kind == "string";
+        case TypeKind::Boolean:
+            return kind == "bool";
+        case TypeKind::Null:
+            return kind == "null";
+        case TypeKind::Undefined:
+        case TypeKind::Void:
+            return kind == "undefined";
+        case TypeKind::Function:
+            return kind == "function";
+        case TypeKind::Literal:
+            if (m.literalBase == TypeKind::String) return kind == "string";
+            if (m.literalBase == TypeKind::F64) return kind == "f64";
+            if (m.literalBase == TypeKind::Boolean) return kind == "bool";
+            return false;
+        case TypeKind::Object:
+        case TypeKind::Array:
+        case TypeKind::Class:
+        case TypeKind::Enum:
+        case TypeKind::TypeParam:
+            return kind == "object";
+        default:
+            return false;
+    }
 }
 
 // `x` under `typeof x <kind>` for a union `t`: the arm whose guard passes
@@ -1587,7 +1609,15 @@ Type Analyzer::selectUnionByTypeof(const Type& t, std::string_view kind,
                                    bool matching) {
     if (!t.isUnion() && !t.isNullable()) return t;
     std::vector<Type> keep;
-    for (const Type& m : t.parts) {
+    // A Nullable inner also stands for its two nullish flavors, so a
+    // `typeof x === "undefined"` guard on an optional keeps `undefined`
+    // instead of collapsing the arm to unknown.
+    std::vector<Type> members = t.parts;
+    if (t.isNullable()) {
+        members.push_back(Type::nullType());
+        members.push_back(Type::undefined());
+    }
+    for (const Type& m : members) {
         if (matching == memberMatchesTypeof(m, kind)) keep.push_back(m);
     }
     if (keep.empty()) return Type::unknown();

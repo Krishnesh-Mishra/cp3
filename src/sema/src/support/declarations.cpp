@@ -143,6 +143,9 @@ void Analyzer::declareDeclarator(VariableDeclarator& d, VarKind kind) {
             (annType.kind == TypeKind::Array || isTupleType(annType))) {
             checkArrayLiteral(static_cast<ArrayLiteral&>(*d.init), annType);
         } else if (!arrayCtorForm) {
+            // Slice A: a numeric literal initializer fitting several
+            // native-integer alternatives of a hetero union is CP3411.
+            checkAmbiguousNumericLiteral(initType, annType, d.init->span);
             checkAssign(initType, annType, d.init->span,
                         d.init->kind == NodeKind::ObjectLiteral);
         }
@@ -153,6 +156,20 @@ void Analyzer::declareDeclarator(VariableDeclarator& d, VarKind kind) {
     // inner-scope name must stay intact) and declare the real binding.
     if (preDeclared) scopes_.back().erase(preDeclaredName);
     declarePattern(d.id.get(), varType, isConst, d.nodeId, isVar);
+
+    // Slice A: a declaration initializer narrows the new binding's view
+    // to the member type the initializer adopts (mirroring assignment
+    // narrowing), while the declared slot stays the annotation.
+    if (hasAnn && hasInit && !asConstInit &&
+        (annType.isUnion() || annType.isNullable()) &&
+        d.id && d.id->kind == NodeKind::Identifier &&
+        !initType.isError()) {
+        const Type view = narrowedViewForStored(initType, annType);
+        if (!view.isError() && !(view == annType)) {
+            const auto& ident = static_cast<const Identifier&>(*d.id);
+            overrideBinding(ident.name, view, ident.span);
+        }
+    }
 
     // Preserve an arrow literal's optional/rest parameter shape so calls
     // through the binding get correct arity checking: the frozen `Type` cannot
@@ -219,11 +236,34 @@ void Analyzer::checkArrayLiteral(ArrayLiteral& lit, const Type& target) {
         target.kind == TypeKind::Array && !target.parts.empty()
             ? target.parts.front()
             : Type::unknown();
+    // Slice A: a union/nullable element slot (or a tuple slot that is one)
+    // keeps each element's literal type, exactly as a native element does:
+    // widening first would turn `10` into f64, which no i32 member accepts,
+    // while the un-widened literal fits a member by range (the scalar
+    // declaration path). Non-literal elements are unaffected (`widen` is
+    // the identity on them), so their assignability is unchanged.
+    const bool unionElement =
+        target.kind == TypeKind::Array && !target.parts.empty() &&
+        (elemTarget.isUnion() || elemTarget.isNullable());
+    bool tupleUnionElement = false;
+    if (isTupleType(target)) {
+        if (Shape* sh = shapeOf(target)) {
+            for (const Type& slot : sh->tupleElems) {
+                if (slot.isUnion() || slot.isNullable()) {
+                    tupleUnionElement = true;
+                }
+            }
+        }
+    }
+    const bool keepLiteral =
+        nativeElement || unionElement || tupleUnionElement;
     std::vector<Type> elems;
+    std::vector<SourceSpan> elemSpans;
     bool hasSpread = false;
     for (auto& e : lit.elements) {
         if (!e) {
             elems.push_back(Type::undefined());
+            elemSpans.push_back(lit.span);
             continue;
         }
         if (e->kind == NodeKind::SpreadElement) {
@@ -244,11 +284,13 @@ void Analyzer::checkArrayLiteral(ArrayLiteral& lit, const Type& target) {
             } else {
                 elems.push_back(Type::unknown());
             }
+            elemSpans.push_back(e->span);
             continue;
         }
         if (elemTarget.kind == TypeKind::Array && e->kind == NodeKind::ArrayLiteral) {
             checkArrayLiteral(static_cast<ArrayLiteral&>(*e), elemTarget);
             elems.push_back(elemTarget);
+            elemSpans.push_back(e->span);
             continue;
         }
         if (isTupleType(elemTarget) && e->kind == NodeKind::ArrayLiteral) {
@@ -259,17 +301,22 @@ void Analyzer::checkArrayLiteral(ArrayLiteral& lit, const Type& target) {
             if (ts && inner.elements.size() == ts->size()) {
                 for (std::size_t i = 0; i < ts->size(); ++i) {
                     if (inner.elements[i]) {
-                        checkAssign(inferExpr(*inner.elements[i]),
-                                    (*ts)[i], inner.span, false);
+                        const Type innerType =
+                            inferExpr(*inner.elements[i]);
+                        checkAmbiguousNumericLiteral(
+                            innerType, (*ts)[i], inner.elements[i]->span);
+                        checkAssign(innerType, (*ts)[i], inner.span, false);
                     }
                 }
                 withType(inner, elemTarget);
                 elems.push_back(elemTarget);
+                elemSpans.push_back(e->span);
                 continue;
             }
         }
         const Type inferred = inferExpr(*e);
-        elems.push_back(nativeElement ? inferred : widen(inferred));
+        elems.push_back(keepLiteral ? inferred : widen(inferred));
+        elemSpans.push_back(e->span);
     }
     if (isTupleType(target)) {
         // A tuple's shape is fixed (`[A, B]`), so a spread element has no
@@ -289,14 +336,22 @@ void Analyzer::checkArrayLiteral(ArrayLiteral& lit, const Type& target) {
             return;
         }
         for (std::size_t i = 0; i < elems.size(); ++i) {
+            // Slice A: a literal fitting several native-integer members
+            // of a union slot is ambiguous (CP3411), as for a scalar
+            // declaration; the check itself no-ops on non-union slots.
+            checkAmbiguousNumericLiteral(elems[i], (*ts)[i], elemSpans[i]);
             checkAssign(elems[i], (*ts)[i], lit.span, false);
         }
         withType(lit, target);
         return;
     }
     Type et = target.parts.empty() ? Type::unknown() : target.parts.front();
-    for (const Type& e : elems) {
-        checkAssign(e, et, lit.span, false);
+    for (std::size_t i = 0; i < elems.size(); ++i) {
+        // Slice A: same ambiguity rule against the union element type,
+        // reported at the element (the scalar path reports at the
+        // initializer); assignability keeps the literal-span anchor.
+        checkAmbiguousNumericLiteral(elems[i], et, elemSpans[i]);
+        checkAssign(elems[i], et, lit.span, false);
     }
     // The contextual type is the literal's type from here on (codegen reads
     // the exact array spelling instead of the widened inference).
@@ -635,6 +690,51 @@ void Analyzer::visitTypeAlias(TypeAliasDeclaration& t) {
     declareTypeAlias(t);
 }
 
+namespace {
+
+// True when `t` mentions a type parameter leaf (Slice A: a generic alias
+// body records no acknowledgement now; its instantiations are gated at
+// the use site instead).
+bool containsTypeParamType(const Type& t) {
+    if (t.kind == TypeKind::TypeParam) return true;
+    for (const Type& part : t.parts) {
+        if (containsTypeParamType(part)) return true;
+    }
+    return false;
+}
+
+// The span of the first UnionType node in an alias body (through array,
+// parenthesized and tuple wrappers), for directive adjacency at the
+// alias declaration. Falls back to no span when there is none.
+const SourceSpan* firstUnionTypeSpan(const TypeNode* node) {
+    if (node == nullptr) return nullptr;
+    switch (node->kind) {
+        case NodeKind::UnionType:
+            return &node->span;
+        case NodeKind::ArrayType: {
+            const auto& at = static_cast<const ArrayType&>(*node);
+            return firstUnionTypeSpan(at.element.get());
+        }
+        case NodeKind::ParenthesizedType: {
+            const auto& pt = static_cast<const ParenthesizedType&>(*node);
+            return firstUnionTypeSpan(pt.inner.get());
+        }
+        case NodeKind::TupleType: {
+            const auto& tt = static_cast<const TupleType&>(*node);
+            for (const auto& elem : tt.elements) {
+                if (const SourceSpan* found = firstUnionTypeSpan(elem.get())) {
+                    return found;
+                }
+            }
+            return nullptr;
+        }
+        default:
+            return nullptr;
+    }
+}
+
+}  // namespace
+
 // A type alias declares a compile-time name for a type. The alias's own type
 // parameters are in scope while the aliased type is resolved, so
 // `type Pair<T> = [T, T]` resolves `T` to a type parameter; a use site
@@ -655,6 +755,46 @@ void Analyzer::declareTypeAlias(TypeAliasDeclaration& t) {
     typeNames_[t.name] = Type::unknown();
     typeNames_[t.name] = t.type ? resolveType(*t.type) : Type::unknown();
     leaveClassTypeParams(saved);
+    // Slice A: record the alias's acknowledgement. A hetero-requiring
+    // body (a union, or an array of one) whose relevant category is
+    // acknowledged by package config or by a directive immediately above
+    // the alias body's union line carries that bit to every use; the
+    // stored type is marked perfAcked. A generic body records nothing.
+    {
+        Type stored = typeNames_[t.name];
+        Type* target = nullptr;
+        bool isArray = false;
+        if (stored.kind == TypeKind::Array && !stored.parts.empty() &&
+            (stored.parts[0].isUnion() || stored.parts[0].isNullable())) {
+            target = &stored.parts[0];
+            isArray = true;
+        } else if (stored.isUnion() || stored.isNullable()) {
+            target = &stored;
+        }
+        if (target != nullptr && !containsTypeParamType(stored)) {
+            const PerfHeteroInfo info = perfHeteroInfoFor(*target);
+            const bool bothNullish = info.hasNull && info.hasUndefined;
+            if (info.nonNullish.size() >= 2 && !info.grandfathered &&
+                !bothNullish) {
+                const std::string category =
+                    isArray ? std::string(kPerfCostCategoryArray)
+                            : std::string(kPerfCostCategoryUnion);
+                const SourceSpan* unionSpan =
+                    firstUnionTypeSpan(t.type.get());
+                bool acked = stored.perfAcked ||
+                             configAllowsPerfCost(category) ||
+                             (unionSpan != nullptr &&
+                              perfDirectiveSatisfies(*unionSpan, category));
+                if (acked) {
+                    aliasPerf_[t.name] |=
+                        static_cast<std::uint8_t>(isArray ? 2 : 1);
+                    stored.perfAcked = true;
+                    if (isArray) target->perfAcked = true;
+                    typeNames_[t.name] = stored;
+                }
+            }
+        }
+    }
     // The alias is a compile-time name queries can jump to: publish it like an
     // interface (the same node id keys the symbol table entry).
     publishTypeAliasSymbol(t);

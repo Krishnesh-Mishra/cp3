@@ -14,6 +14,7 @@
 #include <set>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 
 #include "cp3/diag/diagnostic_codes.hpp"
@@ -31,6 +32,18 @@ bool isNumberLiteralValue(const Type& t) {
 // or an ordinary cp3 number (a number literal included).
 bool isNumericOperand(const Type& t) {
     return isNativeType(t) || isNumberish(t);
+}
+
+// Slice A: a concrete scalar operand a nullish literal may be compared
+// against with an equality operator without a native-width mix error
+// (`x === null` after assignment narrowing left `x` with a native view).
+// Never a nullish or ambient/permissive operand (`isPermissive` covers
+// error/unknown/ambient).
+bool isNullishEqualityScalar(const Type& t) {
+    if (t.isNullish() || isPermissive(t)) return false;
+    return isNativeType(t) || isNumberish(t) || isStringish(t) ||
+           t.isBoolean() ||
+           (t.isLiteral() && t.literalBase == TypeKind::Boolean);
 }
 
 // An enum with an integral backing (spec 04): its value has a numeric
@@ -243,7 +256,22 @@ Type Analyzer::evalBinary(BinaryOp op, const Type& l, const Type& r,
                nativeCanRepresentLiteral(rn, l)) {
         ln = rn;
     }
-    if (!permissive && (isNativeType(ln) || isNativeType(rn))) {
+    // Slice A: a nullish literal compared with a scalar is a boolean
+    // question, not a native-width mix. f64 operands always reached the
+    // equality arm below (they are not native, so they never entered
+    // evalNativeBinary); a narrowed native view (`i32` after `x = 7`)
+    // was rejected there with CP3411. Fall through to that same arm,
+    // which types the result bool (and keeps the loose-== warning).
+    // Genuine mixes (i32 vs string, differing native widths) still error.
+    const bool equalityOp =
+        op == BinaryOp::Equal || op == BinaryOp::NotEqual ||
+        op == BinaryOp::StrictEqual || op == BinaryOp::StrictNotEqual;
+    const bool nullishVsScalar =
+        equalityOp &&
+        ((ln.isNullish() && isNullishEqualityScalar(rn)) ||
+         (rn.isNullish() && isNullishEqualityScalar(ln)));
+    if (!permissive && (isNativeType(ln) || isNativeType(rn)) &&
+        !nullishVsScalar) {
         if (auto native = evalNativeBinary(op, ln, rn, span)) return *native;
     }
     const bool numericPair = hasEnumNumberPair(enums_, ln, rn);
@@ -487,6 +515,12 @@ Type Analyzer::inferAssignment(AssignmentExpr& ae) {
     // `v` sees `number`, so `return v + 1` after the early-return branch
     // joins without error. The use narrows the binding to whatever checked
     // shape the assignment lands at.
+    // Slice A: a numeric literal fitting several native-integer
+    // alternatives of a hetero union slot is ambiguous (CP3411).
+    if (ae.op == AssignOp::Assign && ae.value) {
+        checkAmbiguousNumericLiteral(valType, targetArrayType,
+                                     ae.value->span);
+    }
     checkAssignToTarget(*ae.target, valType, ae.span);
     if (!valType.isError()) {
         narrowAssignmentView(*ae.target, valType, ae.span);
@@ -544,20 +578,95 @@ bool Analyzer::isWeakMemberTarget(const MemberExpr& m) const {
 // type) instead of widening to `number`. The store was range-checked by
 // checkAssign just before this runs, so this only picks which type later
 // reads see. TypeScript projects keep the literal -> number widening.
+Type Analyzer::narrowedViewForStored(const Type& stored, const Type& slot) {
+    if (stored.isError()) return stored;
+    if (slot.isUnion()) {
+        if (stored.isLiteral()) {
+            // A literal adopts the first union member it fits (the
+            // native-width adoption below, generalized to union slots):
+            // `v = 41` into `i32 | string` narrows to i32, never to the
+            // widened f64 a bare literal would otherwise become.
+            for (const Type& member : slot.parts) {
+                if (wouldAccept(stored, member, false)) return member;
+            }
+            return widen(stored);
+        }
+        // A precise stored type that fits the slot (a member, a subtype
+        // of a member, or a narrower union) narrows to itself.
+        if (wouldAccept(stored, slot, false)) return stored;
+        return widen(stored);
+    }
+    if (slot.isNullable() && !slot.parts.empty()) {
+        const Type& inner = slot.parts[0];
+        if (stored.isNullish()) return stored;
+        if (stored.isLiteral()) {
+            if (wouldAccept(stored, inner, false)) return inner;
+            return widen(stored);
+        }
+        if (wouldAccept(stored, inner, false)) return stored;
+        return widen(stored);
+    }
+    if (stored.isLiteral() && stored.literalBase == TypeKind::F64 &&
+        isNativeType(slot) && nativeCanRepresentLiteral(slot, stored)) {
+        return slot;
+    }
+    return widen(stored);
+}
+
+void Analyzer::invalidateNarrowingAfterCall() {
+    // Slice A capture-aware invalidation: a call (or await) may rewrite
+    // only bindings a nested function/arrow captured (marked in lookup,
+    // scopes.cpp). Const bindings cannot be rewritten and keep their
+    // views; a non-captured mutable local cannot be reached by the callee
+    // and also keeps its narrowed view. Member narrowings never survive.
+    narrowedMembersByKey_.clear();
+    std::unordered_set<std::uint32_t> invalidated;
+    for (auto it = narrowedBindingsByKey_.begin();
+         it != narrowedBindingsByKey_.end();) {
+        Binding* binding = findBindingByDeclId(it->first);
+        const bool captured =
+            (binding != nullptr && binding->captured) ||
+            capturedDeclIds_.count(it->first) != 0;
+        if (binding == nullptr || (!binding->isConst && captured)) {
+            invalidated.insert(it->first);
+            it = narrowedBindingsByKey_.erase(it);
+        } else {
+            ++it;
+        }
+    }
+    // overrideBinding records a narrowing as BOTH a scope shadow and a
+    // map entry; erasing the map alone would leave same-scope shadows
+    // (the common assignment/guard case) still narrowing reads. Reset
+    // the shadows of the bindings actually invalidated above (by decl
+    // id, or by their own capture mark for id-less shadows) to their
+    // declared types; every other shadow keeps its narrowed view.
+    for (auto& scope : scopes_) {
+        for (auto& [name, binding] : scope) {
+            (void)name;
+            if (binding.isConst || binding.declaredType.isUnknown()) {
+                continue;
+            }
+            if (binding.type == binding.declaredType) {
+                continue;
+            }
+            if (binding.captured ||
+                (binding.declNodeId != 0 &&
+                 invalidated.count(binding.declNodeId) != 0)) {
+                binding.type = binding.declaredType;
+            }
+        }
+    }
+}
+
 void Analyzer::narrowAssignmentView(Expr& ae, const Type& stored,
                                     const SourceSpan& span) {
     if (ae.kind == NodeKind::Identifier) {
         auto& id = static_cast<Identifier&>(ae);
         Binding b;
         if (!lookup(id.name, b)) return;
-        Type t = widen(stored);
-        if (stored.isLiteral() && stored.literalBase == TypeKind::F64) {
-            const Type& slot =
-                b.declaredType.isUnknown() ? b.type : b.declaredType;
-            if (isNativeType(slot) && nativeCanRepresentLiteral(slot, stored)) {
-                t = slot;
-            }
-        }
+        const Type slot =
+            b.declaredType.isUnknown() ? b.type : b.declaredType;
+        Type t = narrowedViewForStored(stored, slot);
         if (t.isError()) return;
         overrideBinding(id.name, t, span);
         return;

@@ -81,7 +81,8 @@ bool incrementalCacheStore(const fs::path& cachePath,
 std::string incrementalUnitKey(const CompilationUnit& unit);
 std::string unitSourceHash(const CompilationUnit& unit);
 std::string configHashOf(const std::string& compilerKey,
-                         const std::string& profile);
+                         const std::string& profile,
+                         const std::string& allowPerfCostJoined = "");
 std::string programShapeHash(const ModuleGraph& graph);
 
 // fnv1a64 joined over the hex interface hashes of this unit's resolved

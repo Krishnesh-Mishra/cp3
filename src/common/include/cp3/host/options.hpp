@@ -9,6 +9,7 @@
 
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "cp3/host/native_bindings.hpp"
@@ -42,6 +43,22 @@ struct CompileOptions {
     // them to sema and codegen through this field: sema type-checks the
     // calls against them, codegen lowers them.
     std::vector<NativeBinding> nativeBindings;
+
+    // Slice A: the performance-cost categories this unit's own package
+    // acknowledges in package.json (`compiler.allowPerfCost`): entries are
+    // "heterogeneous-union" and/or "heterogeneous-array". Per package -
+    // the pipeline overwrites this per unit from that unit's manifest, so
+    // a dependency's declarations never inherit the entry's list.
+    std::vector<std::string> allowPerfCost;
 };
+
+// The two known allowPerfCost categories (Slice A), shared by the manifest
+// reader (cli) and the sema gate so the lists cannot drift.
+inline constexpr const char* kPerfCostCategoryUnion = "heterogeneous-union";
+inline constexpr const char* kPerfCostCategoryArray = "heterogeneous-array";
+
+inline bool isPerfCostCategory(std::string_view value) noexcept {
+    return value == kPerfCostCategoryUnion || value == kPerfCostCategoryArray;
+}
 
 }  // namespace cp3

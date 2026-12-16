@@ -160,7 +160,17 @@ Type Type::function(std::vector<Type> params, Type returnType) {
 Type Type::unionOf(std::vector<Type> members) {
     // Flatten and de-duplicate so structurally equal unions compare equal.
     std::vector<Type> flat;
+    // Slice A acknowledgement propagation: the flattened union is acked
+    // only when every Union-kind input being spliced in was acked
+    // (non-union inputs are ignored; a fresh union of non-union inputs
+    // stays unacked until a gate marks it).
+    bool sawUnionInput = false;
+    bool unionInputsAcked = true;
     for (const Type& m : members) {
+        if (m.kind == TypeKind::Union) {
+            sawUnionInput = true;
+            unionInputsAcked = unionInputsAcked && m.perfAcked;
+        }
         if (isJoinContainer(m)) {
             for (const Type& inner : m.parts) {
                 addUnique(flat, inner);
@@ -174,6 +184,7 @@ Type Type::unionOf(std::vector<Type> members) {
     }
     Type t(TypeKind::Union);
     t.parts = std::move(flat);
+    if (sawUnionInput) t.perfAcked = unionInputsAcked;
     return t;
 }
 

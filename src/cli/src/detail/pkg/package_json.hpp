@@ -52,4 +52,20 @@ std::string packageMain(const JsonValue& manifest);
 bool validateProjectManifest(const std::filesystem::path& root, std::string& err);
 bool validateProjectManifestFields(const JsonValue& manifest, std::string& err);
 
+// Slice A: reads `{"compiler": {"allowPerfCost": [...]}}` from a manifest.
+// On success `out` holds the acknowledged categories (empty when the field
+// is absent). An unknown category is a hard error in the retired-key style
+// (`package.json: unknown allowPerfCost category ... (CP3424)`, listing the
+// valid categories and a did-you-mean for near misses within edit
+// distance 2); a non-array/non-string shape is likewise a hard error.
+bool readAllowPerfCost(const JsonValue& manifest,
+                       std::vector<std::string>& out, std::string& err);
+
+// The same reader over `<root>/package.json`. A root with no manifest (or
+// an empty root) yields an empty list and success; a manifest that exists
+// but cannot be read/parsed, or carries an invalid allowPerfCost, fails
+// with the reader's error text.
+bool allowPerfCostForRoot(const std::filesystem::path& root,
+                          std::vector<std::string>& out, std::string& err);
+
 }  // namespace cp3::cli

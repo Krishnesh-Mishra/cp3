@@ -35,4 +35,21 @@ DocComment readDocComment(const SourceFile& file, std::uint32_t offset);
 // `@tag` is kept as plain text instead of failing.
 DocComment parseDocComment(const std::vector<std::string>& lines);
 
+// One `@allowPerfCost("category")` directive found on a `//`/`///` line:
+// the 1-based line it sits on and the category string as written (unknown
+// categories are returned as-is so the analyzer can report CP3424).
+struct PerfCostDirective {
+    std::uint32_t line = 0;
+    std::string category;
+};
+
+// Scans a source file line by line for performance-acknowledgement
+// directives (Slice A): a line whose trimmed start begins with `//`
+// (covering `///`) and contains `@allowPerfCost("<category>")`. Like the
+// doc reader above this is a raw-text scan; string/template contents that
+// happen to start a line with `//` can false-positive, accepted exactly as
+// the doc reader accepts its own limits.
+std::vector<PerfCostDirective> scanAllowPerfCostDirectives(
+    const SourceFile& file);
+
 }  // namespace cp3

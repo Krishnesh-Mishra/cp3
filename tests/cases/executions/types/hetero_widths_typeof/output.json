@@ -1,0 +1,5 @@
+{
+  "mode": "run",
+  "stdout": "u64\nbool\nf32\nstring\ni32\nf64\nbool\nstring\nnull\nundefined\nobject\nobject\n",
+  "exitCode": 0
+}

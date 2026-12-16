@@ -141,6 +141,11 @@ void Analyzer::run(Program& program) {
     computeFunctionEffects(program);
     computeStaticInitializers(program);
     computeDevirtualizedCalls(program);
+    // Slice A: unknown @allowPerfCost directive categories in this unit's
+    // own file are CP3424 even when no hetero union was gated.
+    if (program.span.valid() && program.span.file != nullptr) {
+        reportUnknownPerfDirectives(*program.span.file);
+    }
 }
 
 // =============================================================================

@@ -1,0 +1,2 @@
+// @allowPerfCost("heterogeneous-union")
+function f(a: i32 | string): i32 { return a * 2; }

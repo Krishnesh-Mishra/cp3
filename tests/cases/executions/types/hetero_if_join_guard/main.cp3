@@ -1,0 +1,14 @@
+import console from "std/console";
+import process from "std/process";
+
+// @allowPerfCost("heterogeneous-union")
+let a: i32 | string = 10;
+if (process.pid > 0) {
+  a = "joined";
+}
+console.log(typeof a);
+if (typeof a === "string") {
+  console.log(a.length);
+} else {
+  console.log(a * 2);
+}

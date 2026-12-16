@@ -1,5 +1,5 @@
 {
   "mode": "run",
-  "stdout": "x\nfalse\ntrue\nnum\nstr\n",
+  "stdout": "x\nfalse\ntrue\nstr\nstr\n",
   "exitCode": 0
 }

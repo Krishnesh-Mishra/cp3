@@ -32,6 +32,7 @@
 #include <type_traits>
 #include <typeinfo>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include "cp3/core/array_storage.hpp"
@@ -1033,6 +1034,27 @@ struct Cloner<OptionalHandle<E>> {
             return OptionalHandle<E>{};
         }
         return OptionalHandle<E>(cp3::runtime::clone(*value));
+    }
+};
+
+// Variant (a cp3 union value, including the general heterogeneous arm-(e)
+// unions): clone the held alternative through `clone` and re-wrap it at the
+// same alternative, so an `Array<std::variant<...>>` (or a
+// `std::optional<std::variant<...>>`, via the optional cloner above) clones
+// element-wise like every other element type. Selected by the
+// `Cloner<std::remove_cv_t<T>>` lookup in `clone` exactly like the other
+// specializations; the primary template keeps handling every non-variant
+// element instantiated before this specialization existed.
+template <class... Ts>
+struct Cloner<std::variant<Ts...>> {
+    static std::variant<Ts...> clone(const std::variant<Ts...>& value) {
+        return std::visit(
+            [](const auto& held) -> std::variant<Ts...> {
+                using Held = std::decay_t<decltype(held)>;
+                return std::variant<Ts...>(std::in_place_type<Held>,
+                                             cp3::runtime::clone(held));
+            },
+            value);
     }
 };
 

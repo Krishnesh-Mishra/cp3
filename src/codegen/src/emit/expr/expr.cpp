@@ -97,6 +97,157 @@ std::string nativeIntegerLiteralText(const std::string& raw,
            nativeIntegerToken(magnitude, *row) + ")";
 }
 
+// =============================================================================
+// Arm-(e) general heterogeneous union literal targets.
+//
+// When `expected_` is a union node classify() spelled through arm (e) (see
+// support/type/type_classify.cpp), a plain literal text would leave the
+// variant alternative to overload resolution - ambiguous or outright wrong
+// for the exact-width members. The literal arms below instead wrap the
+// converted literal in `VariantCpp(std::in_place_type<Alt>, converted)`
+// (inside `std::optional<VariantCpp>(...)` when the union carries one
+// nullish flavor), with the alternative chosen by the pinned rule:
+//   * string literal -> the `std::string` part, bool -> the `bool` part;
+//   * fractional-spelling literal -> the `float` (f32) part if present,
+//     else the `double` part;
+//   * integer-spelling literal -> the native-integer parts that exactly
+//     represent it (`nativeCanRepresentLiteral`): exactly one fit wins;
+//     several fits are a sema error, and the codegen fallback is the first
+//     fit in canonical (lexicographic) spelling order; when the only fits
+//     are float parts, `double` (f64) is preferred over `float` (f32).
+// Detection re-derives arm (e) from classify(): the node must be an acked
+// union classify spells as a Union/Optional, and the flagless stripped
+// union must NOT already classify as a value union - otherwise the
+// tagged/value/nullish-scalar arms (a)/(b)/(d) own the type with their
+// grandfathered spellings and plain literal text keeps flowing.
+// =============================================================================
+
+struct GeneralUnionTarget {
+    bool active = false;
+    std::string variantCpp;   // the inner variant spelling
+    std::string optionalCpp;  // the full spelling when optionalWrap
+    bool optionalWrap = false;
+    std::vector<Type> parts;  // non-nullish parts, first per C++ spelling
+};
+
+std::string generalPartSpelling(const Type& part) {
+    return classify(part).cpp;
+}
+
+GeneralUnionTarget generalUnionTarget(const Type& t) {
+    GeneralUnionTarget out;
+    if (t.kind != TypeKind::Union || !t.perfAcked) return out;
+    bool hasNull = false, hasUndefined = false;
+    std::vector<Type> nonNullish;
+    for (const Type& part : t.parts) {
+        if (part.isNull()) {
+            hasNull = true;
+        } else if (part.isUndefined() || part.isVoid()) {
+            hasUndefined = true;
+        } else {
+            nonNullish.push_back(part);
+        }
+    }
+    if (nonNullish.size() < 2 || (hasNull && hasUndefined)) return out;
+    const CppInfo ci = classify(t);
+    if (!ci.representable || (ci.shape != Shape::Union &&
+                              ci.shape != Shape::Optional)) {
+        return out;
+    }
+    // Grandfathered inner shapes (arms (a)/(b), or (d) over them) already
+    // classify flagless; arm (e) is the only spelling that needs the ack.
+    if (classify(Type::unionOf(nonNullish)).shape == Shape::Union) return out;
+    Type inner = Type::unionOf(nonNullish);
+    inner.perfAcked = t.perfAcked;
+    const CppInfo innerInfo = classify(inner);
+    if (!innerInfo.representable || innerInfo.shape != Shape::Union) {
+        return out;
+    }
+    out.active = true;
+    out.variantCpp = innerInfo.cpp;
+    out.optionalWrap = ci.shape == Shape::Optional;
+    out.optionalCpp = ci.cpp;
+    for (const Type& part : nonNullish) {
+        const std::string spelling = generalPartSpelling(part);
+        const bool seen = std::any_of(
+            out.parts.begin(), out.parts.end(), [&](const Type& kept) {
+                return generalPartSpelling(kept) == spelling;
+            });
+        if (!seen) out.parts.push_back(part);
+    }
+    return out;
+}
+
+std::string wrapGeneralLiteral(const GeneralUnionTarget& gt,
+                               const std::string& altCpp,
+                               const std::string& converted) {
+    std::string text = gt.variantCpp + "(std::in_place_type<" + altCpp +
+                       ">, " + converted + ")";
+    if (gt.optionalWrap) text = gt.optionalCpp + "(" + text + ")";
+    return text;
+}
+
+bool isIntegerSpelling(const std::string& raw) {
+    bool negative = false;
+    unsigned __int128 magnitude = 0;
+    return parseExactIntegerLiteral(raw, negative, magnitude);
+}
+
+// The wrapped text of a number literal (raw spelling + double value, sign
+// already applied for a negated literal) into an arm-(e) union target, or
+// "" when no alternative represents it.
+std::string generalNumberLiteralText(const GeneralUnionTarget& gt,
+                                     const std::string& raw, double value) {
+    const Type* f64Part = nullptr;
+    const Type* f32Part = nullptr;
+    std::vector<const Type*> intParts;
+    for (const Type& part : gt.parts) {
+        const std::string spelling = generalPartSpelling(part);
+        if (spelling == "double") {
+            f64Part = &part;
+        } else if (part.kind == TypeKind::Native && part.name == "f32") {
+            f32Part = &part;
+        } else if (isNativeInteger(part)) {
+            intParts.push_back(&part);
+        }
+    }
+    if (!isIntegerSpelling(raw)) {
+        // Fractional spelling: f32 if present, else f64.
+        if (f32Part != nullptr) {
+            return wrapGeneralLiteral(
+                gt, "float",
+                "static_cast<float>(" + numberLiteralText(value) + ")");
+        }
+        if (f64Part != nullptr) {
+            return wrapGeneralLiteral(gt, "double", numberLiteralText(value));
+        }
+        return std::string();
+    }
+    // Integer spelling: native-integer parts that exactly represent it, in
+    // canonical (lexicographic) spelling order.
+    std::sort(intParts.begin(), intParts.end(),
+              [](const Type* a, const Type* b) {
+                  return generalPartSpelling(*a) < generalPartSpelling(*b);
+              });
+    const Type literal = Type::numberLiteral(value, raw);
+    for (const Type* part : intParts) {
+        if (!nativeCanRepresentLiteral(*part, literal)) continue;
+        const std::string exact = nativeIntegerLiteralText(raw, *part);
+        if (!exact.empty()) {
+            return wrapGeneralLiteral(gt, generalPartSpelling(*part), exact);
+        }
+    }
+    // No integer part fits: f64 preferred over f32.
+    if (f64Part != nullptr) {
+        return wrapGeneralLiteral(gt, "double", numberLiteralText(value));
+    }
+    if (f32Part != nullptr) {
+        return wrapGeneralLiteral(
+            gt, "float", "static_cast<float>(" + numberLiteralText(value) + ")");
+    }
+    return std::string();
+}
+
 // True for a Record<string, V> / Map<string, V> receiver (the canonical
 // Record type, docs/design/record-index-signatures.md). Only the exact
 // non-nullish Map qualifies: a nullable/union receiver must be narrowed
@@ -200,15 +351,52 @@ std::string Generator::exprPlain(const Expr& e) {
                     nativeIntegerLiteralText(literal.raw, *expected_);
                 if (!exact.empty()) return exact;
             }
+            // An arm-(e) general union target pins the exact alternative.
+            if (expected_) {
+                if (const GeneralUnionTarget gt = generalUnionTarget(*expected_);
+                    gt.active) {
+                    if (std::string text = generalNumberLiteralText(
+                            gt, literal.raw, literal.value);
+                        !text.empty()) {
+                        return text;
+                    }
+                }
+            }
             return numberLiteralText(literal.value);
         }
-        case NodeKind::StringLiteral:
+        case NodeKind::StringLiteral: {
             // Emit as a typed std::string: a bare literal would bind to
             // `cp3_ts(bool)`/`cp3_truthy(bool)` and print every literal as "true".
-            return "std::string(" +
-                   cppStringLiteral(static_cast<const StringLiteral&>(e).value) + ")";
-        case NodeKind::BoolLiteral:
-            return static_cast<const BoolLiteral&>(e).value ? "true" : "false";
+            const std::string text =
+                "std::string(" +
+                cppStringLiteral(static_cast<const StringLiteral&>(e).value) + ")";
+            if (expected_) {
+                if (const GeneralUnionTarget gt = generalUnionTarget(*expected_);
+                    gt.active) {
+                    for (const Type& part : gt.parts) {
+                        if (generalPartSpelling(part) == "std::string") {
+                            return wrapGeneralLiteral(gt, "std::string", text);
+                        }
+                    }
+                }
+            }
+            return text;
+        }
+        case NodeKind::BoolLiteral: {
+            const bool value = static_cast<const BoolLiteral&>(e).value;
+            if (expected_) {
+                if (const GeneralUnionTarget gt = generalUnionTarget(*expected_);
+                    gt.active) {
+                    for (const Type& part : gt.parts) {
+                        if (generalPartSpelling(part) == "bool") {
+                            return wrapGeneralLiteral(gt, "bool",
+                                                      value ? "true" : "false");
+                        }
+                    }
+                }
+            }
+            return value ? "true" : "false";
+        }
         case NodeKind::NullLiteral:
         case NodeKind::UndefinedLiteral: {
             // A nullish literal for an optional slot must lower to
@@ -268,8 +456,15 @@ std::string Generator::exprPlain(const Expr& e) {
                 if (recv.isLiteral()) recv = recv.literalBaseType();
                 if (isStringKeyMap(recv)) {
                     needsCollections_ = true;
-                    return "(" + expr(*ix.object) + ")->get(" +
-                           expr(*ix.index) + ")";
+                    const std::string receiver = expr(*ix.object);
+                    // The key is an index operand (see indexOperandText):
+                    // the outer expectation describes the read value, not
+                    // the key, so clear it while emitting the key.
+                    const std::optional<Type> savedExpected = expected_;
+                    expected_.reset();
+                    const std::string key = expr(*ix.index);
+                    expected_ = savedExpected;
+                    return "(" + receiver + ")->get(" + key + ")";
                 }
             }
             return emitIndexExpr(ix);
@@ -603,20 +798,75 @@ std::string Generator::emitMemberRead(const MemberExpr& m) {
             Type recvType = effectiveType(*m.object);
             if (st && (st->isUnion() || st->isNullable()))
                 recvType = stripNullish(*st);
+            // Slice A declaration-init narrowing replaces the view with one
+            // member of the declared storage (`null` for a null init, the
+            // object shape for a value init) while the variable still holds
+            // the optional wrapper. Handle-ness must therefore be read off
+            // the storage's single non-nullish member, not the narrowed
+            // view: `stripNullish(null)` is unknown, which misread a
+            // `Ref`-held object/class as a value shape and emitted `.field`
+            // on the handle. Single-member only: a multi-member (arm-e)
+            // stripped storage is a variant union and keeps the existing
+            // view-based decision (its reads unwrap via `std::get` in
+            // emitIdentifier, untouched here).
+            if (m.object->kind == NodeKind::Identifier) {
+                const auto& idNode =
+                    static_cast<const Identifier&>(*m.object);
+                if (const auto binding = lookup(idNode.name)) {
+                    const CppInfo storageInfo = classify(binding->type);
+                    const bool storageWrapper =
+                        storageInfo.shape == Shape::Optional ||
+                        storageInfo.shape == Shape::Maybe ||
+                        isOptionalSpelling(storageInfo.cpp);
+                    if (storageWrapper) {
+                        const Type storedMember =
+                            stripNullish(binding->type);
+                        if (!storedMember.isUnknown() &&
+                            !storedMember.isNullish() &&
+                            !storedMember.isUnion() &&
+                            !storedMember.isNullable()) {
+                            recvType = storedMember;
+                        }
+                    }
+                }
+            }
             // A class handle and a plain object shape are both held behind a
             // `Ref<T>`, so the field read uses `->` for either. Only the
             // remaining value shapes (a string, a primitive union) read
             // through the optional's value itself.
-            bool isHandle = classModelOf(stripNullish(recvType)) != nullptr;
+            const ClassModel* recvModel =
+                classModelOf(stripNullish(recvType));
+            bool isHandle = recvModel != nullptr;
+            std::vector<ObjectField> recvFields;
             if (!isHandle) {
                 std::string structName;
-                std::vector<ObjectField> fields;
-                isHandle =
-                    objectShapeOf(stripNullish(recvType), structName, fields);
+                isHandle = objectShapeOf(stripNullish(recvType), structName,
+                                         recvFields);
             }
             const Type* mt = sema_.typeOf(m.nodeId);
-            const CppInfo mi =
-                mt ? classify(stripNullish(*mt)) : CppInfo{};
+            CppInfo mi = mt ? classify(stripNullish(*mt)) : CppInfo{};
+            if (!mi.representable) {
+                // A null-init narrowed view types this read ambient, so
+                // `mt` carries no member spelling. Recover it from the
+                // resolved storage shape above instead of falling back to
+                // `optional<double>` for every field type.
+                for (const ObjectField& field : recvFields) {
+                    if (field.name == m.property) {
+                        mi = classify(stripNullish(field.type));
+                        break;
+                    }
+                }
+                if (!mi.representable && recvModel != nullptr &&
+                    findClassAccessor(*recvModel, m.property, true) ==
+                        nullptr) {
+                    if (const ClassMemberModel* mem =
+                            findClassMemberChain(*recvModel, m.property,
+                                                 nullptr);
+                        mem != nullptr && !mem->isMethod && !mem->isStatic) {
+                        mi = classify(stripNullish(mem->type));
+                    }
+                }
+            }
             const std::string optType =
                 (mi.shape == Shape::Optional || mi.shape == Shape::Maybe)
                     ? mi.cpp
@@ -751,8 +1001,12 @@ std::string Generator::emitIdentifier(const Identifier& id) {
         const CppInfo di = classify(binding->type);
         if (nonNullish.size() >= 2 &&
             (di.shape == Shape::Optional || di.shape == Shape::Maybe)) {
-            const CppInfo diInner =
-                classify(Type::unionOf(std::move(nonNullish)));
+            // The stripped rebuild carries the outer union's acknowledgement
+            // (a fresh `unionOf` of the parts is unacked), so an arm-(e)
+            // inner variant classifies as a union here too.
+            Type innerType = Type::unionOf(nonNullish);
+            innerType.perfAcked = binding->type.perfAcked;
+            const CppInfo diInner = classify(innerType);
             if (diInner.shape == Shape::Union) {
                 const Type* narrowed = sema_.typeOf(id.nodeId);
                 const CppInfo ni =
@@ -760,7 +1014,17 @@ std::string Generator::emitIdentifier(const Identifier& id) {
                 if (ni.shape == Shape::Union) {
                     return "(*(" + text + "))";
                 }
-                if (isPrimitiveShape(ni.shape)) {
+                // An arm-(e) inner may also narrow to a class/handle, object
+                // or enum alternative; its spelling is the variant member
+                // spelling (unique by the classify dedup), so the same
+                // `std::get` unwrap applies. Grandfathered inner shapes
+                // keep the primitive-only gate.
+                const bool general =
+                    generalUnionTarget(binding->type).active;
+                if (isPrimitiveShape(ni.shape) ||
+                    (general && (ni.shape == Shape::ClassRef ||
+                                 ni.shape == Shape::Object ||
+                                 ni.shape == Shape::Enum))) {
                     return "std::get<" + ni.cpp + ">(*(" + text + "))";
                 }
             }
@@ -786,7 +1050,13 @@ std::string Generator::emitIdentifier(const Identifier& id) {
         // A mixed-family scalar union stored as std::variant<double,
         // std::string[, bool]>: sema narrowed the use site to a single member,
         // so spell that alternative with std::get<> (alternatives are unique).
-        if (primitive && di.shape == Shape::Union) {
+        // An arm-(e) variant narrows to class/handle, object and enum
+        // alternatives the same way (unique member spellings by dedup).
+        const bool generalAlternative =
+            generalUnionTarget(binding->type).active &&
+            (ni.shape == Shape::ClassRef || ni.shape == Shape::Object ||
+             ni.shape == Shape::Enum);
+        if ((primitive || generalAlternative) && di.shape == Shape::Union) {
             return "std::get<" + ni.cpp + ">(" + text + ")";
         }
     }
@@ -830,7 +1100,28 @@ std::string Generator::tsCall(const Expr& e) {
     }
     // A `T | null` optional prints "null" when empty, whereas a
     // `T | undefined` / `T?` optional prints "undefined".
-    if (ci.shape == Shape::Optional && ci.emptyKind == NullishKind::Null) {
+    CppInfo flavor = ci;
+    if (e.kind == NodeKind::Identifier &&
+        (ci.type.isNull() || ci.type.isUndefined())) {
+        // A declaration initializer (or a condition) narrowed this read to
+        // a nullish member view (`let v: f64 | null = null` reads as `null`)
+        // while the variable still holds the declared optional storage, so
+        // `ci` above lost the storage flavor. Recover it from the binding:
+        // the empty slot renders the storage's flavor name (the `Maybe`
+        // spelling keeps the plain path - its own `cp3_ts` prints the
+        // stored flavor; a plain `null` binding's storage is Shape::Null
+        // and never reaches this branch either).
+        const auto& id = static_cast<const Identifier&>(e);
+        if (const auto binding = lookup(id.name)) {
+            const CppInfo storage = classify(binding->type);
+            if (storage.shape == Shape::Optional ||
+                storage.shape == Shape::Maybe) {
+                flavor = storage;
+            }
+        }
+    }
+    if (flavor.shape == Shape::Optional &&
+        flavor.emptyKind == NullishKind::Null) {
         return "cp3_ts_null(" + expr(e) + ")";
     }
     return "cp3_ts(" + expr(e) + ")";
@@ -949,10 +1240,26 @@ std::string Generator::emitBinary(const BinaryExpr& b) {
     const CppInfo R = info(*b.right);
     if (b.op == BinaryOp::Add &&
         L.shape == Shape::String && R.shape == Shape::String) {
-        return emitStringAddition(b);
+        // An arm-(e) union expectation (e.g. a union-typed function return
+        // leaking through the body) must not wrap the operands: they are
+        // plain strings here, not union values.
+        const std::optional<Type> savedExpected = expected_;
+        const bool generalExpected =
+            expected_ && generalUnionTarget(*expected_).active;
+        if (generalExpected) expected_.reset();
+        std::string text = emitStringAddition(b);
+        if (generalExpected) expected_ = savedExpected;
+        return text;
     }
+    // Same guard for the general operand emission below: a comparison or
+    // arithmetic operand is the value it is, never the leaked expectation.
+    const std::optional<Type> savedExpected = expected_;
+    const bool generalExpected =
+        expected_ && generalUnionTarget(*expected_).active;
+    if (generalExpected) expected_.reset();
     std::string lhs = cmp ? exprCmp(*b.left) : expr(*b.left);
     std::string rhs = cmp ? exprCmp(*b.right) : expr(*b.right);
+    if (generalExpected) expected_ = savedExpected;
     // A bare `enum class` does not participate in arithmetic (spec 04).
     // A non-relational operand of enum shape lowers through its underlying
     // value; the relational ops compare two one-typed enums directly and
@@ -1430,6 +1737,30 @@ std::string Generator::emitUnary(const UnaryExpr& u) {
         case UnaryOp::Not:
             return "(! " + cond(*u.operand) + ")";
         case UnaryOp::Negate: {
+            // A negated literal into an arm-(e) union picks its alternative
+            // with the sign applied (the operand alone would not fit a
+            // signed width whose magnitude it exceeds).
+            if (u.operand && u.operand->kind == NodeKind::NumberLiteral &&
+                expected_) {
+                if (const GeneralUnionTarget gt = generalUnionTarget(*expected_);
+                    gt.active) {
+                    const auto& literal =
+                        static_cast<const NumberLiteral&>(*u.operand);
+                    if (std::string text = generalNumberLiteralText(
+                            gt, "-" + literal.raw, -literal.value);
+                        !text.empty()) {
+                        return text;
+                    }
+                    // No alternative represents it: emit the plain negated
+                    // operand with the union expectation cleared, so the
+                    // operand literal is not itself wrapped.
+                    const std::optional<Type> saved = expected_;
+                    expected_.reset();
+                    std::string text = "(-(" + expr(*u.operand) + "))";
+                    expected_ = saved;
+                    return text;
+                }
+            }
             // `-9223372036854775808` as an i64: the positive magnitude does
             // not fit the target, so the exact spelling belongs to the unary
             // expression, not to its operand.
@@ -1451,8 +1782,27 @@ std::string Generator::emitUnary(const UnaryExpr& u) {
             }
             return "(-(" + expr(*u.operand) + "))";
         }
-        case UnaryOp::Plus:
+        case UnaryOp::Plus: {
+            if (u.operand && u.operand->kind == NodeKind::NumberLiteral &&
+                expected_) {
+                if (const GeneralUnionTarget gt = generalUnionTarget(*expected_);
+                    gt.active) {
+                    const auto& literal =
+                        static_cast<const NumberLiteral&>(*u.operand);
+                    if (std::string text = generalNumberLiteralText(
+                            gt, literal.raw, literal.value);
+                        !text.empty()) {
+                        return text;
+                    }
+                    const std::optional<Type> saved = expected_;
+                    expected_.reset();
+                    std::string text = "(+(" + expr(*u.operand) + "))";
+                    expected_ = saved;
+                    return text;
+                }
+            }
             return "(+(" + expr(*u.operand) + "))";
+        }
         case UnaryOp::BitNot:
             // Native integers keep `~` (no ToInt32 truncation).
             if (info(*u.operand).shape == Shape::Native) {

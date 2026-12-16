@@ -5,7 +5,9 @@
 // =============================================================================
 #include "detail/pkg/package_json.hpp"
 
+#include <algorithm>
 #include <system_error>
+#include <vector>
 
 #include "detail/core/util.hpp"
 #include "detail/pkg/cp3pak.hpp"
@@ -97,6 +99,91 @@ bool validateProjectManifest(const fs::path& root, std::string& err) {
     return validateProjectManifestFields(manifest, err);
 }
 
+namespace {
+
+// Plain Levenshtein distance over bytes (categories are ASCII); used only
+// for the did-you-mean suggestion on an unknown allowPerfCost category.
+std::size_t editDistance(const std::string& a, const std::string& b) {
+    std::vector<std::size_t> prev(b.size() + 1);
+    std::vector<std::size_t> cur(b.size() + 1);
+    for (std::size_t j = 0; j <= b.size(); ++j) prev[j] = j;
+    for (std::size_t i = 1; i <= a.size(); ++i) {
+        cur[0] = i;
+        for (std::size_t j = 1; j <= b.size(); ++j) {
+            const std::size_t cost = a[i - 1] == b[j - 1] ? 0 : 1;
+            cur[j] = std::min({prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + cost});
+        }
+        prev.swap(cur);
+    }
+    return prev[b.size()];
+}
+
+const char* perfCostDidYouMean(const std::string& bad) {
+    const char* best = nullptr;
+    std::size_t bestDistance = 3;  // only distances <= 2 suggest
+    for (const char* candidate : {kPerfCostCategoryUnion, kPerfCostCategoryArray}) {
+        const std::size_t distance = editDistance(bad, candidate);
+        if (distance < bestDistance) {
+            bestDistance = distance;
+            best = candidate;
+        }
+    }
+    return best;
+}
+
+}  // namespace
+
+bool readAllowPerfCost(const JsonValue& manifest,
+                       std::vector<std::string>& out, std::string& err) {
+    out.clear();
+    err.clear();
+    const JsonValue* compiler = manifest.find("compiler");
+    if (compiler == nullptr) return true;
+    if (!compiler->isObject()) {
+        err = "package.json: \"compiler\" must be an object";
+        return false;
+    }
+    const JsonValue* value = compiler->find("allowPerfCost");
+    if (value == nullptr) return true;
+    if (!value->isArray()) {
+        err = "package.json: \"compiler.allowPerfCost\" must be an array of "
+              "category strings";
+        return false;
+    }
+    for (const JsonValue& entry : value->array) {
+        if (!entry.isString()) {
+            err = "package.json: \"compiler.allowPerfCost\" must be an "
+                  "array of category strings";
+            return false;
+        }
+        if (!isPerfCostCategory(entry.string)) {
+            err = "package.json: unknown allowPerfCost category \"" +
+                  entry.string +
+                  "\" (CP3424); valid categories are \"" +
+                  kPerfCostCategoryUnion + "\", \"" + kPerfCostCategoryArray +
+                  "\"";
+            if (const char* suggestion = perfCostDidYouMean(entry.string)) {
+                err += "; did you mean \"" + std::string(suggestion) + "\"?";
+            }
+            return false;
+        }
+        out.push_back(entry.string);
+    }
+    return true;
+}
+
+bool allowPerfCostForRoot(const fs::path& root,
+                          std::vector<std::string>& out, std::string& err) {
+    out.clear();
+    err.clear();
+    if (root.empty()) return true;
+    std::error_code ec;
+    if (!fs::is_regular_file(root / "package.json", ec)) return true;
+    JsonValue manifest;
+    if (!loadPackageJson(root, manifest, err)) return false;
+    return readAllowPerfCost(manifest, out, err);
+}
+
 bool validateProjectManifestFields(const JsonValue& manifest, std::string& err) {
     if (!manifest.isObject()) {
         err = "package.json: top-level value must be an object";
@@ -113,8 +200,14 @@ bool validateProjectManifestFields(const JsonValue& manifest, std::string& err) 
     if (manifest.find("typeSystem")) {
         err = "package.json: remove the retired \"typeSystem\" field. "
               "See the native numeric type reference at "
-              "docs/content/language/07-native-types/01-project-type-system.md.";
+              "docs/content/language/04-numbers/02-native-fixed-width-types.md.";
         return false;
+    }
+    // Slice A: an unknown compiler.allowPerfCost category is a hard
+    // manifest error (CP3424), like the retired fields above.
+    {
+        std::vector<std::string> categories;
+        if (!readAllowPerfCost(manifest, categories, err)) return false;
     }
     return true;
 }

@@ -69,6 +69,12 @@ struct Type {
     //   others   : unused in M1
     std::vector<Type> parts;
 
+    // Slice A: this (union) type carries an explicit performance
+    // acknowledgement for its heterogeneous shape (directive, package
+    // config, or an acknowledged alias expansion). Deliberately NOT part
+    // of operator==: acknowledgement is provenance, not identity.
+    bool perfAcked = false;
+
     // Printable label: class/enum/type-param name, object-type label, etc.
     // Empty for primitives.
     std::string name;

@@ -103,6 +103,25 @@ public:
         Type type;
     };
 
+    // Slice A: the flattened shape of a (possibly nested) union for the
+    // performance-cost gate: its non-nullish parts and nullish flavors.
+    struct PerfHeteroInfo {
+        std::vector<Type> nonNullish;
+        bool hasNull = false;
+        bool hasUndefined = false;
+        bool grandfathered = false;
+    };
+
+    // Slice A: snapshot taken at a loop head (stmt_check.cpp) so narrowed
+    // views of bindings declared outside the loop widen to their declared
+    // types for the body and the pre-loop views are restored afterwards.
+    struct LoopWidenState {
+        std::unordered_map<std::uint32_t, Type> savedByKey;
+        std::unordered_map<std::string, Type> savedMembers;
+        std::vector<std::unordered_map<std::string, Type>> savedScopeTypes;
+        std::size_t scopeDepth = 0;
+    };
+
 private:
     // --- diagnostics ----------------------------------------------------------
     // Anchors diagnostics to column 1 of the offending node's begin line (D2).
@@ -349,8 +368,44 @@ private:
     // `defaultLiteralType` plus the CP3401 diagnostic a literal above u128
     // gets.
     Type defaultLiteralTypeFor(const Type& t, const SourceSpan& span);
-    // Refuse a non-nullish union that mixes a native with another member.
-    void rejectNativeUnion(const Type& result, const SourceSpan& span);
+    // The Slice A heterogeneous-union/array gate (native_types.cpp): a
+    // direct UnionType annotation with >= 2 non-nullish parts needs a
+    // performance acknowledgement unless grandfathered; marks `result`
+    // perfAcked when an acknowledgement satisfies it.
+    void rejectNativeUnion(Type& result, const SourceSpan& span);
+    // The flattened hetero shape of `t` (union/nullable parts spliced).
+    PerfHeteroInfo perfHeteroInfoFor(const Type& t) const;
+    // Grandfathered shapes never need an acknowledgement: the tagged
+    // native-import permutation, and the {f64,string,bool}-family shapes
+    // (>= 2 distinct families, at most one nullish flavor).
+    bool perfIsGrandfathered(const Type& original,
+                             const PerfHeteroInfo& info) const;
+    bool configAllowsPerfCost(const std::string& category) const;
+    // True when the line immediately above `span`'s line carries
+    // `@allowPerfCost("<category>")`; also reports unknown directive
+    // categories in `span`'s file (CP3424, once per directive line).
+    bool perfDirectiveSatisfies(const SourceSpan& span,
+                                const std::string& category);
+    void reportUnknownPerfDirectives(const SourceFile& file);
+    void emitPerfCostError(const Type& shownType, const SourceSpan& span,
+                           const std::string& category,
+                           const PerfHeteroInfo& info);
+    void emitPerfDuplicateError(const Type& first, const Type& second,
+                                const std::string& spelling,
+                                const SourceSpan& span);
+    void emitPerfBothNullishError(const Type& shownType,
+                                  const SourceSpan& span);
+    // Post-substitution acknowledgement check for an expanded type
+    // (generic alias/function instantiation, alias used as an array
+    // element): emits CP3422/CP3423 when no acknowledgement covers the
+    // hetero shape `result` now has, and marks it perfAcked when one does.
+    void requirePerfAckForExpandedType(Type& result, const SourceSpan& span,
+                                       bool unwrapArrays,
+                                       const std::string* aliasName = nullptr);
+    // CP3411 when a numeric literal fits more than one native-integer
+    // alternative of a hetero-requiring union target (native_types.cpp).
+    void checkAmbiguousNumericLiteral(const Type& literal, const Type& target,
+                                      const SourceSpan& span);
     Type resolveLiteralType(LiteralType& lt);
     void addPropertySignature(std::vector<Field>& fields, bool& open,
                               PropertySignature& ps);
@@ -757,6 +812,15 @@ private:
     bool isWeakMemberTarget(const MemberExpr& m) const;
     void narrowAssignmentView(Expr& ae, const Type& stored,
                               const SourceSpan& span);
+    // The view a binding shows after `stored` lands in a slot declared
+    // `slot` (ops_check.cpp): a union member the stored value adopts,
+    // never a widened literal base.
+    Type narrowedViewForStored(const Type& stored, const Type& slot);
+    // Slice A call/await invalidation (ops_check.cpp): after a call,
+    // mutable bindings captured by a nested function lose their narrowed
+    // views (const and non-captured mutable bindings keep theirs) and
+    // every member narrowing is dropped.
+    void invalidateNarrowingAfterCall();
     Type compoundResult(AssignOp op, const Type& targetType, const Type& valType,
                         const SourceSpan& span);
     Type targetTypeOf(Expr& target);
@@ -818,6 +882,13 @@ private:
     void applyConditionNarrowings(const std::vector<ConditionNarrowing>& in,
                                   bool inverted);
     std::string memberKeyFor(Expr& e);
+    // Slice A loop-head widening (stmt_check.cpp): snapshots the narrowed
+    // views and resets mutable bindings declared outside the loop to
+    // their declared types; `endLoopWidening` restores the snapshot and
+    // drops body-local narrowings.
+    LoopWidenState beginLoopWidening();
+    void endLoopWidening(LoopWidenState& state);
+    Binding* findBindingByDeclId(std::uint32_t declNodeId);
     void analyzeWhile(WhileStatement& stmt);
     void analyzeDoWhile(DoWhileStatement& stmt);
     void analyzeFor(ForStatement& stmt);
@@ -860,6 +931,22 @@ private:
     std::vector<std::unordered_map<std::string, Binding>> scopes_;
     std::unordered_map<std::string, Shape> shapes_;
     std::unordered_map<std::string, Type> typeNames_;
+    // Slice A: the performance categories an alias was acknowledged for at
+    // its declaration (bit 1 = heterogeneous-union, bit 2 =
+    // heterogeneous-array), by alias name.
+    std::unordered_map<std::string, std::uint8_t> aliasPerf_;
+    // Slice A: > 0 while resolving the element of an ArrayType annotation,
+    // so a (possibly nested) union element is gated as heterogeneous-array.
+    int arrayTypeDepth_ = 0;
+    // Slice A: while re-registering an imported declaration's body in this
+    // unit (preRegisterImportTypes), the perf gate is suppressed - the
+    // owning unit's own analysis already judged it under its own package
+    // config, and imported bodies are treated as acknowledged here.
+    bool suppressPerfGate_ = false;
+    // Dedupe keys for CP3424 reports (file|line|category) and for CP3422/
+    // CP3423 acknowledgment failures at one line+category.
+    std::unordered_set<std::string> perfUnknownReported_;
+    std::unordered_set<std::string> perfErrorReported_;
     // A generic type alias's own type parameter names, by alias name: a use
     // site substitutes its type arguments into the aliased type.
     std::unordered_map<std::string, std::vector<std::string>> typeAliasParams_;
@@ -951,6 +1038,18 @@ private:
     std::vector<std::unordered_map<std::uint32_t, Type>> narrowedBindingScopes_;
     std::vector<bool> scopeRestoresFlow_;
     std::unordered_map<std::uint32_t, Type> narrowedBindingsByKey_;
+    // Slice A capture tracking: the scope-stack index of the innermost
+    // function body's own scope (pushed by `enterFunctionBody`, popped by
+    // `leaveFunctionBody`, stmt_check.cpp), and the declNodeIds `lookup`
+    // has resolved from a scope below it (scopes.cpp). Such a binding was
+    // referenced from inside a nested function/arrow and may be rewritten
+    // when a call runs that function, so invalidation drops its view. The
+    // id set persists across `overrideBinding` shadow replacement (and
+    // branch-scope pops) that would otherwise lose the `Binding::captured`
+    // flag on the shadow object; `capturedDeclIds_` is mutable because
+    // `lookup` is a const observer (cf. `usedNames_`).
+    std::vector<std::size_t> funcScopeBases_;
+    mutable std::unordered_set<std::uint32_t> capturedDeclIds_;
     // The key from the last detectNullNarrowing call (base id + property).
     std::string memberKey_;
     struct FuncCtx {

@@ -131,9 +131,25 @@ void Analyzer::popScope() {
 bool Analyzer::lookup(const std::string& name, Binding& out,
                       bool countAsUse) const {
     if (countAsUse) usedNames_.insert(name);
-    for (auto it = scopes_.rbegin(); it != scopes_.rend(); ++it) {
-        const auto found = it->find(name);
-        if (found != it->end()) {
+    for (std::size_t rev = 0; rev < scopes_.size(); ++rev) {
+        const std::size_t scopeIndex = scopes_.size() - 1 - rev;
+        const auto& scopeMap = scopes_[scopeIndex];
+        const auto found = scopeMap.find(name);
+        if (found != scopeMap.end()) {
+            // Slice A capture marking: resolving below the innermost
+            // function body's own scope means this reference sits inside a
+            // nested function/arrow, which may rewrite the binding when a
+            // later call runs it. Marking is not gated on `countAsUse`: an
+            // assignment target inside a closure captures just as a read
+            // does. `scopes_` is logically mutable here (cf. `usedNames_`).
+            if (!funcScopeBases_.empty() &&
+                scopeIndex < funcScopeBases_.back()) {
+                Binding& stored = const_cast<Binding&>(found->second);
+                stored.captured = true;
+                if (stored.declNodeId != 0) {
+                    capturedDeclIds_.insert(stored.declNodeId);
+                }
+            }
             out = found->second;
             // A binding-scoped narrowing recorded at an inner scope position
             // (e.g. `if (x === undefined) { x = 4; } return x + 1;`) survives
@@ -148,6 +164,18 @@ bool Analyzer::lookup(const std::string& name, Binding& out,
         }
     }
     return false;
+}
+
+Binding* Analyzer::findBindingByDeclId(std::uint32_t declNodeId) {
+    if (declNodeId == 0) return nullptr;
+    for (auto scopeIt = scopes_.rbegin(); scopeIt != scopes_.rend();
+         ++scopeIt) {
+        for (auto& [name, binding] : *scopeIt) {
+            (void)name;
+            if (binding.declNodeId == declNodeId) return &binding;
+        }
+    }
+    return nullptr;
 }
 
 std::vector<std::string> Analyzer::visibleNames() const {
@@ -388,6 +416,12 @@ void Analyzer::preRegisterImportTypes() {
             }
         }
     };
+    // Slice A: imported bodies are judged by their owning unit under its
+    // own package config; re-resolving them here runs under this unit's
+    // config, so the perf gate is suppressed for these passes (an
+    // acknowledged imported alias still records its bit via the
+    // suppressed gate's perfAcked marking).
+    suppressPerfGate_ = true;
     for (const auto& [name, binding] : *imports_) {
         if (name.empty() || !binding.isType) continue;
         if (binding.classDecl == nullptr) continue;
@@ -403,6 +437,7 @@ void Analyzer::preRegisterImportTypes() {
         if (binding.aliasDecl == nullptr) continue;
         reRegister(binding);
     }
+    suppressPerfGate_ = false;
 }
 
 void Analyzer::declareImported(const std::string& name,
@@ -467,6 +502,9 @@ void Analyzer::overrideBinding(const std::string& name, const Type& type,
                                : existing.declaredType)
                          : type;
     b.isConst = had && existing.isConst;
+    // Slice A: the shadow replaces the stored binding object, so carry the
+    // capture mark across (the lookup above may itself have just set it).
+    b.captured = had && existing.captured;
     b.declNodeId = had ? existing.declNodeId : 0;
     b.isAmbient = isAmbientType(type);
     b.publish = false;

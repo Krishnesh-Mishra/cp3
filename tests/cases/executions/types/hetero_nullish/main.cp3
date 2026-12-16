@@ -1,0 +1,19 @@
+import console from "std/console";
+
+// @allowPerfCost("heterogeneous-union")
+let x: i32 | string | null = 7;
+console.log(typeof x);
+x = null;
+console.log(typeof x);
+if (x === null) {
+  console.log("is-null");
+} else {
+  console.log("not-null");
+}
+x = 7;
+console.log(typeof x);
+if (x === null) {
+  console.log("is-null");
+} else {
+  console.log(x * 2);
+}

@@ -931,11 +931,37 @@ void analyzeProgramGraph(ModuleGraph& graph, SemaResult& entrySema,
                          DiagnosticSink& sink, const CompileOptions& compile) {
     const std::vector<CompilationUnit*> order = analysisOrder(graph);
     ExportCollector exports(graph, entrySema, unitSemas);
+    // Slice A: allowPerfCost is per package - each unit is analyzed under
+    // its own packageRoot manifest only (a dependency never inherits the
+    // entry's list, and vice versa). Read once per distinct root.
+    std::unordered_map<std::string, std::vector<std::string>>
+        perfCostByRoot;
     for (CompilationUnit* unit : order) {
         if (unit == nullptr || !unit->ast) continue;
         const ImportedBindings imports = exports.importsFor(*unit);
         SemaResult& out = unit->isEntry ? entrySema : unitSemas[unit->id];
         CompileOptions options = compile;
+        {
+            const std::string rootKey =
+                unit->packageRoot.generic_string();
+            const auto cached = perfCostByRoot.find(rootKey);
+            if (cached != perfCostByRoot.end()) {
+                options.allowPerfCost = cached->second;
+            } else {
+                std::vector<std::string> categories;
+                std::string manifestErr;
+                // On a manifest error the loader's package validator has
+                // already surfaced it for this root (loadModuleGraph
+                // wires validateProjectManifest per packageRoot, and the
+                // check/run entry points validate the entry manifest up
+                // front); the unit proceeds with an empty list rather
+                // than reporting the same manifest twice.
+                (void)allowPerfCostForRoot(unit->packageRoot, categories,
+                                           manifestErr);
+                perfCostByRoot.emplace(rootKey, categories);
+                options.allowPerfCost = std::move(categories);
+            }
+        }
         const std::string packageRoot = unit->packageRoot.generic_string();
         std::erase_if(options.nativeBindings, [&](const NativeBinding& binding) {
             return std::find(binding.packageRoots.begin(), binding.packageRoots.end(), packageRoot) ==

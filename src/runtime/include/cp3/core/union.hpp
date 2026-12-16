@@ -4,7 +4,12 @@
 // ADDITIVE to the generated-code ABI (D14): header-only, every entry inline or
 // a template. A cp3 union over primitives (`number | string`, and the wider
 // `number | string | boolean`) lowers to `std::variant<double, std::string,
-// bool>` (canonical member order; only the members present are emitted). These
+// bool>` (canonical member order; only the members present are emitted). A
+// general heterogeneous union (classify arm (e): exact native widths, `f32`,
+// class handles, ...) lowers to `std::variant<...>` over the exact member
+// spellings (lexicographic, `double` last); every helper below is a
+// `std::visit` template, so such a variant works wherever the primitive
+// variants do. These
 // helpers are what `typeof`, `===`/`==` and truthiness of such a value go
 // through:
 //   * `typeof` reports the held alternative;
@@ -23,7 +28,10 @@
 #pragma once
 
 #include <cmath>
+#include <cstddef>
+#include <cstdint>
 #include <cstdlib>
+#include <functional>
 #include <limits>
 #include <string>
 #include <type_traits>
@@ -60,14 +68,84 @@ inline double toNumber(const std::string& raw) {
     return value;
 }
 
-// `typeof` of a union value: report the held alternative.
+// `typeof` of a union value: report the held alternative under its exact
+// native name (the GLOBAL correction: widths spell themselves, `double` is
+// "f64", `float` is "f32", `bool` is "bool", a null slot is "null"). The
+// i64/u64 int64_t/size_t aliases share the C++ type `std::int64_t` /
+// `std::uint64_t` (`std::ptrdiff_t` is the same type on LP64, `std::size_t`
+// likewise), so an `isize`/`usize` alternative held in a variant reads
+// "i64"/"u64" here - the C++ type carries no bit of information that could
+// distinguish the two spellings (sema guards the `isize`/`usize` names on
+// the static side, where they are known).
+//
+// The fallback for every other alternative keeps the scalar runtime answer
+// when one exists (`::cp3::runtime::typeOf`: handles and references are
+// "object", `Undefined` is "undefined"); a `std::function` alternative is
+// "function", and anything else with no scalar answer is a reference-like
+// "object". An enum-class alternative is a `long long` at this layer, so it
+// reads "i64" (a string-backed enum is indistinguishable from a
+// number-backed one by C++ type alone; codegen's static typeof arm knows
+// the backing and answers there).
+template <class T>
+inline constexpr bool isStdFunction = false;
+template <class Sig>
+inline constexpr bool isStdFunction<std::function<Sig>> = true;
+
 template <class... Ts>
 inline std::string typeOf(const std::variant<Ts...>& v) {
     return std::visit([](const auto& held) -> std::string {
-        if constexpr (numericAlternative<std::decay_t<decltype(held)>>) {
-            return "number";
-        } else {
+        using Held = std::decay_t<decltype(held)>;
+        if constexpr (std::is_same_v<Held, bool>) {
+            return "bool";
+        } else if constexpr (std::is_same_v<Held, double>) {
+            return "f64";
+        } else if constexpr (std::is_same_v<Held, float>) {
+            return "f32";
+        } else if constexpr (std::is_same_v<Held, long double>) {
+            return "f64";
+        } else if constexpr (std::is_same_v<Held, std::int8_t>) {
+            return "i8";
+        } else if constexpr (std::is_same_v<Held, std::int16_t>) {
+            return "i16";
+        } else if constexpr (std::is_same_v<Held, std::int32_t>) {
+            return "i32";
+        } else if constexpr (std::is_same_v<Held, std::int64_t> ||
+                             std::is_same_v<Held, long long>) {
+            return "i64";
+        } else if constexpr (std::is_same_v<Held, std::uint8_t>) {
+            return "u8";
+        } else if constexpr (std::is_same_v<Held, std::uint16_t>) {
+            return "u16";
+        } else if constexpr (std::is_same_v<Held, std::uint32_t>) {
+            return "u32";
+        } else if constexpr (std::is_same_v<Held, std::uint64_t> ||
+                             std::is_same_v<Held, unsigned long long>) {
+            return "u64";
+        } else if constexpr (std::is_same_v<Held, __int128>) {
+            return "i128";
+        } else if constexpr (std::is_same_v<Held, unsigned __int128>) {
+            return "u128";
+        } else if constexpr (std::is_same_v<Held, std::string>) {
+            return "string";
+        } else if constexpr (std::is_same_v<Held, std::nullptr_t>) {
+            return "null";
+        } else if constexpr (std::is_same_v<Held, Undefined>) {
+            return "undefined";
+        } else if constexpr (std::is_enum_v<Held>) {
+            return "i64";
+        } else if constexpr (isStdFunction<Held>) {
+            return "function";
+        } else if constexpr (requires { ::cp3::runtime::typeOf(held); }) {
             return ::cp3::runtime::typeOf(held);
+        } else {
+            // Handles and references (`Ref<T>`, `LocalRef<T>`, `CycleRef<T>`,
+            // arrays, collections, class instances) are "object"; a callable
+            // box with no scalar answer (`Listener`) is "function".
+            if constexpr (requires(const Held& h) { h(); }) {
+                return "function";
+            } else {
+                return "object";
+            }
         }
     }, v);
 }
@@ -87,6 +165,44 @@ inline auto textOf(const Ref<T>& v) -> decltype(v->cp3ToText()) {
     return v->cp3ToText();
 }
 
+// The wider alternatives of a general heterogeneous union (classify arm (e)):
+// a counted/cyclic handle renders through its pointee exactly like `Ref<T>`
+// (the generic handle forms below subsume `LocalRef<T>`/`CycleRef<T>` and
+// any other `->cp3ToText()` handle; the `Ref<T>` overload above stays the
+// more-specialized choice for `std::shared_ptr` alternatives). A null handle
+// renders "null" instead of dereferencing. A plain value struct with a
+// `cp3ToText()` member renders itself, an enum alternative renders its
+// underlying number, the nullish singletons render their literals, and a
+// callable alternative renders "fn" (the object-shape renderer's spelling
+// for a function field).
+template <class T>
+    requires requires(const T& v) {
+        { v->cp3ToText() } -> std::convertible_to<std::string>;
+    }
+inline std::string textOf(const T& v) {
+    return v ? v->cp3ToText() : std::string("null");
+}
+template <class T>
+    requires requires(const T& v) {
+        { v.cp3ToText() } -> std::convertible_to<std::string>;
+    }
+inline std::string textOf(const T& v) {
+    return v.cp3ToText();
+}
+template <class T>
+    requires std::is_enum_v<T>
+inline std::string textOf(T v) {
+    return std::to_string(static_cast<long long>(v));
+}
+inline std::string textOf(std::nullptr_t) {
+    return ::cp3::runtime::toString(nullptr);
+}
+inline std::string textOf(Undefined) { return ::cp3::runtime::toString(Undefined{}); }
+template <class Sig>
+inline std::string textOf(const std::function<Sig>&) {
+    return "fn";
+}
+
 // JS truthiness of one alternative (the generated `cp3_truthy` cannot be named
 // here: it lives in the generated unit's anonymous namespace).
 inline bool jsTruthy(double v) { return v != 0.0 && !std::isnan(v); }
@@ -97,10 +213,50 @@ inline bool jsTruthy(T v) {
     if constexpr (std::is_floating_point_v<T>) return v != 0 && !std::isnan(v);
     return v != 0;
 }
+// The wider alternatives of a general heterogeneous union: the nullish
+// singletons are falsy, an enum tests its underlying number, a counted
+// handle tests its null state. Every other handle/reference alternative is
+// handled by the generic fallback in `truthy` below.
+inline bool jsTruthy(std::nullptr_t) { return false; }
+inline bool jsTruthy(Undefined) { return false; }
+template <class T>
+    requires std::is_enum_v<T>
+inline bool jsTruthy(T v) {
+    return static_cast<long long>(v) != 0;
+}
+template <class T>
+inline bool jsTruthy(const LocalRef<T>& v) {
+    return static_cast<bool>(v);
+}
 
 template <class... Ts>
 inline bool truthy(const std::variant<Ts...>& v) {
-    return std::visit([](const auto& held) { return jsTruthy(held); }, v);
+    return std::visit(
+        [](const auto& held) -> bool {
+            using Held = std::decay_t<decltype(held)>;
+            if constexpr (requires { jsTruthy(held); }) {
+                return jsTruthy(held);
+            } else if constexpr (requires(const Held& h) {
+                                     static_cast<bool>(h);
+                                 }) {
+                // `Ref<T>`, `CycleRef<T>`, `OptionalHandle<H>`, an engaged
+                // `std::function`, ...: a null/empty handle is falsy.
+                return static_cast<bool>(held);
+            } else if constexpr (requires(const Held& h) {
+                                     { h->cp3Truthy() } -> std::convertible_to<bool>;
+                                 }) {
+                return held->cp3Truthy();
+            } else if constexpr (requires(const Held& h) {
+                                     { h.cp3Truthy() } -> std::convertible_to<bool>;
+                                 }) {
+                return held.cp3Truthy();
+            } else {
+                // A plain object/value alternative with no truthiness hook
+                // is truthy (JS objects always are).
+                return true;
+            }
+        },
+        v);
 }
 
 // The supported native numeric union carries its exact width, while both
@@ -119,6 +275,30 @@ inline bool numericEqual(A a, B b) {
     else if constexpr (std::is_integral_v<A>) return integerEqualsFloat(a, b);
     else if constexpr (std::is_integral_v<B>) return integerEqualsFloat(b, a);
     else return a == b;
+}
+
+// ToNumber for the loose-equality fallback, extended over the wider
+// alternatives of a general heterogeneous union: the scalar cases are
+// exactly `toNumber` above (identical behavior for the existing primitive
+// variant shapes); an enum coerces through its underlying number, `null`
+// coerces to 0 and `undefined` to NaN (ECMAScript), and every other
+// alternative (a handle, a reference, a callable) has no numeric coercion
+// here and coerces to NaN - NaN equals nothing, so the loose comparison is
+// simply false, matching the fixed-type path's type-mismatch answer.
+template <class T>
+inline double unionToNumber(const T& v) {
+    using Held = std::decay_t<T>;
+    if constexpr (std::is_same_v<Held, double> || numericAlternative<Held> ||
+                  std::is_same_v<Held, bool> ||
+                  std::is_same_v<Held, std::string>) {
+        return toNumber(v);
+    } else if constexpr (std::is_enum_v<Held>) {
+        return static_cast<double>(static_cast<long long>(v));
+    } else if constexpr (std::is_same_v<Held, std::nullptr_t>) {
+        return 0.0;
+    } else {
+        return std::numeric_limits<double>::quiet_NaN();
+    }
 }
 
 // `===`: the alternatives must match; comparing a double against a string is
@@ -152,7 +332,7 @@ inline bool looseEq(const std::variant<Ts...>& v, const T& other) {
             } else if constexpr (std::is_same_v<Held, std::decay_t<T>>) {
                 return held == other;
             } else {
-                return toNumber(held) == toNumber(other);
+                return unionToNumber(held) == unionToNumber(other);
             }
         },
         v);
@@ -181,7 +361,7 @@ inline bool variantEq(const std::variant<Ts...>& a, const std::variant<Us...>& b
                     } else if (strict) {
                         return false;
                     } else {
-                        return toNumber(x) == toNumber(y);
+                        return unionToNumber(x) == unionToNumber(y);
                     }
                 },
                 b);

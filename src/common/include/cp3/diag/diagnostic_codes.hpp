@@ -88,6 +88,13 @@ inline constexpr const char* kInvalidArgumentValue = "CP3419";
 // aliases, type args); internal sentinels are unaffected.
 inline constexpr const char* kVoidTypeBanned    = "CP3420";
 inline constexpr const char* kUnknownTypeBanned = "CP3421";
+// Slice A heterogeneous unions/arrays: a heterogeneous union (or array of
+// one) needs an explicit performance acknowledgement, by directive or by
+// package config, and an acknowledgement category must be one of the two
+// known names.
+inline constexpr const char* kPerfCostUnion = "CP3422";
+inline constexpr const char* kPerfCostArray = "CP3423";
+inline constexpr const char* kPerfCostUnknownCategory = "CP3424";
 // A generic class instantiation without the explicit type arguments (D25).
 inline constexpr const char* kInvalidTypeArgument = "CP3418";
 

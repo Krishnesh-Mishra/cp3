@@ -93,6 +93,13 @@ dap::BuildOutcome buildDebugProgram(const std::string& program,
         if (!validateProjectManifest(projectRoot, typeErr)) {
             std::fprintf(stderr, "cp3c: %s\n", typeErr.c_str());
         }
+        // Slice A: this single-unit path seeds from the entry manifest
+        // (graph paths are overwritten per unit by the pipeline).
+        {
+            std::string perfErr;
+            (void)allowPerfCostForRoot(projectRoot, opt.compile.allowPerfCost,
+                                       perfErr);
+        }
         const RenderOptions render = makeRenderOptions(opt, file->path);
 
         std::string log;
