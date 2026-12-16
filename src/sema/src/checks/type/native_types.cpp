@@ -358,7 +358,21 @@ void Analyzer::emitPerfCostError(const Type& shownType,
     message += " otherwise add this line immediately above the "
                "declaration: " +
                directiveLine;
-    reportSuggestive(code, span, std::move(message), {directiveLine});
+    // Structured quick fix alongside the prose suggestion: insert the
+    // directive at column 1 of the declaration's own line (compiler
+    // coordinates are 1-based). The inserted line takes that line and the
+    // declaration moves one line down, landing the directive immediately
+    // above it - exactly where perfDirectiveSatisfies looks. Inserting at
+    // the previous line's start instead would park the untouched previous
+    // line between the directive and the declaration, and the error would
+    // survive its own quick fix.
+    std::optional<DiagnosticEdit> edit;
+    if (span.begin.line >= 1) {
+        edit = DiagnosticEdit{span.begin.line, 1, span.begin.line, 1,
+                              directiveLine + "\n"};
+    }
+    reportSuggestive(code, span, std::move(message), {directiveLine},
+                     std::move(edit));
 }
 
 void Analyzer::emitPerfDuplicateError(const Type& first, const Type& second,

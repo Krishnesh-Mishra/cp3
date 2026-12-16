@@ -10,6 +10,7 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -32,6 +33,17 @@ struct DiagnosticNote {
     std::string message;
 };
 
+// A structured, machine-applicable fix attached to a diagnostic (an IDE
+// quick fix). Coordinates follow the compiler convention (cp3/source.hpp):
+// 1-based lines and 1-based BYTE columns; start == end is an insertion.
+struct DiagnosticEdit {
+    std::uint32_t line = 1;       // 1-based
+    std::uint32_t column = 1;     // 1-based, in bytes
+    std::uint32_t endLine = 1;    // 1-based
+    std::uint32_t endColumn = 1;  // 1-based, in bytes
+    std::string newText;
+};
+
 // One reported problem. `code` is a stable "CP3xxx" string (see
 // diagnostic_codes.hpp). `span` may be invalid for whole-program diagnostics.
 struct Diagnostic {
@@ -41,6 +53,9 @@ struct Diagnostic {
     std::string message;                    // cp3-native, human-readable
     std::vector<DiagnosticNote> notes;      // related locations
     std::vector<std::string> suggestions;   // "Did you mean ...?" entries
+    // Optional machine-applicable fix (IDE quick fix), when the diagnostic
+    // has one; nullopt for diagnostics that prose suggestions alone cover.
+    std::optional<DiagnosticEdit> edit;
 
     Diagnostic() = default;
     Diagnostic(std::string code, Severity sev, SourceSpan span, std::string message)

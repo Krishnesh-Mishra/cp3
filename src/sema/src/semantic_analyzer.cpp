@@ -66,9 +66,11 @@ void Analyzer::reportAt(const char* code, const SourceSpan& span,
 
 void Analyzer::reportSuggestive(const char* code, const SourceSpan& span,
                                 std::string message,
-                                std::vector<std::string> suggestions) {
+                                std::vector<std::string> suggestions,
+                                std::optional<DiagnosticEdit> edit) {
     Diagnostic d(code, Severity::Error, anchorSpan(span), std::move(message));
     d.suggestions = std::move(suggestions);
+    d.edit = std::move(edit);
     sink_.report(std::move(d));
 }
 

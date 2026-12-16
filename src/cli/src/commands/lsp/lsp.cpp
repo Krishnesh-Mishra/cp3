@@ -69,6 +69,14 @@ std::vector<lsp::RawDiagnostic> collectDiagnostics(
         // The compiler's advice ("Did you mean 'x'?", "Add `import ...`")
         // travels with the diagnostic: the editor turns it into a quick fix.
         raw.suggestions = d.suggestions;
+        // The structured quick fix, when the diagnostic carries one, travels
+        // the same way (editorDiagnostics spans are the document's own, so
+        // the compiler coordinates need no translation here).
+        if (d.edit) {
+            raw.edit = lsp::DiagnosticEdit{d.edit->line, d.edit->column,
+                                           d.edit->endLine, d.edit->endColumn,
+                                           d.edit->newText};
+        }
         if (d.span.valid()) {
             const auto begin = file.positionAt(d.span.begin.offset);
             const auto end = file.positionAt(d.span.end.offset);

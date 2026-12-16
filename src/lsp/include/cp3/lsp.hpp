@@ -29,6 +29,17 @@
 
 namespace cp3::lsp {
 
+// A structured edit attached to a diagnostic (an IDE quick fix), in the
+// same compiler coordinates as AdditionalEdit below: 1-based line, 1-based
+// BYTE column; start == end is an insertion.
+struct DiagnosticEdit {
+    std::uint32_t line = 1;
+    std::uint32_t column = 1;
+    std::uint32_t endLine = 1;
+    std::uint32_t endColumn = 1;
+    std::string newText;
+};
+
 // One compiler diagnostic in a transport-neutral shape.
 //
 // Positions follow the compiler's own convention (cp3/source.hpp): 1-based
@@ -45,6 +56,9 @@ struct RawDiagnostic {
     // The compiler's own advice ("Did you mean 'x'?", "Add `import ...`").
     // The editor turns them into quick fixes.
     std::vector<std::string> suggestions;
+    // Optional machine-applicable fix, published as `data.edit` for clients
+    // that turn it into a quick-fix CodeAction; nullopt when absent.
+    std::optional<DiagnosticEdit> edit;
 };
 
 // Compiles `text` as the file at `path` and returns the diagnostics that

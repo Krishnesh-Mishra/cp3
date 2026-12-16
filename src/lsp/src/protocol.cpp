@@ -75,18 +75,38 @@ Json diagnosticJson(const std::string& text, const RawDiagnostic& raw) {
             message += "\n" + hint;
     }
     diagnostic.set("message", jsonString(std::move(message)));
+    Json data = jsonObject();
+    bool hasData = false;
     if (!raw.suggestions.empty()) {
         // The compiler's advice travels in the diagnostic's data: the LSP has
         // no field for it, and the editor turns the suggestions into quick
         // fixes.
-        Json data = jsonObject();
         Json suggestions = jsonArray();
         for (const std::string& suggestion : raw.suggestions) {
             suggestions.push(jsonString(suggestion));
         }
         data.set("suggestions", std::move(suggestions));
-        diagnostic.set("data", std::move(data));
+        hasData = true;
     }
+    if (raw.edit) {
+        // The structured quick fix rides in the same data object. Its
+        // coordinates convert exactly like the diagnostic range above
+        // (compiler 1-based byte columns -> LSP 0-based UTF-16), except a
+        // zero-width insert stays zero-width: no advanceOne.
+        const LspPosition editStart =
+            toLspPosition(text, raw.edit->line, raw.edit->column);
+        const LspPosition editEnd =
+            toLspPosition(text, raw.edit->endLine, raw.edit->endColumn);
+        Json edit = jsonObject();
+        edit.set("line", jsonInt(editStart.line));
+        edit.set("column", jsonInt(editStart.character));
+        edit.set("endLine", jsonInt(editEnd.line));
+        edit.set("endColumn", jsonInt(editEnd.character));
+        edit.set("newText", jsonString(raw.edit->newText));
+        data.set("edit", std::move(edit));
+        hasData = true;
+    }
+    if (hasData) diagnostic.set("data", std::move(data));
     return diagnostic;
 }
 

@@ -230,6 +230,45 @@ interface FixSuggestion {
     /** An identifier to remove its import line for, when the compiler
      * reports "X is a language builtin, no import is needed". */
     readonly dropImportLineIdentifier?: string;
+    /** A structured edit from the server (`data.edit`, LSP coordinates):
+     * replace `range` with `newText`; a zero-width range inserts. */
+    readonly structuredEdit?: { readonly range: vscode.Range; readonly newText: string };
+}
+
+const perfCostAckTitle = "Acknowledge heterogeneous union/array (insert @allowPerfCost directive)";
+
+/** The server's structured quick fix for a diagnostic (`data.edit`, published
+ * by protocol.cpp with LSP coordinates), validated against the live document
+ * so a stale diagnostic can never offer an out-of-range edit. The installed
+ * @types/vscode has no typed `Diagnostic.data`, so it is read defensively. */
+function structuredEditFor(
+    document: vscode.TextDocument,
+    diagnostic: vscode.Diagnostic,
+): { readonly range: vscode.Range; readonly newText: string } | undefined {
+    const data = (diagnostic as { data?: unknown }).data;
+    if (!data || typeof data !== "object") return undefined;
+    const edit = (data as { edit?: unknown }).edit;
+    if (!edit || typeof edit !== "object") return undefined;
+    const { line, column, endLine, endColumn, newText } = edit as {
+        line?: unknown; column?: unknown; endLine?: unknown; endColumn?: unknown; newText?: unknown;
+    };
+    const coords = [line, column, endLine, endColumn];
+    if (!coords.every((n) => typeof n === "number" && Number.isInteger(n) && n >= 0)) return undefined;
+    if (typeof newText !== "string" || newText === "") return undefined;
+    const startLine = line as number;
+    const startColumn = column as number;
+    const stopLine = endLine as number;
+    const stopColumn = endColumn as number;
+    if (startLine >= document.lineCount || stopLine >= document.lineCount) return undefined;
+    if (stopLine < startLine || (stopLine === startLine && stopColumn < startColumn)) return undefined;
+    const clampColumn = (l: number, c: number) => Math.min(c, document.lineAt(l).text.length);
+    return {
+        range: new vscode.Range(
+            startLine, clampColumn(startLine, startColumn),
+            stopLine, clampColumn(stopLine, stopColumn),
+        ),
+        newText,
+    };
 }
 
 /** The names after "did you mean" up to the end of the sentence. */
@@ -266,6 +305,36 @@ function fixesForDiagnostic(
 ): FixSuggestion[] {
     const suggestions: FixSuggestion[] = [];
     const message = diagnostic.message;
+    // Heterogeneous union/array acknowledgement (CP3422/CP3423): the server
+    // attaches a structured edit inserting the `@allowPerfCost` directive
+    // above the declaration; offer it as-is. When the payload did not
+    // survive to this side (`data` has no typed home in @types/vscode and
+    // message parsing is this provider's established fallback), rebuild the
+    // same insert from the code and the directive the message itself names.
+    // The unfixable CP3422 variants (duplicate representation, both nullish
+    // flavors) name no directive, so they correctly offer nothing here.
+    const isPerfCostAck = diagnostic.code === "CP3422" || diagnostic.code === "CP3423";
+    const structured = structuredEditFor(document, diagnostic);
+    if (structured) {
+        const firstLine = structured.newText.split("\n")[0].trim();
+        suggestions.push({
+            title: isPerfCostAck ? perfCostAckTitle : `Insert ${firstLine}`,
+            structuredEdit: structured,
+        });
+    } else if (isPerfCostAck) {
+        const category = diagnostic.code === "CP3423" ? "heterogeneous-array" : "heterogeneous-union";
+        const directive = `// @allowPerfCost("${category}")`;
+        if (message.includes(directive)) {
+            const line = diagnostic.range.start.line;
+            suggestions.push({
+                title: perfCostAckTitle,
+                structuredEdit: {
+                    range: new vscode.Range(line, 0, line, 0),
+                    newText: `${directive}\n`,
+                },
+            });
+        }
+    }
     const retired = /the type '(number|boolean)' was removed; use '(f64|bool)'/.exec(message);
     if (retired) {
         suggestions.push({
@@ -444,7 +513,9 @@ class Cp3QuickFixProvider implements vscode.CodeActionProvider {
                 const action = new vscode.CodeAction(fix.title, vscode.CodeActionKind.QuickFix);
                 action.diagnostics = [diagnostic];
                 action.edit = new vscode.WorkspaceEdit();
-                if (fix.replacement) {
+                if (fix.structuredEdit) {
+                    action.edit.replace(document.uri, fix.structuredEdit.range, fix.structuredEdit.newText);
+                } else if (fix.replacement) {
                     if (!fix.original) continue;
                     const target = identifierRangeAt(document, diagnostic.range, fix.original);
                     if (!target) continue;

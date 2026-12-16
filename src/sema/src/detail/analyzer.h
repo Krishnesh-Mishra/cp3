@@ -148,7 +148,8 @@ private:
     // Like report(), plus `help:` entries for the pretty renderer.
     void reportSuggestive(const char* code, const SourceSpan& span,
                           std::string message,
-                          std::vector<std::string> suggestions);
+                          std::vector<std::string> suggestions,
+                          std::optional<DiagnosticEdit> edit = std::nullopt);
     // CP3301 for an unresolved name, with suggestions.
     void reportUndefinedName(const SourceSpan& span, const std::string& name);
     // CP3305 for a miss on a known receiver.
