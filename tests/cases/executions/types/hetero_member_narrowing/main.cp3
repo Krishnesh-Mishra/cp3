@@ -1,0 +1,24 @@
+import console from "std/console";
+
+class Box {
+  // @allowPerfCost("heterogeneous-union")
+  v: i32 | string;
+  // @allowPerfCost("heterogeneous-union")
+  constructor(v: i32 | string) {
+    this.v = v;
+  }
+  assignThenNumeric(): undefined {
+    this.v = 10;
+    console.log(this.v * 2);
+  }
+  assignThenString(): undefined {
+    this.v = "hello";
+    console.log(this.v.length);
+  }
+}
+
+const box = new Box(10);
+box.assignThenNumeric();
+console.log(typeof box.v);
+box.assignThenString();
+console.log(typeof box.v);

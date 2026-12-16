@@ -852,6 +852,14 @@ void Analyzer::checkArgs(const FuncSig& sig, CallExpr& call) {
         const bool contextualArrow = a->kind == NodeKind::ArrowFunction &&
                                      pt.kind == TypeKind::Function &&
                                      a->nodeId != 0;
+        // Slice B (contextual array literals): an array literal passed to
+        // an array/tuple parameter is checked against the parameter type
+        // directly, so its elements keep their literal types for
+        // hetero-union element targets (fit + CP3411 ambiguity inside
+        // checkArrayLiteral) instead of inferring a widened element type.
+        const bool contextualArray =
+            a->kind == NodeKind::ArrayLiteral &&
+            (pt.kind == TypeKind::Array || isTupleType(pt));
         if (contextualArrow) contextualArrowTypes_[a->nodeId] = pt;
         // A direct `Promise.resolve(v)` argument likewise takes its
         // expected `Promise<T>` from the parameter type: recorded keyed
@@ -862,7 +870,13 @@ void Analyzer::checkArgs(const FuncSig& sig, CallExpr& call) {
             !contextualArrow && a->kind == NodeKind::CallExpr &&
             isPromiseType(pt) && a->nodeId != 0;
         if (contextualPromise) contextualArrowTypes_[a->nodeId] = pt;
-        Type at = inferExpr(*a);
+        Type at;
+        if (contextualArray) {
+            checkArrayLiteral(static_cast<ArrayLiteral&>(*a), pt);
+            at = pt;
+        } else {
+            at = inferExpr(*a);
+        }
         if (contextualArrow) contextualArrowTypes_.erase(a->nodeId);
         if (contextualPromise) contextualArrowTypes_.erase(a->nodeId);
         if (contextualArrow && at.kind == TypeKind::Function &&
@@ -898,7 +912,16 @@ void Analyzer::checkArgs(const FuncSig& sig, CallExpr& call) {
         const bool undefinedForOptional =
             a->kind == NodeKind::UndefinedLiteral && i < sig.optional.size() &&
             sig.optional[i];
-        if (!undefinedForOptional) {
+        if (!undefinedForOptional && !contextualArray) {
+            // Slice B: a numeric literal fitting several native-integer
+            // alternatives of a hetero union parameter is ambiguous
+            // (CP3411), exactly as at a declaration/assignment. This is
+            // also the push/unshift element path: `a.push(5)` on an
+            // `(i64 | u32)[]` reaches here with pt = the element union
+            // (the variadic arrayMember signature in member_check.cpp).
+            // The helper no-ops on non-literals, non-union targets,
+            // single fits, and grandfathered shapes.
+            checkAmbiguousNumericLiteral(at, pt, a->span);
             checkAssign(at, pt, a->span, false);
         }
     }

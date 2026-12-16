@@ -777,11 +777,31 @@ void Analyzer::declareArrowParams(ArrowFunction& arrow,
 
 Type Analyzer::inferArrowReturn(ArrowFunction& arrow,
                                 const std::vector<Type>& params) {
+    // Slice B (contextual array literals): an array/tuple return
+    // annotation is resolved once, up front, and seeds the FuncCtx so
+    // `return [10, "x"];` (and an expression-body literal) is checked
+    // against it single-pass - hetero-union elements keep their literal
+    // types instead of the widened inference. Every other annotation
+    // keeps today's unchecked-arrow behavior exactly.
+    Type annRet;
+    bool hasAnnRet = false;
+    Type annValue;
+    bool contextualArrayRet = false;
+    if (arrow.returnType) {
+        annRet = resolveType(*arrow.returnType);
+        hasAnnRet = true;
+        annValue = (arrow.isAsync && isPromiseType(annRet))
+                       ? promiseValue(annRet)
+                       : annRet;
+        contextualArrayRet = annValue.kind == TypeKind::Array ||
+                             isTupleType(annValue);
+    }
     pushScope();
     declareArrowParams(arrow, params);
     Type ret = Type::unknown();
     FuncCtx ctx;
-    ctx.annotated = false;
+    ctx.annotated = contextualArrayRet;
+    if (contextualArrayRet) ctx.ret = annValue;
     // Only an async arrow may await inside its body.
     ctx.isAsync = arrow.isAsync;
     funcStack_.push_back(ctx);
@@ -789,7 +809,12 @@ Type Analyzer::inferArrowReturn(ArrowFunction& arrow,
     // binds to its own loops, never to a loop of the enclosing function.
     const FunctionContext outer = enterFunctionBody();
     if (arrow.body) {
-        if (arrow.expressionBody) {
+        if (contextualArrayRet && arrow.expressionBody &&
+            arrow.body->kind == NodeKind::ArrayLiteral) {
+            checkArrayLiteral(
+                static_cast<ArrayLiteral&>(*arrow.body.get()), annValue);
+            ret = annValue;
+        } else if (arrow.expressionBody) {
             ret = widen(inferExpr(*static_cast<Expr*>(arrow.body.get())));
         } else {
             visitStmt(*static_cast<Stmt*>(arrow.body.get()));
@@ -812,7 +837,7 @@ Type Analyzer::inferArrowReturn(ArrowFunction& arrow,
                arrow.body->kind != NodeKind::ReturnStatement) {
         ret = widen(ret);
     }
-    if (arrow.returnType) ret = resolveType(*arrow.returnType);
+    if (hasAnnRet) ret = annRet;
     return ret;
 }
 

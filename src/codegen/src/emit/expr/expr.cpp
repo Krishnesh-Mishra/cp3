@@ -1562,11 +1562,36 @@ std::string Generator::emitInstanceof(const BinaryExpr& b) {
         if (matches) ids.push_back(std::to_string(cm->typeId) + "u");
     }
     if (ids.empty()) return "false";
+    // Slice A declaration/assignment narrowing can type this read as the
+    // bare class (`let v: Dog | null = new Dog()` narrows `v` to `Dog`)
+    // while the binding still holds the optional wrapper. emitIdentifier
+    // unwraps only primitives for such a read, so the emitted value is
+    // still `OptionalHandle<Ref<Dog>>` and the bare test would instantiate
+    // `classTypeId<OptionalHandle<...>>`. Test the held handle instead.
+    // Single-member storage only (mirroring emitMemberRead): a multi-member
+    // variant storage already unwraps via `std::get` in emitIdentifier.
+    bool storageWrapped = false;
+    if (!optional && b.left->kind == NodeKind::Identifier) {
+        const auto& idNode = static_cast<const Identifier&>(*b.left);
+        if (const auto binding = lookup(idNode.name)) {
+            const CppInfo storage = classify(binding->type);
+            if (storage.shape == Shape::Optional ||
+                isOptionalSpelling(storage.cpp)) {
+                const Type stored = stripNullish(binding->type);
+                if (!stored.isUnknown() && !stored.isNullish() &&
+                    !stored.isUnion() && !stored.isNullable() &&
+                    classify(stored).shape == Shape::ClassRef) {
+                    storageWrapped = true;
+                }
+            }
+        }
+    }
     std::string check;
     for (std::size_t i = 0; i < ids.size(); ++i) {
         if (i != 0) check += " || ";
         check += std::string("::cp3::runtime::classTypeId(") +
-                 (optional ? "*cp3_obj" : "cp3_obj") + ") == " + ids[i];
+                 ((optional || storageWrapped) ? "*cp3_obj" : "cp3_obj") +
+                 ") == " + ids[i];
     }
     const std::string object = expr(*b.left);
     if (object.empty()) return "false";

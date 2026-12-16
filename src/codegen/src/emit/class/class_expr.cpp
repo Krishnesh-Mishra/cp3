@@ -387,7 +387,45 @@ std::string Generator::emitModelNew(const NewExpr& n, bool byValue) {
                 nullopt = true;
             }
         }
-        texts.push_back(nullopt ? "std::nullopt" : expr(*arg));
+        if (nullopt) {
+            texts.push_back("std::nullopt");
+            continue;
+        }
+        // A heterogeneous-union constructor parameter (`v: i32 | string`)
+        // pins a literal argument to its variant alternative: emit the
+        // argument against the sema-resolved parameter type so exprPlain's
+        // wrapGeneralLiteral builds the `in_place_type` value the variant
+        // parameter takes. The model re-parse of the annotation is always
+        // unacked (its union has no spelling), so it falls back to sema's
+        // type exactly like memberStorageType does for fields; non-union
+        // parameters keep the ambient expected type and emit unchanged.
+        std::string text;
+        bool pinned = false;
+        if (ctor != nullptr && ctor->ctor != nullptr &&
+            ai < ctor->ctor->params.size()) {
+            const Parameter* p = ctor->ctor->params[ai].get();
+            Type pt = Type::unknown();
+            if (p && p->type) {
+                pt = modelTypeFromTypeNode(*p->type);
+                if (!classify(pt).representable) {
+                    if (auto resolved = typeOfNode(*p->type)) pt = *resolved;
+                }
+            } else if (p && p->name) {
+                if (const Type* st = sema_.typeOf(p->name->nodeId)) pt = *st;
+            }
+            rewriteTypeParams(pt, cm->typeParams);
+            if (ctorOwner != nullptr) {
+                rewriteTypeParams(pt, ctorOwner->typeParams);
+            }
+            if (pt.isUnion()) {
+                const auto savedExpected = expected_;
+                expected_ = pt;
+                text = expr(*arg);
+                expected_ = savedExpected;
+                pinned = true;
+            }
+        }
+        texts.push_back(pinned ? text : expr(*arg));
     }
     // A constructor with a rest parameter takes the trailing arguments as
     // one array (spec 15). Resolve the annotation through sema so an alias of
@@ -806,11 +844,36 @@ std::string Generator::emitSuperMemberAssign(const AssignmentExpr& a,
     const ClassModel* base =
         ModelRegistry::get().classByName(derived.baseName);
     if (base == nullptr) return std::string();
+    // The assigned value emits against the field's declared type: a
+    // heterogeneous-union field (`i32 | string`) pins a numeric/string
+    // literal to its variant alternative (exprPlain's wrapGeneralLiteral),
+    // which a bare `10.0` cannot convert to. Non-union fields keep the
+    // ambient expected type, so their emission is unchanged.
+    const auto valueTextFor = [this, &a](const Type& fieldType) {
+        const auto savedExpected = expected_;
+        if (fieldType.isUnion()) expected_ = fieldType;
+        const std::string text = expr(*a.value);
+        expected_ = savedExpected;
+        return text;
+    };
+    const auto setterValueText = [this, &valueTextFor](
+                                     const ClassMemberModel& set) {
+        Type setterType = set.type;
+        if (!classify(setterType).representable && set.accessor != nullptr &&
+            !set.accessor->params.empty() && set.accessor->params.front() &&
+            set.accessor->params.front()->type) {
+            if (auto resolved =
+                    typeOfNode(*set.accessor->params.front()->type)) {
+                setterType = *resolved;
+            }
+        }
+        return valueTextFor(setterType);
+    };
     const ClassMemberModel* set = findClassAccessor(*base, m.property, false);
     if (set != nullptr) {
         if (a.op != AssignOp::Assign) return std::string();
         return setterStoreText(base->cpp + "::set_" + mapIdent(set->name),
-                               expr(*a.value));
+                               setterValueText(*set));
     }
     const ClassMemberModel* mem =
         findClassMemberChain(*base, m.property, nullptr);
@@ -820,7 +883,7 @@ std::string Generator::emitSuperMemberAssign(const AssignmentExpr& a,
     g_autoWeakStoreOwnerStack.push_back(base->name);
     const std::string superStore =
         storeText(*mem, base->cpp + "::" + mapIdent(mem->name), a,
-                  expr(*a.value));
+                  valueTextFor(memberStorageType(*mem)));
     g_autoWeakStoreOwnerStack.pop_back();
     return superStore;
 }
@@ -836,6 +899,35 @@ std::string Generator::emitModelAssign(const AssignmentExpr& a,
         ++thisUses_;
         return emitSuperMemberAssign(a, m, *classStack_.back());
     }
+    // The assigned value emits against the field's declared type: a
+    // heterogeneous-union field (`i32 | string`) pins a numeric/string
+    // literal to its variant alternative (exprPlain's wrapGeneralLiteral),
+    // which a bare `10.0` cannot convert to. Field types come from
+    // memberStorageType (the member-read resolver, with sema's acked type
+    // substituted when the model re-parse has no spelling); setter types
+    // resolve the same way from the accessor parameter annotation.
+    // Non-union fields keep the ambient expected type, so their emission
+    // is unchanged.
+    const auto valueTextFor = [this, &a](const Type& fieldType) {
+        const auto savedExpected = expected_;
+        if (fieldType.isUnion()) expected_ = fieldType;
+        const std::string text = expr(*a.value);
+        expected_ = savedExpected;
+        return text;
+    };
+    const auto setterValueText = [this, &valueTextFor](
+                                     const ClassMemberModel& set) {
+        Type setterType = set.type;
+        if (!classify(setterType).representable && set.accessor != nullptr &&
+            !set.accessor->params.empty() && set.accessor->params.front() &&
+            set.accessor->params.front()->type) {
+            if (auto resolved =
+                    typeOfNode(*set.accessor->params.front()->type)) {
+                setterType = *resolved;
+            }
+        }
+        return valueTextFor(setterType);
+    };
     const bool viaClassName =
         m.object->kind == NodeKind::Identifier &&
         !hasValueBinding(static_cast<const Identifier&>(*m.object).name);
@@ -850,7 +942,7 @@ std::string Generator::emitModelAssign(const AssignmentExpr& a,
                 return std::string();
             }
             return setterStoreText(cm->cpp + "::set_" + mapIdent(set->name),
-                                   expr(*a.value));
+                                   setterValueText(*set));
         }
         const ClassMemberModel* mem =
             findClassMemberChain(*cm, m.property, nullptr);
@@ -860,7 +952,7 @@ std::string Generator::emitModelAssign(const AssignmentExpr& a,
         g_autoWeakStoreOwnerStack.push_back(cm->name);
         const std::string staticStore =
             storeText(*mem, cm->cpp + "::" + mapIdent(mem->name), a,
-                      expr(*a.value));
+                      valueTextFor(memberStorageType(*mem)));
         g_autoWeakStoreOwnerStack.pop_back();
         return staticStore;
     }
@@ -873,7 +965,7 @@ std::string Generator::emitModelAssign(const AssignmentExpr& a,
             const std::string target =
                 set->isStatic ? cm->cpp + "::" : "(" + expr(*m.object) + ")->";
             return setterStoreText(target + "set_" + mapIdent(set->name),
-                                   expr(*a.value));
+                                   setterValueText(*set));
         }
         const ClassMemberModel* mem =
             findClassMemberChain(*cm, m.property, nullptr);
@@ -883,7 +975,8 @@ std::string Generator::emitModelAssign(const AssignmentExpr& a,
             mem->isStatic ? cm->cpp + "::" + mapIdent(mem->name)
                           : "(" + expr(*m.object) + ")->" + mapIdent(mem->name);
         g_autoWeakStoreOwnerStack.push_back(cm->name);
-        const std::string fieldStore = storeText(*mem, lvalue, a, expr(*a.value));
+        const std::string fieldStore =
+            storeText(*mem, lvalue, a, valueTextFor(memberStorageType(*mem)));
         g_autoWeakStoreOwnerStack.pop_back();
         return fieldStore;
     }
@@ -900,13 +993,15 @@ std::string Generator::emitModelAssign(const AssignmentExpr& a,
         (a.op == AssignOp::Assign && isNullishLiteral(*a.value))) {
         return std::string();
     }
+    if (om->isInterface && a.op != AssignOp::Assign) return std::string();
+    const std::string recvText = expr(*m.object);
+    const std::string assignedValue = valueTextFor(f->type);
     if (om->isInterface) {
-        if (a.op != AssignOp::Assign) return std::string();
-        return "(" + expr(*m.object) + ").set_" + mapIdent(f->name) + "(" +
-               expr(*a.value) + ")";
+        return "(" + recvText + ").set_" + mapIdent(f->name) + "(" +
+               assignedValue + ")";
     }
-    return "((" + expr(*m.object) + ")->" + mapIdent(f->name) + " = " +
-           expr(*a.value) + ")";
+    return "((" + recvText + ")->" + mapIdent(f->name) + " = " +
+           assignedValue + ")";
 }
 
 // -----------------------------------------------------------------------------

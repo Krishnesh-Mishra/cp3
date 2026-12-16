@@ -676,7 +676,80 @@ void Analyzer::narrowAssignmentView(Expr& ae, const Type& stored,
         // A weak field's read is `T | undefined` for every read: assignment
         // does not narrow subsequent reads (the lock may be expired).
         if (isWeakMemberTarget(m)) return;
-        narrowedMembersByKey_[memberKeyFor(ae)] = widen(stored);
+        // Slice B: resolve the field's declared type at this site (the
+        // same slot checkAssignToTarget just validated against) and narrow
+        // through it, so `this.v = 10` into a `v: i32 | string` field
+        // narrows later reads to i32 instead of the widened f64. Class
+        // fields come from the class member tables (generic substitution
+        // mirrors userClassMember); object-shape fields from the shape.
+        // A receiver whose slot cannot be resolved here (ambient, a
+        // method, differing slots across a union receiver) keeps the
+        // widened view, exactly as before.
+        Type recv = Type::unknown();
+        if (m.object && m.object->kind == NodeKind::ThisExpr) {
+            recv = thisType();
+        } else if (m.object && m.object->kind == NodeKind::Identifier) {
+            Binding b;
+            if (lookup(static_cast<Identifier&>(*m.object).name, b,
+                       /*countAsUse*/ false)) {
+                recv = b.declaredType.isUnknown() ? b.type : b.declaredType;
+            }
+        } else if (m.object) {
+            recv = typeOfExpr(*m.object);
+            if (recv.isUnknown() || recv.isError()) {
+                recv = inferExpr(*m.object);
+            }
+        }
+        std::vector<Type> recvParts;
+        if (recv.isUnion() || recv.isNullable()) {
+            for (const Type& p : recv.parts) {
+                if (!p.isNullish()) recvParts.push_back(p);
+            }
+        } else if (!recv.isUnknown() && !recv.isError()) {
+            recvParts.push_back(recv);
+        }
+        bool weakMember = false;
+        bool slotResolved = !recvParts.empty();
+        Type slot;
+        for (const Type& part : recvParts) {
+            Type partSlot = Type::unknown();
+            if (part.kind == TypeKind::Class) {
+                const ClassInfo* ci = findClass(part.name);
+                const ClassMemberInfo* mem =
+                    ci ? findClassMemberChain(*ci, m.property, nullptr)
+                       : nullptr;
+                if (mem != nullptr && mem->isWeak) weakMember = true;
+                if (mem != nullptr && !mem->isMethod) {
+                    partSlot = classMemberType(*mem);
+                    if (!ci->typeParamNames.empty() && !part.parts.empty()) {
+                        partSlot = substituteClassTypeParams(partSlot, *ci,
+                                                             part.parts);
+                    }
+                }
+            } else if (part.kind == TypeKind::Object) {
+                if (Shape* sh = shapeOf(part)) {
+                    if (const Field* f = findField(sh, m.property)) {
+                        partSlot = f->type;
+                    } else if (sh->hasIndex) {
+                        partSlot = sh->indexType;
+                    }
+                }
+            }
+            if (partSlot.isUnknown() || partSlot.isError()) {
+                slotResolved = false;
+                break;
+            }
+            if (slot.isUnknown()) {
+                slot = partSlot;
+            } else if (!(slot == partSlot)) {
+                slotResolved = false;
+                break;
+            }
+        }
+        if (weakMember) return;
+        narrowedMembersByKey_[memberKeyFor(ae)] =
+            slotResolved ? narrowedViewForStored(stored, slot)
+                         : widen(stored);
     }
 }
 

@@ -1,0 +1,3 @@
+// @allowPerfCost("heterogeneous-array")
+const a: (i64 | u32)[] = [];
+a.push(5);

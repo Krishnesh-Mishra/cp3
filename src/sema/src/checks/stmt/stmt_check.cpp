@@ -1282,7 +1282,23 @@ void Analyzer::analyzeSwitch(SwitchStatement& stmt) {
 void Analyzer::analyzeReturn(ReturnStatement& stmt) {
     Type argType = Type::unknown();
     bool hasArg = false;
-    if (stmt.argument) {
+    // Slice B (contextual array literals): an annotated function returning
+    // an array/tuple checks a literal argument single-pass against the
+    // return type, so hetero-union elements keep their literal types
+    // (fit + CP3411 ambiguity) instead of the widened inference the
+    // pre-pass below produced. The peek mirrors the annotated branch
+    // further down; every other shape keeps the infer-first path.
+    bool arrayChecked = false;
+    if (stmt.argument && stmt.argument->kind == NodeKind::ArrayLiteral &&
+        !funcStack_.empty() && funcStack_.back().annotated &&
+        (isTupleType(funcStack_.back().ret) ||
+         funcStack_.back().ret.kind == TypeKind::Array)) {
+        checkArrayLiteral(static_cast<ArrayLiteral&>(*stmt.argument),
+                          funcStack_.back().ret);
+        argType = funcStack_.back().ret;
+        hasArg = true;
+        arrayChecked = true;
+    } else if (stmt.argument) {
         argType = inferExpr(*stmt.argument);
         hasArg = true;
     }
@@ -1311,8 +1327,11 @@ void Analyzer::analyzeReturn(ReturnStatement& stmt) {
             // the tuple path checks the literal element by element. A plain
             // Array return takes the literal the same way, which is what makes
             // `return [];` legal in a `string[]`-returning function.
-            if ((isTupleType(ctx.ret) || ctx.ret.kind == TypeKind::Array) &&
-                stmt.argument->kind == NodeKind::ArrayLiteral) {
+            if (arrayChecked) {
+                // Already checked single-pass against ctx.ret above.
+            } else if ((isTupleType(ctx.ret) ||
+                        ctx.ret.kind == TypeKind::Array) &&
+                       stmt.argument->kind == NodeKind::ArrayLiteral) {
                 checkArrayLiteral(static_cast<ArrayLiteral&>(*stmt.argument),
                                   ctx.ret);
             // An async function adopting a returned promise (spec §14 JS

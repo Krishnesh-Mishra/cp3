@@ -87,9 +87,71 @@ std::string Generator::ctorBaseInitText(const ConstructorDeclaration& cd,
     if (call == nullptr) return std::string();
     const ClassModel* base = ModelRegistry::get().classByName(cm.baseName);
     if (base == nullptr) return std::string();
-    std::vector<std::string> args = emitPlainArgs(*call);
     const ClassModel* owner = nullptr;
     const ClassMemberModel* ctor = findClassCtor(*base, &owner);
+    std::vector<std::string> args;
+    bool hasSpread = false;
+    for (const auto& a : call->arguments) {
+        if (a && a->kind == NodeKind::SpreadElement) hasSpread = true;
+    }
+    if (ctor != nullptr && ctor->ctor != nullptr && !hasSpread) {
+        // Emit the arguments against the base constructor's parameters,
+        // mirroring emitPlainArgs' non-spread lowering (an explicit
+        // `undefined` becomes the NaN placeholder, trailing ones drop):
+        // a heterogeneous-union parameter (`v: i32 | string`) pins a
+        // literal argument to its variant alternative via the sema-resolved
+        // parameter type (the model re-parse is always unacked, so it falls
+        // back to `typeOfNode` exactly like memberStorageType). Non-union
+        // parameters keep the ambient expected type and emit unchanged.
+        const ParamList& params = ctor->ctor->params;
+        std::vector<bool> isUndefined;
+        for (std::size_t ai = 0; ai < call->arguments.size(); ++ai) {
+            const Expr* arg = call->arguments[ai].get();
+            if (!arg) continue;
+            if (arg->kind == NodeKind::UndefinedLiteral) {
+                args.push_back("std::numeric_limits<double>::quiet_NaN()");
+                isUndefined.push_back(true);
+                continue;
+            }
+            std::string text;
+            bool pinned = false;
+            if (ai < params.size()) {
+                const Parameter* p = params[ai].get();
+                Type pt = Type::unknown();
+                if (p && p->type) {
+                    pt = modelTypeFromTypeNode(*p->type);
+                    if (!classify(pt).representable) {
+                        if (auto resolved = typeOfNode(*p->type)) {
+                            pt = *resolved;
+                        }
+                    }
+                } else if (p && p->name) {
+                    if (const Type* st = sema_.typeOf(p->name->nodeId)) {
+                        pt = *st;
+                    }
+                }
+                rewriteTypeParams(pt, base->typeParams);
+                if (owner != nullptr) {
+                    rewriteTypeParams(pt, owner->typeParams);
+                }
+                if (pt.isUnion()) {
+                    const auto savedExpected = expected_;
+                    expected_ = pt;
+                    text = expr(*arg);
+                    expected_ = savedExpected;
+                    pinned = true;
+                }
+            }
+            args.push_back(pinned ? text : expr(*arg));
+            isUndefined.push_back(false);
+        }
+        while (!args.empty() && isUndefined.back()) {
+            args.pop_back();
+            isUndefined.pop_back();
+        }
+    } else {
+        args = emitPlainArgs(*call);
+    }
     if (ctor != nullptr && ctor->ctor != nullptr) {
         args = classRestArgs(args, &ctor->ctor->params);
     }
@@ -164,7 +226,29 @@ std::string Generator::newSpreadText(const ClassModel& cm,
             if (!arg) continue;
             if (!first) out += ", ";
             first = false;
-            out += expr(*arg);
+            // A heterogeneous-union constructor parameter pins a literal
+            // fixed argument to its variant alternative (the sema-resolved
+            // parameter type, as in emitModelNew); non-union parameters
+            // emit unchanged. The spread elements themselves are already
+            // typed array values and need no pinning.
+            std::string text;
+            bool pinned = false;
+            if (ctor != nullptr && ctor->ctor != nullptr &&
+                i < ctor->ctor->params.size()) {
+                const Parameter* p = ctor->ctor->params[i].get();
+                Type pt = i < ptypes.size() ? ptypes[i] : Type::unknown();
+                if (p && p->type && !classify(pt).representable) {
+                    if (auto resolved = typeOfNode(*p->type)) pt = *resolved;
+                }
+                if (pt.isUnion()) {
+                    const auto savedExpected = expected_;
+                    expected_ = pt;
+                    text = expr(*arg);
+                    expected_ = savedExpected;
+                    pinned = true;
+                }
+            }
+            out += pinned ? text : expr(*arg);
         }
         for (std::size_t i = 0; i < n; ++i) {
             if (!first) out += ", ";

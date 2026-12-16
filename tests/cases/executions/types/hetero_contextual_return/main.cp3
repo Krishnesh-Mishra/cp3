@@ -1,0 +1,19 @@
+import console from "std/console";
+
+// @allowPerfCost("heterogeneous-array")
+function make(): (i32 | string)[] {
+  return [10, "x", 20];
+}
+
+const values = make();
+console.log(typeof values[0]);
+console.log(typeof values[1]);
+let sum: i32 = 0;
+for (const item of values) {
+  if (typeof item === "string") {
+    console.log(item.length);
+  } else {
+    sum = sum + item;
+  }
+}
+console.log(sum);

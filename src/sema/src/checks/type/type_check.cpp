@@ -668,7 +668,16 @@ Type Analyzer::resolveNamedType(NamedType& nt) {
     std::vector<Type> args;
     for (auto& ta : nt.typeArgs) {
         if (!ta) continue;
+        // Slice B: `Array<T>` is the generic spelling of `T[]`, so a
+        // union element's own gate runs under the array depth (the
+        // heterogeneous-array category, exactly as resolveArrayType
+        // does for the `T[]` spelling) instead of the union category.
+        // The Array branch below then re-checks the expanded array at
+        // this use site; same-line reports dedupe to one CP3423.
+        const bool arraySpelling = nt.name == "Array";
+        if (arraySpelling) ++arrayTypeDepth_;
         args.push_back(resolveType(*ta));
+        if (arraySpelling) --arrayTypeDepth_;
     }
     const bool hasArg = !args.empty();
     const Type firstArg = hasArg ? args.front() : Type::unknown();
@@ -897,7 +906,29 @@ Type Analyzer::resolveNamedType(NamedType& nt) {
                    "'Array' takes exactly one type argument; got " +
                        std::to_string(args.size()));
         }
-        return Type::array(firstArg);
+        Type result = Type::array(firstArg);
+        if (args.size() == 1) {
+            // Slice B: creating the array representation needs the
+            // heterogeneous-array acknowledgement at this use site
+            // (directive above this node's line, or package config);
+            // a union-category acknowledgement never satisfies it.
+            // requirePerfAckForExpandedType walks nested arrays to the
+            // element union and marks that copy (and the array root)
+            // perfAcked when satisfied; grandfathered/non-hetero
+            // elements return untouched. A named element alias passes
+            // its alias record so an array-acknowledged alias carries.
+            std::string argAlias;
+            const std::string* aliasPtr = nullptr;
+            if (nt.typeArgs.size() == 1 && nt.typeArgs.front() &&
+                nt.typeArgs.front()->kind == NodeKind::NamedType) {
+                argAlias =
+                    static_cast<const NamedType&>(*nt.typeArgs.front()).name;
+                if (!argAlias.empty()) aliasPtr = &argAlias;
+            }
+            requirePerfAckForExpandedType(result, nt.span,
+                                          /*unwrapArrays*/ true, aliasPtr);
+        }
+        return result;
     }
     // The nominal `Buffer` language builtin: the annotation resolves
     // against the ambient binding (always in scope, no import). A user

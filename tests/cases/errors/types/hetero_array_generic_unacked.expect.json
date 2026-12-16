@@ -1,0 +1,1 @@
+{"mode": "check", "stdout": "", "exitCode": 1, "error": {"code": "CP3423", "line": 1, "col": 1, "contains": "heterogeneous array requires explicit performance acknowledgement"}}
