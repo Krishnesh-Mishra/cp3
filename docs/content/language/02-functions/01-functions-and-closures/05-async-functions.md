@@ -3,7 +3,7 @@ title: Async functions
 ---
 ## What this lesson covers
 
-Some work cannot finish now: reading a line of input, waiting out a timer, answering a network request. An **async** function starts such work, hands back a **promise** ("a result is coming"), and pauses itself at each `await` until the awaited work settles — without freezing the rest of the program. This lesson teaches the foundations: what `async`/`await` mean, where `await` is legal, what it does to plain values, and the ordering behaviour pinned below. Promise combinators and timers are in [Global builtins](../../99-global-builtins/02-objects-promises-and-errors.md); the event-loop machinery is in [Async and concurrency](/internal-engineering/06-optimization-inventory/02-async-and-promises).
+Some work cannot finish now: reading a line of input, waiting out a timer, answering a network request. An **async** function starts such work, hands back a **promise** ("a result is coming"), and pauses itself at each `await` until the awaited work settles — without freezing the rest of the program. This lesson teaches the foundations: what `async`/`await` mean, where `await` is legal, what it does to plain values, and the ordering behaviour pinned below. Promise combinators and timers are taught in depth in [Asynchronous programming](../../09-asynchronous-programming/index.md); the promise statics are also listed in [Global builtins](../../99-global-builtins/02-objects-promises-and-errors.md), and the event-loop machinery is in [Async and concurrency](/internal-engineering/06-optimization-inventory/02-async-and-promises).
 
 ## The words in plain language
 
@@ -77,12 +77,12 @@ In other words: **`await` always yields**, even for already-settled promises. Th
 - **Awaiting a non-promise passes the value through.** `await 5` is `5`. Awaiting never errors merely because the operand was not a promise — a common convenience when values arrive from mixed sources.
 - **Return checking uses the unwrapped kind.** In `async function f(): Promise<C>`, `return someC;` is the normal shape, and `return parts.promise;` (adopting a `Promise<C>`) is equally accepted — the adopted value kind must match `C`. `return await somePromise;` also type-checks against the unwrapped kind, exactly as ordinary return coercions do.
 - **Bare-value annotations are tolerated.** `async function f(): T` behaves like `Promise<T>`: the checker wraps the result kind for callers. Prefer the explicit `Promise<T>` spelling in new code — it says what callers receive.
-- **Async is not a thread.** Nothing here spawns an operating-system thread per call; the result and continuation are scheduled through the runtime's event loop. (CPU-parallel work is a different, explicit tool — `parallel.*` in [Global builtins](../../99-global-builtins/03-timers-events-and-parallel.md).)
+- **Async is not a thread.** Nothing here spawns an operating-system thread per call; the result and continuation are scheduled through the runtime's event loop. (CPU-parallel work is a different, explicit tool — `parallel.*`, taught in [Parallel work](../../09-asynchronous-programming/04-parallel/index.md).)
 
 ## Related lessons
 
-- **Timers as promises**: `await sleep(ms)` suspends the current async context for a duration — the [Timers page](../../99-global-builtins/03-timers-events-and-parallel.md) teaches `sleep`, `setTimeout`, and friends, and the examples program (timers demo) shows a countdown printing `tick 3`, `tick 2`, `tick 1`, `liftoff`.
-- **Combining promises**: `Promise.all` / `race` / `any` / `allSettled` / `withResolvers` — [Objects, promises, and errors](../../99-global-builtins/02-objects-promises-and-errors.md).
+- **Timers as promises**: `await sleep(ms)` suspends the current async context for a duration — [Waiting with timers](../../09-asynchronous-programming/02-timers/index.md) teaches `sleep`, `setTimeout`, and friends, and the examples program (timers demo) shows a countdown printing `tick 3`, `tick 2`, `tick 1`, `liftoff`.
+- **Combining promises**: `Promise.all` / `race` / `any` / `allSettled` / `withResolvers` — [Waiting for many things at once](../../09-asynchronous-programming/01-promises/04-waiting-for-many-things.md).
 - **Failures**: a throw after an `await` rejects the function's promise; `try`/`catch` around `await` catches rejections; unhandled rejections fail the program. Error handling itself is in [Errors](/language/06-modules-and-errors/02-errors).
 - **Workers and threads**: separate execution through the `Worker` constructor — see [Async and concurrency](/internal-engineering/06-optimization-inventory/02-async-and-promises). Do not confuse "async" (one event loop, pausable functions) with "parallel" (several threads, synchronous calls).
 

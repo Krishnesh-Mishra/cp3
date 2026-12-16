@@ -13,6 +13,7 @@
     "06-modules-and-errors",
     "07-native-types",
     "08-buffer",
+    "09-asynchronous-programming",
     "99-global-builtins"
   ]
 }

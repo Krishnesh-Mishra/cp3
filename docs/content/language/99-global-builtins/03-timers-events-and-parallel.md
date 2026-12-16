@@ -1,38 +1,21 @@
 ---
-title: Timers, events, and parallel
+title: "Events: the EventEmitter bus"
 ---
 ## What this lesson covers
 
-Three ambient families that drive a running program: **timers** tied to the event loop, the **`EventEmitter`** bus (in untyped and fully typed forms), and **`parallel`** (real multi-thread CPU work over ranges). Each is taught with its checked signatures and the rules the compiler enforces.
+One ambient family: the **`EventEmitter`** bus, in untyped and fully typed forms. Listeners register for an event name, `emit` calls them in registration order, and the typed form checks names, listeners, and payloads at compile time. Timers and `parallel` teaching has moved to the Asynchronous programming chapter; a compact timer signature table is kept at the end of this lesson so the page stays a valid reference.
 
 ## The words in plain language
 
-- The **event loop** is the runtime's scheduler: when synchronous code finishes a turn, it runs queued microtasks, then due timers/immediates, then waits for more work. A program with no pending work exits; pending timers keep it alive.
-- A **timer handle** is the plain `f64` that `setTimeout`/`setInterval` return and the matching `clear*` function consumes.
-- A **microtask** is work queued to run at the end of the current turn, before timers (`queueMicrotask`, and promise continuations after `await`).
 - An **event emitter** is a named-message bus: listeners register for an event name (`on`), and `emit` calls them in registration order.
-- A **range** `start..end` is a half-open interval of integers: `start` included, `end` excluded. `parallel.for`/`parallel.reduce` iterate exactly these.
-- **Capture safety** (for `parallel`) is the checker's proof that closures given to worker threads do not race: shared writes are refused (`CP3901`/`CP3902`), async closures are refused (`CP3912`).
-
-## Timers and the event loop
-
-No import is needed; the runtime drives them. Timer callbacks take no CP3-level arguments, and handles are plain `f64`s:
-
-| Member | Signature (essence) | Semantics |
-| --- | --- | --- |
-| `setTimeout` | `setTimeout(callback, delay): f64` | Runs `callback` once after `delay` milliseconds; returns a handle for `clearTimeout` |
-| `setInterval` | `setInterval(callback, interval): f64` | Runs `callback` every `interval` milliseconds until cleared; returns a handle for `clearInterval` |
-| `clearTimeout` | `clearTimeout(handle): undefined` | Cancels a pending timeout (a cleared timeout does not keep the loop alive) |
-| `clearInterval` | `clearInterval(handle): undefined` | Stops an interval |
-| `sleep` | `sleep(ms): Promise<undefined>` | Resolves after `ms`; `await sleep(ms)` suspends the current async function |
-| `queueMicrotask` | `queueMicrotask(callback): undefined` | Enqueues the callback on the microtask queue (end of the current turn) |
-| `setImmediate` | `setImmediate(callback): undefined` | Runs on the next loop turn, after queued microtasks |
-
-The shipped timers example pins the mental model: an async function runs synchronously until its first real `await`; a cancelled `setTimeout` never fires and does not hold the loop open; a second `setTimeout(..., 0)` fires while the loop is alive; the process stays up while pending timer work remains, so a `sleep`-driven countdown always finishes before exit.
+- A **listener** is the function registered for an event name. Registration is by identity: the exact function value registered is the one that fires, and the exact function value is what `off` removes.
+- A **typed event map** is an interface describing each event's handler shape, given to `EventEmitter<Events>` so names and payloads are checked at compile time.
+- An **index signature** in the map (`[name: string]: ...`) declares that any dynamic event name is acceptable, which is also the only setting where the wildcard pair `onAny`/`offAny` is legal.
+- **Narrowing by guard**: `isValidEventName(name)` proves a dynamic name is declared, and in the guarded branch the name is narrowed so `emit` accepts it.
 
 ## `EventEmitter`: the untyped bus
 
-`EventEmitter` is a language builtin — construct with `new EventEmitter()`, no import. The untyped form's members:
+`EventEmitter` is a language builtin -- construct with `new EventEmitter()`, no import. The untyped form's members:
 
 | Member | Signature (essence) | Semantics |
 | --- | --- | --- |
@@ -43,7 +26,7 @@ The shipped timers example pins the mental model: an async function runs synchro
 | `onAny` / `offAny` | wildcard listener registration/removal | Only legal on an index-signature-typed bus (below) |
 | `isValidEventName` | `isValidEventName(name: string): bool` | True when `name` is declared (or any name, with an index signature); narrows `name` in the guarded branch |
 
-Listener identity is by registration: two inline arrows are two different listeners, so `off("go", () => { ... })` never removes an earlier `on("go", () => { ... })` with a *different* arrow. Keep a named reference to the listener intended for removal. An emit carries a list of values (up to eight); a listener takes the parameters it declares — extra emissions are ignored, missing ones arrive as `undefined`.
+Listener identity is by registration: two inline arrows are two different listeners, so `off("go", () => { ... })` never removes an earlier `on("go", () => { ... })` with a *different* arrow. Keep a named reference to the listener intended for removal. An emit carries a list of values (up to eight); a listener takes the parameters it declares -- extra emissions are ignored, missing ones arrive as `undefined`.
 
 ```ts
 import console from "std/console";
@@ -94,47 +77,29 @@ hi
 
 The rules, complete:
 
-- The event name must be a literal, a literal-typed variable, an all-literal union, or the map must declare an index signature (`[name: string]: (m: Msg) => undefined`), which accepts any dynamic name. Unknown names are `CP3305`; a wrong payload count is `CP3403`; a shape mismatch is `CP3401`.
+- The event name must be a literal, a literal-typed variable, an all-literal union, or the map must declare an index signature (`[name: string]: (m: Msg) => undefined`), which accepts any dynamic event name. Unknown names are `CP3305`; a wrong payload count is `CP3403`; a shape mismatch is `CP3401`.
 - Listener parameters are contextually typed from the map (`(m) => ...` sees `Msg`); annotations on the listener must agree with the map, and a handler may not declare more parameters than the map provides.
-- A dynamic name on a member-only map is rejected at the `emit` site ("the Events map has concrete event names"); guard with `if (bus.isValidEventName(name))` — the guarded branch narrows `name` — or wrap the emit in `try`/`catch`.
+- A dynamic name on a member-only map is rejected at the `emit` site ("the Events map has concrete event names"); guard with `if (bus.isValidEventName(name))` -- the guarded branch narrows `name` -- or wrap the emit in `try`/`catch`.
 - The wildcard pair `onAny`/`offAny` is legal **only** on an index-signature map (on a member-only map every event is named, so a wildcard could never fire). `isValidEventName` returns `bool` for dynamic names and narrows its argument in the true branch.
 
-## `parallel`: real threads, checked captures
+## Timers and parallel moved
 
-`parallel` is ambient for CPU-bound work split across native threads. Its closures are **synchronous by contract**: they cannot be `async` (`CP3912` — pool threads have no event loop), `parallel.run` closures take no parameters and may not be generic, and all `run` closures must return the same kind (`CP3904`). The checker rejects writes to captured state (`CP3902`) and unsynchronized shared or indexed mutation of captured state (`CP3901`); indexed writes through the loop's own index are the blessed exception. Unknown members are `CP3305`, arity mismatches `CP3403`, a missing or ill-typed range `CP3401`.
-
-```ts
-import console from "std/console";
-
-parallel.for(0..3, (i) => {
-  console.log(`i=${i}`);
-});
-
-const sum = parallel.reduce(0..5, 0, (acc: f64, i: f64) => acc + i);
-console.log(`${sum}`);
-```
-
-Expected output (the `parallel.for` lines may interleave across threads; the sum is exact):
-
-```text
-i=0
-i=1
-i=2
-10
-```
+Timer behaviour -- the event loop, timer ordering, `await sleep(...)`, and `queueMicrotask` -- and `parallel.for`/`reduce`/`run` over ranges are now taught in the [Asynchronous programming chapter](../09-asynchronous-programming/index.md), in [Timers](../09-asynchronous-programming/02-timers/index.md) and [Parallel](../09-asynchronous-programming/04-parallel/index.md). Read those lessons for how the teaching fits together; what stays here is only this compact signature reference, so names and shapes remain checkable from this page. No import is needed for the timers; timer callbacks take no CP3-level arguments, and handles are plain `f64`s:
 
 | Member | Signature (essence) | Semantics |
 | --- | --- | --- |
-| `parallel.for` | `for(range, body: (i) => undefined)` | Runs `body(i)` for each `i` in the half-open range; `i` is `isize` |
-| `parallel.reduce` | `reduce(range, initial, body: (acc, i) => U): U` | Folds the range into one value; `acc` starts at `initial`'s (widened) kind; the first argument must be a `start..end` range |
-| `parallel.run` | `run(...closures: (() => T)[]): T[]` | Runs each nullary closure and yields their results, in argument order |
-
-Prefer returning a reduction over mutating shared state, read captured `const`s without restriction (borrowing for the synchronous call is safe), and measure before assuming a speedup. The underlying machinery (capture analysis, pool behaviour) is covered in [Async and concurrency](/internal-engineering/06-optimization-inventory/02-async-and-promises).
+| `setTimeout` | `setTimeout(callback, delay): f64` | Runs `callback` once after `delay` milliseconds; returns a handle for `clearTimeout` |
+| `setInterval` | `setInterval(callback, interval): f64` | Runs `callback` every `interval` milliseconds until cleared; returns a handle for `clearInterval` |
+| `clearTimeout` | `clearTimeout(handle): undefined` | Cancels a pending timeout (a cleared timeout does not keep the loop alive) |
+| `clearInterval` | `clearInterval(handle): undefined` | Stops an interval |
+| `sleep` | `sleep(ms): Promise<undefined>` | Resolves after `ms`; `await sleep(ms)` suspends the current async function |
+| `queueMicrotask` | `queueMicrotask(callback): undefined` | Enqueues the callback on the microtask queue (end of the current turn) |
+| `setImmediate` | `setImmediate(callback): undefined` | Runs on the next loop turn, after queued microtasks |
 
 ## Recap
 
-- Timers are ambient `f64`-handle functions over the event loop; `sleep` is the awaitable one, cleared timers do not hold the process open.
-- `EventEmitter` works untyped, and fully checked with `EventEmitter<Events>` (names `CP3305`, payloads `CP3401`, counts `CP3403`, wildcard only with an index signature).
-- `parallel.for/reduce/run` run synchronous closures on pool threads over half-open ranges; the checker refuses races (`CP3901`/`CP3902`), async closures (`CP3912`), and mixed `run` result kinds (`CP3904`).
+- `EventEmitter` works untyped (`new EventEmitter()`, `on`/`once`/`off`/`emit`), and fully checked with `EventEmitter<Events>` (names `CP3305`, payloads `CP3401`, counts `CP3403`, wildcard only with an index signature).
+- Listener identity is by registration: keep a named reference to the exact listener you intend to remove with `off`; a different inline arrow is a different listener.
+- Timers and `parallel` are taught in the [Asynchronous programming chapter](../09-asynchronous-programming/index.md); the table above is the retained signature reference for `setTimeout`, `setInterval`, `clearTimeout`, `clearInterval`, `sleep`, `queueMicrotask`, and `setImmediate`.
 
 Next lesson: [Import-free constructors](./04-import-free-constructors.md).

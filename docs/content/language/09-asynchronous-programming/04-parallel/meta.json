@@ -1,0 +1,8 @@
+{
+  "title": "Parallel work: threads, not just waiting",
+  "defaultOpen": false,
+  "pages": [
+    "01-parallel-for-reduce-and-run",
+    "02-workers-and-threads"
+  ]
+}

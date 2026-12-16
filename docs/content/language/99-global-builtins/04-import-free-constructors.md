@@ -98,6 +98,10 @@ const w = new Worker("./worker_echo_impl.cp3");
 
 The entry must be annotated (`(thread: Thread<f64, f64>) => { ... }` for inline form), payloads are deep-copied across the boundary, and the checker enforces the whole contract with its own diagnostic family (`CP3905`–`CP3916`: missing annotation, payload not copyable, enclosing-capture refusal, async entry refusal, and more). This page teaches only that the names are import-free; the worker model, message shapes, and termination rules are in [Async and concurrency](/internal-engineering/06-optimization-inventory/02-async-and-promises) and the concurrency test corpus. Do not start a worker without reading those rules — an unannotated inline entry, a computed (non-literal) path, or a function payload are all refused at check time by design.
 
+## `AbortController` and `AbortSignal` (ambient names)
+
+The cancellation names are ambient too (the same names are importable from `std/network`): `new AbortController()` holding `controller.signal`, `controller.abort(reason?)`, the live `signal.aborted` flag and `signal.reason` text, `signal.throwIfAborted()` as a checkpoint that throws `AbortError`, the one-time `signal.addEventListener("abort", callback)`, and the two signal factories `AbortSignal.timeout(ms)` (a self-aborting deadline whose clock starts at creation) and `AbortSignal.any(signals)` (aborts when any ingredient aborts). This page teaches only that the names are import-free; the cancellation model is taught in [Cancelling work with abort signals](../09-asynchronous-programming/03-patterns/03-cancelling-with-abort-signals.md), with the fetch deep dive in [network errors and timeouts](/standard-library/13-network/01-fetch/05-errors-and-timeouts).
+
 ## Type-only standard-library names
 
 For annotation-only use, the `std/*/types` modules (for example `std/url/types`, `std/date/types`) export type names without loading any runtime code: type-only imports exercise no runtime loader and cannot be used as values. Reach for them when a field or parameter kind names a standard type but no constructor is called in that file.

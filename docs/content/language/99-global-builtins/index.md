@@ -17,10 +17,13 @@ Every name below is declared ambient by the compiler's builtin table (`declareBu
 
 | Group | Names | Taught in |
 | --- | --- | --- |
-| Conversions & parsing | `String`, `Boolean`, `Array`, `parseTo`, `isNaN`, `isFinite`, `NaN`, `Infinity`, `atob`, `btoa` | [Numbers, text, and conversions](./01-numbers-text-and-conversions.md) |
+| Conversions & parsing | `String`, `Boolean`, `Array`, `parseTo`, `isNaN`, `isFinite`, `NaN`, `Infinity` | [Numbers, text, and conversions](./01-numbers-text-and-conversions.md) |
 | Object / Promise / Error | `Object`, `Promise`, `Error` (+ `TypeError`, `RangeError`, `SyntaxError`, `ReferenceError`, `EvalError`, `URIError`, `AggregateError`), `structuredClone` | [Objects, promises, and errors](./02-objects-promises-and-errors.md) |
-| Timers, events, parallel | `setTimeout`, `setInterval`, `clearTimeout`, `clearInterval`, `sleep`, `queueMicrotask`, `setImmediate`, `EventEmitter`, `parallel` | [Timers, events, and parallel](./03-timers-events-and-parallel.md) |
-| Import-free constructors | `Map`, `Set`, `LRUCache`, `MultiMap`, `ConcurrentMap`, `Queue`, `Stack`, `PriorityQueue`, `RingBuffer`, `BitSet`; typed arrays (`Int8Array` … `BigUint64Array`, `ArrayBuffer`, `SharedArrayBuffer`, `DataView`); `Date`; `Worker`, `Thread` | [Import-free constructors](./04-import-free-constructors.md) |
+| Events | `EventEmitter` | [Events: the EventEmitter bus](./03-timers-events-and-parallel.md) |
+| Import-free constructors | `Map`, `Set`, `LRUCache`, `MultiMap`, `ConcurrentMap`, `Queue`, `Stack`, `PriorityQueue`, `RingBuffer`, `BitSet`; typed arrays (`Int8Array` … `BigUint64Array`, `ArrayBuffer`, `SharedArrayBuffer`, `DataView`); `Date`; `Worker`, `Thread`; `AbortController`, `AbortSignal` | [Import-free constructors](./04-import-free-constructors.md) |
+| Copying | `structuredClone` | [Copying values: structuredClone](./05-copying-values-structured-clone.md) |
+| Formatting & base64 | `f64` formatting methods, `atob`, `btoa` | [Formatting numbers and text](./06-formatting-numbers-and-text.md) |
+| Timers, awaiting, parallel | `setTimeout`, `setInterval`, `clearTimeout`, `clearInterval`, `sleep`, `queueMicrotask`, `setImmediate`, `parallel` | Taught in the [Asynchronous programming](../09-asynchronous-programming/index.md) chapter; signature tables stay on the [events page](./03-timers-events-and-parallel.md) as reference |
 | Declared, no proven call surface | `print`, `Symbol`, `worker` | see the honest note below |
 
 Closed surfaces (collections, `EventEmitter`, the `std/*` modules) report an unknown member (`CP3305`) with candidate names — the error message enumerates the valid members.
@@ -45,7 +48,7 @@ Treat those three names as reserved-by-declaration: usable as identifiers today,
 
 ## Recap
 
-- Global builtins are ambient names the language declares itself — grouped above, taught over the next four lessons.
+- Global builtins are ambient names the language declares itself — grouped above and taught over the next six lessons. Timers, awaiting, and parallel work live in the [Asynchronous programming](../09-asynchronous-programming/index.md) chapter.
 - `console`/`Math`/`JSON` are imports, not builtins; bare use errors with the import shown.
 - A user binding shadows a builtin in its scope.
 - `print`/`Symbol`/`worker` are declared but have no verified call surface — print via the imported console.

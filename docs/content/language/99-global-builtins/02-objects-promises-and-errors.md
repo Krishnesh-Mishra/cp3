@@ -53,6 +53,36 @@ a,b
 true false
 ```
 
+Three more members earn their keep daily. `Object.assign` with a *fresh literal* target builds a merged shape (later sources win per key); `Object.fromEntries` turns pairs into the canonical `Map` (the same value `Record<string, V>` names); `Object.groupBy` sorts a list into labelled piles by a callback's string key:
+
+```ts
+import console from "std/console";
+
+const merged = Object.assign({}, { a: 1 }, { b: 2 });
+console.log(Object.keys(merged).join(","));
+
+const table = Object.fromEntries([["x", 10], ["y", 20]]);
+console.log(`${table.get("x")}`);
+
+const readings = [
+  { kind: "temp", v: 21 },
+  { kind: "temp", v: 22 },
+  { kind: "hum", v: 40 },
+];
+const grouped = Object.groupBy(readings, (r) => r.kind);
+console.log(`${grouped.get("temp")?.length}`);
+```
+
+Expected output:
+
+```text
+a,b
+10
+2
+```
+
+Note the shape rule from the table in action: merging into a reused binding keeps its declared shape (a brand-new field is an error -- build a new object with spread instead), while the fresh `{}` target above gains the merged shape. An empty entries list for `fromEntries` cannot infer its value kind; annotate a typed entries variable instead.
+
 ## `Promise` statics
 
 `Promise` is ambient as a type (`Promise<T>`) and as a value (the statics below). Combinators take an array of promises; plain values in the array count as already-resolved promises, including mixed literals like `[1, Promise.resolve(2), 3]` (a mixed *non-literal* source is refused with a clear diagnostic). Handlers are kind-checked against the promise's value kind: `.then` receives the fulfilled value, `.catch` receives the rejection (rejection reasons are `Error` values at run time — the throw-only-`Error` law), `.finally`'s handler takes no argument.
@@ -81,6 +111,24 @@ Error.captureStackTrace(error, fn?)
 
 Refreshes `error.stack` from its current representation. CP3 captures no JavaScript stack: `stack` is `name: message` from construction, and the captured text gains one `at <fn>` frame when the optional `fn` argument is given. The first argument must be an `Error` (kind-checked); the call returns nothing.
 
+Pick the subclass that names the failure, and handlers can read `name` and `message` off whatever arrives:
+
+```ts
+import console from "std/console";
+
+try {
+  throw new RangeError("port out of range");
+} catch (reason) {
+  console.log(`${reason.name}: ${reason.message}`);
+}
+```
+
+Expected output:
+
+```text
+RangeError: port out of range
+```
+
 ## `structuredClone(value)`
 
 Deep-copies the value and returns it at the argument's kind. Works on the supported value shapes — primitives, text, lists, records, class instances, and structures built from them — producing fresh storage that later mutation cannot reach back through.
@@ -92,4 +140,4 @@ Deep-copies the value and returns it at the argument's kind. Works on the suppor
 - `Promise` statics combine ambient as values; combinators accept plain values as settled promises.
 - Errors are ambient classes with `message`/`name`/`stack`/`cause`; `Error.captureStackTrace` refreshes `stack` cosmetically. `structuredClone` deep-copies at kind.
 
-Next lesson: [Timers, events, and parallel](./03-timers-events-and-parallel.md).
+Timers, awaiting, and parallel work are taught in [Asynchronous programming](../09-asynchronous-programming/index.md). Next lesson: [Events: the EventEmitter bus](./03-timers-events-and-parallel.md).

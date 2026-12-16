@@ -21,7 +21,7 @@ A **function** packages steps under a name so the steps are written once and run
 - [Parameters in depth](./02-parameters.md) — optional parameters (`?`), defaults (`=`), rest parameters (`...`), spread calls, `ref` parameters, destructured parameters, and overloads.
 - [Arrow functions and function values](./03-arrow-functions.md) — expression and block bodies, arrows as values (variables, fields, arrays), higher-order functions, and what CP3 deliberately leaves out (function expressions, generators, the `arguments` object).
 - [Closures](./04-closures.md) — captured `const` versus `let`, shared versus independent state, loop captures, and closures passed, stored, and returned.
-- [Async functions](./05-async-functions.md) — promises, `await`, top-level await, return adoption, and ordering. Promise combinators (`Promise.all`, …) are in [Global builtins](../../99-global-builtins/02-objects-promises-and-errors.md).
+- [Async functions](./05-async-functions.md) — promises, `await`, top-level await, return adoption, and ordering. Promise combinators (`Promise.all`, …) are taught in [Asynchronous programming](../../09-asynchronous-programming/01-promises/04-waiting-for-many-things.md).
 - [`this` and method values](./06-this-and-methods.md) — `this` inside class methods, and CP3's rule that a detached method keeps its object (unlike JavaScript).
 
 Generics on functions (`function identity<T>(value: T): T`) are taught in [Generics](/language/05-generics/01-generics); this chapter mentions them only where a signature needs one.

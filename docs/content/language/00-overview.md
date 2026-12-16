@@ -13,8 +13,9 @@ Think of the Language section as a staircase you climb one step at a time. Each 
 4. **Lists, text, objects and classes** -- the everyday containers: numbered lists, text, labelled objects, classes with behaviour, and enums.
 5. **Code that works for any kind (generics)** -- writing a recipe once and letting the caller choose the kind, while staying fully checked.
 6. **Splitting code into files, and handling mistakes** -- sharing code between files with modules, and failing safely with errors.
+7. **Asynchronous programming** -- waiting without freezing: promises in depth, timers and the event loop, everyday awaited patterns, cancelling work, and parallel threads.
 
-After the staircase come three side chapters you open when a need arises: precise numbers, raw bytes, and the tools that are always there without an import.
+After the staircase come the side chapters you open when a need arises: precise numbers, raw bytes, and the tools that are always there without an import.
 
 ## The words in plain language
 
@@ -54,6 +55,10 @@ Read the chapters in this order. Each lesson assumes only the lessons before it.
 - [Code that works for any kind (generics)](./05-generics/01-generics/index.md) -- code that works with any type while staying fully checked.
 - [Splitting code into files, and handling mistakes](./06-modules-and-errors/index.md) -- sharing code across files ([Modules](./06-modules-and-errors/01-modules.md)) and failing on purpose, catching failures, and cleaning up ([Errors](./06-modules-and-errors/02-errors.md)).
 
+### Step 7 -- Asynchronous programming
+
+You met `async` functions back in Step 2; this chapter teaches the whole subject properly. [Promises: a result that arrives later](./09-asynchronous-programming/01-promises/index.md) goes deep on promises, `await`, `.then`/`.catch`/`.finally`, and waiting for many things at once. [Waiting with timers and the event loop](./09-asynchronous-programming/02-timers/index.md) teaches `setTimeout`, `sleep`, `setInterval`, microtasks, and immediates. [Everyday async patterns](./09-asynchronous-programming/03-patterns/index.md) covers one-at-a-time vs all-at-once, building timeouts, and cancelling with abort signals. Finally, [Parallel work: threads, not just waiting](./09-asynchronous-programming/04-parallel/index.md) teaches `parallel.for`/`reduce`/`run` and the `Worker`/`Thread` names -- real threads for CPU work, distinct from async waiting on one event loop.
+
 ### The side chapters
 
 - [Numbers, precisely (native types)](./07-native-types/index.md) -- fixed-width integer kinds (`i8` to `u128`), `f32`, and checked arithmetic. Open this when exactness or width matters; the friendly everyday number (`f64`, bare literals as `i32`) is enough until then.
@@ -82,7 +87,7 @@ Readers coming from JavaScript or TypeScript may also find the [JavaScript and T
 ## Recap
 
 - A **binding** is a name tied to a value; a **type** is the kind of value it may hold; **scope** is where the name can be seen.
-- Learn in order: names -> functions -> choosing and repeating -> lists, text, objects and classes -> generics -> files and mistakes. Later chapters build on these, never the other way round.
+- Learn in order: names -> functions -> choosing and repeating -> lists, text, objects and classes -> generics -> files and mistakes -> asynchronous programming. Later chapters build on these, never the other way round.
 - Every chapter has its own overview page: clicking a chapter name in the sidebar opens it, and the chevron expands the lessons inside.
 - CP3 rejects `any`, `void`, and `unknown` annotations on purpose -- concrete types only.
 - `console.log` needs `import console from "std/console";` at the top of the file, while `Buffer` needs no import at all.

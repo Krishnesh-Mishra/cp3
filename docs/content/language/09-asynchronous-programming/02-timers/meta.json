@@ -1,0 +1,10 @@
+{
+  "title": "Waiting with timers and the event loop",
+  "defaultOpen": false,
+  "pages": [
+    "01-settimeout-and-clearing",
+    "02-sleep-and-countdowns",
+    "03-repeating-with-setinterval",
+    "04-microtasks-and-immediates"
+  ]
+}

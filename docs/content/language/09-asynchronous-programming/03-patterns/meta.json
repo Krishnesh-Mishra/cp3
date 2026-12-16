@@ -1,0 +1,9 @@
+{
+  "title": "Everyday async patterns",
+  "defaultOpen": false,
+  "pages": [
+    "01-one-at-a-time-or-all-at-once",
+    "02-building-a-timeout",
+    "03-cancelling-with-abort-signals"
+  ]
+}
