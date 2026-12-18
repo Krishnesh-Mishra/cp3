@@ -579,6 +579,35 @@ inline std::string fromCharCode(std::initializer_list<double> codes) {
     return out;
 }
 
+// CP3 string iteration groups a leading byte with the continuation bytes
+// that follow it. This deliberately preserves the existing result for raw
+// bytes (including a leading run of continuations); it is not validation.
+inline std::size_t nextCodePointBoundary(std::string_view s, std::size_t at) {
+    std::size_t next = at + 1;
+    while (next < s.size() &&
+           !detail::isCodePointStart(static_cast<unsigned char>(s[next]))) {
+        ++next;
+    }
+    return next;
+}
+
+// Own a snapshot: the loop body may reassign or destroy the source. Copy
+// only its current bytes, not spare capacity of a temporary. The element
+// is an owning string, so callers may store it beyond the iteration.
+class CodePointCursor {
+public:
+    explicit CodePointCursor(const std::string& text) : text_(text) {}
+    bool hasNext() const noexcept { return at_ < text_.size(); }
+    std::string next() {
+        const auto begin = at_;
+        at_ = nextCodePointBoundary(text_, begin);
+        return text_.substr(begin, at_ - begin);
+    }
+private:
+    std::string text_;
+    std::size_t at_ = 0;
+};
+
 // The string's code points, in order: the elements a `for (const ch of s)`
 // walks (the JS for-of order - a whole code point, not a byte). cp3 strings
 // are UTF-8 (docs 09), so a multi-byte character is one element.
@@ -595,11 +624,7 @@ inline std::vector<std::string> codePoints(const std::string& s) {
                      : std::size_t{0}));
     std::size_t at = 0;
     while (at < s.size()) {
-        std::size_t next = at + 1;
-        while (next < s.size() &&
-               !detail::isCodePointStart(static_cast<unsigned char>(s[next]))) {
-            ++next;
-        }
+        const auto next = nextCodePointBoundary(s, at);
         out.push_back(s.substr(at, next - at));
         at = next;
     }

@@ -447,9 +447,11 @@ public:
     bool hasCallOrNew = false;
     bool bindsWatched = false;
     bool opaque = false;
+    bool suspends = false;
 
 protected:
     bool onNode(const Node& n) override {
+        if (n.kind == NodeKind::AwaitExpr) suspends = true;
         switch (n.kind) {
             case NodeKind::CallExpr:
                 hasCallOrNew = true;
@@ -1506,6 +1508,160 @@ void Generator::stmt(const Stmt& s, std::string& out, int indent) {
 }
 
 void Generator::emitBranch(const Stmt& s, std::string& out, int indent) {
+    // Match only a nested four-statement staging region. Keep the ordinary
+    // const handle and producer/consumer lowering; release its private backing
+    // only after the entire string initializer succeeds.
+    const auto deadStagingArray = [&](const BlockStatement& block, std::size_t i)
+        -> std::string {
+        if (lineMapping_ || intOn() || inAsyncBody_ || i < 3) return {};
+        const auto decl = [](const Stmt* stmt, VarKind kind) -> const VariableDeclarator* {
+            if (!stmt || stmt->kind != NodeKind::VariableDeclaration) return nullptr;
+            const auto& v = static_cast<const VariableDeclaration&>(*stmt);
+            if (v.kind != kind || v.declarations.size() != 1) return nullptr;
+            const auto* d = v.declarations.front().get();
+            return d && d->init && d->id && d->id->kind == NodeKind::Identifier ? d : nullptr;
+        };
+        const auto* parts = decl(block.body[i - 3].get(), VarKind::Const);
+        const auto* counter = decl(block.body[i - 2].get(), VarKind::Let);
+        const auto* result = decl(block.body[i].get(), VarKind::Const);
+        const Stmt* loop = block.body[i - 1].get();
+        if (!parts || !counter || !result || !loop ||
+            loop->kind != NodeKind::WhileStatement ||
+            parts->init->kind != NodeKind::ArrayLiteral ||
+            !static_cast<const ArrayLiteral&>(*parts->init).elements.empty() ||
+            bindingCpp(*parts).cpp != "::cp3::runtime::Array<std::string>" ||
+            bindingCpp(*result).cpp != "std::string" ||
+            stackAllocDecls_.count(parts->nodeId) != 0 ||
+            stackValueArrayDecls_.count(parts->nodeId) != 0) return {};
+        const auto& name = static_cast<const Identifier&>(*parts->id).name;
+        if (isCell(name)) return {};
+        const auto partsCall = [&](const Expr* e, std::string_view method) -> const CallExpr* {
+            if (!e || e->kind != NodeKind::CallExpr) return nullptr;
+            const auto& call = static_cast<const CallExpr&>(*e);
+            if (call.optional || !call.typeArgs.empty() || call.arguments.size() != 1 ||
+                !call.arguments.front() || !call.callee ||
+                call.callee->kind != NodeKind::MemberExpr) return nullptr;
+            const auto& m = static_cast<const MemberExpr&>(*call.callee);
+            if (m.optional || m.property != method || !m.object ||
+                m.object->kind != NodeKind::Identifier) return nullptr;
+            const auto binding = sema_.resolvedBindings.find(m.object->nodeId);
+            return binding != sema_.resolvedBindings.end() && binding->second == parts->nodeId
+                ? &call : nullptr;
+        };
+        const auto& producer = static_cast<const WhileStatement&>(*loop);
+        if (!producer.condition || !producer.body ||
+            producer.body->kind != NodeKind::BlockStatement) return {};
+        const auto& steps = static_cast<const BlockStatement&>(*producer.body).body;
+        if (steps.size() < 2) return {};
+        const std::size_t pushIndex = steps.size() - 2;
+        const auto& pushStmt = steps[pushIndex];
+        const auto& advance = steps.back();
+        if (!pushStmt || !advance ||
+            pushStmt->kind != NodeKind::expressionstatement ||
+            advance->kind != NodeKind::expressionstatement) return {};
+        const auto* push = partsCall(
+            static_cast<const expressionstatement&>(*pushStmt).expression.get(), "push");
+        if (!push || push->arguments.front()->kind == NodeKind::SpreadElement ||
+            classify(effectiveType(*push->arguments.front())).shape != Shape::String) return {};
+        const auto literal = [](const Expr* expr) {
+            return expr && expr->kind == NodeKind::StringLiteral;
+        };
+        const auto* join = partsCall(result->init.get(), "join");
+        if (!join && result->init->kind == NodeKind::BinaryExpr) {
+            const auto& add = static_cast<const BinaryExpr&>(*result->init);
+            if (add.op == BinaryOp::Add) {
+                if (literal(add.right.get())) join = partsCall(add.left.get(), "join");
+                else if (literal(add.left.get())) join = partsCall(add.right.get(), "join");
+            }
+        }
+        if (!join || !literal(join->arguments.front().get())) return {};
+
+        const std::unordered_set<std::uint32_t> noBindings;
+        const std::unordered_set<std::string> noNames;
+        const auto privateUse = [&](const Node& node) {
+            DeclSinkScan scan(sema_, parts->nodeId, name, noBindings, noNames);
+            scan.walk(node);
+            return !scan.shallowTargetRead && !scan.deepTargetRead &&
+                   !scan.writesTarget && !scan.bindsWatched && !scan.opaque &&
+                   !scan.suspends;
+        };
+        if (static_cast<const Identifier&>(*counter->id).name == name ||
+            static_cast<const Identifier&>(*result->id).name == name ||
+            !privateUse(*counter->init) || !privateUse(*producer.condition) ||
+            !privateUse(*push->arguments.front()) || !privateUse(*advance)) return {};
+        // Keep any independently computed per-iteration values in their
+        // original position. A binding pattern, alias, capture, suspension
+        // or opaque expression cannot establish a private array.
+        for (std::size_t j = 0; j < pushIndex; ++j) {
+            if (!decl(steps[j].get(), VarKind::Const) || !privateUse(*steps[j]))
+                return {};
+        }
+        for (std::size_t j = 0; j < block.body.size(); ++j) {
+            if (j >= i - 3 && j <= i) continue;
+            if (block.body[j] && !privateUse(*block.body[j])) return {};
+        }
+        return mapIdent(name);
+    };
+    // Extra narrow lifetime for the joined string. Only a proved synchronous
+    // std/fs write can be enclosed with its declaration; ordinary stmt
+    // lowering keeps argument evaluation and all exception paths intact.
+    const auto writesLastJoinedText = [&](const BlockStatement& block,
+                                          std::size_t i) {
+        if (lineMapping_ || i + 1 >= block.body.size() || !currentProgram_)
+            return false;
+        const auto& declaration =
+            static_cast<const VariableDeclaration&>(*block.body[i]);
+        const auto& text = *declaration.declarations.front();
+        const auto& name = static_cast<const Identifier&>(*text.id).name;
+        const auto* next = block.body[i + 1].get();
+        if (isCell(name) || !next || int64SkipStmts_.count(next->nodeId) != 0 ||
+            next->kind != NodeKind::expressionstatement) return false;
+        const auto& expr = static_cast<const expressionstatement&>(*next).expression;
+        if (!expr || expr->kind != NodeKind::CallExpr) return false;
+        const auto& call = static_cast<const CallExpr&>(*expr);
+        if (call.optional || !call.typeArgs.empty() || call.arguments.size() != 2 ||
+            !call.arguments[0] || !call.arguments[1] || !call.callee ||
+            call.callee->kind != NodeKind::MemberExpr) return false;
+        const auto& m = static_cast<const MemberExpr&>(*call.callee);
+        if (m.optional || m.property != "writeFileSync" || !m.object ||
+            m.object->kind != NodeKind::Identifier ||
+            static_cast<const Identifier&>(*m.object).name != "fs" ||
+            call.arguments[1]->kind != NodeKind::Identifier ||
+            (call.arguments[0]->kind != NodeKind::Identifier &&
+             call.arguments[0]->kind != NodeKind::StringLiteral)) return false;
+        const auto fsBinding = sema_.resolvedBindings.find(m.object->nodeId);
+        const auto textBinding = sema_.resolvedBindings.find(call.arguments[1]->nodeId);
+        if (fsBinding == sema_.resolvedBindings.end() ||
+            textBinding == sema_.resolvedBindings.end() ||
+            textBinding->second != text.nodeId) return false;
+        bool exactFs = false;
+        for (const auto& statement : currentProgram_->body) {
+            if (!statement || statement->kind != NodeKind::ImportDeclaration)
+                continue;
+            const auto& imp = static_cast<const ImportDeclaration&>(*statement);
+            if (imp.nodeId == fsBinding->second && imp.defaultBinding == "fs" &&
+                imp.source == "std/fs") {
+                exactFs = true;
+                break;
+            }
+        }
+        if (!exactFs) return false;
+        const std::unordered_set<std::uint32_t> noBindings;
+        const std::unordered_set<std::string> noNames;
+        const auto noOtherUse = [&](const Node& n) {
+            DeclSinkScan scan(sema_, text.nodeId, name, noBindings, noNames);
+            scan.walk(n);
+            return !scan.shallowTargetRead && !scan.deepTargetRead &&
+                   !scan.writesTarget && !scan.bindsWatched && !scan.opaque &&
+                   !scan.suspends;
+        };
+        if (!noOtherUse(*call.arguments[0])) return false;
+        for (std::size_t j = 0; j < block.body.size(); ++j) {
+            if (j == i || j == i + 1 || !block.body[j]) continue;
+            if (!noOtherUse(*block.body[j])) return false;
+        }
+        return true;
+    };
     if (s.kind == NodeKind::BlockStatement) {
         const auto& block = static_cast<const BlockStatement&>(s);
         for (std::size_t i = 0; i < block.body.size(); ++i) {
@@ -1513,7 +1669,18 @@ void Generator::emitBranch(const Stmt& s, std::string& out, int indent) {
             if (!child) continue;
             if (int64SkipStmts_.count(child->nodeId) != 0) continue;
             if (emitFusedMapUpdate(block.body, i, out, indent)) continue;
-            stmt(*child, out, indent);
+            const auto discard = deadStagingArray(block, i);
+            const bool scopedWrite = !discard.empty() && writesLastJoinedText(block, i);
+            if (scopedWrite) line(out, indent, "{");
+            const auto bodyIndent = indent + (scopedWrite ? 1 : 0);
+            stmt(*child, out, bodyIndent);
+            if (!discard.empty()) {
+                line(out, bodyIndent, "std::vector<std::string>{}.swap(*" + discard + ");");
+            }
+            if (scopedWrite) {
+                stmt(*block.body[++i], out, bodyIndent);
+                line(out, indent, "}");
+            }
         }
     } else {
         stmt(s, out, indent);

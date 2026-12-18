@@ -1,0 +1,51 @@
+import console from "std/console";
+
+function exercise(): undefined {
+  if (true) {
+    const parts: string[] = [];
+    let i: i64 = 0;
+    while (i < 3) {
+      const value = parseTo(i, string);
+      const item = value + "";
+      parts.push(item);
+      i = i + 1;
+    }
+    const text = parts.join("|") + "!";
+    console.log(text);
+  }
+  if (true) {
+    const parts: string[] = [];
+    let i: i64 = 0;
+    while (i < 2) {
+      parts.push(parseTo(i, string));
+      i = i + 1;
+    }
+    const text = parts.join(",");
+    const alias = parts;
+    console.log(text + "/" + alias.join(":"));
+  }
+  if (true) {
+    const parts: string[] = [];
+    let i: i64 = 0;
+    while (i < 2) {
+      parts.push(parseTo(i, string));
+      i = i + 1;
+    }
+    const text = parts.join(",");
+    const later = () => parts.join(":");
+    console.log(text + "/" + later());
+  }
+  if (true) {
+    const parts: string[] = [];
+    let i: i64 = 0;
+    while (i < 2) {
+      const alias = parts;
+      parts.push(parseTo(alias.length, string));
+      i = i + 1;
+    }
+    const text = parts.join(",");
+    console.log(text);
+  }
+  return undefined;
+}
+exercise();

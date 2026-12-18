@@ -35,7 +35,7 @@ Promise<int> asyncSum(int a, int b) {
 
 // A coroutine that really suspends: it awaits a timer.
 Promise<int> asyncSleepy(int milliseconds) {
-    co_await awaitValue(sleep(milliseconds));
+    co_await awaitValue(::cp3::runtime::sleep(milliseconds));
     co_return 123;
 }
 
@@ -140,7 +140,7 @@ void testCoroutines() {
 
 void testMicrotasksBeforeTimers() {
     std::string order;
-    sleep(0).then([&order]() { order += 'T'; });
+    ::cp3::runtime::sleep(0).then([&order]() { order += 'T'; });
     Promise<void>::resolve().then([&order]() { order += 'A'; });
     Promise<void>::resolve().then([&order]() { order += 'B'; });
     runEventLoop();

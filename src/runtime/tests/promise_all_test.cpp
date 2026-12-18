@@ -47,8 +47,8 @@ void testAllFulfilledInOrder() {
 
 void testAllPreservesOrderWhenResolvedOutOfOrder() {
     std::vector<Promise<int>> promises;
-    promises.push_back(sleep(10).then([]() { return 10; }));
-    promises.push_back(sleep(1).then([]() { return 1; }));
+    promises.push_back(::cp3::runtime::sleep(10).then([]() { return 10; }));
+    promises.push_back(::cp3::runtime::sleep(1).then([]() { return 1; }));
     std::vector<int> observed;
     all(promises).then([&observed](const Array<int>& values) {
         observed.assign(values->begin(), values->end());

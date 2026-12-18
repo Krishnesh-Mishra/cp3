@@ -1612,18 +1612,30 @@ void detail::ArrayEmitter::forOfImpl(Generator& g, const ForOfStatement& f,
     g.pushScope();
     // A string walks its code points; an array its elements (through the
     // handle's vector).
-    const std::string rangeInit =
-        isString ? "auto " + range + " = ::cp3::runtime::strings::codePoints(" +
-                       recv + ")"
-                 : "auto " + range + " = " + recv;
+    // A simple synchronous string binding consumes exactly one group. Its
+    // cursor owns the original bytes and constructs the CP3 binding directly,
+    // so neither source reassignment nor saving a bound string can alias it.
+    // Keep coroutine, top-level (possibly async), destructuring and assignment
+    // targets on the existing eager path.
+    const bool streamString = isString && !awaitValues && !g.inAsyncBody_ &&
+                              g.nestingDepth_ > 0 && vd &&
+                              vd->declarations.size() == 1 &&
+                              vd->declarations[0] && vd->declarations[0]->id &&
+                              vd->declarations[0]->id->kind == NodeKind::Identifier;
     if (isString) g.needsString_ = true;
-    line(out, indent,
-         "for (" + rangeInit + "; " + ec.cpp + " " + item + " : " +
-             (isString ? range : (isParallelRun ? range : "*" + range)) + ") {");
+    if (streamString) {
+        line(out, indent, "for (::cp3::runtime::strings::CodePointCursor " +
+                          range + "{" + recv + "}; " + range + ".hasNext();) {");
+    } else {
+        const std::string rangeInit = isString
+            ? "auto " + range + " = ::cp3::runtime::strings::codePoints(" + recv + ")"
+            : "auto " + range + " = " + recv;
+        line(out, indent, "for (" + rangeInit + "; " + ec.cpp + " " + item + " : " +
+                         (isString || isParallelRun ? range : "*" + range) + ") {");
+    }
     // The bound value: the element itself, or its awaited form.
-    const std::string valueText =
-        awaitValues ? "(co_await ::cp3::runtime::awaitValue(" + item + "))"
-                    : item;
+    const std::string valueText = streamString ? range + ".next()" :
+        awaitValues ? "(co_await ::cp3::runtime::awaitValue(" + item + "))" : item;
     if (vd != nullptr) {
         const std::string cv = (vd->kind == VarKind::Const) ? "const " : "";
         for (const auto& declPtr : vd->declarations) {

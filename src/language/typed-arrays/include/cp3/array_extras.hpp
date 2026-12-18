@@ -37,6 +37,11 @@
 
 namespace cp3::runtime {
 
+// The dependent CycleRef formatting overloads are parsed before cycle.hpp
+// in standalone typed-array consumers. Only instantiation needs the type.
+template <class T>
+class CycleRef;
+
 // -----------------------------------------------------------------------------
 // Regular arrays: `Array(n)`, `.fill`, `.join`, `Array.of` / `Array.from`
 // -----------------------------------------------------------------------------

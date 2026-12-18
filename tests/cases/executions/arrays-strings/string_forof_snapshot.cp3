@@ -1,0 +1,25 @@
+import console from "std/console";
+
+function snapshot(text: string): string {
+  const kept: string[] = [];
+  for (let ch of text) {
+    text = "changed";
+    if (ch === "-") { continue; }
+    if (ch === "!") { break; }
+    kept.push(ch);
+    ch = "discarded";
+  }
+  return kept.join("|");
+}
+
+// String.fromCharCode may construct malformed UTF-8. CP3 iteration groups
+// leading continuation bytes and preserves them, rather than replacing them.
+function widths(text: string): string {
+  const values: usize[] = [];
+  for (const ch of text) { values.push(ch.length); }
+  return values.join(",");
+}
+
+console.log(snapshot("a-中🚀!z"));
+console.log(snapshot(""));
+console.log(widths(String.fromCharCode(128, 129, 65, 0, 240, 159, 154, 128)));
