@@ -1,5 +1,6 @@
 import console from "std/console";
 import process from "std/process";
+import { env } from "std/env";
 
 // cluster/index.cp3 -- the editable supervisor wrapper.
 //
@@ -63,18 +64,26 @@ function onShutdownSignal(): undefined {
   return undefined;
 }
 
-async function spawnAndHold(remaining: usize, index: usize): Promise<undefined> {
+async function spawnAndHold(remaining: usize, index: usize, discoverPort: bool): Promise<undefined> {
   if (remaining > 0) {
     const workerIndex: usize = index;
     const worker = new Worker("../app.cp3");
-    worker.on("message", (msg) => {
-      console.log(`worker ${workerIndex} started (ping ${msg})`);
-    });
     worker.on("error", (err) => {
       console.error(`worker ${workerIndex} error: ${err}`);
-      worker.terminate();
+      process.exit(1);
     });
-    await spawnAndHold(remaining - 1, index + 1);
+    if (discoverPort) {
+      // The first worker selects an ephemeral port before the rest bind.
+      const boundPort = await new Promise<f64>((resolve) => {
+        worker.on("message", (port) => { resolve(port); });
+      });
+      process.env.set("PORT", `${boundPort}`);
+    } else {
+      worker.on("message", (port) => {
+        console.log(`worker ${workerIndex} started on port ${port}`);
+      });
+    }
+    await spawnAndHold(remaining - 1, index + 1, false);
   } else {
     // Leaf frame: suspend forever so every enclosing frame (and the
     // worker handle it holds) stays alive. The supervisor process
@@ -95,6 +104,7 @@ export async function createServer(options: ClusterOptions): Promise<undefined> 
   });
 
   console.log(`cluster: spawning ${options.threads} worker(s)`);
-  await spawnAndHold(options.threads, 0);
+  const discoverPort = env.get<string>("PORT", { default: "8080" }) == "0";
+  await spawnAndHold(options.threads, 0, discoverPort);
   return undefined;
 }

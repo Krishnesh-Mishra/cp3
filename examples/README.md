@@ -1,24 +1,25 @@
 # cp3c examples
 
 Nine small, self-contained C+++ programs - the ones to read first after the
-language overview. Each lives in its own folder as a single `main.cp3`.
+language overview. Each lives in its own folder as a single entry file
+(`main.cp3`, or `src/index.cp3` for the project-shaped examples).
 
 Run any of them from the repo root with `cp3c run <path>`; the command builds
 the program and then executes it.
 
 | Example | What it shows | Run it |
 | --- | --- | --- |
-| `basics/hello-world` | the smallest program: import `std/console`, print one line | `build/bin/cp3c.exe run examples/basics/hello-world/main.cp3` |
-| `basics/fizzbuzz` | `while`, a function, `if`/`else`, `%`, template literals | `build/bin/cp3c.exe run examples/basics/fizzbuzz/main.cp3` |
-| `basics/template-literals` | `` `${}` `` interpolation, string building, exact number formatting | `build/bin/cp3c.exe run examples/basics/template-literals/main.cp3` |
-| `games/guess-the-number` | interactive game: `Math.random`, `console.input` loop, `parseInt`, EOF handling | `build/bin/cp3c.exe run examples/games/guess-the-number/main.cp3` |
-| `games/rock-paper-scissors` | interactive game: helper functions, string method, running score | `build/bin/cp3c.exe run examples/games/rock-paper-scissors/main.cp3` |
-| `servers/healthz` | HTTP liveness service: `GET /healthz` -> `ok`, logging middleware, 404 fallback | `build/bin/cp3c.exe run examples/servers/healthz/main.cp3` |
-| `servers/echo-api` | HTTP JSON API: route params, typed JSON body (`req.json<T>()`), counters, per-request errors | `build/bin/cp3c.exe run examples/servers/echo-api/main.cp3` |
-| `concurrency/parallel-sum` | `parallel.run` / `.for` / `.reduce`, following the capture-safety rules | `build/bin/cp3c.exe run examples/concurrency/parallel-sum/main.cp3` |
-| `async/timers-demo` | `async`/`await`, `setTimeout` / `clearTimeout` / `sleep`, event-loop exit | `build/bin/cp3c.exe run examples/async/timers-demo/main.cp3` |
+| `hello-world` | the smallest program: import `std/console`, print one line | `build/bin/cp3c.exe run examples/hello-world/src/index.cp3` |
+| `fizzbuzz` | `while`, a function, `if`/`else`, `%`, template literals | `build/bin/cp3c.exe run examples/fizzbuzz/main.cp3` |
+| `template-literals` | `` `${}` `` interpolation, string building, exact number formatting | `build/bin/cp3c.exe run examples/template-literals/main.cp3` |
+| `guess-the-number` | interactive game: `Math.random`, `console.input` loop, `parseTo<i32>`, EOF handling | `build/bin/cp3c.exe run examples/guess-the-number/main.cp3` |
+| `rock-paper-scissors` | interactive game: helper functions, string method, running score | `build/bin/cp3c.exe run examples/rock-paper-scissors/main.cp3` |
+| `healthz` | HTTP liveness service: `GET /healthz` -> `ok`, logging middleware, 404 fallback | `build/bin/cp3c.exe run examples/healthz/src/index.cp3` |
+| `echo-api` | HTTP JSON API: route params, typed JSON body (`req.json<T>()`), counters, per-request errors | `build/bin/cp3c.exe run examples/echo-api/main.cp3` |
+| `parallel-sum` | `parallel.run` / `.for` / `.reduce`, following the capture-safety rules | `build/bin/cp3c.exe run examples/parallel-sum/main.cp3` |
+| `timers-demo` | `async`/`await`, `setTimeout` / `clearTimeout` / `sleep`, event-loop exit | `build/bin/cp3c.exe run examples/timers-demo/main.cp3` |
 
-The two `servers/` examples are the centerpieces: `healthz` is the minimum
+The `healthz` and `echo-api` examples are the centerpieces: `healthz` is the minimum
 production-shaped service (a probe endpoint orchestrators can hit), `echo-api`
 is the next step up (middleware + live counters + JSON in/out + a typed body).
 
@@ -28,17 +29,17 @@ Checked against the `build/bin/cp3c.exe` on this machine (2026-10-17,
 `cp3c 0.1.0-beta.1`, after the async/timer wave landed) - run each of these;
 they print and exit cleanly:
 
-* `basics/hello-world` -> `Hello, world!`
-* `basics/fizzbuzz` -> `1` .. `FizzBuzz` for 1..15
-* `basics/template-literals` -> the six-line order summary
-* `async/timers-demo` -> the countdown demo: timers fire in deadline order,
+* `hello-world` -> `Hello, world!`
+* `fizzbuzz` -> `1` .. `FizzBuzz` for 1..15
+* `template-literals` -> the six-line order summary
+* `timers-demo` -> the countdown demo: timers fire in deadline order,
   and the event loop drains pending work before exiting
 
 The examples are written against the frozen spec and run with the beta
 toolchain. If a program uses a construct that is still unsupported, `cp3c run`
 reports the specific `CP3xxx` diagnostic instead of a placeholder skip.
 
-The `games/*` programs read stdin. Play them interactively, or redirect an
+The `guess-the-number` and `rock-paper-scissors` programs read stdin. Play them interactively, or redirect an
 empty input; on EOF they print their goodbye line and exit.
 
 There is also the cross-language benchmark suite at

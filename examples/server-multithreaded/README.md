@@ -39,7 +39,7 @@ through per-worker connections -- never through shared CP3 objects.
 | File | Role |
 |---|---|
 | `src/index.cp3` | Supervisor entry. Computes the worker count (argv or `os.cpus()`) and calls `createServer({ threads })` from the cluster wrapper. Executes once. |
-| `src/cluster/index.cp3` | Editable wrapper. Spawns the workers, retains their handles, installs the single SIGINT/SIGTERM shutdown handler, logs startup pings and worker errors. This is the file to customize orchestration in. |
+| `src/cluster/index.cp3` | Spawns and retains workers, handles shutdown signals, and logs readiness and worker errors. Customize cluster orchestration here. |
 | `src/app.cp3` | The worker application. The file you normally edit: routes, handlers, per-worker state and per-worker clients. Runs once **per worker**. |
 
 ## How to run
@@ -68,7 +68,9 @@ argument, the count is `os.cpus()` with a minimum of 1.
 
 Port: the `PORT` environment variable, default `8080`. Workers are
 threads in the supervisor's process, so each worker reads the same
-process environment and binds the common port.
+process environment and binds the common port. If `PORT=0`, the first
+worker lets the OS choose a port and reports it to the supervisor before
+the remaining workers start on that port.
 
 Other commands (also in `package.json`):
 
@@ -180,9 +182,8 @@ them at module scope in `src/app.cp3` (per worker), never in
 
 ## Worker API notes (what the code relies on)
 
-- `Worker` is an **ambient global** — there is no
-  `import { Worker } from "std/worker"`. `new Worker("../app.cp3")`
-  starts a worker thread immediately; there is no `.start()`.
+- Import `Worker` from `std/concurrency`. `new Worker("../app.cp3")`
+  starts a worker thread immediately.
 - A file worker must **default-export** an arrow whose parameter is
   annotated `thread: Thread<In, Out>` (`src/app.cp3`). Module-level
   state in a worker file is re-initialized per worker.
@@ -197,8 +198,8 @@ them at module scope in `src/app.cp3` (per worker), never in
   process lifetime — the one place to simplify if/when handles become
   container-storable.
 - Workers communicate only by deep-copied messages on the
-  `Thread<In, Out>` channel. This example uses one startup ping per
-  worker; HTTP traffic never crosses the channel. Edit
+  `Thread<In, Out>` channel. Each worker reports its bound port when
+  its listener is ready. Edit
   `src/cluster/index.cp3` and `src/app.cp3` together to add your own
   coordination messages (e.g. a graceful-drain command).
 
@@ -221,10 +222,9 @@ themselves are synchronous and get no async grace period.
 
 - **`src/app.cp3`** — routes, handlers, middleware, per-worker
   clients and caches. Everything here runs N times (once per worker).
-- **`src/cluster/index.cp3`** — worker count enforcement, readiness
-  logging, restart-on-error policy (currently: terminate the failed
-  worker), shutdown forwarding, worker messaging. Keep exactly one
-  spawn site and never destroy a live handle.
+- **`src/cluster/index.cp3`** — readiness logging, worker messages, and
+  shutdown coordination. A worker error exits the supervisor with status
+  1 so a partial cluster does not keep serving traffic.
 - **`src/index.cp3`** — how the count is chosen (argv vs `os.cpus()`),
   startup logging. Keep the app itself out of this file.
 

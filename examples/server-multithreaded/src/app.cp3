@@ -56,7 +56,7 @@ let counter: f64 = 0;
 export default (thread: Thread<f64, f64>) => {
   // One event loop, one HTTP server per worker: createServer() with no
   // options is the single-loop server (the `{ threads: 1 }` spelling
-  // used by examples/servers/postgres-registration means the same).
+  // used by examples/postgres-registration means the same).
   // Multicore scaling comes from the supervisor spawning more
   // workers, not from this option.
   const app = createServer();
@@ -89,11 +89,8 @@ export default (thread: Thread<f64, f64>) => {
   }
 
   app.listen(port, () => {
-    console.log(`worker listening on http://localhost:${port}`);
+    const boundPort = app.addressPort();
+    console.log(`worker listening on http://localhost:${boundPort}`);
+    thread.postMessage(parseTo<f64>(boundPort));
   });
-
-  // One-value startup ping on the worker channel. The supervisor logs
-  // it via w.on("message", ...) in src/cluster/index.cp3; HTTP
-  // requests do not use this channel.
-  thread.postMessage(1);
 };

@@ -1,10 +1,7 @@
 import { createServer } from "std/network";
 import console from "std/console";
-import os from "std/os";
 
-// v0.3.0: `os.cpus()` is a usize and the server `threads` option is a u8, so
-// the CPU count is converted explicitly with parseTo<u8>.
-const app = createServer({ threads: parseTo<u8>(os.cpus() - 1) });
+const app = createServer();
 
 app.get("/healthz", (req, res) => {
   res.text("ok", 200);
