@@ -274,6 +274,13 @@ void LinkBuilder::applyDeclared(const Stmt& decl, CompilationUnit& unit,
         }
         return;
     }
+    if (decl.kind == NodeKind::EnumDeclaration) {
+        const auto& e = static_cast<const EnumDeclaration&>(decl);
+        if (!e.name.empty()) {
+            surface.named[e.name] = *statementBinding(unit, decl, e.name);
+        }
+        return;
+    }
     if (decl.kind == NodeKind::FunctionDeclaration) {
         const auto& fd = static_cast<const FunctionDeclaration&>(decl);
         if (!fd.name.empty()) surface.named[fd.name] = functionBinding(unit, fd);
@@ -408,6 +415,13 @@ std::optional<LinkedName> LinkBuilder::statementBinding(CompilationUnit& unit,
             LinkedName out = missName("the imported name is a type, not a value");
             out.classCpp = qualified(unit.id, c.name);
             out.classDecl = &c;
+            return out;
+        }
+        case NodeKind::EnumDeclaration: {
+            const auto& e = static_cast<const EnumDeclaration&>(s);
+            if (e.name != name) return std::nullopt;
+            LinkedName out = missName("the imported name is a type, not a value");
+            out.enumDecl = &e;
             return out;
         }
         case NodeKind::FunctionDeclaration: {

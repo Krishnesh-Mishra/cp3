@@ -43,6 +43,7 @@ struct LinkedName {
     std::string cpp;                          // "cp3_mod_mathx::triple"
     std::string classCpp;                     // qualified class type, when exported
     const ClassDeclaration* classDecl = nullptr;
+    const EnumDeclaration* enumDecl = nullptr;
     const FunctionDeclaration* fn = nullptr;  // non-null when it is a function
     bool isAsync = false;
     // Whether the target declares type parameters (`export function f<T>`),

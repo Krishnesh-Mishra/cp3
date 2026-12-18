@@ -981,6 +981,13 @@ void Generator::emitProgramUnit(const ProgramLink& link,
         }
     }
     options.nativeBindings = options_.nativeBindings;
+    const auto importsIt = link.imports.find(unit.id);
+    if (options_.sharedWorkerGraph && importsIt != link.imports.end()) {
+        options.importedEnums.clear();
+        for (const auto& [name, binding] : importsIt->second) {
+            if (binding.enumDecl != nullptr) options.importedEnums.push_back(binding.enumDecl);
+        }
+    }
     const std::string packageRoot = unit.packageRoot.generic_string();
     std::erase_if(options.nativeBindings, [&](const NativeBinding& binding) {
         return std::find(binding.packageRoots.begin(), binding.packageRoots.end(), packageRoot) ==
@@ -997,7 +1004,6 @@ void Generator::emitProgramUnit(const ProgramLink& link,
     inner.programMode_ = true;
     inner.workerProgramModule_ = options_.workerModule || options_.sharedWorkerGraph;
     inner.virtualMethodSet_ = virtualSet;
-    const auto importsIt = link.imports.find(unit.id);
     if (importsIt != link.imports.end()) inner.linkedNames_ = importsIt->second;
     ProgramUnitText text;
     const auto surfaceIt = link.surfaces.find(unit.id);

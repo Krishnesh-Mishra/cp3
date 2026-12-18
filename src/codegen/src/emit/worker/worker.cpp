@@ -197,6 +197,9 @@ std::string Generator::emitWorkerNew(const NewExpr& n) {
     const std::string inCpp = workerPayloadText(site->in, ownerNS);
     const std::string outCpp = workerPayloadText(site->out, ownerNS);
     needsWorker_ = true;
+    // A Worker keeps its supervisor's event loop alive even if the entry
+    // body only installs listeners and sends messages without awaiting one.
+    needsEventLoop_ = true;
     if (inCpp.empty() || outCpp.empty()) {
         reportWorkerCode(n, diagcode::kWorkerPayloadNotCopyable,
                          "worker channel payloads must be copyable value types "
