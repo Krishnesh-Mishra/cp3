@@ -254,30 +254,6 @@
   font-weight: 500;
 }
 .row > :last-child { font: 500 .8125rem var(--font-mono); text-align: right; }
-.httpPanel {
-  display: grid;
-  align-content: center;
-  flex: 1;
-  gap: 1.125rem;
-  padding: 1.25rem 1.5rem;
-}
-.httpWorkload {
-  display: grid;
-  gap: .375rem;
-  color: var(--subtle);
-  font-size: .8rem;
-}
-.httpWorkload select {
-  width: 100%;
-  padding: .5rem .625rem;
-  border: 1px solid var(--line);
-  border-radius: .5rem;
-  background: var(--surface);
-  color: var(--ink);
-  font: 500 .8rem var(--font-mono);
-}
-.httpResults { padding: 0; row-gap: .375rem; }
-.httpResults .row { grid-template-columns: 5.5rem minmax(0, 1fr) 4.5rem; }
 .track, .track span { display: block; height: .625rem; border-radius: .1875rem; background: var(--track); }
 .track span {
   background: var(--bar);

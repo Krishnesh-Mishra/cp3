@@ -5,22 +5,29 @@
 <!-- latest-by-test:start -->
 <!-- test:health-server:start -->
 ### health-server
-_Updated 2026-12-12T21:35:56 by `python benchmarks/runner/run_benchmark.py --only health-server --reps 1`._
+_Updated 2026-12-18T20:41:53 with CP3 0.4.1 on Windows using the custom health-server runner. One run per entry, 10 seconds, 2 load clients with 8 connections each, 300 latency samples, and 100 warmup requests._
 
 ```text
   * health-server  median boot/req/s; pooled latency p50/p95; CV = run-to-run variation %
   lang        ok/run  boot ms  p50 ms  p95 ms   req/s  RPS CV%  errors        vs cp3  RSS MiB  bin KiB
   ----------------------------------------------------------------------------------------------------
-  cp3            1/1   1354.3    0.23    0.37   9,929        -       0      baseline     11.4     8082
-  go             1/1     46.6    0.25    0.35   9,751        -       0  1.02x slower     70.1    15630
-  cpp            1/1     53.8    0.16    0.22   9,360        -       0  1.06x slower      6.3       60
-  dotnet         1/1    263.0    0.55    0.70   9,192        -       0  1.08x slower    264.3        8
-  js             1/1    118.1    0.36    0.63   7,646        -       0  1.30x slower     68.7        -
-  java           1/1   2490.0    0.74    0.99   7,506        -       0  1.32x slower    298.4    19584
-  python         1/1    214.2    0.58    0.83   5,855        -       0  1.70x slower     23.9        -
-  rust           0/0        -       -       -  no run        -       0             -        -        -
-  js-fastify     0/0        -       -       -  no run        -       0             -        -        -
-    x rust  build failed: error: linker `link.exe` not found
+  rust           1/1    317.9    0.08    0.22  17,064        -       0  1.45x faster      9.2     2194
+  js-fastify     1/1    517.5    0.21    0.39  16,394        -       0  1.40x faster     81.1        -
+  java           1/1    705.2    0.35    0.50  15,957        -       0  1.36x faster    289.0        4
+  cpp            1/1    132.5    0.12    0.20  15,811        -       0  1.35x faster      6.5       60
+  go             1/1    128.2    0.14    0.23  14,270        -       0  1.22x faster     70.6    15630
+  js             1/1    339.2    0.41    0.54  11,986        -       0  1.02x faster     76.9        -
+  cp3            1/1    622.0    0.12    0.20  11,744        -       0      baseline     18.7     8066
+  dotnet         1/1    540.6    0.24    0.35  10,674        -       0  1.10x slower    300.0        8
+  python         1/1    220.4    0.27    0.37   8,086        -       0  1.45x slower     25.8        -
+
+gate: BIG WARN (fix this): health-server: cp3 11744 req/s is 1.35x slower than cpp (15811 req/s), tripwire 1.20x
+gate: BIG WARN (fix this): health-server: cp3 11744 req/s is 1.45x slower than rust (17064 req/s), tripwire 1.20x
+gate: BIG WARN (fix this): health-server: cp3 11744 req/s is 1.22x slower than go (14270 req/s), tripwire 1.00x
+gate: BIG WARN (fix this): health-server: cp3 11744 req/s is 1.02x slower than js (11986 req/s), tripwire 1.00x
+gate: BIG WARN (fix this): health-server: cp3 11744 req/s is 1.36x slower than java (15957 req/s), tripwire 1.00x
+
+Entries: Rust Axum + Tokio (best Rust HTTP), Fastify Fastify (installed), Java Undertow (best Java HTTP), C++ raw sockets (Drogon unavailable), Go Gin (best Go HTTP), Node.js Express (installed), CP3 std/network (spec), .NET ASP.NET Core (Kestrel), Python http.server (threaded; FastAPI venv missing)
 ```
 <!-- test:health-server:end -->
 

@@ -3,7 +3,8 @@ import { Comparison } from './home-comparison';
 import { examples as libraryExamples } from './home-examples';
 import { Library } from './home-explore';
 
-// One HTTP loop per example. The benchmark varies the CP3 worker count.
+// Keep the examples focused on one route. The linked benchmark also
+// implements the root and fallback handlers and accepts a port argument.
 const examples = [
   {
     id: 'cp3', label: 'CP3', lang: 'ts', file: 'server.cp3',
@@ -12,8 +13,8 @@ import console from "std/console";
 
 const app = createServer();
 
-app.get("/plaintext", (req, res) => {
-  res.text("Hello, World!");
+app.get("/healthz", (req, res) => {
+  res.text("ok");
 });
 
 app.listen(8080, () => {
@@ -25,10 +26,10 @@ app.listen(8080, () => {
     code: `use axum::{routing::get, Router};
 use tokio::net::TcpListener;
 
-#[tokio::main(flavor = "current_thread")]
+#[tokio::main]
 async fn main() {
     let app = Router::new()
-        .route("/plaintext", get(|| async { "Hello, World!" }));
+        .route("/healthz", get(|| async { "ok" }));
 
     let socket = TcpListener::bind("127.0.0.1:8080")
         .await.unwrap();
@@ -43,23 +44,29 @@ import (
     "github.com/gin-gonic/gin"
 )
 func main() {
-    runtime.GOMAXPROCS(1)
+    runtime.GOMAXPROCS(runtime.NumCPU())
     app := gin.New()
-    app.GET("/plaintext", func(c *gin.Context) {
-        c.String(200, "Hello, World!")
+    app.GET("/healthz", func(c *gin.Context) {
+        c.String(200, "ok")
     })
     app.Run("127.0.0.1:8080")
 }`,
   },
   {
     id: 'js', label: 'Node.js', lang: 'js', file: 'server.mjs',
-    code: `import express from "express";
+    code: `import cluster from "node:cluster";
+import os from "node:os";
+import express from "express";
 
-const app = express();
-app.get("/plaintext", (req, res) => {
-  res.type("text/plain").send("Hello, World!");
-});
-app.listen(8080, "127.0.0.1");`,
+if (cluster.isPrimary) {
+  for (const cpu of os.cpus()) cluster.fork();
+} else {
+  const app = express();
+  app.get("/healthz", (req, res) => {
+    res.type("text/plain").send("ok");
+  });
+  app.listen(8080, "127.0.0.1");
+}`,
   },
 ];
 

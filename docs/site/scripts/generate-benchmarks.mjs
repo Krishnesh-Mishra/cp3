@@ -525,6 +525,26 @@ export function generateBenchmarks() {
     fs.writeFileSync(tmp, dataContent, 'utf8');
     fs.renameSync(tmp, dataFile);
   }
+  const healthSection = sections.get('health-server');
+  const homeHttp = {
+    date: healthSection?.match(/_Updated (\d{4}-\d{2}-\d{2})/)?.[1] ?? null,
+    url: allCases.find(c => c.name === 'health-server')?.url ?? '/benchmarks/custom/network/01-health-server/',
+    rows: parseCaseRows(healthSection).map(row => {
+      const measured = row.reqPerSec != null && !(row.errors > 0);
+      return {
+        lang: row.lang,
+        reqPerSec: measured ? row.reqPerSec : null,
+        rss: measured ? row.rss : null,
+      };
+    }),
+  };
+  const homeHttpFile = path.join(siteDir, 'components', 'home-http-results.json');
+  const homeHttpContent = JSON.stringify(homeHttp, null, 2) + '\n';
+  if (!fs.existsSync(homeHttpFile) || fs.readFileSync(homeHttpFile, 'utf8') !== homeHttpContent) {
+    const tmp = `${homeHttpFile}.tmp-${process.pid}`;
+    fs.writeFileSync(tmp, homeHttpContent, 'utf8');
+    fs.renameSync(tmp, homeHttpFile);
+  }
 
   const customReadme = findReadme(SRC);
   let customBody = '';
@@ -715,8 +735,11 @@ export function watchBenchmarks(onRegen) {
   if (fs.existsSync(RESULTS_FILE)) {
     watchers.push(fs.watch(RESULTS_FILE, () => trigger()));
   }
-  if (fs.existsSync(INDUSTRY_RESULTS_FILE)) {
-    watchers.push(fs.watch(INDUSTRY_RESULTS_FILE, () => trigger()));
+  const industryDir = path.dirname(INDUSTRY_RESULTS_FILE);
+  if (fs.existsSync(industryDir)) {
+    watchers.push(fs.watch(industryDir, (_event, filename) => {
+      if (!filename || filename === path.basename(INDUSTRY_RESULTS_FILE)) trigger();
+    }));
   }
   return () => watchers.forEach((w) => w.close());
 }

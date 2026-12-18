@@ -1,0 +1,51 @@
+{
+  "date": "2026-12-18",
+  "url": "/benchmarks/custom/network/01-health-server/",
+  "rows": [
+    {
+      "lang": "rust",
+      "reqPerSec": 17064,
+      "rss": 9.2
+    },
+    {
+      "lang": "js-fastify",
+      "reqPerSec": 16394,
+      "rss": 81.1
+    },
+    {
+      "lang": "java",
+      "reqPerSec": 15957,
+      "rss": 289
+    },
+    {
+      "lang": "cpp",
+      "reqPerSec": 15811,
+      "rss": 6.5
+    },
+    {
+      "lang": "go",
+      "reqPerSec": 14270,
+      "rss": 70.6
+    },
+    {
+      "lang": "js",
+      "reqPerSec": 11986,
+      "rss": 76.9
+    },
+    {
+      "lang": "cp3",
+      "reqPerSec": 11744,
+      "rss": 18.7
+    },
+    {
+      "lang": "dotnet",
+      "reqPerSec": 10674,
+      "rss": 300
+    },
+    {
+      "lang": "python",
+      "reqPerSec": 8086,
+      "rss": 25.8
+    }
+  ]
+}

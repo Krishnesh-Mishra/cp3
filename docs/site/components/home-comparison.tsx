@@ -4,19 +4,14 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Activity, ArrowUpRight, Check, CodeXml, Copy, FileCode2, X } from 'lucide-react';
 import Link from 'next/link';
 import styles from '@/app/home.module.css';
-import httpResults from './cp3-http-results.json';
+import httpResults from './home-http-results.json';
 
 type Snippet = { id: string; label: string; file: string; code: string; highlighted: ReactNode };
 
-const routes = {
-  plaintext: '/plaintext',
-  db: '/db',
-  queries: '/queries?queries=20',
-  fortunes: '/fortunes',
-  updates: '/updates?queries=20',
-  cachedQueries: '/cached-queries?queries=20',
-} satisfies Record<keyof typeof httpResults.routes, string>;
-type Route = keyof typeof routes;
+const serverNames: Record<string, string> = {
+  cp3: 'CP3', cpp: 'C++', rust: 'Rust', go: 'Go', js: 'Node.js',
+  'js-fastify': 'Fastify', python: 'Python', java: 'Java', dotnet: '.NET',
+};
 
 export function CopyButton({ code, label = 'Copy code' }: { code: string; label?: string }) {
   const [message, setMessage] = useState('');
@@ -45,48 +40,43 @@ export function CopyButton({ code, label = 'Copy code' }: { code: string; label?
 
 function Chart() {
   const [memory, setMemory] = useState(false);
-  const [route, setRoute] = useState<Route>('plaintext');
-  const metric = memory ? 'peakRssMiB' : 'requestsPerSecond';
-  const servers = httpResults.routes[route];
-  const max = Math.max(...servers.map(row => row[metric]));
+  const metric = memory ? 'rss' : 'reqPerSec';
+  const rows = httpResults.rows.map(row => ({ lang: row.lang, value: row[metric] as number | null }));
+  const max = Math.max(1, ...rows.map(row => row.value ?? 0));
+  rows.sort(memory
+    ? (a, b) => (a.value ?? Number.MAX_VALUE) - (b.value ?? Number.MAX_VALUE)
+    : (a, b) => (b.value ?? 0) - (a.value ?? 0));
+  const date = httpResults.date && new Date(`${httpResults.date}T00:00:00Z`).toLocaleDateString(
+    'en-US', { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' },
+  );
 
   return (
-    <section id="http-benchmark" className={styles.chart} aria-label="Single-worker and multi-worker HTTP results">
+    <section className={styles.chart} aria-label="Single-core HTTP benchmark">
       <div className={styles.toolbar}>
-        <h2><Activity size={17} /> HTTP benchmark</h2>
+        <h2><Activity size={17} /> Single-core HTTP</h2>
         <div className={styles.switcher} role="group" aria-label="Metric">
           <span aria-hidden="true" style={{ transform: memory ? 'translateX(100%)' : 'none' }} />
           <button type="button" aria-pressed={!memory} onClick={() => setMemory(false)}>Req/s</button>
           <button type="button" aria-pressed={memory} onClick={() => setMemory(true)}>Memory</button>
         </div>
       </div>
-      <div className={styles.httpPanel}>
-        <label className={styles.httpWorkload}>
-          Workload
-          <select value={route} onChange={event => setRoute(event.currentTarget.value as Route)}>
-            {(Object.keys(routes) as Route[]).map(key => (
-              <option value={key} key={key}>{routes[key]}</option>
-            ))}
-          </select>
-        </label>
-        <div className={`${styles.results} ${styles.httpResults}`} aria-live="polite">
-          <p>{memory ? 'Median peak process RSS (MiB)' : 'Median requests per second'}</p>
-          {servers.map(row => (
-            <div key={row.workers} className={styles.row} data-cp3={row.workers > 1}>
-              <span>{row.workers} {row.workers === 1 ? 'worker' : 'workers'}</span>
-              <span className={styles.track}>
-                <span style={{ transform: `scaleX(${row[metric] / max})` }} />
+      <div className={styles.results} aria-live="polite">
+        <p>{memory ? 'Peak RSS in MiB · Lower is better' : 'Requests per second · Higher is better'}</p>
+        {rows.map(row => (
+          <div key={row.lang} className={styles.row} data-cp3={row.lang === 'cp3'}>
+            <span>{serverNames[row.lang] ?? row.lang}</span>
+            {row.value == null ? <span /> : (
+              <span className={styles.track} aria-hidden="true">
+                <span style={{ transform: `scaleX(${row.value / max})` }} />
               </span>
-              <span key={metric}>{row[metric].toLocaleString('en-US', {
-                maximumFractionDigits: memory ? 1 : 0,
-              })}</span>
-            </div>
-          ))}
-        </div>
+            )}
+            <span key={metric}>{row.value?.toLocaleString('en-US') ?? '—'}</span>
+          </div>
+        ))}
       </div>
       <div className={styles.caption}>
-        CP3 {httpResults.compiler} · {httpResults.platform} · {httpResults.trials} trials
-        <Link href="/benchmarks/industry/cp3-0.4.1-http/">Method <ArrowUpRight size={14} /></Link>
+        {date}
+        <Link href={httpResults.url}>Full results <ArrowUpRight size={14} /></Link>
       </div>
     </section>
   );
@@ -117,7 +107,7 @@ export function Comparison({ snippets }: { snippets: Snippet[] }) {
           </div>
           <div className={styles.caption}>
             <span><FileCode2 size={14} /> {active.file}</span>
-            <span>Single-worker example</span>
+            <span>Single-route example</span>
           </div>
         </section>
         <Chart />
