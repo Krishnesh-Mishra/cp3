@@ -1,3 +1,4 @@
+import json
 import subprocess
 import tempfile
 import unittest
@@ -5,9 +6,38 @@ from pathlib import Path
 from unittest.mock import patch
 
 import benchlib as runner
+from run_suite import write_tech_empower_results
 
 
 class BenchmarkTrialsTest(unittest.TestCase):
+    def test_tech_empower_publishes_only_a_complete_snapshot(self):
+        with tempfile.TemporaryDirectory(dir=runner.BENCHMARKS) as folder:
+            result_path = Path(folder) / "results.json"
+            result_path.write_text('{"previous": true}', encoding="utf-8")
+            cases = {
+                case: {
+                    "task": f"tech-empower/{case}",
+                    "rows": [{
+                        "language": "cp3", "variant": variant, "rps": 25,
+                        "requests": 100, "errors": 0, "p50": 0.2, "note": "load=k6",
+                    }],
+                }
+                for case, variant in (
+                    ("plain", "plain"), ("postgres", "postgres-queries"), ("cache", "cache")
+                )
+            }
+            self.assertFalse(write_tech_empower_results(
+                result_path, {"plain": cases["plain"]}, seconds=4, concurrency=20,
+            ))
+            self.assertEqual(json.loads(result_path.read_text(encoding="utf-8")), {"previous": True})
+            self.assertTrue(write_tech_empower_results(result_path, cases, seconds=4, concurrency=20))
+            snapshot = json.loads(result_path.read_text(encoding="utf-8"))
+            self.assertEqual(snapshot["load"], {"method": "k6", "duration_seconds": 4, "concurrency": 20})
+            self.assertEqual(
+                [snapshot["cases"][case]["rows"][0]["path"] for case in cases],
+                ["/plaintext", "/queries?queries=20", "/cached-queries?queries=20"],
+            )
+
     def test_server_repetitions_reuse_one_build(self):
         prepared = {"language": "cp3", "note": "build: cached", "build_ms": 5}
         trial = {**prepared, "boot_ms": 2, "rps": 1000, "requests": 1000,

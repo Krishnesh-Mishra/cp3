@@ -46,6 +46,7 @@ ROOTS = ("custom", "industry")
 TASK_ALIASES = {"parallel-array-sort": "array-parallel-sort"}
 ARTIFACT_DIRS = {".cp3", ".cache", "target", "__pycache__", ".bench-build"}
 RUN_ID_RE = re.compile(r"^\d{8}T\d{6}-[0-9a-f]+$")
+TECH_EMPOWER_CASES = ("plain", "postgres", "cache")
 
 CURRENT_PROC: subprocess.Popen | None = None
 
@@ -88,6 +89,61 @@ def match_cases(cases: list[Case], tokens: list[str]) -> tuple[list[Case], list[
             if hit not in wanted:
                 wanted.append(hit)
     return wanted, unknown
+
+
+def write_tech_empower_results(destination: Path, results: dict, *,
+                               seconds: float, concurrency: int) -> bool:
+    """Publish one comparable snapshot after all three TechEmpower cases ran."""
+    if not all(
+        any(row.get("rps") and not row.get("errors")
+            for row in results.get(case, {}).get("rows", []))
+        for case in TECH_EMPOWER_CASES
+    ):
+        return False
+
+    cases = {}
+    methods = set()
+    for case in TECH_EMPOWER_CASES:
+        result = results[case]
+        rows = []
+        for row in result["rows"]:
+            route = {"plain": "plaintext", "cache": "cached-queries"}.get(
+                case, row["variant"].removeprefix("postgres-"))
+            path = f"/{route}"
+            if route in ("queries", "updates", "cached-queries"):
+                path += "?queries=20"
+            ok = bool(row.get("rps")) and not row.get("errors")
+            if ok:
+                methods.add("k6" if "load=k6" in row.get("note", "") else "Python")
+            rows.append({
+                "language": row["language"], "variant": row["variant"],
+                "route": route, "path": path, "status": "ok" if ok else "failed",
+                "rps": row.get("rps"), "requests": row.get("requests"),
+                "errors": row.get("errors"), "p50_ms": row.get("p50"),
+                "p95_ms": row.get("p95"), "boot_ms": row.get("boot_ms"),
+                "peak_rss_mb": row.get("peak_rss_mb"), "binary_kb": row.get("binary_kb"),
+                "build_ms": row.get("build_ms"), "note": row.get("note"),
+                "attempts": row.get("attempts"), "successful_runs": row.get("successful_runs"),
+            })
+        cases[case] = {"task": result["task"], "rows": rows, "omits": result.get("omits", [])}
+
+    snapshot = {
+        "suite": "TechEmpower FrameworkBenchmarks-style cases (plain / postgres / cache), local full run",
+        "recorded_at": datetime.now().isoformat(timespec="seconds"),
+        "load": {
+            "method": " and ".join(sorted(methods)),
+            "duration_seconds": seconds,
+            "concurrency": concurrency,
+        },
+        "cases": cases,
+    }
+    temporary = destination.with_name(f".{destination.name}.{secrets.token_hex(4)}.tmp")
+    try:
+        temporary.write_text(json.dumps(snapshot, indent=2) + "\n", encoding="utf-8")
+        temporary.replace(destination)
+    finally:
+        temporary.unlink(missing_ok=True)
+    return True
 
 
 def _link_tree(src: Path, dst: Path) -> None:
@@ -302,6 +358,7 @@ def main() -> int:
         sys.stdout = bl.Tee(original_stdout, results_log)
 
     completed = False
+    tech_empower = {}
     CASE_CACHE_ROOT = run_dir / "cases"
     try:
         probes = [
@@ -346,6 +403,8 @@ def main() -> int:
                 bl.GATE_NOT_RUN.append(f"{case.name}: runner failed")
                 continue
             rows = result.get("rows") or []
+            if case.root_name == "industry" and case.parts[0] == "tech-empower":
+                tech_empower[case.name] = result
             for omit in result.get("omits") or []:
                 if omit.get("kind") == "skip":
                     bl.GATE_NOT_RUN.append(f"{case.name}: {omit.get('language')}: toolchain not available")
@@ -368,6 +427,11 @@ def main() -> int:
                     case.name, rows, header, expected=expected))
 
         bl.print_gate()
+        if tech_empower and write_tech_empower_results(
+            BENCHMARKS / "industry" / "tech-empower" / "results.json", tech_empower,
+            seconds=args.seconds, concurrency=args.concurrency,
+        ):
+            print("[runner] updated the TechEmpower results snapshot")
         completed = True
     finally:
         bl.live_clear()
