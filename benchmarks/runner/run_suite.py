@@ -331,9 +331,16 @@ def main() -> int:
                            if d.is_dir() and RUN_ID_RE.match(d.name) and d.name != run_id)
     seed_dir = previous_dirs[-1] if previous_dirs else None
     cp3c_snapshot = None
+    cp3_root = None
     if cp3c is not None and Path(cp3c).is_file():
-        cp3c_snapshot = run_dir / "compiler" / Path(cp3c).name
-        shutil.copy2(cp3c, cp3c_snapshot)
+        compiler = Path(cp3c).resolve()
+        cp3c_snapshot = run_dir / "compiler" / compiler.name
+        shutil.copy2(compiler, cp3c_snapshot)
+        if not os.environ.get("CP3_ROOT"):
+            # Moving an installed compiler must keep it attached to its bundled runtime.
+            cp3_root = next((parent for parent in compiler.parents[:4]
+                             if (parent / "src" / "std").is_dir()
+                             and (parent / "src" / "runtime").is_dir()), None)
 
     original_stdout = sys.stdout
     bl.ui_setup(original_stdout)
@@ -397,6 +404,8 @@ def main() -> int:
             }
             if cp3c_snapshot is not None:
                 env_extra["BENCH_CP3C"] = str(cp3c_snapshot)
+            if cp3_root is not None:
+                env_extra["CP3_ROOT"] = str(cp3_root)
             result = run_case(case, flags, env_extra, index, total)
             if result is None:
                 print(f"  ! {case.name}: runner produced no RESULT")
