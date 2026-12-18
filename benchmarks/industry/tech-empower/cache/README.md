@@ -316,20 +316,12 @@ its single `RESULT` line instead of crashing without one.
 
 ## Deviations / known blockers
 
-- **cp3** uses the third-party `postgres` package
-  ([`Krishnesh-Mishra/postgres-cp3`](https://github.com/Krishnesh-Mishra/postgres-cp3),
-  an async libpq client with a shared connection pool) for the
-  cache-miss fetch and the [`redis-cp3`](https://github.com/Krishnesh-Mishra/redis-cp3)
-  package for the cache. Because redis-cp3's non-pool client is a
-  single socket with unsynchronized mutable state, every cache
-  operation runs under an async FIFO mutex (see
-  `cp3/src/lib/cache.cp3`); a Redis failure discards the client and
-  degrades to PostgreSQL-only behaviour. The entry therefore serves
-  with a **single** server thread (see `cp3/src/index.cp3`):
-  multi-thread serving races that shared client/mutex state and was
-  verified to time out and crash (access violation) under 20-way
-  concurrent `/cached-queries`, while the single-thread server
-  passes the same load cleanly.
+- **CP3 0.4.1** runs one HTTP loop per Worker. Each Worker owns a Redis
+  0.3.0 client with one connection and a PostgreSQL 0.4.0 pool with one
+  connection. On a Redis error the route queries PostgreSQL, and the
+  next cache operation can reconnect. Set `CP3_WORKERS` to control the
+  Worker count. The runner installs the pinned release packages when
+  needed. PostgreSQL's published native binding targets Windows x64.
 - **cpp, rust, go, js, java** (stdlib entries) are
   standard-library-only: no PostgreSQL or Redis driver is used. Each
   implements a minimal hand-written PostgreSQL wire-protocol client

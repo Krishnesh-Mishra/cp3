@@ -77,9 +77,11 @@ import socket
 import statistics
 import subprocess
 import sys
+import tempfile
 import textwrap
 import threading
 import time
+import urllib.request
 from datetime import datetime
 from pathlib import Path
 
@@ -420,9 +422,9 @@ def run_measured(argv: list[str], cwd: Path | None = None, timeout: float = 900.
     """run_command plus wall time plus peak-RSS sampling of the child process.
 
     Returns (CompletedProcess, wall_ms, peak_bytes_or_None). The peak is the
-    kernel-maintained PeakWorkingSetSize sampled from Python; on other
-    platforms, or when the process exits before a sample lands, it is None and
-    every report prints '-' honestly. `env` is the complete child environment
+    kernel-maintained high-water mark on Windows and Linux. A process that
+    exits before it can be sampled has no peak measurement.
+    `env` is the complete child environment
     (callers merge over os.environ); None means inherit."""
     start = time.perf_counter()
     process = subprocess.Popen(
@@ -482,7 +484,7 @@ def probe_version(argv: list[str]) -> str:
 
 
 # --------------------------------------------------------------------------
-# peak RSS sampling (Windows kernel counters; honest None elsewhere)
+# peak RSS sampling (Windows and Linux kernel counters)
 # --------------------------------------------------------------------------
 try:
     import ctypes
@@ -507,6 +509,14 @@ except Exception:  # pragma: no cover - non-Windows without wintypes
 
 def peak_working_set(pid: int) -> int | None:
     """Kernel-maintained peak working set of a live process, or None."""
+    if sys.platform == "linux":
+        try:
+            for line in Path(f"/proc/{pid}/status").read_text().splitlines():
+                if line.startswith("VmHWM:"):
+                    return int(line.split()[1]) * 1024
+        except (OSError, ValueError, UnicodeError):
+            pass
+        return None
     if os.name != "nt" or _ProcessMemoryCounters is None:
         return None
     try:
@@ -542,20 +552,20 @@ class RssSampler(threading.Thread):
         super().__init__(daemon=True)
         self.pid = pid
         self.peak: int | None = None
-        self._stop = threading.Event()
+        self._stopped = threading.Event()
 
     def run(self):
         interval = 0.002
-        while not self._stop.is_set():
+        while not self._stopped.is_set():
             value = peak_working_set(self.pid)
             if value is not None and (self.peak is None or value > self.peak):
                 self.peak = value
-            if self._stop.wait(interval):
+            if self._stopped.wait(interval):
                 break
             interval = min(interval * 1.5, 0.02)
 
     def stop(self):
-        self._stop.set()
+        self._stopped.set()
 
 
 def stripped_size_kb(binary: Path | None) -> float | None:
@@ -940,6 +950,38 @@ def prepare_server_entry(language: str, task: str, port: int,
     raise ValueError(language)
 
 
+def install_cp3_release_package(entry: Path, name: str, version: str,
+                                sha256: str) -> None:
+    """Ensure a benchmark project uses the intended published package."""
+    state = entry / ".cp3"
+    manifest = state / "packages" / name / "package.json"
+    lock = state / "lock.json"
+    if manifest.is_file() and lock.is_file():
+        packages = json.loads(lock.read_text(encoding="utf-8")).get("packages", {})
+        installed = packages.get(name, {})
+        if (installed.get("version") == version
+                and installed.get("integrity") == f"sha256:{sha256}"):
+            return
+
+    filename = f"{name}.cp3pak"
+    url = (f"https://github.com/Krishnesh-Mishra/{name}-cp3/"
+           f"releases/download/v{version}/{filename}")
+    downloads = state / "benchmark-packages" / f"{name}-{version}"
+    downloads.mkdir(parents=True, exist_ok=True)
+    archive = downloads / filename
+    with tempfile.TemporaryDirectory(dir=downloads) as directory:
+        downloaded = Path(directory) / filename
+        with urllib.request.urlopen(url, timeout=60) as response, downloaded.open("wb") as handle:
+            shutil.copyfileobj(response, handle)
+        if hashlib.sha256(downloaded.read_bytes()).hexdigest() != sha256:
+            raise ValueError(f"{filename} v{version}: checksum mismatch")
+        downloaded.replace(archive)
+    result = run_command([str(CP3C), "install", str(archive), "--json"],
+                         cwd=entry, timeout=180)
+    if result.returncode:
+        raise ValueError(first_diagnostic(result.stderr or result.stdout))
+
+
 def try_cp3_build(entry: Path) -> tuple[bool, str]:
     """Build a cp3 entry. Returns (ok, diagnostic-or-exe-path)."""
     # Keep the generated C++ and the runtime it calls inspectable for every
@@ -961,15 +1003,10 @@ def try_cp3_build(entry: Path) -> tuple[bool, str]:
         result = run_command([str(CP3C), "build", "src/index.cp3"], cwd=entry)
         if result.returncode != 0:
             return False, first_diagnostic(result.stderr or result.stdout)
-    candidates = sorted(
-        (entry / ".cp3").rglob(f"*{EXE}") if EXE else (entry / ".cp3").rglob("*"),
-        key=lambda p: p.stat().st_mtime,
-        reverse=True,
-    )
-    for candidate in candidates:
-        if candidate.is_file() and candidate.suffix == EXE and candidate.stat().st_size > 0:
-            return True, str(candidate)
-    return False, "build succeeded but no executable was found under .cp3/"
+    executable = entry / ".cp3" / "out" / f"index{EXE}"
+    if executable.is_file():
+        return True, str(executable)
+    return False, f"build succeeded but {executable} was not found"
 
 
 def kill_process_tree(process: subprocess.Popen) -> None:

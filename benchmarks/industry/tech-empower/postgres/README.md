@@ -299,11 +299,9 @@ The Python fallback is used automatically when neither is available.
 
 ## Deviations / known blockers
 
-- **cp3** uses the third-party `postgres` package
-  ([`Krishnesh-Mishra/postgres-cp3`](https://github.com/Krishnesh-Mishra/postgres-cp3),
-  an async libpq client) with a shared connection pool
-  (`poolCreate`/`poolQuery`/`poolQueryParams`); handlers never share
-  a live connection. Its `/fortunes` sorts in PostgreSQL with
+- **CP3 0.4.1** runs one HTTP loop and one PostgreSQL connection per
+  Worker. Set `CP3_WORKERS` to control the Worker count. The pool
+  serializes queries on each connection. Its `/fortunes` sorts in PostgreSQL with
   `ORDER BY message COLLATE "C"` (byte order).
 - **cpp, rust, go, js, java** are standard-library-only: no
   PostgreSQL driver is used. Each implements a minimal hand-written
@@ -314,6 +312,5 @@ The Python fallback is used automatically when neither is available.
   sequential queries. They sort fortunes in application code
   (bytewise string compare), which produces the same order as the
   cp3 entry's `COLLATE "C"`.
-- **postgres-cp3 v0.4.0:** `cp3 install
-  https://github.com/Krishnesh-Mishra/postgres-cp3` installs the latest release.
-  Use v0.4.0 with CP3 v0.4.1 and refresh an existing installation before building.
+- The runner uses **postgres-cp3 v0.4.0** and installs that release when
+  needed. Its published native binding targets Windows x64.

@@ -323,25 +323,15 @@ def _build_java(row: dict, case_dir: Path):
 
 def _build_cp3(row: dict, case_dir: Path):
     entry = case_dir / "cp3"
-    package_dir = entry / ".cp3" / "packages" / "postgres"
-    if not package_dir.exists():
-        # Best-effort only: a missing/failed install surfaces as the
-        # build diagnostic below, never as a runner crash.
-        install_tool = (shutil.which("cp3") or shutil.which("cp3c") or
-                        (str(benchlib.CP3C) if benchlib.CP3C else "cp3"))
-        try:
-            subprocess.run(
-                [install_tool, "install",
-                 "https://github.com/Krishnesh-Mishra/postgres-cp3"],
-                cwd=str(entry) if entry.is_dir() else None,
-                timeout=180, capture_output=True, text=True,
-                errors="replace")
-        except Exception as exc:  # non-fatal by design
-            print(f"cp3 install https://github.com/Krishnesh-Mishra/"
-                  f"postgres-cp3 failed (non-fatal): {exc}",
-                  file=sys.stderr, flush=True)
     if benchlib.CP3C is None:
         row["note"] = "build failed: cp3c not available"
+        return False, None
+    try:
+        benchlib.install_cp3_release_package(
+            entry, "postgres", "0.4.0",
+            "e9a6617e1483a37c573ede1b69cab3ec5615454e17f8aee46a49fab6a0fbce93")
+    except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
+        row["note"] = f"postgres package install failed: {exc}"
         return False, None
     start = time.perf_counter()
     ok, detail = benchlib.try_cp3_build(entry)
