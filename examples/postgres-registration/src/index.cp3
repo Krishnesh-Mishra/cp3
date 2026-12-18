@@ -4,12 +4,12 @@ import { env } from "std/env";
 import process from "std/process";
 import {
   clear,
-  connect,
-  connectTo,
-  execute,
+  conninfo,
+  createClient,
+  CreateClientOptions,
   lastError,
   pack2,
-  queryParams,
+  PostgresClient,
   resultError,
   resultOk,
   rowCount,
@@ -25,15 +25,6 @@ import {
 //                        409 for a duplicate email
 //   GET  /users/:id   -> 200 {"id":n,"name":"...","email":"..."}
 //                        404 when no such row
-//
-// Built against the postgres-cp3 v0.3.0 async API: connect/connectTo,
-// queryParams and execute return Promises, result inspection
-// (resultOk/resultError/rowCount/value/clear) stays synchronous, and
-// parameters are packed with textParam/pack2.
-//
-// The package is installed with:
-//
-//   cp3 install https://github.com/Krishnesh-Mishra/postgres-cp3
 //
 // PostgreSQL connection settings come from the environment (see README.md).
 // The table is created on startup, so a fresh database is enough.
@@ -51,19 +42,16 @@ const pgUser = env.get<string>("CP3_PG_USER", { default: "postgres" });
 const pgPassword = env.get<string>("CP3_PG_PASSWORD", { default: "postgres" });
 const httpPort = parseTo<u16>(env.get<string>("PORT", { default: "3000" }));
 
-let conn: i64;
-if (pgConninfo !== "") {
-  conn = await connect(pgConninfo);
-} else {
-  conn = await connectTo(pgHost, pgPort, pgDb, pgUser, pgPassword);
-}
-if (conn <= 0) {
-  console.error(`postgres connection failed: ${lastError()}`);
-  process.exit(1);
-}
+const options = new CreateClientOptions();
+options.poolSize = 1;
+const connection = pgConninfo !== ""
+  ? pgConninfo
+  : conninfo(pgHost, pgPort, pgDb, pgUser, pgPassword);
+// The route handlers use this module-level client after startup completes.
+let client: PostgresClient;
+client = await createClient(connection, options);
 
-const schema = await execute(
-  conn,
+const schema = await client.execute(
   "CREATE TABLE IF NOT EXISTS users (" +
     "id BIGSERIAL PRIMARY KEY, " +
     "name TEXT NOT NULL, " +
@@ -75,8 +63,7 @@ if (schema < 0) {
   process.exit(1);
 }
 
-// One worker thread: a PostgreSQL connection belongs to one thread at a time.
-const app = createServer({ threads: 1 });
+const app = createServer();
 
 app.get("/healthz", (req, res) => {
   res.json({ status: "ok" });
@@ -95,8 +82,7 @@ app.post("/register", async (req, res) => {
     return;
   }
 
-  const result = await queryParams(
-    conn,
+  const result = await client.queryParams(
     "INSERT INTO users (name, email) VALUES ($1, $2) RETURNING id",
     pack2(textParam(body.name), textParam(body.email))
   );
@@ -122,8 +108,7 @@ app.post("/register", async (req, res) => {
 
 app.get("/users/:id", async (req, res) => {
   const id = `${req.params.get("id")}`;
-  const result = await queryParams(
-    conn,
+  const result = await client.queryParams(
     "SELECT id, name, email FROM users WHERE id = $1",
     textParam(id)
   );

@@ -1,37 +1,28 @@
 # postgres-registration
 
-An HTTP registration service backed by PostgreSQL. It installs the
-[`postgres-cp3`](https://github.com/Krishnesh-Mishra/postgres-cp3) package
-(v0.3.0 async API) with the normal package flow, creates a `users` table on
-startup, and writes a row for every `POST /register`.
+An HTTP registration service backed by PostgreSQL. It uses
+[`postgres-cp3` v0.4.0](https://github.com/Krishnesh-Mishra/postgres-cp3/releases/tag/v0.4.0)
+with CP3 0.4.1, creates a `users` table on startup, and writes a row for
+every successful `POST /register`.
 
 ## Prerequisites
 
 - A running PostgreSQL server (17.x is what the package is tested against).
+- The published PostgreSQL package includes native bindings for Windows x64.
+  Other targets need a PostgreSQL package built with a matching libpq binding.
 - The database and user named by the environment variables below. The default
   values point at a local `postgres` database owned by `postgres`.
 
 ## Install and run
 
 ```sh
-cp3 install https://github.com/Krishnesh-Mishra/postgres-cp3
+cp3 install https://github.com/Krishnesh-Mishra/postgres-cp3 --auto
 cp3 run src/index.cp3
 ```
 
-The example is written against the v0.3.0 async API: `connect`/`connectTo`,
-`queryParams` and `execute` are awaited, parameters are packed with
-`textParam`/`pack2`, and result inspection (`resultOk`, `resultError`,
-`rowCount`, `value`, `clear`) is synchronous.
-
-> `postgres-cp3` v0.3.0 installs with the command above (`.cp3/lock.json`
-> records version 0.3.0) and this example was verified live against a Docker
-> PostgreSQL 17 container: `/healthz`, register, duplicate-register, user
-> lookup, unknown-user, and missing-field requests all returned their
-> documented status codes.
-
-`cp3 install` records the package in `.cp3/lock.json` and installs its platform
-native bundle beside the project. No vendored copy or manual native setup is
-needed.
+The server awaits `createClient` before listening and uses a one-connection
+pool. Call `client.queryParams` with values packed by `textParam` and
+`pack2`, then release each result with `clear`.
 
 Configuration is read from the environment:
 
@@ -94,6 +85,3 @@ curl http://localhost:3000/users/1
 `GET /healthz` returns `{"status":"ok"}`. A missing field on `POST /register`
 returns `400`, an unknown user id returns `404`, and other database errors
 return `500`.
-
-The server runs with one worker thread because a PostgreSQL connection belongs
-to one thread at a time.

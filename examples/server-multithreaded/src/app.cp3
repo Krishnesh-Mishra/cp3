@@ -27,10 +27,9 @@ import { env } from "std/env";
 // src/cluster/index.cp3 for the supervisor side.
 //
 // Per-worker clients (when you add Redis/PostgreSQL here): each
-// worker creates its OWN clients in this file -- never in the
-// supervisor, never shared or deep-copied across workers -- so pool
-// sizing is per worker and total connections are
-// workers x per-worker size. Redis: concurrency: 1 is the default
+// worker creates its own client wrappers in this file. With per-worker
+// pools, total connections are workers x per-worker size.
+// Redis: concurrency: 1 is the default
 // and is usually enough, because this worker's single event loop
 // interleaves other requests while one command awaits its reply and
 // handlers normally issue sequential commands; keep the option
@@ -54,11 +53,7 @@ import { env } from "std/env";
 let counter: f64 = 0;
 
 export default (thread: Thread<f64, f64>) => {
-  // One event loop, one HTTP server per worker: createServer() with no
-  // options is the single-loop server (the `{ threads: 1 }` spelling
-  // used by examples/postgres-registration means the same).
-  // Multicore scaling comes from the supervisor spawning more
-  // workers, not from this option.
+  // Each worker creates its own HTTP server on its event loop.
   const app = createServer();
 
   app.get("/", (req, res) => {

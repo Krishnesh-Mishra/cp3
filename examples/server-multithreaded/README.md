@@ -133,20 +133,10 @@ workers, and a connected client must never be deep-copied into
 another worker (messages deep-copy values; sockets and pending
 promises stay with their owning worker).
 
-> **Windows distribution caveat (verified 2026-12-15):** on Windows,
-> N workers all bind the common port successfully (no bind conflict)
-> and every request is answered, but sequential new connections were
-> observed to be routed to a single listener — `/counter` returned a
-> monotonic `1, 2, 3, ...` even with 2 and 4 workers running. In
-> other words: the bind works, per-connection *distribution* across
-> workers does not (yet) on this platform with the current
-> `std/network`. Full multicore distribution on Windows depends on
-> the common-port listener work in `std/network` (SO_REUSEPORT-style
-> distribution where the OS supports it); until that lands and is
-> proven, treat N>1 on Windows as "workers running, one effectively
-> serving sequential connections", not as measured scaling. The
-> `/counter` isolation demo shows distribution where the platform
-> distributes.
+CP3 0.4.1 distributes new HTTP connections across workers on Windows
+through a shared listener. Make separate connections to see the
+per-worker counters. Requests on one keep-alive connection stay on
+the same worker.
 
 ## Connection-count math (per-worker clients)
 
@@ -180,10 +170,15 @@ the same isolation with plain module state. When you add clients, add
 them at module scope in `src/app.cp3` (per worker), never in
 `src/index.cp3` or the cluster wrapper.
 
+With CP3 0.4.1, [Redis 0.3.0](https://github.com/Krishnesh-Mishra/redis-cp3/releases/tag/v0.3.0)
+and [PostgreSQL 0.4.0](https://github.com/Krishnesh-Mishra/postgres-cp3/releases/tag/v0.4.0)
+also offer `shared: true`. Create a local client wrapper in each worker
+with the same connection settings to share a pool for the whole process.
+The chosen pool size then applies once per process.
+
 ## Worker API notes (what the code relies on)
 
-- Import `Worker` from `std/concurrency`. `new Worker("../app.cp3")`
-  starts a worker thread immediately.
+- `new Worker("../app.cp3")` starts a worker thread immediately.
 - A file worker must **default-export** an arrow whose parameter is
   annotated `thread: Thread<In, Out>` (`src/app.cp3`). Module-level
   state in a worker file is re-initialized per worker.
@@ -227,29 +222,3 @@ themselves are synchronous and get no async grace period.
   1 so a partial cluster does not keep serving traffic.
 - **`src/index.cp3`** — how the count is chosen (argv vs `os.cpus()`),
   startup logging. Keep the app itself out of this file.
-
-## Status / verification notes
-
-Verified on Windows (2026-12-15) against a `cp3c` build including
-P1.5 (`87699b2a` "feat(cli): resolve Worker sites in imported units":
-graph-wide site scan, containing-folder resolution, bare `<name>.hpp`
-worker-header include) using the final wrapper form
-(`src/index.cp3` → `src/cluster/index.cp3` → `src/app.cp3` workers,
-literal `"../app.cp3"`):
-
-- `cp3c check` exits 0 for `src/index.cp3`, `src/cluster/index.cp3`
-  and `src/app.cp3`.
-- N=1: `/healthz` and `/` HTTP 200; `/counter` returned
-  `1, 2, 3, 4` sequentially.
-- N=2 and N=4: every worker listened on the same port (no bind
-  conflicts), `/healthz` 8/8 HTTP 200; `/counter` monotonic
-  (`1..8` at N=2, `1..12` at N=4) — single-listener routing, see the
-  Windows caveat above. Per-worker isolation is therefore real in
-  the code (separate counters) but not observable through sequential
-  connections until connection distribution works.
-- Shutdown: process-tree termination at every N left zero orphan
-  `index.exe` processes.
-
-(Before P1.5 landed, only entry-unit worker sites were scanned and
-node-folder-relative header includes broke this layout; both are
-fixed by the commit above — no example-side workaround remains.)
